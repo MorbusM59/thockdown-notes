@@ -92,6 +92,12 @@ public class MainActivity extends BridgeActivity {
         // drawn by the view itself where the page's styles cannot reach it.
         getBridge().getWebView().setVerticalScrollBarEnabled(false);
         getBridge().getWebView().setHorizontalScrollBarEnabled(false);
+        // Android's WebView raises any font below 8 CSS px to 8 (WebSettings'
+        // minimum font sizes); the visualizer's double size draws its text at
+        // half size in a half-resolution page, down to 3 CSS px, so the floor
+        // made letters larger than their boxes. The page sets its own sizes.
+        getBridge().getWebView().getSettings().setMinimumFontSize(1);
+        getBridge().getWebView().getSettings().setMinimumLogicalFontSize(1);
         addLaunchOverlay();
         SharedPreferences display = getSharedPreferences(DISPLAY_PREFERENCES, MODE_PRIVATE);
         displayScale = Math.max(MIN_DISPLAY_SCALE, Math.min(MAX_DISPLAY_SCALE, display.getInt(DISPLAY_SCALE_KEY, MIN_DISPLAY_SCALE)));
