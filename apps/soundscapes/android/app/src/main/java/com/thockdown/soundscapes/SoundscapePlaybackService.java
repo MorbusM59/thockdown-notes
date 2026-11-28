@@ -145,6 +145,7 @@ public class SoundscapePlaybackService extends MediaBrowserService {
                 AudioOutput.interact();
                 if (ACTION_NEXT_SOUNDSTAGE.equals(action)) music.nextStage();
                 else if (ACTION_NEXT_SOUNDSCAPE.equals(action)) soundscape.controlSkip(1);
+                else if (ACTION_SOUNDSCAPE_CHANNEL.equals(action)) switchSoundscapeChannel(!soundscape.channelOn());
             }
             @Override public void onPause() { pause(); }
             @Override public void onSkipToNext() { skip(1); }
@@ -506,9 +507,12 @@ public class SoundscapePlaybackService extends MediaBrowserService {
         if (song != null) {
             // The song as its file tags it: artist (with the soundscape heard beside it), album and length,
             // so the lock screen and a car show its position. The status line stays the notification's.
+            // ...then what it is heard with: "[Crisp] Soundscape: Stormy Night" or "[Thocky] No Soundscape".
             String artist = song.optString("artist", "").trim();
-            String beside = soundscapeHeard ? soundscape.title() : "";
-            String line = artist.isEmpty() ? status : beside.isEmpty() ? artist : artist + "  |  " + beside;
+            String stage = music.stageName();
+            String beside = (stage.isEmpty() ? "" : "[" + stage + "] ")
+                + (soundscapeHeard ? "Soundscape: " + soundscape.title() : "No Soundscape");
+            String line = artist.isEmpty() ? beside : artist + "  |  " + beside;
             metadata.putString(MediaMetadata.METADATA_KEY_ARTIST, line);
             String album = song.optString("album", "").trim();
             if (!album.isEmpty()) metadata.putString(MediaMetadata.METADATA_KEY_ALBUM, album);
@@ -523,7 +527,12 @@ public class SoundscapePlaybackService extends MediaBrowserService {
         PlaybackState.Builder state = new PlaybackState.Builder();
         // Next soundstage only with music (a soundstage shapes the music alone).
         if (withMusic) state.addCustomAction(new PlaybackState.CustomAction.Builder(ACTION_NEXT_SOUNDSTAGE, "Next soundstage", R.drawable.ic_action_soundstage).build());
-        state.addCustomAction(new PlaybackState.CustomAction.Builder(ACTION_NEXT_SOUNDSCAPE, "Next soundscape", R.drawable.ic_action_soundscape).build());
+        // The soundscape's channel by what a press does, then the next soundscape while one is heard.
+        boolean soundscapeOn = soundscape.channelOn();
+        state.addCustomAction(new PlaybackState.CustomAction.Builder(ACTION_SOUNDSCAPE_CHANNEL,
+            soundscapeOn ? "Soundscape off" : "Soundscape on",
+            soundscapeOn ? R.drawable.ic_action_soundscape_off : R.drawable.ic_action_soundscape).build());
+        if (soundscapeOn) state.addCustomAction(new PlaybackState.CustomAction.Builder(ACTION_NEXT_SOUNDSCAPE, "Next soundscape", R.drawable.ic_action_soundscape).build());
         session.setPlaybackState(state
             .setActions(PlaybackState.ACTION_PLAY | PlaybackState.ACTION_PAUSE | PlaybackState.ACTION_PLAY_PAUSE
                 | PlaybackState.ACTION_SKIP_TO_NEXT | PlaybackState.ACTION_SKIP_TO_PREVIOUS

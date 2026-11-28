@@ -36,7 +36,7 @@ export interface NativeMusicPlugin {
    * through them by itself, the page being paused there, and says so with a
    * `stage` event.
    */
-  setStageCycle(options: { ids: string[]; stages: string[]; activeId: string }): Promise<void>
+  setStageCycle(options: { ids: string[]; stages: string[]; names: string[]; activeId: string; activeName: string }): Promise<void>
   pause(): Promise<void>
   stop(): Promise<void>
   skip(): Promise<void>

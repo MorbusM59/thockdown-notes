@@ -215,13 +215,16 @@ public class MusicPlugin extends Plugin {
         try {
             JSArray ids = call.getArray("ids", new JSArray());
             JSArray stages = call.getArray("stages", new JSArray());
+            JSArray names = call.getArray("names", new JSArray());
             String[] idList = new String[Math.min(ids.length(), stages.length())];
             String[] stageList = new String[idList.length];
+            String[] nameList = new String[idList.length];
             for (int index = 0; index < idList.length; index += 1) {
                 idList[index] = ids.getString(index);
                 stageList[index] = stages.getString(index);
+                nameList[index] = index < names.length() ? names.getString(index) : "";
             }
-            session.setStageCycle(idList, stageList, call.getString("activeId", ""));
+            session.setStageCycle(idList, stageList, nameList, call.getString("activeId", ""), call.getString("activeName", ""));
             call.resolve();
         } catch (org.json.JSONException unreadable) {
             call.reject("Unreadable stage cycle");
