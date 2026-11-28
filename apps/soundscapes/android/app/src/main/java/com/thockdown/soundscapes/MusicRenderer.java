@@ -65,6 +65,14 @@ final class MusicRenderer {
 
         /** The pool has songs again after `onPoolEmptied`: its next pick is cued; the session plays it. */
         void onPoolRefilled();
+
+        /**
+         * The FILE's own tags for a song that began decoding (title, artist,
+         * album, durationSec; any may be missing). The catalog's copy of them
+         * is filled in by the page lazily, so a song added a moment ago has
+         * none yet; the media session reads these for what it lacks.
+         */
+        void onFileTags(int songId, JSONObject tags);
     }
 
     static final class Song {
@@ -393,6 +401,9 @@ final class MusicRenderer {
             uris.put(song.id, song.uri);
             try {
                 decoder = new SongDecoder(context, song.uri, (long) (seconds * 1_000_000));
+                Song started = song;
+                // Off the playback path: opening the file for its tags must never delay a start or a skip.
+                TAGS.execute(() -> listener.onFileTags(started.id, fileTags(started.uri)));
                 cueOffsetFrames = Math.round(seconds * output.sampleRate);
                 return;
             } catch (Exception error) {
@@ -405,12 +416,20 @@ final class MusicRenderer {
         }
         decoding = null;
         if (!asked) return;
-        // Nothing left to play. Rendering on would play silence with the
+        if (unplayable == null) {
+            // The POOL is empty (no active set, a filter nothing matches, a
+            // library still loading): not a failure but a state the listener
+            // can leave, so the music WAITS for the pool rather than closing,
+            // and followPool starts it the moment the pool holds a song,
+            // however and in whatever order the pool came to hold one.
+            waitingForPool = true;
+            listener.onPoolEmptied();
+            return;
+        }
+        // Songs in a row could not be opened. Rendering on would play silence with the
         // clock of the last song heard running on past its end (a playing
         // lane, a peak of 0), so the music stops, saying why.
-        throw new NothingToPlay(unplayable == null
-            ? "Nothing to play: no song in the pool (no active set, or a filter nothing matches)"
-            : "Nothing to play: " + passedOver + " songs in a row could not be opened, the last with " + unplayable);
+        throw new NothingToPlay("Nothing to play: " + passedOver + " songs in a row could not be opened, the last with " + unplayable);
     }
 
     /** The music has nothing it can play; the renderer stops and the session reports it (MusicSession's onFailure). */
@@ -418,6 +437,48 @@ final class MusicRenderer {
         NothingToPlay(String message) {
             super(message);
         }
+    }
+
+    /** One low-priority thread for every renderer's tag reads: they wait, playback does not. */
+    private static final java.util.concurrent.ExecutorService TAGS = java.util.concurrent.Executors.newSingleThreadExecutor(runnable -> {
+        Thread thread = new Thread(runnable, "music-tags");
+        thread.setPriority(Thread.MIN_PRIORITY);
+        return thread;
+    });
+
+    /** The file's tags, read once per song started, on the TAGS thread (MediaMetadataRetriever opens the file). */
+    private JSONObject fileTags(Uri uri) {
+        JSONObject tags = new JSONObject();
+        android.media.MediaMetadataRetriever retriever = new android.media.MediaMetadataRetriever();
+        try {
+            retriever.setDataSource(context, uri);
+            putTag(tags, "title", retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_TITLE));
+            putTag(tags, "artist", retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_ARTIST));
+            putTag(tags, "album", retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_ALBUM));
+            String ms = retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION);
+            // The length as the extractor reports it, which a damaged file can get wrong: only a
+            // plausible one (above zero, under a day) is shown, so a bad value leaves the lock
+            // screen without a length rather than with a nonsense one, and loses no other tag.
+            try {
+                double sec = ms == null ? 0 : Long.parseLong(ms.trim()) / 1000.0;
+                if (sec > 0 && sec < 86400) tags.put("durationSec", sec);
+            } catch (NumberFormatException unreadable) {
+                // No length.
+            }
+        } catch (Exception unreadable) {
+            // A file without readable tags: the session shows what the catalog has.
+        } finally {
+            try {
+                retriever.release();
+            } catch (Exception ignored) {
+                // Releasing is best effort.
+            }
+        }
+        return tags;
+    }
+
+    private static void putTag(JSONObject tags, String key, String value) throws org.json.JSONException {
+        if (value != null && !value.trim().isEmpty()) tags.put(key, value.trim());
     }
 
     private void closeDecoder() {

@@ -91,6 +91,15 @@ final class MusicSession {
     private Boolean channel = null;
     private Integer heardId = null;
     /**
+     * The listener wants music and the pool has none (MusicRenderer's
+     * waitingForPool): the lane is held paused, and the first song the pool
+     * gains plays. THE RULE: music plays whenever its channel is in, play is
+     * on and the pool holds a song, whatever order those came about in. A
+     * pause, a stop or the channel switched out ends the wait, so a pool
+     * refilled after that stays silent.
+     */
+    private final PoolWait poolWait = new PoolWait();
+    /**
      * A song chosen as a start of playback (from paused or stopped): the lane
      * is held silent until this song is heard, then fades in from silence, so
      * nothing queued before the choice (the paused song, the pool's opening
@@ -206,6 +215,7 @@ final class MusicSession {
     }
 
     synchronized void pause() {
+        poolWait.cancel();
         if (output == null) return;
         output.setPaused(true);
         report();
@@ -428,13 +438,35 @@ final class MusicSession {
             org.json.JSONArray songs = new org.json.JSONObject(catalog()).getJSONArray("songs");
             for (int index = 0; index < songs.length(); index += 1) {
                 org.json.JSONObject song = songs.getJSONObject(index);
-                if (song.getInt("id") == heardId) return song;
+                if (song.getInt("id") != heardId) continue;
+                // What the catalog lacks (a song whose tags the page has not read yet), from the file itself.
+                org.json.JSONObject tags = fileTags.get(heardId);
+                if (tags != null) {
+                    org.json.JSONObject merged = new org.json.JSONObject(song.toString());
+                    for (String key : new String[] { "title", "artist", "album", "durationSec" }) {
+                        if (merged.optString(key, "").trim().isEmpty() || (key.equals("durationSec") && merged.optDouble(key, 0) <= 0)) {
+                            if (tags.has(key)) merged.put(key, tags.get(key));
+                        }
+                    }
+                    return merged;
+                }
+                return song;
             }
         } catch (org.json.JSONException unreadable) {
             // An unreadable catalog names nothing.
         }
         return null;
     }
+
+    /**
+     * The file tags of the songs last started (MusicRenderer.Listener.onFileTags), for what the catalog lacks:
+     * a few, since the renderer starts decoding the next song before the one heard has ended.
+     */
+    private final java.util.Map<Integer, org.json.JSONObject> fileTags = new java.util.LinkedHashMap<Integer, org.json.JSONObject>() {
+        @Override protected boolean removeEldestEntry(java.util.Map.Entry<Integer, org.json.JSONObject> eldest) {
+            return size() > 4;
+        }
+    };
 
     /** How far into the heard song the music is now, in seconds (the last report carried to the playhead). */
     synchronized double heardPosition() {
@@ -512,11 +544,21 @@ final class MusicSession {
             }
 
             @Override
+            public void onFileTags(int songId, org.json.JSONObject tags) {
+                synchronized (MusicSession.this) {
+                    if (renderer != self[0]) return;
+                    fileTags.put(songId, tags);
+                }
+                SoundscapePlaybackService.refreshIfRunning();
+            }
+
+            @Override
             public void onPoolEmptied() {
                 synchronized (MusicSession.this) {
                     if (renderer != self[0] || output == null) return;
                     // A pause's fade, so nothing clicks; the song heard is gone from the screen.
                     output.setPaused(true);
+                    poolWait.emptied();
                     heardId = null;
                     heardSeconds = 0;
                     report();
@@ -528,7 +570,7 @@ final class MusicSession {
             @Override
             public void onPoolRefilled() {
                 synchronized (MusicSession.this) {
-                    if (renderer != self[0] || output == null || !channelOn()) return;
+                    if (renderer != self[0] || output == null || !channelOn() || !poolWait.refilled()) return;
                     output.setPaused(false);
                     report();
                 }
@@ -608,6 +650,7 @@ final class MusicSession {
     }
 
     private void close() {
+        poolWait.cancel();
         startingSong = null;
         queueJson = "[]";
         if (renderer != null) {
