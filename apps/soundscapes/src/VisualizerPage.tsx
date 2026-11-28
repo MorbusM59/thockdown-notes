@@ -8,7 +8,7 @@
  * for the tab it was opened from (so the scene draws no exit box); the music
  * plays on.
  */
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useBeatGridMirror } from '@thockdown/visualizer/beat/useBeatGridMirror'
 import { liveStyleTarget } from '@thockdown/visualizer/shared/liveStyle'
 import { VisualizerScene } from '@thockdown/visualizer/visualizer/VisualizerScene'
@@ -51,14 +51,42 @@ export function VisualizerPage({ onExit, colors, mode, visualizer, beatSettings,
   // Double size draws the page at half the screen's resolution and scales it
   // up 2x, a quarter of the pixels (MainActivity's x n mode), as the desktop's
   // window zoom doubles its page; the font is halved inside it.
-  useEffect(() => { void setDisplayScale(double ? 2 : 1) }, [double])
+  // The scene renders for the x n mode IN EFFECT (`scale`), not the one
+  // asked for: it changes only once the WebView has its new size, under the
+  // native copy of the screen, so the change is one frame (display.ts's settle).
+  const [scale, setScale] = useState(1)
+  const scaleRef = useRef(1)
+  const committed = useRef<(() => void) | null>(null)
+  useLayoutEffect(() => {
+    committed.current?.()
+    committed.current = null
+  }, [scale])
+  const commit = useCallback((next: number) => new Promise<void>((resolve) => {
+    if (next === scaleRef.current) { resolve(); return }
+    scaleRef.current = next
+    committed.current = resolve
+    setScale(next)
+  }), [])
+  // The changes run one at a time, in the order asked.
+  const changes = useRef<Promise<void>>(Promise.resolve())
+  const change = useCallback((run: () => Promise<void>) => { changes.current = changes.current.then(run, run) }, [])
+  const opened = useRef(false)
   useEffect(() => {
-    void setVisualizerOpen(true)
+    if (!opened.current) return
+    change(() => setDisplayScale(double ? 2 : 1, commit))
+  }, [double, change, commit])
+  useEffect(() => {
+    opened.current = true
+    // Opening applies the saved mode; the scale effect above covers later changes.
+    change(() => setDisplayScale(double ? 2 : 1, async () => {}).then(() => setVisualizerOpen(true, commit)))
     const stopMeasuring = measureVisualizerFrameRate()
     return () => {
       stopMeasuring()
-      void setVisualizerOpen(false)
+      opened.current = false
+      // The page is gone: what is rendered now is the app's, already committed.
+      change(() => setVisualizerOpen(false, async () => {}))
     }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
   // The back gesture leaves the visualizer rather than the app.
   useEffect(() => {
@@ -72,7 +100,7 @@ export function VisualizerPage({ onExit, colors, mode, visualizer, beatSettings,
   }, [onExit])
   // The keyboard must not relayout the scene (keyboardSteadyFrame.ts).
   const pageRef = useRef<HTMLDivElement | null>(null)
-  const pageFont = visualizerFontForMode(font, double)
+  const pageFont = visualizerFontForMode(font, scale > 1)
   useEffect(() => holdFrameWhileTyping(pageRef.current!), [])
   return (
     <div ref={pageRef} className="visualizer-page">
@@ -81,7 +109,7 @@ export function VisualizerPage({ onExit, colors, mode, visualizer, beatSettings,
         boxPx={visualizerBoxPx(pageFont)}
         fontFamily={monoFontFamily(font.style)}
         fontSizePx={pageFont.sizePx}
-        pixelScale={double ? 2 : 1}
+        pixelScale={scale}
         solidMaxPixelRatio={1.5}
         sceneSeed="soundscapes"
         gridOutlineRef={gridRef}

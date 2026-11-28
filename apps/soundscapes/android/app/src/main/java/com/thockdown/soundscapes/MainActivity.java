@@ -1,6 +1,12 @@
 package com.thockdown.soundscapes;
 
 import android.content.SharedPreferences;
+import android.graphics.Bitmap;
+import android.os.Handler;
+import android.os.Looper;
+import android.view.PixelCopy;
+import android.webkit.WebView;
+import java.util.function.IntConsumer;
 import android.content.pm.ActivityInfo;
 import android.os.Bundle;
 import android.view.Gravity;
@@ -57,6 +63,25 @@ public class MainActivity extends BridgeActivity {
      */
     private boolean landscape = false;
     private boolean visualizerOpen = false;
+    /** The x n mode the WebView is laid out for now (applyDisplayScale). */
+    private int appliedScale = MIN_DISPLAY_SCALE;
+    /**
+     * A change of x n mode is one frame on screen, not several: the WebView's
+     * scale is a view property and takes effect on the next frame, while its
+     * new size reaches the page, is laid out and painted several frames
+     * later, so between the two the old picture is drawn at the new scale
+     * (a page half the screen's size in its top-left quarter, or twice the
+     * screen's). So the screen as it was is copied (PixelCopy) and laid over
+     * the window, the change is made under it, and the copy is taken away
+     * only once the page reports that it has rendered for the new size
+     * (revealDisplay, from the page's Display.ready) and the WebView has
+     * drawn that state (postVisualStateCallback).
+     */
+    private ImageView scaleCover;
+    /** Takes the cover away if the page never reports: it must not freeze the screen. */
+    private static final long SCALE_COVER_BOUND_MS = 1000;
+    private final Handler mainHandler = new Handler(Looper.getMainLooper());
+    private long coverGeneration = 0;
 
     @Override
     public void onStart() {
@@ -104,20 +129,26 @@ public class MainActivity extends BridgeActivity {
         landscape = display.getBoolean(LANDSCAPE_KEY, false);
         View webView = getBridge().getWebView();
         ((View) webView.getParent()).addOnLayoutChangeListener((parent, l, t, r, b, ol, ot, or, ob) -> {
-            if (r - l != or - ol || b - t != ob - ot) applyDisplayScale();
+            if (r - l != or - ol || b - t != ob - ot) applyDisplayScale(null);
         });
-        applyDisplayScale();
+        applyDisplayScale(null);
     }
 
     int displayScale() {
         return displayScale;
     }
 
-    void setDisplayScale(int scale) {
+    /** `applied` receives the WebView's new width in pixels when the change is covered, -1 when nothing changed. */
+    void setDisplayScale(int scale, IntConsumer applied) {
         displayScale = scale;
         SharedPreferences.Editor editor = getSharedPreferences(DISPLAY_PREFERENCES, MODE_PRIVATE).edit();
         editor.putInt(DISPLAY_SCALE_KEY, scale).apply();
-        runOnUiThread(this::applyDisplayScale);
+        runOnUiThread(() -> applyDisplayScale(applied));
+    }
+
+    /** The x n mode in effect now. */
+    int appliedScale() {
+        return appliedScale;
     }
 
     boolean landscape() {
@@ -130,12 +161,12 @@ public class MainActivity extends BridgeActivity {
         runOnUiThread(this::applyOrientation);
     }
 
-    void setVisualizerOpen(boolean open) {
+    void setVisualizerOpen(boolean open, IntConsumer applied) {
         visualizerOpen = open;
         runOnUiThread(() -> {
             applyOrientation();
             applySystemBars();
-            applyDisplayScale();
+            applyDisplayScale(applied);
         });
     }
 
@@ -162,12 +193,60 @@ public class MainActivity extends BridgeActivity {
             : ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
     }
 
-    /** Sizes and scales the WebView for the current x n mode against its parent's size. */
-    private void applyDisplayScale() {
+    /**
+     * Sizes and scales the WebView for the current x n mode against its
+     * parent's size. A change of mode is made under a copy of the screen
+     * (scaleCover) and `applied`, when given, then receives the WebView's new
+     * width in pixels; with no change of mode it receives -1 at once. A
+     * resize of the parent (`applied` null) is applied directly.
+     */
+    private void applyDisplayScale(IntConsumer applied) {
         View webView = getBridge().getWebView();
         View parent = (View) webView.getParent();
         // Only the visualizer is drawn at x n; the rest of the app always at x1.
         int n = visualizerOpen ? displayScale : MIN_DISPLAY_SCALE;
+        int width = parent.getWidth();
+        int height = parent.getHeight();
+        if (applied == null || n == appliedScale || width == 0 || height == 0) {
+            layoutForScale(n);
+            if (applied != null) applied.accept(-1);
+            return;
+        }
+        if (scaleCover != null) {
+            // Already covered (a second change before the page reported the first): change under the same cover.
+            layoutForScale(n);
+            armCoverBound();
+            applied.accept(webViewWidthFor(n, width));
+            return;
+        }
+        Bitmap shot = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
+        int[] at = new int[2];
+        parent.getLocationInWindow(at);
+        PixelCopy.request(getWindow(), new android.graphics.Rect(at[0], at[1], at[0] + width, at[1] + height), shot, (result) -> {
+            // The mode may have moved on while the copy was taken: apply whatever is current.
+            int now = visualizerOpen ? displayScale : MIN_DISPLAY_SCALE;
+            if (result == PixelCopy.SUCCESS) {
+                ImageView cover = new ImageView(this);
+                cover.setImageBitmap(shot);
+                cover.setScaleType(ImageView.ScaleType.FIT_XY);
+                cover.setClickable(true);
+                cover.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+                ((ViewGroup) parent).addView(cover, new ViewGroup.LayoutParams(width, height));
+                scaleCover = cover;
+                armCoverBound();
+            }
+            layoutForScale(now);
+            applied.accept(scaleCover != null ? webViewWidthFor(now, width) : -1);
+        }, mainHandler);
+    }
+
+    private static int webViewWidthFor(int n, int parentWidth) {
+        return n == 1 ? parentWidth : (parentWidth + n - 1) / n;
+    }
+
+    private void layoutForScale(int n) {
+        View webView = getBridge().getWebView();
+        View parent = (View) webView.getParent();
         ViewGroup.LayoutParams params = webView.getLayoutParams();
         int width = parent.getWidth();
         int height = parent.getHeight();
@@ -189,6 +268,37 @@ public class MainActivity extends BridgeActivity {
         // The layer is drawn up with filtering off, so each of its pixels
         // becomes an n x n block of screen pixels with no interpolation.
         webView.setLayerType(n == 1 ? View.LAYER_TYPE_NONE : View.LAYER_TYPE_HARDWARE, n == 1 ? null : UNFILTERED_LAYER);
+        if (width != 0 && height != 0) appliedScale = n;
+    }
+
+    private void armCoverBound() {
+        long generation = ++coverGeneration;
+        mainHandler.postDelayed(() -> { if (generation == coverGeneration) removeScaleCover(); }, SCALE_COVER_BOUND_MS);
+    }
+
+    /**
+     * The page has rendered for the WebView's new size (Display.ready): the
+     * cover goes in the frame the WebView first draws that state.
+     */
+    void revealDisplay() {
+        runOnUiThread(() -> {
+            if (scaleCover == null) return;
+            long generation = coverGeneration;
+            ((WebView) getBridge().getWebView()).postVisualStateCallback(generation, new WebView.VisualStateCallback() {
+                @Override
+                public void onComplete(long requestId) {
+                    if (requestId == coverGeneration) removeScaleCover();
+                }
+            });
+        });
+    }
+
+    private void removeScaleCover() {
+        ImageView cover = scaleCover;
+        if (cover == null) return;
+        scaleCover = null;
+        coverGeneration++;
+        ((ViewGroup) cover.getParent()).removeView(cover);
     }
 
     private void addLaunchOverlay() {
