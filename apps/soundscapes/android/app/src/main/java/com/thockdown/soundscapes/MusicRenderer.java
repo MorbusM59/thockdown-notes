@@ -405,12 +405,20 @@ final class MusicRenderer {
         }
         decoding = null;
         if (!asked) return;
-        // Nothing left to play. Rendering on would play silence with the
+        if (unplayable == null) {
+            // The POOL is empty (no active set, a filter nothing matches, a
+            // library still loading): not a failure but a state the listener
+            // can leave, so the music WAITS for the pool rather than closing,
+            // and followPool starts it the moment the pool holds a song,
+            // however and in whatever order the pool came to hold one.
+            waitingForPool = true;
+            listener.onPoolEmptied();
+            return;
+        }
+        // Songs in a row could not be opened. Rendering on would play silence with the
         // clock of the last song heard running on past its end (a playing
         // lane, a peak of 0), so the music stops, saying why.
-        throw new NothingToPlay(unplayable == null
-            ? "Nothing to play: no song in the pool (no active set, or a filter nothing matches)"
-            : "Nothing to play: " + passedOver + " songs in a row could not be opened, the last with " + unplayable);
+        throw new NothingToPlay("Nothing to play: " + passedOver + " songs in a row could not be opened, the last with " + unplayable);
     }
 
     /** The music has nothing it can play; the renderer stops and the session reports it (MusicSession's onFailure). */

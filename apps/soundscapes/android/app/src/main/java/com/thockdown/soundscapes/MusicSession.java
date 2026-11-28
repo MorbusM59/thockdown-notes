@@ -91,6 +91,15 @@ final class MusicSession {
     private Boolean channel = null;
     private Integer heardId = null;
     /**
+     * The listener wants music and the pool has none (MusicRenderer's
+     * waitingForPool): the lane is held paused, and the first song the pool
+     * gains plays. THE RULE: music plays whenever its channel is in, play is
+     * on and the pool holds a song, whatever order those came about in. A
+     * pause, a stop or the channel switched out ends the wait, so a pool
+     * refilled after that stays silent.
+     */
+    private boolean waitingForPool = false;
+    /**
      * A song chosen as a start of playback (from paused or stopped): the lane
      * is held silent until this song is heard, then fades in from silence, so
      * nothing queued before the choice (the paused song, the pool's opening
@@ -206,6 +215,7 @@ final class MusicSession {
     }
 
     synchronized void pause() {
+        waitingForPool = false;
         if (output == null) return;
         output.setPaused(true);
         report();
@@ -517,6 +527,7 @@ final class MusicSession {
                     if (renderer != self[0] || output == null) return;
                     // A pause's fade, so nothing clicks; the song heard is gone from the screen.
                     output.setPaused(true);
+                    waitingForPool = true;
                     heardId = null;
                     heardSeconds = 0;
                     report();
@@ -528,7 +539,8 @@ final class MusicSession {
             @Override
             public void onPoolRefilled() {
                 synchronized (MusicSession.this) {
-                    if (renderer != self[0] || output == null || !channelOn()) return;
+                    if (renderer != self[0] || output == null || !channelOn() || !waitingForPool) return;
+                    waitingForPool = false;
                     output.setPaused(false);
                     report();
                 }
@@ -608,6 +620,7 @@ final class MusicSession {
     }
 
     private void close() {
+        waitingForPool = false;
         startingSong = null;
         queueJson = "[]";
         if (renderer != null) {
