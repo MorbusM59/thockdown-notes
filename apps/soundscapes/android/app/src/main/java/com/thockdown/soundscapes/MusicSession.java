@@ -98,7 +98,7 @@ final class MusicSession {
      * pause, a stop or the channel switched out ends the wait, so a pool
      * refilled after that stays silent.
      */
-    private boolean waitingForPool = false;
+    private final PoolWait poolWait = new PoolWait();
     /**
      * A song chosen as a start of playback (from paused or stopped): the lane
      * is held silent until this song is heard, then fades in from silence, so
@@ -215,7 +215,7 @@ final class MusicSession {
     }
 
     synchronized void pause() {
-        waitingForPool = false;
+        poolWait.cancel();
         if (output == null) return;
         output.setPaused(true);
         report();
@@ -558,7 +558,7 @@ final class MusicSession {
                     if (renderer != self[0] || output == null) return;
                     // A pause's fade, so nothing clicks; the song heard is gone from the screen.
                     output.setPaused(true);
-                    waitingForPool = true;
+                    poolWait.emptied();
                     heardId = null;
                     heardSeconds = 0;
                     report();
@@ -570,8 +570,7 @@ final class MusicSession {
             @Override
             public void onPoolRefilled() {
                 synchronized (MusicSession.this) {
-                    if (renderer != self[0] || output == null || !channelOn() || !waitingForPool) return;
-                    waitingForPool = false;
+                    if (renderer != self[0] || output == null || !channelOn() || !poolWait.refilled()) return;
                     output.setPaused(false);
                     report();
                 }
@@ -651,7 +650,7 @@ final class MusicSession {
     }
 
     private void close() {
-        waitingForPool = false;
+        poolWait.cancel();
         startingSong = null;
         queueJson = "[]";
         if (renderer != null) {

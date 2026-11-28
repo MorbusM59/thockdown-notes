@@ -401,7 +401,9 @@ final class MusicRenderer {
             uris.put(song.id, song.uri);
             try {
                 decoder = new SongDecoder(context, song.uri, (long) (seconds * 1_000_000));
-                listener.onFileTags(song.id, fileTags(song.uri));
+                Song started = song;
+                // Off the playback path: opening the file for its tags must never delay a start or a skip.
+                TAGS.execute(() -> listener.onFileTags(started.id, fileTags(started.uri)));
                 cueOffsetFrames = Math.round(seconds * output.sampleRate);
                 return;
             } catch (Exception error) {
@@ -437,7 +439,14 @@ final class MusicRenderer {
         }
     }
 
-    /** The file's tags, read once per song started, on this renderer's thread (MediaMetadataRetriever opens the file). */
+    /** One low-priority thread for every renderer's tag reads: they wait, playback does not. */
+    private static final java.util.concurrent.ExecutorService TAGS = java.util.concurrent.Executors.newSingleThreadExecutor(runnable -> {
+        Thread thread = new Thread(runnable, "music-tags");
+        thread.setPriority(Thread.MIN_PRIORITY);
+        return thread;
+    });
+
+    /** The file's tags, read once per song started, on the TAGS thread (MediaMetadataRetriever opens the file). */
     private JSONObject fileTags(Uri uri) {
         JSONObject tags = new JSONObject();
         android.media.MediaMetadataRetriever retriever = new android.media.MediaMetadataRetriever();
