@@ -456,7 +456,15 @@ final class MusicRenderer {
             putTag(tags, "artist", retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_ARTIST));
             putTag(tags, "album", retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_ALBUM));
             String ms = retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION);
-            if (ms != null) tags.put("durationSec", Long.parseLong(ms.trim()) / 1000.0);
+            // The length as the extractor reports it, which a damaged file can get wrong: only a
+            // plausible one (above zero, under a day) is shown, so a bad value leaves the lock
+            // screen without a length rather than with a nonsense one, and loses no other tag.
+            try {
+                double sec = ms == null ? 0 : Long.parseLong(ms.trim()) / 1000.0;
+                if (sec > 0 && sec < 86400) tags.put("durationSec", sec);
+            } catch (NumberFormatException unreadable) {
+                // No length.
+            }
         } catch (Exception unreadable) {
             // A file without readable tags: the session shows what the catalog has.
         } finally {
