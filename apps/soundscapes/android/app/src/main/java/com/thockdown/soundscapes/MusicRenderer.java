@@ -65,6 +65,14 @@ final class MusicRenderer {
 
         /** The pool has songs again after `onPoolEmptied`: its next pick is cued; the session plays it. */
         void onPoolRefilled();
+
+        /**
+         * The FILE's own tags for a song that began decoding (title, artist,
+         * album, durationSec; any may be missing). The catalog's copy of them
+         * is filled in by the page lazily, so a song added a moment ago has
+         * none yet; the media session reads these for what it lacks.
+         */
+        void onFileTags(int songId, JSONObject tags);
     }
 
     static final class Song {
@@ -393,6 +401,7 @@ final class MusicRenderer {
             uris.put(song.id, song.uri);
             try {
                 decoder = new SongDecoder(context, song.uri, (long) (seconds * 1_000_000));
+                listener.onFileTags(song.id, fileTags(song.uri));
                 cueOffsetFrames = Math.round(seconds * output.sampleRate);
                 return;
             } catch (Exception error) {
@@ -426,6 +435,33 @@ final class MusicRenderer {
         NothingToPlay(String message) {
             super(message);
         }
+    }
+
+    /** The file's tags, read once per song started, on this renderer's thread (MediaMetadataRetriever opens the file). */
+    private JSONObject fileTags(Uri uri) {
+        JSONObject tags = new JSONObject();
+        android.media.MediaMetadataRetriever retriever = new android.media.MediaMetadataRetriever();
+        try {
+            retriever.setDataSource(context, uri);
+            putTag(tags, "title", retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_TITLE));
+            putTag(tags, "artist", retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_ARTIST));
+            putTag(tags, "album", retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_ALBUM));
+            String ms = retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION);
+            if (ms != null) tags.put("durationSec", Long.parseLong(ms.trim()) / 1000.0);
+        } catch (Exception unreadable) {
+            // A file without readable tags: the session shows what the catalog has.
+        } finally {
+            try {
+                retriever.release();
+            } catch (Exception ignored) {
+                // Releasing is best effort.
+            }
+        }
+        return tags;
+    }
+
+    private static void putTag(JSONObject tags, String key, String value) throws org.json.JSONException {
+        if (value != null && !value.trim().isEmpty()) tags.put(key, value.trim());
     }
 
     private void closeDecoder() {

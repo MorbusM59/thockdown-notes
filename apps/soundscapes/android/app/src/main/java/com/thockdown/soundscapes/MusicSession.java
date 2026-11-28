@@ -438,13 +438,35 @@ final class MusicSession {
             org.json.JSONArray songs = new org.json.JSONObject(catalog()).getJSONArray("songs");
             for (int index = 0; index < songs.length(); index += 1) {
                 org.json.JSONObject song = songs.getJSONObject(index);
-                if (song.getInt("id") == heardId) return song;
+                if (song.getInt("id") != heardId) continue;
+                // What the catalog lacks (a song whose tags the page has not read yet), from the file itself.
+                org.json.JSONObject tags = fileTags.get(heardId);
+                if (tags != null) {
+                    org.json.JSONObject merged = new org.json.JSONObject(song.toString());
+                    for (String key : new String[] { "title", "artist", "album", "durationSec" }) {
+                        if (merged.optString(key, "").trim().isEmpty() || (key.equals("durationSec") && merged.optDouble(key, 0) <= 0)) {
+                            if (tags.has(key)) merged.put(key, tags.get(key));
+                        }
+                    }
+                    return merged;
+                }
+                return song;
             }
         } catch (org.json.JSONException unreadable) {
             // An unreadable catalog names nothing.
         }
         return null;
     }
+
+    /**
+     * The file tags of the songs last started (MusicRenderer.Listener.onFileTags), for what the catalog lacks:
+     * a few, since the renderer starts decoding the next song before the one heard has ended.
+     */
+    private final java.util.Map<Integer, org.json.JSONObject> fileTags = new java.util.LinkedHashMap<Integer, org.json.JSONObject>() {
+        @Override protected boolean removeEldestEntry(java.util.Map.Entry<Integer, org.json.JSONObject> eldest) {
+            return size() > 4;
+        }
+    };
 
     /** How far into the heard song the music is now, in seconds (the last report carried to the playhead). */
     synchronized double heardPosition() {
@@ -519,6 +541,15 @@ final class MusicSession {
                 synchronized (MusicSession.this) {
                     write(ROTATION_FILE, rotationJson);
                 }
+            }
+
+            @Override
+            public void onFileTags(int songId, org.json.JSONObject tags) {
+                synchronized (MusicSession.this) {
+                    if (renderer != self[0]) return;
+                    fileTags.put(songId, tags);
+                }
+                SoundscapePlaybackService.refreshIfRunning();
             }
 
             @Override
