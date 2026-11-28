@@ -189,13 +189,23 @@ final class MusicSession {
     // The soundstages "next soundstage" cycles through (Android Auto), as the page published them.
     private String[] cycleIds = new String[0];
     private String[] cycleStages = new String[0];
+    private String[] cycleNames = new String[0];
     private String cycleActiveId = null;
+    private String activeStageName = "";
 
-    /** The page's soundstages in cycle order, each with its stage, and the active one (MusicPlugin's setStageCycle). */
-    synchronized void setStageCycle(String[] ids, String[] stages, String activeId) {
+    /** The page's soundstages in cycle order, each with its stage and name, and the active one (MusicPlugin's setStageCycle). */
+    synchronized void setStageCycle(String[] ids, String[] stages, String[] names, String activeId, String activeName) {
         cycleIds = ids;
         cycleStages = stages;
+        cycleNames = names;
         cycleActiveId = activeId;
+        activeStageName = activeName == null ? "" : activeName;
+        SoundscapePlaybackService.refreshIfRunning();
+    }
+
+    /** The name of the soundstage heard, for the car and the lock screen; empty before the page published one. */
+    synchronized String stageName() {
+        return activeStageName;
     }
 
     /** Step to the next soundstage of the cycle, wrapping round, heard at once; the page follows (`onStage`). */
@@ -204,6 +214,7 @@ final class MusicSession {
         int at = java.util.Arrays.asList(cycleIds).indexOf(cycleActiveId);
         int next = (at + 1) % cycleIds.length;
         cycleActiveId = cycleIds[next];
+        activeStageName = cycleNames[next];
         setStage(cycleStages[next]);
         if (listener != null) listener.onStage(cycleActiveId);
     }

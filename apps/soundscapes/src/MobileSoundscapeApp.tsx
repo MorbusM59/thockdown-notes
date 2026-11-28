@@ -284,7 +284,9 @@ export function MobileSoundscapeApp() {
       const preset = presets.find((entry) => entry.id === id)
       return JSON.stringify(musicStageOf(preset ? preset.settings : activeStage))
     })
-    void nativeMusic.setStageCycle({ ids, stages, activeId: soundstages.activeId })
+    const names = ids.map((id) => presets.find((entry) => entry.id === id)?.name ?? '')
+    const activeName = presets.find((entry) => entry.id === soundstages.activeId)?.name ?? ''
+    void nativeMusic.setStageCycle({ ids, stages, names, activeId: soundstages.activeId, activeName })
   }, [soundstages, activeStage])
   useEffect(() => {
     if (!nativeMusic) return
