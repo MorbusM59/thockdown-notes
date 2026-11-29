@@ -1,0 +1,66 @@
+# Beat sync: history and the rules it taught
+
+**Read this before changing anything on the sync path.** Beat sync (what the visualizer, the caret and the grid beat show lining up with what is heard) has been won back step by step, and several of those gains were lost to a change made for some other reason. This document is that history. The checklist at the end is what every change on the path goes through, and **a sync-path change needs Joe's OK and a device check before it lands** (Joe, 2026-11-29).
+
+## The sync path
+
+The path runs from a decoded sample to the frame Joe sees. A change to any of these is a sync-path change:
+
+- **The analysis's timeline**: `packages/visualizer/sound/musicDecodeStream.ts` (decoding, seeking, the mp3 encoder-delay shift from `mp3EncoderDelay.ts`), `musicAnalysis.ts` (when a resync decodes afresh), `beatMap.ts`, `drumScore.ts`.
+- **The heard clock**: `musicBeat.ts` (`heardLagSec`, the follower, masking), `musicTempo.ts`, the beat delay and its per-device storage.
+- **The phone's clock**: `apps/soundscapes/src/nativeClock.ts` and `nativeMusic*`, and natively `MusicRenderer.java`'s reported frame and the output's timestamps (`heardNanos`, `sentNanos`).
+- **What the analysis reads**: `MusicFileServer.java`'s ranges, through the WebView.
+
+## Incidents
+
+Each entry gives what changed, what Joe saw, the root cause, the fix, and the lesson.
+
+### 2026-10-24 · The analysis's timeline was not the element's (45f383d0)
+- **Change:** the visualizer stopped playing a silent copy and analysed the decoded track instead (0403a77b).
+- **Cause:** Mediabunny keeps an mp3's encoder padding and Chromium drops it, so the two timelines differ by the LAME delay.
+- **Fix:** restamp every mp3 sample by `mp3EncoderDelaySec`.
+- **Lesson:** "time" means a specific timeline. Name which one, and check a decoder's timestamps against the player's, not against themselves.
+
+### 2026-11-20 · The pulse was 170 ms late on desktop
+- **Symptom:** every visual signal was uniformly late. Joe had hand-set the delay to about −200 ms.
+- **Cause:** the heard lag added `baseLatency` and `outputLatency`, but Chromium's `outputLatency` already includes the 8192-frame buffer, so it was counted twice. The tap test clamped negative lags to 0, so it reported "agrees" when it didn't.
+- **Fix:** take `max(baseLatency, outputLatency)` (`desktopMusicListening.ts`'s `outputLatencySec`), delete `BEAT_DELAY_OFFSET_MS`, and keep calibration signed.
+- **Lesson:** a constant offset that "fixes" sync is hiding a double count or an omission. A test that clamps its own error can't fail.
+
+### 2026-11-25/26 · Long tracks on the phone lost their beat map
+- **Cause:** the WebView cut long range bodies short (eb94650f).
+- **Cause:** the file server walked from byte 0 to each range's start (694360bf).
+- **Cause:** the WebView applied the Range itself on top of the server's, so the byte at 4096 came from 8192. That made the beats wrong, not just slow (#163, e36712d3, caught by `MusicFileServerRangeTest` on the emulator).
+- **Lesson:** the phone's byte path is not a desktop HTTP server. A test against a Node server proves nothing about the WebView's Range handling. Only the emulator test does.
+
+### 2026-11-26 · Phone sync moved from try to try (#160, 01e50a99)
+- **Cause:** the page timed the native position by when the report arrived, and that position was what was handed to the output, not what was heard.
+- **Fix:** every report carries the track's presentation timestamp (`heardNanos`) and `sentNanos`, and `nativeClock.ts` maps them by the least delivery seen.
+- **Lesson:** time a report by its frame's presentation timestamp, never by when it arrived.
+
+### 2026-11-27/28 · Reported position named the handed-over frame (ebadc071, 2ffcd587, 1b90ce20, 11f1737c / #180, a80c3e52 / #181)
+- **Symptom:** with deep buffers (screen off, 4 s and more) the visuals and the lock screen ran seconds ahead.
+- **Fix:** report the position with the frame it describes (`MusicRenderer.reportedFrame`). `MusicReportClockTest` on the emulator asserts that the reported frame's latency holds within 30 ms.
+- **Lesson:** every buffer-depth change (deep background buffer, collapse on a press) is a sync-path change, even when it was made for battery or responsiveness.
+
+### 2026-11-29 · Fast mp3 seek put the beat map elsewhere in the song (0bab063, reverted b1cc5b5)
+- **Change:** constant-bitrate mp3s jumped to a frame by byte arithmetic instead of Mediabunny's walk from the file start, to make the first beats appear sooner on long mixes.
+- **Symptom:** after a deep jump on the phone, the beat map was completely out of sync, as if it were somewhere else in the song.
+- **Verification that missed it:** `apps/soundscapes/scripts/verifyMp3Seek.mjs` compared the jump against a full decode, sample for sample, on desktop Chromium through a Node range server, on the three reference songs and five encodings. It found zero differences.
+- **Cause:** not yet known. A variable-bitrate file without a Xing tag was ruled out, because it falls back to the walk and stays exact. Joe's file (head bytes) is the next step.
+- **Lessons:**
+  - The change was proposed for speed and landed by mistake before Joe saw the offsets (`npm run land -- --dry-run` ignored the flag and landed; unknown flags are now refused, #189).
+  - A desktop-only proof, however exact, is not a proof for the phone (see the 2026-11-26 Range incident).
+  - A harness that runs the code under test as its own reference can only see self-inconsistency, not a wrong position that both sides share.
+  - Speed is never a reason to touch the timeline without a device check.
+
+## Before touching sync
+
+1. **Name the timeline.** Say which clock each number is on: decoded media time, the element's time, the handed-over frame, or the heard frame. A change must not move one relative to another unless that move is the point.
+2. **Read this history** for the area you touch, and say which past incident your change could repeat.
+3. **Write down what would show the change is wrong**, then use an instrument that can see it. For anything the phone runs, that means the emulator (`apps/soundscapes/android/deviceTests.sh`), not desktop Chromium or a Node server. Say what the instrument cannot see.
+4. **The reference must be independent** of the code under test: the player's own timestamps, Joe's ground-truth grids in `/mnt/project-files/beatmap/` (51 ms earlier than Joe's player), or a full decode from the file's start.
+5. **Deep jumps are a standard case:** start, a few seconds in, minutes in, and near the end of a long file (an hour or more), for every format the phone plays.
+6. **No tuning offsets.** A constant that makes sync look right is a bug being hidden.
+7. **Joe's OK before landing, and a device check by Joe after building.** Speed or cleanup alone never justifies a sync-path change. Make it its own commit, so it can be reverted alone.
+8. **Add an entry here** for every regression: what changed, the symptom, the cause, the fix, and the lesson.
