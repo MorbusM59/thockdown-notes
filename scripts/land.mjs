@@ -7,6 +7,9 @@
 //      origin/main (scripts/verify.mjs says exactly what that cuts and why it
 //      leaves no hole). `npm run land -- --full` runs the full check instead,
 //      for a checkpoint; CI runs the full check on main after every landing.
+//      `--dry-run` runs every check and stops short of the push. Any other
+//      argument is refused before anything runs: a mistyped flag must never
+//      land.
 //   3. LOW IMPACT (scripts/impact.mjs): main is fast-forwarded to the branch
 //      and pushed.
 //      HIGH IMPACT: nothing is pushed to main. The branch goes through a pull
@@ -31,6 +34,12 @@ function fail(message, detail) {
   process.exit(1)
 }
 
+const FLAGS = new Set(['--full', '--dry-run'])
+const args = process.argv.slice(2)
+const unknown = args.filter((arg) => !FLAGS.has(arg))
+if (unknown.length) fail(`unknown argument ${unknown.join(' ')}; nothing was run (accepted: ${[...FLAGS].join(', ')})`)
+const dryRun = args.includes('--dry-run')
+
 const branch = git('rev-parse', '--abbrev-ref', 'HEAD')
 if (branch === 'main') fail('run this from a working branch, not main')
 if (git('status', '--porcelain')) fail('the working tree has uncommitted changes')
@@ -42,7 +51,7 @@ const ff = spawnSync('git', ['merge-base', '--is-ancestor', 'origin/main', 'HEAD
 if (ff.status !== 0) fail('not a fast-forward of origin/main: merge origin/main into the branch, or open a pull request')
 if (git('rev-parse', 'origin/main') === head) fail('nothing to land: main is already at HEAD')
 
-const scoped = process.argv.includes('--full') ? [] : ['--', '--since', 'origin/main']
+const scoped = args.includes('--full') ? [] : ['--', '--since', 'origin/main']
 const verify = spawnSync('npm', ['run', 'verify', ...scoped], { stdio: 'inherit', shell: process.platform === 'win32' })
 if (verify.status !== 0) fail('verify failed; nothing was landed')
 
@@ -55,5 +64,9 @@ if (hits.length) {
   process.exit(3)
 }
 
+if (dryRun) {
+  console.log(`\nland: dry run, all checks green; main would fast-forward to ${head.slice(0, 7)}. Nothing was pushed.`)
+  process.exit(0)
+}
 git('push', '--quiet', 'origin', 'HEAD:main')
 console.log(`\nland: main fast-forwarded to ${head.slice(0, 7)}`)
