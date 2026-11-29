@@ -13,6 +13,7 @@
  * are more controls, not a second path to the engine.
  */
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactElement } from 'react'
+import { useDisplayMode } from './useDisplayMode'
 import { readNowPlaying, subscribeNowPlaying } from '@thockdown/visualizer/sound/nowPlaying'
 import { useOutputDevice } from '@thockdown/visualizer/sound/outputDevice'
 import { soundscapeConfiguration, soundscapeEngine } from '@thockdown/soundscape/SoundscapeEngine'
@@ -317,6 +318,9 @@ export function MobileSoundscapeApp() {
   useEffect(() => saveVisualizerFont(visualizerFont), [visualizerFont])
   const [visualizerDouble, setVisualizerDouble] = useState(loadVisualizerDouble)
   useEffect(() => saveVisualizerDouble(visualizerDouble), [visualizerDouble])
+  // What the screen shows NOW, which follows the visualizer's open state and
+  // double size through one fixed sequence (useDisplayMode.ts).
+  const display = useDisplayMode(visualizerOpen, visualizerDouble, loadVisualizerPage)
   useEffect(() => saveBeatSettings(beatSettings), [beatSettings])
   useEffect(() => {
     if (!nativeMusic) return
@@ -876,7 +880,7 @@ export function MobileSoundscapeApp() {
         <DragLayer />
         <div className="app-sheen">
           <div className={`app-shell mobile-app-shell${theme.shadowFlip ? ' shadow-flip' : ''}`} style={shellStyle}>
-            {visualizerOpen ? <Suspense fallback={null}><VisualizerPage onExit={closeVisualizer} colors={loadout.visualizerColors} mode={look.mode} visualizer={visualizer} beatSettings={beatSettings} font={visualizerFont} double={visualizerDouble} orbGestures={orbGestures} /></Suspense> : null}
+            {display.visualizer ? <Suspense fallback={null}><VisualizerPage onExit={closeVisualizer} colors={loadout.visualizerColors} mode={look.mode} visualizer={visualizer} beatSettings={beatSettings} font={visualizerFont} scale={display.scale} orbGestures={orbGestures} /></Suspense> : null}
             <div className="mobile-page">
             <div className="mobile-soundscape-shell notes-sidebar">
               <MobileTabSelector tab={tab} onChange={selectTab} />

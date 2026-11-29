@@ -19,20 +19,21 @@ public class DisplayPlugin extends Plugin {
     public void get(PluginCall call) {
         MainActivity activity = (MainActivity) getActivity();
         JSObject result = new JSObject();
-        result.put("scale", activity.displayScale());
+        result.put("scale", activity.appliedScale());
         result.put("landscape", activity.landscape());
         call.resolve(result);
     }
 
     @PluginMethod
-    public void setScale(PluginCall call) {
+    public void setMode(PluginCall call) {
+        Boolean visualizer = call.getBoolean("visualizer");
         Integer scale = call.getInt("scale");
-        if (scale == null || scale < MainActivity.MIN_DISPLAY_SCALE || scale > MainActivity.MAX_DISPLAY_SCALE) {
-            call.reject("scale must be a whole number from " + MainActivity.MIN_DISPLAY_SCALE + " to " + MainActivity.MAX_DISPLAY_SCALE);
+        if (visualizer == null || scale == null || scale < MainActivity.MIN_DISPLAY_SCALE || scale > MainActivity.MAX_DISPLAY_SCALE) {
+            call.reject("visualizer must be true or false, scale a whole number from " + MainActivity.MIN_DISPLAY_SCALE + " to " + MainActivity.MAX_DISPLAY_SCALE);
             return;
         }
         MainActivity activity = (MainActivity) getActivity();
-        activity.setDisplayScale(scale, (width) -> call.resolve(applied(activity, width)));
+        activity.setMode(visualizer, scale, (width) -> call.resolve(applied(activity, width)));
     }
 
     /** The page has rendered for the WebView's new size: the screen's cover goes (MainActivity.revealDisplay). */
@@ -59,16 +60,5 @@ public class DisplayPlugin extends Plugin {
         }
         ((MainActivity) getActivity()).setLandscape(landscape);
         call.resolve();
-    }
-
-    @PluginMethod
-    public void setVisualizerOpen(PluginCall call) {
-        Boolean open = call.getBoolean("open");
-        if (open == null) {
-            call.reject("open must be true or false");
-            return;
-        }
-        MainActivity activity = (MainActivity) getActivity();
-        activity.setVisualizerOpen(open, (width) -> call.resolve(applied(activity, width)));
     }
 }

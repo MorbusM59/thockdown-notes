@@ -4,6 +4,8 @@ import android.content.SharedPreferences;
 import android.graphics.Bitmap;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
+import android.util.Log;
 import android.view.PixelCopy;
 import android.webkit.WebView;
 import java.util.function.IntConsumer;
@@ -41,7 +43,6 @@ public class MainActivity extends BridgeActivity {
     static final int MIN_DISPLAY_SCALE = 1;
     static final int MAX_DISPLAY_SCALE = 2;
     private static final String DISPLAY_PREFERENCES = "display";
-    private static final String DISPLAY_SCALE_KEY = "scale";
     /**
      * The visualizer's x n mode (applied only while it is open): the WebView is laid out at 1/n of its parent and drawn n
      * times larger, into a hardware layer of its own size. The page sees a
@@ -125,7 +126,6 @@ public class MainActivity extends BridgeActivity {
         getBridge().getWebView().getSettings().setMinimumLogicalFontSize(1);
         addLaunchOverlay();
         SharedPreferences display = getSharedPreferences(DISPLAY_PREFERENCES, MODE_PRIVATE);
-        displayScale = Math.max(MIN_DISPLAY_SCALE, Math.min(MAX_DISPLAY_SCALE, display.getInt(DISPLAY_SCALE_KEY, MIN_DISPLAY_SCALE)));
         landscape = display.getBoolean(LANDSCAPE_KEY, false);
         View webView = getBridge().getWebView();
         ((View) webView.getParent()).addOnLayoutChangeListener((parent, l, t, r, b, ol, ot, or, ob) -> {
@@ -134,21 +134,25 @@ public class MainActivity extends BridgeActivity {
         applyDisplayScale(null);
     }
 
-    int displayScale() {
-        return displayScale;
-    }
-
-    /** `applied` receives the WebView's new width in pixels when the change is covered, -1 when nothing changed. */
-    void setDisplayScale(int scale, IntConsumer applied) {
-        displayScale = scale;
-        SharedPreferences.Editor editor = getSharedPreferences(DISPLAY_PREFERENCES, MODE_PRIVATE).edit();
-        editor.putInt(DISPLAY_SCALE_KEY, scale).apply();
-        runOnUiThread(() -> applyDisplayScale(applied));
-    }
-
     /** The x n mode in effect now. */
     int appliedScale() {
         return appliedScale;
+    }
+
+    /**
+     * What the page shows next (src/useDisplayMode.ts, the one caller): the
+     * visualizer open or not, and its x n mode. `applied` receives the
+     * WebView's new width in pixels when the scale changed under a frozen
+     * copy of the screen, -1 when the scale did not change.
+     */
+    void setMode(boolean visualizer, int scale, IntConsumer applied) {
+        runOnUiThread(() -> {
+            visualizerOpen = visualizer;
+            displayScale = scale;
+            applyOrientation();
+            applySystemBars();
+            applyDisplayScale(applied);
+        });
     }
 
     boolean landscape() {
@@ -159,15 +163,6 @@ public class MainActivity extends BridgeActivity {
         landscape = value;
         getSharedPreferences(DISPLAY_PREFERENCES, MODE_PRIVATE).edit().putBoolean(LANDSCAPE_KEY, value).apply();
         runOnUiThread(this::applyOrientation);
-    }
-
-    void setVisualizerOpen(boolean open, IntConsumer applied) {
-        visualizerOpen = open;
-        runOnUiThread(() -> {
-            applyOrientation();
-            applySystemBars();
-            applyDisplayScale(applied);
-        });
     }
 
     /**
@@ -208,6 +203,7 @@ public class MainActivity extends BridgeActivity {
         int width = parent.getWidth();
         int height = parent.getHeight();
         if (applied == null || n == appliedScale || width == 0 || height == 0) {
+            if (applied != null) trace("mode x" + n + " (scale unchanged, no freeze)");
             layoutForScale(n);
             if (applied != null) applied.accept(-1);
             return;
@@ -219,12 +215,14 @@ public class MainActivity extends BridgeActivity {
             applied.accept(webViewWidthFor(n, width));
             return;
         }
+        trace("freezing for x" + appliedScale + " -> x" + n);
         Bitmap shot = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
         int[] at = new int[2];
         parent.getLocationInWindow(at);
         PixelCopy.request(getWindow(), new android.graphics.Rect(at[0], at[1], at[0] + width, at[1] + height), shot, (result) -> {
             // The mode may have moved on while the copy was taken: apply whatever is current.
             int now = visualizerOpen ? displayScale : MIN_DISPLAY_SCALE;
+            trace("screen copied (" + (result == PixelCopy.SUCCESS ? "ok" : "FAILED " + result) + "), applying x" + now);
             if (result == PixelCopy.SUCCESS) {
                 ImageView cover = new ImageView(this);
                 cover.setImageBitmap(shot);
@@ -273,7 +271,11 @@ public class MainActivity extends BridgeActivity {
 
     private void armCoverBound() {
         long generation = ++coverGeneration;
-        mainHandler.postDelayed(() -> { if (generation == coverGeneration) removeScaleCover(); }, SCALE_COVER_BOUND_MS);
+        mainHandler.postDelayed(() -> {
+            if (generation != coverGeneration) return;
+            trace("BOUND: the page never reported, unfreezing");
+            removeScaleCover();
+        }, SCALE_COVER_BOUND_MS);
     }
 
     /**
@@ -282,7 +284,11 @@ public class MainActivity extends BridgeActivity {
      */
     void revealDisplay() {
         runOnUiThread(() -> {
-            if (scaleCover == null) return;
+            if (scaleCover == null) {
+                trace("ready, nothing frozen");
+                return;
+            }
+            trace("ready, waiting for the WebView to draw it");
             long generation = coverGeneration;
             ((WebView) getBridge().getWebView()).postVisualStateCallback(generation, new WebView.VisualStateCallback() {
                 @Override
@@ -293,9 +299,15 @@ public class MainActivity extends BridgeActivity {
         });
     }
 
+    /** The native half of the display trace (src/useDisplayMode.ts): `adb logcat -s ThockDisplay`. */
+    private static void trace(String line) {
+        Log.i("ThockDisplay", SystemClock.uptimeMillis() + " " + line);
+    }
+
     private void removeScaleCover() {
         ImageView cover = scaleCover;
         if (cover == null) return;
+        trace("unfrozen");
         scaleCover = null;
         coverGeneration++;
         ((ViewGroup) cover.getParent()).removeView(cover);
