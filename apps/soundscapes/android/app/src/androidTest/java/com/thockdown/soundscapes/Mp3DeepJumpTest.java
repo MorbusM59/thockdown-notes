@@ -39,6 +39,8 @@ public class Mp3DeepJumpTest {
     /** Whole seconds, so that the time's sample is exact: a few seconds in, minutes in, and near the end. */
     private static final int[] JUMPS_SEC = { 3, 61, 777, 1199, 1490 };
     private static final int COMPARE_FRAMES = 44100;
+    /** The reference holds this much before each jump's time too, so a jump that landed elsewhere is found and its miss reported. */
+    private static final int LEAD_FRAMES = 2 * 44100;
 
     @Test
     public void aDeepJumpPlaysWhatPlayingFromTheStartReaches() throws Exception {
@@ -55,9 +57,10 @@ public class Mp3DeepJumpTest {
         boolean exact = true;
         for (int which = 0; which < JUMPS_SEC.length; which += 1) {
             int jump = JUMPS_SEC[which];
-            short[] jumped = decode(context, uri, jump * 1_000_000L, COMPARE_FRAMES);
+            boolean[] exactSeek = new boolean[1];
+            short[] jumped = decode(context, uri, jump * 1_000_000L, COMPARE_FRAMES, exactSeek);
             short[] whole = reference[which];
-            int from = 0;
+            int from = LEAD_FRAMES * 2;
             int differ = 0;
             int firstDiffer = -1;
             for (int index = 0; index < COMPARE_FRAMES * 2; index += 1) {
@@ -66,7 +69,8 @@ public class Mp3DeepJumpTest {
                     if (firstDiffer < 0) firstDiffer = index / 2;
                 }
             }
-            report.append(' ').append(jump).append("s:").append(differ).append(" differ from frame ").append(firstDiffer).append(';');
+            report.append(' ').append(jump).append("s:").append(differ).append(" differ from frame ").append(firstDiffer)
+                .append(exactSeek[0] ? ", exact seek" : ", platform seek").append(", lands ").append(miss(jumped, whole)).append(" frames off;");
             exact &= differ == 0;
         }
         assertTrue("every jump is sample-exact:" + report, exact);
@@ -74,16 +78,16 @@ public class Mp3DeepJumpTest {
 
     /** The music at each jump's time, `COMPARE_FRAMES` of it, from ONE decode of the file from its start (no seek). */
     private static short[][] windowsFromStart(Context context, Uri uri) throws Exception {
-        short[][] windows = new short[JUMPS_SEC.length][COMPARE_FRAMES * 2];
-        long end = (long) (JUMPS_SEC[JUMPS_SEC.length - 1] * 44100 + COMPARE_FRAMES) * 2;
+        short[][] windows = new short[JUMPS_SEC.length][(LEAD_FRAMES + 2 * COMPARE_FRAMES) * 2];
+        long end = (long) (JUMPS_SEC[JUMPS_SEC.length - 1] * 44100 + 2 * COMPARE_FRAMES) * 2;
         long position = 0;
         try (SongDecoder decoder = new SongDecoder(context, uri, 0)) {
             while (position < end && !decoder.finished()) {
                 short[] next = decoder.next();
                 for (int which = 0; which < JUMPS_SEC.length; which += 1) {
-                    long from = (long) JUMPS_SEC[which] * 44100 * 2;
+                    long from = ((long) JUMPS_SEC[which] * 44100 - LEAD_FRAMES) * 2;
                     long lo = Math.max(from, position);
-                    long hi = Math.min(from + COMPARE_FRAMES * 2L, position + next.length);
+                    long hi = Math.min(from + windows[which].length, position + next.length);
                     for (long index = lo; index < hi; index += 1) windows[which][(int) (index - from)] = next[(int) (index - position)];
                 }
                 position += next.length;
@@ -93,12 +97,37 @@ public class Mp3DeepJumpTest {
         return windows;
     }
 
+    /**
+     * Where in the reference window the jumped music actually is, relative to
+     * where it should be: the lag at which its first 2048 frames (from frame
+     * 4096 on, past any settling) are closest. Diagnostic only.
+     */
+    private static String miss(short[] jumped, short[] window) {
+        int probe = 4096;
+        int length = 2048;
+        long best = Long.MAX_VALUE;
+        int bestLag = 0;
+        for (int start = 0; start + probe + length <= window.length / 2; start += 1) {
+            long error = 0;
+            for (int index = 0; index < length && error < best; index += 1) {
+                long d = jumped[(probe + index) * 2] - window[(start + probe + index) * 2];
+                error += d * d;
+            }
+            if (error < best) {
+                best = error;
+                bestLag = start - LEAD_FRAMES;
+            }
+        }
+        return bestLag + " (residual " + best + ")";
+    }
+
     /** `frames` stereo frames decoded from `startUs` on. */
-    private static short[] decode(Context context, Uri uri, long startUs, long frames) throws Exception {
+    private static short[] decode(Context context, Uri uri, long startUs, long frames, boolean[] exactSeek) throws Exception {
         short[] out = new short[(int) (frames * 2)];
         int filled = 0;
         try (SongDecoder decoder = new SongDecoder(context, uri, startUs)) {
             assertEquals(44100, decoder.sampleRate());
+            exactSeek[0] = decoder.jumped();
             while (filled < out.length && !decoder.finished()) {
                 short[] next = decoder.next();
                 int taken = Math.min(next.length, out.length - filled);

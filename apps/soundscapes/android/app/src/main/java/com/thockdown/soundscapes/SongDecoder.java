@@ -125,6 +125,11 @@ final class SongDecoder implements AutoCloseable {
         return sampleRate;
     }
 
+    /** Whether this decoder reads from an exact mp3 frame (`jumpMp3`) rather than the platform's seek. */
+    boolean jumped() {
+        return source != extractor;
+    }
+
     boolean finished() {
         return outputDone;
     }
