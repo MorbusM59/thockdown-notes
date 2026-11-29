@@ -224,7 +224,12 @@ let gain = 1
 /** How far below full scale a window's peak may be and still give a full response (`loudnessGain`); the reader's Response setting. */
 let headroomDb = 5
 /** The music's peak around the listener (the analysis's window, linear, full scale), which a soundscape hit is masked by; 0 with no music. */
-let musicPeak = 0
+/**
+ * The music's peak around the listener (the decoded window's), NaN while it
+ * is not known: from a play or a resync until the decoding reaches the
+ * listener, a few seconds in which the music is already heard.
+ */
+let musicPeak = NaN
 /** Each tracker's response to the soundscape's hits since the last frame, in `trackerRaw`'s order. */
 const soundscapeRaw = new Float64Array(VISUALIZER_TRACKERS.length)
 /**
@@ -600,7 +605,10 @@ function takeSoundscape(now: number): void {
   if (hits.length === 0) return
   const weights = soundscapeSignalWeights()
   const reads = readsOf()
-  const peak = musicHeard() ? musicPeak : 0
+  // Music heard at a level not yet known masks as a track at full scale: read
+  // as silence, it left every drop, drip and chime unmasked (full strength)
+  // for the seconds the decoding took to reach the listener after a play.
+  const peak = !musicHeard() ? 0 : Number.isNaN(musicPeak) ? 1 : musicPeak
   for (const hit of hits) {
     if (now - hit.at > HIT_LATE_SEC) {
       soundscapeTrace.late++
@@ -776,7 +784,7 @@ function forgetMusic(): void {
   // An answer to the last ask before the stop describes a moment that has passed.
   pendingRaw.fill(0)
   trackerRaw.fill(0)
-  musicPeak = 0
+  musicPeak = NaN
   for (const subscriber of clocks) setLocked(subscriber, false)
   for (const subscriber of semitoneSubscribers) subscriber.listener(NaN, null, null, NaN)
 }
