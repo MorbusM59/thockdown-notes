@@ -13,6 +13,7 @@ import android.content.pm.ActivityInfo;
 import android.os.Bundle;
 import android.view.Gravity;
 import android.view.View;
+import android.view.WindowManager;
 import android.view.ViewTreeObserver;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
@@ -171,6 +172,13 @@ public class MainActivity extends BridgeActivity {
         SharedPreferences display = getSharedPreferences(DISPLAY_PREFERENCES, MODE_PRIVATE);
         landscape = display.getBoolean(LANDSCAPE_KEY, false);
         View webView = getBridge().getWebView();
+        // The app turns only for the visualizer's landscape (it is otherwise
+        // held in portrait), and that turn is a cut rather than the system's
+        // rotating animation: with the draw hold (holdForRotation) the old
+        // picture stays until the new one is ready, then changes in one frame.
+        WindowManager.LayoutParams attributes = getWindow().getAttributes();
+        attributes.rotationAnimation = WindowManager.LayoutParams.ROTATION_ANIMATION_JUMPCUT;
+        getWindow().setAttributes(attributes);
         // Whatever the page has not drawn yet is the app's own dark rather than the WebView's default white.
         webView.setBackgroundColor(ContextCompat.getColor(this, R.color.launch_background));
         ((View) webView.getParent()).addOnLayoutChangeListener((parent, l, t, r, b, ol, ot, or, ob) -> {
