@@ -18,15 +18,7 @@ import { readMusicIndexing, subscribeMusicIndexing, type MusicProgress } from '@
 import { useSelectorReorder } from '@thockdown/interaction/useSelectorReorder'
 import { MUSIC_SET_DROP_NEW_ATTRIBUTE, MUSIC_SET_DROP_SLOT_ATTRIBUTE, readMusicLibrarySlot, selectMusicLibrarySet, subscribeMusicLibrarySlot } from './musicLibraryView'
 import { musicLibraryReads } from '@thockdown/visualizer/shared/musicLibraryReads'
-
-/** A song's length without leading zeros: 3:21, or 1:02:05 past an hour. */
-function formatSongDuration(seconds: number): string {
-  const total = Math.round(seconds)
-  const hours = Math.floor(total / 3600)
-  const minutes = Math.floor(total / 60) % 60
-  const pad = (value: number) => String(value).padStart(2, '0')
-  return hours > 0 ? `${hours}:${pad(minutes)}:${pad(total % 60)}` : `${minutes}:${pad(total % 60)}`
-}
+import { formatSongDuration } from './songDuration'
 
 /**
  * The selector bar: every set, six to a row, in a window of whole rows
@@ -291,7 +283,7 @@ function MusicLibrarySet({ set, grouping, filter, editsOnTap, showLikes, selecto
  * of steps, a broken heart and the number of steps down, nothing for a song
  * neither liked nor disliked.
  */
-function SongLikes({ likes }: { likes: number }) {
+export function SongLikes({ likes }: { likes: number }) {
   if (likes === 0) return <span className="options-music-song-likes" />
   return (
     <span className="options-music-song-likes" aria-label={likes > 0 ? `Liked ${likes}` : `Disliked ${-likes}`}>

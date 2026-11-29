@@ -129,6 +129,8 @@ import { BeatLoopCalibration } from '@thockdown/visualizer/beat/BeatLoopCalibrat
 import { LOOP_03 } from '@thockdown/visualizer/beat/beatLoops'
 import { createNativeBeatLoopPlayer } from './nativeBeatLoop'
 import { useSelectorReorder } from '@thockdown/interaction/useSelectorReorder'
+import { PoolSongList } from './PoolSongList'
+import { closePoolList, readPoolListOpen, subscribePoolListOpen } from './poolListView'
 
 installSoundscapeFiles()
 
@@ -250,12 +252,15 @@ export function MobileSoundscapeApp() {
   // controls (helpText.ts). The system's back gesture ends it (takeBack,
   // below).
   const [helpMode, setHelpMode] = useState(false)
+  // The pool's song list in place of the dashboard's content (poolListView.ts).
+  const poolListOpen = useSyncExternalStore(subscribePoolListOpen, readPoolListOpen)
   // The visualizer page (VisualizerPage.tsx), opened from the Visualizer tab.
   const [visualizerOpen, setVisualizerOpen] = useState(false)
   const closeVisualizer = useCallback(() => setVisualizerOpen(false), [])
   // The tab shown (MobileTabs.tsx), remembered across launches.
   const [tab, setTab] = useState<MobileTab>(loadTab)
   const selectTab = useCallback((next: MobileTab) => {
+    closePoolList()
     setTab(next)
     saveTab(next)
     pageScrollerRef.current?.scrollTo({ top: 0 })
@@ -357,6 +362,7 @@ export function MobileSoundscapeApp() {
     ? null
     : helpMode ? () => setHelpMode(false)
     : pickingIcon ? closeIconPick
+    : poolListOpen && tab === 'dashboard' ? closePoolList
     : tab !== 'dashboard' ? () => selectTab('dashboard')
     : null
   const backStepRef = useRef(backStep)
@@ -372,7 +378,7 @@ export function MobileSoundscapeApp() {
     }
   }, [native, backTaken])
   const help = helpMode ? helpFor : undefined
-  const toggleHelp = () => setHelpMode((current) => !current)
+  const toggleHelp = () => { closePoolList(); setHelpMode((current) => !current) }
 
   useEffect(() => {
     void nativePlayback.then((supported) => {
@@ -910,7 +916,8 @@ export function MobileSoundscapeApp() {
               >
               <div className="options-content sidebar-options-content mobile-tab-content">
                 {helpMode && TAB_HELP[tab] ? <TabHelp heading={TAB_HELP[tab]!} /> : null}
-                {tab === 'dashboard' && !helpMode ? (<>
+                {tab === 'dashboard' && !helpMode && poolListOpen ? <PoolSongList scrollerRef={pageScrollerRef} /> : null}
+                {tab === 'dashboard' && !helpMode && !poolListOpen ? (<>
                   <DashboardSets />
                   <DashboardSoundscapes preferences={preferences} onPick={pickSoundscape} />
                   <DashboardAppSections />
