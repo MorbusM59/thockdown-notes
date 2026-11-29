@@ -468,10 +468,7 @@ export function DashboardDock({ toggles, timeLeft, soundscape, soundscapeHeard, 
           label={disconnected
             ? 'Disconnected: tap to resume on the output available, hold to pick one'
             : heard ? `Pause${timeLeft ? `, ${timeLeft} left` : ''}` : 'Play'}
-          onTap={() => {
-            if (disconnected) resumeAudioConnection()
-            else toggleMix(heard, onSoundscapeTransport, onPause)
-          }}
+          onTap={() => { toggleMix(heard, onSoundscapeTransport, onPause) }}
           onHold={() => {
             swallowClickRef.current = true
             setPicking(true)

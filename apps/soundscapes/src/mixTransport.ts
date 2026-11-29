@@ -10,6 +10,7 @@
  */
 import { pauseMusic, startMusic } from './mobileMusicPlayer'
 import type { RegularMode } from './backgroundAudioHost'
+import { readAudioConnection, resumeAudioConnection } from './audioRoute'
 
 /** Regular mode as this page sets it (MobileSoundscapeApp's `setRegularMode`). */
 export type SoundscapeTransport = (mode: 'playing' | 'paused') => void
@@ -19,15 +20,28 @@ export function mixHeard(musicPlaying: boolean, soundscapeHeard: boolean): boole
   return musicPlaying || soundscapeHeard
 }
 
-/** A tap: pauses whatever is heard (`pauseSoundscape`), else plays both. */
-export function toggleMix(heard: boolean, setSoundscape: SoundscapeTransport, pauseSoundscape: () => void): void {
+/**
+ * What a tap on the transport does, read from the live state rather than from
+ * a caller's snapshot of it: while the output is disconnected (audioRoute.ts)
+ * it resumes on the output available and changes nothing else; otherwise a
+ * pause while anything is heard, a play while nothing is.
+ */
+export type MixTap = 'resume' | 'pause' | 'play'
+
+/** A tap: resumes a disconnected output, else pauses whatever is heard (`pauseSoundscape`), else plays both. Returns what it did. */
+export function toggleMix(heard: boolean, setSoundscape: SoundscapeTransport, pauseSoundscape: () => void): MixTap {
+  if (!readAudioConnection().connected) {
+    resumeAudioConnection()
+    return 'resume'
+  }
   if (heard) {
     pauseMusic()
     pauseSoundscape()
-  } else {
-    void startMusic()
-    setSoundscape('playing')
+    return 'pause'
   }
+  void startMusic()
+  setSoundscape('playing')
+  return 'play'
 }
 
 /** Switches the soundscape's channel; switched in while the mix plays, the soundscape joins it at once rather than waiting for the next play. */

@@ -2,6 +2,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const music = vi.hoisted(() => ({ pauseMusic: vi.fn(), startMusic: vi.fn(async () => {}) }))
 vi.mock('./mobileMusicPlayer', () => music)
+const route = vi.hoisted(() => ({ connected: true, readAudioConnection: vi.fn(), resumeAudioConnection: vi.fn() }))
+route.readAudioConnection.mockImplementation(() => ({ connected: route.connected }))
+vi.mock('./audioRoute', () => route)
 
 import { mixHeard, switchSoundscapeChannel, toggleMix } from './mixTransport'
 
@@ -9,6 +12,22 @@ describe('the mix transport', () => {
   beforeEach(() => {
     music.pauseMusic.mockClear()
     music.startMusic.mockClear()
+    route.resumeAudioConnection.mockClear()
+    route.connected = true
+  })
+
+  it('resumes a disconnected output and changes nothing else, whatever is heard', () => {
+    route.connected = false
+    for (const heard of [true, false]) {
+      const setSoundscape = vi.fn()
+      const pause = vi.fn()
+      expect(toggleMix(heard, setSoundscape, pause)).toBe('resume')
+      expect(setSoundscape).not.toHaveBeenCalled()
+      expect(pause).not.toHaveBeenCalled()
+    }
+    expect(route.resumeAudioConnection).toHaveBeenCalledTimes(2)
+    expect(music.pauseMusic).not.toHaveBeenCalled()
+    expect(music.startMusic).not.toHaveBeenCalled()
   })
 
   it('has something to pause while the music or a soundscape is heard, the schedule\'s included', () => {

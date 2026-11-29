@@ -585,14 +585,13 @@ export function MobileSoundscapeApp() {
   // The visualizer's ORB (orbGestures.ts): a swipe right or left steps the
   // soundstage as a press on the desktop's solid does; down switches the
   // soundscape's channel out, up switches it in and, once in, picks the next
-  // soundscape (round the list); a tap plays or pauses the mix, as the
-  // dashboard's transport does, shown as a strong hit (a play the PIERCE, a
-  // pause the THUMP).
+  // soundscape (round the list); a tap is the dashboard's transport tap
+  // (toggleMix: resume a disconnected output, else play or pause the mix),
+  // shown as a strong hit (a play or a resume the PIERCE, a pause the THUMP).
   const orbGestures: OrbGestures = {
     tap: () => {
       const heard = mixHeard(readMusicPlaying(), soundscapeHeard)
-      toggleMix(heard, setRegularMode, pauseSoundscape)
-      cueTrackerHit(heard ? 'thump' : 'pierce')
+      cueTrackerHit(toggleMix(heard, setRegularMode, pauseSoundscape) === 'pause' ? 'thump' : 'pierce')
     },
     swipe: (direction) => {
       if (direction === 'right' || direction === 'left') {
