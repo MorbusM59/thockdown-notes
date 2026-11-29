@@ -21,8 +21,9 @@
  * A change that leaves the scale alone (the visualizer opened or closed in
  * single size) is one React commit and needs no freeze.
  *
- * Every step is logged with `[display]` (traceDisplay), which reaches
- * `adb logcat` as the WebView's console; the native half logs as ThockDisplay.
+ * Every step is logged with `[display]` (traceDisplay), a handful of lines
+ * per change and nothing between changes, which reaches `adb logcat` as the
+ * WebView's console; the native half logs as ThockDisplay.
  */
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { revealDisplay, setDisplayMode } from './display'
@@ -73,7 +74,6 @@ export function useDisplayMode(visualizer: boolean, double: boolean, prepare: ()
         traceDisplay(`drawn after ${(performance.now() - t0).toFixed(1)}ms, revealing`)
         await revealDisplay()
       }
-      if (visualizer) void measureMode(next)
     }
     queue.current = queue.current.then(run, run)
   }, [visualizer, double])
@@ -104,29 +104,4 @@ function animationFrames(count: number): Promise<void> {
 
 export function traceDisplay(line: string): void {
   console.info(`[display] ${line}`)
-}
-
-/**
- * What a mode actually costs, logged once it has run for a few seconds: the
- * page's size, every canvas's backing size, and the frame interval's median and 95th percentile. Answers
- * whether x2 draws at half the resolution, and whether it is cheaper.
- */
-async function measureMode(mode: DisplayMode): Promise<void> {
-  const intervals: number[] = []
-  let last = NaN
-  await new Promise<void>((resolve) => {
-    const end = performance.now() + 4000
-    const tick = (now: number) => {
-      if (Number.isFinite(last)) intervals.push(now - last)
-      last = now
-      if (now < end) requestAnimationFrame(tick)
-      else resolve()
-    }
-    requestAnimationFrame(tick)
-  })
-  intervals.sort((a, b) => a - b)
-  const at = (q: number) => intervals[Math.min(intervals.length - 1, Math.floor(q * intervals.length))]?.toFixed(1)
-  // The backing size, which a WebGL canvas's drawing buffer equals; asking for a context here would create one.
-  const canvases = [...document.querySelectorAll('canvas')].map((c) => `${c.width}x${c.height}`)
-  traceDisplay(`mode x${mode.scale} page=${window.innerWidth}x${window.innerHeight}css dpr=${window.devicePixelRatio} fps=${(1000 * intervals.length / intervals.reduce((a, b) => a + b, 0)).toFixed(1)} frame median=${at(0.5)}ms p95=${at(0.95)}ms canvases=${canvases.join(' ')}`)
 }
