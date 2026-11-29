@@ -18,6 +18,12 @@
  *  5. the native side takes the copy away in the frame the WebView first
  *     draws that state (`revealDisplay`, postVisualStateCallback).
  *
+ * A ROTATION (portrait to landscape or back) is held on the native side
+ * instead: the window does not draw while the system shows its own still of
+ * the old orientation. Once the viewport has turned, two animation frames
+ * pass (every canvas has drawn at the new size, as in 4.) and the page
+ * reports it (`revealDisplay`), in the same queue as the mode changes.
+ *
  * A change that leaves the scale alone (the visualizer opened or closed in
  * single size) is one React commit and needs no freeze.
  *
@@ -80,6 +86,24 @@ export function useDisplayMode(visualizer: boolean, double: boolean, prepare: ()
     }
     queue.current = queue.current.then(run, run)
   }, [visualizer, double])
+  useEffect(() => {
+    let landscape = window.innerWidth > window.innerHeight
+    const onResize = () => {
+      const now = window.innerWidth > window.innerHeight
+      if (now === landscape) return
+      landscape = now
+      const t0 = performance.now()
+      traceDisplay(`rotated to ${now ? 'landscape' : 'portrait'}`)
+      const reveal = async () => {
+        await animationFrames(2)
+        traceDisplay(`rotation drawn after ${(performance.now() - t0).toFixed(1)}ms, revealing`)
+        await revealDisplay()
+      }
+      queue.current = queue.current.then(reveal, reveal)
+    }
+    window.addEventListener('resize', onResize)
+    return () => window.removeEventListener('resize', onResize)
+  }, [])
   return shown
 }
 
