@@ -198,15 +198,19 @@ final class MusicRenderer {
             listener.onPoolRefilled();
             return;
         }
-        if (output.isPaused()) return;
         if (!any) {
             // Not a failure: an empty pool is a choice the listener can make
             // (every set switched off), and music comes back with the pool.
-            waitingForPool = true;
-            closeDecoder();
-            decoding = null;
-            steppedId = null;
-            listener.onPoolEmptied();
+            // Paused or not, nothing of the song is kept: a paused song the
+            // pool no longer holds would otherwise resume on play.
+            poolEmptied();
+            return;
+        }
+        if (output.isPaused()) {
+            // A paused song the pool no longer holds is purged as an empty
+            // pool's is, so play picks from the pool rather than resuming it.
+            Integer paused = current();
+            if (paused != null && !"true".equals(isolate.evaluateJavaScriptAsync("musicPoolHolds(" + paused + ")").get())) poolEmptied();
             return;
         }
         if (decoder == null) {
@@ -222,7 +226,30 @@ final class MusicRenderer {
         stepTo(next(playing));
     }
 
-    /** The pool emptied while the music played (followPool): it starts again when the pool has a song. */
+    /**
+     * THE POOL IS EMPTY: a true empty state. The decoder is closed and the
+     * sandbox's stream cleared (musicClear), so nothing rendered of the last
+     * song can be heard or named again: a step after this reported that song
+     * heard once more from the stream, and the screen showed it come back.
+     * The session pauses the lane and empties it (onPoolEmptied); the music
+     * starts again with the pool's first pick when the pool has a song.
+     */
+    private void poolEmptied() throws Exception {
+        waitingForPool = true;
+        closeDecoder();
+        decoding = null;
+        steppedId = null;
+        cued = false;
+        ended = false;
+        isolate.evaluateJavaScriptAsync("musicClear()").get();
+        if (stage != null) configure(false);
+        heardId = null;
+        heardSecond = -1;
+        listener.onHeard(null, 0, reportedFrame(output));
+        listener.onPoolEmptied();
+    }
+
+    /** The pool emptied (poolEmptied): it starts again when the pool has a song. */
     private boolean waitingForPool = false;
 
 
@@ -443,8 +470,7 @@ final class MusicRenderer {
             // can leave, so the music WAITS for the pool rather than closing,
             // and followPool starts it the moment the pool holds a song,
             // however and in whatever order the pool came to hold one.
-            waitingForPool = true;
-            listener.onPoolEmptied();
+            poolEmptied();
             return;
         }
         // Songs in a row could not be opened. Rendering on would play silence with the
