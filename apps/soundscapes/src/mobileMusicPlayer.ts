@@ -118,7 +118,7 @@ export function pauseMusic(): void {
 /** Switch the music channel in or out of the mix: out, the music pauses. */
 export function setMusicChannel(on: boolean): void {
   if (on === channelOn) return
-  channelOn = on
+  // One path for every switch, the page's and the car's: followChannel notifies the readers.
   followChannel(on)
   void plugin?.setChannel({ on })
 }
