@@ -547,3 +547,19 @@ html[data-beat-pane] .visualizer-page > .editor-beat-pane.has-grid {
   overflow-wrap: anywhere;
   color:       var(--color-text-base);
 }
+
+/* The pool's song list on the dashboard (PoolSongList.tsx): entries of one
+   height, each placed by its index, in a box as tall as all of them. The
+   gap is the page's own between sections. */
+.mobile-pool-list {
+  position: relative;
+  flex-shrink: 0;
+  row-gap:  var(--toolbar-options-gap);
+}
+
+.mobile-pool-entry {
+  position: absolute;
+  top:      0;
+  left:     0;
+  right:    0;
+}
