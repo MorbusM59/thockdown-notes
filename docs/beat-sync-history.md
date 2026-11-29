@@ -56,6 +56,12 @@ Each entry gives what changed, what Joe saw, the root cause, the fix, and the le
   - Speed is never a reason to touch the timeline without a device check.
   - "The visuals are off" does not say which side is wrong. Check the player's position against an independent decode as well as the analysis's.
 
+### 2026-11-29 · The page's clock ran on through a disconnect
+- **Symptom:** with headphones switched off in the visualizer, the visuals and the progress bar ran on silently; the output itself had halted at the heard frame (logcat: "halted: track paused") and resumed from it.
+- **Cause:** a halt (AudioConnection's disconnected state) deliberately leaves the play state alone, and the page's clock ran on `playing` from the last report; nothing reported at the halt.
+- **Fix:** the music's report carries `audible` (playing and not halted) beside `playing`, and `MusicSession` reports when a halt takes effect and when it ends (`AudioOutput.addHaltListener`, told after the flush rewound the lanes and after the track plays again). `nativeMusicListening.ts` runs its clock and its heard gain on `audible`; the buttons keep `playing`. `OutputHaltTest` on the emulator checks the frozen frame and the resume from it.
+- **Lesson:** a state that stops what is heard without stopping what plays must reach every clock that extrapolates; two names for two facts, never one flag read two ways.
+
 ## Before touching sync
 
 1. **Name the timeline.** Say which clock each number is on: decoded media time, the element's time, the handed-over frame, or the heard frame. A change must not move one relative to another unless that move is the point.

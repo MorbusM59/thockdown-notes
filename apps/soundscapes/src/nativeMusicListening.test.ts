@@ -41,6 +41,28 @@ function fakeSession() {
 const batch = (from: number, first: number, values: number[]) => ({ from, first, hop: 100, l: toBase64(Uint8Array.from(values)) })
 
 describe('native music listening', () => {
+  it('stands still at the frozen frame while halted, the play state notwithstanding, and runs on once audible again', () => {
+    const now = vi.spyOn(performance, 'now').mockReturnValue(0)
+    vi.stubGlobal('document', { hidden: false, addEventListener: () => {}, removeEventListener: () => {} })
+    const { plugin, emit } = fakePlugin()
+    const listening = createNativeMusicListening(plugin, () => null, () => 1)
+    const followed: boolean[] = []
+    listening.subscribePlaying((playing) => followed.push(playing))
+    emit('heard', { songId: 1, seconds: 10, frame: 1000, sampleRate: 1000, playing: true, audible: true, ...heardNow() })
+    now.mockReturnValue(2000)
+    expect(listening.currentTime).toBe(12)
+    // Halted (disconnected) at 12 s: still playing, not audible.
+    emit('heard', { songId: 1, seconds: 12, frame: 3000, sampleRate: 1000, playing: true, audible: false, ...heardNow() })
+    now.mockReturnValue(30000)
+    expect(listening.currentTime).toBe(12)
+    expect(listening.isPlaying).toBe(false)
+    expect(listening.heardGain()).toBe(0)
+    // Resumed from the frozen frame.
+    emit('heard', { songId: 1, seconds: 12, frame: 3000, sampleRate: 1000, playing: true, audible: true, ...heardNow() })
+    now.mockReturnValue(31000)
+    expect(listening.currentTime).toBe(13)
+    expect(followed).toEqual([true, false, true])
+  })
   it('draws the frame at the playhead, a later batch replacing the frames from its start', () => {
     vi.spyOn(performance, 'now').mockReturnValue(0)
     vi.stubGlobal('document', { hidden: false, addEventListener: () => {}, removeEventListener: () => {} })
@@ -49,7 +71,7 @@ describe('native music listening', () => {
     const listening = createNativeMusicListening(plugin, () => ({ filePath: 'content://x/tree/a/document/b', durationSec: 100 }), () => 1)
     const spectrum = listening.createSpectrum(new Float64Array(2))
     spectrum.start()
-    emit('heard', { songId: 1, seconds: 3, frame: 1000, sampleRate: 1000, playing: true, ...heardNow() })
+    emit('heard', { songId: 1, seconds: 3, frame: 1000, sampleRate: 1000, playing: true, audible: true, ...heardNow() })
     // One band: frames at 900, 1000, 1100, 1200 at 0, -1, -2, -3 dB (two steps a dB).
     emit('spectrum', { batches: JSON.stringify([batch(900, 900, [0, 2, 4, 6])]) })
     const out = new Float32Array(1)
@@ -76,7 +98,7 @@ describe('native music listening', () => {
     setSpectrumIncludesSoundscape(true)
     spectrum.start()
     expect(session.plugin.setVisuals).toHaveBeenLastCalledWith({ bands: 1, signals: true })
-    music.emit('heard', { songId: 1, seconds: 0, frame: 1000, sampleRate: 1000, playing: true, ...heardNow() })
+    music.emit('heard', { songId: 1, seconds: 0, frame: 1000, sampleRate: 1000, playing: true, audible: true, ...heardNow() })
     music.emit('spectrum', { batches: JSON.stringify([batch(1000, 1000, [40])]) }) // -20 dB
     session.emit('visuals', { visuals: JSON.stringify({ spectrum: [batch(500, 500, [40])], signals: [] }), playhead: 500, sampleRate: 1000, ...heardNow() }) // -20 dB
     const out = new Float32Array(1)

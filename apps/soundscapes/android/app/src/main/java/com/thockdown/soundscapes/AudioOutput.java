@@ -79,6 +79,37 @@ final class AudioOutput {
     static final float DUCK_GAIN = 0.2f;
     /** Told (on the main thread) whenever the output starts to be heard, so audio focus is asked for then. */
     static volatile Runnable onHeard = null;
+
+    /**
+     * Told (on the main thread) once a halt has taken effect, after the
+     * flush has rewound every lane to the frame heard, and once a lifted
+     * halt has the track playing again: the moments a report of the frozen
+     * frame, or of the frame heard on from it, is true (MusicSession.report).
+     */
+    private static final java.util.concurrent.CopyOnWriteArrayList<Runnable> haltListeners = new java.util.concurrent.CopyOnWriteArrayList<>();
+
+    static void addHaltListener(Runnable listener) {
+        haltListeners.add(listener);
+    }
+
+    private static void announceHalt() {
+        if (haltListeners.isEmpty()) return;
+        new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> {
+            for (Runnable listener : haltListeners) listener.run();
+        });
+    }
+
+    /** Whether the output is halted (AudioConnection's disconnected state): whatever plays is not heard. */
+    static boolean isHalted() {
+        AudioOutput output;
+        synchronized (AudioOutput.class) {
+            output = shared;
+        }
+        if (output == null) return false;
+        synchronized (output) {
+            return output.halted;
+        }
+    }
     /** Whether the halt has already flushed the track (done once, by the writer). */
     private boolean haltFlushed = false;
 
@@ -601,6 +632,7 @@ final class AudioOutput {
                         // What the device still held would be heard on the route the system moved to.
                         haltFlushed = true;
                         resync(false);
+                        announceHalt();
                     }
                     track.pause();
                     Log.i(LOG, (halted ? "halted" : "all lanes holding") + ": track paused");
@@ -614,6 +646,7 @@ final class AudioOutput {
                     playedNanos = System.nanoTime();
                     track.play();
                     announceHeard();
+                    announceHalt();
                 }
                 if (retired != null && System.nanoTime() >= retiredUntilNanos) releaseRetired();
                 if (interactiveUntilNanos != 0 && System.nanoTime() >= interactiveUntilNanos) {
