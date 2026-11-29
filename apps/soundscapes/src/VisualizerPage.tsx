@@ -8,7 +8,7 @@
  * for the tab it was opened from (so the scene draws no exit box); the music
  * plays on.
  */
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useBeatGridMirror } from '@thockdown/visualizer/beat/useBeatGridMirror'
 import { liveStyleTarget } from '@thockdown/visualizer/shared/liveStyle'
 import { VisualizerScene } from '@thockdown/visualizer/visualizer/VisualizerScene'
@@ -16,14 +16,13 @@ import type { OrbGestures } from '@thockdown/visualizer/visualizer/orbGestures'
 import { useBeatFeedback } from '@thockdown/visualizer/beat/useBeatFeedback'
 import type { BeatSettings } from '@thockdown/visualizer/shared/beatSettings'
 import type { VisualizerColors, VisualizerSettings } from '@thockdown/look/visualizer'
-import { setDisplayScale, setVisualizerOpen } from './display'
 import { measureVisualizerFrameRate } from './visualizerFrameRate'
 import { visualizerBoxPx, visualizerFontForMode, type VisualizerFont } from '@thockdown/visualizer/shared/visualizerFont'
 import { monoFontFamily } from '@thockdown/visualizer/visualizer/visualizerFonts'
 import { nativeSoundscape } from './backgroundAudioHost'
 import { holdFrameWhileTyping } from './keyboardSteadyFrame'
 
-export function VisualizerPage({ onExit, colors, mode, visualizer, beatSettings, font, double, orbGestures }: {
+export function VisualizerPage({ onExit, colors, mode, visualizer, beatSettings, font, scale, orbGestures }: {
   onExit: () => void
   colors: VisualizerColors
   mode: 'light' | 'dark'
@@ -31,7 +30,7 @@ export function VisualizerPage({ onExit, colors, mode, visualizer, beatSettings,
   beatSettings: BeatSettings
   font: VisualizerFont
   /** Double size: boxes and letters at twice the font setting's (visualizerStore.ts). */
-  double: boolean
+  scale: number
   /** What a finger on the orb does (MobileSoundscapeApp's `orbGestures`). */
   orbGestures: OrbGestures
 }) {
@@ -50,44 +49,10 @@ export function VisualizerPage({ onExit, colors, mode, visualizer, beatSettings,
   }, [beatPaneRef, mirrorRef])
   // Double size draws the page at half the screen's resolution and scales it
   // up 2x, a quarter of the pixels (MainActivity's x n mode), as the desktop's
-  // window zoom doubles its page; the font is halved inside it.
-  // The scene renders for the x n mode IN EFFECT (`scale`), not the one
-  // asked for: it changes only once the WebView has its new size, under the
-  // native copy of the screen, so the change is one frame (display.ts's settle).
-  const [scale, setScale] = useState(1)
-  const scaleRef = useRef(1)
-  const committed = useRef<(() => void) | null>(null)
-  useLayoutEffect(() => {
-    committed.current?.()
-    committed.current = null
-  }, [scale])
-  const commit = useCallback((next: number) => new Promise<void>((resolve) => {
-    if (next === scaleRef.current) { resolve(); return }
-    scaleRef.current = next
-    committed.current = resolve
-    setScale(next)
-  }), [])
-  // The changes run one at a time, in the order asked.
-  const changes = useRef<Promise<void>>(Promise.resolve())
-  const change = useCallback((run: () => Promise<void>) => { changes.current = changes.current.then(run, run) }, [])
-  const opened = useRef(false)
-  useEffect(() => {
-    if (!opened.current) return
-    change(() => setDisplayScale(double ? 2 : 1, commit))
-  }, [double, change, commit])
-  useEffect(() => {
-    opened.current = true
-    // Opening applies the saved mode; the scale effect above covers later changes.
-    change(() => setDisplayScale(double ? 2 : 1, async () => {}).then(() => setVisualizerOpen(true, commit)))
-    const stopMeasuring = measureVisualizerFrameRate()
-    return () => {
-      stopMeasuring()
-      opened.current = false
-      // The page is gone: what is rendered now is the app's, already committed.
-      change(() => setVisualizerOpen(false, async () => {}))
-    }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
+  // window zoom doubles its page; the font is halved inside it. `scale` is
+  // the mode IN EFFECT, owned by useDisplayMode.ts: this page is only ever
+  // rendered once the WebView has that mode's size.
+  useEffect(() => measureVisualizerFrameRate(), [])
   // The back gesture leaves the visualizer rather than the app.
   useEffect(() => {
     if (!nativeSoundscape) return undefined
