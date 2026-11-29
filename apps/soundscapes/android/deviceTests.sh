@@ -41,9 +41,3 @@ run Mp3DeepJumpTest
 # A halt (disconnected) freezes the reported frame, is announced, and resumes from the frozen frame.
 run OutputHaltTest
 
-# A rotation is ended by the page, not the bound. Bounded itself: its first
-# run lost the device mid-test (adb "waiting for device" until cancelled).
-if ! timeout 180 bash -c "$(declare -f run); APP=$APP RUNNER=$RUNNER run RotationHoldTest"; then
-  timeout 30 adb logcat -d -s ThockDisplay chromium AndroidRuntime ActivityManager WindowManager | tail -120
-  exit 1
-fi

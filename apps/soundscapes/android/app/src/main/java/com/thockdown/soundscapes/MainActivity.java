@@ -95,6 +95,9 @@ public class MainActivity extends BridgeActivity {
      * size and the page lays out and renders meanwhile. Without this the
      * window drew the WebView at its new size before the page had, its
      * uncovered part in the WebView's background. Bounded like the cover.
+     * Not covered by a device test: the CI emulator (headless, swiftshader)
+     * exits on any rotation, so this is checked on a phone; logcat
+     * ThockDisplay says whether the page or the BOUND ended each hold.
      */
     private ViewTreeObserver.OnPreDrawListener rotationHold;
     private long rotationGeneration = 0;
@@ -350,11 +353,6 @@ public class MainActivity extends BridgeActivity {
         rotationHold = null;
         rotationGeneration++;
         decor.invalidate();
-    }
-
-    /** Whether the window's draws are held for a rotation (the device test reads it). */
-    boolean rotationHeld() {
-        return rotationHold != null;
     }
 
     private void removeScaleCover() {
