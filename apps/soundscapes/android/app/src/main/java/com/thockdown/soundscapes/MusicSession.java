@@ -139,8 +139,21 @@ final class MusicSession {
 
     /** The rotation as stored, for the page to show the pool's order. */
     synchronized String rotation() {
-        return read(ROTATION_FILE, "[]");
+        if (rotationJson == null) rotationJson = read(ROTATION_FILE, "[]");
+        return rotationJson;
     }
+
+    /**
+     * THE ROTATION as last reported, the one copy everything reads; its file
+     * is written behind it on WRITER, because the renderer reports it on the
+     * way to every song it starts and a synced write there delayed the start.
+     */
+    private String rotationJson = null;
+    private static final java.util.concurrent.ExecutorService WRITER = java.util.concurrent.Executors.newSingleThreadExecutor(runnable -> {
+        Thread thread = new Thread(runnable, "music-state-writer");
+        thread.setDaemon(true);
+        return thread;
+    });
 
     /** The page's catalog, whole: stored, and given to the renderer if music plays. */
     synchronized void setCatalog(String catalogJson) {
@@ -553,8 +566,10 @@ final class MusicSession {
             @Override
             public void onRotation(String rotationJson) {
                 synchronized (MusicSession.this) {
-                    write(ROTATION_FILE, rotationJson);
+                    MusicSession.this.rotationJson = rotationJson;
                 }
+                // In order, after every earlier write; a later report supersedes it on disk.
+                WRITER.execute(() -> write(ROTATION_FILE, rotationJson));
             }
 
             @Override
