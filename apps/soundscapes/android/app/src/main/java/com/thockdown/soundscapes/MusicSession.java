@@ -34,8 +34,14 @@ import java.nio.charset.StandardCharsets;
 final class MusicSession {
     interface Listener {
         /** What is heard: a song and the seconds into it (null for nothing) at the output's playhead `frame`, at `sampleRate`. */
-        /** `heardNanos`: when `frame` is heard, on System.nanoTime's clock. */
-        void onHeard(Integer songId, double seconds, long frame, int sampleRate, boolean playing, long heardNanos);
+        /**
+         * `heardNanos`: when `frame` is heard, on System.nanoTime's clock.
+         * `playing` is the music's play state; `audible` is whether it is
+         * heard now: playing and the output not halted (AudioConnection's
+         * disconnected). A halt freezes the frame without touching the play
+         * state, so a clock runs on `audible`, never on `playing`.
+         */
+        void onHeard(Integer songId, double seconds, long frame, int sampleRate, boolean playing, boolean audible, long heardNanos);
 
         /** Spectrum frames for the visualizer (MusicRenderer.Listener.onSpectrum). */
         void onSpectrum(String batchesJson);
@@ -112,6 +118,12 @@ final class MusicSession {
 
     private MusicSession(Context context) {
         this.context = context.getApplicationContext();
+        // A halt and its end change what is audible, at the frame the halt froze.
+        AudioOutput.addHaltListener(() -> {
+            synchronized (MusicSession.this) {
+                report();
+            }
+        });
     }
 
     synchronized void setListener(Listener listener) {
@@ -664,12 +676,13 @@ output.pauseAndEmpty();
         followTimer();
         if (listener == null) return;
         if (output == null) {
-            listener.onHeard(heardId, heardSeconds, heardFrame, 0, false, System.nanoTime());
+            listener.onHeard(heardId, heardSeconds, heardFrame, 0, false, false, System.nanoTime());
             return;
         }
         long frame = output.playheadFrame();
         double seconds = heardId == null ? 0 : heardSeconds + (double) (frame - heardFrame) / output.sampleRate;
-        listener.onHeard(heardId, seconds, frame, output.sampleRate, isPlaying(), output.heardNanos(frame));
+        boolean playing = isPlaying();
+        listener.onHeard(heardId, seconds, frame, output.sampleRate, playing, playing && !AudioOutput.isHalted(), output.heardNanos(frame));
     }
 
     /** Whether SoundscapeSession was last told the listener's music plays. */

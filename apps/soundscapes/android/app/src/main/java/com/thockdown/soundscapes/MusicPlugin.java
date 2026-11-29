@@ -31,7 +31,7 @@ public class MusicPlugin extends Plugin {
 
     private final MusicSession.Listener listener = new MusicSession.Listener() {
         @Override
-        public void onHeard(Integer songId, double seconds, long frame, int sampleRate, boolean playing, long heardNanos) {
+        public void onHeard(Integer songId, double seconds, long frame, int sampleRate, boolean playing, boolean audible, long heardNanos) {
             JSObject data = new JSObject();
             data.put("heardNanos", heardNanos);
             data.put("sentNanos", System.nanoTime());
@@ -40,6 +40,7 @@ public class MusicPlugin extends Plugin {
             data.put("frame", frame);
             data.put("sampleRate", sampleRate);
             data.put("playing", playing);
+            data.put("audible", audible);
             notifyListeners("heard", data);
         }
 

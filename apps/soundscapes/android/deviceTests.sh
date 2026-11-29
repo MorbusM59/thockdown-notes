@@ -37,3 +37,6 @@ run MusicReportClockTest
 
 # A deep jump into a long constant-bitrate mp3 plays what playing from the start reaches, sample for sample.
 run Mp3DeepJumpTest
+
+# A halt (disconnected) freezes the reported frame, is announced, and resumes from the frozen frame.
+run OutputHaltTest
