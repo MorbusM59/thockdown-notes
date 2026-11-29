@@ -242,6 +242,21 @@ final class OutputLane {
         anchor = playhead - mixedFrame;
     }
 
+    /**
+     * PAUSE AND EMPTY: pause with the pause's fade, then drop everything
+     * queued once the fade is through, so a later play cannot hear any of
+     * it. For music whose song left the pool: what was rendered ahead of
+     * the playhead is that song, and resuming the lane played it again.
+     */
+    private boolean emptyOnHold = false;
+
+    void pauseAndEmpty() {
+        synchronized (output) {
+            setPaused(true);
+            emptyOnHold = true;
+        }
+    }
+
     /** Drop everything queued past the playhead: it plays as silence until new audio is written. */
     void discardQueued() {
         synchronized (output) {
@@ -286,6 +301,11 @@ final class OutputLane {
     /** Fade out and hold the playhead where it is, or fade back in from it. */
     void setPaused(boolean pause) {
         synchronized (output) {
+            if (!pause && emptyOnHold) {
+                // Played again before the fade was through: what was queued is still gone.
+                emptyOnHold = false;
+                end = Math.min(end, playhead);
+            }
             if (pause == paused) return;
             paused = pause;
             // Either way it must be heard now, not after what the device holds.
@@ -325,7 +345,13 @@ final class OutputLane {
      * output's lock. Returns whether a progress report is due.
      */
     boolean mixInto(float[] mix, int frames) {
-        if (holding()) return false;
+        if (holding()) {
+            if (emptyOnHold) {
+                emptyOnHold = false;
+                end = Math.min(end, playhead);
+            }
+            return false;
+        }
         if (!Float.isNaN(fadeStart)) {
             fade = fadeStart;
             fadeStart = Float.NaN;

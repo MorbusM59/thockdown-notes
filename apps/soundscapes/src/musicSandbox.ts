@@ -16,6 +16,7 @@
  * The functions it defines on globalThis:
  * - musicInit(json): `{ sampleRate, spliceMarginSec }`; the EQ bands are the
  *   desktop's (musicEqCurve.ts's EQ_BAND_FREQUENCIES_HZ at EQ_BAND_Q);
+ * - musicClear(): drop the stream (the pool emptied), as a fresh init.
  * - musicConfigure(json): MusicSettings (the soundstage; `cut` for a skip or
  *   a seek, which drops the stream from the splice on);
  * - musicSong(songId, sourceRate, offsetFrames): the audio appended next is
@@ -72,6 +73,8 @@ let engine: RenderAheadEngine<MusicSettings> | null = null;
 let voice: MusicVoice | null = null;
 let resampler: StreamResampler | null = null;
 let outputRate = 48000;
+let marginSec = 0;
+let spectrumBands = 0;
 let catalog: MusicCatalog = EMPTY_CATALOG;
 let rotation: MusicRotation = [];
 const tasks: Array<() => void> = [];
@@ -81,15 +84,28 @@ let spectrum: SpectrumFrames | null = null;
 const scope = globalThis as unknown as Record<string, unknown>;
 
 scope.musicInit = (json: string): string => {
-  const { sampleRate, spliceMarginSec } = JSON.parse(json) as { sampleRate: number; spliceMarginSec: number };
+  const { sampleRate, spliceMarginSec: margin } = JSON.parse(json) as { sampleRate: number; spliceMarginSec: number };
   const bands = EQ_BAND_FREQUENCIES_HZ.map((frequencyHz) => ({ frequencyHz, q: EQ_BAND_Q }));
   outputRate = sampleRate;
+  marginSec = margin;
   voice = new MusicVoice(sampleRate, bands);
   resampler = null;
   spectrum = null;
   tasks.length = 0;
   rendered.length = 0;
-  engine = new RenderAheadEngine<MusicSettings>(voice, sampleRate, spliceMarginSec, (chunk) => rendered.push(chunk), (work) => tasks.push(work));
+  engine = new RenderAheadEngine<MusicSettings>(voice, sampleRate, margin, (chunk) => rendered.push(chunk), (work) => tasks.push(work));
+  return 'ok';
+};
+
+/**
+ * Clear the stream (the pool emptied): a new voice and engine, as at init,
+ * so nothing queued or rendered of the last song is played or named again.
+ * The spectrum is kept; the soundstage is configured again by the caller.
+ */
+scope.musicClear = (): string => {
+  const bands = spectrum ? spectrumBands : 0;
+  (scope.musicInit as (json: string) => string)(JSON.stringify({ sampleRate: outputRate, spliceMarginSec: marginSec }));
+  if (bands > 0) (scope.musicSpectrum as (bands: number) => string)(bands);
   return 'ok';
 };
 
@@ -135,7 +151,10 @@ scope.musicEnd = (): string => {
 
 scope.musicStep = (playedFrame: number, maxChunks: number, spliceMarginSec?: number, heardFrame?: number): string => {
   if (!engine || !voice) return '{"chunks":[],"ahead":0,"at":null,"next":-1}';
-  if (spliceMarginSec !== undefined) engine.setMargin(spliceMarginSec);
+  if (spliceMarginSec !== undefined) {
+    marginSec = spliceMarginSec;
+    engine.setMargin(spliceMarginSec);
+  }
   engine.played(playedFrame);
   // The stream frame heard at the playhead: the voice reads the stream in
   // order, one chunk per chunk rendered, so the two differ by a constant
@@ -169,6 +188,7 @@ scope.musicStep = (playedFrame: number, maxChunks: number, spliceMarginSec?: num
 };
 
 scope.musicSpectrum = (bands: number): string => {
+  spectrumBands = bands;
   spectrum = bands > 0 ? new SpectrumFrames(outputRate, logBandEdges(bands)) : null;
   if (spectrum) engine?.rerender();
   return 'ok';

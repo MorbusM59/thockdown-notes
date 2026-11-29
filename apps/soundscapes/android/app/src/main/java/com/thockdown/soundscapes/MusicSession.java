@@ -162,6 +162,7 @@ final class MusicSession {
         }
         handler.removeCallbacks(endScheduledRun);
         if (renderer == null) {
+            android.util.Log.i("ThockdownMusicStart", "play from stopped: opening a renderer");
             open();
         } else {
             if (output.isPaused()) output.setPaused(false);
@@ -567,9 +568,12 @@ final class MusicSession {
             public void onPoolEmptied() {
                 synchronized (MusicSession.this) {
                     if (renderer != self[0] || output == null) return;
-                    // A pause's fade, so nothing clicks; the song heard is gone from the screen.
-                    output.setPaused(true);
-                    poolWait.emptied();
+                    // A pause's fade, so nothing clicks, and then nothing of the
+                    // song left queued, so no later play hears it again; the song
+                    // heard is gone from the screen.
+                    // A refill plays only music that was playing: a paused song purged stays paused.
+                    if (!output.isPaused()) poolWait.emptied();
+                    output.pauseAndEmpty();
                     heardId = null;
                     heardSeconds = 0;
                     report();

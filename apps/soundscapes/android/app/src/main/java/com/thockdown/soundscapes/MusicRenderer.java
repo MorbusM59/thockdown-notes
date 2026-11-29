@@ -126,6 +126,22 @@ final class MusicRenderer {
      */
     private Integer steppedId = null;
 
+    /**
+     * START TRACE: one logcat line (tag ThockdownMusicStart) per step of a
+     * renderer's start, in milliseconds since the renderer was made, up to
+     * the first song heard. A diagnostic for the delay before the first song
+     * of a fresh start; about ten lines a start and none after it.
+     */
+    private final long createdNanos = System.nanoTime();
+    private boolean startTraced = false;
+    private boolean wroteTraced = false;
+    private boolean appendTraced = false;
+
+    private void trace(String step) {
+        if (startTraced) return;
+        android.util.Log.i("ThockdownMusicStart", ((System.nanoTime() - createdNanos) / 1_000_000) + " ms " + step);
+    }
+
     private interface Command {
         void run() throws Exception;
     }
@@ -182,15 +198,19 @@ final class MusicRenderer {
             listener.onPoolRefilled();
             return;
         }
-        if (output.isPaused()) return;
         if (!any) {
             // Not a failure: an empty pool is a choice the listener can make
             // (every set switched off), and music comes back with the pool.
-            waitingForPool = true;
-            closeDecoder();
-            decoding = null;
-            steppedId = null;
-            listener.onPoolEmptied();
+            // Paused or not, nothing of the song is kept: a paused song the
+            // pool no longer holds would otherwise resume on play.
+            poolEmptied();
+            return;
+        }
+        if (output.isPaused()) {
+            // A paused song the pool no longer holds is purged as an empty
+            // pool's is, so play picks from the pool rather than resuming it.
+            Integer paused = current();
+            if (paused != null && !"true".equals(isolate.evaluateJavaScriptAsync("musicPoolHolds(" + paused + ")").get())) poolEmptied();
             return;
         }
         if (decoder == null) {
@@ -206,7 +226,30 @@ final class MusicRenderer {
         stepTo(next(playing));
     }
 
-    /** The pool emptied while the music played (followPool): it starts again when the pool has a song. */
+    /**
+     * THE POOL IS EMPTY: a true empty state. The decoder is closed and the
+     * sandbox's stream cleared (musicClear), so nothing rendered of the last
+     * song can be heard or named again: a step after this reported that song
+     * heard once more from the stream, and the screen showed it come back.
+     * The session pauses the lane and empties it (onPoolEmptied); the music
+     * starts again with the pool's first pick when the pool has a song.
+     */
+    private void poolEmptied() throws Exception {
+        waitingForPool = true;
+        closeDecoder();
+        decoding = null;
+        steppedId = null;
+        cued = false;
+        ended = false;
+        isolate.evaluateJavaScriptAsync("musicClear()").get();
+        if (stage != null) configure(false);
+        heardId = null;
+        heardSecond = -1;
+        listener.onHeard(null, 0, reportedFrame(output));
+        listener.onPoolEmptied();
+    }
+
+    /** The pool emptied (poolEmptied): it starts again when the pool has a song. */
     private boolean waitingForPool = false;
 
 
@@ -233,6 +276,7 @@ final class MusicRenderer {
             stage = stageJson;
             settle();
             configure(false);
+            trace("stage configured");
             if (first) startSong(next(null), 0);
         });
     }
@@ -319,7 +363,9 @@ final class MusicRenderer {
     /** The pool's pick after `previousId` (null at the start), counting it as played. */
     private Song next(Integer previousId) throws Exception {
         Song song = songFrom(isolate.evaluateJavaScriptAsync("musicNext(" + (previousId == null ? -1 : previousId) + ")").get());
+        trace("picked " + (song == null ? "nothing" : "song " + song.id));
         rotated();
+        trace("rotation reported");
         return song;
     }
 
@@ -400,7 +446,9 @@ final class MusicRenderer {
             decoding = song;
             uris.put(song.id, song.uri);
             try {
+                trace("opening " + song.uri);
                 decoder = new SongDecoder(context, song.uri, (long) (seconds * 1_000_000));
+                trace("decoder open");
                 Song started = song;
                 // Off the playback path: opening the file for its tags must never delay a start or a skip.
                 TAGS.execute(() -> listener.onFileTags(started.id, fileTags(started.uri)));
@@ -422,8 +470,7 @@ final class MusicRenderer {
             // can leave, so the music WAITS for the pool rather than closing,
             // and followPool starts it the moment the pool holds a song,
             // however and in whatever order the pool came to hold one.
-            waitingForPool = true;
-            listener.onPoolEmptied();
+            poolEmptied();
             return;
         }
         // Songs in a row could not be opened. Rendering on would play silence with the
@@ -541,6 +588,10 @@ final class MusicRenderer {
                 bytes[(index * 2) + 1] = (byte) (samples[index] >> 8);
             }
             isolate.evaluateJavaScriptAsync("musicAppend('" + Base64.encodeToString(bytes, Base64.NO_WRAP) + "')").get();
+            if (!appendTraced) {
+                appendTraced = true;
+                trace("first decoded audio handed to the sandbox");
+            }
         }
         if (decoder.finished()) startSong(next(decoding.id), 0, false);
     }
@@ -563,6 +614,10 @@ final class MusicRenderer {
     private long[] handle(String result, long heard) throws Exception {
         JSONObject step = new JSONObject(result);
         JSONArray chunks = step.getJSONArray("chunks");
+        if (chunks.length() > 0 && !wroteTraced) {
+            wroteTraced = true;
+            trace("first chunks written to the output");
+        }
         for (int index = 0; index < chunks.length(); index += 1) {
             JSONObject chunk = chunks.getJSONObject(index);
             output.write(chunk.getLong("s"), SharedSandbox.decodeHalfScale(chunk.getString("d")));
@@ -573,6 +628,10 @@ final class MusicRenderer {
         Integer id = at == null ? null : at.getInt("songId");
         long second = at == null ? -1 : at.getLong("offsetFrames") / output.sampleRate;
         if (!java.util.Objects.equals(id, heardId) || second != heardSecond) {
+            if (id != null) {
+                trace("heard song " + id);
+                startTraced = true;
+            }
             heardId = id;
             heardSecond = second;
             if (java.util.Objects.equals(id, steppedId)) steppedId = null;
@@ -586,13 +645,16 @@ final class MusicRenderer {
 
     private void run() {
         try {
+            trace("thread running");
             isolate = SharedSandbox.openRendererIsolate(context, SharedSandbox.MUSIC_RENDERER);
+            trace("sandbox isolate ready");
             JSONObject init = new JSONObject();
             init.put("sampleRate", output.sampleRate);
             init.put("spliceMarginSec", output.committedSec() + SPLICE_SLACK_SEC);
             isolate.evaluateJavaScriptAsync("musicInit(" + JSONObject.quote(init.toString()) + ")").get();
             isolate.evaluateJavaScriptAsync("musicRotation(" + JSONObject.quote(rotationJson) + ")").get();
             queued();
+            trace("renderer initialized");
             long decodeAheadFrames = Math.round(DECODE_AHEAD_SEC * output.sampleRate);
 
             while (running) {
