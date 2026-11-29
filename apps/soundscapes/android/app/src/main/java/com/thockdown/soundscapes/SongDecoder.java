@@ -55,11 +55,16 @@ final class SongDecoder implements AutoCloseable {
     private ParcelFileDescriptor jumpFile = null;
     /** The stream whose channel the jumped source reads: held, since collecting it would close the descriptor. */
     private FileInputStream jumpStream = null;
-    /** For a jumped source: the time of its first packet's frame, and the step per packet (`Mp3Layout.frameUs`). */
-    private Mp3Layout jumpLayout = null;
-    private long jumpBaseUs = 0;
-    private long jumpFirstFrame = 0;
+    /** For a jumped source: the packets handed to the codec so far, each one frame (their stamps), and its frame length. */
     private long jumpPackets = 0;
+    private long jumpPacketUs = 0;
+    /**
+     * For a jumped source: how many decoded frames to drop, counted from its
+     * first output, so that its output is the music played from the start
+     * reaches at the time asked for (`jumpMp3`). -1 when not jumped.
+     */
+    private long jumpDropFrames = -1;
+    private long jumpDecodedFrames = 0;
     private final MediaCodec codec;
     private final MediaCodec.BufferInfo info = new MediaCodec.BufferInfo();
     private int sampleRate;
@@ -96,9 +101,7 @@ final class SongDecoder implements AutoCloseable {
             opened.configure(format, null, null, 0);
             opened.start();
             if (startUs > 0 && "audio/mpeg".equals(format.getString(MediaFormat.KEY_MIME))) jumpMp3(context, uri, startUs);
-            if (startUs > 0 && source != extractor) {
-                dropBeforeUs = startUs;
-            } else if (startUs > 0) {
+            if (startUs > 0 && source == extractor) {
                 extractor.seekTo(startUs, MediaExtractor.SEEK_TO_PREVIOUS_SYNC);
                 // A file with no seek index (a VBR MP3 without a Xing table,
                 // a WebM without cues) can land far before the time, even at
@@ -159,7 +162,10 @@ final class SongDecoder implements AutoCloseable {
                 ShortBuffer samples = buffer.order(ByteOrder.LITTLE_ENDIAN).asShortBuffer();
                 int frames = samples.remaining() / Math.max(1, channels);
                 int skip = 0;
-                if (info.presentationTimeUs < dropBeforeUs) {
+                if (jumpDropFrames >= 0) {
+                    skip = (int) Math.max(0, Math.min(frames, jumpDropFrames - jumpDecodedFrames));
+                    jumpDecodedFrames += frames;
+                } else if (info.presentationTimeUs < dropBeforeUs) {
                     skip = (int) Math.min(frames, ((dropBeforeUs - info.presentationTimeUs) * sampleRate) / 1_000_000L);
                 }
                 stereo = new short[(frames - skip) * 2];
@@ -187,9 +193,9 @@ final class SongDecoder implements AutoCloseable {
                 inputDone = true;
                 return;
             }
-            // A jumped mp3's packets are one frame each, stamped with their frame's time in the whole file, as the
-            // whole file's extractor stamps them when it reads from the start.
-            long timeUs = source == extractor ? extractor.getSampleTime() : jumpBaseUs + jumpLayout.frameUs(jumpFirstFrame + jumpPackets);
+            // A jumped mp3's packets are one frame each; their stamps only need to rise, since what is dropped from a
+            // jumped source is counted in decoded frames (`jumpDropFrames`), not read from the stamps.
+            long timeUs = source == extractor ? extractor.getSampleTime() : jumpPackets * jumpPacketUs;
             codec.queueInputBuffer(index, 0, size, timeUs, 0);
             source.advance();
             jumpPackets += 1;
@@ -226,10 +232,9 @@ final class SongDecoder implements AutoCloseable {
             long tagEnd = Mp3Layout.id3Length(readAt(channel, 0, 10));
             Mp3Layout layout = Mp3Layout.read(readAt(channel, tagEnd, Mp3Layout.HEAD_BYTES), tagEnd);
             if (layout == null) return;
-            // The whole file's extractor stamps its first AUDIO packet with this time; frame k is that plus k frames.
-            long baseUs = firstAudioUs(layout);
-            if (baseUs < 0) return;
-            long first = layout.frameOf(startUs - SEEK_PREROLL_US - baseUs);
+            long leading = framesBeforeAudio(layout);
+            if (leading < 0) return;
+            long first = layout.frameOf(startUs - SEEK_PREROLL_US);
             if (first == 0) return;
             long windowStart = layout.expected(first) - Mp3Layout.SEARCH_BYTES;
             long at = layout.frameStart(first, readAt(channel, windowStart, layout.windowBytes()), windowStart);
@@ -247,9 +252,12 @@ final class SongDecoder implements AutoCloseable {
             source = jumped;
             jumpFile = file;
             jumpStream = stream;
-            jumpLayout = layout;
-            jumpBaseUs = baseUs;
-            jumpFirstFrame = first;
+            // Played from the start, decoded frame n is audio sample n - leading + T, T being what the codec trims at
+            // the start of a stream; a jumped stream's decoded frame i is audio sample first x frame + i + T, the same
+            // codec trimming the same T at its own start. So the frame asked for is reached after dropping this many,
+            // whatever T is: the platform's own trimming cancels rather than being restated here.
+            jumpDropFrames = (startUs * layout.sampleRate) / 1_000_000L - leading - first * layout.samplesPerFrame;
+            jumpPacketUs = layout.frameUs(1);
             jumped = null;
             file = null;
         } catch (Exception error) {
@@ -267,33 +275,25 @@ final class SongDecoder implements AutoCloseable {
     }
 
     /**
-     * The time the whole file's extractor stamps on the first AUDIO frame:
-     * its first packet's, or its second's when the first is the Info frame
-     * (which the extractor may hand over as a packet of its own). -1 when it
-     * cannot be told.
+     * Decoded frames the whole file's extractor puts before the first audio
+     * frame when it reads from the start: one frame's worth when it hands the
+     * Info frame over as a packet of its own (which decodes to silence), else
+     * none. -1 when it cannot be told.
      */
-    private long firstAudioUs(Mp3Layout layout) {
+    private long framesBeforeAudio(Mp3Layout layout) {
         ByteBuffer packet = ByteBuffer.allocate(8192);
         int length = extractor.readSampleData(packet, 0);
-        long time = extractor.getSampleTime();
         if (length < 0) return -1;
         byte[] bytes = new byte[Math.min(length, 64)];
         packet.position(0);
         packet.get(bytes);
-        int sideInfo = layout.version == 3 ? 32 : 17;
-        boolean infoFrame = false;
-        for (int at : new int[] { 4 + sideInfo, 4 + (layout.version == 3 ? 17 : 9) }) {
+        for (int at : new int[] { 4 + (layout.version == 3 ? 32 : 17), 4 + (layout.version == 3 ? 17 : 9) }) {
             if (at + 4 <= bytes.length) {
                 String tag = new String(bytes, at, 4, java.nio.charset.StandardCharsets.ISO_8859_1);
-                if (tag.equals("Info") || tag.equals("Xing")) infoFrame = true;
+                if (tag.equals("Info") || tag.equals("Xing")) return layout.samplesPerFrame;
             }
         }
-        if (infoFrame) {
-            if (!extractor.advance()) return -1;
-            time = extractor.getSampleTime();
-        }
-        extractor.seekTo(0, MediaExtractor.SEEK_TO_CLOSEST_SYNC);
-        return time;
+        return 0;
     }
 
     private void closeJump() {

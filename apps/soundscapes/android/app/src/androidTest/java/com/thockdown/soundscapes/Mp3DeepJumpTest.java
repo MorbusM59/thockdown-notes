@@ -35,7 +35,7 @@ import org.junit.runner.RunWith;
 public class Mp3DeepJumpTest {
     private static final int ID3_BYTES = 369_189;
     /** About 25 minutes: table-of-contents steps of 15 s, so the platform's seek misses by seconds. */
-    private static final int REPEATS = 250;
+    private static final int REPEATS = 300;
     /** Whole seconds, so that the time's sample is exact: a few seconds in, minutes in, and near the end. */
     private static final int[] JUMPS_SEC = { 3, 61, 777, 1199, 1490 };
     private static final int COMPARE_FRAMES = 44100;
@@ -144,10 +144,22 @@ public class Mp3DeepJumpTest {
         int info = 0;
         int infoLength = frameLength(seed, info);
         int audio = info + infoLength;
-        byte[] frames = new byte[seed.length - audio];
-        System.arraycopy(seed, audio, frames, 0, frames.length);
+        // A whole number of the encoder's padding cycles, so the tiled file is as constant as an encoded one (each
+        // frame within a byte of k x the mean length): 128 kbit/s at 44.1 kHz is 20480/49 bytes a frame, a cycle of
+        // 49 frames. A tile of any other length drifts, and is a fixture the arithmetic is right to refuse.
         int perSeed = 0;
-        for (int at = 0; at < frames.length; at += frameLength(frames, at)) perSeed += 1;
+        int tileBytes = 0;
+        for (int at = audio, count = 0; at < seed.length && Mp3Layout.frameAt(seed, at) != null; count += 1) {
+            at += frameLength(seed, at);
+            if ((count + 1) % 49 == 0) {
+                perSeed = count + 1;
+                tileBytes = at - audio;
+            }
+        }
+        assertTrue("seed holds a padding cycle", perSeed >= 98);
+        assertEquals(20480L * perSeed / 49, tileBytes);
+        byte[] frames = new byte[tileBytes];
+        System.arraycopy(seed, audio, frames, 0, frames.length);
         long frameCount = (long) perSeed * REPEATS;
         long audioBytes = (long) frames.length * REPEATS;
         long streamBytes = infoLength + audioBytes;
