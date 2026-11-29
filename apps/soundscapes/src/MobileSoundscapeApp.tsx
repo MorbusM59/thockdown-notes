@@ -412,8 +412,10 @@ export function MobileSoundscapeApp() {
   }, [sessionVolume, volumeDragging])
   // The gain the visualizer weighs the soundscape's signals at: its volume while it is heard. Here, because this page
   // is the one place that knows both its own play and pause and the session's (`follow`, below).
-  const soundscapeHeard = sessionHeard({ regular, source })
-  const soundscapeHeardGain = soundscapeHeard && soundscapeChannel ? sessionVolume : 0
+  // Heard means audible: a session playing with its channel switched out is
+  // silent, as SoundscapeSession.isHeard has it, so the transport shows play.
+  const soundscapeHeard = sessionHeard({ regular, source }) && soundscapeChannel
+  const soundscapeHeardGain = soundscapeHeard ? sessionVolume : 0
   useEffect(() => setSoundscapeVisualsHeardGain(soundscapeHeardGain), [soundscapeHeardGain])
 
   useEffect(() => {
