@@ -89,6 +89,13 @@ final class MusicRenderer {
     private static final double DECODE_AHEAD_SEC = 14;
     /** How much decoded audio is handed to the sandbox at once (decodeBatch). */
     private static final double DECODE_BATCH_SEC = 0.5;
+    /**
+     * The FIRST batch of a song is this short, so a start is heard as soon
+     * as there is audio to render rather than after half a second of it has
+     * been gathered. Batch size moves no timestamp: the song is cued at its
+     * offset (musicSong) and its samples follow in order whatever the batches.
+     */
+    private static final double FIRST_BATCH_SEC = 0.1;
     /** Empty dequeues in a row (each waits up to SongDecoder's TIMEOUT_US) before a batch goes with what it has. */
     private static final int MAX_IDLE_DEQUEUES = 5;
 
@@ -541,17 +548,20 @@ final class MusicRenderer {
      * running on through the silence.
      */
     private short[] decodeBatch() {
-        long target = Math.round(DECODE_BATCH_SEC * decoder.sampleRate()) * 2;
+        long target = Math.round((cued ? DECODE_BATCH_SEC : FIRST_BATCH_SEC) * decoder.sampleRate()) * 2;
         java.util.List<short[]> parts = new java.util.ArrayList<>();
         int total = 0;
         int idle = 0;
+        int emptyPolls = 0;
         while (total < target && !decoder.finished() && idle < MAX_IDLE_DEQUEUES) {
             short[] part = decoder.next();
             if (part.length == 0) {
                 idle += 1;
+                emptyPolls += 1;
                 continue;
             }
             idle = 0;
+            if (!cued && parts.isEmpty()) trace("first decoded output after " + (emptyPolls) + " empty polls");
             parts.add(part);
             total += part.length;
         }

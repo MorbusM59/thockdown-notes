@@ -139,8 +139,21 @@ final class MusicSession {
 
     /** The rotation as stored, for the page to show the pool's order. */
     synchronized String rotation() {
-        return read(ROTATION_FILE, "[]");
+        if (rotationJson == null) rotationJson = read(ROTATION_FILE, "[]");
+        return rotationJson;
     }
+
+    /**
+     * THE ROTATION as last reported, the one copy everything reads; its file
+     * is written behind it on WRITER, because the renderer reports it on the
+     * way to every song it starts and a synced write there delayed the start.
+     */
+    private String rotationJson = null;
+    private static final java.util.concurrent.ExecutorService WRITER = java.util.concurrent.Executors.newSingleThreadExecutor(runnable -> {
+        Thread thread = new Thread(runnable, "music-state-writer");
+        thread.setDaemon(true);
+        return thread;
+    });
 
     /** The page's catalog, whole: stored, and given to the renderer if music plays. */
     synchronized void setCatalog(String catalogJson) {
@@ -168,6 +181,7 @@ final class MusicSession {
             android.util.Log.i("ThockdownMusicStart", "play from stopped: opening a renderer");
             open();
         } else {
+            if (heardId == null && output.isPaused()) android.util.Log.i("ThockdownMusicStart", "play from the warm renderer");
             if (output.isPaused()) output.setPaused(false);
             // A timer fade under way is undone by playing again.
             output.setFade(1f, TIMER_RESTORE_FADE_SEC);
@@ -293,6 +307,7 @@ final class MusicSession {
         if (on) {
             // A scheduled run due now starts; the listener's music waits for play, as from a pause.
             applySchedule(SoundscapeSession.HANDOVER_FADE_SEC);
+            warmUp();
             return;
         }
         if (scheduledRun) {
@@ -333,6 +348,8 @@ final class MusicSession {
         heardId = null;
         report();
         SoundscapePlaybackService.sourceChanged(context, false);
+        // Stocked again for the next play.
+        warmUp();
     }
 
     /**
@@ -500,7 +517,40 @@ final class MusicSession {
         return output != null && !output.isPaused();
     }
 
+    /**
+     * THE WARM RENDERER (the ready stock, Joe 2026-11-29). While the app is
+     * in the foreground with the music channel in, a renderer is kept open
+     * and PAUSED with the pool's first pick decoded and rendered ahead into
+     * its silent lane, so play from stopped is a resume: no sandbox start,
+     * no room build, no file open on the press. An open app may hold what
+     * playing holds; in the background, a renderer nobody has heard
+     * (paused, no song heard, not a scheduled run) is released.
+     */
+    private boolean foreground = false;
+
+    synchronized void setForeground(boolean inFront) {
+        foreground = inFront;
+        if (inFront) {
+            warmUp();
+            return;
+        }
+        if (renderer != null && output.isPaused() && heardId == null && !scheduledRun) close();
+    }
+
+    private void warmUp() {
+        if (!foreground || renderer != null || !channelOn()) return;
+        if (stage == null) stage = read(STAGE_FILE, null);
+        if (stage == null) return;
+        open(true);
+        renderer.setStage(stage);
+    }
+
     private void open() {
+        open(false);
+    }
+
+    /** A renderer and its lane; `paused`, the lane is silent from its first frame (warmUp). */
+    private void open(boolean paused) {
         // The renderer reads the lane's playhead and the lane wakes the
         // renderer as it plays: each needs the other, so the lane's listener
         // reaches the renderer through the field.
@@ -509,6 +559,8 @@ final class MusicSession {
             if (current != null) current.wake();
         });
         output.refillInBursts(false);
+        // Paused before the volume is set, so its gain never leaves silence.
+        if (paused) output.setPaused(true);
         output.setVolume(volume, VOLUME_TIME_CONSTANT_SEC);
         output.setResponsive(spectrumBands > 0 || startingSong != null);
         // A renderer's reports count only while it is the current one: one
@@ -553,8 +605,10 @@ final class MusicSession {
             @Override
             public void onRotation(String rotationJson) {
                 synchronized (MusicSession.this) {
-                    write(ROTATION_FILE, rotationJson);
+                    MusicSession.this.rotationJson = rotationJson;
                 }
+                // In order, after every earlier write; a later report supersedes it on disk.
+                WRITER.execute(() -> write(ROTATION_FILE, rotationJson));
             }
 
             @Override
