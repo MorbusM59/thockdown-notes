@@ -27,7 +27,7 @@ public class RotationHoldTest {
     /** Under the 1000 ms bound by a margin a bound-released hold cannot reach. */
     private static final long RELEASED_BY_PAGE_MS = 850;
 
-    @Test
+    @Test(timeout = 60000)
     public void thePageEndsTheRotationHoldInsideTheBound() throws Exception {
         try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
             // The page's code is loaded and its listeners are up.
