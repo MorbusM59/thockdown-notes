@@ -1,6 +1,6 @@
 # Beat sync: history and the rules it taught
 
-**Read this before changing anything on the sync path.** Beat sync (what the visualizer, the caret and the grid beat show lining up with what is heard) has been won back step by step, and several of those gains were lost to a change made for some other reason. This document is that history. The checklist at the end is what every change on the path goes through, and **a sync-path change needs Joe's OK and a device check before it lands** (Joe, 2026-11-29).
+**Read this before changing anything on the sync path.** Beat sync (what the visualizer, the caret and the grid beat show lining up with what is heard) has been won back step by step, and several of those gains were lost to a change made for some other reason. This document is that history. The checklist at the end is what every change on the path goes through, and **a sync-path change needs Joe's OK on the plan before it is built** (Joe, 2026-11-29). Joe tests on the phone from `android-latest`, so a change lands on main once its emulator tests are green and he checks it there.
 
 ## The sync path
 
@@ -48,7 +48,7 @@ Each entry gives what changed, what Joe saw, the root cause, the fix, and the le
 - **Symptom:** after a deep jump on the phone, the beat map was completely out of sync, as if it were somewhere else in the song.
 - **Verification that missed it:** `apps/soundscapes/scripts/verifyMp3Seek.mjs` compared the jump against a full decode, sample for sample, on desktop Chromium through a Node range server, on the three reference songs and five encodings. It found zero differences.
 - **Cause:** not the analysis. With Joe's own file layout (CBR 192 kbit/s, a LAME Info frame, a 369 KB cover tag), the jump is sample-exact, and the offset stayed after the revert. The phone PLAYER was off: `SongDecoder`'s `MediaExtractor.seekTo` seeks such a file by the Info frame's 100-step table of contents (about 25 s a step there), landing about 8.5 s late at 1:21:30 while stamping the samples with the time asked for. The analysis was right and the music was elsewhere.
-- **Fix:** `SongDecoder` reads a constant-bitrate mp3 from the exact frame (`Mp3Layout.java`, the analysis's arithmetic), stamping each packet with its frame's time in the whole file. `Mp3DeepJumpTest` on the emulator checks jumps into a 25-minute Info-tagged file against a decode from the start, sample for sample. Variable-bitrate (Xing) files still use the platform's seek.
+- **Fix (#191):** `SongDecoder` reads a constant-bitrate mp3 from the exact frame (`Mp3Layout.java`, the analysis's arithmetic), stamping each packet with its frame's time in the whole file. `Mp3DeepJumpTest` on the emulator checks jumps into a 25-minute Info-tagged file against a decode from the start, sample for sample. What is dropped from a jumped stream is counted in decoded frames, because the codec trims samples at every stream's start (1,512 in the fixture) and stamps cannot say which decoded frame is which. Variable-bitrate (Xing) files still use the platform's seek.
 - **Lessons:**
   - The change was proposed for speed and landed by mistake before Joe saw the offsets (`npm run land -- --dry-run` ignored the flag and landed; unknown flags are now refused, #189).
   - A desktop-only proof, however exact, is not a proof for the phone (see the 2026-11-26 Range incident).
@@ -60,9 +60,10 @@ Each entry gives what changed, what Joe saw, the root cause, the fix, and the le
 
 1. **Name the timeline.** Say which clock each number is on: decoded media time, the element's time, the handed-over frame, or the heard frame. A change must not move one relative to another unless that move is the point.
 2. **Read this history** for the area you touch, and say which past incident your change could repeat.
-3. **Write down what would show the change is wrong**, then use an instrument that can see it. For anything the phone runs, that means the emulator (`apps/soundscapes/android/deviceTests.sh`), not desktop Chromium or a Node server. Say what the instrument cannot see.
-4. **The reference must be independent** of the code under test: the player's own timestamps, Joe's ground-truth grids in `/mnt/project-files/beatmap/` (51 ms earlier than Joe's player), or a full decode from the file's start.
-5. **Deep jumps are a standard case:** start, a few seconds in, minutes in, and near the end of a long file (an hour or more), for every format the phone plays.
-6. **No tuning offsets.** A constant that makes sync look right is a bug being hidden.
-7. **Joe's OK before landing, and a device check by Joe after building.** Speed or cleanup alone never justifies a sync-path change. Make it its own commit, so it can be reverted alone.
-8. **Add an entry here** for every regression: what changed, the symptom, the cause, the fix, and the lesson.
+3. **Discuss the plan with Joe and get his OK before building.** Name the timeline it touches, the incident it could repeat, and the test that would catch it.
+4. **Write down what would show the change is wrong**, then use an instrument that can see it. For anything the phone runs, that means the emulator (`apps/soundscapes/android/deviceTests.sh`), not desktop Chromium or a Node server. Say what the instrument cannot see.
+5. **The reference must be independent** of the code under test: the player's own timestamps, Joe's ground-truth grids in `/mnt/project-files/beatmap/` (51 ms earlier than Joe's player), or a full decode from the file's start.
+6. **Deep jumps are a standard case:** start, a few seconds in, minutes in, and near the end of a long file (an hour or more), for every format the phone plays.
+7. **No tuning offsets.** A constant that makes sync look right is a bug being hidden.
+8. **Land on main once the emulator tests are green**, as its own commit so it can be reverted alone, and tell Joe it is in `android-latest` for his device check. Speed or cleanup alone never justifies a sync-path change.
+9. **Add an entry here** for every regression: what changed, the symptom, the cause, the fix, and the lesson.
