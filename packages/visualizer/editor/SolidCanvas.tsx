@@ -208,7 +208,7 @@ function runSolidLoop(
 function SolidCanvasGL({ seed, animateTo, active, className, subscribeThump, maxPixelRatio = Infinity, cornerRadiusPx = 0 }: SolidCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const motion = useSolidMotion(canvasRef, seed, animateTo, active)
-  useWebGL2Canvas(canvasRef, (gl, canvas) => {
+  const host = useWebGL2Canvas(canvasRef, { className }, (gl, canvas) => {
     const shader = createSolidShader(gl)
     const stop = runSolidLoop(canvas, {
       resize: shader.resize,
@@ -219,7 +219,7 @@ function SolidCanvasGL({ seed, animateTo, active, className, subscribeThump, max
       shader.dispose()
     }
   }, [active, subscribeThump, maxPixelRatio, cornerRadiusPx])
-  return <canvas ref={canvasRef} className={className} aria-hidden="true" />
+  return <span ref={host} style={{ display: 'contents' }} />
 }
 
 function SolidCanvas2D({ seed, animateTo, active, className, subscribeThump, maxPixelRatio = Infinity, cornerRadiusPx = 0 }: SolidCanvasProps) {

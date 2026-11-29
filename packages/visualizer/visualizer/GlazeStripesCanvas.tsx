@@ -1,4 +1,4 @@
-import { useRef } from 'react'
+import { useMemo, useRef } from 'react'
 import { linkProgram, useWebGL2Canvas } from '@thockdown/visualizer/visualizer/useWebGL2Canvas'
 import type { GlazeStripe } from '@thockdown/look/loadoutTheme'
 import { poleOrbitAt, registerLinearSlide } from './parallaxSway'
@@ -125,6 +125,10 @@ function buildRows(stacks: ShaderStack[]): { data: Uint8Array; width: number } {
   return { data, width }
 }
 
+// The blend is the host layer's (`.visualizer-glare-over`): a blend here would
+// meet only that layer's empty backdrop.
+const CANVAS_STYLE = { position: 'absolute', inset: 0, width: '100%', height: '100%', pointerEvents: 'none' } as const
+
 export function GlazeStripesCanvas({ stacks, sway, glaze, className }: {
   stacks: ShaderStack[]
   /** Per stack, in the same order; omit for the still glaze. */
@@ -134,7 +138,8 @@ export function GlazeStripesCanvas({ stacks, sway, glaze, className }: {
   className?: string
 }) {
   const ref = useRef<HTMLCanvasElement | null>(null)
-  useWebGL2Canvas(ref, (gl, canvas) => {
+  const look = useMemo(() => ({ className, style: CANVAS_STYLE }), [className])
+  const host = useWebGL2Canvas(ref, look, (gl, canvas) => {
     const used = stacks.slice(0, MAX_STACKS)
     const program = linkProgram(gl, VERTEX, FRAGMENT)
     gl.useProgram(program)
@@ -248,12 +253,6 @@ export function GlazeStripesCanvas({ stacks, sway, glaze, className }: {
     }
   }, [stacks, sway, glaze.rayCurvature, glaze.rayPosition, glaze.rayDensity])
   return (
-    <canvas
-      ref={ref}
-      className={className}
-      // The blend is the host layer's (`.visualizer-glare-over`): a blend here
-      // would meet only that layer's empty backdrop.
-      style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', pointerEvents: 'none' }}
-    />
+    <span ref={host} style={{ display: 'contents' }} />
   )
 }

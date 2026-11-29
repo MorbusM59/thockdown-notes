@@ -186,6 +186,8 @@ function premultiplied(cssColor: string): [number, number, number, number] {
   return [(r / 255) * alpha, (g / 255) * alpha, (b / 255) * alpha, alpha]
 }
 
+const CANVAS_LOOK = { className: 'visualizer-grid-wave-canvas', style: { position: 'absolute', inset: 0, width: '100%', height: '100%', pointerEvents: 'none' } } as const
+
 export const GridWaveCanvas = forwardRef<GridWaveCanvasHandle, {
   /** The grid's box and origin, CSS px. */
   boxPx: number
@@ -216,7 +218,7 @@ export const GridWaveCanvas = forwardRef<GridWaveCanvasHandle, {
   const faceLeft = face?.left ?? 0
   const faceTop = face?.top ?? 0
   const faceSize = face?.size ?? 0
-  useWebGL2Canvas(canvasRef, (gl, canvas) => {
+  const host = useWebGL2Canvas(canvasRef, CANVAS_LOOK, (gl, canvas) => {
     const program = linkProgram(gl, VERTEX, FRAGMENT)
     gl.useProgram(program)
     const buffer = gl.createBuffer()
@@ -335,10 +337,6 @@ export const GridWaveCanvas = forwardRef<GridWaveCanvasHandle, {
   }, [boxPx, originXPx, originYPx, faceLeft, faceTop, faceSize, round, inner, pulseColor, softness, waveColor, periodPx])
 
   return (
-    <canvas
-      ref={canvasRef}
-      className="visualizer-grid-wave-canvas"
-      style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', pointerEvents: 'none' }}
-    />
+    <span ref={host} style={{ display: 'contents' }} />
   )
 })
