@@ -40,3 +40,5 @@ run Mp3DeepJumpTest
 
 # A halt (disconnected) freezes the reported frame, is announced, and resumes from the frozen frame.
 run OutputHaltTest
+
+run RotationHoldTest || { adb logcat -d -s ThockDisplay chromium | tail -60; exit 1; }
