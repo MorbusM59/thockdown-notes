@@ -57,14 +57,12 @@ final class MusicRenderer {
         void onFailure(String message);
 
         /**
-         * The pool has no song left while the music played: the renderer has
-         * stopped decoding and waits for one. The session falls silent the way
-         * a pause does (a fade, the song heard cleared) and keeps the renderer.
+         * The pool has no song left: the renderer has purged the song and
+         * waits for one. PLAY GOES OFF (Joe 2026-11-29): the session pauses
+         * and empties the lane, and a refill never starts playback by itself;
+         * the refill's first pick is only cued, silent, for the next play.
          */
         void onPoolEmptied();
-
-        /** The pool has songs again after `onPoolEmptied`: its next pick is cued; the session plays it. */
-        void onPoolRefilled();
 
         /**
          * The FILE's own tags for a song that began decoding (title, artist,
@@ -181,9 +179,9 @@ final class MusicRenderer {
      * THE POOL IS WHAT PLAYS, at once: after the pool changed (a set, the
      * filter, a song added or removed), while the music plays, a song the
      * pool no longer holds is left for the pool's next pick (none left:
-     * the music stops, as at the end of a stream), and a stream that ran
-     * out for want of songs starts again once the pool holds one. Paused,
-     * nothing moves: play resumes the song paused, or picks.
+     * poolEmptied, play goes off), and a pool refilled after that only cues
+     * its first pick for the next play. Paused, a song the pool still holds
+     * stays: play resumes it; one it no longer holds is purged.
      */
     private void followPool() throws Exception {
         if (stage == null) return;
@@ -191,11 +189,11 @@ final class MusicRenderer {
         if (waitingForPool) {
             if (!any) return;
             waitingForPool = false;
-            // Cued while the lane is still paused and silent, so nothing of the old song is heard.
+            // Cued while the lane is paused and silent, ready for the next
+            // play; a refill never starts playback by itself.
             settle();
             configure(true);
             startSong(next(null), 0);
-            listener.onPoolRefilled();
             return;
         }
         if (!any) {
@@ -231,8 +229,8 @@ final class MusicRenderer {
      * sandbox's stream cleared (musicClear), so nothing rendered of the last
      * song can be heard or named again: a step after this reported that song
      * heard once more from the stream, and the screen showed it come back.
-     * The session pauses the lane and empties it (onPoolEmptied); the music
-     * starts again with the pool's first pick when the pool has a song.
+     * The session pauses the lane and empties it (onPoolEmptied): play is
+     * off, and the pool's next pick is cued for the next play once it has a song.
      */
     private void poolEmptied() throws Exception {
         waitingForPool = true;
