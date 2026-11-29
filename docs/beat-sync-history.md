@@ -47,12 +47,14 @@ Each entry gives what changed, what Joe saw, the root cause, the fix, and the le
 - **Change:** constant-bitrate mp3s jumped to a frame by byte arithmetic instead of Mediabunny's walk from the file start, to make the first beats appear sooner on long mixes.
 - **Symptom:** after a deep jump on the phone, the beat map was completely out of sync, as if it were somewhere else in the song.
 - **Verification that missed it:** `apps/soundscapes/scripts/verifyMp3Seek.mjs` compared the jump against a full decode, sample for sample, on desktop Chromium through a Node range server, on the three reference songs and five encodings. It found zero differences.
-- **Cause:** not yet known. A variable-bitrate file without a Xing tag was ruled out, because it falls back to the walk and stays exact. Joe's file (head bytes) is the next step.
+- **Cause:** not the analysis. With Joe's own file layout (CBR 192 kbit/s, a LAME Info frame, a 369 KB cover tag), the jump is sample-exact, and the offset stayed after the revert. The phone PLAYER was off: `SongDecoder`'s `MediaExtractor.seekTo` seeks such a file by the Info frame's 100-step table of contents (about 25 s a step there), landing about 8.5 s late at 1:21:30 while stamping the samples with the time asked for. The analysis was right and the music was elsewhere.
+- **Fix:** `SongDecoder` reads a constant-bitrate mp3 from the exact frame (`Mp3Layout.java`, the analysis's arithmetic), stamping each packet with its frame's time in the whole file. `Mp3DeepJumpTest` on the emulator checks jumps into a 25-minute Info-tagged file against a decode from the start, sample for sample. Variable-bitrate (Xing) files still use the platform's seek.
 - **Lessons:**
   - The change was proposed for speed and landed by mistake before Joe saw the offsets (`npm run land -- --dry-run` ignored the flag and landed; unknown flags are now refused, #189).
   - A desktop-only proof, however exact, is not a proof for the phone (see the 2026-11-26 Range incident).
   - A harness that runs the code under test as its own reference can only see self-inconsistency, not a wrong position that both sides share.
   - Speed is never a reason to touch the timeline without a device check.
+  - "The visuals are off" does not say which side is wrong. Check the player's position against an independent decode as well as the analysis's.
 
 ## Before touching sync
 
