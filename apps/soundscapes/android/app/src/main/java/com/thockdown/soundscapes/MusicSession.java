@@ -91,15 +91,6 @@ final class MusicSession {
     private Boolean channel = null;
     private Integer heardId = null;
     /**
-     * The listener wants music and the pool has none (MusicRenderer's
-     * waitingForPool): the lane is held paused, and the first song the pool
-     * gains plays. THE RULE: music plays whenever its channel is in, play is
-     * on and the pool holds a song, whatever order those came about in. A
-     * pause, a stop or the channel switched out ends the wait, so a pool
-     * refilled after that stays silent.
-     */
-    private final PoolWait poolWait = new PoolWait();
-    /**
      * A song chosen as a start of playback (from paused or stopped): the lane
      * is held silent until this song is heard, then fades in from silence, so
      * nothing queued before the choice (the paused song, the pool's opening
@@ -227,7 +218,6 @@ final class MusicSession {
     }
 
     synchronized void pause() {
-        poolWait.cancel();
         if (output == null) return;
         output.setPaused(true);
         report();
@@ -571,25 +561,13 @@ final class MusicSession {
                     // A pause's fade, so nothing clicks, and then nothing of the
                     // song left queued, so no later play hears it again; the song
                     // heard is gone from the screen.
-                    // A refill plays only music that was playing: a paused song purged stays paused.
-                    if (!output.isPaused()) poolWait.emptied();
-                    output.pauseAndEmpty();
+output.pauseAndEmpty();
                     heardId = null;
                     heardSeconds = 0;
                     report();
                 }
                 SoundscapePlaybackService.refreshIfRunning();
                 SoundscapePlaybackService.sourceChanged(context, false);
-            }
-
-            @Override
-            public void onPoolRefilled() {
-                synchronized (MusicSession.this) {
-                    if (renderer != self[0] || output == null || !channelOn() || !poolWait.refilled()) return;
-                    output.setPaused(false);
-                    report();
-                }
-                SoundscapePlaybackService.sourceChanged(context, true);
             }
 
             @Override
@@ -665,7 +643,6 @@ final class MusicSession {
     }
 
     private void close() {
-        poolWait.cancel();
         startingSong = null;
         queueJson = "[]";
         if (renderer != null) {
