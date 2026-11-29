@@ -25,8 +25,16 @@ import org.junit.runner.RunWith;
  */
 @RunWith(AndroidJUnit4.class)
 public class OutputHaltTest {
-    /** How far the frozen frame may move while halted: none, beyond a block the writer may have had in hand. */
+    /** How far the frozen frame may move while halted, once settled: none, beyond a writer block. */
     private static final long FROZEN_SLACK_FRAMES = 1024;
+    /**
+     * How long after the announcement the frame is first read. AudioTrack's
+     * pause takes effect after the device has played what its mixer already
+     * held, and the head reports those frames as they go (the emulator moved
+     * 1,088 frames, about 23 ms, after the flush): the platform's, and below
+     * the 30 ms MusicReportClockTest allows.
+     */
+    private static final long SETTLE_MILLIS = 300;
 
     private volatile boolean feeding = true;
 
@@ -46,6 +54,7 @@ public class OutputHaltTest {
             assertTrue("the halt was never announced", told.tryAcquire(2, TimeUnit.SECONDS));
             assertTrue(AudioOutput.isHalted());
             assertFalse(AudioOutput.isHeard());
+            Thread.sleep(SETTLE_MILLIS);
             long frozen = MusicRenderer.reportedFrame(lane);
             Thread.sleep(2000);
             long held = MusicRenderer.reportedFrame(lane);
