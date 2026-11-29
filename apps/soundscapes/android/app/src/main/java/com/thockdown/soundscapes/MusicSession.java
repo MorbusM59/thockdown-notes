@@ -162,6 +162,7 @@ final class MusicSession {
         }
         handler.removeCallbacks(endScheduledRun);
         if (renderer == null) {
+            android.util.Log.i("ThockdownMusicStart", "play from stopped: opening a renderer");
             open();
         } else {
             if (output.isPaused()) output.setPaused(false);
