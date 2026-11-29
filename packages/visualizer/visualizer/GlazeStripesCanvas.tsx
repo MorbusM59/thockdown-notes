@@ -52,6 +52,13 @@ const MAX_STACKS = 8
  * slow sway on a 120 Hz screen redraws only as often as it visibly moves.
  */
 const MIN_VISIBLE_MOVE_DEVICE_PX = 0.25
+/**
+ * The canvas's pixels per CSS px, at most: the stripes' rows hold one texel
+ * per CSS px (`buildRows`), so a finer canvas draws no more detail, only more
+ * pixels. On a phone at a pixel ratio of 3 that was nine times the fill for
+ * the same picture, which the compositor now scales up instead.
+ */
+const MAX_CANVAS_PIXEL_RATIO = 1
 
 const VERTEX = `#version 300 es
 in vec2 a; void main() { gl_Position = vec4(a, 0.0, 1.0); }`
@@ -213,7 +220,7 @@ export function GlazeStripesCanvas({ stacks, sway, glaze, className }: {
     }
     const request = () => { if (!frame) frame = requestAnimationFrame(() => draw()) }
     const resize = () => {
-      const dpr = window.devicePixelRatio || 1
+      const dpr = Math.min(MAX_CANVAS_PIXEL_RATIO, window.devicePixelRatio || 1)
       const cssW = canvas.clientWidth
       const cssH = canvas.clientHeight
       // Assigning a canvas's size clears it, even to the size it already has,

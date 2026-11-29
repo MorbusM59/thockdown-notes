@@ -271,6 +271,10 @@ export const GridWaveCanvas = forwardRef<GridWaveCanvasHandle, {
       if (live.length === 0 && wave.opacity <= 0) {
         if (drawn) gl.clear(gl.COLOR_BUFFER_BIT)
         drawn = false
+        // A transparent full-screen layer still costs the compositor a pass
+        // over every pixel, so the canvas leaves the picture while nothing
+        // is on it (most of the time: the wave shows only on its hits).
+        canvas.style.visibility = 'hidden'
         return
       }
       live.forEach((entry, i) => {
@@ -291,6 +295,7 @@ export const GridWaveCanvas = forwardRef<GridWaveCanvasHandle, {
       gl.uniform1fv(locAlpha, alphas)
       gl.drawArrays(gl.TRIANGLES, 0, 3)
       drawn = true
+      canvas.style.visibility = ''
       // Pulses animate on their own clock; the wave is redrawn when it is told.
       if (live.length > 0) frame = requestAnimationFrame(draw)
     }

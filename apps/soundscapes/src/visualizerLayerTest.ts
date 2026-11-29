@@ -32,7 +32,8 @@ const STEPS: { name: string; css: string }[] = [
   { name: 'all of the above off', css: '' },
   { name: 'all on (again)', css: '' },
 ]
-STEPS[STEPS.length - 2].css = STEPS.map((step) => step.css).join('')
+// will-change is left out: without it every layer repaints each frame, which hides what the others cost.
+STEPS[STEPS.length - 2].css = STEPS.filter((step) => !step.name.includes('will-change')).map((step) => step.css).join('')
 
 export function layerTestOn(): boolean {
   try { return localStorage.getItem(FLAG) === '1' } catch { return false }
