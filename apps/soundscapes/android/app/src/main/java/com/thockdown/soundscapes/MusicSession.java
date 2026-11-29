@@ -113,6 +113,7 @@ final class MusicSession {
 
     static synchronized MusicSession get(Context context) {
         if (instance == null) instance = new MusicSession(context);
+        HomeWidget.remember(context);
         return instance;
     }
 
@@ -228,13 +229,19 @@ final class MusicSession {
 
     /** Step to the next soundstage of the cycle, wrapping round, heard at once; the page follows (`onStage`). */
     synchronized void nextStage() {
+        stepStage(1);
+    }
+
+    /** Step `direction` (+1 or -1) through the cycle, wrapping round: the car's next, the widget's both ways. */
+    synchronized void stepStage(int direction) {
         if (cycleIds.length == 0) return;
         int at = java.util.Arrays.asList(cycleIds).indexOf(cycleActiveId);
-        int next = (at + 1) % cycleIds.length;
+        int next = Math.floorMod(at + direction, cycleIds.length);
         cycleActiveId = cycleIds[next];
         activeStageName = cycleNames[next];
         setStage(cycleStages[next]);
         if (listener != null) listener.onStage(cycleActiveId);
+        SoundscapePlaybackService.refreshIfRunning();
     }
 
     /** A new soundstage, heard at once if music plays. */

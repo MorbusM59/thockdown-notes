@@ -24,6 +24,12 @@ import androidx.core.view.WindowInsetsControllerCompat;
 import com.getcapacitor.BridgeActivity;
 
 public class MainActivity extends BridgeActivity {
+    /**
+     * The intent extra naming where the app opens (the home-screen widget,
+     * HomeWidget): "dashboard", "pool" (the dashboard's pool song list) or
+     * "visualizer". Handed to the page through LaunchPlugin.
+     */
+    static final String LAUNCH_TARGET = "com.thockdown.soundscapes.LAUNCH_TARGET";
     /** How long the launch overlay takes to fade into the page once the page is ready. */
     private static final long LAUNCH_FADE_MS = 200;
     /** The launch image's width as a share of the screen's shorter side. */
@@ -85,6 +91,21 @@ public class MainActivity extends BridgeActivity {
     private long coverGeneration = 0;
 
     @Override
+    protected void onNewIntent(android.content.Intent intent) {
+        super.onNewIntent(intent);
+        takeLaunchTarget(intent);
+    }
+
+    /** A launch target in `intent` goes to the page once (LaunchPlugin), and is removed so a recreation does not repeat it. */
+    private void takeLaunchTarget(android.content.Intent intent) {
+        if (intent == null) return;
+        String target = intent.getStringExtra(LAUNCH_TARGET);
+        if (target == null) return;
+        intent.removeExtra(LAUNCH_TARGET);
+        LaunchPlugin.deliver(target);
+    }
+
+    @Override
     public void onStart() {
         super.onStart();
         AudioOutput.setBackground(false);
@@ -127,6 +148,7 @@ public class MainActivity extends BridgeActivity {
         getBridge().getWebView().getSettings().setMinimumFontSize(1);
         getBridge().getWebView().getSettings().setMinimumLogicalFontSize(1);
         addLaunchOverlay();
+        takeLaunchTarget(getIntent());
         SharedPreferences display = getSharedPreferences(DISPLAY_PREFERENCES, MODE_PRIVATE);
         landscape = display.getBoolean(LANDSCAPE_KEY, false);
         View webView = getBridge().getWebView();

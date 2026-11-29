@@ -184,6 +184,29 @@ final class SoundscapeSchedule {
     /** Store `json` (a schedule as fromJson reads it). */
     static void save(Context context, JSONObject json) {
         preferences(context).edit().putString(KEY, json.toString()).apply();
+        HomeWidget.changed();
+    }
+
+    /**
+     * Switch the stored schedule on or off, as the page's switch does
+     * (BackgroundAudioPlugin.setSchedule): stored, applied at this moment, and
+     * armed. Off without exact alarms only: switching on needs the grant,
+     * which the app asks for (HomeWidget opens it instead).
+     */
+    static void setEnabled(Context context, boolean on) {
+        String stored = preferences(context).getString(KEY, null);
+        if (stored == null || (on && !canArm(context))) return;
+        try {
+            JSONObject json = new JSONObject(stored);
+            boolean wasOn = load(context).enabled;
+            json.put("enabled", on);
+            save(context, json);
+            SoundscapeSession.get(context).applyScheduleState(wasOn);
+            MusicSession.get(context).applySchedule(SoundscapeSession.HANDOVER_FADE_SEC);
+        } catch (Exception ignored) {
+            // Unreadable: load() already reads it as off.
+        }
+        arm(context);
     }
 
     /**

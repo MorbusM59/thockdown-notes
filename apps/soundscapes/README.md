@@ -215,6 +215,10 @@ binding (`started`). Media3 was not used: its session wants a `Player`, and
 ours is the renderer; the platform classes are what the service already
 used for its session and notification. Test with Google's Desktop Head Unit.
 
+### The home-screen widget
+
+`HomeWidget.java`, a fourth view of the session beside the notification, the lock screen and the car, in plain RemoteViews (no Glance: the app has no Kotlin or Compose, and both would cost megabytes for a few rows of buttons). Four layouts handed to the launcher together, which picks one per size on Android 12+ (before it, the 4x1 at every size): 2x1 art, play, next; 4x1 adds the title and the line Android Auto shows under it (`SoundscapePlaybackService.shown`, the one definition both read); 4x2 adds a second row of music, soundscape, schedule, visualizer and next, on one grid of five cells with the first row so next sits under play; 4x3 adds the song's progress (a Chronometer the launcher ticks, a bar redrawn at each tenth of the song while the screen is on) and soundstage and soundscape steppers. A soundscape stepped while none is heard is only chosen, as on the dashboard (`SoundscapeSession.controlStep`). Updates are pushed only on change: `refreshIfRunning` and `sourceChanged`, which every state change already calls, call `HomeWidget.changed`, coalesced per main-thread turn and skipped when the drawn state is the same; `updatePeriodMillis` is 0. Transport taps go to the service as the notification's do, toggles and steppers come back as broadcasts; a widget tap is a user interaction, which is what allows either to start the foreground service. The art opens the dashboard's pool song list, the text the dashboard, the eye the visualizer (`MainActivity.LAUNCH_TARGET`, `LaunchPlugin.takeTarget`, `src/launchTarget.ts`). The schedule switches on from the widget only when exact alarms are granted; otherwise its button opens the app. A widget cannot load the app's fonts: it is drawn in the system font.
+
 ## Clips, export and import
 - A CLIP is the current soundscape rendered OFFLINE, two minutes to an hour
   long (a drag up or down on the clip button steps through 2, 5, 15, 30 and

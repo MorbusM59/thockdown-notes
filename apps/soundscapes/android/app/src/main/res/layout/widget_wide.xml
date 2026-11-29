@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_root" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="horizontal" android:gravity="center_vertical"
+    android:background="@drawable/widget_background" android:padding="@dimen/widget_padding">
+    <!-- 4x1: art, the text as Android Auto shows it, play, next. -->
+    <ImageView android:id="@+id/widget_art" android:layout_width="@dimen/widget_button" android:layout_height="@dimen/widget_button"
+        android:src="@drawable/media_artwork" android:scaleType="centerCrop"
+        android:contentDescription="Songs in the pool"/>
+    <LinearLayout android:id="@+id/widget_text" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:layout_marginStart="@dimen/widget_gap"
+        android:orientation="vertical" android:gravity="center_vertical">
+        <TextView android:id="@+id/widget_title" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:textColor="@color/widget_text" android:textSize="15sp" android:singleLine="true" android:ellipsize="end"/>
+        <TextView android:id="@+id/widget_subtitle" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:textColor="@color/widget_text_secondary" android:textSize="12sp" android:singleLine="true" android:ellipsize="end"/>
+    </LinearLayout>
+    <ImageView android:id="@+id/widget_play" android:layout_width="@dimen/widget_button" android:layout_height="@dimen/widget_button" android:layout_marginStart="@dimen/widget_gap"
+        android:background="@drawable/widget_button" android:src="@android:drawable/ic_media_play"
+        android:scaleType="centerInside" android:padding="8dp"/>
+    <ImageView android:id="@+id/widget_next" android:layout_width="@dimen/widget_button" android:layout_height="@dimen/widget_button" android:layout_marginStart="@dimen/widget_gap" android:contentDescription="Next"
+        android:background="@drawable/widget_button" android:src="@android:drawable/ic_media_next"
+        android:scaleType="centerInside" android:padding="8dp"/>
+</LinearLayout>
