@@ -24,7 +24,8 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, use
 import { readNowPlaying, subscribeNowPlaying } from '@thockdown/visualizer/sound/nowPlaying'
 import { playFromPoolList, poolFromPlaying, readPoolQueue, subscribePoolQueue } from '@thockdown/visualizer/shared/poolQueue'
 import { songAlbumText, songArtistText, songListTitleText, type MusicSongEntry } from '@thockdown/visualizer/shared/audioPlayer'
-import { formatSongDuration, SongLikes } from '@thockdown/visualizer/library/MusicLibraryPanel'
+import { SongLikes } from '@thockdown/visualizer/library/MusicLibraryPanel'
+import { formatSongDuration } from '@thockdown/visualizer/library/songDuration'
 import { poolListWindow } from './poolListWindow'
 
 /** Entries mounted beyond each edge of the viewport, so a fling meets built entries. */

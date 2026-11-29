@@ -18,15 +18,7 @@ import { readMusicIndexing, subscribeMusicIndexing, type MusicProgress } from '@
 import { useSelectorReorder } from '@thockdown/interaction/useSelectorReorder'
 import { MUSIC_SET_DROP_NEW_ATTRIBUTE, MUSIC_SET_DROP_SLOT_ATTRIBUTE, readMusicLibrarySlot, selectMusicLibrarySet, subscribeMusicLibrarySlot } from './musicLibraryView'
 import { musicLibraryReads } from '@thockdown/visualizer/shared/musicLibraryReads'
-
-/** A song's length without leading zeros: 3:21, or 1:02:05 past an hour. */
-export function formatSongDuration(seconds: number): string {
-  const total = Math.round(seconds)
-  const hours = Math.floor(total / 3600)
-  const minutes = Math.floor(total / 60) % 60
-  const pad = (value: number) => String(value).padStart(2, '0')
-  return hours > 0 ? `${hours}:${pad(minutes)}:${pad(total % 60)}` : `${minutes}:${pad(total % 60)}`
-}
+import { formatSongDuration } from './songDuration'
 
 /**
  * The selector bar: every set, six to a row, in a window of whole rows
