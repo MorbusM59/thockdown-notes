@@ -34,3 +34,6 @@ run MusicFileServerRangeTest
 
 # The frame the music reports its position with is heard now, through a real AudioTrack.
 run MusicReportClockTest
+
+# A deep jump into a long constant-bitrate mp3 plays what playing from the start reaches, sample for sample.
+run Mp3DeepJumpTest
