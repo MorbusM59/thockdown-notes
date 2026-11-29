@@ -211,7 +211,6 @@ final class AudioOutput {
         track.play();
         writer = new Thread(this::run, "AudioOutput");
         writer.start();
-        announceHeard();
     }
 
     private static AudioAttributes attributes() {
@@ -702,11 +701,16 @@ final class AudioOutput {
         float[] mix = new float[BLOCK_FRAMES * 2];
         short[] block = new short[BLOCK_FRAMES * 2];
         List<OutputLane> due = new ArrayList<>();
+        // Whether the sound now playing has asked for audio focus: asked once
+        // per stretch of audible output, never for a silent (warm, holding)
+        // track, so building the output never takes focus from another app.
+        boolean focusAsked = false;
         while (true) {
             due.clear();
             synchronized (this) {
                 if (!running) return;
                 if (halted || allHolding()) {
+                    focusAsked = false;
                     boolean wasHalted = halted;
                     if (halted && !haltFlushed) {
                         // What the device still held would be heard on the route the system moved to.
@@ -728,8 +732,11 @@ final class AudioOutput {
                     if (wasHalted) openSeam(ROUTE_SETTLE_SEC);
                     playedNanos = System.nanoTime();
                     track.play();
-                    announceHeard();
                     announceHalt();
+                }
+                if (!focusAsked && !halted && !allHolding()) {
+                    focusAsked = true;
+                    announceHeard();
                 }
                 if (retired != null && System.nanoTime() >= retiredUntilNanos) releaseRetired();
                 if (interactiveUntilNanos != 0 && System.nanoTime() >= interactiveUntilNanos) {
