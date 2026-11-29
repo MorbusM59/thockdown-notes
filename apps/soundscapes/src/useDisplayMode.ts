@@ -53,6 +53,7 @@ export function useDisplayMode(visualizer: boolean, double: boolean, prepare: ()
       const from = shownRef.current
       if (from.visualizer === visualizer && from.scale === scale) return
       const t0 = performance.now()
+      const frames = watchFrames(t0)
       traceDisplay(`change from visualizer=${from.visualizer} x${from.scale} to visualizer=${visualizer} x${scale}`)
       // The page's code is loaded first, so the commit below renders it whole rather than a Suspense fallback.
       if (visualizer) await prepareRef.current()
@@ -74,6 +75,8 @@ export function useDisplayMode(visualizer: boolean, double: boolean, prepare: ()
         traceDisplay(`drawn after ${(performance.now() - t0).toFixed(1)}ms, revealing`)
         await revealDisplay()
       }
+      // A little past the reveal, so the frames the reader first sees are in it.
+      setTimeout(frames, 500)
     }
     queue.current = queue.current.then(run, run)
   }, [visualizer, double])
@@ -104,4 +107,37 @@ function animationFrames(count: number): Promise<void> {
 
 export function traceDisplay(line: string): void {
   console.info(`[display] ${line}`)
+}
+
+interface LongFrame extends PerformanceEntry {
+  renderStart: number
+  styleAndLayoutStart: number
+  blockingDuration: number
+  scripts: { invoker: string, sourceFunctionName: string, sourceURL: string, duration: number, forcedStyleAndLayoutDuration: number }[]
+}
+
+/**
+ * Logs every long animation frame (over 50 ms) of a change, from `t0`, until
+ * the returned function is called: when it started, its whole length, the
+ * script time, the style and layout time, and each script over 5 ms with
+ * what ran it. What is left of a frame after script, style and layout is
+ * paint and the GPU's work. Costs nothing between changes.
+ */
+function watchFrames(t0: number): () => void {
+  if (!PerformanceObserver.supportedEntryTypes?.includes('long-animation-frame')) {
+    traceDisplay('frames: long-animation-frame not supported')
+    return () => {}
+  }
+  const observer = new PerformanceObserver((list) => {
+    for (const entry of list.getEntries() as LongFrame[]) {
+      const script = entry.scripts.reduce((sum, s) => sum + s.duration, 0)
+      const layout = entry.startTime + entry.duration - entry.styleAndLayoutStart
+      const render = entry.startTime + entry.duration - entry.renderStart
+      const scripts = entry.scripts.filter((s) => s.duration > 5)
+        .map((s) => `${s.duration.toFixed(0)}ms ${s.invoker} ${s.sourceFunctionName || '?'}@${s.sourceURL.split('/').pop() ?? ''}${s.forcedStyleAndLayoutDuration > 1 ? ` (forced layout ${s.forcedStyleAndLayoutDuration.toFixed(0)}ms)` : ''}`)
+      traceDisplay(`frame at ${(entry.startTime - t0).toFixed(0)}ms long ${entry.duration.toFixed(0)}ms script=${script.toFixed(0)} render=${render.toFixed(0)} style+layout=${layout.toFixed(0)} ${scripts.join(' | ')}`)
+    }
+  })
+  observer.observe({ type: 'long-animation-frame', buffered: false })
+  return () => observer.disconnect()
 }
