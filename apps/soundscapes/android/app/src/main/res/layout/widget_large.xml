@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_root" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:gravity="center_vertical"
+    android:background="@drawable/widget_background" android:padding="@dimen/widget_padding">
+    <!-- 4x3 and larger: the 4x2 layout, then the song's progress, then the soundstage and soundscape steppers. -->
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
+        <ImageView android:id="@+id/widget_art" android:layout_width="86dp" android:layout_height="86dp"
+        android:src="@drawable/media_artwork" android:scaleType="centerCrop"
+        android:contentDescription="Songs in the pool"/>
+        <!-- Two rows on one grid of five equal cells: the text spans four (its end
+         margin makes up the three gaps it covers), so play sits exactly over next. -->
+    <LinearLayout android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
+        android:layout_marginStart="@dimen/widget_gap" android:orientation="vertical">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
+            <LinearLayout android:id="@+id/widget_text" android:layout_width="0dp" android:layout_weight="4" android:layout_height="@dimen/widget_button" android:layout_marginEnd="@dimen/widget_text_end"
+        android:orientation="vertical" android:gravity="center_vertical">
+        <TextView android:id="@+id/widget_title" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:textColor="@color/widget_text" android:textSize="15sp" android:singleLine="true" android:ellipsize="end"/>
+        <TextView android:id="@+id/widget_subtitle" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:textColor="@color/widget_text_secondary" android:textSize="12sp" android:singleLine="true" android:ellipsize="end"/>
+    </LinearLayout>
+            <ImageView android:id="@+id/widget_play" android:layout_width="0dp" android:layout_weight="1" android:layout_height="@dimen/widget_button" android:layout_marginStart="@dimen/widget_gap"
+        android:background="@drawable/widget_button" android:src="@android:drawable/ic_media_play"
+        android:scaleType="centerInside" android:padding="8dp"/>
+        </LinearLayout>
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/widget_gap" android:orientation="horizontal">
+            <ImageView android:id="@+id/widget_music" android:layout_width="0dp" android:layout_weight="1" android:layout_height="@dimen/widget_button"
+        android:background="@drawable/widget_button" android:src="@drawable/ic_action_music"
+        android:scaleType="centerInside" android:padding="8dp"/>
+            <ImageView android:id="@+id/widget_soundscape" android:layout_width="0dp" android:layout_weight="1" android:layout_height="@dimen/widget_button" android:layout_marginStart="@dimen/widget_gap"
+        android:background="@drawable/widget_button" android:src="@drawable/ic_action_soundscape"
+        android:scaleType="centerInside" android:padding="8dp"/>
+            <ImageView android:id="@+id/widget_schedule" android:layout_width="0dp" android:layout_weight="1" android:layout_height="@dimen/widget_button" android:layout_marginStart="@dimen/widget_gap"
+        android:background="@drawable/widget_button" android:src="@drawable/ic_widget_schedule"
+        android:scaleType="centerInside" android:padding="8dp"/>
+            <ImageView android:id="@+id/widget_visualizer" android:layout_width="0dp" android:layout_weight="1" android:layout_height="@dimen/widget_button" android:layout_marginStart="@dimen/widget_gap" android:contentDescription="Visualizer"
+        android:background="@drawable/widget_button" android:src="@drawable/ic_widget_visualizer"
+        android:scaleType="centerInside" android:padding="8dp"/>
+            <ImageView android:id="@+id/widget_next" android:layout_width="0dp" android:layout_weight="1" android:layout_height="@dimen/widget_button" android:layout_marginStart="@dimen/widget_gap" android:contentDescription="Next"
+        android:background="@drawable/widget_button" android:src="@android:drawable/ic_media_next"
+        android:scaleType="centerInside" android:padding="8dp"/>
+        </LinearLayout>
+    </LinearLayout>
+    </LinearLayout>
+    <LinearLayout android:id="@+id/widget_progress_row" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/widget_gap" android:orientation="horizontal" android:gravity="center_vertical">
+        <Chronometer android:id="@+id/widget_elapsed" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="@color/widget_text_secondary" android:textSize="12sp"/>
+        <ProgressBar android:id="@+id/widget_progress" style="@android:style/Widget.Material.ProgressBar.Horizontal"
+            android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
+            android:layout_marginStart="@dimen/widget_gap" android:layout_marginEnd="@dimen/widget_gap"
+            android:progressTint="@color/widget_button_on" android:progressBackgroundTint="@color/widget_button"/>
+        <TextView android:id="@+id/widget_duration" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="@color/widget_text_secondary" android:textSize="12sp"/>
+    </LinearLayout>
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/widget_gap" android:orientation="horizontal">
+        <LinearLayout android:id="@+id/widget_stage_row" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:orientation="horizontal">
+        <LinearLayout android:id="@+id/widget_stage_row_holder" android:layout_width="0dp" android:layout_weight="1" android:layout_height="36dp"
+             android:orientation="horizontal" android:gravity="center_vertical" android:background="@drawable/widget_button">
+            <TextView android:id="@+id/widget_stage_previous" android:layout_width="32dp" android:layout_height="match_parent" android:gravity="center"
+                android:text="‹" android:textSize="18sp" android:textColor="@color/widget_text" android:contentDescription="Previous"/>
+            <TextView android:id="@+id/widget_stage" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
+                android:gravity="center" android:singleLine="true" android:ellipsize="end" android:textSize="12sp" android:textColor="@color/widget_text"/>
+            <TextView android:id="@+id/widget_stage_next" android:layout_width="32dp" android:layout_height="match_parent" android:gravity="center"
+                android:text="›" android:textSize="18sp" android:textColor="@color/widget_text" android:contentDescription="Next"/>
+        </LinearLayout>
+        </LinearLayout>
+        <LinearLayout android:id="@+id/widget_soundscape_name_row_holder" android:layout_width="0dp" android:layout_weight="1" android:layout_height="36dp"
+            android:layout_marginStart="@dimen/widget_gap" android:orientation="horizontal" android:gravity="center_vertical" android:background="@drawable/widget_button">
+            <TextView android:id="@+id/widget_soundscape_previous" android:layout_width="32dp" android:layout_height="match_parent" android:gravity="center"
+                android:text="‹" android:textSize="18sp" android:textColor="@color/widget_text" android:contentDescription="Previous"/>
+            <TextView android:id="@+id/widget_soundscape_name" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
+                android:gravity="center" android:singleLine="true" android:ellipsize="end" android:textSize="12sp" android:textColor="@color/widget_text"/>
+            <TextView android:id="@+id/widget_soundscape_next" android:layout_width="32dp" android:layout_height="match_parent" android:gravity="center"
+                android:text="›" android:textSize="18sp" android:textColor="@color/widget_text" android:contentDescription="Next"/>
+        </LinearLayout>
+    </LinearLayout>
+</LinearLayout>

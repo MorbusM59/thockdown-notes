@@ -229,6 +229,7 @@ final class SoundscapeSession {
 
     static synchronized SoundscapeSession get(Context context) {
         if (instance == null) instance = new SoundscapeSession(context);
+        HomeWidget.remember(context);
         return instance;
     }
 
@@ -330,10 +331,16 @@ final class SoundscapeSession {
 
     /** "Soundscape: <name>" for whatever is heard, regular or scheduled; "Soundscape" when the name is unknown. */
     synchronized String title() {
+        String name = name();
+        return !name.isEmpty() ? "Soundscape: " + name : "Soundscape";
+    }
+
+    /** The name of whatever is heard, regular or scheduled; empty when unknown. */
+    synchronized String name() {
         String id = currentId();
         Entry entry = find(id);
         String name = entry != null ? entry.name : (id == null || id.equals(regularId) ? regularName : null);
-        return name != null && !name.isEmpty() ? "Soundscape: " + name : "Soundscape";
+        return name == null ? "" : name;
     }
 
     /** The soundscapes next and previous step through: what Android Auto browses. */
@@ -470,6 +477,28 @@ final class SoundscapeSession {
             ? (direction > 0 ? 0 : entries.size() - 1)
             : Math.floorMod(index + direction, entries.size());
         choose(entries.get(next));
+    }
+
+    /**
+     * Step `direction` through the soundscapes as the dashboard picks one
+     * (the home-screen widget): while one is heard the next crossfades in,
+     * as controlSkip; otherwise it is only chosen, and play starts it.
+     */
+    synchronized void controlStep(int direction) {
+        if (isHeard()) {
+            controlSkip(direction);
+            return;
+        }
+        if (entries.isEmpty()) return;
+        int index = indexOf(regularId);
+        Entry entry = entries.get(index < 0
+            ? (direction > 0 ? 0 : entries.size() - 1)
+            : Math.floorMod(index + direction, entries.size()));
+        regularId = entry.id;
+        regularName = entry.name;
+        saveLibrary();
+        report();
+        HomeWidget.changed();
     }
 
     /** A soundscape chosen by id (Android Auto's list): play it. */
@@ -916,6 +945,7 @@ final class SoundscapeSession {
      * pressed.
      */
     private void refreshService() {
+        HomeWidget.changed();
         if (output == null) return;
         if (!SoundscapePlaybackService.sourceChanged(context, true)) {
             // Refused a start from the background: end rather than play with

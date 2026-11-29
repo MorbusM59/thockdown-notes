@@ -106,6 +106,7 @@ import { closeIconPick, isPickingIconFor, readIconPick, setIconPickQuery, subscr
 import { DEFAULT_MUSIC_SET_LIST_GROUPING, type MusicSetListGrouping } from '@thockdown/visualizer/shared/musicSetList'
 import { DashboardAppSections, MobileTabSelector } from './MobileTabs'
 import { useVisualizerLandscape } from './useVisualizerLandscape'
+import { subscribeLaunchTarget } from './launchTarget'
 import { SoundstagesDock, SoundstagesTab } from './SoundstagesTab'
 import { loadSoundstages, saveSoundstages } from './soundstageStore'
 import { activeSoundstage } from '@thockdown/visualizer/shared/soundstages'
@@ -259,6 +260,17 @@ export function MobileSoundscapeApp() {
     saveTab(next)
     pageScrollerRef.current?.scrollTo({ top: 0 })
   }, [])
+  // The home-screen widget opens the app on the dashboard, its pool song
+  // list or the visualizer (launchTarget.ts). The pool list belongs to the
+  // dashboard; until it is shown there, "pool" opens the dashboard.
+  useEffect(() => subscribeLaunchTarget((target) => {
+    if (target === 'visualizer') {
+      setVisualizerOpen(true)
+      return
+    }
+    setVisualizerOpen(false)
+    selectTab('dashboard')
+  }), [selectTab])
   const [songsGrouping, setSongsGrouping] = useState<MusicSetListGrouping>(DEFAULT_MUSIC_SET_LIST_GROUPING)
   // The soundstages (SoundstagesTab.tsx): stored, and the active one sent to the native music whenever it changes.
   const [soundstages, setSoundstages] = useState(loadSoundstages)

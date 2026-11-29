@@ -82,9 +82,9 @@ public class SoundscapePlaybackService extends MediaBrowserService {
     private static final int CONTENT_STYLE_LIST = 1;
     private static final int CONTENT_STYLE_GRID = 2;
 
-    private static final String ACTION_PLAY = "com.thockdown.soundscapes.PLAY";
-    private static final String ACTION_PAUSE = "com.thockdown.soundscapes.PAUSE";
-    private static final String ACTION_NEXT = "com.thockdown.soundscapes.NEXT";
+    static final String ACTION_PLAY = "com.thockdown.soundscapes.PLAY";
+    static final String ACTION_PAUSE = "com.thockdown.soundscapes.PAUSE";
+    static final String ACTION_NEXT = "com.thockdown.soundscapes.NEXT";
     private static final String ACTION_PREVIOUS = "com.thockdown.soundscapes.PREVIOUS";
     private static final String ACTION_STOP = "com.thockdown.soundscapes.STOP";
 
@@ -120,6 +120,7 @@ public class SoundscapePlaybackService extends MediaBrowserService {
 
     /** Redraw the started service from the session; false when it is not started. */
     static boolean refreshIfRunning() {
+        HomeWidget.changed();
         SoundscapePlaybackService service = running;
         if (service == null || !service.started) return false;
         MAIN.post(service::refresh);
@@ -294,22 +295,34 @@ public class SoundscapePlaybackService extends MediaBrowserService {
      * than waiting for the next play.
      */
     private void switchMusicChannel(boolean on) {
-        boolean heard = mixHeard();
-        music.setChannel(on);
-        if (on && heard) music.start();
+        switchMusicChannel(this, on);
         showControls();
     }
 
     private void switchSoundscapeChannel(boolean on) {
-        boolean heard = mixHeard();
-        soundscape.setChannel(on);
-        if (on && heard && !soundscape.isAudible()) soundscape.controlPlay();
+        switchSoundscapeChannel(this, on);
         showControls();
     }
 
+    /** The music channel switched by a control outside the page: the car, or the home-screen widget. */
+    static void switchMusicChannel(Context context, boolean on) {
+        MusicSession music = MusicSession.get(context);
+        boolean heard = mixHeard(context);
+        music.setChannel(on);
+        if (on && heard) music.start();
+    }
+
+    static void switchSoundscapeChannel(Context context, boolean on) {
+        SoundscapeSession soundscape = SoundscapeSession.get(context);
+        boolean heard = mixHeard(context);
+        soundscape.setChannel(on);
+        if (on && heard && !soundscape.isAudible()) soundscape.controlPlay();
+    }
+
     /** Whether anything is heard: the transport's pause, as mixTransport.ts's mixHeard. */
-    private boolean mixHeard() {
-        return (music.isActive() && music.isPlaying()) || soundscape.isHeard();
+    private static boolean mixHeard(Context context) {
+        MusicSession music = MusicSession.get(context);
+        return (music.isActive() && music.isPlaying()) || SoundscapeSession.get(context).isHeard();
     }
 
     private void editCatalog(String key, Object value) {
@@ -438,6 +451,7 @@ public class SoundscapePlaybackService extends MediaBrowserService {
      * background): the caller ends what it started.
      */
     static boolean sourceChanged(android.content.Context context, boolean starting) {
+        HomeWidget.changed();
         if (refreshIfRunning()) return true;
         if (!starting) {
             MAIN.post(() -> {
@@ -491,35 +505,21 @@ public class SoundscapePlaybackService extends MediaBrowserService {
             holdWakeLock(false);
             return;
         }
-        boolean withMusic = music.isActive();
-        boolean disconnected = !connection.isConnected();
-        // What is HEARD, not what runs: a soundscape switched out of the mix plays on silent.
-        boolean soundscapeHeard = soundscape.isActive() && soundscape.channelOn();
-        boolean playing = !disconnected && ((withMusic && music.isPlaying()) || soundscape.isHeard());
-        String title = withMusic ? music.title() : soundscape.title();
-        String status = disconnected ? "Disconnected: play resumes" : withMusic
-            ? (playing ? "Playing" : "Paused") + (soundscapeHeard ? " with " + soundscape.title() : "")
-            : soundscape.channelOn() ? statusText(playing) : "Soundscape switched off";
+        Shown shown = shown(this, music, soundscape, connection);
+        boolean withMusic = shown.withMusic;
+        boolean playing = shown.playing;
+        String title = shown.title;
+        String status = shown.status;
+        org.json.JSONObject song = shown.song;
         MediaMetadata.Builder metadata = new MediaMetadata.Builder()
             .putString(MediaMetadata.METADATA_KEY_TITLE, title)
-            .putBitmap(MediaMetadata.METADATA_KEY_ART, artwork());
-        org.json.JSONObject song = withMusic ? music.heardEntry() : null;
+            .putBitmap(MediaMetadata.METADATA_KEY_ART, artwork())
+            .putString(MediaMetadata.METADATA_KEY_ARTIST, shown.subtitle);
         if (song != null) {
-            // The song as its file tags it: artist (with the soundscape heard beside it), album and length,
-            // so the lock screen and a car show its position. The status line stays the notification's.
-            // ...then what it is heard with: "[Crisp] Soundscape: Stormy Night" or "[Thocky] No Soundscape".
-            String artist = song.optString("artist", "").trim();
-            String stage = music.stageName();
-            String beside = (stage.isEmpty() ? "" : "[" + stage + "] ")
-                + (soundscapeHeard ? "Soundscape: " + soundscape.title() : "No Soundscape");
-            String line = artist.isEmpty() ? beside : artist + "  |  " + beside;
-            metadata.putString(MediaMetadata.METADATA_KEY_ARTIST, line);
             String album = song.optString("album", "").trim();
             if (!album.isEmpty()) metadata.putString(MediaMetadata.METADATA_KEY_ALBUM, album);
             double durationSec = song.optDouble("durationSec", 0);
             if (durationSec > 0) metadata.putLong(MediaMetadata.METADATA_KEY_DURATION, Math.round(durationSec * 1000));
-        } else {
-            metadata.putString(MediaMetadata.METADATA_KEY_ARTIST, status);
         }
         session.setMetadata(metadata.build());
         Integer heardSong = withMusic ? music.heardSong() : null;
@@ -545,6 +545,58 @@ public class SoundscapePlaybackService extends MediaBrowserService {
             .build());
         startForegroundWith(buildNotification(title, status, playing));
         holdWakeLock(playing);
+    }
+
+    /**
+     * What every surface says is going on, worked out once: the lock screen
+     * and the car (refresh) and the home-screen widget (HomeWidget) read the
+     * same lines, so they cannot disagree.
+     */
+    static final class Shown {
+        final boolean withMusic;
+        /** What is HEARD: nothing while the audio device is disconnected. */
+        final boolean playing;
+        final String title;
+        /** The notification's status line. */
+        final String status;
+        /** Under the title: the song's artist with what it is heard with, else the status. */
+        final String subtitle;
+        /** The song heard, as the renderer describes it; null without music. */
+        final org.json.JSONObject song;
+
+        Shown(boolean withMusic, boolean playing, String title, String status, String subtitle, org.json.JSONObject song) {
+            this.withMusic = withMusic;
+            this.playing = playing;
+            this.title = title;
+            this.status = status;
+            this.subtitle = subtitle;
+            this.song = song;
+        }
+    }
+
+    static Shown shown(Context context, MusicSession music, SoundscapeSession soundscape, AudioConnection connection) {
+        boolean withMusic = music.isActive();
+        boolean disconnected = !connection.isConnected();
+        // What is HEARD, not what runs: a soundscape switched out of the mix plays on silent.
+        boolean soundscapeHeard = soundscape.isActive() && soundscape.channelOn();
+        boolean playing = !disconnected && ((withMusic && music.isPlaying()) || soundscape.isHeard());
+        String title = withMusic ? music.title() : soundscape.title();
+        String status = disconnected ? "Disconnected: play resumes" : withMusic
+            ? (playing ? "Playing" : "Paused") + (soundscapeHeard ? " with " + soundscape.title() : "")
+            : soundscape.channelOn() ? statusText(context, soundscape, playing) : "Soundscape switched off";
+        org.json.JSONObject song = withMusic ? music.heardEntry() : null;
+        String subtitle = status;
+        if (song != null) {
+            // The song as its file tags it, then what it is heard with:
+            // "[Crisp] Soundscape: Stormy Night" or "[Thocky] No Soundscape".
+            // The status line stays the notification's.
+            String artist = song.optString("artist", "").trim();
+            String stage = music.stageName();
+            String beside = (stage.isEmpty() ? "" : "[" + stage + "] ")
+                + (soundscapeHeard ? "Soundscape: " + soundscape.title() : "No Soundscape");
+            subtitle = artist.isEmpty() ? beside : artist + "  |  " + beside;
+        }
+        return new Shown(withMusic, playing, title, status, subtitle, song);
     }
 
     private void startForegroundWith(Notification notification) {
@@ -624,11 +676,11 @@ public class SoundscapePlaybackService extends MediaBrowserService {
     }
 
     /** What the notification says is going on: playing, paused, or scheduled, and until when, if it ends. */
-    private String statusText(boolean playing) {
+    private static String statusText(Context context, SoundscapeSession soundscape, boolean playing) {
         String status = soundscape.source() == SoundscapeSession.Source.SCHEDULE ? "Scheduled" : playing ? "Playing" : "Paused";
         long endsAt = soundscape.state().endsAtMs;
         if (endsAt < 0) return status;
-        return status + " until " + android.text.format.DateFormat.getTimeFormat(this).format(new java.util.Date(endsAt));
+        return status + " until " + android.text.format.DateFormat.getTimeFormat(context).format(new java.util.Date(endsAt));
     }
 
     @Override
