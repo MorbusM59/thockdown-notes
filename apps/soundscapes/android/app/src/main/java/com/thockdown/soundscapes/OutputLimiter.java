@@ -49,6 +49,13 @@ final class OutputLimiter {
         return inputDb <= THRESHOLD_DB ? inputDb : THRESHOLD_DB + ((inputDb - THRESHOLD_DB) / RATIO);
     }
 
+    /** Forget what the lookahead holds and any reduction in force: the sound was cut (AudioOutput's seam). */
+    void reset() {
+        java.util.Arrays.fill(delayLeft, 0f);
+        java.util.Arrays.fill(delayRight, 0f);
+        reductionDb = 0f;
+    }
+
     /** Limit `frames` interleaved stereo frames of `samples` in place. */
     void process(float[] samples, int frames) {
         int delayLength = delayLeft.length;
