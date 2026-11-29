@@ -17,6 +17,7 @@ import { useBeatFeedback } from '@thockdown/visualizer/beat/useBeatFeedback'
 import type { BeatSettings } from '@thockdown/visualizer/shared/beatSettings'
 import type { VisualizerColors, VisualizerSettings } from '@thockdown/look/visualizer'
 import { measureVisualizerFrameRate } from './visualizerFrameRate'
+import { runLayerTest } from './visualizerLayerTest'
 import { visualizerBoxPx, visualizerFontForMode, type VisualizerFont } from '@thockdown/visualizer/shared/visualizerFont'
 import { monoFontFamily } from '@thockdown/visualizer/visualizer/visualizerFonts'
 import { nativeSoundscape } from './backgroundAudioHost'
@@ -53,6 +54,7 @@ export function VisualizerPage({ onExit, colors, mode, visualizer, beatSettings,
   // the mode IN EFFECT, owned by useDisplayMode.ts: this page is only ever
   // rendered once the WebView has that mode's size.
   useEffect(() => measureVisualizerFrameRate(), [])
+  useEffect(() => runLayerTest(), [])
   // The back gesture leaves the visualizer rather than the app.
   useEffect(() => {
     if (!nativeSoundscape) return undefined

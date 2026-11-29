@@ -13,6 +13,7 @@ import { HealthLogPanel } from '@thockdown/interaction/HealthLogPanel'
 import { useAccordionSectionOpen } from '@thockdown/interaction/accordionSectionOpen'
 import { nativeMusic } from './nativeMusic'
 import { lastVisualizerFrameRate, readVisualizerFrameRate } from './visualizerFrameRate'
+import { layerTestOn, layerTrace, setLayerTest } from './visualizerLayerTest'
 
 const BEAT_TRACE_FLAG = 'thockdown:debug-beat'
 /** The trace lines shown: the newest, enough to cover a few seconds. */
@@ -34,6 +35,7 @@ export function MusicDiagnostics() {
   const [text, setText] = useState('')
   const [tracing, setTracing] = useState(beatTraceOn)
   const [trace, setTrace] = useState('')
+  const [layerTest, setLayerTestState] = useState(layerTestOn)
   useEffect(() => (open ? readVisualizerFrameRate() : undefined), [open])
   useEffect(() => {
     if (!open) return undefined
@@ -81,7 +83,25 @@ export function MusicDiagnostics() {
       >
         <span className="fa-solid fa-copy" aria-hidden="true" />
       </button>
+      <button
+        type="button"
+        className={`btn-icon options-color-swatch options-loadout-btn${layerTest ? ' is-active' : ''}`}
+        aria-pressed={layerTest}
+        aria-label="Layer test: on the next visualizer visit, time each layer"
+        onClick={() => { const next = !layerTest; setLayerTest(next); setLayerTestState(next) }}
+      >
+        <span className="fa-solid fa-layer-group" aria-hidden="true" />
+      </button>
+      <button
+        type="button"
+        className="btn-icon options-color-swatch options-loadout-btn"
+        aria-label="Copy the layer test's results"
+        onClick={() => { void navigator.clipboard?.writeText(layerTrace().join('\n')) }}
+      >
+        <span className="fa-solid fa-clipboard-list" aria-hidden="true" />
+      </button>
     </div>
+    {layerTrace().length > 0 ? <pre className="mobile-beat-trace">{layerTrace().join('\n')}</pre> : null}
     {trace ? <pre className="mobile-beat-trace">{trace}</pre> : null}
     <HealthLogPanel build={__BUILD_MARK__} />
   </>)
