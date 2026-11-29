@@ -12,8 +12,7 @@
  * A file is taken as constant only when it says so (an Info frame, LAME's
  * mark for CBR) or carries no Xing/Info frame at all (the convention for
  * CBR, which Mediabunny assumes too). A Xing frame means variable bitrate,
- * whose frames have no arithmetic position: such a file is walked as before
- * (`constant` false).
+ * whose frames have no arithmetic position: such a file is walked as before.
  */
 
 const SAMPLE_RATES: Record<number, readonly number[]> = {
@@ -53,10 +52,8 @@ export function mp3FrameAt(bytes: Uint8Array, at: number): Mp3Frame | null {
   return { version, sampleRate, bitrateKbps, samplesPerFrame, bytes: bytesPerFrame, mono: ((bytes[at + 3] >> 6) & 0x03) === 3 }
 }
 
-/** Where a file's frames are: the first audio frame's byte, and (a constant-bitrate file's) mean frame length. */
-export interface Mp3Layout {
-  /** False for a variable-bitrate file (a Xing frame): its frames have no arithmetic position and `meanFrameBytes` is the first frame's. */
-  constant: boolean
+/** Where a constant-bitrate file's frames are: the first audio frame's byte, and the mean frame length. */
+export interface Mp3ConstantLayout {
   audioStart: number
   meanFrameBytes: number
   samplesPerFrame: number
@@ -66,29 +63,27 @@ export interface Mp3Layout {
 }
 
 /**
- * The layout of the file from `head`, bytes read from `headStart` on
- * (covering the first frame), or null when the head holds no frame.
+ * The layout of a constant-bitrate file from `head`, bytes read from
+ * `headStart` on (covering the first frame), or null when the file is
+ * variable bitrate or the head holds no frame.
  */
-export function mp3Layout(head: Uint8Array, headStart: number): Mp3Layout | null {
+export function mp3ConstantLayout(head: Uint8Array, headStart: number): Mp3ConstantLayout | null {
   let at = 0
   while (at + 4 <= head.length && !mp3FrameAt(head, at)) at++
   const first = mp3FrameAt(head, at)
   if (!first) return null
   const sideInfo = first.version === 3 ? (first.mono ? 17 : 32) : (first.mono ? 9 : 17)
   const tag = String.fromCharCode(...head.subarray(at + 4 + sideInfo, at + 8 + sideInfo))
-  // An Info or Xing frame holds no audio: the music starts at the frame after it, whose bitrate is the file's (LAME
-  // writes the tag frame at whatever bitrate holds the tag: 56 kbit/s in a 32 kbit/s file at 22.05 kHz).
-  const tagged = tag === 'Info' || tag === 'Xing'
-  const audio = tagged ? mp3FrameAt(head, at + first.bytes) : first
-  if (!audio || audio.sampleRate !== first.sampleRate || audio.version !== first.version) return null
+  if (tag === 'Xing') return null
+  // An Info frame holds no audio: the music starts at the frame after it.
+  const audioStart = headStart + at + (tag === 'Info' ? first.bytes : 0)
   return {
-    constant: tag !== 'Xing',
-    audioStart: headStart + at + (tagged ? first.bytes : 0),
-    meanFrameBytes: ((audio.samplesPerFrame / 8) * audio.bitrateKbps * 1000) / audio.sampleRate,
-    samplesPerFrame: audio.samplesPerFrame,
-    sampleRate: audio.sampleRate,
-    bitrateKbps: audio.bitrateKbps,
-    version: audio.version,
+    audioStart,
+    meanFrameBytes: ((first.samplesPerFrame / 8) * first.bitrateKbps * 1000) / first.sampleRate,
+    samplesPerFrame: first.samplesPerFrame,
+    sampleRate: first.sampleRate,
+    bitrateKbps: first.bitrateKbps,
+    version: first.version,
   }
 }
 
@@ -102,7 +97,7 @@ export const SEEK_SEARCH_BYTES = 16
  * parameters are the file's, with a second such header one frame later.
  * Null if there is none, which a constant file never gives.
  */
-export function mp3FrameStart(layout: Mp3Layout, k: number, window: Uint8Array, windowStart: number): number | null {
+export function mp3FrameStart(layout: Mp3ConstantLayout, k: number, window: Uint8Array, windowStart: number): number | null {
   const expected = layout.audioStart + Math.floor(k * layout.meanFrameBytes)
   let best: number | null = null
   for (let d = -SEEK_SEARCH_BYTES; d <= SEEK_SEARCH_BYTES; d++) {
