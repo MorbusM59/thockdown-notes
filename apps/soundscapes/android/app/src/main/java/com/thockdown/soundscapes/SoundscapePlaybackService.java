@@ -100,8 +100,6 @@ public class SoundscapePlaybackService extends MediaBrowserService {
     private static final String ACTION_MUSIC_CHANNEL = "music_channel";
     private static final String ACTION_SOUNDSCAPE_CHANNEL = "soundscape_channel";
     private static final String ACTION_FILTER_OFF = "filter_off";
-    /** The artwork the car and the lock screen show: the splash, decoded once. */
-    private android.graphics.Bitmap artwork;
 
     private SoundscapeSession soundscape;
     /** The audio device connection: while disconnected nothing is heard, and play resumes it (AudioConnection). */
@@ -501,8 +499,7 @@ public class SoundscapePlaybackService extends MediaBrowserService {
             ? (playing ? "Playing" : "Paused") + (soundscapeHeard ? " with " + soundscape.title() : "")
             : soundscape.channelOn() ? statusText(playing) : "Soundscape switched off";
         MediaMetadata.Builder metadata = new MediaMetadata.Builder()
-            .putString(MediaMetadata.METADATA_KEY_TITLE, title)
-            .putBitmap(MediaMetadata.METADATA_KEY_ART, artwork());
+            .putString(MediaMetadata.METADATA_KEY_TITLE, title);
         org.json.JSONObject song = withMusic ? music.heardEntry() : null;
         if (song != null) {
             // The song as its file tags it: artist (with the soundscape heard beside it), album and length,
@@ -572,12 +569,6 @@ public class SoundscapePlaybackService extends MediaBrowserService {
             new Intent(this, SoundscapePlaybackService.class).setAction(action), immutable);
     }
 
-    @SuppressWarnings("deprecation")
-    /**
-     * The splash (launch_image), as the car's and lock screen's artwork:
-     * decoded once, at most ARTWORK_PX on its longer side (the car scales it;
-     * a full-size bitmap would cross the session's binder for nothing).
-     */
     /** The queue last given to the session, so a refresh with the same one sends nothing. */
     private String shownQueue = null;
 
@@ -601,19 +592,6 @@ public class SoundscapePlaybackService extends MediaBrowserService {
         }
         session.setQueue(queue.isEmpty() ? null : queue);
     }
-
-    private android.graphics.Bitmap artwork() {
-        if (artwork != null) return artwork;
-        android.graphics.BitmapFactory.Options bounds = new android.graphics.BitmapFactory.Options();
-        bounds.inJustDecodeBounds = true;
-        android.graphics.BitmapFactory.decodeResource(getResources(), R.drawable.launch_image, bounds);
-        android.graphics.BitmapFactory.Options options = new android.graphics.BitmapFactory.Options();
-        options.inSampleSize = Math.max(1, Integer.highestOneBit(Math.max(bounds.outWidth, bounds.outHeight) / ARTWORK_PX));
-        artwork = android.graphics.BitmapFactory.decodeResource(getResources(), R.drawable.launch_image, options);
-        return artwork;
-    }
-
-    private static final int ARTWORK_PX = 512;
 
     private Notification.Action action(int icon, String title, PendingIntent intent) {
         return new Notification.Action.Builder(icon, title, intent).build();
