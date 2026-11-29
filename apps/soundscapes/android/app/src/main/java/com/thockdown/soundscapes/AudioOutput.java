@@ -138,6 +138,31 @@ final class AudioOutput {
     private final boolean offloadSupported;
     /** Pause, flush and rewind before the next block (see THE DEVICE BUFFER). */
     private boolean resyncWanted = false;
+    /** The route changed or is to change (a pick, a device added): the next resync applies `preferred` and opens with ROUTE_SETTLE_SEC of silence. */
+    private boolean routeChangeWanted = false;
+
+    /**
+     * THE SEAM: wherever the sound is cut rather than faded by a lane (a
+     * resync's flush, a halt, a change of route, a track rebuilt after the
+     * system invalidated it), what is played next opens from silence and
+     * fades in over SEAM_FADE_SEC, so the jump between the waveform before
+     * the cut and the one after it is not heard as a click. Before the cut
+     * the track's volume is set to zero, which the platform's mixer ramps,
+     * and the pause that follows ramps as well. After a change of route the
+     * opening holds ROUTE_SETTLE_SEC of silence first: a new route (above
+     * all a Bluetooth one) applies its device's volume only after the
+     * stream has started on it, and anything played in between is heard at
+     * full scale. It is a gain on what is mixed and nothing else: the frames
+     * are mixed, counted and timed exactly as before, so the clock, the
+     * markers and the per-device delay are untouched. The limiter's
+     * lookahead is cleared with it, since it still holds samples from
+     * before the cut. Written and read by the writer, under this lock.
+     */
+    private float seamGain = 1f;
+    private int seamHoldFrames = 0;
+    private final float seamStep;
+    private static final double SEAM_FADE_SEC = 0.03;
+    private static final double ROUTE_SETTLE_SEC = 0.2;
     /**
      * Until when (System.nanoTime) the output stays SHALLOW in the
      * background after the listener pressed something (`interact`); 0 for
@@ -172,6 +197,7 @@ final class AudioOutput {
     private AudioOutput() {
         sampleRate = AudioTrack.getNativeOutputSampleRate(AudioManager.STREAM_MUSIC);
         limiter = new OutputLimiter(sampleRate);
+        seamStep = (float) (1 / (SEAM_FADE_SEC * sampleRate));
         int minimum = AudioTrack.getMinBufferSize(sampleRate, AudioFormat.CHANNEL_OUT_STEREO, AudioFormat.ENCODING_PCM_16BIT);
         // A small device buffer in the foreground: the long ones are the lanes' queues.
         shallowFrames = Math.max(minimum * 2, BLOCK_FRAMES * 4 * 4) / 4;
@@ -326,8 +352,51 @@ final class AudioOutput {
             output = shared;
         }
         if (output == null) return;
+        output.routeChanged();
+    }
+
+    /**
+     * Media is to move to another output, or has just moved (a device
+     * added): the writer resyncs, applies the preferred device and opens
+     * the seam with the route's settling time (see THE SEAM).
+     */
+    synchronized void routeChanged() {
+        routeChangeWanted = true;
+        resyncWanted = true;
+        notifyAll();
+    }
+
+    /** A device was added while the output plays: the system may move media onto it, so the next sound opens gently. */
+    static void deviceAdded() {
+        AudioOutput output;
+        synchronized (AudioOutput.class) {
+            output = shared;
+        }
+        if (output == null) return;
         synchronized (output) {
-            output.track.setPreferredDevice(device);
+            if (output.halted || output.allHolding()) return;
+            output.routeChanged();
+        }
+    }
+
+    /** Open THE SEAM: silence for `holdSec` (the longer of two asked), then a fade in. Called with this locked. */
+    private void openSeam(double holdSec) {
+        seamGain = 0f;
+        seamHoldFrames = Math.max(seamHoldFrames, (int) Math.round(holdSec * sampleRate));
+        limiter.reset();
+    }
+
+    /** Scale a mixed block by THE SEAM. Called by the writer with this locked. */
+    private void applySeam(float[] mix, int frames) {
+        if (seamGain >= 1f && seamHoldFrames == 0) return;
+        for (int frame = 0; frame < frames; frame += 1) {
+            if (seamHoldFrames > 0) {
+                seamHoldFrames -= 1;
+            } else if (seamGain < 1f) {
+                seamGain = Math.min(1f, seamGain + seamStep);
+            }
+            mix[frame * 2] *= seamGain;
+            mix[frame * 2 + 1] *= seamGain;
         }
     }
 
@@ -389,9 +458,12 @@ final class AudioOutput {
     private void resync(boolean play) {
         resyncWanted = false;
         Log.i(LOG, "resync: background " + background + ", depth " + depthFrames + ", queued " + queuedFrames() + ", play state " + track.getPlayState());
+        // The cut: the volume to zero first, which the platform's mixer ramps (see THE SEAM).
+        track.setVolume(0f);
         track.pause();
         long heard = trackBase + (track.getPlaybackHeadPosition() & 0xffffffffL);
         track.flush();
+        track.setVolume(1f);
         if (heard < mixedFrames) {
             mixedFrames = heard;
             for (OutputLane lane : lanes) lane.rewindTo(mixedFrames);
@@ -404,6 +476,13 @@ final class AudioOutput {
         } else if (!offloaded) {
             depthFrames = track.setBufferSizeInFrames(wantedFrames);
         }
+        boolean route = routeChangeWanted;
+        if (route) {
+            routeChangeWanted = false;
+            track.setPreferredDevice(preferred);
+        }
+        // Whatever follows the flush opens from silence; a halt's opens when it is lifted.
+        if (play || route) openSeam(route ? ROUTE_SETTLE_SEC : 0);
         if (play) {
             playedNanos = System.nanoTime();
             track.play();
@@ -628,6 +707,7 @@ final class AudioOutput {
             synchronized (this) {
                 if (!running) return;
                 if (halted || allHolding()) {
+                    boolean wasHalted = halted;
                     if (halted && !haltFlushed) {
                         // What the device still held would be heard on the route the system moved to.
                         haltFlushed = true;
@@ -643,6 +723,9 @@ final class AudioOutput {
                     }
                     Log.i(LOG, "a lane resumed: track plays, resync " + resyncWanted);
                     if (!running) return;
+                    // A halt is lifted on a route that may have changed: the opening waits for it to settle.
+                    // Lanes resuming from their own pause fade in by themselves.
+                    if (wasHalted) openSeam(ROUTE_SETTLE_SEC);
                     playedNanos = System.nanoTime();
                     track.play();
                     announceHeard();
@@ -669,6 +752,7 @@ final class AudioOutput {
                     if (solo != null && lane != solo) continue;
                     if (lane.mixInto(mix, BLOCK_FRAMES)) due.add(lane);
                 }
+                applySeam(mix, BLOCK_FRAMES);
             }
             float target = duckTarget;
             if (target != 1f || duckGain != 1f) {
@@ -700,6 +784,8 @@ final class AudioOutput {
                         trackBase = mixedFrames;
                         track = rebuilt;
                         playedNanos = System.nanoTime();
+                        // Invalidated: most often the route changed under it.
+                        openSeam(ROUTE_SETTLE_SEC);
                     }
                     rebuilt.play();
                     // The block is dropped rather than retried into the new

@@ -300,6 +300,14 @@ final class AudioConnection {
             AudioOutput.setHalted(false);
         } else if (pickedLost) {
             AudioOutput.setPreferredDevice(null);
+        } else if (added != null) {
+            // The system may move media onto what was added (headphones plugged in while playing).
+            for (AudioDeviceInfo device : added) {
+                if (device.isSink() && isPrivate(device.getType())) {
+                    AudioOutput.deviceAdded();
+                    break;
+                }
+            }
         }
         notifyChanged();
     }
