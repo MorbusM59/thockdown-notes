@@ -130,7 +130,7 @@ import { LOOP_03 } from '@thockdown/visualizer/beat/beatLoops'
 import { createNativeBeatLoopPlayer } from './nativeBeatLoop'
 import { useSelectorReorder } from '@thockdown/interaction/useSelectorReorder'
 import { PoolSongList } from './PoolSongList'
-import { closePoolList, readPoolListOpen, subscribePoolListOpen } from './poolListView'
+import { closePoolList, openPoolList, readPoolListOpen, subscribePoolListOpen } from './poolListView'
 
 installSoundscapeFiles()
 
@@ -266,15 +266,17 @@ export function MobileSoundscapeApp() {
     pageScrollerRef.current?.scrollTo({ top: 0 })
   }, [])
   // The home-screen widget opens the app on the dashboard, its pool song
-  // list or the visualizer (launchTarget.ts). The pool list belongs to the
-  // dashboard; until it is shown there, "pool" opens the dashboard.
+  // list or the visualizer (launchTarget.ts). Selecting the tab closes the
+  // pool list, so the list is opened after it.
   useEffect(() => subscribeLaunchTarget((target) => {
     if (target === 'visualizer') {
       setVisualizerOpen(true)
       return
     }
     setVisualizerOpen(false)
+    setHelpMode(false)
     selectTab('dashboard')
+    if (target === 'pool') openPoolList()
   }), [selectTab])
   const [songsGrouping, setSongsGrouping] = useState<MusicSetListGrouping>(DEFAULT_MUSIC_SET_LIST_GROUPING)
   // The soundstages (SoundstagesTab.tsx): stored, and the active one sent to the native music whenever it changes.
