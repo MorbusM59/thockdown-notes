@@ -4,5 +4,5 @@
          splash, the window, and the
          launch overlay that carries launch_image (MainActivity). The image's
          own edges are this colour, so its rectangle does not show. -->
-    <color name="launch_background">#04060F</color>
+    <color name="launch_background">#04070F</color>
 </resources>
