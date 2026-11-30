@@ -26,7 +26,8 @@ import java.util.Map;
  *
  * SIZES. Four layouts, handed to the launcher together on Android 12+ (it
  * picks one as the widget is resized, without asking us): 2x1 art, play and
- * next; 4x1 adds the text; 4x2 adds a second row (music, soundscape,
+ * next; 2x2 (narrow and tall) art and play over the music and soundscape
+ * toggles; 4x1 adds the text; 4x2 adds a second row (music, soundscape,
  * schedule, visualizer, next) under the text and play; 4x3 adds the song's
  * progress and steppers for the soundstage and the soundscape. Before
  * Android 12 the 4x1 layout is drawn at every size. The second row and the
@@ -215,6 +216,7 @@ public class HomeWidget extends AppWidgetProvider {
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return bind(R.layout.widget_wide);
             Map<SizeF, RemoteViews> sizes = new HashMap<>();
             sizes.put(new SizeF(100f, 40f), bind(R.layout.widget_small));
+            sizes.put(new SizeF(100f, 100f), bind(R.layout.widget_square));
             sizes.put(new SizeF(200f, 40f), bind(R.layout.widget_wide));
             sizes.put(new SizeF(200f, 100f), bind(R.layout.widget_tall));
             sizes.put(new SizeF(200f, 170f), bind(R.layout.widget_large));

@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_root" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:gravity="center" android:background="@drawable/widget_background" android:padding="@dimen/widget_padding"
+    android:orientation="vertical">
+    <!-- 2x2 and other narrow, tall sizes: the row wraps into two, art and play over the music and soundscape toggles. -->
+    <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"  android:orientation="horizontal">
+        <ImageView android:id="@+id/widget_art" android:layout_width="0dp" android:layout_weight="1" android:layout_height="match_parent" android:contentDescription="Songs in the pool"
+             android:src="@drawable/media_artwork" android:scaleType="fitCenter"/>
+        <ImageView android:id="@+id/widget_play" android:layout_width="0dp" android:layout_weight="1" android:layout_height="match_parent" android:layout_marginStart="@dimen/widget_gap"
+            android:background="@drawable/widget_button" android:padding="8dp" android:src="@android:drawable/ic_media_play" android:scaleType="fitCenter"/>
+    </LinearLayout>
+    <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:layout_marginTop="@dimen/widget_gap" android:orientation="horizontal">
+        <ImageView android:id="@+id/widget_music" android:layout_width="0dp" android:layout_weight="1" android:layout_height="match_parent" 
+            android:background="@drawable/widget_button" android:padding="8dp" android:src="@drawable/ic_action_music" android:scaleType="fitCenter"/>
+        <ImageView android:id="@+id/widget_soundscape" android:layout_width="0dp" android:layout_weight="1" android:layout_height="match_parent" android:layout_marginStart="@dimen/widget_gap"
+            android:background="@drawable/widget_button" android:padding="8dp" android:src="@drawable/ic_action_soundscape" android:scaleType="fitCenter"/>
+    </LinearLayout>
+</LinearLayout>
