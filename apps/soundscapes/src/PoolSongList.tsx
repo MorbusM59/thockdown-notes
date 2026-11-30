@@ -2,22 +2,27 @@
  * THE POOL'S SONG LIST on the dashboard, in place of its own content while
  * the dock's song field is pressed in (poolListView.ts). The same list as the
  * visualizer's (shared/poolQueue.ts: the pool in queue order, cut at the
- * playing song), drawn as the Songs tab draws a song grouped by artist: the
- * artist as an always-open section heading, the album as its sub-section
- * label, then the song's two-row card. Every song is its own group, so there
- * is nothing to fold or count, and nothing is edited here (a song leaves the
- * pool through its sets). A tap anywhere on an entry plays it, as a tap in the
+ * playing song), drawn as the Songs tab draws its by-artist grouping, but
+ * never reordered: ADJACENT songs of one artist share one container under the
+ * artist's heading, and adjacent songs of one album under it share one album
+ * label (poolListGroups.ts). Nothing folds and nothing is edited here (a song
+ * leaves the pool through its sets). A tap anywhere on a song's part of a
+ * container, heading and label included, plays that song, as a tap in the
  * visualizer's list does.
  *
- * WINDOWED, on the page's own scroller: every entry is the same height, so the
- * list's height is `count x pitch` exactly and the page scrollbar is exact;
- * only the entries near the viewport are mounted (poolListWindow.ts), each
- * placed at `index x pitch`, and React renders again only when the run of
- * mounted entries changes, not per scroll frame. The pitch is measured off a
- * mounted entry, so the font scale is followed rather than restated.
+ * WINDOWED, on the page's own scroller. A container is not one element: each
+ * song is a SLICE of it, drawing its own part of the frame (the top cap and
+ * heading on the first song, the bottom cap on the last, the sides between),
+ * so a run of thirty songs mounts only the slices on screen. The slices sit in
+ * normal flow below one spacer, so adjacent slices meet exactly where the
+ * layout puts them and the frame shows no seam. A slice's height depends only
+ * on its kind, measured once per font scale and width off hidden probes, so
+ * every position is a prefix sum, the list's height is exact and so is the
+ * page scrollbar; React renders again only when the run of mounted slices
+ * changes, not per scroll frame.
  *
  * When the queue moves under a reader scrolled down the list (a song ended),
- * the entry at the top of the screen is kept there; a song tapped here plays
+ * the song at the top of the screen is kept there; a song tapped here plays
  * and the list returns to its top, where that song now is.
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type RefObject } from 'react'
@@ -26,36 +31,64 @@ import { playFromPoolList, poolFromPlaying, readPoolQueue, subscribePoolQueue } 
 import { songAlbumText, songArtistText, songListTitleText, type MusicSongEntry } from '@thockdown/visualizer/shared/audioPlayer'
 import { SongLikes } from '@thockdown/visualizer/library/MusicLibraryPanel'
 import { formatSongDuration } from '@thockdown/visualizer/library/songDuration'
-import { poolListWindow } from './poolListWindow'
+import { poolListEntryAt, poolListWindow } from './poolListWindow'
+import { poolListGroups, sliceOffsets, SLICE_ALBUM_START, SLICE_ARTIST_END, SLICE_ARTIST_START, SLICE_KINDS } from './poolListGroups'
 
-/** Entries mounted beyond each edge of the viewport, so a fling meets built entries. */
+/** Slices mounted beyond each edge of the viewport, so a fling meets built slices. */
 const OVERSCAN = 6
 
-function PoolEntry({ song, playing, top }: { song: MusicSongEntry; playing: boolean; top: number }) {
+interface SliceProps {
+  song: MusicSongEntry
+  playing: boolean
+  kind: number
+  /** Not the list's first container: the gap between containers stands above it. */
+  afterGroup: boolean
+  artistCount: number
+  albumCount: number
+  onPlay?: () => void
+}
+
+/**
+ * One song's slice of its artist's container: the frame's sides always, its
+ * top cap and the heading when it opens the run, the album label when it
+ * opens an album, its bottom cap when it closes the run (mobile.css).
+ */
+export function PoolSlice({ song, playing, kind, afterGroup, artistCount, albumCount, onPlay }: SliceProps) {
   const title = songListTitleText(song)
+  const start = (kind & SLICE_ARTIST_START) !== 0
+  const end = (kind & SLICE_ARTIST_END) !== 0
   return (
     <section
-      className="options-section sidebar-options-section mobile-pool-entry"
-      style={{ transform: `translateY(${top}px)` }}
+      className={`options-section sidebar-options-section mobile-pool-entry${afterGroup ? ' is-after-group' : ''}`}
       aria-label={title}
-      data-pool-entry=""
-      onClick={() => playFromPoolList(song)}
+      data-pool-kind={kind}
+      onClick={onPlay}
     >
-      <div className="sidebar-options-accordion">
-        <div className="sidebar-options-section-heading is-fixed">
-          <span className="fa-solid fa-user" aria-hidden="true" />
-          <span className="options-music-song-heading">{songArtistText(song)}</span>
-        </div>
+      <div className={`sidebar-options-accordion mobile-pool-slice${start ? ' is-start' : ''}${end ? ' is-end' : ''}`}>
+        {start ? (
+          <div className="sidebar-options-section-heading has-count">
+            <span className="fa-solid fa-user" aria-hidden="true" />
+            <span className="options-music-song-heading">{songArtistText(song)}</span>
+            <span className="options-divider-count">({artistCount})</span>
+          </div>
+        ) : null}
         <div className="sidebar-options-accordion-body">
-          <div className="options-subsection-label mobile-pool-album">{songAlbumText(song)}</div>
-          <div className="options-curve-rows">
-            <div className="options-curve-row options-music-song-row is-two-row">
-              <div role="button" className={`options-curve-cell options-curve-display options-music-set-name ui-btn${playing ? ' is-active' : ''}`}>
-                <span className="options-music-song-title">{title}</span>
-                <span className="options-music-song-facts">
-                  <SongLikes likes={song.likes} />
-                  {song.durationSec > 0 ? <span className="options-music-song-duration">{formatSongDuration(song.durationSec)}</span> : null}
-                </span>
+          <div className="options-divider">
+            {kind & SLICE_ALBUM_START ? (
+              <div className="options-subsection-label options-divider-label mobile-pool-album">
+                <span className="options-divider-count">({albumCount})</span>
+                <span className="mobile-pool-album-name">{songAlbumText(song)}</span>
+              </div>
+            ) : null}
+            <div className="options-curve-rows">
+              <div className="options-curve-row options-music-song-row is-two-row">
+                <div role="button" className={`options-curve-cell options-curve-display options-music-set-name ui-btn${playing ? ' is-active' : ''}`}>
+                  <span className="options-music-song-title">{title}</span>
+                  <span className="options-music-song-facts">
+                    <SongLikes likes={song.likes} />
+                    {song.durationSec > 0 ? <span className="options-music-song-duration">{formatSongDuration(song.durationSec)}</span> : null}
+                  </span>
+                </div>
               </div>
             </div>
           </div>
@@ -65,16 +98,22 @@ function PoolEntry({ song, playing, top }: { song: MusicSongEntry; playing: bool
   )
 }
 
+/** Unmeasured: no slice has a height yet, so nothing is placed. */
+const UNMEASURED = { heights: new Float64Array(8), gap: 0 }
+
 export function PoolSongList({ scrollerRef }: { scrollerRef: RefObject<HTMLElement | null> }) {
   const queue = useSyncExternalStore(subscribePoolQueue, readPoolQueue)
   const playingId = useSyncExternalStore(subscribeNowPlaying, () => readNowPlaying().song?.id)
   const songs = useMemo(() => queue.songs ? poolFromPlaying(queue.songs, playingId) : [], [queue.songs, playingId])
+  // The groups change only with the list; the offsets only with it or a measurement.
+  const groups = useMemo(() => poolListGroups(songs), [songs])
+  const [measured, setMeasured] = useState(UNMEASURED)
+  const offsets = useMemo(() => sliceOffsets(groups.kinds, measured.heights, measured.gap), [groups, measured])
   const listRef = useRef<HTMLDivElement | null>(null)
-  const [pitch, setPitch] = useState(0)
-  const [range, setRange] = useState({ first: 0, last: 0 })
-  const pitchRef = useRef(0)
+  const probesRef = useRef<HTMLDivElement | null>(null)
+  const [range, setRange] = useState({ first: 0, last: -1 })
   const songsRef = useRef(songs)
-  const gapRef = useRef(0)
+  const offsetsRef = useRef(offsets)
 
   /** Where the list starts in the scroller's content. */
   const listTop = useCallback((scroller: HTMLElement, list: HTMLElement) =>
@@ -84,35 +123,37 @@ export function PoolSongList({ scrollerRef }: { scrollerRef: RefObject<HTMLEleme
     const scroller = scrollerRef.current
     const list = listRef.current
     if (!scroller || !list) return
-    const p = pitchRef.current
-    // Unmeasured: mount the first entry alone, to measure it.
-    const next = p > 0
-      ? poolListWindow(scroller.scrollTop, scroller.clientHeight, listTop(scroller, list), p, songsRef.current.length, OVERSCAN)
-      : { first: 0, last: Math.min(0, songsRef.current.length - 1) }
+    const next = poolListWindow(offsetsRef.current, scroller.scrollTop - listTop(scroller, list), scroller.clientHeight, OVERSCAN)
     setRange((current) => current.first === next.first && current.last === next.last ? current : next)
   }, [scrollerRef, listTop])
 
   // The list opens at its top.
   useLayoutEffect(() => { scrollerRef.current?.scrollTo({ top: 0 }) }, [scrollerRef])
 
-  // A new queue: the entry at the top of the screen stays where it is. (A tap
+  // A new queue: the song at the top of the screen stays where it is. (A tap
   // has already returned the list to its top, where nothing needs keeping.)
+  // New measurements alone keep nothing: they follow a change of font scale or
+  // width, which moves everything anyway.
   useLayoutEffect(() => {
     const previous = songsRef.current
+    const previousOffsets = offsetsRef.current
     songsRef.current = songs
+    offsetsRef.current = offsets
     const scroller = scrollerRef.current
     const list = listRef.current
-    const p = pitchRef.current
-    if (scroller && list && p > 0 && previous !== songs) {
+    if (scroller && list && previous !== songs && previous.length > 0 && previousOffsets[previous.length] > 0) {
       const base = listTop(scroller, list)
       const into = scroller.scrollTop - base
-      const index = Math.floor(into / p)
+      const index = poolListEntryAt(previousOffsets, into)
       const anchor = into > 0 ? previous[index] : undefined
       const at = anchor ? songs.findIndex((song) => song.id === anchor.id) : -1
-      if (at >= 0 && at !== index) scroller.scrollTop = base + at * p + (into - index * p)
+      if (at >= 0) {
+        const target = base + offsets[at] + (into - previousOffsets[index])
+        if (target !== scroller.scrollTop) scroller.scrollTop = target
+      }
     }
     update()
-  }, [songs, scrollerRef, listTop, update])
+  }, [songs, offsets, scrollerRef, listTop, update])
 
   useEffect(() => {
     const scroller = scrollerRef.current
@@ -126,56 +167,69 @@ export function PoolSongList({ scrollerRef }: { scrollerRef: RefObject<HTMLEleme
     }
   }, [scrollerRef, update])
 
-  // The pitch: a mounted entry's height plus the list's gap, re-read when an
-  // entry changes size (the font scale, the window's width).
-  useEffect(() => {
-    const list = listRef.current
-    if (!list) return undefined
+  // Each kind's height off its hidden probe, and the gap between containers
+  // off the probe that carries it, re-read when the probes change size (the
+  // font scale, the window's width). Measured before paint, so the first frame
+  // is already laid out. Fractional heights, so the sums land where the
+  // layout puts the slices.
+  const hasProbes = songs.length > 0
+  useLayoutEffect(() => {
+    const probes = probesRef.current
+    if (!probes) return undefined
     const measure = () => {
-      const entry = list.querySelector<HTMLElement>('[data-pool-entry]')
-      if (!entry) return
-      const gap = parseFloat(getComputedStyle(list).rowGap) || 0
-      const next = entry.offsetHeight + gap
-      gapRef.current = gap
-      if (next === pitchRef.current) return
-      pitchRef.current = next
-      setPitch(next)
-      update()
+      const heights = new Float64Array(8)
+      let gap = 0
+      for (const probe of probes.children) {
+        const element = probe as HTMLElement
+        const kind = Number(element.dataset.poolKind)
+        heights[kind] = element.getBoundingClientRect().height
+        if (element.classList.contains('is-after-group')) gap = parseFloat(getComputedStyle(element).marginTop) || 0
+      }
+      setMeasured((current) => current.gap === gap && current.heights.every((height, kind) => height === heights[kind]) ? current : { heights, gap })
     }
+    measure()
     const observer = new ResizeObserver(measure)
-    const watch = () => {
-      observer.disconnect()
-      const entry = list.querySelector<HTMLElement>('[data-pool-entry]')
-      if (entry) observer.observe(entry)
-      measure()
-    }
-    watch()
-    const mutations = new MutationObserver(watch)
-    mutations.observe(list, { childList: true })
-    return () => {
-      observer.disconnect()
-      mutations.disconnect()
-    }
-  }, [update])
+    for (const probe of probes.children) observer.observe(probe)
+    return () => observer.disconnect()
+  }, [hasProbes])
 
   const count = songs.length
-  // Every entry and the gaps between them; no gap after the last.
-  const height = pitch > 0 && count > 0 ? count * pitch - gapRef.current : 0
-  const entries: JSX.Element[] = []
+  const slices: JSX.Element[] = []
   for (let index = range.first; index <= range.last && index < count; index += 1) {
     const song = songs[index]
-    entries.push(<PoolEntry key={song.id} song={song} playing={song.id === playingId} top={index * pitch} />)
+    const kind = groups.kinds[index]
+    slices.push(
+      <PoolSlice
+        key={song.id}
+        song={song}
+        playing={song.id === playingId}
+        kind={kind}
+        afterGroup={index > 0 && (kind & SLICE_ARTIST_START) !== 0}
+        artistCount={groups.artistCounts[index]}
+        albumCount={groups.albumCounts[index]}
+        onPlay={() => playFromPoolList(song)}
+      />,
+    )
   }
+  const probeSong = songs[0]
   return (
     <div
       ref={listRef}
       className="mobile-pool-list"
-      style={{ height }}
+      style={{ height: offsets[count] }}
       aria-label="Pool"
       // A tap plays its song, which the re-cut puts at the top: go there.
       onClickCapture={() => { scrollerRef.current?.scrollTo({ top: 0 }) }}
     >
-      {entries}
+      {range.last >= range.first ? <div style={{ height: offsets[range.first] }} /> : null}
+      {slices}
+      {probeSong ? (
+        <div ref={probesRef} className="mobile-pool-probes" aria-hidden="true">
+          {SLICE_KINDS.map((kind) => (
+            <PoolSlice key={kind} song={probeSong} playing={false} kind={kind} afterGroup={(kind & SLICE_ARTIST_START) !== 0} artistCount={1} albumCount={1} />
+          ))}
+        </div>
+      ) : null}
     </div>
   )
 }

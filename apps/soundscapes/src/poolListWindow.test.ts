@@ -1,30 +1,56 @@
 import { describe, expect, it } from 'vitest'
-import { poolListWindow } from './poolListWindow'
+import type { MusicSongEntry } from '@thockdown/visualizer/shared/audioPlayer'
+import { poolListEntryAt, poolListWindow } from './poolListWindow'
+import { poolListGroups, sliceOffsets, SLICE_ALBUM_START as A, SLICE_ARTIST_END as E, SLICE_ARTIST_START as S } from './poolListGroups'
+
+const even = (count: number, pitch: number) => Float64Array.from({ length: count + 1 }, (_, index) => index * pitch)
 
 describe('poolListWindow', () => {
   it('mounts exactly the entries meeting the viewport, plus the overscan', () => {
-    // 100px entries, list starting 40px down, viewport 250px at scrollTop 340: list y 300..550 -> entries 3,4,5
-    expect(poolListWindow(340, 250, 40, 100, 1000, 0)).toEqual({ first: 3, last: 5 })
-    expect(poolListWindow(340, 250, 40, 100, 1000, 2)).toEqual({ first: 1, last: 7 })
+    // 100px entries, viewport 250px at 300 into the list -> entries 3,4,5
+    expect(poolListWindow(even(1000, 100), 300, 250, 0)).toEqual({ first: 3, last: 5 })
+    expect(poolListWindow(even(1000, 100), 300, 250, 2)).toEqual({ first: 1, last: 7 })
   })
   it('clamps to the list at both ends', () => {
-    expect(poolListWindow(0, 500, 40, 100, 3, 5)).toEqual({ first: 0, last: 2 })
-    expect(poolListWindow(10_000, 500, 0, 100, 20, 1)).toEqual({ first: 0, last: -1 })
+    expect(poolListWindow(even(3, 100), -40, 500, 5)).toEqual({ first: 0, last: 2 })
+    expect(poolListWindow(even(20, 100), 10_000, 500, 1)).toEqual({ first: 0, last: -1 })
   })
-  it('covers every pixel of the viewport at every scroll position (fixed point over a sweep)', () => {
-    const pitch = 87.5
-    const count = 500
-    for (let scrollTop = 0; scrollTop < count * pitch; scrollTop += 13.3) {
-      const { first, last } = poolListWindow(scrollTop, 640, 20, pitch, count, 0)
-      const top = scrollTop - 20
-      const bottom = Math.min(top + 640, count * pitch)
-      if (bottom <= 0) continue
-      expect(first * pitch).toBeLessThanOrEqual(Math.max(0, top))
-      expect((last + 1) * pitch).toBeGreaterThanOrEqual(bottom)
+  it('covers every pixel of the viewport at every scroll position, over uneven heights', () => {
+    const heights = [40, 87.5, 120.25, 61]
+    const offsets = new Float64Array(501)
+    for (let index = 0; index < 500; index += 1) offsets[index + 1] = offsets[index] + heights[(index * 7) % 4]
+    for (let top = -20; top < offsets[500]; top += 13.3) {
+      const { first, last } = poolListWindow(offsets, top, 640, 0)
+      expect(offsets[first]).toBeLessThanOrEqual(Math.max(0, top))
+      expect(offsets[last + 1]).toBeGreaterThanOrEqual(Math.min(top + 640, offsets[500]))
+      expect(poolListEntryAt(offsets, top)).toBe(Math.max(0, first))
     }
   })
-  it('mounts nothing for an empty list or an unmeasured pitch', () => {
-    expect(poolListWindow(0, 500, 0, 100, 0, 3)).toEqual({ first: 0, last: -1 })
-    expect(poolListWindow(0, 500, 0, 0, 10, 3)).toEqual({ first: 0, last: -1 })
+  it('mounts nothing for an empty or unmeasured list', () => {
+    expect(poolListWindow(even(0, 100), 0, 500, 3)).toEqual({ first: 0, last: -1 })
+    expect(poolListWindow(even(10, 0), 0, 500, 3)).toEqual({ first: 0, last: -1 })
+  })
+})
+
+const song = (id: number, artist: string, album: string) => ({ id, artist, album, title: `t${id}` } as unknown as MusicSongEntry)
+
+describe('poolListGroups', () => {
+  it('groups adjacent runs only, in order, with one label per adjacent album', () => {
+    const songs = [
+      song(1, 'A', 'x'), song(2, 'A', 'x'), song(3, 'A', 'y'),
+      song(4, 'B', 'x'),
+      song(5, 'A', 'y'), song(6, 'A', 'x'),
+    ]
+    const { kinds, artistCounts, albumCounts } = poolListGroups(songs)
+    expect([...kinds]).toEqual([S | A, 0, A | E, S | A | E, S | A, A | E])
+    expect([...artistCounts]).toEqual([3, 0, 0, 1, 2, 0])
+    expect([...albumCounts]).toEqual([2, 0, 1, 1, 1, 1])
+  })
+  it('lays the slices out as a prefix sum with the gap before every container but the first', () => {
+    const heights = new Float64Array(8)
+    heights[S | A] = 50; heights[S | A | E] = 60; heights[0] = 10; heights[A | E] = 30
+    const { kinds } = poolListGroups([song(1, 'A', 'x'), song(2, 'A', 'x'), song(3, 'A', 'y'), song(4, 'B', 'x')])
+    // kinds: S|A, 0, A|E, S|A|E
+    expect([...sliceOffsets(kinds, heights, 5)]).toEqual([0, 50, 60, 90, 155])
   })
 })
