@@ -415,6 +415,12 @@ interface SoundscapeControlsProps extends SoundscapeOptionsProps {
    * order itself is `presetOrder`, moved by `moveSoundscapePreset`.
    */
   presetReorder?: (presetId: string) => { onPointerDown: (event: PointerEvent<HTMLElement>) => void; props: HTMLAttributes<HTMLElement> }
+  /**
+   * A tap on a soundscape, which a host may take over (the phone, where a tap
+   * also starts playback). Without one, the tap applies the soundscape through
+   * `onChange`.
+   */
+  onActivatePreset?: (preset: SoundscapePreset) => void
 }
 
 /**
@@ -581,7 +587,7 @@ interface SoundscapePartsProps extends SoundscapeControlsProps {
 }
 
 /** The soundscape's controls and their state, laid out by the host (`arrange`). */
-function SoundscapeParts({ preferences, onChange, help, framePresets = (grid) => grid, presetReorder, arrange }: SoundscapePartsProps) {
+function SoundscapeParts({ preferences, onChange, help, framePresets = (grid) => grid, presetReorder, onActivatePreset, arrange }: SoundscapePartsProps) {
   const channelSelectorRef = useRef<HTMLDivElement | null>(null)
   const channelHoldRef = useRef<{ pointerId: number; cancel: () => void } | null>(null)
   // A right press on a channel, until its release decides what it was: a
@@ -759,6 +765,7 @@ function SoundscapeParts({ preferences, onChange, help, framePresets = (grid) =>
   }
 
   const activatePreset = (preset: SoundscapePreset) => {
+    if (onActivatePreset) return onActivatePreset(preset)
     onChange(applySoundscapePreset(preferences, preset))
   }
 

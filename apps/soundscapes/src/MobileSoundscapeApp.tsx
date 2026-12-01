@@ -115,7 +115,7 @@ import { activeSoundstage } from '@thockdown/visualizer/shared/soundstages'
 import { publishSoundstageControls, soundstageControlsFor, steppedSoundstagePreferences } from '@thockdown/visualizer/sound/soundstageControls'
 import { loadTab, saveTab, type MobileTab } from './mobileTabList'
 import { musicStageOf, nativeMusic } from './nativeMusic'
-import { readMusicPlaying, readPlayMode, setMusicStage, setPlayMode, startMobileMusicPlayer, subscribePlayMode } from './mobileMusicPlayer'
+import { readMusicPlaying, readPlayMode, setMusicChannel, setMusicStage, setPlayMode, startMobileMusicPlayer, subscribePlayMode } from './mobileMusicPlayer'
 import { mixHeard, switchSoundscapeChannel, toggleMix } from './mixTransport'
 import { cueTrackerHit } from '@thockdown/visualizer/sound/musicBeat'
 import type { OrbGestures } from '@thockdown/visualizer/visualizer/orbGestures'
@@ -582,17 +582,14 @@ export function MobileSoundscapeApp() {
     setPreferences((current) => (current.enabled === (mode === 'playing') ? current : { ...current, enabled: mode === 'playing' }))
   }, [])
 
-  // A change from the Soundscapes tab. The tab edits the ACTIVE soundscape,
-  // so a soundscape tapped (or added, or the active one trashed) there becomes
-  // active by the dashboard's rule below: crossfaded in, in regular mode,
-  // while one is heard; only made the one play starts while none is. Whether
-  // it plays never changes here.
-  const changeFromSoundscapesTab = (next: SoundscapePreferences) => {
-    const switched = next.activePresetId !== preferences.activePresetId
-    setPreferences({ ...next, enabled: preferences.enabled })
-    if (!switched || !preferences.enabled) return
-    setRegular('playing')
-    setSource('regular')
+  // A soundscape tapped in the Soundscapes tab (Joe 2026-12-01): it becomes
+  // the active one and is heard alone, whatever played before: the music
+  // channel out, the soundscape channel in, playback on.
+  const tapInSoundscapesTab = (preset: SoundscapePreset) => {
+    setMusicChannel(false)
+    setSoundscapeChannel(true)
+    setPreferences(applySoundscapePreset(preferences, preset))
+    setRegularMode('playing')
   }
 
   // A soundscape picked on the dashboard: while a soundscape is heard it is
@@ -894,7 +891,7 @@ export function MobileSoundscapeApp() {
                   : tab === 'soundscapes' ? (
                     <SoundscapeDock
                       preferences={preferences}
-                      onChange={changeFromSoundscapesTab}
+                      onChange={(next) => setPreferences({ ...next, enabled: preferences.enabled })}
                       picking={pickingSoundscapeIcon}
                       onTogglePicker={() => toggleIconPick({ kind: 'soundscape', id: editedId })}
                       detail={timeLeft}
@@ -969,8 +966,9 @@ export function MobileSoundscapeApp() {
                   />
                 </>) : <SoundscapeControls
                   preferences={preferences}
-                  onChange={changeFromSoundscapesTab}
+                  onChange={(next) => setPreferences({ ...next, enabled: preferences.enabled })}
                   presetReorder={presetReorder}
+                  onActivatePreset={tapInSoundscapesTab}
                   help={help}
                 />) : null}
                 {tab === 'schedules' ? (<>
