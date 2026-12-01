@@ -1,4 +1,5 @@
 import { roundUiFontScale, UI_FONT_SCALE_MAX, UI_FONT_SCALE_MIN } from '@thockdown/look/uiFontScale'
+import { DEFAULT_UI_FONT_KEY, UI_FONT_OPTIONS, type UiFontKey } from '@thockdown/look/uiTypography'
 /**
  * The phone's soundscape preferences, kept in the WebView's localStorage.
  * Everything read back goes through the same sanitizer the desktop app uses
@@ -162,5 +163,25 @@ export function saveUiFontScale(scale: number): void {
     localStorage.setItem(UI_FONT_SCALE_STORAGE_KEY, String(scale))
   } catch {
     // Storage unavailable: the size holds for this run.
+  }
+}
+
+const UI_FONT_STYLE_STORAGE_KEY = 'thockdown:ui-font-style'
+
+/** The interface font (Options > UI Font), from the desktop's list (uiTypography.ts). */
+export function loadUiFontStyle(): UiFontKey {
+  try {
+    const value = localStorage.getItem(UI_FONT_STYLE_STORAGE_KEY)
+    return UI_FONT_OPTIONS.find((option) => option.key === value)?.key ?? DEFAULT_UI_FONT_KEY
+  } catch {
+    return DEFAULT_UI_FONT_KEY
+  }
+}
+
+export function saveUiFontStyle(key: UiFontKey): void {
+  try {
+    localStorage.setItem(UI_FONT_STYLE_STORAGE_KEY, key)
+  } catch {
+    // Storage unavailable: the font holds for this run.
   }
 }

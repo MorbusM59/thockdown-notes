@@ -1,4 +1,4 @@
-// UI chrome font (Options > UI Font, between Borders and Cursor
+// UI chrome font (desktop Options > UI Font, the phone's Options > UI Font;
 // Options). Distinct from EditorTypography.ts's editor/render content fonts:
 // this scales the app's own labels/buttons/tags/tooltips, not note text.
 
@@ -57,4 +57,4 @@ export function resolveUiFontFamily(key: UiFontKey): string {
  * stylesheets' 1 sits at 1/1.1 on this scale), and --ui-font-scale on the
  * root carries that product (uiScaleFactor).
  */
-export { UI_FONT_SCALE_MIN, UI_FONT_SCALE_MAX, UI_FONT_SCALE_STEP, UI_FONT_SCALE_BASE, DEFAULT_UI_FONT_SCALE, DEFAULT_DOUBLE_SIZE_UI_FONT_SCALE, uiScaleFactor, roundUiFontScale } from '@thockdown/look/uiFontScale';
+export { UI_FONT_SCALE_MIN, UI_FONT_SCALE_MAX, UI_FONT_SCALE_STEP, UI_FONT_SCALE_BASE, DEFAULT_UI_FONT_SCALE, DEFAULT_DOUBLE_SIZE_UI_FONT_SCALE, uiScaleFactor, roundUiFontScale } from './uiFontScale';

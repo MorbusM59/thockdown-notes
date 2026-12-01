@@ -228,7 +228,7 @@ import {
   roundUiFontScale,
   resolveUiFontFamily,
   type UiFontKey,
-} from './shared/UiTypography'
+} from '@thockdown/look/uiTypography'
 import { getActiveSectionHandle, type SectionHandle } from './editorSection/sectionRegistry'
 import { type TextDecorationFormat } from './editorSection/useMarkdownFormattingToolbar'
 import {

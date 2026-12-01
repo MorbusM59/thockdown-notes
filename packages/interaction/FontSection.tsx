@@ -1,5 +1,5 @@
-import { AccordionSection } from '@thockdown/interaction/AccordionSection'
-import { FontControls, type FontControlsProps } from '@thockdown/interaction/FontControls'
+import { AccordionSection } from './AccordionSection'
+import { FontControls, type FontControlsProps } from './FontControls'
 
 export type FontSectionProps<Key extends string> = FontControlsProps<Key> & {
   /** The section's heading, also its accessible name and the options search's text. */

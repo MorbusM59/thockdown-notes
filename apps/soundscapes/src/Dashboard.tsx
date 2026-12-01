@@ -23,7 +23,7 @@ import { musicListening } from '@thockdown/visualizer/sound/musicListening'
 import { mixHeard, switchSoundscapeChannel, toggleMix } from './mixTransport'
 import type { RegularMode } from './backgroundAudioHost'
 import { audioOutputIcon, BLUETOOTH_B_PATH, readAudioConnection, resumeAudioConnection, subscribeAudioConnection } from './audioRoute'
-import { readPoolListOpen, subscribePoolListOpen, togglePoolList } from './poolListView'
+import { readDashboardPage, subscribeDashboardPage, toggleDashboardPage } from './dashboardPage'
 import { readMusicChannel, readMusicPlaying, setMusicChannel, startMusic, subscribeMusicPlaying } from './mobileMusicPlayer'
 
 /** The music sets: a tap puts a set in the pool or takes it out, a hold makes it the only one (setPress.ts, as everywhere); neither starts playback. */
@@ -138,11 +138,11 @@ function clockText(seconds: number): string {
 /**
  * The song that plays, drawn as the soundscape dock's name cell across the
  * whole row: its title, then its artist and album. It is also the toggle of
- * the pool's song list (poolListView.ts, PoolSongList.tsx), pressed in while
+ * the pool's song list (dashboardPage.ts, PoolSongList.tsx), pressed in while
  * the list replaces the dashboard's content.
  */
 function SongName({ song }: { song: MusicSongEntry | null }) {
-  const listOpen = useSyncExternalStore(subscribePoolListOpen, readPoolListOpen)
+  const listOpen = useSyncExternalStore(subscribeDashboardPage, readDashboardPage) === 'songs'
   const title = song ? songTitleText(song) : 'no song'
   const detail = song ? `${songArtistText(song)} (${songAlbumText(song)})` : null
   return (
@@ -151,7 +151,7 @@ function SongName({ song }: { song: MusicSongEntry | null }) {
       aria-pressed={listOpen}
       className={`options-curve-cell options-curve-display options-dock-entry-name mobile-dock-song ui-btn${detail ? ' has-detail' : ''}${listOpen ? ' is-active' : ''}`}
       aria-label={detail ? `${title}, ${detail}` : title}
-      onClick={togglePoolList}
+      onClick={() => toggleDashboardPage('songs')}
     >
       {detail ? (<>
         <span className="options-dock-entry-title">{title}</span>

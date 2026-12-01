@@ -61,6 +61,8 @@ import {
   savePreferences,
   type MobileLook,
   loadUiFontScale,
+  loadUiFontStyle,
+  saveUiFontStyle,
   saveUiFontScale,
   DEFAULT_PHONE_UI_FONT_SCALE,
 } from './preferencesStore'
@@ -102,7 +104,9 @@ import { SidebarFrame } from '@thockdown/interaction/SidebarFrame'
 import { MusicLibraryDock, MusicLibraryPanel, MusicSetIconPicker } from '@thockdown/visualizer/library/MusicLibraryPanel'
 import { closeIconPick, isPickingIconFor, readIconPick, setIconPickQuery, subscribeIconPick, toggleIconPick } from '@thockdown/interaction/iconPicker/iconPick'
 import { DEFAULT_MUSIC_SET_LIST_GROUPING, type MusicSetListGrouping } from '@thockdown/visualizer/shared/musicSetList'
-import { DashboardAppSections, MobileTabSelector } from './MobileTabs'
+import { DashboardOptions, MobileTabSelector } from './MobileTabs'
+import type { FontControlsProps } from '@thockdown/interaction/FontControls'
+import { resolveUiFontFamily, UI_FONT_OPTIONS, type UiFontKey } from '@thockdown/look/uiTypography'
 import { useVisualizerLandscape } from './useVisualizerLandscape'
 import { subscribeLaunchTarget } from './launchTarget'
 import { SoundstagesDock, SoundstagesTab } from './SoundstagesTab'
@@ -128,7 +132,7 @@ import { LOOP_03 } from '@thockdown/visualizer/beat/beatLoops'
 import { createNativeBeatLoopPlayer } from './nativeBeatLoop'
 import { useSelectorReorder } from '@thockdown/interaction/useSelectorReorder'
 import { PoolSongList } from './PoolSongList'
-import { closePoolList, openPoolList, readPoolListOpen, subscribePoolListOpen } from './poolListView'
+import { readDashboardPage, showDashboardPage, subscribeDashboardPage, toggleDashboardPage } from './dashboardPage'
 
 installSoundscapeFiles()
 
@@ -241,15 +245,15 @@ export function MobileSoundscapeApp() {
   // controls (helpText.ts). The system's back gesture ends it (takeBack,
   // below).
   const [helpMode, setHelpMode] = useState(false)
-  // The pool's song list in place of the dashboard's content (poolListView.ts).
-  const poolListOpen = useSyncExternalStore(subscribePoolListOpen, readPoolListOpen)
+  // The page shown in place of the dashboard's content (dashboardPage.ts).
+  const dashboardPage = useSyncExternalStore(subscribeDashboardPage, readDashboardPage)
   // The visualizer page (VisualizerPage.tsx), opened from the Visualizer tab.
   const [visualizerOpen, setVisualizerOpen] = useState(false)
   const closeVisualizer = useCallback(() => setVisualizerOpen(false), [])
   // The tab shown (MobileTabs.tsx), remembered across launches.
   const [tab, setTab] = useState<MobileTab>(loadTab)
   const selectTab = useCallback((next: MobileTab) => {
-    closePoolList()
+    showDashboardPage('main')
     setTab(next)
     saveTab(next)
     pageScrollerRef.current?.scrollTo({ top: 0 })
@@ -265,7 +269,7 @@ export function MobileSoundscapeApp() {
     setVisualizerOpen(false)
     setHelpMode(false)
     selectTab('dashboard')
-    if (target === 'pool') openPoolList()
+    if (target === 'pool') showDashboardPage('songs')
   }), [selectTab])
   const [songsGrouping, setSongsGrouping] = useState<MusicSetListGrouping>(DEFAULT_MUSIC_SET_LIST_GROUPING)
   // The soundstages (SoundstagesTab.tsx): stored, and the active one sent to the native music whenever it changes.
@@ -353,7 +357,7 @@ export function MobileSoundscapeApp() {
     ? null
     : helpMode ? () => setHelpMode(false)
     : pickingIcon ? closeIconPick
-    : poolListOpen && tab === 'dashboard' ? closePoolList
+    : dashboardPage !== 'main' && tab === 'dashboard' ? () => showDashboardPage('main')
     : tab !== 'dashboard' ? () => selectTab('dashboard')
     : null
   const backStepRef = useRef(backStep)
@@ -369,7 +373,7 @@ export function MobileSoundscapeApp() {
     }
   }, [native, backTaken])
   const help = helpMode ? helpFor : undefined
-  const toggleHelp = () => { closePoolList(); setHelpMode((current) => !current) }
+  const toggleHelp = () => { showDashboardPage('main'); setHelpMode((current) => !current) }
 
   useEffect(() => {
     void nativePlayback.then((supported) => {
@@ -456,6 +460,11 @@ export function MobileSoundscapeApp() {
   const [timer, setTimer] = useState<TimerSettings>(loadTimer)
   // Text size: the desktop's UI Font scale, drawn the same way (--ui-font-scale on the root).
   const [uiFontScale, setUiFontScale] = useState(loadUiFontScale)
+  const [uiFontStyle, setUiFontStyle] = useState(loadUiFontStyle)
+  useLayoutEffect(() => {
+    document.documentElement.style.setProperty('--ui-font-family', resolveUiFontFamily(uiFontStyle))
+    saveUiFontStyle(uiFontStyle)
+  }, [uiFontStyle])
   // Before paint, so the first frame is already at the reader's size.
   useLayoutEffect(() => {
     const factor = uiScaleFactor(uiFontScale)
@@ -541,12 +550,6 @@ export function MobileSoundscapeApp() {
       saveClipMinutes(minutes)
     },
     tap: toggleClip,
-  })
-  // A drag up or down on the text size tool steps the UI Font scale; a tap returns to the phone's default.
-  const textSizeDrag = useStepDrag({
-    begin: () => uiFontScale,
-    step: (base, steps) => setUiFontScale(Math.min(UI_FONT_SCALE_MAX, Math.max(UI_FONT_SCALE_MIN, roundUiFontScale(base + steps * UI_FONT_SCALE_STEP)))),
-    tap: () => setUiFontScale(DEFAULT_PHONE_UI_FONT_SCALE),
   })
   const [visualizerLandscape, setVisualizerLandscape] = useVisualizerLandscape()
 
@@ -773,12 +776,16 @@ export function MobileSoundscapeApp() {
       ),
     },
     {
-      id: 'tools',
-      // Tools are actions rather than options: the picker stays up after one, so a clip's progress stays in view.
-      label: clipProgress !== null ? 'Tools: a clip is rendering; hold to see it' : 'Tools: hold to open',
-      active: clipProgress !== null,
-      face: <span className="fa-solid fa-toolbox" aria-hidden="true" />,
-      picker: () => (<>
+      id: 'options',
+      label: dashboardPage === 'options' ? 'Options: tap to close' : 'Options: tap to open',
+      active: dashboardPage === 'options',
+      face: <span className="fa-solid fa-gear" aria-hidden="true" />,
+      onTap: () => toggleDashboardPage('options'),
+    },
+  ]
+
+  // Options > Import & Export (DashboardOptions): soundscapes in and out, and a clip of the playing soundscape.
+  const importExportCells = (<>
         <button
           type="button"
           className="btn-icon options-color-swatch options-loadout-btn"
@@ -825,21 +832,25 @@ export function MobileSoundscapeApp() {
               ? <span className="mobile-clip-progress" aria-hidden="true">{clipLengthLabel(clipMinutes)}</span>
               : <span className="fa-solid fa-circle-down" aria-hidden="true" />}
         </button>
-        {/* Text size: the desktop's UI Font scale. Drag up or down to step it; a tap returns to the phone's default. */}
-        <button
-          type="button"
-          className="btn-icon options-color-swatch options-loadout-btn"
-          aria-label={`Text size ${uiFontScale.toFixed(2)}: drag up or down to change it, tap for the default`}
-          data-secondary-press="none"
-          {...textSizeDrag.handlers}
-        >
-          {textSizeDrag.adjusting
-            ? <span className="mobile-clip-progress" aria-hidden="true">{uiFontScale.toFixed(2)}</span>
-            : <span className="fa-solid fa-text-height" aria-hidden="true" />}
-        </button>
-      </>),
-    },
-  ]
+</>)
+  // Options > UI Font: the desktop's fonts and size range; the size's default is the phone's own.
+  const uiFontControls: FontControlsProps<UiFontKey> = {
+    pickerLabel: 'UI font family',
+    options: UI_FONT_OPTIONS,
+    activeKey: uiFontStyle,
+    onSelect: setUiFontStyle,
+    sliders: [{
+      id: 'ui-font-scale',
+      min: UI_FONT_SCALE_MIN,
+      max: UI_FONT_SCALE_MAX,
+      step: UI_FONT_SCALE_STEP,
+      value: uiFontScale,
+      trackLabel: 'size',
+      ariaLabel: 'UI font size',
+      defaultValue: DEFAULT_PHONE_UI_FONT_SCALE,
+      onCommit: (value) => setUiFontScale(Math.min(UI_FONT_SCALE_MAX, Math.max(UI_FONT_SCALE_MIN, roundUiFontScale(value)))),
+    }],
+  }
 
   // Built per tick of the countdown by `CountdownDock`, so the one-second
   // clock re-renders the dock alone rather than this whole app.
@@ -921,11 +932,11 @@ export function MobileSoundscapeApp() {
               >
               <div className="options-content sidebar-options-content mobile-tab-content">
                 {helpMode && TAB_HELP[tab] ? <TabHelp heading={TAB_HELP[tab]!} /> : null}
-                {tab === 'dashboard' && !helpMode && poolListOpen ? <PoolSongList scrollerRef={pageScrollerRef} /> : null}
-                {tab === 'dashboard' && !helpMode && !poolListOpen ? (<>
+                {tab === 'dashboard' && !helpMode && dashboardPage === 'songs' ? <PoolSongList scrollerRef={pageScrollerRef} /> : null}
+                {tab === 'dashboard' && !helpMode && dashboardPage === 'options' ? <DashboardOptions uiFont={uiFontControls} importExport={importExportCells} /> : null}
+                {tab === 'dashboard' && !helpMode && dashboardPage === 'main' ? (<>
                   <DashboardSets />
                   <DashboardSoundscapes preferences={preferences} onPick={pickSoundscape} />
-                  <DashboardAppSections />
                 </>) : null}
                 {/* Picking an icon (a dock's mark) replaces the page with
                     the picker and its filter, as on the desktop. */}

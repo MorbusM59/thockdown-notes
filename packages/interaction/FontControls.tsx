@@ -25,7 +25,7 @@ export type FontControlsProps<Key extends string> = {
 /**
  * A picker of fonts, each shown as "Aa" in itself, above a row of sliders:
  * the body of every font setting: the desktop's font sections
- * (FontSection.tsx), and the visualizer's font on both apps
+ * (FontSection.tsx, the phone's Options > UI Font), and the visualizer's font on both apps
  * (VisualizerFontControls.tsx).
  */
 export function FontControls<Key extends string>({

@@ -29,8 +29,8 @@ export interface DashboardToggle {
   className?: string
   /** What a tap does: its own action, or 'picker' to open the picker as a hold does; nothing without it. */
   onTap?: (() => void) | 'picker'
-  /** The picker's cells, at most five; `close` returns to the row. */
-  picker: (close: () => void) => ReactNode
+  /** The picker's cells, at most five; `close` returns to the row. Without one, a hold does nothing. */
+  picker?: (close: () => void) => ReactNode
 }
 
 export function DashboardToggleRow({ toggles }: { toggles: readonly DashboardToggle[] }) {
@@ -66,7 +66,7 @@ export function DashboardToggleRow({ toggles }: { toggles: readonly DashboardTog
     >
       {open ? (<>
         {/* Keyed by the picker, so no cell of the row is reused for an option. */}
-        <PickerCells key={open.id}>{open.picker(close)}</PickerCells>
+        <PickerCells key={open.id}>{open.picker?.(close)}</PickerCells>
         <button
           type="button"
           className="btn-icon options-color-swatch options-loadout-btn mobile-dashboard-return"
@@ -86,6 +86,7 @@ export function DashboardToggleRow({ toggles }: { toggles: readonly DashboardTog
             else toggle.onTap?.()
           }}
           onHold={() => {
+            if (!toggle.picker) return
             swallowClickRef.current = true
             setOpenId(toggle.id)
           }}

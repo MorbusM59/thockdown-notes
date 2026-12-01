@@ -16,7 +16,7 @@ import { AccordionGroup, AccordionSection } from '@thockdown/interaction/Accordi
 import { OptionsFixedSection } from '@thockdown/interaction/OptionsFixedSection'
 import { PresetMark } from '@thockdown/interaction/PresetMark'
 import { CompactScrollbarSlider } from '@thockdown/interaction/CompactScrollbarSlider'
-import { FontSection } from './FontSection'
+import { FontSection } from '@thockdown/interaction/FontSection'
 import { VisualizerFontControls } from '@thockdown/visualizer/visualizer/VisualizerFontControls'
 import { OptionsSectionBar } from './OptionsSectionBar'
 import type { OptionsSectionId, PresetSubsectionId } from '../shared/optionsSections'
@@ -130,7 +130,7 @@ import {
   UI_FONT_SCALE_STEP,
   roundUiFontScale,
   type UiFontKey,
-} from '../shared/UiTypography'
+} from '@thockdown/look/uiTypography'
 import { DEFAULT_RENDER_SCROLL_MAX_SPEED_PX_PER_SEC, RENDER_SCROLL_SKEW_MIN, RENDER_SCROLL_SKEW_MAX } from '@thockdown/interaction/NonQuantizedSmoothScroll'
 import {
   CURSOR_DOT_COUNT_MIN,
