@@ -22,9 +22,7 @@ import { sessionHeard, setSoundscapeVisualsHeardGain } from './nativeSoundscapeV
 import { resumedOutputContext } from '@thockdown/soundscape/audioOutputBus'
 import {
   activeSoundscape,
-  fromSoundscapeEditingView,
   moveSoundscapePreset,
-  soundscapeEditingView,
   setSoundscapeIcon,
   soundscapePresets,
   type SoundscapePreferences,
@@ -181,15 +179,6 @@ export function MobileSoundscapeApp() {
   // rule), so a stored `enabled` describes a session that no longer exists.
   // A session that outlived this page says otherwise when asked (getState).
   const [preferences, setPreferences] = useState<SoundscapePreferences>(() => ({ ...loadPreferences(), enabled: false }))
-  // The soundscape the Soundscapes tab edits, which need not be the one that
-  // plays (the dashboard picks that): null edits the one that plays.
-  const [editedSoundscapeId, setEditedSoundscapeId] = useState<string | null>(null)
-  const editingView = soundscapeEditingView(preferences, editedSoundscapeId)
-  const applyEditingView = (next: SoundscapePreferences) => {
-    const applied = fromSoundscapeEditingView(preferences, editedSoundscapeId, next)
-    setPreferences(applied.preferences)
-    setEditedSoundscapeId(applied.editedId)
-  }
   const [regular, setRegular] = useState<RegularMode>('stopped')
   const [source, setSource] = useState<SoundSource>('none')
   // The look is one of the desktop's factory visual presets, drawn through
@@ -481,7 +470,7 @@ export function MobileSoundscapeApp() {
     void nativeSoundscape!.setTimer({ seconds: timerSeconds, fadeSec: fadeSecFor(timerSeconds) })
   }, [native, timerSeconds])
   const [countdown, setCountdown] = useState<{ endsAtMs: number }>({ endsAtMs: -1 })
-  const editedId = activeSoundscape(editingView).id
+  const editedId = activeSoundscape(preferences).id
   const pickingSoundscapeIcon = isPickingIconFor(iconPick, { kind: 'soundscape', id: editedId })
   useEffect(() => closeIconPick(), [editedId, tab])
 
@@ -589,6 +578,19 @@ export function MobileSoundscapeApp() {
     if (mode !== 'stopped') setSource('regular')
     setPreferences((current) => (current.enabled === (mode === 'playing') ? current : { ...current, enabled: mode === 'playing' }))
   }, [])
+
+  // A change from the Soundscapes tab. The tab edits the ACTIVE soundscape,
+  // so a soundscape tapped (or added, or the active one trashed) there becomes
+  // active by the dashboard's rule below: crossfaded in, in regular mode,
+  // while one is heard; only made the one play starts while none is. Whether
+  // it plays never changes here.
+  const changeFromSoundscapesTab = (next: SoundscapePreferences) => {
+    const switched = next.activePresetId !== preferences.activePresetId
+    setPreferences({ ...next, enabled: preferences.enabled })
+    if (!switched || !preferences.enabled) return
+    setRegular('playing')
+    setSource('regular')
+  }
 
   // A soundscape picked on the dashboard: while a soundscape is heard it is
   // played in regular mode, overruling the schedule (which a long press on
@@ -872,12 +874,11 @@ export function MobileSoundscapeApp() {
                   )
                   : tab === 'soundscapes' ? (
                     <SoundscapeDock
-                      preferences={editingView}
-                      onChange={applyEditingView}
+                      preferences={preferences}
+                      onChange={changeFromSoundscapesTab}
                       picking={pickingSoundscapeIcon}
                       onTogglePicker={() => toggleIconPick({ kind: 'soundscape', id: editedId })}
-                      // The time left is the playing soundscape's.
-                      detail={editingView === preferences ? timeLeft : null}
+                      detail={timeLeft}
                       trailing={<DockHelpButton active={helpMode} onToggle={toggleHelp} />}
                     />
                   )
@@ -935,17 +936,17 @@ export function MobileSoundscapeApp() {
                 {tab === 'soundscapes' ? (pickingSoundscapeIcon ? (<>
                   <IconFilter query={iconPick!.query} />
                   <IconPickerGrid
-                    label={activeSoundscape(editingView).name}
-                    current={activeSoundscape(editingView).icon}
+                    label={activeSoundscape(preferences).name}
+                    current={activeSoundscape(preferences).icon}
                     query={iconPick!.query}
                     onPick={(icon) => {
                       closeIconPick()
-                      setPreferences((current) => setSoundscapeIcon(current, activeSoundscape(editingView).id, icon))
+                      setPreferences((current) => setSoundscapeIcon(current, activeSoundscape(preferences).id, icon))
                     }}
                   />
                 </>) : <SoundscapeControls
-                  preferences={editingView}
-                  onChange={applyEditingView}
+                  preferences={preferences}
+                  onChange={changeFromSoundscapesTab}
                   presetReorder={presetReorder}
                   help={help}
                 />) : null}
