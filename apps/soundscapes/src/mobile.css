@@ -204,11 +204,6 @@ body {
   justify-content: flex-end;
 }
 
-/* The dashboard's toggle row (DashboardToggleRow.tsx): a swipe up from a
-   toggle is the row's own gesture, not a pan. */
-.mobile-dashboard-toggle {
-  touch-action: none;
-}
 
 /* The schedule (ScheduleRows.tsx): its entries, one under another, each six
    buttons wide; placement is each grid's own, row by row, so only the spans

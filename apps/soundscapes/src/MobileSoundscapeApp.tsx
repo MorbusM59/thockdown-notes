@@ -81,7 +81,7 @@ import { usePublishLayoutScene } from '@thockdown/visualizer/shared/publishLayou
 import { lookTextureRequests, useLookTextures } from '@thockdown/look/textures/useLookTextures'
 import { DashboardDock, DashboardSets, DashboardSoundscapes, DockHelpButton, DockHelpRow } from './Dashboard'
 import { PresetDock, PresetGrid, PresetIconPicker } from '@thockdown/interaction/PresetListControls'
-import { FACTORY_SOUNDSTAGE_IDS, FLAT_SOUNDSTAGE, isFactorySoundstageId, SOUNDSTAGE_KIND, withActiveSoundstage } from '@thockdown/visualizer/shared/soundstages'
+import { FACTORY_SOUNDSTAGE_IDS, isFactorySoundstageId, SOUNDSTAGE_KIND, withActiveSoundstage } from '@thockdown/visualizer/shared/soundstages'
 import { helpFor } from './helpText'
 import { SoundscapeControls, SubsectionHelp } from '@thockdown/soundscape/SoundscapeOptions'
 import { SoundscapeDock } from '@thockdown/soundscape/SoundscapeDock'
@@ -132,7 +132,7 @@ import { LOOP_03 } from '@thockdown/visualizer/beat/beatLoops'
 import { createNativeBeatLoopPlayer } from './nativeBeatLoop'
 import { useSelectorReorder } from '@thockdown/interaction/useSelectorReorder'
 import { PoolSongList } from './PoolSongList'
-import { readDashboardPage, showDashboardPage, subscribeDashboardPage, toggleDashboardPage } from './dashboardPage'
+import { readDashboardPage, showDashboardPage, subscribeDashboardPage } from './dashboardPage'
 
 installSoundscapeFiles()
 
@@ -657,54 +657,66 @@ export function MobileSoundscapeApp() {
     setSchedule((current) => ({ ...current, enabled: true }))
   }
 
-  // The dashboard's toggle row (DashboardToggleRow.tsx): a tap does the
-  // toggle's own thing, a hold brings up its picker in the row's place.
+  // The dashboard's toggle row (DashboardToggleRow.tsx): each button shows
+  // its selection, and a tap opens its picker as the dashboard's page.
   const stagePresets = presetsOf(SOUNDSTAGE_KIND, soundstages)
   const activeStagePreset = activeSoundstage(soundstages)
   const pickStage = (id: string) => setSoundstages((current) => withActiveSoundstage(current, selectPreset(SOUNDSTAGE_KIND, current, id)))
-  const eqOn = soundstages.activeId !== FLAT_SOUNDSTAGE
   const playMode = useSyncExternalStore(subscribePlayMode, readPlayMode)
+  const lookCell = (mode: 'light' | 'dark', index: number, close: () => void) => {
+    const selected = look.mode === mode && look.preset[mode] === index
+    return (
+      <button
+        key={`${mode}-${index}`}
+        type="button"
+        className={`btn-icon options-color-swatch options-loadout-btn${selected ? ' is-active' : ''}`}
+        aria-label={PRESET_NAMES[mode][index]}
+        aria-pressed={selected}
+        onClick={() => {
+          switchLook({ mode, preset: { ...look.preset, [mode]: index } })
+          close()
+        }}
+      >
+        <span className={PRESET_ICONS[mode][index]} aria-hidden="true" />
+      </button>
+    )
+  }
+  const playModeCell = (mode: 'mix' | 'order', close: () => void) => (
+    <button
+      key={mode}
+      type="button"
+      className={`btn-icon options-color-swatch options-loadout-btn${playMode === mode ? ' is-active' : ''}`}
+      aria-label={mode === 'mix' ? 'Mix' : 'Folder order'}
+      aria-pressed={playMode === mode}
+      onClick={() => {
+        setPlayMode(mode)
+        close()
+      }}
+    >
+      <span className={mode === 'mix' ? 'fa-solid fa-shuffle' : 'fa-solid fa-arrow-down-1-9'} aria-hidden="true" />
+    </button>
+  )
   const dashboardToggles: DashboardToggle[] = [
     {
       id: 'timer',
-      label: `Timer ${durationLabel(timer.seconds)} ${timer.enabled ? 'on' : 'off'}: tap to switch, swipe up to choose`,
-      active: timer.enabled,
+      label: `Timer ${timer.enabled ? durationLabel(timer.seconds) : 'off'}: tap to choose`,
       className: 'mobile-timer-btn',
-      face: durationLabel(timer.seconds),
-      onTap: () => setTimer((current) => ({ ...current, enabled: !current.enabled })),
+      face: timer.enabled ? durationLabel(timer.seconds) : 'off',
       picker: (close) => <TimerPicker timer={timer} onChange={setTimer} onPicked={close} />,
     },
     {
       id: 'layout',
-      label: `Dark mode ${look.mode === 'dark' ? 'on' : 'off'}: tap to switch, swipe up for layouts`,
-      active: look.mode === 'dark',
-      face: <span className="fa-solid fa-moon" aria-hidden="true" />,
-      onTap: () => switchLook({ ...look, mode: look.mode === 'dark' ? 'light' : 'dark' }),
-      picker: (close) => PRESET_ICONS[look.mode].map((icon, index) => (
-        <button
-          key={index}
-          type="button"
-          className={`btn-icon options-color-swatch options-loadout-btn${look.preset[look.mode] === index ? ' is-active' : ''}`}
-          aria-label={PRESET_NAMES[look.mode][index]}
-          aria-pressed={look.preset[look.mode] === index}
-          onClick={() => {
-            switchLook({ ...look, preset: { ...look.preset, [look.mode]: index } })
-            close()
-          }}
-        >
-          <span className={icon} aria-hidden="true" />
-        </button>
-      )),
+      label: `Layout ${PRESET_NAMES[look.mode][look.preset[look.mode]]}: tap to choose`,
+      face: <span className={PRESET_ICONS[look.mode][look.preset[look.mode]]} aria-hidden="true" />,
+      // Light first, then dark.
+      picker: (close) => (['light', 'dark'] as const).flatMap((mode) => PRESET_ICONS[mode].map((_, index) => lookCell(mode, index, close))),
     },
     {
       id: 'soundstage',
-      // The EQ off is the flat stage (the open box); on, the button shows the stage playing.
-      label: eqOn ? `${activeStagePreset.name}: tap for a flat EQ, swipe up to choose` : 'Flat EQ: tap for your last soundstage, swipe up to choose',
-      active: eqOn,
-      face: <PresetMark preset={eqOn ? activeStagePreset : stagePresets.find((stage) => stage.id === FLAT_SOUNDSTAGE)!} />,
-      onTap: () => pickStage(eqOn ? FLAT_SOUNDSTAGE : soundstages.lastShaped),
+      label: `Soundstage ${activeStagePreset.name}: tap to choose`,
+      face: <PresetMark preset={activeStagePreset} />,
       picker: (close) => stagePresets
-        .filter((stage) => isFactorySoundstageId(stage.id) && stage.id !== FLAT_SOUNDSTAGE)
+        .filter((stage) => isFactorySoundstageId(stage.id))
         .map((stage) => (
           <button
             key={stage.id}
@@ -723,21 +735,24 @@ export function MobileSoundscapeApp() {
     },
     {
       id: 'visualizer',
-      label: 'Open the visualizer; swipe up for its orientation and size',
-      active: false,
+      label: 'Visualizer: tap for its controls',
       face: <span className="fa-solid fa-eye" aria-hidden="true" />,
-      onTap: () => setVisualizerOpen(true),
-      picker: (close) => (<>
+      picker: () => (<>
+        <button
+          type="button"
+          className="btn-icon options-color-swatch options-loadout-btn"
+          aria-label="Start the visualizer"
+          onClick={() => setVisualizerOpen(true)}
+        >
+          <span className="fa-solid fa-rocket" aria-hidden="true" />
+        </button>
         {/* The visualizer's orientation, applied only while it is open (display.ts). */}
         <button
           type="button"
           className={`btn-icon options-color-swatch options-loadout-btn${visualizerLandscape ? ' is-active' : ''}`}
           aria-label={visualizerLandscape ? 'Show the visualizer upright' : 'Show the visualizer sideways'}
           aria-pressed={visualizerLandscape}
-          onClick={() => {
-            setVisualizerLandscape(!visualizerLandscape)
-            close()
-          }}
+          onClick={() => setVisualizerLandscape(!visualizerLandscape)}
         >
           <span className={`fa-solid fa-mobile-screen-button${visualizerLandscape ? ' fa-rotate-90' : ''}`} aria-hidden="true" />
         </button>
@@ -747,41 +762,33 @@ export function MobileSoundscapeApp() {
           className={`btn-icon options-color-swatch options-loadout-btn${visualizerDouble ? ' is-active' : ''}`}
           aria-label={visualizerDouble ? 'Exit double size mode' : 'Enable double size mode'}
           aria-pressed={visualizerDouble}
-          onClick={() => {
-            setVisualizerDouble(!visualizerDouble)
-            close()
-          }}
+          onClick={() => setVisualizerDouble(!visualizerDouble)}
         >
           <span className="fa-solid fa-voicemail fa-rotate-180" aria-hidden="true" />
+        </button>
+        {/* The spectrum shows the soundscape too (VisualizerSettings.spectrumSoundscape). */}
+        <button
+          type="button"
+          className={`btn-icon options-color-swatch options-loadout-btn${visualizer.spectrumSoundscape ? ' is-active' : ''}`}
+          aria-label="Spectrum: show the soundscape too"
+          aria-pressed={visualizer.spectrumSoundscape}
+          onClick={() => setVisualizer((prev) => ({ ...prev, spectrumSoundscape: !prev.spectrumSoundscape }))}
+        >
+          <span className="fa-solid fa-podcast" aria-hidden="true" />
         </button>
       </>),
     },
     {
       id: 'playMode',
-      // Only a menu: a tap opens it, and Mix is the toggle in it (musicPool.ts's play modes).
-      label: playMode === 'mix' ? 'Play mode: mix; tap to change' : 'Play mode: folder order; tap to change',
-      active: playMode === 'mix',
+      label: playMode === 'mix' ? 'Play mode: mix; tap to choose' : 'Play mode: folder order; tap to choose',
       face: <span className={playMode === 'mix' ? 'fa-solid fa-shuffle' : 'fa-solid fa-arrow-down-1-9'} aria-hidden="true" />,
-      onTap: 'picker',
-      picker: () => (
-        <button
-          type="button"
-          className={`btn-icon options-color-swatch options-loadout-btn${playMode === 'mix' ? ' is-active' : ''}`}
-          aria-label={playMode === 'mix' ? 'Mix on: tap to play in folder order' : 'Mix off: tap to mix'}
-          aria-pressed={playMode === 'mix'}
-          onClick={() => setPlayMode(playMode === 'mix' ? 'order' : 'mix')}
-        >
-          <span className="fa-solid fa-shuffle" aria-hidden="true" />
-        </button>
-      ),
+      picker: (close) => [playModeCell('mix', close), playModeCell('order', close)],
     },
     {
       id: 'options',
-      label: dashboardPage === 'options' ? 'Options: tap to close' : 'Options: tap to open',
-      active: false,
+      label: 'Options',
       page: 'options',
       face: <span className="fa-solid fa-gear" aria-hidden="true" />,
-      onTap: () => toggleDashboardPage('options'),
     },
   ]
 
@@ -1004,7 +1011,7 @@ export function MobileSoundscapeApp() {
                   <AccordionSection ariaLabel="Signal" heading="Signal" iconClass="fa-wave-square">
                     <BeatSignalControls visualizer={visualizer} setVisualizer={setVisualizer} />
                   </AccordionSection>
-                  <VisualizerSceneControls visualizer={visualizer} setVisualizer={setVisualizer} uiMode={look.mode} folds />
+                  <VisualizerSceneControls visualizer={visualizer} setVisualizer={setVisualizer} uiMode={look.mode} folds spectrumSource={false} />
                 </AccordionGroup>
                 </> : null}
                 {tab === 'soundstages' && !helpMode ? <SoundstagesTab preferences={soundstages} onChange={setSoundstages} /> : null}

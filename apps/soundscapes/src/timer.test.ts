@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { DURATIONS_SEC, durationLabel, fadeSecFor, remainingText, activeTimerSeconds, sanitizeTimer } from './timer'
+import { DURATIONS_SEC, TIMER_GRID, durationLabel, fadeSecFor, remainingText, activeTimerSeconds, sanitizeTimer } from './timer'
 
 describe('timer', () => {
-  it('offers four rows of six distinct durations', () => {
-    expect(DURATIONS_SEC).toHaveLength(24)
-    expect(new Set(DURATIONS_SEC).size).toBe(24)
+  it('offers four rows of six: 23 distinct durations and off', () => {
+    expect(TIMER_GRID).toHaveLength(24)
+    expect(new Set(DURATIONS_SEC).size).toBe(23)
   })
 
   it('labels seconds up to 90, minutes up to 90, hours from 2', () => {

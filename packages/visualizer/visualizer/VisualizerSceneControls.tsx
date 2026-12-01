@@ -39,12 +39,14 @@ import { beatChannelControls, fallSliders, mixSliders } from './visualizerSlider
 
 const visualizerDefaults = DEFAULT_VISUALIZER
 
-export function VisualizerSceneControls({ visualizer, setVisualizer, uiMode, folds = false }: {
+export function VisualizerSceneControls({ visualizer, setVisualizer, uiMode, folds = false, spectrumSource = true }: {
   visualizer: VisualizerSettings
   setVisualizer: (update: (prev: VisualizerSettings) => VisualizerSettings) => void
   uiMode: 'light' | 'dark'
   /** Each group an accordion section rather than a divider (OptionsSubsection): the phone's tab, whose page is the section. */
   folds?: boolean
+  /** The Spectrum's soundscape toggle; the phone has it on its dashboard's Visualizer pane instead. */
+  spectrumSource?: boolean
 }) {
   return (
     <>
@@ -427,7 +429,7 @@ export function VisualizerSceneControls({ visualizer, setVisualizer, uiMode, fol
                 onCommit={(value) => setVisualizer((prev) => ({ ...prev, immersive: { ...prev.immersive, spectrumStripRows: Math.round(value) } }))}
               />
             </OptionsSliderRows>
-          <div className="typography-grid" role="group" aria-label="Spectrum source">
+          {spectrumSource ? <div className="typography-grid" role="group" aria-label="Spectrum source">
             <button
               type="button"
               className={`btn-icon typography-font-btn${visualizer.spectrumSoundscape ? ' is-active' : ''}`}
@@ -438,7 +440,7 @@ export function VisualizerSceneControls({ visualizer, setVisualizer, uiMode, fol
             >
               <i className="fa-solid fa-podcast" aria-hidden="true" />
             </button>
-          </div>
+          </div> : null}
           </div>
           </OptionsSubsection>
     </>

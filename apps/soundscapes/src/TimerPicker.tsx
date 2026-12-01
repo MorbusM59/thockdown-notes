@@ -1,28 +1,28 @@
 /**
- * The timer's picker (timer.ts), shown as the dashboard's content page when
- * the Timer toggle is swiped up (DashboardToggleRow.tsx): every duration in
- * DURATIONS_SEC, four rows of six. A tap sets that duration, switches the
- * timer on and returns to the dashboard.
+ * The timer's picker (timer.ts), the dashboard's content page while the
+ * Timer button is open (DashboardToggleRow.tsx): TIMER_GRID, four rows of
+ * six. A tap on a duration sets it and switches the timer on, 'off' switches
+ * it off; either returns to the dashboard.
  */
-import { DURATIONS_SEC, durationLabel, type TimerSettings } from './timer'
+import { TIMER_GRID, durationLabel, type TimerSettings } from './timer'
 
 export function TimerPicker({ timer, onChange, onPicked }: {
   timer: TimerSettings
   onChange: (update: (timer: TimerSettings) => TimerSettings) => void
   onPicked: () => void
 }) {
-  return DURATIONS_SEC.map((seconds) => {
-    const label = durationLabel(seconds)
-    const selected = timer.seconds === seconds
+  return TIMER_GRID.map((cell) => {
+    const label = cell === 'off' ? 'off' : durationLabel(cell)
+    const selected = cell === 'off' ? !timer.enabled : timer.enabled && timer.seconds === cell
     return (
       <button
-        key={seconds}
+        key={cell}
         type="button"
         className={`btn-icon options-color-swatch options-loadout-btn mobile-timer-btn${selected ? ' is-active' : ''}`}
         aria-pressed={selected}
-        aria-label={`Timer ${label}`}
+        aria-label={cell === 'off' ? 'Timer off' : `Timer ${label}`}
         onClick={() => {
-          onChange(() => ({ seconds, enabled: true }))
+          onChange((current) => (cell === 'off' ? { ...current, enabled: false } : { seconds: cell, enabled: true }))
           onPicked()
         }}
       >
