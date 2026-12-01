@@ -102,7 +102,7 @@ export function saveLook(look: MobileLook): void {
 
 const TIMER_STORAGE_KEY = 'thockdown:soundscape-timer'
 
-/** The timer's durations and which is active (timer.ts). */
+/** The timer's duration and whether it is on (timer.ts). */
 export function loadTimer(): TimerSettings {
   try {
     const stored = localStorage.getItem(TIMER_STORAGE_KEY)

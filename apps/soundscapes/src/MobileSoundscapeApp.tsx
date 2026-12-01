@@ -667,10 +667,10 @@ export function MobileSoundscapeApp() {
   const dashboardToggles: DashboardToggle[] = [
     {
       id: 'timer',
-      label: `Timer ${durationLabel(timer.durations[timer.selected])} ${timer.enabled ? 'on' : 'off'}: tap to switch, swipe up to choose`,
+      label: `Timer ${durationLabel(timer.seconds)} ${timer.enabled ? 'on' : 'off'}: tap to switch, swipe up to choose`,
       active: timer.enabled,
       className: 'mobile-timer-btn',
-      face: durationLabel(timer.durations[timer.selected]),
+      face: durationLabel(timer.seconds),
       onTap: () => setTimer((current) => ({ ...current, enabled: !current.enabled })),
       picker: (close) => <TimerPicker timer={timer} onChange={setTimer} onPicked={close} />,
     },

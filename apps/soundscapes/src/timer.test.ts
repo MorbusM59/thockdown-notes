@@ -1,14 +1,15 @@
 import { describe, expect, it } from 'vitest'
-import { durationLabel, fadeSecFor, remainingText, activeTimerSeconds, sanitizeTimer, stepDuration } from './timer'
+import { DURATIONS_SEC, durationLabel, fadeSecFor, remainingText, activeTimerSeconds, sanitizeTimer } from './timer'
 
 describe('timer', () => {
-  it('steps through the durations, stopping at either end', () => {
-    expect(stepDuration(60, -1)).toBe(60)
-    expect(stepDuration(90 * 60, 1)).toBe(2 * 3600)
-    expect(stepDuration(16 * 3600, 3)).toBe(24 * 3600)
+  it('offers four rows of six distinct durations', () => {
+    expect(DURATIONS_SEC).toHaveLength(24)
+    expect(new Set(DURATIONS_SEC).size).toBe(24)
   })
 
-  it('labels minutes up to 90, hours from 2', () => {
+  it('labels seconds up to 90, minutes up to 90, hours from 2', () => {
+    expect(durationLabel(90)).toBe('90 s')
+    expect(durationLabel(2 * 60)).toBe('2 m')
     expect(durationLabel(90 * 60)).toBe('90 m')
     expect(durationLabel(8 * 3600)).toBe('8 h')
   })
@@ -22,8 +23,9 @@ describe('timer', () => {
     expect(remainingText(3_909_000)).toBe('1:05:09')
     expect(remainingText(309_000)).toBe('5:09')
     expect(remainingText(8_400)).toBe('0:09')
-    expect(sanitizeTimer({ durations: [7, 'x'], selected: 9, enabled: 'yes' })).toEqual({ durations: [60, 15 * 60, 3600, 7200, 8 * 3600], selected: 1, enabled: false })
-    expect(activeTimerSeconds(sanitizeTimer({ selected: 2, enabled: true }))).toBe(3600)
-    expect(activeTimerSeconds(sanitizeTimer({ selected: 2, enabled: false }))).toBe(0)
+    expect(sanitizeTimer({ seconds: 7, enabled: 'yes' })).toEqual({ seconds: 10, enabled: false })
+    expect(sanitizeTimer({ durations: [60], selected: 0 })).toEqual({ seconds: 15 * 60, enabled: false })
+    expect(activeTimerSeconds(sanitizeTimer({ seconds: 3600, enabled: true }))).toBe(3600)
+    expect(activeTimerSeconds(sanitizeTimer({ seconds: 3600, enabled: false }))).toBe(0)
   })
 })

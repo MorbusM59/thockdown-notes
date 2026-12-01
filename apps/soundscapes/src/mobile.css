@@ -196,6 +196,14 @@ body {
   white-space: nowrap;
 }
 
+/* A toggle's picker as the dashboard's page sits at the bottom, by the row it came from. */
+.mobile-app-shell .mobile-tab-content:has(> .mobile-dashboard-picker) {
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+}
+
 /* The dashboard's toggle row (DashboardToggleRow.tsx): a swipe up from a
    toggle is the row's own gesture, not a pan. */
 .mobile-dashboard-toggle {
