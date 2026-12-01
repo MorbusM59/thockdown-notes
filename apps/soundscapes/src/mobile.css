@@ -196,10 +196,10 @@ body {
   white-space: nowrap;
 }
 
-/* The dashboard's toggle row (DashboardToggleRow.tsx): a picker's return
-   button keeps to the sixth cell however few options precede it. */
-.mobile-dashboard-toggles > .mobile-dashboard-return {
-  grid-column: 6;
+/* The dashboard's toggle row (DashboardToggleRow.tsx): a swipe up from a
+   toggle is the row's own gesture, not a pan. */
+.mobile-dashboard-toggle {
+  touch-action: none;
 }
 
 /* The schedule (ScheduleRows.tsx): its entries, one under another, each six

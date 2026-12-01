@@ -2,13 +2,14 @@
  * Which page the dashboard shows in place of its own content (the song sets
  * and soundscapes): the POOL'S SONG LIST (PoolSongList.tsx), toggled by the
  * dock's song field, or the OPTIONS (DashboardOptions in MobileTabs.tsx),
- * toggled by the toggle row's cogwheel. One page at a time, so opening one
+ * toggled by the toggle row's cogwheel, or a toggle's PICKER
+ * (`picker:<id>`, DashboardToggleRow.tsx), opened by a swipe up. One page at a time, so opening one
  * closes the other. A store rather than component state, because it is
  * opened from more than one place: a launch (the home-screen widget's album
  * art) can ask for the song list before the dashboard has drawn. What closes
  * it (Back, another tab, help) is decided in MobileSoundscapeApp.tsx.
  */
-export type DashboardPage = 'main' | 'songs' | 'options'
+export type DashboardPage = 'main' | 'songs' | 'options' | `picker:${string}`
 
 const listeners = new Set<() => void>()
 let page: DashboardPage = 'main'

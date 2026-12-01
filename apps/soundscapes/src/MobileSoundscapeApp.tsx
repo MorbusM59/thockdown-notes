@@ -71,7 +71,7 @@ import { musicScheduleEvents, sanitizeSchedule, scheduleEvents, type Schedule } 
 import { ScheduleDock, ScheduleRows } from './ScheduleRows'
 import { activeTimerSeconds, durationLabel, fadeSecFor, remainingText, type TimerSettings } from './timer'
 import { TimerPicker } from './TimerPicker'
-import { DashboardToggleRow, type DashboardToggle } from './DashboardToggleRow'
+import { DashboardTogglePicker, DashboardToggleRow, type DashboardToggle } from './DashboardToggleRow'
 import { PresetMark } from '@thockdown/interaction/PresetMark'
 import { presetsOf, selectPreset } from '@thockdown/interaction/presetList'
 import { VisualizerGlaze } from '@thockdown/visualizer/visualizer/VisualizerGlaze'
@@ -667,7 +667,7 @@ export function MobileSoundscapeApp() {
   const dashboardToggles: DashboardToggle[] = [
     {
       id: 'timer',
-      label: `Timer ${durationLabel(timer.durations[timer.selected])} ${timer.enabled ? 'on' : 'off'}: tap to switch, hold to choose`,
+      label: `Timer ${durationLabel(timer.durations[timer.selected])} ${timer.enabled ? 'on' : 'off'}: tap to switch, swipe up to choose`,
       active: timer.enabled,
       className: 'mobile-timer-btn',
       face: durationLabel(timer.durations[timer.selected]),
@@ -676,7 +676,7 @@ export function MobileSoundscapeApp() {
     },
     {
       id: 'layout',
-      label: `Dark mode ${look.mode === 'dark' ? 'on' : 'off'}: tap to switch, hold for layouts`,
+      label: `Dark mode ${look.mode === 'dark' ? 'on' : 'off'}: tap to switch, swipe up for layouts`,
       active: look.mode === 'dark',
       face: <span className="fa-solid fa-moon" aria-hidden="true" />,
       onTap: () => switchLook({ ...look, mode: look.mode === 'dark' ? 'light' : 'dark' }),
@@ -699,7 +699,7 @@ export function MobileSoundscapeApp() {
     {
       id: 'soundstage',
       // The EQ off is the flat stage (the open box); on, the button shows the stage playing.
-      label: eqOn ? `${activeStagePreset.name}: tap for a flat EQ, hold to choose` : 'Flat EQ: tap for your last soundstage, hold to choose',
+      label: eqOn ? `${activeStagePreset.name}: tap for a flat EQ, swipe up to choose` : 'Flat EQ: tap for your last soundstage, swipe up to choose',
       active: eqOn,
       face: <PresetMark preset={eqOn ? activeStagePreset : stagePresets.find((stage) => stage.id === FLAT_SOUNDSTAGE)!} />,
       onTap: () => pickStage(eqOn ? FLAT_SOUNDSTAGE : soundstages.lastShaped),
@@ -723,7 +723,7 @@ export function MobileSoundscapeApp() {
     },
     {
       id: 'visualizer',
-      label: 'Open the visualizer; hold for its orientation and size',
+      label: 'Open the visualizer; swipe up for its orientation and size',
       active: false,
       face: <span className="fa-solid fa-eye" aria-hidden="true" />,
       onTap: () => setVisualizerOpen(true),
@@ -933,6 +933,10 @@ export function MobileSoundscapeApp() {
               <div className="options-content sidebar-options-content mobile-tab-content">
                 {helpMode && TAB_HELP[tab] ? <TabHelp heading={TAB_HELP[tab]!} /> : null}
                 {tab === 'dashboard' && !helpMode && dashboardPage === 'songs' ? <PoolSongList scrollerRef={pageScrollerRef} /> : null}
+                {tab === 'dashboard' && !helpMode && dashboardPage.startsWith('picker:') ? (() => {
+                  const toggle = dashboardToggles.find((entry) => `picker:${entry.id}` === dashboardPage)
+                  return toggle ? <DashboardTogglePicker toggle={toggle} /> : null
+                })() : null}
                 {tab === 'dashboard' && !helpMode && dashboardPage === 'options' ? <DashboardOptions uiFont={uiFontControls} importExport={importExportCells} /> : null}
                 {tab === 'dashboard' && !helpMode && dashboardPage === 'main' ? (<>
                   <DashboardSets />
