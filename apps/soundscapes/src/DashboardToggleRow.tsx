@@ -8,8 +8,8 @@
  * its picker on a tap too. Picking an option, Back, or another page returns
  * to the dashboard's own content.
  */
-import { useRef, type ReactNode } from 'react'
-import { showDashboardPage, toggleDashboardPage } from './dashboardPage'
+import { useRef, useSyncExternalStore, type ReactNode } from 'react'
+import { readDashboardPage, showDashboardPage, subscribeDashboardPage, toggleDashboardPage, type DashboardPage } from './dashboardPage'
 
 /** How far up a finger travels from a toggle before it is a swipe rather than a tap. */
 const SWIPE_UP_PX = 15
@@ -19,6 +19,8 @@ export interface DashboardToggle {
   label: string
   /** Pressed in. */
   active: boolean
+  /** The dashboard page this toggle unfolds, marked by a dashed frame while shown; a picker's own page by default. */
+  page?: DashboardPage
   /** The button's face: an icon or a short value. */
   face: ReactNode
   /** Extra classes on the button (a text face's sizing). */
@@ -41,11 +43,12 @@ export function DashboardToggleRow({ toggles }: { toggles: readonly DashboardTog
 
 function SwipeUpButton({ toggle }: { toggle: DashboardToggle }) {
   const startYRef = useRef<number | null>(null)
+  const unfolded = useSyncExternalStore(subscribeDashboardPage, readDashboardPage) === (toggle.page ?? pickerPage(toggle.id))
   const swallowRef = useRef(false)
   return (
     <button
       type="button"
-      className={`btn-icon options-color-swatch options-loadout-btn mobile-dashboard-toggle${toggle.className ? ` ${toggle.className}` : ''}${toggle.active ? ' is-active' : ''}`}
+      className={`btn-icon options-color-swatch options-loadout-btn mobile-dashboard-toggle${toggle.className ? ` ${toggle.className}` : ''}${toggle.active ? ' is-active' : ''}${unfolded ? ' is-unfolded' : ''}`}
       aria-label={toggle.label}
       aria-pressed={toggle.active}
       data-secondary-press="none"

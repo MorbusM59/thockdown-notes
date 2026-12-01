@@ -778,7 +778,8 @@ export function MobileSoundscapeApp() {
     {
       id: 'options',
       label: dashboardPage === 'options' ? 'Options: tap to close' : 'Options: tap to open',
-      active: dashboardPage === 'options',
+      active: false,
+      page: 'options',
       face: <span className="fa-solid fa-gear" aria-hidden="true" />,
       onTap: () => toggleDashboardPage('options'),
     },
