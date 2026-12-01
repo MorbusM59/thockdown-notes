@@ -546,8 +546,11 @@ final class SoundscapeSession {
         State before = state();
         SoundscapeSchedule schedule = SoundscapeSchedule.load(context);
         SoundscapeSchedule.Event current = schedule.current();
-        // Switched on while paused: its run, if one is under way, is heard.
-        if (schedule.enabled && !wasOn && regular == Regular.PAUSED && scheduledNow(schedule) != null) setRegular(Regular.STOPPED);
+        // A run that begins while paused is heard, as at the schedule's alarm
+        // (applyScheduleEvents): switched on under a run, or an entry added or
+        // edited so that it covers this moment. `scheduled` is still the run
+        // the last settle found, so null there means none was under way.
+        if (regular == Regular.PAUSED && scheduledNow(schedule) != null && (!wasOn || scheduled == null)) setRegular(Regular.STOPPED);
         // Turned on in a run: it fades in over its fade. Turned off: what it
         // played goes like a stop, which the listener asked for.
         double fade = !schedule.enabled ? HANDOVER_FADE_SEC
