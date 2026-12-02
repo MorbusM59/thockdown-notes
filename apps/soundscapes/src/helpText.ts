@@ -17,7 +17,7 @@ const HELP: Record<string, string[]> = {
     'Layout: Choose a look, light ones first, then dark.',
     'Visualizer: The rocket starts the visualizer; the back gesture closes it. The phone button shows it upright or sideways; then double size, and whether the spectrum shows the soundscape too.',
     'Options: The cogwheel opens them in place of the page. UI Font sets the font and text size. Import & Export: the files button loads soundscapes from a file; hold it to save your own soundscapes to a file. The record button saves the soundscape you picked as an audio file; hold it and drag up or down to set the length: 2, 5, 15, 30 or 60 minutes.',
-    'Play mode: With Mix, the songs play in a shuffled list, and a song you like comes back sooner. In folder order, they play in folder order.',
+    'Play mode: Priority puts the most-liked songs earlier in a shuffled list. Folder order sorts by folder tree. Artist and album sorts by artist, album and song title. In the last two modes, the next song is the next one in the list.',
     'Debugging: Tools for tracing problems.',
     'About: The version, licenses and credits.',
     'Sliders: The music volume, Filter on or off, show or hide the Dashboard buttons, then the soundscape volume. The filter stays available when music is switched out.',

@@ -682,19 +682,19 @@ export function MobileSoundscapeApp() {
       </button>
     )
   }
-  const playModeCell = (mode: 'mix' | 'order', close: () => void) => (
+  const playModeCell = (mode: 'mix' | 'folder' | 'artist', close: () => void) => (
     <button
       key={mode}
       type="button"
       className={`btn-icon options-color-swatch options-loadout-btn${playMode === mode ? ' is-active' : ''}`}
-      aria-label={mode === 'mix' ? 'Mix' : 'Folder order'}
+      aria-label={mode === 'mix' ? 'Priority' : mode === 'folder' ? 'Folder order' : 'Artist and album'}
       aria-pressed={playMode === mode}
       onClick={() => {
         setPlayMode(mode)
         close()
       }}
     >
-      <span className={mode === 'mix' ? 'fa-solid fa-shuffle' : 'fa-solid fa-arrow-down-1-9'} aria-hidden="true" />
+      <span className={mode === 'mix' ? 'fa-solid fa-shuffle' : mode === 'folder' ? 'fa-solid fa-folder-tree' : 'fa-solid fa-user'} aria-hidden="true" />
     </button>
   )
   const dashboardToggles: DashboardToggle[] = [
@@ -781,9 +781,9 @@ export function MobileSoundscapeApp() {
     },
     {
       id: 'playMode',
-      label: playMode === 'mix' ? 'Play mode: mix; tap to choose' : 'Play mode: folder order; tap to choose',
-      face: <span className={playMode === 'mix' ? 'fa-solid fa-shuffle' : 'fa-solid fa-arrow-down-1-9'} aria-hidden="true" />,
-      picker: (close) => [playModeCell('mix', close), playModeCell('order', close)],
+      label: `Play mode: ${playMode === 'mix' ? 'priority' : playMode === 'folder' ? 'folder order' : 'artist and album'}; tap to choose`,
+      face: <span className={playMode === 'mix' ? 'fa-solid fa-shuffle' : playMode === 'folder' ? 'fa-solid fa-folder-tree' : 'fa-solid fa-user'} aria-hidden="true" />,
+      picker: (close) => [playModeCell('mix', close), playModeCell('folder', close), playModeCell('artist', close)],
     },
     {
       id: 'options',

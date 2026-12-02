@@ -336,7 +336,7 @@ function publish(): void {
   publishNowPlaying({
     ...actions,
     song: entryOf(heardSongId),
-    pool: { slots, active: catalog.activeSetIds, counts: setCounts(catalog), filter: catalog.filter },
+    pool: { slots, active: catalog.activeSetIds, counts: setCounts(catalog), filter: catalog.filter, playMode: catalog.playMode },
     musicSets: catalog.sets,
     levels,
   })

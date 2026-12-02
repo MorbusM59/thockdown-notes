@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import type { MusicSongEntry } from '@thockdown/visualizer/shared/audioPlayer'
+import { poolFromPlaying } from '@thockdown/visualizer/shared/poolQueue'
 import { poolListEntryAt, poolListWindow } from './poolListWindow'
-import { poolListGroups, sliceOffsets, SLICE_ALBUM_START as A, SLICE_ARTIST_END as E, SLICE_ARTIST_START as S } from './poolListGroups'
+import { poolListGroups, poolSectionText, poolSubsectionText, sliceOffsets, SLICE_ALBUM_START as A, SLICE_ARTIST_END as E, SLICE_ARTIST_START as S } from './poolListGroups'
 
 const even = (count: number, pitch: number) => Float64Array.from({ length: count + 1 }, (_, index) => index * pitch)
 
@@ -35,6 +36,13 @@ describe('poolListWindow', () => {
 const song = (id: number, artist: string, album: string) => ({ id, artist, album, title: `t${id}` } as unknown as MusicSongEntry)
 
 describe('poolListGroups', () => {
+  it('rotates only priority mode to the playing song', () => {
+    const songs = [song(1, 'A', 'x'), song(2, 'A', 'x'), song(3, 'A', 'x')]
+    expect(poolFromPlaying(songs, 2, 'mix').map((entry) => entry.id)).toEqual([2, 3, 1])
+    expect(poolFromPlaying(songs, 2, 'folder').map((entry) => entry.id)).toEqual([1, 2, 3])
+    expect(poolFromPlaying(songs, 2, 'artist').map((entry) => entry.id)).toEqual([1, 2, 3])
+  })
+
   it('groups adjacent runs only, in order, with one label per adjacent album', () => {
     const songs = [
       song(1, 'A', 'x'), song(2, 'A', 'x'), song(3, 'A', 'y'),
@@ -52,5 +60,18 @@ describe('poolListGroups', () => {
     const { kinds } = poolListGroups([song(1, 'A', 'x'), song(2, 'A', 'x'), song(3, 'A', 'y'), song(4, 'B', 'x')])
     // kinds: S|A, 0, A|E, S|A|E
     expect([...sliceOffsets(kinds, heights, 5)]).toEqual([0, 50, 60, 90, 155])
+  })
+  it('groups folder mode at its first divergent folder and its first child', () => {
+    const songs = [
+      { ...song(1, 'A', 'x'), filePath: '/Music/House/Deep/track 2.mp3' },
+      { ...song(2, 'A', 'x'), filePath: '/Music/House/Other/track 10.mp3' },
+      { ...song(3, 'A', 'x'), filePath: '/Music/Jazz/Album/track.mp3' },
+    ]
+    const groups = poolListGroups(songs, 'folder')
+    expect(groups.folderDepth).toBe(1)
+    expect([...groups.kinds]).toEqual([S | A, A | E, S | A | E])
+    expect(poolSectionText(songs[0], 'folder', groups.folderDepth)).toBe('House')
+    expect(poolSubsectionText(songs[0], 'folder', groups.folderDepth)).toBe('Deep')
+    expect(poolSectionText(songs[2], 'folder', groups.folderDepth)).toBe('Jazz')
   })
 })

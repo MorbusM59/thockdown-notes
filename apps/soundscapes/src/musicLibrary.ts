@@ -8,8 +8,8 @@
  *   are active and the pool filter. The page edits it and hands the whole of
  *   it to the native service, which stores it and gives it to the renderer.
  *   A song's LIKES (how much it is liked, set from the visualizer) and the
- *   PLAY MODE (mix or folder order) are the catalog's too: only the reader
- *   changes them.
+ *   PLAY MODE (priority, folder, or artist/album) are the catalog's too:
+ *   only the reader changes them.
  * - The ROTATION is the renderer's: each song's DUE, its place in the mix,
  *   moved by what plays (packages/visualizer/shared/musicPool.ts's rules,
  *   the desktop's own). It changes while the page may be paused, so only the
@@ -62,7 +62,7 @@ export interface MusicCatalog {
   /** The sets that play: a song is in the pool when it is in one of them and passes the filter. */
   activeSetIds: number[];
   filter: MusicPoolFilter;
-  /** How the pool plays: the mix, or folder order. */
+  /** How the pool plays: priority, natural folder order, or artist and album. */
   playMode: PlayMode;
   /**
    * The filter queries last used, newest first, at most RECENT_FILTER_LIMIT

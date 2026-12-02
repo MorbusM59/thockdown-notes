@@ -1,8 +1,9 @@
 /**
  * The visualizer's song list: a ring in queue order (`shared/musicPool.ts`),
- * initially cut at the playing song and laid out top to bottom, in the
- * rectangle `songListArea` gives, one entry on every other row. It wraps
- * endlessly when the pool is larger than the visible list. For a smaller
+ * in Mix cut at the playing song; in folder and artist/album modes it keeps
+ * the pool's natural order. It is laid out top to bottom, in the rectangle
+ * `songListArea` gives, one entry on every other row. It wraps endlessly when
+ * the pool is larger than the visible list. For a smaller
  * pool, its songs stay contiguous at the top and the unused slots stay empty
  * at the bottom; scrolling recycles each song from the top to the end without
  * ever showing the same song twice.
@@ -16,8 +17,8 @@
  * the list nothing moves: the pressed entry only takes the letterbox plate.
  * Two seconds after the pointer leaves, the list scrolls to the playing song
  * on the reader's smooth-scroll curve (`buildScrollPlanFromCurrentParams`)
- * but still a whole entry at a time, so text never leaves the grid; the
- * playing song is then re-cut at the top.
+ * but still a whole entry at a time, so text never leaves the grid. In Mix it
+ * is re-cut at the top; the two natural orders keep the song in its position.
  *
  * NO PER-FRAME RENDERING: the cells are built once per layout and written
  * imperatively, and only when the entry a slot shows actually changes; the
@@ -165,8 +166,10 @@ export function SongList({ layout, area, glyphFont }: { layout: VisualizerLayout
       travel = null
     }
     /** Re-cut the ring at the playing song, which is now in the top slot. */
+    const playMode = () => readNowPlaying().pool?.playMode ?? 'mix'
     const recut = () => {
-      songs = poolFromPlaying(songs, readNowPlaying().song?.id)
+      if (playMode() !== 'mix') return
+      songs = poolFromPlaying(songs, readNowPlaying().song?.id, 'mix')
       ring = listRing(songs)
       offset = 0
       for (const cells of slots) cells.shown = '\u0000'
@@ -208,19 +211,27 @@ export function SongList({ layout, area, glyphFont }: { layout: VisualizerLayout
     const onQueue = () => {
       const next = readPoolQueue().songs
       if (next === null) return
+      const mode = playMode()
       const preservePosition = hovered || travel !== null || returnHomeTimeout !== null
       const topSong = ring[wrapListIndex(offset, ring.length)]
       const anchor = topSong ?? songs[0] ?? null
       const at = preservePosition && anchor ? next.findIndex((song) => song.id === anchor.id) : -1
-      if (at < 0) {
+      if (mode === 'mix' && at < 0) {
         stopTravel()
-        songs = poolFromPlaying(next, readNowPlaying().song?.id)
+        songs = poolFromPlaying(next, readNowPlaying().song?.id, mode)
         ring = listRing(songs)
         offset = 0
-      } else {
+      } else if (mode === 'mix') {
         songs = [...next.slice(at), ...next.slice(0, at)]
         ring = listRing(songs)
         offset = topSong ? 0 : wrapListIndex(offset, ring.length)
+        if (!hovered && returnHomeTimeout === null) travelHome()
+      } else {
+        songs = [...next]
+        ring = listRing(songs)
+        const naturalAnchor = preservePosition && anchor ? songs.findIndex((song) => song.id === anchor.id) : -1
+        if (naturalAnchor >= 0) offset = naturalAnchor
+        else if (offset >= ring.length) offset = Math.max(0, ring.length - 1)
         if (!hovered && returnHomeTimeout === null) travelHome()
       }
       for (const cells of slots) cells.shown = '\u0000'

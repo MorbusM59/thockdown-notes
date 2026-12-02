@@ -2,10 +2,9 @@
  * THE POOL'S SONG LIST on the dashboard, in place of its own content while
  * the dock's song field is pressed in (poolListView.ts). The same list as the
  * visualizer's (shared/poolQueue.ts: the pool in queue order, cut at the
- * playing song), drawn as the Songs tab draws its by-artist grouping, but
- * never reordered: ADJACENT songs of one artist share one container under the
- * artist's heading, and adjacent songs of one album under it share one album
- * label (poolListGroups.ts). Nothing folds and nothing is edited here (a song
+ * playing song), grouped by artist/album or by the first divergent folder
+ * levels (poolListGroups.ts), without changing the selected natural order.
+ * Nothing folds and nothing is edited here (a song
  * leaves the pool through its sets). A tap anywhere on a song's part of a
  * container, heading and label included, plays that song, as a tap in the
  * visualizer's list does.
@@ -22,17 +21,18 @@
  * changes, not per scroll frame.
  *
  * When the queue moves under a reader scrolled down the list (a song ended),
- * the song at the top of the screen is kept there; a song tapped here plays
- * and the list returns to its top, where that song now is.
+ * the song at the top of the screen is kept there. After the reader leaves
+ * the list, it returns to the playing song at its natural position.
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type RefObject } from 'react'
 import { readNowPlaying, subscribeNowPlaying } from '@thockdown/visualizer/sound/nowPlaying'
 import { playFromPoolList, poolFromPlaying, readPoolQueue, subscribePoolQueue } from '@thockdown/visualizer/shared/poolQueue'
-import { songAlbumText, songArtistText, songListTitleText, type MusicSongEntry } from '@thockdown/visualizer/shared/audioPlayer'
+import { songListTitleText, type MusicSongEntry } from '@thockdown/visualizer/shared/audioPlayer'
 import { SongLikes } from '@thockdown/visualizer/library/MusicLibraryPanel'
 import { formatSongDuration } from '@thockdown/visualizer/library/songDuration'
 import { poolListEntryAt, poolListWindow } from './poolListWindow'
-import { poolListGroups, sliceOffsets, SLICE_ALBUM_START, SLICE_ARTIST_END, SLICE_ARTIST_START, SLICE_KINDS } from './poolListGroups'
+import { poolListGroups, poolSectionText, poolSubsectionText, sliceOffsets, SLICE_ALBUM_START, SLICE_ARTIST_END, SLICE_ARTIST_START, SLICE_KINDS } from './poolListGroups'
+import { LIST_RETURN_GRACE_MS } from '@thockdown/visualizer/visualizer/listWindow'
 
 /** Slices mounted beyond each edge of the viewport, so a fling meets built slices. */
 const OVERSCAN = 6
@@ -45,6 +45,8 @@ interface SliceProps {
   afterGroup: boolean
   artistCount: number
   albumCount: number
+  mode: 'mix' | 'folder' | 'artist'
+  folderDepth: number
   onPlay?: () => void
 }
 
@@ -53,7 +55,7 @@ interface SliceProps {
  * top cap and the heading when it opens the run, the album label when it
  * opens an album, its bottom cap when it closes the run (mobile.css).
  */
-export function PoolSlice({ song, playing, kind, afterGroup, artistCount, albumCount, onPlay }: SliceProps) {
+export function PoolSlice({ song, playing, kind, afterGroup, artistCount, albumCount, mode, folderDepth, onPlay }: SliceProps) {
   const title = songListTitleText(song)
   const start = (kind & SLICE_ARTIST_START) !== 0
   const end = (kind & SLICE_ARTIST_END) !== 0
@@ -67,8 +69,8 @@ export function PoolSlice({ song, playing, kind, afterGroup, artistCount, albumC
       <div className={`sidebar-options-accordion mobile-pool-slice${start ? ' is-start' : ''}${end ? ' is-end' : ''}`}>
         {start ? (
           <div className="sidebar-options-section-heading has-count">
-            <span className="fa-solid fa-user" aria-hidden="true" />
-            <span className="options-music-song-heading">{songArtistText(song)}</span>
+            <span className={`fa-solid ${mode === 'folder' ? 'fa-folder' : 'fa-user'}`} aria-hidden="true" />
+            <span className="options-music-song-heading">{poolSectionText(song, mode, folderDepth)}</span>
             <span className="options-divider-count">({artistCount})</span>
           </div>
         ) : null}
@@ -77,7 +79,7 @@ export function PoolSlice({ song, playing, kind, afterGroup, artistCount, albumC
             {kind & SLICE_ALBUM_START ? (
               <div className="options-subsection-label options-divider-label mobile-pool-album">
                 <span className="options-divider-count">({albumCount})</span>
-                <span className="mobile-pool-album-name">{songAlbumText(song)}</span>
+                <span className="mobile-pool-album-name">{poolSubsectionText(song, mode, folderDepth)}</span>
               </div>
             ) : null}
             <div className="options-curve-rows">
@@ -104,9 +106,10 @@ const UNMEASURED = { heights: new Float64Array(8), gap: 0 }
 export function PoolSongList({ scrollerRef }: { scrollerRef: RefObject<HTMLElement | null> }) {
   const queue = useSyncExternalStore(subscribePoolQueue, readPoolQueue)
   const playingId = useSyncExternalStore(subscribeNowPlaying, () => readNowPlaying().song?.id)
-  const songs = useMemo(() => queue.songs ? poolFromPlaying(queue.songs, playingId) : [], [queue.songs, playingId])
+  const mode = useSyncExternalStore(subscribeNowPlaying, () => readNowPlaying().pool?.playMode ?? 'mix')
+  const songs = useMemo(() => queue.songs ? poolFromPlaying(queue.songs, playingId, mode) : [], [queue.songs, playingId, mode])
   // The groups change only with the list; the offsets only with it or a measurement.
-  const groups = useMemo(() => poolListGroups(songs), [songs])
+  const groups = useMemo(() => poolListGroups(songs, mode), [songs, mode])
   const [measured, setMeasured] = useState(UNMEASURED)
   const offsets = useMemo(() => sliceOffsets(groups.kinds, measured.heights, measured.gap), [groups, measured])
   const listRef = useRef<HTMLDivElement | null>(null)
@@ -114,6 +117,7 @@ export function PoolSongList({ scrollerRef }: { scrollerRef: RefObject<HTMLEleme
   const [range, setRange] = useState({ first: 0, last: -1 })
   const songsRef = useRef(songs)
   const offsetsRef = useRef(offsets)
+  const [hovered, setHovered] = useState(false)
 
   /** Where the list starts in the scroller's content. */
   const listTop = useCallback((scroller: HTMLElement, list: HTMLElement) =>
@@ -167,6 +171,18 @@ export function PoolSongList({ scrollerRef }: { scrollerRef: RefObject<HTMLEleme
     }
   }, [scrollerRef, update])
 
+  useEffect(() => {
+    if (hovered) return undefined
+    const timer = window.setTimeout(() => {
+      const scroller = scrollerRef.current
+      const list = listRef.current
+      const index = songs.findIndex((song) => song.id === playingId)
+      if (!scroller || !list || index < 0) return
+      scroller.scrollTop = listTop(scroller, list) + offsets[index]
+    }, LIST_RETURN_GRACE_MS)
+    return () => window.clearTimeout(timer)
+  }, [hovered, listTop, offsets, playingId, scrollerRef, songs])
+
   // Each kind's height off its hidden probe, and the gap between containers
   // off the probe that carries it, re-read when the probes change size (the
   // font scale, the window's width). Measured before paint, so the first frame
@@ -207,6 +223,8 @@ export function PoolSongList({ scrollerRef }: { scrollerRef: RefObject<HTMLEleme
         afterGroup={index > 0 && (kind & SLICE_ARTIST_START) !== 0}
         artistCount={groups.artistCounts[index]}
         albumCount={groups.albumCounts[index]}
+        mode={mode}
+        folderDepth={groups.folderDepth}
         onPlay={() => playFromPoolList(song)}
       />,
     )
@@ -218,15 +236,15 @@ export function PoolSongList({ scrollerRef }: { scrollerRef: RefObject<HTMLEleme
       className="mobile-pool-list"
       style={{ height: offsets[count] }}
       aria-label="Pool"
-      // A tap plays its song, which the re-cut puts at the top: go there.
-      onClickCapture={() => { scrollerRef.current?.scrollTo({ top: 0 }) }}
+      onPointerEnter={() => setHovered(true)}
+      onPointerLeave={() => setHovered(false)}
     >
       {range.last >= range.first ? <div style={{ height: offsets[range.first] }} /> : null}
       {slices}
       {probeSong ? (
         <div ref={probesRef} className="mobile-pool-probes" aria-hidden="true">
           {SLICE_KINDS.map((kind) => (
-            <PoolSlice key={kind} song={probeSong} playing={false} kind={kind} afterGroup={(kind & SLICE_ARTIST_START) !== 0} artistCount={1} albumCount={1} />
+            <PoolSlice key={kind} song={probeSong} playing={false} kind={kind} afterGroup={(kind & SLICE_ARTIST_START) !== 0} artistCount={1} albumCount={1} mode={mode} folderDepth={groups.folderDepth} />
           ))}
         </div>
       ) : null}

@@ -8,6 +8,7 @@
  */
 
 import type { MusicPoolFilter, MusicSet, MusicSongEntry, PlaylistCountsResult, PlaylistSlot, SetSelection } from '../shared/audioPlayer'
+import type { PlayMode } from '../shared/musicPool'
 
 export type NowPlaying = {
   song: MusicSongEntry | null
@@ -21,7 +22,7 @@ export type NowPlaying = {
    * write to it: a song finishing, being skipped or (un)favourited always
    * hands over a new `song`.
    */
-  pool: { slots: readonly PlaylistSlot[]; active: readonly PlaylistSlot[]; counts: PlaylistCountsResult; filter: MusicPoolFilter } | null
+  pool: { slots: readonly PlaylistSlot[]; active: readonly PlaylistSlot[]; counts: PlaylistCountsResult; filter: MusicPoolFilter; playMode: PlayMode } | null
   /** The user's ordered sets; the first five are quick access in the player. */
   musicSets: readonly MusicSet[]
   /** Play a song of the pool now: it goes to the queue's head, the other songs keeping their places (`shared/musicPool.ts`'s `choose`). */

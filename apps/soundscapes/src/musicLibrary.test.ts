@@ -45,9 +45,23 @@ describe('the Android music library', () => {
   });
 
   it('plays in folder order when the mode says so', () => {
-    const ordered = { ...catalog, playMode: 'order' as const, songs: catalog.songs.map((entry) => ({ ...entry, filePath: `content://music/${5 - entry.id}` })) };
+    const ordered = { ...catalog, playMode: 'folder' as const, songs: catalog.songs.map((entry) => ({ ...entry, filePath: `content://music/${5 - entry.id}` })) };
     expect(poolOf(ordered, rotation).map((entry) => entry.id)).toEqual([4, 2, 1]);
     expect(nextSong(ordered, rotation, 2)).toEqual({ song: expect.objectContaining({ id: 1 }), rotation });
+  });
+
+  it('plays in artist and album order without moving the mix rotation', () => {
+    const ordered = {
+      ...catalog,
+      playMode: 'artist' as const,
+      songs: [
+        { ...song(1, [1]), artist: 'Zed', album: 'One' },
+        { ...song(2, [1]), artist: 'Amy', album: 'Two' },
+        { ...song(4, [1]), artist: 'Amy', album: 'One' },
+      ],
+    };
+    expect(poolOf(ordered, rotation).map((entry) => entry.id)).toEqual([4, 2, 1]);
+    expect(nextSong(ordered, rotation, 4)).toEqual({ song: expect.objectContaining({ id: 2 }), rotation });
   });
 
   it('plays a chosen song at once and goes back to the one before', () => {
@@ -70,6 +84,7 @@ describe('the Android music library', () => {
     const old = sanitizeCatalog({ songs: [{ ...song(1, [1]), likes: undefined }] });
     expect(old.songs[0].likes).toBe(0);
     expect(old.playMode).toBe('mix');
+    expect(sanitizeCatalog({ ...catalog, playMode: 'order' }).playMode).toBe('folder');
     expect(sanitizeRotation([{ id: 1, priority: 3, favorability: 2 }, { id: 2, due: 4 }])).toEqual([{ id: 2, due: 4 }]);
   });
 

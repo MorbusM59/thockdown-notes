@@ -17,6 +17,7 @@ import { readNowPlaying, subscribeNowPlaying } from '../sound/nowPlaying'
 import { claimPlayback, commitPoolFilterDraft, readShownPoolFilter, subscribePoolFilterDraft } from '../visualizer/poolFilterDraft'
 import { musicLibraryReads } from './musicLibraryReads'
 import type { MusicSongEntry } from './audioPlayer'
+import type { PlayMode } from './musicPool'
 
 export type PoolQueue = {
   /** The pool in queue order (the head plays next), or null before the first read answered. */
@@ -83,7 +84,8 @@ export function readPoolQueue(): PoolQueue {
  * The pool rotated to start at the playing song (as the lists show it), or
  * left as it is when the playing song is not in it.
  */
-export function poolFromPlaying(songs: readonly MusicSongEntry[], playingId: number | undefined): MusicSongEntry[] {
+export function poolFromPlaying(songs: readonly MusicSongEntry[], playingId: number | undefined, mode: PlayMode = 'mix'): MusicSongEntry[] {
+  if (mode !== 'mix') return [...songs]
   const index = playingId === undefined ? -1 : songs.findIndex((song) => song.id === playingId)
   return index <= 0 ? [...songs] : [...songs.slice(index), ...songs.slice(0, index)]
 }
