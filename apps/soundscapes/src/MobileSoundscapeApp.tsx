@@ -50,11 +50,13 @@ import { reportFirstFrame, styleSystemBars } from './launchHandover'
 import {
   CLIP_MINUTES,
   loadClipMinutes,
+  loadDashboardTogglesVisible,
   loadLook,
   loadPreferences,
   loadSchedule,
   loadTimer,
   saveClipMinutes,
+  saveDashboardTogglesVisible,
   saveLook,
   saveSchedule,
   saveTimer,
@@ -252,6 +254,8 @@ export function MobileSoundscapeApp() {
   const closeVisualizer = useCallback(() => setVisualizerOpen(false), [])
   // The tab shown (MobileTabs.tsx), remembered across launches.
   const [tab, setTab] = useState<MobileTab>(loadTab)
+  const [dashboardTogglesVisible, setDashboardTogglesVisible] = useState(loadDashboardTogglesVisible)
+  useEffect(() => saveDashboardTogglesVisible(dashboardTogglesVisible), [dashboardTogglesVisible])
   const selectTab = useCallback((next: MobileTab) => {
     showDashboardPage('main')
     setTab(next)
@@ -864,6 +868,8 @@ export function MobileSoundscapeApp() {
     return tab === 'dashboard' ? (
                     <DashboardDock
                       toggles={<DashboardToggleRow toggles={dashboardToggles} />}
+                      togglesVisible={dashboardTogglesVisible}
+                      onToggleVisibility={() => setDashboardTogglesVisible((visible) => !visible)}
                       timeLeft={timeLeftMs >= 0 ? remainingText(timeLeftMs) : null}
                       soundscape={regular}
                       soundscapeHeard={soundscapeHeard}

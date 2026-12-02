@@ -350,6 +350,10 @@ body {
   width: 100%;
 }
 
+.mobile-app-shell .mobile-scroll-rail .thockdown-scroll-thumb {
+  border-radius: inherit;
+}
+
 /* Entry rows (the soundscape dock, the icon filter): a finger's height
    rather than the desktop's slider-track height, and text to match. */
 .mobile-app-shell .options-curve-rows {

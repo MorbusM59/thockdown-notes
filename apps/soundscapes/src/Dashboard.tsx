@@ -313,12 +313,10 @@ function DashboardFilter() {
 }
 
 /**
- * The dashboard's dock, top to bottom: the two volumes; while the music
- * channel is in the mix, the filter's switch between them (a square chip),
- * the pool filter's row while the filter is on, the song across the row and
- * where it is; then the button row: the schedule's switch, the music
- * channel, the mix's transport two cells wide, the soundscape channel, and
- * help.
+ * The dashboard's dock: an optionally hidden quick-access row, music and
+ * soundscape volumes with the always-visible filter and row-visibility chips,
+ * the pool filter while it is on, song and position while music is in the mix,
+ * then the play row.
  *
  * The TRANSPORT is the whole mix's (mixTransport.ts): a tap plays or pauses
  * the music and the soundscape together, a pause during a scheduled run
@@ -337,9 +335,11 @@ function DashboardFilter() {
  * a tap on one plays through it (resuming, if disconnected). Past five
  * outputs the row wraps onto a second.
  */
-export function DashboardDock({ toggles, timeLeft, soundscape, soundscapeHeard, onSoundscapeTransport, onPause, soundscapeChannel, onSoundscapeChannel, soundscapeVolume, onSoundscapeVolume, onSoundscapeVolumeDragging, schedule, scheduleHeard, onScheduleToggle, help, onHelpToggle }: {
+export function DashboardDock({ toggles, togglesVisible, onToggleVisibility, timeLeft, soundscape, soundscapeHeard, onSoundscapeTransport, onPause, soundscapeChannel, onSoundscapeChannel, soundscapeVolume, onSoundscapeVolume, onSoundscapeVolumeDragging, schedule, scheduleHeard, onScheduleToggle, help, onHelpToggle }: {
   /** The toggle row (DashboardToggleRow.tsx), above the volumes. */
   toggles: ReactNode
+  togglesVisible: boolean
+  onToggleVisibility: () => void
   /** The timer's time left (h:mm:ss), or null without one. */
   timeLeft: string | null
   /** The schedule is on; it plays now (it is what is heard). */
@@ -372,7 +372,7 @@ export function DashboardDock({ toggles, timeLeft, soundscape, soundscapeHeard, 
   const disconnected = !connection.connected
   return (
     <div className="mobile-dashboard-dock">
-      {toggles}
+      {togglesVisible ? toggles : null}
       <div className="options-slider-row mobile-dock-slider-row">
         <CompactScrollbarSlider
           id="mobile-dashboard-music-volume"
@@ -385,17 +385,24 @@ export function DashboardDock({ toggles, timeLeft, soundscape, soundscapeHeard, 
           formatValue={(value) => `${value}%`}
           onCommit={(value) => nowPlaying.setLevel('volume', value / 100)}
         />
-        {musicChannel ? (
-          <button
-            type="button"
-            className={`btn-icon options-color-swatch options-loadout-btn mobile-dock-chip${filter.enabled ? ' is-active' : ''}`}
-            aria-pressed={filter.enabled}
-            aria-label={filter.enabled ? 'Filter on: tap to switch it off' : 'Filter off: tap to switch it on'}
-            onClick={togglePoolFilter}
-          >
-            <span className="fa-solid fa-filter" aria-hidden="true" />
-          </button>
-        ) : null}
+        <button
+          type="button"
+          className={`btn-icon options-color-swatch options-loadout-btn mobile-dock-chip${filter.enabled ? ' is-active' : ''}`}
+          aria-pressed={filter.enabled}
+          aria-label={filter.enabled ? 'Filter on: tap to switch it off' : 'Filter off: tap to switch it on'}
+          onClick={togglePoolFilter}
+        >
+          <span className="fa-solid fa-filter" aria-hidden="true" />
+        </button>
+        <button
+          type="button"
+          className={`btn-icon options-color-swatch options-loadout-btn mobile-dock-chip${togglesVisible ? ' is-active' : ''}`}
+          aria-pressed={togglesVisible}
+          aria-label={togglesVisible ? 'Hide dashboard buttons' : 'Show dashboard buttons'}
+          onClick={onToggleVisibility}
+        >
+          <span className="fa-solid fa-caret-up" aria-hidden="true" />
+        </button>
         <CompactScrollbarSlider
           id="mobile-dashboard-soundscape-volume"
           value={Math.round(soundscapeVolume * 100)}

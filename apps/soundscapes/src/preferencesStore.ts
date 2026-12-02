@@ -17,6 +17,26 @@ import { DEFAULT_TIMER, sanitizeTimer, type TimerSettings } from './timer'
 
 const STORAGE_KEY = 'thockdown:soundscape-preferences'
 
+const DASHBOARD_TOGGLES_VISIBLE_KEY = 'thockdown:dashboard-toggles-visible'
+
+/** Whether the Dashboard's quick-access row is shown; visible on first launch. */
+export function loadDashboardTogglesVisible(): boolean {
+  try {
+    const stored = localStorage.getItem(DASHBOARD_TOGGLES_VISIBLE_KEY)
+    return stored !== 'false'
+  } catch {
+    return true
+  }
+}
+
+export function saveDashboardTogglesVisible(visible: boolean): void {
+  try {
+    localStorage.setItem(DASHBOARD_TOGGLES_VISIBLE_KEY, String(visible))
+  } catch {
+    // Storage refused: the row's visibility lasts until the app closes.
+  }
+}
+
 export function loadPreferences(): SoundscapePreferences {
   try {
     const raw = localStorage.getItem(STORAGE_KEY)

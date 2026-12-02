@@ -4,8 +4,8 @@
  * Each button shows its current selection (the timer's length, the layout,
  * the soundstage, the play mode), and a tap opens its PICKER as the
  * dashboard's content page (dashboardPage.ts), drawn by
- * `DashboardTogglePicker`, or closes it again. A dashed frame marks the
- * button whose page is open; nothing else on the button is a state.
+ * `DashboardTogglePicker`, or closes it again. The active button looks
+ * pushed in while its page is open.
  * Picking an option, Back, or another page returns to the dashboard's own
  * content.
  */
@@ -37,7 +37,7 @@ export function DashboardToggleRow({ toggles }: { toggles: readonly DashboardTog
           <button
             key={toggle.id}
             type="button"
-            className={`btn-icon options-color-swatch options-loadout-btn${toggle.className ? ` ${toggle.className}` : ''}${open ? ' is-unfolded' : ''}`}
+            className={`btn-icon options-color-swatch options-loadout-btn${toggle.className ? ` ${toggle.className}` : ''}${open ? ' is-active' : ''}`}
             aria-label={toggle.label}
             aria-expanded={open}
             onClick={() => toggleDashboardPage(pageOf(toggle))}

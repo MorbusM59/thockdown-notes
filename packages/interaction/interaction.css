@@ -920,18 +920,14 @@
 }
 
 /* A dashed inner frame marks the mobile app's schedule button while what
-   is heard is the schedule's. A frame
-   rather than an outline: a long press also FOCUSES the button, and
-   `.app-shell button:focus` clears the outline -- the mark was invisible
-   until focus moved elsewhere. The same frame marks the mobile dashboard
-   toggle whose page is unfolded (DashboardToggleRow.tsx). */
-.options-loadout-btn.is-heard,
-.options-loadout-btn.is-unfolded {
+   is heard is the schedule's. A frame rather than an outline: a long press
+   also focuses the button, and `.app-shell button:focus` clears the outline
+   -- the mark was invisible until focus moved elsewhere. */
+.options-loadout-btn.is-heard {
   position: relative;
 }
 
-.options-loadout-btn.is-heard::after,
-.options-loadout-btn.is-unfolded::after {
+.options-loadout-btn.is-heard::after {
   content: '';
   position: absolute;
   inset: 3px;
