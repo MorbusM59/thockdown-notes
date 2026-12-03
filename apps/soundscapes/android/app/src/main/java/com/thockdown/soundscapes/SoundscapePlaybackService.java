@@ -118,13 +118,19 @@ public class SoundscapePlaybackService extends MediaBrowserService {
      */
     private volatile boolean started;
 
-    /** Redraw the started service from the session; false when it is not started. */
+    /**
+     * Redraw the service from the sessions; false when it is not started.
+     * A service only BOUND (Android Auto's browser) is redrawn too: its media
+     * session is what the car shows, and a state published only while
+     * started was left standing whenever something changed while merely
+     * bound, so the car's play button showed what had last been true.
+     */
     static boolean refreshIfRunning() {
         HomeWidget.changed();
         SoundscapePlaybackService service = running;
-        if (service == null || !service.started) return false;
+        if (service == null) return false;
         MAIN.post(service::refresh);
-        return true;
+        return service.started;
     }
 
     /** The published soundscapes changed: browsers re-read the list. */
@@ -371,6 +377,8 @@ public class SoundscapePlaybackService extends MediaBrowserService {
             }
             stopForeground(STOP_FOREGROUND_REMOVE);
             stopSelf();
+            // The session shows that nothing plays, whatever it last showed.
+            refresh();
             return START_NOT_STICKY;
         }
         started = true;
@@ -486,12 +494,12 @@ public class SoundscapePlaybackService extends MediaBrowserService {
     private void refresh() {
         if (running != this) return;
         showControls();
-        if (!started || !active()) {
-            if (started) {
-                // Everything ended while started: the service ends too.
-                started = false;
-                stopSelf();
-            }
+        if (started && !active()) {
+            // Everything ended while started: the service ends too.
+            started = false;
+            stopSelf();
+        }
+        if (!active()) {
             // Bound by a browser with no session: nothing plays, and the
             // controls a browser offers are choosing a soundscape and play.
             session.setMetadata(null);
@@ -543,6 +551,13 @@ public class SoundscapePlaybackService extends MediaBrowserService {
                 song != null ? Math.round(music.heardPosition() * 1000) : PlaybackState.PLAYBACK_POSITION_UNKNOWN,
                 playing ? 1f : 0f, android.os.SystemClock.elapsedRealtime())
             .build());
+        if (!started) {
+            // Bound but not started (paused, or the warm renderer stocked):
+            // the car is shown the real state, and nothing enters the
+            // foreground, which only a started service may.
+            holdWakeLock(false);
+            return;
+        }
         startForegroundWith(buildNotification(title, status, playing));
         holdWakeLock(playing);
     }
