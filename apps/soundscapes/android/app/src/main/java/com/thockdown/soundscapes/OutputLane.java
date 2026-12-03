@@ -66,7 +66,12 @@ final class OutputLane {
     static final float HEADROOM = 2f;
     /** Below this gain a paused lane is silent enough to hold. */
     private static final float SILENT = 1e-4f;
-    private static final double PAUSE_FADE_SEC = 0.03;
+    /**
+     * A pause's glide: a time constant at which the gain falls from full to
+     * SILENT (-80 dB) in 100 ms, so a stop the listener asks for is over in
+     * that time.
+     */
+    private static final double PAUSE_FADE_SEC = 0.1 / Math.log(1 / SILENT);
 
     final int sampleRate;
     private final AudioOutput output;
