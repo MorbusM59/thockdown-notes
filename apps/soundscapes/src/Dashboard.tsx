@@ -24,7 +24,6 @@ import { musicListening } from '@thockdown/visualizer/sound/musicListening'
 import { mixHeard, switchSoundscapeChannel, toggleMix } from './mixTransport'
 import type { RegularMode } from './backgroundAudioHost'
 import { audioOutputIcon, BLUETOOTH_B_PATH, readAudioConnection, resumeAudioConnection, subscribeAudioConnection } from './audioRoute'
-import { readDashboardPage, subscribeDashboardPage } from './dashboardPage'
 import { readMusicChannel, readMusicPlaying, setMusicChannel, setPlayMode, startMusic, subscribeMusicPlaying } from './mobileMusicPlayer'
 
 const PLAY_MODES: readonly { mode: PlayMode; label: string; icon: string }[] = [
@@ -144,18 +143,19 @@ function clockText(seconds: number): string {
 
 /**
  * The song that plays, drawn as the soundscape dock's name cell across the
- * whole row: its title, then its artist and album. Tapping it brings the
- * playing song into view in the pool list (dashboardPage.ts, PoolSongList.tsx).
+ * whole row: its title on one line, then "artist (album)" on one line.
+ * Tapping it brings the playing song into view in the pool list, returning
+ * to that list if another pane is open (dashboardPage.ts, PoolSongList.tsx).
+ * The pool list is the dashboard's default pane, so this is a way back to
+ * it rather than a toggle, and is never drawn as pressed.
  */
 function SongName({ song, onOpenPool }: { song: MusicSongEntry | null; onOpenPool: (songId: number | null) => void }) {
-  const listOpen = useSyncExternalStore(subscribeDashboardPage, readDashboardPage) === 'songs'
   const title = song ? songTitleText(song) : 'no song'
   const detail = song ? `${songArtistText(song)} (${songAlbumText(song)})` : null
   return (
     <div
       role="button"
-      aria-pressed={listOpen}
-      className={`options-curve-cell options-curve-display options-dock-entry-name mobile-dock-song ui-btn${detail ? ' has-detail' : ''}${listOpen ? ' is-active' : ''}`}
+      className={`options-curve-cell options-curve-display options-dock-entry-name mobile-dock-song ui-btn${detail ? ' has-detail' : ''}`}
       aria-label={detail ? `${title}, ${detail}` : title}
       onClick={() => onOpenPool(song?.id ?? null)}
     >

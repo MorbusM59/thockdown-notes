@@ -512,15 +512,13 @@ html[data-beat-pane] .visualizer-page > .editor-beat-pane.has-grid {
   font-size: var(--mobile-button-icon-size);
 }
 
-.mobile-app-shell .mobile-dock-song .options-dock-entry-title {
-  display:            -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  overflow:           hidden;
-}
-
+/* One line of title and one of "artist (album)", each cut with an ellipsis. */
+.mobile-app-shell .mobile-dock-song .options-dock-entry-title,
 .mobile-app-shell .mobile-dock-song .options-dock-entry-detail {
-  white-space: nowrap;
+  max-width:     100%;
+  white-space:   nowrap;
+  overflow:      hidden;
+  text-overflow: ellipsis;
 }
 
 /* The transport two cells wide; while a timer runs it shows the time left
