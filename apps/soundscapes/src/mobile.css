@@ -196,7 +196,7 @@ body {
   white-space: nowrap;
 }
 
-/* A toggle's picker as the dashboard's page sits at the bottom, by the row it came from. */
+/* The timer's lengths, as the dashboard's page, sit at the bottom, by the dock's timer button. */
 .mobile-app-shell .mobile-tab-content:has(> .mobile-dashboard-picker) {
   min-height: 100%;
   display: flex;
@@ -457,62 +457,61 @@ html[data-beat-pane] .visualizer-page > .editor-beat-pane.has-grid {
   height: calc((100cqw - (5 * var(--toolbar-options-gap))) / 6);
 }
 
-/* The dashboard's dock: what plays, the volumes, the pool filter while it is
-   on, then the button row, a regular spacing apart, as an options stack
-   spaces its rows. */
-.mobile-dashboard-dock {
-  display:        flex;
-  flex-direction: column;
-  gap:            var(--spacing-regular);
-}
-
+/* The dashboard's dock (Dashboard.tsx): one grid of twelve square CHIPS a
+   toolbar gap apart, so two chips and their gap are one cell of the
+   six-column grid the panes above use, and a full button is 2 x 2 chips.
+   Every piece is placed by the component (`at`); the rows are the chips'. */
 .mobile-dashboard-dock {
   container-type: inline-size;
 }
 
-/* The song title and order button share six columns. The title occupies five;
-   the order button and each choice are one square cell. */
-.mobile-app-shell .mobile-dock-song-row {
-  --mobile-dock-song-cell: calc((100cqw - (5 * var(--toolbar-options-gap))) / 6);
+.mobile-app-shell .mobile-dashboard-dock {
+  --dock-chip: calc((100cqw - (11 * var(--toolbar-options-gap))) / 12);
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
-  column-gap: var(--toolbar-options-gap);
-  height: var(--mobile-dock-song-cell);
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  grid-auto-rows: var(--dock-chip);
+  gap: var(--toolbar-options-gap);
 }
 
+/* Every piece fills its area; a chip's icon is sized for the chip, a full
+   button's for a regular button. */
+.mobile-app-shell .mobile-dashboard-dock > * {
+  width:        100%;
+  height:       100%;
+  min-width:    0;
+  aspect-ratio: auto;
+  font-size:    calc(var(--mobile-button-icon-size) * 0.75);
+}
+
+.mobile-app-shell .mobile-dashboard-dock > .mobile-dock-full,
+.mobile-app-shell .mobile-dashboard-dock > .mobile-dock-help,
+.mobile-app-shell .mobile-dashboard-dock > .mobile-dock-transport {
+  font-size: var(--mobile-button-icon-size);
+}
+
+/* The sliders (the volumes, the song's position) one chip tall. The handle
+   thickness is redeclared with the track's: the root's is a value written in
+   pixels (scrollTrackGeometry.ts), so it would not follow. */
+.mobile-app-shell .mobile-dock-slider {
+  display: flex;
+  --canonical-scroll-thickness: var(--dock-chip);
+  --canonical-scroll-handle-thickness: calc(
+    var(--canonical-scroll-thickness) - (var(--canonical-scroll-handle-gap) * 2)
+  );
+}
+
+.mobile-app-shell .mobile-dock-slider > * {
+  flex:      1 1 0;
+  min-width: 0;
+}
+
+/* The song: one line of title and one of "artist (album)", each cut with an
+   ellipsis; with the field three rows tall, the title takes two lines. */
 .mobile-app-shell .mobile-dock-song {
-  grid-column: span 5;
-  height:    100%;
   font-size: calc(15px * var(--ui-font-scale));
   overflow:  hidden;
 }
 
-.mobile-app-shell .mobile-dock-song-row > .mobile-dock-chip {
-  grid-column: 6;
-  width: 100%;
-  height: 100%;
-  aspect-ratio: auto;
-  font-size: var(--mobile-button-icon-size);
-}
-
-.mobile-dock-play-mode-options {
-  grid-column: span 5;
-  display: flex;
-  align-items: stretch;
-  gap: var(--toolbar-options-gap);
-  min-width: 0;
-  height: 100%;
-}
-
-.mobile-app-shell .mobile-dock-play-mode-options > .mobile-dock-chip {
-  flex: 0 0 auto;
-  width: var(--mobile-dock-song-cell);
-  height: 100%;
-  aspect-ratio: auto;
-  font-size: var(--mobile-button-icon-size);
-}
-
-/* One line of title and one of "artist (album)", each cut with an ellipsis. */
 .mobile-app-shell .mobile-dock-song .options-dock-entry-title,
 .mobile-app-shell .mobile-dock-song .options-dock-entry-detail {
   max-width:     100%;
@@ -521,59 +520,74 @@ html[data-beat-pane] .visualizer-page > .editor-beat-pane.has-grid {
   text-overflow: ellipsis;
 }
 
-/* The transport two cells wide; while a timer runs it shows the time left
-   in place of its icon, at the dock name's size. */
-.mobile-app-shell .options-loadout-grid > .mobile-dock-transport {
-  grid-column:  span 2;
-  aspect-ratio: auto;
+.mobile-app-shell .mobile-dock-song.is-tall .options-dock-entry-title {
+  display:            -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp:         2;
+  white-space:        normal;
+  overflow-wrap:      anywhere;
 }
 
+/* The three play orders share the title field's third row equally. */
+.mobile-dock-sort {
+  display: flex;
+  gap:     var(--toolbar-options-gap);
+}
+
+.mobile-app-shell .mobile-dock-sort > * {
+  flex:         1 1 0;
+  min-width:    0;
+  height:       100%;
+  aspect-ratio: auto;
+  font-size:    inherit;
+}
+
+/* The pool filter's field, in that row while the filter is on. */
+.mobile-app-shell .mobile-dashboard-dock > .mobile-dock-field {
+  font-size:  calc(15px * var(--ui-font-scale));
+  padding:    0 var(--spacing-large);
+  text-align: left;
+}
+
+/* Text faces (the timer's length, the time left on the play button) at the
+   size of the soundscape's name in the dock, never wrapped. */
+.mobile-app-shell .mobile-dashboard-dock > .mobile-dock-text,
 .mobile-dock-transport-time {
   font-size:            calc(15px * var(--ui-font-scale));
   font-variant-numeric: tabular-nums;
+  line-height:          1;
+  white-space:          nowrap;
 }
 
-/* Help sits at the bottom right of every dock: the last column of its row. */
+/* The audio outputs, in place of the bottom rows: full buttons, six to a row. */
+.mobile-app-shell .mobile-dock-outputs {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: var(--toolbar-options-gap);
+  height: auto;
+}
+
+.mobile-app-shell .mobile-dock-outputs > * {
+  aspect-ratio: 1;
+  font-size:    var(--mobile-button-icon-size);
+}
+
+/* Help sits at the bottom right of every dock: the last column of its row (the dashboard places its own). */
 .mobile-app-shell .mobile-dock-help { grid-column: 6; }
 
-/* ONE FIELD HEIGHT for the dock's text rows: the icon picker's filter, the
-   pool filter and the dashboard's sliders. The text's height plus a
-   regular spacing above and below, and the field's border. */
+/* ONE FIELD HEIGHT for the docks' text rows: the icon picker's filter and the
+   indexing bar. The text's height plus a regular spacing above and below,
+   and the field's border. */
 .mobile-app-shell {
   --mobile-field-height: calc(15px * var(--ui-font-scale) + 2 * var(--spacing-regular) + 2px);
 }
 
-/* The dashboard's sliders (the volumes, the song's position) at the field's
-   height, with square chips beside them: the filter's switch between the
-   volumes, previous and next at the ends of the position. The handle thickness is redeclared with the track's: the root's is a value
-   written in pixels (scrollTrackGeometry.ts), so it would not follow. */
-.mobile-app-shell .mobile-dock-slider-row,
 .mobile-app-shell .options-music-indexing {
   --canonical-scroll-thickness: var(--mobile-field-height);
   --canonical-scroll-handle-thickness: calc(
     var(--canonical-scroll-thickness) - (var(--canonical-scroll-handle-gap) * 2)
   );
-}
-
-.mobile-app-shell .mobile-dock-slider-row > .mobile-dock-chip,
-.mobile-app-shell .mobile-dock-field-row > .mobile-dock-chip {
-  flex:   0 0 var(--mobile-field-height);
-  width:  var(--mobile-field-height);
-  height: var(--mobile-field-height);
-}
-
-/* The pool filter's row: the field across the row, the action chip at its end. */
-.mobile-dock-field-row {
-  display: flex;
-  gap:     var(--toolbar-options-gap);
-}
-
-.mobile-app-shell .mobile-dock-field {
-  flex:       1 1 0;
-  min-width:  0;
-  height:     var(--mobile-field-height);
-  padding:    0 var(--spacing-large);
-  text-align: left;
 }
 
 /* Settings > Debugging's beat trace (MusicDiagnostics.tsx): its newest lines, small, each wrapped to the panel's width. */

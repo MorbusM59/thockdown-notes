@@ -39,7 +39,6 @@ import {
   LIGHT_PRESET_THEMES,
 } from '@thockdown/look/presets'
 import { OptionsFixedSection } from '@thockdown/interaction/OptionsFixedSection'
-import { TextButton } from '@thockdown/interaction/TextButton'
 import { AccordionGroup, AccordionSection } from '@thockdown/interaction/AccordionSection'
 import { installScrollTrackTokens } from '@thockdown/interaction/scrollTrackGeometry'
 import { roundUiFontScale, uiScaleFactor, UI_FONT_SCALE_MAX, UI_FONT_SCALE_MIN, UI_FONT_SCALE_STEP } from '@thockdown/look/uiFontScale'
@@ -51,13 +50,11 @@ import { reportFirstFrame, styleSystemBars } from './launchHandover'
 import {
   CLIP_MINUTES,
   loadClipMinutes,
-  loadDashboardTogglesVisible,
   loadLook,
   loadPreferences,
   loadSchedule,
   loadTimer,
   saveClipMinutes,
-  saveDashboardTogglesVisible,
   saveLook,
   saveSchedule,
   saveTimer,
@@ -74,7 +71,6 @@ import { musicScheduleEvents, sanitizeSchedule, scheduleEvents, type Schedule } 
 import { ScheduleDock, ScheduleRows } from './ScheduleRows'
 import { activeTimerSeconds, durationLabel, fadeSecFor, remainingText, type TimerSettings } from './timer'
 import { TimerPicker } from './TimerPicker'
-import { DashboardTogglePicker, DashboardToggleRow, type DashboardToggle } from './DashboardToggleRow'
 import { PresetMark } from '@thockdown/interaction/PresetMark'
 import { presetsOf, selectPreset } from '@thockdown/interaction/presetList'
 import { VisualizerGlaze } from '@thockdown/visualizer/visualizer/VisualizerGlaze'
@@ -82,7 +78,7 @@ import { DragLayer } from '@thockdown/interaction/DragLayer'
 import { prepareLookTextures } from '@thockdown/look/textures/textureStore'
 import { usePublishLayoutScene } from '@thockdown/visualizer/shared/publishLayoutScene'
 import { lookTextureRequests, useLookTextures } from '@thockdown/look/textures/useLookTextures'
-import { DashboardDock, DashboardSets, DashboardSoundscapes, DockHelpButton, DockHelpRow } from './Dashboard'
+import { DashboardDock, type DockChoice, DashboardSets, DashboardSoundscapes, DockHelpButton, DockHelpRow } from './Dashboard'
 import { PresetDock, PresetGrid, PresetIconPicker } from '@thockdown/interaction/PresetListControls'
 import { FACTORY_SOUNDSTAGE_IDS, isFactorySoundstageId, SOUNDSTAGE_KIND, withActiveSoundstage } from '@thockdown/visualizer/shared/soundstages'
 import { helpFor } from './helpText'
@@ -135,7 +131,7 @@ import { LOOP_03 } from '@thockdown/visualizer/beat/beatLoops'
 import { createNativeBeatLoopPlayer } from './nativeBeatLoop'
 import { useSelectorReorder } from '@thockdown/interaction/useSelectorReorder'
 import { PoolSongList } from './PoolSongList'
-import { readDashboardPage, showDashboardPage, subscribeDashboardPage } from './dashboardPage'
+import { readDashboardPage, readDockFolds, setDockFolds, showDashboardPage, subscribeDashboardPage } from './dashboardPage'
 
 installSoundscapeFiles()
 
@@ -250,6 +246,7 @@ export function MobileSoundscapeApp() {
   const [helpMode, setHelpMode] = useState(false)
   // The dashboard page (dashboardPage.ts): the pool list by default.
   const dashboardPage = useSyncExternalStore(subscribeDashboardPage, readDashboardPage)
+  const dockFolds = useSyncExternalStore(subscribeDashboardPage, readDockFolds)
   const [poolSongFocusRequest, setPoolSongFocusRequest] = useState<{ sequence: number; songId: number | null } | null>(null)
   const poolSongFocusSequence = useRef(0)
   const openPoolAtSong = useCallback((songId: number | null) => {
@@ -265,8 +262,6 @@ export function MobileSoundscapeApp() {
   const closeVisualizer = useCallback(() => setVisualizerOpen(false), [])
   // The tab shown (MobileTabs.tsx), remembered across launches.
   const [tab, setTab] = useState<MobileTab>(loadTab)
-  const [dashboardTogglesVisible, setDashboardTogglesVisible] = useState(loadDashboardTogglesVisible)
-  useEffect(() => saveDashboardTogglesVisible(dashboardTogglesVisible), [dashboardTogglesVisible])
   const selectTab = useCallback((next: MobileTab) => {
     showDashboardPage('songs')
     setTab(next)
@@ -372,6 +367,7 @@ export function MobileSoundscapeApp() {
     : helpMode ? () => setHelpMode(false)
     : pickingIcon ? closeIconPick
     : dashboardPage !== 'songs' && tab === 'dashboard' ? () => showDashboardPage('songs')
+    : dockFolds.visualizer && tab === 'dashboard' ? () => setDockFolds({ visualizer: false })
     : tab !== 'dashboard' ? () => selectTab('dashboard')
     : null
   const backStepRef = useRef(backStep)
@@ -668,122 +664,72 @@ export function MobileSoundscapeApp() {
     setSchedule((current) => ({ ...current, enabled: true }))
   }
 
-  // The dashboard's toggle row (DashboardToggleRow.tsx): each button shows
-  // its selection, and a tap opens its picker as the dashboard's page.
+  // The dock's layout and soundstage rows (Dashboard.tsx): the light/dark
+  // switch and the five looks of the mode in force, and the six factory
+  // soundstages. Picking one keeps the row open, so looks can be compared.
   const stagePresets = presetsOf(SOUNDSTAGE_KIND, soundstages)
   const activeStagePreset = activeSoundstage(soundstages)
-  const pickStage = (id: string) => setSoundstages((current) => withActiveSoundstage(current, selectPreset(SOUNDSTAGE_KIND, current, id)))
-  const lookCell = (mode: 'light' | 'dark', index: number, close: () => void) => {
-    const selected = look.mode === mode && look.preset[mode] === index
-    return (
-      <button
-        key={`${mode}-${index}`}
-        type="button"
-        className={`btn-icon options-color-swatch options-loadout-btn${selected ? ' is-active' : ''}`}
-        aria-label={PRESET_NAMES[mode][index]}
-        aria-pressed={selected}
-        onClick={() => {
-          switchLook({ mode, preset: { ...look.preset, [mode]: index } })
-          close()
-        }}
-      >
-        <span className={PRESET_ICONS[mode][index]} aria-hidden="true" />
-      </button>
-    )
-  }
-  const dashboardToggles: DashboardToggle[] = [
+  const otherMode = look.mode === 'light' ? 'dark' : 'light'
+  const layoutChoices: DockChoice[] = [
     {
-      id: 'timer',
-      label: `Timer ${timer.enabled ? durationLabel(timer.seconds) : 'off'}: tap to choose`,
-      className: 'mobile-timer-btn',
-      face: timer.enabled ? durationLabel(timer.seconds) : 'off',
-      picker: (close) => <TimerPicker timer={timer} onChange={setTimer} onPicked={close} />,
+      id: 'mode',
+      label: `Switch to the ${otherMode} layouts`,
+      active: false,
+      face: <span className={`fa-solid ${otherMode === 'light' ? 'fa-sun' : 'fa-moon'}`} aria-hidden="true" />,
+      onPick: () => switchLook({ mode: otherMode, preset: look.preset }),
+    },
+    ...PRESET_ICONS[look.mode].map((icon, index): DockChoice => ({
+      id: `${look.mode}-${index}`,
+      label: PRESET_NAMES[look.mode][index]!,
+      active: look.preset[look.mode] === index,
+      face: <span className={icon} aria-hidden="true" />,
+      onPick: () => switchLook({ mode: look.mode, preset: { ...look.preset, [look.mode]: index } }),
+    })),
+  ]
+  const stageChoices: DockChoice[] = stagePresets
+    .filter((stage) => isFactorySoundstageId(stage.id))
+    .map((stage) => ({
+      id: stage.id,
+      label: stage.name,
+      active: soundstages.activeId === stage.id,
+      face: <PresetMark preset={stage} />,
+      onPick: () => setSoundstages((current) => withActiveSoundstage(current, selectPreset(SOUNDSTAGE_KIND, current, stage.id))),
+    }))
+  // The four chips the Visualizer button opens into; starting it folds them back.
+  const visualizerChoices: DockChoice[] = [
+    {
+      // The visualizer's orientation, applied only while it is open (display.ts).
+      id: 'orientation',
+      label: visualizerLandscape ? 'Show the visualizer upright' : 'Show the visualizer sideways',
+      active: visualizerLandscape,
+      face: <span className={`fa-solid fa-mobile-screen-button${visualizerLandscape ? ' fa-rotate-90' : ''}`} aria-hidden="true" />,
+      onPick: () => setVisualizerLandscape(!visualizerLandscape),
     },
     {
-      id: 'layout',
-      label: `Layout ${PRESET_NAMES[look.mode][look.preset[look.mode]]}: tap to choose`,
-      face: <span className={PRESET_ICONS[look.mode][look.preset[look.mode]]} aria-hidden="true" />,
-      // Light first, then dark.
-      picker: (close) => (['light', 'dark'] as const).flatMap((mode) => PRESET_ICONS[mode].map((_, index) => lookCell(mode, index, close))),
+      // Double size: the desktop's button and glyph (EditorToolbar.tsx).
+      id: 'double',
+      label: visualizerDouble ? 'Exit double size mode' : 'Enable double size mode',
+      active: visualizerDouble,
+      face: <span className="fa-solid fa-voicemail fa-rotate-180" aria-hidden="true" />,
+      onPick: () => setVisualizerDouble(!visualizerDouble),
     },
     {
-      id: 'soundstage',
-      label: `Soundstage ${activeStagePreset.name}: tap to choose`,
-      face: <PresetMark preset={activeStagePreset} />,
-      picker: (close) => stagePresets
-        .filter((stage) => isFactorySoundstageId(stage.id))
-        .map((stage) => (
-          <button
-            key={stage.id}
-            type="button"
-            className={`btn-icon options-color-swatch options-loadout-btn${soundstages.activeId === stage.id ? ' is-active' : ''}`}
-            aria-label={stage.name}
-            aria-pressed={soundstages.activeId === stage.id}
-            onClick={() => {
-              pickStage(stage.id)
-              close()
-            }}
-          >
-            <PresetMark preset={stage} />
-          </button>
-        )),
+      // The spectrum shows the soundscape too (VisualizerSettings.spectrumSoundscape).
+      id: 'spectrumSoundscape',
+      label: 'Spectrum: show the soundscape too',
+      active: visualizer.spectrumSoundscape,
+      face: <span className="fa-solid fa-podcast" aria-hidden="true" />,
+      onPick: () => setVisualizer((prev) => ({ ...prev, spectrumSoundscape: !prev.spectrumSoundscape })),
     },
     {
-      id: 'visualizer',
-      label: 'Visualizer: tap for its controls',
-      face: <span className="fa-solid fa-eye" aria-hidden="true" />,
-      picker: () => (<>
-        <button
-          type="button"
-          className="btn-icon options-color-swatch options-loadout-btn"
-          aria-label="Start the visualizer"
-          onClick={() => setVisualizerOpen(true)}
-        >
-          <span className="fa-solid fa-rocket" aria-hidden="true" />
-        </button>
-        {/* The visualizer's orientation, applied only while it is open (display.ts). */}
-        <button
-          type="button"
-          className={`btn-icon options-color-swatch options-loadout-btn${visualizerLandscape ? ' is-active' : ''}`}
-          aria-label={visualizerLandscape ? 'Show the visualizer upright' : 'Show the visualizer sideways'}
-          aria-pressed={visualizerLandscape}
-          onClick={() => setVisualizerLandscape(!visualizerLandscape)}
-        >
-          <span className={`fa-solid fa-mobile-screen-button${visualizerLandscape ? ' fa-rotate-90' : ''}`} aria-hidden="true" />
-        </button>
-        {/* Double size: the desktop's button and glyph (EditorToolbar.tsx). */}
-        <button
-          type="button"
-          className={`btn-icon options-color-swatch options-loadout-btn${visualizerDouble ? ' is-active' : ''}`}
-          aria-label={visualizerDouble ? 'Exit double size mode' : 'Enable double size mode'}
-          aria-pressed={visualizerDouble}
-          onClick={() => setVisualizerDouble(!visualizerDouble)}
-        >
-          <span className="fa-solid fa-voicemail fa-rotate-180" aria-hidden="true" />
-        </button>
-        {/* The spectrum shows the soundscape too (VisualizerSettings.spectrumSoundscape). */}
-        <button
-          type="button"
-          className={`btn-icon options-color-swatch options-loadout-btn${visualizer.spectrumSoundscape ? ' is-active' : ''}`}
-          aria-label="Spectrum: show the soundscape too"
-          aria-pressed={visualizer.spectrumSoundscape}
-          onClick={() => setVisualizer((prev) => ({ ...prev, spectrumSoundscape: !prev.spectrumSoundscape }))}
-        >
-          <span className="fa-solid fa-podcast" aria-hidden="true" />
-        </button>
-      </>),
-    },
-    {
-      id: 'songChoices',
-      label: 'Song sets and soundscapes',
-      page: 'choices',
-      face: <span className="fa-solid fa-database" aria-hidden="true" />,
-    },
-    {
-      id: 'options',
-      label: 'Options',
-      page: 'options',
-      face: <span className="fa-solid fa-gear" aria-hidden="true" />,
+      id: 'start',
+      label: 'Start the visualizer',
+      active: false,
+      face: <span className="fa-solid fa-rocket" aria-hidden="true" />,
+      onPick: () => {
+        setDockFolds({ visualizer: false })
+        setVisualizerOpen(true)
+      },
     },
   ]
 
@@ -861,9 +807,16 @@ export function MobileSoundscapeApp() {
     const timeLeft = timeLeftMs >= 0 ? `(${remainingText(timeLeftMs)})` : null
     return tab === 'dashboard' ? (
                     <DashboardDock
-                      toggles={<DashboardToggleRow toggles={dashboardToggles} />}
-                      togglesVisible={dashboardTogglesVisible}
-                      onToggleVisibility={() => setDashboardTogglesVisible((visible) => !visible)}
+                      page={dashboardPage}
+                      timerFace={timer.enabled ? durationLabel(timer.seconds) : 'off'}
+                      timerLabel={`Timer ${timer.enabled ? durationLabel(timer.seconds) : 'off'}: tap to choose`}
+                      layoutFace={<span className={PRESET_ICONS[look.mode][look.preset[look.mode]]} aria-hidden="true" />}
+                      layoutLabel={`Layout ${PRESET_NAMES[look.mode][look.preset[look.mode]]}: tap to choose`}
+                      layoutChoices={layoutChoices}
+                      stageFace={<PresetMark preset={activeStagePreset} />}
+                      stageLabel={`Soundstage ${activeStagePreset.name}: tap to choose`}
+                      stageChoices={stageChoices}
+                      visualizerChoices={visualizerChoices}
                       onOpenPool={openPoolAtSong}
                       timeLeft={timeLeftMs >= 0 ? remainingText(timeLeftMs) : null}
                       soundscape={regular}
@@ -945,16 +898,14 @@ export function MobileSoundscapeApp() {
                     onFocusRequestHandled={finishPoolSongFocus}
                   />
                 ) : null}
-                {tab === 'dashboard' && !helpMode && dashboardPage.startsWith('picker:') ? (() => {
-                  const toggle = dashboardToggles.find((entry) => `picker:${entry.id}` === dashboardPage)
-                  return toggle ? <DashboardTogglePicker toggle={toggle} /> : null
-                })() : null}
+                {tab === 'dashboard' && !helpMode && dashboardPage === 'timer' ? (
+                  <div className="options-loadout-grid mobile-dashboard-picker" role="group" aria-label="Timer">
+                    <TimerPicker timer={timer} onChange={setTimer} onPicked={() => showDashboardPage('songs')} />
+                  </div>
+                ) : null}
                 {tab === 'dashboard' && !helpMode && dashboardPage === 'options' ? <DashboardOptions uiFont={uiFontControls} importExport={importExportCells} /> : null}
-                {tab === 'dashboard' && !helpMode && dashboardPage === 'choices' ? (<>
-                  <TextButton onClick={() => showDashboardPage('songs')}>Song pool</TextButton>
-                  <DashboardSets />
-                  <DashboardSoundscapes preferences={preferences} onPick={pickSoundscape} />
-                </>) : null}
+                {tab === 'dashboard' && !helpMode && dashboardPage === 'sets' ? <DashboardSets /> : null}
+                {tab === 'dashboard' && !helpMode && dashboardPage === 'soundscapes' ? <DashboardSoundscapes preferences={preferences} onPick={pickSoundscape} /> : null}
                 {/* Picking an icon (a dock's mark) replaces the page with
                     the picker and its filter, as on the desktop. */}
                 {tab === 'songs' && !helpMode ? (iconPick?.target.kind === 'musicSet' ? (<>

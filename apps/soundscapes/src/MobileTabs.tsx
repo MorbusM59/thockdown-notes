@@ -39,8 +39,8 @@ export function MobileTabSelector({ tab, onChange }: { tab: MobileTab; onChange:
 
 /** The Dashboard's foot: Debugging and About, the desktop's Options > Advanced sections, folded. */
 /**
- * The dashboard's OPTIONS page (dashboardPage.ts), opened by the toggle row's
- * cogwheel in place of the song sets and soundscapes.
+ * The dashboard's OPTIONS page (dashboardPage.ts), opened by the dock's
+ * cogwheel in place of the pool list.
  */
 export function DashboardOptions({ uiFont, importExport }: { uiFont: FontControlsProps<UiFontKey>; importExport: ReactNode }) {
   return (

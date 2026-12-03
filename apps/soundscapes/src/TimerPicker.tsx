@@ -1,6 +1,6 @@
 /**
  * The timer's picker (timer.ts), the dashboard's content page while the
- * Timer button is open (DashboardToggleRow.tsx): TIMER_GRID, four rows of
+ * Timer button is open (Dashboard.tsx): TIMER_GRID, four rows of
  * six. A tap on a duration sets it and switches the timer on, 'off' switches
  * it off; either returns to the dashboard.
  */
