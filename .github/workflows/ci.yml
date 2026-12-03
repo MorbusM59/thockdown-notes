@@ -83,6 +83,11 @@ jobs:
           distribution: temurin
           java-version: 21
 
+      # Caches Gradle's dependencies and wrapper between runs, so a build does
+      # not fetch everything from Maven Central again (a 429 from it failed
+      # main's Android build and skipped republishing android-latest).
+      - uses: gradle/actions/setup-gradle@v4
+
       # Scripts are skipped: they build Electron's native modules, which the
       # mobile app does not use.
       - name: Install dependencies
