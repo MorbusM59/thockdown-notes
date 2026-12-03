@@ -1,11 +1,10 @@
 /**
- * THE POOL'S SONG LIST on the dashboard, in place of its own content while
- * the dock's song field is pressed in (poolListView.ts). The same list as the
- * visualizer's (shared/poolQueue.ts: the pool in queue order, cut at the
- * playing song), grouped by artist/album or by the first divergent folder
+ * THE POOL'S SONG LIST on the dashboard, its default content. The same list
+ * as the visualizer's (shared/poolQueue.ts: queue order, rotated to the
+ * playing song only in Priority mode), grouped by artist/album or by the first divergent folder
  * levels (poolListGroups.ts), without changing the selected natural order.
- * Nothing folds and nothing is edited here (a song
- * leaves the pool through its sets). A tap anywhere on a song's part of a
+ * Nothing folds and nothing is edited here (a song leaves the pool through
+ * its sets). A tap anywhere on a song's part of a
  * container, heading and label included, plays that song, as a tap in the
  * visualizer's list does.
  *
@@ -21,8 +20,8 @@
  * changes, not per scroll frame.
  *
  * When the queue moves under a reader scrolled down the list (a song ended),
- * the song at the top of the screen is kept there. After the reader leaves
- * the list, it returns to the playing song at its natural position.
+ * the song at the top of the screen is kept there. A tap on the song title
+ * field in the dock explicitly scrolls the playing song into view.
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type RefObject } from 'react'
 import { readNowPlaying, subscribeNowPlaying } from '@thockdown/visualizer/sound/nowPlaying'
@@ -32,7 +31,6 @@ import { SongLikes } from '@thockdown/visualizer/library/MusicLibraryPanel'
 import { formatSongDuration } from '@thockdown/visualizer/library/songDuration'
 import { poolListEntryAt, poolListWindow } from './poolListWindow'
 import { poolListGroups, poolSectionText, poolSubsectionText, sliceOffsets, SLICE_ALBUM_START, SLICE_ARTIST_END, SLICE_ARTIST_START, SLICE_KINDS } from './poolListGroups'
-import { LIST_RETURN_GRACE_MS } from '@thockdown/visualizer/visualizer/listWindow'
 
 /** Slices mounted beyond each edge of the viewport, so a fling meets built slices. */
 const OVERSCAN = 6
@@ -103,7 +101,11 @@ export function PoolSlice({ song, playing, kind, afterGroup, artistCount, albumC
 /** Unmeasured: no slice has a height yet, so nothing is placed. */
 const UNMEASURED = { heights: new Float64Array(8), gap: 0 }
 
-export function PoolSongList({ scrollerRef }: { scrollerRef: RefObject<HTMLElement | null> }) {
+export function PoolSongList({ scrollerRef, focusRequest, onFocusRequestHandled }: {
+  scrollerRef: RefObject<HTMLElement | null>
+  focusRequest: { sequence: number; songId: number | null } | null
+  onFocusRequestHandled: (sequence: number) => void
+}) {
   const queue = useSyncExternalStore(subscribePoolQueue, readPoolQueue)
   const playingId = useSyncExternalStore(subscribeNowPlaying, () => readNowPlaying().song?.id)
   const mode = useSyncExternalStore(subscribeNowPlaying, () => readNowPlaying().pool?.playMode ?? 'mix')
@@ -117,7 +119,7 @@ export function PoolSongList({ scrollerRef }: { scrollerRef: RefObject<HTMLEleme
   const [range, setRange] = useState({ first: 0, last: -1 })
   const songsRef = useRef(songs)
   const offsetsRef = useRef(offsets)
-  const [hovered, setHovered] = useState(false)
+  const handledFocusSequence = useRef(0)
 
   /** Where the list starts in the scroller's content. */
   const listTop = useCallback((scroller: HTMLElement, list: HTMLElement) =>
@@ -134,9 +136,8 @@ export function PoolSongList({ scrollerRef }: { scrollerRef: RefObject<HTMLEleme
   // The list opens at its top.
   useLayoutEffect(() => { scrollerRef.current?.scrollTo({ top: 0 }) }, [scrollerRef])
 
-  // A new queue: the song at the top of the screen stays where it is. (A tap
-  // has already returned the list to its top, where nothing needs keeping.)
-  // New measurements alone keep nothing: they follow a change of font scale or
+  // A new queue: the song at the top of the screen stays where it is. New
+  // measurements alone keep nothing: they follow a change of font scale or
   // width, which moves everything anyway.
   useLayoutEffect(() => {
     const previous = songsRef.current
@@ -159,6 +160,24 @@ export function PoolSongList({ scrollerRef }: { scrollerRef: RefObject<HTMLEleme
     update()
   }, [songs, offsets, scrollerRef, listTop, update])
 
+  useLayoutEffect(() => {
+    if (!focusRequest || handledFocusSequence.current === focusRequest.sequence || queue.songs === null) return
+    const index = focusRequest.songId === null ? -1 : songs.findIndex((song) => song.id === focusRequest.songId)
+    if (focusRequest.songId !== null && index < 0) {
+      handledFocusSequence.current = focusRequest.sequence
+      onFocusRequestHandled(focusRequest.sequence)
+      return
+    }
+    if (index >= 0 && offsets[songs.length] <= 0) return
+    const scroller = scrollerRef.current
+    const list = listRef.current
+    if (!scroller || !list) return
+    scroller.scrollTop = listTop(scroller, list) + (index < 0 ? 0 : offsets[index])
+    handledFocusSequence.current = focusRequest.sequence
+    onFocusRequestHandled(focusRequest.sequence)
+    update()
+  }, [focusRequest, listTop, offsets, onFocusRequestHandled, queue.songs, scrollerRef, songs, update])
+
   useEffect(() => {
     const scroller = scrollerRef.current
     if (!scroller) return undefined
@@ -170,18 +189,6 @@ export function PoolSongList({ scrollerRef }: { scrollerRef: RefObject<HTMLEleme
       observer.disconnect()
     }
   }, [scrollerRef, update])
-
-  useEffect(() => {
-    if (hovered) return undefined
-    const timer = window.setTimeout(() => {
-      const scroller = scrollerRef.current
-      const list = listRef.current
-      const index = songs.findIndex((song) => song.id === playingId)
-      if (!scroller || !list || index < 0) return
-      scroller.scrollTop = listTop(scroller, list) + offsets[index]
-    }, LIST_RETURN_GRACE_MS)
-    return () => window.clearTimeout(timer)
-  }, [hovered, listTop, offsets, playingId, scrollerRef, songs])
 
   // Each kind's height off its hidden probe, and the gap between containers
   // off the probe that carries it, re-read when the probes change size (the
@@ -231,23 +238,23 @@ export function PoolSongList({ scrollerRef }: { scrollerRef: RefObject<HTMLEleme
   }
   const probeSong = songs[0]
   return (
-    <div
-      ref={listRef}
-      className="mobile-pool-list"
-      style={{ height: offsets[count] }}
-      aria-label="Pool"
-      onPointerEnter={() => setHovered(true)}
-      onPointerLeave={() => setHovered(false)}
-    >
-      {range.last >= range.first ? <div style={{ height: offsets[range.first] }} /> : null}
-      {slices}
-      {probeSong ? (
-        <div ref={probesRef} className="mobile-pool-probes" aria-hidden="true">
-          {SLICE_KINDS.map((kind) => (
-            <PoolSlice key={kind} song={probeSong} playing={false} kind={kind} afterGroup={(kind & SLICE_ARTIST_START) !== 0} artistCount={1} albumCount={1} mode={mode} folderDepth={groups.folderDepth} />
-          ))}
-        </div>
-      ) : null}
-    </div>
+    <>
+      <div
+        ref={listRef}
+        className="mobile-pool-list"
+        style={{ height: offsets[count] }}
+        aria-label="Pool"
+      >
+        {range.last >= range.first ? <div style={{ height: offsets[range.first] }} /> : null}
+        {slices}
+        {probeSong ? (
+          <div ref={probesRef} className="mobile-pool-probes" aria-hidden="true">
+            {SLICE_KINDS.map((kind) => (
+              <PoolSlice key={kind} song={probeSong} playing={false} kind={kind} afterGroup={(kind & SLICE_ARTIST_START) !== 0} artistCount={1} albumCount={1} mode={mode} folderDepth={groups.folderDepth} />
+            ))}
+          </div>
+        ) : null}
+      </div>
+    </>
   )
 }

@@ -19,12 +19,19 @@ import { orderedSoundscapePresets, type SoundscapePreferences, type SoundscapePr
 import { FieldActionButton } from '@thockdown/interaction/FieldActionButton'
 import { commitPoolFilterDraft, readShownPoolFilter, setPoolFilterQuery, subscribePoolFilterDraft, togglePoolFilter } from '@thockdown/visualizer/visualizer/poolFilterDraft'
 import { songAlbumText, songArtistText, songTitleText, type MusicSongEntry } from '@thockdown/visualizer/shared/audioPlayer'
+import type { PlayMode } from '@thockdown/visualizer/shared/musicPool'
 import { musicListening } from '@thockdown/visualizer/sound/musicListening'
 import { mixHeard, switchSoundscapeChannel, toggleMix } from './mixTransport'
 import type { RegularMode } from './backgroundAudioHost'
 import { audioOutputIcon, BLUETOOTH_B_PATH, readAudioConnection, resumeAudioConnection, subscribeAudioConnection } from './audioRoute'
-import { readDashboardPage, subscribeDashboardPage, toggleDashboardPage } from './dashboardPage'
-import { readMusicChannel, readMusicPlaying, setMusicChannel, startMusic, subscribeMusicPlaying } from './mobileMusicPlayer'
+import { readDashboardPage, subscribeDashboardPage } from './dashboardPage'
+import { readMusicChannel, readMusicPlaying, setMusicChannel, setPlayMode, startMusic, subscribeMusicPlaying } from './mobileMusicPlayer'
+
+const PLAY_MODES: readonly { mode: PlayMode; label: string; icon: string }[] = [
+  { mode: 'mix', label: 'Priority', icon: 'fa-shuffle' },
+  { mode: 'folder', label: 'Folder order', icon: 'fa-folder-tree' },
+  { mode: 'artist', label: 'Artist and album', icon: 'fa-user' },
+]
 
 /** The music sets: a tap puts a set in the pool or takes it out, a hold makes it the only one (setPress.ts, as everywhere); neither starts playback. */
 export function DashboardSets() {
@@ -137,11 +144,10 @@ function clockText(seconds: number): string {
 
 /**
  * The song that plays, drawn as the soundscape dock's name cell across the
- * whole row: its title, then its artist and album. It is also the toggle of
- * the pool's song list (dashboardPage.ts, PoolSongList.tsx), pressed in while
- * the list replaces the dashboard's content.
+ * whole row: its title, then its artist and album. Tapping it brings the
+ * playing song into view in the pool list (dashboardPage.ts, PoolSongList.tsx).
  */
-function SongName({ song }: { song: MusicSongEntry | null }) {
+function SongName({ song, onOpenPool }: { song: MusicSongEntry | null; onOpenPool: (songId: number | null) => void }) {
   const listOpen = useSyncExternalStore(subscribeDashboardPage, readDashboardPage) === 'songs'
   const title = song ? songTitleText(song) : 'no song'
   const detail = song ? `${songArtistText(song)} (${songAlbumText(song)})` : null
@@ -151,7 +157,7 @@ function SongName({ song }: { song: MusicSongEntry | null }) {
       aria-pressed={listOpen}
       className={`options-curve-cell options-curve-display options-dock-entry-name mobile-dock-song ui-btn${detail ? ' has-detail' : ''}${listOpen ? ' is-active' : ''}`}
       aria-label={detail ? `${title}, ${detail}` : title}
-      onClick={() => toggleDashboardPage('songs')}
+      onClick={() => onOpenPool(song?.id ?? null)}
     >
       {detail ? (<>
         <span className="options-dock-entry-title">{title}</span>
@@ -335,11 +341,12 @@ function DashboardFilter() {
  * a tap on one plays through it (resuming, if disconnected). Past five
  * outputs the row wraps onto a second.
  */
-export function DashboardDock({ toggles, togglesVisible, onToggleVisibility, timeLeft, soundscape, soundscapeHeard, onSoundscapeTransport, onPause, soundscapeChannel, onSoundscapeChannel, soundscapeVolume, onSoundscapeVolume, onSoundscapeVolumeDragging, schedule, scheduleHeard, onScheduleToggle, help, onHelpToggle }: {
+export function DashboardDock({ toggles, togglesVisible, onToggleVisibility, onOpenPool, timeLeft, soundscape, soundscapeHeard, onSoundscapeTransport, onPause, soundscapeChannel, onSoundscapeChannel, soundscapeVolume, onSoundscapeVolume, onSoundscapeVolumeDragging, schedule, scheduleHeard, onScheduleToggle, help, onHelpToggle }: {
   /** The toggle row (DashboardToggleRow.tsx), above the volumes. */
   toggles: ReactNode
   togglesVisible: boolean
   onToggleVisibility: () => void
+  onOpenPool: (songId: number | null) => void
   /** The timer's time left (h:mm:ss), or null without one. */
   timeLeft: string | null
   /** The schedule is on; it plays now (it is what is heard). */
@@ -367,9 +374,12 @@ export function DashboardDock({ toggles, togglesVisible, onToggleVisibility, tim
   const filter = useSyncExternalStore(subscribePoolFilterDraft, readShownPoolFilter)
   const connection = useSyncExternalStore(subscribeAudioConnection, readAudioConnection)
   const [picking, setPicking] = useState(false)
+  const [choosingPlayMode, setChoosingPlayMode] = useState(false)
   const swallowClickRef = useRef(false)
   const heard = mixHeard(musicPlaying, soundscapeHeard)
   const disconnected = !connection.connected
+  const playMode = nowPlaying.pool?.playMode ?? 'mix'
+  const currentPlayMode = PLAY_MODES.find((entry) => entry.mode === playMode) ?? PLAY_MODES[0]!
   return (
     <div className="mobile-dashboard-dock">
       {togglesVisible ? toggles : null}
@@ -418,7 +428,37 @@ export function DashboardDock({ toggles, togglesVisible, onToggleVisibility, tim
       </div>
       {musicChannel ? (<>
         {filter.enabled ? <DashboardFilter /> : null}
-        <SongName song={nowPlaying.song} />
+        <div className="mobile-dock-song-row" role="group" aria-label="Song and play order">
+          {choosingPlayMode ? (
+            <div className="mobile-dock-play-mode-options" role="group" aria-label="Play order">
+              {PLAY_MODES.map(({ mode, label, icon }) => (
+                <button
+                  key={mode}
+                  type="button"
+                  className={`btn-icon options-color-swatch options-loadout-btn mobile-dock-chip${playMode === mode ? ' is-active' : ''}`}
+                  aria-label={label}
+                  aria-pressed={playMode === mode}
+                  onClick={() => {
+                    setPlayMode(mode)
+                    setChoosingPlayMode(false)
+                  }}
+                >
+                  <span className={`fa-solid ${icon}`} aria-hidden="true" />
+                </button>
+              ))}
+            </div>
+          ) : <SongName song={nowPlaying.song} onOpenPool={onOpenPool} />}
+          <button
+            type="button"
+            className={`btn-icon options-color-swatch options-loadout-btn mobile-dock-chip${choosingPlayMode ? ' is-active' : ''}`}
+            aria-label={choosingPlayMode ? 'Close play order choices' : `Choose play order: ${currentPlayMode.label}`}
+            aria-pressed={choosingPlayMode}
+            aria-expanded={choosingPlayMode}
+            onClick={() => setChoosingPlayMode((open) => !open)}
+          >
+            <span className={`fa-solid ${currentPlayMode.icon}`} aria-hidden="true" />
+          </button>
+        </div>
         <SongProgress key={nowPlaying.song?.id ?? 'none'} playing={musicPlaying} jumpSong={nowPlaying.jumpSong} />
       </>) : null}
       {picking ? (

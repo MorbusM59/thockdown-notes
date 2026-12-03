@@ -39,6 +39,7 @@ import {
   LIGHT_PRESET_THEMES,
 } from '@thockdown/look/presets'
 import { OptionsFixedSection } from '@thockdown/interaction/OptionsFixedSection'
+import { TextButton } from '@thockdown/interaction/TextButton'
 import { AccordionGroup, AccordionSection } from '@thockdown/interaction/AccordionSection'
 import { installScrollTrackTokens } from '@thockdown/interaction/scrollTrackGeometry'
 import { roundUiFontScale, uiScaleFactor, UI_FONT_SCALE_MAX, UI_FONT_SCALE_MIN, UI_FONT_SCALE_STEP } from '@thockdown/look/uiFontScale'
@@ -117,7 +118,7 @@ import { activeSoundstage } from '@thockdown/visualizer/shared/soundstages'
 import { publishSoundstageControls, soundstageControlsFor, steppedSoundstagePreferences } from '@thockdown/visualizer/sound/soundstageControls'
 import { loadTab, saveTab, type MobileTab } from './mobileTabList'
 import { musicStageOf, nativeMusic } from './nativeMusic'
-import { readMusicPlaying, readPlayMode, setMusicChannel, setMusicStage, setPlayMode, startMobileMusicPlayer, subscribePlayMode } from './mobileMusicPlayer'
+import { readMusicPlaying, setMusicChannel, setMusicStage, startMobileMusicPlayer } from './mobileMusicPlayer'
 import { mixHeard, switchSoundscapeChannel, toggleMix } from './mixTransport'
 import { cueTrackerHit } from '@thockdown/visualizer/sound/musicBeat'
 import type { OrbGestures } from '@thockdown/visualizer/visualizer/orbGestures'
@@ -247,8 +248,18 @@ export function MobileSoundscapeApp() {
   // controls (helpText.ts). The system's back gesture ends it (takeBack,
   // below).
   const [helpMode, setHelpMode] = useState(false)
-  // The page shown in place of the dashboard's content (dashboardPage.ts).
+  // The dashboard page (dashboardPage.ts): the pool list by default.
   const dashboardPage = useSyncExternalStore(subscribeDashboardPage, readDashboardPage)
+  const [poolSongFocusRequest, setPoolSongFocusRequest] = useState<{ sequence: number; songId: number | null } | null>(null)
+  const poolSongFocusSequence = useRef(0)
+  const openPoolAtSong = useCallback((songId: number | null) => {
+    poolSongFocusSequence.current += 1
+    setPoolSongFocusRequest({ sequence: poolSongFocusSequence.current, songId })
+    showDashboardPage('songs')
+  }, [])
+  const finishPoolSongFocus = useCallback((sequence: number) => {
+    setPoolSongFocusRequest((request) => request?.sequence === sequence ? null : request)
+  }, [])
   // The visualizer page (VisualizerPage.tsx), opened from the Visualizer tab.
   const [visualizerOpen, setVisualizerOpen] = useState(false)
   const closeVisualizer = useCallback(() => setVisualizerOpen(false), [])
@@ -257,14 +268,13 @@ export function MobileSoundscapeApp() {
   const [dashboardTogglesVisible, setDashboardTogglesVisible] = useState(loadDashboardTogglesVisible)
   useEffect(() => saveDashboardTogglesVisible(dashboardTogglesVisible), [dashboardTogglesVisible])
   const selectTab = useCallback((next: MobileTab) => {
-    showDashboardPage('main')
+    showDashboardPage('songs')
     setTab(next)
     saveTab(next)
     pageScrollerRef.current?.scrollTo({ top: 0 })
   }, [])
   // The home-screen widget opens the app on the dashboard, its pool song
-  // list or the visualizer (launchTarget.ts). Selecting the tab closes the
-  // pool list, so the list is opened after it.
+  // list or the visualizer (launchTarget.ts).
   useEffect(() => subscribeLaunchTarget((target) => {
     if (target === 'visualizer') {
       setVisualizerOpen(true)
@@ -361,7 +371,7 @@ export function MobileSoundscapeApp() {
     ? null
     : helpMode ? () => setHelpMode(false)
     : pickingIcon ? closeIconPick
-    : dashboardPage !== 'main' && tab === 'dashboard' ? () => showDashboardPage('main')
+    : dashboardPage !== 'songs' && tab === 'dashboard' ? () => showDashboardPage('songs')
     : tab !== 'dashboard' ? () => selectTab('dashboard')
     : null
   const backStepRef = useRef(backStep)
@@ -377,7 +387,7 @@ export function MobileSoundscapeApp() {
     }
   }, [native, backTaken])
   const help = helpMode ? helpFor : undefined
-  const toggleHelp = () => { showDashboardPage('main'); setHelpMode((current) => !current) }
+  const toggleHelp = () => { showDashboardPage('songs'); setHelpMode((current) => !current) }
 
   useEffect(() => {
     void nativePlayback.then((supported) => {
@@ -663,7 +673,6 @@ export function MobileSoundscapeApp() {
   const stagePresets = presetsOf(SOUNDSTAGE_KIND, soundstages)
   const activeStagePreset = activeSoundstage(soundstages)
   const pickStage = (id: string) => setSoundstages((current) => withActiveSoundstage(current, selectPreset(SOUNDSTAGE_KIND, current, id)))
-  const playMode = useSyncExternalStore(subscribePlayMode, readPlayMode)
   const lookCell = (mode: 'light' | 'dark', index: number, close: () => void) => {
     const selected = look.mode === mode && look.preset[mode] === index
     return (
@@ -682,21 +691,6 @@ export function MobileSoundscapeApp() {
       </button>
     )
   }
-  const playModeCell = (mode: 'mix' | 'folder' | 'artist', close: () => void) => (
-    <button
-      key={mode}
-      type="button"
-      className={`btn-icon options-color-swatch options-loadout-btn${playMode === mode ? ' is-active' : ''}`}
-      aria-label={mode === 'mix' ? 'Priority' : mode === 'folder' ? 'Folder order' : 'Artist and album'}
-      aria-pressed={playMode === mode}
-      onClick={() => {
-        setPlayMode(mode)
-        close()
-      }}
-    >
-      <span className={mode === 'mix' ? 'fa-solid fa-shuffle' : mode === 'folder' ? 'fa-solid fa-folder-tree' : 'fa-solid fa-user'} aria-hidden="true" />
-    </button>
-  )
   const dashboardToggles: DashboardToggle[] = [
     {
       id: 'timer',
@@ -780,10 +774,10 @@ export function MobileSoundscapeApp() {
       </>),
     },
     {
-      id: 'playMode',
-      label: `Play mode: ${playMode === 'mix' ? 'priority' : playMode === 'folder' ? 'folder order' : 'artist and album'}; tap to choose`,
-      face: <span className={playMode === 'mix' ? 'fa-solid fa-shuffle' : playMode === 'folder' ? 'fa-solid fa-folder-tree' : 'fa-solid fa-user'} aria-hidden="true" />,
-      picker: (close) => [playModeCell('mix', close), playModeCell('folder', close), playModeCell('artist', close)],
+      id: 'songChoices',
+      label: 'Song sets and soundscapes',
+      page: 'choices',
+      face: <span className="fa-solid fa-database" aria-hidden="true" />,
     },
     {
       id: 'options',
@@ -870,6 +864,7 @@ export function MobileSoundscapeApp() {
                       toggles={<DashboardToggleRow toggles={dashboardToggles} />}
                       togglesVisible={dashboardTogglesVisible}
                       onToggleVisibility={() => setDashboardTogglesVisible((visible) => !visible)}
+                      onOpenPool={openPoolAtSong}
                       timeLeft={timeLeftMs >= 0 ? remainingText(timeLeftMs) : null}
                       soundscape={regular}
                       soundscapeHeard={soundscapeHeard}
@@ -943,13 +938,20 @@ export function MobileSoundscapeApp() {
               >
               <div className="options-content sidebar-options-content mobile-tab-content">
                 {helpMode && TAB_HELP[tab] ? <TabHelp heading={TAB_HELP[tab]!} /> : null}
-                {tab === 'dashboard' && !helpMode && dashboardPage === 'songs' ? <PoolSongList scrollerRef={pageScrollerRef} /> : null}
+                {tab === 'dashboard' && !helpMode && dashboardPage === 'songs' ? (
+                  <PoolSongList
+                    scrollerRef={pageScrollerRef}
+                    focusRequest={poolSongFocusRequest}
+                    onFocusRequestHandled={finishPoolSongFocus}
+                  />
+                ) : null}
                 {tab === 'dashboard' && !helpMode && dashboardPage.startsWith('picker:') ? (() => {
                   const toggle = dashboardToggles.find((entry) => `picker:${entry.id}` === dashboardPage)
                   return toggle ? <DashboardTogglePicker toggle={toggle} /> : null
                 })() : null}
                 {tab === 'dashboard' && !helpMode && dashboardPage === 'options' ? <DashboardOptions uiFont={uiFontControls} importExport={importExportCells} /> : null}
-                {tab === 'dashboard' && !helpMode && dashboardPage === 'main' ? (<>
+                {tab === 'dashboard' && !helpMode && dashboardPage === 'choices' ? (<>
+                  <TextButton onClick={() => showDashboardPage('songs')}>Song pool</TextButton>
                   <DashboardSets />
                   <DashboardSoundscapes preferences={preferences} onPick={pickSoundscape} />
                 </>) : null}
