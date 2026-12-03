@@ -144,11 +144,14 @@ final class SoundscapeSession {
      * The shortest a change of what is heard may take: a change of
      * soundscape is crossfaded, a start from silence (opening, resuming
      * from a pause) faded in, and a stop with nothing to hand over to faded
-     * out, at least this long. The engine's
-     * SOUNDSCAPE_SWITCH_SEC (SoundscapeEngine.ts), which the page's own
-     * changes of soundscape arrive with.
+     * out, at least this long. A change the listener picked takes
+     * PICKED_SWITCH_SEC instead.
      */
     static final double SWITCH_FADE_SEC = 2;
+    /** A change of soundscape the listener picked while one is heard: prompt, since they asked for it (SoundscapeEngine.ts's SOUNDSCAPE_SWITCH_SEC). */
+    static final double PICKED_SWITCH_SEC = 0.5;
+    /** The soundscape's channel switched out by the listener: the volume's time constant that reaches -80 dB in 100 ms. */
+    private static final double CHANNEL_OFF_TIME_CONSTANT_SEC = 0.1 / Math.log(1e4);
     /** How long the hand-over takes when the listener stops regular mode: they asked for the change, so it comes promptly. */
     static final double HANDOVER_FADE_SEC = 10;
     /** A fade back from an ending that was interrupted. */
@@ -320,7 +323,7 @@ final class SoundscapeSession {
         if (channelOn() == on) return;
         channel = on;
         preferences().edit().putBoolean(CHANNEL_KEY, on).apply();
-        if (output != null && isAudible()) output.setVolume(heard(masterVolume), VOLUME_TIME_CONSTANT_SEC);
+        if (output != null && isAudible()) output.setVolume(heard(masterVolume), on ? VOLUME_TIME_CONSTANT_SEC : CHANNEL_OFF_TIME_CONSTANT_SEC);
         refreshService();
         report();
     }
@@ -403,7 +406,7 @@ final class SoundscapeSession {
         if (renderer == null || regular != Regular.PLAYING) return;
         // A change of soundscape is a new play: the timer counts from it.
         if (transitionSec > 0) startCountdown();
-        if (nextConfigure == NextConfigure.CROSSFADE) transitionSec = Math.max(transitionSec, SWITCH_FADE_SEC);
+        if (nextConfigure == NextConfigure.CROSSFADE) transitionSec = Math.max(transitionSec, PICKED_SWITCH_SEC);
         if (nextConfigure == NextConfigure.REPLACE) {
             // Playing again after silence: start from silence, not from the
             // soundscape the output held when it paused (heard fading out
