@@ -20,7 +20,7 @@ const HELP: Record<string, string[]> = {
     'Sort button: Under the soundscapes button, showing the play order. Tap it to show the three orders in the song\'s third row. Priority puts the most-liked songs earlier in a shuffled list. Folder order sorts by folder tree. Artist and album sorts by artist, album and song title. In the last two, the next song is the next one in the list.',
     'Song pool: The Dashboard opens on the pool list. Tapping an open pane\'s button again, or the back gesture, returns to it.',
     'Position: Shows how far into the song playback is, and its length. Tap or drag to move through the song. The buttons at its ends play the previous and the next song.',
-    'Visualizer button: Opens into four buttons: upright or sideways, double size, whether the spectrum shows the soundscape too, and the rocket, which starts the visualizer. The back gesture closes it, and the back gesture on the Dashboard folds the four buttons away.',
+    'Visualizer button: Starts the visualizer; the back gesture closes it. Its modes are on the Visualizer tab.',
     'Schedule button: Switches the schedule on or off. A dashed frame shows the schedule is playing.',
     'Timer: Shows its length; tap it to choose a length, or off.',
     'Layouts and soundstages: Each shows its current choice. Tap one to give the bottom row to its choices, with the play button half as tall: the sun or moon switches between light and dark layouts, then the five layouts; or the six soundstages. Tap the same button again to give the row back. Edit soundstages on the Soundstages tab.',
@@ -39,6 +39,7 @@ const HELP: Record<string, string[]> = {
   ],
   Visualizer: [
     'Presets: Tap one to use it; the plus copies the one in use. Every setting on this tab belongs to the preset in use, except the delay. The dock renames it, changes its icon, resets it, and a hold on the trash deletes it.',
+    'Modes: Show the visualizer upright or sideways, double size, and whether the spectrum shows the soundscape too.',
     'Delay: Play a calibration loop and set the delay until the flashes land on the beat you hear.',
     'Signal: How loud the music must be for a full response, and what counts as a hit: the low end, sharp sounds cutting through, and the busy top.',
     'Scene settings: The sections below tune the visualizer: its edge, pane, glaze, wave, pulse and spectrum. It is opened from the Dashboard.',

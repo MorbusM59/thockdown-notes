@@ -23,7 +23,7 @@ import { musicListening } from '@thockdown/visualizer/sound/musicListening'
 import { mixHeard, switchSoundscapeChannel, toggleMix } from './mixTransport'
 import type { RegularMode } from './backgroundAudioHost'
 import { audioOutputIcon, BLUETOOTH_B_PATH, readAudioConnection, resumeAudioConnection, subscribeAudioConnection } from './audioRoute'
-import { readDockFolds, setDockFolds, subscribeDashboardPage, toggleDashboardPage, toggleDockBottom, type DashboardPage } from './dashboardPage'
+import { readDockFolds, subscribeDashboardPage, toggleDashboardPage, toggleDockBottom, type DashboardPage } from './dashboardPage'
 import { readMusicChannel, readMusicPlaying, setMusicChannel, setPlayMode, startMusic, subscribeMusicPlaying } from './mobileMusicPlayer'
 
 const PLAY_MODES: readonly { mode: PlayMode; label: string; icon: string }[] = [
@@ -340,7 +340,7 @@ function ChoiceChip({ choice, style }: { choice: DockChoice; style: CSSPropertie
  *          row, or the filter's field while the filter is on, or the three
  *          play orders while Sort is open
  *   5      previous, the song's position, next
- *   6-7    VISUALIZER (2 x 2, or its four chips once pressed), schedule over
+ *   6-7    VISUALIZER (2 x 2, starts it), schedule over
  *          layouts, the PLAY button (4 x 2), timer over soundstages, help
  *
  * Layouts and soundstages are toggles that give row 7 to their choices:
@@ -367,7 +367,7 @@ function ChoiceChip({ choice, style }: { choice: DockChoice; style: CSSPropertie
  * aid), the active one lit, and a way back; a tap on one plays through it
  * (resuming, if disconnected). Past five outputs they wrap onto more rows.
  */
-export function DashboardDock({ page, onOpenPool, timeLeft, timerFace, timerLabel, layoutFace, layoutLabel, layoutChoices, stageFace, stageLabel, stageChoices, visualizerChoices, soundscape, soundscapeHeard, onSoundscapeTransport, onPause, soundscapeChannel, onSoundscapeChannel, soundscapeVolume, onSoundscapeVolume, onSoundscapeVolumeDragging, schedule, scheduleHeard, onScheduleToggle, help, onHelpToggle }: {
+export function DashboardDock({ page, onOpenPool, timeLeft, timerFace, timerLabel, layoutFace, layoutLabel, layoutChoices, stageFace, stageLabel, stageChoices, onVisualizer, soundscape, soundscapeHeard, onSoundscapeTransport, onPause, soundscapeChannel, onSoundscapeChannel, soundscapeVolume, onSoundscapeVolume, onSoundscapeVolumeDragging, schedule, scheduleHeard, onScheduleToggle, help, onHelpToggle }: {
   /** The dashboard's page (dashboardPage.ts), which the buttons opening one show as pressed. */
   page: DashboardPage
   onOpenPool: (songId: number | null) => void
@@ -383,8 +383,8 @@ export function DashboardDock({ page, onOpenPool, timeLeft, timerFace, timerLabe
   stageFace: ReactNode
   stageLabel: string
   stageChoices: readonly DockChoice[]
-  /** The four chips the Visualizer button opens into: upright, double size, the soundscape in the spectrum, start. */
-  visualizerChoices: readonly DockChoice[]
+  /** Starts the visualizer (its modes are on the Visualizer tab). */
+  onVisualizer: () => void
   /** The schedule is on; it plays now (it is what is heard). */
   schedule: boolean
   scheduleHeard: boolean
@@ -566,19 +566,15 @@ export function DashboardDock({ page, onOpenPool, timeLeft, timerFace, timerLabe
           </button>
         </div>
       ) : (<>
-        {folds.visualizer
-          ? visualizerChoices.map((choice, index) => <ChoiceChip key={choice.id} choice={choice} style={at(6 + Math.floor(index / 2), 1 + (index % 2))} />)
-          : (
-            <button
-              type="button"
-              className={`${CHIP} mobile-dock-full`}
-              style={at(6, 1, 2, 2)}
-              aria-label="Visualizer: show its controls"
-              onClick={() => setDockFolds({ visualizer: true })}
-            >
-              <span className="fa-solid fa-eye" aria-hidden="true" />
-            </button>
-          )}
+        <button
+          type="button"
+          className={`${CHIP} mobile-dock-full`}
+          style={at(6, 1, 2, 2)}
+          aria-label="Start the visualizer"
+          onClick={onVisualizer}
+        >
+          <span className="fa-solid fa-eye" aria-hidden="true" />
+        </button>
         <button
           type="button"
           className={`${CHIP}${schedule ? ' is-active' : ''}${scheduleHeard ? ' is-heard' : ''}`}

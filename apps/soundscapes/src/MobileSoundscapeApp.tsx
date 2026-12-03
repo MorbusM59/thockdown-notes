@@ -131,7 +131,7 @@ import { LOOP_03 } from '@thockdown/visualizer/beat/beatLoops'
 import { createNativeBeatLoopPlayer } from './nativeBeatLoop'
 import { useSelectorReorder } from '@thockdown/interaction/useSelectorReorder'
 import { PoolSongList } from './PoolSongList'
-import { readDashboardPage, readDockFolds, setDockFolds, showDashboardPage, subscribeDashboardPage } from './dashboardPage'
+import { readDashboardPage, showDashboardPage, subscribeDashboardPage } from './dashboardPage'
 
 installSoundscapeFiles()
 
@@ -246,7 +246,6 @@ export function MobileSoundscapeApp() {
   const [helpMode, setHelpMode] = useState(false)
   // The dashboard page (dashboardPage.ts): the pool list by default.
   const dashboardPage = useSyncExternalStore(subscribeDashboardPage, readDashboardPage)
-  const dockFolds = useSyncExternalStore(subscribeDashboardPage, readDockFolds)
   const [poolSongFocusRequest, setPoolSongFocusRequest] = useState<{ sequence: number; songId: number | null } | null>(null)
   const poolSongFocusSequence = useRef(0)
   const openPoolAtSong = useCallback((songId: number | null) => {
@@ -367,7 +366,6 @@ export function MobileSoundscapeApp() {
     : helpMode ? () => setHelpMode(false)
     : pickingIcon ? closeIconPick
     : dashboardPage !== 'songs' && tab === 'dashboard' ? () => showDashboardPage('songs')
-    : dockFolds.visualizer && tab === 'dashboard' ? () => setDockFolds({ visualizer: false })
     : tab !== 'dashboard' ? () => selectTab('dashboard')
     : null
   const backStepRef = useRef(backStep)
@@ -695,8 +693,8 @@ export function MobileSoundscapeApp() {
       face: <PresetMark preset={stage} />,
       onPick: () => setSoundstages((current) => withActiveSoundstage(current, selectPreset(SOUNDSTAGE_KIND, current, stage.id))),
     }))
-  // The four chips the Visualizer button opens into; starting it folds them back.
-  const visualizerChoices: DockChoice[] = [
+  // The visualizer's modes, in the Visualizer tab's Modes section.
+  const visualizerModes: DockChoice[] = [
     {
       // The visualizer's orientation, applied only while it is open (display.ts).
       id: 'orientation',
@@ -720,16 +718,6 @@ export function MobileSoundscapeApp() {
       active: visualizer.spectrumSoundscape,
       face: <span className="fa-solid fa-podcast" aria-hidden="true" />,
       onPick: () => setVisualizer((prev) => ({ ...prev, spectrumSoundscape: !prev.spectrumSoundscape })),
-    },
-    {
-      id: 'start',
-      label: 'Start the visualizer',
-      active: false,
-      face: <span className="fa-solid fa-rocket" aria-hidden="true" />,
-      onPick: () => {
-        setDockFolds({ visualizer: false })
-        setVisualizerOpen(true)
-      },
     },
   ]
 
@@ -816,7 +804,7 @@ export function MobileSoundscapeApp() {
                       stageFace={<PresetMark preset={activeStagePreset} />}
                       stageLabel={`Soundstage ${activeStagePreset.name}: tap to choose`}
                       stageChoices={stageChoices}
-                      visualizerChoices={visualizerChoices}
+                      onVisualizer={() => setVisualizerOpen(true)}
                       onOpenPool={openPoolAtSong}
                       timeLeft={timeLeftMs >= 0 ? remainingText(timeLeftMs) : null}
                       soundscape={regular}
@@ -878,6 +866,7 @@ export function MobileSoundscapeApp() {
               <MobileTabSelector tab={tab} onChange={selectTab} />
               <SidebarFrame
                 panelMode
+                dockBelow
                 contentRef={pageScrollerRef}
                 // Each dock in the desktop's dock wrapper (sidebarFrame.css's
                 // .sidebar-plain-dock), which sets it off the panel and the edge.
@@ -950,6 +939,22 @@ export function MobileSoundscapeApp() {
                   <PresetIconPicker kind={VISUALIZER_PRESET_KIND} list={visualizerState.presets} onChange={setVisualizerPresets} pickKind="visualizer" query="" />
                 </OptionsFixedSection>
                 <AccordionGroup>
+                  <AccordionSection ariaLabel="Modes" heading="Modes" iconClass="fa-sliders">
+                    <div className="options-loadout-grid" role="group" aria-label="Modes">
+                      {visualizerModes.map((mode) => (
+                        <button
+                          key={mode.id}
+                          type="button"
+                          className={`btn-icon options-color-swatch options-loadout-btn${mode.active ? ' is-active' : ''}`}
+                          aria-label={mode.label}
+                          aria-pressed={mode.active}
+                          onClick={mode.onPick}
+                        >
+                          {mode.face}
+                        </button>
+                      ))}
+                    </div>
+                  </AccordionSection>
                   <AccordionSection ariaLabel="Font" heading="Font" iconClass="fa-font">
                     <VisualizerFontControls font={visualizerFont} onChange={setVisualizerFont} defaultSizePx={DEFAULT_VISUALIZER_FONT.sizePx} />
                   </AccordionSection>

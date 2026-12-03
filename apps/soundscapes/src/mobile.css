@@ -461,7 +461,12 @@ html[data-beat-pane] .visualizer-page > .editor-beat-pane.has-grid {
    toolbar gap apart, so two chips and their gap are one cell of the
    six-column grid the panes above use, and a full button is 2 x 2 chips.
    Every piece is placed by the component (`at`); the rows are the chips'. */
-.mobile-dashboard-dock {
+/* The dock's width is its wrapper's, which sits below the panel and the
+   scrollbar alike; the grid's chips are measured on it, so the rows (a chip
+   tall) are exactly as tall as the columns are wide and every chip stays
+   square. A container on the grid itself would not do: a box's own cqw
+   resolves against its nearest ANCESTOR container. */
+.mobile-app-shell .sidebar-plain-dock:has(> .mobile-dashboard-dock) {
   container-type: inline-size;
 }
 
@@ -608,6 +613,10 @@ html[data-beat-pane] .visualizer-page > .editor-beat-pane.has-grid {
 .mobile-pool-list {
   position:    relative;
   flex-shrink: 0;
+  /* The hidden measuring probes (.mobile-pool-probes) are taller than a short
+     list; clipped, they cannot overflow into the page, whose overflow-x:
+     hidden turns any overflow into a second scrollbar. */
+  overflow:    clip;
 }
 
 .mobile-pool-entry.is-after-group {

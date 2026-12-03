@@ -8,9 +8,8 @@
  * ask for the song list before the dashboard has drawn. What closes it
  * (Back, another tab, help) is decided in MobileSoundscapeApp.tsx.
  *
- * Beside it, the dock's two FOLDS, which change what the dock's bottom rows
- * hold and outlive a visit to another tab: the Visualizer button opened
- * into its four chips, and the bottom row given to the layouts or the
+ * Beside it, the dock's FOLD, which changes what the dock's bottom row holds
+ * and outlives a visit to another tab: the row given to the layouts or the
  * soundstages in place of the full-height play button.
  */
 export type DashboardPage = 'songs' | 'sets' | 'soundscapes' | 'options' | 'timer'
@@ -19,13 +18,12 @@ export type DashboardPage = 'songs' | 'sets' | 'soundscapes' | 'options' | 'time
 export type DockBottom = 'playback' | 'layouts' | 'soundstages'
 
 export interface DockFolds {
-  visualizer: boolean
   bottom: DockBottom
 }
 
 const listeners = new Set<() => void>()
 let page: DashboardPage = 'songs'
-let folds: DockFolds = { visualizer: false, bottom: 'playback' }
+let folds: DockFolds = { bottom: 'playback' }
 
 const notify = () => { for (const listener of listeners) listener() }
 
@@ -43,7 +41,7 @@ export const readDockFolds = (): DockFolds => folds
 
 export function setDockFolds(change: Partial<DockFolds>): void {
   const next = { ...folds, ...change }
-  if (next.visualizer === folds.visualizer && next.bottom === folds.bottom) return
+  if (next.bottom === folds.bottom) return
   folds = next
   notify()
 }

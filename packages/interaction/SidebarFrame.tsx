@@ -18,14 +18,16 @@ export interface SidebarFrameProps {
   textureRef?: Ref<HTMLDivElement>
   /** Below the panel: the docks. */
   dock?: ReactNode
+  /** The dock sits below the scrollbar too, across the whole width, rather than beside it under the panel (the phone). */
+  dockBelow?: boolean
   /** In the scrollbar slot. */
   scrollbar?: ReactNode
   onScrollbarWheel?: (event: WheelEvent<HTMLElement>) => void
   children: ReactNode
 }
 
-export function SidebarFrame({ panelMode, contentRef, textureRef, dock, scrollbar, onScrollbarWheel, children }: SidebarFrameProps) {
-  return (
+export function SidebarFrame({ panelMode, contentRef, textureRef, dock, dockBelow = false, scrollbar, onScrollbarWheel, children }: SidebarFrameProps) {
+  const frame = (
     <div className={`sidebar-scroll-frame${panelMode ? '' : ' is-tree-mode'}`}>
       <div className="sidebar-content-column">
         <div className="sidebar-wrapper">
@@ -34,11 +36,12 @@ export function SidebarFrame({ panelMode, contentRef, textureRef, dock, scrollba
             {children}
           </div>
         </div>
-        {dock}
+        {dockBelow ? null : dock}
       </div>
       <aside className="sidebar-scrollbar-slot" aria-hidden="true" onWheel={onScrollbarWheel}>
         <div className="sidebar-scrollbar-slot-inner">{scrollbar}</div>
       </aside>
     </div>
   )
+  return dockBelow ? <div className="sidebar-frame-stack">{frame}{dock}</div> : frame
 }

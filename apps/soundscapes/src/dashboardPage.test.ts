@@ -29,7 +29,7 @@ describe('dashboardPage', () => {
 
   it('keeps the same folds object when nothing changes, so subscribers do not re-render', () => {
     const before = readDockFolds()
-    setDockFolds({ visualizer: false })
+    setDockFolds({ bottom: 'playback' })
     expect(readDockFolds()).toBe(before)
   })
 })
