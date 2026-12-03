@@ -470,13 +470,46 @@ html[data-beat-pane] .visualizer-page > .editor-beat-pane.has-grid {
   container-type: inline-size;
 }
 
-/* The song: the whole row wide and one cell tall (the grid's width less its
-   five gaps, over six), as the dock's name cell is two wide. Its title and
-   its artist and album keep to two lines and one. */
+/* The song title and order button share six columns. The title occupies five;
+   the order button and each choice are one square cell. */
+.mobile-app-shell .mobile-dock-song-row {
+  --mobile-dock-song-cell: calc((100cqw - (5 * var(--toolbar-options-gap))) / 6);
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  column-gap: var(--toolbar-options-gap);
+  height: var(--mobile-dock-song-cell);
+}
+
 .mobile-app-shell .mobile-dock-song {
-  height:    calc((100cqw - (5 * var(--toolbar-options-gap))) / 6);
+  grid-column: span 5;
+  height:    100%;
   font-size: calc(15px * var(--ui-font-scale));
   overflow:  hidden;
+}
+
+.mobile-app-shell .mobile-dock-song-row > .mobile-dock-chip {
+  grid-column: 6;
+  width: 100%;
+  height: 100%;
+  aspect-ratio: auto;
+  font-size: var(--mobile-button-icon-size);
+}
+
+.mobile-dock-play-mode-options {
+  grid-column: span 5;
+  display: flex;
+  align-items: stretch;
+  gap: var(--toolbar-options-gap);
+  min-width: 0;
+  height: 100%;
+}
+
+.mobile-app-shell .mobile-dock-play-mode-options > .mobile-dock-chip {
+  flex: 0 0 auto;
+  width: var(--mobile-dock-song-cell);
+  height: 100%;
+  aspect-ratio: auto;
+  font-size: var(--mobile-button-icon-size);
 }
 
 .mobile-app-shell .mobile-dock-song .options-dock-entry-title {
