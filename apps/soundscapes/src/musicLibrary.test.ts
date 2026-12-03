@@ -128,7 +128,7 @@ describe('recent filters', () => {
 describe('one entry per file', () => {
   const viaParent = 'content://com.android.externalstorage.documents/tree/primary%3AMusic/document/primary%3AMusic%2FA%2Fsong.mp3'
   const viaChild = 'content://com.android.externalstorage.documents/tree/primary%3AMusic%2FA/document/primary%3AMusic%2FA%2Fsong.mp3'
-  const facts = { title: 's', artist: null, album: null, durationSec: 1 } as never
+  const facts = { title: 's', artist: null, album: null, durationSec: 1 }
 
   it('keys one file reached through two trees alike', () => {
     expect(fileKeyOf(viaParent)).toBe(fileKeyOf(viaChild))
