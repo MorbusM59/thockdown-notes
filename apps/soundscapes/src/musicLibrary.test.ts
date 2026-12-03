@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addScanToSet, chooseSong, createSet, deleteSet, likeSong, nextSong, poolOf, removeFromSet, sanitizeCatalog, sanitizeRotation, setCounts, withPoolFilter, RECENT_FILTER_LIMIT, settleRotation, stepBackRotation, type MusicCatalog } from './musicLibrary';
+import { addScanToSet, fileKeyOf, chooseSong, createSet, deleteSet, likeSong, nextSong, poolOf, removeFromSet, sanitizeCatalog, sanitizeRotation, setCounts, withPoolFilter, RECENT_FILTER_LIMIT, settleRotation, stepBackRotation, type MusicCatalog } from './musicLibrary';
 
 function song(id: number, setIds: number[], title = `Song ${id}`) {
   return { id, filePath: `content://music/${id}`, setIds, title, artist: '', album: '', durationSec: 0, likes: 0 };
@@ -124,3 +124,30 @@ describe('recent filters', () => {
     expect(sanitizeCatalog(JSON.parse(JSON.stringify(withPoolFilter(catalog, { query: 'Blue', enabled: true })))).recentFilters).toEqual(['Blue']);
   });
 });
+
+describe('one entry per file', () => {
+  const viaParent = 'content://com.android.externalstorage.documents/tree/primary%3AMusic/document/primary%3AMusic%2FA%2Fsong.mp3'
+  const viaChild = 'content://com.android.externalstorage.documents/tree/primary%3AMusic%2FA/document/primary%3AMusic%2FA%2Fsong.mp3'
+  const facts = { title: 's', artist: null, album: null, durationSec: 1 } as never
+
+  it('keys one file reached through two trees alike', () => {
+    expect(fileKeyOf(viaParent)).toBe(fileKeyOf(viaChild))
+  })
+
+  it('joins a second folder reaching a known file to its set instead of adding it', () => {
+    const base = sanitizeCatalog({ sets: [{ slot: 11, name: 'A', icon: null }, { slot: 12, name: 'B', icon: null }] })
+    const one = addScanToSet(base, 11, 'u1', [viaParent], [{ ...facts, filePath: viaParent }])
+    const two = addScanToSet(one, 12, 'u2', [viaChild], [{ ...facts, filePath: viaChild }])
+    expect(two.songs).toHaveLength(1)
+    expect(two.songs[0].setIds).toEqual([11, 12])
+  })
+
+  it('merges duplicates a stored catalog already holds', () => {
+    const stored = sanitizeCatalog({ songs: [
+      { ...facts, id: 1, filePath: viaParent, setIds: [11], likes: 1 },
+      { ...facts, id: 2, filePath: viaChild, setIds: [12], likes: -3 },
+    ] })
+    expect(stored.songs).toHaveLength(1)
+    expect(stored.songs[0]).toMatchObject({ id: 1, setIds: [11, 12], likes: -3 })
+  })
+})

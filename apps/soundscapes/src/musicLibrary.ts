@@ -102,11 +102,50 @@ export function sanitizeRotation(input: unknown): MusicRotation {
   ).map(({ id, due }) => ({ id, due }));
 }
 
+/**
+ * WHICH FILE a song path names. A song's path is a document URI built under
+ * the TREE it was found through (`MusicFolders.java`'s
+ * `buildDocumentUriUsingTree`: `content://<authority>/tree/<tree>/document/<id>`),
+ * so one file reached through two picked folders (a folder and its parent, or
+ * two sets sharing a folder) has two paths. The provider's document id is the
+ * file's identity whatever tree reached it, so the key is the authority and
+ * that id; a path of any other shape is its own key.
+ */
+export function fileKeyOf(path: string): string {
+  const match = /^content:\/\/([^/]+)\/tree\/[^/]+\/document\/([^/?#]+)/.exec(path);
+  return match ? `${match[1]}|${decodeURIComponent(match[2])}` : path;
+}
+
+/**
+ * The library with one song per FILE (`fileKeyOf`): a catalog stored before
+ * paths were compared by file holds a song once per folder that reached it.
+ * The first-added entry stays (the lowest id, which the play history and
+ * rotation most likely name; the others' places are simply dropped and
+ * settled afresh), taking every set the duplicates were in and the strongest
+ * like any of them carried.
+ */
+export function oneEntryPerFile(songs: readonly CatalogSong[]): CatalogSong[] {
+  const byKey = new Map<string, CatalogSong>();
+  for (const song of [...songs].sort((a, b) => a.id - b.id)) {
+    const key = fileKeyOf(song.filePath);
+    const kept = byKey.get(key);
+    if (!kept) { byKey.set(key, song); continue; }
+    byKey.set(key, {
+      ...kept,
+      setIds: [...new Set([...kept.setIds, ...song.setIds])],
+      likes: Math.abs(song.likes) > Math.abs(kept.likes) ? song.likes : kept.likes,
+    });
+  }
+  if (byKey.size === songs.length) return [...songs];
+  const keep = new Set([...byKey.values()].map((song) => song.id));
+  return songs.filter((song) => keep.has(song.id)).map((song) => byKey.get(fileKeyOf(song.filePath))!);
+}
+
 /** A stored catalog, any field a catalog written before it existed lacks taken as empty. */
 export function sanitizeCatalog(input: unknown): MusicCatalog {
   const stored = (input && typeof input === 'object' ? input : {}) as Partial<MusicCatalog>;
   return {
-    songs: Array.isArray(stored.songs) ? stored.songs.map((song) => ({ ...song, likes: clampLikes(song.likes ?? 0) })) : [],
+    songs: Array.isArray(stored.songs) ? oneEntryPerFile(stored.songs.map((song) => ({ ...song, likes: clampLikes(song.likes ?? 0) }))) : [],
     sets: Array.isArray(stored.sets) ? stored.sets : [],
     folders: Array.isArray(stored.folders) ? stored.folders : [],
     activeSetIds: Array.isArray(stored.activeSetIds) ? stored.activeSetIds : [],
@@ -190,15 +229,16 @@ export function addScanToSet(
   paths: readonly string[],
   added: ReadonlyArray<Omit<CatalogSong, 'id' | 'setIds' | 'likes'>>,
 ): MusicCatalog {
-  const inFolder = new Set(paths);
+  const inFolder = new Set(paths.map(fileKeyOf));
   let nextId = Math.max(0, ...catalog.songs.map((song) => song.id)) + 1;
   const songs = catalog.songs.map((song) =>
-    inFolder.has(song.filePath) && !song.setIds.includes(slot) ? { ...song, setIds: [...song.setIds, slot] } : song,
+    inFolder.has(fileKeyOf(song.filePath)) && !song.setIds.includes(slot) ? { ...song, setIds: [...song.setIds, slot] } : song,
   );
-  const known = new Set(songs.map((song) => song.filePath));
+  const known = new Set(songs.map((song) => fileKeyOf(song.filePath)));
   for (const song of added) {
-    if (known.has(song.filePath)) continue;
-    known.add(song.filePath);
+    const key = fileKeyOf(song.filePath);
+    if (known.has(key)) continue;
+    known.add(key);
     songs.push({ ...song, id: nextId, setIds: [slot], likes: 0 });
     nextId += 1;
   }

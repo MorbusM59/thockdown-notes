@@ -16,6 +16,7 @@
 import type { MusicIndexing } from '@thockdown/visualizer/sound/musicIndexing'
 import type { NativeMusicPlugin, ScannedSong } from './nativeMusic'
 import { describeSongs } from './songFacts'
+import { fileKeyOf } from './musicLibrary'
 
 /** Folders listed per call: enough that the bridge's round trip is not the cost, few enough that the bar moves. */
 export const LIST_BATCH = 8
@@ -49,7 +50,7 @@ export async function scanFolder(
     pending = [...pending.slice(LIST_BATCH), ...step.folders]
     for (const path of step.paths) {
       paths.push(path)
-      if (!known.has(path)) fresh.push(path)
+      if (!known.has(fileKeyOf(path))) fresh.push(path)
     }
     publish({ scanning: { done: listed, total: found }, indexing: null })
   }

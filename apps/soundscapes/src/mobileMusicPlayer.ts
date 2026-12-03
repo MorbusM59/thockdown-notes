@@ -27,6 +27,7 @@ import { installNativeSoundscapeVisuals } from './nativeSoundscapeVisuals'
 import { nativeSoundscape } from './backgroundAudioHost'
 import {
   addScanToSet,
+  fileKeyOf,
   createSet,
   deleteSet,
   EMPTY_CATALOG,
@@ -212,7 +213,7 @@ async function addFolderTo(slot: PlaylistSlot): Promise<boolean> {
     waiting = []
   }
   try {
-    await scanFolder(plugin, uri, new Set(catalog.songs.map((song) => song.filePath)), publishMusicIndexing, (paths, added) => {
+    await scanFolder(plugin, uri, new Set(catalog.songs.map((song) => fileKeyOf(song.filePath))), publishMusicIndexing, (paths, added) => {
       if (paths.length > 0) catalog = addScanToSet(catalog, slot, uri, paths, [])
       waiting.push(...added)
       const now = performance.now()
