@@ -207,10 +207,20 @@ public class MainActivity extends BridgeActivity {
             visualizerOpen = visualizer;
             displayScale = scale;
             applyOrientation();
-            applySystemBars();
+            // Leaving the landscape visualizer, the bars come back only once
+            // the turn to portrait is drawn (releaseRotationHold): Android
+            // honours a window's rotationAnimation (the jump cut) only while
+            // that window is fullscreen, and bars shown before the turn gave
+            // the return the system's rotating animation.
+            View parent = (View) getBridge().getWebView().getParent();
+            barsAfterRotation = !visualizer && parent.getWidth() > parent.getHeight();
+            if (!barsAfterRotation) applySystemBars();
             applyDisplayScale(applied);
         });
     }
+
+    /** The system bars wait for the rotation to be drawn (setMode). */
+    private boolean barsAfterRotation = false;
 
     boolean landscape() {
         return landscape;
@@ -369,6 +379,11 @@ public class MainActivity extends BridgeActivity {
             rotationHold = () -> false;
             getWindow().getDecorView().getViewTreeObserver().addOnPreDrawListener(rotationHold);
         }
+        // A copy of the screen laid over a change of x n mode (scaleCover) is
+        // of the old orientation: drawn in the new one it showed the
+        // interface turned and enlarged for a frame. The hold keeps the
+        // system's own still of the old orientation up instead.
+        removeScaleCover();
         mainHandler.postDelayed(() -> {
             if (generation != rotationGeneration || rotationHold == null) return;
             trace("BOUND: the page never reported the rotation, drawing");
@@ -385,6 +400,10 @@ public class MainActivity extends BridgeActivity {
         rotationHold = null;
         rotationGeneration++;
         decor.invalidate();
+        if (barsAfterRotation) {
+            barsAfterRotation = false;
+            applySystemBars();
+        }
     }
 
     private void removeScaleCover() {
