@@ -151,3 +151,38 @@ describe('one entry per file', () => {
     expect(stored.songs[0]).toMatchObject({ id: 1, setIds: [11, 12], likes: -3 })
   })
 })
+
+describe('copies of one recording', () => {
+  const copy = (id: number, setIds: number[], likes = 0) =>
+    ({ ...song(id, setIds, 'Same'), artist: 'A', album: 'B', durationSec: 200.5, likes })
+  const library = (playMode: 'mix' | 'folder' | 'artist') => sanitizeCatalog({
+    ...catalog, playMode, activeSetIds: [11],
+    songs: [copy(1, [11], 2), song(2, [11]), copy(3, [11], -1)],
+  })
+
+  it('lists every file in folder mode and the recording once otherwise', () => {
+    expect(poolOf(library('folder'), []).map((entry) => entry.id)).toEqual([1, 2, 3])
+    expect(poolOf(library('mix'), settleRotation(library('mix'), [])).map((entry) => entry.id).sort()).toEqual([1, 2])
+    expect(poolOf(library('artist'), []).map((entry) => entry.id).sort()).toEqual([1, 2])
+  })
+
+  it('shares likes between copies', () => {
+    expect(library('mix').songs.map((entry) => entry.likes)).toEqual([2, 0, 2])
+    expect(likeSong(library('mix'), 3, 1).songs.map((entry) => entry.likes)).toEqual([3, 0, 3])
+  })
+
+  it('never plays a recording twice in a mix cycle', () => {
+    const lib = library('mix')
+    let rotation = settleRotation(lib, [], () => 0.5)
+    let current: number | null = null
+    const played: number[] = []
+    for (let i = 0; i < 4; i += 1) {
+      const move = nextSong(lib, rotation, current)
+      rotation = move.rotation
+      current = move.song!.id
+      played.push(current)
+    }
+    expect(played).not.toContain(3)
+    expect(nextSong(lib, rotation, 3).song!.id).not.toBe(1)
+  })
+})

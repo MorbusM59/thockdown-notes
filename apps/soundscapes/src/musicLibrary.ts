@@ -145,7 +145,7 @@ export function oneEntryPerFile(songs: readonly CatalogSong[]): CatalogSong[] {
 export function sanitizeCatalog(input: unknown): MusicCatalog {
   const stored = (input && typeof input === 'object' ? input : {}) as Partial<MusicCatalog>;
   return {
-    songs: Array.isArray(stored.songs) ? oneEntryPerFile(stored.songs.map((song) => ({ ...song, likes: clampLikes(song.likes ?? 0) }))) : [],
+    songs: Array.isArray(stored.songs) ? sharedLikes(oneEntryPerFile(stored.songs.map((song) => ({ ...song, likes: clampLikes(song.likes ?? 0) })))) : [],
     sets: Array.isArray(stored.sets) ? stored.sets : [],
     folders: Array.isArray(stored.folders) ? stored.folders : [],
     activeSetIds: Array.isArray(stored.activeSetIds) ? stored.activeSetIds : [],
@@ -239,7 +239,10 @@ export function addScanToSet(
     const key = fileKeyOf(song.filePath);
     if (known.has(key)) continue;
     known.add(key);
-    songs.push({ ...song, id: nextId, setIds: [slot], likes: 0 });
+    // A copy of a recording the library holds shares its likes (`likeSong`).
+    const twin = twinKeyOf(song);
+    const likes = twin === null ? 0 : (songs.find((entry) => twinKeyOf(entry) === twin)?.likes ?? 0);
+    songs.push({ ...song, id: nextId, setIds: [slot], likes });
     nextId += 1;
   }
   const folders = catalog.folders.some((folder) => folder.uri === uri && folder.setId === slot)
@@ -256,13 +259,79 @@ export function setCounts(catalog: MusicCatalog): Record<number, number> {
   return counts;
 }
 
-/** `songId` liked `steps` more (fewer when negative), held to the range (`musicPool.ts`'s `clampLikes`). */
+/**
+ * `songId` liked `steps` more (fewer when negative), held to the range
+ * (`musicPool.ts`'s `clampLikes`). Likes belong to the RECORDING, so every
+ * copy of it (`twinKeyOf`) takes the same value.
+ */
 export function likeSong(catalog: MusicCatalog, songId: number, steps: number): MusicCatalog {
   const song = catalog.songs.find((entry) => entry.id === songId);
   if (!song) return catalog;
   const likes = clampLikes(song.likes + steps);
   if (likes === song.likes) return catalog;
-  return { ...catalog, songs: catalog.songs.map((entry) => (entry.id === songId ? { ...entry, likes } : entry)) };
+  const twin = twinKeyOf(song);
+  const isCopy = (entry: CatalogSong) => entry.id === songId || (twin !== null && twinKeyOf(entry) === twin);
+  return { ...catalog, songs: catalog.songs.map((entry) => (isCopy(entry) ? { ...entry, likes } : entry)) };
+}
+
+/*
+ * COPIES: one recording kept as identical files in different folders. Folder
+ * mode lists and plays every file; mix and artist modes show and queue the
+ * recording ONCE, so a mix never plays it twice because it is stored twice.
+ * Its likes are shared (`likeSong`). A copy is recognized by what was read
+ * from the file when its folder was scanned (tags and length, `songFacts.ts`),
+ * never by reading files at play time; a song with no title or no length is
+ * never taken for a copy, since those are exactly the files nothing was read from.
+ */
+
+const twinKeys = new WeakMap<object, string | null>();
+
+/** What identifies the recording a song file holds, or null when too little was read to tell. */
+export function twinKeyOf(song: Pick<CatalogSong, 'title' | 'artist' | 'album' | 'durationSec'>): string | null {
+  const cached = twinKeys.get(song);
+  if (cached !== undefined) return cached;
+  const title = song.title.trim().toLowerCase();
+  // Decoded lengths of one file agree to the sample; a millisecond tells re-encodings apart.
+  const key = title && song.durationSec > 0
+    ? `${song.artist.trim().toLowerCase()}|${song.album.trim().toLowerCase()}|${title}|${Math.round(song.durationSec * 1000)}`
+    : null;
+  twinKeys.set(song, key);
+  return key;
+}
+
+/** `songs` with each recording once: the first copy (lowest id) stands for the rest. */
+function oneEntryPerRecording<T extends CatalogSong>(songs: readonly T[]): T[] {
+  const first = new Map<string, number>();
+  for (const song of songs) {
+    const key = twinKeyOf(song);
+    if (key !== null && (first.get(key) ?? Infinity) > song.id) first.set(key, song.id);
+  }
+  return songs.filter((song) => {
+    const key = twinKeyOf(song);
+    return key === null || first.get(key) === song.id;
+  });
+}
+
+/** Likes made one value per recording in a stored catalog, the strongest copy's. */
+function sharedLikes(songs: CatalogSong[]): CatalogSong[] {
+  const strongest = new Map<string, number>();
+  for (const song of songs) {
+    const key = twinKeyOf(song);
+    if (key !== null && Math.abs(song.likes) > Math.abs(strongest.get(key) ?? 0)) strongest.set(key, song.likes);
+  }
+  return songs.map((song) => {
+    const key = twinKeyOf(song);
+    const likes = key === null ? song.likes : (strongest.get(key) ?? song.likes);
+    return likes === song.likes ? song : { ...song, likes };
+  });
+}
+
+/** `songId` as the pool holds it: a copy left out of the pool stands as the copy that is in. */
+function pooledId(pool: readonly MusicSongEntry[], catalog: MusicCatalog, songId: number | null): number | null {
+  if (songId === null || pool.some((song) => song.id === songId)) return songId;
+  const song = catalog.songs.find((entry) => entry.id === songId);
+  const key = song ? twinKeyOf(song) : null;
+  return (key !== null && pool.find((entry) => twinKeyOf(entry) === key)?.id) || songId;
 }
 
 /** Every catalog song with its place in the mix; a song not placed yet comes last. */
@@ -274,7 +343,7 @@ export function libraryOf(catalog: MusicCatalog, rotation: MusicRotation): Music
 /** The pool in queue order: the active sets' songs that pass the filter, as the play mode orders them. */
 export function poolOf(catalog: MusicCatalog, rotation: MusicRotation): MusicSongEntry[] {
   const pool = libraryOf(catalog, rotation).filter(createPoolMatcher({ slots: catalog.activeSetIds, filter: catalog.filter }));
-  return queueOrder(pool, catalog.playMode);
+  return queueOrder(catalog.playMode === 'folder' ? pool : oneEntryPerRecording(pool), catalog.playMode);
 }
 
 /**
@@ -306,16 +375,19 @@ function applied(move: QueueMove<MusicSongEntry>, rotation: MusicRotation): Rota
 
 /** NEXT: `currentId` (null at the start) is left and the queue's next song plays (`musicPool.ts`'s `advance`). */
 export function nextSong(catalog: MusicCatalog, rotation: MusicRotation, currentId: number | null): RotationMove {
-  return applied(advance(poolOf(catalog, rotation), catalog.playMode, currentId), rotation);
+  const pool = poolOf(catalog, rotation);
+  return applied(advance(pool, catalog.playMode, pooledId(pool, catalog, currentId)), rotation);
 }
 
 /** A song chosen from the list plays now (`musicPool.ts`'s `choose`); one the pool does not hold is played as given. */
 export function chooseSong(catalog: MusicCatalog, rotation: MusicRotation, currentId: number | null, songId: number): RotationMove {
-  const move = applied(choose(poolOf(catalog, rotation), catalog.playMode, currentId, songId), rotation);
+  const pool = poolOf(catalog, rotation);
+  const move = applied(choose(pool, catalog.playMode, pooledId(pool, catalog, currentId), pooledId(pool, catalog, songId)!), rotation);
   return move.song ? move : { ...move, song: libraryOf(catalog, rotation).find((song) => song.id === songId) ?? null };
 }
 
 /** PREVIOUS: the rotation once `currentId` was interrupted to go back to `previousId` (`musicPool.ts`'s `stepBack`). */
 export function stepBackRotation(catalog: MusicCatalog, rotation: MusicRotation, currentId: number | null, previousId: number): MusicRotation {
-  return withDues(rotation, stepBack(poolOf(catalog, rotation), catalog.playMode, currentId, previousId));
+  const pool = poolOf(catalog, rotation);
+  return withDues(rotation, stepBack(pool, catalog.playMode, pooledId(pool, catalog, currentId), pooledId(pool, catalog, previousId)!));
 }
