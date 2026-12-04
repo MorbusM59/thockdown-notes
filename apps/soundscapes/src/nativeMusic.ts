@@ -60,7 +60,7 @@ export interface NativeMusicPlugin {
   addListener(event: 'loopHeard', listener: (data: { frame: number; sampleRate: number; heardNanos: number; sentNanos: number }) => void): Promise<PluginListenerHandle>
   /** What the music's output is doing, as text, for the Debugging section. */
   getDiagnostics(): Promise<{ text: string }>
-  /** The song changes log (SongLog.java): every step from the ask until its song is heard, kept while switched on. */
+  /** The playback log (PlaybackLog.java): the page's actions, the sessions' and every step until its song is heard, kept while switched on. */
   setPlaybackLog(options: { on: boolean }): Promise<void>
   getPlaybackLog(): Promise<{ text: string }>
   clearPlaybackLog(): Promise<void>
