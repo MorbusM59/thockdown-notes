@@ -174,6 +174,7 @@ final class MusicSession {
 
     /** Play with `stageJson` (MusicStage), starting the music if it is not playing; the soundstage otherwise. */
     synchronized void play(String stageJson) {
+        PlaybackLog.add("music session: play (renderer " + (renderer != null) + ", paused " + (output != null && output.isPaused()) + ", channel " + channelOn() + ")");
         setStoredStage(stageJson);
         if (!channelOn()) return;
         if (startingSong != null) {
@@ -254,6 +255,7 @@ final class MusicSession {
     }
 
     synchronized void pause() {
+        PlaybackLog.add("music session: pause");
         if (output == null) return;
         output.setPaused(true);
         report();
@@ -275,6 +277,7 @@ final class MusicSession {
      * paused, it resumes.
      */
     synchronized void choose(int songId) {
+        PlaybackLog.add("music session: choose " + songId + " (renderer " + (renderer != null) + ", channel " + channelOn() + ")");
         if (!channelOn()) return;
         boolean starting = renderer == null || output.isPaused();
         if (renderer == null) {
@@ -309,6 +312,7 @@ final class MusicSession {
 
     /** Switch the music channel in or out of the mix (MUSIC CHANNEL above). */
     synchronized void setChannel(boolean on) {
+        PlaybackLog.add("music session: channel " + on + " (was " + channelOn() + ")");
         if (channelOn() == on) return;
         channel = on;
         write(CHANNEL_FILE, on ? "on" : "off");
@@ -352,6 +356,7 @@ final class MusicSession {
 
     /** End the music: the renderer and the lane close. */
     synchronized void stop() {
+        PlaybackLog.add("music session: stop");
         handler.removeCallbacks(endScheduledRun);
         scheduledRun = false;
         close();
@@ -454,6 +459,7 @@ final class MusicSession {
 
     /** Resume paused music (the media controls); nothing without music or with its channel switched out. */
     synchronized void resume() {
+        PlaybackLog.add("music session: resume");
         if (output == null || !output.isPaused() || !channelOn()) return;
         output.setPaused(false);
         // A stream that ran out while paused starts the pool's next pick, as play does.

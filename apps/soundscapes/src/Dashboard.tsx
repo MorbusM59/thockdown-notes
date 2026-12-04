@@ -7,6 +7,7 @@
  * The phone has no right press, so the desktop music bar's right-click skip
  * is a button of its own here.
  */
+import { logPlayback } from './playbackLog'
 import { type CSSProperties, type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { OptionsFixedSection } from '@thockdown/interaction/OptionsFixedSection'
 import { CompactScrollbarSlider } from '@thockdown/interaction/CompactScrollbarSlider'
@@ -423,6 +424,7 @@ export function DashboardDock({ page, onOpenPool, timeLeft, timerFace, timerLabe
   const bottomChoices = folds.bottom === 'layouts' ? layoutChoices : folds.bottom === 'soundstages' ? stageChoices : []
   const toggleMusicChannel = () => {
     // Switched out, the music pauses; switched in while the mix plays, it joins it at once.
+    logPlayback(() => `music channel button: ${!musicChannel} (mix heard ${heard})`)
     setMusicChannel(!musicChannel)
     if (!musicChannel && heard) void startMusic()
   }
