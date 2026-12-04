@@ -77,9 +77,9 @@ export const DEBUG_LOGS: readonly DebugLog[] = [
     label: 'Playback',
     icon: 'fa-forward-step',
     isOn: () => flagOn(SONG_FLAG),
-    setOn: (on) => { setFlag(SONG_FLAG, on); setPlaybackLogOn(on); void nativeMusic?.setSongLog({ on }) },
-    read: async () => (nativeMusic ? (await nativeMusic.getSongLog()).text : ''),
-    clear: () => { void nativeMusic?.clearSongLog() },
+    setOn: (on) => { setFlag(SONG_FLAG, on); setPlaybackLogOn(on); void nativeMusic?.setPlaybackLog({ on }) },
+    read: async () => (nativeMusic ? (await nativeMusic.getPlaybackLog()).text : ''),
+    clear: () => { void nativeMusic?.clearPlaybackLog() },
   },
   {
     id: 'output',
@@ -121,6 +121,6 @@ export const DEBUG_LOGS: readonly DebugLog[] = [
 
 /** Resumes the logs left on at the last run (the native side forgets its switch with the process). */
 export function resumeDebugLogs(): void {
-  if (flagOn(SONG_FLAG)) void nativeMusic?.setSongLog({ on: true })
+  if (flagOn(SONG_FLAG)) void nativeMusic?.setPlaybackLog({ on: true })
   if (flagOn(OUTPUT_FLAG)) runOutputLog(true)
 }

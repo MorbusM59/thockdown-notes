@@ -61,9 +61,9 @@ export interface NativeMusicPlugin {
   /** What the music's output is doing, as text, for the Debugging section. */
   getDiagnostics(): Promise<{ text: string }>
   /** The song changes log (SongLog.java): every step from the ask until its song is heard, kept while switched on. */
-  setSongLog(options: { on: boolean }): Promise<void>
-  getSongLog(): Promise<{ text: string }>
-  clearSongLog(): Promise<void>
+  setPlaybackLog(options: { on: boolean }): Promise<void>
+  getPlaybackLog(): Promise<{ text: string }>
+  clearPlaybackLog(): Promise<void>
   /** A line from the page into the playback log. */
   addLogLine(options: { line: string }): Promise<void>
   /** Put `text` on the clipboard (a hold is not a gesture the WebView's clipboard accepts). */

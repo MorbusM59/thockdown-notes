@@ -352,6 +352,13 @@ public class MusicPlugin extends Plugin {
         call.resolve();
     }
 
+    /** A line from the page into the playback log (its own actions, in the same timeline as the sessions'). */
+    @PluginMethod
+    public void addLogLine(PluginCall call) {
+        PlaybackLog.add("page: " + call.getString("line", ""));
+        call.resolve();
+    }
+
     @PluginMethod
     public void getPlaybackLog(PluginCall call) {
         JSObject out = new JSObject();
