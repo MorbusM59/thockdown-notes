@@ -12,6 +12,7 @@
  * same preferences state on its return (followSession), so those controls
  * are more controls, not a second path to the engine.
  */
+import { resumeDebugLogs } from './debugLogs'
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactElement } from 'react'
 import { useDisplayMode } from './useDisplayMode'
 import { readNowPlaying, subscribeNowPlaying } from '@thockdown/visualizer/sound/nowPlaying'
@@ -346,6 +347,7 @@ export function MobileSoundscapeApp() {
     if (!nativeMusic) return
     let stop: (() => void) | null = null
     let cancelled = false
+    resumeDebugLogs()
     void startMobileMusicPlayer(nativeMusic).then((stopPlayer) => {
       if (cancelled) stopPlayer()
       else {
