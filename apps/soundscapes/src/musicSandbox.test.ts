@@ -96,7 +96,7 @@ describe('the music sandbox', () => {
 
   it('walks the queue: next, previous through what played, and a chosen song', () => {
     const music = sandbox();
-    const songs = [1, 2, 3, 4].map((id) => ({ id, filePath: `content://music/${id}`, setIds: [1], title: '', artist: '', album: '', durationSec: 0, likes: 0 }));
+    const songs = [1, 2, 3, 4].map((id) => ({ id, filePath: `content://music/${id}.ogg`, setIds: [1], title: '', artist: '', album: '', durationSec: 0, likes: 0 }));
     music.musicCatalog(JSON.stringify({ songs, sets: [{ slot: 1, name: 'One', icon: null }], folders: [], activeSetIds: [1], filter: { query: '', enabled: true }, playMode: 'mix' }));
     // A rotation written by the priority rotation this replaced: its songs are placed afresh.
     music.musicRotation(JSON.stringify([{ id: 1, priority: 4, favorability: 1 }]));
@@ -122,7 +122,7 @@ describe('the music sandbox', () => {
 });
 
 describe('the car\'s view of the library', () => {
-  const songs = [1, 2, 3].map((id) => ({ id, filePath: `content://music/${id}`, setIds: [id === 3 ? 2 : 1], title: `Song ${id}`, artist: '', album: '', durationSec: 0, likes: 0 }));
+  const songs = [1, 2, 3].map((id) => ({ id, filePath: `content://music/${id}.ogg`, setIds: [id === 3 ? 2 : 1], title: `Song ${id}`, artist: '', album: '', durationSec: 0, likes: 0 }));
   const sets = [{ slot: 1, name: 'One', icon: null }, { slot: 2, name: 'Two', icon: null }];
 
   it('queues the pool and edits the sets and the filter by the page\'s rules', () => {

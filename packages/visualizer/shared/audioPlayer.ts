@@ -199,6 +199,20 @@ export const AUDIO_EXTENSIONS = new Set([
   '.mp3', '.wav', '.ogg', '.flac', '.m4a', '.aac', '.opus', '.weba', '.webm',
 ]);
 
+/**
+ * Whether `path` names a file of a supported audio format, by its
+ * extension: a file path or a content URI alike (whose name follows the last
+ * `/` or encoded `%2F`). The one rule both apps' libraries admit songs by,
+ * so a format a player cannot decode (WMA) never enters a pool.
+ */
+export function isAudioFilePath(path: string): boolean {
+  const lower = path.toLowerCase()
+  const nameStart = Math.max(lower.lastIndexOf('/') + 1, lower.lastIndexOf('%2f') + 3)
+  const name = lower.slice(nameStart)
+  const dot = name.lastIndexOf('.')
+  return dot >= 0 && AUDIO_EXTENSIONS.has(name.slice(dot))
+}
+
 /** FA icon classes used for each visible playlist button (bottom row). */
 export const PLAYLIST_SLOT_ICONS: Record<PlaylistButtonSlot, string> = {
   2: 'fa-solid fa-radio',

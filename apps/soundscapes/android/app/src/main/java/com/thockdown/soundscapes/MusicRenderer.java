@@ -538,7 +538,7 @@ final class MusicRenderer {
         isolate.evaluateJavaScriptAsync("musicConfigure(" + JSONObject.quote(settings) + ")").get();
     }
 
-    /** At most this many songs in a row that cannot be decoded are passed over before the stream ends. */
+    /** At least this many songs in a row that cannot be decoded are passed over before the stream ends (or the whole pool, when larger). */
     private static final int MAX_UNPLAYABLE = 8;
 
     /**
@@ -557,7 +557,16 @@ final class MusicRenderer {
         ended = false;
         Exception unplayable = null;
         int passedOver = 0;
-        for (; song != null && passedOver < MAX_UNPLAYABLE; passedOver += 1) {
+        // Every song of the pool may be tried once: a run of unplayable files
+        // (a whole album in a format that cannot be decoded) longer than a
+        // fixed count stopped the music while playable songs were left.
+        int tries = MAX_UNPLAYABLE;
+        try {
+            tries = Math.max(tries, Integer.parseInt(isolate.evaluateJavaScriptAsync("musicPoolSize()").get()));
+        } catch (NumberFormatException unread) {
+            // The fixed count.
+        }
+        for (; song != null && passedOver < tries; passedOver += 1) {
             decoding = song;
             uris.put(song.id, song.uri);
             try {

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { addScanToSet, fileKeyOf, chooseSong, createSet, deleteSet, likeSong, nextSong, poolOf, removeFromSet, sanitizeCatalog, sanitizeRotation, setCounts, withPoolFilter, RECENT_FILTER_LIMIT, settleRotation, stepBackRotation, type MusicCatalog } from './musicLibrary';
 
 function song(id: number, setIds: number[], title = `Song ${id}`) {
-  return { id, filePath: `content://music/${id}`, setIds, title, artist: '', album: '', durationSec: 0, likes: 0 };
+  return { id, filePath: `content://music/${id}.ogg`, setIds, title, artist: '', album: '', durationSec: 0, likes: 0 };
 }
 
 const catalog: MusicCatalog = {
@@ -45,7 +45,7 @@ describe('the Android music library', () => {
   });
 
   it('plays in folder order when the mode says so', () => {
-    const ordered = { ...catalog, playMode: 'folder' as const, songs: catalog.songs.map((entry) => ({ ...entry, filePath: `content://music/${5 - entry.id}` })) };
+    const ordered = { ...catalog, playMode: 'folder' as const, songs: catalog.songs.map((entry) => ({ ...entry, filePath: `content://music/${5 - entry.id}.ogg` })) };
     expect(poolOf(ordered, rotation).map((entry) => entry.id)).toEqual([4, 2, 1]);
     expect(nextSong(ordered, rotation, 2)).toEqual({ song: expect.objectContaining({ id: 1 }), rotation });
   });
@@ -92,11 +92,11 @@ describe('the Android music library', () => {
     const created = createSet(catalog);
     const slot = created.slot;
     expect(created.catalog.activeSetIds).toEqual([...catalog.activeSetIds, slot]);
-    const scanned = addScanToSet(created.catalog, slot, 'tree://a', ['content://music/3', 'content://new'], [
-      { filePath: 'content://new', title: 'New', artist: '', album: '', durationSec: 1 },
+    const scanned = addScanToSet(created.catalog, slot, 'tree://a', ['content://music/3.ogg', 'content://new.ogg'], [
+      { filePath: 'content://new.ogg', title: 'New', artist: '', album: '', durationSec: 1 },
     ]);
     expect(setCounts(scanned)[slot]).toBe(2);
-    expect(scanned.songs.find((entry) => entry.filePath === 'content://new')?.id).toBe(5);
+    expect(scanned.songs.find((entry) => entry.filePath === 'content://new.ogg')?.id).toBe(5);
     const deleted = deleteSet(scanned, slot);
     expect(deleted.released).toEqual(['tree://a']);
     expect(deleted.catalog.songs.map((entry) => entry.id)).toEqual([1, 2, 3, 4]);

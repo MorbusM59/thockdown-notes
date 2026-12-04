@@ -32,6 +32,7 @@ import {
 } from '@thockdown/visualizer/shared/musicPool';
 import {
   createPoolMatcher,
+  isAudioFilePath,
   defaultMusicSetName,
   EMPTY_POOL_FILTER,
   sanitizePoolFilter,
@@ -145,7 +146,8 @@ export function oneEntryPerFile(songs: readonly CatalogSong[]): CatalogSong[] {
 export function sanitizeCatalog(input: unknown): MusicCatalog {
   const stored = (input && typeof input === 'object' ? input : {}) as Partial<MusicCatalog>;
   return {
-    songs: Array.isArray(stored.songs) ? sharedLikes(oneEntryPerFile(stored.songs.map((song) => ({ ...song, likes: clampLikes(song.likes ?? 0) })))) : [],
+    // A song of a format the phone cannot decode (added before formats were checked) is dropped.
+    songs: Array.isArray(stored.songs) ? sharedLikes(oneEntryPerFile(stored.songs.filter((song) => isAudioFilePath(song.filePath)).map((song) => ({ ...song, likes: clampLikes(song.likes ?? 0) })))) : [],
     sets: Array.isArray(stored.sets) ? stored.sets : [],
     folders: Array.isArray(stored.folders) ? stored.folders : [],
     activeSetIds: Array.isArray(stored.activeSetIds) ? stored.activeSetIds : [],
@@ -340,10 +342,34 @@ export function libraryOf(catalog: MusicCatalog, rotation: MusicRotation): Music
   return catalog.songs.map((song) => ({ ...song, due: dues.get(song.id) ?? Number.POSITIVE_INFINITY }));
 }
 
+/**
+ * The pool's MEMBERS, computed once per catalog (catalogs are never
+ * mutated, every change is a new one): which songs the active sets and the
+ * filter admit, one entry per recording outside folder order. Matching the
+ * filter over a few thousand songs is the expensive part of a pool, and it
+ * does not depend on the rotation, which changes on every song played.
+ */
+const poolMembers = new WeakMap<MusicCatalog, CatalogSong[]>();
+
+function membersOf(catalog: MusicCatalog): CatalogSong[] {
+  const cached = poolMembers.get(catalog);
+  if (cached) return cached;
+  const matches = catalog.songs.filter(createPoolMatcher({ slots: catalog.activeSetIds, filter: catalog.filter }));
+  const members = catalog.playMode === 'folder' ? matches : oneEntryPerRecording(matches);
+  poolMembers.set(catalog, members);
+  return members;
+}
+
+/** The last pool computed, for the same catalog and rotation asked again (several reads per song step). */
+let lastPool: { catalog: MusicCatalog; rotation: MusicRotation; pool: MusicSongEntry[] } | null = null;
+
 /** The pool in queue order: the active sets' songs that pass the filter, as the play mode orders them. */
 export function poolOf(catalog: MusicCatalog, rotation: MusicRotation): MusicSongEntry[] {
-  const pool = libraryOf(catalog, rotation).filter(createPoolMatcher({ slots: catalog.activeSetIds, filter: catalog.filter }));
-  return queueOrder(catalog.playMode === 'folder' ? pool : oneEntryPerRecording(pool), catalog.playMode);
+  if (lastPool && lastPool.catalog === catalog && lastPool.rotation === rotation) return lastPool.pool;
+  const dues = new Map(rotation.map((entry) => [entry.id, entry.due]));
+  const pool = queueOrder(membersOf(catalog).map((song) => ({ ...song, due: dues.get(song.id) ?? Number.POSITIVE_INFINITY })), catalog.playMode);
+  lastPool = { catalog, rotation, pool };
+  return pool;
 }
 
 /**
@@ -351,6 +377,8 @@ export function poolOf(catalog: MusicCatalog, rotation: MusicRotation): MusicSon
  * (`musicPool.ts`'s `settleDues`): songs gone from the catalog are dropped.
  */
 export function settleRotation(catalog: MusicCatalog, rotation: MusicRotation, random: () => number = Math.random): MusicRotation {
+  // Already settled (every song placed, nothing gone): the same rotation, so what was computed from it stays valid.
+  if (rotation.length === catalog.songs.length && rotation.every((entry, index) => entry.id === catalog.songs[index].id && Number.isFinite(entry.due))) return rotation;
   const dues = new Map(rotation.map((entry) => [entry.id, entry.due]));
   const library = catalog.songs.map((song) => ({ id: song.id, likes: song.likes, due: dues.get(song.id) ?? null }));
   const placed = new Map(settleDues(library, random));
