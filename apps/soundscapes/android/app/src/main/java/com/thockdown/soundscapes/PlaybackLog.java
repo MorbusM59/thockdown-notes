@@ -13,6 +13,12 @@ final class PlaybackLog {
     private static final int LIMIT = 400;
     private static final java.util.ArrayDeque<String> LINES = new java.util.ArrayDeque<>();
     private static volatile boolean on = false;
+    /** Told after every line added (MusicPlugin's `playbackLogged` event), so the page never polls the log. */
+    private static volatile Runnable listener = null;
+
+    static void setListener(Runnable value) {
+        listener = value;
+    }
 
     private PlaybackLog() {}
 
@@ -27,6 +33,8 @@ final class PlaybackLog {
             LINES.addLast(stamped);
             while (LINES.size() > LIMIT) LINES.removeFirst();
         }
+        Runnable current = listener;
+        if (current != null) current.run();
     }
 
     static String text() {

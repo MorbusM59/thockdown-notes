@@ -50,10 +50,19 @@ export function layerTrace(): string[] {
   return (window as unknown as { __layerTrace?: string[] }).__layerTrace ?? []
 }
 
+const layerListeners = new Set<() => void>()
+
+/** Told on every line the test writes. */
+export function subscribeLayerTrace(listener: () => void): () => void {
+  layerListeners.add(listener)
+  return () => layerListeners.delete(listener)
+}
+
 function log(line: string): void {
   const store = window as unknown as { __layerTrace?: string[] }
   ;(store.__layerTrace ??= []).push(line)
   console.info(`[layers] ${line}`)
+  for (const listener of layerListeners) listener()
 }
 
 /** Runs the test if it is switched on; the returned stop ends it early (leaving the visualizer). */

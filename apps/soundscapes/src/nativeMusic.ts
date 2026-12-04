@@ -60,12 +60,14 @@ export interface NativeMusicPlugin {
   addListener(event: 'loopHeard', listener: (data: { frame: number; sampleRate: number; heardNanos: number; sentNanos: number }) => void): Promise<PluginListenerHandle>
   /** What the music's output is doing, as text, for the Debugging section. */
   getDiagnostics(): Promise<{ text: string }>
-  /** The song changes log (SongLog.java): every step from the ask until its song is heard, kept while switched on. */
-  setSongLog(options: { on: boolean }): Promise<void>
-  getSongLog(): Promise<{ text: string }>
-  clearSongLog(): Promise<void>
+  /** The playback log (PlaybackLog.java): the page's actions, the sessions' and every step until its song is heard, kept while switched on. */
+  setPlaybackLog(options: { on: boolean }): Promise<void>
+  getPlaybackLog(): Promise<{ text: string }>
+  clearPlaybackLog(): Promise<void>
   /** A line from the page into the playback log. */
   addLogLine(options: { line: string }): Promise<void>
+  /** A line was added to the playback log. */
+  addListener(event: 'playbackLogged', listener: () => void): Promise<PluginListenerHandle>
   /** Put `text` on the clipboard (a hold is not a gesture the WebView's clipboard accepts). */
   copyText(options: { text: string }): Promise<void>
   /** What is heard changed (a new song, another second, play or pause): the song and the seconds into it at the output's playhead `frame`. */
