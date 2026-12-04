@@ -73,3 +73,8 @@ Each entry gives what changed, what Joe saw, the root cause, the fix, and the le
 7. **No tuning offsets.** A constant that makes sync look right is a bug being hidden.
 8. **Land on main once the emulator tests are green**, as its own commit so it can be reverted alone, and tell Joe it is in `android-latest` for his device check. Speed or cleanup alone never justifies a sync-path change.
 9. **Add an entry here** for every regression: what changed, the symptom, the cause, the fix, and the lesson.
+
+### 2026-12-04 · Song steps: the foreground buffer and a flush when music plays alone (#221, #222)
+- **Change:** the foreground device buffer is the platform's minimum, not twice it (#221; it had been 0.16 s on one route and 0.66 s on another, same headset). A music step flushes the device buffer through the existing resync when no other lane is heard (`AudioOutput.cutFor`), and the next song's file is opened ahead (`MusicRenderer.prepareNext`) (#222).
+- **Rejected first:** a PERFORMANCE_MODE_NONE foreground track (#219, closed) moved the reported frame's latency by 70 to 90 ms against the power-saving tracks; `MusicReportClockTest` caught it.
+- **Lesson:** a track's KIND is a sync-path change as much as its depth: keep one kind across foreground and background.
