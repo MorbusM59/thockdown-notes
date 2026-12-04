@@ -64,6 +64,8 @@ export interface NativeMusicPlugin {
   setSongLog(options: { on: boolean }): Promise<void>
   getSongLog(): Promise<{ text: string }>
   clearSongLog(): Promise<void>
+  /** Put `text` on the clipboard (a hold is not a gesture the WebView's clipboard accepts). */
+  copyText(options: { text: string }): Promise<void>
   /** What is heard changed (a new song, another second, play or pause): the song and the seconds into it at the output's playhead `frame`. */
   addListener(event: 'heard', listener: (data: { songId: number | null; seconds: number; frame: number; sampleRate: number; playing: boolean; audible: boolean; heardNanos: number; sentNanos: number }) => void): Promise<PluginListenerHandle>
   /** Spectrum frames (spectrumFrames.ts's batches, as JSON text; nativeMusicListening.ts reads them). */

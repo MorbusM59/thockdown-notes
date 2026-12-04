@@ -10,6 +10,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useAccordionSectionOpen } from '@thockdown/interaction/accordionSectionOpen'
 import { TapHoldButton } from './Dashboard'
+import { nativeMusic } from './nativeMusic'
 import { DEBUG_LOGS, type DebugLog } from './debugLogs'
 import { lastVisualizerFrameRate, readVisualizerFrameRate } from './visualizerFrameRate'
 
@@ -81,7 +82,7 @@ export function MusicDiagnostics() {
               heard={unseen}
               className="debug-log-bottom"
               onTap={() => show(log)}
-              onHold={() => { void navigator.clipboard?.writeText(`${__BUILD_MARK__}\n${log.label}\n${text}`) }}
+              onHold={() => { void nativeMusic?.copyText({ text: `${__BUILD_MARK__}\n${log.label}\n${text}` }) }}
             >
               <span className="fa-solid fa-align-left" aria-hidden="true" />
             </TapHoldButton>
