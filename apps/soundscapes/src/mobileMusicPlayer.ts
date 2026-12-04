@@ -44,6 +44,7 @@ import {
   setSetIcon,
   type MusicCatalog,
   withPoolFilter,
+  nextSong,
   type MusicRotation,
 } from './musicLibrary'
 import { loadMusicLibrary, type NativeMusicPlugin, type ScannedSong } from './nativeMusic'
@@ -53,6 +54,27 @@ import type { PlayMode } from '@thockdown/visualizer/shared/musicPool'
 let catalog: MusicCatalog = EMPTY_CATALOG
 let rotation: MusicRotation = []
 let heardSongId: number | null = null
+/**
+ * The song a step or a choice made here goes to, shown at once: the native
+ * side takes a moment to open and decode it, and the screen must not wait
+ * for the audio. Cleared when the next song is heard, which is then shown
+ * (normally this one; another if the native side passed over a song it
+ * could not open). Only what is SHOWN: the heard clock, the visualizer and
+ * the beat map follow the song heard (createNativeMusicListening).
+ */
+let steppedSongId: number | null = null
+
+/** The song shown as playing: a step's target until the next song is heard, else the song heard. */
+function shownSongId(): number | null {
+  return steppedSongId ?? heardSongId
+}
+
+/** Show `songId` as playing now, ahead of it being heard. */
+function showStep(songId: number | null): void {
+  if (songId === null || songId === shownSongId()) return
+  steppedSongId = songId
+  publish()
+}
 // The music's own levels. Reverb and room are the soundstage's on the phone
 // (the Soundstages tab), so the visualizer's level bars move only the volume.
 let levels: SoundLevels = { volume: loadVolume(), reverb: 0, room: 0 }
@@ -167,6 +189,7 @@ async function playSong(songId: number): Promise<void> {
   if (!plugin || stageJson === null) return
   setMusicChannel(true)
   setPlaying(true)
+  showStep(songId)
   // choose alone starts playback natively (MusicSession.choose), silent until
   // the chosen song is heard: a play first would let the paused song be heard.
   await plugin.setStage({ stage: stageJson })
@@ -253,6 +276,11 @@ const actions = {
       void startMusic()
       return
     }
+    // NEXT is shown at once: the same pick the renderer makes (musicSandbox.ts's
+    // musicJump), from the rotation it reports on every move ('rotation').
+    // PREVIOUS walks the renderer's history, which this page does not hold,
+    // so it is shown when heard.
+    if (direction > 0) showStep(nextSong(catalog, rotation, shownSongId()).song?.id ?? null)
     void plugin.jump({ direction })
   },
   playFromPool(id: number) {
@@ -336,7 +364,7 @@ function publish(): void {
   const slots = catalog.sets.map((set) => set.slot)
   publishNowPlaying({
     ...actions,
-    song: entryOf(heardSongId),
+    song: entryOf(shownSongId()),
     pool: { slots, active: catalog.activeSetIds, counts: setCounts(catalog), filter: catalog.filter, playMode: catalog.playMode },
     musicSets: catalog.sets,
     levels,
@@ -370,11 +398,14 @@ export async function startMobileMusicPlayer(native: NativeMusicPlugin): Promise
     setPlaying(heard.playing)
     if (heard.songId === heardSongId) return
     heardSongId = heard.songId
-    // A new song means the renderer picked (or was told to): its rotation moved.
-    void native.getLibrary().then((library) => {
-      rotation = sanitizeRotation(JSON.parse(library.rotation || '[]'))
-      publish()
-    })
+    steppedSongId = null
+    publish()
+  })
+  // Every move of the renderer's rotation, as it happens: the queue the lists
+  // show, and the pick a NEXT shown at once is made from.
+  const rotated = await native.addListener('rotation', ({ rotation: json }) => {
+    rotation = sanitizeRotation(JSON.parse(json || '[]'))
+    publish()
   })
   // The renderer died (MusicRenderer's onFailure): logged, and the music
   // started again once, where the session left it. Nothing to play is logged
@@ -399,6 +430,7 @@ export async function startMobileMusicPlayer(native: NativeMusicPlugin): Promise
     recovery.cancel()
     cancelMusicRecovery = () => {}
     void handle.remove()
+    void rotated.remove()
     void failure.remove()
     void edited.remove()
     void switched.remove()

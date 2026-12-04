@@ -68,6 +68,7 @@ export interface NativeMusicPlugin {
   /** The catalog changed away from the page (Android Auto chose a set or a filter), by the page's own rules: reload it. */
   addListener(event: 'catalog', listener: (data: { catalog: string }) => void): Promise<PluginListenerHandle>;
   /** The music channel was switched (MusicSession.setChannel), the car's switch included. */
+  addListener(event: 'rotation', listener: (data: { rotation: string }) => void): Promise<PluginListenerHandle>;
   addListener(event: 'channel', listener: (data: { on: boolean }) => void): Promise<PluginListenerHandle>;
   addListener(event: 'stage', listener: (data: { id: string }) => void): Promise<PluginListenerHandle>
   addListener(event: 'failure', listener: (data: { message: string }) => void): Promise<PluginListenerHandle>

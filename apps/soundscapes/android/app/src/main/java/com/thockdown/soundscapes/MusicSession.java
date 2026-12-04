@@ -56,6 +56,9 @@ final class MusicSession {
 
         /** The music channel was switched (the page's own switch included): the page's toggle follows. */
         void onChannel(boolean on);
+
+        /** The renderer moved the rotation (a step, a choice, a song's end): the page's queue follows at once, so it can show a step's song before it is heard. */
+        void onRotation(String rotationJson);
     }
 
     private static final String CATALOG_FILE = "music-catalog.json";
@@ -611,9 +614,12 @@ final class MusicSession {
 
             @Override
             public void onRotation(String rotationJson) {
+                Listener current;
                 synchronized (MusicSession.this) {
                     MusicSession.this.rotationJson = rotationJson;
+                    current = listener;
                 }
+                if (current != null) current.onRotation(rotationJson);
                 // In order, after every earlier write; a later report supersedes it on disk.
                 WRITER.execute(() -> write(ROTATION_FILE, rotationJson));
             }

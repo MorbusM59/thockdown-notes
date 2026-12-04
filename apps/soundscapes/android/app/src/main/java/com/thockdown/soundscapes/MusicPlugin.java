@@ -81,6 +81,14 @@ public class MusicPlugin extends Plugin {
             // Retained, as a catalog: the car switches the channel with the page paused.
             notifyListeners("channel", data, true);
         }
+
+        @Override
+        public void onRotation(String rotationJson) {
+            JSObject data = new JSObject();
+            data.put("rotation", rotationJson);
+            // Retained, as a catalog: the car steps songs with the page paused.
+            notifyListeners("rotation", data, true);
+        }
     };
 
     /** The delay calibration's loop while it plays (CalibrationLoop), or null. */
