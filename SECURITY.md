@@ -1,6 +1,6 @@
 # Security policy
 
-This repository holds two apps: **Thockdown Notes** (desktop, Electron) and **Thockdown Soundscapes** (Android). Both are developed by one person.
+This repository holds two apps: **Thockdown Notes** (desktop, Electron) and **Thockdown Soundkeeper** (Android). Both are developed by one person.
 
 ## Reporting a vulnerability
 
