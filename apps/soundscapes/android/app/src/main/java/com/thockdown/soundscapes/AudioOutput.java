@@ -38,9 +38,16 @@ import java.util.List;
  * (MainActivity stopped: the screen off, another app in front) it is
  * DEEP_BUFFER_SEC deep, so the writer fills it in long bursts and sleeps in
  * between instead of waking for every few tens of milliseconds of audio.
- * The track asks for PERFORMANCE_MODE_POWER_SAVING, which lets the platform
- * route it to its deep-buffer output, where the audio hardware plays long
- * periods without the processor. A deep buffer commits more audio than a
+ * THE TRACK'S KIND follows the depth: in the foreground an ordinary PCM
+ * track (PERFORMANCE_MODE_NONE) with a buffer of SHALLOW_FRAMES, which the
+ * platform clamps to the least it can play from; in the background a track
+ * that asks for PERFORMANCE_MODE_POWER_SAVING, which lets the platform route
+ * it to its deep-buffer output, where the audio hardware plays long periods
+ * without the processor (offloaded, where the device can). Every track was
+ * power-saving once, foreground included: that output's smallest buffer
+ * was about 0.4 s on a phone, doubled to 0.8 s here, and every splice margin
+ * (a song change, a seek) waited behind it twice, once in the margin and
+ * once in the device. A change of kind is a HANDOVER to a new track (`drain`). A deep buffer commits more audio than a
  * splice margin used to leave, so `committedSec` follows the depth (the
  * renderers hand it to their sandboxes with every step), and anything that
  * must be heard at once (a pause or resume, the return to the foreground) RESYNCS:
@@ -127,15 +134,27 @@ final class AudioOutput {
     private long playedNanos = 0;
     /** The track's allocated capacity, which the deep depth uses whole. */
     private final int bufferBytes;
-    /** The small depth, in frames: the foreground's. */
-    private final int shallowFrames;
+    /**
+     * The small depth, in frames: the foreground's. SHALLOW_FRAMES asked for,
+     * raised to what the platform actually gave a foreground track (`settleShallow`),
+     * so a track never counts as deeper than shallow and drains for ever.
+     */
+    private volatile int shallowFrames;
     /** The depth the track is set to now, in frames (what a splice must leave). */
     private volatile int depthFrames;
     /** The depth wanted, applied by the writer between blocks. */
     private int wantedFrames;
-    /** Whether the track plays OFFLOADED (see THE DEVICE BUFFER), and whether it should. */
+    /** THE TRACK'S KIND (see THE DEVICE BUFFER): an ordinary foreground track, a power-saving one, or offloaded. */
+    private static final int KIND_FOREGROUND = 0;
+    private static final int KIND_POWER_SAVING = 1;
+    private static final int KIND_OFFLOADED = 2;
+    private int trackKind = KIND_FOREGROUND;
+    /** Whether the track plays OFFLOADED: `trackKind == KIND_OFFLOADED`. */
     private boolean offloaded = false;
-    private final boolean offloadSupported;
+    /** Whether the device can offload; false for good once it refused a track it said it could. */
+    private boolean offloadSupported;
+    /** The foreground depth asked for: four writer blocks (about 85 ms at 48 kHz); the platform clamps it to what it can play from. */
+    private static final int SHALLOW_FRAMES = BLOCK_FRAMES * 4;
     /** Pause, flush and rewind before the next block (see THE DEVICE BUFFER). */
     private boolean resyncWanted = false;
     /** The route changed or is to change (a pick, a device added): the next resync applies `preferred` and opens with ROUTE_SETTLE_SEC of silence. */
@@ -198,9 +217,8 @@ final class AudioOutput {
         sampleRate = AudioTrack.getNativeOutputSampleRate(AudioManager.STREAM_MUSIC);
         limiter = new OutputLimiter(sampleRate);
         seamStep = (float) (1 / (SEAM_FADE_SEC * sampleRate));
-        int minimum = AudioTrack.getMinBufferSize(sampleRate, AudioFormat.CHANNEL_OUT_STEREO, AudioFormat.ENCODING_PCM_16BIT);
         // A small device buffer in the foreground: the long ones are the lanes' queues.
-        shallowFrames = Math.max(minimum * 2, BLOCK_FRAMES * 4 * 4) / 4;
+        shallowFrames = SHALLOW_FRAMES;
         bufferBytes = Math.max(shallowFrames, (int) Math.round(DEEP_BUFFER_SEC * sampleRate)) * 4;
         wantedFrames = background ? Integer.MAX_VALUE : shallowFrames;
         // PCM offload exists from Android 10 (API 29).
@@ -232,35 +250,53 @@ final class AudioOutput {
         return wantedFrames > shallowFrames;
     }
 
-    /** A track for the present depth: offloaded when deep and the device can, otherwise a power-saving PCM track. */
+    /** The kind of track the present depth wants (see THE DEVICE BUFFER). */
+    private int wantedKind() {
+        if (!deep()) return KIND_FOREGROUND;
+        return offloadSupported ? KIND_OFFLOADED : KIND_POWER_SAVING;
+    }
+
+    /** A track of the kind the present depth wants. */
     private AudioTrack buildTrack() {
-        boolean offload = deep() && offloadSupported;
+        int kind = wantedKind();
         AudioTrack built = null;
-        if (offload && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+        if (kind == KIND_OFFLOADED && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
             try {
-                built = builder().setOffloadedPlayback(true).build();
+                built = builder(AudioTrack.PERFORMANCE_MODE_POWER_SAVING).setOffloadedPlayback(true).build();
             } catch (RuntimeException refused) {
-                // The device said it could and then could not: play as PCM.
+                // The device said it could and then could not: power-saving PCM, and no asking again.
+                offloadSupported = false;
+                kind = KIND_POWER_SAVING;
                 built = null;
             }
         }
-        offloaded = built != null;
-        Log.i(LOG, "track built: offloaded " + offloaded + ", background " + background);
-        if (built == null) built = builder().build();
+        trackKind = kind;
+        offloaded = kind == KIND_OFFLOADED;
+        Log.i(LOG, "track built: kind " + kind + ", background " + background);
+        if (built == null) built = builder(kind == KIND_FOREGROUND ? AudioTrack.PERFORMANCE_MODE_NONE : AudioTrack.PERFORMANCE_MODE_POWER_SAVING).build();
         if (preferred != null) built.setPreferredDevice(preferred);
         // The capacity is the deep depth; the depth in use is set here. An
         // offloaded track's buffer is the platform's to size.
         depthFrames = offloaded ? built.getBufferSizeInFrames() : built.setBufferSizeInFrames(wantedFrames);
+        settleShallow();
         return built;
     }
 
-    private AudioTrack.Builder builder() {
+    /** A foreground track's depth as the platform clamped it is the shallow depth (see `shallowFrames`). */
+    private void settleShallow() {
+        if (trackKind == KIND_FOREGROUND && depthFrames > shallowFrames) {
+            if (wantedFrames == shallowFrames) wantedFrames = depthFrames;
+            shallowFrames = depthFrames;
+        }
+    }
+
+    private AudioTrack.Builder builder(int performanceMode) {
         return new AudioTrack.Builder()
             .setAudioAttributes(attributes())
             .setAudioFormat(format())
             .setBufferSizeInBytes(bufferBytes)
             .setTransferMode(AudioTrack.MODE_STREAM)
-            .setPerformanceMode(AudioTrack.PERFORMANCE_MODE_POWER_SAVING);
+            .setPerformanceMode(performanceMode);
     }
 
     /**
@@ -416,15 +452,15 @@ final class AudioOutput {
             // A press's hold keeps it shallow; the writer deepens it when the hold ends.
             if (inBackground && System.nanoTime() < output.interactiveUntilNanos) return;
             output.wantedFrames = inBackground ? Integer.MAX_VALUE : output.shallowFrames;
-            // Deepening needs nothing undone unless the track is to become
-            // offloaded. A RETURN is not a resync either: flushing the track
+            // Deepening is a change of track kind, handed over as the deep
+            // buffer's drain is (below), never flushed. A RETURN is not a resync either: flushing the track
             // stops the sound for as long as a restarted track takes to be
             // heard, an audible hiccup on every return to the app. The deep
             // buffer DRAINS instead (the writer holds off until it is down to
             // the shallow depth, `drain`), which plays on without a seam; a
             // press in the meantime collapses it at once (interact), where
             // the change it makes covers the seam.
-            // Going into or out of offload is a handover to a new track (drain), not a flush.
+            // A change of track kind is a handover to a new track (drain), not a flush.
             output.notifyAll();
         }
     }
@@ -469,11 +505,12 @@ final class AudioOutput {
         }
         // A flush starts the head from zero.
         trackBase = mixedFrames;
-        if (offloaded != (deep() && offloadSupported)) {
+        if (trackKind != wantedKind()) {
             track.release();
             track = buildTrack();
         } else if (!offloaded) {
             depthFrames = track.setBufferSizeInFrames(wantedFrames);
+            settleShallow();
         }
         boolean route = routeChangeWanted;
         if (route) {
@@ -493,7 +530,7 @@ final class AudioOutput {
     /** A track playing out what it still held after the output left offload (`drain`), released at `retiredUntilNanos`. */
     private AudioTrack retired = null;
     private long retiredUntilNanos = 0;
-    /** How little an offloaded track may hold when it is handed over to a PCM one: about what a new track takes to be heard. */
+    /** How little a track may hold when it is handed over to one of another kind: about what a new track takes to be heard. */
     private static final int HANDOVER_FRAMES = BLOCK_FRAMES * 2;
 
     /**
@@ -509,7 +546,7 @@ final class AudioOutput {
      * starts. Called by the writer with this locked.
      */
     private boolean needsHandover() {
-        return offloaded != (deep() && offloadSupported);
+        return trackKind != wantedKind();
     }
 
     private boolean drain() {
@@ -536,6 +573,7 @@ final class AudioOutput {
             track.play();
         } else {
             depthFrames = track.setBufferSizeInFrames(shallowFrames);
+            settleShallow();
             Log.i(LOG, "drained: depth " + depthFrames);
         }
         return true;
