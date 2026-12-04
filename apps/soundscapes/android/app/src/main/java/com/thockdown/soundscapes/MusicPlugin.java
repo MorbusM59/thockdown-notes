@@ -98,11 +98,14 @@ public class MusicPlugin extends Plugin {
     public void load() {
         session = MusicSession.get(getContext());
         session.setListener(listener);
+        // A line added to the playback log: the Debugging section reads it only when told.
+        PlaybackLog.setListener(() -> notifyListeners("playbackLogged", new JSObject()));
     }
 
     @Override
     protected void handleOnDestroy() {
         session.setListener(null);
+        PlaybackLog.setListener(null);
         stopLoopNow();
     }
 

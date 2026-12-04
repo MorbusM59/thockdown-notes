@@ -66,6 +66,8 @@ export interface NativeMusicPlugin {
   clearPlaybackLog(): Promise<void>
   /** A line from the page into the playback log. */
   addLogLine(options: { line: string }): Promise<void>
+  /** A line was added to the playback log. */
+  addListener(event: 'playbackLogged', listener: () => void): Promise<PluginListenerHandle>
   /** Put `text` on the clipboard (a hold is not a gesture the WebView's clipboard accepts). */
   copyText(options: { text: string }): Promise<void>
   /** What is heard changed (a new song, another second, play or pause): the song and the seconds into it at the output's playhead `frame`. */
