@@ -698,11 +698,12 @@ html[data-beat-pane] .visualizer-page > .editor-beat-pane.has-grid {
 
 /* THE DEBUGGING SECTION'S LOG BUTTONS (MusicDiagnostics.tsx): one button per
    log, split across: the top half switches the log, the bottom half shows
-   it. One square cell of the grid, the halves meeting with no gap and no
-   rounding where they meet, so the pair reads as one button. */
+   it. One square cell of the grid, the halves --spacing-small apart with no
+   rounding where they face each other, so the pair reads as one button. */
 .debug-log-split {
   display:        flex;
   flex-direction: column;
+  gap:            var(--spacing-small);
   min-height:     0;
 }
 
@@ -723,5 +724,4 @@ html[data-beat-pane] .visualizer-page > .editor-beat-pane.has-grid {
 .debug-log-split > .debug-log-bottom {
   border-top-left-radius:  0;
   border-top-right-radius: 0;
-  border-top-width:        0;
 }
