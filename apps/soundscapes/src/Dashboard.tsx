@@ -345,9 +345,10 @@ function ChoiceChip({ choice, style }: { choice: DockChoice; style: CSSPropertie
  *          layouts, the PLAY button (4 x 2), timer over soundstages, help
  *
  * Layouts and soundstages are toggles that give row 7 to their choices:
- * the play button shrinks to row 6, and row 7 holds both toggles as chips
- * at its ends with the layout's light/dark switch and its five looks, or the
- * six factory soundstages, between them (dashboardPage.ts's `bottom`).
+ * the play button shrinks to row 6, and row 7 holds the pressed toggle, as
+ * wide as before, and six chips in the rest of the row (the other toggle's
+ * place included): the layout's light/dark switch and its five looks after
+ * it, or the six factory soundstages before it (dashboardPage.ts's `bottom`).
  *
  * SONG SETS and SOUNDSCAPES each open their choices as the dashboard's page
  * on a tap (pressed while it is open) and, on a hold, switch their channel
@@ -616,27 +617,27 @@ export function DashboardDock({ page, onOpenPool, timeLeft, timerFace, timerLabe
         >
           {timerFace}
         </button>
-        <button
+        {folds.bottom === 'soundstages' ? null : <button
           type="button"
           className={`${CHIP}${folds.bottom === 'layouts' ? ' is-active' : ''}`}
-          style={split ? at(7, 3) : at(7, 3, 2)}
+          style={at(7, 3, 2)}
           aria-pressed={folds.bottom === 'layouts'}
           aria-label={layoutLabel}
           onClick={() => toggleDockBottom('layouts')}
         >
           {layoutFace}
-        </button>
-        {bottomChoices.map((choice, index) => <ChoiceChip key={choice.id} choice={choice} style={at(7, 4 + index)} />)}
-        <button
+        </button>}
+        {bottomChoices.map((choice, index) => <ChoiceChip key={choice.id} choice={choice} style={at(7, (folds.bottom === 'layouts' ? 5 : 3) + index)} />)}
+        {folds.bottom === 'layouts' ? null : <button
           type="button"
           className={`${CHIP}${folds.bottom === 'soundstages' ? ' is-active' : ''}`}
-          style={split ? at(7, 10) : at(7, 9, 2)}
+          style={at(7, 9, 2)}
           aria-pressed={folds.bottom === 'soundstages'}
           aria-label={stageLabel}
           onClick={() => toggleDockBottom('soundstages')}
         >
           {stageFace}
-        </button>
+        </button>}
         <DockHelpButton active={help} onToggle={onHelpToggle} style={at(6, 11, 2, 2)} />
       </>)}
     </div>
