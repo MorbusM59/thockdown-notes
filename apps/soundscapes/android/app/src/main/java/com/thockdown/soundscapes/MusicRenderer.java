@@ -137,14 +137,32 @@ final class MusicRenderer {
      * the first song heard. A diagnostic for the delay before the first song
      * of a fresh start; about ten lines a start and none after it.
      */
-    private final long createdNanos = System.nanoTime();
-    private boolean startTraced = false;
-    private boolean wroteTraced = false;
-    private boolean appendTraced = false;
+    /*
+     * THE START TRACE (`adb logcat -s ThockdownMusicStart`): the milestones of
+     * the renderer's first start, and of every step (a next, a previous, a
+     * choice, a skip) from the moment it was asked for until its song is
+     * heard, each in ms since the start or the ask. One line per milestone,
+     * never per block.
+     */
+    private volatile long traceFromNanos = System.nanoTime();
+    private volatile String traceLabel = "start";
+    private volatile boolean startTraced = false;
+    private volatile boolean wroteTraced = false;
+    private volatile boolean appendTraced = false;
 
     private void trace(String step) {
         if (startTraced) return;
-        android.util.Log.i("ThockdownMusicStart", ((System.nanoTime() - createdNanos) / 1_000_000) + " ms " + step);
+        android.util.Log.i("ThockdownMusicStart", traceLabel + ": " + ((System.nanoTime() - traceFromNanos) / 1_000_000) + " ms " + step);
+    }
+
+    /** A step was asked for (on the caller's thread, before it waits in `pending`): trace it until its song is heard. */
+    private void traceStep(String label) {
+        traceFromNanos = System.nanoTime();
+        traceLabel = label;
+        wroteTraced = false;
+        appendTraced = false;
+        startTraced = false;
+        trace("asked");
     }
 
     private interface Command {
@@ -310,8 +328,10 @@ final class MusicRenderer {
 
     /** Leave the song playing for the pool's next pick. */
     void skip() {
+        traceStep("skip");
         post(() -> {
             if (stage == null) return;
+            trace("command runs");
             settle();
             configure(true);
             stepTo(next(current()));
@@ -320,8 +340,10 @@ final class MusicRenderer {
 
     /** PREVIOUS (-1), through the history of what played, or NEXT (1) from the song playing (musicPool.ts), now. */
     void jump(int direction) {
+        traceStep(direction > 0 ? "next" : "previous");
         post(() -> {
             if (stage == null) return;
+            trace("command runs");
             settle();
             Integer from = current();
             Song song = songFrom(isolate.evaluateJavaScriptAsync("musicJump(" + (from == null ? -1 : from) + ", " + direction + ")").get());
@@ -334,8 +356,10 @@ final class MusicRenderer {
 
     /** Play `songId`, chosen from the list, now: it goes to the queue's head and the song left back in (musicPool.ts's choose). */
     void choose(int songId) {
+        traceStep("choose " + songId);
         post(() -> {
             if (stage == null) return;
+            trace("command runs");
             settle();
             configure(true);
             Integer from = current();
@@ -636,7 +660,7 @@ final class MusicRenderer {
         Integer id = at == null ? null : at.getInt("songId");
         long second = at == null ? -1 : at.getLong("offsetFrames") / output.sampleRate;
         if (!java.util.Objects.equals(id, heardId) || second != heardSecond) {
-            if (id != null) {
+            if (id != null && !java.util.Objects.equals(id, heardId)) {
                 trace("heard song " + id);
                 startTraced = true;
             }
