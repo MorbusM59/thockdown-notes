@@ -31,7 +31,14 @@ export function MusicDiagnostics() {
     if (!open) return undefined
     let live = true
     const read = () => {
-      void Promise.all(DEBUG_LOGS.map(async (log) => [log.id, await log.read()] as const)).then((entries) => {
+      // Each log read on its own: one that fails shows why, and never blanks the others.
+      void Promise.all(DEBUG_LOGS.map(async (log) => {
+        try {
+          return [log.id, await log.read()] as const
+        } catch (error) {
+          return [log.id, `Could not be read: ${error instanceof Error ? error.message : String(error)}`] as const
+        }
+      })).then((entries) => {
         if (!live) return
         const next = Object.fromEntries(entries)
         if (shownRef.current) seenText.set(shownRef.current, next[shownRef.current] ?? '')
