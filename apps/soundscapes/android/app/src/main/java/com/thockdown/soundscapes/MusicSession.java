@@ -515,6 +515,22 @@ final class MusicSession {
         }
     };
 
+    /**
+     * The embedded covers of the songs whose tags were read (the next one is read ahead), at most
+     * three: the song heard, the one decoding, the one prepared. Never recycled here, since a
+     * media session may still be showing one that was evicted.
+     */
+    private final java.util.Map<Integer, android.graphics.Bitmap> covers = new java.util.LinkedHashMap<Integer, android.graphics.Bitmap>() {
+        @Override protected boolean removeEldestEntry(java.util.Map.Entry<Integer, android.graphics.Bitmap> eldest) {
+            return size() > 3;
+        }
+    };
+
+    /** The heard song's embedded cover, or null (none, not read yet, or nothing heard): the lock screen shows the logo. */
+    synchronized android.graphics.Bitmap heardCover() {
+        return heardId == null ? null : covers.get(heardId);
+    }
+
     /** How far into the heard song the music is now, in seconds (the last report carried to the playhead). */
     synchronized double heardPosition() {
         if (heardId == null) return 0;
@@ -631,10 +647,12 @@ final class MusicSession {
             }
 
             @Override
-            public void onFileTags(int songId, org.json.JSONObject tags) {
+            public void onFileTags(int songId, org.json.JSONObject tags, android.graphics.Bitmap cover) {
                 synchronized (MusicSession.this) {
                     if (renderer != self[0]) return;
                     fileTags.put(songId, tags);
+                    if (cover != null) covers.put(songId, cover);
+                    else covers.remove(songId);
                 }
                 SoundscapePlaybackService.refreshIfRunning();
             }

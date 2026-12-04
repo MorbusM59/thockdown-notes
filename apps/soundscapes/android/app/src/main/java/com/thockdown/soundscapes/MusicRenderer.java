@@ -69,8 +69,10 @@ final class MusicRenderer {
          * album, durationSec; any may be missing). The catalog's copy of them
          * is filled in by the page lazily, so a song added a moment ago has
          * none yet; the media session reads these for what it lacks.
+         * `cover` is the file's embedded picture scaled to at most COVER_PX,
+         * or null when it has none (the session then shows the logo).
          */
-        void onFileTags(int songId, JSONObject tags);
+        void onFileTags(int songId, JSONObject tags, android.graphics.Bitmap cover);
     }
 
     static final class Song {
@@ -447,6 +449,8 @@ final class MusicRenderer {
             if (want == null || !running) return;
             preparedSong = want;
         }
+        // Its tags and cover too, so the lock screen has them when the song starts rather than after.
+        readTags(want);
         Song target = want;
         PREPARE.execute(() -> {
             SongDecoder opened;
@@ -565,9 +569,9 @@ final class MusicRenderer {
                     decoder = new SongDecoder(context, song.uri, (long) (seconds * 1_000_000));
                     trace("decoder open");
                 }
-                Song started = song;
                 // Off the playback path: opening the file for its tags must never delay a start or a skip.
-                TAGS.execute(() -> listener.onFileTags(started.id, fileTags(started.uri)));
+                // A song prepareNext already queued the read for is not read twice.
+                readTags(song);
                 cueOffsetFrames = Math.round(seconds * output.sampleRate);
                 prepareNext();
                 return;
@@ -610,8 +614,26 @@ final class MusicRenderer {
         return thread;
     });
 
-    /** The file's tags, read once per song started, on the TAGS thread (MediaMetadataRetriever opens the file). */
-    private JSONObject fileTags(Uri uri) {
+    /** The last song whose tag read was queued (by prepareNext ahead of time, or by startSong). */
+    private Song tagsQueued = null;
+
+    /** Queues `song`'s tag and cover read on the TAGS thread, unless it is the read queued last. */
+    private void readTags(Song song) {
+        Song queued = tagsQueued;
+        if (queued != null && queued.id == song.id && queued.uri.equals(song.uri)) return;
+        tagsQueued = song;
+        TAGS.execute(() -> {
+            android.graphics.Bitmap[] cover = new android.graphics.Bitmap[1];
+            JSONObject tags = fileTags(song.uri, cover);
+            listener.onFileTags(song.id, tags, cover[0]);
+        });
+    }
+
+    /**
+     * The file's tags, read once per song on the TAGS thread (MediaMetadataRetriever opens the
+     * file), and its embedded cover into cover[0]: the same open, so a cover costs no second one.
+     */
+    private JSONObject fileTags(Uri uri, android.graphics.Bitmap[] cover) {
         JSONObject tags = new JSONObject();
         android.media.MediaMetadataRetriever retriever = new android.media.MediaMetadataRetriever();
         try {
@@ -629,6 +651,7 @@ final class MusicRenderer {
             } catch (NumberFormatException unreadable) {
                 // No length.
             }
+            cover[0] = coverOf(retriever.getEmbeddedPicture());
         } catch (Exception unreadable) {
             // A file without readable tags: the session shows what the catalog has.
         } finally {
@@ -639,6 +662,41 @@ final class MusicRenderer {
             }
         }
         return tags;
+    }
+
+    /** The largest side a cover is kept at: the lock screen and the car scale it, and it crosses the session's binder. */
+    static final int COVER_PX = 512;
+
+    /**
+     * The embedded picture as shown: whole, its own aspect, at most COVER_PX on its longer
+     * side. Decoded subsampled (a power of two no smaller than needed), then scaled the rest
+     * of the way once, as RGB_565 (a cover is opaque: half the memory of ARGB). Null for none
+     * or an undecodable one.
+     */
+    private static android.graphics.Bitmap coverOf(byte[] picture) {
+        if (picture == null || picture.length == 0) return null;
+        try {
+            android.graphics.BitmapFactory.Options bounds = new android.graphics.BitmapFactory.Options();
+            bounds.inJustDecodeBounds = true;
+            android.graphics.BitmapFactory.decodeByteArray(picture, 0, picture.length, bounds);
+            int longer = Math.max(bounds.outWidth, bounds.outHeight);
+            if (longer <= 0) return null;
+            android.graphics.BitmapFactory.Options options = new android.graphics.BitmapFactory.Options();
+            options.inSampleSize = Math.max(1, Integer.highestOneBit(longer / COVER_PX));
+            options.inPreferredConfig = android.graphics.Bitmap.Config.RGB_565;
+            android.graphics.Bitmap decoded = android.graphics.BitmapFactory.decodeByteArray(picture, 0, picture.length, options);
+            if (decoded == null) return null;
+            int side = Math.max(decoded.getWidth(), decoded.getHeight());
+            if (side <= COVER_PX) return decoded;
+            float scale = (float) COVER_PX / side;
+            android.graphics.Bitmap scaled = android.graphics.Bitmap.createScaledBitmap(decoded,
+                Math.max(1, Math.round(decoded.getWidth() * scale)), Math.max(1, Math.round(decoded.getHeight() * scale)), true);
+            if (scaled != decoded) decoded.recycle();
+            return scaled;
+        } catch (Throwable undecodable) {
+            // OutOfMemoryError included: a broken or huge cover leaves the logo, never the music.
+            return null;
+        }
     }
 
     private static void putTag(JSONObject tags, String key, String value) throws org.json.JSONException {
