@@ -17,6 +17,7 @@
  */
 import { useRef, type PointerEvent as ReactPointerEvent } from 'react'
 import { hasLeftHoldGrace, type PressOrigin } from '@thockdown/interaction/holdTiming'
+import { frameDelta } from '@thockdown/interaction/screenFrame'
 
 export type OrbSwipe = 'left' | 'right' | 'up' | 'down'
 
@@ -67,7 +68,9 @@ export function useOrbGestures(gestures: OrbGestures) {
       if (!press || event.pointerId !== press.origin.pointerId) return
       end()
       if (press.swiped || hasLeftHoldGrace(press.origin, event)) {
-        gesturesRef.current.swipe(swipeDirection(event.clientX - press.origin.clientX, event.clientY - press.origin.clientY))
+        // In the frame (screenFrame.ts), so a swipe up is up on a turned landscape visualizer too.
+        const travel = frameDelta(event.clientX - press.origin.clientX, event.clientY - press.origin.clientY)
+        gesturesRef.current.swipe(swipeDirection(travel.x, travel.y))
       } else {
         gesturesRef.current.tap()
       }

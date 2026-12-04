@@ -44,6 +44,7 @@
  * into a package without touching anything else.
  */
 
+import { frameRect } from '@thockdown/interaction/screenFrame'
 import { cutoutClosure } from './cutoutRing'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react'
 import { createPortal, flushSync } from 'react-dom'
@@ -102,7 +103,8 @@ export function GridWave({ boxPx, originXPx, originYPx, cutout, cutoutRound }: {
     if (!anchor) return
     setHost(anchor.closest('.app-saturate-wrapper'))
     const measure = () => {
-      const rect = anchor.getBoundingClientRect()
+      // In the frame (screenFrame.ts): the host it is placed in may be turned.
+      const rect = frameRect(anchor)
       setSceneBox(previous => previous && previous.left === rect.left && previous.top === rect.top
         && previous.width === rect.width && previous.height === rect.height
         ? previous

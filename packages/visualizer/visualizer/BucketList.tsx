@@ -10,6 +10,7 @@
  * selection (`NowPlaying.selectSlot`). An empty set takes no press.
  */
 
+import { pointInElement } from '@thockdown/interaction/screenFrame'
 import { hitFrame } from './hitFrame'
 import { useEffect, useRef } from 'react'
 import { attachRowFingerPan, createRowWheel } from '../scroll/rowWheel'
@@ -206,7 +207,7 @@ export function BucketList({ layout, area, glyphFont }: { layout: VisualizerLayo
     const onPress = (event: PointerEvent) => {
       if (event.button !== 0) return
       // As the song list's: each entry's target is its row plus half the empty row either side (hitFrame.ts).
-      const slot = Math.floor((event.clientY - hit.getBoundingClientRect().top) / (2 * boxPx))
+      const slot = Math.floor(pointInElement(hit, event.clientX, event.clientY).y / (2 * boxPx))
       const entry = visibleEntries[slot]
       if (!entry || entry.kind !== 'item') return
       const set = entry.value

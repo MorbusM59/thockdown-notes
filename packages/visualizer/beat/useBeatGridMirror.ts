@@ -20,6 +20,7 @@
  * changes, never per frame.
  */
 
+import { frameRect } from '@thockdown/interaction/screenFrame'
 import { useEffect, useState } from 'react'
 import './beatLayers.css'
 
@@ -70,8 +71,9 @@ export function useBeatGridMirror(isGridView: boolean): {
     const host = mirror.parentElement
     if (!host) return
     const sync = () => {
-      const g = grid.getBoundingClientRect()
-      const h = host.getBoundingClientRect()
+      // In the frame (screenFrame.ts), which a turned landscape visualizer turns.
+      const g = frameRect(grid)
+      const h = frameRect(host)
       const style = getComputedStyle(grid)
       mirror.style.left = `${g.left - h.left - host.clientLeft}px`
       mirror.style.top = `${g.top - h.top - host.clientTop}px`

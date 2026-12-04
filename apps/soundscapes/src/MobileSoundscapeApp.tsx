@@ -109,6 +109,7 @@ import { DashboardOptions, MobileTabSelector } from './MobileTabs'
 import type { FontControlsProps } from '@thockdown/interaction/FontControls'
 import { resolveUiFontFamily, UI_FONT_OPTIONS, type UiFontKey } from '@thockdown/look/uiTypography'
 import { useVisualizerLandscape } from './useVisualizerLandscape'
+import { setFrameTurned, TURNED_FRAME_CLASS } from '@thockdown/interaction/screenFrame'
 import { subscribeLaunchTarget } from './launchTarget'
 import { SoundstagesDock, SoundstagesTab } from './SoundstagesTab'
 import { loadSoundstages, saveSoundstages } from './soundstageStore'
@@ -851,11 +852,20 @@ export function MobileSoundscapeApp() {
                   : null
   }
 
+  // The landscape visualizer turns the app's root with CSS (screenFrame.ts).
+  // The mapping is set here, in the render that applies the class, because a
+  // child's layout effect (GridWave's measure) runs before any of this
+  // component's effects and must already read the turned frame. Idempotent,
+  // and `display` is committed state, so a render that is not committed
+  // cannot leave it wrong for long.
+  const frameTurned = display.visualizer && visualizerLandscape
+  setFrameTurned(frameTurned)
+
   // The desktop's frame, outermost first (see shared/loadoutTheme.ts), so the
   // shared stylesheet and theme variables land where they expect to.
   return (
     <div className="app-root" style={theme.rootVariables}>
-      <div className="app-saturate-wrapper" style={{ ...theme.wrapperStyle, position: 'fixed', inset: 0 }}>
+      <div className={`app-saturate-wrapper${frameTurned ? ` ${TURNED_FRAME_CLASS}` : ''}`} style={{ ...theme.wrapperStyle, position: 'fixed', ...(frameTurned ? null : { inset: 0 }) }}>
         {/* The linear and radial glaze are drawn by VisualizerGlaze from the
             LAYOUT's glaze at the visualizer's glaze settings, on every tab
             as in the visualizer; only the visualizer scene feeds it the
