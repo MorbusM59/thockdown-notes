@@ -398,7 +398,7 @@ final class OutputLane {
                 "started %b, paused %b, volume %.3f (target %.3f, listener %.3f), fade %.3f, playhead %d, queued %d frames, peak %.4f",
                 started, paused, volume, volumeTarget, listenerVolume, fade, playhead, end - playhead, peak);
             peak = 0f;
-            return text;
+            return text + "; " + output.depthText();
         }
     }
 

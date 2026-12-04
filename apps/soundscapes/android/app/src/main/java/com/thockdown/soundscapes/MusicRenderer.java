@@ -334,8 +334,6 @@ final class MusicRenderer {
         post(() -> {
             if (stage == null) return;
             trace("command runs");
-            settle();
-            configure(true);
             stepTo(next(current()));
         });
     }
@@ -346,12 +344,10 @@ final class MusicRenderer {
         post(() -> {
             if (stage == null) return;
             trace("command runs");
-            settle();
             Integer from = current();
             Song song = songFrom(isolate.evaluateJavaScriptAsync("musicJump(" + (from == null ? -1 : from) + ", " + direction + ")").get());
             rotated();
             if (song == null) return;
-            configure(true);
             stepTo(song);
         });
     }
@@ -362,8 +358,6 @@ final class MusicRenderer {
         post(() -> {
             if (stage == null) return;
             trace("command runs");
-            settle();
-            configure(true);
             Integer from = current();
             stepTo(songFrom(isolate.evaluateJavaScriptAsync("musicChoose(" + songId + ", " + (from == null ? -1 : from) + ")").get()));
             rotated();
@@ -385,10 +379,26 @@ final class MusicRenderer {
         return steppedId != null ? steppedId : heardId;
     }
 
-    /** Start `song` from its beginning as a step's choice (`steppedId`). */
+    /**
+     * Start `song` from its beginning as a step's choice (`steppedId`).
+     *
+     * DECODE FIRST, THEN CUT: the song is opened and its first batch decoded
+     * while the old song plays on untouched, and only then is the stream cut,
+     * at a splice measured from the playhead as it is NOW, with the new audio
+     * appended at once. Cutting first (the order this replaced) placed the
+     * splice a margin past the playhead as it was BEFORE the file was opened,
+     * a few hundred milliseconds that had already played by the time the new
+     * audio existed, so the renderer had to resume further on; and the first
+     * slice of the new song could reach the output ahead of that resume.
+     */
     private void stepTo(Song song) throws Exception {
         startSong(song, 0);
         steppedId = decoding == null ? null : decoding.id;
+        short[] first = decoder == null ? new short[0] : decodeBatch();
+        trace("first batch decoded before the cut");
+        settle();
+        configure(true);
+        if (decoder != null) handOver(first);
     }
 
     /** The pool's pick after `previousId` (null at the start), counting it as played. */
@@ -610,7 +620,11 @@ final class MusicRenderer {
             }
             return;
         }
-        short[] samples = decodeBatch();
+        handOver(decodeBatch());
+    }
+
+    /** Decoded `samples` of the song being decoded into the sandbox (cued on its first batch), then the next song if it has ended. */
+    private void handOver(short[] samples) throws Exception {
         if (samples.length > 0) {
             if (!cued) {
                 cued = true;
