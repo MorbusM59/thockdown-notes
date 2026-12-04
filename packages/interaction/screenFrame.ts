@@ -3,11 +3,11 @@
  *
  * The phone's landscape visualizer is not an Android rotation: the activity
  * stays in portrait, and the page turns its own root (`.app-saturate-wrapper`)
- * a quarter turn counter-clockwise with CSS, laid out at the screen's height
+ * a quarter turn clockwise with CSS, laid out at the screen's height
  * by its width. Android never learns of it, so there is no resize of the
  * window's surface, no system rotation animation and no frame of the old
  * orientation drawn at the new size: the turn is one React commit. The phone
- * is held with its top to the left.
+ * is held with its top to the right.
  *
  * Everything inside the turned root lays out in FRAME coordinates, but the
  * browser still reports pointer positions (`clientX`/`clientY`) and boxes
@@ -17,8 +17,8 @@
  * threshold) are the same in either and need nothing. `elementFromPoint` and
  * hit testing take screen coordinates and need nothing either.
  *
- * Mapping, with H the screen's height in CSS px: a frame point (fx, fy) is
- * drawn at screen (fy, H - fx), so screen (sx, sy) is frame (H - sy, sx).
+ * Mapping, with W the screen's width in CSS px: a frame point (fx, fy) is
+ * drawn at screen (W - fy, fx), so screen (sx, sy) is frame (sy, W - sx).
  */
 
 let turned = false
@@ -58,19 +58,19 @@ export function frameSize(): { width: number; height: number } {
 
 /** A screen point (`clientX`, `clientY`) in frame coordinates. */
 export function framePoint(clientX: number, clientY: number): { x: number; y: number } {
-  return turned ? { x: window.innerHeight - clientY, y: clientX } : { x: clientX, y: clientY }
+  return turned ? { x: clientY, y: window.innerWidth - clientX } : { x: clientX, y: clientY }
 }
 
 /** A screen-space movement (dx, dy) as a frame-space movement. */
 export function frameDelta(dx: number, dy: number): { x: number; y: number } {
-  return turned ? { x: -dy, y: dx } : { x: dx, y: dy }
+  return turned ? { x: dy, y: -dx } : { x: dx, y: dy }
 }
 
 /** An element's box in frame coordinates (a quarter turn keeps it axis-aligned). */
 export function frameRect(element: Element): { left: number; top: number; width: number; height: number } {
   const rect = element.getBoundingClientRect()
   if (!turned) return { left: rect.left, top: rect.top, width: rect.width, height: rect.height }
-  return { left: window.innerHeight - rect.bottom, top: rect.left, width: rect.height, height: rect.width }
+  return { left: rect.top, top: window.innerWidth - rect.right, width: rect.height, height: rect.width }
 }
 
 /** A screen point relative to `element`'s top-left corner, in frame coordinates. */

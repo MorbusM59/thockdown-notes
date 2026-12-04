@@ -730,7 +730,7 @@ html[data-beat-pane] .visualizer-page > .editor-beat-pane.has-grid {
 
 /* The landscape visualizer (packages/interaction/screenFrame.ts): the app's
    root is laid out at the screen's height by its width and turned a quarter
-   counter-clockwise, the phone held with its top to the left. Android stays
+   clockwise, the phone held with its top to the right. Android stays
    in portrait and never learns of it. The transform also makes the root the
    containing block of every fixed element inside it (.visualizer-page). */
 .app-saturate-wrapper.is-frame-turned {
@@ -740,5 +740,5 @@ html[data-beat-pane] .visualizer-page > .editor-beat-pane.has-grid {
   width: 100vh;
   height: 100vw;
   transform-origin: 0 0;
-  transform: translateY(100vh) rotate(-90deg);
+  transform: translateX(100vw) rotate(90deg);
 }
