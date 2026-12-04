@@ -55,7 +55,7 @@ export function DashboardOptions({ uiFont, importExport }: { uiFont: FontControl
         <MusicDiagnostics />
       </AccordionSection>
       <AccordionSection ariaLabel="About" heading="About" iconClass="fa-circle-info">
-        <AboutPanel appName="Thockdown Soundscapes" version={APP_VERSION} links={ABOUT_LINKS} credits={CREDITS} openLink={openAboutLink} />
+        <AboutPanel appName="Thockdown Soundkeeper" version={APP_VERSION} links={ABOUT_LINKS} credits={CREDITS} openLink={openAboutLink} />
       </AccordionSection>
     </AccordionGroup>
   )

@@ -1,6 +1,6 @@
-# Thockdown Soundscapes: privacy policy
+# Thockdown Soundkeeper: privacy policy
 
-Thockdown Soundscapes does not collect, store, transmit or share any personal
+Thockdown Soundkeeper does not collect, store, transmit or share any personal
 data, and it contains no advertising, analytics or tracking of any kind.
 
 Everything the app keeps (your soundscapes, your schedule, your music library
