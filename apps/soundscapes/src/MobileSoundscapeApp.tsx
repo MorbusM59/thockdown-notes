@@ -881,7 +881,6 @@ export function MobileSoundscapeApp() {
               <MobileTabSelector tab={tab} onChange={selectTab} />
               <SidebarFrame
                 panelMode
-                dockBelow
                 contentRef={pageScrollerRef}
                 // Each dock in the desktop's dock wrapper (sidebarFrame.css's
                 // .sidebar-plain-dock), which sets it off the panel and the edge.

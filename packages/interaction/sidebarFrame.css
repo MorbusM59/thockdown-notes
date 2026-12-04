@@ -21,8 +21,8 @@
   flex-direction: column;
 }
 
-/* With the dock below (SidebarFrame's dockBelow), the panel and its scrollbar
-   take what the dock leaves, and the scrollbar ends with the panel. */
+/* The panel and its scrollbar take what the dock below them leaves, and the
+   scrollbar ends with the panel. */
 .sidebar-frame-stack > .sidebar-scroll-frame {
   height: auto;
 }
@@ -43,10 +43,7 @@
   border-radius:   0 var(--border-radius-regular) var(--border-radius-regular) 0;
 }
 
-/* The sidebar's list and, while the options panel's Colors section is open,
- * the docks below it (.sidebar-plain-dock): a column
- * beside the scrollbar slot, which runs the height of both. The dock is
- * content-sized and the list takes what is left. */
+/* The sidebar's list: a column beside the scrollbar slot. */
 .sidebar-content-column {
   flex:           1 1 auto;
   min-width:      0;
@@ -61,7 +58,7 @@
 }
 
 /* The picker never squeezes the list to nothing on a short window. */
-.sidebar-content-column:has(> .sidebar-plain-dock .options-color-picker-row) > .sidebar-wrapper {
+.sidebar-frame-stack:has(> .sidebar-plain-dock .options-color-picker-row) > .sidebar-scroll-frame {
   min-height: calc(var(--color-grid-cell) * 3);
 }
 
