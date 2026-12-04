@@ -30,7 +30,7 @@ FALL ASLEEP TO ONE SOUNDSCAPE, WAKE UP TO ANOTHER
 Thockdown Soundkeeper lets you schedule your soundscapes with a few taps. 24 hourly slots let you quickly assign soundscapes to play around the clock, gently fading in and blending into each other as the day or night goes on. Override your schedule at any time with the soundscape you want to hear right now, and return to it just as easily.
 
 YOUR MUSIC, TOO
-Point the app at the folders on your phone and it plays your own music, alone or on top of a soundscape, through one output. Soundstages shape how it sounds, from muted and warm to wide and crisp, and a full-screen visualizer dances along to the beat. Like the songs you love and they come around more often.
+Play the music on your phone, alone or over a soundscape, shaped by soundstages and danced to by a full-screen visualizer.
 
 PLAYS IN THE BACKGROUND
 Yes. Thockdown Soundkeeper keeps playing with the screen off, with play, skip and stop on the lock screen and in the notification. I mean, that's kind of the whole point.
