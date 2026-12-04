@@ -292,16 +292,47 @@ final class AudioOutput {
             output.wantedFrames = output.shallowFrames;
             output.resyncWanted = true;
             output.notifyAll();
-            long deadline = now + INTERACT_WAIT_MS * 1_000_000L;
-            try {
-                while (output.running && output.resyncWanted && !output.halted && !output.allHolding()) {
-                    long left = (deadline - System.nanoTime()) / 1_000_000L;
-                    if (left <= 0) break;
-                    output.wait(left);
-                }
-            } catch (InterruptedException ignored) {
-                Thread.currentThread().interrupt();
+            output.awaitResync(now);
+        }
+    }
+
+    /**
+     * A STEP OF THE MUSIC heard at once (MusicRenderer.stepTo): when `lane`
+     * is the only lane heard, nothing else needs to carry on without a seam,
+     * so the output resyncs (the track flushed, every lane rewound to the
+     * frame heard, the seam faded in) and the step's splice, measured from
+     * the playhead after this returns, lands right after what is heard now
+     * instead of behind what the device buffer held. With another lane heard
+     * (the soundscape) nothing happens and the step is spliced seamlessly
+     * past the buffer. A deep buffer is interact's. Returns whether it flushed.
+     */
+    static boolean cutFor(OutputLane lane) {
+        AudioOutput output;
+        synchronized (AudioOutput.class) {
+            output = shared;
+        }
+        if (output == null) return false;
+        synchronized (output) {
+            if (output.halted || output.deep() || output.offloaded || lane.holding()) return false;
+            for (OutputLane other : output.lanes) if (other != lane && !other.holding()) return false;
+            output.resyncWanted = true;
+            output.notifyAll();
+            output.awaitResync(System.nanoTime());
+            return true;
+        }
+    }
+
+    /** Waits (this locked) until the writer has done the resync asked for, at most INTERACT_WAIT_MS from `since`. */
+    private void awaitResync(long since) {
+        long deadline = since + INTERACT_WAIT_MS * 1_000_000L;
+        try {
+            while (running && resyncWanted && !halted && !allHolding()) {
+                long left = (deadline - System.nanoTime()) / 1_000_000L;
+                if (left <= 0) break;
+                wait(left);
             }
+        } catch (InterruptedException ignored) {
+            Thread.currentThread().interrupt();
         }
     }
 

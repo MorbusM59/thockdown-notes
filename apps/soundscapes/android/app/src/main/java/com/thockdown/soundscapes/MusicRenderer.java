@@ -262,6 +262,9 @@ final class MusicRenderer {
     private void poolEmptied() throws Exception {
         waitingForPool = true;
         closeDecoder();
+        synchronized (preparedLock) {
+            dropPrepared();
+        }
         decoding = null;
         steppedId = null;
         cued = false;
@@ -396,6 +399,10 @@ final class MusicRenderer {
         steppedId = decoding == null ? null : decoding.id;
         short[] first = decoder == null ? new short[0] : decodeBatch();
         trace("first batch decoded before the cut");
+        // Music heard alone: nothing else needs to carry on seamlessly, so what
+        // the device buffer holds of the old song is thrown away (AudioOutput.cutFor)
+        // and the splice below lands right after the frame heard now.
+        if (decoder != null && AudioOutput.cutFor(output)) trace("device buffer flushed");
         settle();
         configure(true);
         if (decoder != null) handOver(first);
@@ -419,7 +426,70 @@ final class MusicRenderer {
     private void rotated() throws Exception {
         listener.onRotation(isolate.evaluateJavaScriptAsync("musicRotationJson()").get());
         queued();
+        prepareNext();
     }
+
+    /**
+     * THE NEXT SONG, OPENED AHEAD: Android takes a few hundred milliseconds to
+     * open a file through its storage access, which a press of next (or a
+     * song's end) otherwise waits on. So the song NEXT would play after the
+     * one being decoded (musicPeekNext) is opened on PREPARE's thread,
+     * whenever that answer can have changed (a song started, the rotation
+     * moved), and startSong takes it when it asks for that song from its
+     * start. One file at most is held open; a different answer closes it.
+     */
+    private void prepareNext() throws Exception {
+        if (decoding == null) return;
+        Song want = songFrom(isolate.evaluateJavaScriptAsync("musicPeekNext(" + decoding.id + ")").get());
+        synchronized (preparedLock) {
+            if (want != null && preparedSong != null && preparedSong.id == want.id && preparedSong.uri.equals(want.uri)) return;
+            dropPrepared();
+            if (want == null || !running) return;
+            preparedSong = want;
+        }
+        Song target = want;
+        PREPARE.execute(() -> {
+            SongDecoder opened;
+            try {
+                opened = new SongDecoder(context, target.uri, 0);
+            } catch (Exception unopenable) {
+                // startSong opens it itself, and passes it over if it cannot.
+                return;
+            }
+            synchronized (preparedLock) {
+                if (preparedSong == target && preparedDecoder == null && running) {
+                    preparedDecoder = opened;
+                    return;
+                }
+            }
+            opened.close();
+        });
+    }
+
+    /** The decoder opened ahead for `song`, now the caller's, or null when it is another song's or not open yet. */
+    private SongDecoder takePrepared(Song song) {
+        synchronized (preparedLock) {
+            if (preparedDecoder == null || preparedSong.id != song.id || !preparedSong.uri.equals(song.uri)) return null;
+            SongDecoder taken = preparedDecoder;
+            preparedDecoder = null;
+            preparedSong = null;
+            return taken;
+        }
+    }
+
+    /** Closes the decoder opened ahead, if any; called with preparedLock held. */
+    private void dropPrepared() {
+        if (preparedDecoder != null) preparedDecoder.close();
+        preparedDecoder = null;
+        preparedSong = null;
+    }
+
+    private final Object preparedLock = new Object();
+    private Song preparedSong = null;
+    private SongDecoder preparedDecoder = null;
+
+    /** One thread for every renderer's ahead-of-time opens (prepareNext): a slow file never holds up rendering. */
+    private static final java.util.concurrent.ExecutorService PREPARE = java.util.concurrent.Executors.newSingleThreadExecutor(runnable -> new Thread(runnable, "music-prepare"));
 
     /** How many songs of the queue a media session is shown (Android Auto's Up next). */
     private static final int QUEUE_LIMIT = 30;
@@ -488,12 +558,18 @@ final class MusicRenderer {
             uris.put(song.id, song.uri);
             try {
                 trace("opening " + song.uri);
-                decoder = new SongDecoder(context, song.uri, (long) (seconds * 1_000_000));
-                trace("decoder open");
+                decoder = seconds == 0 ? takePrepared(song) : null;
+                if (decoder != null) {
+                    trace("decoder open (opened ahead)");
+                } else {
+                    decoder = new SongDecoder(context, song.uri, (long) (seconds * 1_000_000));
+                    trace("decoder open");
+                }
                 Song started = song;
                 // Off the playback path: opening the file for its tags must never delay a start or a skip.
                 TAGS.execute(() -> listener.onFileTags(started.id, fileTags(started.uri)));
                 cueOffsetFrames = Math.round(seconds * output.sampleRate);
+                prepareNext();
                 return;
             } catch (Exception error) {
                 // A song that cannot be decoded is passed over, as if it had played.
@@ -739,6 +815,9 @@ final class MusicRenderer {
                 : "Music renderer stopped: " + error + (trace.length > 0 ? " at " + trace[0] : ""));
         } finally {
             closeDecoder();
+            synchronized (preparedLock) {
+                dropPrepared();
+            }
             if (isolate != null) SharedSandbox.close(isolate);
         }
     }

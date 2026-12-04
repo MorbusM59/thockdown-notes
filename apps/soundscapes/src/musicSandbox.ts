@@ -281,6 +281,18 @@ scope.musicNext = (previousId: number): string => {
   return played(nextSong(poolCatalog(), rotation, previousId < 0 ? null : previousId));
 };
 
+/**
+ * The song NEXT would play after `currentId`, without playing it: the
+ * rotation and the history are left as they are. MusicRenderer.java opens
+ * that song's file ahead of time (`prepareNext`), so a press of next does not
+ * wait on Android opening it.
+ */
+scope.musicPeekNext = (currentId: number): string => {
+  settle();
+  const song = nextSong(poolCatalog(), rotation, currentId < 0 ? null : currentId).song;
+  return song ? JSON.stringify({ id: song.id, uri: song.filePath }) : 'null';
+};
+
 scope.musicJump = (currentId: number, direction: number): string => {
   settle();
   const current = currentId < 0 ? null : currentId;
