@@ -551,6 +551,12 @@ final class AudioOutput {
         retired = null;
     }
 
+    /** The device buffer's depth as the Debugging section's Output log reads it: what every splice margin is made of. */
+    synchronized String depthText() {
+        return String.format(java.util.Locale.ROOT, "depth %d frames (shallow %d, %s%s), margin %.3f s",
+            depthFrames, shallowFrames, deep() ? "deep" : "foreground", offloaded ? ", offloaded" : "", committedSec());
+    }
+
     /** Frames the device buffer (at its present depth) and one writer block hold beyond a playhead: the least a splice must leave. */
     double committedSec() {
         return ((double) depthFrames + BLOCK_FRAMES) / sampleRate;
