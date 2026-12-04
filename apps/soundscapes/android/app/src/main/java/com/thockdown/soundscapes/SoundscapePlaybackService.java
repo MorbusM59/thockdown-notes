@@ -519,9 +519,11 @@ public class SoundscapePlaybackService extends MediaBrowserService {
         String title = shown.title;
         String status = shown.status;
         org.json.JSONObject song = shown.song;
+        // The song's own cover where it has one (Joe 2026-12-04: lock screen and car only), else the logo.
+        android.graphics.Bitmap cover = withMusic && song != null ? music.heardCover() : null;
         MediaMetadata.Builder metadata = new MediaMetadata.Builder()
             .putString(MediaMetadata.METADATA_KEY_TITLE, title)
-            .putBitmap(MediaMetadata.METADATA_KEY_ART, artwork())
+            .putBitmap(MediaMetadata.METADATA_KEY_ART, cover != null ? cover : artwork())
             .putString(MediaMetadata.METADATA_KEY_ARTIST, shown.subtitle);
         if (song != null) {
             String album = song.optString("album", "").trim();
