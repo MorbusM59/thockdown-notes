@@ -17,6 +17,7 @@ import type { MusicIndexing } from '@thockdown/visualizer/sound/musicIndexing'
 import type { NativeMusicPlugin, ScannedSong } from './nativeMusic'
 import { describeSongs } from './songFacts'
 import { fileKeyOf } from './musicLibrary'
+import { isAudioFilePath } from '@thockdown/visualizer/shared/audioPlayer'
 
 /** Folders listed per call: enough that the bridge's round trip is not the cost, few enough that the bar moves. */
 export const LIST_BATCH = 8
@@ -49,6 +50,8 @@ export async function scanFolder(
     found += step.folders.length
     pending = [...pending.slice(LIST_BATCH), ...step.folders]
     for (const path of step.paths) {
+      // A format the phone cannot decode (WMA) is not a song here.
+      if (!isAudioFilePath(path)) continue
       paths.push(path)
       if (!known.has(fileKeyOf(path))) fresh.push(path)
     }

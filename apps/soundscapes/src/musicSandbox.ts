@@ -222,6 +222,9 @@ scope.musicQueueJson = (limit: number): string =>
  * Whether the pool holds the song `songId`, or any song at all (-1):
  * MusicRenderer.java's followPool, which plays what the pool holds.
  */
+/** How many songs the pool holds: how many a start may pass over before nothing in it can be played. */
+scope.musicPoolSize = (): string => String(poolOf(poolCatalog(), rotation).length);
+
 scope.musicPoolHolds = (songId: number): string => {
   const pool = poolOf(poolCatalog(), rotation);
   return String(songId < 0 ? pool.length > 0 : pool.some((song) => song.id === songId));
@@ -255,7 +258,15 @@ scope.musicPoolSet = (setId: number): string => {
   return 'ok';
 };
 
-const poolCatalog = (): MusicCatalog => (poolSet < 0 ? catalog : { ...catalog, activeSetIds: [poolSet], filter: EMPTY_CATALOG.filter });
+/** The schedule's catalog, built once per catalog and set, so the pool computed from it is kept (musicLibrary.ts's poolOf). */
+let scheduled: { from: MusicCatalog; set: number; catalog: MusicCatalog } | null = null;
+const poolCatalog = (): MusicCatalog => {
+  if (poolSet < 0) return catalog;
+  if (!scheduled || scheduled.from !== catalog || scheduled.set !== poolSet) {
+    scheduled = { from: catalog, set: poolSet, catalog: { ...catalog, activeSetIds: [poolSet], filter: EMPTY_CATALOG.filter } };
+  }
+  return scheduled.catalog;
+};
 
 /**
  * What this renderer played, for PREVIOUS: kept for as long as the renderer
