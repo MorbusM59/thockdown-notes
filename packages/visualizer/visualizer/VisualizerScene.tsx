@@ -28,6 +28,7 @@
  * animation frames at all.
  */
 
+import { pointInElement } from '@thockdown/interaction/screenFrame'
 import { flushSync } from 'react-dom'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type MouseEvent as ReactMouseEvent } from 'react'
 import { musicListening, subscribeMusicPlaying } from '../sound/musicListening'
@@ -486,8 +487,7 @@ export function VisualizerScene({ boxPx: readerBoxPx, fontFamily, fontSizePx: re
 
   const handleProgressPress = useCallback((event: React.PointerEvent<HTMLDivElement>) => {
     if (event.button !== 0) return
-    const rect = event.currentTarget.getBoundingClientRect()
-    const column = Math.floor((event.clientX - rect.left) / boxPx)
+    const column = Math.floor(pointInElement(event.currentTarget, event.clientX, event.clientY).x / boxPx)
     const press = progressPress(progressColumns, column)
     if (press.kind === 'previous') readNowPlaying().jumpSong(-1)
     else if (press.kind === 'next') readNowPlaying().jumpSong(1)

@@ -3,8 +3,9 @@
  * mode -- the whole page drawn at 1/n of the screen's resolution and scaled
  * up n times, so everything is n times larger and costs n squared less to
  * draw, applied only while the visualizer is open -- and the visualizer's
- * orientation, portrait or landscape, chosen rather than detected (the rest
- * of the app is always portrait). Native only; in a browser neither exists.
+ * orientation, portrait or landscape, chosen rather than detected (the page
+ * turns its own root for it, screenFrame.ts; the activity is always
+ * portrait). Native only; in a browser neither exists.
  *
  * WHAT IS SHOWN is changed in one place only, `useDisplayMode.ts`, which
  * runs every change (visualizer in or out, double on or off) as one fixed

@@ -26,6 +26,7 @@
  * else. React renders this component again only when the layout does.
  */
 
+import { pointInElement } from '@thockdown/interaction/screenFrame'
 import { hitFrame } from './hitFrame'
 import { useEffect, useRef } from 'react'
 import { hasLeftHoldGrace } from '@thockdown/interaction/holdTiming'
@@ -269,19 +270,19 @@ export function SongList({ layout, area, glyphFont }: { layout: VisualizerLayout
           if (release.pointerId !== pointerId) return
           window.removeEventListener('pointerup', end, true)
           window.removeEventListener('pointercancel', end, true)
-          if (release.type === 'pointerup' && !hasLeftHoldGrace(origin, release)) play(event.clientY)
+          if (release.type === 'pointerup' && !hasLeftHoldGrace(origin, release)) play(event.clientX, event.clientY)
         }
         window.addEventListener('pointerup', end, true)
         window.addEventListener('pointercancel', end, true)
         return
       }
-      play(event.clientY)
+      play(event.clientX, event.clientY)
     }
-    const play = (clientY: number) => {
+    const play = (clientX: number, clientY: number) => {
       // The hit frame starts half a box above the first entry and gives each
       // entry its row plus half the empty row either side (hitFrame.ts), so
       // the entries' targets meet with no dead row between them.
-      const slot = Math.floor((clientY - hit.getBoundingClientRect().top) / (2 * boxPx))
+      const slot = Math.floor(pointInElement(hit, clientX, clientY).y / (2 * boxPx))
       if (slot >= ring.length) return
       const song = ring[wrapListIndex(offset + slot, ring.length)]
       if (!song) return

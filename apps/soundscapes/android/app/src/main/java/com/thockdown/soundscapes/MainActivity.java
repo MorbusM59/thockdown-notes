@@ -9,12 +9,9 @@ import android.util.Log;
 import android.view.PixelCopy;
 import android.webkit.WebView;
 import java.util.function.IntConsumer;
-import android.content.pm.ActivityInfo;
 import android.os.Bundle;
 import android.view.Gravity;
 import android.view.View;
-import android.view.WindowManager;
-import android.view.ViewTreeObserver;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
@@ -66,9 +63,11 @@ public class MainActivity extends BridgeActivity {
     private static final String LANDSCAPE_KEY = "landscape";
     /**
      * The visualizer's orientation, a switch the reader turns rather than the
-     * phone's sensor: portrait or landscape, either way up. It applies only
-     * while the visualizer is open (visualizerOpen); the rest of the app is
-     * always portrait, the manifest's default.
+     * phone's sensor, kept here so it survives the page. The activity itself
+     * is ALWAYS portrait (the manifest): the page turns its own root with CSS
+     * for a landscape visualizer (packages/interaction/screenFrame.ts), so
+     * Android never rotates the window, and there is no surface resize, no
+     * system rotation animation and no stale frame to hold back.
      */
     private boolean landscape = false;
     private boolean visualizerOpen = false;
@@ -90,24 +89,6 @@ public class MainActivity extends BridgeActivity {
     /** Takes the cover away if the page never reports: it must not freeze the screen. */
     private static final long SCALE_COVER_BOUND_MS = 1000;
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
-    /**
-     * A ROTATION (the visualizer turned into or out of landscape) is one
-     * frame on screen too, but a copy of the portrait screen cannot cover a
-     * landscape window. The window manager already shows its own still of
-     * the old orientation while it rotates, and keeps it until the window
-     * draws in the new one; so while the parent's size has flipped between
-     * portrait and landscape, the window does not draw (an OnPreDrawListener
-     * declining every draw) until the page reports it has rendered at the new
-     * size (revealDisplay). Layout is not held, so the WebView takes its new
-     * size and the page lays out and renders meanwhile. Without this the
-     * window drew the WebView at its new size before the page had, its
-     * uncovered part in the WebView's background. Bounded like the cover.
-     * Not covered by a device test: the CI emulator (headless, swiftshader)
-     * exits on any rotation, so this is checked on a phone; logcat
-     * ThockDisplay says whether the page or the BOUND ended each hold.
-     */
-    private ViewTreeObserver.OnPreDrawListener rotationHold;
-    private long rotationGeneration = 0;
     private long coverGeneration = 0;
 
     @Override
@@ -172,20 +153,10 @@ public class MainActivity extends BridgeActivity {
         SharedPreferences display = getSharedPreferences(DISPLAY_PREFERENCES, MODE_PRIVATE);
         landscape = display.getBoolean(LANDSCAPE_KEY, false);
         View webView = getBridge().getWebView();
-        // The app turns only for the visualizer's landscape (it is otherwise
-        // held in portrait), and that turn is a cut rather than the system's
-        // rotating animation: with the draw hold (holdForRotation) the old
-        // picture stays until the new one is ready, then changes in one frame.
-        WindowManager.LayoutParams attributes = getWindow().getAttributes();
-        attributes.rotationAnimation = WindowManager.LayoutParams.ROTATION_ANIMATION_JUMPCUT;
-        getWindow().setAttributes(attributes);
         // Whatever the page has not drawn yet is the app's own dark rather than the WebView's default white.
         webView.setBackgroundColor(ContextCompat.getColor(this, R.color.launch_background));
         ((View) webView.getParent()).addOnLayoutChangeListener((parent, l, t, r, b, ol, ot, or, ob) -> {
             if (r - l == or - ol && b - t == ob - ot) return;
-            boolean wasLandscape = or - ol > ob - ot;
-            boolean isLandscape = r - l > b - t;
-            if (or - ol > 0 && ob - ot > 0 && wasLandscape != isLandscape) holdForRotation();
             applyDisplayScale(null);
         });
         applyDisplayScale(null);
@@ -206,21 +177,10 @@ public class MainActivity extends BridgeActivity {
         runOnUiThread(() -> {
             visualizerOpen = visualizer;
             displayScale = scale;
-            applyOrientation();
-            // Leaving the landscape visualizer, the bars come back only once
-            // the turn to portrait is drawn (releaseRotationHold): Android
-            // honours a window's rotationAnimation (the jump cut) only while
-            // that window is fullscreen, and bars shown before the turn gave
-            // the return the system's rotating animation.
-            View parent = (View) getBridge().getWebView().getParent();
-            barsAfterRotation = !visualizer && parent.getWidth() > parent.getHeight();
-            if (!barsAfterRotation) applySystemBars();
+            applySystemBars();
             applyDisplayScale(applied);
         });
     }
-
-    /** The system bars wait for the rotation to be drawn (setMode). */
-    private boolean barsAfterRotation = false;
 
     boolean landscape() {
         return landscape;
@@ -229,7 +189,6 @@ public class MainActivity extends BridgeActivity {
     void setLandscape(boolean value) {
         landscape = value;
         getSharedPreferences(DISPLAY_PREFERENCES, MODE_PRIVATE).edit().putBoolean(LANDSCAPE_KEY, value).apply();
-        runOnUiThread(this::applyOrientation);
     }
 
     /**
@@ -247,12 +206,6 @@ public class MainActivity extends BridgeActivity {
         } else {
             bars.show(WindowInsetsCompat.Type.systemBars());
         }
-    }
-
-    private void applyOrientation() {
-        setRequestedOrientation(visualizerOpen && landscape
-            ? ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-            : ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
     }
 
     /**
@@ -351,7 +304,6 @@ public class MainActivity extends BridgeActivity {
      */
     void revealDisplay() {
         runOnUiThread(() -> {
-            releaseRotationHold();
             if (scaleCover == null) {
                 trace("ready, nothing frozen");
                 return;
@@ -370,40 +322,6 @@ public class MainActivity extends BridgeActivity {
     /** The native half of the display trace (src/useDisplayMode.ts): `adb logcat -s ThockDisplay`. */
     private static void trace(String line) {
         Log.i("ThockDisplay", SystemClock.uptimeMillis() + " " + line);
-    }
-
-    private void holdForRotation() {
-        long generation = ++rotationGeneration;
-        if (rotationHold == null) {
-            trace("rotating, holding the window's draws");
-            rotationHold = () -> false;
-            getWindow().getDecorView().getViewTreeObserver().addOnPreDrawListener(rotationHold);
-        }
-        // A copy of the screen laid over a change of x n mode (scaleCover) is
-        // of the old orientation: drawn in the new one it showed the
-        // interface turned and enlarged for a frame. The hold keeps the
-        // system's own still of the old orientation up instead.
-        removeScaleCover();
-        mainHandler.postDelayed(() -> {
-            if (generation != rotationGeneration || rotationHold == null) return;
-            trace("BOUND: the page never reported the rotation, drawing");
-            releaseRotationHold();
-        }, SCALE_COVER_BOUND_MS);
-    }
-
-    /** Lets the window draw again; the next draw is the page as rendered at the new size. */
-    private void releaseRotationHold() {
-        if (rotationHold == null) return;
-        trace("rotation drawn");
-        View decor = getWindow().getDecorView();
-        decor.getViewTreeObserver().removeOnPreDrawListener(rotationHold);
-        rotationHold = null;
-        rotationGeneration++;
-        decor.invalidate();
-        if (barsAfterRotation) {
-            barsAfterRotation = false;
-            applySystemBars();
-        }
     }
 
     private void removeScaleCover() {
