@@ -200,7 +200,10 @@ final class AudioOutput {
         seamStep = (float) (1 / (SEAM_FADE_SEC * sampleRate));
         int minimum = AudioTrack.getMinBufferSize(sampleRate, AudioFormat.CHANNEL_OUT_STEREO, AudioFormat.ENCODING_PCM_16BIT);
         // A small device buffer in the foreground: the long ones are the lanes' queues.
-        shallowFrames = Math.max(minimum * 2, BLOCK_FRAMES * 4 * 4) / 4;
+        // The platform's minimum itself (it refuses less), never a multiple of it: the
+        // minimum varies with the route (0.16 s and 0.66 s for twice it, on one headset),
+        // and every frame of this depth is a frame a step, pause or volume change waits behind.
+        shallowFrames = Math.max(minimum / 4, BLOCK_FRAMES * 4);
         bufferBytes = Math.max(shallowFrames, (int) Math.round(DEEP_BUFFER_SEC * sampleRate)) * 4;
         wantedFrames = background ? Integer.MAX_VALUE : shallowFrames;
         // PCM offload exists from Android 10 (API 29).
