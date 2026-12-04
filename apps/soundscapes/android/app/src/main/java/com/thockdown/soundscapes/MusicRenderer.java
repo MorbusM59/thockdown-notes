@@ -154,7 +154,7 @@ final class MusicRenderer {
         if (startTraced) return;
         String line = traceLabel + ": " + ((System.nanoTime() - traceFromNanos) / 1_000_000) + " ms " + step;
         android.util.Log.i("ThockdownMusicStart", line);
-        SongLog.add(line);
+        PlaybackLog.add(line);
     }
 
     /** A step was asked for (on the caller's thread, before it waits in `pending`): trace it until its song is heard. */

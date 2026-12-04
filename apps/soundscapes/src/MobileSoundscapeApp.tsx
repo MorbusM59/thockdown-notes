@@ -12,6 +12,7 @@
  * same preferences state on its return (followSession), so those controls
  * are more controls, not a second path to the engine.
  */
+import { logPlayback } from './playbackLog'
 import { resumeDebugLogs } from './debugLogs'
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactElement } from 'react'
 import { useDisplayMode } from './useDisplayMode'
@@ -399,6 +400,7 @@ export function MobileSoundscapeApp() {
   // and a press is sent there, never kept here.
   const [soundscapeChannel, setSoundscapeChannelState] = useState(true)
   const setSoundscapeChannel = useCallback((on: boolean) => {
+    logPlayback(() => `setSoundscapeChannel ${on}`)
     setSoundscapeChannelState(on)
     void nativeSoundscape?.setChannel({ on })
   }, [])
@@ -587,6 +589,7 @@ export function MobileSoundscapeApp() {
   // own changes arrive through `follow`. PLAYING runs the engine; PAUSED and
   // STOPPED close it, and the session tells a pause from a stop.
   const setRegularMode = useCallback((mode: RegularMode) => {
+    logPlayback(() => `setRegularMode ${mode}`)
     setRegular(mode)
     if (mode !== 'stopped') setSource('regular')
     setPreferences((current) => (current.enabled === (mode === 'playing') ? current : { ...current, enabled: mode === 'playing' }))

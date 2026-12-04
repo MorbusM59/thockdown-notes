@@ -320,6 +320,7 @@ final class SoundscapeSession {
 
     /** Switch the channel in or out of the mix (the page's toggle or the car's). */
     synchronized void setChannel(boolean on) {
+        PlaybackLog.add("soundscape session: channel " + on + " (was " + channelOn() + ", audible " + isAudible() + ")");
         if (channelOn() == on) return;
         channel = on;
         preferences().edit().putBoolean(CHANNEL_KEY, on).apply();
@@ -371,6 +372,7 @@ final class SoundscapeSession {
 
     /** Regular mode PLAYING (the engine opened its playback): open, resume, or take over from the schedule. */
     synchronized void play() {
+        PlaybackLog.add("soundscape session: play (regular " + regular + ", channel " + channelOn() + ")");
         cancelPendingEnd();
         Regular before = regular;
         if (regular != Regular.PLAYING) {
@@ -395,6 +397,7 @@ final class SoundscapeSession {
      * the schedule.
      */
     synchronized void pause() {
+        PlaybackLog.add("soundscape session: pause (regular " + regular + ")");
         if (regular != Regular.PLAYING || output == null) return;
         setRegular(Regular.PAUSED);
         output.setPaused(true);

@@ -10,6 +10,7 @@
  * rotation is the native renderer's, re-read whenever the song heard changes
  * (every pick moves it, and only then).
  */
+import { logPlayback } from './playbackLog'
 import { createRecovery, reportFailure } from '@thockdown/audio/healthLog'
 import { volumeGain } from '@thockdown/audio/volumeLaw'
 import {
@@ -125,6 +126,7 @@ export function setMusicStage(stage: string): void {
  * pool), and resolves once a renderer exists, so a `choose` after it lands.
  */
 export async function startMusic(): Promise<void> {
+  logPlayback(() => `startMusic (playing ${playing}, channel ${channelOn}, stage ${stageJson !== null})`)
   if (!plugin || playing || !channelOn || stageJson === null) return
   setPlaying(true)
   await plugin.play({ stage: stageJson })
@@ -132,6 +134,7 @@ export async function startMusic(): Promise<void> {
 
 /** Pauses the music if it plays. */
 export function pauseMusic(): void {
+  logPlayback(() => `pauseMusic (playing ${playing})`)
   cancelMusicRecovery()
   if (!plugin || !playing) return
   setPlaying(false)
@@ -140,6 +143,7 @@ export function pauseMusic(): void {
 
 /** Switch the music channel in or out of the mix: out, the music pauses. */
 export function setMusicChannel(on: boolean): void {
+  logPlayback(() => `setMusicChannel ${on} (was ${channelOn})`)
   if (on === channelOn) return
   // One path for every switch, the page's and the car's: followChannel notifies the readers.
   followChannel(on)
@@ -186,6 +190,7 @@ export function subscribeMusicPlaying(listener: () => void): () => void {
  * renderer exists, so the `choose` after it lands.
  */
 async function playSong(songId: number): Promise<void> {
+  logPlayback(() => `playSong ${songId}`)
   if (!plugin || stageJson === null) return
   setMusicChannel(true)
   setPlaying(true)
@@ -271,6 +276,7 @@ const actions = {
   // song is heard, seconds after a step, so a step decided here could start
   // the same song again.
   jumpSong(direction: -1 | 1) {
+    logPlayback(() => `jumpSong ${direction} (playing ${playing})`)
     if (!plugin) return
     if (!playing) {
       void startMusic()
@@ -395,8 +401,10 @@ export async function startMobileMusicPlayer(native: NativeMusicPlugin): Promise
   void native.setVolume({ volume: heardGain() })
   publish()
   const handle = await native.addListener('heard', (heard) => {
+    if (heard.playing !== playing) logPlayback(() => `heard: playing ${heard.playing}`)
     setPlaying(heard.playing)
     if (heard.songId === heardSongId) return
+    logPlayback(() => `heard: song ${heard.songId}`)
     heardSongId = heard.songId
     steppedSongId = null
     publish()

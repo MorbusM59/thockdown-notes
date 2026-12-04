@@ -5,6 +5,7 @@
  * (`setOn`; a log that is always kept has none), read as text and cleared.
  * Each costs nothing while off.
  */
+import { PLAYBACK_LOG_FLAG, setPlaybackLogOn } from './playbackLog'
 import { clearHealthLog, healthLogText } from '@thockdown/audio/healthLog'
 import { nativeMusic } from './nativeMusic'
 import { layerTestOn, layerTrace, setLayerTest } from './visualizerLayerTest'
@@ -36,7 +37,7 @@ function windowLines(name: '__beatTrace' | '__layerTrace'): string[] {
   return store[name] ?? []
 }
 
-const SONG_FLAG = 'thockdown:debug-songs'
+const SONG_FLAG = PLAYBACK_LOG_FLAG
 const BEAT_FLAG = 'thockdown:debug-beat'
 const OUTPUT_FLAG = 'thockdown:debug-output'
 
@@ -73,10 +74,10 @@ function runOutputLog(on: boolean): void {
 export const DEBUG_LOGS: readonly DebugLog[] = [
   {
     id: 'songs',
-    label: 'Song changes',
+    label: 'Playback',
     icon: 'fa-forward-step',
     isOn: () => flagOn(SONG_FLAG),
-    setOn: (on) => { setFlag(SONG_FLAG, on); void nativeMusic?.setSongLog({ on }) },
+    setOn: (on) => { setFlag(SONG_FLAG, on); setPlaybackLogOn(on); void nativeMusic?.setSongLog({ on }) },
     read: async () => (nativeMusic ? (await nativeMusic.getSongLog()).text : ''),
     clear: () => { void nativeMusic?.clearSongLog() },
   },

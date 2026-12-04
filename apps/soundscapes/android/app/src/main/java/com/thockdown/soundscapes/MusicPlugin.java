@@ -345,17 +345,17 @@ public class MusicPlugin extends Plugin {
         loop = null;
     }
 
-    /** The Debugging section's song changes log (SongLog): switched on or off, read, cleared. */
+    /** The Debugging section's playback log (PlaybackLog): switched on or off, read, cleared. */
     @PluginMethod
-    public void setSongLog(PluginCall call) {
-        SongLog.setOn(Boolean.TRUE.equals(call.getBoolean("on", false)));
+    public void setPlaybackLog(PluginCall call) {
+        PlaybackLog.setOn(Boolean.TRUE.equals(call.getBoolean("on", false)));
         call.resolve();
     }
 
     @PluginMethod
-    public void getSongLog(PluginCall call) {
+    public void getPlaybackLog(PluginCall call) {
         JSObject out = new JSObject();
-        out.put("text", SongLog.text());
+        out.put("text", PlaybackLog.text());
         call.resolve(out);
     }
 
@@ -372,8 +372,8 @@ public class MusicPlugin extends Plugin {
     }
 
     @PluginMethod
-    public void clearSongLog(PluginCall call) {
-        SongLog.clear();
+    public void clearPlaybackLog(PluginCall call) {
+        PlaybackLog.clear();
         call.resolve();
     }
 

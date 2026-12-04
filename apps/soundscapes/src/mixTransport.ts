@@ -8,6 +8,7 @@
  * scheduled run switches the schedule off, visibly, rather than holding it
  * back unseen (SoundscapePlaybackService.pauseAll).
  */
+import { logPlayback } from './playbackLog'
 import { pauseMusic, startMusic } from './mobileMusicPlayer'
 import type { RegularMode } from './backgroundAudioHost'
 import { readAudioConnection, resumeAudioConnection } from './audioRoute'
@@ -30,6 +31,7 @@ export type MixTap = 'resume' | 'pause' | 'play'
 
 /** A tap: resumes a disconnected output, else pauses whatever is heard (`pauseSoundscape`), else plays both. Returns what it did. */
 export function toggleMix(heard: boolean, setSoundscape: SoundscapeTransport, pauseSoundscape: () => void): MixTap {
+  logPlayback(() => `toggleMix (heard ${heard}, connected ${readAudioConnection().connected})`)
   if (!readAudioConnection().connected) {
     resumeAudioConnection()
     return 'resume'
@@ -46,6 +48,7 @@ export function toggleMix(heard: boolean, setSoundscape: SoundscapeTransport, pa
 
 /** Switches the soundscape's channel; switched in while the mix plays, the soundscape joins it at once rather than waiting for the next play. */
 export function switchSoundscapeChannel(on: boolean, heard: boolean, soundscape: RegularMode, setSoundscape: SoundscapeTransport, setChannel: (on: boolean) => void): void {
+  logPlayback(() => `switchSoundscapeChannel ${on} (mix heard ${heard}, soundscape ${soundscape})`)
   if (on && heard && soundscape !== 'playing') setSoundscape('playing')
   setChannel(on)
 }
