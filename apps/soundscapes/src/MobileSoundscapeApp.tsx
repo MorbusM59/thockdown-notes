@@ -880,6 +880,7 @@ export function MobileSoundscapeApp() {
               >
               <div className="options-content sidebar-options-content mobile-tab-content">
                 {helpMode && TAB_HELP[tab] ? <TabHelp heading={TAB_HELP[tab]!} /> : null}
+                {helpMode && tab === 'dashboard' ? <TabHelp heading="Options" /> : null}
                 {tab === 'dashboard' && !helpMode && dashboardPage === 'songs' ? (
                   <PoolSongList
                     scrollerRef={pageScrollerRef}

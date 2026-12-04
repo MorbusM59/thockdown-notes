@@ -433,6 +433,23 @@ interface SoundscapeControlsProps extends SoundscapeOptionsProps {
  * `paragraphs` are spaced apart; one that opens with a short "Label:" has the
  * label drawn bold on a line of its own, the rest below it.
  */
+/**
+ * A help paragraph's body: one line per interaction, split on newlines, a
+ * line opening with "***Tap:***" (bold and italic, as in Markdown) naming the
+ * interaction it describes.
+ */
+function helpBody(body: string) {
+  return body.split('\n').map((line, index) => {
+    const interaction = /^\*\*\*([^*]+):\*\*\*\s*([\s\S]*)$/.exec(line)
+    return (
+      <span key={index}>
+        {index > 0 ? <br /> : null}
+        {interaction ? <><strong><em>{interaction[1]}:</em></strong> {interaction[2]}</> : line}
+      </span>
+    )
+  })
+}
+
 export function SubsectionHelp({ paragraphs }: { paragraphs: readonly string[] }) {
   return (
     <div className="options-loadout-grid options-subsection-help-grid">
@@ -441,7 +458,7 @@ export function SubsectionHelp({ paragraphs }: { paragraphs: readonly string[] }
           const labelled = /^([^:.]{1,40}):\s+([\s\S]*)$/.exec(paragraph)
           return (
             <p key={paragraph} className="options-subsection-help-paragraph">
-              {labelled ? <><strong>{labelled[1]}:</strong><br />{labelled[2]}</> : paragraph}
+              {labelled ? <><strong>{labelled[1]}:</strong><br />{helpBody(labelled[2])}</> : helpBody(paragraph)}
             </p>
           )
         })}
