@@ -16,9 +16,10 @@ import org.junit.runner.RunWith;
  * A change of what is heard is made where NOTHING IS HEARD, through a real
  * AudioTrack: a transition's change (OutputLane.fadeOutThen) runs once its
  * lane has faded to zero, and a change of the phone's volume
- * (DeviceVolume.inSilence) waits until no lane is heard -- after a plain
- * fade-out too, which is how ending an audition restored a louder phone
- * volume under music still fading out, heard as a spike.
+ * (DeviceVolume.inSilence) waits for a fade-out under way to end -- which
+ * is how ending an audition restored a louder phone volume under music
+ * still fading out, heard as a spike -- and is made at once under steady
+ * audio, where waiting for no audio at all never made it.
  */
 @RunWith(AndroidJUnit4.class)
 public class SilentChangeTest {
@@ -30,7 +31,7 @@ public class SilentChangeTest {
             CountDownLatch ran = new CountDownLatch(1);
             AtomicBoolean heardAtChange = new AtomicBoolean(true);
             lane.fadeOutThen(0.5, () -> {
-                heardAtChange.set(AudioOutput.anyHeard());
+                heardAtChange.set(AudioOutput.anyFadingOut());
                 ran.countDown();
             });
             assertTrue("the change never ran", ran.await(3, TimeUnit.SECONDS));
@@ -45,12 +46,22 @@ public class SilentChangeTest {
             AtomicBoolean heardAtChange = new AtomicBoolean(true);
             lane.setFade(0f, 0.5);
             DeviceVolume.inSilence(() -> {
-                heardAtChange.set(AudioOutput.anyHeard());
+                heardAtChange.set(AudioOutput.anyFadingOut());
                 ran.countDown();
             });
             assertFalse("changed at once under audio still heard", ran.await(200, TimeUnit.MILLISECONDS));
             assertTrue("the change never ran", ran.await(3, TimeUnit.SECONDS));
             assertFalse("the phone volume changed while the lane was heard", heardAtChange.get());
+        });
+    }
+
+    /** With nothing fading out (an entry playing, its volume edited), the phone's volume IS changed, at once. */
+    @Test
+    public void thePhoneVolumeChangesAtOnceUnderSteadyAudio() throws Exception {
+        withPlayingLane(lane -> {
+            CountDownLatch ran = new CountDownLatch(1);
+            DeviceVolume.inSilence(ran::countDown);
+            assertTrue("the phone volume was never changed", ran.await(100, TimeUnit.MILLISECONDS));
         });
     }
 
@@ -68,7 +79,7 @@ public class SilentChangeTest {
             AudioOutput.setBackground(false);
             lane.setVolume(1f, 0.01);
             Thread.sleep(1000);
-            assertTrue("the lane is not heard before the change", AudioOutput.anyHeard());
+            assertFalse("the lane is fading before the change", AudioOutput.anyFadingOut());
             test.run(lane);
         } finally {
             feeding = false;

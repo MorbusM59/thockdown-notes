@@ -335,9 +335,10 @@ final class OutputLane {
         }
     }
 
-    /** Heard now or about to be: playing, its fade above silence or rising, its volume above silence or rising. Under the output's lock. */
-    boolean heard() {
-        return started && !holding() && fade.audible(SILENT) && Math.max(volume, volumeTarget) > SILENT;
+    /** Heard and on its way to silence: a fade-out, a pause or a volume going to zero under way. Under the output's lock. */
+    boolean fadingOut() {
+        if (!started || holding()) return false;
+        return fade.fadingOut(SILENT) || (volumeTarget <= 0f && volume > SILENT);
     }
 
     /** Move the fade gain linearly to `target` (0..1) over `seconds`, from where it is. */
