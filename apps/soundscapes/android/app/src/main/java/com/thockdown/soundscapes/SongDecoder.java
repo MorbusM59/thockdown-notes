@@ -71,6 +71,23 @@ final class SongDecoder implements AutoCloseable {
     private int channels;
     private boolean inputDone = false;
     private boolean outputDone = false;
+    /**
+     * The frame the song's audio ENDS at, counted from its start: decoded
+     * frames from there on are the encoder's padding and are dropped. The
+     * platform trims an AAC file's priming ("encoder-delay") but plays its
+     * padding, which between two tracks of one album is heard as a gap
+     * (docs/fades.md, "Songs chained with no gap"; GaplessDecodeTest). The
+     * track's duration is its media header's -- priming and audio, without
+     * the padding (its last packet's stts entry is cut short) -- so the
+     * audio ends at the duration less the priming, whatever the extractor
+     * reports as "encoder-padding". An MP3's LAME delay and
+     * padding the platform already trims: no end there.
+     */
+    private long endFrame = Long.MAX_VALUE;
+    /** The frame of the song the next decoded frame handed on is (from the seek's time on). */
+    private long nextFrame = 0;
+    /** The track's format as read, for a test's report. */
+    private String formatText = "";
     /** Output before this time (microseconds) is dropped: where a seek asked to land. */
     private long dropBeforeUs = 0;
 
@@ -97,6 +114,12 @@ final class SongDecoder implements AutoCloseable {
             extractor.selectTrack(track);
             sampleRate = format.getInteger(MediaFormat.KEY_SAMPLE_RATE);
             channels = format.getInteger(MediaFormat.KEY_CHANNEL_COUNT);
+            formatText = format.toString();
+            if ("audio/mp4a-latm".equals(format.getString(MediaFormat.KEY_MIME)) && format.containsKey(MediaFormat.KEY_DURATION)) {
+                int delay = format.containsKey("encoder-delay") ? format.getInteger("encoder-delay") : 0;
+                endFrame = Math.round(format.getLong(MediaFormat.KEY_DURATION) * (double) sampleRate / 1_000_000.0) - delay;
+            }
+            nextFrame = Math.max(0, Math.round(startUs * (double) sampleRate / 1_000_000.0));
             opened = MediaCodec.createDecoderByType(format.getString(MediaFormat.KEY_MIME));
             opened.configure(format, null, null, 0);
             opened.start();
@@ -177,9 +200,18 @@ final class SongDecoder implements AutoCloseable {
                 }
             }
             codec.releaseOutputBuffer(index, false);
+            if (stereo.length > 0 && endFrame != Long.MAX_VALUE) {
+                int keep = (int) Math.max(0, Math.min(stereo.length / 2, endFrame - nextFrame));
+                if (keep < stereo.length / 2) stereo = java.util.Arrays.copyOf(stereo, keep * 2);
+                nextFrame += stereo.length / 2;
+            }
             if (stereo.length > 0 || outputDone) return stereo;
         }
         return new short[0];
+    }
+
+    String formatText() {
+        return formatText;
     }
 
     private void feedInput() {

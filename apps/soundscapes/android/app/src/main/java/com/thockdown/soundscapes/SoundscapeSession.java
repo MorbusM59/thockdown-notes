@@ -183,6 +183,8 @@ final class SoundscapeSession {
     private Entry scheduled = null;
     /** The gain the run under way plays the soundscape at: its entry's, never the listener's volume or channel switch. */
     private float scheduledVolume = 1f;
+    /** The phone volume the run under way's entry wants (a slider position, -1 unset): its gain is trimmed by what the phone holds above it (DeviceVolume.trim). */
+    private float scheduledDevice = -1f;
     /**
      * THE AUDITION: a schedule entry being edited, heard while it is (the
      * Schedules tab's dock), overruling everything else; null when none.
@@ -325,7 +327,12 @@ final class SoundscapeSession {
      */
     private float outputVolume() {
         if (auditioning) return auditionVolume;
-        return regular == Regular.STOPPED && scheduled != null ? scheduledVolume : heard(masterVolume);
+        return regular == Regular.STOPPED && scheduled != null ? scheduledGain() : heard(masterVolume);
+    }
+
+    /** The run's gain: its entry's, trimmed for a phone held louder than the entry wants (DeviceVolume.trim). */
+    private float scheduledGain() {
+        return scheduledVolume * DeviceVolume.trim(context, scheduledDevice);
     }
 
     /** Switch the channel in or out of the mix (the page's toggle or the car's). */
@@ -583,7 +590,7 @@ final class SoundscapeSession {
      */
     synchronized void applyScheduleEvents(double fadeSec) {
         if (regular == Regular.PAUSED && scheduledNow(SoundscapeSchedule.load(context)) != null) setRegular(Regular.STOPPED);
-        settle(fadeSec, fadeSec);
+        settle(fadeSec, fadeSec, true);
         report();
     }
 
@@ -711,7 +718,10 @@ final class SoundscapeSession {
         }
         long now = android.os.SystemClock.elapsedRealtime();
         timerDeadline = now + timerLeftMs;
-        long fadeMs = Math.round(timerFadeSec * 1000);
+        // A run due when the timer ends takes over by the LONG crossfade, finished at the timer's end
+        // (docs/fades.md), whatever fade the timer has on its own.
+        boolean runAfter = SoundscapeSchedule.load(context).runEvent(System.currentTimeMillis() + timerLeftMs) != null;
+        long fadeMs = Math.round((runAfter ? Math.max(timerFadeSec, Fades.LONG_SEC) : timerFadeSec) * 1000);
         timerFade = () -> {
             synchronized (SoundscapeSession.this) {
                 timerFade = null;
@@ -719,7 +729,8 @@ final class SoundscapeSession {
                 if (left <= 0) return;
                 // The music the listener plays ends with the timer, over the same fade.
                 double fadeSec = left / 1000.0;
-                main.post(() -> MusicSession.get(context).timerFade(fadeSec));
+                long endsAt = System.currentTimeMillis() + left;
+                main.post(() -> MusicSession.get(context).timerFade(fadeSec, endsAt));
                 if (regular != Regular.PLAYING || output == null || renderer == null) return;
                 Entry next = SoundscapeSchedule.load(context).playingAt(System.currentTimeMillis() + left);
                 if (next != null) {
@@ -815,6 +826,7 @@ final class SoundscapeSession {
         scheduled = scheduledNow(schedule);
         SoundscapeSchedule.Event current = scheduled == null ? null : schedule.current();
         scheduledVolume = current == null ? 1f : current.volume;
+        scheduledDevice = current == null ? -1f : current.deviceVolume;
     }
 
     /** The soundscape of the run the stored schedule is in at this moment, or null. */
@@ -832,6 +844,14 @@ final class SoundscapeSession {
      * is heard, and the schedule changes nothing.
      */
     private void settle(double fadeSec, double endSec) {
+        settle(fadeSec, endSec, false);
+    }
+
+    /** settle(), the schedule's own change (`entryToEntry`, its alarm) crossfading a run from entry to entry. */
+    private void settle(double fadeSec, double endSec, boolean entryToEntry) {
+        // What the run heard so far plays at, at the phone's volume as it now stands (DeviceVolume.prepare may have raised it).
+        Entry before = scheduled;
+        float beforeGain = scheduledVolume * DeviceVolume.trim(context, scheduledDevice);
         followSchedule(SoundscapeSchedule.load(context));
         // The audition is heard until it ends, which settles again.
         if (auditioning) return;
@@ -848,8 +868,18 @@ final class SoundscapeSession {
             open(scheduled);
             output.fadeFrom(0f, 1f, fadeSec);
             output.setVolume(outputVolume(), VOLUME_TIME_CONSTANT_SEC);
+        } else if (entryToEntry && before != null && output.audibleNow() && !output.isPaused()) {
+            // ENTRY TO ENTRY (docs/fades.md): one run moving on is a crossfade
+            // over the whole fade, finished at the new entry's start (the event
+            // fires `fadeSec` early), the renderer crossing the voices and the
+            // gain moving from the old entry's to the new one's over the same
+            // span. The old entry's gain is first brought to what it is at the
+            // phone's volume now, as the phone steps up under it.
+            renderer.transition(scheduled.configuration, fadeSec);
+            output.setVolume(beforeGain, 0);
+            output.setVolume(outputVolume(), fadeSec / 3);
         } else {
-            change(scheduled.configuration, fadeSec / 2, fadeSec / 2, false);
+            change(scheduled.configuration, Fades.INSTANT_SEC, Fades.SHORT_SEC, false);
         }
         refreshService();
     }

@@ -69,6 +69,29 @@ This holds through any chain of entries: each entry's loudness is reached
 as phone level times app level, with the phone at the highest level any
 entry of the chain has needed so far.
 
+How it is built: `DeviceVolume.prepare` decides a raise from the schedule's
+alarm BEFORE the sessions make their change, so every scheduled lane's gain
+(`DeviceVolume.trim`, the entry's wanted level against the level the phone
+holds, never above 1) is already the one that goes with the new phone level;
+the phone itself steps once the audio mixed with those gains reaches the ear
+(`AudioOutput.mixLeadSec`), so the step and the gain change are heard
+together. `ScheduleChainVolumeTest` walks a chain of three entries.
+
+## How a long crossfade is built
+
+- **Music:** two streams. The playing renderer and its lane fade out over
+  the whole fade while a fresh renderer and lane play the new entry's set and
+  rise over the same span; the old pair closes once silent
+  (`MusicSession.crossfadeTo`). Anything the listener does meanwhile ends the
+  fade-out at once, by the instant fade.
+- **Soundscape:** the renderer crosses its two voices over the whole fade
+  (`SoundscapeRenderer.transition`), and the lane's gain moves from the old
+  entry's to the new one's over the same span.
+- Both start when the entry-to-entry alarm fires, one long fade before the
+  new entry's start, so they are complete at it. A timer with a run due at
+  its end starts its fade one long fade early for the same reason, whatever
+  its own fade would be.
+
 ## Songs chained with no gap
 
 MP3 and AAC encoders add silence at both ends of a file. It is recorded in

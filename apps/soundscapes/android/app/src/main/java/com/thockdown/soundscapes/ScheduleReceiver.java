@@ -33,6 +33,8 @@ public class ScheduleReceiver extends BroadcastReceiver {
             if (schedule.enabled) {
                 int at = intent.getIntExtra(SoundscapeSchedule.EXTRA_AT, -1);
                 if (at >= 0) {
+                    // A raise of the phone's volume first, so the crossfade's gains are set for it.
+                    DeviceVolume.prepare(context.getApplicationContext());
                     List<SoundscapeSchedule.Event> due = schedule.dueSince(at);
                     // The latest change decides how long it takes.
                     if (!due.isEmpty()) session.applyScheduleEvents(due.get(due.size() - 1).fadeSec);
