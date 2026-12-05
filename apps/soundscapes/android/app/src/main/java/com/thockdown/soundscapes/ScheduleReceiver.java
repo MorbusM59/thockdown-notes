@@ -53,6 +53,6 @@ public class ScheduleReceiver extends BroadcastReceiver {
         } else if (Intent.ACTION_BOOT_COMPLETED.equals(action) || Intent.ACTION_MY_PACKAGE_REPLACED.equals(action)) {
             SoundscapeSchedule.armApplyState(context);
         }
-        SoundscapeSchedule.arm(context);
+        SoundscapeSchedule.settled(context);
     }
 }

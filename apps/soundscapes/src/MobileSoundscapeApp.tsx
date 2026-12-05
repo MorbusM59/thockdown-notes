@@ -82,7 +82,7 @@ import { usePublishLayoutScene } from '@thockdown/visualizer/shared/publishLayou
 import { lookTextureRequests, useLookTextures } from '@thockdown/look/textures/useLookTextures'
 import { DashboardDock, type DockChoice, DashboardSets, DashboardSoundscapes, DockHelpButton, DockHelpRow } from './Dashboard'
 import { PresetDock, PresetGrid, PresetIconPicker } from '@thockdown/interaction/PresetListControls'
-import { FACTORY_SOUNDSTAGE_IDS, isFactorySoundstageId, SOUNDSTAGE_KIND, withActiveSoundstage } from '@thockdown/visualizer/shared/soundstages'
+import { FACTORY_SOUNDSTAGE_IDS, isFactorySoundstageId, NEUTRAL_SOUNDSTAGE, SOUNDSTAGE_KIND, withActiveSoundstage } from '@thockdown/visualizer/shared/soundstages'
 import { helpFor } from './helpText'
 import { SoundscapeControls, SubsectionHelp } from '@thockdown/soundscape/SoundscapeOptions'
 import { SoundscapeDock } from '@thockdown/soundscape/SoundscapeDock'
@@ -420,7 +420,8 @@ export function MobileSoundscapeApp() {
   // is the one place that knows both its own play and pause and the session's (`follow`, below).
   // Heard means audible: a session playing with its channel switched out is
   // silent, as SoundscapeSession.isHeard has it, so the transport shows play.
-  const soundscapeHeard = sessionHeard({ regular, source }) && soundscapeChannel
+  // Schedule playback ignores the switch.
+  const soundscapeHeard = sessionHeard({ regular, source }) && (soundscapeChannel || source === 'schedule')
   const soundscapeHeardGain = soundscapeHeard ? sessionVolume : 0
   useEffect(() => setSoundscapeVisualsHeardGain(soundscapeHeardGain), [soundscapeHeardGain])
 
@@ -451,6 +452,28 @@ export function MobileSoundscapeApp() {
   }, [libraryLoaded, musicSets])
   const events = useMemo(() => scheduleEvents(schedule), [schedule])
   const musicEvents = useMemo(() => musicScheduleEvents(schedule), [schedule])
+  // The soundstages the entries play through, each as the native music takes
+  // it, CURRENT (an edit of one is heard in the entries that use it; a deleted
+  // one plays as Neutral). Keyed by its JSON text, so an edit of a stage no
+  // entry uses does not re-send the schedule.
+  const scheduleStagesKey = useMemo(() => {
+    const stagePresets = presetsOf(SOUNDSTAGE_KIND, soundstages)
+    const stages: Record<string, string> = {}
+    for (const entry of schedule.entries) {
+      const settings = stagePresets.find((preset) => preset.id === entry.stageId)?.settings ?? NEUTRAL_SOUNDSTAGE
+      stages[entry.stageId] = JSON.stringify(musicStageOf(settings))
+    }
+    return JSON.stringify(stages)
+  }, [schedule.entries, soundstages])
+  const scheduleStages = useMemo(() => JSON.parse(scheduleStagesKey) as Record<string, string>, [scheduleStagesKey])
+  // The events as the native session plays them: each with its owner's gain for that channel and the phone's volume.
+  const nativeEvents = useMemo(() => events.map((event) => ({ ...event, volume: volumeGain(event.mix.soundscape), deviceVolume: event.mix.device })), [events])
+  const nativeMusicEvents = useMemo(() => musicEvents.map((event) => ({
+    ...event,
+    volume: volumeGain(event.mix.music),
+    deviceVolume: event.mix.device,
+    stage: event.stageId === null ? null : scheduleStages[event.stageId] ?? null,
+  })), [musicEvents, scheduleStages])
   useEffect(() => {
     // Not before the page has followed the session: the session may have
     // switched the schedule off (a pause from the lock screen) while this
@@ -460,13 +483,39 @@ export function MobileSoundscapeApp() {
     void nativeSoundscape!.setSchedule({
       enabled: schedule.enabled,
       masterVolume: restingSessionVolume,
-      events,
-      musicEvents,
+      events: nativeEvents,
+      musicEvents: nativeMusicEvents,
       entries: presets
         .filter((preset) => named.has(preset.id))
         .map((preset) => ({ id: preset.id, name: preset.name, configuration: JSON.stringify(soundscapeConfiguration(preset.settings)) })),
     })
-  }, [native, hydrated, schedule.enabled, events, musicEvents, presets, restingSessionVolume])
+  }, [native, hydrated, schedule.enabled, events, nativeEvents, nativeMusicEvents, presets, restingSessionVolume])
+
+  // THE AUDITION: the entry docked for editing is heard as it would play
+  // (the session's audition), and every edit of it at once; closing the dock
+  // brings back what was heard before.
+  const auditioned = tab === 'schedules' && editingEntryId !== null
+    ? schedule.entries.find((entry) => entry.id === editingEntryId) ?? null
+    : null
+  const auditionPreset = auditioned?.presetId == null ? null : presets.find((preset) => preset.id === auditioned.presetId) ?? null
+  const auditionKey = auditioned === null ? null : JSON.stringify({
+    entryId: auditioned.id,
+    soundscape: auditionPreset === null ? null : { id: auditionPreset.id, name: auditionPreset.name, configuration: JSON.stringify(soundscapeConfiguration(auditionPreset.settings)) },
+    soundscapeVolume: volumeGain(auditioned.mix.soundscape),
+    setId: auditioned.setId,
+    musicVolume: volumeGain(auditioned.mix.music),
+    stage: scheduleStages[auditioned.stageId] ?? JSON.stringify(musicStageOf(NEUTRAL_SOUNDSTAGE)),
+    deviceVolume: auditioned.mix.device,
+  })
+  const auditioning = auditionKey !== null
+  useEffect(() => {
+    if (!native || auditionKey === null) return
+    void nativeSoundscape!.audition({ entry: JSON.parse(auditionKey) })
+  }, [native, auditionKey])
+  useEffect(() => {
+    if (!native || !auditioning) return undefined
+    return () => { void nativeSoundscape!.audition({ entry: null }) }
+  }, [native, auditioning])
 
   // The timer (timer.ts): its active duration and fade go to the session,
   // which counts down; what it reports back is shown under the dock's name.
@@ -846,7 +895,7 @@ export function MobileSoundscapeApp() {
                       trailing={<DockHelpButton active={helpMode} onToggle={toggleHelp} />}
                     />
                   )
-                  : tab === 'schedules' && editingEntryId !== null ? <ScheduleDock schedule={schedule} editingId={editingEntryId} onChange={setSchedule} onEdit={setEditingEntryId} trailing={<DockHelpButton active={helpMode} onToggle={toggleHelp} />} />
+                  : tab === 'schedules' && editingEntryId !== null ? <ScheduleDock schedule={schedule} editingId={editingEntryId} soundstages={soundstages} onChange={setSchedule} onEdit={setEditingEntryId} trailing={<DockHelpButton active={helpMode} onToggle={toggleHelp} />} />
                   : tab === 'soundstages' ? <SoundstagesDock preferences={soundstages} onChange={setSoundstages} trailing={<DockHelpButton active={helpMode} onToggle={toggleHelp} />} />
                   : tab === 'visualizer' ? <PresetDock kind={VISUALIZER_PRESET_KIND} list={visualizerState.presets} onChange={setVisualizerPresets} pickKind="visualizer" resetTo={NEUTRAL_VISUALIZER_PRESET} trailing={<DockHelpButton active={helpMode} onToggle={toggleHelp} />} />
                   : null

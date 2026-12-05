@@ -1,6 +1,7 @@
 package com.thockdown.soundscapes;
 
 import android.Manifest;
+import android.content.Context;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Build;
@@ -102,6 +103,10 @@ public class BackgroundAudioPlugin extends Plugin {
 
     @Override
     protected void handleOnDestroy() {
+        // An audition is the page's: it ends with it.
+        session.endAudition();
+        MusicSession.get(getContext()).endAudition();
+        DeviceVolume.endAudition(getContext());
         session.clearListener(sessionListener);
         if (clip != null) clip.cancel();
     }
@@ -147,10 +152,43 @@ public class BackgroundAudioPlugin extends Plugin {
             // what is heard may have changed.
             session.applyScheduleState(wasOn);
             MusicSession.get(getContext()).applySchedule(SoundscapeSession.HANDOVER_FADE_SEC);
-            SoundscapeSchedule.arm(getContext());
+            SoundscapeSchedule.settled(getContext());
             call.resolve();
         } catch (Exception error) {
             call.reject("Invalid schedule: " + error);
+        }
+    }
+
+    /**
+     * THE AUDITION: hear a schedule entry while it is edited, overruling
+     * everything else (SoundscapeSession.audition, MusicSession.audition).
+     * `{ entry }`: `null` ends it; otherwise `{ soundscape: { id, name,
+     * configuration } | null, soundscapeVolume, setId | null, musicVolume,
+     * stage }`, the volumes as gains and the stage a MusicStage as JSON.
+     * Sent again on every edit of the entry; only what changed changes.
+     */
+    @PluginMethod
+    public void audition(PluginCall call) {
+        try {
+            JSObject data = call.getData();
+            JSONObject entry = data.isNull("entry") ? null : data.getJSONObject("entry");
+            Context context = getContext();
+            if (entry == null) {
+                session.endAudition();
+                MusicSession.get(context).endAudition();
+                DeviceVolume.endAudition(context);
+            } else {
+                DeviceVolume.audition(context, entry.optString("entryId", ""), (float) entry.getDouble("deviceVolume"));
+                JSONObject soundscape = entry.isNull("soundscape") ? null : entry.getJSONObject("soundscape");
+                session.audition(soundscape == null ? null
+                    : new SoundscapeSession.Entry(soundscape.getString("id"), soundscape.getString("name"), soundscape.getString("configuration")),
+                    (float) entry.getDouble("soundscapeVolume"));
+                MusicSession.get(context).audition(entry.isNull("setId") ? null : entry.getInt("setId"),
+                    (float) entry.getDouble("musicVolume"), entry.isNull("stage") ? null : entry.getString("stage"));
+            }
+            call.resolve();
+        } catch (Exception error) {
+            call.reject("Invalid audition: " + error);
         }
     }
 

@@ -48,11 +48,28 @@ export interface NativeSchedule {
   enabled: boolean
   /** The listener's volume as a GAIN (volumeGain of the slider), for a run started with no web page to ask. */
   masterVolume: number
-  events: ScheduleEvent[]
+  events: Array<ScheduleEvent & NativeMix>
   /** The song set's events (schedule.ts's music channel), played by the native music session. */
-  musicEvents: MusicScheduleEvent[]
+  musicEvents: Array<MusicScheduleEvent & NativeMix & { stage: string | null }>
   /** Every soundscape the events name. */
   entries: SessionEntry[]
+}
+
+/** An event's mix as the native session plays it: the channel's GAIN (volumeGain) and the phone's volume as a slider position. */
+export interface NativeMix {
+  volume: number
+  deviceVolume: number
+}
+
+/** A schedule entry heard while it is edited (the audition): volumes as gains, the stage a MusicStage as JSON. */
+export interface NativeAudition {
+  entryId: string
+  soundscape: SessionEntry | null
+  soundscapeVolume: number
+  setId: number | null
+  musicVolume: number
+  stage: string
+  deviceVolume: number
 }
 
 export interface NativeSoundscapePlugin {
@@ -68,6 +85,8 @@ export interface NativeSoundscapePlugin {
   setTimer(options: { seconds: number; fadeSec: number }): Promise<void>
   /** Store and arm the schedule; turning it on applies its state at this moment. */
   setSchedule(schedule: NativeSchedule): Promise<void>
+  /** Hear a schedule entry while it is edited, overruling everything else; `null` ends it and brings back what was heard. Sent again on each edit. */
+  audition(options: { entry: NativeAudition | null }): Promise<void>
   /** Whether exact alarms are allowed; if not, opens the system page that grants them. */
   ensureExactAlarms(): Promise<{ granted: boolean }>
   /** Regular mode PLAYING; idempotent. */

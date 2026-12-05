@@ -27,7 +27,7 @@ const entry = (presetId: string, start: number, stop: number, days: number[], ex
   ...extra,
 })
 const at = (day: number, hour: number, minute = 0) => (day * MINUTES_PER_DAY) + (hour * 60) + minute
-const strip = (events: ReturnType<typeof scheduleEvents>) => events.map(({ fadeSec: _fade, ...event }) => event)
+const strip = (events: ReturnType<typeof scheduleEvents>) => events.map(({ minute, kind, presetId }) => ({ minute, kind, presetId }))
 const schedule = (...entries: ScheduleEntry[]): Schedule => ({ enabled: true, entries })
 
 describe('schedule', () => {
@@ -118,28 +118,32 @@ describe('schedule', () => {
     expect(sanitizeSchedule(saved, []).entries.map((e) => e.name)).toEqual(['Schedule 2', 'Schedule 1'])
   })
 
-  it('decides each channel on its own: a song set over a soundscape plays with it', () => {
-    // A soundscape all night (lower), music 22:00-23:00 above it with no soundscape.
-    const night = entry('a', 21 * 60, 6 * 60, [0])
-    const music = entry('m', 22 * 60, 23 * 60, [0], { presetId: null, setId: 7 })
-    const s = schedule(music, night)
-    expect(weekTimeline(s)[at(0, 22, 30)]).toBe('a')
-    expect(weekMusicTimeline(s)[at(0, 22, 30)]).toBe(7)
-    expect(strip(scheduleEvents(s))).toEqual([
-      { minute: at(0, 21), kind: 'start', presetId: 'a' },
-      { minute: at(1, 6), kind: 'stop', presetId: null },
-    ])
-    expect(musicScheduleEvents(s).map(({ fadeSec: _fade, ...event }) => event)).toEqual([
-      { minute: at(0, 22), kind: 'start', setId: 7 },
-      { minute: at(0, 23), kind: 'stop', setId: null },
+  it('the highest entry owns all of the sound: an owner with no song set silences a lower one\'s music', () => {
+    // A soundscape with music all night (lower); 22:00-23:00 above it, a soundscape alone.
+    const night = entry('a', 21 * 60, 6 * 60, [0], { setId: 7 })
+    const quiet = entry('q', 22 * 60, 23 * 60, [0])
+    const s = schedule(quiet, night)
+    expect(weekTimeline(s)[at(0, 22, 30)]).toBe('q')
+    expect(weekMusicTimeline(s)[at(0, 22, 30)]).toBeNull()
+    expect(musicScheduleEvents(s).map(({ minute, kind, setId }) => ({ minute, kind, setId }))).toEqual([
+      { minute: at(0, 21), kind: 'start', setId: 7 },
+      { minute: at(0, 22), kind: 'stop', setId: null },
+      { minute: at(0, 23), kind: 'start', setId: 7 },
+      { minute: at(1, 6), kind: 'stop', setId: null },
     ])
   })
 
-  it('gives a channel to the higher of two entries that both assign it', () => {
+  it('a change of owner is a switch even to the same soundscape, carrying the new owner\'s mix and soundstage', () => {
     const low = entry('a', 8 * 60, 12 * 60, [0], { setId: 1 })
-    const high = entry('b', 9 * 60, 10 * 60, [0], { presetId: null, setId: 2 })
+    const high = { ...entry('a', 9 * 60, 10 * 60, [0], { setId: 1, stageId: 'thocky' }), mix: { device: 0.5, music: 0.25, soundscape: 0.75 } }
     const s = schedule(high, low)
-    expect(weekMusicTimeline(s)[at(0, 9, 30)]).toBe(2)
-    expect(weekTimeline(s)[at(0, 9, 30)]).toBe('a')
+    const switched = scheduleEvents(s).find((event) => event.minute === at(0, 9))!
+    expect(switched).toMatchObject({ kind: 'switch', presetId: 'a', entryId: high.id, mix: high.mix })
+    expect(musicScheduleEvents(s).find((event) => event.minute === at(0, 9))).toMatchObject({ kind: 'switch', setId: 1, stageId: 'thocky' })
+  })
+
+  it('reads a mix and a soundstage back, full and Neutral where missing or out of range', () => {
+    const saved = { enabled: true, entries: [{ ...newEntry('a'), mix: { device: 2, music: 0.5 }, stageId: undefined }] }
+    expect(sanitizeSchedule(saved, [{ id: 'a' } as never]).entries[0]).toMatchObject({ mix: { device: 1, music: 0.5, soundscape: 1 }, stageId: 'neutral' })
   })
 })

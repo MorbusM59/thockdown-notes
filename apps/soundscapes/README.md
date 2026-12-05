@@ -176,7 +176,16 @@ outcome is returned to the call. The session reads the schedule's current run fr
 schedule whenever it settles, never from a value carried between alarms,
 so a restarted process or entries edited under a run are followed. The
 schedule's events are at minutes of the WEEK from Monday 00:00, worked out
-in `schedule.ts` from its entries, so the native side restates no rule. The
+in `schedule.ts` from its entries, so the native side restates no rule. An
+entry is a whole SOUND: where entries overlap the highest owns all of it, and
+each event carries its MIX (each channel's gain, the phone's media volume,
+the music's soundstage), which scheduled playback plays at whatever the live
+volumes, channel switches and soundstage are (`DeviceVolume.java` sets the
+phone's volume per entry and puts it back when no run is left, unless the
+listener moved it meanwhile). The entry docked for editing is AUDITIONED:
+heard as it would play, overruling everything, every edit at once, and the
+sound before it brought back over the short switch fade when the dock
+closes (`SoundscapeSession.audition`, `MusicSession.audition`). The
 renderer skips a configuration identical to the one in force, so the page following the session changes
 nothing audible.
 

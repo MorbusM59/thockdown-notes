@@ -122,6 +122,20 @@ body {
   grid-column: span 4;
 }
 
+/* Its mix: one full-width slider a row, as tall as a dock row. */
+.mobile-app-shell .mobile-schedule-dock-slider {
+  display: flex;
+  --canonical-scroll-thickness: var(--entry-height);
+  --canonical-scroll-handle-thickness: calc(
+    var(--canonical-scroll-thickness) - (var(--canonical-scroll-handle-gap) * 2)
+  );
+}
+
+.mobile-app-shell .mobile-schedule-dock-slider > * {
+  flex:      1 1 0;
+  min-width: 0;
+}
+
 /* The open song set docks the same way: its mark, its name with its count
    over two cells, an add button, delete and help. */
 .mobile-app-shell .preset-dock-row.options-music-set-row {
