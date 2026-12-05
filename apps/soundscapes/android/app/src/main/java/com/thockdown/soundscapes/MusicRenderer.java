@@ -372,6 +372,16 @@ final class MusicRenderer {
         });
     }
 
+    /** Play `songId` from `seconds` (an audition handing the listener's music back where it was), the queue left as it is. */
+    void playAt(int songId, double seconds) {
+        post(() -> {
+            if (stage == null || !uris.containsKey(songId)) return;
+            settle();
+            configure(true);
+            startSong(new Song(songId, uris.get(songId)), seconds);
+        });
+    }
+
     /** Go to `seconds` into the song heard now. */
     void seek(double seconds) {
         post(() -> {

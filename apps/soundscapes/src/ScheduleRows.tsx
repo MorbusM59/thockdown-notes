@@ -30,7 +30,10 @@
  *   presets adds one for that soundscape.
  */
 import { useEffect, useRef, useState, type DragEvent, type ReactNode } from 'react'
+import { CompactScrollbarSlider } from '@thockdown/interaction/CompactScrollbarSlider'
 import { DockEntryRow } from '@thockdown/interaction/DockEntryRow'
+import { PresetGrid } from '@thockdown/interaction/PresetListControls'
+import { SOUNDSTAGE_KIND, type SoundstagePreferences } from '@thockdown/visualizer/shared/soundstages'
 import { OptionsFixedSection } from '@thockdown/interaction/OptionsFixedSection'
 import { armHold, HOLD_CONFIRM_MS } from '@thockdown/interaction/holdTiming'
 import { selectorDragType, useSelectorReorder } from '@thockdown/interaction/useSelectorReorder'
@@ -47,6 +50,7 @@ import {
   toggleDay,
   type Schedule,
   type ScheduleEntry,
+  type ScheduleMix,
 } from './schedule'
 
 /** A soundscape dragged from the presets grid (MobileSoundscapeApp's preset reorder). */
@@ -398,14 +402,26 @@ export function ScheduleRows({ schedule, presets, musicSets, onChange, editingId
   )
 }
 
+/** The dock's volume sliders, top to bottom: the phone's, the music's, the soundscape's. */
+const MIX_ROWS: ReadonlyArray<{ field: keyof ScheduleMix; label: string; track: string }> = [
+  { field: 'device', label: 'Phone volume', track: 'phone' },
+  { field: 'music', label: 'Music volume', track: 'music' },
+  { field: 'soundscape', label: 'Soundscape volume', track: 'soundscape' },
+]
+
 /**
  * The Schedules tab's dock while an entry is docked for editing (its EDIT
- * button): the entry's name, renamed there as a song set's is, a hold on the
- * bin to delete it, and `trailing` (the help) last.
+ * button), where it is also heard (the audition, MobileSoundscapeApp): the
+ * entry's name, renamed there as a song set's is, a hold on the bin to
+ * delete it, and `trailing` (the help) last; then its MIX, a slider each for
+ * the phone's, the music's and the soundscape's volume; then the soundstage
+ * its music plays through, picked from every soundstage (picking one here
+ * changes only the entry).
  */
-export function ScheduleDock({ schedule, editingId, onChange, onEdit, trailing }: {
+export function ScheduleDock({ schedule, editingId, soundstages, onChange, onEdit, trailing }: {
   schedule: Schedule
   editingId: string
+  soundstages: SoundstagePreferences
   onChange: (update: (schedule: Schedule) => Schedule) => void
   onEdit: (id: string | null) => void
   trailing: ReactNode
@@ -418,6 +434,10 @@ export function ScheduleDock({ schedule, editingId, onChange, onEdit, trailing }
   useEffect(() => cancelHold, [])
   const entry = schedule.entries.find((candidate) => candidate.id === editingId)
   if (!entry) return null
+  const edit = (change: Partial<ScheduleEntry>) => onChange((current) => ({
+    ...current,
+    entries: current.entries.map((candidate) => (candidate.id === entry.id ? { ...candidate, ...change } : candidate)),
+  }))
   return (
     <div className="options-curve-rows options-dock-rows">
       <DockEntryRow
@@ -453,6 +473,30 @@ export function ScheduleDock({ schedule, editingId, onChange, onEdit, trailing }
         </button>
         {trailing}
       </DockEntryRow>
+      {MIX_ROWS.map(({ field, label, track }) => (
+        <div key={field} className="mobile-schedule-dock-slider">
+          <CompactScrollbarSlider
+            id={`mobile-schedule-${field}-volume`}
+            value={Math.round(entry.mix[field] * 100)}
+            min={0}
+            max={100}
+            step={1}
+            trackLabel={track}
+            ariaLabel={label}
+            formatValue={(value) => `${value}%`}
+            onCommit={(value) => edit({ mix: { ...entry.mix, [field]: value / 100 } })}
+          />
+        </div>
+      ))}
+      <PresetGrid
+        kind={SOUNDSTAGE_KIND}
+        list={{ ...soundstages, activeId: entry.stageId }}
+        onChange={(list) => edit({ stageId: list.activeId })}
+        creates={false}
+        idPrefix="stage"
+        label="Soundstage"
+        plural="a soundstage"
+      />
     </div>
   )
 }

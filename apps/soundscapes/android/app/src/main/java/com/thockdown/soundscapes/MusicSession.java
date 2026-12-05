@@ -86,6 +86,33 @@ final class MusicSession {
     private boolean scheduledRun = false;
     /** The set the scheduled run plays, so a schedule re-sent unchanged changes nothing. */
     private Integer scheduledSet = null;
+    /**
+     * The scheduled run's own gain and soundstage (its entry's mix): while it
+     * plays, the listener's volume, soundstage and channel switch are kept
+     * for their own music and reach nothing heard.
+     */
+    private float scheduledVolume = 1f;
+    private String scheduledStage = null;
+    /**
+     * THE AUDITION (SoundscapeSession's): a schedule entry being edited,
+     * heard as a scheduled run of it, overruling the listener's music and the
+     * schedule until it ends. `auditionReturn` is the listener's music it
+     * took over, put back when it ends; null when it took over none.
+     */
+    private boolean auditioning = false;
+    private ListenerMusic auditionReturn = null;
+
+    private static final class ListenerMusic {
+        final Integer songId;
+        final double seconds;
+        final boolean playing;
+
+        ListenerMusic(Integer songId, double seconds, boolean playing) {
+            this.songId = songId;
+            this.seconds = seconds;
+            this.playing = playing;
+        }
+    }
     /** Ends a scheduled run once its fade out is done. */
     private final android.os.Handler handler = new android.os.Handler(android.os.Looper.getMainLooper());
     private final Runnable endScheduledRun = this::endScheduledRun;
@@ -182,6 +209,7 @@ final class MusicSession {
             if (output != null) output.setFade(1f, TIMER_RESTORE_FADE_SEC);
         }
         handler.removeCallbacks(endScheduledRun);
+        boolean adopting = scheduledRun;
         if (renderer == null) {
             android.util.Log.i("ThockdownMusicStart", "play from stopped: opening a renderer");
             open();
@@ -198,6 +226,8 @@ final class MusicSession {
             renderer.resume();
         }
         scheduledRun = false;
+        // A run the listener plays on is theirs: their volume, as their soundstage below.
+        if (adopting) output.setVolume(volume, VOLUME_TIME_CONSTANT_SEC);
         renderer.setStage(stageJson);
         report();
         if (!SoundscapePlaybackService.sourceChanged(context, true)) {
@@ -251,7 +281,7 @@ final class MusicSession {
     /** A new soundstage, heard at once if music plays. */
     synchronized void setStage(String stageJson) {
         setStoredStage(stageJson);
-        if (renderer != null) renderer.setStage(stageJson);
+        if (renderer != null && !scheduledRun) renderer.setStage(stageJson);
     }
 
     synchronized void pause() {
@@ -319,15 +349,12 @@ final class MusicSession {
         if (listener != null) listener.onChannel(on);
         SoundscapePlaybackService.refreshIfRunning();
         if (on) {
-            // A scheduled run due now starts; the listener's music waits for play, as from a pause.
-            applySchedule(SoundscapeSession.HANDOVER_FADE_SEC);
+            // The listener's music waits for play, as from a pause.
             warmUp();
             return;
         }
-        if (scheduledRun) {
-            stop();
-            return;
-        }
+        // A scheduled run plays as its entry says, whatever the switch.
+        if (scheduledRun) return;
         pause();
     }
 
@@ -339,7 +366,7 @@ final class MusicSession {
 
     synchronized void setVolume(float volume) {
         this.volume = volume;
-        if (output != null) output.setVolume(volume, VOLUME_TIME_CONSTANT_SEC);
+        if (output != null && !scheduledRun) output.setVolume(volume, VOLUME_TIME_CONSTANT_SEC);
     }
 
     /**
@@ -351,6 +378,8 @@ final class MusicSession {
         if (!scheduledRun) return;
         handler.removeCallbacks(endScheduledRun);
         scheduledRun = false;
+        if (output != null) output.setVolume(volume, VOLUME_TIME_CONSTANT_SEC);
+        if (renderer != null && stage != null) renderer.setStage(stage);
         report();
     }
 
@@ -376,11 +405,17 @@ final class MusicSession {
      * the run's set.
      */
     synchronized void applySchedule(double fadeSec) {
-        if (!channelOn()) return;
+        if (auditioning) return;
         boolean listeners = output != null && !scheduledRun;
         if (listeners && !output.isPaused()) return;
         SoundscapeSchedule schedule = SoundscapeSchedule.load(context);
-        Integer set = schedule.musicSetAt(System.currentTimeMillis());
+        SoundscapeSchedule.Event run = schedule.musicRunAt(System.currentTimeMillis());
+        Integer set = run == null ? null : run.setId;
+        if (run != null) {
+            scheduledVolume = run.volume;
+            if (stage == null) stage = read(STAGE_FILE, null);
+            scheduledStage = run.stage != null ? run.stage : stage;
+        }
         handler.removeCallbacks(endScheduledRun);
         if (set == null) {
             if (output == null || listeners) return;
@@ -392,6 +427,8 @@ final class MusicSession {
             scheduledRun = true;
             scheduledSet = set;
             renderer.setPoolSet(set, true);
+            if (scheduledStage != null) renderer.setStage(scheduledStage);
+            output.setVolume(scheduledVolume, VOLUME_TIME_CONSTANT_SEC);
             output.fadeFrom(0f, 1f, fadeSec);
             resume();
             return;
@@ -399,23 +436,110 @@ final class MusicSession {
         if (output != null) {
             if (!set.equals(scheduledSet)) renderer.setPoolSet(set, true);
             scheduledSet = set;
+            if (scheduledStage != null) renderer.setStage(scheduledStage);
+            output.setVolume(scheduledVolume, VOLUME_TIME_CONSTANT_SEC);
             output.setFade(1f, fadeSec);
             return;
         }
-        if (stage == null) stage = read(STAGE_FILE, null);
-        if (stage == null) return;
+        if (scheduledStage == null) return;
         open();
         scheduledRun = true;
         scheduledSet = set;
+        output.setVolume(scheduledVolume, VOLUME_TIME_CONSTANT_SEC);
         output.fadeFrom(0f, 1f, fadeSec);
         renderer.setPoolSet(set, false);
-        renderer.setStage(stage);
+        renderer.setStage(scheduledStage);
         report();
         if (!SoundscapePlaybackService.sourceChanged(context, true)) {
             scheduledRun = false;
             close();
             report();
         }
+    }
+
+    /**
+     * Hear the entry being edited: its song set (null for none: silence) at
+     * `gain` through `stageJson`, faded in over the short switch fade as a
+     * change of song is. An edit of it under way changes only what changed.
+     */
+    synchronized void audition(Integer set, float gain, String stageJson) {
+        double fade = SoundscapeSession.SWITCH_FADE_SEC;
+        if (!auditioning) {
+            auditioning = true;
+            auditionReturn = output != null && !scheduledRun ? new ListenerMusic(heardId, heardSeconds, !output.isPaused()) : null;
+        }
+        handler.removeCallbacks(endScheduledRun);
+        scheduledVolume = gain;
+        if (stage == null) stage = read(STAGE_FILE, null);
+        scheduledStage = stageJson != null ? stageJson : stage;
+        if (set == null) {
+            if (output != null && !output.isPaused()) output.setFade(0f, fade);
+            return;
+        }
+        if (output == null) {
+            if (scheduledStage == null) return;
+            open();
+            scheduledRun = true;
+            scheduledSet = set;
+            output.setVolume(scheduledVolume, VOLUME_TIME_CONSTANT_SEC);
+            output.fadeFrom(0f, 1f, fade);
+            renderer.setPoolSet(set, false);
+            renderer.setStage(scheduledStage);
+            report();
+            if (!SoundscapePlaybackService.sourceChanged(context, true)) {
+                scheduledRun = false;
+                close();
+                report();
+            }
+            return;
+        }
+        boolean newSet = !scheduledRun || !set.equals(scheduledSet);
+        scheduledRun = true;
+        scheduledSet = set;
+        if (scheduledStage != null) renderer.setStage(scheduledStage);
+        output.setVolume(scheduledVolume, VOLUME_TIME_CONSTANT_SEC);
+        if (newSet || output.isPaused()) {
+            renderer.setPoolSet(set, true);
+            output.fadeFrom(0f, 1f, fade);
+            resume();
+        } else {
+            output.setFade(1f, fade);
+        }
+    }
+
+    /** The audition ends: the listener's music it took over comes back where it was (playing or paused), or the schedule's run, or silence. */
+    synchronized void endAudition() {
+        if (!auditioning) return;
+        auditioning = false;
+        ListenerMusic back = auditionReturn;
+        auditionReturn = null;
+        double fade = SoundscapeSession.SWITCH_FADE_SEC;
+        if (back == null || output == null) {
+            if (output == null) return;
+            if (!scheduledRun) {
+                output.setFade(1f, fade);
+                return;
+            }
+            // A run due now plays on; otherwise this one fades out and ends.
+            applySchedule(fade);
+            return;
+        }
+        scheduledRun = false;
+        scheduledSet = null;
+        renderer.setPoolSet(null, false);
+        if (stage != null) renderer.setStage(stage);
+        output.setVolume(volume, VOLUME_TIME_CONSTANT_SEC);
+        if (back.songId != null) {
+            renderer.playAt(back.songId, back.seconds);
+        }
+        if (back.playing) {
+            output.fadeFrom(0f, 1f, fade);
+            resume();
+        } else {
+            output.setPaused(true);
+            output.setFade(1f, 0);
+        }
+        report();
     }
 
     /**
@@ -454,13 +578,13 @@ final class MusicSession {
 
     /** Whether there is music, playing or paused, in the mix (the service and its controls follow it). */
     synchronized boolean isActive() {
-        return output != null && channelOn();
+        return output != null && (channelOn() || scheduledRun);
     }
 
     /** Resume paused music (the media controls); nothing without music or with its channel switched out. */
     synchronized void resume() {
         PlaybackLog.add("music session: resume");
-        if (output == null || !output.isPaused() || !channelOn()) return;
+        if (output == null || !output.isPaused() || (!channelOn() && !scheduledRun)) return;
         output.setPaused(false);
         // A stream that ran out while paused starts the pool's next pick, as play does.
         renderer.resume();

@@ -10,11 +10,14 @@
  *   calendar chip tapped) or `none` (held). Turning the override off brings
  *   the saved days back; changing a day while it is on saves the override's
  *   days with that change (`toggleDay`).
- * - An entry assigns a soundscape, a song set, or both: two CHANNELS. Only
- *   ACTIVE entries play, and each channel is decided on its own: where two
- *   entries that assign the same channel overlap, the one HIGHER in the list
- *   wins it, and an entry that leaves a channel empty does not claim it. So
- *   a song set scheduled over an all-night soundscape plays with it.
+ * - An entry is a whole SOUND: a soundscape, a song set (either may be
+ *   none), the MIX they play at (the phone's volume and each channel's) and
+ *   the soundstage the music plays through. Only ACTIVE entries play, and
+ *   where two overlap the one HIGHER in the list owns ALL of the sound:
+ *   entries never mix, so an owner with no song set plays no music even
+ *   where a lower entry has one. Scheduled playback is played exactly as
+ *   the entry says, whatever the live volumes, channel switches and
+ *   soundstage are.
  *
  * This module is the only place those rules are written. The native
  * session, which must run the schedule with the app closed, is handed the
@@ -47,7 +50,23 @@ export interface ScheduleEntry {
   /** Monday first. */
   days: boolean[]
   override: DayOverride
+  /** What it plays at: positions of the volume sliders (volumeLaw.ts), 0..1. */
+  mix: ScheduleMix
+  /** The soundstage its music plays through (its current settings, by id); a deleted one plays as Neutral. */
+  stageId: string
 }
+
+export interface ScheduleMix {
+  /** The phone's own media volume. */
+  device: number
+  music: number
+  soundscape: number
+}
+
+/** A new entry's mix: everything at full. */
+export const FULL_MIX: Readonly<ScheduleMix> = { device: 1, music: 1, soundscape: 1 }
+/** A new entry's soundstage: Neutral, whose EQ is flat. */
+export const DEFAULT_STAGE_ID = 'neutral'
 
 export interface Schedule {
   /** Whether the schedule runs playback (the power button's long press). */
@@ -65,6 +84,10 @@ export interface Schedule {
 export interface ScheduleEvent {
   minute: number
   kind: 'start' | 'switch' | 'stop'
+  /** The entry that owns the sound from `minute` (null for a stop): a change of owner is a switch even to the same soundscape, since its mix may differ. */
+  entryId: string | null
+  /** The owner's mix (FULL_MIX for a stop). */
+  mix: ScheduleMix
   presetId: string | null
   /**
    * How long the change takes (timer.ts's fade rule). A stop or a switch
@@ -105,6 +128,8 @@ export function newEntry(presetId: string | null, taken: readonly string[] = [])
     stop: 0,
     days: Array.from({ length: DAYS }, () => false),
     override: null,
+    mix: { ...FULL_MIX },
+    stageId: DEFAULT_STAGE_ID,
   }
 }
 
@@ -166,8 +191,21 @@ export function sanitizeSchedule(input: unknown, presets: readonly SoundscapePre
         stop: isTime(entry.stop) ? entry.stop : 0,
         days: Array.from({ length: DAYS }, (_, day) => days[day] === true),
         override: entry.override === 'all' || entry.override === 'none' ? entry.override : null,
+        mix: sanitizeMix(entry.mix),
+        stageId: typeof entry.stageId === 'string' && entry.stageId !== '' ? entry.stageId : DEFAULT_STAGE_ID,
       }]
     }),
+  }
+}
+
+const isLevel = (value: unknown): value is number => typeof value === 'number' && value >= 0 && value <= 1
+
+function sanitizeMix(input: unknown): ScheduleMix {
+  const mix = (input ?? {}) as Partial<ScheduleMix>
+  return {
+    device: isLevel(mix.device) ? mix.device : FULL_MIX.device,
+    music: isLevel(mix.music) ? mix.music : FULL_MIX.music,
+    soundscape: isLevel(mix.soundscape) ? mix.soundscape : FULL_MIX.soundscape,
   }
 }
 
@@ -178,18 +216,18 @@ function entryMinutes(entry: ScheduleEntry): number {
     : MINUTES_PER_DAY
 }
 
-/** A channel of the schedule: what an entry assigns to it, or null when it leaves it empty. */
+/** A channel of the schedule: what the owning entry plays on it, or null for nothing. */
 type Channel<K> = (entry: ScheduleEntry) => K | null
 
 const soundscapeChannel: Channel<string> = (entry) => entry.presetId
 const musicChannel: Channel<number> = (entry) => entry.setId
 
-/** The entry that owns `channel` at each minute of the week, by the rules above. */
-function weekOwners<K>(schedule: Schedule, channel: Channel<K>): Array<ScheduleEntry | null> {
+/** The entry that owns the sound at each minute of the week: the highest active one playing then. */
+function weekOwners(schedule: Schedule): Array<ScheduleEntry | null> {
   const owner: Array<ScheduleEntry | null> = Array.from({ length: MINUTES_PER_WEEK }, () => null)
   // Lowest priority first, so a higher entry paints over it.
   for (const entry of [...schedule.entries].reverse()) {
-    if (!entry.active || channel(entry) === null) continue
+    if (!entry.active) continue
     const length = entryMinutes(entry)
     effectiveDays(entry).forEach((on, day) => {
       if (!on) return
@@ -202,36 +240,58 @@ function weekOwners<K>(schedule: Schedule, channel: Channel<K>): Array<ScheduleE
 
 /** What `channel` plays at each minute of the week. */
 function timeline<K>(schedule: Schedule, channel: Channel<K>): Array<K | null> {
-  return weekOwners(schedule, channel).map((entry) => (entry === null ? null : channel(entry)))
+  return weekOwners(schedule).map((entry) => (entry === null ? null : channel(entry)))
 }
 
-/** The changes `channel` comes to, in order of their minute of the week. */
-function channelEvents<K>(schedule: Schedule, channel: Channel<K>): Array<{ minute: number; kind: ScheduleEvent['kind']; value: K | null; fadeSec: number }> {
-  const owner = weekOwners(schedule, channel)
-  const valueAt = (minute: number) => {
-    const entry = owner[minute]
-    return entry === null ? null : channel(entry)
+interface ChannelEvent<K> {
+  minute: number
+  kind: ScheduleEvent['kind']
+  value: K | null
+  entry: ScheduleEntry | null
+  fadeSec: number
+}
+
+/**
+ * The changes `channel` comes to, in order of their minute of the week. The
+ * channel changes where its OWNER does (an entry giving way to another is a
+ * switch, even to the same soundscape, since the mix is the entry's), and
+ * is silent under an owner that plays nothing on it.
+ */
+function channelEvents<K>(schedule: Schedule, channel: Channel<K>): Array<ChannelEvent<K>> {
+  const owners = weekOwners(schedule)
+  const playing = (minute: number) => {
+    const entry = owners[minute]
+    return entry === null || channel(entry) === null ? null : entry
   }
-  const events: Array<{ minute: number; kind: ScheduleEvent['kind']; value: K | null; fadeSec: number }> = []
+  const events: Array<ChannelEvent<K>> = []
   for (let minute = 0; minute < MINUTES_PER_WEEK; minute += 1) {
     const previous = (minute + MINUTES_PER_WEEK - 1) % MINUTES_PER_WEEK
-    const now = valueAt(minute)
-    const before = valueAt(previous)
+    const now = playing(minute)
+    const before = playing(previous)
     if (now === before) continue
     // A start fades the entry in; a stop or a switch fades out the one ending.
-    const fading = before === null ? owner[minute]! : owner[previous]!
+    const fading = before === null ? now! : before
     events.push({
       minute,
       kind: before === null ? 'start' : now === null ? 'stop' : 'switch',
-      value: now,
+      value: now === null ? null : channel(now),
+      entry: now,
       fadeSec: fadeSecFor(entryMinutes(fading) * 60),
     })
   }
-  // Playing all week through one value: one switch says what plays.
-  const always = valueAt(0)
-  if (events.length === 0 && always !== null) events.push({ minute: 0, kind: 'switch', value: always, fadeSec: 0 })
+  // Playing all week through one entry: one switch says what plays.
+  const always = playing(0)
+  if (events.length === 0 && always !== null) events.push({ minute: 0, kind: 'switch', value: channel(always), entry: always, fadeSec: 0 })
   return events
 }
+
+const eventFields = <K>({ minute, kind, entry, fadeSec }: ChannelEvent<K>) => ({
+  minute,
+  kind,
+  entryId: entry?.id ?? null,
+  mix: entry?.mix ?? { ...FULL_MIX },
+  fadeSec,
+})
 
 /** What soundscape plays at each minute of the week. */
 export function weekTimeline(schedule: Schedule): Array<string | null> {
@@ -245,18 +305,22 @@ export function weekMusicTimeline(schedule: Schedule): Array<number | null> {
 
 /** The soundscape's events, in order of their minute of the week. */
 export function scheduleEvents(schedule: Schedule): ScheduleEvent[] {
-  return channelEvents(schedule, soundscapeChannel).map(({ value, ...event }) => ({ ...event, presetId: value }))
+  return channelEvents(schedule, soundscapeChannel).map((event) => ({ ...eventFields(event), presetId: event.value }))
 }
 
 /** A change of the scheduled song set, as ScheduleEvent is of the soundscape. */
 export interface MusicScheduleEvent {
   minute: number
   kind: ScheduleEvent['kind']
+  entryId: string | null
+  mix: ScheduleMix
   setId: number | null
+  /** The owner's soundstage (null for a stop). */
+  stageId: string | null
   fadeSec: number
 }
 
 /** The song set's events, in order of their minute of the week. */
 export function musicScheduleEvents(schedule: Schedule): MusicScheduleEvent[] {
-  return channelEvents(schedule, musicChannel).map(({ value, ...event }) => ({ ...event, setId: value }))
+  return channelEvents(schedule, musicChannel).map((event) => ({ ...eventFields(event), setId: event.value, stageId: event.entry?.stageId ?? null }))
 }

@@ -8,12 +8,12 @@
  */
 const HELP: Record<string, string[]> = {
   Dashboard: [
-    'Tabs: The Dashboard picks what plays. The other tabs create and edit the choices.',
-    'Volumes: The music volume on the left, the soundscape volume on the right.\n***Drag:*** Sets the volume.',
+    'Tabs: This is the dashboard, which allows you to pick what plays. The other tabs create and edit the choices.',
+    'Volumes: The music volume on the left, the soundscape volume on the right. Schedule playback uses its own.\n***Drag:*** Sets the volume.',
     'Options: \n***Tap:*** Opens the options in place of the song list.',
-    'Song sets button: \n***Tap:*** Shows the song sets in place of the song list.\n***Hold:*** Switches the music in or out of the mix. A dashed frame shows it is in.',
+    'Song sets button: \n***Tap:*** Shows the song sets in place of the song list.\n***Hold:*** Switches the music in or out of the mix. A dashed frame shows it is in. Schedule playback ignores this switch.',
     'Song sets: \n***Tap:*** Adds a set to the songs that play, or takes it out.\n***Hold:*** Makes it the only set.',
-    'Soundscapes button: \n***Tap:*** Shows the soundscapes in place of the song list.\n***Hold:*** Switches the soundscape in or out of the mix. A dashed frame shows it is in. A switched-out channel stays silent, even during a schedule row.',
+    'Soundscapes button: \n***Tap:*** Shows the soundscapes in place of the song list.\n***Hold:*** Switches the soundscape in or out of the mix. A dashed frame shows it is in. Schedule playback ignores this switch.',
     'Soundscapes: \n***Tap:*** Chooses one. A playing soundscape fades into it.',
     'Song: The title of the playing song, then its artist and album.\n***Tap:*** Finds the song in the song list.',
     'Filter button: \n***Tap:*** Switches the filter on or off. While it is on, its field shows under the song.',
@@ -30,7 +30,7 @@ const HELP: Record<string, string[]> = {
     'Timer button: Shows the timer length.\n***Tap:*** Shows the lengths in place of the song list.',
     'Soundstages button: Shows the soundstage.\n***Tap:*** Shows the soundstages in the bottom row. Tap again to hide them.',
     'Soundstages: \n***Tap:*** Uses one. Edit them on the Soundstages tab.',
-    'Manual and scheduled: Playing yourself overrides the schedule. Pausing during a schedule row switches the schedule off. When the timer ends, the schedule takes over.',
+    'Manual and scheduled: Playing yourself overrides the schedule. Pausing during schedule playback switches the schedule off. When the timer ends, the schedule takes over.',
     'Help button: \n***Tap:*** Explains the tab you are on. Tap again to return.',
   ],
   Options: [
@@ -62,19 +62,20 @@ const HELP: Record<string, string[]> = {
   ],
   Schedule: [
     'Rows: Each row plays a song set, a soundscape, or both, from its start to its stop time on its active days. A stop before the start ends the next day; equal times play for 24 hours.',
-    'Overlaps: Music and soundscapes are scheduled separately; where rows overlap, the top one plays. Music you start yourself takes priority.',
+    'Overlaps: Where rows overlap, the top one plays alone. Music you start yourself takes priority.',
     'Plus button: \n***Tap:*** Adds an empty row.\n***Drop a soundscape:*** Adds a row for it.',
     'Check button: \n***Tap:*** Turns the row on or off. A row that is off is dimmed.',
     'Song set and soundscape: \n***Tap:*** Chooses below the row; the first choice clears it.\n***Drop a soundscape:*** Changes it.',
     'Times: \n***Tap an hour or minute:*** Chooses it below the row. Tap outside to keep it.',
     'Heading: \n***Hold and drag:*** Moves the row.',
-    'Edit button: \n***Tap:*** Shows the row in the dock to rename it, or delete it with a hold on the bin. Tap again to put it back.',
+    'Edit button: \n***Tap:*** Shows the row in the dock and plays it, to rename it, mix it, or delete it with a hold on the bin. Tap again to put it back.',
+    'Mix: Schedule playback plays at the row\'s own volumes and soundstage, set in the dock, whatever the live settings are.',
     'Days: \n***Tap a day:*** Turns it on or off.\n***Tap the calendar:*** Every day; tap again for your days.\n***Hold the calendar:*** No days.',
     'Fades: A row fades in at its start and out by its stop, over a tenth of its length, at most five minutes.',
   ],
   Timer: [
     'Lengths: \n***Tap:*** Limits playback to that length. Tap the active one to turn the timer off.\n***Hold and drag up or down:*** Changes a length, from 1 minute to 24 hours.',
-    'Countdown: Restarts when you start the music or start or switch a soundscape, and ends when you pause. Playback fades out at the end, over a tenth of the length, at most five minutes; a schedule row due then fades in instead.',
+    'Countdown: Restarts when you start the music or start or switch a soundscape, and ends when you pause. Playback fades out at the end, over a tenth of the length, at most five minutes; schedule playback due then fades in instead.',
     'Time left: Shown in brackets under the playing soundscape\'s name.',
   ],
   Presets: [
