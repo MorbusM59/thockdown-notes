@@ -314,7 +314,8 @@ final class AudioOutput {
         if (output == null) return false;
         synchronized (output) {
             if (output.halted || output.deep() || output.offloaded || lane.holding()) return false;
-            for (OutputLane other : output.lanes) if (other != lane && !other.holding()) return false;
+            // A lane playing on silent (the soundscape's channel switched out) is not heard either.
+            for (OutputLane other : output.lanes) if (other != lane && !other.inaudible()) return false;
             output.resyncWanted = true;
             output.notifyAll();
             output.awaitResync(System.nanoTime());
