@@ -408,18 +408,18 @@ final class MusicSession {
             // The listener's paused music: the run enters from silence over its fade.
             scheduledRun = true;
             scheduledSet = set;
-            if (scheduledStage != null) renderer.setStage(scheduledStage);
-            output.setVolume(scheduledVolume, VOLUME_TIME_CONSTANT_SEC);
-            change(() -> renderer.setPoolSet(set, true), true, fadeSec);
+            change(() -> scheduledChange(set, true), true, true, fadeSec);
             return;
         }
         if (output != null) {
             boolean newSet = !set.equals(scheduledSet);
             scheduledSet = set;
-            if (scheduledStage != null) renderer.setStage(scheduledStage);
-            output.setVolume(scheduledVolume, VOLUME_TIME_CONSTANT_SEC);
-            if (newSet) change(() -> renderer.setPoolSet(set, true), false, fadeSec);
-            else output.setFade(1f, fadeSec);
+            if (newSet) change(() -> scheduledChange(set, true), false, true, fadeSec);
+            else {
+                if (scheduledStage != null) renderer.setStage(scheduledStage);
+                output.setVolume(scheduledVolume, VOLUME_TIME_CONSTANT_SEC);
+                output.setFade(1f, fadeSec);
+            }
             return;
         }
         if (scheduledStage == null) return;
@@ -441,32 +441,58 @@ final class MusicSession {
     /**
      * THE ONE TRANSITION PATH of the music: every change of what it plays
      * (a pick, a scheduled run, a new song set, an audition, a song handed
-     * back) is made by `rendererChange`, a call that ends in the renderer's
-     * cut (MusicRenderer.cutTo), and goes through here, so how it is heard is
-     * decided once:
-     * - something is heard (OutputLane.audibleNow): the renderer's cut crosses
-     *   from it to the new audio at the splice, and the lane's gain is brought
-     *   back to full (a fade-out under way is undone) but never dipped: a lane
-     *   fade started NOW plays over the old audio still queued before the
-     *   splice;
-     * - nothing is heard (paused, or faded to silence), or `fromSilence`: the
-     *   lane is held silent, what it queued is dropped, it resumes, and the
-     *   new audio rises over `enterSec` from its own first frame
-     *   (OutputLane.holdSilent).
+     * back) is `atSilence`, which makes ALL of the change at once (the
+     * renderer's cut, MusicRenderer.cutTo, together with any new volume and
+     * soundstage), and goes through here, so how it is heard is decided once:
+     * whatever is heard fades out over `seconds` (OutputLane.fadeOutThen),
+     * and in the silence the lane is held silent, the change is made, and the
+     * new audio rises over `seconds` from its own first frame
+     * (OutputLane.holdSilent). Nothing heard (paused, faded out) or
+     * `fromSilence`: the silence is already there. A change made while
+     * audio was heard landed at three moments (the volume at once, the
+     * soundstage spliced into the old song, the cut later), each heard as a
+     * spike or a stutter. The fade out and the rise take half of
+     * `seconds` each, so the whole change lasts `seconds`.
+     *
+     * A pick of the listener's own (`dip` false: no volume or soundstage
+     * changes with it) is made at once while music is heard: the renderer's
+     * cut lands at the splice, as a tap must be answered.
      */
-    private void change(Runnable rendererChange, boolean fromSilence, double enterSec) {
-        if (!fromSilence && output.audibleNow()) {
-            rendererChange.run();
+    private void change(Runnable atSilence, boolean fromSilence, boolean dip, double seconds) {
+        double half = seconds / 2;
+        if (!dip && !fromSilence && output.audibleNow()) {
+            atSilence.run();
             output.setFade(1f, TIMER_RESTORE_FADE_SEC);
             return;
         }
-        output.holdSilent(enterSec);
-        rendererChange.run();
-        resume();
+        Runnable enter = () -> {
+            DeviceVolume.atSilence();
+            output.holdSilent(fromSilence ? seconds : half);
+            atSilence.run();
+            resume();
+        };
+        if (fromSilence || !output.audibleNow()) {
+            enter.run();
+            return;
+        }
+        OutputLane lane = output;
+        lane.fadeOutThen(half, () -> {
+            synchronized (MusicSession.this) {
+                if (output == lane) enter.run();
+                else DeviceVolume.atSilence();
+            }
+        });
     }
 
     private void change(Runnable rendererChange, boolean fromSilence) {
-        change(rendererChange, fromSilence, SoundscapeSession.SWITCH_FADE_SEC);
+        change(rendererChange, fromSilence, false, SoundscapeSession.SWITCH_FADE_SEC);
+    }
+
+    /** A scheduled run's whole change, made in silence (change): its soundstage, its volume, then its set's first song. */
+    private void scheduledChange(Integer set, boolean skip) {
+        if (scheduledStage != null) renderer.setStage(scheduledStage);
+        output.setVolume(scheduledVolume, 0);
+        renderer.setPoolSet(set, skip);
     }
 
     /**
@@ -508,10 +534,13 @@ final class MusicSession {
         boolean newSet = !scheduledRun || !set.equals(scheduledSet);
         scheduledRun = true;
         scheduledSet = set;
-        if (scheduledStage != null) renderer.setStage(scheduledStage);
-        output.setVolume(scheduledVolume, VOLUME_TIME_CONSTANT_SEC);
-        if (newSet) change(() -> renderer.setPoolSet(set, true), false, fade);
-        else output.setFade(1f, fade);
+        if (newSet) change(() -> scheduledChange(set, true), false, true, fade);
+        else {
+            // The same entry edited: its volume glides, its soundstage is spliced in.
+            if (scheduledStage != null) renderer.setStage(scheduledStage);
+            output.setVolume(scheduledVolume, VOLUME_TIME_CONSTANT_SEC);
+            output.setFade(1f, fade);
+        }
     }
 
     /** The audition ends: the listener's music it took over comes back where it was (playing or paused), or the schedule's run, or silence. */
@@ -533,17 +562,23 @@ final class MusicSession {
         }
         scheduledRun = false;
         scheduledSet = null;
-        renderer.setPoolSet(null, false);
-        if (stage != null) renderer.setStage(stage);
-        output.setVolume(volume, VOLUME_TIME_CONSTANT_SEC);
+        Runnable handBack = () -> {
+            renderer.setPoolSet(null, false);
+            if (stage != null) renderer.setStage(stage);
+            output.setVolume(volume, 0);
+            if (back.songId != null) renderer.playAt(back.songId, back.seconds);
+        };
         if (!back.playing) {
             // Paused before: it pauses on what it had, which is cued under the pause.
             output.setPaused(true);
             output.setFade(1f, 0);
-            if (back.songId != null) renderer.playAt(back.songId, back.seconds);
+            handBack.run();
         } else if (back.songId != null) {
-            change(() -> renderer.playAt(back.songId, back.seconds), false, fade);
+            change(handBack, false, true, fade);
         } else {
+            renderer.setPoolSet(null, false);
+            if (stage != null) renderer.setStage(stage);
+            output.setVolume(volume, VOLUME_TIME_CONSTANT_SEC);
             output.setFade(1f, fade);
         }
         report();

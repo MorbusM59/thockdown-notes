@@ -72,8 +72,31 @@ final class DeviceVolume {
         if (auditioning) return;
         SoundscapeSchedule schedule = SoundscapeSchedule.load(context);
         SoundscapeSchedule.Event run = schedule.enabled ? schedule.runEvent(System.currentTimeMillis()) : null;
-        if (run == null || run.entryId == null) restore(context);
-        else apply(context, run.entryId, run.deviceVolume);
+        if (run == null || run.entryId == null) inSilence(() -> restore(context));
+        else inSilence(() -> apply(context, run.entryId, run.deviceVolume));
+    }
+
+    /** The change of phone volume waiting for the sessions' silence; null for none. */
+    private static Runnable pending = null;
+
+    /**
+     * Change the phone's volume where no audio is heard: at once, unless a
+     * session is fading out to make its change in silence
+     * (OutputLane.fadeOutThen), in which case the session makes it there
+     * (atSilence). The phone's volume moved under audio still heard is a
+     * spike, the same as a lane's own volume would be. Called after the
+     * sessions were given their change, so a fade they started is seen.
+     */
+    private static synchronized void inSilence(Runnable change) {
+        pending = change;
+        if (!AudioOutput.transitionWaiting()) atSilence();
+    }
+
+    /** A session reached the silence of its transition: the phone's volume changes now, if a change waits. */
+    static synchronized void atSilence() {
+        Runnable change = pending;
+        pending = null;
+        if (change != null) change.run();
     }
 
     private static volatile boolean auditioning = false;
@@ -82,7 +105,8 @@ final class DeviceVolume {
     static void audition(Context context, String entryId, float position) {
         auditioning = true;
         // Keyed by the volume too: an edit of it is heard at once, an edit of anything else leaves the phone alone.
-        apply(context, "audition:" + entryId + ":" + position, position);
+        String key = "audition:" + entryId + ":" + position;
+        inSilence(() -> apply(context, key, position));
     }
 
     /** The audition ended: the schedule's run, if one is in force, or the volume before. */

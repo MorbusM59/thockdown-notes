@@ -94,6 +94,9 @@ final class OutputLane {
     private int reportFrames;
 
     private float volume = 0f;
+    /** The transition waiting for the fade to reach silence (fadeOutThen); null for none. */
+    private Runnable atSilence = null;
+    private static final android.os.Handler MAIN = new android.os.Handler(android.os.Looper.getMainLooper());
     private float volumeTarget = 0f;
     private float volumeStep = 1f;
     private float listenerVolume = 0f;
@@ -293,6 +296,7 @@ final class OutputLane {
      */
     void holdSilent(double seconds) {
         synchronized (output) {
+            atSilence = null;
             if (started) end = Math.min(end, playhead);
             fade.holdSilent(seconds);
         }
@@ -308,13 +312,38 @@ final class OutputLane {
     /** Whether anything of the lane is heard now: playing at a fade above silence, or still fading out. */
     boolean audibleNow() {
         synchronized (output) {
-            return !paused && fade.audible(SILENT);
+            return started && !paused && fade.audible(SILENT);
         }
+    }
+
+    /**
+     * THE FIRST HALF OF A TRANSITION while something is heard: fade out over
+     * `seconds` from where the fade is, and once the gain the listener hears
+     * has reached zero, post `then` to the main thread, where the session
+     * makes every change at once (content, volume, soundstage) and lets the
+     * new audio rise from its own first frame (holdSilent). A change made
+     * while audio is heard lands at three moments (a volume glides at once,
+     * a soundstage splices the old audio, a cut lands later) and each is
+     * heard; made in silence none is. A later call replaces a `then` still
+     * waiting (the fade carries on from where it is, so the latest change
+     * wins), and setFade, fadeFrom and holdSilent abandon it.
+     */
+    void fadeOutThen(double seconds, Runnable then) {
+        synchronized (output) {
+            fade.set(0f, seconds);
+            atSilence = then;
+        }
+    }
+
+    /** A transition is waiting for this lane's silence. Under the output's lock. */
+    boolean waitingForSilence() {
+        return atSilence != null;
     }
 
     /** Move the fade gain linearly to `target` (0..1) over `seconds`, from where it is. */
     void setFade(float target, double seconds) {
         synchronized (output) {
+            atSilence = null;
             fade.set(target, seconds);
         }
     }
@@ -326,6 +355,7 @@ final class OutputLane {
      */
     void fadeFrom(float from, float to, double seconds) {
         synchronized (output) {
+            atSilence = null;
             fade.from(from, to, seconds);
         }
     }
@@ -416,6 +446,10 @@ final class OutputLane {
             mix[index * 2] += left;
             mix[(index * 2) + 1] += right;
             peak = Math.max(peak, Math.max(Math.abs(left), Math.abs(right)));
+        }
+        if (atSilence != null && fade.value() <= 0f) {
+            MAIN.post(atSilence);
+            atSilence = null;
         }
         if (!started) return false;
         // Silence still moves the playhead: positions are time.
