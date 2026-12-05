@@ -19,6 +19,11 @@
  * page scrollbar; React renders again only when the run of mounted slices
  * changes, not per scroll frame.
  *
+ * Leaving the list and coming back returns to where the reader was: the song
+ * at the top of the screen is noted on every scroll (`lastTopSongId`) and put
+ * back at the top when the list mounts again; a song no longer in the pool
+ * falls back to the list's top.
+ *
  * When the queue moves under a reader scrolled down the list (a song ended),
  * the song at the top of the screen is kept there. A tap on the song title
  * field in the dock explicitly scrolls the playing song into view.
@@ -101,6 +106,9 @@ export function PoolSlice({ song, playing, kind, afterGroup, artistCount, albumC
 /** Unmeasured: no slice has a height yet, so nothing is placed. */
 const UNMEASURED = { heights: new Float64Array(8), gap: 0 }
 
+/** The song at the top of the screen when the list was last scrolled; null at the list's top. Outlives the list's mount. */
+let lastTopSongId: number | null = null
+
 export function PoolSongList({ scrollerRef, focusRequest, onFocusRequestHandled }: {
   scrollerRef: RefObject<HTMLElement | null>
   focusRequest: { sequence: number; songId: number | null } | null
@@ -120,6 +128,8 @@ export function PoolSongList({ scrollerRef, focusRequest, onFocusRequestHandled 
   const songsRef = useRef(songs)
   const offsetsRef = useRef(offsets)
   const handledFocusSequence = useRef(0)
+  /** False until the list has returned to its remembered song, so the opening scroll does not overwrite it. */
+  const restoredRef = useRef(false)
 
   /** Where the list starts in the scroller's content. */
   const listTop = useCallback((scroller: HTMLElement, list: HTMLElement) =>
@@ -129,11 +139,15 @@ export function PoolSongList({ scrollerRef, focusRequest, onFocusRequestHandled 
     const scroller = scrollerRef.current
     const list = listRef.current
     if (!scroller || !list) return
-    const next = poolListWindow(offsetsRef.current, scroller.scrollTop - listTop(scroller, list), scroller.clientHeight, OVERSCAN)
+    const into = scroller.scrollTop - listTop(scroller, list)
+    const offsets = offsetsRef.current
+    const known = songsRef.current
+    if (restoredRef.current && offsets[known.length] > 0) lastTopSongId = into > 0 ? known[poolListEntryAt(offsets, into)]?.id ?? null : null
+    const next = poolListWindow(offsets, into, scroller.clientHeight, OVERSCAN)
     setRange((current) => current.first === next.first && current.last === next.last ? current : next)
   }, [scrollerRef, listTop])
 
-  // The list opens at its top.
+  // The list opens at its top, then (once measured) at the remembered song.
   useLayoutEffect(() => { scrollerRef.current?.scrollTo({ top: 0 }) }, [scrollerRef])
 
   // A new queue: the song at the top of the screen stays where it is. New
@@ -157,8 +171,13 @@ export function PoolSongList({ scrollerRef, focusRequest, onFocusRequestHandled 
         if (target !== scroller.scrollTop) scroller.scrollTop = target
       }
     }
+    if (!restoredRef.current && scroller && list && queue.songs !== null && (songs.length === 0 || offsets[songs.length] > 0)) {
+      restoredRef.current = true
+      const at = lastTopSongId === null ? -1 : songs.findIndex((song) => song.id === lastTopSongId)
+      scroller.scrollTop = listTop(scroller, list) + (at < 0 ? 0 : offsets[at])
+    }
     update()
-  }, [songs, offsets, scrollerRef, listTop, update])
+  }, [songs, offsets, queue.songs, scrollerRef, listTop, update])
 
   useLayoutEffect(() => {
     if (!focusRequest || handledFocusSequence.current === focusRequest.sequence || queue.songs === null) return
