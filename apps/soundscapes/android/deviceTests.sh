@@ -44,3 +44,6 @@ run OutputHaltTest
 
 # A change of sound and of the phone's volume is made where nothing is heard, through a real AudioTrack.
 run SilentChangeTest
+
+# Songs chained with no fade decode to exactly their own frames (encoder delay and padding trimmed).
+run GaplessDecodeTest
