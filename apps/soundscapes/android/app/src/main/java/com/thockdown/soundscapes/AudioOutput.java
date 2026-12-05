@@ -605,6 +605,23 @@ final class AudioOutput {
             depthFrames, shallowFrames, deep() ? "deep" : "foreground", offloaded ? ", offloaded" : "", committedSec());
     }
 
+    /**
+     * How long from now until what is mixed now is heard (the shared
+     * output's committedSec), 0 with no output open: when a change of the
+     * phone's volume must land to meet a gain change made in the mix now
+     * (DeviceVolume.raiseFor).
+     */
+    static double mixLeadSec() {
+        AudioOutput output;
+        synchronized (AudioOutput.class) {
+            output = shared;
+        }
+        if (output == null) return 0;
+        synchronized (output) {
+            return output.committedSec();
+        }
+    }
+
     /** Frames the device buffer (at its present depth) and one writer block hold beyond a playhead: the least a splice must leave. */
     double committedSec() {
         return ((double) depthFrames + BLOCK_FRAMES) / sampleRate;

@@ -9,9 +9,21 @@ import android.media.AudioManager;
  * or an audition plays: set to the entry's, so a run is heard at the
  * loudness it was mixed at whatever the phone was left at, and put back
  * when it ends -- unless the listener moved it during the run, in which case
- * their choice stands. Set once per entry (a run's change of entry sets it
- * again), never on a re-sent schedule, so the listener's own change during a
- * run is not undone by an unrelated edit.
+ * their choice stands. Never changed on a re-sent schedule, so the
+ * listener's own change during a run is not undone by an unrelated edit.
+ *
+ * WITHIN A RUN THE PHONE ONLY STEPS UP (docs/fades.md, "Phone volume"):
+ * the run's first entry sets it; a later entry that wants it louder raises
+ * it at the START of the crossfade into that entry, and one that wants it
+ * quieter leaves it where it is. Every scheduled lane then plays at its
+ * entry's gain times `trim` -- the difference between the phone volume
+ * its entry wants and the one the phone holds, never above 1, so nothing
+ * is boosted toward clipping. A raise is decided BEFORE the sessions make
+ * their change (`prepare`, from the schedule's alarm), so the lanes' gains
+ * already reflect it, and the phone itself steps when the audio mixed with
+ * those gains reaches the ear (AudioOutput.mixLeadSec): the outgoing entry
+ * is turned down in the mix by exactly what the phone turns it up, so a
+ * chain of entries is heard at each entry's own loudness throughout.
  *
  * Kept in SharedPreferences, because a run can begin and end with the app
  * closed and the process restarted between the two.
@@ -35,7 +47,7 @@ final class DeviceVolume {
         if (entryId.equals(prefs.getString(ENTRY, null))) return;
         AudioManager audio = context.getSystemService(AudioManager.class);
         int max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC);
-        int index = Math.round(Math.max(0f, Math.min(1f, position)) * max);
+        int index = indexOf(position, max);
         SharedPreferences.Editor edit = prefs.edit().putString(ENTRY, entryId).putInt(SET, index);
         if (!prefs.contains(BEFORE)) edit.putInt(BEFORE, audio.getStreamVolume(AudioManager.STREAM_MUSIC));
         edit.apply();
@@ -54,7 +66,13 @@ final class DeviceVolume {
         int before = prefs.getInt(BEFORE, 0);
         int set = prefs.getInt(SET, -1);
         prefs.edit().clear().apply();
-        if (audio.getStreamVolume(AudioManager.STREAM_MUSIC) != set) return;
+        // A raise still waiting for the mix never reached the phone: the phone is still ours.
+        boolean stepWaiting = pendingStep != null;
+        if (stepWaiting) {
+            MAIN.removeCallbacks(pendingStep);
+            pendingStep = null;
+        }
+        if (!stepWaiting && audio.getStreamVolume(AudioManager.STREAM_MUSIC) != set) return;
         try {
             audio.setStreamVolume(AudioManager.STREAM_MUSIC, before, 0);
         } catch (SecurityException doNotDisturb) {
@@ -64,16 +82,134 @@ final class DeviceVolume {
 
     /**
      * Follow the stored schedule at this moment: a run in force sets the
-     * volume for its entry, none puts it back. Called wherever the schedule
+     * volume for its entry (the first entry exactly, a later one only
+     * upward: `raiseFor`), none puts it back. Called wherever the schedule
      * is applied (its alarm, its edits, switching it on or off); an audition
      * under way owns the volume until it ends.
      */
     static void followSchedule(Context context) {
         if (auditioning) return;
+        SoundscapeSchedule.Event run = runNow(context);
+        if (run == null) {
+            inSilence(() -> restore(context));
+            return;
+        }
+        if (held(context)) raiseFor(context, run);
+        else inSilence(() -> apply(context, run.entryId, run.deviceVolume));
+    }
+
+    /**
+     * Before the sessions follow the schedule's alarm: a run already holding
+     * the phone that moves to an entry wanting it louder raises it now, so
+     * the gains the sessions set for the crossfade (`trim`) are already the
+     * ones that go with the phone's new volume.
+     */
+    static void prepare(Context context) {
+        if (auditioning || !held(context)) return;
+        SoundscapeSchedule.Event run = runNow(context);
+        if (run != null) raiseFor(context, run);
+    }
+
+    /**
+     * The gain a scheduled lane whose entry wants the phone at `position`
+     * plays at on top of its own: 1 when the phone holds that volume (or
+     * nothing is held, or `position` is unset), less when the phone was
+     * raised for a louder entry. Never above 1: the phone is never below
+     * what an entry of the run wants once its change has landed.
+     */
+    static synchronized float trim(Context context, float position) {
+        if (position < 0) return 1f;
+        SharedPreferences prefs = preferences(context);
+        if (!prefs.contains(BEFORE)) return 1f;
+        AudioManager audio = context.getSystemService(AudioManager.class);
+        int max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC);
+        int want = indexOf(position, max);
+        int set = prefs.getInt(SET, want);
+        if (want >= set) return 1f;
+        float db = streamDb(audio, want, max) - streamDb(audio, set, max);
+        return (float) Math.min(1.0, Math.pow(10, db / 20.0));
+    }
+
+    private static SoundscapeSchedule.Event runNow(Context context) {
         SoundscapeSchedule schedule = SoundscapeSchedule.load(context);
         SoundscapeSchedule.Event run = schedule.enabled ? schedule.runEvent(System.currentTimeMillis()) : null;
-        if (run == null || run.entryId == null) inSilence(() -> restore(context));
-        else inSilence(() -> apply(context, run.entryId, run.deviceVolume));
+        return run == null || run.entryId == null ? null : run;
+    }
+
+    private static synchronized boolean held(Context context) {
+        return preferences(context).contains(BEFORE);
+    }
+
+    /** The step of the phone's volume waiting for the mix to reach the ear; null for none. */
+    private static Runnable pendingStep = null;
+
+    /** Within a run: raise the phone for `run`'s entry if it wants it louder than it is held at; never lower it. Once per entry. */
+    private static synchronized void raiseFor(Context context, SoundscapeSchedule.Event run) {
+        if (run.deviceVolume < 0) return;
+        SharedPreferences prefs = preferences(context);
+        if (run.entryId.equals(prefs.getString(ENTRY, null))) return;
+        AudioManager audio = context.getSystemService(AudioManager.class);
+        int max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC);
+        int want = indexOf(run.deviceVolume, max);
+        int set = prefs.getInt(SET, -1);
+        SharedPreferences.Editor edit = prefs.edit().putString(ENTRY, run.entryId);
+        if (want <= set) {
+            edit.apply();
+            return;
+        }
+        edit.putInt(SET, want).apply();
+        if (pendingStep != null) MAIN.removeCallbacks(pendingStep);
+        final int index = want;
+        pendingStep = () -> {
+            synchronized (DeviceVolume.class) {
+                pendingStep = null;
+                if (preferences(context).getInt(SET, -1) != index) return;
+                try {
+                    audio.setStreamVolume(AudioManager.STREAM_MUSIC, index, 0);
+                } catch (SecurityException doNotDisturb) {
+                    // Refused while Do Not Disturb holds the stream: it plays at the phone's volume.
+                }
+            }
+        };
+        MAIN.postDelayed(pendingStep, Math.round(AudioOutput.mixLeadSec() * 1000));
+    }
+
+    private static int indexOf(float position, int max) {
+        return Math.round(Math.max(0f, Math.min(1f, position)) * max);
+    }
+
+    /**
+     * The media stream's level at `index`, in dB, on the device it plays to
+     * (Android 9+); before that, the stream's curve taken as an even dB
+     * spread over its steps (Android's default curve is close to it over
+     * the upper half, where schedules sit).
+     */
+    private static float streamDb(AudioManager audio, int index, int max) {
+        if (android.os.Build.VERSION.SDK_INT >= 28) {
+            try {
+                return audio.getStreamVolumeDb(AudioManager.STREAM_MUSIC, index, outputType(audio));
+            } catch (RuntimeException unsupported) {
+                // Falls through to the estimate.
+            }
+        }
+        return max <= 0 ? 0f : -60f * (1f - (float) index / max);
+    }
+
+    /** The kind of device media plays to now: a headset or Bluetooth when one is connected, else the speaker. */
+    private static int outputType(AudioManager audio) {
+        int type = android.media.AudioDeviceInfo.TYPE_BUILTIN_SPEAKER;
+        for (android.media.AudioDeviceInfo device : audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS)) {
+            switch (device.getType()) {
+                case android.media.AudioDeviceInfo.TYPE_BLUETOOTH_A2DP:
+                case android.media.AudioDeviceInfo.TYPE_WIRED_HEADPHONES:
+                case android.media.AudioDeviceInfo.TYPE_WIRED_HEADSET:
+                case android.media.AudioDeviceInfo.TYPE_USB_HEADSET:
+                    return device.getType();
+                default:
+                    break;
+            }
+        }
+        return type;
     }
 
     /** The change of phone volume waiting for silence; null for none. */
