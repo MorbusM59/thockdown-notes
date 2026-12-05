@@ -14,6 +14,7 @@ import {
   toggleDay,
   weekMusicTimeline,
   weekTimeline,
+  withDeviceVolume,
   type Schedule,
   type ScheduleEntry,
 } from './schedule'
@@ -144,6 +145,9 @@ describe('schedule', () => {
 
   it('reads a mix and a soundstage back, full and Neutral where missing or out of range', () => {
     const saved = { enabled: true, entries: [{ ...newEntry('a'), mix: { device: 2, music: 0.5 }, stageId: undefined }] }
-    expect(sanitizeSchedule(saved, [{ id: 'a' } as never]).entries[0]).toMatchObject({ mix: { device: 1, music: 0.5, soundscape: 1 }, stageId: 'neutral' })
+    const filled = withDeviceVolume(sanitizeSchedule(saved, [{ id: 'a' } as never]), 0.4)
+    expect(filled.entries[0]!.mix.device).toBe(0.4)
+    expect(withDeviceVolume(filled, 0.9)).toBe(filled)
+    expect(sanitizeSchedule(saved, [{ id: 'a' } as never]).entries[0]).toMatchObject({ mix: { device: null, music: 0.5, soundscape: 1 }, stageId: 'neutral' })
   })
 })

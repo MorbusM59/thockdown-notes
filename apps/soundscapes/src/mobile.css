@@ -122,10 +122,18 @@ body {
   grid-column: span 4;
 }
 
-/* Its mix: one full-width slider a row, as tall as a dock row. */
+/* Its mix: half-height rows, the phone's volume alone, then music and
+   soundscape side by side, split by the dock's own gap. */
+.mobile-app-shell .mobile-schedule-dock-sliders {
+  display: flex;
+  gap:     var(--toolbar-options-gap);
+}
+
 .mobile-app-shell .mobile-schedule-dock-slider {
   display: flex;
-  --canonical-scroll-thickness: var(--entry-height);
+  flex:    1 1 0;
+  min-width: 0;
+  --canonical-scroll-thickness: calc(var(--entry-height) / 2);
   --canonical-scroll-handle-thickness: calc(
     var(--canonical-scroll-thickness) - (var(--canonical-scroll-handle-gap) * 2)
   );

@@ -29,6 +29,8 @@ final class DeviceVolume {
 
     /** Set the stream to `position` (a slider position, 0..1) for entry `entryId`, unless it was already set for it. */
     static synchronized void apply(Context context, String entryId, float position) {
+        // None set yet (the page fills it from the phone at once): the phone is left as it is.
+        if (position < 0) return;
         SharedPreferences prefs = preferences(context);
         if (entryId.equals(prefs.getString(ENTRY, null))) return;
         AudioManager audio = context.getSystemService(AudioManager.class);
@@ -88,6 +90,13 @@ final class DeviceVolume {
         if (!auditioning) return;
         auditioning = false;
         followSchedule(context);
+    }
+
+    /** The media volume now, as a slider position 0..1. */
+    static float position(Context context) {
+        AudioManager audio = context.getSystemService(AudioManager.class);
+        int max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC);
+        return max <= 0 ? 1f : (float) audio.getStreamVolume(AudioManager.STREAM_MUSIC) / max;
     }
 
     private static SharedPreferences preferences(Context context) {
