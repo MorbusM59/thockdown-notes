@@ -71,6 +71,15 @@ final class SongDecoder implements AutoCloseable {
     private int channels;
     private boolean inputDone = false;
     private boolean outputDone = false;
+    /**
+     * Output from this time (microseconds) on is dropped: an AAC file's
+     * end, where the encoder's padding begins. The platform trims an AAC
+     * file's PRIMING (its edit list's start) but plays its padding, which
+     * between two tracks of one album is heard as a gap (docs/fades.md,
+     * "Songs chained with no gap"; GaplessDecodeTest). An MP3's LAME
+     * delay and padding the platform already trims.
+     */
+    private long endUs = Long.MAX_VALUE;
     /** Output before this time (microseconds) is dropped: where a seek asked to land. */
     private long dropBeforeUs = 0;
 
@@ -97,6 +106,9 @@ final class SongDecoder implements AutoCloseable {
             extractor.selectTrack(track);
             sampleRate = format.getInteger(MediaFormat.KEY_SAMPLE_RATE);
             channels = format.getInteger(MediaFormat.KEY_CHANNEL_COUNT);
+            if ("audio/mp4a-latm".equals(format.getString(MediaFormat.KEY_MIME)) && format.containsKey(MediaFormat.KEY_DURATION)) {
+                endUs = format.getLong(MediaFormat.KEY_DURATION);
+            }
             opened = MediaCodec.createDecoderByType(format.getString(MediaFormat.KEY_MIME));
             opened.configure(format, null, null, 0);
             opened.start();
@@ -167,6 +179,10 @@ final class SongDecoder implements AutoCloseable {
                     jumpDecodedFrames += frames;
                 } else if (info.presentationTimeUs < dropBeforeUs) {
                     skip = (int) Math.min(frames, ((dropBeforeUs - info.presentationTimeUs) * sampleRate) / 1_000_000L);
+                }
+                if (endUs != Long.MAX_VALUE) {
+                    long left = Math.round(((endUs - info.presentationTimeUs) * (double) sampleRate) / 1_000_000.0);
+                    frames = (int) Math.max(skip, Math.min(frames, left));
                 }
                 stereo = new short[(frames - skip) * 2];
                 for (int frame = skip; frame < frames; frame += 1) {
