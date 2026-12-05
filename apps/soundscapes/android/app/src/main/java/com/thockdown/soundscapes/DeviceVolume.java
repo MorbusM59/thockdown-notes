@@ -84,18 +84,22 @@ final class DeviceVolume {
     private static final android.os.Handler MAIN = new android.os.Handler(android.os.Looper.getMainLooper());
 
     /**
-     * Change the phone's volume only where NO AUDIO IS HEARD: at once if no
-     * lane is heard, else when the last heard lane falls silent -- the
+     * Change the phone's volume where the change of sound it goes with is
+     * made: while a lane fades out (an audition or a run ending, a
+     * transition's first half) it waits for that fade's silence -- the
      * silence of a transition (OutputLane.fadeOutThen, which calls
-     * atSilence), the end of a fade-out, a pause, a lane closed. The phone's
-     * volume moved under audio still heard is a spike: restoring a louder
-     * phone volume while an audition faded out was one. Called after the
-     * sessions were given their change, so a fade they started is seen.
+     * atSilence), the end of a fade-out, a pause, a lane closed; with
+     * nothing fading out (a run entering, which rises from silence, or an
+     * edit of the volume while it plays) it changes at once. Restoring a
+     * louder phone volume under an audition still fading out was a spike;
+     * waiting for NO AUDIO AT ALL never applied it while an entry played.
+     * Called after the sessions were given their change, so a fade they
+     * started is seen.
      */
     static synchronized void inSilence(Runnable change) {
         pending = change;
         waiting = true;
-        if (!AudioOutput.anyHeard()) check();
+        if (!AudioOutput.anyFadingOut()) check();
     }
 
     /** A lane fell silent (OutputLane, on the audio thread): look again on the main thread, once. */
@@ -109,7 +113,7 @@ final class DeviceVolume {
     }
 
     private static synchronized void check() {
-        if (waiting && !AudioOutput.anyHeard()) atSilence();
+        if (waiting && !AudioOutput.anyFadingOut()) atSilence();
     }
 
     /** A session reached the silence of its transition: the phone's volume changes now, if a change waits. */

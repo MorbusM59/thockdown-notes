@@ -93,6 +93,11 @@ final class LaneFade {
         return !held && (target > 0f || fade > silent);
     }
 
+    /** Moving to silence and not there yet: a fade-out under way. */
+    boolean fadingOut(float silent) {
+        return !held && target <= 0f && fade > silent;
+    }
+
     float value() {
         return fade;
     }
