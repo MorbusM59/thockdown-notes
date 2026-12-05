@@ -148,6 +148,8 @@ final class SoundscapeRenderer {
                         : seconds > 0
                         ? "soundscapeTransition(" + JSONObject.quote(configuration) + ", " + seconds + ")"
                         : "soundscapeConfigure(" + JSONObject.quote(configuration) + ")").get();
+                    // A lane held silent for this change (OutputLane.holdSilent) rises from its first frame.
+                    output.armEntry();
                 }
                 if (visualsChanged) {
                     visualsChanged = false;

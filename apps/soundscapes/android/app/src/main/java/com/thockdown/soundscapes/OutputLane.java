@@ -97,11 +97,8 @@ final class OutputLane {
     private float volumeTarget = 0f;
     private float volumeStep = 1f;
     private float listenerVolume = 0f;
-    private float fade = 1f;
-    private float fadeTarget = 1f;
-    private float fadeStep = 1f;
-    /** A value the fade must start from, taken at the next block; NaN for none. */
-    private float fadeStart = Float.NaN;
+    /** The fade and the entry from silence (LaneFade). */
+    private final LaneFade fade;
     private boolean paused = false;
     /** The largest sample this lane added to the mix since `diagnostics` last read it, at full scale 1. */
     private float peak = 0f;
@@ -110,6 +107,7 @@ final class OutputLane {
         this.output = output;
         this.listener = listener;
         sampleRate = output.sampleRate;
+        fade = new LaneFade(sampleRate);
         capacity = (int) Math.ceil(CAPACITY_SEC * sampleRate);
         ring = new short[capacity * 2];
         reportFrames = idleReportFrames();
@@ -218,6 +216,7 @@ final class OutputLane {
                 if (skip >= frames) return;
             }
             long from = startFrame + skip;
+            fade.written(from);
             // A gap before this block (never expected) plays as silence.
             for (long frame = end; frame < from; frame += 1) {
                 int slot = (int) (frame % capacity) * 2;
@@ -277,11 +276,46 @@ final class OutputLane {
         }
     }
 
+    /**
+     * THE ONE WAY NEW AUDIO ENTERS WHILE NOTHING IS HEARD (a paused lane, or
+     * one faded to silence), for every renderer and every reason (a song
+     * picked from a pause, a scheduled run taking over, an audition, a
+     * soundscape started afresh): what is queued is dropped, the fade is held
+     * at zero NOW, and it rises over `seconds` from the first frame of the
+     * renderer's next change (armEntry), never from "now". A fade started
+     * now ran over the old audio still queued ahead of the change, so that
+     * audio was heard swelling back before the new arrived.
+     *
+     * The caller makes the change on the renderer after this, and resumes
+     * the lane if it was paused; the renderer arms the entry when its change
+     * is applied, on its own thread, so audio it wrote before the change can
+     * never be taken for the change.
+     */
+    void holdSilent(double seconds) {
+        synchronized (output) {
+            if (started) end = Math.min(end, playhead);
+            fade.holdSilent(seconds);
+        }
+    }
+
+    /** The renderer applied a change (a cut, a restart): if the lane is held silent for it, its next write is where the fade rises. */
+    void armEntry() {
+        synchronized (output) {
+            fade.armEntry();
+        }
+    }
+
+    /** Whether anything of the lane is heard now: playing at a fade above silence, or still fading out. */
+    boolean audibleNow() {
+        synchronized (output) {
+            return !paused && fade.audible(SILENT);
+        }
+    }
+
     /** Move the fade gain linearly to `target` (0..1) over `seconds`, from where it is. */
     void setFade(float target, double seconds) {
         synchronized (output) {
-            fadeStep = (float) (1 / Math.max(1, seconds * sampleRate));
-            fadeTarget = target;
+            fade.set(target, seconds);
         }
     }
 
@@ -292,8 +326,7 @@ final class OutputLane {
      */
     void fadeFrom(float from, float to, double seconds) {
         synchronized (output) {
-            fadeStart = from;
-            setFade(to, seconds);
+            fade.from(from, to, seconds);
         }
     }
 
@@ -366,22 +399,17 @@ final class OutputLane {
             }
             return false;
         }
-        if (!Float.isNaN(fadeStart)) {
-            fade = fadeStart;
-            fadeStart = Float.NaN;
-        }
+        fade.beginBlock();
         int available = started ? (int) Math.max(0, Math.min(frames, end - playhead)) : 0;
         // The gains move only once audio has arrived: a renderer takes a
         // moment to start, and a fade-in run over that silence would be over
         // before the first sample, which then starts at full level.
         boolean ramp = started;
         for (int index = 0; index < frames; index += 1) {
-            if (ramp) {
-                volume += (volumeTarget - volume) * volumeStep;
-                fade = fade < fadeTarget ? Math.min(fadeTarget, fade + fadeStep) : Math.max(fadeTarget, fade - fadeStep);
-            }
+            if (ramp) volume += (volumeTarget - volume) * volumeStep;
+            float faded = fade.at(playhead + index, ramp);
             if (index >= available) continue;
-            float gain = volume * fade * HEADROOM / 32768f;
+            float gain = volume * faded * HEADROOM / 32768f;
             int slot = (int) ((playhead + index) % capacity) * 2;
             float left = ring[slot] * gain;
             float right = ring[slot + 1] * gain;
@@ -405,7 +433,7 @@ final class OutputLane {
         synchronized (output) {
             String text = String.format(java.util.Locale.ROOT,
                 "started %b, paused %b, volume %.3f (target %.3f, listener %.3f), fade %.3f, playhead %d, queued %d frames, peak %.4f",
-                started, paused, volume, volumeTarget, listenerVolume, fade, playhead, end - playhead, peak);
+                started, paused, volume, volumeTarget, listenerVolume, fade.value(), playhead, end - playhead, peak);
             peak = 0f;
             return text + "; " + output.depthText();
         }

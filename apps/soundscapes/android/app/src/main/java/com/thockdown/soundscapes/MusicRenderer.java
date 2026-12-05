@@ -26,7 +26,8 @@ import org.json.JSONObject;
  * (packages/visualizer/shared/musicPool.ts). When the pool has nothing, the
  * stream ends and the renderer plays out the room's tail.
  *
- * A SKIP or a SEEK cuts the stream at a splice a margin past the playhead
+ * EVERY CHANGE of what plays (a skip, a seek, a pick, a new song set) goes
+ * through cutTo, which cuts the stream at a splice a margin past the playhead
  * (MusicSettings.cut): the old song is heard up to it, then the new audio,
  * across the renderer's short crossfade.
  *
@@ -223,9 +224,7 @@ final class MusicRenderer {
             waitingForPool = false;
             // Cued while the lane is paused and silent, ready for the next
             // play; a refill never starts playback by itself.
-            settle();
-            configure(true);
-            startSong(next(null), 0);
+            cutTo(next(null), 0);
             return;
         }
         if (!any) {
@@ -244,15 +243,11 @@ final class MusicRenderer {
             return;
         }
         if (decoder == null) {
-            settle();
-            configure(true);
-            startSong(next(heardId), 0);
+            cutTo(next(heardId), 0);
             return;
         }
         Integer playing = current();
         if (playing == null || "true".equals(isolate.evaluateJavaScriptAsync("musicPoolHolds(" + playing + ")").get())) return;
-        settle();
-        configure(true);
         stepTo(next(playing));
     }
 
@@ -295,9 +290,7 @@ final class MusicRenderer {
             isolate.evaluateJavaScriptAsync("musicPoolSet(" + (setId == null ? -1 : setId) + ")").get();
             queued();
             if (!skip || stage == null) return;
-            settle();
-            configure(true);
-            startSong(next(heardId), 0);
+            cutTo(next(heardId), 0);
         });
     }
 
@@ -322,9 +315,7 @@ final class MusicRenderer {
     void resume() {
         post(() -> {
             if (stage == null || decoding != null) return;
-            settle();
-            configure(true);
-            startSong(next(heardId), 0);
+            cutTo(next(heardId), 0);
         });
     }
 
@@ -376,9 +367,7 @@ final class MusicRenderer {
     void playAt(int songId, double seconds) {
         post(() -> {
             if (stage == null || !uris.containsKey(songId)) return;
-            settle();
-            configure(true);
-            startSong(new Song(songId, uris.get(songId)), seconds);
+            cutTo(new Song(songId, uris.get(songId)), seconds);
         });
     }
 
@@ -386,9 +375,7 @@ final class MusicRenderer {
     void seek(double seconds) {
         post(() -> {
             if (stage == null || heardId == null) return;
-            settle();
-            configure(true);
-            startSong(new Song(heardId, uris.get(heardId)), seconds);
+            cutTo(new Song(heardId, uris.get(heardId)), seconds);
         });
     }
 
@@ -398,7 +385,16 @@ final class MusicRenderer {
     }
 
     /**
-     * Start `song` from its beginning as a step's choice (`steppedId`).
+     * Start `song` from its beginning as a step's choice (`steppedId`): cutTo from its start.
+     */
+    private void stepTo(Song song) throws Exception {
+        cutTo(song, 0);
+    }
+
+    /**
+     * THE ONE WAY THE MUSIC CHANGES WHAT IT PLAYS (a step, a pick, a seek, a
+     * new song set, a song handed back): `song` from `seconds`, as the
+     * step's choice (`steppedId`), cut into the stream.
      *
      * DECODE FIRST, THEN CUT: the song is opened and its first batch decoded
      * while the old song plays on untouched, and only then is the stream cut,
@@ -409,8 +405,8 @@ final class MusicRenderer {
      * audio existed, so the renderer had to resume further on; and the first
      * slice of the new song could reach the output ahead of that resume.
      */
-    private void stepTo(Song song) throws Exception {
-        startSong(song, 0);
+    private void cutTo(Song song, double seconds) throws Exception {
+        startSong(song, seconds);
         steppedId = decoding == null ? null : decoding.id;
         short[] first = decoder == null ? new short[0] : decodeBatch();
         trace("first batch decoded before the cut");
@@ -424,6 +420,8 @@ final class MusicRenderer {
         stepsTraced = 0;
         settle();
         configure(true);
+        // A lane held silent for this change (OutputLane.holdSilent) rises from its first frame.
+        output.armEntry();
         if (decoder != null) handOver(first);
     }
 
