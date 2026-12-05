@@ -76,26 +76,47 @@ final class DeviceVolume {
         else inSilence(() -> apply(context, run.entryId, run.deviceVolume));
     }
 
-    /** The change of phone volume waiting for the sessions' silence; null for none. */
+    /** The change of phone volume waiting for silence; null for none. */
     private static Runnable pending = null;
+    /** A change is waiting (read by the audio thread without the lock). */
+    private static volatile boolean waiting = false;
+    private static volatile boolean checkPosted = false;
+    private static final android.os.Handler MAIN = new android.os.Handler(android.os.Looper.getMainLooper());
 
     /**
-     * Change the phone's volume where no audio is heard: at once, unless a
-     * session is fading out to make its change in silence
-     * (OutputLane.fadeOutThen), in which case the session makes it there
-     * (atSilence). The phone's volume moved under audio still heard is a
-     * spike, the same as a lane's own volume would be. Called after the
+     * Change the phone's volume only where NO AUDIO IS HEARD: at once if no
+     * lane is heard, else when the last heard lane falls silent -- the
+     * silence of a transition (OutputLane.fadeOutThen, which calls
+     * atSilence), the end of a fade-out, a pause, a lane closed. The phone's
+     * volume moved under audio still heard is a spike: restoring a louder
+     * phone volume while an audition faded out was one. Called after the
      * sessions were given their change, so a fade they started is seen.
      */
-    private static synchronized void inSilence(Runnable change) {
+    static synchronized void inSilence(Runnable change) {
         pending = change;
-        if (!AudioOutput.transitionWaiting()) atSilence();
+        waiting = true;
+        if (!AudioOutput.anyHeard()) check();
+    }
+
+    /** A lane fell silent (OutputLane, on the audio thread): look again on the main thread, once. */
+    static void laneSilent() {
+        if (!waiting || checkPosted) return;
+        checkPosted = true;
+        MAIN.post(() -> {
+            checkPosted = false;
+            check();
+        });
+    }
+
+    private static synchronized void check() {
+        if (waiting && !AudioOutput.anyHeard()) atSilence();
     }
 
     /** A session reached the silence of its transition: the phone's volume changes now, if a change waits. */
     static synchronized void atSilence() {
         Runnable change = pending;
         pending = null;
+        waiting = false;
         if (change != null) change.run();
     }
 
