@@ -735,8 +735,17 @@ final class MusicSession {
         if (renderer != null && output.isPaused() && heardId == null && !scheduledRun) close();
     }
 
+    /**
+     * THE RENDERER IS READY BEFORE PLAY, whenever the app is in front: the
+     * sandbox, the catalog and the stage (its room) take about a second to
+     * build, which a first play or a first song chosen otherwise waits on.
+     * Whatever the music channel's switch says: a song chosen switches the
+     * channel in and plays at once, and a warm renderer is silent and paused
+     * (open(true)). Closed again in the background if nothing was played
+     * (setForeground).
+     */
     private void warmUp() {
-        if (!foreground || renderer != null || !channelOn()) return;
+        if (!foreground || renderer != null) return;
         if (stage == null) stage = read(STAGE_FILE, null);
         if (stage == null) return;
         open(true);
