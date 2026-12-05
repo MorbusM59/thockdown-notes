@@ -126,13 +126,6 @@ final class MusicSession {
      */
     private Boolean channel = null;
     private Integer heardId = null;
-    /**
-     * A song chosen as a start of playback (from paused or stopped): the lane
-     * is held silent until this song is heard, then fades in from silence, so
-     * nothing queued before the choice (the paused song, the pool's opening
-     * pick) is heard first. Null when no such start is under way.
-     */
-    private Integer startingSong = null;
     /** The last failure that stopped the music, for the Debugging section; null for none. */
     private String lastFailure = null;
     private double heardSeconds = 0;
@@ -204,10 +197,6 @@ final class MusicSession {
         PlaybackLog.add("music session: play (renderer " + (renderer != null) + ", paused " + (output != null && output.isPaused()) + ", channel " + channelOn() + ")");
         setStoredStage(stageJson);
         if (!channelOn()) return;
-        if (startingSong != null) {
-            startingSong = null;
-            if (output != null) output.setFade(1f, TIMER_RESTORE_FADE_SEC);
-        }
         handler.removeCallbacks(endScheduledRun);
         boolean adopting = scheduledRun;
         if (renderer == null) {
@@ -316,16 +305,8 @@ final class MusicSession {
             play(stage);
             if (renderer == null) return;
         }
-        if (starting) {
-            // Silent before the lane runs again; the chosen song fades in once heard (onHeard).
-            output.discardQueued();
-            output.setFade(0f, 0);
-            startingSong = songId;
-            // Its opening is silent until the lane reports it heard, so the report comes at the quick pace.
-            output.setResponsive(true);
-            resume();
-        }
-        renderer.choose(songId);
+        // From a pause the chosen song enters from silence; playing, the renderer's cut crosses to it.
+        change(() -> renderer.choose(songId), starting);
     }
 
     synchronized void seek(double seconds) {
@@ -336,7 +317,7 @@ final class MusicSession {
     synchronized void setSpectrum(int bands) {
         spectrumBands = bands;
         // The visualizer reads the spectrum and the heard clock at the quick pace; otherwise the lane refills at its idle one.
-        if (output != null) output.setResponsive(bands > 0 || startingSong != null);
+        if (output != null) output.setResponsive(bands > 0);
         if (renderer != null) renderer.setSpectrum(bands);
     }
 
@@ -424,21 +405,21 @@ final class MusicSession {
             return;
         }
         if (listeners) {
+            // The listener's paused music: the run enters from silence over its fade.
             scheduledRun = true;
             scheduledSet = set;
-            renderer.setPoolSet(set, true);
             if (scheduledStage != null) renderer.setStage(scheduledStage);
             output.setVolume(scheduledVolume, VOLUME_TIME_CONSTANT_SEC);
-            output.fadeFrom(0f, 1f, fadeSec);
-            resume();
+            change(() -> renderer.setPoolSet(set, true), true, fadeSec);
             return;
         }
         if (output != null) {
-            if (!set.equals(scheduledSet)) renderer.setPoolSet(set, true);
+            boolean newSet = !set.equals(scheduledSet);
             scheduledSet = set;
             if (scheduledStage != null) renderer.setStage(scheduledStage);
             output.setVolume(scheduledVolume, VOLUME_TIME_CONSTANT_SEC);
-            output.setFade(1f, fadeSec);
+            if (newSet) change(() -> renderer.setPoolSet(set, true), false, fadeSec);
+            else output.setFade(1f, fadeSec);
             return;
         }
         if (scheduledStage == null) return;
@@ -455,6 +436,37 @@ final class MusicSession {
             close();
             report();
         }
+    }
+
+    /**
+     * THE ONE TRANSITION PATH of the music: every change of what it plays
+     * (a pick, a scheduled run, a new song set, an audition, a song handed
+     * back) is made by `rendererChange`, a call that ends in the renderer's
+     * cut (MusicRenderer.cutTo), and goes through here, so how it is heard is
+     * decided once:
+     * - something is heard (OutputLane.audibleNow): the renderer's cut crosses
+     *   from it to the new audio at the splice, and the lane's gain is brought
+     *   back to full (a fade-out under way is undone) but never dipped: a lane
+     *   fade started NOW plays over the old audio still queued before the
+     *   splice;
+     * - nothing is heard (paused, or faded to silence), or `fromSilence`: the
+     *   lane is held silent, what it queued is dropped, it resumes, and the
+     *   new audio rises over `enterSec` from its own first frame
+     *   (OutputLane.holdSilent).
+     */
+    private void change(Runnable rendererChange, boolean fromSilence, double enterSec) {
+        if (!fromSilence && output.audibleNow()) {
+            rendererChange.run();
+            output.setFade(1f, TIMER_RESTORE_FADE_SEC);
+            return;
+        }
+        output.holdSilent(enterSec);
+        rendererChange.run();
+        resume();
+    }
+
+    private void change(Runnable rendererChange, boolean fromSilence) {
+        change(rendererChange, fromSilence, SoundscapeSession.SWITCH_FADE_SEC);
     }
 
     /**
@@ -498,13 +510,8 @@ final class MusicSession {
         scheduledSet = set;
         if (scheduledStage != null) renderer.setStage(scheduledStage);
         output.setVolume(scheduledVolume, VOLUME_TIME_CONSTANT_SEC);
-        if (newSet || output.isPaused()) {
-            renderer.setPoolSet(set, true);
-            output.fadeFrom(0f, 1f, fade);
-            resume();
-        } else {
-            output.setFade(1f, fade);
-        }
+        if (newSet) change(() -> renderer.setPoolSet(set, true), false, fade);
+        else output.setFade(1f, fade);
     }
 
     /** The audition ends: the listener's music it took over comes back where it was (playing or paused), or the schedule's run, or silence. */
@@ -529,15 +536,15 @@ final class MusicSession {
         renderer.setPoolSet(null, false);
         if (stage != null) renderer.setStage(stage);
         output.setVolume(volume, VOLUME_TIME_CONSTANT_SEC);
-        if (back.songId != null) {
-            renderer.playAt(back.songId, back.seconds);
-        }
-        if (back.playing) {
-            output.fadeFrom(0f, 1f, fade);
-            resume();
-        } else {
+        if (!back.playing) {
+            // Paused before: it pauses on what it had, which is cued under the pause.
             output.setPaused(true);
             output.setFade(1f, 0);
+            if (back.songId != null) renderer.playAt(back.songId, back.seconds);
+        } else if (back.songId != null) {
+            change(() -> renderer.playAt(back.songId, back.seconds), false, fade);
+        } else {
+            output.setFade(1f, fade);
         }
         report();
     }
@@ -718,7 +725,7 @@ final class MusicSession {
         // Paused before the volume is set, so its gain never leaves silence.
         if (paused) output.setPaused(true);
         output.setVolume(volume, VOLUME_TIME_CONSTANT_SEC);
-        output.setResponsive(spectrumBands > 0 || startingSong != null);
+        output.setResponsive(spectrumBands > 0);
         // A renderer's reports count only while it is the current one: one
         // being closed can still be mid-callback, blocked on this session's
         // lock while close() waits for its thread, and would otherwise report
@@ -735,12 +742,6 @@ final class MusicSession {
                     boolean sameSong = java.util.Objects.equals(songId, heardId);
                     double expected = heardSeconds + (double) (frame - heardFrame) / output.sampleRate;
                     if (!sameSong || Math.abs(seconds - expected) > SEEK_NOTICED_SEC) SoundscapePlaybackService.refreshIfRunning();
-                    // Its opening second: the chosen song from its start, never the paused one heard on.
-                    if (startingSong != null && startingSong.equals(songId) && seconds < 1) {
-                        startingSong = null;
-                        output.fadeFrom(0f, 1f, SoundscapeSession.SWITCH_FADE_SEC);
-                        output.setResponsive(spectrumBands > 0);
-                    }
                     heardId = songId;
                     heardSeconds = seconds;
                     heardFrame = frame;
@@ -870,7 +871,6 @@ output.pauseAndEmpty();
     }
 
     private void close() {
-        startingSong = null;
         queueJson = "[]";
         if (renderer != null) {
             renderer.close();

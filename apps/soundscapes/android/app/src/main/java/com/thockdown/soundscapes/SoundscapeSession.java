@@ -436,9 +436,7 @@ final class SoundscapeSession {
             // soundscape the output held when it paused (heard fading out
             // under the new one otherwise).
             nextConfigure = NextConfigure.AS_SENT;
-            output.discardQueued();
-            output.fadeFrom(0f, 1f, SWITCH_FADE_SEC);
-            renderer.restart(configuration);
+            change(configuration, SWITCH_FADE_SEC, true);
             return;
         }
         nextConfigure = NextConfigure.AS_SENT;
@@ -544,14 +542,8 @@ final class SoundscapeSession {
         if (output == null) {
             open(entry);
             output.fadeFrom(0f, 1f, SWITCH_FADE_SEC);
-        } else if (output.isPaused()) {
-            // From a pause nothing is heard to crossfade from: the new
-            // soundscape replaces what was queued and fades in alone.
-            output.discardQueued();
-            renderer.restart(entry.configuration);
-            fadeIn(SWITCH_FADE_SEC);
         } else {
-            renderer.transition(entry.configuration, SWITCH_FADE_SEC);
+            change(entry.configuration, SWITCH_FADE_SEC, false);
         }
         output.setVolume(outputVolume(), VOLUME_TIME_CONSTANT_SEC);
         saveLibrary();
@@ -626,14 +618,11 @@ final class SoundscapeSession {
         } else if (output == null) {
             open(entry);
             output.fadeFrom(0f, 1f, SWITCH_FADE_SEC);
-        } else if (output.isPaused()) {
-            output.discardQueued();
-            renderer.restart(entry.configuration);
-            fadeIn(SWITCH_FADE_SEC);
+        } else if (first || before == null || !before.configuration.equals(entry.configuration) || !output.audibleNow()) {
+            change(entry.configuration, SWITCH_FADE_SEC, false);
         } else {
-            boolean changed = first || before == null || !before.configuration.equals(entry.configuration);
-            if (changed) renderer.transition(entry.configuration, SWITCH_FADE_SEC);
-            output.setFade(1f, before == null ? SWITCH_FADE_SEC : RESTORE_FADE_SEC);
+            // The same soundscape, edited only in its volume: nothing to cross.
+            output.setFade(1f, RESTORE_FADE_SEC);
         }
         if (output != null) output.setVolume(outputVolume(), VOLUME_TIME_CONSTANT_SEC);
         refreshService();
@@ -866,14 +855,8 @@ final class SoundscapeSession {
         if (output == null) {
             open(scheduled);
             output.fadeFrom(0f, 1f, fadeSec);
-        } else if (output.isPaused()) {
-            // Nothing is heard to crossfade from: the run replaces what was queued.
-            output.discardQueued();
-            renderer.restart(scheduled.configuration);
-            fadeIn(fadeSec);
         } else {
-            renderer.transition(scheduled.configuration, fadeSec);
-            output.setFade(1f, RESTORE_FADE_SEC);
+            change(scheduled.configuration, fadeSec, false);
         }
         output.setVolume(outputVolume(), VOLUME_TIME_CONSTANT_SEC);
         refreshService();
@@ -900,6 +883,26 @@ final class SoundscapeSession {
     }
 
     /** Resume a paused output, faded in from silence over `seconds`. */
+    /**
+     * THE ONE TRANSITION PATH of the soundscape (MusicSession.change is the
+     * music's, by the same rule): something heard is crossed from by the
+     * renderer over `seconds`, from its splice, the lane's gain only brought
+     * back to full; nothing heard (paused, faded out) or `fromSilence`, the
+     * lane is held silent and the new soundscape, started afresh, rises from
+     * its own first frame (OutputLane.holdSilent). Every change of what the
+     * soundscape plays goes through here: a pick, the schedule, an audition.
+     */
+    private void change(String configuration, double seconds, boolean fromSilence) {
+        if (!fromSilence && output.audibleNow()) {
+            renderer.transition(configuration, seconds);
+            output.setFade(1f, RESTORE_FADE_SEC);
+            return;
+        }
+        output.holdSilent(seconds);
+        renderer.restart(configuration);
+        output.setPaused(false);
+    }
+
     private void fadeIn(double seconds) {
         output.fadeFrom(0f, 1f, seconds);
         output.setPaused(false);
