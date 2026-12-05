@@ -20,6 +20,7 @@ import { readNowPlaying, subscribeNowPlaying } from '@thockdown/visualizer/sound
 import { useOutputDevice } from '@thockdown/visualizer/sound/outputDevice'
 import { soundscapeConfiguration, soundscapeEngine } from '@thockdown/soundscape/SoundscapeEngine'
 import { volumeGain } from '@thockdown/audio/volumeLaw'
+import { timerEndFadeSec } from '@thockdown/audio/fades'
 import { sessionHeard, setSoundscapeVisualsHeardGain } from './nativeSoundscapeVisuals'
 import { resumedOutputContext } from '@thockdown/soundscape/audioOutputBus'
 import {
@@ -71,7 +72,7 @@ import {
 import { currentEntryId, currentSoundscapeName, followSession, sessionEntries } from './sessionEntries'
 import { musicScheduleEvents, needsDeviceVolume, sanitizeSchedule, scheduleEvents, withDeviceVolume, type Schedule } from './schedule'
 import { ScheduleDock, ScheduleRows } from './ScheduleRows'
-import { activeTimerSeconds, durationLabel, fadeSecFor, remainingText, type TimerSettings } from './timer'
+import { activeTimerSeconds, durationLabel, remainingText, type TimerSettings } from './timer'
 import { TimerPicker } from './TimerPicker'
 import { PresetMark } from '@thockdown/interaction/PresetMark'
 import { presetsOf, selectPreset } from '@thockdown/interaction/presetList'
@@ -544,7 +545,7 @@ export function MobileSoundscapeApp() {
   const timerSeconds = activeTimerSeconds(timer)
   useEffect(() => {
     if (!native) return
-    void nativeSoundscape!.setTimer({ seconds: timerSeconds, fadeSec: fadeSecFor(timerSeconds) })
+    void nativeSoundscape!.setTimer({ seconds: timerSeconds, fadeSec: timerEndFadeSec(timerSeconds) })
   }, [native, timerSeconds])
   const [countdown, setCountdown] = useState<{ endsAtMs: number }>({ endsAtMs: -1 })
   const editedId = activeSoundscape(preferences).id

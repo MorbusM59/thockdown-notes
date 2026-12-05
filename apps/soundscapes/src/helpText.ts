@@ -71,11 +71,11 @@ const HELP: Record<string, string[]> = {
     'Edit button: \n***Tap:*** Shows the row in the dock and plays it, to rename it, mix it, or delete it with a hold on the bin. Tap again to put it back.',
     'Mix: Schedule playback plays at the row\'s own volumes and soundstage, set in the dock, whatever the live settings are.',
     'Days: \n***Tap a day:*** Turns it on or off.\n***Tap the calendar:*** Every day; tap again for your days.\n***Hold the calendar:*** No days.',
-    'Fades: A row fades in at its start and out by its stop, over a tenth of its length, at most five minutes.',
+    'Fades: Schedule playback fades in over 15 seconds from its start, and is silent by its stop. One entry following another blends into it over 15 seconds, at full level by its start.',
   ],
   Timer: [
     'Lengths: \n***Tap:*** Limits playback to that length. Tap the active one to turn the timer off.\n***Hold and drag up or down:*** Changes a length, from 1 minute to 24 hours.',
-    'Countdown: Restarts when you start the music or start or switch a soundscape, and ends when you pause. Playback fades out at the end, over a tenth of the length, at most five minutes; schedule playback due then fades in instead.',
+    'Countdown: Restarts when you start the music or start or switch a soundscape, and ends when you pause. At the end, a timer of 10 minutes or less stops at once and a longer one fades out over 15 seconds; schedule playback due then blends in instead.',
     'Time left: Shown in brackets under the playing soundscape\'s name.',
   ],
   Presets: [

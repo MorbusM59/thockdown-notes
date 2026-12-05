@@ -1,3 +1,4 @@
+import { FADE_LONG_SEC } from '@thockdown/audio/fades'
 import { describe, expect, it } from 'vitest'
 import {
   calendarPress,
@@ -71,11 +72,10 @@ describe('schedule', () => {
     expect(strip(scheduleEvents(schedule(entry('a', 0, 0, [0, 1, 2, 3, 4, 5, 6]))))).toEqual([{ minute: 0, kind: 'switch', presetId: 'a' }])
   })
 
-  it('a start fades its entry in; a stop or a switch fades out the entry ending, by its play time', () => {
+  it('every start, stop and switch fades over the long fade, whatever the play time', () => {
     const fades = scheduleEvents(schedule(entry('top', 10 * 60, 11 * 60, [0]), entry('low', 9 * 60, 12 * 60, [0]))).map((event) => event.fadeSec)
-    // low plays 3 h (fade capped at 5 min), top 1 h (6 min, capped at 5): all capped here.
-    expect(fades).toEqual([300, 300, 300, 300])
-    expect(scheduleEvents(schedule(entry('a', 8 * 60, 8 * 60 + 20, [0]))).map((event) => event.fadeSec)).toEqual([120, 120])
+    expect(fades).toEqual([FADE_LONG_SEC, FADE_LONG_SEC, FADE_LONG_SEC, FADE_LONG_SEC])
+    expect(scheduleEvents(schedule(entry('a', 8 * 60, 8 * 60 + 20, [0]))).map((event) => event.fadeSec)).toEqual([FADE_LONG_SEC, FADE_LONG_SEC])
   })
 
   it('events agree with the timeline at every minute', () => {

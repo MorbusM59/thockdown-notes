@@ -97,14 +97,15 @@
  * so its blend starts the same way, once that room is ready. The first
  * room is built at once: nothing is playing yet.
  */
+import { FADE_INSTANT_SEC } from './fades';
 import { BLOCK } from './partitionedConvolver';
 
 /** How much finished audio to keep queued ahead of playback. */
 export const RENDER_LEAD_SEC = 10;
 /** Frames per chunk: the convolution's block (2048), which both kinds of voice process in. */
 export const RENDER_CHUNK_FRAMES = BLOCK;
-/** The crossfade from old audio to new on a settings change. */
-export const CROSSFADE_SEC = 0.05;
+/** The crossfade from old audio to new at a splice (a settings change, a song cut): the INSTANT fade (docs/fades.md). */
+export const CROSSFADE_SEC = FADE_INSTANT_SEC;
 /**
  * Where a splice may land (see THE REWIND above): every second chunk, about
  * 85 ms at 48 kHz. A voice's checkpoints are taken there.

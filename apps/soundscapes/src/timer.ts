@@ -11,11 +11,9 @@
  *   is handed the active duration and its fade: it starts when a soundscape
  *   is started or switched to, stops while paused, and ends in a STOP, which
  *   hands back to the schedule.
- * - THE FADE RULE (`fadeSecFor`): whatever ends, a timed play or a
- *   scheduled entry, is silent at its end time, having faded out over 10%
- *   of the time it was set to play, at most five minutes. Written here
- *   only; the schedule's events and the timer both carry the number they
- *   came to, so the native side does not restate it.
+ * - Its end fades by docs/fades.md (packages/audio/fades.ts's
+ *   timerEndFadeSec): silent when it runs out, instantly for a timer of ten
+ *   minutes or less, over the long fade for a longer one.
  */
 const H = 3600
 const M = 60
@@ -28,8 +26,6 @@ export const TIMER_GRID: readonly (number | 'off')[] = [
 ]
 /** The durations a timer may be, in seconds. */
 export const DURATIONS_SEC: readonly number[] = TIMER_GRID.filter((cell): cell is number => cell !== 'off')
-const MAX_FADE_SEC = 5 * 60
-const FADE_SHARE = 0.1
 
 export interface TimerSettings {
   /** The duration, in seconds: one of DURATIONS_SEC. */
@@ -43,11 +39,6 @@ export const DEFAULT_TIMER: TimerSettings = { seconds: 15 * M, enabled: false }
 /** How long the timer runs, in seconds, or 0 when it is off. */
 export function activeTimerSeconds(timer: TimerSettings): number {
   return timer.enabled ? timer.seconds : 0
-}
-
-/** The fade an end takes, for something set to play `playSec`: 10% of it, at most five minutes. */
-export function fadeSecFor(playSec: number): number {
-  return Math.min(playSec * FADE_SHARE, MAX_FADE_SEC)
 }
 
 /** A stored duration made safe: the nearest of DURATIONS_SEC. */

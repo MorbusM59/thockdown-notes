@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { DURATIONS_SEC, TIMER_GRID, durationLabel, fadeSecFor, remainingText, activeTimerSeconds, sanitizeTimer } from './timer'
+import { DURATIONS_SEC, TIMER_GRID, durationLabel, remainingText, activeTimerSeconds, sanitizeTimer } from './timer'
 
 describe('timer', () => {
   it('offers four rows of six: 23 distinct durations and off', () => {
@@ -12,11 +12,6 @@ describe('timer', () => {
     expect(durationLabel(2 * 60)).toBe('2 m')
     expect(durationLabel(90 * 60)).toBe('90 m')
     expect(durationLabel(8 * 3600)).toBe('8 h')
-  })
-
-  it('fades over a tenth of the play time, at most five minutes', () => {
-    expect(fadeSecFor(60)).toBe(6)
-    expect(fadeSecFor(8 * 3600)).toBe(300)
   })
 
   it('shows the time left without leading zeros, and keeps stored settings on the grid', () => {
