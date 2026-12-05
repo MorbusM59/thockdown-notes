@@ -37,10 +37,11 @@ public class GaplessDecodeTest {
 
     private void check(String extension) throws Exception {
         Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
-        String[] format = new String[1];
-        int a = frames(context, "gap-a." + extension, format);
-        int b = frames(context, "gap-b." + extension, format);
-        assertTrue(extension + ": decoded " + a + " and " + b + " frames, cut into " + FIRST_FRAMES + " and " + SECOND_FRAMES + " (" + format[0] + ")",
+        String[] formatA = new String[1];
+        String[] formatB = new String[1];
+        int a = frames(context, "gap-a." + extension, formatA);
+        int b = frames(context, "gap-b." + extension, formatB);
+        assertTrue(extension + ": decoded " + a + " and " + b + " frames, cut into " + FIRST_FRAMES + " and " + SECOND_FRAMES + " (" + formatA[0] + " / " + formatB[0] + ")",
             a == FIRST_FRAMES && b == SECOND_FRAMES);
     }
 
