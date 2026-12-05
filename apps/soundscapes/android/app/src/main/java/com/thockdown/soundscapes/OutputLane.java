@@ -335,9 +335,9 @@ final class OutputLane {
         }
     }
 
-    /** A transition is waiting for this lane's silence. Under the output's lock. */
-    boolean waitingForSilence() {
-        return atSilence != null;
+    /** Heard now or about to be: playing, its fade above silence or rising, its volume above silence or rising. Under the output's lock. */
+    boolean heard() {
+        return started && !holding() && fade.audible(SILENT) && Math.max(volume, volumeTarget) > SILENT;
     }
 
     /** Move the fade gain linearly to `target` (0..1) over `seconds`, from where it is. */
@@ -395,6 +395,7 @@ final class OutputLane {
             closed = true;
         }
         output.removeLane(this);
+        DeviceVolume.laneSilent();
     }
 
     private void glideTo(float target, double timeConstantSec) {
@@ -423,6 +424,7 @@ final class OutputLane {
      */
     boolean mixInto(float[] mix, int frames) {
         if (holding()) {
+            DeviceVolume.laneSilent();
             if (emptyOnHold) {
                 emptyOnHold = false;
                 end = Math.min(end, playhead);
@@ -447,6 +449,7 @@ final class OutputLane {
             mix[(index * 2) + 1] += right;
             peak = Math.max(peak, Math.max(Math.abs(left), Math.abs(right)));
         }
+        if (fade.value() <= 0f || volume < SILENT) DeviceVolume.laneSilent();
         if (atSilence != null && fade.value() <= 0f) {
             MAIN.post(atSilence);
             atSilence = null;

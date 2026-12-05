@@ -306,15 +306,15 @@ final class AudioOutput {
      * (the soundscape) nothing happens and the step is spliced seamlessly
      * past the buffer. A deep buffer is interact's. Returns whether it flushed.
      */
-    /** Whether a lane is fading out to make a change in silence (OutputLane.fadeOutThen). */
-    static boolean transitionWaiting() {
+    /** Whether any lane is heard now, or about to be (DeviceVolume waits for none). */
+    static boolean anyHeard() {
         AudioOutput output;
         synchronized (AudioOutput.class) {
             output = shared;
         }
         if (output == null) return false;
         synchronized (output) {
-            for (OutputLane lane : output.lanes) if (lane.waitingForSilence()) return true;
+            for (OutputLane lane : output.lanes) if (lane.heard()) return true;
             return false;
         }
     }
