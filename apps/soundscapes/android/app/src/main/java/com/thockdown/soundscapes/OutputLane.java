@@ -339,6 +339,15 @@ final class OutputLane {
         volumeTarget = target;
     }
 
+    /**
+     * Whether nothing of the lane is heard or will be: holding, or gliding to
+     * (or at) zero volume, as a soundscape whose channel is switched out plays
+     * on silent. Under the output's lock (AudioOutput.cutFor).
+     */
+    boolean inaudible() {
+        return holding() || volumeTarget == 0f;
+    }
+
     /** Paused and faded out: contributes nothing and its playhead stands still. Under the output's lock. */
     boolean holding() {
         return paused && Math.abs(volume) < SILENT;
