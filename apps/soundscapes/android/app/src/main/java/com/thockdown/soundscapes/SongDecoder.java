@@ -77,8 +77,10 @@ final class SongDecoder implements AutoCloseable {
      * platform trims an AAC file's priming ("encoder-delay") but plays its
      * padding, which between two tracks of one album is heard as a gap
      * (docs/fades.md, "Songs chained with no gap"; GaplessDecodeTest). The
-     * track's duration is its edit list's, priming included, so the audio
-     * ends at the duration less the priming. An MP3's LAME delay and
+     * track's duration is its media header's -- priming and audio, without
+     * the padding (its last packet's stts entry is cut short) -- so the
+     * audio ends at the duration less the priming, whatever the extractor
+     * reports as "encoder-padding". An MP3's LAME delay and
      * padding the platform already trims: no end there.
      */
     private long endFrame = Long.MAX_VALUE;
@@ -113,8 +115,7 @@ final class SongDecoder implements AutoCloseable {
             sampleRate = format.getInteger(MediaFormat.KEY_SAMPLE_RATE);
             channels = format.getInteger(MediaFormat.KEY_CHANNEL_COUNT);
             formatText = format.toString();
-            if ("audio/mp4a-latm".equals(format.getString(MediaFormat.KEY_MIME)) && format.containsKey(MediaFormat.KEY_DURATION)
-                && (!format.containsKey("encoder-padding") || format.getInteger("encoder-padding") == 0)) {
+            if ("audio/mp4a-latm".equals(format.getString(MediaFormat.KEY_MIME)) && format.containsKey(MediaFormat.KEY_DURATION)) {
                 int delay = format.containsKey("encoder-delay") ? format.getInteger("encoder-delay") : 0;
                 endFrame = Math.round(format.getLong(MediaFormat.KEY_DURATION) * (double) sampleRate / 1_000_000.0) - delay;
             }
