@@ -55,7 +55,7 @@ export interface NativeSchedule {
   entries: SessionEntry[]
 }
 
-/** An event's mix as the native session plays it: the channel's GAIN (volumeGain) and the phone's volume as a slider position. */
+/** An event's mix as the native session plays it: the channel's GAIN (volumeGain) and the phone's volume as a slider position (-1: none set, left alone). */
 export interface NativeMix {
   volume: number
   deviceVolume: number
@@ -85,6 +85,8 @@ export interface NativeSoundscapePlugin {
   setTimer(options: { seconds: number; fadeSec: number }): Promise<void>
   /** Store and arm the schedule; turning it on applies its state at this moment. */
   setSchedule(schedule: NativeSchedule): Promise<void>
+  /** The phone's media volume now, as a slider position 0..1 (a new schedule entry starts at it). */
+  deviceVolume(): Promise<{ position: number }>
   /** Hear a schedule entry while it is edited, overruling everything else; `null` ends it and brings back what was heard. Sent again on each edit. */
   audition(options: { entry: NativeAudition | null }): Promise<void>
   /** Whether exact alarms are allowed; if not, opens the system page that grants them. */

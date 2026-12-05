@@ -69,7 +69,7 @@ import {
   DEFAULT_PHONE_UI_FONT_SCALE,
 } from './preferencesStore'
 import { currentEntryId, currentSoundscapeName, followSession, sessionEntries } from './sessionEntries'
-import { musicScheduleEvents, sanitizeSchedule, scheduleEvents, type Schedule } from './schedule'
+import { musicScheduleEvents, needsDeviceVolume, sanitizeSchedule, scheduleEvents, withDeviceVolume, type Schedule } from './schedule'
 import { ScheduleDock, ScheduleRows } from './ScheduleRows'
 import { activeTimerSeconds, durationLabel, fadeSecFor, remainingText, type TimerSettings } from './timer'
 import { TimerPicker } from './TimerPicker'
@@ -450,6 +450,12 @@ export function MobileSoundscapeApp() {
       ? current
       : { ...current, entries: current.entries.map((entry) => (entry.setId === null || known.has(entry.setId) ? entry : { ...entry, setId: null })) }))
   }, [libraryLoaded, musicSets])
+  // An entry with no phone volume yet (new, or saved before it had one) takes the phone's volume now.
+  const scheduleNeedsDeviceVolume = needsDeviceVolume(schedule)
+  useEffect(() => {
+    if (!native || !scheduleNeedsDeviceVolume) return
+    void nativeSoundscape!.deviceVolume().then(({ position }) => setSchedule((current) => withDeviceVolume(current, position)))
+  }, [native, scheduleNeedsDeviceVolume])
   const events = useMemo(() => scheduleEvents(schedule), [schedule])
   const musicEvents = useMemo(() => musicScheduleEvents(schedule), [schedule])
   // The soundstages the entries play through, each as the native music takes
@@ -467,11 +473,11 @@ export function MobileSoundscapeApp() {
   }, [schedule.entries, soundstages])
   const scheduleStages = useMemo(() => JSON.parse(scheduleStagesKey) as Record<string, string>, [scheduleStagesKey])
   // The events as the native session plays them: each with its owner's gain for that channel and the phone's volume.
-  const nativeEvents = useMemo(() => events.map((event) => ({ ...event, volume: volumeGain(event.mix.soundscape), deviceVolume: event.mix.device })), [events])
+  const nativeEvents = useMemo(() => events.map((event) => ({ ...event, volume: volumeGain(event.mix.soundscape), deviceVolume: event.mix.device ?? -1 })), [events])
   const nativeMusicEvents = useMemo(() => musicEvents.map((event) => ({
     ...event,
     volume: volumeGain(event.mix.music),
-    deviceVolume: event.mix.device,
+    deviceVolume: event.mix.device ?? -1,
     stage: event.stageId === null ? null : scheduleStages[event.stageId] ?? null,
   })), [musicEvents, scheduleStages])
   useEffect(() => {
@@ -505,7 +511,7 @@ export function MobileSoundscapeApp() {
     setId: auditioned.setId,
     musicVolume: volumeGain(auditioned.mix.music),
     stage: scheduleStages[auditioned.stageId] ?? JSON.stringify(musicStageOf(NEUTRAL_SOUNDSTAGE)),
-    deviceVolume: auditioned.mix.device,
+    deviceVolume: auditioned.mix.device ?? -1,
   })
   const auditioning = auditionKey !== null
   useEffect(() => {

@@ -402,19 +402,18 @@ export function ScheduleRows({ schedule, presets, musicSets, onChange, editingId
   )
 }
 
-/** The dock's volume sliders, top to bottom: the phone's, the music's, the soundscape's. */
-const MIX_ROWS: ReadonlyArray<{ field: keyof ScheduleMix; label: string; track: string }> = [
-  { field: 'device', label: 'Phone volume', track: 'phone' },
-  { field: 'music', label: 'Music volume', track: 'music' },
-  { field: 'soundscape', label: 'Soundscape volume', track: 'soundscape' },
+/** The dock's volume sliders, in half-height rows: the phone's alone, then the music's left of the soundscape's. */
+const MIX_ROWS: ReadonlyArray<ReadonlyArray<{ field: keyof ScheduleMix; label: string; track: string }>> = [
+  [{ field: 'device', label: 'Phone volume', track: 'phone' }],
+  [{ field: 'music', label: 'Music volume', track: 'music' }, { field: 'soundscape', label: 'Soundscape volume', track: 'soundscape' }],
 ]
 
 /**
  * The Schedules tab's dock while an entry is docked for editing (its EDIT
  * button), where it is also heard (the audition, MobileSoundscapeApp): the
  * entry's name, renamed there as a song set's is, a hold on the bin to
- * delete it, and `trailing` (the help) last; then its MIX, a slider each for
- * the phone's, the music's and the soundscape's volume; then the soundstage
+ * delete it, and `trailing` (the help) last; then its MIX, in half-height
+ * rows: the phone's volume, then the music's left of the soundscape's; then the soundstage
  * its music plays through, picked from every soundstage (picking one here
  * changes only the entry).
  */
@@ -473,19 +472,23 @@ export function ScheduleDock({ schedule, editingId, soundstages, onChange, onEdi
         </button>
         {trailing}
       </DockEntryRow>
-      {MIX_ROWS.map(({ field, label, track }) => (
-        <div key={field} className="mobile-schedule-dock-slider">
-          <CompactScrollbarSlider
-            id={`mobile-schedule-${field}-volume`}
-            value={Math.round(entry.mix[field] * 100)}
-            min={0}
-            max={100}
-            step={1}
-            trackLabel={track}
-            ariaLabel={label}
-            formatValue={(value) => `${value}%`}
-            onCommit={(value) => edit({ mix: { ...entry.mix, [field]: value / 100 } })}
-          />
+      {MIX_ROWS.map((row) => (
+        <div key={row[0]!.field} className="mobile-schedule-dock-sliders">
+          {row.map(({ field, label, track }) => (
+            <div key={field} className="mobile-schedule-dock-slider">
+              <CompactScrollbarSlider
+                id={`mobile-schedule-${field}-volume`}
+                value={Math.round((entry.mix[field] ?? 1) * 100)}
+                min={0}
+                max={100}
+                step={1}
+                trackLabel={track}
+                ariaLabel={label}
+                formatValue={(value) => `${value}%`}
+                onCommit={(value) => edit({ mix: { ...entry.mix, [field]: value / 100 } })}
+              />
+            </div>
+          ))}
         </div>
       ))}
       <PresetGrid

@@ -57,14 +57,23 @@ export interface ScheduleEntry {
 }
 
 export interface ScheduleMix {
-  /** The phone's own media volume. */
-  device: number
+  /** The phone's own media volume; null until it is first set, which takes the phone's volume at that moment (withDeviceVolume). */
+  device: number | null
   music: number
   soundscape: number
 }
 
-/** A new entry's mix: everything at full. */
-export const FULL_MIX: Readonly<ScheduleMix> = { device: 1, music: 1, soundscape: 1 }
+/** A new entry's mix: both channels at full, the phone's volume taken from the phone (withDeviceVolume). */
+export const FULL_MIX: Readonly<ScheduleMix> = { device: null, music: 1, soundscape: 1 }
+
+/** Whether an entry's phone volume is still to be taken from the phone. */
+export const needsDeviceVolume = (schedule: Schedule): boolean => schedule.entries.some((entry) => entry.mix.device === null)
+
+/** Every entry with no phone volume yet given `position`, the phone's volume now. */
+export function withDeviceVolume(schedule: Schedule, position: number): Schedule {
+  if (!needsDeviceVolume(schedule)) return schedule
+  return { ...schedule, entries: schedule.entries.map((entry) => (entry.mix.device === null ? { ...entry, mix: { ...entry.mix, device: position } } : entry)) }
+}
 /** A new entry's soundstage: Neutral, whose EQ is flat. */
 export const DEFAULT_STAGE_ID = 'neutral'
 
@@ -203,7 +212,7 @@ const isLevel = (value: unknown): value is number => typeof value === 'number' &
 function sanitizeMix(input: unknown): ScheduleMix {
   const mix = (input ?? {}) as Partial<ScheduleMix>
   return {
-    device: isLevel(mix.device) ? mix.device : FULL_MIX.device,
+    device: isLevel(mix.device) ? mix.device : null,
     music: isLevel(mix.music) ? mix.music : FULL_MIX.music,
     soundscape: isLevel(mix.soundscape) ? mix.soundscape : FULL_MIX.soundscape,
   }

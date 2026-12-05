@@ -159,6 +159,14 @@ public class BackgroundAudioPlugin extends Plugin {
         }
     }
 
+    /** The phone's media volume as a slider position (`{ position }`): a new schedule entry starts at it. */
+    @PluginMethod
+    public void deviceVolume(PluginCall call) {
+        JSObject result = new JSObject();
+        result.put("position", (double) DeviceVolume.position(getContext()));
+        call.resolve(result);
+    }
+
     /**
      * THE AUDITION: hear a schedule entry while it is edited, overruling
      * everything else (SoundscapeSession.audition, MusicSession.audition).
