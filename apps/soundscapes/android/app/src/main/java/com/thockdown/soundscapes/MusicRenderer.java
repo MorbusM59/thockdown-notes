@@ -151,6 +151,9 @@ final class MusicRenderer {
     private volatile boolean startTraced = false;
     private volatile boolean wroteTraced = false;
     private volatile boolean appendTraced = false;
+    /** Render steps traced since a step's cut (stepTo), so the time from the cut to the first chunk is accounted for. */
+    private int stepsTraced = STEPS_TRACED;
+    private static final int STEPS_TRACED = 12;
 
     private void trace(String step) {
         if (startTraced) return;
@@ -405,6 +408,10 @@ final class MusicRenderer {
         // the device buffer holds of the old song is thrown away (AudioOutput.cutFor)
         // and the splice below lands right after the frame heard now.
         if (decoder != null && AudioOutput.cutFor(output)) trace("device buffer flushed");
+        // What the loop wrote before the cut was the old song's: trace the new song's first writes.
+        wroteTraced = false;
+        appendTraced = false;
+        stepsTraced = 0;
         settle();
         configure(true);
         if (decoder != null) handOver(first);
@@ -866,6 +873,10 @@ final class MusicRenderer {
                 // so at a start, with nothing queued, the output was fed
                 // slower than it played until the decoder was 14 s ahead:
                 // seconds before a song was heard.
+                if (!startTraced && stepsTraced < STEPS_TRACED) {
+                    stepsTraced += 1;
+                    trace("render step: " + step[0] + " chunks, " + (step[1] * 1000 / output.sampleRate) + " ms decoded ahead");
+                }
                 boolean renderable = step[0] >= MAX_CHUNKS_PER_STEP;
                 boolean wantsInput = !renderable && step[1] < decodeAheadFrames && !ended;
                 if (wantsInput) decodeSlice();
