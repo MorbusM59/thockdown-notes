@@ -186,13 +186,14 @@ public class BackgroundAudioPlugin extends Plugin {
                 MusicSession.get(context).endAudition();
                 DeviceVolume.endAudition(context);
             } else {
-                DeviceVolume.audition(context, entry.optString("entryId", ""), (float) entry.getDouble("deviceVolume"));
                 JSONObject soundscape = entry.isNull("soundscape") ? null : entry.getJSONObject("soundscape");
                 session.audition(soundscape == null ? null
                     : new SoundscapeSession.Entry(soundscape.getString("id"), soundscape.getString("name"), soundscape.getString("configuration")),
                     (float) entry.getDouble("soundscapeVolume"));
                 MusicSession.get(context).audition(entry.isNull("setId") ? null : entry.getInt("setId"),
                     (float) entry.getDouble("musicVolume"), entry.isNull("stage") ? null : entry.getString("stage"));
+                // After the sessions, so it waits for the silence their change fades to.
+                DeviceVolume.audition(context, entry.optString("entryId", ""), (float) entry.getDouble("deviceVolume"));
             }
             call.resolve();
         } catch (Exception error) {

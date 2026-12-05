@@ -436,7 +436,7 @@ final class SoundscapeSession {
             // soundscape the output held when it paused (heard fading out
             // under the new one otherwise).
             nextConfigure = NextConfigure.AS_SENT;
-            change(configuration, SWITCH_FADE_SEC, true);
+            change(configuration, SWITCH_FADE_SEC, true, false);
             return;
         }
         nextConfigure = NextConfigure.AS_SENT;
@@ -543,7 +543,7 @@ final class SoundscapeSession {
             open(entry);
             output.fadeFrom(0f, 1f, SWITCH_FADE_SEC);
         } else {
-            change(entry.configuration, SWITCH_FADE_SEC, false);
+            change(entry.configuration, SWITCH_FADE_SEC, false, false);
         }
         output.setVolume(outputVolume(), VOLUME_TIME_CONSTANT_SEC);
         saveLibrary();
@@ -618,13 +618,14 @@ final class SoundscapeSession {
         } else if (output == null) {
             open(entry);
             output.fadeFrom(0f, 1f, SWITCH_FADE_SEC);
+            output.setVolume(outputVolume(), VOLUME_TIME_CONSTANT_SEC);
         } else if (first || before == null || !before.configuration.equals(entry.configuration) || !output.audibleNow()) {
-            change(entry.configuration, SWITCH_FADE_SEC, false);
+            change(entry.configuration, SWITCH_FADE_SEC, false, true);
         } else {
-            // The same soundscape, edited only in its volume: nothing to cross.
+            // The same soundscape, edited only in its volume: it glides.
             output.setFade(1f, RESTORE_FADE_SEC);
+            output.setVolume(outputVolume(), VOLUME_TIME_CONSTANT_SEC);
         }
-        if (output != null) output.setVolume(outputVolume(), VOLUME_TIME_CONSTANT_SEC);
         refreshService();
         if (first) report();
     }
@@ -644,8 +645,9 @@ final class SoundscapeSession {
             return;
         }
         Entry own = find(regularId);
-        if (own != null && !output.isPaused()) renderer.transition(own.configuration, SWITCH_FADE_SEC);
-        if (regular == Regular.PLAYING) {
+        if (regular == Regular.PLAYING && own != null) {
+            change(own.configuration, SWITCH_FADE_SEC, false, true);
+        } else if (regular == Regular.PLAYING) {
             output.setFade(1f, SWITCH_FADE_SEC);
             output.setVolume(outputVolume(), VOLUME_TIME_CONSTANT_SEC);
         } else if (!output.isPaused()) {
@@ -855,10 +857,10 @@ final class SoundscapeSession {
         if (output == null) {
             open(scheduled);
             output.fadeFrom(0f, 1f, fadeSec);
+            output.setVolume(outputVolume(), VOLUME_TIME_CONSTANT_SEC);
         } else {
-            change(scheduled.configuration, fadeSec, false);
+            change(scheduled.configuration, fadeSec, false, true);
         }
-        output.setVolume(outputVolume(), VOLUME_TIME_CONSTANT_SEC);
         refreshService();
     }
 
@@ -891,16 +893,37 @@ final class SoundscapeSession {
      * lane is held silent and the new soundscape, started afresh, rises from
      * its own first frame (OutputLane.holdSilent). Every change of what the
      * soundscape plays goes through here: a pick, the schedule, an audition.
+     * A change that also brings its own volume (`dip`: the schedule, an
+     * audition and its end) is never crossed: what is heard fades out over
+     * half of `seconds` (OutputLane.fadeOutThen), and in the silence the
+     * volume is set and the new soundscape rises over the other half, so the
+     * volume never moves under audio that is heard.
      */
-    private void change(String configuration, double seconds, boolean fromSilence) {
-        if (!fromSilence && output.audibleNow()) {
+    private void change(String configuration, double seconds, boolean fromSilence, boolean dip) {
+        if (!dip && !fromSilence && output.audibleNow()) {
             renderer.transition(configuration, seconds);
             output.setFade(1f, RESTORE_FADE_SEC);
             return;
         }
-        output.holdSilent(seconds);
-        renderer.restart(configuration);
-        output.setPaused(false);
+        double enterSec = dip && !fromSilence ? seconds / 2 : seconds;
+        Runnable enter = () -> {
+            DeviceVolume.atSilence();
+            output.holdSilent(enterSec);
+            if (dip) output.setVolume(outputVolume(), 0);
+            renderer.restart(configuration);
+            output.setPaused(false);
+        };
+        if (fromSilence || !output.audibleNow()) {
+            enter.run();
+            return;
+        }
+        OutputLane lane = output;
+        lane.fadeOutThen(seconds / 2, () -> {
+            synchronized (SoundscapeSession.this) {
+                if (output == lane) enter.run();
+                else DeviceVolume.atSilence();
+            }
+        });
     }
 
     private void fadeIn(double seconds) {

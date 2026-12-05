@@ -85,3 +85,10 @@ Each entry gives what changed, what Joe saw, the root cause, the fix, and the le
 - **Fix:** each lane has ONE transition path. `MusicSession.change` and `SoundscapeSession.change`: with something heard, only the renderer's cut crosses over (its own crossfade, from the splice); with nothing heard, the lane is held silent (`OutputLane.holdSilent`) and rises from the first frame the renderer writes after its change (`armEntry`, `LaneFade`, tested by `LaneFadeTest`). Every music change ends in `MusicRenderer.cutTo`. The `startingSong` gate, an earlier one-feature version of the same idea, is deleted.
 - **Timeline:** the lane's fade is now on the HANDED-OVER frame of the change's first audio, which is the same frame its reported position is measured from. Nothing moves the reported frame or the heard clock.
 - **Lesson:** a gain that goes with a content change belongs to the frame the change starts at, never to the moment it was asked for. A new feature calls the transition path. It does not fade the lane itself.
+
+### 2026-12-05 · Schedule changes are made in silence
+- **Symptom:** after the entry above, opening and closing a schedule entry in the dock still spiked in volume and stuttered, several times per change.
+- **Cause:** one change landed at three moments: the lane's volume (and the phone's, `DeviceVolume`) moved at once over the old audio, the soundstage was spliced into the old song, and the cut landed later with a device-buffer flush.
+- **Fix:** a change that brings its own volume (a scheduled run, an audition, its end) fades what is heard out over half its time (`OutputLane.fadeOutThen`); when the heard gain reaches zero the session makes the WHOLE change (soundstage, volume, phone volume via `DeviceVolume.atSilence`, then the cut) and the new audio rises over the other half from its first frame. A listener's own pick or soundscape switch still crosses at the splice. `LaneFadeTest.outThenInIsOneVee`.
+- **Timeline:** unchanged; the reported frame and heard clock are untouched.
+- **Lesson:** a change made while audio is heard must be one event, or each of its parts is heard.

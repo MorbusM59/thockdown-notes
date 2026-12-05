@@ -56,4 +56,38 @@ public class LaneFadeTest {
         fade.written(0);
         for (long frame = 0; frame < 200; frame += 1) assertEquals(0f, fade.at(frame, true), 0f);
     }
+
+    /**
+     * A change while audio is heard (OutputLane.fadeOutThen): the gain falls
+     * to exactly zero over the first half, stays there over the old audio
+     * still queued, and rises from the change's first frame over the second,
+     * never above full: one V, so nothing is heard of the change until it is
+     * all made.
+     */
+    @Test
+    public void outThenInIsOneVee() {
+        LaneFade fade = new LaneFade(RATE);
+        fade.set(0f, 0.5);
+        float previous = 1f;
+        long frame = 0;
+        for (; fade.value() > 0f || frame == 0; frame += 1) {
+            float gain = fade.at(frame, true);
+            assertTrue("never rises while fading out", gain <= previous);
+            previous = gain;
+        }
+        assertEquals(500, frame, 2);
+        fade.holdSilent(0.5);
+        fade.beginBlock();
+        for (long end = frame + 50; frame < end; frame += 1) assertEquals(0f, fade.at(frame, true), 0f);
+        fade.armEntry();
+        fade.written(frame + 30);
+        for (long end = frame + 30; frame < end; frame += 1) assertEquals(0f, fade.at(frame, true), 0f);
+        for (long end = frame + 600; frame < end; frame += 1) {
+            float gain = fade.at(frame, true);
+            assertTrue("never falls while entering", gain >= previous);
+            assertTrue("never above full", gain <= 1f);
+            previous = gain;
+        }
+        assertEquals(1f, previous, 0f);
+    }
 }
