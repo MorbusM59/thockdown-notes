@@ -110,6 +110,8 @@ final class MusicRenderer {
     private final Object signal = new Object();
     /** Commands not yet applied, in order: each runs on the renderer's thread with the isolate. */
     private final ConcurrentLinkedQueue<Command> pending = new ConcurrentLinkedQueue<>();
+    /** Steps (skip, jump, choose) posted and not yet run: setStage's first start leaves the song to them. */
+    private final java.util.concurrent.atomic.AtomicInteger stepsWaiting = new java.util.concurrent.atomic.AtomicInteger();
     private volatile boolean running = true;
     private boolean woken = false;
 
@@ -303,7 +305,10 @@ final class MusicRenderer {
             settle();
             configure(false);
             trace("stage configured");
-            if (first) startSong(next(null), 0);
+            // A step already asked for (a song chosen, next, skip) picks the first
+            // song itself: starting the pool's own pick first opened a file that
+            // was closed again at once, a few hundred milliseconds on a cold start.
+            if (first && stepsWaiting.get() == 0) startSong(next(null), 0);
         });
     }
 
@@ -330,7 +335,9 @@ final class MusicRenderer {
     /** Leave the song playing for the pool's next pick. */
     void skip() {
         traceStep("skip");
+        stepsWaiting.incrementAndGet();
         post(() -> {
+            stepsWaiting.decrementAndGet();
             if (stage == null) return;
             trace("command runs");
             stepTo(next(current()));
@@ -340,7 +347,9 @@ final class MusicRenderer {
     /** PREVIOUS (-1), through the history of what played, or NEXT (1) from the song playing (musicPool.ts), now. */
     void jump(int direction) {
         traceStep(direction > 0 ? "next" : "previous");
+        stepsWaiting.incrementAndGet();
         post(() -> {
+            stepsWaiting.decrementAndGet();
             if (stage == null) return;
             trace("command runs");
             Integer from = current();
@@ -354,7 +363,9 @@ final class MusicRenderer {
     /** Play `songId`, chosen from the list, now: it goes to the queue's head and the song left back in (musicPool.ts's choose). */
     void choose(int songId) {
         traceStep("choose " + songId);
+        stepsWaiting.incrementAndGet();
         post(() -> {
+            stepsWaiting.decrementAndGet();
             if (stage == null) return;
             trace("command runs");
             Integer from = current();
