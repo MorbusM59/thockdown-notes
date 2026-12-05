@@ -72,14 +72,19 @@ final class SongDecoder implements AutoCloseable {
     private boolean inputDone = false;
     private boolean outputDone = false;
     /**
-     * Output from this time (microseconds) on is dropped: an AAC file's
-     * end, where the encoder's padding begins. The platform trims an AAC
-     * file's PRIMING (its edit list's start) but plays its padding, which
-     * between two tracks of one album is heard as a gap (docs/fades.md,
-     * "Songs chained with no gap"; GaplessDecodeTest). An MP3's LAME
-     * delay and padding the platform already trims.
+     * The encoder's PADDING, in frames, dropped from the end of the song:
+     * the platform trims an AAC file's priming (the start of its edit list)
+     * but plays its padding, which between two tracks of one album is heard
+     * as a gap (docs/fades.md, "Songs chained with no gap";
+     * GaplessDecodeTest). The extractor reports it as "encoder-padding".
+     * An MP3's LAME delay and padding the platform already trims, so it is
+     * 0 for one. The last `padding` frames decoded are held back (`tail`)
+     * until the end shows whether they were the padding.
      */
-    private long endUs = Long.MAX_VALUE;
+    private int padding = 0;
+    private short[] tail = new short[0];
+    /** The track's format as read, for a test's report. */
+    private String formatText = "";
     /** Output before this time (microseconds) is dropped: where a seek asked to land. */
     private long dropBeforeUs = 0;
 
@@ -106,8 +111,9 @@ final class SongDecoder implements AutoCloseable {
             extractor.selectTrack(track);
             sampleRate = format.getInteger(MediaFormat.KEY_SAMPLE_RATE);
             channels = format.getInteger(MediaFormat.KEY_CHANNEL_COUNT);
-            if ("audio/mp4a-latm".equals(format.getString(MediaFormat.KEY_MIME)) && format.containsKey(MediaFormat.KEY_DURATION)) {
-                endUs = format.getLong(MediaFormat.KEY_DURATION);
+            formatText = format.toString();
+            if ("audio/mp4a-latm".equals(format.getString(MediaFormat.KEY_MIME)) && format.containsKey("encoder-padding")) {
+                padding = Math.max(0, format.getInteger("encoder-padding"));
             }
             opened = MediaCodec.createDecoderByType(format.getString(MediaFormat.KEY_MIME));
             opened.configure(format, null, null, 0);
@@ -180,10 +186,6 @@ final class SongDecoder implements AutoCloseable {
                 } else if (info.presentationTimeUs < dropBeforeUs) {
                     skip = (int) Math.min(frames, ((dropBeforeUs - info.presentationTimeUs) * sampleRate) / 1_000_000L);
                 }
-                if (endUs != Long.MAX_VALUE) {
-                    long left = Math.round(((endUs - info.presentationTimeUs) * (double) sampleRate) / 1_000_000.0);
-                    frames = (int) Math.max(skip, Math.min(frames, left));
-                }
                 stereo = new short[(frames - skip) * 2];
                 for (int frame = skip; frame < frames; frame += 1) {
                     short left = samples.get(frame * channels);
@@ -193,9 +195,30 @@ final class SongDecoder implements AutoCloseable {
                 }
             }
             codec.releaseOutputBuffer(index, false);
+            if (padding > 0) stereo = holdBack(stereo);
             if (stereo.length > 0 || outputDone) return stereo;
         }
         return new short[0];
+    }
+
+    /** Hand on all but the last `padding` frames decoded so far; at the end, the held frames were the padding and are dropped. */
+    private short[] holdBack(short[] fresh) {
+        return handOn(tail.length + fresh.length - padding * 2, fresh);
+    }
+
+    /** `out` samples (stereo shorts) from the front of tail + fresh, the rest kept as the tail (none kept once the song ended). */
+    private short[] handOn(int out, short[] fresh) {
+        out = Math.max(0, out);
+        short[] all = new short[tail.length + fresh.length];
+        System.arraycopy(tail, 0, all, 0, tail.length);
+        System.arraycopy(fresh, 0, all, tail.length, fresh.length);
+        short[] given = java.util.Arrays.copyOfRange(all, 0, out);
+        tail = outputDone ? new short[0] : java.util.Arrays.copyOfRange(all, out, all.length);
+        return given;
+    }
+
+    String formatText() {
+        return formatText;
     }
 
     private void feedInput() {

@@ -37,13 +37,14 @@ public class GaplessDecodeTest {
 
     private void check(String extension) throws Exception {
         Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
-        int a = frames(context, "gap-a." + extension);
-        int b = frames(context, "gap-b." + extension);
-        assertTrue(extension + ": decoded " + a + " and " + b + " frames, cut into " + FIRST_FRAMES + " and " + SECOND_FRAMES,
+        String[] format = new String[1];
+        int a = frames(context, "gap-a." + extension, format);
+        int b = frames(context, "gap-b." + extension, format);
+        assertTrue(extension + ": decoded " + a + " and " + b + " frames, cut into " + FIRST_FRAMES + " and " + SECOND_FRAMES + " (" + format[0] + ")",
             a == FIRST_FRAMES && b == SECOND_FRAMES);
     }
 
-    private static int frames(Context context, String asset) throws Exception {
+    private static int frames(Context context, String asset, String[] format) throws Exception {
         File file = new File(context.getCacheDir(), asset);
         try (InputStream in = InstrumentationRegistry.getInstrumentation().getContext().getAssets().open(asset);
              FileOutputStream out = new FileOutputStream(file)) {
@@ -52,6 +53,7 @@ public class GaplessDecodeTest {
         }
         int frames = 0;
         try (SongDecoder decoder = new SongDecoder(context, Uri.fromFile(file), 0)) {
+            format[0] = decoder.formatText();
             while (!decoder.finished()) {
                 short[] chunk = decoder.next();
                 if (chunk != null) frames += chunk.length / 2;
