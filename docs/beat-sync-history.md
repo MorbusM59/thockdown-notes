@@ -93,3 +93,7 @@ Each entry gives what changed, what Joe saw, the root cause, the fix, and the le
 - **Timeline:** unchanged; the reported frame and heard clock are untouched.
 - **Lesson:** a change made while audio is heard must be one event, or each of its parts is heard.
 - **Follow-up (same day):** leaving the dock still spiked when no music had played before the audition: the music simply faded out (no transition), so nothing deferred the phone volume's restore, which landed at once under the fading audition. `DeviceVolume` now waits while a lane is FADING OUT (`AudioOutput.anyFadingOut`), looked at again whenever a lane falls silent, pauses or closes, and otherwise changes at once (waiting for no audio at all, the first version, never applied an entry's volume while it played). Emulator test: `SilentChangeTest`.
+
+### 2026-12-05 · The named fades
+- **Change:** every fade takes one of `docs/fades.md`'s four lengths (`Fades.java`, `packages/audio/fades.ts`, held equal by `fades.test.ts`). The splice crossfade (`renderAhead.ts`'s `CROSSFADE_SEC`) is the INSTANT fade, 10 ms instead of 50 ms; a soundscape switch is an instant fade-out and a short rise (no longer a 2 s crossfade); a pause is instant out, a resume short in; schedule events fade over the long fade (15 s) instead of 10% of the play time.
+- **Timeline:** fades are gains on frames already placed; no position, clock or report moves.

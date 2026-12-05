@@ -90,12 +90,11 @@ ahead had got to, ten seconds later, and every gust, swell, peal and chime
 pattern jumped at each change. A new room (size, foliage) is the
 one expensive change -- about a tenth of a second to build, longer than a
 splice's margin -- so it is built only once half a second is queued again,
-then spliced in at the playhead (`soundscapeRenderAhead.ts`, THE ROOM). A change of SOUNDSCAPE is spliced at the
-same frame and crossfaded into a fresh voice over at least two seconds
-(the schedule's fades are a minute, a stop's hand-over ten seconds), and a
-start from silence or a pause fades in, and a stop with no run to hand over
-to fades out, over two seconds (counted from the first rendered sample, not
-from the moment of asking); on Android the playhead is read in the same
+then spliced in at the playhead (`soundscapeRenderAhead.ts`, THE ROOM). Every change of what is heard fades by
+the named fades of `docs/fades.md` (a change of soundscape: an instant
+fade-out, then a fresh voice rising over the short fade from its first
+rendered sample, not from the moment of asking; schedule playback: the long
+fade); on Android the playhead is read in the same
 process at the moment of the change, so the margin only covers what the
 device has already been handed (its buffer and one writer block).
 

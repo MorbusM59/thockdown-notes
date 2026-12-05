@@ -66,12 +66,10 @@ final class OutputLane {
     static final float HEADROOM = 2f;
     /** Below this gain a paused lane is silent enough to hold. */
     private static final float SILENT = 1e-4f;
-    /**
-     * A pause's glide: a time constant at which the gain falls from full to
-     * SILENT (-80 dB) in 100 ms, so a stop the listener asks for is over in
-     * that time.
-     */
-    private static final double PAUSE_FADE_SEC = 0.1 / Math.log(1 / SILENT);
+    /** A pause of any kind: an instant fade-out (docs/fades.md). */
+    private static final double PAUSE_FADE_SEC = Fades.timeConstantFor(Fades.INSTANT_SEC);
+    /** Its resume: a short fade-in. */
+    private static final double RESUME_FADE_SEC = Fades.timeConstantFor(Fades.SHORT_SEC);
 
     final int sampleRate;
     private final AudioOutput output;
@@ -379,7 +377,7 @@ final class OutputLane {
             paused = pause;
             // Either way it must be heard now, not after what the device holds.
             output.heardNow();
-            glideTo(pause ? 0f : listenerVolume, PAUSE_FADE_SEC);
+            glideTo(pause ? 0f : listenerVolume, pause ? PAUSE_FADE_SEC : RESUME_FADE_SEC);
             output.notifyAll();
         }
     }

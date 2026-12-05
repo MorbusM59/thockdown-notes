@@ -69,11 +69,10 @@ final class MusicSession {
     private static final String CHANNEL_FILE = "music-channel.txt";
     /** musicLibrary.ts's EMPTY_CATALOG. */
     private static final String EMPTY_CATALOG = "{\"songs\":[],\"activeSetIds\":[],\"filter\":{\"query\":\"\"}}";
-    private static final double VOLUME_TIME_CONSTANT_SEC = 0.05;
+    /** A volume edited: applied at once, over a short glide (docs/fades.md). */
+    private static final double VOLUME_TIME_CONSTANT_SEC = Fades.timeConstantFor(Fades.SHORT_SEC);
     /** A report this far from where the last one ran on to is a jump (a seek), shown on the lock screen at once. */
     private static final double SEEK_NOTICED_SEC = 1.5;
-    /** How quickly an undone timer fade returns to full. */
-    private static final double TIMER_RESTORE_FADE_SEC = 0.5;
 
     private static MusicSession instance;
 
@@ -206,7 +205,7 @@ final class MusicSession {
             if (heardId == null && output.isPaused()) android.util.Log.i("ThockdownMusicStart", "play from the warm renderer");
             if (output.isPaused()) output.setPaused(false);
             // A timer fade under way is undone by playing again.
-            output.setFade(1f, TIMER_RESTORE_FADE_SEC);
+            output.setFade(1f, Fades.SHORT_SEC);
             // A scheduled run the listener plays on becomes theirs: their sets, at full level.
             if (scheduledRun) {
                 renderer.setPoolSet(null, false);
@@ -408,13 +407,13 @@ final class MusicSession {
             // The listener's paused music: the run enters from silence over its fade.
             scheduledRun = true;
             scheduledSet = set;
-            change(() -> scheduledChange(set, true), true, true, fadeSec);
+            change(() -> scheduledChange(set, true), true, true, fadeSec, fadeSec);
             return;
         }
         if (output != null) {
             boolean newSet = !set.equals(scheduledSet);
             scheduledSet = set;
-            if (newSet) change(() -> scheduledChange(set, true), false, true, fadeSec);
+            if (newSet) change(() -> scheduledChange(set, true), false, true, fadeSec / 2, fadeSec / 2);
             else {
                 if (scheduledStage != null) renderer.setStage(scheduledStage);
                 output.setVolume(scheduledVolume, VOLUME_TIME_CONSTANT_SEC);
@@ -444,30 +443,29 @@ final class MusicSession {
      * back) is `atSilence`, which makes ALL of the change at once (the
      * renderer's cut, MusicRenderer.cutTo, together with any new volume and
      * soundstage), and goes through here, so how it is heard is decided once:
-     * whatever is heard fades out over `seconds` (OutputLane.fadeOutThen),
+     * whatever is heard fades out over `outSec` (OutputLane.fadeOutThen),
      * and in the silence the lane is held silent, the change is made, and the
-     * new audio rises over `seconds` from its own first frame
+     * new audio rises over `inSec` from its own first frame
      * (OutputLane.holdSilent). Nothing heard (paused, faded out) or
      * `fromSilence`: the silence is already there. A change made while
      * audio was heard landed at three moments (the volume at once, the
      * soundstage spliced into the old song, the cut later), each heard as a
-     * spike or a stutter. The fade out and the rise take half of
-     * `seconds` each, so the whole change lasts `seconds`.
+     * spike or a stutter. The lengths are docs/fades.md's.
      *
      * A pick of the listener's own (`dip` false: no volume or soundstage
      * changes with it) is made at once while music is heard: the renderer's
-     * cut lands at the splice, as a tap must be answered.
+     * cut lands at the splice, across its INSTANT crossfade, as a tap must
+     * be answered.
      */
-    private void change(Runnable atSilence, boolean fromSilence, boolean dip, double seconds) {
-        double half = seconds / 2;
+    private void change(Runnable atSilence, boolean fromSilence, boolean dip, double outSec, double inSec) {
         if (!dip && !fromSilence && output.audibleNow()) {
             atSilence.run();
-            output.setFade(1f, TIMER_RESTORE_FADE_SEC);
+            output.setFade(1f, Fades.SHORT_SEC);
             return;
         }
         Runnable enter = () -> {
             DeviceVolume.atSilence();
-            output.holdSilent(fromSilence ? seconds : half);
+            output.holdSilent(inSec);
             atSilence.run();
             resume();
         };
@@ -476,7 +474,7 @@ final class MusicSession {
             return;
         }
         OutputLane lane = output;
-        lane.fadeOutThen(half, () -> {
+        lane.fadeOutThen(outSec, () -> {
             synchronized (MusicSession.this) {
                 if (output == lane) enter.run();
                 else DeviceVolume.atSilence();
@@ -484,8 +482,9 @@ final class MusicSession {
         });
     }
 
+    /** A song of the listener's own: jumped into, so an instant fade-in (docs/fades.md). */
     private void change(Runnable rendererChange, boolean fromSilence) {
-        change(rendererChange, fromSilence, false, SoundscapeSession.SWITCH_FADE_SEC);
+        change(rendererChange, fromSilence, false, Fades.INSTANT_SEC, Fades.INSTANT_SEC);
     }
 
     /** A scheduled run's whole change, made in silence (change): its soundstage, its volume, then its set's first song. */
@@ -501,7 +500,7 @@ final class MusicSession {
      * change of song is. An edit of it under way changes only what changed.
      */
     synchronized void audition(Integer set, float gain, String stageJson) {
-        double fade = SoundscapeSession.SWITCH_FADE_SEC;
+        double fade = Fades.SHORT_SEC;
         if (!auditioning) {
             auditioning = true;
             auditionReturn = output != null && !scheduledRun ? new ListenerMusic(heardId, heardSeconds, !output.isPaused()) : null;
@@ -511,7 +510,7 @@ final class MusicSession {
         if (stage == null) stage = read(STAGE_FILE, null);
         scheduledStage = stageJson != null ? stageJson : stage;
         if (set == null) {
-            if (output != null && !output.isPaused()) output.setFade(0f, fade);
+            if (output != null && !output.isPaused()) output.setFade(0f, Fades.INSTANT_SEC);
             return;
         }
         if (output == null) {
@@ -534,7 +533,7 @@ final class MusicSession {
         boolean newSet = !scheduledRun || !set.equals(scheduledSet);
         scheduledRun = true;
         scheduledSet = set;
-        if (newSet) change(() -> scheduledChange(set, true), false, true, fade);
+        if (newSet) change(() -> scheduledChange(set, true), false, true, Fades.INSTANT_SEC, Fades.SHORT_SEC);
         else {
             // The same entry edited: its volume glides, its soundstage is spliced in.
             if (scheduledStage != null) renderer.setStage(scheduledStage);
@@ -549,7 +548,7 @@ final class MusicSession {
         auditioning = false;
         ListenerMusic back = auditionReturn;
         auditionReturn = null;
-        double fade = SoundscapeSession.SWITCH_FADE_SEC;
+        double fade = Fades.SHORT_SEC;
         if (back == null || output == null) {
             if (output == null) return;
             if (!scheduledRun) {
@@ -557,7 +556,7 @@ final class MusicSession {
                 return;
             }
             // A run due now plays on; otherwise this one fades out and ends.
-            applySchedule(fade);
+            applySchedule(Fades.INSTANT_SEC);
             return;
         }
         scheduledRun = false;
@@ -574,7 +573,7 @@ final class MusicSession {
             output.setFade(1f, 0);
             handBack.run();
         } else if (back.songId != null) {
-            change(handBack, false, true, fade);
+            change(handBack, false, true, Fades.INSTANT_SEC, Fades.SHORT_SEC);
         } else {
             renderer.setPoolSet(null, false);
             if (stage != null) renderer.setStage(stage);
@@ -598,7 +597,7 @@ final class MusicSession {
     /** The timer's fade was undone (a pause, a new timer, a change of soundscape): back to full. */
     synchronized void timerFadeUndone() {
         if (output == null || scheduledRun) return;
-        output.setFade(1f, TIMER_RESTORE_FADE_SEC);
+        output.setFade(1f, Fades.SHORT_SEC);
     }
 
     synchronized void timerExpired() {

@@ -25,7 +25,7 @@
  * 00:00, and plays those, so the rules are not restated on the native side.
  */
 import { type SoundscapePreset } from '@thockdown/soundscape/soundscape'
-import { fadeSecFor } from './timer'
+import { FADE_LONG_SEC } from '@thockdown/audio/fades'
 
 export const MINUTES_PER_DAY = 24 * 60
 export const DAYS = 7
@@ -278,14 +278,15 @@ function channelEvents<K>(schedule: Schedule, channel: Channel<K>): Array<Channe
     const now = playing(minute)
     const before = playing(previous)
     if (now === before) continue
-    // A start fades the entry in; a stop or a switch fades out the one ending.
-    const fading = before === null ? now! : before
     events.push({
       minute,
       kind: before === null ? 'start' : now === null ? 'stop' : 'switch',
       value: now === null ? null : channel(now),
       entry: now,
-      fadeSec: fadeSecFor(entryMinutes(fading) * 60),
+      // docs/fades.md: a start fades in from its minute; a stop ends silent AT
+      // its minute and a switch's crossfade is complete there, so both begin
+      // this long before (SoundscapeSchedule.Event's lead).
+      fadeSec: FADE_LONG_SEC,
     })
   }
   // Playing all week through one entry: one switch says what plays.
