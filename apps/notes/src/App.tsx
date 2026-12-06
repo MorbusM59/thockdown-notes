@@ -185,7 +185,7 @@ import { DEFAULT_MUSIC_SET_LIST_GROUPING, sanitizeMusicSetListGrouping, type Mus
 import { addDroppedFilesToMusicLibrary, readMusicLibrarySlot, registerMusicLibraryPresenter, selectMusicLibrarySet, subscribeMusicLibrarySlot } from '@thockdown/visualizer/library/musicLibraryView'
 import { MusicLibraryDock, MusicLibraryPanel, MusicSetIconPicker } from '@thockdown/visualizer/library/MusicLibraryPanel'
 import { PoolSongList } from '@thockdown/visualizer/library/PoolSongList'
-import { SOUNDKEEPER_TABS } from '@thockdown/visualizer/soundkeeper/soundkeeperTabs'
+import { SOUNDKEEPER_SECTION_ENTRIES } from './sidebar/soundkeeperSections'
 import { DictionaryDock, DictionaryIconPicker, DictionaryPanel } from './sidebar/DictionaryPanel'
 import { closeDictionary, readOpenDictionary, registerDictionaryPresenter, subscribeOpenDictionary } from './sidebar/dictionaryView'
 import { readDictionaries, subscribeDictionaries } from './spellCheck/dictionaryStore'
@@ -563,15 +563,6 @@ const LIST_SECTION_ENTRIES: Record<SidebarListView, ReadonlyArray<SectionSelecto
     { id: 'trash', label: 'Trash', icon: 'fa-solid fa-trash-can' },
   ],
 }
-
-/**
- * The Soundkeeper view's section selector: the Soundkeeper app's tabs, in its
- * order. The tabs the desktop does not draw yet are shown and greyed out, so
- * the view has its final shape.
- */
-const SOUNDKEEPER_SECTION_ENTRIES: ReadonlyArray<SectionSelectorEntry<SoundkeeperSection>> = SOUNDKEEPER_TABS.map(({ tab, label, icon }) => (
-  isSoundkeeperSection(tab) ? { id: tab, label, icon } : { id: 'dashboard' as const, label, icon, disabled: true }
-))
 
 /**
  * How many notes one page of the Date, Trash and External sections holds: page 1 is
@@ -7206,7 +7197,7 @@ ${markdownHtml}
       <SectionSelector
         sections={SOUNDKEEPER_SECTION_ENTRIES}
         selected={isSoundkeeperSection(sidebarMode) ? sidebarMode : 'dashboard'}
-        onSelect={handleViewModeButtonClick}
+        onSelect={(tab) => { if (isSoundkeeperSection(tab)) handleViewModeButtonClick(tab) }}
         ariaLabel="Soundkeeper sections"
       />
     </div>
