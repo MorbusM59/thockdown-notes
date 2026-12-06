@@ -203,9 +203,41 @@ final class MusicSession {
         return thread;
     });
 
+    /**
+     * THE CATALOG'S SONGS BY ID, kept beside the stored catalog so that what
+     * the notification, the lock screen and the widget read of the song heard
+     * (heardEntry) is a lookup. Those run on the main thread, which draws the
+     * WebView's frames, and read the song two or three times per refresh: each
+     * read used to load and parse the whole catalog file, 150-250 ms on a
+     * phone with a large library, and the visualizer stalled for that long on
+     * every song change (the Frames log, 2026-12-06). Built where the catalog
+     * is written (off the main thread), or once from the file on first use.
+     */
+    private java.util.Map<Integer, org.json.JSONObject> songsById = null;
+
+    private static java.util.Map<Integer, org.json.JSONObject> indexSongs(String catalogJson) {
+        java.util.Map<Integer, org.json.JSONObject> index = new java.util.HashMap<>();
+        try {
+            org.json.JSONArray songs = new org.json.JSONObject(catalogJson).getJSONArray("songs");
+            for (int at = 0; at < songs.length(); at += 1) {
+                org.json.JSONObject song = songs.getJSONObject(at);
+                index.put(song.getInt("id"), song);
+            }
+        } catch (org.json.JSONException unreadable) {
+            // An unreadable catalog names nothing.
+        }
+        return index;
+    }
+
+    private synchronized java.util.Map<Integer, org.json.JSONObject> songsById() {
+        if (songsById == null) songsById = indexSongs(catalog());
+        return songsById;
+    }
+
     /** The page's catalog, whole: stored, and given to the renderer if music plays. */
     synchronized void setCatalog(String catalogJson) {
         write(CATALOG_FILE, catalogJson);
+        songsById = indexSongs(catalogJson);
         if (renderer != null) renderer.setCatalog(catalogJson);
         SoundscapePlaybackService.catalogChanged();
     }
@@ -788,28 +820,22 @@ final class MusicSession {
     /** The heard song's catalog entry (musicLibrary.ts's CatalogSong: title, artist, album, durationSec), or null. */
     synchronized org.json.JSONObject heardEntry() {
         if (heardId == null) return null;
+        org.json.JSONObject song = songsById().get(heardId);
+        if (song == null) return null;
+        // What the catalog lacks (a song whose tags the page has not read yet), from the file itself.
+        org.json.JSONObject tags = fileTags.get(heardId);
+        if (tags == null) return song;
         try {
-            org.json.JSONArray songs = new org.json.JSONObject(catalog()).getJSONArray("songs");
-            for (int index = 0; index < songs.length(); index += 1) {
-                org.json.JSONObject song = songs.getJSONObject(index);
-                if (song.getInt("id") != heardId) continue;
-                // What the catalog lacks (a song whose tags the page has not read yet), from the file itself.
-                org.json.JSONObject tags = fileTags.get(heardId);
-                if (tags != null) {
-                    org.json.JSONObject merged = new org.json.JSONObject(song.toString());
-                    for (String key : new String[] { "title", "artist", "album", "durationSec" }) {
-                        if (merged.optString(key, "").trim().isEmpty() || (key.equals("durationSec") && merged.optDouble(key, 0) <= 0)) {
-                            if (tags.has(key)) merged.put(key, tags.get(key));
-                        }
-                    }
-                    return merged;
+            org.json.JSONObject merged = new org.json.JSONObject(song.toString());
+            for (String key : new String[] { "title", "artist", "album", "durationSec" }) {
+                if (merged.optString(key, "").trim().isEmpty() || (key.equals("durationSec") && merged.optDouble(key, 0) <= 0)) {
+                    if (tags.has(key)) merged.put(key, tags.get(key));
                 }
-                return song;
             }
+            return merged;
         } catch (org.json.JSONException unreadable) {
-            // An unreadable catalog names nothing.
+            return song;
         }
-        return null;
     }
 
     /**
@@ -926,6 +952,8 @@ final class MusicSession {
                     // screen's position follow. Between those the system runs the position on itself.
                     boolean sameSong = java.util.Objects.equals(songId, heardId);
                     double expected = heardSeconds + (double) (frame - heardFrame) / output.sampleRate;
+                    // Indexed here, off the main thread, before the refresh reads it.
+                    if (!sameSong) songsById();
                     if (!sameSong || Math.abs(seconds - expected) > SEEK_NOTICED_SEC) SoundscapePlaybackService.refreshIfRunning();
                     heardId = songId;
                     heardSeconds = seconds;
@@ -998,6 +1026,7 @@ output.pauseAndEmpty();
                 synchronized (MusicSession.this) {
                     if (renderer != self[0]) return;
                     write(CATALOG_FILE, catalogJson);
+                    songsById = indexSongs(catalogJson);
                     current = listener;
                 }
                 SoundscapePlaybackService.refreshIfRunning();
