@@ -29,6 +29,7 @@ import { heardAtSec } from './nativeClock'
 import { addBandLevels, spectrumIncludesSoundscape, spectrumMixWeights } from '@thockdown/visualizer/visualizer/spectrumMix'
 import type { NativeSoundscapeVisuals, SpectrumBatch } from './nativeSoundscapeVisuals'
 import type { NativeMusicPlugin } from './nativeMusic'
+import { frameEvent } from './frameLog'
 
 /** Must match MusicFileServer.java's PATH. */
 const SONG_PATH = '/_music'
@@ -78,6 +79,7 @@ export function createNativeMusicListening(plugin: NativeMusicPlugin, lookup: So
   const playingListeners = new Set<(playing: boolean) => void>()
   void plugin.addListener('heard', (data) => {
     const wasAudible = heard.audible
+    if (data.songId !== heard.songId) frameEvent(() => `HEARD song ${data.songId}`, true)
     heard = { songId: data.songId, seconds: data.seconds, frame: data.frame, sampleRate: data.sampleRate, audible: data.audible, at: heardAtSec(data) }
     if (heard.audible !== wasAudible) for (const listener of playingListeners) listener(heard.audible)
   })
@@ -209,8 +211,11 @@ class NativeSpectrum implements SpectrumSource {
 
   start(): void {
     if (this.listeners.length > 0) return
-    this.listeners.push(this.plugin.addListener('spectrum', ({ batches }) =>
-      this.music.receive(JSON.parse(batches) as SpectrumBatch[], this.playheadFrame(drawnAt(performance.now() / 1000)))))
+    this.listeners.push(this.plugin.addListener('spectrum', ({ batches }) => {
+      const began = performance.now()
+      this.music.receive(JSON.parse(batches) as SpectrumBatch[], this.playheadFrame(drawnAt(performance.now() / 1000)))
+      frameEvent(() => `spectrum ${(batches.length / 1024).toFixed(0)}KB ${(performance.now() - began).toFixed(1)}ms`)
+    }))
     document.addEventListener('visibilitychange', this.onVisibility)
     this.ask()
   }

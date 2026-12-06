@@ -10,6 +10,7 @@ import { PLAYBACK_LOG_FLAG, setPlaybackLogOn } from './playbackLog'
 import { clearHealthLog, healthLogText, subscribeHealthLog } from '@thockdown/audio/healthLog'
 import { subscribeBeatTrace } from '@thockdown/visualizer/sound/beatTrace'
 import { nativeMusic } from './nativeMusic'
+import { clearFrameLog, frameLogOn, frameLogText, resumeFrameLog, setFrameLog, subscribeFrameLog } from './frameLog'
 import { layerTestOn, layerTrace, setLayerTest, subscribeLayerTrace } from './visualizerLayerTest'
 
 export interface DebugLog {
@@ -112,6 +113,16 @@ export const DEBUG_LOGS: readonly DebugLog[] = [
     subscribe: subscribeBeatTrace,
   },
   {
+    id: 'frames',
+    label: 'Frames',
+    icon: 'fa-film',
+    isOn: frameLogOn,
+    setOn: setFrameLog,
+    read: async () => frameLogText(),
+    clear: clearFrameLog,
+    subscribe: subscribeFrameLog,
+  },
+  {
     id: 'layers',
     label: 'Layer test (next visualizer visit)',
     icon: 'fa-layer-group',
@@ -138,6 +149,7 @@ export function resumeDebugLogs(): void {
   followLogs()
   if (flagOn(SONG_FLAG)) void nativeMusic?.setPlaybackLog({ on: true })
   if (flagOn(OUTPUT_FLAG)) runOutputLog(true)
+  resumeFrameLog()
 }
 
 /**
