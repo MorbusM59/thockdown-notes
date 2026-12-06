@@ -38,6 +38,8 @@ const OUTPUT_BUFFER_SEC = 0.2;
 let context: AudioContext | null = null;
 let limiter: DynamicsCompressorNode | null = null;
 let duck: GainNode | null = null;
+/** The app-wide master gain (a desktop schedule entry's master volume), between the sources and the limiter. */
+let master: GainNode | null = null;
 let duckHolders = 0;
 
 /**
@@ -58,8 +60,10 @@ export function outputContext(): AudioContext {
     limiter.attack.value = 0.003;
     limiter.release.value = 0.08;
     limiter.connect(context.destination);
+    master = context.createGain();
+    master.connect(limiter);
     duck = context.createGain();
-    duck.connect(limiter);
+    duck.connect(master);
     duckHolders = 0;
   }
   return context;
@@ -84,6 +88,16 @@ export function connectToOutput(source: AudioNode, alone = false): void {
     throw new Error('Audio output input must use the shared output audio context.');
   }
   source.connect(alone ? limiter : duck);
+}
+
+/** Glide the app-wide master gain to `gain` (0..1) over `seconds`. */
+export function setOutputMaster(gain: number, seconds: number): void {
+  outputContext();
+  if (!master) return;
+  const now = master.context.currentTime;
+  master.gain.cancelScheduledValues(now);
+  master.gain.setValueAtTime(master.gain.value, now);
+  master.gain.linearRampToValueAtTime(gain, now + Math.max(seconds, 0.01));
 }
 
 /**

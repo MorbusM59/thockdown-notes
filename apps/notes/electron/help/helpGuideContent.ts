@@ -185,7 +185,7 @@ const HELP_GUIDE_CHAPTER_CONTENTS: string[] = [
 - The icons at the top switch between **Notes**, **Images**, **Soundkeeper**, **Find** and **Options**.
 - **Notes** has four sections: **Date**, **Category** (by tag; right-click a group to open it without folding the others), **Archive** and **Trash**.
 - **Images**: see [Images](${guideLink('TOOLBAR-FORMATTING', 'images')}). **Find**: see [Find and Replace](${guideLink('FIND-REPLACE', 'find-and-replace')}). **Options**: see [Options](${guideLink('APPEARANCE-SETTINGS', 'settings-panel')}).
-- **Soundkeeper** has the sections **Dashboard** (the songs in play, in the order they will play; click one to play it), **Songs**, **Soundscapes** and **Schedules** (entries are kept and edited; schedule playback on the desktop is still to come).
+- **Soundkeeper** has the sections **Dashboard** (the songs in play, in the order they will play; click one to play it), **Songs**, **Soundscapes** and **Schedules**: entries that play a soundscape and a song set at set times and days, at their own volumes, whatever the music bar's switches say. The clock button on the Dashboard switches schedule playback on and off; play/pause during a scheduled run switches it off. Anything you play yourself takes priority over the schedule.
 - **Songs**: see [Music Player](${guideLink('MUSIC-PLAYER')}). Drop files or folders on a set's icon to add them to it, or between the icons to make a new set.
 
 ### [Pagination](#pagination)

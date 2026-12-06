@@ -37,8 +37,10 @@ import { readNowPlaying, subscribeNowPlaying } from '@thockdown/visualizer/sound
 import { activeTimerSeconds, DEFAULT_TIMER, remainingText, sanitizeTimer, type TimerSettings } from '@thockdown/visualizer/schedule/timer'
 import { TimerPicker } from '@thockdown/visualizer/schedule/TimerPicker'
 import { ScheduleRows } from '@thockdown/visualizer/schedule/ScheduleRows'
-import { sanitizeSchedule, type Schedule } from '@thockdown/visualizer/schedule/schedule'
-import { advance, INITIAL_SESSION, pause as pauseSession, play as playSession } from './sound/soundkeeperSession'
+import { musicScheduleEvents, sanitizeSchedule, scheduleEvents, type Schedule, type ScheduleEntry } from '@thockdown/visualizer/schedule/schedule'
+import { eventBegins, holdingAt, SECONDS_PER_WEEK } from '@thockdown/visualizer/schedule/scheduleClock'
+import { setOutputMaster } from '@thockdown/soundscape/audioOutputBus'
+import { advance, INITIAL_SESSION, nextDeadline, pause as pauseSession, play as playSession, setScheduleEnabled, sourceOf } from './sound/soundkeeperSession'
 import { isTextEntryElement, keepFocusOnPress, mayHoldKeyboard } from '@thockdown/interaction/focusOwnership'
 import { focusEscapeHoldRing } from './editorSection/escapeHoldRingFocus'
 import {
@@ -67,7 +69,7 @@ import { SECTION_SELECTOR_GAP, SectionSelector, type SectionSelectorEntry } from
 import { SoundscapeDock, SoundscapeIconPicker, SoundscapesView } from './sidebar/SoundscapesView'
 import { PresetDock, PresetIconPicker } from '@thockdown/interaction/PresetListControls'
 import { LayoutDock, LayoutIconPicker } from './sidebar/LayoutDock'
-import { DEFAULT_SOUNDSCAPE_PREFERENCES, sanitizeSoundscapePreferences, soundscapePresets, type SoundscapePreferences } from '@thockdown/soundscape/soundscape'
+import { applySoundscapePreset, DEFAULT_SOUNDSCAPE_PREFERENCES, sanitizeSoundscapePreferences, soundscapePresets, type SoundscapePreferences } from '@thockdown/soundscape/soundscape'
 import {
   DEFAULT_GLAZE_SETTINGS,
   sanitizeGlazeSettings,
@@ -535,6 +537,11 @@ type SidebarViewStateByMode = Record<SidebarMode, SidebarViewState>
 const NO_IMAGE_USES: NoteImageUse[] = []
 /** The sidebar's pool list is never asked to show a song (the phone's dashboard asks after a pick). */
 const noPoolSongFocus = () => {}
+/** Seconds since Monday 00:00 of this week, local time: the schedule's clock (schedule.ts's week minutes). */
+function secondOfWeekNow(): number {
+  const now = new Date()
+  return ((((now.getDay() + 6) % 7) * 24 + now.getHours()) * 60 + now.getMinutes()) * 60 + now.getSeconds()
+}
 
 /** The sections of the Notes view and of the Images view, in the section selector's order (`SECTIONS_OF_VIEW`, shared/sidebarSections.ts). */
 const LIST_SECTION_ENTRIES: Record<SidebarListView, ReadonlyArray<SectionSelectorEntry<SidebarListSection> | typeof SECTION_SELECTOR_GAP>> = {
@@ -2239,40 +2246,108 @@ function App() {
   // countdown's end pauses the mix. The session's rules are soundkeeperSession.ts's.
   const [timer, setTimer] = useState<TimerSettings>(DEFAULT_TIMER)
   const musicHeard = useSyncExternalStore(subscribeNowPlaying, () => readNowPlaying().musicPlaying)
-  const mixIsHeard = musicHeard || (soundscapePreferences.enabled && soundscapeChannel)
-  const sessionRef = useRef(INITIAL_SESSION)
-  const [timerEndsAt, setTimerEndsAt] = useState<number | null>(null)
-  useEffect(() => {
-    const now = Date.now()
-    const session = sessionRef.current
-    const seconds = activeTimerSeconds(timer)
-    if (mixIsHeard) sessionRef.current = playSession(session, now, seconds > 0 ? seconds : null)
-    else if (session.regular === 'playing') sessionRef.current = pauseSession(session, now)
-    setTimerEndsAt(sessionRef.current.timerEndsAt)
-  }, [mixIsHeard, timer])
-  useEffect(() => {
-    if (timerEndsAt === null) return
-    const handle = window.setTimeout(() => {
-      sessionRef.current = advance(sessionRef.current, Date.now(), null)
-      if (sessionRef.current.regular !== 'stopped') return
-      setTimerEndsAt(null)
-      readNowPlaying().pauseMusic()
-      setSoundscapePreferences((current) => (current.enabled ? { ...current, enabled: false } : current))
-    }, Math.max(0, timerEndsAt - Date.now()))
-    return () => window.clearTimeout(handle)
-  }, [timerEndsAt])
-  // THE SCHEDULE (Soundkeeper's Schedules section, as on the phone). Its
-  // playback follows in its own change; until then it is edited and kept.
+  // THE SCHEDULE (Soundkeeper's Schedules section, as on the phone).
   const soundscapePresetList = useMemo(() => soundscapePresets(soundscapePreferences), [soundscapePreferences])
   const [schedule, setSchedule] = useState<Schedule>(() => sanitizeSchedule(null, []))
   // A deleted soundscape leaves the entries that held it empty.
   useEffect(() => setSchedule((current) => sanitizeSchedule(current, soundscapePresetList)), [soundscapePresetList])
   const [editingScheduleEntryId, setEditingScheduleEntryId] = useState<string | null>(null)
+  // The entry whose run the schedule is in now (scheduleClock.ts, the rule the
+  // shared cases hold), followed by one timeout to the next event's start.
+  const [runEntryId, setRunEntryId] = useState<string | null>(null)
+  useEffect(() => {
+    if (!schedule.enabled) {
+      setRunEntryId(null)
+      return
+    }
+    const soundscapeEvents = scheduleEvents(schedule)
+    const musicEvents = musicScheduleEvents(schedule)
+    const begins = [...soundscapeEvents, ...musicEvents].map(eventBegins)
+    const ownerOf = (event: { kind: string; entryId: string | null } | null) => (event === null || event.kind === 'stop' ? null : event.entryId)
+    let handle = 0
+    const follow = () => {
+      const second = secondOfWeekNow()
+      setRunEntryId(ownerOf(holdingAt(soundscapeEvents, second)) ?? ownerOf(holdingAt(musicEvents, second)))
+      if (begins.length === 0) return
+      const wait = Math.min(...begins.map((begin) => ((begin - second - 1 + SECONDS_PER_WEEK) % SECONDS_PER_WEEK) + 1))
+      handle = window.setTimeout(follow, wait * 1000 - (Date.now() % 1000))
+    }
+    follow()
+    return () => window.clearTimeout(handle)
+  }, [schedule])
+  // THE SESSION (docs/soundkeeper-session.md; soundkeeperSession.ts holds the
+  // rules): regular mode follows what the listener plays, the schedule's run
+  // is heard only while regular mode is stopped, the timer counts regular play.
+  const sessionRef = useRef(INITIAL_SESSION)
+  const [scheduleRunHeard, setScheduleRunHeard] = useState(false)
+  const [sessionDeadline, setSessionDeadline] = useState<number | null>(null)
+  const [timerEndsAt, setTimerEndsAt] = useState<number | null>(null)
+  // Music the schedule started still counts as the schedule's until it has stopped.
+  const [musicIsScheduled, setMusicIsScheduled] = useState(false)
+  useEffect(() => {
+    if (!musicHeard) setMusicIsScheduled(false)
+  }, [musicHeard])
+  const regularHeard = !scheduleRunHeard && ((musicHeard && !musicIsScheduled) || (soundscapePreferences.enabled && soundscapeChannel))
+  const publishSession = useCallback(() => {
+    const session = sessionRef.current
+    setScheduleRunHeard(sourceOf(session) === 'schedule')
+    setSessionDeadline(nextDeadline(session))
+    setTimerEndsAt(session.timerEndsAt)
+  }, [])
+  useEffect(() => {
+    sessionRef.current = advance(setScheduleEnabled(sessionRef.current, schedule.enabled), Date.now(), runEntryId)
+    publishSession()
+  }, [schedule.enabled, runEntryId, publishSession])
+  useEffect(() => {
+    const now = Date.now()
+    const session = sessionRef.current
+    const seconds = activeTimerSeconds(timer)
+    if (regularHeard) sessionRef.current = playSession(session, now, seconds > 0 ? seconds : null)
+    else if (session.regular === 'playing') sessionRef.current = pauseSession(session, now)
+    publishSession()
+  }, [regularHeard, timer, publishSession])
+  useEffect(() => {
+    if (sessionDeadline === null) return
+    const handle = window.setTimeout(() => {
+      const before = sessionRef.current
+      sessionRef.current = advance(before, Date.now(), before.scheduledId)
+      if (before.regular === 'playing' && sessionRef.current.regular === 'stopped') {
+        // T3: the timer's end pauses what the listener plays.
+        readNowPlaying().pauseMusic()
+        setSoundscapePreferences((current) => (current.enabled ? { ...current, enabled: false } : current))
+      }
+      publishSession()
+    }, Math.max(0, sessionDeadline - Date.now()))
+    return () => window.clearTimeout(handle)
+  }, [sessionDeadline, publishSession])
+  // What the run plays (R2): its entry's soundscape, song set and volumes,
+  // whatever the live switches and volumes say. Its soundstage is not applied yet.
+  const runEntry: ScheduleEntry | null = scheduleRunHeard ? schedule.entries.find((entry) => entry.id === runEntryId) ?? null : null
+  const runPreset = runEntry?.presetId == null ? null : soundscapePresetList.find((preset) => preset.id === runEntry.presetId) ?? null
+  useEffect(() => {
+    soundscapeEngine.apply(runEntry !== null
+      ? (runPreset !== null ? { ...applySoundscapePreset(soundscapePreferences, runPreset, true), masterVolume: runEntry.mix.soundscape } : { ...soundscapePreferences, enabled: false })
+      : soundscapeChannel ? soundscapePreferences : { ...soundscapePreferences, enabled: false })
+  }, [soundscapePreferences, soundscapeChannel, runEntry, runPreset])
+  // The entry's master volume: the desktop's stand-in for the phone's media volume (Joe, 2026-12-06).
+  const runMaster = runEntry === null ? 1 : volumeGain(runEntry.mix.device ?? 1)
+  useEffect(() => setOutputMaster(runMaster, 2), [runMaster])
+  const runSetId = runEntry?.setId ?? null
+  const runKey = runEntry === null ? null : `${runEntry.id}:${runSetId}`
+  const previousRunKeyRef = useRef<string | null>(null)
+  useEffect(() => {
+    const previous = previousRunKeyRef.current
+    previousRunKeyRef.current = runKey
+    if (runKey === previous) return
+    if (runKey !== null && runSetId !== null) {
+      setMusicIsScheduled(true)
+      void readNowPlaying().startMusic()
+    } else if (previous !== null) {
+      readNowPlaying().pauseMusic()
+    }
+  }, [runKey, runSetId])
   // The Dashboard's page: the pool list, or the timer's lengths (its dock's hourglass).
   const [dashboardPage, setDashboardPage] = useState<'songs' | 'timer'>('songs')
-  useEffect(() => {
-    soundscapeEngine.apply(soundscapeChannel ? soundscapePreferences : { ...soundscapePreferences, enabled: false })
-  }, [soundscapePreferences, soundscapeChannel])
   const [musicActiveSlots, setMusicActiveSlots] = useState<import('@thockdown/visualizer/shared/audioPlayer').PlaylistSlot[]>([])
   const [musicSets, setMusicSets] = useState<MusicSet[]>(() =>
     FACTORY_MUSIC_SETS.map((set) => ({ ...set })),
@@ -3713,6 +3788,7 @@ function App() {
   // bringing the sidebar up if it is hidden.
   const showSidebarInModeRef = useRef(showSidebarInMode)
   showSidebarInModeRef.current = showSidebarInMode
+  const switchScheduleOff = useCallback(() => setSchedule((current) => ({ ...current, enabled: false })), [])
   const openSoundkeeperDashboard = useCallback(() => showSidebarInModeRef.current('dashboard'), [])
   useEffect(() => registerMusicLibraryPresenter(() => showSidebarInModeRef.current('songs')), [])
   useEffect(() => registerDictionaryPresenter(() => showSidebarInModeRef.current('options')), [])
@@ -8498,7 +8574,16 @@ ${markdownHtml}
                             <span className={`fa-solid ${icon}`} aria-hidden="true" />
                           </button>
                         ))}
-                        <span aria-hidden="true" />
+                        <button
+                          type="button"
+                          className={`btn-icon options-color-swatch options-loadout-btn${schedule.enabled ? ' is-active' : ''}`}
+                          data-tooltip={schedule.enabled ? 'Schedule playback on' : 'Schedule playback off'}
+                          aria-label="Schedule playback"
+                          aria-pressed={schedule.enabled}
+                          onClick={() => setSchedule((current) => ({ ...current, enabled: !current.enabled }))}
+                        >
+                          <span className="fa-solid fa-clock" aria-hidden="true" />
+                        </button>
                         <button
                           type="button"
                           className={`btn-icon options-color-swatch options-loadout-btn${dashboardPage === 'timer' || timer.enabled ? ' is-active' : ''}`}
@@ -9116,7 +9201,7 @@ ${markdownHtml}
               <AudioControls
                 isVisualizerMode={isVisualizerMode}
                 onToggleVisualizer={toggleVisualizerMode}
-                volume={musicVolume}
+                volume={runEntry !== null ? runEntry.mix.music : musicVolume}
                 onVolumeChange={setMusicVolume}
                 isMuted={musicMuted}
                 onMutedChange={setMusicMuted}
@@ -9126,7 +9211,7 @@ ${markdownHtml}
                 onReverbRoomChange={setMusicReverbRoom}
                 isReverbBypassed={musicReverbBypassed}
                 onReverbBypassedChange={setMusicReverbBypassed}
-                activeSlots={musicActiveSlots}
+                activeSlots={runEntry !== null ? (runSetId !== null ? [runSetId] : []) : musicActiveSlots}
                 onActiveSlotsChange={setMusicActiveSlots}
                 musicSets={musicSets}
                 onMusicSetsChange={setMusicSets}
@@ -9134,7 +9219,7 @@ ${markdownHtml}
                 onPoolFilterChange={setMusicPoolFilter}
                 playMode={musicPlayMode}
                 onPlayModeChange={setMusicPlayMode}
-                musicChannel={musicChannel}
+                musicChannel={runEntry !== null || musicChannel}
                 onMusicChannelChange={setMusicChannel}
                 soundscapePreferences={soundscapePreferences}
                 onSoundscapePreferencesChange={setSoundscapePreferences}
@@ -9144,6 +9229,8 @@ ${markdownHtml}
                 playbackStateRef={musicPlaybackRef}
                 onPlaybackStateChange={queueActiveAppStateSave}
                 soundscapeChannel={soundscapeChannel}
+                scheduleHeard={runEntry !== null}
+                onScheduleOff={switchScheduleOff}
                 onSoundscapeChannelChange={setSoundscapeChannel}
                 onOpenDashboard={openSoundkeeperDashboard}
               />

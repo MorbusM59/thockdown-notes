@@ -124,6 +124,9 @@ export interface AudioControlsProps {
   /** The soundscape's CHANNEL switch (the phone's model, mixTransport.ts): off, the soundscape plays silent. */
   soundscapeChannel: boolean
   onSoundscapeChannelChange: (on: boolean) => void
+  /** A scheduled run is what is heard: play/pause pauses it by switching the schedule off (docs/soundkeeper-session.md, P3). */
+  scheduleHeard: boolean
+  onScheduleOff: () => void
   /** Opens Soundkeeper's Dashboard in the sidebar (the bar's last button). */
   onOpenDashboard: () => void
   /** DB id of the song that was last active in the previous session, if any. */
@@ -169,6 +172,8 @@ export const AudioControls = memo(function AudioControls({
   onSoundscapePreferencesChange,
   soundscapeChannel,
   onSoundscapeChannelChange,
+  scheduleHeard,
+  onScheduleOff,
   onOpenDashboard,
   initialSongId,
   initialPositionSec,
@@ -1103,7 +1108,7 @@ export const AudioControls = memo(function AudioControls({
   // and the soundscape together, and a channel switch for each. On the desktop
   // the soundscape's regular mode is its preferences' `enabled`, playing or not.
   const soundscapeMode = soundscapePreferences.enabled ? 'playing' as const : 'stopped' as const
-  const heard = mixHeard(isPlaying, soundscapePreferences.enabled && soundscapeChannel)
+  const heard = scheduleHeard || mixHeard(isPlaying, soundscapePreferences.enabled && soundscapeChannel)
   const setSoundscapeMode = (mode: 'playing' | 'paused') => onSoundscapePreferencesChange({ ...soundscapePreferences, enabled: mode === 'playing' })
   const pauseSoundscape = () => setSoundscapeMode('paused')
 
@@ -1143,7 +1148,8 @@ export const AudioControls = memo(function AudioControls({
             aria-label={heard ? 'Pause' : 'Play'}
             onClick={() => {
               // Nothing to play from: show the Songs section, where sets are filled and chosen.
-              if (!heard && musicChannel && activeSlots.length === 0 && !soundscapeChannel) openMusicLibrary()
+              if (scheduleHeard) onScheduleOff()
+              else if (!heard && musicChannel && activeSlots.length === 0 && !soundscapeChannel) openMusicLibrary()
               else toggleMix(heard, setSoundscapeMode, pauseSoundscape)
             }}
             data-secondary-press="action"
