@@ -335,15 +335,24 @@ final class SoundscapeSession {
         return scheduledVolume * DeviceVolume.trim(context, scheduledDevice);
     }
 
-    /** Switch the channel in or out of the mix (the page's toggle or the car's). */
-    synchronized void setChannel(boolean on) {
+    /**
+     * Switch the channel in or out of the mix (the page's toggle or the
+     * car's), and `announce` the outcome to the page only when the page did
+     * not ask, as controlPause does. The page's switch-in during a playing
+     * mix asks for play and the channel together (mixTransport.ts's
+     * switchSoundscapeChannel); its play reaches this session only once the
+     * engine has opened its playback, so an echo of the channel carried the
+     * regular mode from BEFORE that play, the page followed it back to
+     * paused, and the soundscape stayed silent until the next play.
+     */
+    synchronized void setChannel(boolean on, boolean announce) {
         PlaybackLog.add("soundscape session: channel " + on + " (was " + channelOn() + ", audible " + isAudible() + ")");
         if (channelOn() == on) return;
         channel = on;
         preferences().edit().putBoolean(CHANNEL_KEY, on).apply();
         if (output != null && isAudible()) output.setVolume(outputVolume(), on ? VOLUME_TIME_CONSTANT_SEC : CHANNEL_OFF_TIME_CONSTANT_SEC);
         refreshService();
-        report();
+        if (announce) report();
     }
 
     synchronized String currentId() {
