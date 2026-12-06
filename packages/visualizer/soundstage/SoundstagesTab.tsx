@@ -1,5 +1,5 @@
 /**
- * The Soundstages tab: the desktop's Options > Sound > Soundstages, promoted,
+ * The Soundstages tab (both apps' Soundkeeper): the soundstage presets,
  * the preset grid and the active stage's controls (SoundstageControls, its
  * groups as accordions), over the
  * phone's own soundstage list; the active stage's dock (SoundstagesDock) sits

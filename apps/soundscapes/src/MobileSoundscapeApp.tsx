@@ -112,7 +112,7 @@ import { resolveUiFontFamily, UI_FONT_OPTIONS, type UiFontKey } from '@thockdown
 import { useVisualizerLandscape } from './useVisualizerLandscape'
 import { setFrameTurned, TURNED_FRAME_CLASS } from '@thockdown/interaction/screenFrame'
 import { subscribeLaunchTarget } from './launchTarget'
-import { SoundstagesDock, SoundstagesTab } from './SoundstagesTab'
+import { SoundstagesDock, SoundstagesTab } from '@thockdown/visualizer/soundstage/SoundstagesTab'
 import { loadSoundstages, saveSoundstages } from './soundstageStore'
 import { activeSoundstage } from '@thockdown/visualizer/shared/soundstages'
 import { publishSoundstageControls, soundstageControlsFor, steppedSoundstagePreferences } from '@thockdown/visualizer/sound/soundstageControls'
