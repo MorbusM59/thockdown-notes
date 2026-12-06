@@ -1,0 +1,1135 @@
+[
+  {
+    "name": "one evening entry on Monday",
+    "entries": [
+      {
+        "id": "a",
+        "preset": "rain",
+        "set": null,
+        "start": "20:00",
+        "stop": "22:00",
+        "days": "Mo"
+      }
+    ],
+    "probes": [
+      [
+        "Mo 19:59",
+        null,
+        null
+      ],
+      [
+        "Mo 20:00",
+        "rain",
+        null
+      ],
+      [
+        "Mo 21:59",
+        "rain",
+        null
+      ],
+      [
+        "Mo 22:00",
+        null,
+        null
+      ],
+      [
+        "Tu 20:30",
+        null,
+        null
+      ]
+    ],
+    "native": {
+      "events": [
+        {
+          "minute": 1200,
+          "kind": "start",
+          "entryId": "a",
+          "mix": {
+            "device": 1,
+            "music": 1,
+            "soundscape": 1
+          },
+          "fadeSec": 15,
+          "presetId": "rain"
+        },
+        {
+          "minute": 1320,
+          "kind": "stop",
+          "entryId": null,
+          "mix": {
+            "device": null,
+            "music": 1,
+            "soundscape": 1
+          },
+          "fadeSec": 15,
+          "presetId": null
+        }
+      ],
+      "musicEvents": []
+    }
+  },
+  {
+    "name": "a stop before the start runs into the next day; the day is the START day",
+    "entries": [
+      {
+        "id": "a",
+        "preset": "night",
+        "set": 1,
+        "start": "22:00",
+        "stop": "06:00",
+        "days": "Fr"
+      }
+    ],
+    "probes": [
+      [
+        "Fr 21:59",
+        null,
+        null
+      ],
+      [
+        "Fr 23:00",
+        "night",
+        1
+      ],
+      [
+        "Sa 05:59",
+        "night",
+        1
+      ],
+      [
+        "Sa 06:00",
+        null,
+        null
+      ],
+      [
+        "Sa 23:00",
+        null,
+        null
+      ]
+    ],
+    "native": {
+      "events": [
+        {
+          "minute": 7080,
+          "kind": "start",
+          "entryId": "a",
+          "mix": {
+            "device": 1,
+            "music": 1,
+            "soundscape": 1
+          },
+          "fadeSec": 15,
+          "presetId": "night"
+        },
+        {
+          "minute": 7560,
+          "kind": "stop",
+          "entryId": null,
+          "mix": {
+            "device": null,
+            "music": 1,
+            "soundscape": 1
+          },
+          "fadeSec": 15,
+          "presetId": null
+        }
+      ],
+      "musicEvents": [
+        {
+          "minute": 7080,
+          "kind": "start",
+          "entryId": "a",
+          "mix": {
+            "device": 1,
+            "music": 1,
+            "soundscape": 1
+          },
+          "fadeSec": 15,
+          "setId": 1,
+          "stageId": "neutral"
+        },
+        {
+          "minute": 7560,
+          "kind": "stop",
+          "entryId": null,
+          "mix": {
+            "device": null,
+            "music": 1,
+            "soundscape": 1
+          },
+          "fadeSec": 15,
+          "setId": null,
+          "stageId": null
+        }
+      ]
+    }
+  },
+  {
+    "name": "start equal to stop is the whole day",
+    "entries": [
+      {
+        "id": "a",
+        "preset": "forest",
+        "set": null,
+        "start": "00:00",
+        "stop": "00:00",
+        "days": "We"
+      }
+    ],
+    "probes": [
+      [
+        "Tu 23:59",
+        null,
+        null
+      ],
+      [
+        "We 00:00",
+        "forest",
+        null
+      ],
+      [
+        "We 23:58",
+        "forest",
+        null
+      ],
+      [
+        "Th 00:00",
+        null,
+        null
+      ]
+    ],
+    "native": {
+      "events": [
+        {
+          "minute": 2880,
+          "kind": "start",
+          "entryId": "a",
+          "mix": {
+            "device": 1,
+            "music": 1,
+            "soundscape": 1
+          },
+          "fadeSec": 15,
+          "presetId": "forest"
+        },
+        {
+          "minute": 4320,
+          "kind": "stop",
+          "entryId": null,
+          "mix": {
+            "device": null,
+            "music": 1,
+            "soundscape": 1
+          },
+          "fadeSec": 15,
+          "presetId": null
+        }
+      ],
+      "musicEvents": []
+    }
+  },
+  {
+    "name": "overlapping entries: the higher row wins, the lower plays around it",
+    "entries": [
+      {
+        "id": "high",
+        "preset": "chimes",
+        "set": 2,
+        "start": "10:00",
+        "stop": "11:00",
+        "days": "MoTuWeThFrSaSu"
+      },
+      {
+        "id": "low",
+        "preset": "rain",
+        "set": 1,
+        "start": "09:00",
+        "stop": "12:00",
+        "days": "MoTuWeThFrSaSu"
+      }
+    ],
+    "probes": [
+      [
+        "Th 09:30",
+        "rain",
+        1
+      ],
+      [
+        "Th 10:00",
+        "chimes",
+        2
+      ],
+      [
+        "Th 10:59",
+        "chimes",
+        2
+      ],
+      [
+        "Th 11:00",
+        "rain",
+        1
+      ],
+      [
+        "Th 12:00",
+        null,
+        null
+      ]
+    ],
+    "native": {
+      "events": [
+        {
+          "minute": 540,
+          "kind": "start",
+          "entryId": "low",
+          "mix": {
+            "device": 1,
+            "music": 1,
+            "soundscape": 1
+          },
+          "fadeSec": 15,
+          "presetId": "rain"
+        },
+        {
+          "minute": 600,
+          "kind": "switch",
+          "entryId": "high",
+          "mix": {
+            "device": 1,
+            "music": 1,
+            "soundscape": 1
+          },
+          "fadeSec": 15,
+          "presetId": "chimes"
+        },
+        {
+          "minute": 660,
+          "kind": "switch",
+          "entryId": "low",
+          "mix": {
+            "device": 1,
+            "music": 1,
+            "soundscape": 1
+          },
+          "fadeSec": 15,
+          "presetId": "rain"
+        },
+        {
+          "minute": 720,
+          "kind": "stop",
+          "entryId": null,
+          "mix": {
+            "device": null,
+            "music": 1,
+            "soundscape": 1
+          },
+          "fadeSec": 15,
+          "presetId": null
+        },
+        {
+          "minute": 1980,
+          "kind": "start",
+          "entryId": "low",
+          "mix": {
+            "device": 1,
+            "music": 1,
+            "soundscape": 1
+          },
+          "fadeSec": 15,
+          "presetId": "rain"
+        },
+        {
+          "minute": 2040,
+          "kind": "switch",
+          "entryId": "high",
+          "mix": {
+            "device": 1,
+            "music": 1,
+            "soundscape": 1
+          },
+          "fadeSec": 15,
+          "presetId": "chimes"
+        },
+        {
+          "minute": 2100,
+          "kind": "switch",
+          "entryId": "low",
+          "mix": {
+            "device": 1,
+            "music": 1,
+            "soundscape": 1
+          },
+          "fadeSec": 15,
+          "presetId": "rain"
+        },
+        {
+          "minute": 2160,
+          "kind": "stop",
+          "entryId": null,
+          "mix": {
+            "device": null,
+            "music": 1,
+            "soundscape": 1
+          },
+          "fadeSec": 15,
+          "presetId": null
+        },
+        {
+          "minute": 3420,
+          "kind": "start",
+          "entryId": "low",
+          "mix": {
+            "device": 1,
+            "music": 1,
+            "soundscape": 1
+          },
+          "fadeSec": 15,
+          "presetId": "rain"
+        },
+        {
+          "minute": 3480,
+          "kind": "switch",
+          "entryId": "high",
+          "mix": {
+            "device": 1,
+            "music": 1,
+            "soundscape": 1
+          },
+          "fadeSec": 15,
+          "presetId": "chimes"
+        },
+        {
+          "minute": 3540,
+          "kind": "switch",
+          "entryId": "low",
+          "mix": {
+            "device": 1,
+            "music": 1,
+            "soundscape": 1
+          },
+          "fadeSec": 15,
+          "presetId": "rain"
+        },
+        {
+          "minute": 3600,
+          "kind": "stop",
+          "entryId": null,
+          "mix": {
+            "device": null,
+            "music": 1,
+            "soundscape": 1
+          },
+          "fadeSec": 15,
+          "presetId": null
+        },
+        {
+          "minute": 4860,
+          "kind": "start",
+          "entryId": "low",
+          "mix": {
+            "device": 1,
+            "music": 1,
+            "soundscape": 1
+          },
+          "fadeSec": 15,
+          "presetId": "rain"
+        },
+        {
+          "minute": 4920,
+          "kind": "switch",
+          "entryId": "high",
+          "mix": {
+            "device": 1,
+            "music": 1,
+            "soundscape": 1
+          },
+          "fadeSec": 15,
+          "presetId": "chimes"
+        },
+        {
+          "minute": 4980,
+          "kind": "switch",
+          "entryId": "low",
+          "mix": {
+            "device": 1,
+            "music": 1,
+            "soundscape": 1
+          },
+          "fadeSec": 15,
+          "presetId": "rain"
+        },
+        {
+          "minute": 5040,
+          "kind": "stop",
+          "entryId": null,
+          "mix": {
+            "device": null,
+            "music": 1,
+            "soundscape": 1
+          },
+          "fadeSec": 15,
+          "presetId": null
+        },
+        {
+          "minute": 6300,
+          "kind": "start",
+          "entryId": "low",
+          "mix": {
+            "device": 1,
+            "music": 1,
+            "soundscape": 1
+          },
+          "fadeSec": 15,
+          "presetId": "rain"
+        },
+        {
+          "minute": 6360,
+          "kind": "switch",
+          "entryId": "high",
+          "mix": {
+            "device": 1,
+            "music": 1,
+            "soundscape": 1
+          },
+          "fadeSec": 15,
+          "presetId": "chimes"
+        },
+        {
+          "minute": 6420,
+          "kind": "switch",
+          "entryId": "low",
+          "mix": {
+            "device": 1,
+            "music": 1,
+            "soundscape": 1
+          },
+          "fadeSec": 15,
+          "presetId": "rain"
+        },
+        {
+          "minute": 6480,
+          "kind": "stop",
+          "entryId": null,
+          "mix": {
+            "device": null,
+            "music": 1,
+            "soundscape": 1
+          },
+          "fadeSec": 15,
+          "presetId": null
+        },
+        {
+          "minute": 7740,
+          "kind": "start",
+          "entryId": "low",
+          "mix": {
+            "device": 1,
+            "music": 1,
+            "soundscape": 1
+          },
+          "fadeSec": 15,
+          "presetId": "rain"
+        },
+        {
+          "minute": 7800,
+          "kind": "switch",
+          "entryId": "high",
+          "mix": {
+            "device": 1,
+            "music": 1,
+            "soundscape": 1
+          },
+          "fadeSec": 15,
+          "presetId": "chimes"
+        },
+        {
+          "minute": 7860,
+          "kind": "switch",
+          "entryId": "low",
+          "mix": {
+            "device": 1,
+            "music": 1,
+            "soundscape": 1
+          },
+          "fadeSec": 15,
+          "presetId": "rain"
+        },
+        {
+          "minute": 7920,
+          "kind": "stop",
+          "entryId": null,
+          "mix": {
+            "device": null,
+            "music": 1,
+            "soundscape": 1
+          },
+          "fadeSec": 15,
+          "presetId": null
+        },
+        {
+          "minute": 9180,
+          "kind": "start",
+          "entryId": "low",
+          "mix": {
+            "device": 1,
+            "music": 1,
+            "soundscape": 1
+          },
+          "fadeSec": 15,
+          "presetId": "rain"
+        },
+        {
+          "minute": 9240,
+          "kind": "switch",
+          "entryId": "high",
+          "mix": {
+            "device": 1,
+            "music": 1,
+            "soundscape": 1
+          },
+          "fadeSec": 15,
+          "presetId": "chimes"
+        },
+        {
+          "minute": 9300,
+          "kind": "switch",
+          "entryId": "low",
+          "mix": {
+            "device": 1,
+            "music": 1,
+            "soundscape": 1
+          },
+          "fadeSec": 15,
+          "presetId": "rain"
+        },
+        {
+          "minute": 9360,
+          "kind": "stop",
+          "entryId": null,
+          "mix": {
+            "device": null,
+            "music": 1,
+            "soundscape": 1
+          },
+          "fadeSec": 15,
+          "presetId": null
+        }
+      ],
+      "musicEvents": [
+        {
+          "minute": 540,
+          "kind": "start",
+          "entryId": "low",
+          "mix": {
+            "device": 1,
+            "music": 1,
+            "soundscape": 1
+          },
+          "fadeSec": 15,
+          "setId": 1,
+          "stageId": "neutral"
+        },
+        {
+          "minute": 600,
+          "kind": "switch",
+          "entryId": "high",
+          "mix": {
+            "device": 1,
+            "music": 1,
+            "soundscape": 1
+          },
+          "fadeSec": 15,
+          "setId": 2,
+          "stageId": "neutral"
+        },
+        {
+          "minute": 660,
+          "kind": "switch",
+          "entryId": "low",
+          "mix": {
+            "device": 1,
+            "music": 1,
+            "soundscape": 1
+          },
+          "fadeSec": 15,
+          "setId": 1,
+          "stageId": "neutral"
+        },
+        {
+          "minute": 720,
+          "kind": "stop",
+          "entryId": null,
+          "mix": {
+            "device": null,
+            "music": 1,
+            "soundscape": 1
+          },
+          "fadeSec": 15,
+          "setId": null,
+          "stageId": null
+        },
+        {
+          "minute": 1980,
+          "kind": "start",
+          "entryId": "low",
+          "mix": {
+            "device": 1,
+            "music": 1,
+            "soundscape": 1
+          },
+          "fadeSec": 15,
+          "setId": 1,
+          "stageId": "neutral"
+        },
+        {
+          "minute": 2040,
+          "kind": "switch",
+          "entryId": "high",
+          "mix": {
+            "device": 1,
+            "music": 1,
+            "soundscape": 1
+          },
+          "fadeSec": 15,
+          "setId": 2,
+          "stageId": "neutral"
+        },
+        {
+          "minute": 2100,
+          "kind": "switch",
+          "entryId": "low",
+          "mix": {
+            "device": 1,
+            "music": 1,
+            "soundscape": 1
+          },
+          "fadeSec": 15,
+          "setId": 1,
+          "stageId": "neutral"
+        },
+        {
+          "minute": 2160,
+          "kind": "stop",
+          "entryId": null,
+          "mix": {
+            "device": null,
+            "music": 1,
+            "soundscape": 1
+          },
+          "fadeSec": 15,
+          "setId": null,
+          "stageId": null
+        },
+        {
+          "minute": 3420,
+          "kind": "start",
+          "entryId": "low",
+          "mix": {
+            "device": 1,
+            "music": 1,
+            "soundscape": 1
+          },
+          "fadeSec": 15,
+          "setId": 1,
+          "stageId": "neutral"
+        },
+        {
+          "minute": 3480,
+          "kind": "switch",
+          "entryId": "high",
+          "mix": {
+            "device": 1,
+            "music": 1,
+            "soundscape": 1
+          },
+          "fadeSec": 15,
+          "setId": 2,
+          "stageId": "neutral"
+        },
+        {
+          "minute": 3540,
+          "kind": "switch",
+          "entryId": "low",
+          "mix": {
+            "device": 1,
+            "music": 1,
+            "soundscape": 1
+          },
+          "fadeSec": 15,
+          "setId": 1,
+          "stageId": "neutral"
+        },
+        {
+          "minute": 3600,
+          "kind": "stop",
+          "entryId": null,
+          "mix": {
+            "device": null,
+            "music": 1,
+            "soundscape": 1
+          },
+          "fadeSec": 15,
+          "setId": null,
+          "stageId": null
+        },
+        {
+          "minute": 4860,
+          "kind": "start",
+          "entryId": "low",
+          "mix": {
+            "device": 1,
+            "music": 1,
+            "soundscape": 1
+          },
+          "fadeSec": 15,
+          "setId": 1,
+          "stageId": "neutral"
+        },
+        {
+          "minute": 4920,
+          "kind": "switch",
+          "entryId": "high",
+          "mix": {
+            "device": 1,
+            "music": 1,
+            "soundscape": 1
+          },
+          "fadeSec": 15,
+          "setId": 2,
+          "stageId": "neutral"
+        },
+        {
+          "minute": 4980,
+          "kind": "switch",
+          "entryId": "low",
+          "mix": {
+            "device": 1,
+            "music": 1,
+            "soundscape": 1
+          },
+          "fadeSec": 15,
+          "setId": 1,
+          "stageId": "neutral"
+        },
+        {
+          "minute": 5040,
+          "kind": "stop",
+          "entryId": null,
+          "mix": {
+            "device": null,
+            "music": 1,
+            "soundscape": 1
+          },
+          "fadeSec": 15,
+          "setId": null,
+          "stageId": null
+        },
+        {
+          "minute": 6300,
+          "kind": "start",
+          "entryId": "low",
+          "mix": {
+            "device": 1,
+            "music": 1,
+            "soundscape": 1
+          },
+          "fadeSec": 15,
+          "setId": 1,
+          "stageId": "neutral"
+        },
+        {
+          "minute": 6360,
+          "kind": "switch",
+          "entryId": "high",
+          "mix": {
+            "device": 1,
+            "music": 1,
+            "soundscape": 1
+          },
+          "fadeSec": 15,
+          "setId": 2,
+          "stageId": "neutral"
+        },
+        {
+          "minute": 6420,
+          "kind": "switch",
+          "entryId": "low",
+          "mix": {
+            "device": 1,
+            "music": 1,
+            "soundscape": 1
+          },
+          "fadeSec": 15,
+          "setId": 1,
+          "stageId": "neutral"
+        },
+        {
+          "minute": 6480,
+          "kind": "stop",
+          "entryId": null,
+          "mix": {
+            "device": null,
+            "music": 1,
+            "soundscape": 1
+          },
+          "fadeSec": 15,
+          "setId": null,
+          "stageId": null
+        },
+        {
+          "minute": 7740,
+          "kind": "start",
+          "entryId": "low",
+          "mix": {
+            "device": 1,
+            "music": 1,
+            "soundscape": 1
+          },
+          "fadeSec": 15,
+          "setId": 1,
+          "stageId": "neutral"
+        },
+        {
+          "minute": 7800,
+          "kind": "switch",
+          "entryId": "high",
+          "mix": {
+            "device": 1,
+            "music": 1,
+            "soundscape": 1
+          },
+          "fadeSec": 15,
+          "setId": 2,
+          "stageId": "neutral"
+        },
+        {
+          "minute": 7860,
+          "kind": "switch",
+          "entryId": "low",
+          "mix": {
+            "device": 1,
+            "music": 1,
+            "soundscape": 1
+          },
+          "fadeSec": 15,
+          "setId": 1,
+          "stageId": "neutral"
+        },
+        {
+          "minute": 7920,
+          "kind": "stop",
+          "entryId": null,
+          "mix": {
+            "device": null,
+            "music": 1,
+            "soundscape": 1
+          },
+          "fadeSec": 15,
+          "setId": null,
+          "stageId": null
+        },
+        {
+          "minute": 9180,
+          "kind": "start",
+          "entryId": "low",
+          "mix": {
+            "device": 1,
+            "music": 1,
+            "soundscape": 1
+          },
+          "fadeSec": 15,
+          "setId": 1,
+          "stageId": "neutral"
+        },
+        {
+          "minute": 9240,
+          "kind": "switch",
+          "entryId": "high",
+          "mix": {
+            "device": 1,
+            "music": 1,
+            "soundscape": 1
+          },
+          "fadeSec": 15,
+          "setId": 2,
+          "stageId": "neutral"
+        },
+        {
+          "minute": 9300,
+          "kind": "switch",
+          "entryId": "low",
+          "mix": {
+            "device": 1,
+            "music": 1,
+            "soundscape": 1
+          },
+          "fadeSec": 15,
+          "setId": 1,
+          "stageId": "neutral"
+        },
+        {
+          "minute": 9360,
+          "kind": "stop",
+          "entryId": null,
+          "mix": {
+            "device": null,
+            "music": 1,
+            "soundscape": 1
+          },
+          "fadeSec": 15,
+          "setId": null,
+          "stageId": null
+        }
+      ]
+    }
+  },
+  {
+    "name": "a run across the week's end",
+    "entries": [
+      {
+        "id": "a",
+        "preset": "night",
+        "set": null,
+        "start": "23:00",
+        "stop": "01:00",
+        "days": "Su"
+      }
+    ],
+    "probes": [
+      [
+        "Su 22:59",
+        null,
+        null
+      ],
+      [
+        "Su 23:30",
+        "night",
+        null
+      ],
+      [
+        "Mo 00:30",
+        "night",
+        null
+      ],
+      [
+        "Mo 01:00",
+        null,
+        null
+      ]
+    ],
+    "native": {
+      "events": [
+        {
+          "minute": 60,
+          "kind": "stop",
+          "entryId": null,
+          "mix": {
+            "device": null,
+            "music": 1,
+            "soundscape": 1
+          },
+          "fadeSec": 15,
+          "presetId": null
+        },
+        {
+          "minute": 10020,
+          "kind": "start",
+          "entryId": "a",
+          "mix": {
+            "device": 1,
+            "music": 1,
+            "soundscape": 1
+          },
+          "fadeSec": 15,
+          "presetId": "night"
+        }
+      ],
+      "musicEvents": []
+    }
+  },
+  {
+    "name": "every day, all day: one entry plays all week",
+    "entries": [
+      {
+        "id": "a",
+        "preset": "rain",
+        "set": 3,
+        "start": "00:00",
+        "stop": "00:00",
+        "days": "MoTuWeThFrSaSu"
+      }
+    ],
+    "probes": [
+      [
+        "Mo 00:00",
+        "rain",
+        3
+      ],
+      [
+        "Th 13:37",
+        "rain",
+        3
+      ],
+      [
+        "Su 23:59",
+        "rain",
+        3
+      ]
+    ],
+    "native": {
+      "events": [
+        {
+          "minute": 0,
+          "kind": "switch",
+          "entryId": "a",
+          "mix": {
+            "device": 1,
+            "music": 1,
+            "soundscape": 1
+          },
+          "fadeSec": 0,
+          "presetId": "rain"
+        }
+      ],
+      "musicEvents": [
+        {
+          "minute": 0,
+          "kind": "switch",
+          "entryId": "a",
+          "mix": {
+            "device": 1,
+            "music": 1,
+            "soundscape": 1
+          },
+          "fadeSec": 0,
+          "setId": 3,
+          "stageId": "neutral"
+        }
+      ]
+    }
+  },
+  {
+    "name": "an inactive entry plays nothing",
+    "entries": [
+      {
+        "id": "a",
+        "preset": "rain",
+        "set": null,
+        "start": "08:00",
+        "stop": "09:00",
+        "days": "Mo",
+        "active": false
+      }
+    ],
+    "probes": [
+      [
+        "Mo 08:30",
+        null,
+        null
+      ]
+    ],
+    "native": {
+      "events": [],
+      "musicEvents": []
+    }
+  }
+]

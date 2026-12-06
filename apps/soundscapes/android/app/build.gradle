@@ -87,6 +87,8 @@ dependencies {
     implementation "androidx.javascriptengine:javascriptengine:1.0.0-rc01"
 
     testImplementation "junit:junit:$junitVersion"
+    // A real org.json for unit tests (android.jar's is a stub): ScheduleConformanceTest reads the shared cases with it.
+    testImplementation "org.json:json:20260814"
     androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
     androidTestImplementation "androidx.test:runner:1.7.0"
     // The test libraries pull an older kotlin-stdlib-jdk7/jdk8 beside the app's kotlin-stdlib, whose classes overlap: one version for all of them.
