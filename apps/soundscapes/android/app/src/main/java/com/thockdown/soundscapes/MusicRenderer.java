@@ -87,6 +87,20 @@ final class MusicRenderer {
     }
 
     private static final int MAX_CHUNKS_PER_STEP = 12;
+    /**
+     * THE PACED REFILL. While the visualizer reads this renderer (the lane is
+     * responsive), once the lane holds more than the device's own buffer plus
+     * PACE_FLOOR_SEC, the loop works at most PACE_DUTY of the time: after each
+     * pass it waits as long again as the pass took (the sandbox's share
+     * included, since the pass waits on it). Filling the whole lead flat out
+     * after a song change took the CPU from the WebView for well over a second
+     * and the visualizer stalled for 300-600 ms frames (the Frames log,
+     * 2026-12-06). Below the floor, and whenever nothing on screen reads the
+     * output (screen off: one burst and sleep is the cheaper shape), it runs
+     * flat out as before, so a song is heard no later than it was.
+     */
+    private static final double PACE_FLOOR_SEC = 1;
+    private static final double PACE_DUTY = 0.5;
     private static final double SPLICE_SLACK_SEC = 0.05;
     /** More than the renderer's lead (renderAhead.ts's RENDER_LEAD_SEC, 10 s). */
     private static final double DECODE_AHEAD_SEC = 14;
@@ -881,6 +895,7 @@ final class MusicRenderer {
                     waitForWork();
                     continue;
                 }
+                long passStart = System.nanoTime();
                 long played = output.playheadFrame();
                 long heard = reportedFrame(output);
                 long[] step = handle(isolate.evaluateJavaScriptAsync(
@@ -899,7 +914,10 @@ final class MusicRenderer {
                 boolean renderable = step[0] >= MAX_CHUNKS_PER_STEP;
                 boolean wantsInput = !renderable && step[1] < decodeAheadFrames && !ended;
                 if (wantsInput) decodeSlice();
-                if (step[0] > 0 || wantsInput) continue;
+                if (step[0] > 0 || wantsInput) {
+                    pace(System.nanoTime() - passStart);
+                    continue;
+                }
                 waitForWork();
             }
         } catch (InterruptedException ignored) {
@@ -916,6 +934,23 @@ final class MusicRenderer {
                 dropPrepared();
             }
             if (isolate != null) SharedSandbox.close(isolate);
+        }
+    }
+
+    /** Waits out the paced refill's share of a pass that took `busyNanos` (PACE_DUTY), cut short by a new command. */
+    private void pace(long busyNanos) throws InterruptedException {
+        if (!output.isResponsive()) return;
+        long floor = Math.round((output.committedSec() + PACE_FLOOR_SEC) * output.sampleRate);
+        if (output.queuedFrames() <= floor) return;
+        long restNanos = Math.round(busyNanos * (1 - PACE_DUTY) / PACE_DUTY);
+        long deadline = System.nanoTime() + restNanos;
+        synchronized (signal) {
+            long left;
+            // Only a command cuts the rest short: the lane's progress reports
+            // wake the loop every block, and the queue is above the floor.
+            while (running && pending.isEmpty() && (left = deadline - System.nanoTime()) > 0) {
+                signal.wait(left / 1_000_000, (int) (left % 1_000_000));
+            }
         }
     }
 

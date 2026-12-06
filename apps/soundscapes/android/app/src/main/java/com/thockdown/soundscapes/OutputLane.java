@@ -170,6 +170,20 @@ final class OutputLane {
         }
     }
 
+    /** Whether something on screen reads this lane's output now (`setResponsive`). */
+    boolean isResponsive() {
+        synchronized (output) {
+            return responsive;
+        }
+    }
+
+    /** Frames queued past the playhead: what the lane can still play with nothing more written. */
+    long queuedFrames() {
+        synchronized (output) {
+            return Math.max(0, end - playhead);
+        }
+    }
+
     /** The frame the track's head has reached: what is being heard, up to the device's own latency. */
     long heardFrame() {
         synchronized (output) {
