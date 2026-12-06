@@ -2326,9 +2326,14 @@ function App() {
   }, [regularHeard, timer, publishSession])
   useEffect(() => {
     if (sessionDeadline === null) return
+    // A timer with a run waiting behind it hands over by a LONG crossfade
+    // COMPLETE at the timer's end (docs/fades.md), so the hand-over is taken
+    // LONG early, as at the timer's end.
+    const handsOver = sessionRef.current.timerEndsAt === sessionDeadline && sessionRef.current.scheduledId !== null
+    const at = handsOver ? sessionDeadline - FADE_LONG_SEC * 1000 : sessionDeadline
     const handle = window.setTimeout(() => {
       const before = sessionRef.current
-      sessionRef.current = advance(before, Date.now(), before.scheduledId)
+      sessionRef.current = advance(before, handsOver ? sessionDeadline : Date.now(), before.scheduledId)
       // A run waiting behind the timer takes over by crossfading (AudioControls'
       // scheduleEntryId), so only a timer with nothing after it pauses.
       if (before.regular === 'playing' && sessionRef.current.regular === 'stopped' && sourceOf(sessionRef.current) !== 'schedule') {
@@ -2337,9 +2342,9 @@ function App() {
         setSoundscapePreferences((current) => (current.enabled ? { ...current, enabled: false } : current))
       }
       publishSession()
-    }, Math.max(0, sessionDeadline - Date.now()))
+    }, Math.max(0, at - Date.now()))
     return () => window.clearTimeout(handle)
-  }, [sessionDeadline, publishSession])
+  }, [sessionDeadline, runEntryId, publishSession])
   // What the run plays (R2): its entry's soundscape, song set and volumes,
   // whatever the live switches and volumes say; its soundstage is playedSoundstage below.
   const runEntry: ScheduleEntry | null = scheduleRunHeard ? schedule.entries.find((entry) => entry.id === runEntryId) ?? null : null

@@ -117,5 +117,5 @@ meanwhile cuts the outgoing one by the instant fade), the soundscape by the
 engine's own transition (`SoundscapeEngine.apply`'s `switchSec`), the entry's
 soundstage gliding over the same span. One entry following another is heard
 from LONG before its start, so the crossfade is complete AT it. A timer
-handing over to a run starts its crossfade AT the timer's end (the phone
-starts it a LONG fade early); desktop does not do that yet.
+handing over to a run hands over a LONG fade before its end, so that
+crossfade too is complete at the timer's end.
