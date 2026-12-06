@@ -64,12 +64,12 @@ export function PoolSlice({ song, playing, kind, afterGroup, artistCount, albumC
   const end = (kind & SLICE_ARTIST_END) !== 0
   return (
     <section
-      className={`options-section sidebar-options-section mobile-pool-entry${afterGroup ? ' is-after-group' : ''}`}
+      className={`options-section sidebar-options-section pool-list-entry${afterGroup ? ' is-after-group' : ''}`}
       aria-label={title}
       data-pool-kind={kind}
       onClick={onPlay}
     >
-      <div className={`sidebar-options-accordion mobile-pool-slice${start ? ' is-start' : ''}${end ? ' is-end' : ''}`}>
+      <div className={`sidebar-options-accordion pool-list-slice${start ? ' is-start' : ''}${end ? ' is-end' : ''}`}>
         {start ? (
           <div className="sidebar-options-section-heading has-count">
             <span className={`fa-solid ${mode === 'folder' ? 'fa-folder' : 'fa-user'}`} aria-hidden="true" />
@@ -80,9 +80,9 @@ export function PoolSlice({ song, playing, kind, afterGroup, artistCount, albumC
         <div className="sidebar-options-accordion-body">
           <div className="options-divider">
             {kind & SLICE_ALBUM_START ? (
-              <div className="options-subsection-label options-divider-label mobile-pool-album">
+              <div className="options-subsection-label options-divider-label pool-list-album">
                 <span className="options-divider-count">({albumCount})</span>
-                <span className="mobile-pool-album-name">{poolSubsectionText(song, mode, folderDepth)}</span>
+                <span className="pool-list-album-name">{poolSubsectionText(song, mode, folderDepth)}</span>
               </div>
             ) : null}
             <div className="options-curve-rows">
@@ -260,14 +260,14 @@ export function PoolSongList({ scrollerRef, focusRequest, onFocusRequestHandled 
     <>
       <div
         ref={listRef}
-        className="mobile-pool-list"
+        className="pool-list-list"
         style={{ height: offsets[count] }}
         aria-label="Pool"
       >
         {range.last >= range.first ? <div style={{ height: offsets[range.first] }} /> : null}
         {slices}
         {probeSong ? (
-          <div ref={probesRef} className="mobile-pool-probes" aria-hidden="true">
+          <div ref={probesRef} className="pool-list-probes" aria-hidden="true">
             {SLICE_KINDS.map((kind) => (
               <PoolSlice key={kind} song={probeSong} playing={false} kind={kind} afterGroup={(kind & SLICE_ARTIST_START) !== 0} artistCount={1} albumCount={1} mode={mode} folderDepth={groups.folderDepth} />
             ))}

@@ -97,3 +97,96 @@
   text-align: start;
 }
 
+
+
+/* The pool's song list (the phone's dashboard, the desktop's Soundkeeper) (PoolSongList.tsx): adjacent songs of
+   one artist share a container drawn as the Songs tab's by-artist group, each
+   song drawing its own SLICE of it, in normal flow below a spacer. The list
+   is as tall as all of them; containers stand the page's own section gap
+   apart. */
+.pool-list-list {
+  position:    relative;
+  flex-shrink: 0;
+  /* The hidden measuring probes (.pool-list-probes) are taller than a short
+     list; clipped, they cannot overflow into the page, whose overflow-x:
+     hidden turns any overflow into a second scrollbar. */
+  overflow:    clip;
+}
+
+.pool-list-entry.is-after-group {
+  margin-top: var(--toolbar-options-gap);
+}
+
+/* A slice of the frame: the sides always, the top border and corners only on
+   the slice opening the run, the bottom ones and the body's closing padding
+   only on the slice closing it. The shadow (an outer glow plus an inset one)
+   cannot be cut along a box edge, so it is drawn on a layer reaching past
+   every cut edge and clipped back to the slice: at the cuts nothing of it
+   shows, along the sides it runs on as one shadow. */
+.sidebar-options-accordion.pool-list-slice {
+  position:   relative;
+  isolation:  isolate;  /* the shadow layer's z-index stays inside the slice */
+  box-shadow: none;
+  clip-path:  inset(0 -24px);
+}
+
+.pool-list-slice::before {
+  content:        '';
+  position:       absolute;
+  inset:          -24px -1px;
+  /* Transparent, as wide as the slice's own, so the inset glow starts
+     inside it as the box's own would. */
+  border:         1px solid transparent;
+  border-radius:  inherit;
+  box-shadow:     var(--box-shadow-regular-light);
+  pointer-events: none;
+  z-index:        -1;
+}
+
+.pool-list-slice:not(.is-start) {
+  border-top:              none;
+  border-top-left-radius:  0;
+  border-top-right-radius: 0;
+}
+
+.pool-list-slice:not(.is-end) {
+  border-bottom:              none;
+  border-bottom-left-radius:  0;
+  border-bottom-right-radius: 0;
+}
+
+.pool-list-slice:not(.is-end) > .sidebar-options-accordion-body {
+  padding-bottom: 0;
+}
+
+.pool-list-slice.is-start               { clip-path: inset(-24px -24px 0); }
+.pool-list-slice.is-end                 { clip-path: inset(0 -24px -24px); }
+.pool-list-slice.is-start.is-end        { clip-path: none; }
+.pool-list-slice.is-start::before       { top: -1px; }
+.pool-list-slice.is-end::before         { bottom: -1px; }
+
+/* An album label below another album of the same artist: the body's gap and
+   the label's own margin stood between them, as in a section of the Songs
+   tab, but the previous album is in the slice above. */
+.pool-list-slice:not(.is-start) > .sidebar-options-accordion-body > .options-divider > .pool-list-album {
+  margin-top: var(--spacing-large);
+}
+
+/* One line, so every slice of a kind has one height. */
+.pool-list-album-name {
+  min-width:     0;
+  overflow:      hidden;
+  white-space:   nowrap;
+  text-overflow: ellipsis;
+}
+
+/* Every kind of slice, laid out but never seen, measured for its height. */
+.pool-list-probes {
+  position:       absolute;
+  top:            0;
+  left:           0;
+  right:          0;
+  visibility:     hidden;
+  pointer-events: none;
+}
+

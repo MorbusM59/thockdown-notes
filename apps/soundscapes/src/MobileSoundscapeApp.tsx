@@ -134,7 +134,7 @@ import { BeatLoopCalibration } from '@thockdown/visualizer/beat/BeatLoopCalibrat
 import { LOOP_03 } from '@thockdown/visualizer/beat/beatLoops'
 import { createNativeBeatLoopPlayer } from './nativeBeatLoop'
 import { useSelectorReorder } from '@thockdown/interaction/useSelectorReorder'
-import { PoolSongList } from './PoolSongList'
+import { PoolSongList } from '@thockdown/visualizer/library/PoolSongList'
 import { readDashboardPage, showDashboardPage, subscribeDashboardPage } from './dashboardPage'
 
 installSoundscapeFiles()
