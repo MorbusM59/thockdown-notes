@@ -15,7 +15,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import type { CSSProperties, DragEvent, KeyboardEvent, MouseEvent, PointerEvent, SetStateAction } from 'react'
 import ReactMarkdown from 'react-markdown'
 import { ColorPickerRow } from './colorPicker/ColorPickerRow'
-import { SidebarOptionsPanel } from './sidebar/SidebarOptionsPanel'
+import { isOptionsPanelView, SidebarOptionsPanel } from './sidebar/SidebarOptionsPanel'
 import { AudioControls } from './components/AudioControls'
 import { soundscapeEngine } from '@thockdown/soundscape/SoundscapeEngine'
 import { RESTORE_FADE_IN_SEC } from '@thockdown/soundscape/audioOutputBus'
@@ -606,6 +606,9 @@ function createDefaultSidebarViewStateByMode(): SidebarViewStateByMode {
     dashboard: sanitizeSidebarViewState(undefined),
     schedules: sanitizeSidebarViewState(undefined),
     soundstages: sanitizeSidebarViewState(undefined),
+    layouts: sanitizeSidebarViewState(undefined),
+    keystrokeSounds: sanitizeSidebarViewState(undefined),
+    generalOptions: sanitizeSidebarViewState(undefined),
     visualizer: sanitizeSidebarViewState(undefined),
     songs: sanitizeSidebarViewState(undefined),
     soundscapes: sanitizeSidebarViewState(undefined),
@@ -5207,6 +5210,9 @@ ${markdownHtml}
               dashboard: sanitizeSidebarViewState(appState.menu.sidebarViewState?.dashboard),
               schedules: sanitizeSidebarViewState(appState.menu.sidebarViewState?.schedules),
               soundstages: sanitizeSidebarViewState(appState.menu.sidebarViewState?.soundstages),
+              layouts: sanitizeSidebarViewState(appState.menu.sidebarViewState?.layouts),
+              keystrokeSounds: sanitizeSidebarViewState(appState.menu.sidebarViewState?.keystrokeSounds),
+              generalOptions: sanitizeSidebarViewState(appState.menu.sidebarViewState?.generalOptions),
               visualizer: sanitizeSidebarViewState(appState.menu.sidebarViewState?.visualizer),
               songs: sanitizeSidebarViewState(appState.menu.sidebarViewState?.songs),
               soundscapes: sanitizeSidebarViewState(appState.menu.sidebarViewState?.soundscapes),
@@ -7043,7 +7049,7 @@ ${markdownHtml}
   // pager's readout is the hits'. (The notes list's pager shows its page.)
   const sidebarThumbPage = isFindMode && findTotalPages > 1 ? effectiveFindPage : null
   const isMusicLibraryDocked = sidebarMode === 'songs'
-  const isColorPickerDocked = sidebarMode === 'options' && isColorsSectionOpen && openDictionaryId === null
+  const isColorPickerDocked = sidebarMode === 'layouts' && isColorsSectionOpen
 
   // The sidebar's scroll box: the list's own scroller in a list view, the
   // panel otherwise. Its rail is remounted when the box is replaced, because
@@ -8496,19 +8502,17 @@ ${markdownHtml}
                 </div>
               </div>
 
-              {/* The view bar: six cells. Notes
-                  and Images each hold four sections, chosen in the section
-                  selector at the top of their list; Songs is the Music
-                  Library and Soundscapes the soundscape's presets and
-                  controls. */}
+              {/* The view bar: six cells. Notes and Images each hold four
+                  sections, chosen in the section selector at the top of their
+                  list; Find; Soundkeeper; then two cells split top and bottom:
+                  Layouts over Keystroke Sounds, General Options over Options. */}
               {/* A press on any view, the Songs view's own included, ends an icon pick. */}
               <div className="view-toggle" role="tablist" aria-label="Sidebar views" onClickCapture={() => { closeIconPick(); closeDictionary() }}>
                 {([
                   { view: 'notes', label: 'Notes', icon: 'fa-solid fa-file-lines' },
                   { view: 'images', label: 'Images', icon: 'fa-solid fa-image' },
-                  { view: 'soundkeeper', label: 'Soundkeeper', icon: 'fa-solid fa-play' },
                 ] as const).map(({ view, label, icon }) => {
-                  const isActive = view === 'soundkeeper' ? isSoundkeeperSection(sidebarMode) : sidebarView === view
+                  const isActive = sidebarView === view
                   return (
                     <button
                       key={view}
@@ -8518,17 +8522,12 @@ ${markdownHtml}
                       aria-selected={isActive}
                       data-tooltip={label}
                       aria-label={label}
-                      onClick={() => {
-                        if (view === 'soundkeeper') handleViewModeButtonClick(lastSoundkeeperSectionRef.current)
-                        else showSidebarListView(view)
-                      }}
+                      onClick={() => showSidebarListView(view)}
                     >
                       <span className={`view-toggle-glyph ${icon}`} aria-hidden="true" />
                     </button>
                   )
                 })}
-                {/* A view still to come: its cell is kept, empty. */}
-                <button className="toggle-btn notes-mode-button icon-btn btn-glyph" type="button" disabled aria-hidden="true" tabIndex={-1} />
                 <button
                   className={`toggle-btn notes-mode-button icon-btn btn-glyph${isFindMode ? ' is-active' : ''}`}
                   type="button"
@@ -8542,21 +8541,77 @@ ${markdownHtml}
                 >
                   <span className="view-toggle-glyph fa-solid fa-microscope" aria-hidden="true" />
                 </button>
-                <button
-                  className={`toggle-btn notes-mode-button icon-btn btn-glyph${sidebarMode === 'options' ? ' is-active' : ''}`}
-                  type="button"
-                  role="tab"
-                  aria-selected={sidebarMode === 'options'}
-                  data-tooltip="Options"
-                  aria-label="Options"
-                  onClick={toggleSidebarOptionsMenu}
-                >
-                  <WorkIndicatorGlyph
-                    speedX={customCursorClickSpeedX}
-                    ramp={customCursorClickRamp}
-                    skew={customCursorClickSkew}
-                  />
-                </button>
+                {([
+                  { view: 'soundkeeper', label: 'Soundkeeper', icon: 'fa-solid fa-play' },
+                ] as const).map(({ view, label, icon }) => {
+                  const isActive = isSoundkeeperSection(sidebarMode)
+                  return (
+                    <button
+                      key={view}
+                      className={`toggle-btn notes-mode-button icon-btn btn-glyph${isActive ? ' is-active' : ''}`}
+                      type="button"
+                      role="tab"
+                      aria-selected={isActive}
+                      data-tooltip={label}
+                      aria-label={label}
+                      onClick={() => handleViewModeButtonClick(lastSoundkeeperSectionRef.current)}
+                    >
+                      <span className={`view-toggle-glyph ${icon}`} aria-hidden="true" />
+                    </button>
+                  )
+                })}
+                <div className="view-toggle-split">
+                  <button
+                    className={`toggle-btn notes-mode-button icon-btn btn-glyph view-toggle-half${sidebarMode === 'layouts' ? ' is-active' : ''}`}
+                    type="button"
+                    role="tab"
+                    aria-selected={sidebarMode === 'layouts'}
+                    data-tooltip="Layouts"
+                    aria-label="Layouts"
+                    onClick={() => handleViewModeButtonClick('layouts')}
+                  >
+                    <span className="view-toggle-glyph fa-solid fa-rectangle-list" aria-hidden="true" />
+                  </button>
+                  <button
+                    className={`toggle-btn notes-mode-button icon-btn btn-glyph view-toggle-half${sidebarMode === 'keystrokeSounds' ? ' is-active' : ''}`}
+                    type="button"
+                    role="tab"
+                    aria-selected={sidebarMode === 'keystrokeSounds'}
+                    data-tooltip="Keystroke Sounds"
+                    aria-label="Keystroke Sounds"
+                    onClick={() => handleViewModeButtonClick('keystrokeSounds')}
+                  >
+                    <span className="view-toggle-glyph fa-solid fa-keyboard" aria-hidden="true" />
+                  </button>
+                </div>
+                <div className="view-toggle-split">
+                  <button
+                    className={`toggle-btn notes-mode-button icon-btn btn-glyph view-toggle-half${sidebarMode === 'generalOptions' ? ' is-active' : ''}`}
+                    type="button"
+                    role="tab"
+                    aria-selected={sidebarMode === 'generalOptions'}
+                    data-tooltip="General Options"
+                    aria-label="General Options"
+                    onClick={() => handleViewModeButtonClick('generalOptions')}
+                  >
+                    <span className="view-toggle-glyph fa-solid fa-house" aria-hidden="true" />
+                  </button>
+                  <button
+                    className={`toggle-btn notes-mode-button icon-btn btn-glyph view-toggle-half${sidebarMode === 'options' ? ' is-active' : ''}`}
+                    type="button"
+                    role="tab"
+                    aria-selected={sidebarMode === 'options'}
+                    data-tooltip="Options"
+                    aria-label="Options"
+                    onClick={toggleSidebarOptionsMenu}
+                  >
+                    <WorkIndicatorGlyph
+                      speedX={customCursorClickSpeedX}
+                      ramp={customCursorClickRamp}
+                      skew={customCursorClickSkew}
+                    />
+                  </button>
+                </div>
               </div>
 
               <SidebarFrame
@@ -8604,19 +8659,19 @@ ${markdownHtml}
                       <ColorPickerRow />
                     </div>
                   ) : null}
-                  {sidebarMode === 'options' && !isDictionaryShown && optionsSection === 'layouts' ? (
+                  {sidebarMode === 'layouts' && !isIconPickMode ? (
                     // The layout in use, docked as the soundscapes' is.
                     <div className="sidebar-plain-dock">
                       <LayoutDock entries={layoutEntriesForCurrentMode} change={changeLoadouts} onReset={() => void resetActiveLoadout()} />
                     </div>
                   ) : null}
-                  {sidebarMode === 'soundstages' && openPresetSubsection === 'soundstages' ? (
-                    // The playing soundstage's row, docked as the soundscapes' is, while its subsection is open.
+                  {sidebarMode === 'soundstages' ? (
+                    // The playing soundstage's row, docked as the soundscapes' is.
                     <div className="sidebar-plain-dock">
                       <PresetDock kind={SOUNDSTAGE_KIND} list={soundstagePreferences} onChange={changeSoundstageList} pickKind="soundstage" resetTo={NEUTRAL_SOUNDSTAGE} />
                     </div>
                   ) : null}
-                  {sidebarMode === 'options' && !isDictionaryShown && optionsSection === 'music' && openPresetSubsection === 'keystrokeSounds' ? (
+                  {sidebarMode === 'keystrokeSounds' ? (
                     <div className="sidebar-plain-dock">
                       <PresetDock kind={KEYSTROKE_SOUND_KIND} list={keystrokeSoundPreferences} onChange={setKeystrokeSoundPreferences} pickKind="keystrokeSound" resetTo={NEUTRAL_KEYSTROKE_SOUND} />
                     </div>
@@ -9014,16 +9069,16 @@ ${markdownHtml}
                       <DictionaryIconPicker query={iconPickQuery} />
                     ) : isDictionaryShown ? (
                       <DictionaryPanel filter={dictionarySearchQuery} />
+                    ) : sidebarMode === 'layouts' && isIconPickMode ? (
+                      <LayoutIconPicker entries={layoutEntriesForCurrentMode} change={changeLoadouts} query={iconPickQuery} />
+                    ) : sidebarMode === 'keystrokeSounds' && isIconPickMode ? (
+                      <PresetIconPicker kind={KEYSTROKE_SOUND_KIND} list={keystrokeSoundPreferences} onChange={setKeystrokeSoundPreferences} pickKind="keystrokeSound" query={iconPickQuery} />
                     ) : sidebarMode === 'options' && isIconPickMode ? (
-                      iconPick?.target.kind === 'layout'
-                        ? <LayoutIconPicker entries={layoutEntriesForCurrentMode} change={changeLoadouts} query={iconPickQuery} />
-                        : iconPick?.target.kind === 'keystrokeSound'
-                          ? <PresetIconPicker kind={KEYSTROKE_SOUND_KIND} list={keystrokeSoundPreferences} onChange={setKeystrokeSoundPreferences} pickKind="keystrokeSound" query={iconPickQuery} />
-                          : <PresetIconPicker kind={FLASH_SHAPE_KIND} list={flashShapePreferences} onChange={setFlashShapePreferences} pickKind="flashing" query={iconPickQuery} />
-                    ) : sidebarMode === 'options' || sidebarMode === 'soundstages' || sidebarMode === 'visualizer' ? (
+                      <PresetIconPicker kind={FLASH_SHAPE_KIND} list={flashShapePreferences} onChange={setFlashShapePreferences} pickKind="flashing" query={iconPickQuery} />
+                    ) : sidebarMode === 'options' || isOptionsPanelView(sidebarMode) ? (
                       <SidebarOptionsPanel
-                        soundkeeperSection={sidebarMode === 'options' ? undefined : sidebarMode}
-                        header={sidebarMode === 'options' ? undefined : soundkeeperSectionBar}
+                        view={sidebarMode === 'options' ? undefined : sidebarMode}
+                        header={sidebarMode === 'soundstages' || sidebarMode === 'visualizer' ? soundkeeperSectionBar : undefined}
                         searchQuery={optionsSearchQuery}
                         optionsSection={optionsSection}
                         setOptionsSection={setOptionsSection}

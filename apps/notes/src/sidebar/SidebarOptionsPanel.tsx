@@ -21,8 +21,17 @@ import { VisualizerFontControls } from '@thockdown/visualizer/visualizer/Visuali
 import { OptionsSectionBar } from './OptionsSectionBar'
 import type { OptionsSectionId, PresetSubsectionId } from '../shared/optionsSections'
 
-/** The Soundkeeper sections this panel draws (see `soundkeeperSection`). */
-export type SoundkeeperPanelSection = 'soundstages' | 'visualizer'
+/**
+ * The sidebar VIEWS this panel draws besides Options (see `view`): Layouts,
+ * Keystroke Sounds and General Options (their own view buttons), and
+ * Soundkeeper's Soundstages and Visualizer sections. Each is the sidebar
+ * mode of the same name.
+ */
+export const OPTIONS_PANEL_VIEWS = ['generalOptions', 'layouts', 'keystrokeSounds', 'soundstages', 'visualizer'] as const
+export type OptionsPanelView = typeof OPTIONS_PANEL_VIEWS[number]
+export function isOptionsPanelView(mode: unknown): mode is OptionsPanelView {
+  return (OPTIONS_PANEL_VIEWS as readonly unknown[]).includes(mode)
+}
 import { DEFAULT_VISUALIZER_FONT, type VisualizerFont } from '@thockdown/visualizer/shared/visualizerFont'
 import { OptionsSliderRows } from '@thockdown/interaction/OptionsSliderRows'
 import { readNowPlaying } from '@thockdown/visualizer/sound/nowPlaying'
@@ -516,13 +525,12 @@ export interface SidebarOptionsPanelProps {
   keystrokeSoundPreferences: KeystrokeSoundPreferences
   onKeystrokeSoundPreferencesChange: (preferences: KeystrokeSoundPreferences) => void
   /**
-   * Set when the panel is drawn as one of the Soundkeeper view's sections
-   * rather than as Options: it then shows that section's subsections alone,
-   * under `header` (the Soundkeeper section selector) in place of the Options
-   * section bar, and takes no search. Soundstages, the Visualizer, Beat
-   * Detection and Grid Beat live there and nowhere in Options.
+   * Set when the panel is drawn as another sidebar view rather than as
+   * Options: it then shows that view's subsections alone, under `header` (a
+   * section selector, or nothing) in place of the Options section bar, and
+   * takes no search. What these views hold is nowhere in Options.
    */
-  soundkeeperSection?: SoundkeeperPanelSection
+  view?: OptionsPanelView
   header?: ReactNode
   /** Which preset subsection is unfolded (its dock shows below the panel); App keeps it. */
   openPresetSubsection: PresetSubsectionId | null
@@ -770,7 +778,7 @@ export function SidebarOptionsPanel({
   onKeystrokeSoundPreferencesChange,
   openPresetSubsection,
   onOpenPresetSubsectionChange,
-  soundkeeperSection,
+  view,
   header,
   soundscapePreferences,
   onSoundscapePreferencesChange,
@@ -961,9 +969,9 @@ export function SidebarOptionsPanel({
 
     // One section at a time, except while searching: a search answers from
     // every section, so the selector bar steps aside like the bars above it.
-    const isSearching = soundkeeperSection === undefined && searchQuery.trim() !== ''
-    const showsSection = (section: OptionsSectionId | SoundkeeperPanelSection) => (
-      soundkeeperSection !== undefined ? section === soundkeeperSection : isSearching || optionsSection === section
+    const isSearching = view === undefined && searchQuery.trim() !== ''
+    const showsSection = (section: OptionsSectionId | OptionsPanelView) => (
+      view !== undefined ? section === view : isSearching || optionsSection === section
     )
 
     return (
@@ -972,13 +980,13 @@ export function SidebarOptionsPanel({
       className="options-content sidebar-options-content"
       aria-label="Settings panel"
     >
-      {header ?? (
+      {view !== undefined ? header : (
         <div className="preset-section" data-options-search-hidden={isSearching ? '' : undefined}>
           <OptionsSectionBar selected={optionsSection} onSelect={setOptionsSection} />
         </div>
       )}
       <AccordionGroup filter={isSearching ? searchQuery : ''}>
-      {showsSection('general') ? (<>
+      {showsSection('generalOptions') ? (<>
       <OptionsFixedSection className="sidebar-options-section-quick-toggles" heading="Feature Toggles" iconClass="fa-toggle-on" hiddenWhileSearching={isSearching}>
         <FeatureToggleBar features={features} setFeatures={setFeatures} />
       </OptionsFixedSection>
@@ -1126,7 +1134,7 @@ export function SidebarOptionsPanel({
       {showsSection('layouts') ? (<>
       {/* One flat list, as Music and Soundscapes have: the factory presets,
           the saved layouts, then the unsaved changes while there are any. */}
-      <OptionsFixedSection className="sidebar-options-section-layout-presets" heading="Presets" iconClass="fa-star" hiddenWhileSearching={isSearching}>
+      <div className="preset-section">
         <div className="options-loadout-grid" role="group" aria-label="Layout presets">
           {[...factoryPresetEntriesForCurrentMode, ...customSlotEntriesForCurrentMode].map((entry) => {
             const isCustom = idKind(entry.id) === 'custom'
@@ -1163,7 +1171,7 @@ export function SidebarOptionsPanel({
             <span className="options-loadout-plus-glyph fa-solid fa-plus" aria-hidden="true" />
           </button>
         </div>
-      </OptionsFixedSection>
+      </div>
 
       <AccordionSection
         className="sidebar-options-section-colors"
@@ -2051,16 +2059,8 @@ export function SidebarOptionsPanel({
       </>) : null}
 
       {showsSection('soundstages') ? (<>
-      <AccordionSection
-        className="sidebar-options-section-music-presets"
-        ariaLabel="Soundstages"
-        heading="Soundstages"
-        iconClass="fa-star"
-        exclusive
-        open={openPresetSubsection === 'soundstages'}
-        onRequestOpenChange={(open) => onOpenPresetSubsectionChange(open ? 'soundstages' : null)}
-      >
-        <div className="utility-setting-slider-stack" aria-label="Soundstages">
+        {/* A view of its own, laid out as Songs and Soundscapes are: the presets first, no heading. */}
+        <div className="preset-section" aria-label="Soundstages">
           <PresetGrid
             kind={SOUNDSTAGE_KIND}
             list={soundstagePreferences}
@@ -2080,24 +2080,11 @@ export function SidebarOptionsPanel({
             else setMusicReverbFoliage(value as number)
           }}
         />
-      </AccordionSection>
       </>) : null}
 
-      {showsSection('music') ? (<>
-      {/* Sound: the music's and the keystrokes', app-wide and never the
-          layout's. Each subsection is a preset list whose dock shows while it
-          is open, so only one may be open at a time (a right press does what
-          a left press does). */}
-      <AccordionSection
-        className="sidebar-options-section-audio"
-        ariaLabel="Keystroke Sounds"
-        heading="Keystroke Sounds"
-        iconClass="fa-keyboard"
-        exclusive
-        open={openPresetSubsection === 'keystrokeSounds'}
-        onRequestOpenChange={(open) => onOpenPresetSubsectionChange(open ? 'keystrokeSounds' : null)}
-      >
-        <div className="utility-setting-slider-stack" aria-label="Keystroke sound controls">
+      {showsSection('keystrokeSounds') ? (<>
+        {/* A view of its own (Keystroke Sounds), laid out as Songs and Soundscapes are: the presets first, no heading. */}
+        <div className="preset-section" aria-label="Keystroke sounds">
           <PresetGrid
             kind={KEYSTROKE_SOUND_KIND}
             list={keystrokeSoundPreferences}
@@ -2106,6 +2093,8 @@ export function SidebarOptionsPanel({
             label="Keystroke sounds"
             plural="a keystroke sound"
           />
+        </div>
+        <div className="utility-setting-slider-stack" aria-label="Keystroke sound controls">
           <OptionsSubsectionLabel>Channels</OptionsSubsectionLabel>
           <KeystrokeChannelOptions settings={keystrokeSound} onChange={(channels) => setKeystrokeSound({ channels })} />
           <OptionsSubsectionLabel>Mix</OptionsSubsectionLabel>
@@ -2180,7 +2169,6 @@ export function SidebarOptionsPanel({
             />
           </OptionsSliderRows>
         </div>
-      </AccordionSection>
 
       </>) : null}
 

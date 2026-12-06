@@ -686,3 +686,46 @@
 .notes-sidebar .options-music-song-row.is-two-row {
   --entry-height: calc(2 * var(--canonical-scroll-thickness));
 }
+
+/* A view cell split top and bottom (Layouts over Keystroke Sounds, General
+   Options over Options): the cell keeps the square of its neighbours and its
+   two halves share it, a small gap apart, with the outer corners rounded as
+   a whole button's and the inner ones small -- the display-modes split's
+   shape. Each half is its own query container, as wide as the cell, so the
+   glyph is sized from the same width as a whole cell's and halved. */
+.notes-sidebar .view-toggle .view-toggle-split {
+  flex:           1 1 0;
+  min-width:      0;
+  aspect-ratio:   1 / 1;
+  display:        flex;
+  flex-direction: column;
+  gap:            var(--spacing-small);
+}
+
+.notes-sidebar .view-toggle .view-toggle-split > .icon-btn.view-toggle-half {
+  flex:          1 1 0;
+  width:         100%;
+  min-height:    0;
+  aspect-ratio:  auto;
+  padding:       0;
+}
+
+.notes-sidebar .view-toggle .view-toggle-split > .icon-btn.view-toggle-half:first-child {
+  border-radius: var(--border-radius-regular) var(--border-radius-regular) var(--border-radius-small) var(--border-radius-small);
+}
+
+.notes-sidebar .view-toggle .view-toggle-split > .icon-btn.view-toggle-half:last-child {
+  border-radius: var(--border-radius-small) var(--border-radius-small) var(--border-radius-regular) var(--border-radius-regular);
+}
+
+.notes-sidebar .view-toggle .view-toggle-split > .icon-btn.btn-glyph .view-toggle-glyph,
+.notes-sidebar .view-toggle .view-toggle-split > .icon-btn.btn-glyph .view-toggle-options-glyph {
+  font-size: calc(27cqw + var(--spacing-small));
+}
+
+/* A preset grid heading a view (Layouts, Keystroke Sounds, Soundstages) sits
+   at the top of the list like the Options section bar, not centred in the
+   column by .preset-section's auto margins. */
+.sidebar-options-content > .preset-section {
+  margin-block: 0;
+}
