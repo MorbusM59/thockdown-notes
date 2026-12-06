@@ -321,7 +321,7 @@ public class SoundscapePlaybackService extends MediaBrowserService {
     static void switchSoundscapeChannel(Context context, boolean on) {
         SoundscapeSession soundscape = SoundscapeSession.get(context);
         boolean heard = mixHeard(context);
-        soundscape.setChannel(on);
+        soundscape.setChannel(on, true);
         if (on && heard && !soundscape.isAudible()) soundscape.controlPlay();
     }
 

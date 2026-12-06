@@ -26,8 +26,6 @@ final class LaneFade {
     /** The frame the entry's audio begins at, once written; -1 before. */
     private long entryFrame = -1;
     private double entrySec = 0;
-    /** Faded out by `starving` (the queue running dry), to rise again when `fed`. */
-    private boolean starved = false;
 
     LaneFade(int sampleRate) {
         this.sampleRate = sampleRate;
@@ -35,7 +33,6 @@ final class LaneFade {
 
     /** Move linearly to `to` (0..1) over `seconds`, from where it is; an entry still waiting is abandoned. */
     void set(float to, double seconds) {
-        starved = false;
         held = false;
         armed = false;
         entryFrame = -1;
@@ -51,7 +48,6 @@ final class LaneFade {
 
     /** Silent from the next block until the renderer's change is written, then rise over `seconds` from its first frame. */
     void holdSilent(double seconds) {
-        starved = false;
         start = 0f;
         target = 0f;
         step = 1f;
@@ -61,41 +57,6 @@ final class LaneFade {
         entrySec = seconds;
     }
 
-    /**
-     * Held silent unless already held: a cut that follows a session's
-     * transition keeps that transition's entry time; a listener's own cut,
-     * already faded out, holds with `seconds`.
-     */
-    void holdSilentUnlessHeld(double seconds) {
-        if (!held) holdSilent(seconds);
-    }
-
-    boolean held() {
-        return held;
-    }
-
-    /**
-     * THE GUARD AGAINST RUNNING DRY: the queue will end within `seconds`
-     * with nothing written past it. Fade out over `seconds` so the end is
-     * a fade, never the hard stop of a waveform (heard as a crack), unless
-     * the fade is held or already going to silence. A correct change never
-     * reaches this: it is what keeps a fault quiet.
-     */
-    void starving(double seconds) {
-        if (held || starved || target <= 0f) return;
-        step = (float) (1 / Math.max(1, seconds * sampleRate));
-        target = 0f;
-        starved = true;
-    }
-
-    /** Audio written again from frame `from` after `starving`: rise over the instant fade from that frame, as an entry does. */
-    private void fed(long from) {
-        if (!starved) return;
-        starved = false;
-        entryFrame = from;
-        entrySec = Fades.INSTANT_SEC;
-    }
-
     /** The renderer made its change: if held for it, the next frame written begins the entry. */
     void armEntry() {
         if (held) armed = true;
@@ -103,10 +64,7 @@ final class LaneFade {
 
     /** Audio was written from frame `from` (the queue replaced from there on). */
     void written(long from) {
-        if (!armed) {
-            fed(from);
-            return;
-        }
+        if (!armed) return;
         armed = false;
         entryFrame = from;
     }
