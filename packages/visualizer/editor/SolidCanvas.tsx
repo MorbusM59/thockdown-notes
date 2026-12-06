@@ -24,7 +24,7 @@
  */
 
 import { useEffect, useRef, useState, type MutableRefObject, type RefObject } from 'react'
-import { pulseCurve } from '@thockdown/look/visualizer'
+import { kickSpring, springOmega, springSettled, stepSpring, type SpringState } from './solidSpring'
 import { createSolidDrawScratch, drawSolidScene, emptyStateSolid, type SolidPlacement, type SolidScene } from './EmptyStateScene'
 import { createSolidShader } from './solidShader'
 import { canUseShaderSolid } from '../visualizer/glazeShaderSupport'
@@ -42,11 +42,11 @@ function edgeOf(canvas: HTMLCanvasElement): number {
 }
 
 export type SolidThump = {
-  /** How much the solid grows at the hit, as a share of its size (0.1 is 10%). */
-  growth: number
-  fallSec: number
-  /** The fall's curve shape (`pulseCurve`). */
-  shape: number
+  /** How far the hit kicks the solid above its resting size, as a share of it (0.1 is 10%). */
+  kick: number
+  /** The spring that brings it back (`solidSpring.ts`): swings a second at 100% rest size, and the damping ratio. */
+  springHz: number
+  damping: number
 }
 
 export type SolidCanvasProps = {
@@ -143,16 +143,23 @@ function runSolidLoop(
 ): () => void {
   let frame: number | null = null
   let lastDrawMs = -Infinity
-  let thump: (SolidThump & { atMs: number }) | null = null
+  // The thump's spring: displacement from rest and its rate, the latest
+  // hit's spring settings, and when it was last advanced (null at rest).
+  let spring: SpringState = { x: 0, v: 0 }
+  let springOf: SolidThump | null = null
+  let springAtMs = 0
   const placements: SolidPlacement[] = []
 
   const draw = (nowMs: number) => {
-    let scale = restScale
-    if (thump) {
-      const elapsed = (nowMs - thump.atMs) / 1000
-      if (elapsed >= thump.fallSec || thump.fallSec <= 0) thump = null
-      else scale = restScale * (1 + thump.growth) * pulseCurve(elapsed / thump.fallSec, thump.shape)
+    if (springOf) {
+      spring = stepSpring(spring, Math.min(0.25, (nowMs - springAtMs) / 1000), springOmega(springOf.springHz, restScale), springOf.damping)
+      springAtMs = nowMs
+      if (springSettled(spring)) {
+        spring = { x: 0, v: 0 }
+        springOf = null
+      }
     }
+    const scale = restScale * (1 + spring.x)
     const timeSec = nowMs / 1000
     placements.length = 0
     const swap = swapRef.current
@@ -175,7 +182,7 @@ function runSolidLoop(
   }
   const tick = (nowMs: number) => {
     frame = null
-    if (thump || swapRef.current || nowMs - lastDrawMs >= MIN_FRAME_MS) draw(nowMs)
+    if (springOf || swapRef.current || nowMs - lastDrawMs >= MIN_FRAME_MS) draw(nowMs)
     if (active) frame = requestAnimationFrame(tick)
   }
   const resize = () => {
@@ -197,7 +204,14 @@ function runSolidLoop(
     else if (!active) draw(performance.now())
   }
   const unsubscribe = subscribeThump?.((next) => {
-    thump = { ...next, atMs: performance.now() }
+    const nowMs = performance.now()
+    // Bring the motion under way up to now before the hit lands on it.
+    if (springOf) {
+      spring = stepSpring(spring, Math.min(0.25, (nowMs - springAtMs) / 1000), springOmega(springOf.springHz, restScale), springOf.damping)
+    }
+    spring = kickSpring(spring, next.kick)
+    springOf = next
+    springAtMs = nowMs
     if (frame === null && active) frame = requestAnimationFrame(tick)
   })
   return () => {

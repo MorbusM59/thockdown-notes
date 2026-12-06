@@ -142,9 +142,11 @@ export interface GridWaveSettings {
   /** The centre solid's resting and full-thump sizes (`VisualizerImmersive.thumperRest`, `thumperMax`). */
   thumperRest: number
   thumperMax: number
+  thumperSpringHz: number
+  thumperDamping: number
 }
 
-let settings: GridWaveSettings = { waveTurn: 0, waveBoxes: 1, waveBeats: 4, pulseSpeed: 20, pulseHalfLifeSec: 5, pulseFadeSec: 5, waveShape: 0, waveFallSec: 0.25, waveMix: DEFAULT_VISUALIZER_IMMERSIVE.waveMix, glazeMix: DEFAULT_VISUALIZER_IMMERSIVE.glazeMix, glazePushes: false, pulseMix: DEFAULT_VISUALIZER_IMMERSIVE.pulseMix, edgeShape: 0, edgeFallSec: 0.25, cutoutRound: 0, pulseColor: 'transparent', waveColor: 'transparent', pulseSoftness: 1, pulseWidth: 0.25, pulseWidthHit: 0, pulseBoost: 1, thumperRest: 1, thumperMax: 1.1 }
+let settings: GridWaveSettings = { waveTurn: 0, waveBoxes: 1, waveBeats: 4, pulseSpeed: 20, pulseHalfLifeSec: 5, pulseFadeSec: 5, waveShape: 0, waveFallSec: 0.25, waveMix: DEFAULT_VISUALIZER_IMMERSIVE.waveMix, glazeMix: DEFAULT_VISUALIZER_IMMERSIVE.glazeMix, glazePushes: false, pulseMix: DEFAULT_VISUALIZER_IMMERSIVE.pulseMix, edgeShape: 0, edgeFallSec: 0.25, cutoutRound: 0, pulseColor: 'transparent', waveColor: 'transparent', pulseSoftness: 1, pulseWidth: 0.25, pulseWidthHit: 0, pulseBoost: 1, thumperRest: 1, thumperMax: 1.1, thumperSpringHz: 3, thumperDamping: 0.3 }
 const listeners = new Set<() => void>()
 
 export function setGridWaveSettings(next: GridWaveSettings): void {
@@ -156,7 +158,8 @@ export function setGridWaveSettings(next: GridWaveSettings): void {
     && next.cutoutRound === settings.cutoutRound
     && next.pulseColor === settings.pulseColor && next.waveColor === settings.waveColor && next.pulseSoftness === settings.pulseSoftness && next.pulseBoost === settings.pulseBoost
     && next.pulseWidth === settings.pulseWidth && next.pulseWidthHit === settings.pulseWidthHit
-    && next.thumperRest === settings.thumperRest && next.thumperMax === settings.thumperMax) return
+    && next.thumperRest === settings.thumperRest && next.thumperMax === settings.thumperMax
+    && next.thumperSpringHz === settings.thumperSpringHz && next.thumperDamping === settings.thumperDamping) return
   settings = next
   for (const listener of listeners) listener()
 }

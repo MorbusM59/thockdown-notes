@@ -8,10 +8,14 @@ import {
   BEAT_RESPONSE_MIN_DB,
   DEFAULT_VISUALIZER,
   DEFAULT_VISUALIZER_TRACKERS,
+  THUMPER_DAMPING_MAX,
+  THUMPER_DAMPING_MIN,
   THUMPER_MAX_MAX,
   THUMPER_MAX_MIN,
   THUMPER_REST_MAX,
   THUMPER_REST_MIN,
+  THUMPER_SPRING_MAX,
+  THUMPER_SPRING_MIN,
   type VisualizerSettings,
   type VisualizerTrackerName,
 } from '@thockdown/look/visualizer'
@@ -160,7 +164,7 @@ export function ThumperControls({ visualizer, setVisualizer }: {
   const percent = (value: number) => Math.round(value * 100).toString()
   return (
     <div className="utility-setting-slider-stack" aria-label="Thumper settings">
-      <OptionsSliderRows rows={[2]}>
+      <OptionsSliderRows rows={[2, 2]}>
         {[
           <CompactScrollbarSlider
             key="rest"
@@ -189,6 +193,34 @@ export function ThumperControls({ visualizer, setVisualizer }: {
             defaultValue={DEFAULT_VISUALIZER.immersive.thumperMax}
             formatValue={percent}
             onCommit={(value) => setVisualizer((prev) => ({ ...prev, immersive: { ...prev.immersive, thumperMax: value } }))}
+          />,
+          <CompactScrollbarSlider
+            key="spring"
+            id="thumper-spring"
+            min={THUMPER_SPRING_MIN}
+            max={THUMPER_SPRING_MAX}
+            step={0.1}
+            value={visualizer.immersive.thumperSpringHz}
+            trackLabel="spring"
+            tooltipLabel="Swings a second back to rest, at 100% size (a larger solid is heavier and swings slower)"
+            ariaLabel="Thumper: spring, swings per second at full size"
+            defaultValue={DEFAULT_VISUALIZER.immersive.thumperSpringHz}
+            formatValue={(value) => value.toFixed(1)}
+            onCommit={(value) => setVisualizer((prev) => ({ ...prev, immersive: { ...prev.immersive, thumperSpringHz: Math.round(value * 10) / 10 } }))}
+          />,
+          <CompactScrollbarSlider
+            key="damping"
+            id="thumper-damping"
+            min={THUMPER_DAMPING_MIN}
+            max={THUMPER_DAMPING_MAX}
+            step={0.01}
+            value={visualizer.immersive.thumperDamping}
+            trackLabel="damping"
+            tooltipLabel="Damping (%): 100 returns without overshooting, lower rings, higher creeps back"
+            ariaLabel="Thumper: spring damping, percent of critical"
+            defaultValue={DEFAULT_VISUALIZER.immersive.thumperDamping}
+            formatValue={percent}
+            onCommit={(value) => setVisualizer((prev) => ({ ...prev, immersive: { ...prev.immersive, thumperDamping: value } }))}
           />,
         ]}
       </OptionsSliderRows>

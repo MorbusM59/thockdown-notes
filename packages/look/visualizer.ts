@@ -283,6 +283,10 @@ export interface VisualizerImmersive {
    * pulse's signal boost says). 1 is no thump.
    */
   thumperMax: number
+  /** THUMPER, THUMPER_SPRING_MIN to THUMPER_SPRING_MAX: how fast the solid swings back to rest, in swings a second at 100% resting size (`editor/solidSpring.ts`). */
+  thumperSpringHz: number
+  /** THUMPER, THUMPER_DAMPING_MIN to THUMPER_DAMPING_MAX: the spring's damping ratio; 1 returns without overshooting, lower rings, higher creeps. */
+  thumperDamping: number
   /** 0 to 1: how round the centre cutout's corners are, as a share of half its side; 0 square (the cutout as it always was), 1 a circle. The grid's square hole stays the same whole boxes either way. */
   cutoutRound: number
   /** Seconds a spectrum bar hangs after it last rose before it falls (`spectrumBands.ts`'s `SpectrumFall`). */
@@ -364,8 +368,12 @@ export const THUMPER_REST_MIN = 0.5
 export const THUMPER_REST_MAX = 1.5
 export const THUMPER_MAX_MIN = 1
 export const THUMPER_MAX_MAX = 2
+export const THUMPER_SPRING_MIN = 0.5
+export const THUMPER_SPRING_MAX = 8
+export const THUMPER_DAMPING_MIN = 0.05
+export const THUMPER_DAMPING_MAX = 2
 
-export const DEFAULT_VISUALIZER_IMMERSIVE: VisualizerImmersive = { glareStrength: 1, flairStrength: 0.5, glazeStrengthOffset: 0.05, glareMinStacks: 3, flairMinSources: 2, swayRange: 180, swayCycle: 8, swaySpread: 0.5, swayPush: 60, swayReturn: 0.4, swayDrift: -30, poleOrbit: 0.04, poleOrbitCycle: 32, waveBoxes: 128, waveBeats: 4, waveTurn: 0, waveShape: 0, waveFallSec: 0.25, pulseSpeed: 20, pulseHalfLifeSec: 5, pulseFadeSec: 5, pulseSoftness: 1, pulseWidth: 0.25, pulseWidthHit: 0, pulseBoost: 1, thumperRest: 1, thumperMax: 1.1, cutoutRound: 0, spectrumDelaySec: 0, spectrumGravity: 1000, crestDelaySec: 0.7, crestFallReduction: 0, spectrumStripRows: 7, waveMix: { thump: 0, pierce: 1, tick: 0 }, glazeMix: { thump: 0, pierce: 1, tick: 0 }, pulseMix: { thump: 1, pierce: 0, tick: 0 } }
+export const DEFAULT_VISUALIZER_IMMERSIVE: VisualizerImmersive = { glareStrength: 1, flairStrength: 0.5, glazeStrengthOffset: 0.05, glareMinStacks: 3, flairMinSources: 2, swayRange: 180, swayCycle: 8, swaySpread: 0.5, swayPush: 60, swayReturn: 0.4, swayDrift: -30, poleOrbit: 0.04, poleOrbitCycle: 32, waveBoxes: 128, waveBeats: 4, waveTurn: 0, waveShape: 0, waveFallSec: 0.25, pulseSpeed: 20, pulseHalfLifeSec: 5, pulseFadeSec: 5, pulseSoftness: 1, pulseWidth: 0.25, pulseWidthHit: 0, pulseBoost: 1, thumperRest: 1, thumperMax: 1.1, thumperSpringHz: 3, thumperDamping: 0.3, cutoutRound: 0, spectrumDelaySec: 0, spectrumGravity: 1000, crestDelaySec: 0.7, crestFallReduction: 0, spectrumStripRows: 7, waveMix: { thump: 0, pierce: 1, tick: 0 }, glazeMix: { thump: 0, pierce: 1, tick: 0 }, pulseMix: { thump: 1, pierce: 0, tick: 0 } }
 
 export const BEAT_CONTRAST_MAX = 0.95
 /**
@@ -699,6 +707,8 @@ function sanitizeImmersive(input: unknown, d: VisualizerImmersive, legacyPulseMi
     pulseWidthHit: bounded(source.pulseWidthHit, 0, 1, d.pulseWidthHit),
     thumperRest: bounded(source.thumperRest, THUMPER_REST_MIN, THUMPER_REST_MAX, d.thumperRest),
     thumperMax: bounded(source.thumperMax, THUMPER_MAX_MIN, THUMPER_MAX_MAX, d.thumperMax),
+    thumperSpringHz: bounded(source.thumperSpringHz, THUMPER_SPRING_MIN, THUMPER_SPRING_MAX, d.thumperSpringHz),
+    thumperDamping: bounded(source.thumperDamping, THUMPER_DAMPING_MIN, THUMPER_DAMPING_MAX, d.thumperDamping),
     cutoutRound: bounded(source.cutoutRound, 0, 1, d.cutoutRound),
     spectrumDelaySec: bounded(source.spectrumDelaySec, 0, SPECTRUM_DELAY_MAX_SEC, d.spectrumDelaySec),
     spectrumGravity: bounded(source.spectrumGravity, SPECTRUM_GRAVITY_MIN, SPECTRUM_GRAVITY_MAX, d.spectrumGravity),

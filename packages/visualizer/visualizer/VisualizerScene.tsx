@@ -199,19 +199,20 @@ function Letters({ runs, row, layout }: { runs: RowText[]; row: number; layout: 
 }
 
 /**
- * The solid's thump: on each hit the centre pulse sets off on (the edge's
- * band, `pulseHits.ts`), the solid grows toward the Thumper's max size
- * (`thumperMax`, a share of its resting size) and falls back on
- * the edge's own fall, so the solid's beat and the ring leaving it are one
- * event. Only the solid grows, inside its canvas (`SolidCanvas.tsx`); the
+ * The solid's thump: on each hit the centre pulse sets off on (the pulse's
+ * mix, `pulseHits.ts`), the solid is kicked toward the Thumper's max size
+ * (`thumperMax`, a share of its resting size, scaled by the hit as the
+ * pulse's signal boost says) and a damped spring brings it back to rest
+ * (`editor/solidSpring.ts`), so the solid's beat and the ring leaving it are
+ * one event. Only the solid grows, inside its canvas (`SolidCanvas.tsx`); the
  * stripes keep their scale.
  */
 function subscribeSolidThump(listener: (thump: SolidThump) => void): () => void {
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
   return subscribePulseHits((strength) => {
     if (reducedMotion.matches) return
-    const { edgeShape, edgeFallSec, pulseBoost, thumperMax } = readGridWaveSettings()
-    listener({ growth: pulseAmount(strength, pulseBoost) * (thumperMax - 1), fallSec: edgeFallSec, shape: edgeShape })
+    const { pulseBoost, thumperMax, thumperSpringHz, thumperDamping } = readGridWaveSettings()
+    listener({ kick: pulseAmount(strength, pulseBoost) * (thumperMax - 1), springHz: thumperSpringHz, damping: thumperDamping })
   })
 }
 
