@@ -256,7 +256,8 @@ final class MusicSession {
         handler.removeCallbacks(endScheduledRun);
         dropRetiring();
         boolean adopting = scheduledRun;
-        if (renderer == null) {
+        boolean opening = renderer == null;
+        if (opening) {
             android.util.Log.i("ThockdownMusicStart", "play from stopped: opening a renderer");
             open();
         } else {
@@ -275,6 +276,8 @@ final class MusicSession {
         // A run the listener plays on is theirs: their volume, as their soundstage below.
         if (adopting) output.setVolume(volume, VOLUME_TIME_CONSTANT_SEC);
         renderer.setStage(stageJson);
+        // After the stage, so the renderer has one when the song is cued.
+        if (opening) resumeReleased();
         report();
         if (!SoundscapePlaybackService.sourceChanged(context, true)) {
             // Refused a start from the background: no service would keep the process playing.
@@ -359,6 +362,8 @@ final class MusicSession {
         PlaybackLog.add("music session: choose " + songId + " (renderer " + (renderer != null) + ", channel " + channelOn() + ")");
         if (!channelOn()) return;
         dropRetiring();
+        // A song chosen replaces the one a background pause released.
+        released = null;
         boolean starting = renderer == null || output.isPaused();
         if (renderer == null) {
             if (stage == null) stage = read(STAGE_FILE, null);
@@ -431,6 +436,7 @@ final class MusicSession {
         PlaybackLog.add("music session: stop");
         handler.removeCallbacks(endScheduledRun);
         scheduledRun = false;
+        released = null;
         close();
         heardId = null;
         report();
@@ -590,33 +596,29 @@ final class MusicSession {
         renderer = null;
         output = null;
         oldLane.setVolume(fromGain, 0);
-        oldLane.setFade(0f, fadeSec);
         final Retiring[] self = new Retiring[1];
+        // Posted to the main thread by the lane once its fade has reached
+        // silence (OutputLane.fadeOutThen): the lane is silent when it goes.
         Runnable closer = () -> {
             synchronized (MusicSession.this) {
                 if (!retiring.remove(self[0])) return;
                 boolean handedOver = handoverFrom == self[0];
                 if (handedOver) handoverFrom = null;
-                oldRenderer.close();
-                oldLane.close();
+                closeLater(oldRenderer, oldLane);
                 if (handedOver) report();
             }
         };
         self[0] = new Retiring(oldRenderer, oldLane, closer);
         retiring.add(self[0]);
-        // A little past the fade, so the lane is silent when it goes.
-        handler.postDelayed(closer, Math.round(fadeSec * 1000) + 250);
+        oldLane.fadeOutThen(fadeSec, closer);
         return self[0];
     }
 
     /** End every crossfade under way at once: what was fading out goes by the instant fade-out (a fade-out to nothing). */
     private void dropRetiring() {
         handoverFrom = null;
-        for (Retiring old : new java.util.ArrayList<>(retiring)) {
-            old.lane.setFade(0f, Fades.INSTANT_SEC);
-            handler.removeCallbacks(old.closer);
-            handler.postDelayed(old.closer, 100);
-        }
+        // Each closes once its instant fade has reached silence (retire's closer).
+        for (Retiring old : retiring) old.lane.fadeOutThen(Fades.INSTANT_SEC, old.closer);
     }
 
     /** A scheduled run's whole change, made in silence (change): its soundstage, its volume, then its set's first song. */
@@ -751,8 +753,8 @@ final class MusicSession {
         if (handoverFrom != null) {
             Retiring back = handoverFrom;
             handoverFrom = null;
+            // Its closer, if already posted, finds it gone; setFade below abandons one still waiting.
             retiring.remove(back);
-            handler.removeCallbacks(back.closer);
             // The run's stream goes, the listener's comes back from where its fade got to.
             retire(scheduledGain(), Fades.INSTANT_SEC);
             renderer = back.renderer;
@@ -799,6 +801,11 @@ final class MusicSession {
     /** Resume paused music (the media controls); nothing without music or with its channel switched out. */
     synchronized void resume() {
         PlaybackLog.add("music session: resume");
+        if (output == null && released != null) {
+            // Released after a long pause in the background: opened again where it was.
+            start();
+            return;
+        }
         if (output == null || !output.isPaused() || (!channelOn() && !scheduledRun)) return;
         output.setPaused(false);
         // A stream that ran out while paused starts the pool's next pick, as play does.
@@ -895,6 +902,7 @@ final class MusicSession {
 
     synchronized void setForeground(boolean inFront) {
         foreground = inFront;
+        followRelease();
         if (inFront) {
             warmUp();
             return;
@@ -917,6 +925,48 @@ final class MusicSession {
         if (stage == null) return;
         open(true);
         renderer.setStage(stage);
+        // Cued under the pause, so play resumes it.
+        resumeReleased();
+    }
+
+    /**
+     * THE RELEASE OF A LONG PAUSE: music paused in the background for
+     * SoundscapeSession.PAUSE_STOP_MS (the soundscape's own pause limit) lets
+     * its renderer, decoder and sandbox go, so a phone that is not playing
+     * holds none of it. The song and where it was paused are kept, shown as
+     * paused, and played from there by the next play, resume or warm renderer
+     * (resumeReleased); a song chosen or a stop forgets them.
+     */
+    private ListenerMusic released = null;
+    private final Runnable releasePause = this::releasePause;
+    /** Whether releasePause is posted. */
+    private boolean releaseArmed = false;
+
+    /** Arms or disarms the release as the state now calls for it; called from report(), told only of a change. */
+    private void followRelease() {
+        boolean wanted = !foreground && output != null && output.isPaused() && heardId != null && !scheduledRun && !auditioning;
+        if (wanted == releaseArmed) return;
+        releaseArmed = wanted;
+        if (wanted) handler.postDelayed(releasePause, SoundscapeSession.PAUSE_STOP_MS);
+        else handler.removeCallbacks(releasePause);
+    }
+
+    private synchronized void releasePause() {
+        releaseArmed = false;
+        if (foreground || output == null || !output.isPaused() || heardId == null || scheduledRun || auditioning) return;
+        double seconds = heardSeconds + (double) (output.playheadFrame() - heardFrame) / output.sampleRate;
+        released = new ListenerMusic(heardId, seconds, false);
+        heardSeconds = seconds;
+        close();
+        report();
+        SoundscapePlaybackService.sourceChanged(context, false);
+    }
+
+    /** The song a long pause released, cued on the renderer just opened (its stage already sent). */
+    private void resumeReleased() {
+        if (released == null || renderer == null) return;
+        if (released.songId != null) renderer.playAt(released.songId, released.seconds);
+        released = null;
     }
 
     private void open() {
@@ -976,6 +1026,8 @@ final class MusicSession {
             public void onRotation(String rotationJson) {
                 Listener current;
                 synchronized (MusicSession.this) {
+                    // A renderer fading out (a long crossfade) or closing no longer moves the order.
+                    if (renderer != self[0]) return;
                     MusicSession.this.rotationJson = rotationJson;
                     current = listener;
                 }
@@ -1087,21 +1139,34 @@ final class MusicSession {
     private void close() {
         queueJson = "[]";
         handoverFrom = null;
-        for (Retiring old : retiring) {
-            handler.removeCallbacks(old.closer);
-            old.renderer.close();
-            old.lane.close();
-        }
+        for (Retiring old : retiring) closeLater(old.renderer, old.lane);
         retiring.clear();
-        if (renderer != null) {
-            renderer.close();
-            renderer = null;
-        }
-        if (output != null) {
-            output.close();
-            output = null;
-        }
+        if (renderer != null) closeLater(renderer, output);
+        renderer = null;
+        output = null;
     }
+
+    /**
+     * Closes a renderer and then its lane on CLOSER, never on the caller's
+     * thread: MusicRenderer.close waits (up to a second) for the renderer's
+     * thread, which may itself be waiting for this session's lock in a
+     * report. Closed under that lock on the main thread, the two waited on
+     * each other for the whole second and the screen froze with them. A
+     * renderer closing late is harmless: its reports are ignored once it is
+     * not the current one (open), and its lane goes after it, in order.
+     */
+    private static void closeLater(MusicRenderer closing, OutputLane lane) {
+        CLOSER.execute(() -> {
+            closing.close();
+            if (lane != null) lane.close();
+        });
+    }
+
+    private static final java.util.concurrent.ExecutorService CLOSER = java.util.concurrent.Executors.newSingleThreadExecutor(runnable -> {
+        Thread thread = new Thread(runnable, "music-closer");
+        thread.setDaemon(true);
+        return thread;
+    });
 
     /**
      * Reports what is heard now: the song and seconds last reported, carried
@@ -1110,6 +1175,7 @@ final class MusicSession {
      */
     private void report() {
         followTimer();
+        followRelease();
         if (listener == null) return;
         if (output == null) {
             listener.onHeard(heardId, heardSeconds, heardFrame, 0, false, false, System.nanoTime());

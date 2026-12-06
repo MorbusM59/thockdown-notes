@@ -390,7 +390,9 @@ final class MusicRenderer {
 
     /** Play `songId` from `seconds` (an audition handing the listener's music back where it was), the queue left as it is. */
     void playAt(int songId, double seconds) {
+        stepsWaiting.incrementAndGet();
         post(() -> {
+            stepsWaiting.decrementAndGet();
             if (stage == null || !uris.containsKey(songId)) return;
             cutTo(new Song(songId, uris.get(songId)), seconds);
         });
