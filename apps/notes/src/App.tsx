@@ -1,5 +1,5 @@
 import { volumeGain } from '@thockdown/audio/volumeLaw'
-import { sanitizePlayMode, type PlayMode } from '@thockdown/visualizer/shared/musicPool'
+import { PLAY_MODE_CHOICES, sanitizePlayMode, type PlayMode } from '@thockdown/visualizer/shared/musicPool'
 import { encodeTooltip } from '@thockdown/interaction/tooltipContent'
 import { DEFAULT_VISUALIZER_STATE, NEUTRAL_VISUALIZER_PRESET, VISUALIZER_PRESET_KIND, editVisualizerState, sanitizeVisualizerPresetPreferences, shownVisualizer, type VisualizerPresetPreferences, type VisualizerState } from '@thockdown/visualizer/shared/visualizerPresets'
 import { DEFAULT_VISUALIZER_FONT, sanitizeVisualizerFont, visualizerFontForMode, type VisualizerFont } from '@thockdown/visualizer/shared/visualizerFont'
@@ -27,7 +27,7 @@ import {
   type MusicSet,
 } from '@thockdown/visualizer/shared/audioPlayer'
 import { readPanelsShown, setPanelsShown } from '@thockdown/visualizer/visualizer/panelsShown'
-import { readPoolFilterFields } from '@thockdown/visualizer/visualizer/poolFilterDraft'
+import { commitPoolFilterDraft, readPoolFilterFields, readShownPoolFilter, setPoolFilterQuery, subscribePoolFilterDraft, togglePoolFilter } from '@thockdown/visualizer/visualizer/poolFilterDraft'
 import { FLAT_EQ_CURVE, sanitizeEqCurve, type EqPoint } from '@thockdown/visualizer/shared/musicEqCurve'
 import { DEFAULT_KEYSTROKE_SOUND_PREFERENCES, KEYSTROKE_CHANNEL_IDS, KEYSTROKE_SOUND_KIND, NEUTRAL_KEYSTROKE_SOUND, sanitizeKeystrokeSoundPreferences, type KeystrokeSoundPreferences, type KeystrokeSoundSettings } from './shared/keystrokeSounds'
 import { activeSoundstage, DEFAULT_SOUNDSTAGE_PREFERENCES, NEUTRAL_SOUNDSTAGE, sameSoundstage, sanitizeSoundstagePreferences, SOUNDSTAGE_KIND, withActiveSoundstage, type SoundstagePreferences, type SoundstageSettings } from '@thockdown/visualizer/shared/soundstages'
@@ -6562,6 +6562,9 @@ ${markdownHtml}
     if (iconPickView !== null && iconPickView !== sidebarMode) closeIconPick()
   }, [sidebarMode, iconPickView])
   const isSoundscapesSearchMode = sidebarMode === 'soundscapes'
+  // On the Dashboard the search field IS the pool filter (poolFilterDraft.ts): followed as typed, handed to playback when left.
+  const isDashboardSearchMode = sidebarMode === 'dashboard'
+  const shownPoolFilter = useSyncExternalStore(subscribePoolFilterDraft, readShownPoolFilter)
   const isReplaceMode = isFindMode && Boolean(activeSectionSnapshot?.isDocumentReplaceMode)
   // Which of the search bar's two fields holds the keyboard: their action
   // buttons (FieldActionButton) submit while it does and clear while it
@@ -6571,7 +6574,7 @@ ${markdownHtml}
   // late; the two fields show their own drafts while typed in (useFieldDraft).
   const [findFieldValue, setFindFieldDraft] = useFieldDraft(activeSectionSnapshot?.documentFindQuery ?? '', isFindMode && focusedSidebarField === 'search')
   const [replaceFieldValue, setReplaceFieldDraft] = useFieldDraft(activeSectionSnapshot?.documentReplaceQuery ?? '', focusedSidebarField === 'replace')
-  const sidebarSearchValue = isFindMode ? findFieldValue : isIconPickMode ? iconPickQuery : isDictionarySearchMode ? dictionarySearchQuery : isOptionsSearchMode ? optionsSearchQuery : isSongsSearchMode ? songsSearchQuery : isSoundscapesSearchMode ? soundscapesSearchQuery : searchQuery
+  const sidebarSearchValue = isFindMode ? findFieldValue : isIconPickMode ? iconPickQuery : isDictionarySearchMode ? dictionarySearchQuery : isOptionsSearchMode ? optionsSearchQuery : isSongsSearchMode ? songsSearchQuery : isSoundscapesSearchMode ? soundscapesSearchQuery : isDashboardSearchMode ? shownPoolFilter.query : searchQuery
 
   /**
    * SUBMITTING a search-bar field, by the Enter key or by its action button:
@@ -6608,8 +6611,12 @@ ${markdownHtml}
     else if (isOptionsSearchMode) setOptionsSearchQuery('')
     else if (isSongsSearchMode) setSongsSearchQuery('')
     else if (isSoundscapesSearchMode) setSoundscapesSearchQuery('')
+    else if (isDashboardSearchMode) {
+      setPoolFilterQuery('')
+      commitPoolFilterDraft()
+    }
     else setSearchQuery('')
-  }, [getActiveSection, isDictionarySearchMode, isFindMode, isIconPickMode, isOptionsSearchMode, isSongsSearchMode, isSoundscapesSearchMode])
+  }, [getActiveSection, isDashboardSearchMode, isDictionarySearchMode, isFindMode, isIconPickMode, isOptionsSearchMode, isSongsSearchMode, isSoundscapesSearchMode])
 
   // Ctrl+F / Ctrl+H ask for the find panel's keyboard before the panel they
   // asked for is necessarily on screen: the replace row appears only once the
@@ -8207,7 +8214,7 @@ ${markdownHtml}
                     spellCheck={false}
                     autoCorrect="off"
                     autoCapitalize="off"
-                    placeholder={isReplaceMode ? 'Find...' : isFindMode ? 'Find in active note...' : isOptionsSearchMode ? 'Find...' : isIconPickMode ? 'Find...' : isSongsSearchMode ? 'Find...' : isSoundscapesSearchMode ? 'Find...' : 'Find...'}
+                    placeholder={isReplaceMode ? 'Find...' : isFindMode ? 'Find in active note...' : isOptionsSearchMode ? 'Find...' : isIconPickMode ? 'Find...' : isSongsSearchMode ? 'Find...' : isSoundscapesSearchMode ? 'Find...' : isDashboardSearchMode ? 'Filter songs...' : 'Find...'}
                     value={sidebarSearchValue}
                     onChange={(event) => {
                       const value = event.target.value
@@ -8224,6 +8231,8 @@ ${markdownHtml}
                         setSongsSearchQuery(value)
                       } else if (isSoundscapesSearchMode) {
                         setSoundscapesSearchQuery(value)
+                      } else if (isDashboardSearchMode) {
+                        setPoolFilterQuery(value)
                       } else {
                         setSearchQuery(value)
                       }
@@ -8231,6 +8240,7 @@ ${markdownHtml}
                     onFocus={() => setFocusedSidebarField('search')}
                     onBlur={() => {
                       setFocusedSidebarField(null)
+                      if (isDashboardSearchMode) commitPoolFilterDraft()
                       window.setTimeout(() => {
                         if (!isTextEntryElement(document.activeElement)) {
                           getActiveSection()?.scheduleFocusEditorInEditMode()
@@ -8420,6 +8430,38 @@ ${markdownHtml}
                   {sidebarMode === 'options' && !isDictionaryShown && optionsSection === 'advanced' && openPresetSubsection === 'flashing' ? (
                     <div className="sidebar-plain-dock">
                       <PresetDock kind={FLASH_SHAPE_KIND} list={flashShapePreferences} onChange={setFlashShapePreferences} pickKind="flashing" resetTo={NEUTRAL_FLASH_SHAPE} />
+                    </div>
+                  ) : null}
+                  {sidebarMode === 'dashboard' ? (
+                    // How the pool plays, and the filter's switch (its query is the search field above, kept while off).
+                    <div className="sidebar-plain-dock">
+                      <div className="options-loadout-grid" role="group" aria-label="Play order and filter">
+                        {PLAY_MODE_CHOICES.map(({ mode, label, icon }) => (
+                          <button
+                            key={mode}
+                            type="button"
+                            className={`btn-icon options-color-swatch options-loadout-btn${musicPlayMode === mode ? ' is-active' : ''}`}
+                            data-tooltip={label}
+                            aria-label={label}
+                            aria-pressed={musicPlayMode === mode}
+                            onClick={() => setMusicPlayMode(mode)}
+                          >
+                            <span className={`fa-solid ${icon}`} aria-hidden="true" />
+                          </button>
+                        ))}
+                        <span aria-hidden="true" />
+                        <span aria-hidden="true" />
+                        <button
+                          type="button"
+                          className={`btn-icon options-color-swatch options-loadout-btn${shownPoolFilter.enabled ? ' is-active' : ''}`}
+                          data-tooltip={shownPoolFilter.enabled ? 'Filter on' : 'Filter off'}
+                          aria-label="Filter"
+                          aria-pressed={shownPoolFilter.enabled}
+                          onClick={togglePoolFilter}
+                        >
+                          <span className="fa-solid fa-filter" aria-hidden="true" />
+                        </button>
+                      </div>
                     </div>
                   ) : null}
                   {sidebarMode === 'soundscapes' ? (

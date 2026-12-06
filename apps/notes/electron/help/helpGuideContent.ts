@@ -444,7 +444,8 @@ In the middle of the window's top bar.
 - **Skip forward**: right-click play/pause. **Next song**: hold right-click on it.
 - **Volume**: the **Music** and **Ambient** sliders.
 - **Soundkeeper**: the cogwheel opens its **Dashboard** in the sidebar.
-- **Filter what plays**: in the visualizer, type to filter. **Soundstage**: in the visualizer, click the solid; or Options → Sound.
+- **Filter what plays**: on Soundkeeper's **Dashboard**, type in the search field; it applies when you leave the field. The filter button at its foot switches it off and on, keeping what you typed. Beside it: the play order. In the visualizer, just type.
+- **Soundstage**: in the visualizer, click the solid; or Options → Sound.
 - **Visualizer**: the eye, or \`F5\`. See [Visualizer](${guideLink('NOTES-EDITING', 'visualizer')}).
 - **Soundscape**: see [Soundscapes](${guideLink('APPEARANCE-SETTINGS', 'soundscapes')}).
 - **Media keys** and your system's media controls work too.
