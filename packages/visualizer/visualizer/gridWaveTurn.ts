@@ -146,7 +146,7 @@ export interface GridWaveSettings {
   thumperDamping: number
 }
 
-let settings: GridWaveSettings = { waveTurn: 0, waveBoxes: 1, waveBeats: 4, pulseSpeed: 20, pulseHalfLifeSec: 5, pulseFadeSec: 5, waveShape: 0, waveFallSec: 0.25, waveMix: DEFAULT_VISUALIZER_IMMERSIVE.waveMix, glazeMix: DEFAULT_VISUALIZER_IMMERSIVE.glazeMix, glazePushes: false, pulseMix: DEFAULT_VISUALIZER_IMMERSIVE.pulseMix, edgeShape: 0, edgeFallSec: 0.25, cutoutRound: 0, pulseColor: 'transparent', waveColor: 'transparent', pulseSoftness: 1, pulseWidth: 0.5, pulseWidthBoost: 0.5, pulseBoost: 1, thumperRest: 1, thumperMax: 1.1, thumperSpringHz: 3, thumperDamping: 0.3 }
+let settings: GridWaveSettings = { waveTurn: 0, waveBoxes: 1, waveBeats: 4, pulseSpeed: 20, pulseHalfLifeSec: 5, pulseFadeSec: 5, waveShape: 0, waveFallSec: 0.25, waveMix: DEFAULT_VISUALIZER_IMMERSIVE.waveMix, glazeMix: DEFAULT_VISUALIZER_IMMERSIVE.glazeMix, glazePushes: false, pulseMix: DEFAULT_VISUALIZER_IMMERSIVE.pulseMix, edgeShape: 0, edgeFallSec: 0.25, cutoutRound: 0, pulseColor: 'transparent', waveColor: 'transparent', pulseSoftness: 1, pulseWidth: 0.5, pulseWidthBoost: 0.5, pulseBoost: 1, thumperRest: 1, thumperMax: 1.25, thumperSpringHz: 3, thumperDamping: 0.3 }
 const listeners = new Set<() => void>()
 
 export function setGridWaveSettings(next: GridWaveSettings): void {
