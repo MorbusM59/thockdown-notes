@@ -14,7 +14,7 @@
  * controls, clips or saving to files.
  */
 import { Capacitor, registerPlugin, type PluginListenerHandle } from '@capacitor/core'
-import type { MusicScheduleEvent, ScheduleEvent } from './schedule'
+import type { MusicScheduleEvent, ScheduleEvent } from '@thockdown/visualizer/schedule/schedule'
 
 /** One soundscape the media controls step through. */
 export interface SessionEntry {
