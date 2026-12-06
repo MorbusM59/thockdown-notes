@@ -694,7 +694,9 @@
    shape. Each half is its own query container, as wide as the cell, so the
    glyph is sized from the same width as a whole cell's and halved. */
 .notes-sidebar .view-toggle .view-toggle-split {
-  flex:           1 1 0;
+  /* A whole cell's flex base is its padding and border (its content basis
+     is 0), so the split starts from the same base to come out as wide. */
+  flex:           1 1 calc(2 * var(--spacing-regular) + 2px);
   min-width:      0;
   aspect-ratio:   1 / 1;
   display:        flex;
