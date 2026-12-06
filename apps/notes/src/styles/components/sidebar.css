@@ -676,3 +676,13 @@
 .sidebar-options-content .timer-grid {
   --timer-btn-font-size: calc(9px * var(--ui-font-scale));
 }
+
+/* The schedule's entries (schedule.css) in the sidebar's six-button column:
+   72 columns leave 71 gaps, wider than the column, so the desktop lays the
+   same spans out on 24 (a button 4, a chip 2, a time field and a day 3). */
+.notes-sidebar .sidebar-options-content .mobile-schedule-grid {
+  grid-template-columns: repeat(24, minmax(0, 1fr));
+}
+.notes-sidebar .sidebar-options-content .mobile-schedule-grid > .mobile-schedule-chip { grid-column: span 2; }
+.notes-sidebar .sidebar-options-content .mobile-schedule-grid > .mobile-schedule-button { grid-column: span 4; }
+.notes-sidebar .sidebar-options-content .mobile-schedule-grid > :is(.mobile-schedule-time, .mobile-schedule-day, .mobile-schedule-calendar) { grid-column: span 3; }
