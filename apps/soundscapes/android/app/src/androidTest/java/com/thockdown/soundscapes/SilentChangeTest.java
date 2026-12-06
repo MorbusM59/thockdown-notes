@@ -83,13 +83,11 @@ public class SilentChangeTest {
     public void runningDryIsAFadeNotAStop() throws Exception {
         withPlayingLane(lane -> {
             feeding = false;
-            long deadline = System.currentTimeMillis() + 4000;
-            boolean faded = false;
-            while (System.currentTimeMillis() < deadline && !faded) {
-                faded = AudioOutput.anyFadingOut();
-                Thread.sleep(2);
-            }
-            assertTrue("the lane ran dry without fading out", faded);
+            // The feeder kept two seconds queued: by four the lane has run dry. The fade
+            // runs inside one mixed block, too quick to catch under way, so its end state
+            // is asserted: faded to silence, where a hard stop leaves the fade at full.
+            Thread.sleep(4000);
+            assertFalse("the lane ran dry without fading out", lane.audibleNow());
         });
     }
 
