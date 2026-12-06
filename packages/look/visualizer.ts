@@ -71,11 +71,6 @@ export function mixResponse(mix: VisualizerMix, thump: number, pierce: number, t
   return Math.min(1, thump * mix.thump + pierce * mix.pierce + tick * mix.tick)
 }
 
-/** Whether a mix reads `tracker` at all. */
-export function mixReads(mix: VisualizerMix, tracker: VisualizerTrackerName): boolean {
-  return mix[tracker] > 0
-}
-
 /** How one block follows the music. */
 export interface VisualizerChannel {
   /**

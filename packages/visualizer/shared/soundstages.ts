@@ -62,9 +62,6 @@ export const FACTORY_SOUNDSTAGE_IDS = ['muted', 'neutral', 'wide', 'crisp', 'amp
 export type FactorySoundstageId = (typeof FACTORY_SOUNDSTAGE_IDS)[number]
 export const DEFAULT_FACTORY_SOUNDSTAGE: FactorySoundstageId = 'neutral'
 
-/** The music bar's button for the custom stage (the last of the reader's own chosen). */
-export const CUSTOM_SOUNDSTAGE_ICON = 'fa-solid fa-marker'
-
 export type FactorySoundstage = Preset<SoundstageSettings> & { id: FactorySoundstageId }
 
 /** In the solids' order: index 0 is the tetrahedron, 4 the icosahedron. Icons without their style class. */

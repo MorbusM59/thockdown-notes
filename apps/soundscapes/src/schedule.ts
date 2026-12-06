@@ -106,10 +106,6 @@ export interface ScheduleEvent {
   fadeSec: number
 }
 
-export function emptySchedule(): Schedule {
-  return { enabled: false, entries: [] }
-}
-
 /** The days an entry plays on: the override's, or the saved ones. */
 export function effectiveDays(entry: ScheduleEntry): boolean[] {
   if (entry.override === 'all') return Array.from({ length: DAYS }, () => true)

@@ -400,24 +400,11 @@ const actions = {
 }
 
 /** How the pool plays (musicPool.ts's PlayMode): the dashboard's play mode menu. */
-export function readPlayMode(): PlayMode {
-  return catalog.playMode
-}
-
 export function setPlayMode(playMode: PlayMode): void {
   if (playMode !== catalog.playMode) commit({ ...catalog, playMode })
 }
 
-const playModeListeners = new Set<() => void>()
-
-/** Called whenever the catalog is published, the play mode included. */
-export function subscribePlayMode(listener: () => void): () => void {
-  playModeListeners.add(listener)
-  return () => playModeListeners.delete(listener)
-}
-
 function publish(): void {
-  for (const listener of playModeListeners) listener()
   const slots = catalog.sets.map((set) => set.slot)
   publishNowPlaying({
     ...actions,

@@ -24,11 +24,6 @@
 let turned = false
 const listeners = new Set<() => void>()
 
-/** Whether the frame is turned now. */
-export function isFrameTurned(): boolean {
-  return turned
-}
-
 /**
  * Sets whether the frame is turned. Called by the one owner of the turn
  * (the phone app) in the same render that applies `TURNED_FRAME_CLASS`, so a

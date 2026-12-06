@@ -527,7 +527,6 @@ const ROSTER_COUNTS: ReadonlyArray<readonly [SoundscapeChannelKind, number]> = [
 export const SOUNDSCAPE_CHANNEL_ROSTER: readonly SoundscapeRosterEntry[] = ROSTER_COUNTS.flatMap(([kind, count]) => (
   Array.from({ length: count }, (_, index) => ({ id: `${kind}-${index + 1}`, kind, number: index + 1 }))
 ));
-export const MAX_SOUNDSCAPE_CHANNELS = SOUNDSCAPE_CHANNEL_ROSTER.length;
 
 type KindDefaults = { [K in SoundscapeChannelKind]: Readonly<Omit<SoundscapeChannelOfKind<K>, 'id'>> };
 

@@ -32,7 +32,6 @@
  */
 
 import {
-  curvePointXRange,
   curveSegment,
   curveYAt,
   editCurvePoint,
@@ -299,11 +298,6 @@ export function fitEqBandGains(curve: EqCurve): Float64Array {
 
 // ── Editing ─────────────────────────────────────────────────────────────────
 // The shared model's operations (`drawnCurve.ts`) in the EQ's units.
-
-/** The range of frequency, in semitones, a point may move in: fixed for the ends, between its neighbours' gaps otherwise. */
-export function eqPointSemitoneRange(curve: EqCurve, index: number): [number, number] {
-  return curvePointXRange(EQ_PLANE, eqToPlane(curve), index)
-}
 
 /** One point changed, each value clamped to what the point may take. */
 export function editEqPoint(curve: EqCurve, index: number, change: { semitones?: number; db?: number; handle?: number }): EqPoint[] {
