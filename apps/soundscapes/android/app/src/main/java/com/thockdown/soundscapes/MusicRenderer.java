@@ -470,35 +470,24 @@ final class MusicRenderer {
      * slice of the new song could reach the output ahead of that resume.
      */
     private void cutTo(Song song, double seconds) throws Exception {
-        // OUT: what is heard fades out over the instant fade while the new song opens and decodes.
-        output.fadeOutForCut(Fades.INSTANT_SEC);
         startSong(song, seconds);
         steppedId = decoding == null ? null : decoding.id;
-        // READY: enough of the new audio to cover the splice margin and one
-        // refill, so the output cannot run dry right after the cut (a first
-        // batch of 0.1 s against a 0.107 s margin did, heard as a crack and a
-        // second fade-in). Decoded while the old audio fades out.
-        short[] first = decoder == null ? new short[0] : decodeBatch(output.committedSec() + SPLICE_SLACK_SEC + DECODE_BATCH_SEC);
-        trace("ready batch decoded before the cut");
-        // SILENT: the fade-out above is through.
-        output.awaitFadedOut(CUT_SILENCE_BOUND_MS);
-        // Playing: held silent, the old queue dropped, the new audio to rise from its own first frame.
-        boolean fromSilence = output.holdForCut(Fades.INSTANT_SEC);
-        // Music heard alone: what the device buffer holds (silence by now) is
-        // thrown away (AudioOutput.cutFor), so the splice lands right after the frame heard now.
+        short[] first = decoder == null ? new short[0] : decodeBatch();
+        trace("first batch decoded before the cut");
+        // Music heard alone: nothing else needs to carry on seamlessly, so what
+        // the device buffer holds of the old song is thrown away (AudioOutput.cutFor)
+        // and the splice below lands right after the frame heard now.
         if (decoder != null && AudioOutput.cutFor(output)) trace("device buffer flushed");
         // What the loop wrote before the cut was the old song's: trace the new song's first writes.
         wroteTraced = false;
         appendTraced = false;
         stepsTraced = 0;
         settle();
-        configure(true, fromSilence);
+        configure(true);
+        // A lane held silent for this change (OutputLane.holdSilent) rises from its first frame.
         output.armEntry();
         if (decoder != null) handOver(first);
     }
-
-    /** The longest a cut waits for its fade-out: a lane no longer mixed (a halt) never finishes one. */
-    private static final long CUT_SILENCE_BOUND_MS = 100;
 
     /** The pool's pick after `previousId` (null at the start), counting it as played. */
     private Song next(Integer previousId) throws Exception {
@@ -624,12 +613,7 @@ final class MusicRenderer {
     }
 
     private void configure(boolean cut) throws Exception {
-        configure(cut, false);
-    }
-
-    /** `fromSilence`: the lane is held for the cut, so the new audio starts clean rather than crossfading from what was rendered before. */
-    private void configure(boolean cut, boolean fromSilence) throws Exception {
-        String settings = "{\"stage\":" + stage + (cut ? ",\"cut\":true" : "") + (fromSilence ? ",\"fromSilence\":true}" : "}");
+        String settings = "{\"stage\":" + stage + (cut ? ",\"cut\":true}" : "}");
         isolate.evaluateJavaScriptAsync("musicConfigure(" + JSONObject.quote(settings) + ")").get();
     }
 
@@ -822,12 +806,7 @@ final class MusicRenderer {
      * running on through the silence.
      */
     private short[] decodeBatch() {
-        return decodeBatch(cued ? DECODE_BATCH_SEC : FIRST_BATCH_SEC);
-    }
-
-    /** Decoded audio gathered to at least `seconds`, unless the song ends or the decoder stalls. */
-    private short[] decodeBatch(double seconds) {
-        long target = Math.round(seconds * decoder.sampleRate()) * 2;
+        long target = Math.round((cued ? DECODE_BATCH_SEC : FIRST_BATCH_SEC) * decoder.sampleRate()) * 2;
         java.util.List<short[]> parts = new java.util.ArrayList<>();
         int total = 0;
         int idle = 0;

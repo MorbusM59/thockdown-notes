@@ -114,7 +114,6 @@ scope.musicConfigure = (json: string): string => {
   // A cut drops the stream from the splice on: what the old song's resampler still holds goes with it.
   if (settings.cut) resampler = null;
   engine?.configure(settings);
-  if (settings.cut && settings.fromSilence) engine?.enterFromSilence();
   return 'ok';
 };
 
