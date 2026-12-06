@@ -889,6 +889,7 @@ export function MobileSoundscapeApp() {
                     <MusicLibraryDock
                       grouping={songsGrouping}
                       onGroupingChange={setSongsGrouping}
+                      groupingInRow
                       trailing={<DockHelpButton active={helpMode} onToggle={toggleHelp} />}
                     />
                   )

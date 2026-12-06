@@ -16,12 +16,13 @@ import { volumeGain } from '@thockdown/audio/volumeLaw'
 import { frameEvent } from './frameLog'
 import {
   getNextActiveSlotsForSelection,
+  isAudioFilePath,
   type MusicPoolFilter,
   type MusicSongEntry,
   type PlaylistSlot,
 } from '@thockdown/visualizer/shared/audioPlayer'
 import { setMusicLibraryReads } from '@thockdown/visualizer/shared/musicLibraryReads'
-import { publishNowPlaying, type NowPlaying, type SoundLevels } from '@thockdown/visualizer/sound/nowPlaying'
+import { publishNowPlaying, type MusicAddSource, type NowPlaying, type SoundLevels } from '@thockdown/visualizer/sound/nowPlaying'
 import { setMusicListening } from '@thockdown/visualizer/sound/musicListening'
 import { publishMusicIndexing } from '@thockdown/visualizer/sound/musicIndexing'
 import { createNativeMusicListening } from './nativeMusicListening'
@@ -51,6 +52,7 @@ import {
 } from './musicLibrary'
 import { loadMusicLibrary, type NativeMusicPlugin, type ScannedSong } from './nativeMusic'
 import { scanFolder } from './folderScan'
+import { describeSongs } from './songFacts'
 import type { PlayMode } from '@thockdown/visualizer/shared/musicPool'
 
 let catalog: MusicCatalog = EMPTY_CATALOG
@@ -267,6 +269,53 @@ async function addFolderTo(slot: PlaylistSlot): Promise<boolean> {
   }
 }
 
+/**
+ * Single files picked into `slot`, each its own source with its own kept
+ * grant: the songs new to the library are read as a folder's are (the
+ * indexing bar counts them), those already in it join the set. A file whose
+ * name is no format the phone plays gives its grant back. A file from a
+ * provider whose document ids are not paths (the system's Audio view names
+ * a file by number) has no folder or file name in its path, so an untitled
+ * one is named by the file name the picker reported.
+ */
+async function addFilesTo(slot: PlaylistSlot): Promise<boolean> {
+  if (!plugin) return false
+  const { files } = await plugin.pickFiles()
+  const songs = files.filter((file) => isAudioFilePath(file.name) || isAudioFilePath(file.uri))
+  release(files.filter((file) => !songs.includes(file)).map((file) => file.uri))
+  if (songs.length === 0) return false
+  const known = new Set(catalog.songs.map((song) => fileKeyOf(song.filePath)))
+  const fresh = songs.filter((file) => !known.has(fileKeyOf(file.uri)))
+  const nameOf = new Map(songs.map((file) => [file.uri, file.name]))
+  let shown = -Infinity
+  const join = (uri: string, added: ScannedSong[]) => {
+    catalog = addScanToSet(catalog, slot, uri, [uri], added)
+  }
+  try {
+    for (const file of songs) if (!fresh.includes(file)) join(file.uri, [])
+    const total = songs.length
+    const alreadyKnown = total - fresh.length
+    const scanning = { done: total, total }
+    publishMusicIndexing({ scanning, indexing: { done: alreadyKnown, total } })
+    await describeSongs(plugin, fresh.map((file) => file.uri), (song, done) => {
+      const name = nameOf.get(song.filePath) ?? ''
+      const titled = song.title || isAudioFilePath(song.filePath) ? song : { ...song, title: name.replace(/\.[^.]*$/, '') }
+      join(song.filePath, [titled])
+      publishMusicIndexing({ scanning, indexing: { done: alreadyKnown + done, total } })
+      const now = performance.now()
+      if (now - shown >= SCAN_SHOW_MS) {
+        shown = now
+        publish()
+      }
+    })
+    return true
+  } finally {
+    writeCatalog()
+    publish()
+    publishMusicIndexing(null)
+  }
+}
+
 function release(uris: readonly string[]): void {
   for (const uri of uris) void plugin?.releaseFolder({ uri })
 }
@@ -324,11 +373,11 @@ const actions = {
   async removeFromMusicSet(slot: PlaylistSlot, songIds: number[]) {
     commit(removeFromSet(catalog, slot, songIds))
   },
-  // The phone adds FOLDERS only: the folder picker grants a tree, which is
-  // what keeps the app free of storage permissions, and one grant per folder
-  // rather than one per song.
-  addToMusicSet: (slot: PlaylistSlot) => addFolderTo(slot),
-  addSources: ['folder'] as const,
+  // Both through the system's pickers, which keeps the app free of storage
+  // permissions: a folder is one grant for its whole tree, a file one grant
+  // of its own (the system keeps at most 512 an app, MusicPlugin.pickFiles).
+  addToMusicSet: (slot: PlaylistSlot, source: MusicAddSource) => (source === 'files' ? addFilesTo(slot) : addFolderTo(slot)),
+  addSources: ['files', 'folder'] as const,
   // Nothing is dropped from a file manager on a phone.
   addPathsToMusicSet: async () => false,
   setPoolFilter(filter: MusicPoolFilter) {

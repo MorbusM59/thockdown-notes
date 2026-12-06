@@ -1,8 +1,11 @@
 package com.thockdown.soundscapes;
 
 import android.app.Activity;
+import android.content.ClipData;
 import android.content.Intent;
+import android.database.Cursor;
 import android.net.Uri;
+import android.provider.OpenableColumns;
 import androidx.activity.result.ActivityResult;
 import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
@@ -130,7 +133,66 @@ public class MusicPlugin extends Plugin {
         call.resolve(out);
     }
 
-    /** Give a folder up: its grant is released. */
+    /**
+     * The system's file picker, several audio files at once; resolves
+     * `{ files: [{ uri, name }] }`, empty when the reader backs out. Each file
+     * keeps its own grant across restarts. The system holds at most 512 kept
+     * grants per app (128 before Android 11); a file past that is left out
+     * rather than added unplayable.
+     */
+    @PluginMethod
+    public void pickFiles(PluginCall call) {
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("audio/*");
+        intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+        startActivityForResult(call, intent, "filesPicked");
+    }
+
+    @ActivityCallback
+    private void filesPicked(PluginCall call, ActivityResult result) {
+        Intent data = result.getData();
+        List<Uri> picked = new ArrayList<>();
+        if (result.getResultCode() == Activity.RESULT_OK && data != null) {
+            ClipData clip = data.getClipData();
+            if (clip != null) {
+                for (int index = 0; index < clip.getItemCount(); index += 1) picked.add(clip.getItemAt(index).getUri());
+            } else if (data.getData() != null) {
+                picked.add(data.getData());
+            }
+        }
+        JSArray files = new JSArray();
+        for (Uri file : picked) {
+            try {
+                getContext().getContentResolver().takePersistableUriPermission(file, Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            } catch (SecurityException full) {
+                continue;
+            }
+            JSObject entry = new JSObject();
+            entry.put("uri", file.toString());
+            entry.put("name", displayNameOf(file));
+            files.put(entry);
+        }
+        JSObject out = new JSObject();
+        out.put("files", files);
+        call.resolve(out);
+    }
+
+    /** A document's file name, "" when the provider gives none. */
+    private String displayNameOf(Uri document) {
+        try (Cursor cursor = getContext().getContentResolver().query(document, new String[] { OpenableColumns.DISPLAY_NAME }, null, null, null)) {
+            if (cursor != null && cursor.moveToFirst()) {
+                String name = cursor.getString(0);
+                return name == null ? "" : name;
+            }
+        } catch (RuntimeException unreadable) {
+            // No name: the page falls back on the document's id.
+        }
+        return "";
+    }
+
+    /** Give a folder or a file up: its grant is released. */
     @PluginMethod
     public void releaseFolder(PluginCall call) {
         try {

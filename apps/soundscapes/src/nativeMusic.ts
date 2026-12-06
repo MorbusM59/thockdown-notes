@@ -18,6 +18,9 @@ import { sanitizeCatalog, sanitizeRotation, type MusicCatalog, type MusicRotatio
 export interface NativeMusicPlugin {
   /** The system's folder picker: the tree chosen, its read grant kept across restarts. */
   pickFolder(): Promise<{ uri?: string }>
+  /** The system's file picker, several audio files at once: each `{ uri, name }` chosen, its own read grant kept across restarts. */
+  pickFiles(): Promise<{ files: Array<{ uri: string; name: string }> }>
+  /** Give up a folder's or a file's kept grant. */
   releaseFolder(options: { uri: string }): Promise<void>
   /** The subfolders and audio files in `folders` (document ids in the tree `uri`; none is its root), one step of walking it (folderScan.ts). */
   listFolders(options: { uri: string; folders: string[] }): Promise<{ folders: string[]; paths: string[] }>

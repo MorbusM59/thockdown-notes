@@ -51,11 +51,13 @@ final class MusicFileServer extends BridgeWebViewClient {
         }
     }
 
-    /** Whether `document` lies under a tree the reader granted. */
+    /** Whether `document` lies under a tree the reader granted, or is a file granted on its own. */
     private boolean granted(Uri document) {
         String path = document.toString();
         for (UriPermission permission : context.getContentResolver().getPersistedUriPermissions()) {
-            if (permission.isReadPermission() && path.startsWith(permission.getUri().toString() + "/")) return true;
+            if (!permission.isReadPermission()) continue;
+            String held = permission.getUri().toString();
+            if (path.equals(held) || path.startsWith(held + "/")) return true;
         }
         return false;
     }

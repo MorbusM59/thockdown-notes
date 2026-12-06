@@ -46,6 +46,11 @@ import {
 export type CatalogSong = Omit<MusicSongEntry, 'due'>;
 
 /** A folder the reader added to a set: its tree URI, whose read grant the app holds while some set has it. */
+/**
+ * A SOURCE a set's songs were added from, held for its read grant: a picked
+ * folder's tree URI, or a single picked file's document URI (a file's grant
+ * is its own). Released once no set holds it (`purgeSet`).
+ */
 export interface CatalogFolder {
   uri: string;
   setId: PlaylistSlot;
@@ -110,10 +115,12 @@ export function sanitizeRotation(input: unknown): MusicRotation {
  * so one file reached through two picked folders (a folder and its parent, or
  * two sets sharing a folder) has two paths. The provider's document id is the
  * file's identity whatever tree reached it, so the key is the authority and
- * that id; a path of any other shape is its own key.
+ * that id. A file picked on its own has a plain document URI
+ * (`content://<authority>/document/<id>`), keyed the same way, so it is the
+ * same song as when a folder reaches it. A path of any other shape is its own key.
  */
 export function fileKeyOf(path: string): string {
-  const match = /^content:\/\/([^/]+)\/tree\/[^/]+\/document\/([^/?#]+)/.exec(path);
+  const match = /^content:\/\/([^/]+)\/(?:tree\/[^/]+\/)?document\/([^/?#]+)/.exec(path);
   return match ? `${match[1]}|${decodeURIComponent(match[2])}` : path;
 }
 
@@ -211,7 +218,42 @@ export function purgeSet(catalog: MusicCatalog, slot: PlaylistSlot): { catalog: 
   const released = [...new Set(catalog.folders.filter((folder) => !kept.has(folder.uri)).map((folder) => folder.uri))];
   // An emptied set cannot play: it leaves the pool (another stays when it was not the only one).
   const activeSetIds = emptied.activeSetIds.filter((id) => id !== slot);
-  return { catalog: { ...emptied, folders, activeSetIds }, released };
+  const songs = released.length === 0 ? emptied.songs : emptied.songs.map((song) => rehomed(song, released, [...kept]));
+  return { catalog: { ...emptied, songs, folders, activeSetIds }, released };
+}
+
+/** Whether `path` was reached through the source `uri` (its tree, or the file itself). */
+function reachedThrough(path: string, uri: string): boolean {
+  return path === uri || path.startsWith(`${uri}/`);
+}
+
+/**
+ * The song's path under a source still held, when the source its path was
+ * reached through is released: a song stays in another set that reached the
+ * same file another way (another folder, or the file picked on its own), and
+ * a path under a released grant could no longer be read. The file picked on
+ * its own is its own path; a tree reaches a document whose id lies inside the
+ * tree's (the external storage provider's ids are paths: `primary:Music` holds
+ * `primary:Music/a.mp3`). Left as it was when no held source reaches it.
+ */
+function rehomed(song: CatalogSong, released: readonly string[], held: readonly string[]): CatalogSong {
+  if (!released.some((uri) => reachedThrough(song.filePath, uri))) return song;
+  const key = fileKeyOf(song.filePath);
+  const file = held.find((uri) => fileKeyOf(uri) === key);
+  if (file !== undefined) return { ...song, filePath: file };
+  const bar = key.indexOf('|');
+  if (bar < 0) return song;
+  const authority = key.slice(0, bar);
+  const documentId = key.slice(bar + 1);
+  for (const uri of held) {
+    const tree = /^content:\/\/([^/]+)\/tree\/([^/?#]+)$/.exec(uri);
+    if (!tree || tree[1] !== authority) continue;
+    const treeId = decodeURIComponent(tree[2]!);
+    if (documentId.startsWith(treeId.endsWith(':') ? treeId : `${treeId}/`)) {
+      return { ...song, filePath: `${uri}/document/${encodeURIComponent(documentId)}` };
+    }
+  }
+  return song;
 }
 
 /** A set deleted with its songs and folders. */

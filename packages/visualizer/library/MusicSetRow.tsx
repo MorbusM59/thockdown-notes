@@ -22,9 +22,10 @@ export function SetMark({ set }: { set: MusicSet }) {
  * mark, its name with its song count, "Chill (42)" (renamed by right-click),
  * one add button for each source the platform's pickers offer
  * (NowPlaying.addSources), and deleting it. Sets are reordered in the
- * selector above, not here. `trailing` ends the row (the phone's help).
+ * selector above, not here. `leading` starts the row (the phone's grouping
+ * pair) and `trailing` ends it (the phone's help).
  */
-export function MusicSetRow({ set, trailing }: { set: MusicSet; trailing?: ReactNode }) {
+export function MusicSetRow({ set, leading, trailing }: { set: MusicSet; leading?: ReactNode; trailing?: ReactNode }) {
   const nowPlaying = useSyncExternalStore(subscribeNowPlaying, readNowPlaying)
   const sets = nowPlaying.musicSets
   const cancelHoldRef = useRef<(() => void) | null>(null)
@@ -51,6 +52,7 @@ export function MusicSetRow({ set, trailing }: { set: MusicSet; trailing?: React
       nameSuffix={`(${nowPlaying.pool?.counts[set.slot] ?? 0})`}
       takenNames={sets.filter((other) => other.slot !== set.slot).map((other) => other.name)}
       onRename={(name) => nowPlaying.renameMusicSet(set.slot, name)}
+      leading={leading}
       mark={{
         node: <SetMark set={set} />,
         picking: isPickingIconFor(pick, { kind: 'musicSet', slot: set.slot }),
@@ -62,7 +64,7 @@ export function MusicSetRow({ set, trailing }: { set: MusicSet; trailing?: React
         <button
           key={source}
           type="button"
-          className="options-curve-cell options-curve-button"
+          className={`options-curve-cell options-curve-button options-music-set-add-${source}`}
           data-tooltip={ADD_SOURCE_LABELS[source]}
           aria-label={ADD_SOURCE_LABELS[source]}
           onClick={() => { void nowPlaying.addToMusicSet(set.slot, source) }}
@@ -74,7 +76,7 @@ export function MusicSetRow({ set, trailing }: { set: MusicSet; trailing?: React
       {/* A factory set cannot be deleted, so the same hold restores it. */}
       <button
         type="button"
-        className="options-curve-cell options-curve-button"
+        className="options-curve-cell options-curve-button options-music-set-delete"
         data-tooltip={factory ? `Restore ${set.name}` : `Delete ${set.name}`}
         aria-label={factory ? `Restore ${set.name}` : `Delete ${set.name}`}
         data-secondary-press="none"
