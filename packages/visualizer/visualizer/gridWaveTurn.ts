@@ -136,9 +136,12 @@ export interface GridWaveSettings {
   pulseSoftness: number
   /** The layout's signal boost for the centre pulse (`VisualizerImmersive.pulseBoost`). */
   pulseBoost: number
+  /** The centre solid's resting and full-thump sizes (`VisualizerImmersive.thumperRest`, `thumperMax`). */
+  thumperRest: number
+  thumperMax: number
 }
 
-let settings: GridWaveSettings = { waveTurn: 0, waveBoxes: 1, waveBeats: 4, pulseSpeed: 20, pulseHalfLifeSec: 5, pulseFadeSec: 5, waveShape: 0, waveFallSec: 0.25, waveMix: DEFAULT_VISUALIZER_IMMERSIVE.waveMix, glazeMix: DEFAULT_VISUALIZER_IMMERSIVE.glazeMix, glazePushes: false, pulseMix: DEFAULT_VISUALIZER_IMMERSIVE.pulseMix, edgeShape: 0, edgeFallSec: 0.25, cutoutRound: 0, pulseColor: 'transparent', waveColor: 'transparent', pulseSoftness: 1, pulseBoost: 1 }
+let settings: GridWaveSettings = { waveTurn: 0, waveBoxes: 1, waveBeats: 4, pulseSpeed: 20, pulseHalfLifeSec: 5, pulseFadeSec: 5, waveShape: 0, waveFallSec: 0.25, waveMix: DEFAULT_VISUALIZER_IMMERSIVE.waveMix, glazeMix: DEFAULT_VISUALIZER_IMMERSIVE.glazeMix, glazePushes: false, pulseMix: DEFAULT_VISUALIZER_IMMERSIVE.pulseMix, edgeShape: 0, edgeFallSec: 0.25, cutoutRound: 0, pulseColor: 'transparent', waveColor: 'transparent', pulseSoftness: 1, pulseBoost: 1, thumperRest: 1, thumperMax: 1.1 }
 const listeners = new Set<() => void>()
 
 export function setGridWaveSettings(next: GridWaveSettings): void {
@@ -148,7 +151,8 @@ export function setGridWaveSettings(next: GridWaveSettings): void {
     && next.waveMix === settings.waveMix && next.glazeMix === settings.glazeMix && next.glazePushes === settings.glazePushes && next.pulseMix === settings.pulseMix
     && next.edgeShape === settings.edgeShape && next.edgeFallSec === settings.edgeFallSec
     && next.cutoutRound === settings.cutoutRound
-    && next.pulseColor === settings.pulseColor && next.waveColor === settings.waveColor && next.pulseSoftness === settings.pulseSoftness && next.pulseBoost === settings.pulseBoost) return
+    && next.pulseColor === settings.pulseColor && next.waveColor === settings.waveColor && next.pulseSoftness === settings.pulseSoftness && next.pulseBoost === settings.pulseBoost
+    && next.thumperRest === settings.thumperRest && next.thumperMax === settings.thumperMax) return
   settings = next
   for (const listener of listeners) listener()
 }

@@ -129,7 +129,7 @@ import { monoFontFamily } from '@thockdown/visualizer/visualizer/visualizerFonts
 import { editVisualizerState, NEUTRAL_VISUALIZER_PRESET, shownVisualizer, VISUALIZER_PRESET_KIND, type VisualizerPresetPreferences } from '@thockdown/visualizer/shared/visualizerPresets'
 import type { VisualizerSettings } from '@thockdown/look/visualizer'
 import { VisualizerSceneControls } from '@thockdown/visualizer/visualizer/VisualizerSceneControls'
-import { BeatDelayControl, BeatSignalControls } from '@thockdown/visualizer/beat/BeatDetectionControls'
+import { BeatDelayControl, BeatSignalControls, ThumperControls } from '@thockdown/visualizer/beat/BeatDetectionControls'
 import { BeatLoopCalibration } from '@thockdown/visualizer/beat/BeatLoopCalibration'
 import { LOOP_03 } from '@thockdown/visualizer/beat/beatLoops'
 import { createNativeBeatLoopPlayer } from './nativeBeatLoop'
@@ -1044,6 +1044,9 @@ export function MobileSoundscapeApp() {
                   </AccordionSection>
                   <AccordionSection ariaLabel="Signal" heading="Signal" iconClass="fa-wave-square">
                     <BeatSignalControls visualizer={visualizer} setVisualizer={setVisualizer} />
+                  </AccordionSection>
+                  <AccordionSection ariaLabel="Thumper" heading="Thumper" iconClass="fa-cube">
+                    <ThumperControls visualizer={visualizer} setVisualizer={setVisualizer} />
                   </AccordionSection>
                   <VisualizerSceneControls visualizer={visualizer} setVisualizer={setVisualizer} uiMode={look.mode} folds spectrumSource={false} />
                 </AccordionGroup>

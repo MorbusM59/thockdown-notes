@@ -56,6 +56,8 @@ export type SolidCanvasProps = {
   active: boolean
   className?: string
   subscribeThump?: (listener: (thump: SolidThump) => void) => () => void
+  /** The solid's resting size as a share of its own (1, the default, as drawn); a thump and a swap scale from it. */
+  restScale?: number
   /**
    * The most device pixels per CSS pixel the canvas is drawn at. The whole
    * canvas is repainted every frame, which at a phone's ~2.6 density cost
@@ -137,6 +139,7 @@ function runSolidLoop(
   active: boolean,
   maxPixelRatio: number,
   subscribeThump: SolidCanvasProps['subscribeThump'],
+  restScale: number,
 ): () => void {
   let frame: number | null = null
   let lastDrawMs = -Infinity
@@ -144,11 +147,11 @@ function runSolidLoop(
   const placements: SolidPlacement[] = []
 
   const draw = (nowMs: number) => {
-    let scale = 1
+    let scale = restScale
     if (thump) {
       const elapsed = (nowMs - thump.atMs) / 1000
       if (elapsed >= thump.fallSec || thump.fallSec <= 0) thump = null
-      else scale = 1 + thump.growth * pulseCurve(elapsed / thump.fallSec, thump.shape)
+      else scale = restScale * (1 + thump.growth) * pulseCurve(elapsed / thump.fallSec, thump.shape)
     }
     const timeSec = nowMs / 1000
     placements.length = 0
@@ -205,7 +208,7 @@ function runSolidLoop(
   }
 }
 
-function SolidCanvasGL({ seed, animateTo, active, className, subscribeThump, maxPixelRatio = Infinity, cornerRadiusPx = 0 }: SolidCanvasProps) {
+function SolidCanvasGL({ seed, animateTo, active, className, subscribeThump, restScale = 1, maxPixelRatio = Infinity, cornerRadiusPx = 0 }: SolidCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const motion = useSolidMotion(canvasRef, seed, animateTo, active)
   const host = useWebGL2Canvas(canvasRef, { className }, (gl, canvas) => {
@@ -213,16 +216,16 @@ function SolidCanvasGL({ seed, animateTo, active, className, subscribeThump, max
     const stop = runSolidLoop(canvas, {
       resize: shader.resize,
       draw: (placements) => shader.draw(placements, cornerRadiusPx),
-    }, motion, active, maxPixelRatio, subscribeThump)
+    }, motion, active, maxPixelRatio, subscribeThump, restScale)
     return () => {
       stop()
       shader.dispose()
     }
-  }, [active, subscribeThump, maxPixelRatio, cornerRadiusPx])
+  }, [active, subscribeThump, restScale, maxPixelRatio, cornerRadiusPx])
   return <span ref={host} style={{ display: 'contents' }} />
 }
 
-function SolidCanvas2D({ seed, animateTo, active, className, subscribeThump, maxPixelRatio = Infinity, cornerRadiusPx = 0 }: SolidCanvasProps) {
+function SolidCanvas2D({ seed, animateTo, active, className, subscribeThump, restScale = 1, maxPixelRatio = Infinity, cornerRadiusPx = 0 }: SolidCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const motion = useSolidMotion(canvasRef, seed, animateTo, active)
   useEffect(() => {
@@ -234,9 +237,9 @@ function SolidCanvas2D({ seed, animateTo, active, className, subscribeThump, max
     return runSolidLoop(canvas, {
       resize: (_width, _height, nextDpr) => { dpr = nextDpr },
       draw: (placements) => drawSolidScene(context, scratch, placements, dpr, cornerRadiusPx),
-    }, motion, active, maxPixelRatio, subscribeThump)
+    }, motion, active, maxPixelRatio, subscribeThump, restScale)
     // `motion` is refs, stable for the component's life.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [active, subscribeThump, maxPixelRatio, cornerRadiusPx])
+  }, [active, subscribeThump, restScale, maxPixelRatio, cornerRadiusPx])
   return <canvas ref={canvasRef} className={className} aria-hidden="true" />
 }

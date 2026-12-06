@@ -8,6 +8,10 @@ import {
   BEAT_RESPONSE_MIN_DB,
   DEFAULT_VISUALIZER,
   DEFAULT_VISUALIZER_TRACKERS,
+  THUMPER_MAX_MAX,
+  THUMPER_MAX_MIN,
+  THUMPER_REST_MAX,
+  THUMPER_REST_MIN,
   type VisualizerSettings,
   type VisualizerTrackerName,
 } from '@thockdown/look/visualizer'
@@ -44,6 +48,8 @@ export function BeatDetectionControls({ beatSettings, outputDevice, onBeatSettin
       <BeatDelayControl beatSettings={beatSettings} outputDevice={outputDevice} onBeatSettings={onBeatSettings} />
       <OptionsSubsectionLabel>Signal</OptionsSubsectionLabel>
       <BeatSignalControls visualizer={visualizer} setVisualizer={setVisualizer} />
+      <OptionsSubsectionLabel>Thumper</OptionsSubsectionLabel>
+      <ThumperControls visualizer={visualizer} setVisualizer={setVisualizer} />
     </>
   )
 }
@@ -143,5 +149,49 @@ export function BeatSignalControls({ visualizer, setVisualizer }: {
         </Fragment>
       ))}
     </>
+  )
+}
+
+/** The THUMPER: the centre solid's resting size and the size a full thump grows it to (`VisualizerImmersive.thumperRest`, `thumperMax`). */
+export function ThumperControls({ visualizer, setVisualizer }: {
+  visualizer: VisualizerSettings
+  setVisualizer: (update: (prev: VisualizerSettings) => VisualizerSettings) => void
+}) {
+  const percent = (value: number) => Math.round(value * 100).toString()
+  return (
+    <div className="utility-setting-slider-stack" aria-label="Thumper settings">
+      <OptionsSliderRows rows={[2]}>
+        {[
+          <CompactScrollbarSlider
+            key="rest"
+            id="thumper-rest"
+            min={THUMPER_REST_MIN}
+            max={THUMPER_REST_MAX}
+            step={0.01}
+            value={visualizer.immersive.thumperRest}
+            trackLabel="rest"
+            tooltipLabel="Solid's resting size (%)"
+            ariaLabel="Thumper: resting size of the center solid, percent"
+            defaultValue={DEFAULT_VISUALIZER.immersive.thumperRest}
+            formatValue={percent}
+            onCommit={(value) => setVisualizer((prev) => ({ ...prev, immersive: { ...prev.immersive, thumperRest: value } }))}
+          />,
+          <CompactScrollbarSlider
+            key="max"
+            id="thumper-max"
+            min={THUMPER_MAX_MIN}
+            max={THUMPER_MAX_MAX}
+            step={0.01}
+            value={visualizer.immersive.thumperMax}
+            trackLabel="max"
+            tooltipLabel="Size a full thump grows the solid to (% of rest)"
+            ariaLabel="Thumper: size of the center solid at a full thump, percent of its resting size"
+            defaultValue={DEFAULT_VISUALIZER.immersive.thumperMax}
+            formatValue={percent}
+            onCommit={(value) => setVisualizer((prev) => ({ ...prev, immersive: { ...prev.immersive, thumperMax: value } }))}
+          />,
+        ]}
+      </OptionsSliderRows>
+    </div>
   )
 }

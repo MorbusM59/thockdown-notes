@@ -198,11 +198,10 @@ function Letters({ runs, row, layout }: { runs: RowText[]; row: number; layout: 
   )
 }
 
-/** How much the centre solid grows on a hit: from 100% to 110%. */
-const THUMP_SCALE = 0.1
 /**
  * The solid's thump: on each hit the centre pulse sets off on (the edge's
- * band, `pulseHits.ts`), the solid grows by THUMP_SCALE and falls back on
+ * band, `pulseHits.ts`), the solid grows toward the Thumper's max size
+ * (`thumperMax`, a share of its resting size) and falls back on
  * the edge's own fall, so the solid's beat and the ring leaving it are one
  * event. Only the solid grows, inside its canvas (`SolidCanvas.tsx`); the
  * stripes keep their scale.
@@ -211,9 +210,13 @@ function subscribeSolidThump(listener: (thump: SolidThump) => void): () => void 
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
   return subscribePulseHits((strength) => {
     if (reducedMotion.matches) return
-    const { edgeShape, edgeFallSec, pulseBoost } = readGridWaveSettings()
-    listener({ growth: pulseAmount(strength, pulseBoost) * THUMP_SCALE, fallSec: edgeFallSec, shape: edgeShape })
+    const { edgeShape, edgeFallSec, pulseBoost, thumperMax } = readGridWaveSettings()
+    listener({ growth: pulseAmount(strength, pulseBoost) * (thumperMax - 1), fallSec: edgeFallSec, shape: edgeShape })
   })
+}
+
+function readThumperRest(): number {
+  return readGridWaveSettings().thumperRest
 }
 
 export function VisualizerScene({ boxPx: readerBoxPx, fontFamily, fontSizePx: readerFontSizePx, sceneSeed, gridOutlineRef, onExit, orbGestures, solidMaxPixelRatio, pixelScale = 1 }: VisualizerSceneProps) {
@@ -226,6 +229,7 @@ export function VisualizerScene({ boxPx: readerBoxPx, fontFamily, fontSizePx: re
   const layout = useMemo(() => computeVisualizerLayout(width, height, boxPx, cutoutPx, bottomRowsAsked), [width, height, boxPx, cutoutPx, bottomRowsAsked])
   const { columns, originXPx, originYPx, stripRows, bottomStripRow, spectrumRow, spectrumRows, chromaRow, cutout } = layout
   const cutoutRound = useSyncExternalStore(subscribeGridWaveSettings, readCutoutRound)
+  const thumperRest = useSyncExternalStore(subscribeGridWaveSettings, readThumperRest)
   const songArea = useMemo(() => songListArea(layout), [layout])
   const bucketArea = useMemo(() => bucketListArea(layout), [layout])
   const filterArea = useMemo(() => poolFilterArea(layout), [layout])
@@ -678,7 +682,7 @@ export function VisualizerScene({ boxPx: readerBoxPx, fontFamily, fontSizePx: re
               } as CSSProperties}
             >
               <div className="visualizer-cutout-face">
-                <SolidCanvas className="empty-state-solid" seed={solid} animateTo={solid} active subscribeThump={subscribeSolidThump} maxPixelRatio={solidMaxPixelRatio} cornerRadiusPx={closure?.faceRadiusPx ?? 0} />
+                <SolidCanvas className="empty-state-solid" seed={solid} animateTo={solid} active subscribeThump={subscribeSolidThump} restScale={thumperRest} maxPixelRatio={solidMaxPixelRatio} cornerRadiusPx={closure?.faceRadiusPx ?? 0} />
               </div>
               <div className="visualizer-cutout-orb" />
             </div>
