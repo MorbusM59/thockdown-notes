@@ -19,6 +19,8 @@ import {
   POLE_ORBIT_MAX,
   PULSE_SEC_MAX,
   PULSE_SEC_MIN,
+  PULSE_WIDTH_MAX,
+  PULSE_WIDTH_MIN,
   PULSE_SPEED_MAX,
   PULSE_SPEED_MIN,
   SPECTRUM_DELAY_MAX_SEC,
@@ -277,7 +279,7 @@ export function VisualizerSceneControls({ visualizer, setVisualizer, uiMode, fol
           </OptionsSubsection>
           <OptionsSubsection label="Pulse" iconClass="fa-bullseye" folds={folds}>
           <div className="utility-setting-slider-stack" aria-label="Immersive pulse settings">
-            <OptionsSliderRows rows={[3, 3, 3]}>
+            <OptionsSliderRows rows={[3, 3, 3, 2]}>
               {mixSliders('visualizer-pulse', 'Immersive pulse', visualizer.immersive.pulseMix, visualizerDefaults.immersive.pulseMix, (pulseMix) => setVisualizer((prev) => ({ ...prev, immersive: { ...prev.immersive, pulseMix } })))}
               <CompactScrollbarSlider
                 id="visualizer-pulse-speed"
@@ -356,6 +358,32 @@ export function VisualizerSceneControls({ visualizer, setVisualizer, uiMode, fol
                 defaultValue={visualizerDefaults.immersive.cutoutRound}
                 formatValue={(value) => String(Math.round(value * 100))}
                 onCommit={(value) => setVisualizer((prev) => ({ ...prev, immersive: { ...prev.immersive, cutoutRound: value } }))}
+              />
+              <CompactScrollbarSlider
+                id="visualizer-pulse-width"
+                min={PULSE_WIDTH_MIN}
+                max={PULSE_WIDTH_MAX}
+                step={0.01}
+                value={visualizer.immersive.pulseWidth}
+                trackLabel="width"
+                tooltipLabel="Ring width (% of the cutout's half-side)"
+                ariaLabel="Immersive: center pulse ring width, percent of the cutout's half-side"
+                defaultValue={visualizerDefaults.immersive.pulseWidth}
+                formatValue={(value) => String(Math.round(value * 100))}
+                onCommit={(value) => setVisualizer((prev) => ({ ...prev, immersive: { ...prev.immersive, pulseWidth: value } }))}
+              />
+              <CompactScrollbarSlider
+                id="visualizer-pulse-width-hit"
+                min={0}
+                max={1}
+                step={0.01}
+                value={visualizer.immersive.pulseWidthHit}
+                trackLabel="by hit"
+                tooltipLabel="How far the hit's strength sets the ring's width (%)"
+                ariaLabel="Immersive: how far the hit's strength sets the center pulse ring's width, percent"
+                defaultValue={visualizerDefaults.immersive.pulseWidthHit}
+                formatValue={(value) => String(Math.round(value * 100))}
+                onCommit={(value) => setVisualizer((prev) => ({ ...prev, immersive: { ...prev.immersive, pulseWidthHit: value } }))}
               />
             </OptionsSliderRows>
           </div>

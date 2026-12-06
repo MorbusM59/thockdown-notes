@@ -62,6 +62,8 @@ export const MAX_PULSES = 20
 export interface PulseLaunch {
   /** Seconds the pulse lasts. */
   durationSec: number
+  /** The ring's inner edge as a share of its outer: 1 minus its width (`pulseRingWidth`), fixed for the pulse's life. */
+  inner: number
   /** The scale and opacity at `t` seconds after launch (GridWave's travel curve). */
   sample: (t: number) => { scale: number; opacity: number }
 }
@@ -100,7 +102,6 @@ uniform float period;      // one wave length, CSS px
 uniform vec2 centre;       // the face's centre, CSS px from the canvas's top left
 uniform float half_;       // the face's half-side, CSS px
 uniform float round_;      // corner radius, share of the half-side
-uniform float inner;       // the ring's inner edge, share of its outer
 uniform float softness;
 uniform float growth;
 uniform float cornerDim;
@@ -108,6 +109,7 @@ uniform vec4 tint;         // premultiplied
 uniform int count;   // pulses out; 0 with no face
 uniform float scale[${MAX_PULSES}];
 uniform float alpha[${MAX_PULSES}];
+uniform float inner[${MAX_PULSES}]; // each ring's inner edge, share of its outer
 out vec4 color;
 float strength(float g, float inr) {
   if (g <= inr || g >= 1.0) return 0.0;
@@ -155,12 +157,13 @@ void main() {
   for (int i = 0; i < ${MAX_PULSES}; i++) {
     if (i >= count) break;
     float s = scale[i];
+    float ri = inner[i];
     // Constant width: the ring's half-side-units width stays at its start.
-    float inr = mix(1.0 - (1.0 - inner) / s, inner, growth);
+    float inr = mix(1.0 - (1.0 - ri) / s, ri, growth);
     float k = strength(g / s, inr) * alpha[i];
     if (corner && cornerDim > 0.0) {
       float arc = max(round_ + g - 1.0, 1e-3);
-      float base = max(round_ + (1.0 - (1.0 - inner) * 0.5) - 1.0, 0.0) + 0.05;
+      float base = max(round_ + (1.0 - (1.0 - ri) * 0.5) - 1.0, 0.0) + 0.05;
       // Weighted by sin(2θ) across the corner (0 where it meets a side, 1 on
       // the diagonal) so the dimming joins the sides without a seam.
       float across = 2.0 * qo.x * qo.y / max(dot(qo, qo), 1e-6);
@@ -196,14 +199,12 @@ export const GridWaveCanvas = forwardRef<GridWaveCanvasHandle, {
   /** The face, in the canvas's CSS px: its left, top and side; null for none. */
   face: { left: number; top: number; size: number } | null
   round: number
-  /** The ring's inner edge as a share of its outer (1 - PULSE_RING_SHARE). */
-  inner: number
   pulseColor: string
   softness: number
   waveColor: string
   /** One wave length, CSS px. */
   periodPx: number
-}>(function GridWaveCanvas({ boxPx, originXPx, originYPx, face, round, inner, pulseColor, softness, waveColor, periodPx }, ref) {
+}>(function GridWaveCanvas({ boxPx, originXPx, originYPx, face, round, pulseColor, softness, waveColor, periodPx }, ref) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const launchRef = useRef<(pulse: PulseLaunch) => void>(() => {})
   const waveRef = useRef<(frame: WaveFrame) => void>(() => {})
@@ -239,7 +240,6 @@ export const GridWaveCanvas = forwardRef<GridWaveCanvasHandle, {
     gl.uniform2f(u('centre'), faceLeft + half, faceTop + half)
     gl.uniform1f(u('half_'), Math.max(half, 1e-3))
     gl.uniform1f(u('round_'), Math.max(0, Math.min(1, round)))
-    gl.uniform1f(u('inner'), inner)
     gl.uniform1f(u('softness'), softness)
     gl.uniform1f(u('growth'), RING_WIDTH_GROWTH)
     gl.uniform1f(u('cornerDim'), CORNER_DIMMING)
@@ -248,6 +248,7 @@ export const GridWaveCanvas = forwardRef<GridWaveCanvasHandle, {
     gl.uniform1f(u('period'), Math.max(periodPx, 1e-3))
     const locScale = u('scale')
     const locAlpha = u('alpha')
+    const locInner = u('inner')
     const locCount = u('count')
     const locWaveOpacity = u('waveOpacity')
     const locWaveCos = u('waveCos')
@@ -257,6 +258,7 @@ export const GridWaveCanvas = forwardRef<GridWaveCanvasHandle, {
     const live: Array<{ start: number; pulse: PulseLaunch }> = []
     const scales = new Float32Array(MAX_PULSES)
     const alphas = new Float32Array(MAX_PULSES)
+    const inners = new Float32Array(MAX_PULSES)
     let frame = 0
     let drawn = false
     let cssW = 0
@@ -281,6 +283,7 @@ export const GridWaveCanvas = forwardRef<GridWaveCanvasHandle, {
         const { scale, opacity } = entry.pulse.sample(Math.max(0, (now - entry.start) / 1000))
         scales[i] = scale
         alphas[i] = Math.max(0, opacity)
+        inners[i] = entry.pulse.inner
       })
       // The band layer: a square as wide as the scene's diagonal, centred,
       // turned about its centre, and the band one wave length to its left,
@@ -293,6 +296,7 @@ export const GridWaveCanvas = forwardRef<GridWaveCanvasHandle, {
       gl.uniform1i(locCount, hasFace ? live.length : 0)
       gl.uniform1fv(locScale, scales)
       gl.uniform1fv(locAlpha, alphas)
+      gl.uniform1fv(locInner, inners)
       gl.drawArrays(gl.TRIANGLES, 0, 3)
       drawn = true
       canvas.style.visibility = ''
@@ -339,7 +343,7 @@ export const GridWaveCanvas = forwardRef<GridWaveCanvasHandle, {
       gl.deleteBuffer(buffer)
       gl.deleteProgram(program)
     }
-  }, [boxPx, originXPx, originYPx, faceLeft, faceTop, faceSize, round, inner, pulseColor, softness, waveColor, periodPx])
+  }, [boxPx, originXPx, originYPx, faceLeft, faceTop, faceSize, round, pulseColor, softness, waveColor, periodPx])
 
   return (
     <span ref={host} style={{ display: 'contents' }} />
