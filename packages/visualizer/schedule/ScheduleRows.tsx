@@ -4,7 +4,7 @@
  * subsection holding the "+" below them.
  *
  * An entry is two rows, the width of six of the panel's buttons, on one
- * grid of 72 columns (a button 12, a chip 6, a time field 9, a day 9), so
+ * grid of 24 columns (a button 4, a chip 2, a time field 3, a day 3), so
  * both rows share their gaps and their row height:
  *   [on 2x2] [song set 2x2] [soundscape 2x2] [play] [hh] [mm] [edit 2x2]
  *                                            [stop] [hh] [mm]

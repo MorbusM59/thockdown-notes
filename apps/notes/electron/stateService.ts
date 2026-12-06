@@ -35,7 +35,8 @@ import { DEFAULT_MUSIC_SET_LIST_GROUPING, sanitizeMusicSetListGrouping } from '@
 import { sanitizeSidebarSections } from '../src/shared/sidebarSections';
 import { sanitizeBoxBevel } from '@thockdown/look/boxBevel';
 import { DEFAULT_TEXTURE_MATERIALS, TEXTURE_SURFACES, type TextureColorHsva, type TextureMaterialSettings, type TextureMaterialsBySurface, type TextureSurfaceKey } from '@thockdown/look/textureTypes';
-import { sanitizeSoundscapePreferences } from '@thockdown/soundscape/soundscape';
+import { sanitizeSoundscapePreferences, soundscapePresets } from '@thockdown/soundscape/soundscape';
+import { sanitizeSchedule } from '@thockdown/visualizer/schedule/schedule';
 import { DEFAULT_UI_FONT_KEY, DEFAULT_UI_FONT_SCALE, UI_FONT_OPTIONS, UI_FONT_SCALE_MIN, UI_FONT_SCALE_MAX, roundUiFontScale, type UiFontKey } from '@thockdown/look/uiTypography';
 
 const APP_STATE_FILE = 'app-state.json';
@@ -120,7 +121,7 @@ function sanitizeViewport(input: Partial<PersistedViewportState> | undefined): P
 }
 
 function sanitizeSidebarMode(input: unknown): SidebarMode {
-  if (input === 'date' || input === 'category' || input === 'archive' || input === 'trash' || input === 'external' || input === 'dashboard' || input === 'songs' || input === 'soundscapes' || input === 'find') {
+  if (input === 'date' || input === 'category' || input === 'archive' || input === 'trash' || input === 'external' || input === 'dashboard' || input === 'schedules' || input === 'songs' || input === 'soundscapes' || input === 'find') {
     return input;
   }
   return 'date';
@@ -592,6 +593,7 @@ function sanitizeMenu(input: Partial<PersistedMenuState> | undefined): Persisted
     musicReverbBypassed: sanitizeOptionalBoolean(input?.musicReverbBypassed),
     soundscapeChannel: sanitizeOptionalBoolean(input?.soundscapeChannel),
     soundkeeperTimer: input?.soundkeeperTimer === undefined ? undefined : sanitizeTimer(input.soundkeeperTimer),
+    soundkeeperSchedule: input?.soundkeeperSchedule === undefined ? undefined : sanitizeSchedule(input.soundkeeperSchedule, soundscapePresets(sanitizeSoundscapePreferences(input?.soundscapes))),
     musicActiveSlots: sanitizeMusicActiveSlots(input?.musicActiveSlots),
     musicPoolFilter: input?.musicPoolFilter === undefined ? undefined : sanitizePoolFilter(input.musicPoolFilter),
     musicPlayMode: input?.musicPlayMode === undefined ? undefined : sanitizePlayMode(input.musicPlayMode),

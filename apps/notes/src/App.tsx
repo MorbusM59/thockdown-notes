@@ -36,6 +36,8 @@ import { publishSoundstageControls, soundstageControlsFor } from '@thockdown/vis
 import { readNowPlaying, subscribeNowPlaying } from '@thockdown/visualizer/sound/nowPlaying'
 import { activeTimerSeconds, DEFAULT_TIMER, remainingText, sanitizeTimer, type TimerSettings } from '@thockdown/visualizer/schedule/timer'
 import { TimerPicker } from '@thockdown/visualizer/schedule/TimerPicker'
+import { ScheduleRows } from '@thockdown/visualizer/schedule/ScheduleRows'
+import { sanitizeSchedule, type Schedule } from '@thockdown/visualizer/schedule/schedule'
 import { advance, INITIAL_SESSION, pause as pauseSession, play as playSession } from './sound/soundkeeperSession'
 import { isTextEntryElement, keepFocusOnPress, mayHoldKeyboard } from '@thockdown/interaction/focusOwnership'
 import { focusEscapeHoldRing } from './editorSection/escapeHoldRingFocus'
@@ -65,7 +67,7 @@ import { SECTION_SELECTOR_GAP, SectionSelector, type SectionSelectorEntry } from
 import { SoundscapeDock, SoundscapeIconPicker, SoundscapesView } from './sidebar/SoundscapesView'
 import { PresetDock, PresetIconPicker } from '@thockdown/interaction/PresetListControls'
 import { LayoutDock, LayoutIconPicker } from './sidebar/LayoutDock'
-import { DEFAULT_SOUNDSCAPE_PREFERENCES, sanitizeSoundscapePreferences, type SoundscapePreferences } from '@thockdown/soundscape/soundscape'
+import { DEFAULT_SOUNDSCAPE_PREFERENCES, sanitizeSoundscapePreferences, soundscapePresets, type SoundscapePreferences } from '@thockdown/soundscape/soundscape'
 import {
   DEFAULT_GLAZE_SETTINGS,
   sanitizeGlazeSettings,
@@ -603,6 +605,7 @@ function createDefaultSidebarViewStateByMode(): SidebarViewStateByMode {
     trash: sanitizeSidebarViewState(undefined),
     external: sanitizeSidebarViewState(undefined),
     dashboard: sanitizeSidebarViewState(undefined),
+    schedules: sanitizeSidebarViewState(undefined),
     songs: sanitizeSidebarViewState(undefined),
     soundscapes: sanitizeSidebarViewState(undefined),
     find: sanitizeSidebarViewState(undefined),
@@ -2258,6 +2261,13 @@ function App() {
     }, Math.max(0, timerEndsAt - Date.now()))
     return () => window.clearTimeout(handle)
   }, [timerEndsAt])
+  // THE SCHEDULE (Soundkeeper's Schedules section, as on the phone). Its
+  // playback follows in its own change; until then it is edited and kept.
+  const soundscapePresetList = useMemo(() => soundscapePresets(soundscapePreferences), [soundscapePreferences])
+  const [schedule, setSchedule] = useState<Schedule>(() => sanitizeSchedule(null, []))
+  // A deleted soundscape leaves the entries that held it empty.
+  useEffect(() => setSchedule((current) => sanitizeSchedule(current, soundscapePresetList)), [soundscapePresetList])
+  const [editingScheduleEntryId, setEditingScheduleEntryId] = useState<string | null>(null)
   // The Dashboard's page: the pool list, or the timer's lengths (its dock's hourglass).
   const [dashboardPage, setDashboardPage] = useState<'songs' | 'timer'>('songs')
   useEffect(() => {
@@ -3262,6 +3272,7 @@ function App() {
       musicReverbBypassed,
       soundscapeChannel,
       soundkeeperTimer: timer,
+      soundkeeperSchedule: schedule,
       soundscapes: soundscapePreferences,
       musicActiveSlots,
       musicPoolFilter,
@@ -3412,6 +3423,7 @@ function App() {
     musicReverbBypassed,
     soundscapeChannel,
     timer,
+    schedule,
     soundscapePreferences,
     musicActiveSlots,
     musicPoolFilter,
@@ -5061,6 +5073,7 @@ ${markdownHtml}
               trash: sanitizeSidebarViewState(appState.menu.sidebarViewState?.trash),
               external: sanitizeSidebarViewState(appState.menu.sidebarViewState?.external),
               dashboard: sanitizeSidebarViewState(appState.menu.sidebarViewState?.dashboard),
+              schedules: sanitizeSidebarViewState(appState.menu.sidebarViewState?.schedules),
               songs: sanitizeSidebarViewState(appState.menu.sidebarViewState?.songs),
               soundscapes: sanitizeSidebarViewState(appState.menu.sidebarViewState?.soundscapes),
               find: sanitizeSidebarViewState(appState.menu.sidebarViewState?.find),
@@ -5218,6 +5231,7 @@ ${markdownHtml}
             setMusicReverbBypassed(appState.menu.musicReverbBypassed ?? false)
             setSoundscapeChannel(appState.menu.soundscapeChannel ?? true)
             setTimer(sanitizeTimer(appState.menu.soundkeeperTimer))
+            if (appState.menu.soundkeeperSchedule) setSchedule(appState.menu.soundkeeperSchedule)
             // Restored from the previous session: it rises from silence, as the music does.
             soundscapeEngine.fadeInNextStart(RESTORE_FADE_IN_SEC)
             setSoundscapePreferences(sanitizeSoundscapePreferences(appState.menu.soundscapes))
@@ -8812,6 +8826,18 @@ ${markdownHtml}
                             <TimerPicker timer={timer} onChange={setTimer} onPicked={() => setDashboardPage('songs')} />
                           </div>
                         ) : <PoolSongList scrollerRef={sidebarContentRef} focusRequest={null} onFocusRequestHandled={noPoolSongFocus} />}
+                      </div>
+                    ) : sidebarMode === 'schedules' ? (
+                      <div className="options-content sidebar-options-content" aria-label="Schedules">
+                        {soundkeeperSectionBar}
+                        <ScheduleRows
+                          schedule={schedule}
+                          presets={soundscapePresetList}
+                          musicSets={musicSets}
+                          onChange={setSchedule}
+                          editingId={editingScheduleEntryId}
+                          onEdit={setEditingScheduleEntryId}
+                        />
                       </div>
                     ) : sidebarMode === 'songs' ? (
                       isIconPickMode

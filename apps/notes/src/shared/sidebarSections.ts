@@ -58,8 +58,8 @@ export function rememberSidebarSection(sections: SidebarSections, mode: SidebarM
  * (packages/visualizer/soundkeeper/soundkeeperTabs.ts) that the desktop
  * draws so far, each a panel scrolled by the sidebar's content box.
  */
-export type SoundkeeperSection = 'dashboard' | 'songs' | 'soundscapes';
-export const SOUNDKEEPER_SECTIONS: readonly SoundkeeperSection[] = ['dashboard', 'songs', 'soundscapes'];
+export type SoundkeeperSection = 'dashboard' | 'songs' | 'soundscapes' | 'schedules';
+export const SOUNDKEEPER_SECTIONS: readonly SoundkeeperSection[] = ['dashboard', 'songs', 'soundscapes', 'schedules'];
 
 export function isSoundkeeperSection(mode: unknown): mode is SoundkeeperSection {
   return SOUNDKEEPER_SECTIONS.includes(mode as SoundkeeperSection);
