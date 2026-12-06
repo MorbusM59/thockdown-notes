@@ -2272,10 +2272,23 @@ function App() {
         setRunEndsAt(null)
         return
       }
-      const wait = Math.min(...begins.map((begin) => ((begin - second - 1 + SECONDS_PER_WEEK) % SECONDS_PER_WEEK) + 1))
+      const ahead = (at: number) => ((at - second - 1 + SECONDS_PER_WEEK) % SECONDS_PER_WEEK) + 1
+      const wait = Math.min(...begins.map(ahead))
       const nextAt = Date.now() + wait * 1000 - (Date.now() % 1000)
-      setRunEndsAt(owner !== null && ownerAt((second + wait) % SECONDS_PER_WEEK) === null ? nextAt : null)
-      handle = window.setTimeout(follow, wait * 1000 - (Date.now() % 1000))
+      const nextOwner = ownerAt((second + wait) % SECONDS_PER_WEEK)
+      setRunEndsAt(owner !== null && nextOwner === null ? nextAt : null)
+      // One entry following another crosses over LONG, COMPLETE at the new
+      // entry's start (docs/fades.md): the new owner is heard from LONG
+      // before it, so that switch is the next wake when it comes sooner.
+      const handsOver = owner !== null && nextOwner !== null && nextOwner !== owner
+      if (handsOver && wait <= FADE_LONG_SEC) {
+        setRunEntryId(nextOwner)
+        setRunEndsAt(null)
+        handle = window.setTimeout(follow, wait * 1000 - (Date.now() % 1000))
+        return
+      }
+      const wake = handsOver ? wait - FADE_LONG_SEC : wait
+      handle = window.setTimeout(follow, wake * 1000 - (Date.now() % 1000))
     }
     follow()
     return () => window.clearTimeout(handle)
@@ -2316,7 +2329,9 @@ function App() {
     const handle = window.setTimeout(() => {
       const before = sessionRef.current
       sessionRef.current = advance(before, Date.now(), before.scheduledId)
-      if (before.regular === 'playing' && sessionRef.current.regular === 'stopped') {
+      // A run waiting behind the timer takes over by crossfading (AudioControls'
+      // scheduleEntryId), so only a timer with nothing after it pauses.
+      if (before.regular === 'playing' && sessionRef.current.regular === 'stopped' && sourceOf(sessionRef.current) !== 'schedule') {
         // T3: the timer's end pauses what the listener plays.
         readNowPlaying().pauseMusic()
         setSoundscapePreferences((current) => (current.enabled ? { ...current, enabled: false } : current))
@@ -2332,7 +2347,9 @@ function App() {
   useEffect(() => {
     soundscapeEngine.apply(runEntry !== null
       ? (runPreset !== null ? { ...applySoundscapePreset(soundscapePreferences, runPreset, true), masterVolume: runEntry.mix.soundscape } : { ...soundscapePreferences, enabled: false })
-      : soundscapeChannel ? soundscapePreferences : { ...soundscapePreferences, enabled: false })
+      : soundscapeChannel ? soundscapePreferences : { ...soundscapePreferences, enabled: false },
+    // Into or between runs a change of soundscape is a LONG crossfade (docs/fades.md).
+    runEntry !== null ? FADE_LONG_SEC : undefined)
   }, [soundscapePreferences, soundscapeChannel, runEntry, runPreset])
   // The entry's master volume: the desktop's stand-in for the phone's media
   // volume (Joe, 2026-12-06), and the stage every whole-output fade of
@@ -6492,12 +6509,19 @@ ${markdownHtml}
       ? liveSoundstage
       : presetsOf(SOUNDSTAGE_KIND, soundstagePreferences).find((preset) => preset.id === runStageId)?.settings ?? NEUTRAL_SOUNDSTAGE
   ), [runStageId, liveSoundstage, soundstagePreferences])
+  // A change of ENTRY brings its stage in over the LONG crossfade (a time
+  // constant of a quarter of it reaches ~98% by its end); an edit glides short.
+  const stageGlideRef = useRef<{ id: string | null; glideSec: number | undefined }>({ id: null, glideSec: undefined })
+  if (stageGlideRef.current.id !== (runEntry?.id ?? null)) {
+    stageGlideRef.current = { id: runEntry?.id ?? null, glideSec: runEntry !== null ? FADE_LONG_SEC / 4 : undefined }
+  }
   useEffect(() => {
-    musicPlayerService.setConfig({ reverbFoliage: playedSoundstage.room, stereoWidth: playedSoundstage.width })
+    musicPlayerService.setConfig({ reverbFoliage: playedSoundstage.room, stereoWidth: playedSoundstage.width }, stageGlideRef.current.glideSec)
   }, [playedSoundstage.room, playedSoundstage.width])
   useEffect(() => {
-    musicPlayerService.setEqCurve(playedSoundstage.eq)
+    musicPlayerService.setEqCurve(playedSoundstage.eq, stageGlideRef.current.glideSec)
   }, [playedSoundstage.eq])
+  useEffect(() => { stageGlideRef.current.glideSec = undefined }, [playedSoundstage])
   // The live settings ARE the active stage's settings: an EDIT of them is
   // written into the active stage (`editActivePreset`). SELECTING a stage is
   // not an edit: its settings arrive over several state updates, none of
@@ -9280,6 +9304,7 @@ ${markdownHtml}
                 onPlaybackStateChange={queueActiveAppStateSave}
                 soundscapeChannel={soundscapeChannel}
                 scheduleHeard={runEntry !== null}
+                scheduleEntryId={runEntry?.id ?? null}
                 onScheduleOff={switchScheduleOff}
                 onSoundscapeChannelChange={setSoundscapeChannel}
                 onOpenDashboard={openSoundkeeperDashboard}

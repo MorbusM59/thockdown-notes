@@ -122,12 +122,20 @@ export class SoundscapeEngine {
    * open at full volume. Only the volume fades. Dropped if what is applied
    * next is silent, so a later start by hand is quick again.
    */
+  private switchSec = SOUNDSCAPE_SWITCH_SEC;
+
   fadeInNextStart(seconds: number): void {
     this.startFadeSec = seconds;
   }
 
-  apply(preferences: SoundscapePreferences): void {
+  /**
+   * Plays `preferences`. A change of soundscape crosses over `switchSec`
+   * (default SOUNDSCAPE_SWITCH_SEC; the desktop schedule passes LONG,
+   * docs/fades.md).
+   */
+  apply(preferences: SoundscapePreferences, switchSec = SOUNDSCAPE_SWITCH_SEC): void {
     this.preferences = preferences;
+    this.switchSec = switchSec;
     if (!isSoundscapeAudible(preferences)) {
       this.recovery.cancel();
       this.startFadeSec = null;
@@ -195,7 +203,7 @@ export class SoundscapeEngine {
       // the soundscape that plays, so its id stays put.
       const switching = this.sentConfiguration !== null
         && preferences.activePresetId !== this.sentPresetId;
-      playback.configure(configuration, switching ? SOUNDSCAPE_SWITCH_SEC : 0);
+      playback.configure(configuration, switching ? this.switchSec : 0);
       this.sentConfiguration = serialised;
     }
     this.sentPresetId = preferences.activePresetId;

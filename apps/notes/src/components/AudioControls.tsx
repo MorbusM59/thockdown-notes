@@ -1,4 +1,5 @@
 import { encodeTooltip } from '@thockdown/interaction/tooltipContent'
+import { FADE_LONG_SEC } from '@thockdown/audio/fades'
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { mixHeard, switchMusicChannel, switchSoundscapeChannel, toggleMix } from '@thockdown/visualizer/sound/mixTransport'
 import type { MusicPoolFilter, MusicSet, MusicSongEntry, PlaylistSlot, PlaylistCountsResult } from '@thockdown/visualizer/shared/audioPlayer'
@@ -126,6 +127,13 @@ export interface AudioControlsProps {
   onSoundscapeChannelChange: (on: boolean) => void
   /** A scheduled run is what is heard: play/pause pauses it by switching the schedule off (docs/soundkeeper-session.md, P3). */
   scheduleHeard: boolean
+  /**
+   * The schedule entry heard now, or null. When it changes to another entry
+   * while music plays (a run following a run, or a run taking over from a
+   * timer) and the song leaves the pool, the next song comes in on a LONG
+   * crossfade (docs/fades.md) instead of a cut.
+   */
+  scheduleEntryId: string | null
   onScheduleOff: () => void
   /** Opens Soundkeeper's Dashboard in the sidebar (the bar's last button). */
   onOpenDashboard: () => void
@@ -173,6 +181,7 @@ export const AudioControls = memo(function AudioControls({
   soundscapeChannel,
   onSoundscapeChannelChange,
   scheduleHeard,
+  scheduleEntryId,
   onScheduleOff,
   onOpenDashboard,
   initialSongId,
@@ -299,10 +308,10 @@ export const AudioControls = memo(function AudioControls({
    */
   const playSong = useCallback(async (
     song: MusicSongEntry,
-    options: { position?: StartPosition; recordInHistory?: boolean } = {},
+    options: { position?: StartPosition; recordInHistory?: boolean; crossfadeSec?: number } = {},
   ) => {
     setCurrentSong(song)
-    await musicPlayerService.play(song.filePath)
+    await musicPlayerService.play(song.filePath, options.crossfadeSec)
     if (options.recordInHistory !== false) {
       historyRef.current = pushPlayed(historyRef.current, song.id)
     }
@@ -337,6 +346,7 @@ export const AudioControls = memo(function AudioControls({
   const advanceToNextSong = useCallback(async (
     slotsOverride?: PlaylistSlot[],
     startAtSec = 0,
+    crossfadeSec = 0,
   ) => {
     const slots = slotsOverride ?? poolSlotsRef.current
     if (slots.length === 0) {
@@ -359,7 +369,7 @@ export const AudioControls = memo(function AudioControls({
         return
       }
       try {
-        await playSong(next, startAtSec > 0 ? { position: { fromStart: startAtSec } } : {})
+        await playSong(next, startAtSec > 0 ? { position: { fromStart: startAtSec }, crossfadeSec } : { crossfadeSec })
         return
       } catch (err) {
         if (err instanceof MissingFileError) {
@@ -675,12 +685,15 @@ export const AudioControls = memo(function AudioControls({
    * once the pool changes to hold a song (`waitingForPoolRef`).
    */
   // The wait ends once a song plays, whichever route started it.
-  const advanceFollowingPool = useCallback(async () => {
-    await advanceToNextSong()
+  const advanceFollowingPool = useCallback(async (crossfadeSec = 0) => {
+    await advanceToNextSong(undefined, 0, crossfadeSec)
     if (currentSongRef.current) waitingForPoolRef.current = false
   }, [advanceToNextSong])
   const currentSongSetIds = currentSong?.setIds
+  const scheduleEntryIdRef = useRef(scheduleEntryId)
   useEffect(() => {
+    const previousEntryId = scheduleEntryIdRef.current
+    scheduleEntryIdRef.current = scheduleEntryId
     // Keyed on what can change membership (the sets, the filter, the song's own sets, the counts), not on the
     // song: a song chosen from outside the pool plays until the pool next changes.
     if (waitingForPoolRef.current && !isPlaying) {
@@ -692,9 +705,9 @@ export const AudioControls = memo(function AudioControls({
     if (!isPlaying || !song) return
     if (createPoolMatcher({ slots: activeSlots, filter: poolFilter })(song)) return
     waitingForPoolRef.current = true
-    void advanceFollowingPool()
+    void advanceFollowingPool(scheduleEntryId !== null && scheduleEntryId !== previousEntryId ? FADE_LONG_SEC : 0)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- isPlaying and the song are read, not watched (above)
-  }, [activeSlots, poolFilter, currentSongSetIds, counts, advanceFollowingPool])
+  }, [activeSlots, poolFilter, currentSongSetIds, counts, advanceFollowingPool, scheduleEntryId])
 
   const addPathsToMusicSet = useCallback(async (slot: PlaylistSlot, paths: string[]): Promise<boolean> => {
     if (paths.length === 0) return false

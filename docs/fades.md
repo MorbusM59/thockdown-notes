@@ -108,7 +108,14 @@ the level reached, so a change mid-fade carries on), driven by `App.tsx`: a
 run fades in LONG from its start time, a change of entry moves the master
 over LONG, and a run ending with nothing after it, or a timer longer than
 `TIMER_SHORT_MAX_SEC` ending with nothing after it, fades out LONG so as to be
-silent at that moment. NOT BUILT YET: the long CROSSFADE between two entries
-and from a timer into a run (it needs a second music stream on desktop; Joe
-chose that on 2026-12-06, plan pending his OK under the sync guard), so those
-two cases switch at the moment itself.
+silent at that moment. The LONG crossfades are built the phone's way: the music on two streams
+(`MusicPlayerService.play`'s `crossfadeSec`: the playing element moves to
+`outgoing` and falls to silence on its own lane gain while the new one
+rises on its own; position, duration, the beat clock and the analysis read
+only the incoming element, from its first frame; anything the listener does
+meanwhile cuts the outgoing one by the instant fade), the soundscape by the
+engine's own transition (`SoundscapeEngine.apply`'s `switchSec`), the entry's
+soundstage gliding over the same span. One entry following another is heard
+from LONG before its start, so the crossfade is complete AT it. A timer
+handing over to a run starts its crossfade AT the timer's end (the phone
+starts it a LONG fade early); desktop does not do that yet.
