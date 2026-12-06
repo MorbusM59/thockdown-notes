@@ -67,6 +67,9 @@ export interface NativeMusicPlugin {
   setPlaybackLog(options: { on: boolean }): Promise<void>
   getPlaybackLog(): Promise<{ text: string }>
   clearPlaybackLog(): Promise<void>
+  /** The Android main thread's slow messages, for the Frames log (MainThreadWatch.java). */
+  setMainThreadWatch(options: { on: boolean }): Promise<void>
+  addListener(event: 'mainThreadSlow', listener: (data: { ms: number; what: string }) => void): Promise<PluginListenerHandle>
   /** A line from the page into the playback log. */
   addLogLine(options: { line: string }): Promise<void>
   /** A line was added to the playback log. */
