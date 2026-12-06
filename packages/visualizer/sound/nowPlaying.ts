@@ -60,6 +60,8 @@ export type NowPlaying = {
    * no way to say it yet.
    */
   likeSong: ((id: number, steps: number) => void) | null
+  /** Choose the order the pool plays in (`pool.playMode`). */
+  setPlayMode: (mode: PlayMode) => void
 }
 
 /** What an add button picks: songs one by one, or a folder and everything under it. */
@@ -86,6 +88,7 @@ let current: NowPlaying = {
   addPathsToMusicSet: async () => false,
   setPoolFilter: () => {},
   likeSong: null,
+  setPlayMode: () => {},
   levels: { volume: 0, reverb: 0, room: 0 },
   setLevel: () => {},
 }
@@ -112,6 +115,7 @@ export function publishNowPlaying(next: NowPlaying): void {
     && next.addPathsToMusicSet === current.addPathsToMusicSet
     && next.setPoolFilter === current.setPoolFilter
     && next.likeSong === current.likeSong
+    && next.setPlayMode === current.setPlayMode
     && next.levels === current.levels
     && next.setLevel === current.setLevel
   ) return

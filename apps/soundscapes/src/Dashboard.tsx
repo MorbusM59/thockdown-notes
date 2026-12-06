@@ -25,7 +25,7 @@ import { mixHeard, switchSoundscapeChannel, toggleMix } from './mixTransport'
 import type { RegularMode } from './backgroundAudioHost'
 import { audioOutputIcon, BLUETOOTH_B_PATH, readAudioConnection, resumeAudioConnection, subscribeAudioConnection } from './audioRoute'
 import { readDockFolds, subscribeDashboardPage, toggleDashboardPage, toggleDockBottom, type DashboardPage } from './dashboardPage'
-import { readMusicChannel, readMusicPlaying, setMusicChannel, setPlayMode, startMusic, subscribeMusicPlaying } from './mobileMusicPlayer'
+import { readMusicChannel, readMusicPlaying, setMusicChannel, startMusic, subscribeMusicPlaying } from './mobileMusicPlayer'
 
 const PLAY_MODES = PLAY_MODE_CHOICES
 
@@ -512,7 +512,7 @@ export function DashboardDock({ page, onOpenPool, timeLeft, timerFace, timerLabe
               aria-label={label}
               aria-pressed={playMode === mode}
               onClick={() => {
-                setPlayMode(mode)
+                nowPlaying.setPlayMode(mode)
                 setSorting(false)
               }}
             >

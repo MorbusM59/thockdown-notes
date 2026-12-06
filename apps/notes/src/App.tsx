@@ -8970,6 +8970,7 @@ ${markdownHtml}
                 poolFilter={musicPoolFilter}
                 onPoolFilterChange={setMusicPoolFilter}
                 playMode={musicPlayMode}
+                onPlayModeChange={setMusicPlayMode}
                 soundscapePreferences={soundscapePreferences}
                 onSoundscapePreferencesChange={setSoundscapePreferences}
                 initialSongId={musicRestoreSongId}

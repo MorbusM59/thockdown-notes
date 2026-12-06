@@ -412,6 +412,7 @@ function publish(): void {
     pool: { slots, active: catalog.activeSetIds, counts: setCounts(catalog), filter: catalog.filter, playMode: catalog.playMode },
     musicSets: catalog.sets,
     levels,
+    setPlayMode,
   })
 }
 

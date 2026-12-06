@@ -113,6 +113,7 @@ export interface AudioControlsProps {
   onPoolFilterChange: (filter: MusicPoolFilter) => void
   /** The order the pool plays in (musicPool.ts's PlayMode). */
   playMode: PlayMode
+  onPlayModeChange: (mode: PlayMode) => void
   /**
    * Procedural ambience preferences. The player shows only the on/off switch
    * and the master volume (a wheel over that switch); everything else is in
@@ -159,6 +160,7 @@ export const AudioControls = memo(function AudioControls({
   poolFilter,
   onPoolFilterChange,
   playMode,
+  onPlayModeChange,
   soundscapePreferences,
   onSoundscapePreferencesChange,
   barRow,
@@ -885,6 +887,7 @@ export const AudioControls = memo(function AudioControls({
       setPoolFilter,
       // The desktop's way to like a song is still to be designed.
       likeSong: null,
+      setPlayMode: onPlayModeChange,
       levels: publishedLevels,
       setLevel: publishedSetLevel,
     })
@@ -903,6 +906,7 @@ export const AudioControls = memo(function AudioControls({
     purgeMusicSet,
     removeFromMusicSet,
     addToMusicSet,
+    onPlayModeChange,
     addPathsToMusicSet,
     setPoolFilter,
     publishedLevels,
