@@ -31,7 +31,7 @@ import { commitPoolFilterDraft, readPoolFilterFields, readShownPoolFilter, setPo
 import { FLAT_EQ_CURVE, sanitizeEqCurve, type EqPoint } from '@thockdown/visualizer/shared/musicEqCurve'
 import { DEFAULT_KEYSTROKE_SOUND_PREFERENCES, KEYSTROKE_CHANNEL_IDS, KEYSTROKE_SOUND_KIND, NEUTRAL_KEYSTROKE_SOUND, sanitizeKeystrokeSoundPreferences, type KeystrokeSoundPreferences, type KeystrokeSoundSettings } from './shared/keystrokeSounds'
 import { activeSoundstage, DEFAULT_SOUNDSTAGE_PREFERENCES, NEUTRAL_SOUNDSTAGE, sameSoundstage, sanitizeSoundstagePreferences, SOUNDSTAGE_KIND, withActiveSoundstage, type SoundstagePreferences, type SoundstageSettings } from '@thockdown/visualizer/shared/soundstages'
-import { activePreset, editActivePreset, type PresetList } from '@thockdown/interaction/presetList'
+import { activePreset, editActivePreset, presetsOf, type PresetList } from '@thockdown/interaction/presetList'
 import { publishSoundstageControls, soundstageControlsFor } from '@thockdown/visualizer/sound/soundstageControls'
 import { readNowPlaying, subscribeNowPlaying } from '@thockdown/visualizer/sound/nowPlaying'
 import { activeTimerSeconds, DEFAULT_TIMER, remainingText, sanitizeTimer, type TimerSettings } from '@thockdown/visualizer/schedule/timer'
@@ -2314,7 +2314,7 @@ function App() {
     return () => window.clearTimeout(handle)
   }, [sessionDeadline, publishSession])
   // What the run plays (R2): its entry's soundscape, song set and volumes,
-  // whatever the live switches and volumes say. Its soundstage is not applied yet.
+  // whatever the live switches and volumes say; its soundstage is playedSoundstage below.
   const runEntry: ScheduleEntry | null = scheduleRunHeard ? schedule.entries.find((entry) => entry.id === runEntryId) ?? null : null
   const runPreset = runEntry?.presetId == null ? null : soundscapePresetList.find((preset) => preset.id === runEntry.presetId) ?? null
   useEffect(() => {
@@ -6429,13 +6429,6 @@ ${markdownHtml}
   // The music's room foliage, stereo width and EQ curve: Options > Music.
   // Volume, reverb and room size are written by the music bar (AudioControls),
   // which applies its mute and bypass flags to them.
-  useEffect(() => {
-    musicPlayerService.setConfig({ reverbFoliage: musicReverbFoliage, stereoWidth: musicStereoWidth })
-  }, [musicReverbFoliage, musicStereoWidth])
-  useEffect(() => {
-    musicPlayerService.setEqCurve(musicEqCurve)
-  }, [musicEqCurve])
-
   // SOUNDSTAGES (shared/soundstages.ts): the live settings ARE the stage;
   // which stage is active is derived from them, never stored.
   const liveSoundstage = useMemo<SoundstageSettings>(() => ({
@@ -6445,6 +6438,22 @@ ${markdownHtml}
     size: musicReverbRoom,
     room: musicReverbFoliage,
   }), [musicEqCurve, musicStereoWidth, musicReverbAmount, musicReverbRoom, musicReverbFoliage])
+  // What the music PLAYS through: the live stage, or while a schedule entry
+  // is heard, that entry's stage by id in its current settings (Neutral when
+  // it was deleted), as the phone does (docs/soundkeeper-session.md). The
+  // live settings stay as they were and are back when the run ends.
+  const runStageId = runEntry?.stageId ?? null
+  const playedSoundstage = useMemo<SoundstageSettings>(() => (
+    runStageId === null
+      ? liveSoundstage
+      : presetsOf(SOUNDSTAGE_KIND, soundstagePreferences).find((preset) => preset.id === runStageId)?.settings ?? NEUTRAL_SOUNDSTAGE
+  ), [runStageId, liveSoundstage, soundstagePreferences])
+  useEffect(() => {
+    musicPlayerService.setConfig({ reverbFoliage: playedSoundstage.room, stereoWidth: playedSoundstage.width })
+  }, [playedSoundstage.room, playedSoundstage.width])
+  useEffect(() => {
+    musicPlayerService.setEqCurve(playedSoundstage.eq)
+  }, [playedSoundstage.eq])
   // The live settings ARE the active stage's settings: an EDIT of them is
   // written into the active stage (`editActivePreset`). SELECTING a stage is
   // not an edit: its settings arrive over several state updates, none of
@@ -9202,11 +9211,11 @@ ${markdownHtml}
                 onVolumeChange={setMusicVolume}
                 isMuted={musicMuted}
                 onMutedChange={setMusicMuted}
-                reverbAmount={musicReverbAmount}
+                reverbAmount={playedSoundstage.reverb}
                 onReverbAmountChange={setMusicReverbAmount}
-                reverbRoom={musicReverbRoom}
+                reverbRoom={playedSoundstage.size}
                 onReverbRoomChange={setMusicReverbRoom}
-                isReverbBypassed={musicReverbBypassed}
+                isReverbBypassed={runEntry === null && musicReverbBypassed}
                 onReverbBypassedChange={setMusicReverbBypassed}
                 activeSlots={runEntry !== null ? (runSetId !== null ? [runSetId] : []) : musicActiveSlots}
                 onActiveSlotsChange={setMusicActiveSlots}
