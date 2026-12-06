@@ -251,17 +251,17 @@ export interface VisualizerImmersive {
   pulseFadeSec: number
   /**
    * PULSE_WIDTH_MIN to PULSE_WIDTH_MAX: the pulse ring's width, as a share of
-   * the face's half-side at the rim where it sets off (0.25, the ring as it
-   * always was).
+   * the face's half-side at the rim where it sets off: the width a full hit
+   * draws (default 0.5).
    */
   pulseWidth: number
   /**
-   * 0 to 1: how far the strength of the hit sets the ring's width. At 0 every
-   * ring is `pulseWidth` wide; at 1 a ring is `pulseWidth` times the hit's
-   * strength (the pulse mix's response, before the signal boost); between
-   * them in proportion (`pulseRingWidth`).
+   * 0 to 1, the width's BOOST: at 0 a ring is `pulseWidth` times the hit's
+   * strength (the pulse mix's response, before the signal boost), so only a
+   * full hit reaches `pulseWidth`; at 1 every ring is `pulseWidth` wide;
+   * between them in proportion (`pulseRingWidth`).
    */
-  pulseWidthHit: number
+  pulseWidthBoost: number
   /** 0 to 1: how gradually the pulse's ring fades at its edges (`pulseRingStrength`); 0 is a hard-edged band, 1 a smooth bell. */
   pulseSoftness: number
   /**
@@ -350,17 +350,25 @@ export function waveTertiaryBeats(waveTurn: number): number | null {
 }
 /** The base every layout's immersive block is built from; neither side's default as it stands (`defaultVisualizer`). */
 /** The pulse ring's width range (`VisualizerImmersive.pulseWidth`), a share of the face's half-side. */
-export const PULSE_WIDTH_MIN = 0.02
-export const PULSE_WIDTH_MAX = 0.6
+export const PULSE_WIDTH_MIN = 0.125
+export const PULSE_WIDTH_MAX = 1
+/** The narrowest ring a faint hit still draws. */
+const PULSE_RING_MIN = 0.02
+/**
+ * The widest ring drawn. A ring as wide as the half-side would have its inner
+ * edge at the centre, where the travel (inner edge scaled out to the far
+ * corner) divides by zero, so the full-width setting draws just short of it.
+ */
+const PULSE_RING_MAX = 0.95
 
 /**
  * A pulse ring's width for a hit of `strength` (0..1): `width` scaled toward
- * the strength by `hitShare` (`VisualizerImmersive.pulseWidthHit`), never
- * below PULSE_WIDTH_MIN so a faint hit still draws a ring.
+ * the strength, lifted toward flat by `boost` (`VisualizerImmersive.pulseWidthBoost`):
+ * `width x (boost + (1 - boost) x strength)`, kept within PULSE_RING_MIN and PULSE_RING_MAX.
  */
-export function pulseRingWidth(width: number, hitShare: number, strength: number): number {
+export function pulseRingWidth(width: number, boost: number, strength: number): number {
   const s = Math.max(0, Math.min(1, strength))
-  return Math.max(PULSE_WIDTH_MIN, width * (1 - hitShare + hitShare * s))
+  return Math.min(PULSE_RING_MAX, Math.max(PULSE_RING_MIN, width * (boost + (1 - boost) * s)))
 }
 
 /** The Thumper's slider ranges (`VisualizerImmersive.thumperRest`, `thumperMax`). */
@@ -373,7 +381,7 @@ export const THUMPER_SPRING_MAX = 8
 export const THUMPER_DAMPING_MIN = 0.05
 export const THUMPER_DAMPING_MAX = 2
 
-export const DEFAULT_VISUALIZER_IMMERSIVE: VisualizerImmersive = { glareStrength: 1, flairStrength: 0.5, glazeStrengthOffset: 0.05, glareMinStacks: 3, flairMinSources: 2, swayRange: 180, swayCycle: 8, swaySpread: 0.5, swayPush: 60, swayReturn: 0.4, swayDrift: -30, poleOrbit: 0.04, poleOrbitCycle: 32, waveBoxes: 128, waveBeats: 4, waveTurn: 0, waveShape: 0, waveFallSec: 0.25, pulseSpeed: 20, pulseHalfLifeSec: 5, pulseFadeSec: 5, pulseSoftness: 1, pulseWidth: 0.25, pulseWidthHit: 0, pulseBoost: 1, thumperRest: 1, thumperMax: 1.1, thumperSpringHz: 3, thumperDamping: 0.3, cutoutRound: 0, spectrumDelaySec: 0, spectrumGravity: 1000, crestDelaySec: 0.7, crestFallReduction: 0, spectrumStripRows: 7, waveMix: { thump: 0, pierce: 1, tick: 0 }, glazeMix: { thump: 0, pierce: 1, tick: 0 }, pulseMix: { thump: 1, pierce: 0, tick: 0 } }
+export const DEFAULT_VISUALIZER_IMMERSIVE: VisualizerImmersive = { glareStrength: 1, flairStrength: 0.5, glazeStrengthOffset: 0.05, glareMinStacks: 3, flairMinSources: 2, swayRange: 180, swayCycle: 8, swaySpread: 0.5, swayPush: 60, swayReturn: 0.4, swayDrift: -30, poleOrbit: 0.04, poleOrbitCycle: 32, waveBoxes: 128, waveBeats: 4, waveTurn: 0, waveShape: 0, waveFallSec: 0.25, pulseSpeed: 20, pulseHalfLifeSec: 5, pulseFadeSec: 5, pulseSoftness: 1, pulseWidth: 0.5, pulseWidthBoost: 0.5, pulseBoost: 1, thumperRest: 1, thumperMax: 1.1, thumperSpringHz: 3, thumperDamping: 0.3, cutoutRound: 0, spectrumDelaySec: 0, spectrumGravity: 1000, crestDelaySec: 0.7, crestFallReduction: 0, spectrumStripRows: 7, waveMix: { thump: 0, pierce: 1, tick: 0 }, glazeMix: { thump: 0, pierce: 1, tick: 0 }, pulseMix: { thump: 1, pierce: 0, tick: 0 } }
 
 export const BEAT_CONTRAST_MAX = 0.95
 /**
@@ -704,7 +712,7 @@ function sanitizeImmersive(input: unknown, d: VisualizerImmersive, legacyPulseMi
     pulseSoftness: bounded(source.pulseSoftness, 0, 1, d.pulseSoftness),
     pulseBoost: bounded(source.pulseBoost, 0, 1, d.pulseBoost),
     pulseWidth: bounded(source.pulseWidth, PULSE_WIDTH_MIN, PULSE_WIDTH_MAX, d.pulseWidth),
-    pulseWidthHit: bounded(source.pulseWidthHit, 0, 1, d.pulseWidthHit),
+    pulseWidthBoost: bounded(source.pulseWidthBoost, 0, 1, d.pulseWidthBoost),
     thumperRest: bounded(source.thumperRest, THUMPER_REST_MIN, THUMPER_REST_MAX, d.thumperRest),
     thumperMax: bounded(source.thumperMax, THUMPER_MAX_MIN, THUMPER_MAX_MAX, d.thumperMax),
     thumperSpringHz: bounded(source.thumperSpringHz, THUMPER_SPRING_MIN, THUMPER_SPRING_MAX, d.thumperSpringHz),

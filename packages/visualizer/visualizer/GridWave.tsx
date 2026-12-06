@@ -337,11 +337,11 @@ export function GridWave({ boxPx, originXPx, originYPx, cutout, cutoutRound }: {
     const running: Array<Animation | null> = layers.map(() => null)
     const startedAt: number[] = layers.map(() => -Infinity)
     const unsubscribe = subscribePulseHits((strength) => {
-      const { pulseBoost, pulseWidth: baseWidth, pulseWidthHit } = readGridWaveSettings()
+      const { pulseBoost, pulseWidth: baseWidth, pulseWidthBoost } = readGridWaveSettings()
       const amount = pulseAmount(strength, pulseBoost)
       const { pulseExitGauge: exitGauge, pulseHalfPx: halfPx, boxPx: box, pulseSpeed: speed, pulseHalfLifeSec: halfLife, pulseFadeSec: fadeSec } = pulseInputs.current
       // The shader draws each ring at its own width; the prerendered layers only at the base width.
-      const width = shaderPulse ? pulseRingWidth(baseWidth, pulseWidthHit, strength) : baseWidth
+      const width = shaderPulse ? pulseRingWidth(baseWidth, pulseWidthBoost, strength) : baseWidth
       const innerPx = halfPx * (1 - width)
       const startScale = pulseStartScale(width)
       const exitScale = innerPx > 0 ? (exitGauge * halfPx) / innerPx : 0

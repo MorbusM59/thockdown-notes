@@ -377,13 +377,13 @@ export function VisualizerSceneControls({ visualizer, setVisualizer, uiMode, fol
                 min={0}
                 max={1}
                 step={0.01}
-                value={visualizer.immersive.pulseWidthHit}
-                trackLabel="by hit"
-                tooltipLabel="How far the hit's strength sets the ring's width (%)"
-                ariaLabel="Immersive: how far the hit's strength sets the center pulse ring's width, percent"
-                defaultValue={visualizerDefaults.immersive.pulseWidthHit}
+                value={visualizer.immersive.pulseWidthBoost}
+                trackLabel="boost"
+                tooltipLabel="Ring width lift for weak hits (%)"
+                ariaLabel="Immersive: center pulse ring width boost, percent"
+                defaultValue={visualizerDefaults.immersive.pulseWidthBoost}
                 formatValue={(value) => String(Math.round(value * 100))}
-                onCommit={(value) => setVisualizer((prev) => ({ ...prev, immersive: { ...prev.immersive, pulseWidthHit: value } }))}
+                onCommit={(value) => setVisualizer((prev) => ({ ...prev, immersive: { ...prev.immersive, pulseWidthBoost: value } }))}
               />
             </OptionsSliderRows>
           </div>
