@@ -13,6 +13,7 @@
 import { logPlayback } from './playbackLog'
 import { createRecovery, reportFailure } from '@thockdown/audio/healthLog'
 import { volumeGain } from '@thockdown/audio/volumeLaw'
+import { frameEvent } from './frameLog'
 import {
   getNextActiveSlotsForSelection,
   type MusicPoolFilter,
@@ -191,6 +192,7 @@ export function subscribeMusicPlaying(listener: () => void): () => void {
  */
 async function playSong(songId: number): Promise<void> {
   logPlayback(() => `playSong ${songId}`)
+  frameEvent(() => `PRESS song ${songId}`, true)
   if (!plugin || stageJson === null) return
   setMusicChannel(true)
   setPlaying(true)
