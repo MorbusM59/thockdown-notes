@@ -439,11 +439,12 @@ ${shortcutTable()}
 
 In the middle of the window's top bar.
 
-- **Play or pause**: **Music**.
-- **Skip forward**: right-click **Music**. **Next song**: hold right-click on **Music**.
+- **Play or pause**: the wide button in the middle plays or pauses the music and the soundscape together.
+- **Music** and **Soundscape** (either side of it) switch each in or out of what plays. Right-click **Soundscape**: next soundscape.
+- **Skip forward**: right-click play/pause. **Next song**: hold right-click on it.
 - **Volume**: the **Music** and **Ambient** sliders.
-- **Filter what plays**: **Filter** switches the filter on and off, keeping what you typed. Type in its field; it applies when you leave the field. \`Esc\` empties it.
-- **Soundstage**: **Soundstages** (the headphones), then pick one.
+- **Soundkeeper**: the cogwheel opens its **Dashboard** in the sidebar.
+- **Filter what plays**: in the visualizer, type to filter. **Soundstage**: in the visualizer, click the solid; or Options → Sound.
 - **Visualizer**: the eye, or \`F5\`. See [Visualizer](${guideLink('NOTES-EDITING', 'visualizer')}).
 - **Soundscape**: see [Soundscapes](${guideLink('APPEARANCE-SETTINGS', 'soundscapes')}).
 - **Media keys** and your system's media controls work too.

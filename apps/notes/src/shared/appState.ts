@@ -5,7 +5,7 @@ import type { PlayMode } from '@thockdown/visualizer/shared/musicPool';
 import type { SidebarSections } from './sidebarSections';
 import type { EqPoint } from '@thockdown/visualizer/shared/musicEqCurve';
 import type { SoundstagePreferences } from '@thockdown/visualizer/shared/soundstages';
-import type { MusicBarRow, MusicPoolFilter } from '@thockdown/visualizer/shared/audioPlayer';
+import type { MusicPoolFilter } from '@thockdown/visualizer/shared/audioPlayer';
 import type { FeatureToggles } from './features';
 import type { TypingTrailSettings } from './typingTrailSettings';
 import type { VisualizerFont } from '@thockdown/visualizer/shared/visualizerFont';
@@ -222,8 +222,8 @@ export interface PersistedMenuState {
   musicMuted?: boolean;
   /** Reverb bypassed; both the reverb and the room button reflect this one flag. */
   musicReverbBypassed?: boolean;
-  /** What the music bar's second row shows (`audioPlayer.ts`'s `MusicBarRow`). */
-  musicBarRow?: MusicBarRow;
+  /** The soundscape's channel switch (the music bar's soundscape button); absent reads as on. */
+  soundscapeChannel?: boolean;
   musicActiveSlots?: number[];
   /** The pool's search (`audioPlayer.ts`'s `MusicPoolFilter`), set in the visualizer. */
   musicPoolFilter?: MusicPoolFilter;

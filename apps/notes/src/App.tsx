@@ -23,7 +23,6 @@ import {
   EMPTY_POOL_FILTER,
   FACTORY_MUSIC_SETS,
   sanitizePoolFilter,
-  type MusicBarRow,
   type MusicPoolFilter,
   type MusicSet,
 } from '@thockdown/visualizer/shared/audioPlayer'
@@ -2222,15 +2221,16 @@ function App() {
   // remembered copy -- see PersistedMenuState's note on why.
   const [musicMuted, setMusicMuted] = useState(false)
   const [musicReverbBypassed, setMusicReverbBypassed] = useState(false)
-  const [musicBarRow, setMusicBarRow] = useState<MusicBarRow>('levels')
   // The soundscape engine follows this state and nothing else: every change --
   // a control, the player's switch, a restore from disk -- reaches it through
   // this one effect, so there is no path that updates the sound without the
   // state or the state without the sound.
   const [soundscapePreferences, setSoundscapePreferences] = useState<SoundscapePreferences>(DEFAULT_SOUNDSCAPE_PREFERENCES)
+  // The soundscape's channel switch: switched out, a playing soundscape is silent (the phone's model, mixTransport.ts).
+  const [soundscapeChannel, setSoundscapeChannel] = useState(true)
   useEffect(() => {
-    soundscapeEngine.apply(soundscapePreferences)
-  }, [soundscapePreferences])
+    soundscapeEngine.apply(soundscapeChannel ? soundscapePreferences : { ...soundscapePreferences, enabled: false })
+  }, [soundscapePreferences, soundscapeChannel])
   const [musicActiveSlots, setMusicActiveSlots] = useState<import('@thockdown/visualizer/shared/audioPlayer').PlaylistSlot[]>([])
   const [musicSets, setMusicSets] = useState<MusicSet[]>(() =>
     FACTORY_MUSIC_SETS.map((set) => ({ ...set })),
@@ -3228,7 +3228,7 @@ function App() {
       musicStereoWidth,
       musicMuted,
       musicReverbBypassed,
-      musicBarRow,
+      soundscapeChannel,
       soundscapes: soundscapePreferences,
       musicActiveSlots,
       musicPoolFilter,
@@ -3377,7 +3377,7 @@ function App() {
     musicStereoWidth,
     musicMuted,
     musicReverbBypassed,
-    musicBarRow,
+    soundscapeChannel,
     soundscapePreferences,
     musicActiveSlots,
     musicPoolFilter,
@@ -3667,6 +3667,7 @@ function App() {
   // bringing the sidebar up if it is hidden.
   const showSidebarInModeRef = useRef(showSidebarInMode)
   showSidebarInModeRef.current = showSidebarInMode
+  const openSoundkeeperDashboard = useCallback(() => showSidebarInModeRef.current('dashboard'), [])
   useEffect(() => registerMusicLibraryPresenter(() => showSidebarInModeRef.current('songs')), [])
   useEffect(() => registerDictionaryPresenter(() => showSidebarInModeRef.current('options')), [])
 
@@ -5181,7 +5182,7 @@ ${markdownHtml}
             setMusicStereoWidth(sanitizeStereoWidth(appState.menu.musicStereoWidth))
             setMusicMuted(appState.menu.musicMuted ?? false)
             setMusicReverbBypassed(appState.menu.musicReverbBypassed ?? false)
-            setMusicBarRow(appState.menu.musicBarRow ?? 'levels')
+            setSoundscapeChannel(appState.menu.soundscapeChannel ?? true)
             // Restored from the previous session: it rises from silence, as the music does.
             soundscapeEngine.fadeInNextStart(RESTORE_FADE_IN_SEC)
             setSoundscapePreferences(sanitizeSoundscapePreferences(appState.menu.soundscapes))
@@ -9023,8 +9024,9 @@ ${markdownHtml}
                 initialWasPlaying={musicRestoreWasPlaying}
                 playbackStateRef={musicPlaybackRef}
                 onPlaybackStateChange={queueActiveAppStateSave}
-                barRow={musicBarRow}
-                onBarRowChange={setMusicBarRow}
+                soundscapeChannel={soundscapeChannel}
+                onSoundscapeChannelChange={setSoundscapeChannel}
+                onOpenDashboard={openSoundkeeperDashboard}
               />
 
               <div className="window-controls window-controls-right" aria-label="Window controls right">

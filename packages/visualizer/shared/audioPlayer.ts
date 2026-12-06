@@ -329,16 +329,6 @@ export function songListTitleText(song: Pick<MusicSongEntry, 'title' | 'filePath
 
 /** The visualizer's song search, shared by the song list and the next pick. */
 /**
- * What the music bar's second row shows: the two volume sliders, or in
- * their place the soundstages or the pool filter (`AudioControls.tsx`).
- */
-export type MusicBarRow = 'levels' | 'soundstages' | 'filter';
-
-export function sanitizeMusicBarRow(input: unknown): MusicBarRow | undefined {
-  return input === 'levels' || input === 'soundstages' || input === 'filter' ? input : undefined;
-}
-
-/**
  * The pool filter: a query, and whether it is in effect. Switching it off keeps
  * the query for when it is switched on again; an empty query filters nothing
  * either way. Editing the query switches it on.

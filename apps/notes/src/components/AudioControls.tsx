@@ -1,7 +1,7 @@
 import { encodeTooltip } from '@thockdown/interaction/tooltipContent'
-import { memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import { FieldActionButton } from '@thockdown/interaction/FieldActionButton'
-import type { MusicBarRow, MusicPoolFilter, MusicSet, MusicSongEntry, PlaylistSlot, PlaylistCountsResult } from '@thockdown/visualizer/shared/audioPlayer'
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { mixHeard, switchMusicChannel, switchSoundscapeChannel, toggleMix } from '@thockdown/visualizer/sound/mixTransport'
+import type { MusicPoolFilter, MusicSet, MusicSongEntry, PlaylistSlot, PlaylistCountsResult } from '@thockdown/visualizer/shared/audioPlayer'
 import type { PlayMode } from '@thockdown/visualizer/shared/musicPool'
 import { createPoolMatcher, samePoolFilter, songAlbumText, songArtistText, songTitleText } from '@thockdown/visualizer/shared/audioPlayer'
 import {
@@ -36,9 +36,6 @@ import { publishNowPlaying, type MusicAddSource, type SoundLevels } from '@thock
 // below) starts at silence behind a closed low-pass and ramps up over this span.
 import { RESTORE_FADE_IN_SEC } from '@thockdown/soundscape/audioOutputBus'
 import { armHold, HOLD_CONFIRM_MS } from '@thockdown/interaction/holdTiming'
-import { readSoundstageControls, subscribeSoundstageControls } from '@thockdown/visualizer/sound/soundstageControls'
-import { commitPoolFilterDraft, readShownPoolFilter, setPoolFilterQuery, subscribePoolFilterDraft, togglePoolFilter } from '@thockdown/visualizer/visualizer/poolFilterDraft'
-import { PresetMark } from '@thockdown/interaction/PresetMark'
 import { isTextEntryElement } from '@thockdown/interaction/focusOwnership'
 import { beginBackgroundWork } from '../shared/backgroundWork'
 
@@ -124,9 +121,11 @@ export interface AudioControlsProps {
    */
   soundscapePreferences: SoundscapePreferences
   onSoundscapePreferencesChange: (preferences: SoundscapePreferences) => void
-  /** What the second row shows. Owned by the parent so it survives a restart. */
-  barRow: MusicBarRow
-  onBarRowChange: (row: MusicBarRow) => void
+  /** The soundscape's CHANNEL switch (the phone's model, mixTransport.ts): off, the soundscape plays silent. */
+  soundscapeChannel: boolean
+  onSoundscapeChannelChange: (on: boolean) => void
+  /** Opens Soundkeeper's Dashboard in the sidebar (the bar's last button). */
+  onOpenDashboard: () => void
   /** DB id of the song that was last active in the previous session, if any. */
   initialSongId?: number | null
   /** Playback position (seconds) to resume the initial song at. */
@@ -168,8 +167,9 @@ export const AudioControls = memo(function AudioControls({
   onMusicChannelChange,
   soundscapePreferences,
   onSoundscapePreferencesChange,
-  barRow,
-  onBarRowChange,
+  soundscapeChannel,
+  onSoundscapeChannelChange,
+  onOpenDashboard,
   initialSongId,
   initialPositionSec,
   initialWasPlaying,
@@ -1093,20 +1093,19 @@ export const AudioControls = memo(function AudioControls({
   }, [isVisualizerMode, handlePlayToggle, startSeekHold, stopSeekScrub, jumpSong, handleSeekActivate])
 
   // ---------------------------------------------------------------- render
-  // Two rows six buttons wide. The top row is fixed: Music (a button and a
-  // half), Filter, Visualizer (the centre), Soundstages, Soundscape (a button
-  // and a half). The second row shows the two volume
-  // sliders, or in their place the stages or the pool filter: the two toggles
-  // both claim it, so pressing one replaces the other, and pressing the one
-  // that is showing gives the row back to the sliders. Filter is also the
-  // filter's switch, lit while it is on: switching it off closes its row and
-  // keeps the query.
+  // Two rows six buttons wide. The top row: Visualizer, the music's channel,
+  // the mix's play/pause (two buttons wide), the soundscape's channel, and
+  // Soundkeeper (its Dashboard in the sidebar). The second row: the two volumes.
 
-  const soundstage = useSyncExternalStore(subscribeSoundstageControls, readSoundstageControls)
-  const toggleRow = (row: MusicBarRow) => onBarRowChange(barRow === row ? 'levels' : row)
   const soundscape = activeSoundscape(soundscapePreferences)
   const nextSoundscape = nextSoundscapePreset(soundscapePreferences)
-  const filterQuery = poolFilter.query.trim()
+  // THE MIX (mixTransport.ts, as on the phone): one play/pause for the music
+  // and the soundscape together, and a channel switch for each. On the desktop
+  // the soundscape's regular mode is its preferences' `enabled`, playing or not.
+  const soundscapeMode = soundscapePreferences.enabled ? 'playing' as const : 'stopped' as const
+  const heard = mixHeard(isPlaying, soundscapePreferences.enabled && soundscapeChannel)
+  const setSoundscapeMode = (mode: 'playing' | 'paused') => onSoundscapePreferencesChange({ ...soundscapePreferences, enabled: mode === 'playing' })
+  const pauseSoundscape = () => setSoundscapeMode('paused')
 
   return (
     <div className="audio-controls" aria-label="Audio player controls">
@@ -1115,43 +1114,6 @@ export const AudioControls = memo(function AudioControls({
         style={{ '--audio-grid-columns': AUDIO_GRID_COLUMNS } as React.CSSProperties}
       >
         <div className="audio-top-row">
-          <button
-            type="button"
-            className={`audio-ctrl-btn audio-wide-btn${isPlaying ? ' is-active' : ''}`}
-            data-tooltip={encodeTooltip({ intention: 'Music', value: songLabel, gestures: [{ press: 'right', intention: 'Skip forward' }, { press: 'holdRight', intention: 'Next song' }] })}
-            aria-label={isPlaying ? 'Pause music' : 'Play music'}
-            aria-pressed={isPlaying}
-            onClick={() => {
-              // Nothing to play from: show the Songs view, where sets are filled and chosen.
-              if (!isPlaying && activeSlots.length === 0) openMusicLibrary()
-              else void handlePlayToggle()
-            }}
-            data-secondary-press="action"
-            onContextMenu={(event) => event.preventDefault()}
-            onPointerDown={handleMusicPointerDown}
-            onPointerUp={handleMusicPointerUp}
-            onPointerCancel={cancelMusicHold}
-            onMouseLeave={cancelMusicHold}
-          >
-            <span className="fa-solid fa-compact-disc" aria-hidden="true" />
-          </button>
-
-          <button
-            type="button"
-            className={`audio-ctrl-btn${poolFilter.enabled ? ' is-active' : ''}`}
-            data-tooltip={encodeTooltip({ intention: 'Filter', value: (poolFilter.enabled && filterQuery) || undefined })}
-            aria-label="Filter songs"
-            aria-pressed={poolFilter.enabled}
-            onClick={() => {
-              // The button is the filter's switch: on opens its row, off closes it, the query kept either way.
-              const on = !poolFilter.enabled
-              togglePoolFilter()
-              onBarRowChange(on ? 'filter' : barRow === 'filter' ? 'levels' : barRow)
-            }}
-          >
-            <span className="fa-solid fa-filter" aria-hidden="true" />
-          </button>
-
           <button
             type="button"
             className={`audio-ctrl-btn${isVisualizerMode ? ' is-active' : ''}`}
@@ -1165,22 +1127,42 @@ export const AudioControls = memo(function AudioControls({
 
           <button
             type="button"
-            className={`audio-ctrl-btn${barRow === 'soundstages' ? ' is-active' : ''}`}
-            data-tooltip="Soundstages"
-            aria-label="Soundstages"
-            aria-pressed={barRow === 'soundstages'}
-            onClick={() => toggleRow('soundstages')}
+            className={`audio-ctrl-btn${musicChannel ? ' is-active' : ''}`}
+            data-tooltip={encodeTooltip({ intention: 'Music', value: songLabel })}
+            aria-label={musicChannel ? 'Switch the music out' : 'Switch the music in'}
+            aria-pressed={musicChannel}
+            onClick={() => switchMusicChannel(!musicChannel, heard)}
           >
-            <span className="fa-solid fa-headphones" aria-hidden="true" />
+            <span className="fa-solid fa-compact-disc" aria-hidden="true" />
           </button>
 
           <button
             type="button"
-            className={`audio-ctrl-btn audio-wide-btn${soundscapePreferences.enabled ? ' is-active' : ''}`}
+            className="audio-ctrl-btn audio-wide-btn"
+            data-tooltip={encodeTooltip({ intention: heard ? 'Pause' : 'Play', gestures: [{ press: 'right', intention: 'Skip forward' }, { press: 'holdRight', intention: 'Next song' }] })}
+            aria-label={heard ? 'Pause' : 'Play'}
+            onClick={() => {
+              // Nothing to play from: show the Songs section, where sets are filled and chosen.
+              if (!heard && musicChannel && activeSlots.length === 0 && !soundscapeChannel) openMusicLibrary()
+              else toggleMix(heard, setSoundscapeMode, pauseSoundscape)
+            }}
+            data-secondary-press="action"
+            onContextMenu={(event) => event.preventDefault()}
+            onPointerDown={handleMusicPointerDown}
+            onPointerUp={handleMusicPointerUp}
+            onPointerCancel={cancelMusicHold}
+            onMouseLeave={cancelMusicHold}
+          >
+            <span className={`fa-solid ${heard ? 'fa-pause' : 'fa-play'}`} aria-hidden="true" />
+          </button>
+
+          <button
+            type="button"
+            className={`audio-ctrl-btn${soundscapeChannel ? ' is-active' : ''}`}
             data-tooltip={encodeTooltip({ intention: 'Soundscape', value: soundscape.name, gestures: [{ press: 'right', intention: 'Next soundscape' }] })}
-            aria-label={soundscapePreferences.enabled ? 'Stop the soundscape' : 'Play the soundscape'}
-            aria-pressed={soundscapePreferences.enabled}
-            onClick={() => onSoundscapePreferencesChange({ ...soundscapePreferences, enabled: !soundscapePreferences.enabled })}
+            aria-label={soundscapeChannel ? 'Switch the soundscape out' : 'Switch the soundscape in'}
+            aria-pressed={soundscapeChannel}
+            onClick={() => switchSoundscapeChannel(!soundscapeChannel, heard, soundscapeMode, setSoundscapeMode, onSoundscapeChannelChange)}
             data-secondary-press="action"
             onContextMenu={(event) => {
               event.preventDefault()
@@ -1189,117 +1171,44 @@ export const AudioControls = memo(function AudioControls({
           >
             <span className="fa-solid fa-podcast" aria-hidden="true" />
           </button>
+
+          <button
+            type="button"
+            className="audio-ctrl-btn"
+            data-tooltip="Soundkeeper"
+            aria-label="Soundkeeper"
+            onClick={onOpenDashboard}
+          >
+            <span className="fa-solid fa-gear" aria-hidden="true" />
+          </button>
         </div>
 
-        {barRow === 'soundstages' ? (
-          Array.from({ length: AUDIO_GRID_COLUMNS }, (_, index) => {
-            const stage = soundstage.presets[index]
-            if (!stage) return <span key={`empty-${index}`} className="audio-grid-cell" aria-hidden="true" />
-            const isActive = soundstage.activeId === stage.id
-            return (
-              <button
-                key={stage.id}
-                type="button"
-                className={`audio-ctrl-btn audio-sound-btn${isActive ? ' is-active' : ''}`}
-                data-tooltip={stage.name}
-                aria-label={`${stage.name} soundstage`}
-                aria-pressed={isActive}
-                onClick={() => soundstage.select(stage.id)}
-              >
-                <PresetMark preset={stage} lettersClassName="audio-playlist-custom-label" />
-              </button>
-            )
-          })
-        ) : barRow === 'filter' ? (
-          <MusicBarFilter />
-        ) : (
-          <>
-            <div className="audio-slider-cell">
-              <CompactScrollbarSlider
-                id="music-bar-music-volume"
-                value={toDisplayLevel(volume)}
-                min={0}
-                max={SOUND_LEVEL_MAX_DISPLAY}
-                step={1}
-                trackLabel="Music"
-                ariaLabel="Music volume"
-                dimmed={isMuted}
-                onCommit={handleMusicSlider}
-              />
-            </div>
-            <div className="audio-slider-cell">
-              <CompactScrollbarSlider
-                id="music-bar-ambient-volume"
-                value={toDisplayLevel(soundscapePreferences.masterVolume)}
-                min={0}
-                max={SOUND_LEVEL_MAX_DISPLAY}
-                step={1}
-                trackLabel="Ambient"
-                ariaLabel="Soundscape volume"
-                onCommit={(display) => onSoundscapePreferencesChange({ ...soundscapePreferences, masterVolume: fromDisplayLevel(display) })}
-              />
-            </div>
-          </>
-        )}
+        <div className="audio-slider-cell">
+          <CompactScrollbarSlider
+            id="music-bar-music-volume"
+            value={toDisplayLevel(volume)}
+            min={0}
+            max={SOUND_LEVEL_MAX_DISPLAY}
+            step={1}
+            trackLabel="Music"
+            ariaLabel="Music volume"
+            dimmed={isMuted}
+            onCommit={handleMusicSlider}
+          />
+        </div>
+        <div className="audio-slider-cell">
+          <CompactScrollbarSlider
+            id="music-bar-ambient-volume"
+            value={toDisplayLevel(soundscapePreferences.masterVolume)}
+            min={0}
+            max={SOUND_LEVEL_MAX_DISPLAY}
+            step={1}
+            trackLabel="Ambient"
+            ariaLabel="Soundscape volume"
+            onCommit={(display) => onSoundscapePreferencesChange({ ...soundscapePreferences, masterVolume: fromDisplayLevel(display) })}
+          />
+        </div>
       </div>
     </div>
   )
 })
-
-/**
- * The pool filter in the music bar's second row: the same filter as the
- * visualizer's field (`visualizer/poolFilterDraft.ts`), followed as typed by
- * anything showing the shown filter and handed to playback when the field
- * is left. Enter or Tab leaves it; Escape empties it first. It takes the
- * keyboard when it appears, because showing it is asking to type.
- */
-function MusicBarFilter() {
-  const filter = useSyncExternalStore(subscribePoolFilterDraft, readShownPoolFilter)
-  const inputRef = useRef<HTMLInputElement | null>(null)
-  const [isFocused, setIsFocused] = useState(false)
-  return (
-    <>
-      <input
-        ref={inputRef}
-        className="audio-filter-field"
-        type="text"
-        value={filter.query}
-        aria-label="Filter songs"
-        spellCheck={false}
-        autoComplete="off"
-        autoFocus
-        onChange={(event) => setPoolFilterQuery(event.currentTarget.value)}
-        onFocus={() => setIsFocused(true)}
-        onBlur={() => {
-          setIsFocused(false)
-          commitPoolFilterDraft()
-        }}
-        onKeyDown={(event) => {
-          if (event.key === 'Enter' || event.key === 'Tab') {
-            event.preventDefault()
-            event.currentTarget.blur()
-          } else if (event.key === 'Escape') {
-            event.preventDefault()
-            setPoolFilterQuery('')
-            event.currentTarget.blur()
-          }
-        }}
-      />
-      {/* The row's sixth column: applying the filter while it is being typed
-          in, and clearing the applied filter (committed at once, the field
-          left alone) while it is not. */}
-      <FieldActionButton
-        className="audio-ctrl-btn"
-        icon="fa-filter"
-        submitLabel="Filter"
-        isFieldFocused={isFocused}
-        hasValue={filter.query !== ''}
-        onSubmit={() => inputRef.current?.blur()}
-        onClear={() => {
-          setPoolFilterQuery('')
-          commitPoolFilterDraft()
-        }}
-      />
-    </>
-  )
-}
