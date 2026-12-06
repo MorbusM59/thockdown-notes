@@ -321,6 +321,53 @@ final class OutputLane {
         }
     }
 
+    /**
+     * THE CUT'S READY SIGNAL, its silence half: waits until a fade-out under
+     * way has reached silence, at most `boundMs` (a lane that stops being
+     * mixed, as at a halt, cannot finish its fade). The writer signals when
+     * a fade-out ends (mixInto). Returns at once when nothing is fading out.
+     */
+    void awaitFadedOut(long boundMs) {
+        long deadline = System.nanoTime() + (boundMs * 1_000_000L);
+        synchronized (output) {
+            try {
+                while (fadingOut()) {
+                    long left = (deadline - System.nanoTime()) / 1_000_000L;
+                    if (left <= 0) return;
+                    output.wait(left);
+                }
+            } catch (InterruptedException ignored) {
+                Thread.currentThread().interrupt();
+            }
+        }
+    }
+
+    /** A cut's first half: fade out over `seconds` from where the fade is, unless the lane is held for it already or not playing. */
+    void fadeOutForCut(double seconds) {
+        synchronized (output) {
+            if (!started || paused || fade.held()) return;
+            atSilence = null;
+            fade.set(0f, seconds);
+        }
+    }
+
+    /**
+     * Before a cut: a lane playing (not paused) is held silent for the cut's
+     * entry, keeping the entry time of a transition that already held it
+     * (LaneFade.holdSilentUnlessHeld), and what it queued of the old audio is
+     * dropped. Returns whether the lane is held, i.e. the cut enters from
+     * silence.
+     */
+    boolean holdForCut(double seconds) {
+        synchronized (output) {
+            if (!started || paused) return fade.held();
+            atSilence = null;
+            end = Math.min(end, playhead);
+            fade.holdSilentUnlessHeld(seconds);
+            return true;
+        }
+    }
+
     /** Whether anything of the lane is heard now: playing at a fade above silence, or still fading out. */
     boolean audibleNow() {
         synchronized (output) {
@@ -455,6 +502,10 @@ final class OutputLane {
         }
         fade.beginBlock();
         int available = started ? (int) Math.max(0, Math.min(frames, end - playhead)) : 0;
+        // Running dry within this block or the instant fade after it: fade
+        // out so the queue's end is never a hard stop (LaneFade.starving).
+        if (started && end - playhead < frames + (Fades.INSTANT_SEC * sampleRate)) fade.starving(Fades.INSTANT_SEC);
+        boolean wasFadingOut = fadingOut();
         // The gains move only once audio has arrived: a renderer takes a
         // moment to start, and a fade-in run over that silence would be over
         // before the first sample, which then starts at full level.
@@ -471,6 +522,8 @@ final class OutputLane {
             mix[(index * 2) + 1] += right;
             peak = Math.max(peak, Math.max(Math.abs(left), Math.abs(right)));
         }
+        // A cut waiting for the fade-out to finish (awaitFadedOut) goes on.
+        if (wasFadingOut && !fadingOut()) output.notifyAll();
         if (fade.value() <= 0f || volume < SILENT) DeviceVolume.laneSilent();
         // A lane not started yet has nothing heard either, whatever its fade.
         if (fade.value() <= 0f || !started) postAtSilence();
