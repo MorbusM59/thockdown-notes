@@ -1002,7 +1002,7 @@ final class MusicSession {
                     // A pause's fade, so nothing clicks, and then nothing of the
                     // song left queued, so no later play hears it again; the song
                     // heard is gone from the screen.
-output.pauseAndEmpty();
+                    output.pauseAndEmpty();
                     heardId = null;
                     heardSeconds = 0;
                     report();
