@@ -159,6 +159,7 @@ function followChannel(on: boolean): void {
   channelOn = on
   if (!on) setPlaying(false)
   for (const listener of playingListeners) listener()
+  publish()
 }
 
 export function readMusicChannel(): boolean {
@@ -171,6 +172,7 @@ function setPlaying(next: boolean): void {
   if (next === playing) return
   playing = next
   for (const listener of playingListeners) listener()
+  publish()
 }
 
 /** Whether the music plays, for useSyncExternalStore. */
@@ -413,6 +415,11 @@ function publish(): void {
     musicSets: catalog.sets,
     levels,
     setPlayMode,
+    musicChannel: channelOn,
+    musicPlaying: playing,
+    setMusicChannel,
+    startMusic,
+    pauseMusic,
   })
 }
 

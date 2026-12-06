@@ -119,7 +119,7 @@ import { publishSoundstageControls, soundstageControlsFor, steppedSoundstagePref
 import { loadTab, saveTab, type MobileTab } from './mobileTabList'
 import { musicStageOf, nativeMusic } from './nativeMusic'
 import { readMusicPlaying, setMusicChannel, setMusicStage, startMobileMusicPlayer } from './mobileMusicPlayer'
-import { mixHeard, switchSoundscapeChannel, toggleMix } from './mixTransport'
+import { mixHeard, switchSoundscapeChannel, toggleMix } from '@thockdown/visualizer/sound/mixTransport'
 import { cueTrackerHit } from '@thockdown/visualizer/sound/musicBeat'
 import type { OrbGestures } from '@thockdown/visualizer/visualizer/orbGestures'
 import { loadBeatSettings, loadVisualizerDouble, loadVisualizerFont, loadVisualizerState, saveBeatSettings, saveVisualizerDouble, saveVisualizerFont, saveVisualizerState } from './visualizerStore'

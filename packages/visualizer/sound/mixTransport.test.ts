@@ -1,12 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const music = vi.hoisted(() => ({ pauseMusic: vi.fn(), startMusic: vi.fn(async () => {}) }))
-vi.mock('./mobileMusicPlayer', () => music)
-const route = vi.hoisted(() => ({ connected: true, readAudioConnection: vi.fn(), resumeAudioConnection: vi.fn() }))
-route.readAudioConnection.mockImplementation(() => ({ connected: route.connected }))
-vi.mock('./audioRoute', () => route)
+vi.mock('./nowPlaying', () => ({ readNowPlaying: () => music }))
+const route = { connected: true, resumeAudioConnection: vi.fn() }
 
-import { mixHeard, switchSoundscapeChannel, toggleMix } from './mixTransport'
+import { installMixPorts, mixHeard, switchSoundscapeChannel, toggleMix } from './mixTransport'
+
+installMixPorts({ readConnected: () => route.connected, resumeConnection: () => route.resumeAudioConnection(), log: () => {} })
 
 describe('the mix transport', () => {
   beforeEach(() => {

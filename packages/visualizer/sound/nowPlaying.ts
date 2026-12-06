@@ -62,6 +62,16 @@ export type NowPlaying = {
   likeSong: ((id: number, steps: number) => void) | null
   /** Choose the order the pool plays in (`pool.playMode`). */
   setPlayMode: (mode: PlayMode) => void
+  /** Whether the music's channel is in the mix: switched out, the music does not play (the transport plays the rest). */
+  musicChannel: boolean
+  /** Whether the music plays now. */
+  musicPlaying: boolean
+  /** Switch the music's channel in or out of the mix; out, the music pauses. */
+  setMusicChannel: (on: boolean) => void
+  /** Start the music if its channel is in and it is not playing (a song from the pool). */
+  startMusic: () => Promise<void>
+  /** Pause the music if it plays. */
+  pauseMusic: () => void
 }
 
 /** What an add button picks: songs one by one, or a folder and everything under it. */
@@ -89,6 +99,11 @@ let current: NowPlaying = {
   setPoolFilter: () => {},
   likeSong: null,
   setPlayMode: () => {},
+  musicChannel: true,
+  musicPlaying: false,
+  setMusicChannel: () => {},
+  startMusic: async () => {},
+  pauseMusic: () => {},
   levels: { volume: 0, reverb: 0, room: 0 },
   setLevel: () => {},
 }
@@ -116,6 +131,11 @@ export function publishNowPlaying(next: NowPlaying): void {
     && next.setPoolFilter === current.setPoolFilter
     && next.likeSong === current.likeSong
     && next.setPlayMode === current.setPlayMode
+    && next.musicChannel === current.musicChannel
+    && next.musicPlaying === current.musicPlaying
+    && next.setMusicChannel === current.setMusicChannel
+    && next.startMusic === current.startMusic
+    && next.pauseMusic === current.pauseMusic
     && next.levels === current.levels
     && next.setLevel === current.setLevel
   ) return

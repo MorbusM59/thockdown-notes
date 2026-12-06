@@ -2223,6 +2223,7 @@ function App() {
   )
   const [musicPoolFilter, setMusicPoolFilter] = useState<MusicPoolFilter>(EMPTY_POOL_FILTER)
   const [musicPlayMode, setMusicPlayMode] = useState<PlayMode>('mix')
+  const [musicChannel, setMusicChannel] = useState(true)
   // The EQ curve (shared/musicEqCurve.ts) and the soundstages (shared/soundstages.ts).
   const [musicEqCurve, setMusicEqCurve] = useState<EqPoint[]>(() => FLAT_EQ_CURVE.map((point) => ({ ...point })))
   const [soundstagePreferences, setSoundstagePreferences] = useState<SoundstagePreferences>(DEFAULT_SOUNDSTAGE_PREFERENCES)
@@ -3218,6 +3219,7 @@ function App() {
       musicActiveSlots,
       musicPoolFilter,
       musicPlayMode,
+      musicChannel,
       musicSoundstages: soundstagePreferences,
       musicEqCurve,
       musicLastSongId: musicPlaybackRef.current.songId ?? undefined,
@@ -3366,6 +3368,7 @@ function App() {
     musicActiveSlots,
     musicPoolFilter,
     musicPlayMode,
+    musicChannel,
     soundstagePreferences,
     musicEqCurve,
     darkMode,
@@ -5173,6 +5176,7 @@ ${markdownHtml}
             }
             if (appState.menu.musicPoolFilter) setMusicPoolFilter(sanitizePoolFilter(appState.menu.musicPoolFilter))
             if (appState.menu.musicPlayMode) setMusicPlayMode(sanitizePlayMode(appState.menu.musicPlayMode))
+            setMusicChannel(appState.menu.musicChannel ?? true)
             setSoundstagePreferences(sanitizeSoundstagePreferences(appState.menu.musicSoundstages))
             setMusicEqCurve(sanitizeEqCurve(appState.menu.musicEqCurve))
             if (typeof appState.menu.musicLastSongId === 'number') {
@@ -8971,6 +8975,8 @@ ${markdownHtml}
                 onPoolFilterChange={setMusicPoolFilter}
                 playMode={musicPlayMode}
                 onPlayModeChange={setMusicPlayMode}
+                musicChannel={musicChannel}
+                onMusicChannelChange={setMusicChannel}
                 soundscapePreferences={soundscapePreferences}
                 onSoundscapePreferencesChange={setSoundscapePreferences}
                 initialSongId={musicRestoreSongId}

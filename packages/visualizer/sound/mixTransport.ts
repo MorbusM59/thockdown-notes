@@ -6,12 +6,30 @@
  * A button shows what a press WILL DO, not what is: play while nothing is
  * heard, pause while anything is. There is no stop: pausing during a
  * scheduled run switches the schedule off, visibly, rather than holding it
- * back unseen (SoundscapePlaybackService.pauseAll).
+ * back unseen (SoundscapePlaybackService.pauseAll). Shared by both apps.
  */
-import { logPlayback } from './playbackLog'
-import { pauseMusic, startMusic } from './mobileMusicPlayer'
-import type { RegularMode } from './backgroundAudioHost'
-import { readAudioConnection, resumeAudioConnection } from './audioRoute'
+import { readNowPlaying } from './nowPlaying'
+
+/** The soundscape's own mode, as each app's soundscape transport reports it. */
+export type RegularMode = 'playing' | 'paused' | 'stopped'
+
+/**
+ * What the transport needs from the platform beyond the music (which it reaches
+ * through `nowPlaying.ts`): whether the output is connected and how to resume
+ * on it, and a log line. The phone installs its audio route and Playback log
+ * (`installMixPorts`); the desktop's output is always connected and keeps no log.
+ */
+export type MixPorts = {
+  readConnected: () => boolean
+  resumeConnection: () => void
+  log: (line: () => string) => void
+}
+
+let ports: MixPorts = { readConnected: () => true, resumeConnection: () => {}, log: () => {} }
+
+export function installMixPorts(next: MixPorts): void {
+  ports = next
+}
 
 /** Regular mode as this page sets it (MobileSoundscapeApp's `setRegularMode`). */
 export type SoundscapeTransport = (mode: 'playing' | 'paused') => void
@@ -31,24 +49,24 @@ export type MixTap = 'resume' | 'pause' | 'play'
 
 /** A tap: resumes a disconnected output, else pauses whatever is heard (`pauseSoundscape`), else plays both. Returns what it did. */
 export function toggleMix(heard: boolean, setSoundscape: SoundscapeTransport, pauseSoundscape: () => void): MixTap {
-  logPlayback(() => `toggleMix (heard ${heard}, connected ${readAudioConnection().connected})`)
-  if (!readAudioConnection().connected) {
-    resumeAudioConnection()
+  ports.log(() => `toggleMix (heard ${heard}, connected ${ports.readConnected()})`)
+  if (!ports.readConnected()) {
+    ports.resumeConnection()
     return 'resume'
   }
   if (heard) {
-    pauseMusic()
+    readNowPlaying().pauseMusic()
     pauseSoundscape()
     return 'pause'
   }
-  void startMusic()
+  void readNowPlaying().startMusic()
   setSoundscape('playing')
   return 'play'
 }
 
 /** Switches the soundscape's channel; switched in while the mix plays, the soundscape joins it at once rather than waiting for the next play. */
 export function switchSoundscapeChannel(on: boolean, heard: boolean, soundscape: RegularMode, setSoundscape: SoundscapeTransport, setChannel: (on: boolean) => void): void {
-  logPlayback(() => `switchSoundscapeChannel ${on} (mix heard ${heard}, soundscape ${soundscape})`)
+  ports.log(() => `switchSoundscapeChannel ${on} (mix heard ${heard}, soundscape ${soundscape})`)
   if (on && heard && soundscape !== 'playing') setSoundscape('playing')
   setChannel(on)
 }

@@ -229,6 +229,8 @@ export interface PersistedMenuState {
   musicPoolFilter?: MusicPoolFilter;
   /** The order the pool plays in (`musicPool.ts`'s `PlayMode`). */
   musicPlayMode?: PlayMode;
+  /** Whether the music's channel is in the mix (`sound/nowPlaying.ts`'s `musicChannel`). */
+  musicChannel?: boolean;
   /** The music's soundstages (`shared/soundstages.ts`): the last factory stage, the custom stage, the saved ones. */
   musicSoundstages?: SoundstagePreferences;
   /** The music's EQ curve (`shared/musicEqCurve.ts`). */
