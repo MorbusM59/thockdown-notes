@@ -545,13 +545,15 @@ export function SoundscapeMark({ preset, lettersClassName }: { preset: Soundscap
  * `filter` is the sidebar's search field, searching the subsections the way
  * the options search does; the selector steps aside while it is in force.
  */
-export function SoundscapeView({ filter, ...props }: SoundscapeOptionsProps & Pick<SoundscapeControlsProps, 'framePresets' | 'presetReorder'> & { filter: string }) {
+/** `header`: drawn first inside the panel (the desktop's Soundkeeper section selector), so it shares the panel's edges. */
+export function SoundscapeView({ filter, header, ...props }: SoundscapeOptionsProps & Pick<SoundscapeControlsProps, 'framePresets' | 'presetReorder'> & { filter: string; header?: ReactNode }) {
   const isSearching = filter.trim() !== ''
   return (
     <SoundscapeParts
       {...props}
       arrange={({ presets, environment, channels }) => (
         <div className="options-content sidebar-options-content" aria-label="Soundscapes">
+          {header}
           <div className="preset-section" data-options-search-hidden={isSearching ? '' : undefined}>
             {presets}
           </div>

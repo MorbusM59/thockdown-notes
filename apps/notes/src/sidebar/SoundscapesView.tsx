@@ -18,13 +18,14 @@ import { closeIconPick, isPickingIconFor, readIconPick, subscribeIconPick, toggl
  * window of whole rows (SelectorRows) and reordered by dragging
  * (useSelectorReorder), which sets `presetOrder`.
  */
-export function SoundscapesView({ preferences, onChange, filter }: Pick<ComponentProps<typeof SoundscapeView>, 'preferences' | 'onChange' | 'filter'>) {
+export function SoundscapesView({ preferences, onChange, filter, header }: Pick<ComponentProps<typeof SoundscapeView>, 'preferences' | 'onChange' | 'filter' | 'header'>) {
   const reorder = useSelectorReorder('soundscape', (dragged, target) => onChange(moveSoundscapePreset(preferences, dragged, target)))
   return (
     <SoundscapeView
       preferences={preferences}
       onChange={onChange}
       filter={filter}
+      header={header}
       framePresets={(grid) => <SelectorRows>{grid}</SelectorRows>}
       presetReorder={reorder}
     />

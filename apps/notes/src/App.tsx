@@ -8918,11 +8918,11 @@ ${markdownHtml}
                     ) : sidebarMode === 'songs' ? (
                       isIconPickMode
                         ? <MusicSetIconPicker query={iconPickQuery} />
-                        : <div className="soundkeeper-section">{soundkeeperSectionBar}<MusicLibraryPanel grouping={musicSetListGrouping} filter={songsSearchQuery} /></div>
+                        : <MusicLibraryPanel grouping={musicSetListGrouping} filter={songsSearchQuery} header={soundkeeperSectionBar} />
                     ) : sidebarMode === 'soundscapes' ? (
                       isIconPickMode
                         ? <SoundscapeIconPicker preferences={soundscapePreferences} onChange={setSoundscapePreferences} query={iconPickQuery} />
-                        : <div className="soundkeeper-section">{soundkeeperSectionBar}<SoundscapesView preferences={soundscapePreferences} onChange={setSoundscapePreferences} filter={soundscapesSearchQuery} /></div>
+                        : <SoundscapesView preferences={soundscapePreferences} onChange={setSoundscapePreferences} filter={soundscapesSearchQuery} header={soundkeeperSectionBar} />
                     ) : sidebarMode === 'options' && isIconPickMode && iconPick?.target.kind === 'dictionary' ? (
                       <DictionaryIconPicker query={iconPickQuery} />
                     ) : isDictionaryShown ? (
