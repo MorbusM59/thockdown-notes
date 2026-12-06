@@ -10,6 +10,7 @@ const HELP: Record<string, string[]> = {
   Dashboard: [
     'Tabs: This is the dashboard, which allows you to pick what plays. The other tabs create and edit the choices.',
     'Volumes: The music volume on the left, the soundscape volume on the right. Schedule playback uses its own.\n***Drag:*** Sets the volume.',
+    'Sliders: \n***Hold:*** Resets a slider to its default.',
     'Options: \n***Tap:*** Opens the options in place of the song list.',
     'Song sets button: \n***Tap:*** Shows the song sets in place of the song list.\n***Hold:*** Switches the music in or out of the mix. A dashed frame shows it is in. Schedule playback ignores this switch.',
     'Song sets: \n***Tap:*** Adds a set to the songs that play, or takes it out.\n***Hold:*** Makes it the only set.',
