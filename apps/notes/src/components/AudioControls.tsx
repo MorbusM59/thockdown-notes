@@ -114,6 +114,9 @@ export interface AudioControlsProps {
   /** The order the pool plays in (musicPool.ts's PlayMode). */
   playMode: PlayMode
   onPlayModeChange: (mode: PlayMode) => void
+  /** Whether the music's channel is in the mix (the phone's model: the transport plays the channels that are in). */
+  musicChannel: boolean
+  onMusicChannelChange: (on: boolean) => void
   /**
    * Procedural ambience preferences. The player shows only the on/off switch
    * and the master volume (a wheel over that switch); everything else is in
