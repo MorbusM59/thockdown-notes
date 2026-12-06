@@ -32,6 +32,7 @@ import { FLAT_EQ_CURVE, sanitizeEqCurve, type EqPoint } from '@thockdown/visuali
 import { DEFAULT_KEYSTROKE_SOUND_PREFERENCES, KEYSTROKE_CHANNEL_IDS, KEYSTROKE_SOUND_KIND, NEUTRAL_KEYSTROKE_SOUND, sanitizeKeystrokeSoundPreferences, type KeystrokeSoundPreferences, type KeystrokeSoundSettings } from './shared/keystrokeSounds'
 import { activeSoundstage, DEFAULT_SOUNDSTAGE_PREFERENCES, NEUTRAL_SOUNDSTAGE, sameSoundstage, sanitizeSoundstagePreferences, SOUNDSTAGE_KIND, withActiveSoundstage, type SoundstagePreferences, type SoundstageSettings } from '@thockdown/visualizer/shared/soundstages'
 import { activePreset, editActivePreset, presetsOf, type PresetList } from '@thockdown/interaction/presetList'
+import { FADE_INSTANT_SEC, FADE_LONG_SEC, timerEndFadeSec } from '@thockdown/audio/fades'
 import { publishSoundstageControls, soundstageControlsFor } from '@thockdown/visualizer/sound/soundstageControls'
 import { readNowPlaying, subscribeNowPlaying } from '@thockdown/visualizer/sound/nowPlaying'
 import { activeTimerSeconds, DEFAULT_TIMER, remainingText, sanitizeTimer, type TimerSettings } from '@thockdown/visualizer/schedule/timer'
@@ -2248,9 +2249,13 @@ function App() {
   // The entry whose run the schedule is in now (scheduleClock.ts, the rule the
   // shared cases hold), followed by one timeout to the next event's start.
   const [runEntryId, setRunEntryId] = useState<string | null>(null)
+  // When the run heard now ends with nothing after it (ms since epoch), so its
+  // long fade-out can be placed to END at the stop time (docs/fades.md).
+  const [runEndsAt, setRunEndsAt] = useState<number | null>(null)
   useEffect(() => {
     if (!schedule.enabled) {
       setRunEntryId(null)
+      setRunEndsAt(null)
       return
     }
     const soundscapeEvents = scheduleEvents(schedule)
@@ -2260,9 +2265,16 @@ function App() {
     let handle = 0
     const follow = () => {
       const second = secondOfWeekNow()
-      setRunEntryId(ownerOf(holdingAt(soundscapeEvents, second)) ?? ownerOf(holdingAt(musicEvents, second)))
-      if (begins.length === 0) return
+      const ownerAt = (at: number) => ownerOf(holdingAt(soundscapeEvents, at)) ?? ownerOf(holdingAt(musicEvents, at))
+      const owner = ownerAt(second)
+      setRunEntryId(owner)
+      if (begins.length === 0) {
+        setRunEndsAt(null)
+        return
+      }
       const wait = Math.min(...begins.map((begin) => ((begin - second - 1 + SECONDS_PER_WEEK) % SECONDS_PER_WEEK) + 1))
+      const nextAt = Date.now() + wait * 1000 - (Date.now() % 1000)
+      setRunEndsAt(owner !== null && ownerAt((second + wait) % SECONDS_PER_WEEK) === null ? nextAt : null)
       handle = window.setTimeout(follow, wait * 1000 - (Date.now() % 1000))
     }
     follow()
@@ -2322,9 +2334,41 @@ function App() {
       ? (runPreset !== null ? { ...applySoundscapePreset(soundscapePreferences, runPreset, true), masterVolume: runEntry.mix.soundscape } : { ...soundscapePreferences, enabled: false })
       : soundscapeChannel ? soundscapePreferences : { ...soundscapePreferences, enabled: false })
   }, [soundscapePreferences, soundscapeChannel, runEntry, runPreset])
-  // The entry's master volume: the desktop's stand-in for the phone's media volume (Joe, 2026-12-06).
+  // The entry's master volume: the desktop's stand-in for the phone's media
+  // volume (Joe, 2026-12-06), and the stage every whole-output fade of
+  // docs/fades.md is drawn on. A run fades in LONG from its start and a
+  // change of entry moves the master over LONG; a run ending with nothing
+  // after it, and a timer longer than TIMER_SHORT_MAX_SEC ending with nothing
+  // after it, fade out LONG so as to be silent AT that moment (`fadingOut`).
+  // The output stays silent until something is heard again. setOutputMaster
+  // ramps from the level reached, so a change mid-fade carries on from there.
   const runMaster = runEntry === null ? 1 : volumeGain(runEntry.mix.device ?? 1)
-  useEffect(() => setOutputMaster(runMaster, 2), [runMaster])
+  const [fadingOut, setFadingOut] = useState(false)
+  const outputMaster = fadingOut ? 0 : runMaster
+  const previousRunIdRef = useRef<string | null>(null)
+  useEffect(() => {
+    const runId = runEntry?.id ?? null
+    const runStarted = runId !== null && previousRunIdRef.current === null
+    previousRunIdRef.current = runId
+    if (runStarted) setOutputMaster(0, FADE_INSTANT_SEC)
+    setOutputMaster(outputMaster, fadingOut || runId !== null ? FADE_LONG_SEC : FADE_INSTANT_SEC)
+  }, [outputMaster, fadingOut, runEntry?.id])
+  // Something STARTING to be heard (a run beginning, the listener pressing
+  // play) ends a fade-out; what was already playing as it began does not.
+  const heardKey = `${regularHeard}:${runEntry?.id ?? ''}`
+  const previousHeardKeyRef = useRef(heardKey)
+  useEffect(() => {
+    if (heardKey !== previousHeardKeyRef.current && (regularHeard || runEntry !== null)) setFadingOut(false)
+    previousHeardKeyRef.current = heardKey
+  }, [heardKey, regularHeard, runEntry])
+  useEffect(() => {
+    const endsAt = runEntry !== null ? runEndsAt
+      : timerEndsAt !== null && timerEndFadeSec(activeTimerSeconds(timer)) === FADE_LONG_SEC && !(schedule.enabled && runEntryId !== null) ? timerEndsAt
+      : null
+    if (endsAt === null) return
+    const handle = window.setTimeout(() => setFadingOut(true), Math.max(0, endsAt - FADE_LONG_SEC * 1000 - Date.now()))
+    return () => window.clearTimeout(handle)
+  }, [runEntry, runEndsAt, timerEndsAt, timer, schedule.enabled, runEntryId])
   const runSetId = runEntry?.setId ?? null
   const runKey = runEntry === null ? null : `${runEntry.id}:${runSetId}`
   const previousRunKeyRef = useRef<string | null>(null)

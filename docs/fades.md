@@ -1,7 +1,8 @@
 # Fades (Thockdown Soundkeeper, Android)
 
 The rules every change of what is heard follows on the phone. Specified by
-Joe on 2026-12-05; the desktop app is not covered yet. Code and help text
+Joe on 2026-12-05. The desktop app follows it for schedule playback and the
+timer (see "On desktop" at the end). Code and help text
 name fades by the names below and by nothing else.
 
 ## The four fades
@@ -98,3 +99,16 @@ MP3 and AAC encoders add silence at both ends of a file. It is recorded in
 the file (the LAME header of an MP3; the edit list or iTunSMPB tag of an AAC)
 and trimmed at decode time, so two tracks of one album play straight
 through.
+
+## On desktop
+
+The desktop draws the whole-output fades on one master gain after the duck
+(`packages/soundscape/audioOutputBus.ts`'s `setOutputMaster`, which ramps from
+the level reached, so a change mid-fade carries on), driven by `App.tsx`: a
+run fades in LONG from its start time, a change of entry moves the master
+over LONG, and a run ending with nothing after it, or a timer longer than
+`TIMER_SHORT_MAX_SEC` ending with nothing after it, fades out LONG so as to be
+silent at that moment. NOT BUILT YET: the long CROSSFADE between two entries
+and from a timer into a run (it needs a second music stream on desktop; Joe
+chose that on 2026-12-06, plan pending his OK under the sync guard), so those
+two cases switch at the moment itself.
