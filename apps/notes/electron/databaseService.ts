@@ -83,7 +83,9 @@ import type { ReviewFlagEntry, ReviewFlagWrite, ReviewFlagRemap } from '../src/s
 import {
   advance,
   choose,
+  oneEntryPerRecording,
   queueOrder,
+  twinKeyOf,
   sanitizePlayMode,
   settleDues,
   stepBack,
@@ -3753,7 +3755,18 @@ export class DatabaseService {
     ).all(...slots) as Record<string, unknown>[];
     const songs = rows.map((row) => this.rowToSongEntry(row));
     const matches = poolFilterPassesAll(filter) ? null : createPoolFilterMatcher(filter);
-    return queueOrder(matches ? songs.filter((song) => matches(song)) : songs, sanitizePlayMode(query.mode));
+    const mode = sanitizePlayMode(query.mode);
+    const admitted = matches ? songs.filter((song) => matches(song)) : songs;
+    // One entry per recording, as on the phone; folder order plays every file where it lies.
+    return queueOrder(mode === 'folder' ? admitted : oneEntryPerRecording(admitted), mode);
+  }
+
+  /** `songId` as `pool` holds it: a copy left out of the pool stands as the copy that is in (`twinKeyOf`). */
+  private pooledId(pool: readonly MusicSongEntry[], songId: number | null): number | null {
+    if (songId === null || pool.some((song) => song.id === songId)) return songId;
+    const row = this.requireDb().prepare(`SELECT ${this.musicSongSelectColumns()} FROM music_songs WHERE id = ?`).get(songId) as Record<string, unknown> | undefined;
+    const key = row ? twinKeyOf(this.rowToSongEntry(row)) : null;
+    return (key !== null && pool.find((song) => twinKeyOf(song) === key)?.id) || songId;
   }
 
   getMusicPool(query: MusicPoolQuery): MusicSongEntry[] {
@@ -3779,7 +3792,8 @@ export class DatabaseService {
   nextMusicSong(query: MusicPoolQuery, currentId: number | null): MusicSongEntry | null {
     let song: MusicSongEntry | null = null;
     this.requireDb().transaction(() => {
-      const move = advance(this.musicPool(query), sanitizePlayMode(query.mode), currentId);
+      const pool = this.musicPool(query);
+      const move = advance(pool, sanitizePlayMode(query.mode), this.pooledId(pool, currentId));
       this.writeDues(move.changes);
       song = move.song;
     })();
@@ -3790,7 +3804,8 @@ export class DatabaseService {
   chooseMusicSong(query: MusicPoolQuery, currentId: number | null, id: number): MusicSongEntry | null {
     let song: MusicSongEntry | null = null;
     this.requireDb().transaction(() => {
-      const move = choose(this.musicPool(query), sanitizePlayMode(query.mode), currentId, id);
+      const pool = this.musicPool(query);
+      const move = choose(pool, sanitizePlayMode(query.mode), this.pooledId(pool, currentId), id);
       this.writeDues(move.changes);
       song = move.song;
     })();
@@ -3800,7 +3815,8 @@ export class DatabaseService {
   /** PREVIOUS (`musicPool.ts`'s `stepBack`). */
   stepBackMusicQueue(query: MusicPoolQuery, currentId: number | null, previousId: number): void {
     this.requireDb().transaction(() => {
-      this.writeDues(stepBack(this.musicPool(query), sanitizePlayMode(query.mode), currentId, previousId));
+      const pool = this.musicPool(query);
+      this.writeDues(stepBack(pool, sanitizePlayMode(query.mode), this.pooledId(pool, currentId), previousId));
     })();
   }
 

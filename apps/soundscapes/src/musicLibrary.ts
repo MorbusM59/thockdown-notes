@@ -22,7 +22,9 @@ import {
   advance,
   choose,
   clampLikes,
+  oneEntryPerRecording,
   queueOrder,
+  twinKeyOf,
   sanitizePlayMode,
   settleDues,
   stepBack,
@@ -327,34 +329,6 @@ export function likeSong(catalog: MusicCatalog, songId: number, steps: number): 
  * never by reading files at play time; a song with no title or no length is
  * never taken for a copy, since those are exactly the files nothing was read from.
  */
-
-const twinKeys = new WeakMap<object, string | null>();
-
-/** What identifies the recording a song file holds, or null when too little was read to tell. */
-export function twinKeyOf(song: Pick<CatalogSong, 'title' | 'artist' | 'album' | 'durationSec'>): string | null {
-  const cached = twinKeys.get(song);
-  if (cached !== undefined) return cached;
-  const title = song.title.trim().toLowerCase();
-  // Decoded lengths of one file agree to the sample; a millisecond tells re-encodings apart.
-  const key = title && song.durationSec > 0
-    ? `${song.artist.trim().toLowerCase()}|${song.album.trim().toLowerCase()}|${title}|${Math.round(song.durationSec * 1000)}`
-    : null;
-  twinKeys.set(song, key);
-  return key;
-}
-
-/** `songs` with each recording once: the first copy (lowest id) stands for the rest. */
-function oneEntryPerRecording<T extends CatalogSong>(songs: readonly T[]): T[] {
-  const first = new Map<string, number>();
-  for (const song of songs) {
-    const key = twinKeyOf(song);
-    if (key !== null && (first.get(key) ?? Infinity) > song.id) first.set(key, song.id);
-  }
-  return songs.filter((song) => {
-    const key = twinKeyOf(song);
-    return key === null || first.get(key) === song.id;
-  });
-}
 
 /** Likes made one value per recording in a stored catalog, the strongest copy's. */
 function sharedLikes(songs: CatalogSong[]): CatalogSong[] {
