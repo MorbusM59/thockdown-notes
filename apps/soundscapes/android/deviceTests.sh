@@ -47,5 +47,8 @@ run OutputHaltTest
 # A change of sound and of the phone's volume is made where nothing is heard, through a real AudioTrack.
 run SilentChangeTest
 
+# A song changed while the visualizer reads the music is heard as soon as a flat-out one, and the paced refill never runs dry.
+run PacedRefillTest
+
 # Songs chained with no fade decode to exactly their own frames (encoder delay and padding trimmed).
 run GaplessDecodeTest
