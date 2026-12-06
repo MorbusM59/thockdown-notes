@@ -144,11 +144,61 @@ body {
   min-width: 0;
 }
 
-/* The open song set docks the same way: its mark, its name with its count
-   over two cells, an add button, delete and help. */
+/* The open song set docks on the dashboard's grid: twelve chip columns, two
+   chip rows, so a regular button is two by two and a half-height one two by
+   one. Left to right: the grouping pair (artist over folder, as the pairs
+   beside the dashboard's play button), the mark, the name with its count
+   over the add buttons (files, folder) and delete, then help. The chip is
+   measured on the dock (a box's cqw resolves against its ANCESTOR). */
+.mobile-app-shell .options-music-set-list-dock {
+  container-type: inline-size;
+}
+
 .mobile-app-shell .preset-dock-row.options-music-set-row {
-  grid-template-columns: repeat(6, minmax(0, 1fr));
-  grid-auto-flow:        row;
+  --dock-chip: calc((100cqw - (11 * var(--toolbar-options-gap))) / 12);
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  grid-template-rows:    repeat(2, var(--dock-chip));
+  gap:                   var(--toolbar-options-gap);
+}
+
+.mobile-app-shell .preset-dock-row.options-music-set-row > * {
+  width:        100%;
+  height:       100%;
+  min-width:    0;
+  aspect-ratio: auto;
+}
+
+.mobile-app-shell .options-music-set-row > .options-music-set-grouping-artist { grid-area: 1 / 1 / span 1 / span 2; }
+.mobile-app-shell .options-music-set-row > .options-music-set-grouping-folder { grid-area: 2 / 1 / span 1 / span 2; }
+.mobile-app-shell .options-music-set-row > .options-dock-entry-icon           { grid-area: 1 / 3 / span 2 / span 2; }
+.mobile-app-shell .options-music-set-row > .options-dock-entry-name           { grid-area: 1 / 5 / span 1 / span 6; }
+.mobile-app-shell .options-music-set-row > .options-music-set-add-files       { grid-area: 2 / 5 / span 1 / span 2; }
+.mobile-app-shell .options-music-set-row > .options-music-set-add-folder      { grid-area: 2 / 7 / span 1 / span 2; }
+.mobile-app-shell .options-music-set-row > .options-music-set-delete          { grid-area: 2 / 9 / span 1 / span 2; }
+.mobile-app-shell .options-music-set-row > .mobile-dock-help                  { grid-area: 1 / 11 / span 2 / span 2; }
+
+/* The name is one line at half height: the title cut by its ellipsis, the count kept whole. */
+.mobile-app-shell .preset-dock-row.options-music-set-row > .options-curve-display.options-dock-entry-name {
+  flex-direction: row;
+  flex-wrap:      nowrap;
+  white-space:    nowrap;
+}
+
+.mobile-app-shell .options-music-set-row .options-dock-entry-name.has-suffix > .options-dock-entry-title {
+  display:       inline;
+  min-width:     0;
+  overflow:      hidden;
+  text-overflow: ellipsis;
+  white-space:   nowrap;
+}
+
+.mobile-app-shell .options-music-set-row .options-dock-entry-suffix {
+  white-space: nowrap;
+}
+
+/* Half-height buttons carry the dashboard chips' smaller icon. */
+.mobile-app-shell .options-music-set-row > [class*='options-music-set-'] > .fa-solid {
+  font-size: calc(var(--mobile-button-icon-size) * 0.75);
 }
 
 /* A count after a name ("Chill (42)") wraps with it rather than keeping its

@@ -8,7 +8,8 @@ import { armHold, HOLD_CONFIRM_MS } from './holdTiming'
  * click gives the entry back its default mark. Its name is renamed by a
  * right-click, or by a finger held still on it (a finger has no right
  * button; the phone app has only fingers). What follows is the host's own cells (`children`), and the
- * row's columns are the host's too (`className`).
+ * row's columns are the host's too (`className`); `leading` cells go before
+ * the mark.
  */
 export interface DockEntryRowProps {
   className: string
@@ -24,12 +25,15 @@ export interface DockEntryRowProps {
   nameSuffix?: string
   /** A line under the name, in the name's field (the phone's time left). */
   detail?: ReactNode
+  /** The host's cells BEFORE the mark (the phone's song grouping pair), in reading order. */
+  leading?: ReactNode
   children?: ReactNode
 }
 
-export function DockEntryRow({ className, name, nameSuffix, takenNames, onRename, mark, detail, children }: DockEntryRowProps) {
+export function DockEntryRow({ className, name, nameSuffix, takenNames, onRename, mark, detail, leading, children }: DockEntryRowProps) {
   return (
     <div className={`options-curve-row ${className}`}>
+      {leading}
       {mark ? <MarkButton name={name} mark={mark.node} picking={mark.picking} onToggle={mark.onTogglePicker} onReset={mark.onResetMark} /> : null}
       <EntryName name={name} nameSuffix={nameSuffix} takenNames={takenNames} onRename={onRename} detail={detail} />
       {children}

@@ -42,10 +42,10 @@ const HELP: Record<string, string[]> = {
   ],
   Songs: [
     'Song sets: Which sets play is chosen on the Dashboard.\n***Tap:*** Opens a set: its songs show below.\n***Tap the plus:*** Creates a set.',
-    'Open set: Shown in the dock with its song count.\n***Tap the icon:*** Chooses another icon.\n***Hold the name:*** Renames the set.\n***Tap the folder:*** Adds a folder and everything in it.\n***Hold the trash:*** Deletes the set, or restores a factory set.',
+    'Open set: Shown in the dock with its song count.\n***Tap the icon:*** Chooses another icon.\n***Hold the name:*** Renames the set.\n***Tap the file:*** Adds songs you pick one by one.\n***Tap the folder:*** Adds a folder and everything in it.\n***Hold the trash:*** Deletes the set, or restores a factory set.',
     'Songs: \n***Tap:*** Plays the song. The music then carries on with the sets chosen on the Dashboard.\n***Hold the cross:*** Removes the song, or on a group, the whole group.',
     'Hearts: How much you like a song. A broken heart means less. Set in the visualizer.',
-    'Grouping: \n***Tap:*** Groups the songs by folder or by artist.',
+    'Grouping: The pair at the left of the dock.\n***Tap:*** Groups the songs by artist (top) or by folder (bottom).',
   ],
   Visualizer: [
     'Presets: Every setting on this tab belongs to the preset in use, except the delay.\n***Tap:*** Uses a preset.\n***Tap the plus:*** Copies the one in use.\n***Hold the trash:*** Deletes it.',

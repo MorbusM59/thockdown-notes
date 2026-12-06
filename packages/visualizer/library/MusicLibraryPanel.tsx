@@ -320,13 +320,35 @@ function IndexingBar({ id, name, unit, progress }: { id: string; name: string; u
   )
 }
 
-export function MusicLibraryDock({ grouping, onGroupingChange, trailing }: {
+export function MusicLibraryDock({ grouping, onGroupingChange, groupingInRow = false, trailing }: {
   grouping: MusicSetListGrouping
   onGroupingChange: (grouping: MusicSetListGrouping) => void
+  /**
+   * The phone's layout: the groupings are a pair of half-height icon buttons
+   * at the start of the set's row (artist over folder, the dashboard's icons
+   * for the two orders) rather than a row of text buttons of their own.
+   */
+  groupingInRow?: boolean
   trailing?: ReactNode
 }) {
   const set = useOpenMusicSet()
   const indexing = useSyncExternalStore(subscribeMusicIndexing, readMusicIndexing)
+  const label = (option: MusicSetListGrouping) => (option === 'folder' ? 'Group the songs by folder' : 'Group the songs by artist')
+  const pair = groupingInRow
+    ? (['artist', 'folder'] as const).map((option) => (
+      <button
+        key={option}
+        type="button"
+        className={`options-curve-cell options-curve-button options-music-set-grouping-${option}${grouping === option ? ' is-active' : ''}`}
+        aria-pressed={grouping === option}
+        aria-label={label(option)}
+        data-tooltip={label(option)}
+        onClick={() => onGroupingChange(option)}
+      >
+        <span className={`fa-solid ${option === 'folder' ? 'fa-folder-tree' : 'fa-user'}`} aria-hidden="true" />
+      </button>
+    ))
+    : null
   return (
     <div className="options-curve-rows options-music-set-list-dock">
       {indexing ? (<>
@@ -334,21 +356,23 @@ export function MusicLibraryDock({ grouping, onGroupingChange, trailing }: {
           ? <IndexingBar id="music-library-indexing" name="Indexing" unit="Songs read" progress={indexing.indexing} />
           : <IndexingBar id="music-library-scanning" name="Scanning" unit="Folders listed" progress={indexing.scanning} />}
       </>) : null}
-      <div className="options-curve-row options-music-set-list-dock-row" role="radiogroup" aria-label="Song grouping">
-        {(['folder', 'artist'] as const).map((option) => (
-          <TextButton
-            key={option}
-            role="radio"
-            aria-checked={grouping === option}
-            isActive={grouping === option}
-            data-tooltip={option === 'folder' ? 'Group the songs by folder' : 'Group the songs by artist'}
-            onClick={() => onGroupingChange(option)}
-          >
-            {option === 'folder' ? 'By folder...' : 'By artist...'}
-          </TextButton>
-        ))}
-      </div>
-      {set ? <MusicSetRow set={set} trailing={trailing} /> : null}
+      {groupingInRow ? null : (
+        <div className="options-curve-row options-music-set-list-dock-row" role="radiogroup" aria-label="Song grouping">
+          {(['folder', 'artist'] as const).map((option) => (
+            <TextButton
+              key={option}
+              role="radio"
+              aria-checked={grouping === option}
+              isActive={grouping === option}
+              data-tooltip={label(option)}
+              onClick={() => onGroupingChange(option)}
+            >
+              {option === 'folder' ? 'By folder...' : 'By artist...'}
+            </TextButton>
+          ))}
+        </div>
+      )}
+      {set ? <MusicSetRow set={set} leading={pair} trailing={trailing} /> : null}
     </div>
   )
 }

@@ -186,3 +186,32 @@ describe('copies of one recording', () => {
     expect(nextSong(lib, rotation, 3).song!.id).not.toBe(1)
   })
 })
+
+describe('single files as sources', () => {
+  const AUTH = 'com.android.externalstorage.documents';
+  const tree = `content://${AUTH}/tree/primary%3AMusic`;
+  const viaTree = `${tree}/document/primary%3AMusic%2Fa.mp3`;
+  const file = `content://${AUTH}/document/primary%3AMusic%2Fa.mp3`;
+  const base = (): MusicCatalog => ({ ...sanitizeCatalog({}), sets: [{ slot: 0, name: 'A' }, { slot: 1, name: 'B' }] as MusicCatalog['sets'] });
+
+  it('keys a file picked alone as the same file a folder reaches', () => {
+    expect(fileKeyOf(file)).toBe(fileKeyOf(viaTree));
+  });
+
+  it('moves a song still held elsewhere onto the picked file when its folder is released', () => {
+    let catalog = addScanToSet(base(), 0, tree, [], [{ filePath: viaTree, title: 'a', artist: '', album: '', durationSec: 1 }]);
+    catalog = addScanToSet(catalog, 1, file, [file], []);
+    const deleted = deleteSet(catalog, 0);
+    expect(deleted.released).toEqual([tree]);
+    expect(deleted.catalog.songs).toHaveLength(1);
+    expect(deleted.catalog.songs[0]!.filePath).toBe(file);
+  });
+
+  it('moves a song onto a held folder when the file picked alone is released', () => {
+    let catalog = addScanToSet(base(), 0, file, [], [{ filePath: file, title: 'a', artist: '', album: '', durationSec: 1 }]);
+    catalog = addScanToSet(catalog, 1, tree, [viaTree], []);
+    const deleted = deleteSet(catalog, 0);
+    expect(deleted.released).toEqual([file]);
+    expect(deleted.catalog.songs[0]!.filePath).toBe(viaTree);
+  });
+});
