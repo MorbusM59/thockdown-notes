@@ -119,7 +119,7 @@ function sanitizeViewport(input: Partial<PersistedViewportState> | undefined): P
 }
 
 function sanitizeSidebarMode(input: unknown): SidebarMode {
-  if (input === 'date' || input === 'category' || input === 'archive' || input === 'trash' || input === 'external' || input === 'songs' || input === 'soundscapes' || input === 'find') {
+  if (input === 'date' || input === 'category' || input === 'archive' || input === 'trash' || input === 'external' || input === 'dashboard' || input === 'songs' || input === 'soundscapes' || input === 'find') {
     return input;
   }
   return 'date';

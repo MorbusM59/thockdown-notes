@@ -56,8 +56,8 @@ import {
 } from './sound/TypingSoundManager'
 import type { PersistedMenuState, PersistedSidebarViewState, SidebarMode } from './shared/appState'
 import {
-  DEFAULT_SIDEBAR_SECTIONS, isPagedNoteSection, isSidebarListSection, rememberSidebarSection, sanitizeSidebarSections, sidebarListViewOf,
-  type SidebarListSection, type SidebarListView, type SidebarSections,
+  DEFAULT_SIDEBAR_SECTIONS, isPagedNoteSection, isSidebarListSection, isSoundkeeperSection, rememberSidebarSection, sanitizeSidebarSections, sidebarListViewOf,
+  type SidebarListSection, type SidebarListView, type SidebarSections, type SoundkeeperSection,
 } from './shared/sidebarSections'
 import { SECTION_SELECTOR_GAP, SectionSelector, type SectionSelectorEntry } from './sidebar/SectionSelector'
 import { SoundscapeDock, SoundscapeIconPicker, SoundscapesView } from './sidebar/SoundscapesView'
@@ -178,6 +178,8 @@ import { DEFAULT_OPTIONS_SECTION, sanitizeOptionsSection, type OptionsSectionId,
 import { DEFAULT_MUSIC_SET_LIST_GROUPING, sanitizeMusicSetListGrouping, type MusicSetListGrouping } from '@thockdown/visualizer/shared/musicSetList'
 import { addDroppedFilesToMusicLibrary, readMusicLibrarySlot, registerMusicLibraryPresenter, selectMusicLibrarySet, subscribeMusicLibrarySlot } from '@thockdown/visualizer/library/musicLibraryView'
 import { MusicLibraryDock, MusicLibraryPanel, MusicSetIconPicker } from '@thockdown/visualizer/library/MusicLibraryPanel'
+import { PoolSongList } from '@thockdown/visualizer/library/PoolSongList'
+import { SOUNDKEEPER_TABS } from '@thockdown/visualizer/soundkeeper/soundkeeperTabs'
 import { DictionaryDock, DictionaryIconPicker, DictionaryPanel } from './sidebar/DictionaryPanel'
 import { closeDictionary, readOpenDictionary, registerDictionaryPresenter, subscribeOpenDictionary } from './sidebar/dictionaryView'
 import { readDictionaries, subscribeDictionaries } from './spellCheck/dictionaryStore'
@@ -527,6 +529,8 @@ type SidebarViewState = {
 type SidebarViewStateByMode = Record<SidebarMode, SidebarViewState>
 
 const NO_IMAGE_USES: NoteImageUse[] = []
+/** The sidebar's pool list is never asked to show a song (the phone's dashboard asks after a pick). */
+const noPoolSongFocus = () => {}
 
 /** The sections of the Notes view and of the Images view, in the section selector's order (`SECTIONS_OF_VIEW`, shared/sidebarSections.ts). */
 const LIST_SECTION_ENTRIES: Record<SidebarListView, ReadonlyArray<SectionSelectorEntry<SidebarListSection> | typeof SECTION_SELECTOR_GAP>> = {
@@ -548,6 +552,15 @@ const LIST_SECTION_ENTRIES: Record<SidebarListView, ReadonlyArray<SectionSelecto
     { id: 'trash', label: 'Trash', icon: 'fa-solid fa-trash-can' },
   ],
 }
+
+/**
+ * The Soundkeeper view's section selector: the Soundkeeper app's tabs, in its
+ * order. The tabs the desktop does not draw yet are shown and greyed out, so
+ * the view has its final shape.
+ */
+const SOUNDKEEPER_SECTION_ENTRIES: ReadonlyArray<SectionSelectorEntry<SoundkeeperSection>> = SOUNDKEEPER_TABS.map(({ tab, label, icon }) => (
+  isSoundkeeperSection(tab) ? { id: tab, label, icon } : { id: 'dashboard' as const, label, icon, disabled: true }
+))
 
 /**
  * How many notes one page of the Date, Trash and External sections holds: page 1 is
@@ -587,6 +600,7 @@ function createDefaultSidebarViewStateByMode(): SidebarViewStateByMode {
     archive: sanitizeSidebarViewState(undefined),
     trash: sanitizeSidebarViewState(undefined),
     external: sanitizeSidebarViewState(undefined),
+    dashboard: sanitizeSidebarViewState(undefined),
     songs: sanitizeSidebarViewState(undefined),
     soundscapes: sanitizeSidebarViewState(undefined),
     find: sanitizeSidebarViewState(undefined),
@@ -3447,7 +3461,7 @@ function App() {
   const getSidebarScrollerForMode = useCallback((mode: SidebarMode): HTMLDivElement | null => {
     // Options and the Music Library scroll the sidebar's content box itself;
     // every list scrolls in its own box inside it.
-    if (mode === 'options' || mode === 'songs' || mode === 'soundscapes') {
+    if (mode === 'options' || isSoundkeeperSection(mode)) {
       return sidebarContentEl
     }
 
@@ -5011,6 +5025,7 @@ ${markdownHtml}
               archive: sanitizeSidebarViewState(appState.menu.sidebarViewState?.archive),
               trash: sanitizeSidebarViewState(appState.menu.sidebarViewState?.trash),
               external: sanitizeSidebarViewState(appState.menu.sidebarViewState?.external),
+              dashboard: sanitizeSidebarViewState(appState.menu.sidebarViewState?.dashboard),
               songs: sanitizeSidebarViewState(appState.menu.sidebarViewState?.songs),
               soundscapes: sanitizeSidebarViewState(appState.menu.sidebarViewState?.soundscapes),
               find: sanitizeSidebarViewState(appState.menu.sidebarViewState?.find),
@@ -6796,7 +6811,7 @@ ${markdownHtml}
   // scrolls them itself. Every other mode is a list in a scroll box of its
   // own inside the content box (`setSidebarTreeScrollerEl`). Either way the
   // sidebar's own scrollbar beside the box is what shows and moves it.
-  const isSidebarPanelMode = sidebarMode === 'options' || sidebarMode === 'songs' || sidebarMode === 'soundscapes'
+  const isSidebarPanelMode = sidebarMode === 'options' || isSoundkeeperSection(sidebarMode)
   // Whether the two pages controls are needed at all: only the Date, Trash
   // and External sections of the Notes view are paged.
   // The list turns to the page of the marked hit, however it was marked.
@@ -7046,6 +7061,23 @@ ${markdownHtml}
       />
     </div>
   ) : null
+
+  // The Soundkeeper view's section selector, at the top of each of its sections.
+  // Its button returns to the section it was last on.
+  const lastSoundkeeperSectionRef = useRef<SoundkeeperSection>('dashboard')
+  useEffect(() => {
+    if (isSoundkeeperSection(sidebarMode)) lastSoundkeeperSectionRef.current = sidebarMode
+  }, [sidebarMode])
+  const soundkeeperSectionBar = (
+    <div className="preset-section sidebar-section-bar">
+      <SectionSelector
+        sections={SOUNDKEEPER_SECTION_ENTRIES}
+        selected={isSoundkeeperSection(sidebarMode) ? sidebarMode : 'dashboard'}
+        onSelect={handleViewModeButtonClick}
+        ariaLabel="Soundkeeper sections"
+      />
+    </div>
+  )
 
   const handleFindViewButtonContextMenu = useCallback((event: MouseEvent<HTMLButtonElement>) => {
     event.preventDefault()
@@ -8264,25 +8296,29 @@ ${markdownHtml}
                 {([
                   { view: 'notes', label: 'Notes', icon: 'fa-solid fa-file-lines' },
                   { view: 'images', label: 'Images', icon: 'fa-solid fa-image' },
-                  { view: 'songs', label: 'Songs', icon: 'fa-solid fa-compact-disc' },
-                  { view: 'soundscapes', label: 'Soundscapes', icon: 'fa-solid fa-podcast' },
-                ] as const).map(({ view, label, icon }) => (
-                  <button
-                    key={view}
-                    className={`toggle-btn notes-mode-button icon-btn btn-glyph${sidebarView === view ? ' is-active' : ''}`}
-                    type="button"
-                    role="tab"
-                    aria-selected={sidebarView === view}
-                    data-tooltip={label}
-                    aria-label={label}
-                    onClick={() => {
-                      if (view === 'songs' || view === 'soundscapes') handleViewModeButtonClick(view)
-                      else showSidebarListView(view)
-                    }}
-                  >
-                    <span className={`view-toggle-glyph ${icon}`} aria-hidden="true" />
-                  </button>
-                ))}
+                  { view: 'soundkeeper', label: 'Soundkeeper', icon: 'fa-solid fa-play' },
+                ] as const).map(({ view, label, icon }) => {
+                  const isActive = view === 'soundkeeper' ? isSoundkeeperSection(sidebarMode) : sidebarView === view
+                  return (
+                    <button
+                      key={view}
+                      className={`toggle-btn notes-mode-button icon-btn btn-glyph${isActive ? ' is-active' : ''}`}
+                      type="button"
+                      role="tab"
+                      aria-selected={isActive}
+                      data-tooltip={label}
+                      aria-label={label}
+                      onClick={() => {
+                        if (view === 'soundkeeper') handleViewModeButtonClick(lastSoundkeeperSectionRef.current)
+                        else showSidebarListView(view)
+                      }}
+                    >
+                      <span className={`view-toggle-glyph ${icon}`} aria-hidden="true" />
+                    </button>
+                  )
+                })}
+                {/* A view still to come: its cell is kept, empty. */}
+                <button className="toggle-btn notes-mode-button icon-btn btn-glyph" type="button" disabled aria-hidden="true" tabIndex={-1} />
                 <button
                   className={`toggle-btn notes-mode-button icon-btn btn-glyph${isFindMode ? ' is-active' : ''}`}
                   type="button"
@@ -8680,14 +8716,17 @@ ${markdownHtml}
                           </div>
                         ) : null}
                       </div>
-                    ) : sidebarMode === 'songs' ? (
+                    ) : sidebarMode === 'dashboard' ? (<>
+                      {soundkeeperSectionBar}
+                      <PoolSongList scrollerRef={sidebarContentRef} focusRequest={null} onFocusRequestHandled={noPoolSongFocus} />
+                    </>) : sidebarMode === 'songs' ? (
                       isIconPickMode
                         ? <MusicSetIconPicker query={iconPickQuery} />
-                        : <MusicLibraryPanel grouping={musicSetListGrouping} filter={songsSearchQuery} />
+                        : <>{soundkeeperSectionBar}<MusicLibraryPanel grouping={musicSetListGrouping} filter={songsSearchQuery} /></>
                     ) : sidebarMode === 'soundscapes' ? (
                       isIconPickMode
                         ? <SoundscapeIconPicker preferences={soundscapePreferences} onChange={setSoundscapePreferences} query={iconPickQuery} />
-                        : <SoundscapesView preferences={soundscapePreferences} onChange={setSoundscapePreferences} filter={soundscapesSearchQuery} />
+                        : <>{soundkeeperSectionBar}<SoundscapesView preferences={soundscapePreferences} onChange={setSoundscapePreferences} filter={soundscapesSearchQuery} /></>
                     ) : sidebarMode === 'options' && isIconPickMode && iconPick?.target.kind === 'dictionary' ? (
                       <DictionaryIconPicker query={iconPickQuery} />
                     ) : isDictionaryShown ? (
