@@ -257,9 +257,11 @@ final class MusicSession {
         dropRetiring();
         boolean adopting = scheduledRun;
         boolean opening = renderer == null;
+        ListenerMusic resuming = opening ? released : null;
         if (opening) {
             android.util.Log.i("ThockdownMusicStart", "play from stopped: opening a renderer");
             open();
+            cueReleased();
         } else {
             if (heardId == null && output.isPaused()) android.util.Log.i("ThockdownMusicStart", "play from the warm renderer");
             if (output.isPaused()) output.setPaused(false);
@@ -276,12 +278,12 @@ final class MusicSession {
         // A run the listener plays on is theirs: their volume, as their soundstage below.
         if (adopting) output.setVolume(volume, VOLUME_TIME_CONSTANT_SEC);
         renderer.setStage(stageJson);
-        // After the stage, so the renderer has one when the song is cued.
-        if (opening) resumeReleased();
         report();
         if (!SoundscapePlaybackService.sourceChanged(context, true)) {
             // Refused a start from the background: no service would keep the process playing.
             close();
+            // A released song stays released for the next play.
+            if (resuming != null) released = resuming;
             report();
             lastFailure = "Music could not start in the background";
             if (listener != null) listener.onFailure(lastFailure);
@@ -637,7 +639,8 @@ final class MusicSession {
         double fade = Fades.SHORT_SEC;
         if (!auditioning) {
             auditioning = true;
-            auditionReturn = output != null && !scheduledRun ? new ListenerMusic(heardId, heardSeconds, !output.isPaused()) : null;
+            auditionReturn = output != null && !scheduledRun ? new ListenerMusic(heardId, heardSeconds, !output.isPaused()) : released;
+            released = null;
         }
         handler.removeCallbacks(endScheduledRun);
         dropRetiring();
@@ -924,9 +927,9 @@ final class MusicSession {
         if (stage == null) stage = read(STAGE_FILE, null);
         if (stage == null) return;
         open(true);
-        renderer.setStage(stage);
         // Cued under the pause, so play resumes it.
-        resumeReleased();
+        cueReleased();
+        renderer.setStage(stage);
     }
 
     /**
@@ -935,7 +938,7 @@ final class MusicSession {
      * its renderer, decoder and sandbox go, so a phone that is not playing
      * holds none of it. The song and where it was paused are kept, shown as
      * paused, and played from there by the next play, resume or warm renderer
-     * (resumeReleased); a song chosen or a stop forgets them.
+     * (cueReleased); a song chosen, an audition or a stop takes them over.
      */
     private ListenerMusic released = null;
     private final Runnable releasePause = this::releasePause;
@@ -962,10 +965,10 @@ final class MusicSession {
         SoundscapePlaybackService.sourceChanged(context, false);
     }
 
-    /** The song a long pause released, cued on the renderer just opened (its stage already sent). */
-    private void resumeReleased() {
+    /** The song a long pause released, cued as the first song of the renderer just opened (before its stage is sent). */
+    private void cueReleased() {
         if (released == null || renderer == null) return;
-        if (released.songId != null) renderer.playAt(released.songId, released.seconds);
+        if (released.songId != null) renderer.cueFirst(released.songId, released.seconds);
         released = null;
     }
 

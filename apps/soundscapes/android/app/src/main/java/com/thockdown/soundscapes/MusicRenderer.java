@@ -322,8 +322,41 @@ final class MusicRenderer {
             // A step already asked for (a song chosen, next, skip) picks the first
             // song itself: starting the pool's own pick first opened a file that
             // was closed again at once, a few hundred milliseconds on a cold start.
-            if (first && stepsWaiting.get() == 0) startSong(next(null), 0);
+            if (first && stepsWaiting.get() == 0) startFirst();
         });
+    }
+
+    /**
+     * The song the first stage starts with, in place of the pool's own pick
+     * (cueFirst): set on the caller's thread before the stage is sent, so the
+     * stage's command finds it whatever the order the two threads run in.
+     */
+    private volatile Integer firstSongId = null;
+    private volatile double firstSeconds = 0;
+
+    /**
+     * Start with `songId` from `seconds` (music a long pause released, played
+     * on where it was): it goes to the queue's head as a song chosen does; a
+     * song the pool no longer holds leaves the pool's own pick. Call before
+     * the first setStage.
+     */
+    void cueFirst(int songId, double seconds) {
+        firstSeconds = seconds;
+        firstSongId = songId;
+    }
+
+    private void startFirst() throws Exception {
+        Integer cued = firstSongId;
+        firstSongId = null;
+        if (cued != null && "true".equals(isolate.evaluateJavaScriptAsync("musicPoolHolds(" + cued + ")").get())) {
+            Song song = songFrom(isolate.evaluateJavaScriptAsync("musicChoose(" + cued + ", -1)").get());
+            rotated();
+            if (song != null) {
+                startSong(song, firstSeconds);
+                return;
+            }
+        }
+        startSong(next(null), 0);
     }
 
     /**
@@ -390,11 +423,15 @@ final class MusicRenderer {
 
     /** Play `songId` from `seconds` (an audition handing the listener's music back where it was), the queue left as it is. */
     void playAt(int songId, double seconds) {
-        stepsWaiting.incrementAndGet();
         post(() -> {
-            stepsWaiting.decrementAndGet();
-            if (stage == null || !uris.containsKey(songId)) return;
-            cutTo(new Song(songId, uris.get(songId)), seconds);
+            if (stage == null) return;
+            // A song this renderer has not opened (one a released pause hands back through an audition): found as a choice is.
+            Song song = uris.containsKey(songId) ? new Song(songId, uris.get(songId))
+                : "true".equals(isolate.evaluateJavaScriptAsync("musicPoolHolds(" + songId + ")").get())
+                    ? songFrom(isolate.evaluateJavaScriptAsync("musicChoose(" + songId + ", -1)").get()) : null;
+            if (song == null) return;
+            if (!uris.containsKey(songId)) rotated();
+            cutTo(song, seconds);
         });
     }
 
