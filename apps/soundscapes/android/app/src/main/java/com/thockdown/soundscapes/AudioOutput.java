@@ -525,9 +525,9 @@ final class AudioOutput {
             mixedFrames = heard;
             for (OutputLane lane : lanes) lane.rewindTo(mixedFrames);
         }
-        // A cut: none of the old song is played again; the new one rises from its first frame by the instant fade.
+        // A cut: none of the old song is played again; the new one rises from its first frame (OutputLane.holdForCut).
         if (cutLane != null) {
-            cutLane.holdSilent(Fades.INSTANT_SEC);
+            cutLane.holdForCut(Fades.INSTANT_SEC);
             cutLane = null;
         }
         // A flush starts the head from zero.
