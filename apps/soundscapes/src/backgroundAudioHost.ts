@@ -25,7 +25,8 @@ export interface SessionEntry {
 }
 
 /** Regular mode: the soundscape the listener chose, which overrules the schedule while playing; paused, it is silence kept ready to resume. */
-export type RegularMode = 'stopped' | 'playing' | 'paused'
+import type { RegularMode } from '@thockdown/visualizer/sound/mixTransport'
+export type { RegularMode }
 
 /** What is heard: the listener's choice, the schedule's run, or nothing. */
 export type SoundSource = 'regular' | 'schedule' | 'none'

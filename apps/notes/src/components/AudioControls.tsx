@@ -164,6 +164,8 @@ export const AudioControls = memo(function AudioControls({
   onPoolFilterChange,
   playMode,
   onPlayModeChange,
+  musicChannel,
+  onMusicChannelChange,
   soundscapePreferences,
   onSoundscapePreferencesChange,
   barRow,
@@ -828,6 +830,22 @@ export const AudioControls = memo(function AudioControls({
 
   const mediaActionsRef = useRef({ handlePlayToggle, jumpSong, playFromPool, selectSlot, setLevel, isPlaying })
   mediaActionsRef.current = { handlePlayToggle, jumpSong, playFromPool, selectSlot, setLevel, isPlaying }
+  const musicChannelRef = useRef(musicChannel)
+  musicChannelRef.current = musicChannel
+  // The music side of the mix, as the phone's player publishes it (sound/nowPlaying.ts).
+  const publishedStartMusic = useCallback(async () => {
+    if (mediaActionsRef.current.isPlaying || !musicChannelRef.current) return
+    await mediaActionsRef.current.handlePlayToggle()
+  }, [])
+  const publishedPauseMusic = useCallback(() => {
+    if (mediaActionsRef.current.isPlaying) void mediaActionsRef.current.handlePlayToggle()
+  }, [])
+  const publishedSetMusicChannel = useCallback((on: boolean) => {
+    if (on === musicChannelRef.current) return
+    musicChannelRef.current = on
+    if (!on) publishedPauseMusic()
+    onMusicChannelChange(on)
+  }, [onMusicChannelChange, publishedPauseMusic])
 
   useEffect(() => {
     const session = navigator.mediaSession
@@ -891,6 +909,11 @@ export const AudioControls = memo(function AudioControls({
       // The desktop's way to like a song is still to be designed.
       likeSong: null,
       setPlayMode: onPlayModeChange,
+      musicChannel,
+      musicPlaying: isPlaying,
+      setMusicChannel: publishedSetMusicChannel,
+      startMusic: publishedStartMusic,
+      pauseMusic: publishedPauseMusic,
       levels: publishedLevels,
       setLevel: publishedSetLevel,
     })
@@ -910,6 +933,11 @@ export const AudioControls = memo(function AudioControls({
     removeFromMusicSet,
     addToMusicSet,
     onPlayModeChange,
+    musicChannel,
+    isPlaying,
+    publishedSetMusicChannel,
+    publishedStartMusic,
+    publishedPauseMusic,
     addPathsToMusicSet,
     setPoolFilter,
     publishedLevels,

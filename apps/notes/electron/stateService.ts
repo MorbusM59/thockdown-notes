@@ -593,6 +593,7 @@ function sanitizeMenu(input: Partial<PersistedMenuState> | undefined): Persisted
     musicActiveSlots: sanitizeMusicActiveSlots(input?.musicActiveSlots),
     musicPoolFilter: input?.musicPoolFilter === undefined ? undefined : sanitizePoolFilter(input.musicPoolFilter),
     musicPlayMode: input?.musicPlayMode === undefined ? undefined : sanitizePlayMode(input.musicPlayMode),
+    musicChannel: sanitizeOptionalBoolean(input?.musicChannel),
     musicSoundstages: input?.musicSoundstages === undefined ? undefined : sanitizeSoundstagePreferences(input.musicSoundstages),
     musicEqCurve: input?.musicEqCurve === undefined ? undefined : sanitizeEqCurve(input.musicEqCurve),
     musicLastSongId: sanitizeOptionalNumber(input?.musicLastSongId),

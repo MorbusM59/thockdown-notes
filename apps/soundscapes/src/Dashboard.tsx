@@ -21,7 +21,7 @@ import { commitPoolFilterDraft, readShownPoolFilter, setPoolFilterQuery, subscri
 import { songAlbumText, songArtistText, songTitleText, type MusicSongEntry } from '@thockdown/visualizer/shared/audioPlayer'
 import { PLAY_MODE_CHOICES } from '@thockdown/visualizer/shared/musicPool'
 import { musicListening } from '@thockdown/visualizer/sound/musicListening'
-import { mixHeard, switchSoundscapeChannel, toggleMix } from './mixTransport'
+import { mixHeard, switchSoundscapeChannel, toggleMix } from '@thockdown/visualizer/sound/mixTransport'
 import type { RegularMode } from './backgroundAudioHost'
 import { audioOutputIcon, BLUETOOTH_B_PATH, readAudioConnection, resumeAudioConnection, subscribeAudioConnection } from './audioRoute'
 import { readDockFolds, subscribeDashboardPage, toggleDashboardPage, toggleDockBottom, type DashboardPage } from './dashboardPage'
