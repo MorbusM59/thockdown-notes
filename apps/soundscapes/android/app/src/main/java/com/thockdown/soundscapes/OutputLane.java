@@ -347,6 +347,13 @@ final class OutputLane {
         }
     }
 
+    /** Posts the transition waiting for silence (fadeOutThen), if any. Under the output's lock. */
+    private void postAtSilence() {
+        if (atSilence == null) return;
+        MAIN.post(atSilence);
+        atSilence = null;
+    }
+
     /** Heard and on its way to silence: a fade-out, a pause or a volume going to zero under way. Under the output's lock. */
     boolean fadingOut() {
         if (!started || holding()) return false;
@@ -438,6 +445,8 @@ final class OutputLane {
     boolean mixInto(float[] mix, int frames) {
         if (holding()) {
             DeviceVolume.laneSilent();
+            // Nothing of a holding lane is heard: a transition waiting for silence has it.
+            postAtSilence();
             if (emptyOnHold) {
                 emptyOnHold = false;
                 end = Math.min(end, playhead);
@@ -463,10 +472,8 @@ final class OutputLane {
             peak = Math.max(peak, Math.max(Math.abs(left), Math.abs(right)));
         }
         if (fade.value() <= 0f || volume < SILENT) DeviceVolume.laneSilent();
-        if (atSilence != null && fade.value() <= 0f) {
-            MAIN.post(atSilence);
-            atSilence = null;
-        }
+        // A lane not started yet has nothing heard either, whatever its fade.
+        if (fade.value() <= 0f || !started) postAtSilence();
         if (!started) return false;
         // Silence still moves the playhead: positions are time.
         playhead += frames;

@@ -146,7 +146,7 @@ final class SoundscapeSession {
     /** The listener stops regular mode while schedule playback is due: it takes over over the long fade. */
     static final double HANDOVER_FADE_SEC = Fades.LONG_SEC;
     /** How long a pause holds before it becomes a stop, ending the silent session. */
-    private static final long PAUSE_STOP_MS = 30L * 60 * 1000;
+    static final long PAUSE_STOP_MS = 30L * 60 * 1000;
     private static final String LIBRARY_PREFERENCES = "soundscape-library";
     private static final String LIBRARY_KEY = "library";
     private static final String CHANNEL_KEY = "channel";
