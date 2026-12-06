@@ -12,8 +12,8 @@ import {
   type SoundscapePreferences,
   type SoundscapePreset,
 } from '@thockdown/soundscape/soundscape'
-import { sanitizeSchedule, type Schedule } from './schedule'
-import { DEFAULT_TIMER, sanitizeTimer, type TimerSettings } from './timer'
+import { sanitizeSchedule, type Schedule } from '@thockdown/visualizer/schedule/schedule'
+import { DEFAULT_TIMER, sanitizeTimer, type TimerSettings } from '@thockdown/visualizer/schedule/timer'
 
 const STORAGE_KEY = 'thockdown:soundscape-preferences'
 
