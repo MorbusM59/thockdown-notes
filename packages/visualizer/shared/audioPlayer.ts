@@ -1,5 +1,6 @@
 import type { InvokeChannels } from './ipcContract';
 import { sanitizeDocumentText } from './textSanitization';
+import type { PlayMode } from './musicPool';
 // Shared types and IPC channel names for the music player feature.
 
 export const AUDIO_PLAYER_CHANNELS = {
@@ -346,8 +347,8 @@ export type MusicPoolFilter = { query: string; enabled: boolean };
 
 export const EMPTY_POOL_FILTER: MusicPoolFilter = { query: '', enabled: false };
 
-/** Which songs are in the pool: those belonging to any active set in `slots` that pass `filter`. */
-export type MusicPoolQuery = { slots: PlaylistSlot[]; filter: MusicPoolFilter };
+/** Which songs are in the pool: those belonging to any active set in `slots` that pass `filter`; `mode` is the order they play in (musicPool.ts's PlayMode, the mix when absent). */
+export type MusicPoolQuery = { slots: PlaylistSlot[]; filter: MusicPoolFilter; mode?: PlayMode };
 
 /** Whether the filter lets every song through: switched off, or with nothing to match. */
 export function poolFilterPassesAll(filter: MusicPoolFilter): boolean {

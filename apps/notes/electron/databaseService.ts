@@ -83,6 +83,8 @@ import type { ReviewFlagEntry, ReviewFlagWrite, ReviewFlagRemap } from '../src/s
 import {
   advance,
   choose,
+  queueOrder,
+  sanitizePlayMode,
   settleDues,
   stepBack,
   type DueChanges,
@@ -3733,7 +3735,8 @@ export class DatabaseService {
    * definition of which songs are in it: the next song, the list the
    * visualizer draws and a chosen song all read it. It searches title,
    * artist and album tags, so the filter is applied here rather than in SQL;
-   * with no filter nothing is tested. The desktop plays the mix.
+   * with no filter nothing is tested. The pool comes back in the query's play
+   * order (`musicPool.ts`'s `queueOrder`).
    */
   private musicPool(query: MusicPoolQuery): MusicSongEntry[] {
     const slots = query.slots.filter(isPlaylistSlot);
@@ -3748,10 +3751,9 @@ export class DatabaseService {
        )
        ORDER BY due ASC, id ASC`
     ).all(...slots) as Record<string, unknown>[];
-    const pool = rows.map((row) => this.rowToSongEntry(row));
-    if (poolFilterPassesAll(filter)) return pool;
-    const matches = createPoolFilterMatcher(filter);
-    return pool.filter((song) => matches(song));
+    const songs = rows.map((row) => this.rowToSongEntry(row));
+    const matches = poolFilterPassesAll(filter) ? null : createPoolFilterMatcher(filter);
+    return queueOrder(matches ? songs.filter((song) => matches(song)) : songs, sanitizePlayMode(query.mode));
   }
 
   getMusicPool(query: MusicPoolQuery): MusicSongEntry[] {
@@ -3777,7 +3779,7 @@ export class DatabaseService {
   nextMusicSong(query: MusicPoolQuery, currentId: number | null): MusicSongEntry | null {
     let song: MusicSongEntry | null = null;
     this.requireDb().transaction(() => {
-      const move = advance(this.musicPool(query), 'mix', currentId);
+      const move = advance(this.musicPool(query), sanitizePlayMode(query.mode), currentId);
       this.writeDues(move.changes);
       song = move.song;
     })();
@@ -3788,7 +3790,7 @@ export class DatabaseService {
   chooseMusicSong(query: MusicPoolQuery, currentId: number | null, id: number): MusicSongEntry | null {
     let song: MusicSongEntry | null = null;
     this.requireDb().transaction(() => {
-      const move = choose(this.musicPool(query), 'mix', currentId, id);
+      const move = choose(this.musicPool(query), sanitizePlayMode(query.mode), currentId, id);
       this.writeDues(move.changes);
       song = move.song;
     })();
@@ -3798,7 +3800,7 @@ export class DatabaseService {
   /** PREVIOUS (`musicPool.ts`'s `stepBack`). */
   stepBackMusicQueue(query: MusicPoolQuery, currentId: number | null, previousId: number): void {
     this.requireDb().transaction(() => {
-      this.writeDues(stepBack(this.musicPool(query), 'mix', currentId, previousId));
+      this.writeDues(stepBack(this.musicPool(query), sanitizePlayMode(query.mode), currentId, previousId));
     })();
   }
 

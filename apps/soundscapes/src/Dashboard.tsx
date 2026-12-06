@@ -19,7 +19,7 @@ import { SoundscapeMark } from '@thockdown/soundscape/SoundscapeOptions'
 import { orderedSoundscapePresets, type SoundscapePreferences, type SoundscapePreset } from '@thockdown/soundscape/soundscape'
 import { commitPoolFilterDraft, readShownPoolFilter, setPoolFilterQuery, subscribePoolFilterDraft, togglePoolFilter } from '@thockdown/visualizer/visualizer/poolFilterDraft'
 import { songAlbumText, songArtistText, songTitleText, type MusicSongEntry } from '@thockdown/visualizer/shared/audioPlayer'
-import type { PlayMode } from '@thockdown/visualizer/shared/musicPool'
+import { PLAY_MODE_CHOICES } from '@thockdown/visualizer/shared/musicPool'
 import { musicListening } from '@thockdown/visualizer/sound/musicListening'
 import { mixHeard, switchSoundscapeChannel, toggleMix } from './mixTransport'
 import type { RegularMode } from './backgroundAudioHost'
@@ -27,11 +27,7 @@ import { audioOutputIcon, BLUETOOTH_B_PATH, readAudioConnection, resumeAudioConn
 import { readDockFolds, subscribeDashboardPage, toggleDashboardPage, toggleDockBottom, type DashboardPage } from './dashboardPage'
 import { readMusicChannel, readMusicPlaying, setMusicChannel, setPlayMode, startMusic, subscribeMusicPlaying } from './mobileMusicPlayer'
 
-const PLAY_MODES: readonly { mode: PlayMode; label: string; icon: string }[] = [
-  { mode: 'mix', label: 'Priority', icon: 'fa-shuffle' },
-  { mode: 'folder', label: 'Folder order', icon: 'fa-folder-tree' },
-  { mode: 'artist', label: 'Artist and album', icon: 'fa-user' },
-]
+const PLAY_MODES = PLAY_MODE_CHOICES
 
 /** The music sets: a tap puts a set in the pool or takes it out, a hold makes it the only one (setPress.ts, as everywhere); neither starts playback. */
 export function DashboardSets() {

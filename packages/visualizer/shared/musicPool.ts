@@ -42,6 +42,13 @@ export type PlayMode = 'mix' | 'folder' | 'artist'
 
 export const PLAY_MODES: readonly PlayMode[] = ['mix', 'folder', 'artist']
 
+/** How each play mode is named and drawn, the same in both apps. */
+export const PLAY_MODE_CHOICES: readonly { mode: PlayMode; label: string; icon: string }[] = [
+  { mode: 'mix', label: 'Priority', icon: 'fa-shuffle' },
+  { mode: 'folder', label: 'Folder order', icon: 'fa-folder-tree' },
+  { mode: 'artist', label: 'Artist and album', icon: 'fa-user' },
+]
+
 /** A stored value; `order` is the former name of folder mode. */
 export function sanitizePlayMode(value: unknown): PlayMode {
   if (value === 'folder' || value === 'order') return 'folder'

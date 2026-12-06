@@ -1,6 +1,7 @@
 import type { KeystrokeSoundPreferences } from './keystrokeSounds';
 import type { OptionsSectionId } from './optionsSections';
 import type { MusicSetListGrouping } from '@thockdown/visualizer/shared/musicSetList';
+import type { PlayMode } from '@thockdown/visualizer/shared/musicPool';
 import type { SidebarSections } from './sidebarSections';
 import type { EqPoint } from '@thockdown/visualizer/shared/musicEqCurve';
 import type { SoundstagePreferences } from '@thockdown/visualizer/shared/soundstages';
@@ -226,6 +227,8 @@ export interface PersistedMenuState {
   musicActiveSlots?: number[];
   /** The pool's search (`audioPlayer.ts`'s `MusicPoolFilter`), set in the visualizer. */
   musicPoolFilter?: MusicPoolFilter;
+  /** The order the pool plays in (`musicPool.ts`'s `PlayMode`). */
+  musicPlayMode?: PlayMode;
   /** The music's soundstages (`shared/soundstages.ts`): the last factory stage, the custom stage, the saved ones. */
   musicSoundstages?: SoundstagePreferences;
   /** The music's EQ curve (`shared/musicEqCurve.ts`). */

@@ -32,7 +32,7 @@ let stopWatch: (() => void) | null = null
 async function refresh(): Promise<void> {
   const ticket = ++request
   const pool = readNowPlaying().pool
-  const songs = pool ? await musicLibraryReads()?.getPool({ slots: [...pool.slots], filter: readShownPoolFilter() }) ?? [] : []
+  const songs = pool ? await musicLibraryReads()?.getPool({ slots: [...pool.slots], filter: readShownPoolFilter(), mode: pool.playMode }) ?? [] : []
   if (ticket !== request) return
   state = { songs }
   for (const listener of listeners) listener()

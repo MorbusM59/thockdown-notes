@@ -1,4 +1,5 @@
 import { volumeGain } from '@thockdown/audio/volumeLaw'
+import { sanitizePlayMode, type PlayMode } from '@thockdown/visualizer/shared/musicPool'
 import { encodeTooltip } from '@thockdown/interaction/tooltipContent'
 import { DEFAULT_VISUALIZER_STATE, NEUTRAL_VISUALIZER_PRESET, VISUALIZER_PRESET_KIND, editVisualizerState, sanitizeVisualizerPresetPreferences, shownVisualizer, type VisualizerPresetPreferences, type VisualizerState } from '@thockdown/visualizer/shared/visualizerPresets'
 import { DEFAULT_VISUALIZER_FONT, sanitizeVisualizerFont, visualizerFontForMode, type VisualizerFont } from '@thockdown/visualizer/shared/visualizerFont'
@@ -2221,6 +2222,7 @@ function App() {
     FACTORY_MUSIC_SETS.map((set) => ({ ...set })),
   )
   const [musicPoolFilter, setMusicPoolFilter] = useState<MusicPoolFilter>(EMPTY_POOL_FILTER)
+  const [musicPlayMode, setMusicPlayMode] = useState<PlayMode>('mix')
   // The EQ curve (shared/musicEqCurve.ts) and the soundstages (shared/soundstages.ts).
   const [musicEqCurve, setMusicEqCurve] = useState<EqPoint[]>(() => FLAT_EQ_CURVE.map((point) => ({ ...point })))
   const [soundstagePreferences, setSoundstagePreferences] = useState<SoundstagePreferences>(DEFAULT_SOUNDSTAGE_PREFERENCES)
@@ -3215,6 +3217,7 @@ function App() {
       soundscapes: soundscapePreferences,
       musicActiveSlots,
       musicPoolFilter,
+      musicPlayMode,
       musicSoundstages: soundstagePreferences,
       musicEqCurve,
       musicLastSongId: musicPlaybackRef.current.songId ?? undefined,
@@ -3362,6 +3365,7 @@ function App() {
     soundscapePreferences,
     musicActiveSlots,
     musicPoolFilter,
+    musicPlayMode,
     soundstagePreferences,
     musicEqCurve,
     darkMode,
@@ -5168,6 +5172,7 @@ ${markdownHtml}
               setMusicActiveSlots((appState.menu.musicActiveSlots as number[]).filter((slot) => existingSlots.has(slot)))
             }
             if (appState.menu.musicPoolFilter) setMusicPoolFilter(sanitizePoolFilter(appState.menu.musicPoolFilter))
+            if (appState.menu.musicPlayMode) setMusicPlayMode(sanitizePlayMode(appState.menu.musicPlayMode))
             setSoundstagePreferences(sanitizeSoundstagePreferences(appState.menu.musicSoundstages))
             setMusicEqCurve(sanitizeEqCurve(appState.menu.musicEqCurve))
             if (typeof appState.menu.musicLastSongId === 'number') {
@@ -8964,6 +8969,8 @@ ${markdownHtml}
                 onMusicSetsChange={setMusicSets}
                 poolFilter={musicPoolFilter}
                 onPoolFilterChange={setMusicPoolFilter}
+                playMode={musicPlayMode}
+                onPlayModeChange={setMusicPlayMode}
                 soundscapePreferences={soundscapePreferences}
                 onSoundscapePreferencesChange={setSoundscapePreferences}
                 initialSongId={musicRestoreSongId}

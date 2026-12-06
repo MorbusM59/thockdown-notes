@@ -2,6 +2,7 @@ import { encodeTooltip } from '@thockdown/interaction/tooltipContent'
 import { memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { FieldActionButton } from '@thockdown/interaction/FieldActionButton'
 import type { MusicBarRow, MusicPoolFilter, MusicSet, MusicSongEntry, PlaylistSlot, PlaylistCountsResult } from '@thockdown/visualizer/shared/audioPlayer'
+import type { PlayMode } from '@thockdown/visualizer/shared/musicPool'
 import { createPoolMatcher, samePoolFilter, songAlbumText, songArtistText, songTitleText } from '@thockdown/visualizer/shared/audioPlayer'
 import {
   AUDIO_GRID_COLUMNS,
@@ -110,6 +111,9 @@ export interface AudioControlsProps {
   /** The pool's filter (the visualizer's fields): which songs of the active slots are picked. */
   poolFilter: MusicPoolFilter
   onPoolFilterChange: (filter: MusicPoolFilter) => void
+  /** The order the pool plays in (musicPool.ts's PlayMode). */
+  playMode: PlayMode
+  onPlayModeChange: (mode: PlayMode) => void
   /**
    * Procedural ambience preferences. The player shows only the on/off switch
    * and the master volume (a wheel over that switch); everything else is in
@@ -155,6 +159,8 @@ export const AudioControls = memo(function AudioControls({
   onMusicSetsChange,
   poolFilter,
   onPoolFilterChange,
+  playMode,
+  onPlayModeChange,
   soundscapePreferences,
   onSoundscapePreferencesChange,
   barRow,
@@ -190,6 +196,8 @@ export const AudioControls = memo(function AudioControls({
   // gesture that committed a filter is looked up in that filter's pool.
   const filterRef = useRef(poolFilter)
   filterRef.current = poolFilter
+  const playModeRef = useRef(playMode)
+  playModeRef.current = playMode
 
   const currentSongRef = useRef<MusicSongEntry | null>(null)
   /** Music stopped by the pool emptying, to start again when it holds a song (the pool-following effect). */
@@ -333,7 +341,7 @@ export const AudioControls = memo(function AudioControls({
     // purged the head is simply read again.
     let leftId = currentSongRef.current?.id ?? null
     for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
-      const next = await window.thockdownAudioPlayer?.nextSong({ slots, filter: filterRef.current }, leftId)
+      const next = await window.thockdownAudioPlayer?.nextSong({ slots, filter: filterRef.current, mode: playModeRef.current }, leftId)
       leftId = null
       if (!next) {
         setIsPlaying(false)
@@ -382,7 +390,7 @@ export const AudioControls = memo(function AudioControls({
 
       // The interrupted song goes to the queue's head and the one gone back
       // to in front of it, so NEXT returns to the interrupted song.
-      await window.thockdownAudioPlayer?.stepBackTo({ slots: poolSlotsRef.current, filter: filterRef.current }, currentSongRef.current?.id ?? null, song.id)
+      await window.thockdownAudioPlayer?.stepBackTo({ slots: poolSlotsRef.current, filter: filterRef.current, mode: playModeRef.current }, currentSongRef.current?.id ?? null, song.id)
       // Commit the cursor move before playing, so playSong does not re-record
       // (and thereby truncate) the entries being walked.
       historyRef.current = step.history
@@ -550,7 +558,7 @@ export const AudioControls = memo(function AudioControls({
     if (isCrossingSongRef.current || currentSongRef.current?.id === id) return
     isCrossingSongRef.current = true
     try {
-      const song = await window.thockdownAudioPlayer?.chooseSong({ slots: poolSlotsRef.current, filter: filterRef.current }, currentSongRef.current?.id ?? null, id) ?? entry
+      const song = await window.thockdownAudioPlayer?.chooseSong({ slots: poolSlotsRef.current, filter: filterRef.current, mode: playModeRef.current }, currentSongRef.current?.id ?? null, id) ?? entry
       if (!song) return
       try {
         await playSong(song)
@@ -855,7 +863,7 @@ export const AudioControls = memo(function AudioControls({
     filterRef.current = filter
     onPoolFilterChange(filter)
   }, [onPoolFilterChange])
-  const publishedPool = useMemo(() => ({ slots: poolSlots, active: activeSlots, counts, filter: poolFilter, playMode: 'mix' as const }), [poolSlots, activeSlots, counts, poolFilter])
+  const publishedPool = useMemo(() => ({ slots: poolSlots, active: activeSlots, counts, filter: poolFilter, playMode }), [poolSlots, activeSlots, counts, poolFilter, playMode])
   const publishedLevels = useMemo(() => ({ volume, reverb: reverbAmount, room: reverbRoom }), [volume, reverbAmount, reverbRoom])
   const publishedSetLevel = useCallback((level: keyof SoundLevels, fraction: number) => { mediaActionsRef.current.setLevel(level, fraction) }, [])
   useEffect(() => {
