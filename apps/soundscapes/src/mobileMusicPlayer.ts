@@ -158,33 +158,15 @@ function followChannel(on: boolean): void {
   if (on === channelOn) return
   channelOn = on
   if (!on) setPlaying(false)
-  for (const listener of playingListeners) listener()
   publish()
 }
-
-export function readMusicChannel(): boolean {
-  return channelOn
-}
-
-const playingListeners = new Set<() => void>()
 
 function setPlaying(next: boolean): void {
   if (next === playing) return
   playing = next
-  for (const listener of playingListeners) listener()
   publish()
 }
 
-/** Whether the music plays, for useSyncExternalStore. */
-export function readMusicPlaying(): boolean {
-  return playing
-}
-
-/** Told when the music starts or stops playing, or its channel is switched (readMusicChannel). */
-export function subscribeMusicPlaying(listener: () => void): () => void {
-  playingListeners.add(listener)
-  return () => playingListeners.delete(listener)
-}
 
 /**
  * Plays `songId` (a song tapped in a list): a real start of playback, so the

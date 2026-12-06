@@ -7,7 +7,6 @@
  * The phone has no right press, so the desktop music bar's right-click skip
  * is a button of its own here.
  */
-import { logPlayback } from './playbackLog'
 import { type CSSProperties, type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { OptionsFixedSection } from '@thockdown/interaction/OptionsFixedSection'
 import { CompactScrollbarSlider } from '@thockdown/interaction/CompactScrollbarSlider'
@@ -21,11 +20,10 @@ import { commitPoolFilterDraft, readShownPoolFilter, setPoolFilterQuery, subscri
 import { songAlbumText, songArtistText, songTitleText, type MusicSongEntry } from '@thockdown/visualizer/shared/audioPlayer'
 import { PLAY_MODE_CHOICES } from '@thockdown/visualizer/shared/musicPool'
 import { musicListening } from '@thockdown/visualizer/sound/musicListening'
-import { mixHeard, switchSoundscapeChannel, toggleMix } from '@thockdown/visualizer/sound/mixTransport'
+import { mixHeard, switchMusicChannel, switchSoundscapeChannel, toggleMix } from '@thockdown/visualizer/sound/mixTransport'
 import type { RegularMode } from './backgroundAudioHost'
 import { audioOutputIcon, BLUETOOTH_B_PATH, readAudioConnection, resumeAudioConnection, subscribeAudioConnection } from './audioRoute'
 import { readDockFolds, subscribeDashboardPage, toggleDashboardPage, toggleDockBottom, type DashboardPage } from './dashboardPage'
-import { readMusicChannel, readMusicPlaying, setMusicChannel, startMusic, subscribeMusicPlaying } from './mobileMusicPlayer'
 
 const PLAY_MODES = PLAY_MODE_CHOICES
 
@@ -402,9 +400,8 @@ export function DashboardDock({ page, onOpenPool, timeLeft, timerFace, timerLabe
   help: boolean
   onHelpToggle: () => void
 }) {
-  const musicPlaying = useSyncExternalStore(subscribeMusicPlaying, readMusicPlaying)
-  const musicChannel = useSyncExternalStore(subscribeMusicPlaying, readMusicChannel)
   const nowPlaying = useSyncExternalStore(subscribeNowPlaying, readNowPlaying)
+  const { musicPlaying, musicChannel } = nowPlaying
   const filter = useSyncExternalStore(subscribePoolFilterDraft, readShownPoolFilter)
   const connection = useSyncExternalStore(subscribeAudioConnection, readAudioConnection)
   const folds = useSyncExternalStore(subscribeDashboardPage, readDockFolds)
@@ -419,12 +416,7 @@ export function DashboardDock({ page, onOpenPool, timeLeft, timerFace, timerLabe
   const row4 = sorting ? 'sort' : filter.enabled ? 'filter' : 'title'
   const split = folds.bottom !== 'playback'
   const bottomChoices = folds.bottom === 'layouts' ? layoutChoices : folds.bottom === 'soundstages' ? stageChoices : []
-  const toggleMusicChannel = () => {
-    // Switched out, the music pauses; switched in while the mix plays, it joins it at once.
-    logPlayback(() => `music channel button: ${!musicChannel} (mix heard ${heard})`)
-    setMusicChannel(!musicChannel)
-    if (!musicChannel && heard) void startMusic()
-  }
+  const toggleMusicChannel = () => switchMusicChannel(!musicChannel, heard)
   return (
     <div className="mobile-dashboard-dock" role="group" aria-label="Dashboard">
       <div className="mobile-dock-slider" style={at(1, 1, 5)}>

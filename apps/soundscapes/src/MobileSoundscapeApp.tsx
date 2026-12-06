@@ -118,7 +118,7 @@ import { activeSoundstage } from '@thockdown/visualizer/shared/soundstages'
 import { publishSoundstageControls, soundstageControlsFor, steppedSoundstagePreferences } from '@thockdown/visualizer/sound/soundstageControls'
 import { loadTab, saveTab, type MobileTab } from './mobileTabList'
 import { musicStageOf, nativeMusic } from './nativeMusic'
-import { readMusicPlaying, setMusicChannel, setMusicStage, startMobileMusicPlayer } from './mobileMusicPlayer'
+import { setMusicChannel, setMusicStage, startMobileMusicPlayer } from './mobileMusicPlayer'
 import { mixHeard, switchSoundscapeChannel, toggleMix } from '@thockdown/visualizer/sound/mixTransport'
 import { cueTrackerHit } from '@thockdown/visualizer/sound/musicBeat'
 import type { OrbGestures } from '@thockdown/visualizer/visualizer/orbGestures'
@@ -684,7 +684,7 @@ export function MobileSoundscapeApp() {
   // shown as a strong hit (a play or a resume the PIERCE, a pause the THUMP).
   const orbGestures: OrbGestures = {
     tap: () => {
-      const heard = mixHeard(readMusicPlaying(), soundscapeHeard)
+      const heard = mixHeard(readNowPlaying().musicPlaying, soundscapeHeard)
       cueTrackerHit(toggleMix(heard, setRegularMode, pauseSoundscape) === 'pause' ? 'thump' : 'pierce')
     },
     swipe: (direction) => {
@@ -693,7 +693,7 @@ export function MobileSoundscapeApp() {
         return
       }
       if (direction === 'down' || !soundscapeChannel) {
-        switchSoundscapeChannel(direction === 'up', mixHeard(readMusicPlaying(), soundscapeHeard), regular, setRegularMode, setSoundscapeChannel)
+        switchSoundscapeChannel(direction === 'up', mixHeard(readNowPlaying().musicPlaying, soundscapeHeard), regular, setRegularMode, setSoundscapeChannel)
         return
       }
       const index = presets.findIndex((preset) => preset.id === activeSoundscape(preferences).id)

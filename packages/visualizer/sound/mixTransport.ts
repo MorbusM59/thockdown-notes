@@ -70,3 +70,11 @@ export function switchSoundscapeChannel(on: boolean, heard: boolean, soundscape:
   if (on && heard && soundscape !== 'playing') setSoundscape('playing')
   setChannel(on)
 }
+
+/** Switches the music's channel; switched out, the music pauses, and switched in while the mix plays, it joins it at once. */
+export function switchMusicChannel(on: boolean, heard: boolean): void {
+  ports.log(() => `switchMusicChannel ${on} (mix heard ${heard})`)
+  const music = readNowPlaying()
+  music.setMusicChannel(on)
+  if (on && heard) void music.startMusic()
+}
