@@ -134,6 +134,8 @@ export interface AudioControlsProps {
    * crossfade (docs/fades.md) instead of a cut.
    */
   scheduleEntryId: string | null
+  /** The time constant the reverb mix glides on for this change (a schedule entry's soundstage coming in over a LONG crossfade); the player's own when absent. */
+  settingGlideSec?: number
   onScheduleOff: () => void
   /** Opens Soundkeeper's Dashboard in the sidebar (the bar's last button). */
   onOpenDashboard: () => void
@@ -182,6 +184,7 @@ export const AudioControls = memo(function AudioControls({
   onSoundscapeChannelChange,
   scheduleHeard,
   scheduleEntryId,
+  settingGlideSec,
   onScheduleOff,
   onOpenDashboard,
   initialSongId,
@@ -266,6 +269,8 @@ export const AudioControls = memo(function AudioControls({
   // its own uses of config.volume (the scrub dim, the resume-from-pause gain
   // restore, the fade-in ramp) stays silent while muted without any of them
   // needing to learn about mute.
+  const settingGlideSecRef = useRef(settingGlideSec)
+  settingGlideSecRef.current = settingGlideSec
   const effectiveVolume = isMuted ? 0 : volume
   const effectiveReverbAmount = isReverbBypassed ? 0 : reverbAmount
   useEffect(() => {
@@ -273,7 +278,7 @@ export const AudioControls = memo(function AudioControls({
       volume: effectiveVolume,
       reverbAmount: effectiveReverbAmount,
       reverbRoom,
-    })
+    }, settingGlideSecRef.current)
   }, [effectiveVolume, effectiveReverbAmount, reverbRoom])
 
   // Refresh playlist counts on mount.

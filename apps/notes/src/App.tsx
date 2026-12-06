@@ -2263,32 +2263,29 @@ function App() {
     const begins = [...soundscapeEvents, ...musicEvents].map(eventBegins)
     const ownerOf = (event: { kind: string; entryId: string | null } | null) => (event === null || event.kind === 'stop' ? null : event.entryId)
     let handle = 0
+    // The shared rule (scheduleClock.ts) already places every event so that
+    // its fade is COMPLETE at its minute: a change of entry, and a stop,
+    // begin LONG early. During a stop's lead the run it ends is still the
+    // one heard, fading out (`runEndsAt` is its minute); at the minute it ends.
+    const stopMinutes = [...soundscapeEvents, ...musicEvents].filter((event) => event.kind === 'stop').map((event) => event.minute * 60)
+    const wakes = [...begins, ...stopMinutes]
+    const laneAt = (events: ReadonlyArray<{ minute: number; kind: 'start' | 'stop' | 'switch'; fadeSec: number; entryId: string | null }>, second: number): { owner: string | null; endsInSec: number | null } => {
+      const held = holdingAt(events, second)
+      if (held === null || held.kind !== 'stop') return { owner: ownerOf(held), endsInSec: null }
+      const into = (second - eventBegins(held) + SECONDS_PER_WEEK) % SECONDS_PER_WEEK
+      const lead = Math.round(held.fadeSec)
+      if (into >= lead) return { owner: null, endsInSec: null }
+      return { owner: ownerOf(holdingAt(events, (eventBegins(held) - 1 + SECONDS_PER_WEEK) % SECONDS_PER_WEEK)), endsInSec: lead - into }
+    }
     const follow = () => {
       const second = secondOfWeekNow()
-      const ownerAt = (at: number) => ownerOf(holdingAt(soundscapeEvents, at)) ?? ownerOf(holdingAt(musicEvents, at))
-      const owner = ownerAt(second)
-      setRunEntryId(owner)
-      if (begins.length === 0) {
-        setRunEndsAt(null)
-        return
-      }
-      const ahead = (at: number) => ((at - second - 1 + SECONDS_PER_WEEK) % SECONDS_PER_WEEK) + 1
-      const wait = Math.min(...begins.map(ahead))
-      const nextAt = Date.now() + wait * 1000 - (Date.now() % 1000)
-      const nextOwner = ownerAt((second + wait) % SECONDS_PER_WEEK)
-      setRunEndsAt(owner !== null && nextOwner === null ? nextAt : null)
-      // One entry following another crosses over LONG, COMPLETE at the new
-      // entry's start (docs/fades.md): the new owner is heard from LONG
-      // before it, so that switch is the next wake when it comes sooner.
-      const handsOver = owner !== null && nextOwner !== null && nextOwner !== owner
-      if (handsOver && wait <= FADE_LONG_SEC) {
-        setRunEntryId(nextOwner)
-        setRunEndsAt(null)
-        handle = window.setTimeout(follow, wait * 1000 - (Date.now() % 1000))
-        return
-      }
-      const wake = handsOver ? wait - FADE_LONG_SEC : wait
-      handle = window.setTimeout(follow, wake * 1000 - (Date.now() % 1000))
+      const soundscapeLane = laneAt(soundscapeEvents, second)
+      const lane = soundscapeLane.owner !== null ? soundscapeLane : laneAt(musicEvents, second)
+      setRunEntryId(lane.owner)
+      setRunEndsAt(lane.owner !== null && lane.endsInSec !== null ? Date.now() + lane.endsInSec * 1000 - (Date.now() % 1000) : null)
+      if (wakes.length === 0) return
+      const wait = Math.min(...wakes.map((at) => ((at - second - 1 + SECONDS_PER_WEEK) % SECONDS_PER_WEEK) + 1))
+      handle = window.setTimeout(follow, wait * 1000 - (Date.now() % 1000))
     }
     follow()
     return () => window.clearTimeout(handle)
@@ -9310,6 +9307,7 @@ ${markdownHtml}
                 soundscapeChannel={soundscapeChannel}
                 scheduleHeard={runEntry !== null}
                 scheduleEntryId={runEntry?.id ?? null}
+                settingGlideSec={stageGlideRef.current.glideSec}
                 onScheduleOff={switchScheduleOff}
                 onSoundscapeChannelChange={setSoundscapeChannel}
                 onOpenDashboard={openSoundkeeperDashboard}
