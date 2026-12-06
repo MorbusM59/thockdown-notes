@@ -312,7 +312,7 @@ public class BackgroundAudioPlugin extends Plugin {
     /** `{ on }`: the soundscape's channel in or out of the mix; out, it plays on silent (SoundscapeSession.setChannel). */
     @PluginMethod
     public void setChannel(PluginCall call) {
-        session.setChannel(Boolean.TRUE.equals(call.getBoolean("on", true)));
+        session.setChannel(Boolean.TRUE.equals(call.getBoolean("on", true)), false);
         call.resolve();
     }
 
