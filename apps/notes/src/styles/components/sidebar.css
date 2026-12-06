@@ -664,3 +664,15 @@
 .sidebar-plain-dock > .options-color-picker-row {
   grid-template-columns: repeat(2, var(--color-grid-cell)) repeat(4, minmax(var(--color-grid-cell), 1fr));
 }
+
+/* A Soundkeeper section drawn by a panel with its own padded root (Songs,
+   Soundscapes): the section selector above it takes the same inset, the
+   panel's top padding being the gap below it. */
+.soundkeeper-section > .sidebar-section-bar {
+  padding: var(--spacing-large) var(--spacing-large) 0;
+}
+
+/* The timer's lengths in the sidebar's narrower cells (schedule.css). */
+.sidebar-options-content .timer-grid {
+  --timer-btn-font-size: calc(9px * var(--ui-font-scale));
+}

@@ -475,6 +475,7 @@ describe('StateService app-state field round-trip', () => {
         musicMuted: true,
         musicReverbBypassed: true,
         soundscapeChannel: false,
+        soundkeeperTimer: { seconds: 3600, enabled: true },
       },
     })
 
@@ -483,6 +484,7 @@ describe('StateService app-state field round-trip', () => {
     expect(loaded.menu?.musicMuted).toBe(true)
     expect(loaded.menu?.musicReverbBypassed).toBe(true)
     expect(loaded.menu?.soundscapeChannel).toBe(false)
+    expect(loaded.menu?.soundkeeperTimer).toEqual({ seconds: 3600, enabled: true })
     // The levels are retained, not destroyed, by the flags being on.
     expect(loaded.menu?.musicVolume).toBe(0.42)
     expect(loaded.menu?.musicReverbAmount).toBe(0.6)

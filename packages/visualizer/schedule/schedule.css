@@ -1,0 +1,14 @@
+/* The timer's lengths (TimerPicker.tsx): a duration in one line, never
+   wrapped; half a button tall, like a schedule entry's picks, so the grid's
+   gap stays. Both apps. */
+.options-loadout-btn.timer-btn {
+  aspect-ratio: 2;
+  font-size: var(--timer-btn-font-size, calc(15px * var(--ui-font-scale)));
+  line-height: 1;
+  white-space: nowrap;
+}
+
+/* The timer's grid: its rows as tall as the half-height lengths. */
+.options-loadout-grid.timer-grid {
+  grid-auto-rows: auto;
+}

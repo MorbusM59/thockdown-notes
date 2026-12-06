@@ -12,6 +12,7 @@ import type {
 } from '../src/shared/appState';
 import { sanitizeGameSave } from '../src/adventure/save';
 import { VIEW_LETTER_SPACING_MAX_EM, VIEW_LETTER_SPACING_MIN_EM, roundViewLetterSpacingEm } from '../src/editor/EditorTypography';
+import { sanitizeTimer } from '@thockdown/visualizer/schedule/timer';
 import { isPlaylistSlot, sanitizePoolFilter } from '@thockdown/visualizer/shared/audioPlayer';
 import { sanitizePlayMode } from '@thockdown/visualizer/shared/musicPool';
 import { sanitizeEqCurve } from '@thockdown/visualizer/shared/musicEqCurve';
@@ -590,6 +591,7 @@ function sanitizeMenu(input: Partial<PersistedMenuState> | undefined): Persisted
     musicMuted: sanitizeOptionalBoolean(input?.musicMuted),
     musicReverbBypassed: sanitizeOptionalBoolean(input?.musicReverbBypassed),
     soundscapeChannel: sanitizeOptionalBoolean(input?.soundscapeChannel),
+    soundkeeperTimer: input?.soundkeeperTimer === undefined ? undefined : sanitizeTimer(input.soundkeeperTimer),
     musicActiveSlots: sanitizeMusicActiveSlots(input?.musicActiveSlots),
     musicPoolFilter: input?.musicPoolFilter === undefined ? undefined : sanitizePoolFilter(input.musicPoolFilter),
     musicPlayMode: input?.musicPlayMode === undefined ? undefined : sanitizePlayMode(input.musicPlayMode),

@@ -260,15 +260,6 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
-/* The timer (TimerRow.tsx): a duration in one line. */
-/* At the size of the soundscape's name in the dock, never wrapped; half a
-   button tall, like a schedule entry's picks, so the grid's gap stays. */
-.mobile-app-shell .mobile-timer-btn {
-  aspect-ratio: 2;
-  font-size: calc(15px * var(--ui-font-scale));
-  line-height: 1;
-  white-space: nowrap;
-}
 
 /* The timer's lengths, as the dashboard's page, sit at the bottom, by the dock's timer button. */
 .mobile-app-shell .mobile-tab-content:has(> .mobile-dashboard-picker) {

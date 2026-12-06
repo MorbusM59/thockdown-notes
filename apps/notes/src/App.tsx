@@ -33,7 +33,10 @@ import { DEFAULT_KEYSTROKE_SOUND_PREFERENCES, KEYSTROKE_CHANNEL_IDS, KEYSTROKE_S
 import { activeSoundstage, DEFAULT_SOUNDSTAGE_PREFERENCES, NEUTRAL_SOUNDSTAGE, sameSoundstage, sanitizeSoundstagePreferences, SOUNDSTAGE_KIND, withActiveSoundstage, type SoundstagePreferences, type SoundstageSettings } from '@thockdown/visualizer/shared/soundstages'
 import { activePreset, editActivePreset, type PresetList } from '@thockdown/interaction/presetList'
 import { publishSoundstageControls, soundstageControlsFor } from '@thockdown/visualizer/sound/soundstageControls'
-import { readNowPlaying } from '@thockdown/visualizer/sound/nowPlaying'
+import { readNowPlaying, subscribeNowPlaying } from '@thockdown/visualizer/sound/nowPlaying'
+import { activeTimerSeconds, DEFAULT_TIMER, remainingText, sanitizeTimer, type TimerSettings } from '@thockdown/visualizer/schedule/timer'
+import { TimerPicker } from '@thockdown/visualizer/schedule/TimerPicker'
+import { advance, INITIAL_SESSION, pause as pauseSession, play as playSession } from './sound/soundkeeperSession'
 import { isTextEntryElement, keepFocusOnPress, mayHoldKeyboard } from '@thockdown/interaction/focusOwnership'
 import { focusEscapeHoldRing } from './editorSection/escapeHoldRingFocus'
 import {
@@ -2228,6 +2231,35 @@ function App() {
   const [soundscapePreferences, setSoundscapePreferences] = useState<SoundscapePreferences>(DEFAULT_SOUNDSCAPE_PREFERENCES)
   // The soundscape's channel switch: switched out, a playing soundscape is silent (the phone's model, mixTransport.ts).
   const [soundscapeChannel, setSoundscapeChannel] = useState(true)
+  // THE TIMER (docs/soundkeeper-session.md, T1-T3): it counts while the mix is
+  // heard, from the moment it starts to be; a pause ends the countdown, and the
+  // countdown's end pauses the mix. The session's rules are soundkeeperSession.ts's.
+  const [timer, setTimer] = useState<TimerSettings>(DEFAULT_TIMER)
+  const musicHeard = useSyncExternalStore(subscribeNowPlaying, () => readNowPlaying().musicPlaying)
+  const mixIsHeard = musicHeard || (soundscapePreferences.enabled && soundscapeChannel)
+  const sessionRef = useRef(INITIAL_SESSION)
+  const [timerEndsAt, setTimerEndsAt] = useState<number | null>(null)
+  useEffect(() => {
+    const now = Date.now()
+    const session = sessionRef.current
+    const seconds = activeTimerSeconds(timer)
+    if (mixIsHeard) sessionRef.current = playSession(session, now, seconds > 0 ? seconds : null)
+    else if (session.regular === 'playing') sessionRef.current = pauseSession(session, now)
+    setTimerEndsAt(sessionRef.current.timerEndsAt)
+  }, [mixIsHeard, timer])
+  useEffect(() => {
+    if (timerEndsAt === null) return
+    const handle = window.setTimeout(() => {
+      sessionRef.current = advance(sessionRef.current, Date.now(), null)
+      if (sessionRef.current.regular !== 'stopped') return
+      setTimerEndsAt(null)
+      readNowPlaying().pauseMusic()
+      setSoundscapePreferences((current) => (current.enabled ? { ...current, enabled: false } : current))
+    }, Math.max(0, timerEndsAt - Date.now()))
+    return () => window.clearTimeout(handle)
+  }, [timerEndsAt])
+  // The Dashboard's page: the pool list, or the timer's lengths (its dock's hourglass).
+  const [dashboardPage, setDashboardPage] = useState<'songs' | 'timer'>('songs')
   useEffect(() => {
     soundscapeEngine.apply(soundscapeChannel ? soundscapePreferences : { ...soundscapePreferences, enabled: false })
   }, [soundscapePreferences, soundscapeChannel])
@@ -3229,6 +3261,7 @@ function App() {
       musicMuted,
       musicReverbBypassed,
       soundscapeChannel,
+      soundkeeperTimer: timer,
       soundscapes: soundscapePreferences,
       musicActiveSlots,
       musicPoolFilter,
@@ -3378,6 +3411,7 @@ function App() {
     musicMuted,
     musicReverbBypassed,
     soundscapeChannel,
+    timer,
     soundscapePreferences,
     musicActiveSlots,
     musicPoolFilter,
@@ -5183,6 +5217,7 @@ ${markdownHtml}
             setMusicMuted(appState.menu.musicMuted ?? false)
             setMusicReverbBypassed(appState.menu.musicReverbBypassed ?? false)
             setSoundscapeChannel(appState.menu.soundscapeChannel ?? true)
+            setTimer(sanitizeTimer(appState.menu.soundkeeperTimer))
             // Restored from the previous session: it rises from silence, as the music does.
             soundscapeEngine.fadeInNextStart(RESTORE_FADE_IN_SEC)
             setSoundscapePreferences(sanitizeSoundscapePreferences(appState.menu.soundscapes))
@@ -8450,7 +8485,16 @@ ${markdownHtml}
                           </button>
                         ))}
                         <span aria-hidden="true" />
-                        <span aria-hidden="true" />
+                        <button
+                          type="button"
+                          className={`btn-icon options-color-swatch options-loadout-btn${dashboardPage === 'timer' || timer.enabled ? ' is-active' : ''}`}
+                          data-tooltip={timerEndsAt !== null ? `Timer: ${remainingText(timerEndsAt - Date.now())} left` : timer.enabled ? 'Timer' : 'Timer off'}
+                          aria-label="Timer"
+                          aria-pressed={dashboardPage === 'timer'}
+                          onClick={() => setDashboardPage((page) => (page === 'timer' ? 'songs' : 'timer'))}
+                        >
+                          <span className="fa-solid fa-hourglass-half" aria-hidden="true" />
+                        </button>
                         <button
                           type="button"
                           className={`btn-icon options-color-swatch options-loadout-btn${shownPoolFilter.enabled ? ' is-active' : ''}`}
@@ -8759,17 +8803,24 @@ ${markdownHtml}
                           </div>
                         ) : null}
                       </div>
-                    ) : sidebarMode === 'dashboard' ? (<>
-                      {soundkeeperSectionBar}
-                      <PoolSongList scrollerRef={sidebarContentRef} focusRequest={null} onFocusRequestHandled={noPoolSongFocus} />
-                    </>) : sidebarMode === 'songs' ? (
+                    ) : sidebarMode === 'dashboard' ? (
+                      // The panel is ONE element, the content box's second child (sidebarFrame.css).
+                      <div className="options-content sidebar-options-content" aria-label="Dashboard">
+                        {soundkeeperSectionBar}
+                        {dashboardPage === 'timer' ? (
+                          <div className="options-loadout-grid timer-grid" role="group" aria-label="Timer">
+                            <TimerPicker timer={timer} onChange={setTimer} onPicked={() => setDashboardPage('songs')} />
+                          </div>
+                        ) : <PoolSongList scrollerRef={sidebarContentRef} focusRequest={null} onFocusRequestHandled={noPoolSongFocus} />}
+                      </div>
+                    ) : sidebarMode === 'songs' ? (
                       isIconPickMode
                         ? <MusicSetIconPicker query={iconPickQuery} />
-                        : <>{soundkeeperSectionBar}<MusicLibraryPanel grouping={musicSetListGrouping} filter={songsSearchQuery} /></>
+                        : <div className="soundkeeper-section">{soundkeeperSectionBar}<MusicLibraryPanel grouping={musicSetListGrouping} filter={songsSearchQuery} /></div>
                     ) : sidebarMode === 'soundscapes' ? (
                       isIconPickMode
                         ? <SoundscapeIconPicker preferences={soundscapePreferences} onChange={setSoundscapePreferences} query={iconPickQuery} />
-                        : <>{soundkeeperSectionBar}<SoundscapesView preferences={soundscapePreferences} onChange={setSoundscapePreferences} filter={soundscapesSearchQuery} /></>
+                        : <div className="soundkeeper-section">{soundkeeperSectionBar}<SoundscapesView preferences={soundscapePreferences} onChange={setSoundscapePreferences} filter={soundscapesSearchQuery} /></div>
                     ) : sidebarMode === 'options' && isIconPickMode && iconPick?.target.kind === 'dictionary' ? (
                       <DictionaryIconPicker query={iconPickQuery} />
                     ) : isDictionaryShown ? (
