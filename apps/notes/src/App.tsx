@@ -604,6 +604,8 @@ function createDefaultSidebarViewStateByMode(): SidebarViewStateByMode {
     external: sanitizeSidebarViewState(undefined),
     dashboard: sanitizeSidebarViewState(undefined),
     schedules: sanitizeSidebarViewState(undefined),
+    soundstages: sanitizeSidebarViewState(undefined),
+    visualizer: sanitizeSidebarViewState(undefined),
     songs: sanitizeSidebarViewState(undefined),
     soundscapes: sanitizeSidebarViewState(undefined),
     find: sanitizeSidebarViewState(undefined),
@@ -1478,7 +1480,7 @@ function App() {
   const [caretHaloSpreadPx, setCaretHaloSpreadPx] = useState(DEFAULT_CARET_SETTINGS.haloSpreadPx)
   const [caretHaloBlurPx, setCaretHaloBlurPx] = useState(DEFAULT_CARET_SETTINGS.haloBlurPx)
   const [caretHaloColor, setCaretHaloColor] = useState(DEFAULT_CARET_SETTINGS.haloColor)
-  // How the visualizer follows the music, global (Options > Visualizer, saved in the app state).
+  // How the visualizer follows the music, global (Soundkeeper > Visualizer, saved in the app state).
   // The grid beat is kept here; the edge, the pane, the rest of the
   // visualizer mode's look and the signal it reads are the ACTIVE VISUALIZER
   // PRESET's (@thockdown/visualizer/shared/visualizerPresets.ts, VisualizerState).
@@ -5141,6 +5143,8 @@ ${markdownHtml}
               external: sanitizeSidebarViewState(appState.menu.sidebarViewState?.external),
               dashboard: sanitizeSidebarViewState(appState.menu.sidebarViewState?.dashboard),
               schedules: sanitizeSidebarViewState(appState.menu.sidebarViewState?.schedules),
+              soundstages: sanitizeSidebarViewState(appState.menu.sidebarViewState?.soundstages),
+              visualizer: sanitizeSidebarViewState(appState.menu.sidebarViewState?.visualizer),
               songs: sanitizeSidebarViewState(appState.menu.sidebarViewState?.songs),
               soundscapes: sanitizeSidebarViewState(appState.menu.sidebarViewState?.soundscapes),
               find: sanitizeSidebarViewState(appState.menu.sidebarViewState?.find),
@@ -8527,7 +8531,7 @@ ${markdownHtml}
                       <LayoutDock entries={layoutEntriesForCurrentMode} change={changeLoadouts} onReset={() => void resetActiveLoadout()} />
                     </div>
                   ) : null}
-                  {sidebarMode === 'options' && !isDictionaryShown && optionsSection === 'music' && openPresetSubsection === 'soundstages' ? (
+                  {sidebarMode === 'soundstages' && openPresetSubsection === 'soundstages' ? (
                     // The playing soundstage's row, docked as the soundscapes' is, while its subsection is open.
                     <div className="sidebar-plain-dock">
                       <PresetDock kind={SOUNDSTAGE_KIND} list={soundstagePreferences} onChange={changeSoundstageList} pickKind="soundstage" resetTo={NEUTRAL_SOUNDSTAGE} />
@@ -8538,7 +8542,7 @@ ${markdownHtml}
                       <PresetDock kind={KEYSTROKE_SOUND_KIND} list={keystrokeSoundPreferences} onChange={setKeystrokeSoundPreferences} pickKind="keystrokeSound" resetTo={NEUTRAL_KEYSTROKE_SOUND} />
                     </div>
                   ) : null}
-                  {sidebarMode === 'options' && !isDictionaryShown && optionsSection === 'glitz' && openPresetSubsection === 'visualizer' ? (
+                  {sidebarMode === 'visualizer' && openPresetSubsection === 'visualizer' ? (
                     <div className="sidebar-plain-dock">
                       <PresetDock kind={VISUALIZER_PRESET_KIND} list={visualizerPresetPreferences} onChange={setVisualizerPresetPreferences} pickKind="visualizer" resetTo={NEUTRAL_VISUALIZER_PRESET} />
                     </div>
@@ -8923,6 +8927,10 @@ ${markdownHtml}
                       isIconPickMode
                         ? <SoundscapeIconPicker preferences={soundscapePreferences} onChange={setSoundscapePreferences} query={iconPickQuery} />
                         : <SoundscapesView preferences={soundscapePreferences} onChange={setSoundscapePreferences} filter={soundscapesSearchQuery} header={soundkeeperSectionBar} />
+                    ) : sidebarMode === 'soundstages' && isIconPickMode ? (
+                      <PresetIconPicker kind={SOUNDSTAGE_KIND} list={soundstagePreferences} onChange={changeSoundstageList} pickKind="soundstage" query={iconPickQuery} />
+                    ) : sidebarMode === 'visualizer' && isIconPickMode ? (
+                      <PresetIconPicker kind={VISUALIZER_PRESET_KIND} list={visualizerPresetPreferences} onChange={setVisualizerPresetPreferences} pickKind="visualizer" query={iconPickQuery} />
                     ) : sidebarMode === 'options' && isIconPickMode && iconPick?.target.kind === 'dictionary' ? (
                       <DictionaryIconPicker query={iconPickQuery} />
                     ) : isDictionaryShown ? (
@@ -8930,15 +8938,13 @@ ${markdownHtml}
                     ) : sidebarMode === 'options' && isIconPickMode ? (
                       iconPick?.target.kind === 'layout'
                         ? <LayoutIconPicker entries={layoutEntriesForCurrentMode} change={changeLoadouts} query={iconPickQuery} />
-                        : iconPick?.target.kind === 'visualizer'
-                        ? <PresetIconPicker kind={VISUALIZER_PRESET_KIND} list={visualizerPresetPreferences} onChange={setVisualizerPresetPreferences} pickKind="visualizer" query={iconPickQuery} />
                         : iconPick?.target.kind === 'keystrokeSound'
                           ? <PresetIconPicker kind={KEYSTROKE_SOUND_KIND} list={keystrokeSoundPreferences} onChange={setKeystrokeSoundPreferences} pickKind="keystrokeSound" query={iconPickQuery} />
-                          : iconPick?.target.kind === 'flashing'
-                            ? <PresetIconPicker kind={FLASH_SHAPE_KIND} list={flashShapePreferences} onChange={setFlashShapePreferences} pickKind="flashing" query={iconPickQuery} />
-                            : <PresetIconPicker kind={SOUNDSTAGE_KIND} list={soundstagePreferences} onChange={changeSoundstageList} pickKind="soundstage" query={iconPickQuery} />
-                    ) : sidebarMode === 'options' ? (
+                          : <PresetIconPicker kind={FLASH_SHAPE_KIND} list={flashShapePreferences} onChange={setFlashShapePreferences} pickKind="flashing" query={iconPickQuery} />
+                    ) : sidebarMode === 'options' || sidebarMode === 'soundstages' || sidebarMode === 'visualizer' ? (
                       <SidebarOptionsPanel
+                        soundkeeperSection={sidebarMode === 'options' ? undefined : sidebarMode}
+                        header={sidebarMode === 'options' ? undefined : soundkeeperSectionBar}
                         searchQuery={optionsSearchQuery}
                         optionsSection={optionsSection}
                         setOptionsSection={setOptionsSection}

@@ -128,9 +128,9 @@ const HELP_GUIDE_CHAPTER_CONTENTS: string[] = [
 - A trail along the line you are typing in. **On or off**: [Feature Toggles](${guideLink('APPEARANCE-SETTINGS', 'feature-toggles')}). **Tune**: Options → Glitz → Typing Trail. **Color**: Colors → Editor Boxes.
 
 ### [Visualizer](#visualizer)
-- **Grid Beat**: the caret, the edge and the pane of the active slot follow the music. On or off in [Feature Toggles](${guideLink('APPEARANCE-SETTINGS', 'feature-toggles')}); tuned in Options → Glitz → Grid Beat.
-- **Visualizer scene**: \`F5\` or the eye in the music player. Tuned in Options → Glitz → Visualizer; its colors are part of the layout.
-- **Beat detection**: Options → Advanced → Beat Detection. Every effect mixes three kinds of hits: **Thump** (kick, bass), **Pierce** (snare, clap) and **Tick** (hats, shakers). To line the effects up with what you hear, press the strip at the top: a drum loop plays and the strip flashes on its kick, snare and hats. Right-click for the next loop; press again or Escape to stop. Use Left and Right (Up and Down for steps of 10), or scroll over the strip, until the flashes land exactly on the drums. This sets the **delay** for your current output device.
+- **Grid Beat**: the caret, the edge and the pane of the active slot follow the music. On or off in [Feature Toggles](${guideLink('APPEARANCE-SETTINGS', 'feature-toggles')}); tuned in Soundkeeper → Visualizer → Grid Beat.
+- **Visualizer scene**: \`F5\` or the eye in the music player. Tuned in Soundkeeper → Visualizer; its colors are part of the layout.
+- **Beat detection**: Soundkeeper → Visualizer → Beat Detection. Every effect mixes three kinds of hits: **Thump** (kick, bass), **Pierce** (snare, clap) and **Tick** (hats, shakers). To line the effects up with what you hear, press the strip at the top: a drum loop plays and the strip flashes on its kick, snare and hats. Right-click for the next loop; press again or Escape to stop. Use Left and Right (Up and Down for steps of 10), or scroll over the strip, until the flashes land exactly on the drums. This sets the **delay** for your current output device.
 - In the scene:
   - **Play a song**: click it in the song list on the left.
   - **Add or remove a set**: click it in the list on the right; hold to play that set alone.
@@ -379,7 +379,7 @@ ${shortcutTable()}
 - **New layout**: the plus copies the current one.
 - **The dock at the bottom**: click the icon to pick another, right-click the name to rename, the turning arrow to reset, hold the last button to trash your own or restore a built-in one.
 - **Export a layout**: hold right-click on it.
-- Soundstages, keystroke sounds, flashing and the visualizer (Options → Glitz → Visualizer) work the same way.
+- Keystroke sounds and flashing work the same way, and so do Soundkeeper's Soundstages and Visualizer presets.
 
 ### [Colors](#colors-and-textures)
 - Options → Layouts → Colors.
@@ -445,7 +445,7 @@ In the middle of the window's top bar.
 - **Volume**: the **Music** and **Ambient** sliders.
 - **Soundkeeper**: the cogwheel opens its **Dashboard** in the sidebar.
 - **Filter what plays**: on Soundkeeper's **Dashboard**, type in the search field; it applies when you leave the field. The filter button at its foot switches it off and on, keeping what you typed. Beside it: the play order, and the **Timer** (the hourglass): pick a length; while anything plays it counts down, and at the end the music and soundscape pause. A pause ends the countdown; the next play starts it again. In the visualizer, just type.
-- **Soundstage**: in the visualizer, click the solid; or Options → Sound.
+- **Soundstage**: in the visualizer, click the solid; or Soundkeeper → Soundstages.
 - **Visualizer**: the eye, or \`F5\`. See [Visualizer](${guideLink('NOTES-EDITING', 'visualizer')}).
 - **Soundscape**: see [Soundscapes](${guideLink('APPEARANCE-SETTINGS', 'soundscapes')}).
 - **Media keys** and your system's media controls work too.

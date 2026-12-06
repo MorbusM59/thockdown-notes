@@ -27,7 +27,7 @@ export interface IconPick {
 }
 
 /** The sidebar view an entry of each kind lives in. */
-export const ICON_PICK_VIEW = { musicSet: 'songs', soundscape: 'soundscapes', soundstage: 'options', keystrokeSound: 'options', flashing: 'options', visualizer: 'options', layout: 'options', dictionary: 'options' } as const satisfies Record<IconPickTarget['kind'], string>
+export const ICON_PICK_VIEW = { musicSet: 'songs', soundscape: 'soundscapes', soundstage: 'soundstages', keystrokeSound: 'options', flashing: 'options', visualizer: 'visualizer', layout: 'options', dictionary: 'options' } as const satisfies Record<IconPickTarget['kind'], string>
 
 export function sameIconPickTarget(a: IconPickTarget, b: IconPickTarget): boolean {
   if (a.kind === 'musicSet' || b.kind === 'musicSet') return a.kind === 'musicSet' && b.kind === 'musicSet' && a.slot === b.slot

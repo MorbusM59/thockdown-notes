@@ -2,7 +2,7 @@ import { isMonoFontKey, type MonoFontKey } from '../visualizer/visualizerFonts'
 
 /**
  * The visualizer scene's typography, one setting for every visualizer and
- * independent of the editor's: Options > Visualizer's font on the desktop
+ * independent of the editor's: Soundkeeper > Visualizer's font on the desktop
  * (its size remembered per size mode, in App's fontSizesByMode), the
  * Visualizer tab's Font on the phone, the same controls and ranges on both.
  * The scene is a grid of SQUARE boxes, so where the editor has an x-box and

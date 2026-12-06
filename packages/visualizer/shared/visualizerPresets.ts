@@ -17,7 +17,7 @@ import { DEFAULT_VISUALIZER, sanitizeVisualizer, type VisualizerSettings } from 
  *
  * What is NOT in a preset, and why: the beat DELAY (`BeatSettings`), which
  * belongs to the output device rather than to a look; the grid beat
- * (Options > Grid Beat), the editor's own blocks, which live in
+ * (Soundkeeper > Visualizer > Grid Beat), the editor's own blocks, which live in
  * `VisualizerSettings` too but are tuned for the page rather than the scene;
  * and the visualizer's font, remembered per size mode like every other font.
  * The trackers are read by the grid beat as well, so a preset's signal

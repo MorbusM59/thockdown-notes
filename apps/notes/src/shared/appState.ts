@@ -33,7 +33,7 @@ export const APP_STATE_CHANNELS = {
   saveWindowState: 'state:window:save',
 } as const satisfies InvokeChannels<AppStateApi>;
 
-export type SidebarMode = 'date' | 'category' | 'archive' | 'trash' | 'external' | 'dashboard' | 'schedules' | 'songs' | 'soundscapes' | 'find' | 'options';
+export type SidebarMode = 'date' | 'category' | 'archive' | 'trash' | 'external' | 'dashboard' | 'schedules' | 'soundstages' | 'visualizer' | 'songs' | 'soundscapes' | 'find' | 'options';
 
 export interface PersistedSidebarViewState {
   scrollTop?: number;
@@ -93,10 +93,10 @@ export interface PersistedMenuState {
   editorFontSize?: number;
   editorSpacing?: number;
   editorGlyphPaddingPx?: number;
-  /** Options > Visualizer (its font); absent in a save from before it existed, and then the defaults (shared/visualizerFont.ts). */
+  /** Soundkeeper > Visualizer (its font); absent in a save from before it existed, and then the defaults (shared/visualizerFont.ts). */
   visualizerFont?: VisualizerFont;
   /**
-   * Options > Visualizer: how the visualizer follows the music, one setting
+   * Soundkeeper > Visualizer: how the visualizer follows the music, one setting
    * for every layout (its colours are each layout's). Absent in a save from
    * before it became global, until `electron/visualizerTuningMigration.ts`
    * writes the active layout's there; the renderer then takes the defaults.
@@ -261,7 +261,7 @@ export interface PersistedMenuState {
   /** The typing trail's tuning (Options > Typing Trail; on/off is `features.typingTrail`); see typingTrail/typingTrail.ts. Saved as `flow` before 0.7.4, read from there by `sanitizeMenu`. */
   typingTrail?: TypingTrailSettings;
   speedReading?: SpeedReadingSettings;
-  /** The visualizer's per-device delay (Options > Visualizer; on/off is `features.visualizer`); see sound/musicBeat.ts. */
+  /** The visualizer's per-device delay (Soundkeeper > Visualizer; on/off is `features.visualizer`); see sound/musicBeat.ts. */
   beat?: BeatSettings;
   /** How flashing follows the music (Options > Advanced > Flashing), an index into FLASH_MATCHINGS: global, the caret's blink being the one reader today. */
   flashMatching?: number;
