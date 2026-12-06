@@ -16,8 +16,12 @@
  * Late frames with long tasks in them are the page's own work; late frames
  * with none are the compositor, the GPU or a CPU busy elsewhere (the native
  * decoder, the analysis worker). Costs one boolean test per `frameEvent`
- * while off, and no loop.
+ * while off, and no loop. The Android main thread's slow messages are
+ * written too (MainThreadWatch.java), because the WebView draws through it.
  */
+
+import { nativeMusic } from './nativeMusic'
+import type { PluginListenerHandle } from '@capacitor/core'
 
 const FLAG = 'thockdown:debug-frames'
 const LATE_FACTOR = 1.8
@@ -30,6 +34,7 @@ let observer: PerformanceObserver | null = null
 let lastFrame = 0
 let frameMs = Infinity
 let on = false
+let mainThread: Promise<PluginListenerHandle> | null = null
 const listeners = new Set<() => void>()
 
 function stamp(): string {
@@ -71,7 +76,12 @@ function run(start: boolean): void {
   observer = null
   lastFrame = 0
   pending = []
+  void mainThread?.then((handle) => handle.remove())
+  mainThread = null
+  void nativeMusic?.setMainThreadWatch({ on: start })
   if (!start) return
+  // The Android main thread draws the WebView's frames: a slow message there stalls them with nothing on the page.
+  mainThread = nativeMusic?.addListener('mainThreadSlow', ({ ms, what }) => frameEvent(() => `UI THREAD ${ms}ms ${what}`, true)) ?? null
   loop = requestAnimationFrame(tick)
   try {
     observer = new PerformanceObserver((list) => {

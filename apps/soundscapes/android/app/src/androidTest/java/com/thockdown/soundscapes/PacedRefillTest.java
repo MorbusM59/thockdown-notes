@@ -75,14 +75,16 @@ public class PacedRefillTest {
             Thread.sleep(1000);
             // Nothing on screen reads the music: flat out, the lead in one burst.
             lane.setResponsive(false);
-            long[] burst = change(renderer, lane, 2, "burst");
+            // The pool's first pick may be any of the three: each change goes to a song not heard now.
+            long[] burst = change(renderer, lane, other(heardId, -1), "burst");
             long burstMs = burst[0];
+            int burstFrom = heardId;
             long burstFull = burst[1];
 
             // The visualizer reads it: paced past the floor.
             lane.setResponsive(true);
             Thread.sleep(1000);
-            long pacedMs = change(renderer, lane, 3, "paced")[0];
+            long pacedMs = change(renderer, lane, other(heardId, burstFrom), "paced")[0];
 
             Bundle status = new Bundle();
             status.putString("stream", "paced refill:" + report + "\n");
@@ -95,6 +97,12 @@ public class PacedRefillTest {
             renderer.close();
             lane.close();
         }
+    }
+
+    /** A song of the three that is neither `heard` nor `also`. */
+    private static int other(int heard, int also) {
+        for (int id = 1; id <= 3; id += 1) if (id != heard && id != also) return id;
+        throw new AssertionError("no song left");
     }
 
     /** Choose `songId`, return how long until it is heard and the most queued after, and watch the lane for WATCH_MS after, failing if it runs dry. */

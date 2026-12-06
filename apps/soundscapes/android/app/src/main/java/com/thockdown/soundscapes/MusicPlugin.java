@@ -417,6 +417,19 @@ public class MusicPlugin extends Plugin {
         call.resolve();
     }
 
+    /** The main thread watch (MainThreadWatch) for the Frames log: each slow message as a 'mainThreadSlow' event. */
+    @PluginMethod
+    public void setMainThreadWatch(PluginCall call) {
+        boolean on = Boolean.TRUE.equals(call.getBoolean("on", false));
+        MainThreadWatch.set(on, (millis, what) -> {
+            JSObject data = new JSObject();
+            data.put("ms", millis);
+            data.put("what", what);
+            notifyListeners("mainThreadSlow", data);
+        });
+        call.resolve();
+    }
+
     /** A line from the page into the playback log (its own actions, in the same timeline as the sessions'). */
     @PluginMethod
     public void addLogLine(PluginCall call) {
