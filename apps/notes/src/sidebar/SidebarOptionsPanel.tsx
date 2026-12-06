@@ -1,6 +1,6 @@
 import { HealthLogPanel } from '@thockdown/interaction/HealthLogPanel'
 import { encodeTooltip } from '@thockdown/interaction/tooltipContent'
-import type { MouseEvent, MutableRefObject, PointerEvent, ReactNode } from 'react'
+import type { MouseEvent, MutableRefObject, PointerEvent } from 'react'
 import { IS_LINUX_DESKTOP } from '../shared/platform'
 import { useRef, useState, useSyncExternalStore } from 'react'
 import { createDictionary, readDictionaries, renameDictionary, subscribeDictionaries } from '../spellCheck/dictionaryStore'
@@ -18,7 +18,6 @@ import { PresetMark } from '@thockdown/interaction/PresetMark'
 import { CompactScrollbarSlider } from '@thockdown/interaction/CompactScrollbarSlider'
 import { FontSection } from '@thockdown/interaction/FontSection'
 import { VisualizerFontControls } from '@thockdown/visualizer/visualizer/VisualizerFontControls'
-import { OptionsSectionBar } from './OptionsSectionBar'
 import { type OptionsPanelView, type OptionsSectionId, type PresetSubsectionId } from '../shared/optionsSections'
 
 import { DEFAULT_VISUALIZER_FONT, type VisualizerFont } from '@thockdown/visualizer/shared/visualizerFont'
@@ -414,7 +413,6 @@ export interface SidebarOptionsPanelProps {
   searchQuery: string
   /** The section the selector bar shows (shared/optionsSections.ts); a search looks through all of them. */
   optionsSection: OptionsSectionId
-  setOptionsSection: (section: OptionsSectionId) => void
 
   viewStyle: ViewStyleKey
   setViewStyle: (key: ViewStyleKey) => void
@@ -515,12 +513,10 @@ export interface SidebarOptionsPanelProps {
   onKeystrokeSoundPreferencesChange: (preferences: KeystrokeSoundPreferences) => void
   /**
    * Set when the panel is drawn as another sidebar view rather than as
-   * Options: it then shows that view's subsections alone, under `header` (a
-   * section selector, or nothing) in place of the Options section bar, and
-   * takes no search. What these views hold is nowhere in Options.
+   * Options: it then shows that view's subsections alone and takes no
+   * search. What these views hold is nowhere in Options.
    */
   view?: OptionsPanelView
-  header?: ReactNode
   /** Which preset subsection is unfolded (its dock shows below the panel); App keeps it. */
   openPresetSubsection: PresetSubsectionId | null
   onOpenPresetSubsectionChange: (open: PresetSubsectionId | null) => void
@@ -676,7 +672,6 @@ export function SidebarOptionsPanel({
   onColorsOpenChange,
   searchQuery,
   optionsSection,
-  setOptionsSection,
   viewStyle,
   setViewStyle,
   viewFontSize,
@@ -768,7 +763,6 @@ export function SidebarOptionsPanel({
   openPresetSubsection,
   onOpenPresetSubsectionChange,
   view,
-  header,
   soundscapePreferences,
   onSoundscapePreferencesChange,
   musicReverbFoliage,
@@ -969,11 +963,6 @@ export function SidebarOptionsPanel({
       className="options-content sidebar-options-content"
       aria-label="Settings panel"
     >
-      {view !== undefined ? header : (
-        <div className="preset-section" data-options-search-hidden={isSearching ? '' : undefined}>
-          <OptionsSectionBar selected={optionsSection} onSelect={setOptionsSection} />
-        </div>
-      )}
       <AccordionGroup filter={isSearching ? searchQuery : ''}>
       {showsSection('generalOptions') ? (<>
       <OptionsFixedSection className="sidebar-options-section-quick-toggles" heading="Feature Toggles" iconClass="fa-toggle-on" hiddenWhileSearching={isSearching}>

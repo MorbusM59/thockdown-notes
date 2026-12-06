@@ -159,9 +159,7 @@ function SelectorSection({ heading, children }: { heading: SelectorHeading; chil
     : <div className="preset-section">{children}</div>
 }
 
-export function MusicLibraryPanel({ grouping, filter, editsOnTap = false, showLikes = false, selectorHeading = null, header = null }: {
-  /** Drawn first inside the panel (the desktop's Soundkeeper section selector), so it shares the panel's edges. */
-  header?: ReactNode
+export function MusicLibraryPanel({ grouping, filter, editsOnTap = false, showLikes = false, selectorHeading = null }: {
   grouping: MusicSetListGrouping
   filter: string
   /** A tap on a set's button opens it for editing, and the pool is left to another view (the phone's dashboard). */
@@ -180,17 +178,16 @@ export function MusicLibraryPanel({ grouping, filter, editsOnTap = false, showLi
   if (!set) {
     return (
       <div className="options-content sidebar-options-content" aria-label="Songs">
-        {header}
         <SelectorSection heading={selectorHeading}>
           <SetSelector slot={null} editsOnTap={editsOnTap} />
         </SelectorSection>
       </div>
     )
   }
-  return <MusicLibrarySet set={set} grouping={grouping} filter={filter} editsOnTap={editsOnTap} showLikes={showLikes} selectorHeading={selectorHeading} header={header} />
+  return <MusicLibrarySet set={set} grouping={grouping} filter={filter} editsOnTap={editsOnTap} showLikes={showLikes} selectorHeading={selectorHeading} />
 }
 
-function MusicLibrarySet({ set, grouping, filter, editsOnTap, showLikes, selectorHeading, header }: { set: MusicSet; grouping: MusicSetListGrouping; filter: string; editsOnTap: boolean; showLikes: boolean; selectorHeading: SelectorHeading; header: ReactNode }) {
+function MusicLibrarySet({ set, grouping, filter, editsOnTap, showLikes, selectorHeading }: { set: MusicSet; grouping: MusicSetListGrouping; filter: string; editsOnTap: boolean; showLikes: boolean; selectorHeading: SelectorHeading }) {
   const { slot, name } = set
   const nowPlaying = useSyncExternalStore(subscribeNowPlaying, readNowPlaying)
   const loaded = useSetSongs(slot, nowPlaying.pool?.counts[slot])
@@ -199,7 +196,6 @@ function MusicLibrarySet({ set, grouping, filter, editsOnTap, showLikes, selecto
 
   return (
     <div className="options-content sidebar-options-content" aria-label={`Songs in ${name}`}>
-      {header}
       <SelectorSection heading={selectorHeading}>
         <SetSelector slot={slot} editsOnTap={editsOnTap} />
       </SelectorSection>

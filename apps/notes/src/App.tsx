@@ -66,6 +66,7 @@ import {
   DEFAULT_SIDEBAR_SECTIONS, isPagedNoteSection, isSidebarListSection, isSoundkeeperSection, rememberSidebarSection, sanitizeSidebarSections, sidebarListViewOf,
   type SidebarListSection, type SidebarListView, type SidebarSections, type SoundkeeperSection,
 } from './shared/sidebarSections'
+import { OptionsSectionBar } from './sidebar/OptionsSectionBar'
 import { SECTION_SELECTOR_GAP, SectionSelector, type SectionSelectorEntry } from './sidebar/SectionSelector'
 import { SoundscapeDock, SoundscapeIconPicker, SoundscapesView } from './sidebar/SoundscapesView'
 import { PresetDock, PresetIconPicker } from '@thockdown/interaction/PresetListControls'
@@ -545,6 +546,9 @@ function secondOfWeekNow(): number {
 }
 
 /** The sections of the Notes view and of the Images view, in the section selector's order (`SECTIONS_OF_VIEW`, shared/sidebarSections.ts). */
+/** The section row of a view that has no sections: six cells, all hidden. */
+const HIDDEN_SECTION_ROW = Array.from({ length: 6 }, () => SECTION_SELECTOR_GAP)
+
 const LIST_SECTION_ENTRIES: Record<SidebarListView, ReadonlyArray<SectionSelectorEntry<SidebarListSection> | typeof SECTION_SELECTOR_GAP>> = {
   // The fourth cell is left empty, so External and Trash sit at the row's end.
   notes: [
@@ -7244,7 +7248,7 @@ ${markdownHtml}
     restore: (noteId) => { void getActiveSection()?.restoreNote(noteId) },
   }), [getActiveSection])
 
-  // The section selector at the top of every Notes and Images list. The Notes
+  // The Notes and Images sections in the section row (sectionRow). The Notes
   // view's Trash button is also where the trash is emptied: a held left press.
   // External is greyed out while no note is open from a file (the search and
   // date filters aside, which only narrow what it lists), and a sidebar on
@@ -7257,38 +7261,45 @@ ${markdownHtml}
   useEffect(() => {
     if (sidebarMode === 'external' && !hasExternalNotes) runSidebarMenuTransition('date')
   }, [hasExternalNotes, runSidebarMenuTransition, sidebarMode])
-  const listSectionBar = isSidebarListSection(sidebarMode) ? (
-    <div className="preset-section sidebar-section-bar">
-      <SectionSelector
-        sections={listSectionEntries}
-        selected={sidebarMode}
-        onSelect={handleViewModeButtonClick}
-        ariaLabel={sidebarShowsImages ? 'Image sections' : 'Note sections'}
-        buttonProps={sidebarShowsImages ? undefined : (section) => (section === 'trash' ? {
-          'data-tooltip': 'Trash',
-          onPointerDown: activeSection?.handleTrashViewButtonPointerDown,
-          onPointerUp: activeSection?.clearTrashButtonHold,
-          onPointerCancel: activeSection?.clearTrashButtonHold,
-          onMouseLeave: activeSection?.leaveTrashViewButton,
-        } : undefined)}
-      />
-    </div>
-  ) : null
 
-  // The Soundkeeper view's section selector, at the top of each of its sections.
+  // The Soundkeeper view's sections in the section row.
   // Its button returns to the section it was last on.
   const lastSoundkeeperSectionRef = useRef<SoundkeeperSection>('dashboard')
   useEffect(() => {
     if (isSoundkeeperSection(sidebarMode)) lastSoundkeeperSectionRef.current = sidebarMode
   }, [sidebarMode])
-  const soundkeeperSectionBar = (
-    <div className="preset-section sidebar-section-bar">
-      <SectionSelector
-        sections={SOUNDKEEPER_SECTION_ENTRIES}
-        selected={isSoundkeeperSection(sidebarMode) ? sidebarMode : 'dashboard'}
-        onSelect={(tab) => { if (isSoundkeeperSection(tab)) handleViewModeButtonClick(tab) }}
-        ariaLabel="Soundkeeper sections"
-      />
+  // The SECTION ROW: one row of six section buttons between the view buttons
+  // and the content, outside the content's scroll box so it stays in view.
+  // Each view fills it with its own sections; a view without sections keeps
+  // the row, its six cells hidden, so the content below never moves.
+  const sectionRow = (
+    <div className="preset-section sidebar-section-bar sidebar-section-row">
+      {isSidebarListSection(sidebarMode) ? (
+        <SectionSelector
+          sections={listSectionEntries}
+          selected={sidebarMode}
+          onSelect={handleViewModeButtonClick}
+          ariaLabel={sidebarShowsImages ? 'Image sections' : 'Note sections'}
+          buttonProps={sidebarShowsImages ? undefined : (section) => (section === 'trash' ? {
+            'data-tooltip': 'Trash',
+            onPointerDown: activeSection?.handleTrashViewButtonPointerDown,
+            onPointerUp: activeSection?.clearTrashButtonHold,
+            onPointerCancel: activeSection?.clearTrashButtonHold,
+            onMouseLeave: activeSection?.leaveTrashViewButton,
+          } : undefined)}
+        />
+      ) : isSoundkeeperSection(sidebarMode) ? (
+        <SectionSelector
+          sections={SOUNDKEEPER_SECTION_ENTRIES}
+          selected={sidebarMode}
+          onSelect={(tab) => { if (isSoundkeeperSection(tab)) handleViewModeButtonClick(tab) }}
+          ariaLabel="Soundkeeper sections"
+        />
+      ) : sidebarMode === 'options' ? (
+        <OptionsSectionBar selected={optionsSection} onSelect={setOptionsSection} />
+      ) : (
+        <SectionSelector sections={HIDDEN_SECTION_ROW} selected={null} onSelect={() => {}} ariaLabel="No sections" />
+      )}
     </div>
   )
 
@@ -8503,8 +8514,8 @@ ${markdownHtml}
               </div>
 
               {/* The view bar: six cells. Notes and Images each hold four
-                  sections, chosen in the section selector at the top of their
-                  list; Find; Soundkeeper; then two cells split top and bottom:
+                  sections, chosen in the section row below this one; then
+                  Find; Soundkeeper; then two cells split top and bottom:
                   Layouts over Keystroke Sounds, General Options over Options. */}
               {/* A press on any view, the Songs view's own included, ends an icon pick. */}
               <div className="view-toggle" role="tablist" aria-label="Sidebar views" onClickCapture={() => { closeIconPick(); closeDictionary() }}>
@@ -8613,6 +8624,8 @@ ${markdownHtml}
                   </button>
                 </div>
               </div>
+
+              {sectionRow}
 
               <SidebarFrame
                 panelMode={isSidebarPanelMode}
@@ -8889,7 +8902,6 @@ ${markdownHtml}
                         ref={setSidebarTreeScrollerEl}
                         aria-label="Image library"
                       >
-                        {listSectionBar}
                         <div className="notes-list-rows" role="listbox" aria-label="Images">
                         <ImageLibraryList
                           view={sidebarMode as ImageLibraryView}
@@ -8909,7 +8921,6 @@ ${markdownHtml}
                         className={`notes-list date-view thockdown-custom-scrollbar${hasDateFilter ? ' is-filtered' : ''}`}
                         ref={setSidebarTreeScrollerEl}
                       >
-                        {listSectionBar}
                         <div className="notes-list-rows" role="listbox" aria-label="Note list">
                         {pagedVisibleNotes.map((note) => {
                           // menuIdentityNoteId collapses an active chapter to
@@ -9034,7 +9045,6 @@ ${markdownHtml}
                     ) : sidebarMode === 'dashboard' ? (
                       // The panel is ONE element, the content box's second child (sidebarFrame.css).
                       <div className="options-content sidebar-options-content" aria-label="Dashboard">
-                        {soundkeeperSectionBar}
                         {dashboardPage === 'timer' ? (
                           <div className="options-loadout-grid timer-grid" role="group" aria-label="Timer">
                             <TimerPicker timer={timer} onChange={setTimer} onPicked={() => setDashboardPage('songs')} />
@@ -9043,7 +9053,6 @@ ${markdownHtml}
                       </div>
                     ) : sidebarMode === 'schedules' ? (
                       <div className="options-content sidebar-options-content" aria-label="Schedules">
-                        {soundkeeperSectionBar}
                         <ScheduleRows
                           schedule={schedule}
                           presets={soundscapePresetList}
@@ -9056,11 +9065,11 @@ ${markdownHtml}
                     ) : sidebarMode === 'songs' ? (
                       isIconPickMode
                         ? <MusicSetIconPicker query={iconPickQuery} />
-                        : <MusicLibraryPanel grouping={musicSetListGrouping} filter={songsSearchQuery} header={soundkeeperSectionBar} />
+                        : <MusicLibraryPanel grouping={musicSetListGrouping} filter={songsSearchQuery} />
                     ) : sidebarMode === 'soundscapes' ? (
                       isIconPickMode
                         ? <SoundscapeIconPicker preferences={soundscapePreferences} onChange={setSoundscapePreferences} query={iconPickQuery} />
-                        : <SoundscapesView preferences={soundscapePreferences} onChange={setSoundscapePreferences} filter={soundscapesSearchQuery} header={soundkeeperSectionBar} />
+                        : <SoundscapesView preferences={soundscapePreferences} onChange={setSoundscapePreferences} filter={soundscapesSearchQuery} />
                     ) : sidebarMode === 'soundstages' && isIconPickMode ? (
                       <PresetIconPicker kind={SOUNDSTAGE_KIND} list={soundstagePreferences} onChange={changeSoundstageList} pickKind="soundstage" query={iconPickQuery} />
                     ) : sidebarMode === 'visualizer' && isIconPickMode ? (
@@ -9078,10 +9087,8 @@ ${markdownHtml}
                     ) : sidebarMode === 'options' || isOptionsPanelView(sidebarMode) ? (
                       <SidebarOptionsPanel
                         view={sidebarMode === 'options' ? undefined : sidebarMode}
-                        header={sidebarMode === 'soundstages' || sidebarMode === 'visualizer' ? soundkeeperSectionBar : undefined}
                         searchQuery={optionsSearchQuery}
                         optionsSection={optionsSection}
-                        setOptionsSection={setOptionsSection}
                         uiMode={uiMode}
                         optionsContentRef={optionsContentRef}
                         onColorsOpenChange={setIsColorsSectionOpen}
@@ -9298,7 +9305,6 @@ ${markdownHtml}
                         className={`notes-list tree-view thockdown-custom-scrollbar${hasDateFilter ? ' is-filtered' : ''}`}
                         ref={setSidebarTreeScrollerEl}
                       >
-                        {listSectionBar}
                         <CategoryTreeView
                           groups={sidebarMode === 'category' ? categoryTree : archiveTree}
                           activeNoteId={activeSection?.menuIdentityNoteId ?? null}

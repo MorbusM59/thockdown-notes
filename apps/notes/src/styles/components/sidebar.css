@@ -88,14 +88,6 @@
 }
 
 
-/* The section selector at the top of a Notes or Images list. It is the first
-   thing in the list's scroll box and scrolls with the list, as the options
-   panel's selector does. No vertical auto margin: the list is a flex column
-   with room to spare under a short list, which an auto margin would take. */
-.notes-list > .sidebar-section-bar {
-  flex:   0 0 auto;
-  margin: 0 auto;
-}
 
 /* The cards of a list, grouped for assistive technology (a listbox) without
    a box of their own: they are laid out as the list's own children. */
@@ -730,4 +722,16 @@
    column by .preset-section's auto margins. */
 .sidebar-options-content > .preset-section {
   margin-block: 0;
+}
+
+/* The section row (App.tsx's sectionRow): between the view buttons and the
+   content, outside the content's scroll box. Its box is a preset section's,
+   as wide as the view buttons' row (the content pane and its scrollbar),
+   the six regular buttons centred in it. */
+.notes-sidebar > .sidebar-section-row {
+  flex:    0 0 auto;
+  width:   auto;
+  margin:  0 0 0 var(--sidebar-view-padding-left);
+  display: flex;
+  justify-content: center;
 }
