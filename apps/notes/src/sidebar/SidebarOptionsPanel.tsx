@@ -19,19 +19,8 @@ import { CompactScrollbarSlider } from '@thockdown/interaction/CompactScrollbarS
 import { FontSection } from '@thockdown/interaction/FontSection'
 import { VisualizerFontControls } from '@thockdown/visualizer/visualizer/VisualizerFontControls'
 import { OptionsSectionBar } from './OptionsSectionBar'
-import type { OptionsSectionId, PresetSubsectionId } from '../shared/optionsSections'
+import { type OptionsPanelView, type OptionsSectionId, type PresetSubsectionId } from '../shared/optionsSections'
 
-/**
- * The sidebar VIEWS this panel draws besides Options (see `view`): Layouts,
- * Keystroke Sounds and General Options (their own view buttons), and
- * Soundkeeper's Soundstages and Visualizer sections. Each is the sidebar
- * mode of the same name.
- */
-export const OPTIONS_PANEL_VIEWS = ['generalOptions', 'layouts', 'keystrokeSounds', 'soundstages', 'visualizer'] as const
-export type OptionsPanelView = typeof OPTIONS_PANEL_VIEWS[number]
-export function isOptionsPanelView(mode: unknown): mode is OptionsPanelView {
-  return (OPTIONS_PANEL_VIEWS as readonly unknown[]).includes(mode)
-}
 import { DEFAULT_VISUALIZER_FONT, type VisualizerFont } from '@thockdown/visualizer/shared/visualizerFont'
 import { OptionsSliderRows } from '@thockdown/interaction/OptionsSliderRows'
 import { readNowPlaying } from '@thockdown/visualizer/sound/nowPlaying'

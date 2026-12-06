@@ -33,3 +33,15 @@ export function sanitizeOptionsSection(value: unknown): OptionsSectionId {
  * Sounds and Soundstages are views of their own whose dock always shows.)
  */
 export type PresetSubsectionId = 'flashing' | 'visualizer'
+
+/**
+ * The sidebar VIEWS this panel draws besides Options (see `view`): Layouts,
+ * Keystroke Sounds and General Options (their own view buttons), and
+ * Soundkeeper's Soundstages and Visualizer sections. Each is the sidebar
+ * mode of the same name.
+ */
+export const OPTIONS_PANEL_VIEWS = ['generalOptions', 'layouts', 'keystrokeSounds', 'soundstages', 'visualizer'] as const
+export type OptionsPanelView = typeof OPTIONS_PANEL_VIEWS[number]
+export function isOptionsPanelView(mode: unknown): mode is OptionsPanelView {
+  return (OPTIONS_PANEL_VIEWS as readonly unknown[]).includes(mode)
+}
