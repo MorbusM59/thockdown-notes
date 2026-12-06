@@ -65,6 +65,34 @@ public class SilentChangeTest {
         });
     }
 
+    /** A cut (MusicRenderer.cutTo) waits for its instant fade-out to reach silence before it holds and cuts. */
+    @Test
+    public void aCutWaitsForItsFadeOutThenHoldsSilent() throws Exception {
+        withPlayingLane(lane -> {
+            lane.fadeOutForCut(0.2);
+            assertTrue("no fade-out under way", AudioOutput.anyFadingOut());
+            lane.awaitFadedOut(2000);
+            assertFalse("returned while still heard", AudioOutput.anyFadingOut());
+            assertTrue("a playing lane is held for the cut", lane.holdForCut(Fades.INSTANT_SEC));
+            assertFalse("held, nothing is heard", lane.audibleNow());
+        });
+    }
+
+    /** A lane whose queue runs out fades out rather than stopping on a waveform (LaneFade.starving). */
+    @Test
+    public void runningDryIsAFadeNotAStop() throws Exception {
+        withPlayingLane(lane -> {
+            feeding = false;
+            long deadline = System.currentTimeMillis() + 4000;
+            boolean faded = false;
+            while (System.currentTimeMillis() < deadline && !faded) {
+                faded = AudioOutput.anyFadingOut();
+                Thread.sleep(2);
+            }
+            assertTrue("the lane ran dry without fading out", faded);
+        });
+    }
+
     private interface LaneTest {
         void run(OutputLane lane) throws Exception;
     }

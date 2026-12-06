@@ -379,6 +379,7 @@ final class MusicSession {
 
     synchronized void seek(double seconds) {
         dropRetiring();
+        // Its cut fades out, decodes, and enters as any change of the listener's own (MusicRenderer.cutTo).
         if (renderer != null) renderer.seek(seconds);
     }
 
@@ -532,15 +533,18 @@ final class MusicSession {
      * soundstage spliced into the old song, the cut later), each heard as a
      * spike or a stutter. The lengths are docs/fades.md's.
      *
-     * A pick of the listener's own (`dip` false: no volume or soundstage
-     * changes with it) is made at once while music is heard: the renderer's
-     * cut lands at the splice, across its INSTANT crossfade, as a tap must
-     * be answered.
+     * A change of the listener's own (`dip` false: a pick, a step, a seek;
+     * no volume or soundstage changes with it) while music is heard fades
+     * out over the INSTANT fade and, AT THE SAME TIME, the renderer opens and
+     * decodes the new audio: its cut (MusicRenderer.cutTo, which starts that
+     * fade itself, so that every cut, whoever asks, is made the same way)
+     * waits for both, enough audio decoded and the fade at silence, then
+     * holds the lane and cuts, and the new audio rises over the INSTANT fade
+     * from its own first frame.
      */
     private void change(Runnable atSilence, boolean fromSilence, boolean dip, double outSec, double inSec) {
         if (!dip && !fromSilence && output.audibleNow()) {
             atSilence.run();
-            output.setFade(1f, Fades.SHORT_SEC);
             return;
         }
         Runnable enter = () -> {

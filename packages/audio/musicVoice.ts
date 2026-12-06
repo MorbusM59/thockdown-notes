@@ -130,6 +130,8 @@ export class MusicInput {
 export interface MusicSettings {
   stage: MusicStage;
   cut?: boolean;
+  /** With `cut`: the output dropped what it held and is held silent for the cut, so the new audio starts clean (RenderAheadEngine.enterFromSilence). */
+  fromSilence?: boolean;
 }
 
 interface MusicVoiceSnapshot {

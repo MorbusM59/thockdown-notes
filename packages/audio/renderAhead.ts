@@ -389,6 +389,20 @@ export class RenderAheadEngine<C> {
   }
 
   /**
+   * The output dropped everything past the playhead and is held silent for
+   * a change (a cut of the music): the audio rendered from the splice on is
+   * not crossfaded from what was rendered before, which the output no longer
+   * holds; it starts clean, and the output's own fade raises it from its
+   * first frame. Crossfading from that history mixed a moment of the old
+   * position into the start of the new one, heard as a second fade-in.
+   */
+  enterFromSilence(): void {
+    this.historyLeft.fill(0);
+    this.historyRight.fill(0);
+    this.fade = null;
+  }
+
+  /**
    * Change to `message` over `seconds`, as a crossfade from the soundscape
    * playing to a new voice (see TRANSITIONS above). A transition already
    * under way is completed at once, its new voice becoming the old one.

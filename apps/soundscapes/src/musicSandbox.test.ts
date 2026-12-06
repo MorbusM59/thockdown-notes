@@ -94,6 +94,28 @@ describe('the music sandbox', () => {
     expect(music.step(splice + 100, 0).at).toEqual({ songId: 2, offsetFrames: (3 * OUTPUT_RATE) + 100 });
   });
 
+  it('a cut from silence starts the new song clean, with nothing of the old position crossfaded in', () => {
+    const music = sandbox();
+    music.musicSong(1, SOURCE_RATE, 0);
+    music.musicAppend(decoded(440, SOURCE_RATE * 12));
+    music.musicConfigure(JSON.stringify({ stage: STAGE }));
+    music.step(0);
+    music.step(OUTPUT_RATE, 0);
+    music.musicConfigure(JSON.stringify({ stage: STAGE, cut: true, fromSilence: true }));
+    music.musicSong(2, SOURCE_RATE, 0);
+    // The new song is silence: anything heard at the splice can only be the old song.
+    music.musicAppend(decoded(0, SOURCE_RATE * 2));
+    const after = music.step(OUTPUT_RATE);
+    expect(after.chunks.length).toBeGreaterThan(0);
+    let peak = 0;
+    for (const chunk of after.chunks as Array<{ d: string }>) {
+      const bytes = Buffer.from(chunk.d, 'base64');
+      for (let at = 0; at + 1 < bytes.length; at += 2) peak = Math.max(peak, Math.abs(bytes.readInt16LE(at)));
+    }
+    // Crossfaded from the old position it peaks near 7000 (half scale); what remains is the room's tail, below -50 dB.
+    expect(peak).toBeLessThan(100);
+  });
+
   it('walks the queue: next, previous through what played, and a chosen song', () => {
     const music = sandbox();
     const songs = [1, 2, 3, 4].map((id) => ({ id, filePath: `content://music/${id}.ogg`, setIds: [1], title: '', artist: '', album: '', durationSec: 0, likes: 0 }));
