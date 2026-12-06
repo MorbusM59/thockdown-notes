@@ -9,23 +9,21 @@
  * back unseen (SoundscapePlaybackService.pauseAll). Shared by both apps.
  */
 import { readNowPlaying } from './nowPlaying'
+import { readAudioConnection, resumeAudioConnection } from './audioConnection'
 
 /** The soundscape's own mode, as each app's soundscape transport reports it. */
 export type RegularMode = 'playing' | 'paused' | 'stopped'
 
 /**
- * What the transport needs from the platform beyond the music (which it reaches
- * through `nowPlaying.ts`): whether the output is connected and how to resume
- * on it, and a log line. The phone installs its audio route and Playback log
- * (`installMixPorts`); the desktop's output is always connected and keeps no log.
+ * What the transport needs from the platform beyond the music (`nowPlaying.ts`)
+ * and the output (`audioConnection.ts`): a log line. The phone installs its
+ * Playback log (`installMixPorts`); the desktop keeps none.
  */
 export type MixPorts = {
-  readConnected: () => boolean
-  resumeConnection: () => void
   log: (line: () => string) => void
 }
 
-let ports: MixPorts = { readConnected: () => true, resumeConnection: () => {}, log: () => {} }
+let ports: MixPorts = { log: () => {} }
 
 export function installMixPorts(next: MixPorts): void {
   ports = next
@@ -49,9 +47,9 @@ export type MixTap = 'resume' | 'pause' | 'play'
 
 /** A tap: resumes a disconnected output, else pauses whatever is heard (`pauseSoundscape`), else plays both. Returns what it did. */
 export function toggleMix(heard: boolean, setSoundscape: SoundscapeTransport, pauseSoundscape: () => void): MixTap {
-  ports.log(() => `toggleMix (heard ${heard}, connected ${ports.readConnected()})`)
-  if (!ports.readConnected()) {
-    ports.resumeConnection()
+  ports.log(() => `toggleMix (heard ${heard}, connected ${readAudioConnection().connected})`)
+  if (!readAudioConnection().connected) {
+    resumeAudioConnection()
     return 'resume'
   }
   if (heard) {

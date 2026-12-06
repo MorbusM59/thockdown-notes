@@ -21,8 +21,8 @@ import { songAlbumText, songArtistText, songTitleText, type MusicSongEntry } fro
 import { PLAY_MODE_CHOICES } from '@thockdown/visualizer/shared/musicPool'
 import { musicListening } from '@thockdown/visualizer/sound/musicListening'
 import { mixHeard, switchMusicChannel, switchSoundscapeChannel, toggleMix } from '@thockdown/visualizer/sound/mixTransport'
-import type { RegularMode } from './backgroundAudioHost'
-import { audioOutputIcon, BLUETOOTH_B_PATH, readAudioConnection, resumeAudioConnection, subscribeAudioConnection } from './audioRoute'
+import type { RegularMode } from '@thockdown/visualizer/sound/mixTransport'
+import { audioOutputIcon, BLUETOOTH_B_PATH, readAudioConnection, resumeAudioConnection, subscribeAudioConnection } from '@thockdown/visualizer/sound/audioConnection'
 import { readDockFolds, subscribeDashboardPage, toggleDashboardPage, toggleDockBottom, type DashboardPage } from './dashboardPage'
 
 const PLAY_MODES = PLAY_MODE_CHOICES

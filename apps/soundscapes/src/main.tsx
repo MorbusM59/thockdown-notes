@@ -9,7 +9,7 @@ import { installHoverTracking } from '@thockdown/interaction/hoverTracking'
 import { installPressTracking } from '@thockdown/interaction/pressTracking'
 import { installTexturePorts } from '@thockdown/look/textures/textureStore'
 import { phoneTextureCache } from './textureCache'
-import { installAudioRoute, readAudioConnection, resumeAudioConnection } from './audioRoute'
+import { installAudioRoute } from './audioRoute'
 // The shared packages' styles: the soundscape panel is the desktop panel
 // unchanged, and each package carries the rules for what it renders.
 import './app.css'
@@ -29,12 +29,8 @@ installHoverTracking()
 installTexturePorts({ cache: phoneTextureCache })
 // The output device the beat delay is kept for (audioRoute.ts).
 installAudioRoute()
-// The mix transport's platform side (mixTransport.ts): the output connection and the Playback log.
-installMixPorts({
-  readConnected: () => readAudioConnection().connected,
-  resumeConnection: resumeAudioConnection,
-  log: logPlayback,
-})
+// The mix transport's Playback log (mixTransport.ts).
+installMixPorts({ log: logPlayback })
 // mouse-default: focus suppression, which only the mousedown default controls
 window.addEventListener('mousedown', keepFocusOnPress, { capture: true })
 

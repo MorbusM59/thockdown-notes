@@ -10,7 +10,7 @@
  */
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { useAccordionSectionOpen } from '@thockdown/interaction/accordionSectionOpen'
-import { TapHoldButton } from './Dashboard'
+import { TapHoldButton } from '@thockdown/visualizer/soundkeeper/Dashboard'
 import { nativeMusic } from './nativeMusic'
 import { clearDebugLog, DEBUG_LOGS, debugLogsRevision, hasUnseenLines, setShownDebugLog, subscribeDebugLogs, type DebugLog } from './debugLogs'
 import { lastVisualizerFrameRate, readVisualizerFrameRate } from './visualizerFrameRate'
