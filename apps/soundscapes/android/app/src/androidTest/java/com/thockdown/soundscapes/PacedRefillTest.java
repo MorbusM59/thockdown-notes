@@ -69,16 +69,18 @@ public class PacedRefillTest {
             waitHeard(null, 20000);
             Thread.sleep(3000);
 
+            // Both changes render the spectrum, so the only difference between
+            // them is the pacing (the lane's responsive switch).
+            renderer.setSpectrum(64);
+            Thread.sleep(1000);
             // Nothing on screen reads the music: flat out, the lead in one burst.
             lane.setResponsive(false);
-            renderer.setSpectrum(0);
             long[] burst = change(renderer, lane, 2, "burst");
             long burstMs = burst[0];
             long burstFull = burst[1];
 
             // The visualizer reads it: paced past the floor.
             lane.setResponsive(true);
-            renderer.setSpectrum(64);
             Thread.sleep(1000);
             long pacedMs = change(renderer, lane, 3, "paced")[0];
 
