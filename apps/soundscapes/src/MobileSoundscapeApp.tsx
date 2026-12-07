@@ -14,7 +14,7 @@
  */
 import { logPlayback } from './playbackLog'
 import { resumeDebugLogs } from './debugLogs'
-import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactElement } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react'
 import { useDisplayMode } from './useDisplayMode'
 import { readNowPlaying, subscribeNowPlaying } from '@thockdown/visualizer/sound/nowPlaying'
 import { useOutputDevice } from '@thockdown/visualizer/sound/outputDevice'
@@ -81,7 +81,7 @@ import { DragLayer } from '@thockdown/interaction/DragLayer'
 import { prepareLookTextures } from '@thockdown/look/textures/textureStore'
 import { usePublishLayoutScene } from '@thockdown/visualizer/shared/publishLayoutScene'
 import { lookTextureRequests, useLookTextures } from '@thockdown/look/textures/useLookTextures'
-import { DashboardDock, type DockChoice, DashboardSets, DashboardSoundscapes, DockHelpButton, DockHelpRow } from '@thockdown/visualizer/soundkeeper/Dashboard'
+import { DashboardDock, type DockChoice, DashboardSets, DashboardSoundscapes, DockHelpButton, DockHelpRow, CountdownDock } from '@thockdown/visualizer/soundkeeper/Dashboard'
 import { PresetDock, PresetGrid, PresetIconPicker } from '@thockdown/interaction/PresetListControls'
 import { FACTORY_SOUNDSTAGE_IDS, isFactorySoundstageId, NEUTRAL_SOUNDSTAGE, SOUNDSTAGE_KIND, withActiveSoundstage } from '@thockdown/visualizer/shared/soundstages'
 import { helpFor } from './helpText'
@@ -1075,20 +1075,4 @@ function IconFilter({ query }: { query: string }) {
       onChange={(event) => setIconPickQuery(event.target.value)}
     />
   )
-}
-
-/**
- * Owns the countdown's one-second clock, so only what shows the time left
- * re-renders each second: held in the app, it re-rendered every tab and the
- * glaze once a second for as long as a timer ran.
- */
-function CountdownDock({ countdown, render }: { countdown: { endsAtMs: number }; render: (timeLeftMs: number) => ReactElement }) {
-  const [clock, setClock] = useState(() => Date.now())
-  useEffect(() => {
-    if (countdown.endsAtMs < 0) return undefined
-    const tick = window.setInterval(() => setClock(Date.now()), 1000)
-    setClock(Date.now())
-    return () => window.clearInterval(tick)
-  }, [countdown.endsAtMs])
-  return render(countdown.endsAtMs >= 0 ? countdown.endsAtMs - clock : -1)
 }

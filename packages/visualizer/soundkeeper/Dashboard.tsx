@@ -7,7 +7,7 @@
  * The phone has no right press, so the desktop music bar's right-click skip
  * is a button of its own here.
  */
-import { type CSSProperties, type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { type CSSProperties, type ReactElement, type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { OptionsFixedSection } from '@thockdown/interaction/OptionsFixedSection'
 import { CompactScrollbarSlider } from '@thockdown/interaction/CompactScrollbarSlider'
 import { armHold, HOLD_CONFIRM_MS } from '@thockdown/interaction/holdTiming'
@@ -166,7 +166,7 @@ function SongName({ song, tall, style, onOpenPool }: { song: MusicSongEntry | nu
     <div
       role="button"
       style={style}
-      className={`options-curve-cell options-curve-display options-dock-entry-name mobile-dock-song ui-btn${detail ? ' has-detail' : ''}${tall ? ' is-tall' : ''}`}
+      className={`options-curve-cell options-curve-display options-dock-entry-name soundkeeper-dock-song ui-btn${detail ? ' has-detail' : ''}${tall ? ' is-tall' : ''}`}
       aria-label={detail ? `${title}, ${detail}` : title}
       onClick={() => onOpenPool(song?.id ?? null)}
     >
@@ -220,7 +220,7 @@ function SongProgress({ row, playing, jumpSong }: { row: number; playing: boolea
     <button type="button" className={CHIP} style={at(row, 1)} aria-label="Previous song" onClick={() => jumpSong(-1)}>
       <span className="fa-solid fa-chevron-left" aria-hidden="true" />
     </button>
-    <div ref={trackRef} className="mobile-dock-slider" style={at(row, 2, 10)} role="group" aria-label="Song position">
+    <div ref={trackRef} className="soundkeeper-dock-slider" style={at(row, 2, 10)} role="group" aria-label="Song position">
       <CompactScrollbarSlider
         id="mobile-dashboard-song-position"
         value={position}
@@ -252,7 +252,7 @@ export function DockHelpButton({ active, onToggle, style }: { active: boolean; o
   return (
     <button
       type="button"
-      className={`${CHIP} mobile-dock-help${active ? ' is-active' : ''}`}
+      className={`${CHIP} soundkeeper-dock-help${active ? ' is-active' : ''}`}
       style={style}
       aria-pressed={active}
       aria-label={active ? 'Close the help' : 'Help: explain this tab'}
@@ -282,7 +282,7 @@ function DashboardFilter({ style }: { style: CSSProperties }) {
   return (
     <input
       style={style}
-      className="options-curve-cell options-curve-field mobile-dock-field"
+      className="options-curve-cell options-curve-field soundkeeper-dock-field"
       type="text"
       value={filter.query}
       placeholder="Filter songs..."
@@ -418,8 +418,8 @@ export function DashboardDock({ page, onOpenPool, timeLeft, timerFace, timerLabe
   const bottomChoices = folds.bottom === 'layouts' ? layoutChoices : folds.bottom === 'soundstages' ? stageChoices : []
   const toggleMusicChannel = () => switchMusicChannel(!musicChannel, heard)
   return (
-    <div className="mobile-dashboard-dock" role="group" aria-label="Dashboard">
-      <div className="mobile-dock-slider" style={at(1, 1, 5)}>
+    <div className="soundkeeper-dashboard-dock" role="group" aria-label="Dashboard">
+      <div className="soundkeeper-dock-slider" style={at(1, 1, 5)}>
         <CompactScrollbarSlider
           id="mobile-dashboard-music-volume"
           value={Math.round((nowPlaying.levels?.volume ?? 1) * 100)}
@@ -442,7 +442,7 @@ export function DashboardDock({ page, onOpenPool, timeLeft, timerFace, timerLabe
       >
         <span className="fa-solid fa-gear" aria-hidden="true" />
       </button>
-      <div className="mobile-dock-slider" style={at(1, 8, 5)}>
+      <div className="soundkeeper-dock-slider" style={at(1, 8, 5)}>
         <CompactScrollbarSlider
           id="mobile-dashboard-soundscape-volume"
           value={Math.round(soundscapeVolume * 100)}
@@ -458,7 +458,7 @@ export function DashboardDock({ page, onOpenPool, timeLeft, timerFace, timerLabe
       </div>
 
       <TapHoldButton
-        className="mobile-dock-full"
+        className="soundkeeper-dock-full"
         style={at(2, 1, 2, 2)}
         active={page === 'sets'}
         heard={musicChannel}
@@ -470,7 +470,7 @@ export function DashboardDock({ page, onOpenPool, timeLeft, timerFace, timerLabe
       </TapHoldButton>
       <SongName song={nowPlaying.song} tall={row4 === 'title'} style={at(2, 3, 8, row4 === 'title' ? 3 : 2)} onOpenPool={onOpenPool} />
       <TapHoldButton
-        className="mobile-dock-full"
+        className="soundkeeper-dock-full"
         style={at(2, 11, 2, 2)}
         active={page === 'soundscapes'}
         heard={soundscapeChannel}
@@ -495,7 +495,7 @@ export function DashboardDock({ page, onOpenPool, timeLeft, timerFace, timerLabe
       </button>
       {row4 === 'filter' ? <DashboardFilter style={at(4, 3, 8)} /> : null}
       {row4 === 'sort' ? (
-        <div className="mobile-dock-sort" style={at(4, 3, 8)} role="group" aria-label="Play order">
+        <div className="soundkeeper-dock-sort" style={at(4, 3, 8)} role="group" aria-label="Play order">
           {PLAY_MODES.map(({ mode, label, icon }) => (
             <button
               key={mode}
@@ -528,7 +528,7 @@ export function DashboardDock({ page, onOpenPool, timeLeft, timerFace, timerLabe
       <SongProgress key={nowPlaying.song?.id ?? 'none'} row={5} playing={musicPlaying} jumpSong={nowPlaying.jumpSong} />
 
       {picking ? (
-        <div className="mobile-dock-outputs" style={{ gridArea: '6 / 1 / auto / span 12' }} role="group" aria-label="Audio output" onClickCapture={(event) => {
+        <div className="soundkeeper-dock-outputs" style={{ gridArea: '6 / 1 / auto / span 12' }} role="group" aria-label="Audio output" onClickCapture={(event) => {
           // The click that ends the hold opening this row is not a choice.
           if (!swallowClickRef.current) return
           swallowClickRef.current = false
@@ -559,7 +559,7 @@ export function DashboardDock({ page, onOpenPool, timeLeft, timerFace, timerLabe
       ) : (<>
         <button
           type="button"
-          className={`${CHIP} mobile-dock-full`}
+          className={`${CHIP} soundkeeper-dock-full`}
           style={at(6, 1, 2, 2)}
           aria-label="Start the visualizer"
           onClick={onVisualizer}
@@ -577,7 +577,7 @@ export function DashboardDock({ page, onOpenPool, timeLeft, timerFace, timerLabe
           <span className="fa-solid fa-clock" aria-hidden="true" />
         </button>
         <TapHoldButton
-          className="mobile-dock-transport"
+          className="soundkeeper-dock-transport"
           style={at(6, 5, 4, split ? 1 : 2)}
           active={heard && !disconnected}
           label={disconnected
@@ -592,12 +592,12 @@ export function DashboardDock({ page, onOpenPool, timeLeft, timerFace, timerLabe
           {disconnected
             ? <span className="fa-solid fa-link-slash" aria-hidden="true" />
             : heard && timeLeft
-              ? <span className="mobile-dock-transport-time" aria-hidden="true">{timeLeft}</span>
+              ? <span className="soundkeeper-dock-transport-time" aria-hidden="true">{timeLeft}</span>
               : <span className={`fa-solid ${heard ? 'fa-pause' : 'fa-play'}`} aria-hidden="true" />}
         </TapHoldButton>
         <button
           type="button"
-          className={`${CHIP} mobile-dock-text${page === 'timer' ? ' is-active' : ''}`}
+          className={`${CHIP} soundkeeper-dock-text${page === 'timer' ? ' is-active' : ''}`}
           style={at(6, 9, 2)}
           aria-pressed={page === 'timer'}
           aria-label={timerLabel}
@@ -630,4 +630,20 @@ export function DashboardDock({ page, onOpenPool, timeLeft, timerFace, timerLabe
       </>)}
     </div>
   )
+}
+
+/**
+ * Owns the countdown's one-second clock, so only what shows the time left
+ * re-renders each second: held in the app, it re-rendered every tab and the
+ * glaze once a second for as long as a timer ran.
+ */
+export function CountdownDock({ countdown, render }: { countdown: { endsAtMs: number }; render: (timeLeftMs: number) => ReactElement }) {
+  const [clock, setClock] = useState(() => Date.now())
+  useEffect(() => {
+    if (countdown.endsAtMs < 0) return undefined
+    const tick = window.setInterval(() => setClock(Date.now()), 1000)
+    setClock(Date.now())
+    return () => window.clearInterval(tick)
+  }, [countdown.endsAtMs])
+  return render(countdown.endsAtMs >= 0 ? countdown.endsAtMs - clock : -1)
 }

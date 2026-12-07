@@ -417,13 +417,15 @@ const MIX_ROWS: ReadonlyArray<ReadonlyArray<{ field: keyof ScheduleMix; label: s
  * its music plays through, picked from every soundstage (picking one here
  * changes only the entry).
  */
-export function ScheduleDock({ schedule, editingId, soundstages, onChange, onEdit, trailing }: {
+export function ScheduleDock({ schedule, editingId, soundstages, onChange, onEdit, trailing, masterVolumeName = 'phone' }: {
   schedule: Schedule
   editingId: string
   soundstages: SoundstagePreferences
   onChange: (update: (schedule: Schedule) => Schedule) => void
   onEdit: (id: string | null) => void
   trailing: ReactNode
+  /** What the entry's first volume sets, as its track names it: the phone's media volume, or the desktop's master volume. */
+  masterVolumeName?: string
 }) {
   const cancelHoldRef = useRef<(() => void) | null>(null)
   const cancelHold = () => {
@@ -440,7 +442,7 @@ export function ScheduleDock({ schedule, editingId, soundstages, onChange, onEdi
   return (
     <div className="options-curve-rows options-dock-rows">
       <DockEntryRow
-        className="preset-dock-row mobile-schedule-dock-row"
+        className="preset-dock-row soundkeeper-schedule-dock-row"
         name={entry.name}
         takenNames={schedule.entries.filter((other) => other.id !== entry.id).map((other) => other.name)}
         onRename={(name) => onChange((current) => ({ ...current, entries: current.entries.map((candidate) => (candidate.id === entry.id ? { ...candidate, name } : candidate)) }))}
@@ -473,9 +475,9 @@ export function ScheduleDock({ schedule, editingId, soundstages, onChange, onEdi
         {trailing}
       </DockEntryRow>
       {MIX_ROWS.map((row) => (
-        <div key={row[0]!.field} className="mobile-schedule-dock-sliders">
-          {row.map(({ field, label, track }) => (
-            <div key={field} className="mobile-schedule-dock-slider">
+        <div key={row[0]!.field} className="soundkeeper-schedule-dock-sliders">
+          {row.map(({ field, label, track }) => (field === 'device' ? { field, label: `${masterVolumeName[0]!.toUpperCase()}${masterVolumeName.slice(1)} volume`, track: masterVolumeName } : { field, label, track })).map(({ field, label, track }) => (
+            <div key={field} className="soundkeeper-schedule-dock-slider">
               <CompactScrollbarSlider
                 id={`mobile-schedule-${field}-volume`}
                 value={Math.round((entry.mix[field] ?? 1) * 100)}

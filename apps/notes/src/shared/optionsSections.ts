@@ -32,7 +32,7 @@ export function sanitizeOptionsSection(value: unknown): OptionsSectionId {
  * Soundkeeper's Visualizer, which never show together. (Layouts, Keystroke
  * Sounds and Soundstages are views of their own whose dock always shows.)
  */
-export type PresetSubsectionId = 'flashing' | 'visualizer'
+export type PresetSubsectionId = 'flashing'
 
 /**
  * The sidebar VIEWS this panel draws besides Options (see `view`): Layouts,

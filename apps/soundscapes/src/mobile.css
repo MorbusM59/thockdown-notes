@@ -64,6 +64,8 @@ body {
 .mobile-app-shell {
   /* The icon size of the phone's regular buttons, which a 2x2 schedule button shares. */
   --mobile-button-icon-size: 24px;
+  /* The dashboard dock's full buttons (soundkeeper.css) carry it too. */
+  --soundkeeper-dock-icon-size: var(--mobile-button-icon-size);
   /* The panel's content is the page's whole width here, not the desktop
      sidebar's six-button column, so the shared sections fill it. */
   --sidebar-options-content-width: 100%;
@@ -108,7 +110,7 @@ body {
 }
 
 .mobile-app-shell .preset-dock-row .options-curve-cell > .fa-solid,
-.mobile-app-shell .preset-dock-row > .mobile-dock-help {
+.mobile-app-shell .preset-dock-row > .soundkeeper-dock-help {
   font-size: var(--mobile-button-icon-size);
 }
 
@@ -118,30 +120,8 @@ body {
 }
 
 /* A schedule entry docks its name over four cells, then delete and help. */
-.mobile-app-shell .preset-dock-row.mobile-schedule-dock-row > .options-dock-entry-name {
+.mobile-app-shell .preset-dock-row.soundkeeper-schedule-dock-row > .options-dock-entry-name {
   grid-column: span 4;
-}
-
-/* Its mix: half-height rows, the phone's volume alone, then music and
-   soundscape side by side, split by the dock's own gap. */
-.mobile-app-shell .mobile-schedule-dock-sliders {
-  display: flex;
-  gap:     var(--toolbar-options-gap);
-}
-
-.mobile-app-shell .mobile-schedule-dock-slider {
-  display: flex;
-  flex:    1 1 0;
-  min-width: 0;
-  --canonical-scroll-thickness: calc(var(--entry-height) / 2);
-  --canonical-scroll-handle-thickness: calc(
-    var(--canonical-scroll-thickness) - (var(--canonical-scroll-handle-gap) * 2)
-  );
-}
-
-.mobile-app-shell .mobile-schedule-dock-slider > * {
-  flex:      1 1 0;
-  min-width: 0;
 }
 
 /* The open song set docks on the dashboard's grid: twelve chip columns, two
@@ -175,7 +155,7 @@ body {
 .mobile-app-shell .options-music-set-row > .options-music-set-add-files       { grid-area: 2 / 5 / span 1 / span 2; }
 .mobile-app-shell .options-music-set-row > .options-music-set-add-folder      { grid-area: 2 / 7 / span 1 / span 2; }
 .mobile-app-shell .options-music-set-row > .options-music-set-delete          { grid-area: 2 / 9 / span 1 / span 2; }
-.mobile-app-shell .options-music-set-row > .mobile-dock-help                  { grid-area: 1 / 11 / span 2 / span 2; }
+.mobile-app-shell .options-music-set-row > .soundkeeper-dock-help                  { grid-area: 1 / 11 / span 2 / span 2; }
 
 /* The name is one line at half height: the title cut by its ellipsis, the count kept whole. */
 .mobile-app-shell .preset-dock-row.options-music-set-row > .options-curve-display.options-dock-entry-name {
@@ -231,7 +211,7 @@ body {
    needs, centered both ways, with the time left under it. The dashboard's
    song is drawn the same way. */
 .mobile-app-shell .preset-dock-row > .options-curve-display.options-dock-entry-name,
-.mobile-app-shell .mobile-dock-song {
+.mobile-app-shell .soundkeeper-dock-song {
   display:         flex;
   flex-direction:  column;
   align-items:     center;
@@ -243,7 +223,7 @@ body {
 }
 
 .mobile-app-shell .preset-dock-row .options-dock-entry-title,
-.mobile-app-shell .mobile-dock-song .options-dock-entry-title {
+.mobile-app-shell .soundkeeper-dock-song .options-dock-entry-title {
   white-space: normal;
 }
 
@@ -415,129 +395,8 @@ html[data-beat-pane] .visualizer-page > .editor-beat-pane.has-grid {
   height: calc((100cqw - (5 * var(--toolbar-options-gap))) / 6);
 }
 
-/* The dashboard's dock (Dashboard.tsx): one grid of twelve square CHIPS a
-   toolbar gap apart, so two chips and their gap are one cell of the
-   six-column grid the panes above use, and a full button is 2 x 2 chips.
-   Every piece is placed by the component (`at`); the rows are the chips'. */
-/* The dock's width is its wrapper's, which sits below the panel and the
-   scrollbar alike; the grid's chips are measured on it, so the rows (a chip
-   tall) are exactly as tall as the columns are wide and every chip stays
-   square. A container on the grid itself would not do: a box's own cqw
-   resolves against its nearest ANCESTOR container. */
-.mobile-app-shell .sidebar-plain-dock:has(> .mobile-dashboard-dock) {
-  container-type: inline-size;
-}
-
-.mobile-app-shell .mobile-dashboard-dock {
-  --dock-chip: calc((100cqw - (11 * var(--toolbar-options-gap))) / 12);
-  display: grid;
-  grid-template-columns: repeat(12, minmax(0, 1fr));
-  grid-auto-rows: var(--dock-chip);
-  gap: var(--toolbar-options-gap);
-}
-
-/* Every piece fills its area; a chip's icon is sized for the chip, a full
-   button's for a regular button. */
-.mobile-app-shell .mobile-dashboard-dock > * {
-  width:        100%;
-  height:       100%;
-  min-width:    0;
-  aspect-ratio: auto;
-  font-size:    calc(var(--mobile-button-icon-size) * 0.75);
-}
-
-.mobile-app-shell .mobile-dashboard-dock > .mobile-dock-full,
-.mobile-app-shell .mobile-dashboard-dock > .mobile-dock-help,
-.mobile-app-shell .mobile-dashboard-dock > .mobile-dock-transport {
-  font-size: var(--mobile-button-icon-size);
-}
-
-/* The sliders (the volumes, the song's position) one chip tall. The handle
-   thickness is redeclared with the track's: the root's is a value written in
-   pixels (scrollTrackGeometry.ts), so it would not follow. */
-.mobile-app-shell .mobile-dock-slider {
-  display: flex;
-  --canonical-scroll-thickness: var(--dock-chip);
-  --canonical-scroll-handle-thickness: calc(
-    var(--canonical-scroll-thickness) - (var(--canonical-scroll-handle-gap) * 2)
-  );
-}
-
-.mobile-app-shell .mobile-dock-slider > * {
-  flex:      1 1 0;
-  min-width: 0;
-}
-
-/* The song: one line of title and one of "artist (album)", each cut with an
-   ellipsis; with the field three rows tall, the title takes two lines. */
-.mobile-app-shell .mobile-dock-song {
-  font-size: calc(15px * var(--ui-font-scale));
-  overflow:  hidden;
-}
-
-.mobile-app-shell .mobile-dock-song .options-dock-entry-title,
-.mobile-app-shell .mobile-dock-song .options-dock-entry-detail {
-  max-width:     100%;
-  white-space:   nowrap;
-  overflow:      hidden;
-  text-overflow: ellipsis;
-}
-
-.mobile-app-shell .mobile-dock-song.is-tall .options-dock-entry-title {
-  display:            -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  line-clamp:         2;
-  white-space:        normal;
-  overflow-wrap:      anywhere;
-}
-
-/* The three play orders share the title field's third row equally. */
-.mobile-dock-sort {
-  display: flex;
-  gap:     var(--toolbar-options-gap);
-}
-
-.mobile-app-shell .mobile-dock-sort > * {
-  flex:         1 1 0;
-  min-width:    0;
-  height:       100%;
-  aspect-ratio: auto;
-  font-size:    inherit;
-}
-
-/* The pool filter's field, in that row while the filter is on. */
-.mobile-app-shell .mobile-dashboard-dock > .mobile-dock-field {
-  font-size:  calc(15px * var(--ui-font-scale));
-  padding:    0 var(--spacing-large);
-  text-align: left;
-}
-
-/* Text faces (the timer's length, the time left on the play button) at the
-   size of the soundscape's name in the dock, never wrapped. */
-.mobile-app-shell .mobile-dashboard-dock > .mobile-dock-text,
-.mobile-dock-transport-time {
-  font-size:            calc(15px * var(--ui-font-scale));
-  font-variant-numeric: tabular-nums;
-  line-height:          1;
-  white-space:          nowrap;
-}
-
-/* The audio outputs, in place of the bottom rows: full buttons, six to a row. */
-.mobile-app-shell .mobile-dock-outputs {
-  display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
-  gap: var(--toolbar-options-gap);
-  height: auto;
-}
-
-.mobile-app-shell .mobile-dock-outputs > * {
-  aspect-ratio: 1;
-  font-size:    var(--mobile-button-icon-size);
-}
-
 /* Help sits at the bottom right of every dock: the last column of its row (the dashboard places its own). */
-.mobile-app-shell .mobile-dock-help { grid-column: 6; }
+.mobile-app-shell .soundkeeper-dock-help { grid-column: 6; }
 
 /* ONE FIELD HEIGHT for the docks' text rows: the icon picker's filter and the
    indexing bar. The text's height plus a regular spacing above and below,

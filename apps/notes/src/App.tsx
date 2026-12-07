@@ -1,5 +1,5 @@
 import { volumeGain } from '@thockdown/audio/volumeLaw'
-import { PLAY_MODE_CHOICES, sanitizePlayMode, type PlayMode } from '@thockdown/visualizer/shared/musicPool'
+import { sanitizePlayMode, type PlayMode } from '@thockdown/visualizer/shared/musicPool'
 import { encodeTooltip } from '@thockdown/interaction/tooltipContent'
 import { DEFAULT_VISUALIZER_STATE, NEUTRAL_VISUALIZER_PRESET, VISUALIZER_PRESET_KIND, editVisualizerState, sanitizeVisualizerPresetPreferences, shownVisualizer, type VisualizerPresetPreferences, type VisualizerState } from '@thockdown/visualizer/shared/visualizerPresets'
 import { DEFAULT_VISUALIZER_FONT, sanitizeVisualizerFont, visualizerFontForMode, type VisualizerFont } from '@thockdown/visualizer/shared/visualizerFont'
@@ -27,15 +27,20 @@ import {
   type MusicSet,
 } from '@thockdown/visualizer/shared/audioPlayer'
 import { readPanelsShown, setPanelsShown } from '@thockdown/visualizer/visualizer/panelsShown'
-import { commitPoolFilterDraft, readPoolFilterFields, readShownPoolFilter, setPoolFilterQuery, subscribePoolFilterDraft, togglePoolFilter } from '@thockdown/visualizer/visualizer/poolFilterDraft'
+import { commitPoolFilterDraft, readPoolFilterFields, readShownPoolFilter, setPoolFilterQuery, subscribePoolFilterDraft } from '@thockdown/visualizer/visualizer/poolFilterDraft'
 import { FLAT_EQ_CURVE, sanitizeEqCurve, type EqPoint } from '@thockdown/visualizer/shared/musicEqCurve'
 import { DEFAULT_KEYSTROKE_SOUND_PREFERENCES, KEYSTROKE_CHANNEL_IDS, KEYSTROKE_SOUND_KIND, NEUTRAL_KEYSTROKE_SOUND, sanitizeKeystrokeSoundPreferences, type KeystrokeSoundPreferences, type KeystrokeSoundSettings } from './shared/keystrokeSounds'
-import { activeSoundstage, DEFAULT_SOUNDSTAGE_PREFERENCES, NEUTRAL_SOUNDSTAGE, sameSoundstage, sanitizeSoundstagePreferences, SOUNDSTAGE_KIND, withActiveSoundstage, type SoundstagePreferences, type SoundstageSettings } from '@thockdown/visualizer/shared/soundstages'
-import { activePreset, editActivePreset, presetsOf, type PresetList } from '@thockdown/interaction/presetList'
+import { activeSoundstage, DEFAULT_SOUNDSTAGE_PREFERENCES, isFactorySoundstageId, NEUTRAL_SOUNDSTAGE, sameSoundstage, sanitizeSoundstagePreferences, SOUNDSTAGE_KIND, withActiveSoundstage, type SoundstagePreferences, type SoundstageSettings } from '@thockdown/visualizer/shared/soundstages'
+import { activePreset, editActivePreset, presetsOf, selectPreset, type PresetList } from '@thockdown/interaction/presetList'
+import { PresetMark } from '@thockdown/interaction/PresetMark'
+import { SoundstagesDock } from '@thockdown/visualizer/soundstage/SoundstagesTab'
+import { ScheduleDock } from '@thockdown/visualizer/schedule/ScheduleRows'
+import { CountdownDock, DashboardDock, DashboardSets, DashboardSoundscapes, type DockChoice } from '@thockdown/visualizer/soundkeeper/Dashboard'
+import { readDashboardPage, showDashboardPage, subscribeDashboardPage } from '@thockdown/visualizer/soundkeeper/dashboardPage'
 import { FADE_INSTANT_SEC, FADE_LONG_SEC, timerEndFadeSec } from '@thockdown/audio/fades'
 import { publishSoundstageControls, soundstageControlsFor } from '@thockdown/visualizer/sound/soundstageControls'
 import { readNowPlaying, subscribeNowPlaying } from '@thockdown/visualizer/sound/nowPlaying'
-import { activeTimerSeconds, DEFAULT_TIMER, remainingText, sanitizeTimer, type TimerSettings } from '@thockdown/visualizer/schedule/timer'
+import { activeTimerSeconds, DEFAULT_TIMER, durationLabel, remainingText, sanitizeTimer, type TimerSettings } from '@thockdown/visualizer/schedule/timer'
 import { TimerPicker } from '@thockdown/visualizer/schedule/TimerPicker'
 import { ScheduleRows } from '@thockdown/visualizer/schedule/ScheduleRows'
 import { musicScheduleEvents, sanitizeSchedule, scheduleEvents, type Schedule, type ScheduleEntry } from '@thockdown/visualizer/schedule/schedule'
@@ -71,7 +76,7 @@ import { SECTION_SELECTOR_GAP, SectionSelector, type SectionSelectorEntry } from
 import { SoundscapeDock, SoundscapeIconPicker, SoundscapesView } from './sidebar/SoundscapesView'
 import { PresetDock, PresetIconPicker } from '@thockdown/interaction/PresetListControls'
 import { LayoutDock, LayoutIconPicker } from './sidebar/LayoutDock'
-import { applySoundscapePreset, DEFAULT_SOUNDSCAPE_PREFERENCES, sanitizeSoundscapePreferences, soundscapePresets, type SoundscapePreferences } from '@thockdown/soundscape/soundscape'
+import { applySoundscapePreset, DEFAULT_SOUNDSCAPE_PREFERENCES, sanitizeSoundscapePreferences, soundscapePresets, type SoundscapePreferences, type SoundscapePreset } from '@thockdown/soundscape/soundscape'
 import {
   DEFAULT_GLAZE_SETTINGS,
   sanitizeGlazeSettings,
@@ -538,7 +543,8 @@ type SidebarViewStateByMode = Record<SidebarMode, SidebarViewState>
 
 const NO_IMAGE_USES: NoteImageUse[] = []
 /** The sidebar's pool list is never asked to show a song (the phone's dashboard asks after a pick). */
-const noPoolSongFocus = () => {}
+/** The desktop's soundscape volume needs no resting-value hold (the phone's renderer does). */
+const noVolumeDragging = () => {}
 /** Seconds since Monday 00:00 of this week, local time: the schedule's clock (schedule.ts's week minutes). */
 function secondOfWeekNow(): number {
   const now = new Date()
@@ -2410,7 +2416,25 @@ function App() {
     }
   }, [runKey, runSetId])
   // The Dashboard's page: the pool list, or the timer's lengths (its dock's hourglass).
-  const [dashboardPage, setDashboardPage] = useState<'songs' | 'timer'>('songs')
+  // The dashboard's page (the phone's store, dashboardPage.ts): the pool's
+  // songs, or what one of the dock's buttons opened in their place.
+  const dashboardPage = useSyncExternalStore(subscribeDashboardPage, readDashboardPage)
+  // A press on the dock's song name scrolls the pool's list to that song.
+  const [poolSongFocusRequest, setPoolSongFocusRequest] = useState<{ sequence: number; songId: number | null } | null>(null)
+  const poolSongFocusSequence = useRef(0)
+  const openPoolAtSong = useCallback((songId: number | null) => {
+    poolSongFocusSequence.current += 1
+    setPoolSongFocusRequest({ sequence: poolSongFocusSequence.current, songId })
+    showDashboardPage('songs')
+  }, [])
+  // A soundscape picked on the dashboard becomes the one that plays: heard at
+  // once while one is heard (crossfading), else only chosen.
+  const pickDashboardSoundscape = useCallback((preset: SoundscapePreset) => {
+    setSoundscapePreferences((current) => applySoundscapePreset(current, preset, current.enabled))
+  }, [])
+  const finishPoolSongFocus = useCallback((sequence: number) => {
+    setPoolSongFocusRequest((request) => (request?.sequence === sequence ? null : request))
+  }, [])
   const [musicActiveSlots, setMusicActiveSlots] = useState<import('@thockdown/visualizer/shared/audioPlayer').PlaylistSlot[]>([])
   const [musicSets, setMusicSets] = useState<MusicSet[]>(() =>
     FACTORY_MUSIC_SETS.map((set) => ({ ...set })),
@@ -6602,6 +6626,38 @@ ${markdownHtml}
     publishSoundstageControls(soundstageControlsFor(soundstagePreferences, (update) => changeSoundstages(update(soundstagePreferencesRef.current))))
   }, [soundstagePreferences, changeSoundstages])
 
+  // The dashboard dock's layout and soundstage rows (Dashboard.tsx): the
+  // light/dark switch and the mode's factory layouts, and the factory
+  // soundstages. Picking one keeps the row open, so they can be compared.
+  const dashboardLayoutChoices = useMemo((): DockChoice[] => {
+    const otherMode = uiMode === 'light' ? 'dark' : 'light'
+    return [
+      {
+        id: 'mode',
+        label: `Switch to the ${otherMode} layouts`,
+        active: false,
+        face: <span className={`fa-solid ${otherMode === 'light' ? 'fa-sun' : 'fa-moon'}`} aria-hidden="true" />,
+        onPick: toggleUiMode,
+      },
+      ...factoryPresetEntriesForCurrentMode.map((entry): DockChoice => ({
+        id: String(entry.id),
+        label: entry.name,
+        active: activeEntryForCurrentMode?.id === entry.id,
+        face: <PresetMark preset={entry} />,
+        onPick: () => { void selectLoadoutPreset(entry.id) },
+      })),
+    ]
+  }, [uiMode, toggleUiMode, factoryPresetEntriesForCurrentMode, activeEntryForCurrentMode, selectLoadoutPreset])
+  const dashboardStageChoices = useMemo((): DockChoice[] => presetsOf(SOUNDSTAGE_KIND, soundstagePreferences)
+    .filter((stage) => isFactorySoundstageId(stage.id))
+    .map((stage) => ({
+      id: stage.id,
+      label: stage.name,
+      active: soundstagePreferences.activeId === stage.id,
+      face: <PresetMark preset={stage} />,
+      onPick: () => changeSoundstages({ ...soundstagePreferencesRef.current, ...selectPreset(SOUNDSTAGE_KIND, soundstagePreferencesRef.current, stage.id) }),
+    })), [soundstagePreferences, changeSoundstages])
+
 
   const handleExportPdf = useCallback(async (scope: ExportScope) => {
     const activeNoteId = getActiveSection()?.activeNoteId
@@ -8679,9 +8735,9 @@ ${markdownHtml}
                     </div>
                   ) : null}
                   {sidebarMode === 'soundstages' ? (
-                    // The playing soundstage's row, docked as the soundscapes' is.
+                    // The playing soundstage's row, the phone's dock (SoundstagesTab.tsx).
                     <div className="sidebar-plain-dock">
-                      <PresetDock kind={SOUNDSTAGE_KIND} list={soundstagePreferences} onChange={changeSoundstageList} pickKind="soundstage" resetTo={NEUTRAL_SOUNDSTAGE} />
+                      <SoundstagesDock preferences={soundstagePreferences} onChange={changeSoundstages} />
                     </div>
                   ) : null}
                   {sidebarMode === 'keystrokeSounds' ? (
@@ -8689,7 +8745,7 @@ ${markdownHtml}
                       <PresetDock kind={KEYSTROKE_SOUND_KIND} list={keystrokeSoundPreferences} onChange={setKeystrokeSoundPreferences} pickKind="keystrokeSound" resetTo={NEUTRAL_KEYSTROKE_SOUND} />
                     </div>
                   ) : null}
-                  {sidebarMode === 'visualizer' && openPresetSubsection === 'visualizer' ? (
+                  {sidebarMode === 'visualizer' ? (
                     <div className="sidebar-plain-dock">
                       <PresetDock kind={VISUALIZER_PRESET_KIND} list={visualizerPresetPreferences} onChange={setVisualizerPresetPreferences} pickKind="visualizer" resetTo={NEUTRAL_VISUALIZER_PRESET} />
                     </div>
@@ -8700,53 +8756,48 @@ ${markdownHtml}
                     </div>
                   ) : null}
                   {sidebarMode === 'dashboard' ? (
-                    // How the pool plays, and the filter's switch (its query is the search field above, kept while off).
+                    // The phone's dashboard dock (Dashboard.tsx), the countdown
+                    // re-rendering it alone once a second while a timer runs.
                     <div className="sidebar-plain-dock">
-                      <div className="options-loadout-grid" role="group" aria-label="Play order and filter">
-                        {PLAY_MODE_CHOICES.map(({ mode, label, icon }) => (
-                          <button
-                            key={mode}
-                            type="button"
-                            className={`btn-icon options-color-swatch options-loadout-btn${musicPlayMode === mode ? ' is-active' : ''}`}
-                            data-tooltip={label}
-                            aria-label={label}
-                            aria-pressed={musicPlayMode === mode}
-                            onClick={() => setMusicPlayMode(mode)}
-                          >
-                            <span className={`fa-solid ${icon}`} aria-hidden="true" />
-                          </button>
-                        ))}
-                        <button
-                          type="button"
-                          className={`btn-icon options-color-swatch options-loadout-btn${schedule.enabled ? ' is-active' : ''}`}
-                          data-tooltip={schedule.enabled ? 'Schedule playback on' : 'Schedule playback off'}
-                          aria-label="Schedule playback"
-                          aria-pressed={schedule.enabled}
-                          onClick={() => setSchedule((current) => ({ ...current, enabled: !current.enabled }))}
-                        >
-                          <span className="fa-solid fa-clock" aria-hidden="true" />
-                        </button>
-                        <button
-                          type="button"
-                          className={`btn-icon options-color-swatch options-loadout-btn${dashboardPage === 'timer' || timer.enabled ? ' is-active' : ''}`}
-                          data-tooltip={timerEndsAt !== null ? `Timer: ${remainingText(timerEndsAt - Date.now())} left` : timer.enabled ? 'Timer' : 'Timer off'}
-                          aria-label="Timer"
-                          aria-pressed={dashboardPage === 'timer'}
-                          onClick={() => setDashboardPage((page) => (page === 'timer' ? 'songs' : 'timer'))}
-                        >
-                          <span className="fa-solid fa-hourglass-half" aria-hidden="true" />
-                        </button>
-                        <button
-                          type="button"
-                          className={`btn-icon options-color-swatch options-loadout-btn${shownPoolFilter.enabled ? ' is-active' : ''}`}
-                          data-tooltip={shownPoolFilter.enabled ? 'Filter on' : 'Filter off'}
-                          aria-label="Filter"
-                          aria-pressed={shownPoolFilter.enabled}
-                          onClick={togglePoolFilter}
-                        >
-                          <span className="fa-solid fa-filter" aria-hidden="true" />
-                        </button>
-                      </div>
+                      <CountdownDock
+                        countdown={{ endsAtMs: timerEndsAt ?? -1 }}
+                        render={(timeLeftMs) => (
+                          <DashboardDock
+                            page={dashboardPage}
+                            timerFace={timer.enabled ? durationLabel(timer.seconds) : 'off'}
+                            timerLabel={`Timer ${timer.enabled ? durationLabel(timer.seconds) : 'off'}: press to choose`}
+                            layoutFace={activeEntryForCurrentMode ? <PresetMark preset={activeEntryForCurrentMode} /> : null}
+                            layoutLabel={`Layout ${activeEntryForCurrentMode?.name ?? ''}: press to choose`}
+                            layoutChoices={dashboardLayoutChoices}
+                            stageFace={<PresetMark preset={activeSoundstage(soundstagePreferences)} />}
+                            stageLabel={`Soundstage ${activeSoundstage(soundstagePreferences).name}: press to choose`}
+                            stageChoices={dashboardStageChoices}
+                            onVisualizer={toggleVisualizerMode}
+                            onOpenPool={openPoolAtSong}
+                            timeLeft={timeLeftMs >= 0 ? remainingText(timeLeftMs) : null}
+                            soundscape={soundscapePreferences.enabled ? 'playing' : 'stopped'}
+                            soundscapeHeard={scheduleRunHeard || (soundscapePreferences.enabled && soundscapeChannel)}
+                            onSoundscapeTransport={(mode) => setSoundscapePreferences((current) => ({ ...current, enabled: mode === 'playing' }))}
+                            onPause={() => setSoundscapePreferences((current) => ({ ...current, enabled: false }))}
+                            soundscapeChannel={soundscapeChannel}
+                            onSoundscapeChannel={setSoundscapeChannel}
+                            soundscapeVolume={soundscapePreferences.masterVolume}
+                            onSoundscapeVolume={(volume) => setSoundscapePreferences((current) => ({ ...current, masterVolume: volume }))}
+                            onSoundscapeVolumeDragging={noVolumeDragging}
+                            schedule={schedule.enabled}
+                            scheduleHeard={scheduleRunHeard}
+                            onScheduleToggle={() => setSchedule((current) => ({ ...current, enabled: !current.enabled }))}
+                            help={false}
+                            onHelpToggle={() => { void handleHelpModeOpen() }}
+                          />
+                        )}
+                      />
+                    </div>
+                  ) : null}
+                  {sidebarMode === 'schedules' && editingScheduleEntryId !== null ? (
+                    // The entry open for editing: its name, mix and soundstage (the phone's dock).
+                    <div className="sidebar-plain-dock">
+                      <ScheduleDock schedule={schedule} editingId={editingScheduleEntryId} soundstages={soundstagePreferences} onChange={setSchedule} onEdit={setEditingScheduleEntryId} trailing={null} masterVolumeName="master" />
                     </div>
                   ) : null}
                   {sidebarMode === 'soundscapes' ? (
@@ -9042,14 +9093,16 @@ ${markdownHtml}
                           </div>
                         ) : null}
                       </div>
-                    ) : sidebarMode === 'dashboard' ? (
+                    ) : sidebarMode === 'dashboard' && dashboardPage !== 'options' ? (
                       // The panel is ONE element, the content box's second child (sidebarFrame.css).
                       <div className="options-content sidebar-options-content" aria-label="Dashboard">
                         {dashboardPage === 'timer' ? (
                           <div className="options-loadout-grid timer-grid" role="group" aria-label="Timer">
-                            <TimerPicker timer={timer} onChange={setTimer} onPicked={() => setDashboardPage('songs')} />
+                            <TimerPicker timer={timer} onChange={setTimer} onPicked={() => showDashboardPage('songs')} />
                           </div>
-                        ) : <PoolSongList scrollerRef={sidebarContentRef} focusRequest={null} onFocusRequestHandled={noPoolSongFocus} />}
+                        ) : dashboardPage === 'sets' ? <DashboardSets />
+                          : dashboardPage === 'soundscapes' ? <DashboardSoundscapes preferences={soundscapePreferences} onPick={pickDashboardSoundscape} />
+                          : <PoolSongList scrollerRef={sidebarContentRef} focusRequest={poolSongFocusRequest} onFocusRequestHandled={finishPoolSongFocus} />}
                       </div>
                     ) : sidebarMode === 'schedules' ? (
                       <div className="options-content sidebar-options-content" aria-label="Schedules">
@@ -9084,9 +9137,10 @@ ${markdownHtml}
                       <PresetIconPicker kind={KEYSTROKE_SOUND_KIND} list={keystrokeSoundPreferences} onChange={setKeystrokeSoundPreferences} pickKind="keystrokeSound" query={iconPickQuery} />
                     ) : sidebarMode === 'options' && isIconPickMode ? (
                       <PresetIconPicker kind={FLASH_SHAPE_KIND} list={flashShapePreferences} onChange={setFlashShapePreferences} pickKind="flashing" query={iconPickQuery} />
-                    ) : sidebarMode === 'options' || isOptionsPanelView(sidebarMode) ? (
+                    ) : sidebarMode === 'options' || isOptionsPanelView(sidebarMode) || sidebarMode === 'dashboard' ? (
+                      // The dashboard's Options page is the General Options view.
                       <SidebarOptionsPanel
-                        view={sidebarMode === 'options' ? undefined : sidebarMode}
+                        view={sidebarMode === 'options' ? undefined : sidebarMode === 'dashboard' ? 'generalOptions' : sidebarMode}
                         searchQuery={optionsSearchQuery}
                         optionsSection={optionsSection}
                         uiMode={uiMode}

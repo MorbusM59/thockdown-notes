@@ -121,3 +121,32 @@
 .mobile-schedule-button.is-drop-target > * {
   opacity: 0.2;
 }
+
+/* A schedule entry docks its name, then delete (and the phone's help, its
+   app laying the row out on its own six columns). */
+.preset-dock-row.soundkeeper-schedule-dock-row {
+  grid-template-columns: 1fr var(--entry-height);
+}
+
+/* Its mix: half-height rows, the phone's volume alone, then music and
+   soundscape side by side, split by the dock's own gap. */
+.sidebar-plain-dock .soundkeeper-schedule-dock-sliders {
+  display: flex;
+  gap:     var(--toolbar-options-gap);
+}
+
+.sidebar-plain-dock .soundkeeper-schedule-dock-slider {
+  display: flex;
+  flex:    1 1 0;
+  min-width: 0;
+  --canonical-scroll-thickness: calc(var(--entry-height) / 2);
+  --canonical-scroll-handle-thickness: calc(
+    var(--canonical-scroll-thickness) - (var(--canonical-scroll-handle-gap) * 2)
+  );
+}
+
+.sidebar-plain-dock .soundkeeper-schedule-dock-slider > * {
+  flex:      1 1 0;
+  min-width: 0;
+}
+

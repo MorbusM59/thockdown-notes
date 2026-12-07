@@ -2974,14 +2974,8 @@ export function SidebarOptionsPanel({
           drives it from (Beat Detection: delay, Signal, Thumper), then the
           same beat on the editor's grid (Grid Beat). */}
       {showsSection('visualizer') ? (<>
-      <AccordionSection
-        className="sidebar-options-section-visualizer"
-        ariaLabel="Visualizer"
-        heading="Visualizer"
-        iconClass="fa-eye"
-        open={openPresetSubsection === 'visualizer'}
-        onRequestOpenChange={(open) => onOpenPresetSubsectionChange(open ? 'visualizer' : null)}
-      >
+      {/* The presets head the section, their dock always shown, as on the phone. */}
+      <div className="preset-section">
           <PresetGrid
             kind={VISUALIZER_PRESET_KIND}
             list={visualizerPresetPreferences}
@@ -2990,6 +2984,13 @@ export function SidebarOptionsPanel({
             label="Visualizer presets"
             plural="a visualizer preset"
           />
+      </div>
+      <AccordionSection
+        className="sidebar-options-section-visualizer"
+        ariaLabel="Visualizer"
+        heading="Visualizer"
+        iconClass="fa-eye"
+      >
           <VisualizerFontControls font={visualizerFont} onChange={setVisualizerFont} defaultSizePx={DEFAULT_VISUALIZER_FONT.sizePx} />
           <VisualizerSceneControls visualizer={visualizer} setVisualizer={setVisualizer} uiMode={uiMode} />
       </AccordionSection>

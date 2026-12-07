@@ -15,6 +15,7 @@
 @import './styles/components/toolbar.css';
 @import '@thockdown/visualizer/library/library.css';
 @import '@thockdown/visualizer/schedule/schedule.css';
+@import '@thockdown/visualizer/soundkeeper/soundkeeper.css';
 @import './styles/components/controls.css';
 @import './styles/components/shortcutReference.css';
 @import './styles/components/editor.css';

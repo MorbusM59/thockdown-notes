@@ -1,0 +1,121 @@
+/* The Soundkeeper dashboard's dock (Dashboard.tsx), both apps: one grid of twelve square CHIPS a
+   toolbar gap apart, so two chips and their gap are one cell of the
+   six-column grid the panes above use, and a full button is 2 x 2 chips.
+   Every piece is placed by the component (`at`); the rows are the chips'. */
+/* The dock's width is its wrapper's, which sits below the panel and the
+   scrollbar alike; the grid's chips are measured on it, so the rows (a chip
+   tall) are exactly as tall as the columns are wide and every chip stays
+   square. A container on the grid itself would not do: a box's own cqw
+   resolves against its nearest ANCESTOR container. */
+.sidebar-plain-dock:has(> .soundkeeper-dashboard-dock) {
+  container-type: inline-size;
+}
+
+.sidebar-plain-dock .soundkeeper-dashboard-dock {
+  --dock-chip: calc((100cqw - (11 * var(--toolbar-options-gap))) / 12);
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  grid-auto-rows: var(--dock-chip);
+  gap: var(--toolbar-options-gap);
+}
+
+/* Every piece fills its area; a chip's icon is sized for the chip, a full
+   button's for a regular button. */
+.sidebar-plain-dock .soundkeeper-dashboard-dock > * {
+  width:        100%;
+  height:       100%;
+  min-width:    0;
+  aspect-ratio: auto;
+  font-size:    calc(var(--soundkeeper-dock-icon-size, var(--btn-large-icon-size)) * 0.75);
+}
+
+.sidebar-plain-dock .soundkeeper-dashboard-dock > .soundkeeper-dock-full,
+.sidebar-plain-dock .soundkeeper-dashboard-dock > .soundkeeper-dock-help,
+.sidebar-plain-dock .soundkeeper-dashboard-dock > .soundkeeper-dock-transport {
+  font-size: var(--soundkeeper-dock-icon-size, var(--btn-large-icon-size));
+}
+
+/* The sliders (the volumes, the song's position) one chip tall. The handle
+   thickness is redeclared with the track's: the root's is a value written in
+   pixels (scrollTrackGeometry.ts), so it would not follow. */
+.sidebar-plain-dock .soundkeeper-dock-slider {
+  display: flex;
+  --canonical-scroll-thickness: var(--dock-chip);
+  --canonical-scroll-handle-thickness: calc(
+    var(--canonical-scroll-thickness) - (var(--canonical-scroll-handle-gap) * 2)
+  );
+}
+
+.sidebar-plain-dock .soundkeeper-dock-slider > * {
+  flex:      1 1 0;
+  min-width: 0;
+}
+
+/* The song: one line of title and one of "artist (album)", each cut with an
+   ellipsis; with the field three rows tall, the title takes two lines. */
+.sidebar-plain-dock .soundkeeper-dock-song {
+  font-size: calc(15px * var(--ui-font-scale));
+  overflow:  hidden;
+}
+
+.sidebar-plain-dock .soundkeeper-dock-song .options-dock-entry-title,
+.sidebar-plain-dock .soundkeeper-dock-song .options-dock-entry-detail {
+  max-width:     100%;
+  white-space:   nowrap;
+  overflow:      hidden;
+  text-overflow: ellipsis;
+}
+
+.sidebar-plain-dock .soundkeeper-dock-song.is-tall .options-dock-entry-title {
+  display:            -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp:         2;
+  white-space:        normal;
+  overflow-wrap:      anywhere;
+}
+
+/* The three play orders share the title field's third row equally. */
+.soundkeeper-dock-sort {
+  display: flex;
+  gap:     var(--toolbar-options-gap);
+}
+
+.sidebar-plain-dock .soundkeeper-dock-sort > * {
+  flex:         1 1 0;
+  min-width:    0;
+  height:       100%;
+  aspect-ratio: auto;
+  font-size:    inherit;
+}
+
+/* The pool filter's field, in that row while the filter is on. */
+.sidebar-plain-dock .soundkeeper-dashboard-dock > .soundkeeper-dock-field {
+  font-size:  calc(15px * var(--ui-font-scale));
+  padding:    0 var(--spacing-large);
+  text-align: left;
+}
+
+/* Text faces (the timer's length, the time left on the play button) at the
+   size of the soundscape's name in the dock, never wrapped. */
+.sidebar-plain-dock .soundkeeper-dashboard-dock > .soundkeeper-dock-text,
+.soundkeeper-dock-transport-time {
+  font-size:            calc(15px * var(--ui-font-scale));
+  font-variant-numeric: tabular-nums;
+  line-height:          1;
+  white-space:          nowrap;
+}
+
+/* The audio outputs, in place of the bottom rows: full buttons, six to a row. */
+.sidebar-plain-dock .soundkeeper-dock-outputs {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: var(--toolbar-options-gap);
+  height: auto;
+}
+
+.sidebar-plain-dock .soundkeeper-dock-outputs > * {
+  aspect-ratio: 1;
+  font-size:    var(--soundkeeper-dock-icon-size, var(--btn-large-icon-size));
+}
+

@@ -444,7 +444,9 @@ In the middle of the window's top bar.
 - **Skip forward**: right-click play/pause. **Next song**: hold right-click on it.
 - **Volume**: the **Music** and **Ambient** sliders.
 - **Soundkeeper**: the cogwheel opens its **Dashboard** in the sidebar.
-- **Filter what plays**: on Soundkeeper's **Dashboard**, type in the search field; it applies when you leave the field. The filter button at its foot switches it off and on, keeping what you typed. Beside it: the play order, and the **Timer** (the hourglass): pick a length; while anything plays it counts down, and at the end the music and soundscape pause. A pause ends the countdown; the next play starts it again. In the visualizer, just type.
+- **The Dashboard's dock** (the same as the phone's): the music and soundscape volumes; the song playing (click it to find it in the list), with its position; the **filter** and the **play order** beside it; then the visualizer, schedule playback (the clock), the layouts and soundstages to pick from, play/pause, the **Timer**, and the soundscape's switch. The cogwheel opens General Options in its place.
+- **Filter what plays**: on Soundkeeper's **Dashboard**, type in the search field; it applies when you leave the field. The filter button switches it off and on, keeping what you typed. In the visualizer, just type.
+- **Timer**: pick a length; while anything plays it counts down, and at the end the music and soundscape pause. A pause ends the countdown; the next play starts it again.
 - **Soundstage**: in the visualizer, click the solid; or Soundkeeper → Soundstages.
 - **Visualizer**: the eye, or \`F5\`. See [Visualizer](${guideLink('NOTES-EDITING', 'visualizer')}).
 - **Soundscape**: see [Soundscapes](${guideLink('APPEARANCE-SETTINGS', 'soundscapes')}).
