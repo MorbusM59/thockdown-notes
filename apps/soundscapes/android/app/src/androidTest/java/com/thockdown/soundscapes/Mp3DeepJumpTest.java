@@ -54,8 +54,8 @@ public class Mp3DeepJumpTest {
     /**
      * The same for a VARIABLE-bitrate file (a Xing frame, frames of every
      * bitrate), whose frames no arithmetic finds: the jump goes by the song's
-     * frame index (`Mp3FrameIndex`), built in the background first, as playing
-     * or preparing the song does. Every jump must be the exact one.
+     * frame index (`Mp3FrameIndex`). The first jump is asked before anything
+     * built it, so it waits for the index; every jump must be the exact one.
      */
     @Test
     public void aDeepJumpInAVariableBitrateFilePlaysWhatPlayingFromTheStartReaches() throws Exception {
@@ -63,11 +63,9 @@ public class Mp3DeepJumpTest {
         byte[] seed = read(InstrumentationRegistry.getInstrumentation().getContext().getAssets().open("seed-vbr.mp3"));
         File file = new File(context.getCacheDir(), "long-vbr.mp3");
         long seconds = writeVbr(file, seed);
-        Uri uri = Uri.fromFile(file);
-        Mp3FrameIndex.prepare(context, uri);
-        Mp3FrameIndex.awaitBuilds();
-        assertTrue("index built", Mp3FrameIndex.ready(uri) != null);
-        assertJumpsExact(context, uri, seconds, true);
+        // Nothing has prepared this song, so the first jump comes before its index exists: it must wait for it and
+        // land exactly, not fall back to the platform's seek.
+        assertJumpsExact(context, Uri.fromFile(file), seconds, true);
     }
 
     private static void assertJumpsExact(Context context, Uri uri, long seconds, boolean requireExactSeek) throws Exception {

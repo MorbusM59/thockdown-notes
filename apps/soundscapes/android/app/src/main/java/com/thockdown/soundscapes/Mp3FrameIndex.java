@@ -10,6 +10,7 @@ import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -26,8 +27,9 @@ import java.util.concurrent.Executors;
  * headers, each read for its length and skipped. It keeps the byte of every
  * `STRIDE`th frame, about one a second, so a jump looks up its second and
  * steps at most `STRIDE - 1` headers from there. A jump before the index is
- * ready uses the platform's seek, as before; only the last few songs' indexes
- * are kept (`KEPT`). Constant-bitrate files and other formats are not indexed:
+ * ready WAITS for it (`await`): it is usually built long before, and landing
+ * late beats landing in the wrong place. Only the last few songs' indexes are
+ * kept (`KEPT`). Constant-bitrate files and other formats are not indexed:
  * their first bytes say so, and nothing more is read.
  */
 final class Mp3FrameIndex {
@@ -43,19 +45,16 @@ final class Mp3FrameIndex {
         thread.setPriority(Thread.MIN_PRIORITY);
         return thread;
     });
-    private static final Map<String, Mp3FrameIndex> READY = new LinkedHashMap<String, Mp3FrameIndex>(KEPT + 1, 0.75f, true) {
+    /**
+     * Each song's index as a READY SIGNAL: queued, being built or built, and completing with the index, or with null for
+     * a file that has none (not a Xing mp3, or unreadable), so that a jump waits on it once and never rebuilds it.
+     */
+    private static final Map<String, CompletableFuture<Mp3FrameIndex>> INDEXES = new LinkedHashMap<String, CompletableFuture<Mp3FrameIndex>>(KEPT + 1, 0.75f, true) {
         @Override
-        protected boolean removeEldestEntry(Map.Entry<String, Mp3FrameIndex> eldest) {
+        protected boolean removeEldestEntry(Map.Entry<String, CompletableFuture<Mp3FrameIndex>> eldest) {
             return size() > KEPT;
         }
     };
-    /** Songs queued or being built, so that a song prepared and then started is walked once. */
-    private static final java.util.Set<String> PENDING = new java.util.HashSet<>();
-
-    /** Waits for every index queued so far to be built: for tests, which must jump only once the index is there. */
-    static void awaitBuilds() throws Exception {
-        BUILD.submit(() -> { }).get();
-    }
 
     /** The byte of audio frame `k x STRIDE`, for every k up to the last whole frame walked. */
     private final long[] strideBytes;
@@ -67,32 +66,42 @@ final class Mp3FrameIndex {
         this.frames = frames;
     }
 
-    /** The song's index if it is built, else null (the jump then uses the platform's seek). */
-    static Mp3FrameIndex ready(Uri uri) {
-        synchronized (READY) {
-            return READY.get(uri.toString());
-        }
+    /** Queues the song's index to be built in the background, unless it is built or queued already. */
+    static void prepare(Context context, Uri uri) {
+        signal(context, uri);
     }
 
-    /** Builds the song's index in the background if it is a Xing mp3 and is neither built nor queued. */
-    static void prepare(Context context, Uri uri) {
+    /**
+     * The song's index, WAITING for it if it is still being built (a jump lands late rather than in the wrong place:
+     * docs/beat-sync-history.md, 2026-12-07), or null for a file that has none.
+     */
+    static Mp3FrameIndex await(Context context, Uri uri) throws Exception {
+        return signal(context, uri).get();
+    }
+
+    private static CompletableFuture<Mp3FrameIndex> signal(Context context, Uri uri) {
         String key = uri.toString();
-        synchronized (READY) {
-            if (READY.containsKey(key) || !PENDING.add(key)) return;
+        CompletableFuture<Mp3FrameIndex> ready;
+        synchronized (INDEXES) {
+            ready = INDEXES.get(key);
+            if (ready != null) return ready;
+            ready = new CompletableFuture<>();
+            INDEXES.put(key, ready);
         }
         Context app = context.getApplicationContext();
+        CompletableFuture<Mp3FrameIndex> completing = ready;
         BUILD.execute(() -> {
+            long from = System.nanoTime();
             Mp3FrameIndex built = null;
             try {
                 built = build(app, uri);
             } catch (Exception unreadable) {
                 // No index: a jump in this song uses the platform's seek.
             }
-            synchronized (READY) {
-                PENDING.remove(key);
-                if (built != null) READY.put(key, built);
-            }
+            if (built != null) PlaybackLog.add("frame index: " + built.frames + " frames in " + (System.nanoTime() - from) / 1_000_000 + " ms");
+            completing.complete(built);
         });
+        return ready;
     }
 
     private static Mp3FrameIndex build(Context context, Uri uri) throws IOException {
