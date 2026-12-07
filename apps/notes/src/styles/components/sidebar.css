@@ -735,3 +735,27 @@
   display: flex;
   justify-content: center;
 }
+
+/* Its buttons stretch to fill the row at the grid's standard gap, each as
+   tall as one half of a split view cell (the Layouts / Keystroke Sounds
+   cell): a view cell is a sixth of the view buttons' row less its five small
+   gaps, and this box is that row's width, its padding and border inside. */
+.notes-sidebar > .sidebar-section-row {
+  container-type: inline-size;
+  --view-cell: calc((100cqw + 2 * var(--toolbar-options-gap) + 2px - 5 * var(--spacing-small)) / 6);
+}
+
+.notes-sidebar > .sidebar-section-row > .options-loadout-grid {
+  flex:                  1 1 auto;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-auto-rows:        calc((var(--view-cell) - var(--spacing-small)) / 2);
+}
+
+.notes-sidebar > .sidebar-section-row .options-loadout-btn {
+  width:        100%;
+  min-width:    0;
+  height:       100%;
+  aspect-ratio: auto;
+  /* The split view cells' glyph size (27cqw of a view cell, above). */
+  font-size:    calc(var(--view-cell) * 0.27 + var(--spacing-small));
+}
