@@ -354,6 +354,7 @@ public class SoundscapePlaybackService extends MediaBrowserService {
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
         String action = intent == null ? null : intent.getAction();
+        PlaybackLog.add("service: start command " + action + ", active " + active());
         if (ACTION_PLAY.equals(action)) play();
         else if (ACTION_PAUSE.equals(action)) pause();
         else if (ACTION_NEXT.equals(action)) skip(1);
