@@ -803,6 +803,10 @@ final class AudioOutput {
                         haltFlushed = true;
                         resync(false);
                         announceHalt();
+                    } else if (!halted) {
+                        // Every lane holds: what the device still holds is from before the silence and
+                        // must not be heard when one is played again (OutputLane.enter).
+                        resync(false);
                     }
                     track.pause();
                     Log.i(LOG, (halted ? "halted" : "all lanes holding") + ": track paused");
@@ -817,7 +821,11 @@ final class AudioOutput {
                     if (!running) return;
                     // A halt is lifted on a route that may have changed: the opening waits for it to settle.
                     // Lanes resuming from their own pause fade in by themselves.
-                    if (wasHalted) openSeam(ROUTE_SETTLE_SEC);
+                    // Every start opens from silence, the limiter's lookahead emptied (THE SEAM).
+                    openSeam(wasHalted ? ROUTE_SETTLE_SEC : 0);
+                    // A lifted halt: a lane that was playing renders again from the frame heard, never
+                    // replaying what it queued before the halt (OutputLane.enterAfterHalt).
+                    if (wasHalted) for (OutputLane lane : lanes) lane.enterAfterHalt();
                     playedNanos = System.nanoTime();
                     track.play();
                     announceHalt();

@@ -43,6 +43,9 @@ run Mp3DeepJumpTest
 # A halt (disconnected) freezes the reported frame, is announced, and resumes from the frozen frame.
 run OutputHaltTest
 
+# Nothing queued before a silence (a pause, a halt) is heard after it: every start renders afresh.
+run CleanEntryTest
+
 
 # A change of sound and of the phone's volume is made where nothing is heard, through a real AudioTrack.
 run SilentChangeTest

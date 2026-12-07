@@ -61,6 +61,8 @@ final class SoundscapeRenderer {
     private volatile boolean signals = false;
     private volatile VisualsSink visualsSink = null;
     private volatile boolean visualsChanged = false;
+    /** OutputLane.enter asked for the stream to be rendered again from the playhead (reEnter). */
+    private volatile boolean enterWanted = false;
     private boolean woken = false;
     /** The configuration in force; only the renderer's thread reads or writes it. */
     private String applied = null;
@@ -92,6 +94,17 @@ final class SoundscapeRenderer {
     /** Start `configurationJson` afresh, nothing of what played before carried over (RenderAhead's restart). */
     void restart(String configurationJson) {
         pending.add(new Object[] { configurationJson, RESTART });
+        wake();
+    }
+
+    /**
+     * ENTER FROM SILENCE (OutputLane.enter): the lane dropped its queue past
+     * the playhead, so the stream is rendered again from there with the
+     * settings as they are now (RenderAheadEngine.enter), and the lane rises
+     * from the first frame written.
+     */
+    void reEnter() {
+        enterWanted = true;
         wake();
     }
 
@@ -158,6 +171,13 @@ final class SoundscapeRenderer {
                     PlaybackLog.add("soundscape renderer: " + (seconds == RESTART ? "restart" : seconds > 0 ? "transition" : "configure")
                         + " applied in " + (System.nanoTime() - askedNanos) / 1_000_000 + " ms");
                     tracingChunks = true;
+                }
+                if (enterWanted) {
+                    enterWanted = false;
+                    isolate.evaluateJavaScriptAsync("soundscapeStep(" + output.playheadFrame() + ", 0)").get();
+                    isolate.evaluateJavaScriptAsync("soundscapeEnter()").get();
+                    output.armEntry();
+                    PlaybackLog.add("soundscape renderer: entered from silence");
                 }
                 if (visualsChanged) {
                     visualsChanged = false;

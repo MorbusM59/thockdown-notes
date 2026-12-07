@@ -114,6 +114,14 @@ scope.musicConfigure = (json: string): string => {
   // A cut drops the stream from the splice on: what the old song's resampler still holds goes with it.
   if (settings.cut) resampler = null;
   engine?.configure(settings);
+  // What follows a cut is another song: an entry from silence (musicEnter) may not go back past it.
+  if (settings.cut) engine?.markCut();
+  return 'ok';
+};
+
+/** Render again from the playhead, nothing from before a silence carried over (RenderAheadEngine.enter). */
+scope.musicEnter = (): string => {
+  engine?.enter();
   return 'ok';
 };
 

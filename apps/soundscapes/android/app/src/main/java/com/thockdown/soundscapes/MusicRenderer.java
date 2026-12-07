@@ -372,6 +372,21 @@ final class MusicRenderer {
         });
     }
 
+    /**
+     * ENTER FROM SILENCE (OutputLane.enter): the lane dropped its queue past
+     * the playhead, so the stream is rendered again from there with the
+     * settings as they are now (RenderAheadEngine.enter), and the lane rises
+     * from the first frame written. The position does not move.
+     */
+    void reEnter() {
+        post(() -> {
+            if (stage == null) return;
+            settle();
+            isolate.evaluateJavaScriptAsync("musicEnter()").get();
+            output.armEntry();
+        });
+    }
+
     /** The visualizer's spectrum in `bands` log bands, or none (0). */
     void setSpectrum(int bands) {
         post(() -> {

@@ -264,13 +264,15 @@ final class MusicSession {
             cueReleased();
         } else {
             if (heardId == null && output.isPaused()) android.util.Log.i("ThockdownMusicStart", "play from the warm renderer");
-            if (output.isPaused()) output.setPaused(false);
-            // A timer fade under way is undone by playing again.
-            output.setFade(1f, Fades.SHORT_SEC);
+            // From a pause: entered from silence (OutputLane.enter), whose fade
+            // rises to full. Playing on: a timer fade under way is undone.
+            boolean entering = output.isPaused();
+            if (entering) output.enter(OutputLane.RESUME_SEC, null);
+            else output.setFade(1f, Fades.SHORT_SEC);
             // A scheduled run the listener plays on becomes theirs: their sets, at full level.
             if (scheduledRun) {
                 renderer.setPoolSet(null, false);
-                output.setFade(1f, 0);
+                if (!entering) output.setFade(1f, 0);
             }
             renderer.resume();
         }
@@ -339,7 +341,7 @@ final class MusicSession {
         dropRetiring();
         PlaybackLog.add("music session: pause");
         if (output == null) return;
-        output.setPaused(true);
+        output.pause();
         report();
         SoundscapePlaybackService.sourceChanged(context, false);
     }
@@ -530,7 +532,7 @@ final class MusicSession {
      * whatever is heard fades out over `outSec` (OutputLane.fadeOutThen),
      * and in the silence the lane is held silent, the change is made, and the
      * new audio rises over `inSec` from its own first frame
-     * (OutputLane.holdSilent). Nothing heard (paused, faded out) or
+     * (OutputLane.enter). Nothing heard (paused, faded out) or
      * `fromSilence`: the silence is already there. A change made while
      * audio was heard landed at three moments (the volume at once, the
      * soundstage spliced into the old song, the cut later), each heard as a
@@ -549,9 +551,19 @@ final class MusicSession {
         }
         Runnable enter = () -> {
             DeviceVolume.atSilence();
-            output.holdSilent(inSec);
-            atSilence.run();
-            resume();
+            boolean wasPaused = output.isPaused();
+            if (wasPaused && !channelOn() && !scheduledRun) {
+                // Stays paused: the change is made now, and rendered again when played (OutputLane.enter).
+                atSilence.run();
+                return;
+            }
+            output.enter(inSec, atSilence);
+            if (wasPaused) {
+                // A stream that ran out while paused starts the pool's next pick, as play does.
+                renderer.resume();
+                report();
+                SoundscapePlaybackService.sourceChanged(context, true);
+            }
         };
         if (fromSilence || !output.audibleNow()) {
             enter.run();
@@ -714,7 +726,7 @@ final class MusicSession {
         };
         if (!back.playing) {
             // Paused before: it pauses on what it had, which is cued under the pause.
-            output.setPaused(true);
+            output.pause();
             output.setFade(1f, 0);
             handBack.run();
         } else if (back.songId != null) {
@@ -814,7 +826,7 @@ final class MusicSession {
             return;
         }
         if (output == null || !output.isPaused() || (!channelOn() && !scheduledRun)) return;
-        output.setPaused(false);
+        output.enter(OutputLane.RESUME_SEC, null);
         // A stream that ran out while paused starts the pool's next pick, as play does.
         renderer.resume();
         report();
@@ -989,9 +1001,13 @@ final class MusicSession {
             MusicRenderer current = renderer;
             if (current != null) current.wake();
         });
+        output.setEntrant(() -> {
+            MusicRenderer current = renderer;
+            if (current != null) current.reEnter();
+        });
         output.refillInBursts(false);
         // Paused before the volume is set, so its gain never leaves silence.
-        if (paused) output.setPaused(true);
+        if (paused) output.pause();
         output.setVolume(volume, VOLUME_TIME_CONSTANT_SEC);
         output.setResponsive(spectrumBands > 0);
         // A renderer's reports count only while it is the current one: one
