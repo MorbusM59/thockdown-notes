@@ -548,6 +548,7 @@ final class AudioOutput {
         if (play) {
             playedNanos = System.nanoTime();
             track.play();
+            PlaybackLog.add("output: resync, track play, state " + track.getPlayState() + ", offloaded " + offloaded + ", background " + background);
         }
         // A press waiting for the collapse (interact) goes on.
         notifyAll();
@@ -597,6 +598,7 @@ final class AudioOutput {
             trackBase = mixedFrames;
             playedNanos = System.nanoTime();
             track.play();
+            PlaybackLog.add("output: handed over to a new track, state " + track.getPlayState() + ", offloaded " + offloaded + ", background " + background);
         } else {
             depthFrames = track.setBufferSizeInFrames(shallowFrames);
             Log.i(LOG, "drained: depth " + depthFrames);
@@ -820,6 +822,7 @@ final class AudioOutput {
                     if (wasHalted) openSeam(ROUTE_SETTLE_SEC);
                     playedNanos = System.nanoTime();
                     track.play();
+                    PlaybackLog.add("output: track play, state " + track.getPlayState() + " (3 = playing), offloaded " + offloaded + ", background " + background);
                     announceHalt();
                 }
                 if (!focusAsked && !halted && !allHolding()) {
@@ -865,8 +868,12 @@ final class AudioOutput {
                 block[index] = (short) Math.max(-32768, Math.min(32767, Math.round(mix[index] * 32768f)));
             }
             int offset = 0;
+            long writeFromNanos = System.nanoTime();
             while (offset < block.length) {
                 int written = track.write(block, offset, block.length - offset, AudioTrack.WRITE_BLOCKING);
+                long blockedMs = (System.nanoTime() - writeFromNanos) / 1_000_000;
+                // A write the track held for over a second: it is not consuming (the playback log's question is whether it ever plays).
+                if (blockedMs > 1000) PlaybackLog.add("output: a write blocked " + blockedMs + " ms, track state " + track.getPlayState() + ", offloaded " + offloaded);
                 if (written < 0) {
                     try {
                         track.release();
