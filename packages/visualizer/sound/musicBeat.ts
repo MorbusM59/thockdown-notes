@@ -335,6 +335,13 @@ function traceCaret(listenerTime: number, heardTime: number): void {
   appendBeatTrace(`caret el=${musicListening().currentTime.toFixed(3)} listener=${listenerTime.toFixed(3)} heard=${heardTime.toFixed(3)} mapBeat=${(heardTime - map.phase * map.period).toFixed(3)} mapPer=${map.period.toFixed(4)} drawn=${drawnDips} clocks=${clocks.size} frames=${framesSinceTrace}`)
   drawnDips = 0
   framesSinceTrace = 0
+  for (const band of bands) appendBeatTrace(`band sec ${bandLabel(band)} published=${band.published.toFixed(2)} gain=${gain.toFixed(2)}`)
+}
+
+/** How a band reads in the beat trace: its mix's weights (thump/pierce/tick) and its fall, which tell the elements apart. */
+function bandLabel(band: Band): string {
+  const { mix, fallSec } = band.channel
+  return `mix=${mix.thump.toFixed(2)}/${mix.pierce.toFixed(2)}/${mix.tick.toFixed(2)} fall=${fallSec.toFixed(2)}`
 }
 
 function send(request: AnalysisRequest): void {
@@ -528,7 +535,10 @@ function respond(band: Band, raw: number, listenerTime: number, gain: number): n
     // Judged before the gain, which only scales what is shown: a gain that
     // moves (the decoding reaching the listener, a loud passage coming into
     // the window) must not read as the music rising.
-    if (!band.rising)     band.onHit?.(gain * raw, listenerTime)
+    if (!band.rising) {
+      band.onHit?.(gain * raw, listenerTime)
+      if (isBeatTraceOn()) appendBeatTrace(`band hit ${bandLabel(band)} at=${listenerTime.toFixed(3)} raw=${raw.toFixed(2)} gain=${gain.toFixed(2)} shown=${(gain * raw).toFixed(2)}`)
+    }
     band.rising = true
     band.peak = raw
     band.peakTime = listenerTime
