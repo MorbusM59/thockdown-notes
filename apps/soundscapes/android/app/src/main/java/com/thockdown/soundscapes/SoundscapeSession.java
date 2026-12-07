@@ -426,7 +426,7 @@ final class SoundscapeSession {
         PlaybackLog.add("soundscape session: pause (regular " + regular + ")");
         if (regular != Regular.PLAYING || output == null) return;
         setRegular(Regular.PAUSED);
-        output.setPaused(true);
+        output.pause();
         refreshService();
     }
 
@@ -493,7 +493,7 @@ final class SoundscapeSession {
             }
             cancelPendingEnd();
             setRegular(Regular.PAUSED);
-            output.setPaused(true);
+            output.pause();
             refreshService();
         }
         if (announce) report();
@@ -661,7 +661,7 @@ final class SoundscapeSession {
             main.postDelayed(() -> {
                 synchronized (SoundscapeSession.this) {
                     if (auditioning || regular != Regular.PAUSED || output == null) return;
-                    output.setPaused(true);
+                    output.pause();
                     output.setFade(1f, 0);
                     output.setVolume(outputVolume(), VOLUME_TIME_CONSTANT_SEC);
                 }
@@ -822,7 +822,7 @@ final class SoundscapeSession {
             report();
             return;
         }
-        if (output != null) output.setPaused(true);
+        if (output != null) output.pause();
         setRegular(Regular.STOPPED);
         SoundscapeSchedule.Event current = SoundscapeSchedule.load(context).current();
         double fade = current != null ? current.fadeSec : Fades.INSTANT_SEC;
@@ -923,7 +923,7 @@ final class SoundscapeSession {
      * renderer over `seconds`, from its splice, the lane's gain only brought
      * back to full; nothing heard (paused, faded out) or `fromSilence`, the
      * lane is held silent and the new soundscape, started afresh, rises from
-     * its own first frame (OutputLane.holdSilent). Every change of what the
+     * its own first frame (OutputLane.enter). Every change of what the
      * soundscape plays goes through here: a pick, the schedule, an audition.
      * Every one fades by docs/fades.md: what is heard fades out over
      * `outSec` (OutputLane.fadeOutThen; instant for every change but the
@@ -934,10 +934,8 @@ final class SoundscapeSession {
     private void change(String configuration, double outSec, double inSec, boolean fromSilence) {
         Runnable enter = () -> {
             DeviceVolume.atSilence();
-            output.holdSilent(inSec);
             output.setVolume(outputVolume(), 0);
-            renderer.restart(configuration);
-            output.setPaused(false);
+            output.enter(inSec, () -> renderer.restart(configuration));
         };
         if (fromSilence || !output.audibleNow()) {
             enter.run();
@@ -953,8 +951,7 @@ final class SoundscapeSession {
     }
 
     private void fadeIn(double seconds) {
-        output.fadeFrom(0f, 1f, seconds);
-        output.setPaused(false);
+        output.enter(seconds, null);
     }
 
     /** An ending abandoned: something is to be heard after all. */
@@ -1003,6 +1000,10 @@ final class SoundscapeSession {
         output = AudioOutput.openLane(() -> {
             SoundscapeRenderer current = renderer;
             if (current != null) current.wake();
+        });
+        output.setEntrant(() -> {
+            SoundscapeRenderer current = renderer;
+            if (current != null) current.reEnter();
         });
         output.refillInBursts(true);
         // A renderer's failure counts only while it is the current one: one

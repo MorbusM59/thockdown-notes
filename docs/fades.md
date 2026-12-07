@@ -93,6 +93,9 @@ together. `ScheduleChainVolumeTest` walks a chain of three entries.
   its end starts its fade one long fade early for the same reason, whatever
   its own fade would be.
 
+## Starting from silence
+Nothing queued before a silence is ever heard after it. Every way a lane becomes heard again (a resume, a pick or a scheduled run from a pause, an audition, a lifted halt) is ONE call, `OutputLane.enter`: the lane drops its queue past the playhead, holds its fade at zero, and its renderer renders again from there, either the caller's change (a cut, a restart) or, for a plain resume, the same stream with the settings as they are now (`RenderAheadEngine.enter`: the voice rewound to its checkpoint at the first grid point past the playhead, nothing crossfaded from the history). The fade rises from the first frame written. When every lane holds, the output flushes the device buffer, and every start opens THE SEAM, which empties the limiter's lookahead. A new lane has nothing queued and needs none of this. `EntryContractTest` keeps sessions from assembling an entry of their own; `CleanEntryTest` (emulator) checks a resume and a lifted halt never mix the old queue.
+
 ## Songs chained with no gap
 
 MP3 and AAC encoders add silence at both ends of a file. It is recorded in

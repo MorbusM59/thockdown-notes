@@ -139,4 +139,34 @@ describe('MusicVoice', () => {
     }
     expect(voice.input.at(splice)).toEqual({ songId: 2, offsetFrames: 0 });
   });
+
+  it('enters from silence at the first grid point past the playhead, the stream unmoved and nothing crossfaded from before', () => {
+    const { voice, engine, out, settle } = rig();
+    voice.input.cue(1);
+    voice.input.append(tone(440, 12 * RENDER_CHUNK_FRAMES), tone(440, 12 * RENDER_CHUNK_FRAMES));
+    engine.configure({ stage: STAGE });
+    settle();
+    const before = new Map(out);
+    // Paused a little past a grid point: the output dropped what it queued and asks for it again.
+    const playhead = 3 * SPLICE_GRID_FRAMES + 7;
+    engine.played(playhead);
+    out.clear();
+    engine.enter();
+    settle();
+    const at = 4 * SPLICE_GRID_FRAMES;
+    expect(Math.min(...out.keys())).toBe(at);
+    // Same settings: the same audio, sample for sample, so the position did not move.
+    for (const [frame, left] of out) {
+      if (before.has(frame)) expect(Array.from(left)).toEqual(Array.from(before.get(frame)!));
+    }
+    // Settings changed while silent: heard from the entry's first frame, with nothing of the old.
+    out.clear();
+    engine.configure({ stage: { ...STAGE, eqGainsDb: [-12, -12] } });
+    engine.enter();
+    settle();
+    const first = out.get(at)!;
+    const old = before.get(at)!;
+    const rms = (samples: Float32Array) => Math.sqrt(samples.reduce((sum, value) => sum + (value * value), 0) / samples.length);
+    expect(rms(first)).toBeLessThan(0.9 * rms(old));
+  });
 });

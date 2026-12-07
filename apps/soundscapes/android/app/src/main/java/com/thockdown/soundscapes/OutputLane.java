@@ -40,6 +40,17 @@ final class OutputLane {
         void onProgress();
     }
 
+    /** The lane's renderer, asked to render again from the playhead when the lane enters from silence (`enter`). */
+    interface Entrant {
+        void reEnter();
+    }
+
+    private volatile Entrant entrant = null;
+
+    void setEntrant(Entrant entrant) {
+        this.entrant = entrant;
+    }
+
     private static final double CAPACITY_SEC = 12;
     /** About 43 ms at 48 kHz: what the visualizer's spectrum and signals arrive at. */
     private static final int RESPONSIVE_REPORT_FRAMES = 2048;
@@ -69,7 +80,7 @@ final class OutputLane {
     /** A pause of any kind: an instant fade-out (docs/fades.md). */
     private static final double PAUSE_FADE_SEC = Fades.timeConstantFor(Fades.INSTANT_SEC);
     /** Its resume: a short fade-in. */
-    private static final double RESUME_FADE_SEC = Fades.timeConstantFor(Fades.SHORT_SEC);
+    static final double RESUME_SEC = Fades.SHORT_SEC;
 
     final int sampleRate;
     private final AudioOutput output;
@@ -271,7 +282,7 @@ final class OutputLane {
 
     void pauseAndEmpty() {
         synchronized (output) {
-            setPaused(true);
+            pause();
             emptyOnHold = true;
         }
     }
@@ -292,19 +303,15 @@ final class OutputLane {
     }
 
     /**
-     * THE ONE WAY NEW AUDIO ENTERS WHILE NOTHING IS HEARD (a paused lane, or
-     * one faded to silence), for every renderer and every reason (a song
-     * picked from a pause, a scheduled run taking over, an audition, a
-     * soundscape started afresh): what is queued is dropped, the fade is held
-     * at zero NOW, and it rises over `seconds` from the first frame of the
-     * renderer's next change (armEntry), never from "now". A fade started
-     * now ran over the old audio still queued ahead of the change, so that
-     * audio was heard swelling back before the new arrived.
-     *
-     * The caller makes the change on the renderer after this, and resumes
-     * the lane if it was paused; the renderer arms the entry when its change
-     * is applied, on its own thread, so audio it wrote before the change can
-     * never be taken for the change.
+     * The silent half of ENTER FROM SILENCE (`enter`, which sessions call),
+     * used alone by the output's cut (AudioOutput.resync): what is queued is
+     * dropped, the fade is held at zero NOW, and it rises over `seconds` from
+     * the first frame of the renderer's next change (armEntry), never from
+     * "now". A fade started now ran over the old audio still queued ahead of
+     * the change, so that audio was heard swelling back before the new
+     * arrived. The renderer arms the entry when its change is applied, on its
+     * own thread, so audio it wrote before the change can never be taken for
+     * the change.
      */
     void holdSilent(double seconds) {
         synchronized (output) {
@@ -386,21 +393,67 @@ final class OutputLane {
         }
     }
 
-    /** Fade out and hold the playhead where it is, or fade back in from it. */
-    void setPaused(boolean pause) {
+    /** Fade out and hold the playhead where it is. Playing again is `enter`. */
+    void pause() {
         synchronized (output) {
-            if (!pause && emptyOnHold) {
-                // Played again before the fade was through: what was queued is still gone.
-                emptyOnHold = false;
-                end = Math.min(end, playhead);
-            }
-            if (pause == paused) return;
-            paused = pause;
-            // Either way it must be heard now, not after what the device holds.
+            if (paused) return;
+            paused = true;
+            // It must be heard now, not after what the device holds.
             output.heardNow();
-            glideTo(pause ? 0f : listenerVolume, pause ? PAUSE_FADE_SEC : RESUME_FADE_SEC);
+            glideTo(0f, PAUSE_FADE_SEC);
             output.notifyAll();
         }
+    }
+
+    /**
+     * ENTER FROM SILENCE: THE ONE WAY A LANE IS HEARD AGAIN after silence (a
+     * resume, a pick or a scheduled run from a pause, an audition, a lifted
+     * halt), for every renderer and every reason. Nothing queued before the
+     * silence is ever heard after it: the queue past the playhead is dropped,
+     * the fade is held at zero, the lane plays on, and the new audio rises
+     * over `seconds` from the first frame its renderer writes after the
+     * change (armEntry). The change is `change` when the caller has one (a
+     * cut, a restart), or else the renderer renders the same stream again
+     * from the playhead with the settings as they are now (Entrant.reEnter),
+     * so a plain resume carries on at the frame it stopped at.
+     *
+     * The other ways in this replaced each replayed a buffer from before the
+     * silence: a resume played the queue rendered before the pause (and a
+     * setting changed meanwhile only from a splice a margin in), a fade-in
+     * ran over it, and a lifted halt rewound and replayed it.
+     */
+    void enter(double seconds, Runnable change) {
+        Entrant asked;
+        synchronized (output) {
+            atSilence = null;
+            emptyOnHold = false;
+            if (started) end = Math.min(end, playhead);
+            fade.holdSilent(seconds);
+            paused = false;
+            // The fade holds it silent, so the volume needs no glide of its own.
+            volume = listenerVolume;
+            volumeTarget = listenerVolume;
+            output.heardNow();
+            output.notifyAll();
+            asked = change == null ? entrant : null;
+        }
+        if (change != null) change.run();
+        else if (asked != null) asked.reEnter();
+    }
+
+    /**
+     * A halt was lifted (AudioOutput's writer, this output locked): a lane
+     * that was playing enters from silence again (`enter`), its renderer
+     * asked from the main thread since this runs under the output's lock.
+     * A paused lane enters when it is played.
+     */
+    void enterAfterHalt() {
+        if (!started || paused) return;
+        atSilence = null;
+        end = Math.min(end, playhead);
+        fade.holdSilent(RESUME_SEC);
+        Entrant asked = entrant;
+        if (asked != null) MAIN.post(asked::reEnter);
     }
 
     /** Be heard alone (true), every other lane holding where it is, or with the others again (false). */
@@ -483,6 +536,15 @@ final class OutputLane {
         if (bursts && !responsive && (burstsInForeground || AudioOutput.inBackground()) && end - playhead >= refillBelowFrames()) return false;
         sinceReport = 0;
         return true;
+    }
+
+    /** The loudest sample mixed since the last call (CleanEntryTest); resets it. */
+    float takePeak() {
+        synchronized (output) {
+            float taken = peak;
+            peak = 0f;
+            return taken;
+        }
     }
 
     /** The lane's state for the app's Debugging section; resets the peak. */

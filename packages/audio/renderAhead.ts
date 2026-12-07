@@ -430,6 +430,44 @@ export class RenderAheadEngine<C> {
     this.pendingBlend = null;
     this.fade = null;
     this.writeFrame = Math.min(this.writeFrame, this.spliceFrame());
+    this.markCut();
+    this.pump();
+  }
+
+  /**
+   * ENTER FROM SILENCE: the output is about to be heard again after silence
+   * (a resume, a lifted halt) and has dropped everything it queued past its
+   * playhead, so nothing rendered before the silence is heard after it. The
+   * stream is rendered again, with the settings as they are NOW, from the
+   * first point of the splice grid at or past the playhead: the voice is
+   * rewound to its checkpoint there (kept from the playhead on, see
+   * `played`), so the position carries on exactly where it stopped, and
+   * nothing is crossfaded from the history, which is the audio the output
+   * just dropped. The output's lane rises from the first frame written
+   * (OutputLane.enter).
+   */
+  /**
+   * The stream from the current write frame on is not the one before it (a
+   * new voice, or a voice whose input was replaced, a cut to another song):
+   * `enter` may not go back before it, where the frames rewound to would
+   * belong to what was cut away.
+   */
+  markCut(): void {
+    this.cutAt = this.writeFrame;
+  }
+
+  private cutAt = 0;
+
+  enter(): void {
+    if (!this.configured) return;
+    const at = Math.max(Math.ceil(this.playedFrame / SPLICE_GRID_FRAMES) * SPLICE_GRID_FRAMES, this.resumedAt, this.cutAt);
+    if (at < this.writeFrame) {
+      this.source.rewind(at);
+      this.writeFrame = at;
+    }
+    this.historyLeft.fill(0);
+    this.historyRight.fill(0);
+    this.fade = null;
     this.pump();
   }
 

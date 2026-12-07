@@ -97,6 +97,12 @@ scope.soundscapeRestart = (json: string): string => {
   return 'ok';
 };
 
+/** Render again from the playhead, nothing from before a silence carried over (RenderAheadEngine.enter). */
+scope.soundscapeEnter = (): string => {
+  renderer?.enter();
+  return 'ok';
+};
+
 scope.soundscapeStep = (playedFrame: number, maxChunks: number, spliceMarginSec?: number): string => {
   if (!renderer) return '[]';
   if (spliceMarginSec !== undefined) renderer.setMargin(spliceMarginSec);
