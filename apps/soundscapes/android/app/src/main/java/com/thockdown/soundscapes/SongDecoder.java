@@ -252,8 +252,8 @@ final class SongDecoder implements AutoCloseable {
      * a constant-bitrate one's found by arithmetic, a variable-bitrate one's
      * from its frame index (`Mp3FrameIndex`). Leaves `source` the whole
      * file's extractor (the platform's seek) when the frame cannot be found
-     * that way (no index built yet included), or the target is within the
-     * preroll of the start.
+     * that way, or the target is within the preroll of the start. A VBR
+     * file's jump waits for its index if it is still being built.
      */
     private void jumpMp3(Context context, Uri uri, long startUs) {
         ParcelFileDescriptor file = null;
@@ -276,9 +276,9 @@ final class SongDecoder implements AutoCloseable {
                 long windowStart = layout.expected(first) - Mp3Layout.SEARCH_BYTES;
                 at = layout.frameStart(first, readAt(channel, windowStart, layout.windowBytes()), windowStart);
             } else {
-                // A VBR file's frame comes from its index, built when the song was started or prepared; not built yet,
-                // the platform's seek serves this one jump.
-                Mp3FrameIndex index = Mp3FrameIndex.ready(uri);
+                // A VBR file's frame comes from its index, built when the song was started or prepared; still being
+                // built, the jump waits for it rather than landing by the platform's coarse seek.
+                Mp3FrameIndex index = Mp3FrameIndex.await(context, uri);
                 if (index == null) return;
                 at = index.frameStart(first, channel);
             }
