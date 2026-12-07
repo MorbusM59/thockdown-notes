@@ -184,7 +184,7 @@ body {
 /* A count after a name ("Chill (42)") wraps with it rather than keeping its
    own line: the name breaks where it must, the count never inside itself. */
 .mobile-app-shell .preset-dock-row .options-dock-entry-name.has-suffix > .options-dock-entry-title {
-  display: block;
+  display: -webkit-box;
 }
 
 .mobile-app-shell .preset-dock-row .options-dock-entry-suffix {
@@ -207,8 +207,8 @@ body {
   font-size: calc(15px * var(--ui-font-scale));
 }
 
-/* Two cells are narrow for a name, so it breaks onto as many lines as it
-   needs, centered both ways, with the time left under it. The dashboard's
+/* Two cells are narrow for a name, so it breaks onto at most two lines,
+   then an ellipsis, centered both ways, with the time left under it. The dashboard's
    song is drawn the same way. */
 .mobile-app-shell .preset-dock-row > .options-curve-display.options-dock-entry-name,
 .mobile-app-shell .soundkeeper-dock-song {
@@ -224,7 +224,13 @@ body {
 
 .mobile-app-shell .preset-dock-row .options-dock-entry-title,
 .mobile-app-shell .soundkeeper-dock-song .options-dock-entry-title {
-  white-space: normal;
+  max-width:          100%;
+  white-space:        normal;
+  display:            -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp:         2;
+  overflow:           hidden;
 }
 
 /* A long press is a gesture here (SoundscapeControls' touch path), so it
