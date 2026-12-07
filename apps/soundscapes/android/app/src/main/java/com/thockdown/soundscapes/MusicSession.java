@@ -456,12 +456,15 @@ final class MusicSession {
      * the run's set.
      */
     synchronized void applySchedule(double fadeSec) {
-        if (auditioning) return;
         boolean listeners = output != null && !scheduledRun;
-        if (listeners && !output.isPaused()) return;
         SoundscapeSchedule schedule = SoundscapeSchedule.load(context);
         SoundscapeSchedule.Event run = schedule.musicRunAt(System.currentTimeMillis());
         Integer set = run == null ? null : run.setId;
+        PlaybackLog.add("music schedule: set " + set + ", fade " + fadeSec + " s, output " + (output != null)
+            + ", paused " + (output != null && output.isPaused()) + ", scheduled run " + scheduledRun
+            + ", auditioning " + auditioning + ", stage " + (run != null && run.stage != null ? "entry's" : stage != null ? "session's" : "none"));
+        if (auditioning) return;
+        if (listeners && !output.isPaused()) return;
         // What the run heard so far plays at, at the phone's volume as it now stands (DeviceVolume.prepare may have raised it).
         float beforeGain = scheduledGain();
         if (run != null) {
@@ -511,6 +514,7 @@ final class MusicSession {
         renderer.setStage(scheduledStage);
         report();
         if (!SoundscapePlaybackService.sourceChanged(context, true)) {
+            PlaybackLog.add("music schedule: the system refused the playback service");
             scheduledRun = false;
             close();
             report();

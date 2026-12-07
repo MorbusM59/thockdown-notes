@@ -806,12 +806,14 @@ final class AudioOutput {
                     }
                     track.pause();
                     Log.i(LOG, (halted ? "halted" : "all lanes holding") + ": track paused");
+                    if (halted) PlaybackLog.add("output: halted, track paused");
                     try {
                         while (running && (halted || allHolding())) wait();
                     } catch (InterruptedException ignored) {
                         return;
                     }
                     Log.i(LOG, "a lane resumed: track plays, resync " + resyncWanted);
+                    if (wasHalted) PlaybackLog.add("output: halt lifted, track plays");
                     if (!running) return;
                     // A halt is lifted on a route that may have changed: the opening waits for it to settle.
                     // Lanes resuming from their own pause fade in by themselves.

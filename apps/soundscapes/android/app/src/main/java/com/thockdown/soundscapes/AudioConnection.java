@@ -167,6 +167,7 @@ final class AudioConnection {
         int result = audio.requestAudioFocus(focusRequest);
         boolean granted = result == AudioManager.AUDIOFOCUS_REQUEST_GRANTED;
         Log.i(LOG, "focus: requested, " + (granted ? "granted" : "refused"));
+        PlaybackLog.add("audio focus: requested, " + (granted ? "granted" : "refused"));
         synchronized (this) {
             focusHeld = granted;
             if (granted) return;
@@ -178,6 +179,7 @@ final class AudioConnection {
 
     private void focusChanged(int change) {
         Log.i(LOG, "focus: change " + change);
+        PlaybackLog.add("audio focus: change " + change);
         boolean halt;
         switch (change) {
             case AudioManager.AUDIOFOCUS_GAIN:
@@ -267,6 +269,7 @@ final class AudioConnection {
             connected = false;
         }
         Log.i(LOG, "connection: output disconnected, halting");
+        PlaybackLog.add("connection: output disconnected, halting");
         AudioOutput.setHalted(true);
         notifyChanged();
     }
