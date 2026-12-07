@@ -27,6 +27,7 @@ public class ScheduleReceiver extends BroadcastReceiver {
     @Override
     public void onReceive(Context context, Intent intent) {
         String action = intent.getAction();
+        PlaybackLog.restore(context);
         SoundscapeSession session = SoundscapeSession.get(context);
         PlaybackLog.add("schedule: " + action + " at " + intent.getIntExtra(SoundscapeSchedule.EXTRA_AT, -1)
             + ", now " + SoundscapeSchedule.secondOfWeek(java.util.Calendar.getInstance()));

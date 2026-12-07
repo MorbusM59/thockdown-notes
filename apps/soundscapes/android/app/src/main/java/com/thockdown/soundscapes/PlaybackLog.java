@@ -22,8 +22,20 @@ final class PlaybackLog {
 
     private PlaybackLog() {}
 
-    static void setOn(boolean value) {
+    private static final String PREFERENCES = "playback-log";
+
+    /**
+     * The switch as the page last set it, read back in a process started
+     * without the page (a schedule's alarm after the app was closed), so a
+     * scheduled start is logged too.
+     */
+    static void restore(android.content.Context context) {
+        on = context.getApplicationContext().getSharedPreferences(PREFERENCES, android.content.Context.MODE_PRIVATE).getBoolean("on", false);
+    }
+
+    static void setOn(android.content.Context context, boolean value) {
         on = value;
+        context.getApplicationContext().getSharedPreferences(PREFERENCES, android.content.Context.MODE_PRIVATE).edit().putBoolean("on", value).apply();
     }
 
     static void add(String line) {
