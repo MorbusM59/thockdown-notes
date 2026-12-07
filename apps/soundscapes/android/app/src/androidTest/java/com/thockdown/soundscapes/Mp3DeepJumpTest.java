@@ -48,8 +48,29 @@ public class Mp3DeepJumpTest {
         byte[] seed = read(InstrumentationRegistry.getInstrumentation().getContext().getAssets().open("seed-cbr128.mp3"));
         File file = new File(context.getCacheDir(), "long-cbr.mp3");
         long seconds = write(file, seed);
-        Uri uri = Uri.fromFile(file);
+        assertJumpsExact(context, Uri.fromFile(file), seconds, false);
+    }
 
+    /**
+     * The same for a VARIABLE-bitrate file (a Xing frame, frames of every
+     * bitrate), whose frames no arithmetic finds: the jump goes by the song's
+     * frame index (`Mp3FrameIndex`), built in the background first, as playing
+     * or preparing the song does. Every jump must be the exact one.
+     */
+    @Test
+    public void aDeepJumpInAVariableBitrateFilePlaysWhatPlayingFromTheStartReaches() throws Exception {
+        Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
+        byte[] seed = read(InstrumentationRegistry.getInstrumentation().getContext().getAssets().open("seed-vbr.mp3"));
+        File file = new File(context.getCacheDir(), "long-vbr.mp3");
+        long seconds = writeVbr(file, seed);
+        Uri uri = Uri.fromFile(file);
+        Mp3FrameIndex.prepare(context, uri);
+        Mp3FrameIndex.awaitBuilds();
+        assertTrue("index built", Mp3FrameIndex.ready(uri) != null);
+        assertJumpsExact(context, uri, seconds, true);
+    }
+
+    private static void assertJumpsExact(Context context, Uri uri, long seconds, boolean requireExactSeek) throws Exception {
         int last = JUMPS_SEC[JUMPS_SEC.length - 1];
         assertTrue("file long enough", seconds > last + 2);
         short[][] reference = windowsFromStart(context, uri);
@@ -71,7 +92,7 @@ public class Mp3DeepJumpTest {
             }
             report.append(' ').append(jump).append("s:").append(differ).append(" differ from frame ").append(firstDiffer)
                 .append(exactSeek[0] ? ", exact seek" : ", platform seek").append(", lands ").append(miss(jumped, whole)).append(" frames off;");
-            exact &= differ == 0;
+            exact &= differ == 0 && (exactSeek[0] || !requireExactSeek);
         }
         assertTrue("every jump is sample-exact:" + report, exact);
     }
@@ -192,6 +213,56 @@ public class Mp3DeepJumpTest {
             out.write(id3);
             out.write(infoFrame);
             for (int repeat = 0; repeat < REPEATS; repeat += 1) out.write(frames);
+        }
+        return (frameCount * 1152) / 44100;
+    }
+
+    /**
+     * A long VBR file from `seed` (a LAME Xing frame, then audio frames of
+     * many bitrates): the seed's audio frames over and over behind the same
+     * large ID3 tag, its Xing frame's frame count, byte count and table of
+     * contents rewritten for the long file. Returns its length in seconds.
+     */
+    private static long writeVbr(File file, byte[] seed) throws Exception {
+        int xingLength = frameLength(seed, 0);
+        int tag = 4 + 32;
+        assertEquals("Xing", new String(seed, tag, 4, "ISO-8859-1"));
+        assertEquals(0x0f, seed[tag + 7]);
+        int audio = xingLength;
+        int perSeed = 0;
+        int at = audio;
+        while (at + 4 <= seed.length && Mp3Layout.frameAt(seed, at) != null) {
+            at += frameLength(seed, at);
+            perSeed += 1;
+        }
+        byte[] frames = new byte[at - audio];
+        System.arraycopy(seed, audio, frames, 0, frames.length);
+        int repeats = (int) Math.ceil(1505.0 * 44100 / 1152 / perSeed);
+        long frameCount = (long) perSeed * repeats;
+        long streamBytes = xingLength + (long) frames.length * repeats;
+        byte[] xing = new byte[xingLength];
+        System.arraycopy(seed, 0, xing, 0, xingLength);
+        putInt(xing, tag + 8, frameCount);
+        putInt(xing, tag + 12, streamBytes);
+        for (int percent = 0; percent < 100; percent += 1) {
+            long frame = (frameCount * percent) / 100;
+            long byteAt = xingLength + (frame / perSeed) * frames.length + offsetOfFrame(frames, (int) (frame % perSeed));
+            xing[tag + 16 + percent] = (byte) Math.min(255, (byteAt * 256) / streamBytes);
+        }
+        try (OutputStream out = new FileOutputStream(file)) {
+            byte[] id3 = new byte[ID3_BYTES];
+            int size = ID3_BYTES - 10;
+            id3[0] = 'I';
+            id3[1] = 'D';
+            id3[2] = '3';
+            id3[3] = 3;
+            id3[6] = (byte) ((size >> 21) & 0x7f);
+            id3[7] = (byte) ((size >> 14) & 0x7f);
+            id3[8] = (byte) ((size >> 7) & 0x7f);
+            id3[9] = (byte) (size & 0x7f);
+            out.write(id3);
+            out.write(xing);
+            for (int repeat = 0; repeat < repeats; repeat += 1) out.write(frames);
         }
         return (frameCount * 1152) / 44100;
     }
