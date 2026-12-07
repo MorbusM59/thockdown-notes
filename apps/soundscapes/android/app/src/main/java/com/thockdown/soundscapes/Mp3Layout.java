@@ -19,7 +19,8 @@ package com.thockdown.soundscapes;
  * A file is taken as constant when it says so (an Info frame, LAME's mark for
  * CBR) or carries no Info/Xing frame at all (the convention for CBR). A Xing
  * frame means variable bitrate, whose frames have no arithmetic position:
- * `read` returns null and the platform's seek is used.
+ * `constant` is false, and the frame's byte comes from the song's frame index
+ * instead (`Mp3FrameIndex`), built once per song off the playback path.
  */
 final class Mp3Layout {
     private static final int[][] SAMPLE_RATES = { { 11025, 12000, 8000 }, null, { 22050, 24000, 16000 }, { 44100, 48000, 32000 } };
@@ -37,14 +38,17 @@ final class Mp3Layout {
     final int sampleRate;
     final int bitrateKbps;
     final int version;
+    /** Whether every frame has the same length but for padding (`expected`, `frameStart`); false for a Xing (VBR) file. */
+    final boolean constant;
 
-    private Mp3Layout(long audioStart, double meanFrameBytes, int samplesPerFrame, int sampleRate, int bitrateKbps, int version) {
+    private Mp3Layout(long audioStart, double meanFrameBytes, int samplesPerFrame, int sampleRate, int bitrateKbps, int version, boolean constant) {
         this.audioStart = audioStart;
         this.meanFrameBytes = meanFrameBytes;
         this.samplesPerFrame = samplesPerFrame;
         this.sampleRate = sampleRate;
         this.bitrateKbps = bitrateKbps;
         this.version = version;
+        this.constant = constant;
     }
 
     /** The ID3v2 tag's length from the file's first 10 bytes (0 when there is none): where the frames begin. */
@@ -75,9 +79,10 @@ final class Mp3Layout {
     }
 
     /**
-     * The layout of a constant-bitrate file from `head`, bytes read from
-     * `headStart` (the end of the ID3 tag) on, or null for a variable-bitrate
-     * file or a head that holds no frame.
+     * The layout of the file from `head`, bytes read from `headStart` (the end
+     * of the ID3 tag) on, or null for a head that holds no frame. A Xing (VBR)
+     * file's is not `constant`: its bitrate and mean frame length describe
+     * only its first audio frame.
      */
     static Mp3Layout read(byte[] head, long headStart) {
         int at = 0;
@@ -87,14 +92,13 @@ final class Mp3Layout {
         boolean mono = first[5] == 1;
         int sideInfo = first[0] == 3 ? (mono ? 17 : 32) : (mono ? 9 : 17);
         String tag = tagAt(head, at + 4 + sideInfo);
-        if ("Xing".equals(tag)) return null;
-        // An Info frame holds no audio: the music starts at the frame after it, whose bitrate is the file's (LAME
+        // An Info or Xing frame holds no audio: the music starts at the frame after it, whose bitrate is the file's (LAME
         // writes the tag frame at whatever bitrate holds the tag).
-        boolean tagged = "Info".equals(tag);
+        boolean tagged = "Info".equals(tag) || "Xing".equals(tag);
         int[] audio = tagged ? frameAt(head, at + first[4]) : first;
         if (audio == null || audio[1] != first[1] || audio[0] != first[0]) return null;
         double mean = ((audio[3] / 8.0) * audio[2] * 1000) / audio[1];
-        return new Mp3Layout(headStart + at + (tagged ? first[4] : 0), mean, audio[3], audio[1], audio[2], audio[0]);
+        return new Mp3Layout(headStart + at + (tagged ? first[4] : 0), mean, audio[3], audio[1], audio[2], audio[0], !"Xing".equals(tag));
     }
 
     private static String tagAt(byte[] head, int at) {

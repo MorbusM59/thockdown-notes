@@ -528,8 +528,10 @@ final class MusicRenderer {
             if (want == null || !running) return;
             preparedSong = want;
         }
-        // Its tags and cover too, so the lock screen has them when the song starts rather than after.
+        // Its tags and cover too, so the lock screen has them when the song starts rather than after; and a VBR mp3's
+        // frame index, so a jump in it lands on the exact frame.
         readTags(want);
+        Mp3FrameIndex.prepare(context, want.uri);
         Song target = want;
         PREPARE.execute(() -> {
             SongDecoder opened;
@@ -660,6 +662,7 @@ final class MusicRenderer {
                 // Off the playback path: opening the file for its tags must never delay a start or a skip.
                 // A song prepareNext already queued the read for is not read twice.
                 readTags(song);
+                Mp3FrameIndex.prepare(context, song.uri);
                 cueOffsetFrames = Math.round(seconds * output.sampleRate);
                 prepareNext();
                 return;

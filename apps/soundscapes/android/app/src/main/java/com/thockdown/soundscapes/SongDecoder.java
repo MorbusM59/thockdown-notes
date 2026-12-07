@@ -29,15 +29,16 @@ import java.nio.ShortBuffer;
  * decoder then drops what precedes the time itself, so a seek lands where it
  * was asked whatever the format's sync spacing or seek index.
  *
- * A CONSTANT-bitrate MP3 is the exception: the platform's extractor seeks it
- * by its Info frame's table of contents, which lands seconds away from the
- * time in a long file while stamping the samples with the time asked for, so
- * the music played was not the music reported (docs/beat-sync-history.md,
- * 2026-11-29). Such a file is read from the exact frame instead
- * (`Mp3Layout`): a second extractor over the file from that frame's byte,
- * whose samples are stamped with their frame's real time. It reads a few
- * kilobytes more than the platform's seek and walks nothing, so a jump is as
- * fast as before.
+ * An MP3 is the exception: the platform's extractor seeks it by its Info or
+ * Xing frame's table of contents, which lands a second or more away from the
+ * time while stamping the samples with the time asked for, so the music
+ * played was not the music reported (docs/beat-sync-history.md, 2026-11-29
+ * and 2026-12-07). Such a file is read from the exact frame instead: a
+ * second extractor over the file from that frame's byte, whose samples are
+ * stamped with their frame's real time. A constant-bitrate file's frame is
+ * found by arithmetic (`Mp3Layout`), a variable-bitrate one's from the frame
+ * index built once per song in the background (`Mp3FrameIndex`), so a jump
+ * reads a few kilobytes more than the platform's seek and walks nothing.
  */
 final class SongDecoder implements AutoCloseable {
     private static final long TIMEOUT_US = 10_000;
@@ -247,10 +248,12 @@ final class SongDecoder implements AutoCloseable {
     }
 
     /**
-     * Reads a constant-bitrate mp3 from the exact frame a preroll before
-     * `startUs` (`source`), or leaves `source` the whole file's extractor
-     * (the platform's seek) when the file is not one, has no frame where the
-     * arithmetic puts it, or the target is within the preroll of the start.
+     * Reads an mp3 from the exact frame a preroll before `startUs` (`source`):
+     * a constant-bitrate one's found by arithmetic, a variable-bitrate one's
+     * from its frame index (`Mp3FrameIndex`). Leaves `source` the whole
+     * file's extractor (the platform's seek) when the frame cannot be found
+     * that way (no index built yet included), or the target is within the
+     * preroll of the start.
      */
     private void jumpMp3(Context context, Uri uri, long startUs) {
         ParcelFileDescriptor file = null;
@@ -268,8 +271,17 @@ final class SongDecoder implements AutoCloseable {
             if (leading < 0) return;
             long first = layout.frameOf(startUs - SEEK_PREROLL_US);
             if (first == 0) return;
-            long windowStart = layout.expected(first) - Mp3Layout.SEARCH_BYTES;
-            long at = layout.frameStart(first, readAt(channel, windowStart, layout.windowBytes()), windowStart);
+            long at;
+            if (layout.constant) {
+                long windowStart = layout.expected(first) - Mp3Layout.SEARCH_BYTES;
+                at = layout.frameStart(first, readAt(channel, windowStart, layout.windowBytes()), windowStart);
+            } else {
+                // A VBR file's frame comes from its index, built when the song was started or prepared; not built yet,
+                // the platform's seek serves this one jump.
+                Mp3FrameIndex index = Mp3FrameIndex.ready(uri);
+                if (index == null) return;
+                at = index.frameStart(first, channel);
+            }
             if (at < 0) return;
             jumped = new MediaExtractor();
             jumped.setDataSource(new FileFrom(channel, at, size));
