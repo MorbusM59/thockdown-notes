@@ -38,7 +38,13 @@ import { instanceResponse } from './instanceResponse'
 export const LEAD_SEC = 5
 /** The look-ahead a start or a seek decodes first, in seconds (`aheadSec`). */
 const AHEAD_START_SEC = 10
-/** How far back the music's loudness is averaged (`AnalysisAnswer.loudness`): long enough that one hit does not lift a quiet passage, short enough that a drop shows within a bar or two. */
+/**
+ * How far AHEAD of the moment heard the music's loudness is averaged (`AnalysisAnswer.loudness`): long enough that one
+ * hit does not lift a quiet passage. Ahead rather than behind, because the decoded audio runs ahead of the listener and
+ * a mean of power is dominated by its loud part: an entry out of a quiet passage reads loud on its first hit, and the
+ * last hits before a drop still read loud, while the first quiet ones read quiet. A window behind lagged every entry
+ * by its whole length.
+ */
 const LOUDNESS_SEC = 3
 /** How far either side of the moment heard a drum instance is ranked against (`rangeOf`). */
 const RANK_SPAN_SEC = 30
@@ -116,7 +122,7 @@ export interface AnalysisAnswer {
   raws: number[]
   /** The window's peak sample magnitude before `heardTime` (`PeakWindow.peakSince`), NaN while nothing is decoded. */
   peak: number
-  /** The music's loudness (RMS) over the `LOUDNESS_SEC` before `heardTime` (`LoudnessWindow`), NaN while nothing is decoded there. */
+  /** The music's loudness (RMS) over the `LOUDNESS_SEC` from `heardTime` on (`LoudnessWindow`), NaN while nothing is decoded there. */
   loudness: number
   /** The caret's beat at `heardTime` (`BeatMap.caretAt`): how far into it, 0..1, and its period (s); NaN where there is none. */
   caretPhase: number
@@ -454,7 +460,7 @@ export class MusicAnalysis {
       ids,
       raws,
       peak: this.peaks.isEmpty ? NaN : this.peaks.peakSince(heardTime - LEAD_SEC),
-      loudness: this.loudness.rms(heardTime - LOUDNESS_SEC, heardTime),
+      loudness: this.loudness.rms(heardTime, heardTime + LOUDNESS_SEC),
       caretPhase: caret.phase,
       caretPeriod: caret.period,
       aheadPhase: ahead.phase,
