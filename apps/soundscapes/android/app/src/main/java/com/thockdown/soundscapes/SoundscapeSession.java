@@ -862,6 +862,9 @@ final class SoundscapeSession {
         Entry before = scheduled;
         float beforeGain = scheduledVolume * DeviceVolume.trim(context, scheduledDevice);
         followSchedule(SoundscapeSchedule.load(context));
+        PlaybackLog.add("soundscape settle: scheduled " + (scheduled == null ? "none" : scheduled.id) + ", regular " + regular
+            + ", output " + (output != null) + ", paused " + (output != null && output.isPaused()) + ", auditioning " + auditioning
+            + ", fade " + fadeSec + " s");
         // The audition is heard until it ends, which settles again.
         if (auditioning) return;
         if (regular != Regular.STOPPED) {
@@ -1105,6 +1108,7 @@ final class SoundscapeSession {
         HomeWidget.changed();
         if (output == null) return;
         if (!SoundscapePlaybackService.sourceChanged(context, true)) {
+            PlaybackLog.add("soundscape: the system refused the playback service");
             // Refused a start from the background: end rather than play with
             // no service to keep the process, or the listener, informed.
             setRegular(Regular.STOPPED);
