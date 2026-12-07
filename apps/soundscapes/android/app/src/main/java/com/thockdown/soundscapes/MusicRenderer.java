@@ -302,6 +302,7 @@ final class MusicRenderer {
      * sets); `skip` moves on to it at once rather than at the song's end.
      */
     void setPoolSet(Integer setId, boolean skip) {
+        if (skip) traceStep("schedule set " + setId);
         post(() -> {
             isolate.evaluateJavaScriptAsync("musicPoolSet(" + (setId == null ? -1 : setId) + ")").get();
             queued();
