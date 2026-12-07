@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { loudnessGain, PeakWindow } from './peakWindow'
+import { LoudnessWindow, loudnessGain, PeakWindow, REFERENCE_LOUDNESS_DB } from './peakWindow'
 
 const RATE = 48000
 
@@ -37,11 +37,28 @@ describe('the peak window', () => {
   })
 })
 
+describe('the loudness window', () => {
+  it('averages the power of the span asked, so one loud hit barely lifts a quiet passage', () => {
+    const rate = 1000
+    const window = new LoudnessWindow()
+    const quiet = new Float32Array(3 * rate).fill(0.1)
+    quiet[1500] = 1
+    window.add(quiet, 0, rate)
+    window.add(new Float32Array(rate).fill(0.5), 3, rate)
+    expect(window.rms(0, 3)).toBeCloseTo(Math.sqrt(0.01 + 0.99 / 3000), 4)
+    expect(window.rms(3, 4)).toBeCloseTo(0.5, 6)
+    expect(window.rms(10, 11)).toBeNaN()
+  })
+})
+
 describe('the loudness gain', () => {
-  it('is full within the headroom of full scale and falls with amplitude below it', () => {
+  it('is full within the headroom of the reference loudness and halves about every 10 dB below it', () => {
+    const at = (db: number) => 10 ** (-db / 20)
     expect(loudnessGain(1, 5)).toBe(1)
-    expect(loudnessGain(10 ** (-5 / 20), 5)).toBeCloseTo(1, 6)
-    expect(loudnessGain(10 ** (-11 / 20), 5)).toBeCloseTo(0.5, 2)
+    expect(loudnessGain(at(REFERENCE_LOUDNESS_DB + 5), 5)).toBeCloseTo(1, 6)
+    expect(loudnessGain(at(REFERENCE_LOUDNESS_DB + 15), 5)).toBeCloseTo(0.5, 2)
+    expect(loudnessGain(at(REFERENCE_LOUDNESS_DB + 25), 5)).toBeCloseTo(0.25, 1)
     expect(loudnessGain(0, 5)).toBe(0)
+    expect(loudnessGain(Number.NaN, 5)).toBe(0)
   })
 })

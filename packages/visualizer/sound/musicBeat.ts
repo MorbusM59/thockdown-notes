@@ -221,7 +221,7 @@ let unsubscribeSignals: (() => void) | null = null
 
 /** The loudness gain the last frame read (`tick`). */
 let gain = 1
-/** How far below full scale a window's peak may be and still give a full response (`loudnessGain`); the reader's Response setting. */
+/** How far below the reference loudness the music may be and still give a full response (`loudnessGain`); the reader's Response setting. */
 let headroomDb = 5
 /** The music's peak around the listener (the analysis's window, linear, full scale), which a soundscape hit is masked by; 0 with no music. */
 /**
@@ -374,12 +374,10 @@ function receive(answer: AnalysisAnswer): void {
   } else if (!(answer.heardTime - barBeatTime < MAP_BEAT_LOSS_SEC)) {
     barBeatTime = barBeat = barBeatPeriod = NaN
   }
-  // Until the decoding has reached the listener there is no peak to read:
-  // the last gain holds rather than reading as silence.
-  if (!Number.isNaN(answer.peak)) {
-    gain = loudnessGain(answer.peak, headroomDb)
-    musicPeak = answer.peak
-  }
+  // Until the decoding has reached the listener there is no peak or loudness
+  // to read: the last of each holds rather than reading as silence.
+  if (!Number.isNaN(answer.peak)) musicPeak = answer.peak
+  if (!Number.isNaN(answer.loudness)) gain = loudnessGain(answer.loudness, headroomDb)
   for (const line of answer.traceLines) appendBeatTrace(line)
   if (semitoneSubscribers.size > 0) {
     for (const subscriber of semitoneSubscribers) {
@@ -513,9 +511,9 @@ function restartAnalysis(listenerTime: number): void {
 
 /**
  * The response for what the listener hears at `listenerTime`, from the
- * element's mixed response (`raw`, `mixResponse` of the trackers'), at `gain` (`loudnessGain`: how near full scale the track's peak
- * around the listener comes), so a track mixed quiet, or a quiet passage
- * between loud ones, pulses less than one at full scale. Every tracker is
+ * element's mixed response (`raw`, `mixResponse` of the trackers'), at `gain` (`loudnessGain`: how near a correctly mastered song's loudness the
+ * music around the listener comes), so a quiet song, or a quiet passage
+ * between loud ones, pulses less than a full one. Every tracker is
  * scaled alike, and a hit's strength (`onHit`) with it; a clock
  * (the caret's beat) is not, being a beat rather than a level.
  */
@@ -572,7 +570,7 @@ function publish(subscriber: Band | Clock, response: number): void {
 
 let visualDelaySec = 0
 
-/** Sets how far below full scale a track's peak may be and still give a full response (`VisualizerSettings.responseDb`). */
+/** Sets how far below the reference loudness the music may be and still give a full response (`VisualizerSettings.responseDb`). */
 export function setBeatResponseHeadroomDb(db: number): void {
   headroomDb = db
 }

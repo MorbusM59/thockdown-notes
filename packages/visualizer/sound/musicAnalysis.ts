@@ -31,13 +31,17 @@ import {
   MUSIC_SEMITONE_CONFIRM_SEC,
   MusicSemitoneScore,
 } from './musicSemitoneScore'
-import { PeakWindow } from './peakWindow'
+import { LoudnessWindow, PeakWindow } from './peakWindow'
 import { instanceResponse } from './instanceResponse'
 
 /** How far either side of the listener the window reaches, in seconds. */
 export const LEAD_SEC = 5
 /** The look-ahead a start or a seek decodes first, in seconds (`aheadSec`). */
 const AHEAD_START_SEC = 10
+/** How far back the music's loudness is averaged (`AnalysisAnswer.loudness`): long enough that one hit does not lift a quiet passage, short enough that a drop shows within a bar or two. */
+const LOUDNESS_SEC = 3
+/** How far either side of the moment heard a drum instance is ranked against (`rangeOf`). */
+const RANK_SPAN_SEC = 30
 /** How many seconds the look-ahead grows per second played. */
 const AHEAD_GROWTH = 2
 /** How far past the window's leading edge the decoding is let run, so it never trails the listener. */
@@ -112,6 +116,8 @@ export interface AnalysisAnswer {
   raws: number[]
   /** The window's peak sample magnitude before `heardTime` (`PeakWindow.peakSince`), NaN while nothing is decoded. */
   peak: number
+  /** The music's loudness (RMS) over the `LOUDNESS_SEC` before `heardTime` (`LoudnessWindow`), NaN while nothing is decoded there. */
+  loudness: number
   /** The caret's beat at `heardTime` (`BeatMap.caretAt`): how far into it, 0..1, and its period (s); NaN where there is none. */
   caretPhase: number
   caretPeriod: number
@@ -193,6 +199,7 @@ export class MusicAnalysis {
   private traceLines: string[] = []
   private tracedAt = NaN
   private readonly peaks = new PeakWindow()
+  private readonly loudness = new LoudnessWindow()
   private map: BeatMap | null = null
   private delay: DelayRing | null = null
   /** The beat map's plan the score was last written from. */
@@ -204,9 +211,11 @@ export class MusicAnalysis {
    * instance is correctable until it is heard (the beats around it move as the map plans further ahead).
    */
   private held: DrumInstance[] = []
+  /** The instances every reader has passed, the last `RANK_SPAN_SEC` of them: the ranking's look back (`rangeOf`). */
+  private passed: DrumInstance[] = []
   /**
-   * Each channel's strengths among the held instances, ascending: the range a reader's contrast stretches over. Built
-   * when first read and kept until the held instances change, so once per heard instance at most.
+   * Each channel's strengths within `RANK_SPAN_SEC` of the moment heard, ascending (`rangeOf`): the range a reader's
+   * contrast stretches over. Built when first read and kept until the instances change, so once per heard instance at most.
    */
   private readonly ranges = new Map<DrumChannel, number[]>()
   /** The listener's media time when this run started decoding: the look-ahead grows from it (`aheadSec`). */
@@ -249,6 +258,7 @@ export class MusicAnalysis {
     this.delay = null
     this.scoredRevision = -1
     this.held = []
+    this.passed = []
     this.ranges.clear()
   }
 
@@ -256,6 +266,7 @@ export class MusicAnalysis {
     const id = (this.run = request.run)
     this.semitoneBands = request.semitoneBands
     this.peaks.reset()
+    this.loudness.reset()
     this.dropMap()
     // A new track is a new stream; a seek in the same one keeps it.
     if (this.stream?.url !== request.url) {
@@ -338,17 +349,28 @@ export class MusicAnalysis {
       if (x.time > heardTime) break
       const strength = x[reader.channel]
       if (Number.isNaN(strength)) continue
-      const response = instanceResponse(strength, this.rangeOf(reader.channel), contrast)
+      const response = instanceResponse(strength, this.rangeOf(reader.channel, heardTime), contrast)
       raw = Math.max(raw, response)
       if (this.traceOn) this.traceLines.push(`score ${reader.channel} at=${x.time.toFixed(3)} heard=${heardTime.toFixed(3)}${x.one ? ' one' : ''} strength=${strength.toFixed(2)} contrast=${contrast.toFixed(2)} response=${response.toFixed(2)}`)
     }
     return raw
   }
 
-  private rangeOf(channel: DrumChannel): number[] {
+  /**
+   * The strengths a reader's instance is ranked among: the channel's instances within `RANK_SPAN_SEC` either side of
+   * the moment heard, those already passed (`passed`) as well as those still held, so a short quiet break is judged
+   * against the music around it rather than against itself.
+   */
+  private rangeOf(channel: DrumChannel, heardTime: number): number[] {
     let range = this.ranges.get(channel)
     if (!range) {
-      range = this.held.map((x) => x[channel]).filter((v) => !Number.isNaN(v)).sort((a, b) => a - b)
+      range = []
+      for (const x of this.passed) if (x.time >= heardTime - RANK_SPAN_SEC && !Number.isNaN(x[channel])) range.push(x[channel])
+      for (const x of this.held) {
+        if (x.time > heardTime + RANK_SPAN_SEC) break
+        if (!Number.isNaN(x[channel])) range.push(x[channel])
+      }
+      range.sort((a, b) => a - b)
       this.ranges.set(channel, range)
     }
     return range
@@ -406,7 +428,13 @@ export class MusicAnalysis {
     let passed = Infinity
     for (const reader of this.readers.values()) passed = Math.min(passed, Number.isNaN(reader.heardTo) ? -Infinity : reader.heardTo)
     if (this.held.length > 0 && this.held[0].time <= passed) {
-      this.held = this.held.filter((x) => x.time > passed)
+      let keep = 0
+      while (keep < this.held.length && this.held[keep].time <= passed) keep++
+      this.passed.push(...this.held.slice(0, keep))
+      this.held = this.held.slice(keep)
+      let drop = 0
+      while (drop < this.passed.length && this.passed[drop].time < passed - RANK_SPAN_SEC) drop++
+      if (drop > 0) this.passed = this.passed.slice(drop)
       this.ranges.clear()
     }
     // Every second whether or not a map exists yet: a song that never yields one is exactly when where the
@@ -426,6 +454,7 @@ export class MusicAnalysis {
       ids,
       raws,
       peak: this.peaks.isEmpty ? NaN : this.peaks.peakSince(heardTime - LEAD_SEC),
+      loudness: this.loudness.rms(heardTime - LOUDNESS_SEC, heardTime),
       caretPhase: caret.phase,
       caretPeriod: caret.period,
       aheadPhase: ahead.phase,
@@ -444,6 +473,7 @@ export class MusicAnalysis {
    */
   private hear(samples: Float32Array, startTime: number, sampleRate: number): void {
     this.peaks.add(samples, startTime, sampleRate)
+    this.loudness.add(samples, startTime, sampleRate)
     if (this.semitoneBands === 0) return
     if (!this.semitoneScore) {
       // A start or a seek releases LEAD_SEC behind the listener first; the score only needs the second before them.

@@ -116,10 +116,11 @@ export interface VisualizerSettings {
   /** What is detected in the music, read by every block below through its own mix. */
   trackers: VisualizerTrackers
   /**
-   * How far below full scale, in dB, the track's peak around the listener may
-   * be and still give every response its full strength (`sound/peakWindow.ts`'s
-   * `loudnessGain`): a track mixed quieter, or a quiet passage between loud
-   * ones, responds in proportion to its peak's amplitude below that.
+   * How far below a correctly mastered song's loudness, in dB, the music's
+   * loudness around the listener may be and still give every response its full
+   * strength (`sound/peakWindow.ts`'s `loudnessGain`, `REFERENCE_LOUDNESS_DB`):
+   * a quiet song, or a quiet passage between loud ones, dims below that, about
+   * half for each further 10 dB.
    */
   responseDb: number
   /**
