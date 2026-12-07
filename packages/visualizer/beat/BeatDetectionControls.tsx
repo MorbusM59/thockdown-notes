@@ -104,8 +104,8 @@ export function BeatSignalControls({ visualizer, setVisualizer }: {
             step={1}
             value={visualizer.responseDb}
             trackLabel="response"
-            tooltipLabel="dB below full scale the music's peak may be and still pulse at full strength. A track mixed quieter than this, or a quiet passage between loud ones, pulses less in proportion: 6 dB further down is half"
-            ariaLabel="Beat pulse: dB below full scale that still gives a full response"
+            tooltipLabel="Headroom: how far below a loud master the music may be and still pulse in full. Quieter dims by half per 10 dB"
+            ariaLabel="Beat pulse headroom: dB below a loud master that still pulses in full"
             defaultValue={DEFAULT_VISUALIZER.responseDb}
             formatValue={(value) => Math.round(value).toString()}
             onCommit={(value) => setVisualizer((prev) => ({ ...prev, responseDb: Math.round(value) }))}
