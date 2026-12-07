@@ -29,7 +29,7 @@ import org.json.JSONObject;
  * and, for the music, its soundstage -- which scheduled playback plays at
  * whatever the live volumes, channel switches and soundstage are.
  *
- * It ARMS one exact alarm at a time, for the next event, which
+ * It ARMS one alarm-clock alarm at a time (arm), for the next event, which
  * ScheduleReceiver hands to the session (SoundscapeSession.applyScheduleEvents)
  * before arming the one after. An exact alarm is also what allows the
  * session's foreground service to be started from the background; the
@@ -464,7 +464,16 @@ final class SoundscapeSchedule {
             }
         }
         intent.putExtra(EXTRA_AT, next.at);
-        alarms.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, wallClockMillis(now, next.at),
+        // An ALARM CLOCK (Joe 2026-12-07), not an exact allow-while-idle
+        // alarm: Android and the makers' battery managers batch the latter,
+        // and on a realme phone runs began one to two minutes late. An alarm
+        // clock is never deferred and brings the device out of idle a little
+        // before it; the system shows it (status bar icon, the next alarm on
+        // the lock screen), and a tap on that opens the app.
+        PendingIntent show = PendingIntent.getActivity(app, 0,
+            new Intent(app, MainActivity.class).setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            PendingIntent.FLAG_IMMUTABLE);
+        alarms.setAlarmClock(new AlarmManager.AlarmClockInfo(wallClockMillis(now, next.at), show),
             PendingIntent.getBroadcast(app, 0, intent, flags));
     }
 }

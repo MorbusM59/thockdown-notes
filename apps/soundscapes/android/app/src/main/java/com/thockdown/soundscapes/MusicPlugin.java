@@ -413,7 +413,7 @@ public class MusicPlugin extends Plugin {
     /** The Debugging section's playback log (PlaybackLog): switched on or off, read, cleared. */
     @PluginMethod
     public void setPlaybackLog(PluginCall call) {
-        PlaybackLog.setOn(Boolean.TRUE.equals(call.getBoolean("on", false)));
+        PlaybackLog.setOn(getContext(), Boolean.TRUE.equals(call.getBoolean("on", false)));
         call.resolve();
     }
 
