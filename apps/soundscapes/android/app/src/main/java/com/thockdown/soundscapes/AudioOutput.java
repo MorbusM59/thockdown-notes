@@ -219,8 +219,7 @@ final class AudioOutput {
         offloadSupported = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q
             && AudioManager.isOffloadedPlaybackSupported(format(), attributes());
         track = buildTrack();
-        playedNanos = System.nanoTime();
-        track.play();
+        play(track);
         writer = new Thread(this::run, "AudioOutput");
         writer.start();
     }
@@ -263,7 +262,43 @@ final class AudioOutput {
         // The capacity is the deep depth; the depth in use is set here. An
         // offloaded track's buffer is the platform's to size.
         depthFrames = offloaded ? built.getBufferSizeInFrames() : built.setBufferSizeInFrames(wantedFrames);
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+            try {
+                // THE START IS OURS (see play): sound begins once the shallow depth is queued.
+                built.setStartThresholdInFrames(Math.max(1, Math.min(shallowFrames, depthFrames)));
+            } catch (RuntimeException refused) {
+                // A sink that sets its own threshold: play() still starts it shallow.
+            }
+        }
         return built;
+    }
+
+    /**
+     * Start `target` playing. THE START IS DECIDED HERE, never by the
+     * platform's default: a streaming AudioTrack begins to sound only once its
+     * buffer is filled to its START THRESHOLD, which is the whole buffer unless
+     * set. In the background the buffer is the deep DEEP_BUFFER_SEC, and the
+     * lanes render ahead only as the playhead moves, so a deep track started
+     * from silence waited for a fill that waited for it: a scheduled run with
+     * the app in the background reported playing and was not heard until
+     * something collapsed the depth (Joe, 2026-12-07; the playback log showed
+     * the track PLAYING and a write blocked until the buffer was full). From
+     * Android 12 the threshold is set to the shallow depth when a track is
+     * built (buildTrack); before it, a track starting deep starts at the
+     * shallow depth and deepens after INTERACTIVE_HOLD_SEC, as after a press
+     * (interact). Once sounding, the buffer is as deep as before.
+     */
+    private void play(AudioTrack target) {
+        synchronized (this) {
+            if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.S && target == track
+                && !offloaded && depthFrames > shallowFrames) {
+                depthFrames = target.setBufferSizeInFrames(shallowFrames);
+                wantedFrames = shallowFrames;
+                interactiveUntilNanos = System.nanoTime() + (long) (INTERACTIVE_HOLD_SEC * 1e9);
+            }
+            playedNanos = System.nanoTime();
+        }
+        target.play();
     }
 
     private AudioTrack.Builder builder() {
@@ -546,8 +581,7 @@ final class AudioOutput {
         // Whatever follows the flush opens from silence; a halt's opens when it is lifted.
         if (play || route) openSeam(route ? ROUTE_SETTLE_SEC : 0);
         if (play) {
-            playedNanos = System.nanoTime();
-            track.play();
+            play(track);
             PlaybackLog.add("output: resync, track play, state " + track.getPlayState() + ", offloaded " + offloaded + ", background " + background);
         }
         // A press waiting for the collapse (interact) goes on.
@@ -596,8 +630,7 @@ final class AudioOutput {
             retiredUntilNanos = System.nanoTime() + 1_000_000_000L;
             track = buildTrack();
             trackBase = mixedFrames;
-            playedNanos = System.nanoTime();
-            track.play();
+            play(track);
             PlaybackLog.add("output: handed over to a new track, state " + track.getPlayState() + ", offloaded " + offloaded + ", background " + background);
         } else {
             depthFrames = track.setBufferSizeInFrames(shallowFrames);
@@ -828,8 +861,7 @@ final class AudioOutput {
                     // A lifted halt: a lane that was playing renders again from the frame heard, never
                     // replaying what it queued before the halt (OutputLane.enterAfterHalt).
                     if (wasHalted) for (OutputLane lane : lanes) lane.enterAfterHalt();
-                    playedNanos = System.nanoTime();
-                    track.play();
+                    play(track);
                     PlaybackLog.add("output: track play, state " + track.getPlayState() + " (3 = playing), offloaded " + offloaded + ", background " + background);
                     announceHalt();
                 }
@@ -893,11 +925,10 @@ final class AudioOutput {
                         // The dropped block's frames never reached a track: the new one starts after them.
                         trackBase = mixedFrames;
                         track = rebuilt;
-                        playedNanos = System.nanoTime();
                         // Invalidated: most often the route changed under it.
                         openSeam(ROUTE_SETTLE_SEC);
                     }
-                    rebuilt.play();
+                    play(rebuilt);
                     // The block is dropped rather than retried into the new
                     // track: positions are time, and it is already late.
                     break;

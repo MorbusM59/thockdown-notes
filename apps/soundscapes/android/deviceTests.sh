@@ -55,3 +55,6 @@ run PacedRefillTest
 
 # Songs chained with no fade decode to exactly their own frames (encoder delay and padding trimmed).
 run GaplessDecodeTest
+
+# A start with the app in the background, fed less than the deep buffer, is heard (the track's start threshold is ours).
+run DeepStartTest
