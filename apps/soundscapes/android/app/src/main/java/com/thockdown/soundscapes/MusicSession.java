@@ -262,6 +262,7 @@ final class MusicSession {
             android.util.Log.i("ThockdownMusicStart", "play from stopped: opening a renderer");
             open();
             cueReleased();
+            if (cueOnOpen != null) renderer.cueChosen(cueOnOpen);
         } else {
             if (heardId == null && output.isPaused()) android.util.Log.i("ThockdownMusicStart", "play from the warm renderer");
             // From a pause: entered from silence (OutputLane.enter), whose fade
@@ -368,13 +369,19 @@ final class MusicSession {
         dropRetiring();
         // A song chosen replaces the one a background pause released.
         released = null;
-        boolean starting = renderer == null || output.isPaused();
         if (renderer == null) {
+            // No renderer: it opens WITH the chosen song as its first (cueChosen), so nothing
+            // else is ever rendered. Opening it and then choosing let the pool's first pick
+            // start on the fresh lane whenever the renderer's thread ran its first stage
+            // before the choice reached it, heard for a moment before the cut.
             if (stage == null) stage = read(STAGE_FILE, null);
             if (stage == null) return;
+            cueOnOpen = songId;
             play(stage);
-            if (renderer == null) return;
+            cueOnOpen = null;
+            return;
         }
+        boolean starting = output.isPaused();
         // From a pause the chosen song enters from silence; playing, the renderer's cut crosses to it.
         change(() -> renderer.choose(songId), starting);
     }
@@ -980,6 +987,9 @@ final class MusicSession {
         report();
         SoundscapePlaybackService.sourceChanged(context, false);
     }
+
+    /** A song chosen with no renderer open: the renderer play() opens starts with it (choose). */
+    private Integer cueOnOpen = null;
 
     /** The song a long pause released, cued as the first song of the renderer just opened (before its stage is sent). */
     private void cueReleased() {
