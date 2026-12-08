@@ -342,13 +342,31 @@ final class MusicRenderer {
      * the first setStage.
      */
     void cueFirst(int songId, double seconds) {
+        firstChosen = false;
         firstSeconds = seconds;
         firstSongId = songId;
     }
 
+    /** Start with `songId`, chosen from a list, from its start: played as a choice is (`choose`), pooled or not. */
+    void cueChosen(int songId) {
+        firstChosen = true;
+        firstSeconds = 0;
+        firstSongId = songId;
+    }
+
+    private volatile boolean firstChosen = false;
+
     private void startFirst() throws Exception {
         Integer cued = firstSongId;
         firstSongId = null;
+        if (cued != null && firstChosen) {
+            Song song = songFrom(isolate.evaluateJavaScriptAsync("musicChoose(" + cued + ", -1)").get());
+            rotated();
+            if (song != null) {
+                startSong(song, 0);
+                return;
+            }
+        }
         if (cued != null && "true".equals(isolate.evaluateJavaScriptAsync("musicPoolHolds(" + cued + ")").get())) {
             Song song = songFrom(isolate.evaluateJavaScriptAsync("musicChoose(" + cued + ", -1)").get());
             rotated();
