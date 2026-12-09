@@ -29,6 +29,7 @@ export function ThemeBlendOverlays({ theme }: { theme: Pick<ThemeFrame, 'invertV
     <>
       {theme.invertViaBlendMode && (
         <div
+          className="theme-blend-overlay"
           style={{
             position: 'fixed',
             inset: 0,
@@ -46,6 +47,7 @@ export function ThemeBlendOverlays({ theme }: { theme: Pick<ThemeFrame, 'invertV
       )}
       {theme.colorize && (
         <div
+          className="theme-blend-overlay"
           style={{
             position: 'fixed',
             inset: 0,

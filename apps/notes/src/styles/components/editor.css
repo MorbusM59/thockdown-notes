@@ -536,7 +536,7 @@
   box-shadow: var(--box-shadow-active-editor);
 }
 
-/* The visualizer's edge and pane blocks (Options > Visualizer;
+/* The visualizer's edge and pane blocks (Soundkeeper > Visualizer;
    beat/useBeatFeedback.ts). Each is a layer of its own over the active editor
    whose opacity is its block's value (--beat-edge, --beat-pane, set on the
    element alone), present only on the active editor and only while its block

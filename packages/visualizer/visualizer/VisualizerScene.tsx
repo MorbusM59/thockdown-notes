@@ -28,6 +28,7 @@
  * animation frames at all.
  */
 
+import { pointInElement } from '@thockdown/interaction/screenFrame'
 import { flushSync } from 'react-dom'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type MouseEvent as ReactMouseEvent } from 'react'
 import { musicListening, subscribeMusicPlaying } from '../sound/musicListening'
@@ -94,7 +95,7 @@ const EMPTY_SCENE_DIAMETER_PX = 220
 const MAX_FRAME_SEC = 0.1
 
 export type VisualizerSceneProps = {
-  /** The scene's box, this wide and this tall: Options > Visualizer (its font)'s box size (`shared/visualizerFont.ts`'s `visualizerBoxPx`). */
+  /** The scene's box, this wide and this tall: Soundkeeper > Visualizer (its font)'s box size (`shared/visualizerFont.ts`'s `visualizerBoxPx`). */
   boxPx: number
   fontFamily: string
   fontSizePx: number
@@ -197,22 +198,26 @@ function Letters({ runs, row, layout }: { runs: RowText[]; row: number; layout: 
   )
 }
 
-/** How much the centre solid grows on a hit: from 100% to 110%. */
-const THUMP_SCALE = 0.1
 /**
- * The solid's thump: on each hit the centre pulse sets off on (the edge's
- * band, `pulseHits.ts`), the solid grows by THUMP_SCALE and falls back on
- * the edge's own fall, so the solid's beat and the ring leaving it are one
- * event. Only the solid grows, inside its canvas (`SolidCanvas.tsx`); the
+ * The solid's thump: on each hit the centre pulse sets off on (the pulse's
+ * mix, `pulseHits.ts`), the solid is kicked toward the Thumper's max size
+ * (`thumperMax`, a share of its resting size, scaled by the hit as the
+ * pulse's signal boost says) and a damped spring brings it back to rest
+ * (`editor/solidSpring.ts`), so the solid's beat and the ring leaving it are
+ * one event. Only the solid grows, inside its canvas (`SolidCanvas.tsx`); the
  * stripes keep their scale.
  */
 function subscribeSolidThump(listener: (thump: SolidThump) => void): () => void {
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
   return subscribePulseHits((strength) => {
     if (reducedMotion.matches) return
-    const { edgeShape, edgeFallSec, pulseBoost } = readGridWaveSettings()
-    listener({ growth: pulseAmount(strength, pulseBoost) * THUMP_SCALE, fallSec: edgeFallSec, shape: edgeShape })
+    const { pulseBoost, thumperMax, thumperSpringHz, thumperDamping } = readGridWaveSettings()
+    listener({ kick: pulseAmount(strength, pulseBoost) * (thumperMax - 1), springHz: thumperSpringHz, damping: thumperDamping })
   })
+}
+
+function readThumperRest(): number {
+  return readGridWaveSettings().thumperRest
 }
 
 export function VisualizerScene({ boxPx: readerBoxPx, fontFamily, fontSizePx: readerFontSizePx, sceneSeed, gridOutlineRef, onExit, orbGestures, solidMaxPixelRatio, pixelScale = 1 }: VisualizerSceneProps) {
@@ -225,6 +230,7 @@ export function VisualizerScene({ boxPx: readerBoxPx, fontFamily, fontSizePx: re
   const layout = useMemo(() => computeVisualizerLayout(width, height, boxPx, cutoutPx, bottomRowsAsked), [width, height, boxPx, cutoutPx, bottomRowsAsked])
   const { columns, originXPx, originYPx, stripRows, bottomStripRow, spectrumRow, spectrumRows, chromaRow, cutout } = layout
   const cutoutRound = useSyncExternalStore(subscribeGridWaveSettings, readCutoutRound)
+  const thumperRest = useSyncExternalStore(subscribeGridWaveSettings, readThumperRest)
   const songArea = useMemo(() => songListArea(layout), [layout])
   const bucketArea = useMemo(() => bucketListArea(layout), [layout])
   const filterArea = useMemo(() => poolFilterArea(layout), [layout])
@@ -486,8 +492,7 @@ export function VisualizerScene({ boxPx: readerBoxPx, fontFamily, fontSizePx: re
 
   const handleProgressPress = useCallback((event: React.PointerEvent<HTMLDivElement>) => {
     if (event.button !== 0) return
-    const rect = event.currentTarget.getBoundingClientRect()
-    const column = Math.floor((event.clientX - rect.left) / boxPx)
+    const column = Math.floor(pointInElement(event.currentTarget, event.clientX, event.clientY).x / boxPx)
     const press = progressPress(progressColumns, column)
     if (press.kind === 'previous') readNowPlaying().jumpSong(-1)
     else if (press.kind === 'next') readNowPlaying().jumpSong(1)
@@ -678,7 +683,7 @@ export function VisualizerScene({ boxPx: readerBoxPx, fontFamily, fontSizePx: re
               } as CSSProperties}
             >
               <div className="visualizer-cutout-face">
-                <SolidCanvas className="empty-state-solid" seed={solid} animateTo={solid} active subscribeThump={subscribeSolidThump} maxPixelRatio={solidMaxPixelRatio} cornerRadiusPx={closure?.faceRadiusPx ?? 0} />
+                <SolidCanvas className="empty-state-solid" seed={solid} animateTo={solid} active subscribeThump={subscribeSolidThump} restScale={thumperRest} maxPixelRatio={solidMaxPixelRatio} cornerRadiusPx={closure?.faceRadiusPx ?? 0} />
               </div>
               <div className="visualizer-cutout-orb" />
             </div>

@@ -1,4 +1,4 @@
-/* Options > Beat Detection's delay calibration (BeatLoopCalibration.tsx), on the desktop and the phone alike:
+/* Soundkeeper > Visualizer > Beat Detection's delay calibration (BeatLoopCalibration.tsx), on the desktop and the phone alike:
    one strip, six boxes of the visualizer's grid (its outline and line
    layers, index.css, at the strip's height as the box), and over them the
    visualizer's two effects in the layout's own colours: the edge and the

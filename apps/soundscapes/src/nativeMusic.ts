@@ -18,6 +18,9 @@ import { sanitizeCatalog, sanitizeRotation, type MusicCatalog, type MusicRotatio
 export interface NativeMusicPlugin {
   /** The system's folder picker: the tree chosen, its read grant kept across restarts. */
   pickFolder(): Promise<{ uri?: string }>
+  /** The system's file picker, several audio files at once: each `{ uri, name }` chosen, its own read grant kept across restarts. */
+  pickFiles(): Promise<{ files: Array<{ uri: string; name: string }> }>
+  /** Give up a folder's or a file's kept grant. */
   releaseFolder(options: { uri: string }): Promise<void>
   /** The subfolders and audio files in `folders` (document ids in the tree `uri`; none is its root), one step of walking it (folderScan.ts). */
   listFolders(options: { uri: string; folders: string[] }): Promise<{ folders: string[]; paths: string[] }>
@@ -36,7 +39,7 @@ export interface NativeMusicPlugin {
    * through them by itself, the page being paused there, and says so with a
    * `stage` event.
    */
-  setStageCycle(options: { ids: string[]; stages: string[]; activeId: string }): Promise<void>
+  setStageCycle(options: { ids: string[]; stages: string[]; names: string[]; activeId: string; activeName: string }): Promise<void>
   pause(): Promise<void>
   stop(): Promise<void>
   skip(): Promise<void>
@@ -50,7 +53,7 @@ export interface NativeMusicPlugin {
   setVolume(options: { volume: number }): Promise<void>
   /** The visualizer's spectrum in `bands` log bands, sent as `spectrum` events while it is on; 0 stops it. */
   setSpectrum(options: { bands: number }): Promise<void>
-  getState(): Promise<{ playing: boolean }>
+  getState(): Promise<{ playing: boolean; channel: boolean }>
   /** The output's sample rate: the beat delay calibration's loop is decoded at it. */
   getOutputRate(): Promise<{ sampleRate: number }>
   /** Play the calibration loop (base64 of interleaved 16-bit stereo at half scale, at the output's rate) over and over, heard alone; `loopHeard` reports it. */
@@ -60,13 +63,29 @@ export interface NativeMusicPlugin {
   addListener(event: 'loopHeard', listener: (data: { frame: number; sampleRate: number; heardNanos: number; sentNanos: number }) => void): Promise<PluginListenerHandle>
   /** What the music's output is doing, as text, for the Debugging section. */
   getDiagnostics(): Promise<{ text: string }>
+  /** The playback log (PlaybackLog.java): the page's actions, the sessions' and every step until its song is heard, kept while switched on. */
+  setPlaybackLog(options: { on: boolean }): Promise<void>
+  getPlaybackLog(): Promise<{ text: string }>
+  clearPlaybackLog(): Promise<void>
+  /** The Android main thread's slow messages, for the Frames log (MainThreadWatch.java). */
+  setMainThreadWatch(options: { on: boolean }): Promise<void>
+  addListener(event: 'mainThreadSlow', listener: (data: { ms: number; what: string }) => void): Promise<PluginListenerHandle>
+  /** A line from the page into the playback log. */
+  addLogLine(options: { line: string }): Promise<void>
+  /** A line was added to the playback log. */
+  addListener(event: 'playbackLogged', listener: () => void): Promise<PluginListenerHandle>
+  /** Put `text` on the clipboard (a hold is not a gesture the WebView's clipboard accepts). */
+  copyText(options: { text: string }): Promise<void>
   /** What is heard changed (a new song, another second, play or pause): the song and the seconds into it at the output's playhead `frame`. */
-  addListener(event: 'heard', listener: (data: { songId: number | null; seconds: number; frame: number; sampleRate: number; playing: boolean; heardNanos: number; sentNanos: number }) => void): Promise<PluginListenerHandle>
+  addListener(event: 'heard', listener: (data: { songId: number | null; seconds: number; frame: number; sampleRate: number; playing: boolean; audible: boolean; heardNanos: number; sentNanos: number }) => void): Promise<PluginListenerHandle>
   /** Spectrum frames (spectrumFrames.ts's batches, as JSON text; nativeMusicListening.ts reads them). */
   addListener(event: 'spectrum', listener: (data: { batches: string }) => void): Promise<PluginListenerHandle>
   /** The car's "next soundstage" chose `id` (setStageCycle). */
   /** The catalog changed away from the page (Android Auto chose a set or a filter), by the page's own rules: reload it. */
   addListener(event: 'catalog', listener: (data: { catalog: string }) => void): Promise<PluginListenerHandle>;
+  /** The music channel was switched (MusicSession.setChannel), the car's switch included. */
+  addListener(event: 'rotation', listener: (data: { rotation: string }) => void): Promise<PluginListenerHandle>;
+  addListener(event: 'channel', listener: (data: { on: boolean }) => void): Promise<PluginListenerHandle>;
   addListener(event: 'stage', listener: (data: { id: string }) => void): Promise<PluginListenerHandle>
   addListener(event: 'failure', listener: (data: { message: string }) => void): Promise<PluginListenerHandle>
 }

@@ -72,7 +72,7 @@ async function playFirstRemaining(filter: MusicPoolFilter): Promise<void> {
   const request = ++playRequest
   const pool = readNowPlaying().pool
   if (!pool) return
-  const songs = await musicLibraryReads()?.getPool({ slots: [...pool.slots], filter }) ?? []
+  const songs = await musicLibraryReads()?.getPool({ slots: [...pool.slots], filter, mode: pool.playMode }) ?? []
   if (request !== playRequest || songs.length === 0) return
   const { song, playFromPool } = readNowPlaying()
   if (song && songs.some((entry) => entry.id === song.id)) return

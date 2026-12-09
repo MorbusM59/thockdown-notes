@@ -8,8 +8,8 @@
  *   are active and the pool filter. The page edits it and hands the whole of
  *   it to the native service, which stores it and gives it to the renderer.
  *   A song's LIKES (how much it is liked, set from the visualizer) and the
- *   PLAY MODE (mix or folder order) are the catalog's too: only the reader
- *   changes them.
+ *   PLAY MODE (priority, folder, or artist/album) are the catalog's too:
+ *   only the reader changes them.
  * - The ROTATION is the renderer's: each song's DUE, its place in the mix,
  *   moved by what plays (packages/visualizer/shared/musicPool.ts's rules,
  *   the desktop's own). It changes while the page may be paused, so only the
@@ -22,7 +22,9 @@ import {
   advance,
   choose,
   clampLikes,
+  oneEntryPerRecording,
   queueOrder,
+  twinKeyOf,
   sanitizePlayMode,
   settleDues,
   stepBack,
@@ -32,6 +34,7 @@ import {
 } from '@thockdown/visualizer/shared/musicPool';
 import {
   createPoolMatcher,
+  isAudioFilePath,
   defaultMusicSetName,
   EMPTY_POOL_FILTER,
   sanitizePoolFilter,
@@ -45,6 +48,11 @@ import {
 export type CatalogSong = Omit<MusicSongEntry, 'due'>;
 
 /** A folder the reader added to a set: its tree URI, whose read grant the app holds while some set has it. */
+/**
+ * A SOURCE a set's songs were added from, held for its read grant: a picked
+ * folder's tree URI, or a single picked file's document URI (a file's grant
+ * is its own). Released once no set holds it (`purgeSet`).
+ */
 export interface CatalogFolder {
   uri: string;
   setId: PlaylistSlot;
@@ -62,7 +70,7 @@ export interface MusicCatalog {
   /** The sets that play: a song is in the pool when it is in one of them and passes the filter. */
   activeSetIds: number[];
   filter: MusicPoolFilter;
-  /** How the pool plays: the mix, or folder order. */
+  /** How the pool plays: priority, natural folder order, or artist and album. */
   playMode: PlayMode;
   /**
    * The filter queries last used, newest first, at most RECENT_FILTER_LIMIT
@@ -102,11 +110,53 @@ export function sanitizeRotation(input: unknown): MusicRotation {
   ).map(({ id, due }) => ({ id, due }));
 }
 
+/**
+ * WHICH FILE a song path names. A song's path is a document URI built under
+ * the TREE it was found through (`MusicFolders.java`'s
+ * `buildDocumentUriUsingTree`: `content://<authority>/tree/<tree>/document/<id>`),
+ * so one file reached through two picked folders (a folder and its parent, or
+ * two sets sharing a folder) has two paths. The provider's document id is the
+ * file's identity whatever tree reached it, so the key is the authority and
+ * that id. A file picked on its own has a plain document URI
+ * (`content://<authority>/document/<id>`), keyed the same way, so it is the
+ * same song as when a folder reaches it. A path of any other shape is its own key.
+ */
+export function fileKeyOf(path: string): string {
+  const match = /^content:\/\/([^/]+)\/(?:tree\/[^/]+\/)?document\/([^/?#]+)/.exec(path);
+  return match ? `${match[1]}|${decodeURIComponent(match[2])}` : path;
+}
+
+/**
+ * The library with one song per FILE (`fileKeyOf`): a catalog stored before
+ * paths were compared by file holds a song once per folder that reached it.
+ * The first-added entry stays (the lowest id, which the play history and
+ * rotation most likely name; the others' places are simply dropped and
+ * settled afresh), taking every set the duplicates were in and the strongest
+ * like any of them carried.
+ */
+export function oneEntryPerFile(songs: readonly CatalogSong[]): CatalogSong[] {
+  const byKey = new Map<string, CatalogSong>();
+  for (const song of [...songs].sort((a, b) => a.id - b.id)) {
+    const key = fileKeyOf(song.filePath);
+    const kept = byKey.get(key);
+    if (!kept) { byKey.set(key, song); continue; }
+    byKey.set(key, {
+      ...kept,
+      setIds: [...new Set([...kept.setIds, ...song.setIds])],
+      likes: Math.abs(song.likes) > Math.abs(kept.likes) ? song.likes : kept.likes,
+    });
+  }
+  if (byKey.size === songs.length) return [...songs];
+  const keep = new Set([...byKey.values()].map((song) => song.id));
+  return songs.filter((song) => keep.has(song.id)).map((song) => byKey.get(fileKeyOf(song.filePath))!);
+}
+
 /** A stored catalog, any field a catalog written before it existed lacks taken as empty. */
 export function sanitizeCatalog(input: unknown): MusicCatalog {
   const stored = (input && typeof input === 'object' ? input : {}) as Partial<MusicCatalog>;
   return {
-    songs: Array.isArray(stored.songs) ? stored.songs.map((song) => ({ ...song, likes: clampLikes(song.likes ?? 0) })) : [],
+    // A song of a format the phone cannot decode (added before formats were checked) is dropped.
+    songs: Array.isArray(stored.songs) ? sharedLikes(oneEntryPerFile(stored.songs.filter((song) => isAudioFilePath(song.filePath)).map((song) => ({ ...song, likes: clampLikes(song.likes ?? 0) })))) : [],
     sets: Array.isArray(stored.sets) ? stored.sets : [],
     folders: Array.isArray(stored.folders) ? stored.folders : [],
     activeSetIds: Array.isArray(stored.activeSetIds) ? stored.activeSetIds : [],
@@ -170,7 +220,42 @@ export function purgeSet(catalog: MusicCatalog, slot: PlaylistSlot): { catalog: 
   const released = [...new Set(catalog.folders.filter((folder) => !kept.has(folder.uri)).map((folder) => folder.uri))];
   // An emptied set cannot play: it leaves the pool (another stays when it was not the only one).
   const activeSetIds = emptied.activeSetIds.filter((id) => id !== slot);
-  return { catalog: { ...emptied, folders, activeSetIds }, released };
+  const songs = released.length === 0 ? emptied.songs : emptied.songs.map((song) => rehomed(song, released, [...kept]));
+  return { catalog: { ...emptied, songs, folders, activeSetIds }, released };
+}
+
+/** Whether `path` was reached through the source `uri` (its tree, or the file itself). */
+function reachedThrough(path: string, uri: string): boolean {
+  return path === uri || path.startsWith(`${uri}/`);
+}
+
+/**
+ * The song's path under a source still held, when the source its path was
+ * reached through is released: a song stays in another set that reached the
+ * same file another way (another folder, or the file picked on its own), and
+ * a path under a released grant could no longer be read. The file picked on
+ * its own is its own path; a tree reaches a document whose id lies inside the
+ * tree's (the external storage provider's ids are paths: `primary:Music` holds
+ * `primary:Music/a.mp3`). Left as it was when no held source reaches it.
+ */
+function rehomed(song: CatalogSong, released: readonly string[], held: readonly string[]): CatalogSong {
+  if (!released.some((uri) => reachedThrough(song.filePath, uri))) return song;
+  const key = fileKeyOf(song.filePath);
+  const file = held.find((uri) => fileKeyOf(uri) === key);
+  if (file !== undefined) return { ...song, filePath: file };
+  const bar = key.indexOf('|');
+  if (bar < 0) return song;
+  const authority = key.slice(0, bar);
+  const documentId = key.slice(bar + 1);
+  for (const uri of held) {
+    const tree = /^content:\/\/([^/]+)\/tree\/([^/?#]+)$/.exec(uri);
+    if (!tree || tree[1] !== authority) continue;
+    const treeId = decodeURIComponent(tree[2]!);
+    if (documentId.startsWith(treeId.endsWith(':') ? treeId : `${treeId}/`)) {
+      return { ...song, filePath: `${uri}/document/${encodeURIComponent(documentId)}` };
+    }
+  }
+  return song;
 }
 
 /** A set deleted with its songs and folders. */
@@ -190,16 +275,20 @@ export function addScanToSet(
   paths: readonly string[],
   added: ReadonlyArray<Omit<CatalogSong, 'id' | 'setIds' | 'likes'>>,
 ): MusicCatalog {
-  const inFolder = new Set(paths);
+  const inFolder = new Set(paths.map(fileKeyOf));
   let nextId = Math.max(0, ...catalog.songs.map((song) => song.id)) + 1;
   const songs = catalog.songs.map((song) =>
-    inFolder.has(song.filePath) && !song.setIds.includes(slot) ? { ...song, setIds: [...song.setIds, slot] } : song,
+    inFolder.has(fileKeyOf(song.filePath)) && !song.setIds.includes(slot) ? { ...song, setIds: [...song.setIds, slot] } : song,
   );
-  const known = new Set(songs.map((song) => song.filePath));
+  const known = new Set(songs.map((song) => fileKeyOf(song.filePath)));
   for (const song of added) {
-    if (known.has(song.filePath)) continue;
-    known.add(song.filePath);
-    songs.push({ ...song, id: nextId, setIds: [slot], likes: 0 });
+    const key = fileKeyOf(song.filePath);
+    if (known.has(key)) continue;
+    known.add(key);
+    // A copy of a recording the library holds shares its likes (`likeSong`).
+    const twin = twinKeyOf(song);
+    const likes = twin === null ? 0 : (songs.find((entry) => twinKeyOf(entry) === twin)?.likes ?? 0);
+    songs.push({ ...song, id: nextId, setIds: [slot], likes });
     nextId += 1;
   }
   const folders = catalog.folders.some((folder) => folder.uri === uri && folder.setId === slot)
@@ -216,13 +305,51 @@ export function setCounts(catalog: MusicCatalog): Record<number, number> {
   return counts;
 }
 
-/** `songId` liked `steps` more (fewer when negative), held to the range (`musicPool.ts`'s `clampLikes`). */
+/**
+ * `songId` liked `steps` more (fewer when negative), held to the range
+ * (`musicPool.ts`'s `clampLikes`). Likes belong to the RECORDING, so every
+ * copy of it (`twinKeyOf`) takes the same value.
+ */
 export function likeSong(catalog: MusicCatalog, songId: number, steps: number): MusicCatalog {
   const song = catalog.songs.find((entry) => entry.id === songId);
   if (!song) return catalog;
   const likes = clampLikes(song.likes + steps);
   if (likes === song.likes) return catalog;
-  return { ...catalog, songs: catalog.songs.map((entry) => (entry.id === songId ? { ...entry, likes } : entry)) };
+  const twin = twinKeyOf(song);
+  const isCopy = (entry: CatalogSong) => entry.id === songId || (twin !== null && twinKeyOf(entry) === twin);
+  return { ...catalog, songs: catalog.songs.map((entry) => (isCopy(entry) ? { ...entry, likes } : entry)) };
+}
+
+/*
+ * COPIES: one recording kept as identical files in different folders. Folder
+ * mode lists and plays every file; mix and artist modes show and queue the
+ * recording ONCE, so a mix never plays it twice because it is stored twice.
+ * Its likes are shared (`likeSong`). A copy is recognized by what was read
+ * from the file when its folder was scanned (tags and length, `songFacts.ts`),
+ * never by reading files at play time; a song with no title or no length is
+ * never taken for a copy, since those are exactly the files nothing was read from.
+ */
+
+/** Likes made one value per recording in a stored catalog, the strongest copy's. */
+function sharedLikes(songs: CatalogSong[]): CatalogSong[] {
+  const strongest = new Map<string, number>();
+  for (const song of songs) {
+    const key = twinKeyOf(song);
+    if (key !== null && Math.abs(song.likes) > Math.abs(strongest.get(key) ?? 0)) strongest.set(key, song.likes);
+  }
+  return songs.map((song) => {
+    const key = twinKeyOf(song);
+    const likes = key === null ? song.likes : (strongest.get(key) ?? song.likes);
+    return likes === song.likes ? song : { ...song, likes };
+  });
+}
+
+/** `songId` as the pool holds it: a copy left out of the pool stands as the copy that is in. */
+function pooledId(pool: readonly MusicSongEntry[], catalog: MusicCatalog, songId: number | null): number | null {
+  if (songId === null || pool.some((song) => song.id === songId)) return songId;
+  const song = catalog.songs.find((entry) => entry.id === songId);
+  const key = song ? twinKeyOf(song) : null;
+  return (key !== null && pool.find((entry) => twinKeyOf(entry) === key)?.id) || songId;
 }
 
 /** Every catalog song with its place in the mix; a song not placed yet comes last. */
@@ -231,10 +358,34 @@ export function libraryOf(catalog: MusicCatalog, rotation: MusicRotation): Music
   return catalog.songs.map((song) => ({ ...song, due: dues.get(song.id) ?? Number.POSITIVE_INFINITY }));
 }
 
+/**
+ * The pool's MEMBERS, computed once per catalog (catalogs are never
+ * mutated, every change is a new one): which songs the active sets and the
+ * filter admit, one entry per recording outside folder order. Matching the
+ * filter over a few thousand songs is the expensive part of a pool, and it
+ * does not depend on the rotation, which changes on every song played.
+ */
+const poolMembers = new WeakMap<MusicCatalog, CatalogSong[]>();
+
+function membersOf(catalog: MusicCatalog): CatalogSong[] {
+  const cached = poolMembers.get(catalog);
+  if (cached) return cached;
+  const matches = catalog.songs.filter(createPoolMatcher({ slots: catalog.activeSetIds, filter: catalog.filter }));
+  const members = catalog.playMode === 'folder' ? matches : oneEntryPerRecording(matches);
+  poolMembers.set(catalog, members);
+  return members;
+}
+
+/** The last pool computed, for the same catalog and rotation asked again (several reads per song step). */
+let lastPool: { catalog: MusicCatalog; rotation: MusicRotation; pool: MusicSongEntry[] } | null = null;
+
 /** The pool in queue order: the active sets' songs that pass the filter, as the play mode orders them. */
 export function poolOf(catalog: MusicCatalog, rotation: MusicRotation): MusicSongEntry[] {
-  const pool = libraryOf(catalog, rotation).filter(createPoolMatcher({ slots: catalog.activeSetIds, filter: catalog.filter }));
-  return queueOrder(pool, catalog.playMode);
+  if (lastPool && lastPool.catalog === catalog && lastPool.rotation === rotation) return lastPool.pool;
+  const dues = new Map(rotation.map((entry) => [entry.id, entry.due]));
+  const pool = queueOrder(membersOf(catalog).map((song) => ({ ...song, due: dues.get(song.id) ?? Number.POSITIVE_INFINITY })), catalog.playMode);
+  lastPool = { catalog, rotation, pool };
+  return pool;
 }
 
 /**
@@ -242,6 +393,8 @@ export function poolOf(catalog: MusicCatalog, rotation: MusicRotation): MusicSon
  * (`musicPool.ts`'s `settleDues`): songs gone from the catalog are dropped.
  */
 export function settleRotation(catalog: MusicCatalog, rotation: MusicRotation, random: () => number = Math.random): MusicRotation {
+  // Already settled (every song placed, nothing gone): the same rotation, so what was computed from it stays valid.
+  if (rotation.length === catalog.songs.length && rotation.every((entry, index) => entry.id === catalog.songs[index].id && Number.isFinite(entry.due))) return rotation;
   const dues = new Map(rotation.map((entry) => [entry.id, entry.due]));
   const library = catalog.songs.map((song) => ({ id: song.id, likes: song.likes, due: dues.get(song.id) ?? null }));
   const placed = new Map(settleDues(library, random));
@@ -266,16 +419,19 @@ function applied(move: QueueMove<MusicSongEntry>, rotation: MusicRotation): Rota
 
 /** NEXT: `currentId` (null at the start) is left and the queue's next song plays (`musicPool.ts`'s `advance`). */
 export function nextSong(catalog: MusicCatalog, rotation: MusicRotation, currentId: number | null): RotationMove {
-  return applied(advance(poolOf(catalog, rotation), catalog.playMode, currentId), rotation);
+  const pool = poolOf(catalog, rotation);
+  return applied(advance(pool, catalog.playMode, pooledId(pool, catalog, currentId)), rotation);
 }
 
 /** A song chosen from the list plays now (`musicPool.ts`'s `choose`); one the pool does not hold is played as given. */
 export function chooseSong(catalog: MusicCatalog, rotation: MusicRotation, currentId: number | null, songId: number): RotationMove {
-  const move = applied(choose(poolOf(catalog, rotation), catalog.playMode, currentId, songId), rotation);
+  const pool = poolOf(catalog, rotation);
+  const move = applied(choose(pool, catalog.playMode, pooledId(pool, catalog, currentId), pooledId(pool, catalog, songId)!), rotation);
   return move.song ? move : { ...move, song: libraryOf(catalog, rotation).find((song) => song.id === songId) ?? null };
 }
 
 /** PREVIOUS: the rotation once `currentId` was interrupted to go back to `previousId` (`musicPool.ts`'s `stepBack`). */
 export function stepBackRotation(catalog: MusicCatalog, rotation: MusicRotation, currentId: number | null, previousId: number): MusicRotation {
-  return withDues(rotation, stepBack(poolOf(catalog, rotation), catalog.playMode, currentId, previousId));
+  const pool = poolOf(catalog, rotation);
+  return withDues(rotation, stepBack(pool, catalog.playMode, pooledId(pool, catalog, currentId), pooledId(pool, catalog, previousId)!));
 }

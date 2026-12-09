@@ -10,16 +10,19 @@
  * rotation is the native renderer's, re-read whenever the song heard changes
  * (every pick moves it, and only then).
  */
+import { logPlayback } from './playbackLog'
 import { createRecovery, reportFailure } from '@thockdown/audio/healthLog'
 import { volumeGain } from '@thockdown/audio/volumeLaw'
+import { frameEvent } from './frameLog'
 import {
   getNextActiveSlotsForSelection,
+  isAudioFilePath,
   type MusicPoolFilter,
   type MusicSongEntry,
   type PlaylistSlot,
 } from '@thockdown/visualizer/shared/audioPlayer'
 import { setMusicLibraryReads } from '@thockdown/visualizer/shared/musicLibraryReads'
-import { publishNowPlaying, type NowPlaying, type SoundLevels } from '@thockdown/visualizer/sound/nowPlaying'
+import { publishNowPlaying, type MusicAddSource, type NowPlaying, type SoundLevels } from '@thockdown/visualizer/sound/nowPlaying'
 import { setMusicListening } from '@thockdown/visualizer/sound/musicListening'
 import { publishMusicIndexing } from '@thockdown/visualizer/sound/musicIndexing'
 import { createNativeMusicListening } from './nativeMusicListening'
@@ -27,6 +30,7 @@ import { installNativeSoundscapeVisuals } from './nativeSoundscapeVisuals'
 import { nativeSoundscape } from './backgroundAudioHost'
 import {
   addScanToSet,
+  fileKeyOf,
   createSet,
   deleteSet,
   EMPTY_CATALOG,
@@ -43,15 +47,38 @@ import {
   setSetIcon,
   type MusicCatalog,
   withPoolFilter,
+  nextSong,
   type MusicRotation,
 } from './musicLibrary'
 import { loadMusicLibrary, type NativeMusicPlugin, type ScannedSong } from './nativeMusic'
 import { scanFolder } from './folderScan'
+import { describeSongs } from './songFacts'
 import type { PlayMode } from '@thockdown/visualizer/shared/musicPool'
 
 let catalog: MusicCatalog = EMPTY_CATALOG
 let rotation: MusicRotation = []
 let heardSongId: number | null = null
+/**
+ * The song a step or a choice made here goes to, shown at once: the native
+ * side takes a moment to open and decode it, and the screen must not wait
+ * for the audio. Cleared when the next song is heard, which is then shown
+ * (normally this one; another if the native side passed over a song it
+ * could not open). Only what is SHOWN: the heard clock, the visualizer and
+ * the beat map follow the song heard (createNativeMusicListening).
+ */
+let steppedSongId: number | null = null
+
+/** The song shown as playing: a step's target until the next song is heard, else the song heard. */
+function shownSongId(): number | null {
+  return steppedSongId ?? heardSongId
+}
+
+/** Show `songId` as playing now, ahead of it being heard. */
+function showStep(songId: number | null): void {
+  if (songId === null || songId === shownSongId()) return
+  steppedSongId = songId
+  publish()
+}
 // The music's own levels. Reverb and room are the soundstage's on the phone
 // (the Soundstages tab), so the visualizer's level bars move only the volume.
 let levels: SoundLevels = { volume: loadVolume(), reverb: 0, room: 0 }
@@ -67,24 +94,16 @@ function loadVolume(): number {
     return 1
   }
 }
-const CHANNEL_KEY = 'thockdown:music-channel'
-
 /**
  * The music CHANNEL's switch (the dashboard's CD button): whether music is
  * part of the mix at all. Switched out, the music PAUSES (its position kept)
  * and nothing starts it, here or natively (MusicSession.setChannel: the
  * notification, the schedule), so no song is decoded, rendered or analysed
- * for a mix that leaves it out.
+ * for a mix that leaves it out. The native session holds it, since the car
+ * switches it with this page paused: this is its copy, adopted at start and
+ * followed through `channel` events.
  */
-let channelOn = loadChannel()
-
-function loadChannel(): boolean {
-  try {
-    return localStorage.getItem(CHANNEL_KEY) !== 'off'
-  } catch {
-    return true
-  }
-}
+let channelOn = true
 
 /** The gain the native player is given: the slider's. */
 function heardGain(): number {
@@ -110,6 +129,7 @@ export function setMusicStage(stage: string): void {
  * pool), and resolves once a renderer exists, so a `choose` after it lands.
  */
 export async function startMusic(): Promise<void> {
+  logPlayback(() => `startMusic (playing ${playing}, channel ${channelOn}, stage ${stageJson !== null})`)
   if (!plugin || playing || !channelOn || stageJson === null) return
   setPlaying(true)
   await plugin.play({ stage: stageJson })
@@ -117,6 +137,7 @@ export async function startMusic(): Promise<void> {
 
 /** Pauses the music if it plays. */
 export function pauseMusic(): void {
+  logPlayback(() => `pauseMusic (playing ${playing})`)
   cancelMusicRecovery()
   if (!plugin || !playing) return
   setPlaying(false)
@@ -125,40 +146,27 @@ export function pauseMusic(): void {
 
 /** Switch the music channel in or out of the mix: out, the music pauses. */
 export function setMusicChannel(on: boolean): void {
+  logPlayback(() => `setMusicChannel ${on} (was ${channelOn})`)
+  if (on === channelOn) return
+  // One path for every switch, the page's and the car's: followChannel notifies the readers.
+  followChannel(on)
+  void plugin?.setChannel({ on })
+}
+
+/** The channel as the native session reports it (the page's own switch, or the car's). */
+function followChannel(on: boolean): void {
   if (on === channelOn) return
   channelOn = on
   if (!on) setPlaying(false)
-  void plugin?.setChannel({ on })
-  try {
-    localStorage.setItem(CHANNEL_KEY, on ? 'on' : 'off')
-  } catch {
-    // Storage refused: the switch holds until the app is closed.
-  }
-  for (const listener of playingListeners) listener()
+  publish()
 }
-
-export function readMusicChannel(): boolean {
-  return channelOn
-}
-
-const playingListeners = new Set<() => void>()
 
 function setPlaying(next: boolean): void {
   if (next === playing) return
   playing = next
-  for (const listener of playingListeners) listener()
+  publish()
 }
 
-/** Whether the music plays, for useSyncExternalStore. */
-export function readMusicPlaying(): boolean {
-  return playing
-}
-
-/** Told when the music starts or stops playing, or its channel is switched (readMusicChannel). */
-export function subscribeMusicPlaying(listener: () => void): () => void {
-  playingListeners.add(listener)
-  return () => playingListeners.delete(listener)
-}
 
 /**
  * Plays `songId` (a song tapped in a list): a real start of playback, so the
@@ -169,9 +177,12 @@ export function subscribeMusicPlaying(listener: () => void): () => void {
  * renderer exists, so the `choose` after it lands.
  */
 async function playSong(songId: number): Promise<void> {
+  logPlayback(() => `playSong ${songId}`)
+  frameEvent(() => `PRESS song ${songId}`, true)
   if (!plugin || stageJson === null) return
   setMusicChannel(true)
   setPlaying(true)
+  showStep(songId)
   // choose alone starts playback natively (MusicSession.choose), silent until
   // the chosen song is heard: a play first would let the paused song be heard.
   await plugin.setStage({ stage: stageJson })
@@ -218,7 +229,7 @@ async function addFolderTo(slot: PlaylistSlot): Promise<boolean> {
     waiting = []
   }
   try {
-    await scanFolder(plugin, uri, new Set(catalog.songs.map((song) => song.filePath)), publishMusicIndexing, (paths, added) => {
+    await scanFolder(plugin, uri, new Set(catalog.songs.map((song) => fileKeyOf(song.filePath))), publishMusicIndexing, (paths, added) => {
       if (paths.length > 0) catalog = addScanToSet(catalog, slot, uri, paths, [])
       waiting.push(...added)
       const now = performance.now()
@@ -242,6 +253,53 @@ async function addFolderTo(slot: PlaylistSlot): Promise<boolean> {
   }
 }
 
+/**
+ * Single files picked into `slot`, each its own source with its own kept
+ * grant: the songs new to the library are read as a folder's are (the
+ * indexing bar counts them), those already in it join the set. A file whose
+ * name is no format the phone plays gives its grant back. A file from a
+ * provider whose document ids are not paths (the system's Audio view names
+ * a file by number) has no folder or file name in its path, so an untitled
+ * one is named by the file name the picker reported.
+ */
+async function addFilesTo(slot: PlaylistSlot): Promise<boolean> {
+  if (!plugin) return false
+  const { files } = await plugin.pickFiles()
+  const songs = files.filter((file) => isAudioFilePath(file.name) || isAudioFilePath(file.uri))
+  release(files.filter((file) => !songs.includes(file)).map((file) => file.uri))
+  if (songs.length === 0) return false
+  const known = new Set(catalog.songs.map((song) => fileKeyOf(song.filePath)))
+  const fresh = songs.filter((file) => !known.has(fileKeyOf(file.uri)))
+  const nameOf = new Map(songs.map((file) => [file.uri, file.name]))
+  let shown = -Infinity
+  const join = (uri: string, added: ScannedSong[]) => {
+    catalog = addScanToSet(catalog, slot, uri, [uri], added)
+  }
+  try {
+    for (const file of songs) if (!fresh.includes(file)) join(file.uri, [])
+    const total = songs.length
+    const alreadyKnown = total - fresh.length
+    const scanning = { done: total, total }
+    publishMusicIndexing({ scanning, indexing: { done: alreadyKnown, total } })
+    await describeSongs(plugin, fresh.map((file) => file.uri), (song, done) => {
+      const name = nameOf.get(song.filePath) ?? ''
+      const titled = song.title || isAudioFilePath(song.filePath) ? song : { ...song, title: name.replace(/\.[^.]*$/, '') }
+      join(song.filePath, [titled])
+      publishMusicIndexing({ scanning, indexing: { done: alreadyKnown + done, total } })
+      const now = performance.now()
+      if (now - shown >= SCAN_SHOW_MS) {
+        shown = now
+        publish()
+      }
+    })
+    return true
+  } finally {
+    writeCatalog()
+    publish()
+    publishMusicIndexing(null)
+  }
+}
+
 function release(uris: readonly string[]): void {
   for (const uri of uris) void plugin?.releaseFolder({ uri })
 }
@@ -253,11 +311,17 @@ const actions = {
   // song is heard, seconds after a step, so a step decided here could start
   // the same song again.
   jumpSong(direction: -1 | 1) {
+    logPlayback(() => `jumpSong ${direction} (playing ${playing})`)
     if (!plugin) return
     if (!playing) {
       void startMusic()
       return
     }
+    // NEXT is shown at once: the same pick the renderer makes (musicSandbox.ts's
+    // musicJump), from the rotation it reports on every move ('rotation').
+    // PREVIOUS walks the renderer's history, which this page does not hold,
+    // so it is shown when heard.
+    if (direction > 0) showStep(nextSong(catalog, rotation, shownSongId()).song?.id ?? null)
     void plugin.jump({ direction })
   },
   playFromPool(id: number) {
@@ -293,11 +357,11 @@ const actions = {
   async removeFromMusicSet(slot: PlaylistSlot, songIds: number[]) {
     commit(removeFromSet(catalog, slot, songIds))
   },
-  // The phone adds FOLDERS only: the folder picker grants a tree, which is
-  // what keeps the app free of storage permissions, and one grant per folder
-  // rather than one per song.
-  addToMusicSet: (slot: PlaylistSlot) => addFolderTo(slot),
-  addSources: ['folder'] as const,
+  // Both through the system's pickers, which keeps the app free of storage
+  // permissions: a folder is one grant for its whole tree, a file one grant
+  // of its own (the system keeps at most 512 an app, MusicPlugin.pickFiles).
+  addToMusicSet: (slot: PlaylistSlot, source: MusicAddSource) => (source === 'files' ? addFilesTo(slot) : addFolderTo(slot)),
+  addSources: ['files', 'folder'] as const,
   // Nothing is dropped from a file manager on a phone.
   addPathsToMusicSet: async () => false,
   setPoolFilter(filter: MusicPoolFilter) {
@@ -320,31 +384,24 @@ const actions = {
 }
 
 /** How the pool plays (musicPool.ts's PlayMode): the dashboard's play mode menu. */
-export function readPlayMode(): PlayMode {
-  return catalog.playMode
-}
-
 export function setPlayMode(playMode: PlayMode): void {
   if (playMode !== catalog.playMode) commit({ ...catalog, playMode })
 }
 
-const playModeListeners = new Set<() => void>()
-
-/** Called whenever the catalog is published, the play mode included. */
-export function subscribePlayMode(listener: () => void): () => void {
-  playModeListeners.add(listener)
-  return () => playModeListeners.delete(listener)
-}
-
 function publish(): void {
-  for (const listener of playModeListeners) listener()
   const slots = catalog.sets.map((set) => set.slot)
   publishNowPlaying({
     ...actions,
-    song: entryOf(heardSongId),
-    pool: { slots, active: catalog.activeSetIds, counts: setCounts(catalog), filter: catalog.filter },
+    song: entryOf(shownSongId()),
+    pool: { slots, active: catalog.activeSetIds, counts: setCounts(catalog), filter: catalog.filter, playMode: catalog.playMode },
     musicSets: catalog.sets,
     levels,
+    setPlayMode,
+    musicChannel: channelOn,
+    musicPlaying: playing,
+    setMusicChannel,
+    startMusic,
+    pauseMusic,
   })
 }
 
@@ -366,20 +423,25 @@ export async function startMobileMusicPlayer(native: NativeMusicPlugin): Promise
   // spectrum and signals, nativeSoundscapeVisuals.ts), each at the gain it is heard at.
   const soundscapeVisuals = nativeSoundscape && installNativeSoundscapeVisuals(nativeSoundscape)
   setMusicListening(createNativeMusicListening(native, (songId) => entryOf(songId), heardGain, soundscapeVisuals))
-  // The channel first, so a session left playing with it switched out is paused before its state is read.
-  await native.setChannel({ on: channelOn })
-  setPlaying((await native.getState()).playing)
+  const state = await native.getState()
+  followChannel(state.channel)
+  setPlaying(state.playing)
   void native.setVolume({ volume: heardGain() })
   publish()
   const handle = await native.addListener('heard', (heard) => {
+    if (heard.playing !== playing) logPlayback(() => `heard: playing ${heard.playing}`)
     setPlaying(heard.playing)
     if (heard.songId === heardSongId) return
+    logPlayback(() => `heard: song ${heard.songId}`)
     heardSongId = heard.songId
-    // A new song means the renderer picked (or was told to): its rotation moved.
-    void native.getLibrary().then((library) => {
-      rotation = sanitizeRotation(JSON.parse(library.rotation || '[]'))
-      publish()
-    })
+    steppedSongId = null
+    publish()
+  })
+  // Every move of the renderer's rotation, as it happens: the queue the lists
+  // show, and the pick a NEXT shown at once is made from.
+  const rotated = await native.addListener('rotation', ({ rotation: json }) => {
+    rotation = sanitizeRotation(JSON.parse(json || '[]'))
+    publish()
   })
   // The renderer died (MusicRenderer's onFailure): logged, and the music
   // started again once, where the session left it. Nothing to play is logged
@@ -394,6 +456,7 @@ export async function startMobileMusicPlayer(native: NativeMusicPlugin): Promise
     catalog = sanitizeCatalog(JSON.parse(json))
     publish()
   })
+  const switched = await native.addListener('channel', ({ on }) => followChannel(on))
   const failure = await native.addListener('failure', ({ message }) => {
     // Restarted only if it was heard playing: a renderer that died while paused stays paused.
     if (playing && message.startsWith('Music renderer stopped')) recovery.fail(message)
@@ -403,8 +466,10 @@ export async function startMobileMusicPlayer(native: NativeMusicPlugin): Promise
     recovery.cancel()
     cancelMusicRecovery = () => {}
     void handle.remove()
+    void rotated.remove()
     void failure.remove()
     void edited.remove()
+    void switched.remove()
     setMusicLibraryReads(null)
     plugin = null
   }

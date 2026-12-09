@@ -1,0 +1,87 @@
+/* The interface fonts every app offers (uiTypography.ts's UI_FONT_OPTIONS),
+   beside look.css's Geo. Nova Mono and VT323 are visualizer.css's. A face
+   downloads only once something uses it. */
+
+@font-face {
+  font-family: 'Sour Gummy';
+  src: url('./fonts/SourGummy-Regular.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: 'Sour Gummy';
+  src: url('./fonts/SourGummy-Medium.woff2') format('woff2');
+  font-weight: 500;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: 'Sour Gummy';
+  src: url('./fonts/SourGummy-Bold.woff2') format('woff2');
+  font-weight: 700;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: 'Boogaloo';
+  src: url('./fonts/Boogaloo-Regular.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: 'IBM Plex Sans';
+  src: url('./fonts/IBMPlexSans-Regular.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: 'IBM Plex Sans';
+  src: url('./fonts/IBMPlexSans-Bold.woff2') format('woff2');
+  font-weight: 700;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: 'Alata';
+  src: url('./fonts/Alata-Regular.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: 'Carter One';
+  src: url('./fonts/CarterOne-Regular.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: 'Ceviche One';
+  src: url('./fonts/CevicheOne-Regular.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: 'Unica One';
+  src: url('./fonts/UnicaOne-Regular.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: 'Sniglet';
+  src: url('./fonts/Sniglet-Regular.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: 'Kelly Slab';
+  src: url('./fonts/KellySlab-Regular.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+}

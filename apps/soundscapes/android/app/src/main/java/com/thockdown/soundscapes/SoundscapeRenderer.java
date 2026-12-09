@@ -61,9 +61,13 @@ final class SoundscapeRenderer {
     private volatile boolean signals = false;
     private volatile VisualsSink visualsSink = null;
     private volatile boolean visualsChanged = false;
+    /** OutputLane.enter asked for the stream to be rendered again from the playhead (reEnter). */
+    private volatile boolean enterWanted = false;
     private boolean woken = false;
     /** The configuration in force; only the renderer's thread reads or writes it. */
     private String applied = null;
+    /** Whether the playback log still waits for the first chunks rendered after a change; only the renderer's thread reads or writes it. */
+    private boolean tracingChunks = false;
     /** The length a pending change carries to mean a restart rather than a configure or a transition. */
     private static final double RESTART = -1;
 
@@ -90,6 +94,17 @@ final class SoundscapeRenderer {
     /** Start `configurationJson` afresh, nothing of what played before carried over (RenderAhead's restart). */
     void restart(String configurationJson) {
         pending.add(new Object[] { configurationJson, RESTART });
+        wake();
+    }
+
+    /**
+     * ENTER FROM SILENCE (OutputLane.enter): the lane dropped its queue past
+     * the playhead, so the stream is rendered again from there with the
+     * settings as they are now (RenderAheadEngine.enter), and the lane rises
+     * from the first frame written.
+     */
+    void reEnter() {
+        enterWanted = true;
         wake();
     }
 
@@ -126,7 +141,9 @@ final class SoundscapeRenderer {
     private void run() {
         JavaScriptIsolate isolate = null;
         try {
+            long openNanos = System.nanoTime();
             isolate = SharedSandbox.openRendererIsolate(context, SharedSandbox.SOUNDSCAPE_RENDERER);
+            PlaybackLog.add("soundscape renderer: sandbox open in " + (System.nanoTime() - openNanos) / 1_000_000 + " ms");
             JSONObject init = new JSONObject();
             init.put("sampleRate", output.sampleRate);
             init.put("seed", (int) (System.nanoTime() & 0x7fffffff));
@@ -141,6 +158,7 @@ final class SoundscapeRenderer {
                     // A restart is applied even when the settings are the same: what changes is where they start from.
                     if (seconds != RESTART && configuration.equals(applied)) continue;
                     applied = configuration;
+                    long askedNanos = System.nanoTime();
                     // The playhead first, so a splice is measured from now.
                     isolate.evaluateJavaScriptAsync("soundscapeStep(" + output.playheadFrame() + ", 0)").get();
                     isolate.evaluateJavaScriptAsync(seconds == RESTART
@@ -148,6 +166,18 @@ final class SoundscapeRenderer {
                         : seconds > 0
                         ? "soundscapeTransition(" + JSONObject.quote(configuration) + ", " + seconds + ")"
                         : "soundscapeConfigure(" + JSONObject.quote(configuration) + ")").get();
+                    // A lane held silent for this change (OutputLane.holdSilent) rises from its first frame.
+                    output.armEntry();
+                    PlaybackLog.add("soundscape renderer: " + (seconds == RESTART ? "restart" : seconds > 0 ? "transition" : "configure")
+                        + " applied in " + (System.nanoTime() - askedNanos) / 1_000_000 + " ms");
+                    tracingChunks = true;
+                }
+                if (enterWanted) {
+                    enterWanted = false;
+                    isolate.evaluateJavaScriptAsync("soundscapeStep(" + output.playheadFrame() + ", 0)").get();
+                    isolate.evaluateJavaScriptAsync("soundscapeEnter()").get();
+                    output.armEntry();
+                    PlaybackLog.add("soundscape renderer: entered from silence");
                 }
                 if (visualsChanged) {
                     visualsChanged = false;
@@ -158,6 +188,10 @@ final class SoundscapeRenderer {
                 String result = isolate.evaluateJavaScriptAsync(
                     "soundscapeStep(" + output.playheadFrame() + ", " + MAX_CHUNKS_PER_STEP + ", " + (output.committedSec() + SPLICE_SLACK_SEC) + ")").get();
                 JSONArray chunks = new JSONArray(result);
+                if (tracingChunks && chunks.length() > 0) {
+                    tracingChunks = false;
+                    PlaybackLog.add("soundscape renderer: first chunks after the change written");
+                }
                 for (int index = 0; index < chunks.length(); index += 1) {
                     JSONObject chunk = chunks.getJSONObject(index);
                     output.write(chunk.getLong("s"), SharedSandbox.decodeHalfScale(chunk.getString("d")));

@@ -1,10 +1,13 @@
 import type { KeystrokeSoundPreferences } from './keystrokeSounds';
 import type { OptionsSectionId } from './optionsSections';
 import type { MusicSetListGrouping } from '@thockdown/visualizer/shared/musicSetList';
+import type { PlayMode } from '@thockdown/visualizer/shared/musicPool';
 import type { SidebarSections } from './sidebarSections';
 import type { EqPoint } from '@thockdown/visualizer/shared/musicEqCurve';
 import type { SoundstagePreferences } from '@thockdown/visualizer/shared/soundstages';
-import type { MusicBarRow, MusicPoolFilter } from '@thockdown/visualizer/shared/audioPlayer';
+import type { TimerSettings } from '@thockdown/visualizer/schedule/timer';
+import type { Schedule } from '@thockdown/visualizer/schedule/schedule';
+import type { MusicPoolFilter } from '@thockdown/visualizer/shared/audioPlayer';
 import type { FeatureToggles } from './features';
 import type { TypingTrailSettings } from './typingTrailSettings';
 import type { VisualizerFont } from '@thockdown/visualizer/shared/visualizerFont';
@@ -30,7 +33,7 @@ export const APP_STATE_CHANNELS = {
   saveWindowState: 'state:window:save',
 } as const satisfies InvokeChannels<AppStateApi>;
 
-export type SidebarMode = 'date' | 'category' | 'archive' | 'trash' | 'external' | 'songs' | 'soundscapes' | 'find' | 'options';
+export type SidebarMode = 'date' | 'category' | 'archive' | 'trash' | 'external' | 'dashboard' | 'schedules' | 'soundstages' | 'visualizer' | 'songs' | 'layouts' | 'keystrokeSounds' | 'generalOptions' | 'soundscapes' | 'find' | 'options';
 
 export interface PersistedSidebarViewState {
   scrollTop?: number;
@@ -90,10 +93,10 @@ export interface PersistedMenuState {
   editorFontSize?: number;
   editorSpacing?: number;
   editorGlyphPaddingPx?: number;
-  /** Options > Visualizer (its font); absent in a save from before it existed, and then the defaults (shared/visualizerFont.ts). */
+  /** Soundkeeper > Visualizer (its font); absent in a save from before it existed, and then the defaults (shared/visualizerFont.ts). */
   visualizerFont?: VisualizerFont;
   /**
-   * Options > Visualizer: how the visualizer follows the music, one setting
+   * Soundkeeper > Visualizer: how the visualizer follows the music, one setting
    * for every layout (its colours are each layout's). Absent in a save from
    * before it became global, until `electron/visualizerTuningMigration.ts`
    * writes the active layout's there; the renderer then takes the defaults.
@@ -221,11 +224,19 @@ export interface PersistedMenuState {
   musicMuted?: boolean;
   /** Reverb bypassed; both the reverb and the room button reflect this one flag. */
   musicReverbBypassed?: boolean;
-  /** What the music bar's second row shows (`audioPlayer.ts`'s `MusicBarRow`). */
-  musicBarRow?: MusicBarRow;
+  /** The soundscape's channel switch (the music bar's soundscape button); absent reads as on. */
+  soundscapeChannel?: boolean;
+  /** Soundkeeper's timer (timer.ts): its length and whether it runs. */
+  soundkeeperTimer?: TimerSettings;
+  /** Soundkeeper's schedule (schedule.ts), as on the phone. */
+  soundkeeperSchedule?: Schedule;
   musicActiveSlots?: number[];
   /** The pool's search (`audioPlayer.ts`'s `MusicPoolFilter`), set in the visualizer. */
   musicPoolFilter?: MusicPoolFilter;
+  /** The order the pool plays in (`musicPool.ts`'s `PlayMode`). */
+  musicPlayMode?: PlayMode;
+  /** Whether the music's channel is in the mix (`sound/nowPlaying.ts`'s `musicChannel`). */
+  musicChannel?: boolean;
   /** The music's soundstages (`shared/soundstages.ts`): the last factory stage, the custom stage, the saved ones. */
   musicSoundstages?: SoundstagePreferences;
   /** The music's EQ curve (`shared/musicEqCurve.ts`). */
@@ -250,7 +261,7 @@ export interface PersistedMenuState {
   /** The typing trail's tuning (Options > Typing Trail; on/off is `features.typingTrail`); see typingTrail/typingTrail.ts. Saved as `flow` before 0.7.4, read from there by `sanitizeMenu`. */
   typingTrail?: TypingTrailSettings;
   speedReading?: SpeedReadingSettings;
-  /** The visualizer's per-device delay (Options > Visualizer; on/off is `features.visualizer`); see sound/musicBeat.ts. */
+  /** The visualizer's per-device delay (Soundkeeper > Visualizer; on/off is `features.visualizer`); see sound/musicBeat.ts. */
   beat?: BeatSettings;
   /** How flashing follows the music (Options > Advanced > Flashing), an index into FLASH_MATCHINGS: global, the caret's blink being the one reader today. */
   flashMatching?: number;

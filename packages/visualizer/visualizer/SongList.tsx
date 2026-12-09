@@ -1,8 +1,9 @@
 /**
  * The visualizer's song list: a ring in queue order (`shared/musicPool.ts`),
- * initially cut at the playing song and laid out top to bottom, in the
- * rectangle `songListArea` gives, one entry on every other row. It wraps
- * endlessly when the pool is larger than the visible list. For a smaller
+ * in Mix cut at the playing song; in folder and artist/album modes it keeps
+ * the pool's natural order. It is laid out top to bottom, in the rectangle
+ * `songListArea` gives, one entry on every other row. It wraps endlessly when
+ * the pool is larger than the visible list. For a smaller
  * pool, its songs stay contiguous at the top and the unused slots stay empty
  * at the bottom; scrolling recycles each song from the top to the end without
  * ever showing the same song twice.
@@ -16,8 +17,8 @@
  * the list nothing moves: the pressed entry only takes the letterbox plate.
  * Two seconds after the pointer leaves, the list scrolls to the playing song
  * on the reader's smooth-scroll curve (`buildScrollPlanFromCurrentParams`)
- * but still a whole entry at a time, so text never leaves the grid; the
- * playing song is then re-cut at the top.
+ * but still a whole entry at a time, so text never leaves the grid. In Mix it
+ * is re-cut at the top; the two natural orders keep the song in its position.
  *
  * NO PER-FRAME RENDERING: the cells are built once per layout and written
  * imperatively, and only when the entry a slot shows actually changes; the
@@ -25,20 +26,20 @@
  * else. React renders this component again only when the layout does.
  */
 
+import { pointInElement } from '@thockdown/interaction/screenFrame'
 import { hitFrame } from './hitFrame'
 import { useEffect, useRef } from 'react'
 import { hasLeftHoldGrace } from '@thockdown/interaction/holdTiming'
 import { attachRowFingerPan, createRowWheel } from '../scroll/rowWheel'
 import { buildScrollPlanFromCurrentParams, sampleScrollPlan } from '@thockdown/interaction/ScrollCurvePlan'
-import { readNowPlaying, subscribeNowPlaying } from '../sound/nowPlaying'
+import { readNowPlaying } from '../sound/nowPlaying'
 import { songListTitleText, type MusicSongEntry } from '../shared/audioPlayer'
 import { dropWideGlyphs } from './cellGlyphs'
-import { claimPlayback, commitPoolFilterDraft, readShownPoolFilter, subscribePoolFilterDraft } from './poolFilterDraft'
+import { playFromPoolList, poolFromPlaying, readPoolQueue, subscribePoolQueue } from '../shared/poolQueue'
 import { middleStripOf, setMiddleHoles } from './middleHoles'
 import { LIST_RETURN_GRACE_MS } from './listWindow'
 import { listRing, shortestListDistance, wrapListIndex } from './songListRing'
 import { songListEntry, type VisualizerLayout } from './visualizerLayout'
-import { musicLibraryReads } from '../shared/musicLibraryReads'
 
 export type SongListArea = { column: number; row: number; columns: number; rows: number; slots: number }
 
@@ -109,12 +110,6 @@ export function SongList({ layout, area, glyphFont }: { layout: VisualizerLayout
     let travel: number | null = null
     let returnHomeTimeout: number | null = null
 
-    const fromPlaying = (pool: MusicSongEntry[]): MusicSongEntry[] => {
-      const id = readNowPlaying().song?.id
-      const index = id === undefined ? -1 : pool.findIndex((song) => song.id === id)
-      return index <= 0 ? pool : [...pool.slice(index), ...pool.slice(0, index)]
-    }
-
     const draw = () => {
       const currentId = readNowPlaying().song?.id
       for (let slot = 0; slot < slots.length; slot += 1) {
@@ -172,8 +167,10 @@ export function SongList({ layout, area, glyphFont }: { layout: VisualizerLayout
       travel = null
     }
     /** Re-cut the ring at the playing song, which is now in the top slot. */
+    const playMode = () => readNowPlaying().pool?.playMode ?? 'mix'
     const recut = () => {
-      songs = fromPlaying(songs)
+      if (playMode() !== 'mix') return
+      songs = poolFromPlaying(songs, readNowPlaying().song?.id, 'mix')
       ring = listRing(songs)
       offset = 0
       for (const cells of slots) cells.shown = '\u0000'
@@ -210,51 +207,39 @@ export function SongList({ layout, area, glyphFont }: { layout: VisualizerLayout
       isBlocked: () => false,
     })
 
-    // The pool's order is re-read whenever a write to it can have happened
-    // (see NowPlaying.pool), or the filter's fields change. While the reader is turning
+    // The pool in queue order (shared/poolQueue.ts). While the pointer is over
     // the list it keeps the song at the top; otherwise it shows the playing song at the top.
-    let request = 0
-    let lastSong = readNowPlaying().song
-    let lastPool = readNowPlaying().pool
-    let lastFilter = readShownPoolFilter()
-    const refresh = async () => {
-      const ticket = ++request
-      const pool = readNowPlaying().pool
-      const next = pool ? await musicLibraryReads()?.getPool({ slots: [...pool.slots], filter: readShownPoolFilter() }) ?? [] : []
-      if (ticket !== request) return
+    const onQueue = () => {
+      const next = readPoolQueue().songs
+      if (next === null) return
+      const mode = playMode()
       const preservePosition = hovered || travel !== null || returnHomeTimeout !== null
       const topSong = ring[wrapListIndex(offset, ring.length)]
       const anchor = topSong ?? songs[0] ?? null
       const at = preservePosition && anchor ? next.findIndex((song) => song.id === anchor.id) : -1
-      if (at < 0) {
+      if (mode === 'mix' && at < 0) {
         stopTravel()
-        songs = fromPlaying(next)
+        songs = poolFromPlaying(next, readNowPlaying().song?.id, mode)
         ring = listRing(songs)
         offset = 0
-      } else {
+      } else if (mode === 'mix') {
         songs = [...next.slice(at), ...next.slice(0, at)]
         ring = listRing(songs)
         offset = topSong ? 0 : wrapListIndex(offset, ring.length)
+        if (!hovered && returnHomeTimeout === null) travelHome()
+      } else {
+        songs = [...next]
+        ring = listRing(songs)
+        const naturalAnchor = preservePosition && anchor ? songs.findIndex((song) => song.id === anchor.id) : -1
+        if (naturalAnchor >= 0) offset = naturalAnchor
+        else if (offset >= ring.length) offset = Math.max(0, ring.length - 1)
         if (!hovered && returnHomeTimeout === null) travelHome()
       }
       for (const cells of slots) cells.shown = '\u0000'
       draw()
     }
-    void refresh()
-    const unsubscribe = subscribeNowPlaying(() => {
-      const { song, pool } = readNowPlaying()
-      if (song === lastSong && pool === lastPool) return
-      lastSong = song
-      lastPool = pool
-      void refresh()
-    })
-    // The filter's fields, as typed: the list follows them before playback does.
-    const unsubscribeFilter = subscribePoolFilterDraft(() => {
-      const filter = readShownPoolFilter()
-      if (filter === lastFilter) return
-      lastFilter = filter
-      void refresh()
-    })
+    const unsubscribe = subscribePoolQueue(onQueue)
+    onQueue()
 
     const onEnter = () => {
       hovered = true
@@ -285,26 +270,23 @@ export function SongList({ layout, area, glyphFont }: { layout: VisualizerLayout
           if (release.pointerId !== pointerId) return
           window.removeEventListener('pointerup', end, true)
           window.removeEventListener('pointercancel', end, true)
-          if (release.type === 'pointerup' && !hasLeftHoldGrace(origin, release)) play(event.clientY)
+          if (release.type === 'pointerup' && !hasLeftHoldGrace(origin, release)) play(event.clientX, event.clientY)
         }
         window.addEventListener('pointerup', end, true)
         window.addEventListener('pointercancel', end, true)
         return
       }
-      play(event.clientY)
+      play(event.clientX, event.clientY)
     }
-    const play = (clientY: number) => {
+    const play = (clientX: number, clientY: number) => {
       // The hit frame starts half a box above the first entry and gives each
       // entry its row plus half the empty row either side (hitFrame.ts), so
       // the entries' targets meet with no dead row between them.
-      const slot = Math.floor((clientY - hit.getBoundingClientRect().top) / (2 * boxPx))
+      const slot = Math.floor(pointInElement(hit, clientX, clientY).y / (2 * boxPx))
       if (slot >= ring.length) return
       const song = ring[wrapListIndex(offset + slot, ring.length)]
       if (!song) return
-      // A song chosen from the list as filtered is played from that pool.
-      commitPoolFilterDraft()
-      claimPlayback()
-      readNowPlaying().playFromPool(song.id)
+      playFromPoolList(song)
     }
     hit.addEventListener('wheel', wheel.handleWheel, { passive: false })
     // A finger swiping the list turns it a whole entry (two rows of boxes) at a time.
@@ -318,9 +300,7 @@ export function SongList({ layout, area, glyphFont }: { layout: VisualizerLayout
     hit.addEventListener('pointerdown', onPress)
 
     return () => {
-      request += 1
       unsubscribe()
-      unsubscribeFilter()
       stopTravel()
       if (returnHomeTimeout !== null) window.clearTimeout(returnHomeTimeout)
       wheel.stop('unmount')

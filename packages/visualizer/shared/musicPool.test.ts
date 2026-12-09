@@ -176,11 +176,34 @@ describe('folder order', () => {
       { id: 2, filePath: '/m/a/2.mp3', due: 1, likes: 0 },
       { id: 3, filePath: '/m/b/9.mp3', due: 2, likes: 0 },
     ]
-    expect(queueOrder(pool, 'order').map((song) => song.id)).toEqual([2, 3, 1])
-    expect(advance(pool, 'order', 2)).toEqual({ song: pool[2], changes: [] })
-    expect(advance(pool, 'order', 1).song?.id).toBe(2)
-    expect(advance(pool, 'order', null).song?.id).toBe(2)
-    expect(choose(pool, 'order', 2, 1)).toEqual({ song: pool[0], changes: [] })
-    expect(stepBack(pool, 'order', 3, 2)).toEqual([])
+    expect(queueOrder(pool, 'folder').map((song) => song.id)).toEqual([2, 3, 1])
+    expect(advance(pool, 'folder', 2)).toEqual({ song: pool[2], changes: [] })
+    expect(advance(pool, 'folder', 1).song?.id).toBe(2)
+    expect(advance(pool, 'folder', null).song?.id).toBe(2)
+    expect(choose(pool, 'folder', 2, 1)).toEqual({ song: pool[0], changes: [] })
+    expect(stepBack(pool, 'folder', 3, 2)).toEqual([])
+  })
+
+  it('orders Android document URIs by their decoded folder path', () => {
+    const pool = [
+      { id: 1, filePath: 'content://provider/tree/t/document/primary%3AMusic%2FTrack%2010.mp3', due: 0, likes: 0 },
+      { id: 2, filePath: 'content://provider/tree/t/document/primary%3AMusic%2FTrack%202.mp3', due: 1, likes: 0 },
+    ]
+    expect(queueOrder(pool, 'folder').map((song) => song.id)).toEqual([2, 1])
+  })
+})
+
+describe('artist and album order', () => {
+  it('orders by displayed artist, album and title, with natural numeric comparison', () => {
+    const pool = [
+      { id: 1, filePath: '/m/z.mp3', due: 0, likes: 0, artist: 'Zed', album: 'One', title: 'Track 1' },
+      { id: 2, filePath: '/m/b.mp3', due: 1, likes: 0, artist: 'Amy', album: 'Two', title: 'Track 10' },
+      { id: 3, filePath: '/m/a.mp3', due: 2, likes: 0, artist: 'Amy', album: 'Two', title: 'Track 2' },
+      { id: 4, filePath: '/m/c.mp3', due: 3, likes: 0, artist: 'Amy', album: 'One', title: 'Track 1' },
+    ]
+    expect(queueOrder(pool, 'artist').map((song) => song.id)).toEqual([4, 3, 2, 1])
+    expect(advance(pool, 'artist', 3)).toEqual({ song: pool[1], changes: [] })
+    expect(choose(pool, 'artist', 1, 2)).toEqual({ song: pool[1], changes: [] })
+    expect(stepBack(pool, 'artist', 3, 2)).toEqual([])
   })
 })

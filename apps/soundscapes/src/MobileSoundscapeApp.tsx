@@ -12,18 +12,20 @@
  * same preferences state on its return (followSession), so those controls
  * are more controls, not a second path to the engine.
  */
-import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactElement } from 'react'
+import { logPlayback } from './playbackLog'
+import { resumeDebugLogs } from './debugLogs'
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react'
+import { useDisplayMode } from './useDisplayMode'
 import { readNowPlaying, subscribeNowPlaying } from '@thockdown/visualizer/sound/nowPlaying'
 import { useOutputDevice } from '@thockdown/visualizer/sound/outputDevice'
 import { soundscapeConfiguration, soundscapeEngine } from '@thockdown/soundscape/SoundscapeEngine'
 import { volumeGain } from '@thockdown/audio/volumeLaw'
+import { timerEndFadeSec } from '@thockdown/audio/fades'
 import { sessionHeard, setSoundscapeVisualsHeardGain } from './nativeSoundscapeVisuals'
 import { resumedOutputContext } from '@thockdown/soundscape/audioOutputBus'
 import {
   activeSoundscape,
-  fromSoundscapeEditingView,
   moveSoundscapePreset,
-  soundscapeEditingView,
   setSoundscapeIcon,
   soundscapePresets,
   type SoundscapePreferences,
@@ -62,15 +64,16 @@ import {
   savePreferences,
   type MobileLook,
   loadUiFontScale,
+  loadUiFontStyle,
+  saveUiFontStyle,
   saveUiFontScale,
   DEFAULT_PHONE_UI_FONT_SCALE,
 } from './preferencesStore'
 import { currentEntryId, currentSoundscapeName, followSession, sessionEntries } from './sessionEntries'
-import { musicScheduleEvents, sanitizeSchedule, scheduleEvents, type Schedule } from './schedule'
-import { ScheduleDock, ScheduleRows } from './ScheduleRows'
-import { activeTimerSeconds, durationLabel, fadeSecFor, remainingText, type TimerSettings } from './timer'
-import { TimerPicker } from './TimerPicker'
-import { DashboardToggleRow, type DashboardToggle } from './DashboardToggleRow'
+import { musicScheduleEvents, needsDeviceVolume, sanitizeSchedule, scheduleEvents, withDeviceVolume, type Schedule } from '@thockdown/visualizer/schedule/schedule'
+import { ScheduleDock, ScheduleRows } from '@thockdown/visualizer/schedule/ScheduleRows'
+import { activeTimerSeconds, durationLabel, remainingText, type TimerSettings } from '@thockdown/visualizer/schedule/timer'
+import { TimerPicker } from '@thockdown/visualizer/schedule/TimerPicker'
 import { PresetMark } from '@thockdown/interaction/PresetMark'
 import { presetsOf, selectPreset } from '@thockdown/interaction/presetList'
 import { VisualizerGlaze } from '@thockdown/visualizer/visualizer/VisualizerGlaze'
@@ -78,9 +81,9 @@ import { DragLayer } from '@thockdown/interaction/DragLayer'
 import { prepareLookTextures } from '@thockdown/look/textures/textureStore'
 import { usePublishLayoutScene } from '@thockdown/visualizer/shared/publishLayoutScene'
 import { lookTextureRequests, useLookTextures } from '@thockdown/look/textures/useLookTextures'
-import { DashboardDock, DashboardSets, DashboardSoundscapes, DockHelpButton, DockHelpRow } from './Dashboard'
+import { DashboardDock, type DockChoice, DashboardSets, DashboardSoundscapes, DockHelpButton, DockHelpRow, CountdownDock } from '@thockdown/visualizer/soundkeeper/Dashboard'
 import { PresetDock, PresetGrid, PresetIconPicker } from '@thockdown/interaction/PresetListControls'
-import { FACTORY_SOUNDSTAGE_IDS, FLAT_SOUNDSTAGE, isFactorySoundstageId, SOUNDSTAGE_KIND, withActiveSoundstage } from '@thockdown/visualizer/shared/soundstages'
+import { FACTORY_SOUNDSTAGE_IDS, isFactorySoundstageId, NEUTRAL_SOUNDSTAGE, SOUNDSTAGE_KIND, withActiveSoundstage } from '@thockdown/visualizer/shared/soundstages'
 import { helpFor } from './helpText'
 import { SoundscapeControls, SubsectionHelp } from '@thockdown/soundscape/SoundscapeOptions'
 import { SoundscapeDock } from '@thockdown/soundscape/SoundscapeDock'
@@ -103,16 +106,20 @@ import { SidebarFrame } from '@thockdown/interaction/SidebarFrame'
 import { MusicLibraryDock, MusicLibraryPanel, MusicSetIconPicker } from '@thockdown/visualizer/library/MusicLibraryPanel'
 import { closeIconPick, isPickingIconFor, readIconPick, setIconPickQuery, subscribeIconPick, toggleIconPick } from '@thockdown/interaction/iconPicker/iconPick'
 import { DEFAULT_MUSIC_SET_LIST_GROUPING, type MusicSetListGrouping } from '@thockdown/visualizer/shared/musicSetList'
-import { DashboardAppSections, MobileTabSelector } from './MobileTabs'
+import { DashboardOptions, MobileTabSelector } from './MobileTabs'
+import type { FontControlsProps } from '@thockdown/interaction/FontControls'
+import { resolveUiFontFamily, UI_FONT_OPTIONS, type UiFontKey } from '@thockdown/look/uiTypography'
 import { useVisualizerLandscape } from './useVisualizerLandscape'
-import { SoundstagesDock, SoundstagesTab } from './SoundstagesTab'
+import { setFrameTurned, TURNED_FRAME_CLASS } from '@thockdown/interaction/screenFrame'
+import { subscribeLaunchTarget } from './launchTarget'
+import { SoundstagesDock, SoundstagesTab } from '@thockdown/visualizer/soundstage/SoundstagesTab'
 import { loadSoundstages, saveSoundstages } from './soundstageStore'
 import { activeSoundstage } from '@thockdown/visualizer/shared/soundstages'
 import { publishSoundstageControls, soundstageControlsFor, steppedSoundstagePreferences } from '@thockdown/visualizer/sound/soundstageControls'
 import { loadTab, saveTab, type MobileTab } from './mobileTabList'
 import { musicStageOf, nativeMusic } from './nativeMusic'
-import { readMusicPlaying, readPlayMode, setMusicStage, setPlayMode, startMobileMusicPlayer, subscribePlayMode } from './mobileMusicPlayer'
-import { mixHeard, switchSoundscapeChannel, toggleMix } from './mixTransport'
+import { setMusicChannel, setMusicStage, startMobileMusicPlayer } from './mobileMusicPlayer'
+import { mixHeard, switchSoundscapeChannel, toggleMix } from '@thockdown/visualizer/sound/mixTransport'
 import { cueTrackerHit } from '@thockdown/visualizer/sound/musicBeat'
 import type { OrbGestures } from '@thockdown/visualizer/visualizer/orbGestures'
 import { loadBeatSettings, loadVisualizerDouble, loadVisualizerFont, loadVisualizerState, saveBeatSettings, saveVisualizerDouble, saveVisualizerFont, saveVisualizerState } from './visualizerStore'
@@ -122,11 +129,13 @@ import { monoFontFamily } from '@thockdown/visualizer/visualizer/visualizerFonts
 import { editVisualizerState, NEUTRAL_VISUALIZER_PRESET, shownVisualizer, VISUALIZER_PRESET_KIND, type VisualizerPresetPreferences } from '@thockdown/visualizer/shared/visualizerPresets'
 import type { VisualizerSettings } from '@thockdown/look/visualizer'
 import { VisualizerSceneControls } from '@thockdown/visualizer/visualizer/VisualizerSceneControls'
-import { BeatDelayControl, BeatSignalControls } from '@thockdown/visualizer/beat/BeatDetectionControls'
+import { BeatDelayControl, BeatSignalControls, ThumperControls } from '@thockdown/visualizer/beat/BeatDetectionControls'
 import { BeatLoopCalibration } from '@thockdown/visualizer/beat/BeatLoopCalibration'
 import { LOOP_03 } from '@thockdown/visualizer/beat/beatLoops'
 import { createNativeBeatLoopPlayer } from './nativeBeatLoop'
 import { useSelectorReorder } from '@thockdown/interaction/useSelectorReorder'
+import { PoolSongList } from '@thockdown/visualizer/library/PoolSongList'
+import { readDashboardPage, showDashboardPage, subscribeDashboardPage } from '@thockdown/visualizer/soundkeeper/dashboardPage'
 
 installSoundscapeFiles()
 
@@ -163,25 +172,6 @@ function TabHelp({ heading }: { heading: string }) {
   )
 }
 
-const SOUNDSCAPE_CHANNEL_KEY = 'thockdown:soundscape-channel'
-
-/** Whether the soundscape's channel is switched into the mix: on unless switched out before. */
-function loadSoundscapeChannel(): boolean {
-  try {
-    return localStorage.getItem(SOUNDSCAPE_CHANNEL_KEY) !== 'off'
-  } catch {
-    return true
-  }
-}
-
-function saveSoundscapeChannel(on: boolean): void {
-  try {
-    localStorage.setItem(SOUNDSCAPE_CHANNEL_KEY, on ? 'on' : 'off')
-  } catch {
-    // Storage refused: the switch holds until the app is closed.
-  }
-}
-
 function clipLengthLabel(minutes: number): string {
   return minutes % 60 === 0 ? `${minutes / 60}h` : `${minutes}m`
 }
@@ -196,15 +186,6 @@ export function MobileSoundscapeApp() {
   // rule), so a stored `enabled` describes a session that no longer exists.
   // A session that outlived this page says otherwise when asked (getState).
   const [preferences, setPreferences] = useState<SoundscapePreferences>(() => ({ ...loadPreferences(), enabled: false }))
-  // The soundscape the Soundscapes tab edits, which need not be the one that
-  // plays (the dashboard picks that): null edits the one that plays.
-  const [editedSoundscapeId, setEditedSoundscapeId] = useState<string | null>(null)
-  const editingView = soundscapeEditingView(preferences, editedSoundscapeId)
-  const applyEditingView = (next: SoundscapePreferences) => {
-    const applied = fromSoundscapeEditingView(preferences, editedSoundscapeId, next)
-    setPreferences(applied.preferences)
-    setEditedSoundscapeId(applied.editedId)
-  }
   const [regular, setRegular] = useState<RegularMode>('stopped')
   const [source, setSource] = useState<SoundSource>('none')
   // The look is one of the desktop's factory visual presets, drawn through
@@ -267,16 +248,41 @@ export function MobileSoundscapeApp() {
   // controls (helpText.ts). The system's back gesture ends it (takeBack,
   // below).
   const [helpMode, setHelpMode] = useState(false)
+  // The dashboard page (dashboardPage.ts): the pool list by default.
+  const dashboardPage = useSyncExternalStore(subscribeDashboardPage, readDashboardPage)
+  const [poolSongFocusRequest, setPoolSongFocusRequest] = useState<{ sequence: number; songId: number | null } | null>(null)
+  const poolSongFocusSequence = useRef(0)
+  const openPoolAtSong = useCallback((songId: number | null) => {
+    poolSongFocusSequence.current += 1
+    setPoolSongFocusRequest({ sequence: poolSongFocusSequence.current, songId })
+    showDashboardPage('songs')
+  }, [])
+  const finishPoolSongFocus = useCallback((sequence: number) => {
+    setPoolSongFocusRequest((request) => request?.sequence === sequence ? null : request)
+  }, [])
   // The visualizer page (VisualizerPage.tsx), opened from the Visualizer tab.
   const [visualizerOpen, setVisualizerOpen] = useState(false)
   const closeVisualizer = useCallback(() => setVisualizerOpen(false), [])
   // The tab shown (MobileTabs.tsx), remembered across launches.
   const [tab, setTab] = useState<MobileTab>(loadTab)
   const selectTab = useCallback((next: MobileTab) => {
+    showDashboardPage('songs')
     setTab(next)
     saveTab(next)
     pageScrollerRef.current?.scrollTo({ top: 0 })
   }, [])
+  // The home-screen widget opens the app on the dashboard, its pool song
+  // list or the visualizer (launchTarget.ts).
+  useEffect(() => subscribeLaunchTarget((target) => {
+    if (target === 'visualizer') {
+      setVisualizerOpen(true)
+      return
+    }
+    setVisualizerOpen(false)
+    setHelpMode(false)
+    selectTab('dashboard')
+    if (target === 'pool') showDashboardPage('songs')
+  }), [selectTab])
   const [songsGrouping, setSongsGrouping] = useState<MusicSetListGrouping>(DEFAULT_MUSIC_SET_LIST_GROUPING)
   // The soundstages (SoundstagesTab.tsx): stored, and the active one sent to the native music whenever it changes.
   const [soundstages, setSoundstages] = useState(loadSoundstages)
@@ -303,7 +309,9 @@ export function MobileSoundscapeApp() {
       const preset = presets.find((entry) => entry.id === id)
       return JSON.stringify(musicStageOf(preset ? preset.settings : activeStage))
     })
-    void nativeMusic.setStageCycle({ ids, stages, activeId: soundstages.activeId })
+    const names = ids.map((id) => presets.find((entry) => entry.id === id)?.name ?? '')
+    const activeName = presets.find((entry) => entry.id === soundstages.activeId)?.name ?? ''
+    void nativeMusic.setStageCycle({ ids, stages, names, activeId: soundstages.activeId, activeName })
   }, [soundstages, activeStage])
   useEffect(() => {
     if (!nativeMusic) return
@@ -334,11 +342,15 @@ export function MobileSoundscapeApp() {
   useEffect(() => saveVisualizerFont(visualizerFont), [visualizerFont])
   const [visualizerDouble, setVisualizerDouble] = useState(loadVisualizerDouble)
   useEffect(() => saveVisualizerDouble(visualizerDouble), [visualizerDouble])
+  // What the screen shows NOW, which follows the visualizer's open state and
+  // double size through one fixed sequence (useDisplayMode.ts).
+  const display = useDisplayMode(visualizerOpen, visualizerDouble, loadVisualizerPage)
   useEffect(() => saveBeatSettings(beatSettings), [beatSettings])
   useEffect(() => {
     if (!nativeMusic) return
     let stop: (() => void) | null = null
     let cancelled = false
+    resumeDebugLogs()
     void startMobileMusicPlayer(nativeMusic).then((stopPlayer) => {
       if (cancelled) stopPlayer()
       else {
@@ -358,6 +370,7 @@ export function MobileSoundscapeApp() {
     ? null
     : helpMode ? () => setHelpMode(false)
     : pickingIcon ? closeIconPick
+    : dashboardPage !== 'songs' && tab === 'dashboard' ? () => showDashboardPage('songs')
     : tab !== 'dashboard' ? () => selectTab('dashboard')
     : null
   const backStepRef = useRef(backStep)
@@ -373,7 +386,7 @@ export function MobileSoundscapeApp() {
     }
   }, [native, backTaken])
   const help = helpMode ? helpFor : undefined
-  const toggleHelp = () => setHelpMode((current) => !current)
+  const toggleHelp = () => { showDashboardPage('songs'); setHelpMode((current) => !current) }
 
   useEffect(() => {
     void nativePlayback.then((supported) => {
@@ -383,15 +396,17 @@ export function MobileSoundscapeApp() {
   }, [])
 
   // The soundscape's CHANNEL in the mix (the dashboard's podcast button):
-  // switched out, it plays on silent, by the engine's channel switch and,
-  // for what the session plays without this page (the schedule), the volume
-  // the session is given.
-  const [soundscapeChannel, setSoundscapeChannel] = useState(loadSoundscapeChannel)
-  useEffect(() => {
-    saveSoundscapeChannel(soundscapeChannel)
-    soundscapeEngine.setChannel(soundscapeChannel)
-  }, [soundscapeChannel])
-  const sessionVolume = soundscapeChannel ? volumeGain(preferences.masterVolume) : 0
+  // switched out, it plays on silent. The native session holds it
+  // (SoundscapeSession.setChannel), since the car and the notification act
+  // with this page paused: the toggle follows its state (`follow` below)
+  // and a press is sent there, never kept here.
+  const [soundscapeChannel, setSoundscapeChannelState] = useState(true)
+  const setSoundscapeChannel = useCallback((on: boolean) => {
+    logPlayback(() => `setSoundscapeChannel ${on}`)
+    setSoundscapeChannelState(on)
+    void nativeSoundscape?.setChannel({ on })
+  }, [])
+  const sessionVolume = volumeGain(preferences.masterVolume)
   // While the volume slider is dragged, only the engine follows it (its
   // setVolume is one small native call a frame). Storing the preferences and
   // handing the session its volume for runs without this page both carry
@@ -404,7 +419,10 @@ export function MobileSoundscapeApp() {
   }, [sessionVolume, volumeDragging])
   // The gain the visualizer weighs the soundscape's signals at: its volume while it is heard. Here, because this page
   // is the one place that knows both its own play and pause and the session's (`follow`, below).
-  const soundscapeHeard = sessionHeard({ regular, source })
+  // Heard means audible: a session playing with its channel switched out is
+  // silent, as SoundscapeSession.isHeard has it, so the transport shows play.
+  // Schedule playback ignores the switch.
+  const soundscapeHeard = sessionHeard({ regular, source }) && (soundscapeChannel || source === 'schedule')
   const soundscapeHeardGain = soundscapeHeard ? sessionVolume : 0
   useEffect(() => setSoundscapeVisualsHeardGain(soundscapeHeardGain), [soundscapeHeardGain])
 
@@ -433,8 +451,36 @@ export function MobileSoundscapeApp() {
       ? current
       : { ...current, entries: current.entries.map((entry) => (entry.setId === null || known.has(entry.setId) ? entry : { ...entry, setId: null })) }))
   }, [libraryLoaded, musicSets])
+  // An entry with no phone volume yet (new, or saved before it had one) takes the phone's volume now.
+  const scheduleNeedsDeviceVolume = needsDeviceVolume(schedule)
+  useEffect(() => {
+    if (!native || !scheduleNeedsDeviceVolume) return
+    void nativeSoundscape!.deviceVolume().then(({ position }) => setSchedule((current) => withDeviceVolume(current, position)))
+  }, [native, scheduleNeedsDeviceVolume])
   const events = useMemo(() => scheduleEvents(schedule), [schedule])
   const musicEvents = useMemo(() => musicScheduleEvents(schedule), [schedule])
+  // The soundstages the entries play through, each as the native music takes
+  // it, CURRENT (an edit of one is heard in the entries that use it; a deleted
+  // one plays as Neutral). Keyed by its JSON text, so an edit of a stage no
+  // entry uses does not re-send the schedule.
+  const scheduleStagesKey = useMemo(() => {
+    const stagePresets = presetsOf(SOUNDSTAGE_KIND, soundstages)
+    const stages: Record<string, string> = {}
+    for (const entry of schedule.entries) {
+      const settings = stagePresets.find((preset) => preset.id === entry.stageId)?.settings ?? NEUTRAL_SOUNDSTAGE
+      stages[entry.stageId] = JSON.stringify(musicStageOf(settings))
+    }
+    return JSON.stringify(stages)
+  }, [schedule.entries, soundstages])
+  const scheduleStages = useMemo(() => JSON.parse(scheduleStagesKey) as Record<string, string>, [scheduleStagesKey])
+  // The events as the native session plays them: each with its owner's gain for that channel and the phone's volume.
+  const nativeEvents = useMemo(() => events.map((event) => ({ ...event, volume: volumeGain(event.mix.soundscape), deviceVolume: event.mix.device ?? -1 })), [events])
+  const nativeMusicEvents = useMemo(() => musicEvents.map((event) => ({
+    ...event,
+    volume: volumeGain(event.mix.music),
+    deviceVolume: event.mix.device ?? -1,
+    stage: event.stageId === null ? null : scheduleStages[event.stageId] ?? null,
+  })), [musicEvents, scheduleStages])
   useEffect(() => {
     // Not before the page has followed the session: the session may have
     // switched the schedule off (a pause from the lock screen) while this
@@ -444,19 +490,50 @@ export function MobileSoundscapeApp() {
     void nativeSoundscape!.setSchedule({
       enabled: schedule.enabled,
       masterVolume: restingSessionVolume,
-      events,
-      musicEvents,
+      events: nativeEvents,
+      musicEvents: nativeMusicEvents,
       entries: presets
         .filter((preset) => named.has(preset.id))
         .map((preset) => ({ id: preset.id, name: preset.name, configuration: JSON.stringify(soundscapeConfiguration(preset.settings)) })),
     })
-  }, [native, hydrated, schedule.enabled, events, musicEvents, presets, restingSessionVolume])
+  }, [native, hydrated, schedule.enabled, events, nativeEvents, nativeMusicEvents, presets, restingSessionVolume])
+
+  // THE AUDITION: the entry docked for editing is heard as it would play
+  // (the session's audition), and every edit of it at once; closing the dock
+  // brings back what was heard before.
+  const auditioned = tab === 'schedules' && editingEntryId !== null
+    ? schedule.entries.find((entry) => entry.id === editingEntryId) ?? null
+    : null
+  const auditionPreset = auditioned?.presetId == null ? null : presets.find((preset) => preset.id === auditioned.presetId) ?? null
+  const auditionKey = auditioned === null ? null : JSON.stringify({
+    entryId: auditioned.id,
+    soundscape: auditionPreset === null ? null : { id: auditionPreset.id, name: auditionPreset.name, configuration: JSON.stringify(soundscapeConfiguration(auditionPreset.settings)) },
+    soundscapeVolume: volumeGain(auditioned.mix.soundscape),
+    setId: auditioned.setId,
+    musicVolume: volumeGain(auditioned.mix.music),
+    stage: scheduleStages[auditioned.stageId] ?? JSON.stringify(musicStageOf(NEUTRAL_SOUNDSTAGE)),
+    deviceVolume: auditioned.mix.device ?? -1,
+  })
+  const auditioning = auditionKey !== null
+  useEffect(() => {
+    if (!native || auditionKey === null) return
+    void nativeSoundscape!.audition({ entry: JSON.parse(auditionKey) })
+  }, [native, auditionKey])
+  useEffect(() => {
+    if (!native || !auditioning) return undefined
+    return () => { void nativeSoundscape!.audition({ entry: null }) }
+  }, [native, auditioning])
 
   // The timer (timer.ts): its active duration and fade go to the session,
   // which counts down; what it reports back is shown under the dock's name.
   const [timer, setTimer] = useState<TimerSettings>(loadTimer)
   // Text size: the desktop's UI Font scale, drawn the same way (--ui-font-scale on the root).
   const [uiFontScale, setUiFontScale] = useState(loadUiFontScale)
+  const [uiFontStyle, setUiFontStyle] = useState(loadUiFontStyle)
+  useLayoutEffect(() => {
+    document.documentElement.style.setProperty('--ui-font-family', resolveUiFontFamily(uiFontStyle))
+    saveUiFontStyle(uiFontStyle)
+  }, [uiFontStyle])
   // Before paint, so the first frame is already at the reader's size.
   useLayoutEffect(() => {
     const factor = uiScaleFactor(uiFontScale)
@@ -468,10 +545,10 @@ export function MobileSoundscapeApp() {
   const timerSeconds = activeTimerSeconds(timer)
   useEffect(() => {
     if (!native) return
-    void nativeSoundscape!.setTimer({ seconds: timerSeconds, fadeSec: fadeSecFor(timerSeconds) })
+    void nativeSoundscape!.setTimer({ seconds: timerSeconds, fadeSec: timerEndFadeSec(timerSeconds) })
   }, [native, timerSeconds])
   const [countdown, setCountdown] = useState<{ endsAtMs: number }>({ endsAtMs: -1 })
-  const editedId = activeSoundscape(editingView).id
+  const editedId = activeSoundscape(preferences).id
   const pickingSoundscapeIcon = isPickingIconFor(iconPick, { kind: 'soundscape', id: editedId })
   useEffect(() => closeIconPick(), [editedId, tab])
 
@@ -494,6 +571,7 @@ export function MobileSoundscapeApp() {
     const follow = (state: SessionState) => {
       setRegular(state.regular)
       setSource(state.source)
+      setSoundscapeChannelState(state.channel)
       setCountdown({ endsAtMs: state.endsAtMs })
       setPreferences((current) => followSession(current, state))
       setSchedule((current) => (current.enabled === state.scheduleEnabled ? current : { ...current, enabled: state.scheduleEnabled }))
@@ -542,12 +620,6 @@ export function MobileSoundscapeApp() {
     },
     tap: toggleClip,
   })
-  // A drag up or down on the text size tool steps the UI Font scale; a tap returns to the phone's default.
-  const textSizeDrag = useStepDrag({
-    begin: () => uiFontScale,
-    step: (base, steps) => setUiFontScale(Math.min(UI_FONT_SCALE_MAX, Math.max(UI_FONT_SCALE_MIN, roundUiFontScale(base + steps * UI_FONT_SCALE_STEP)))),
-    tap: () => setUiFontScale(DEFAULT_PHONE_UI_FONT_SCALE),
-  })
   const [visualizerLandscape, setVisualizerLandscape] = useVisualizerLandscape()
 
   // A browser (not the native shell, which allows playback without a
@@ -574,10 +646,21 @@ export function MobileSoundscapeApp() {
   // own changes arrive through `follow`. PLAYING runs the engine; PAUSED and
   // STOPPED close it, and the session tells a pause from a stop.
   const setRegularMode = useCallback((mode: RegularMode) => {
+    logPlayback(() => `setRegularMode ${mode}`)
     setRegular(mode)
     if (mode !== 'stopped') setSource('regular')
     setPreferences((current) => (current.enabled === (mode === 'playing') ? current : { ...current, enabled: mode === 'playing' }))
   }, [])
+
+  // A soundscape tapped in the Soundscapes tab (Joe 2026-12-01): it becomes
+  // the active one and is heard alone, whatever played before: the music
+  // channel out, the soundscape channel in, playback on.
+  const tapInSoundscapesTab = (preset: SoundscapePreset) => {
+    setMusicChannel(false)
+    setSoundscapeChannel(true)
+    setPreferences(applySoundscapePreset(preferences, preset))
+    setRegularMode('playing')
+  }
 
   // A soundscape picked on the dashboard: while a soundscape is heard it is
   // played in regular mode, overruling the schedule (which a long press on
@@ -596,14 +679,13 @@ export function MobileSoundscapeApp() {
   // The visualizer's ORB (orbGestures.ts): a swipe right or left steps the
   // soundstage as a press on the desktop's solid does; down switches the
   // soundscape's channel out, up switches it in and, once in, picks the next
-  // soundscape (round the list); a tap plays or pauses the mix, as the
-  // dashboard's transport does, shown as a strong hit (a play the PIERCE, a
-  // pause the THUMP).
+  // soundscape (round the list); a tap is the dashboard's transport tap
+  // (toggleMix: resume a disconnected output, else play or pause the mix),
+  // shown as a strong hit (a play or a resume the PIERCE, a pause the THUMP).
   const orbGestures: OrbGestures = {
     tap: () => {
-      const heard = mixHeard(readMusicPlaying(), soundscapeHeard)
-      toggleMix(heard, setRegularMode, pauseSoundscape)
-      cueTrackerHit(heard ? 'thump' : 'pierce')
+      const heard = mixHeard(readNowPlaying().musicPlaying, soundscapeHeard)
+      cueTrackerHit(toggleMix(heard, setRegularMode, pauseSoundscape) === 'pause' ? 'thump' : 'pierce')
     },
     swipe: (direction) => {
       if (direction === 'right' || direction === 'left') {
@@ -611,7 +693,7 @@ export function MobileSoundscapeApp() {
         return
       }
       if (direction === 'down' || !soundscapeChannel) {
-        switchSoundscapeChannel(direction === 'up', mixHeard(readMusicPlaying(), soundscapeHeard), regular, setRegularMode, setSoundscapeChannel)
+        switchSoundscapeChannel(direction === 'up', mixHeard(readNowPlaying().musicPlaying, soundscapeHeard), regular, setRegularMode, setSoundscapeChannel)
         return
       }
       const index = presets.findIndex((preset) => preset.id === activeSoundscape(preferences).id)
@@ -642,131 +724,67 @@ export function MobileSoundscapeApp() {
     setSchedule((current) => ({ ...current, enabled: true }))
   }
 
-  // The dashboard's toggle row (DashboardToggleRow.tsx): a tap does the
-  // toggle's own thing, a hold brings up its picker in the row's place.
+  // The dock's layout and soundstage rows (Dashboard.tsx): the light/dark
+  // switch and the five looks of the mode in force, and the six factory
+  // soundstages. Picking one keeps the row open, so looks can be compared.
   const stagePresets = presetsOf(SOUNDSTAGE_KIND, soundstages)
   const activeStagePreset = activeSoundstage(soundstages)
-  const pickStage = (id: string) => setSoundstages((current) => withActiveSoundstage(current, selectPreset(SOUNDSTAGE_KIND, current, id)))
-  const eqOn = soundstages.activeId !== FLAT_SOUNDSTAGE
-  const playMode = useSyncExternalStore(subscribePlayMode, readPlayMode)
-  const dashboardToggles: DashboardToggle[] = [
+  const otherMode = look.mode === 'light' ? 'dark' : 'light'
+  const layoutChoices: DockChoice[] = [
     {
-      id: 'timer',
-      label: `Timer ${durationLabel(timer.durations[timer.selected])} ${timer.enabled ? 'on' : 'off'}: tap to switch, hold to choose`,
-      active: timer.enabled,
-      className: 'mobile-timer-btn',
-      face: durationLabel(timer.durations[timer.selected]),
-      onTap: () => setTimer((current) => ({ ...current, enabled: !current.enabled })),
-      picker: (close) => <TimerPicker timer={timer} onChange={setTimer} onPicked={close} />,
-    },
-    {
-      id: 'layout',
-      label: `Dark mode ${look.mode === 'dark' ? 'on' : 'off'}: tap to switch, hold for layouts`,
-      active: look.mode === 'dark',
-      face: <span className="fa-solid fa-moon" aria-hidden="true" />,
-      onTap: () => switchLook({ ...look, mode: look.mode === 'dark' ? 'light' : 'dark' }),
-      picker: (close) => PRESET_ICONS[look.mode].map((icon, index) => (
-        <button
-          key={index}
-          type="button"
-          className={`btn-icon options-color-swatch options-loadout-btn${look.preset[look.mode] === index ? ' is-active' : ''}`}
-          aria-label={PRESET_NAMES[look.mode][index]}
-          aria-pressed={look.preset[look.mode] === index}
-          onClick={() => {
-            switchLook({ ...look, preset: { ...look.preset, [look.mode]: index } })
-            close()
-          }}
-        >
-          <span className={icon} aria-hidden="true" />
-        </button>
-      )),
-    },
-    {
-      id: 'soundstage',
-      // The EQ off is the flat stage (the open box); on, the button shows the stage playing.
-      label: eqOn ? `${activeStagePreset.name}: tap for a flat EQ, hold to choose` : 'Flat EQ: tap for your last soundstage, hold to choose',
-      active: eqOn,
-      face: <PresetMark preset={eqOn ? activeStagePreset : stagePresets.find((stage) => stage.id === FLAT_SOUNDSTAGE)!} />,
-      onTap: () => pickStage(eqOn ? FLAT_SOUNDSTAGE : soundstages.lastShaped),
-      picker: (close) => stagePresets
-        .filter((stage) => isFactorySoundstageId(stage.id) && stage.id !== FLAT_SOUNDSTAGE)
-        .map((stage) => (
-          <button
-            key={stage.id}
-            type="button"
-            className={`btn-icon options-color-swatch options-loadout-btn${soundstages.activeId === stage.id ? ' is-active' : ''}`}
-            aria-label={stage.name}
-            aria-pressed={soundstages.activeId === stage.id}
-            onClick={() => {
-              pickStage(stage.id)
-              close()
-            }}
-          >
-            <PresetMark preset={stage} />
-          </button>
-        )),
-    },
-    {
-      id: 'visualizer',
-      label: 'Open the visualizer; hold for its orientation and size',
+      id: 'mode',
+      label: `Switch to the ${otherMode} layouts`,
       active: false,
-      face: <span className="fa-solid fa-eye" aria-hidden="true" />,
-      onTap: () => setVisualizerOpen(true),
-      picker: (close) => (<>
-        {/* The visualizer's orientation, applied only while it is open (display.ts). */}
-        <button
-          type="button"
-          className={`btn-icon options-color-swatch options-loadout-btn${visualizerLandscape ? ' is-active' : ''}`}
-          aria-label={visualizerLandscape ? 'Show the visualizer upright' : 'Show the visualizer sideways'}
-          aria-pressed={visualizerLandscape}
-          onClick={() => {
-            setVisualizerLandscape(!visualizerLandscape)
-            close()
-          }}
-        >
-          <span className={`fa-solid fa-mobile-screen-button${visualizerLandscape ? ' fa-rotate-90' : ''}`} aria-hidden="true" />
-        </button>
-        {/* Double size: the desktop's button and glyph (EditorToolbar.tsx). */}
-        <button
-          type="button"
-          className={`btn-icon options-color-swatch options-loadout-btn${visualizerDouble ? ' is-active' : ''}`}
-          aria-label={visualizerDouble ? 'Exit double size mode' : 'Enable double size mode'}
-          aria-pressed={visualizerDouble}
-          onClick={() => {
-            setVisualizerDouble(!visualizerDouble)
-            close()
-          }}
-        >
-          <span className="fa-solid fa-voicemail fa-rotate-180" aria-hidden="true" />
-        </button>
-      </>),
+      face: <span className={`fa-solid ${otherMode === 'light' ? 'fa-sun' : 'fa-moon'}`} aria-hidden="true" />,
+      onPick: () => switchLook({ mode: otherMode, preset: look.preset }),
+    },
+    ...PRESET_ICONS[look.mode].map((icon, index): DockChoice => ({
+      id: `${look.mode}-${index}`,
+      label: PRESET_NAMES[look.mode][index]!,
+      active: look.preset[look.mode] === index,
+      face: <span className={icon} aria-hidden="true" />,
+      onPick: () => switchLook({ mode: look.mode, preset: { ...look.preset, [look.mode]: index } }),
+    })),
+  ]
+  const stageChoices: DockChoice[] = stagePresets
+    .filter((stage) => isFactorySoundstageId(stage.id))
+    .map((stage) => ({
+      id: stage.id,
+      label: stage.name,
+      active: soundstages.activeId === stage.id,
+      face: <PresetMark preset={stage} />,
+      onPick: () => setSoundstages((current) => withActiveSoundstage(current, selectPreset(SOUNDSTAGE_KIND, current, stage.id))),
+    }))
+  // The visualizer's modes, in the Visualizer tab's Modes section.
+  const visualizerModes: DockChoice[] = [
+    {
+      // The visualizer's orientation, applied only while it is open (display.ts).
+      id: 'orientation',
+      label: visualizerLandscape ? 'Show the visualizer upright' : 'Show the visualizer sideways',
+      active: visualizerLandscape,
+      face: <span className={`fa-solid fa-mobile-screen-button${visualizerLandscape ? ' fa-rotate-90' : ''}`} aria-hidden="true" />,
+      onPick: () => setVisualizerLandscape(!visualizerLandscape),
     },
     {
-      id: 'playMode',
-      // Only a menu: a tap opens it, and Mix is the toggle in it (musicPool.ts's play modes).
-      label: playMode === 'mix' ? 'Play mode: mix; tap to change' : 'Play mode: folder order; tap to change',
-      active: playMode === 'mix',
-      face: <span className={playMode === 'mix' ? 'fa-solid fa-shuffle' : 'fa-solid fa-arrow-down-1-9'} aria-hidden="true" />,
-      onTap: 'picker',
-      picker: () => (
-        <button
-          type="button"
-          className={`btn-icon options-color-swatch options-loadout-btn${playMode === 'mix' ? ' is-active' : ''}`}
-          aria-label={playMode === 'mix' ? 'Mix on: tap to play in folder order' : 'Mix off: tap to mix'}
-          aria-pressed={playMode === 'mix'}
-          onClick={() => setPlayMode(playMode === 'mix' ? 'order' : 'mix')}
-        >
-          <span className="fa-solid fa-shuffle" aria-hidden="true" />
-        </button>
-      ),
+      // Double size: the desktop's button and glyph (EditorToolbar.tsx).
+      id: 'double',
+      label: visualizerDouble ? 'Exit double size mode' : 'Enable double size mode',
+      active: visualizerDouble,
+      face: <span className="fa-solid fa-voicemail fa-rotate-180" aria-hidden="true" />,
+      onPick: () => setVisualizerDouble(!visualizerDouble),
     },
     {
-      id: 'tools',
-      // Tools are actions rather than options: the picker stays up after one, so a clip's progress stays in view.
-      label: clipProgress !== null ? 'Tools: a clip is rendering; hold to see it' : 'Tools: hold to open',
-      active: clipProgress !== null,
-      face: <span className="fa-solid fa-toolbox" aria-hidden="true" />,
-      picker: () => (<>
+      // The spectrum shows the soundscape too (VisualizerSettings.spectrumSoundscape).
+      id: 'spectrumSoundscape',
+      label: 'Spectrum: show the soundscape too',
+      active: visualizer.spectrumSoundscape,
+      face: <span className="fa-solid fa-podcast" aria-hidden="true" />,
+      onPick: () => setVisualizer((prev) => ({ ...prev, spectrumSoundscape: !prev.spectrumSoundscape })),
+    },
+  ]
+
+  // Options > Import & Export (DashboardOptions): soundscapes in and out, and a clip of the playing soundscape.
+  const importExportCells = (<>
         <button
           type="button"
           className="btn-icon options-color-swatch options-loadout-btn"
@@ -813,21 +831,25 @@ export function MobileSoundscapeApp() {
               ? <span className="mobile-clip-progress" aria-hidden="true">{clipLengthLabel(clipMinutes)}</span>
               : <span className="fa-solid fa-circle-down" aria-hidden="true" />}
         </button>
-        {/* Text size: the desktop's UI Font scale. Drag up or down to step it; a tap returns to the phone's default. */}
-        <button
-          type="button"
-          className="btn-icon options-color-swatch options-loadout-btn"
-          aria-label={`Text size ${uiFontScale.toFixed(2)}: drag up or down to change it, tap for the default`}
-          data-secondary-press="none"
-          {...textSizeDrag.handlers}
-        >
-          {textSizeDrag.adjusting
-            ? <span className="mobile-clip-progress" aria-hidden="true">{uiFontScale.toFixed(2)}</span>
-            : <span className="fa-solid fa-text-height" aria-hidden="true" />}
-        </button>
-      </>),
-    },
-  ]
+</>)
+  // Options > UI Font: the desktop's fonts and size range; the size's default is the phone's own.
+  const uiFontControls: FontControlsProps<UiFontKey> = {
+    pickerLabel: 'UI font family',
+    options: UI_FONT_OPTIONS,
+    activeKey: uiFontStyle,
+    onSelect: setUiFontStyle,
+    sliders: [{
+      id: 'ui-font-scale',
+      min: UI_FONT_SCALE_MIN,
+      max: UI_FONT_SCALE_MAX,
+      step: UI_FONT_SCALE_STEP,
+      value: uiFontScale,
+      trackLabel: 'size',
+      ariaLabel: 'UI font size',
+      defaultValue: DEFAULT_PHONE_UI_FONT_SCALE,
+      onCommit: (value) => setUiFontScale(Math.min(UI_FONT_SCALE_MAX, Math.max(UI_FONT_SCALE_MIN, roundUiFontScale(value)))),
+    }],
+  }
 
   // Built per tick of the countdown by `CountdownDock`, so the one-second
   // clock re-renders the dock alone rather than this whole app.
@@ -835,7 +857,17 @@ export function MobileSoundscapeApp() {
     const timeLeft = timeLeftMs >= 0 ? `(${remainingText(timeLeftMs)})` : null
     return tab === 'dashboard' ? (
                     <DashboardDock
-                      toggles={<DashboardToggleRow toggles={dashboardToggles} />}
+                      page={dashboardPage}
+                      timerFace={timer.enabled ? durationLabel(timer.seconds) : 'off'}
+                      timerLabel={`Timer ${timer.enabled ? durationLabel(timer.seconds) : 'off'}: tap to choose`}
+                      layoutFace={<span className={PRESET_ICONS[look.mode][look.preset[look.mode]]} aria-hidden="true" />}
+                      layoutLabel={`Layout ${PRESET_NAMES[look.mode][look.preset[look.mode]]}: tap to choose`}
+                      layoutChoices={layoutChoices}
+                      stageFace={<PresetMark preset={activeStagePreset} />}
+                      stageLabel={`Soundstage ${activeStagePreset.name}: tap to choose`}
+                      stageChoices={stageChoices}
+                      onVisualizer={() => setVisualizerOpen(true)}
+                      onOpenPool={openPoolAtSong}
                       timeLeft={timeLeftMs >= 0 ? remainingText(timeLeftMs) : null}
                       soundscape={regular}
                       soundscapeHeard={soundscapeHeard}
@@ -857,31 +889,40 @@ export function MobileSoundscapeApp() {
                     <MusicLibraryDock
                       grouping={songsGrouping}
                       onGroupingChange={setSongsGrouping}
+                      groupingInRow
                       trailing={<DockHelpButton active={helpMode} onToggle={toggleHelp} />}
                     />
                   )
                   : tab === 'soundscapes' ? (
                     <SoundscapeDock
-                      preferences={editingView}
-                      onChange={applyEditingView}
+                      preferences={preferences}
+                      onChange={(next) => setPreferences({ ...next, enabled: preferences.enabled })}
                       picking={pickingSoundscapeIcon}
                       onTogglePicker={() => toggleIconPick({ kind: 'soundscape', id: editedId })}
-                      // The time left is the playing soundscape's.
-                      detail={editingView === preferences ? timeLeft : null}
+                      detail={timeLeft}
                       trailing={<DockHelpButton active={helpMode} onToggle={toggleHelp} />}
                     />
                   )
-                  : tab === 'schedules' && editingEntryId !== null ? <ScheduleDock schedule={schedule} editingId={editingEntryId} onChange={setSchedule} onEdit={setEditingEntryId} trailing={<DockHelpButton active={helpMode} onToggle={toggleHelp} />} />
+                  : tab === 'schedules' && editingEntryId !== null ? <ScheduleDock schedule={schedule} editingId={editingEntryId} soundstages={soundstages} onChange={setSchedule} onEdit={setEditingEntryId} trailing={<DockHelpButton active={helpMode} onToggle={toggleHelp} />} />
                   : tab === 'soundstages' ? <SoundstagesDock preferences={soundstages} onChange={setSoundstages} trailing={<DockHelpButton active={helpMode} onToggle={toggleHelp} />} />
                   : tab === 'visualizer' ? <PresetDock kind={VISUALIZER_PRESET_KIND} list={visualizerState.presets} onChange={setVisualizerPresets} pickKind="visualizer" resetTo={NEUTRAL_VISUALIZER_PRESET} trailing={<DockHelpButton active={helpMode} onToggle={toggleHelp} />} />
                   : null
   }
 
+  // The landscape visualizer turns the app's root with CSS (screenFrame.ts).
+  // The mapping is set here, in the render that applies the class, because a
+  // child's layout effect (GridWave's measure) runs before any of this
+  // component's effects and must already read the turned frame. Idempotent,
+  // and `display` is committed state, so a render that is not committed
+  // cannot leave it wrong for long.
+  const frameTurned = display.visualizer && visualizerLandscape
+  setFrameTurned(frameTurned)
+
   // The desktop's frame, outermost first (see shared/loadoutTheme.ts), so the
   // shared stylesheet and theme variables land where they expect to.
   return (
     <div className="app-root" style={theme.rootVariables}>
-      <div className="app-saturate-wrapper" style={{ ...theme.wrapperStyle, position: 'fixed', inset: 0 }}>
+      <div className={`app-saturate-wrapper${frameTurned ? ` ${TURNED_FRAME_CLASS}` : ''}`} style={{ ...theme.wrapperStyle, position: 'fixed', ...(frameTurned ? null : { inset: 0 }) }}>
         {/* The linear and radial glaze are drawn by VisualizerGlaze from the
             LAYOUT's glaze at the visualizer's glaze settings, on every tab
             as in the visualizer; only the visualizer scene feeds it the
@@ -891,7 +932,7 @@ export function MobileSoundscapeApp() {
         <DragLayer />
         <div className="app-sheen">
           <div className={`app-shell mobile-app-shell${theme.shadowFlip ? ' shadow-flip' : ''}`} style={shellStyle}>
-            {visualizerOpen ? <Suspense fallback={null}><VisualizerPage onExit={closeVisualizer} colors={loadout.visualizerColors} mode={look.mode} visualizer={visualizer} beatSettings={beatSettings} font={visualizerFont} double={visualizerDouble} orbGestures={orbGestures} /></Suspense> : null}
+            {display.visualizer ? <Suspense fallback={null}><VisualizerPage onExit={closeVisualizer} colors={loadout.visualizerColors} mode={look.mode} visualizer={visualizer} beatSettings={beatSettings} font={visualizerFont} scale={display.scale} orbGestures={orbGestures} /></Suspense> : null}
             <div className="mobile-page">
             <div className="mobile-soundscape-shell notes-sidebar">
               <MobileTabSelector tab={tab} onChange={selectTab} />
@@ -910,11 +951,22 @@ export function MobileSoundscapeApp() {
               >
               <div className="options-content sidebar-options-content mobile-tab-content">
                 {helpMode && TAB_HELP[tab] ? <TabHelp heading={TAB_HELP[tab]!} /> : null}
-                {tab === 'dashboard' && !helpMode ? (<>
-                  <DashboardSets />
-                  <DashboardSoundscapes preferences={preferences} onPick={pickSoundscape} />
-                  <DashboardAppSections />
-                </>) : null}
+                {helpMode && tab === 'dashboard' ? <TabHelp heading="Options" /> : null}
+                {tab === 'dashboard' && !helpMode && dashboardPage === 'songs' ? (
+                  <PoolSongList
+                    scrollerRef={pageScrollerRef}
+                    focusRequest={poolSongFocusRequest}
+                    onFocusRequestHandled={finishPoolSongFocus}
+                  />
+                ) : null}
+                {tab === 'dashboard' && !helpMode && dashboardPage === 'timer' ? (
+                  <div className="options-loadout-grid mobile-dashboard-picker" role="group" aria-label="Timer">
+                    <TimerPicker timer={timer} onChange={setTimer} onPicked={() => showDashboardPage('songs')} />
+                  </div>
+                ) : null}
+                {tab === 'dashboard' && !helpMode && dashboardPage === 'options' ? <DashboardOptions uiFont={uiFontControls} importExport={importExportCells} /> : null}
+                {tab === 'dashboard' && !helpMode && dashboardPage === 'sets' ? <DashboardSets /> : null}
+                {tab === 'dashboard' && !helpMode && dashboardPage === 'soundscapes' ? <DashboardSoundscapes preferences={preferences} onPick={pickSoundscape} /> : null}
                 {/* Picking an icon (a dock's mark) replaces the page with
                     the picker and its filter, as on the desktop. */}
                 {tab === 'songs' && !helpMode ? (iconPick?.target.kind === 'musicSet' ? (<>
@@ -924,18 +976,19 @@ export function MobileSoundscapeApp() {
                 {tab === 'soundscapes' ? (pickingSoundscapeIcon ? (<>
                   <IconFilter query={iconPick!.query} />
                   <IconPickerGrid
-                    label={activeSoundscape(editingView).name}
-                    current={activeSoundscape(editingView).icon}
+                    label={activeSoundscape(preferences).name}
+                    current={activeSoundscape(preferences).icon}
                     query={iconPick!.query}
                     onPick={(icon) => {
                       closeIconPick()
-                      setPreferences((current) => setSoundscapeIcon(current, activeSoundscape(editingView).id, icon))
+                      setPreferences((current) => setSoundscapeIcon(current, activeSoundscape(preferences).id, icon))
                     }}
                   />
                 </>) : <SoundscapeControls
-                  preferences={editingView}
-                  onChange={applyEditingView}
+                  preferences={preferences}
+                  onChange={(next) => setPreferences({ ...next, enabled: preferences.enabled })}
                   presetReorder={presetReorder}
+                  onActivatePreset={tapInSoundscapesTab}
                   help={help}
                 />) : null}
                 {tab === 'schedules' ? (<>
@@ -958,6 +1011,22 @@ export function MobileSoundscapeApp() {
                   <PresetIconPicker kind={VISUALIZER_PRESET_KIND} list={visualizerState.presets} onChange={setVisualizerPresets} pickKind="visualizer" query="" />
                 </OptionsFixedSection>
                 <AccordionGroup>
+                  <AccordionSection ariaLabel="Modes" heading="Modes" iconClass="fa-sliders">
+                    <div className="options-loadout-grid" role="group" aria-label="Modes">
+                      {visualizerModes.map((mode) => (
+                        <button
+                          key={mode.id}
+                          type="button"
+                          className={`btn-icon options-color-swatch options-loadout-btn${mode.active ? ' is-active' : ''}`}
+                          aria-label={mode.label}
+                          aria-pressed={mode.active}
+                          onClick={mode.onPick}
+                        >
+                          {mode.face}
+                        </button>
+                      ))}
+                    </div>
+                  </AccordionSection>
                   <AccordionSection ariaLabel="Font" heading="Font" iconClass="fa-font">
                     <VisualizerFontControls font={visualizerFont} onChange={setVisualizerFont} defaultSizePx={DEFAULT_VISUALIZER_FONT.sizePx} />
                   </AccordionSection>
@@ -976,7 +1045,10 @@ export function MobileSoundscapeApp() {
                   <AccordionSection ariaLabel="Signal" heading="Signal" iconClass="fa-wave-square">
                     <BeatSignalControls visualizer={visualizer} setVisualizer={setVisualizer} />
                   </AccordionSection>
-                  <VisualizerSceneControls visualizer={visualizer} setVisualizer={setVisualizer} uiMode={look.mode} folds />
+                  <AccordionSection ariaLabel="Thumper" heading="Thumper" iconClass="fa-cube">
+                    <ThumperControls visualizer={visualizer} setVisualizer={setVisualizer} />
+                  </AccordionSection>
+                  <VisualizerSceneControls visualizer={visualizer} setVisualizer={setVisualizer} uiMode={look.mode} folds spectrumSource={false} />
                 </AccordionGroup>
                 </> : null}
                 {tab === 'soundstages' && !helpMode ? <SoundstagesTab preferences={soundstages} onChange={setSoundstages} /> : null}
@@ -1003,20 +1075,4 @@ function IconFilter({ query }: { query: string }) {
       onChange={(event) => setIconPickQuery(event.target.value)}
     />
   )
-}
-
-/**
- * Owns the countdown's one-second clock, so only what shows the time left
- * re-renders each second: held in the app, it re-rendered every tab and the
- * glaze once a second for as long as a timer ran.
- */
-function CountdownDock({ countdown, render }: { countdown: { endsAtMs: number }; render: (timeLeftMs: number) => ReactElement }) {
-  const [clock, setClock] = useState(() => Date.now())
-  useEffect(() => {
-    if (countdown.endsAtMs < 0) return undefined
-    const tick = window.setInterval(() => setClock(Date.now()), 1000)
-    setClock(Date.now())
-    return () => window.clearInterval(tick)
-  }, [countdown.endsAtMs])
-  return render(countdown.endsAtMs >= 0 ? countdown.endsAtMs - clock : -1)
 }

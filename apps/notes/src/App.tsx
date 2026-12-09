@@ -1,4 +1,5 @@
 import { volumeGain } from '@thockdown/audio/volumeLaw'
+import { sanitizePlayMode, type PlayMode } from '@thockdown/visualizer/shared/musicPool'
 import { encodeTooltip } from '@thockdown/interaction/tooltipContent'
 import { DEFAULT_VISUALIZER_STATE, NEUTRAL_VISUALIZER_PRESET, VISUALIZER_PRESET_KIND, editVisualizerState, sanitizeVisualizerPresetPreferences, shownVisualizer, type VisualizerPresetPreferences, type VisualizerState } from '@thockdown/visualizer/shared/visualizerPresets'
 import { DEFAULT_VISUALIZER_FONT, sanitizeVisualizerFont, visualizerFontForMode, type VisualizerFont } from '@thockdown/visualizer/shared/visualizerFont'
@@ -22,18 +23,30 @@ import {
   EMPTY_POOL_FILTER,
   FACTORY_MUSIC_SETS,
   sanitizePoolFilter,
-  type MusicBarRow,
   type MusicPoolFilter,
   type MusicSet,
 } from '@thockdown/visualizer/shared/audioPlayer'
 import { readPanelsShown, setPanelsShown } from '@thockdown/visualizer/visualizer/panelsShown'
-import { readPoolFilterFields } from '@thockdown/visualizer/visualizer/poolFilterDraft'
+import { commitPoolFilterDraft, readPoolFilterFields, readShownPoolFilter, setPoolFilterQuery, subscribePoolFilterDraft } from '@thockdown/visualizer/visualizer/poolFilterDraft'
 import { FLAT_EQ_CURVE, sanitizeEqCurve, type EqPoint } from '@thockdown/visualizer/shared/musicEqCurve'
 import { DEFAULT_KEYSTROKE_SOUND_PREFERENCES, KEYSTROKE_CHANNEL_IDS, KEYSTROKE_SOUND_KIND, NEUTRAL_KEYSTROKE_SOUND, sanitizeKeystrokeSoundPreferences, type KeystrokeSoundPreferences, type KeystrokeSoundSettings } from './shared/keystrokeSounds'
-import { activeSoundstage, DEFAULT_SOUNDSTAGE_PREFERENCES, NEUTRAL_SOUNDSTAGE, sameSoundstage, sanitizeSoundstagePreferences, SOUNDSTAGE_KIND, withActiveSoundstage, type SoundstagePreferences, type SoundstageSettings } from '@thockdown/visualizer/shared/soundstages'
-import { activePreset, editActivePreset, type PresetList } from '@thockdown/interaction/presetList'
+import { activeSoundstage, DEFAULT_SOUNDSTAGE_PREFERENCES, isFactorySoundstageId, NEUTRAL_SOUNDSTAGE, sameSoundstage, sanitizeSoundstagePreferences, SOUNDSTAGE_KIND, withActiveSoundstage, type SoundstagePreferences, type SoundstageSettings } from '@thockdown/visualizer/shared/soundstages'
+import { activePreset, editActivePreset, presetsOf, selectPreset, type PresetList } from '@thockdown/interaction/presetList'
+import { PresetMark } from '@thockdown/interaction/PresetMark'
+import { SoundstagesDock } from '@thockdown/visualizer/soundstage/SoundstagesTab'
+import { ScheduleDock } from '@thockdown/visualizer/schedule/ScheduleRows'
+import { CountdownDock, DashboardDock, DashboardSets, DashboardSoundscapes, type DockChoice } from '@thockdown/visualizer/soundkeeper/Dashboard'
+import { readDashboardPage, showDashboardPage, subscribeDashboardPage } from '@thockdown/visualizer/soundkeeper/dashboardPage'
+import { FADE_INSTANT_SEC, FADE_LONG_SEC, timerEndFadeSec } from '@thockdown/audio/fades'
 import { publishSoundstageControls, soundstageControlsFor } from '@thockdown/visualizer/sound/soundstageControls'
-import { readNowPlaying } from '@thockdown/visualizer/sound/nowPlaying'
+import { readNowPlaying, subscribeNowPlaying } from '@thockdown/visualizer/sound/nowPlaying'
+import { activeTimerSeconds, DEFAULT_TIMER, durationLabel, remainingText, sanitizeTimer, type TimerSettings } from '@thockdown/visualizer/schedule/timer'
+import { TimerPicker } from '@thockdown/visualizer/schedule/TimerPicker'
+import { ScheduleRows } from '@thockdown/visualizer/schedule/ScheduleRows'
+import { musicScheduleEvents, sanitizeSchedule, scheduleEvents, type Schedule, type ScheduleEntry } from '@thockdown/visualizer/schedule/schedule'
+import { eventBegins, holdingAt, SECONDS_PER_WEEK } from '@thockdown/visualizer/schedule/scheduleClock'
+import { setOutputMaster } from '@thockdown/soundscape/audioOutputBus'
+import { advance, INITIAL_SESSION, nextDeadline, pause as pauseSession, play as playSession, setScheduleEnabled, sourceOf } from './sound/soundkeeperSession'
 import { isTextEntryElement, keepFocusOnPress, mayHoldKeyboard } from '@thockdown/interaction/focusOwnership'
 import { focusEscapeHoldRing } from './editorSection/escapeHoldRingFocus'
 import {
@@ -55,14 +68,15 @@ import {
 } from './sound/TypingSoundManager'
 import type { PersistedMenuState, PersistedSidebarViewState, SidebarMode } from './shared/appState'
 import {
-  DEFAULT_SIDEBAR_SECTIONS, isPagedNoteSection, isSidebarListSection, rememberSidebarSection, sanitizeSidebarSections, sidebarListViewOf,
-  type SidebarListSection, type SidebarListView, type SidebarSections,
+  DEFAULT_SIDEBAR_SECTIONS, isPagedNoteSection, isSidebarListSection, isSoundkeeperSection, rememberSidebarSection, sanitizeSidebarSections, sidebarListViewOf,
+  type SidebarListSection, type SidebarListView, type SidebarSections, type SoundkeeperSection,
 } from './shared/sidebarSections'
+import { OptionsSectionBar } from './sidebar/OptionsSectionBar'
 import { SECTION_SELECTOR_GAP, SectionSelector, type SectionSelectorEntry } from './sidebar/SectionSelector'
 import { SoundscapeDock, SoundscapeIconPicker, SoundscapesView } from './sidebar/SoundscapesView'
 import { PresetDock, PresetIconPicker } from '@thockdown/interaction/PresetListControls'
 import { LayoutDock, LayoutIconPicker } from './sidebar/LayoutDock'
-import { DEFAULT_SOUNDSCAPE_PREFERENCES, sanitizeSoundscapePreferences, type SoundscapePreferences } from '@thockdown/soundscape/soundscape'
+import { applySoundscapePreset, DEFAULT_SOUNDSCAPE_PREFERENCES, sanitizeSoundscapePreferences, soundscapePresets, type SoundscapePreferences, type SoundscapePreset } from '@thockdown/soundscape/soundscape'
 import {
   DEFAULT_GLAZE_SETTINGS,
   sanitizeGlazeSettings,
@@ -173,10 +187,12 @@ import { onSpeedReadingSettingsCommit, setSpeedReadingSettings as applySpeedRead
 import { useBeatFeedback } from '@thockdown/visualizer/beat/useBeatFeedback'
 import { DEFAULT_BEAT_SETTINGS, sanitizeBeatSettings, type BeatSettings } from '@thockdown/visualizer/shared/beatSettings'
 import { DEFAULT_FEATURE_TOGGLES, sanitizeFeatureToggles, type FeatureToggles } from './shared/features'
-import { DEFAULT_OPTIONS_SECTION, sanitizeOptionsSection, type OptionsSectionId, type PresetSubsectionId } from './shared/optionsSections'
+import { DEFAULT_OPTIONS_SECTION, isOptionsPanelView, sanitizeOptionsSection, type OptionsSectionId, type PresetSubsectionId } from './shared/optionsSections'
 import { DEFAULT_MUSIC_SET_LIST_GROUPING, sanitizeMusicSetListGrouping, type MusicSetListGrouping } from '@thockdown/visualizer/shared/musicSetList'
 import { addDroppedFilesToMusicLibrary, readMusicLibrarySlot, registerMusicLibraryPresenter, selectMusicLibrarySet, subscribeMusicLibrarySlot } from '@thockdown/visualizer/library/musicLibraryView'
 import { MusicLibraryDock, MusicLibraryPanel, MusicSetIconPicker } from '@thockdown/visualizer/library/MusicLibraryPanel'
+import { PoolSongList } from '@thockdown/visualizer/library/PoolSongList'
+import { SOUNDKEEPER_SECTION_ENTRIES } from './sidebar/soundkeeperSections'
 import { DictionaryDock, DictionaryIconPicker, DictionaryPanel } from './sidebar/DictionaryPanel'
 import { closeDictionary, readOpenDictionary, registerDictionaryPresenter, subscribeOpenDictionary } from './sidebar/dictionaryView'
 import { readDictionaries, subscribeDictionaries } from './spellCheck/dictionaryStore'
@@ -228,7 +244,7 @@ import {
   roundUiFontScale,
   resolveUiFontFamily,
   type UiFontKey,
-} from './shared/UiTypography'
+} from '@thockdown/look/uiTypography'
 import { getActiveSectionHandle, type SectionHandle } from './editorSection/sectionRegistry'
 import { type TextDecorationFormat } from './editorSection/useMarkdownFormattingToolbar'
 import {
@@ -526,8 +542,19 @@ type SidebarViewState = {
 type SidebarViewStateByMode = Record<SidebarMode, SidebarViewState>
 
 const NO_IMAGE_USES: NoteImageUse[] = []
+/** The sidebar's pool list is never asked to show a song (the phone's dashboard asks after a pick). */
+/** The desktop's soundscape volume needs no resting-value hold (the phone's renderer does). */
+const noVolumeDragging = () => {}
+/** Seconds since Monday 00:00 of this week, local time: the schedule's clock (schedule.ts's week minutes). */
+function secondOfWeekNow(): number {
+  const now = new Date()
+  return ((((now.getDay() + 6) % 7) * 24 + now.getHours()) * 60 + now.getMinutes()) * 60 + now.getSeconds()
+}
 
 /** The sections of the Notes view and of the Images view, in the section selector's order (`SECTIONS_OF_VIEW`, shared/sidebarSections.ts). */
+/** The section row of a view that has no sections: six cells, all hidden. */
+const HIDDEN_SECTION_ROW = Array.from({ length: 6 }, () => SECTION_SELECTOR_GAP)
+
 const LIST_SECTION_ENTRIES: Record<SidebarListView, ReadonlyArray<SectionSelectorEntry<SidebarListSection> | typeof SECTION_SELECTOR_GAP>> = {
   // The fourth cell is left empty, so External and Trash sit at the row's end.
   notes: [
@@ -586,6 +613,13 @@ function createDefaultSidebarViewStateByMode(): SidebarViewStateByMode {
     archive: sanitizeSidebarViewState(undefined),
     trash: sanitizeSidebarViewState(undefined),
     external: sanitizeSidebarViewState(undefined),
+    dashboard: sanitizeSidebarViewState(undefined),
+    schedules: sanitizeSidebarViewState(undefined),
+    soundstages: sanitizeSidebarViewState(undefined),
+    layouts: sanitizeSidebarViewState(undefined),
+    keystrokeSounds: sanitizeSidebarViewState(undefined),
+    generalOptions: sanitizeSidebarViewState(undefined),
+    visualizer: sanitizeSidebarViewState(undefined),
     songs: sanitizeSidebarViewState(undefined),
     soundscapes: sanitizeSidebarViewState(undefined),
     find: sanitizeSidebarViewState(undefined),
@@ -1460,7 +1494,7 @@ function App() {
   const [caretHaloSpreadPx, setCaretHaloSpreadPx] = useState(DEFAULT_CARET_SETTINGS.haloSpreadPx)
   const [caretHaloBlurPx, setCaretHaloBlurPx] = useState(DEFAULT_CARET_SETTINGS.haloBlurPx)
   const [caretHaloColor, setCaretHaloColor] = useState(DEFAULT_CARET_SETTINGS.haloColor)
-  // How the visualizer follows the music, global (Options > Visualizer, saved in the app state).
+  // How the visualizer follows the music, global (Soundkeeper > Visualizer, saved in the app state).
   // The grid beat is kept here; the edge, the pane, the rest of the
   // visualizer mode's look and the signal it reads are the ACTIVE VISUALIZER
   // PRESET's (@thockdown/visualizer/shared/visualizerPresets.ts, VisualizerState).
@@ -2207,20 +2241,207 @@ function App() {
   // remembered copy -- see PersistedMenuState's note on why.
   const [musicMuted, setMusicMuted] = useState(false)
   const [musicReverbBypassed, setMusicReverbBypassed] = useState(false)
-  const [musicBarRow, setMusicBarRow] = useState<MusicBarRow>('levels')
   // The soundscape engine follows this state and nothing else: every change --
   // a control, the player's switch, a restore from disk -- reaches it through
   // this one effect, so there is no path that updates the sound without the
   // state or the state without the sound.
   const [soundscapePreferences, setSoundscapePreferences] = useState<SoundscapePreferences>(DEFAULT_SOUNDSCAPE_PREFERENCES)
+  // The soundscape's channel switch: switched out, a playing soundscape is silent (the phone's model, mixTransport.ts).
+  const [soundscapeChannel, setSoundscapeChannel] = useState(true)
+  // THE TIMER (docs/soundkeeper-session.md, T1-T3): it counts while the mix is
+  // heard, from the moment it starts to be; a pause ends the countdown, and the
+  // countdown's end pauses the mix. The session's rules are soundkeeperSession.ts's.
+  const [timer, setTimer] = useState<TimerSettings>(DEFAULT_TIMER)
+  const musicHeard = useSyncExternalStore(subscribeNowPlaying, () => readNowPlaying().musicPlaying)
+  // THE SCHEDULE (Soundkeeper's Schedules section, as on the phone).
+  const soundscapePresetList = useMemo(() => soundscapePresets(soundscapePreferences), [soundscapePreferences])
+  const [schedule, setSchedule] = useState<Schedule>(() => sanitizeSchedule(null, []))
+  // A deleted soundscape leaves the entries that held it empty.
+  useEffect(() => setSchedule((current) => sanitizeSchedule(current, soundscapePresetList)), [soundscapePresetList])
+  const [editingScheduleEntryId, setEditingScheduleEntryId] = useState<string | null>(null)
+  // The entry whose run the schedule is in now (scheduleClock.ts, the rule the
+  // shared cases hold), followed by one timeout to the next event's start.
+  const [runEntryId, setRunEntryId] = useState<string | null>(null)
+  // When the run heard now ends with nothing after it (ms since epoch), so its
+  // long fade-out can be placed to END at the stop time (docs/fades.md).
+  const [runEndsAt, setRunEndsAt] = useState<number | null>(null)
   useEffect(() => {
-    soundscapeEngine.apply(soundscapePreferences)
-  }, [soundscapePreferences])
+    if (!schedule.enabled) {
+      setRunEntryId(null)
+      setRunEndsAt(null)
+      return
+    }
+    const soundscapeEvents = scheduleEvents(schedule)
+    const musicEvents = musicScheduleEvents(schedule)
+    const begins = [...soundscapeEvents, ...musicEvents].map(eventBegins)
+    const ownerOf = (event: { kind: string; entryId: string | null } | null) => (event === null || event.kind === 'stop' ? null : event.entryId)
+    let handle = 0
+    // The shared rule (scheduleClock.ts) already places every event so that
+    // its fade is COMPLETE at its minute: a change of entry, and a stop,
+    // begin LONG early. During a stop's lead the run it ends is still the
+    // one heard, fading out (`runEndsAt` is its minute); at the minute it ends.
+    const stopMinutes = [...soundscapeEvents, ...musicEvents].filter((event) => event.kind === 'stop').map((event) => event.minute * 60)
+    const wakes = [...begins, ...stopMinutes]
+    const laneAt = (events: ReadonlyArray<{ minute: number; kind: 'start' | 'stop' | 'switch'; fadeSec: number; entryId: string | null }>, second: number): { owner: string | null; endsInSec: number | null } => {
+      const held = holdingAt(events, second)
+      if (held === null || held.kind !== 'stop') return { owner: ownerOf(held), endsInSec: null }
+      const into = (second - eventBegins(held) + SECONDS_PER_WEEK) % SECONDS_PER_WEEK
+      const lead = Math.round(held.fadeSec)
+      if (into >= lead) return { owner: null, endsInSec: null }
+      return { owner: ownerOf(holdingAt(events, (eventBegins(held) - 1 + SECONDS_PER_WEEK) % SECONDS_PER_WEEK)), endsInSec: lead - into }
+    }
+    const follow = () => {
+      const second = secondOfWeekNow()
+      const soundscapeLane = laneAt(soundscapeEvents, second)
+      const lane = soundscapeLane.owner !== null ? soundscapeLane : laneAt(musicEvents, second)
+      setRunEntryId(lane.owner)
+      setRunEndsAt(lane.owner !== null && lane.endsInSec !== null ? Date.now() + lane.endsInSec * 1000 - (Date.now() % 1000) : null)
+      if (wakes.length === 0) return
+      const wait = Math.min(...wakes.map((at) => ((at - second - 1 + SECONDS_PER_WEEK) % SECONDS_PER_WEEK) + 1))
+      handle = window.setTimeout(follow, wait * 1000 - (Date.now() % 1000))
+    }
+    follow()
+    return () => window.clearTimeout(handle)
+  }, [schedule])
+  // THE SESSION (docs/soundkeeper-session.md; soundkeeperSession.ts holds the
+  // rules): regular mode follows what the listener plays, the schedule's run
+  // is heard only while regular mode is stopped, the timer counts regular play.
+  const sessionRef = useRef(INITIAL_SESSION)
+  const [scheduleRunHeard, setScheduleRunHeard] = useState(false)
+  const [sessionDeadline, setSessionDeadline] = useState<number | null>(null)
+  const [timerEndsAt, setTimerEndsAt] = useState<number | null>(null)
+  // Music the schedule started still counts as the schedule's until it has stopped.
+  const [musicIsScheduled, setMusicIsScheduled] = useState(false)
+  useEffect(() => {
+    if (!musicHeard) setMusicIsScheduled(false)
+  }, [musicHeard])
+  const regularHeard = !scheduleRunHeard && ((musicHeard && !musicIsScheduled) || (soundscapePreferences.enabled && soundscapeChannel))
+  const publishSession = useCallback(() => {
+    const session = sessionRef.current
+    setScheduleRunHeard(sourceOf(session) === 'schedule')
+    setSessionDeadline(nextDeadline(session))
+    setTimerEndsAt(session.timerEndsAt)
+  }, [])
+  useEffect(() => {
+    sessionRef.current = advance(setScheduleEnabled(sessionRef.current, schedule.enabled), Date.now(), runEntryId)
+    publishSession()
+  }, [schedule.enabled, runEntryId, publishSession])
+  useEffect(() => {
+    const now = Date.now()
+    const session = sessionRef.current
+    const seconds = activeTimerSeconds(timer)
+    if (regularHeard) sessionRef.current = playSession(session, now, seconds > 0 ? seconds : null)
+    else if (session.regular === 'playing') sessionRef.current = pauseSession(session, now)
+    publishSession()
+  }, [regularHeard, timer, publishSession])
+  useEffect(() => {
+    if (sessionDeadline === null) return
+    // A timer with a run waiting behind it hands over by a LONG crossfade
+    // COMPLETE at the timer's end (docs/fades.md), so the hand-over is taken
+    // LONG early, as at the timer's end.
+    const handsOver = sessionRef.current.timerEndsAt === sessionDeadline && sessionRef.current.scheduledId !== null
+    const at = handsOver ? sessionDeadline - FADE_LONG_SEC * 1000 : sessionDeadline
+    const handle = window.setTimeout(() => {
+      const before = sessionRef.current
+      sessionRef.current = advance(before, handsOver ? sessionDeadline : Date.now(), before.scheduledId)
+      // A run waiting behind the timer takes over by crossfading (AudioControls'
+      // scheduleEntryId), so only a timer with nothing after it pauses.
+      if (before.regular === 'playing' && sessionRef.current.regular === 'stopped' && sourceOf(sessionRef.current) !== 'schedule') {
+        // T3: the timer's end pauses what the listener plays.
+        readNowPlaying().pauseMusic()
+        setSoundscapePreferences((current) => (current.enabled ? { ...current, enabled: false } : current))
+      }
+      publishSession()
+    }, Math.max(0, at - Date.now()))
+    return () => window.clearTimeout(handle)
+  }, [sessionDeadline, runEntryId, publishSession])
+  // What the run plays (R2): its entry's soundscape, song set and volumes,
+  // whatever the live switches and volumes say; its soundstage is playedSoundstage below.
+  const runEntry: ScheduleEntry | null = scheduleRunHeard ? schedule.entries.find((entry) => entry.id === runEntryId) ?? null : null
+  const runPreset = runEntry?.presetId == null ? null : soundscapePresetList.find((preset) => preset.id === runEntry.presetId) ?? null
+  useEffect(() => {
+    soundscapeEngine.apply(runEntry !== null
+      ? (runPreset !== null ? { ...applySoundscapePreset(soundscapePreferences, runPreset, true), masterVolume: runEntry.mix.soundscape } : { ...soundscapePreferences, enabled: false })
+      : soundscapeChannel ? soundscapePreferences : { ...soundscapePreferences, enabled: false },
+    // Into or between runs a change of soundscape is a LONG crossfade (docs/fades.md).
+    runEntry !== null ? FADE_LONG_SEC : undefined)
+  }, [soundscapePreferences, soundscapeChannel, runEntry, runPreset])
+  // The entry's master volume: the desktop's stand-in for the phone's media
+  // volume (Joe, 2026-12-06), and the stage every whole-output fade of
+  // docs/fades.md is drawn on. A run fades in LONG from its start and a
+  // change of entry moves the master over LONG; a run ending with nothing
+  // after it, and a timer longer than TIMER_SHORT_MAX_SEC ending with nothing
+  // after it, fade out LONG so as to be silent AT that moment (`fadingOut`).
+  // The output stays silent until something is heard again. setOutputMaster
+  // ramps from the level reached, so a change mid-fade carries on from there.
+  const runMaster = runEntry === null ? 1 : volumeGain(runEntry.mix.device ?? 1)
+  const [fadingOut, setFadingOut] = useState(false)
+  const outputMaster = fadingOut ? 0 : runMaster
+  const previousRunIdRef = useRef<string | null>(null)
+  useEffect(() => {
+    const runId = runEntry?.id ?? null
+    const runStarted = runId !== null && previousRunIdRef.current === null
+    previousRunIdRef.current = runId
+    if (runStarted) setOutputMaster(0, FADE_INSTANT_SEC)
+    setOutputMaster(outputMaster, fadingOut || runId !== null ? FADE_LONG_SEC : FADE_INSTANT_SEC)
+  }, [outputMaster, fadingOut, runEntry?.id])
+  // Something STARTING to be heard (a run beginning, the listener pressing
+  // play) ends a fade-out; what was already playing as it began does not.
+  const heardKey = `${regularHeard}:${runEntry?.id ?? ''}`
+  const previousHeardKeyRef = useRef(heardKey)
+  useEffect(() => {
+    if (heardKey !== previousHeardKeyRef.current && (regularHeard || runEntry !== null)) setFadingOut(false)
+    previousHeardKeyRef.current = heardKey
+  }, [heardKey, regularHeard, runEntry])
+  useEffect(() => {
+    const endsAt = runEntry !== null ? runEndsAt
+      : timerEndsAt !== null && timerEndFadeSec(activeTimerSeconds(timer)) === FADE_LONG_SEC && !(schedule.enabled && runEntryId !== null) ? timerEndsAt
+      : null
+    if (endsAt === null) return
+    const handle = window.setTimeout(() => setFadingOut(true), Math.max(0, endsAt - FADE_LONG_SEC * 1000 - Date.now()))
+    return () => window.clearTimeout(handle)
+  }, [runEntry, runEndsAt, timerEndsAt, timer, schedule.enabled, runEntryId])
+  const runSetId = runEntry?.setId ?? null
+  const runKey = runEntry === null ? null : `${runEntry.id}:${runSetId}`
+  const previousRunKeyRef = useRef<string | null>(null)
+  useEffect(() => {
+    const previous = previousRunKeyRef.current
+    previousRunKeyRef.current = runKey
+    if (runKey === previous) return
+    if (runKey !== null && runSetId !== null) {
+      setMusicIsScheduled(true)
+      void readNowPlaying().startMusic()
+    } else if (previous !== null) {
+      readNowPlaying().pauseMusic()
+    }
+  }, [runKey, runSetId])
+  // The Dashboard's page: the pool list, or the timer's lengths (its dock's hourglass).
+  // The dashboard's page (the phone's store, dashboardPage.ts): the pool's
+  // songs, or what one of the dock's buttons opened in their place.
+  const dashboardPage = useSyncExternalStore(subscribeDashboardPage, readDashboardPage)
+  // A press on the dock's song name scrolls the pool's list to that song.
+  const [poolSongFocusRequest, setPoolSongFocusRequest] = useState<{ sequence: number; songId: number | null } | null>(null)
+  const poolSongFocusSequence = useRef(0)
+  const openPoolAtSong = useCallback((songId: number | null) => {
+    poolSongFocusSequence.current += 1
+    setPoolSongFocusRequest({ sequence: poolSongFocusSequence.current, songId })
+    showDashboardPage('songs')
+  }, [])
+  // A soundscape picked on the dashboard becomes the one that plays: heard at
+  // once while one is heard (crossfading), else only chosen.
+  const pickDashboardSoundscape = useCallback((preset: SoundscapePreset) => {
+    setSoundscapePreferences((current) => applySoundscapePreset(current, preset, current.enabled))
+  }, [])
+  const finishPoolSongFocus = useCallback((sequence: number) => {
+    setPoolSongFocusRequest((request) => (request?.sequence === sequence ? null : request))
+  }, [])
   const [musicActiveSlots, setMusicActiveSlots] = useState<import('@thockdown/visualizer/shared/audioPlayer').PlaylistSlot[]>([])
   const [musicSets, setMusicSets] = useState<MusicSet[]>(() =>
     FACTORY_MUSIC_SETS.map((set) => ({ ...set })),
   )
   const [musicPoolFilter, setMusicPoolFilter] = useState<MusicPoolFilter>(EMPTY_POOL_FILTER)
+  const [musicPlayMode, setMusicPlayMode] = useState<PlayMode>('mix')
+  const [musicChannel, setMusicChannel] = useState(true)
   // The EQ curve (shared/musicEqCurve.ts) and the soundstages (shared/soundstages.ts).
   const [musicEqCurve, setMusicEqCurve] = useState<EqPoint[]>(() => FLAT_EQ_CURVE.map((point) => ({ ...point })))
   const [soundstagePreferences, setSoundstagePreferences] = useState<SoundstagePreferences>(DEFAULT_SOUNDSTAGE_PREFERENCES)
@@ -3211,10 +3432,14 @@ function App() {
       musicStereoWidth,
       musicMuted,
       musicReverbBypassed,
-      musicBarRow,
+      soundscapeChannel,
+      soundkeeperTimer: timer,
+      soundkeeperSchedule: schedule,
       soundscapes: soundscapePreferences,
       musicActiveSlots,
       musicPoolFilter,
+      musicPlayMode,
+      musicChannel,
       musicSoundstages: soundstagePreferences,
       musicEqCurve,
       musicLastSongId: musicPlaybackRef.current.songId ?? undefined,
@@ -3358,10 +3583,14 @@ function App() {
     musicStereoWidth,
     musicMuted,
     musicReverbBypassed,
-    musicBarRow,
+    soundscapeChannel,
+    timer,
+    schedule,
     soundscapePreferences,
     musicActiveSlots,
     musicPoolFilter,
+    musicPlayMode,
+    musicChannel,
     soundstagePreferences,
     musicEqCurve,
     darkMode,
@@ -3440,7 +3669,7 @@ function App() {
   const getSidebarScrollerForMode = useCallback((mode: SidebarMode): HTMLDivElement | null => {
     // Options and the Music Library scroll the sidebar's content box itself;
     // every list scrolls in its own box inside it.
-    if (mode === 'options' || mode === 'songs' || mode === 'soundscapes') {
+    if (mode === 'options' || isSoundkeeperSection(mode)) {
       return sidebarContentEl
     }
 
@@ -3646,6 +3875,8 @@ function App() {
   // bringing the sidebar up if it is hidden.
   const showSidebarInModeRef = useRef(showSidebarInMode)
   showSidebarInModeRef.current = showSidebarInMode
+  const switchScheduleOff = useCallback(() => setSchedule((current) => ({ ...current, enabled: false })), [])
+  const openSoundkeeperDashboard = useCallback(() => showSidebarInModeRef.current('dashboard'), [])
   useEffect(() => registerMusicLibraryPresenter(() => showSidebarInModeRef.current('songs')), [])
   useEffect(() => registerDictionaryPresenter(() => showSidebarInModeRef.current('options')), [])
 
@@ -5004,6 +5235,13 @@ ${markdownHtml}
               archive: sanitizeSidebarViewState(appState.menu.sidebarViewState?.archive),
               trash: sanitizeSidebarViewState(appState.menu.sidebarViewState?.trash),
               external: sanitizeSidebarViewState(appState.menu.sidebarViewState?.external),
+              dashboard: sanitizeSidebarViewState(appState.menu.sidebarViewState?.dashboard),
+              schedules: sanitizeSidebarViewState(appState.menu.sidebarViewState?.schedules),
+              soundstages: sanitizeSidebarViewState(appState.menu.sidebarViewState?.soundstages),
+              layouts: sanitizeSidebarViewState(appState.menu.sidebarViewState?.layouts),
+              keystrokeSounds: sanitizeSidebarViewState(appState.menu.sidebarViewState?.keystrokeSounds),
+              generalOptions: sanitizeSidebarViewState(appState.menu.sidebarViewState?.generalOptions),
+              visualizer: sanitizeSidebarViewState(appState.menu.sidebarViewState?.visualizer),
               songs: sanitizeSidebarViewState(appState.menu.sidebarViewState?.songs),
               soundscapes: sanitizeSidebarViewState(appState.menu.sidebarViewState?.soundscapes),
               find: sanitizeSidebarViewState(appState.menu.sidebarViewState?.find),
@@ -5159,7 +5397,9 @@ ${markdownHtml}
             setMusicStereoWidth(sanitizeStereoWidth(appState.menu.musicStereoWidth))
             setMusicMuted(appState.menu.musicMuted ?? false)
             setMusicReverbBypassed(appState.menu.musicReverbBypassed ?? false)
-            setMusicBarRow(appState.menu.musicBarRow ?? 'levels')
+            setSoundscapeChannel(appState.menu.soundscapeChannel ?? true)
+            setTimer(sanitizeTimer(appState.menu.soundkeeperTimer))
+            if (appState.menu.soundkeeperSchedule) setSchedule(appState.menu.soundkeeperSchedule)
             // Restored from the previous session: it rises from silence, as the music does.
             soundscapeEngine.fadeInNextStart(RESTORE_FADE_IN_SEC)
             setSoundscapePreferences(sanitizeSoundscapePreferences(appState.menu.soundscapes))
@@ -5168,6 +5408,8 @@ ${markdownHtml}
               setMusicActiveSlots((appState.menu.musicActiveSlots as number[]).filter((slot) => existingSlots.has(slot)))
             }
             if (appState.menu.musicPoolFilter) setMusicPoolFilter(sanitizePoolFilter(appState.menu.musicPoolFilter))
+            if (appState.menu.musicPlayMode) setMusicPlayMode(sanitizePlayMode(appState.menu.musicPlayMode))
+            setMusicChannel(appState.menu.musicChannel ?? true)
             setSoundstagePreferences(sanitizeSoundstagePreferences(appState.menu.musicSoundstages))
             setMusicEqCurve(sanitizeEqCurve(appState.menu.musicEqCurve))
             if (typeof appState.menu.musicLastSongId === 'number') {
@@ -6284,13 +6526,6 @@ ${markdownHtml}
   // The music's room foliage, stereo width and EQ curve: Options > Music.
   // Volume, reverb and room size are written by the music bar (AudioControls),
   // which applies its mute and bypass flags to them.
-  useEffect(() => {
-    musicPlayerService.setConfig({ reverbFoliage: musicReverbFoliage, stereoWidth: musicStereoWidth })
-  }, [musicReverbFoliage, musicStereoWidth])
-  useEffect(() => {
-    musicPlayerService.setEqCurve(musicEqCurve)
-  }, [musicEqCurve])
-
   // SOUNDSTAGES (shared/soundstages.ts): the live settings ARE the stage;
   // which stage is active is derived from them, never stored.
   const liveSoundstage = useMemo<SoundstageSettings>(() => ({
@@ -6300,6 +6535,29 @@ ${markdownHtml}
     size: musicReverbRoom,
     room: musicReverbFoliage,
   }), [musicEqCurve, musicStereoWidth, musicReverbAmount, musicReverbRoom, musicReverbFoliage])
+  // What the music PLAYS through: the live stage, or while a schedule entry
+  // is heard, that entry's stage by id in its current settings (Neutral when
+  // it was deleted), as the phone does (docs/soundkeeper-session.md). The
+  // live settings stay as they were and are back when the run ends.
+  const runStageId = runEntry?.stageId ?? null
+  const playedSoundstage = useMemo<SoundstageSettings>(() => (
+    runStageId === null
+      ? liveSoundstage
+      : presetsOf(SOUNDSTAGE_KIND, soundstagePreferences).find((preset) => preset.id === runStageId)?.settings ?? NEUTRAL_SOUNDSTAGE
+  ), [runStageId, liveSoundstage, soundstagePreferences])
+  // A change of ENTRY brings its stage in over the LONG crossfade (a time
+  // constant of a quarter of it reaches ~98% by its end); an edit glides short.
+  const stageGlideRef = useRef<{ id: string | null; glideSec: number | undefined }>({ id: null, glideSec: undefined })
+  if (stageGlideRef.current.id !== (runEntry?.id ?? null)) {
+    stageGlideRef.current = { id: runEntry?.id ?? null, glideSec: runEntry !== null ? FADE_LONG_SEC / 4 : undefined }
+  }
+  useEffect(() => {
+    musicPlayerService.setConfig({ reverbFoliage: playedSoundstage.room, stereoWidth: playedSoundstage.width }, stageGlideRef.current.glideSec)
+  }, [playedSoundstage.room, playedSoundstage.width])
+  useEffect(() => {
+    musicPlayerService.setEqCurve(playedSoundstage.eq, stageGlideRef.current.glideSec)
+  }, [playedSoundstage.eq])
+  useEffect(() => { stageGlideRef.current.glideSec = undefined }, [playedSoundstage])
   // The live settings ARE the active stage's settings: an EDIT of them is
   // written into the active stage (`editActivePreset`). SELECTING a stage is
   // not an edit: its settings arrive over several state updates, none of
@@ -6367,6 +6625,38 @@ ${markdownHtml}
   useEffect(() => {
     publishSoundstageControls(soundstageControlsFor(soundstagePreferences, (update) => changeSoundstages(update(soundstagePreferencesRef.current))))
   }, [soundstagePreferences, changeSoundstages])
+
+  // The dashboard dock's layout and soundstage rows (Dashboard.tsx): the
+  // light/dark switch and the mode's factory layouts, and the factory
+  // soundstages. Picking one keeps the row open, so they can be compared.
+  const dashboardLayoutChoices = useMemo((): DockChoice[] => {
+    const otherMode = uiMode === 'light' ? 'dark' : 'light'
+    return [
+      {
+        id: 'mode',
+        label: `Switch to the ${otherMode} layouts`,
+        active: false,
+        face: <span className={`fa-solid ${otherMode === 'light' ? 'fa-sun' : 'fa-moon'}`} aria-hidden="true" />,
+        onPick: toggleUiMode,
+      },
+      ...factoryPresetEntriesForCurrentMode.map((entry): DockChoice => ({
+        id: String(entry.id),
+        label: entry.name,
+        active: activeEntryForCurrentMode?.id === entry.id,
+        face: <PresetMark preset={entry} />,
+        onPick: () => { void selectLoadoutPreset(entry.id) },
+      })),
+    ]
+  }, [uiMode, toggleUiMode, factoryPresetEntriesForCurrentMode, activeEntryForCurrentMode, selectLoadoutPreset])
+  const dashboardStageChoices = useMemo((): DockChoice[] => presetsOf(SOUNDSTAGE_KIND, soundstagePreferences)
+    .filter((stage) => isFactorySoundstageId(stage.id))
+    .map((stage) => ({
+      id: stage.id,
+      label: stage.name,
+      active: soundstagePreferences.activeId === stage.id,
+      face: <PresetMark preset={stage} />,
+      onPick: () => changeSoundstages({ ...soundstagePreferencesRef.current, ...selectPreset(SOUNDSTAGE_KIND, soundstagePreferencesRef.current, stage.id) }),
+    })), [soundstagePreferences, changeSoundstages])
 
 
   const handleExportPdf = useCallback(async (scope: ExportScope) => {
@@ -6537,6 +6827,9 @@ ${markdownHtml}
     if (iconPickView !== null && iconPickView !== sidebarMode) closeIconPick()
   }, [sidebarMode, iconPickView])
   const isSoundscapesSearchMode = sidebarMode === 'soundscapes'
+  // On the Dashboard the search field IS the pool filter (poolFilterDraft.ts): followed as typed, handed to playback when left.
+  const isDashboardSearchMode = sidebarMode === 'dashboard'
+  const shownPoolFilter = useSyncExternalStore(subscribePoolFilterDraft, readShownPoolFilter)
   const isReplaceMode = isFindMode && Boolean(activeSectionSnapshot?.isDocumentReplaceMode)
   // Which of the search bar's two fields holds the keyboard: their action
   // buttons (FieldActionButton) submit while it does and clear while it
@@ -6546,7 +6839,7 @@ ${markdownHtml}
   // late; the two fields show their own drafts while typed in (useFieldDraft).
   const [findFieldValue, setFindFieldDraft] = useFieldDraft(activeSectionSnapshot?.documentFindQuery ?? '', isFindMode && focusedSidebarField === 'search')
   const [replaceFieldValue, setReplaceFieldDraft] = useFieldDraft(activeSectionSnapshot?.documentReplaceQuery ?? '', focusedSidebarField === 'replace')
-  const sidebarSearchValue = isFindMode ? findFieldValue : isIconPickMode ? iconPickQuery : isDictionarySearchMode ? dictionarySearchQuery : isOptionsSearchMode ? optionsSearchQuery : isSongsSearchMode ? songsSearchQuery : isSoundscapesSearchMode ? soundscapesSearchQuery : searchQuery
+  const sidebarSearchValue = isFindMode ? findFieldValue : isIconPickMode ? iconPickQuery : isDictionarySearchMode ? dictionarySearchQuery : isOptionsSearchMode ? optionsSearchQuery : isSongsSearchMode ? songsSearchQuery : isSoundscapesSearchMode ? soundscapesSearchQuery : isDashboardSearchMode ? shownPoolFilter.query : searchQuery
 
   /**
    * SUBMITTING a search-bar field, by the Enter key or by its action button:
@@ -6583,8 +6876,12 @@ ${markdownHtml}
     else if (isOptionsSearchMode) setOptionsSearchQuery('')
     else if (isSongsSearchMode) setSongsSearchQuery('')
     else if (isSoundscapesSearchMode) setSoundscapesSearchQuery('')
+    else if (isDashboardSearchMode) {
+      setPoolFilterQuery('')
+      commitPoolFilterDraft()
+    }
     else setSearchQuery('')
-  }, [getActiveSection, isDictionarySearchMode, isFindMode, isIconPickMode, isOptionsSearchMode, isSongsSearchMode, isSoundscapesSearchMode])
+  }, [getActiveSection, isDashboardSearchMode, isDictionarySearchMode, isFindMode, isIconPickMode, isOptionsSearchMode, isSongsSearchMode, isSoundscapesSearchMode])
 
   // Ctrl+F / Ctrl+H ask for the find panel's keyboard before the panel they
   // asked for is necessarily on screen: the replace row appears only once the
@@ -6787,7 +7084,7 @@ ${markdownHtml}
   // scrolls them itself. Every other mode is a list in a scroll box of its
   // own inside the content box (`setSidebarTreeScrollerEl`). Either way the
   // sidebar's own scrollbar beside the box is what shows and moves it.
-  const isSidebarPanelMode = sidebarMode === 'options' || sidebarMode === 'songs' || sidebarMode === 'soundscapes'
+  const isSidebarPanelMode = sidebarMode === 'options' || isSoundkeeperSection(sidebarMode)
   // Whether the two pages controls are needed at all: only the Date, Trash
   // and External sections of the Notes view are paged.
   // The list turns to the page of the marked hit, however it was marked.
@@ -6812,7 +7109,7 @@ ${markdownHtml}
   // pager's readout is the hits'. (The notes list's pager shows its page.)
   const sidebarThumbPage = isFindMode && findTotalPages > 1 ? effectiveFindPage : null
   const isMusicLibraryDocked = sidebarMode === 'songs'
-  const isColorPickerDocked = sidebarMode === 'options' && isColorsSectionOpen && openDictionaryId === null
+  const isColorPickerDocked = sidebarMode === 'layouts' && isColorsSectionOpen
 
   // The sidebar's scroll box: the list's own scroller in a list view, the
   // panel otherwise. Its rail is remounted when the box is replaced, because
@@ -7007,7 +7304,7 @@ ${markdownHtml}
     restore: (noteId) => { void getActiveSection()?.restoreNote(noteId) },
   }), [getActiveSection])
 
-  // The section selector at the top of every Notes and Images list. The Notes
+  // The Notes and Images sections in the section row (sectionRow). The Notes
   // view's Trash button is also where the trash is emptied: a held left press.
   // External is greyed out while no note is open from a file (the search and
   // date filters aside, which only narrow what it lists), and a sidebar on
@@ -7020,23 +7317,47 @@ ${markdownHtml}
   useEffect(() => {
     if (sidebarMode === 'external' && !hasExternalNotes) runSidebarMenuTransition('date')
   }, [hasExternalNotes, runSidebarMenuTransition, sidebarMode])
-  const listSectionBar = isSidebarListSection(sidebarMode) ? (
-    <div className="preset-section sidebar-section-bar">
-      <SectionSelector
-        sections={listSectionEntries}
-        selected={sidebarMode}
-        onSelect={handleViewModeButtonClick}
-        ariaLabel={sidebarShowsImages ? 'Image sections' : 'Note sections'}
-        buttonProps={sidebarShowsImages ? undefined : (section) => (section === 'trash' ? {
-          'data-tooltip': 'Trash',
-          onPointerDown: activeSection?.handleTrashViewButtonPointerDown,
-          onPointerUp: activeSection?.clearTrashButtonHold,
-          onPointerCancel: activeSection?.clearTrashButtonHold,
-          onMouseLeave: activeSection?.leaveTrashViewButton,
-        } : undefined)}
-      />
+
+  // The Soundkeeper view's sections in the section row.
+  // Its button returns to the section it was last on.
+  const lastSoundkeeperSectionRef = useRef<SoundkeeperSection>('dashboard')
+  useEffect(() => {
+    if (isSoundkeeperSection(sidebarMode)) lastSoundkeeperSectionRef.current = sidebarMode
+  }, [sidebarMode])
+  // The SECTION ROW: one row of six section buttons between the view buttons
+  // and the content, outside the content's scroll box so it stays in view.
+  // Each view fills it with its own sections; a view without sections keeps
+  // the row, its six cells hidden, so the content below never moves.
+  const sectionRow = (
+    <div className="preset-section sidebar-section-bar sidebar-section-row">
+      {isSidebarListSection(sidebarMode) ? (
+        <SectionSelector
+          sections={listSectionEntries}
+          selected={sidebarMode}
+          onSelect={handleViewModeButtonClick}
+          ariaLabel={sidebarShowsImages ? 'Image sections' : 'Note sections'}
+          buttonProps={sidebarShowsImages ? undefined : (section) => (section === 'trash' ? {
+            'data-tooltip': 'Trash',
+            onPointerDown: activeSection?.handleTrashViewButtonPointerDown,
+            onPointerUp: activeSection?.clearTrashButtonHold,
+            onPointerCancel: activeSection?.clearTrashButtonHold,
+            onMouseLeave: activeSection?.leaveTrashViewButton,
+          } : undefined)}
+        />
+      ) : isSoundkeeperSection(sidebarMode) ? (
+        <SectionSelector
+          sections={SOUNDKEEPER_SECTION_ENTRIES}
+          selected={sidebarMode}
+          onSelect={(tab) => { if (isSoundkeeperSection(tab)) handleViewModeButtonClick(tab) }}
+          ariaLabel="Soundkeeper sections"
+        />
+      ) : sidebarMode === 'options' ? (
+        <OptionsSectionBar selected={optionsSection} onSelect={setOptionsSection} />
+      ) : (
+        <SectionSelector sections={HIDDEN_SECTION_ROW} selected={null} onSelect={() => {}} ariaLabel="No sections" />
+      )}
     </div>
-  ) : null
+  )
 
   const handleFindViewButtonContextMenu = useCallback((event: MouseEvent<HTMLButtonElement>) => {
     event.preventDefault()
@@ -8165,7 +8486,7 @@ ${markdownHtml}
                     spellCheck={false}
                     autoCorrect="off"
                     autoCapitalize="off"
-                    placeholder={isReplaceMode ? 'Find...' : isFindMode ? 'Find in active note...' : isOptionsSearchMode ? 'Find...' : isIconPickMode ? 'Find...' : isSongsSearchMode ? 'Find...' : isSoundscapesSearchMode ? 'Find...' : 'Find...'}
+                    placeholder={isReplaceMode ? 'Find...' : isFindMode ? 'Find in active note...' : isOptionsSearchMode ? 'Find...' : isIconPickMode ? 'Find...' : isSongsSearchMode ? 'Find...' : isSoundscapesSearchMode ? 'Find...' : isDashboardSearchMode ? 'Filter songs...' : 'Find...'}
                     value={sidebarSearchValue}
                     onChange={(event) => {
                       const value = event.target.value
@@ -8182,6 +8503,8 @@ ${markdownHtml}
                         setSongsSearchQuery(value)
                       } else if (isSoundscapesSearchMode) {
                         setSoundscapesSearchQuery(value)
+                      } else if (isDashboardSearchMode) {
+                        setPoolFilterQuery(value)
                       } else {
                         setSearchQuery(value)
                       }
@@ -8189,6 +8512,7 @@ ${markdownHtml}
                     onFocus={() => setFocusedSidebarField('search')}
                     onBlur={() => {
                       setFocusedSidebarField(null)
+                      if (isDashboardSearchMode) commitPoolFilterDraft()
                       window.setTimeout(() => {
                         if (!isTextEntryElement(document.activeElement)) {
                           getActiveSection()?.scheduleFocusEditorInEditMode()
@@ -8245,35 +8569,32 @@ ${markdownHtml}
                 </div>
               </div>
 
-              {/* The view bar: six cells. Notes
-                  and Images each hold four sections, chosen in the section
-                  selector at the top of their list; Songs is the Music
-                  Library and Soundscapes the soundscape's presets and
-                  controls. */}
+              {/* The view bar: six cells. Notes and Images each hold four
+                  sections, chosen in the section row below this one; then
+                  Find; Soundkeeper; then two cells split top and bottom:
+                  Layouts over Keystroke Sounds, General Options over Options. */}
               {/* A press on any view, the Songs view's own included, ends an icon pick. */}
               <div className="view-toggle" role="tablist" aria-label="Sidebar views" onClickCapture={() => { closeIconPick(); closeDictionary() }}>
                 {([
                   { view: 'notes', label: 'Notes', icon: 'fa-solid fa-file-lines' },
                   { view: 'images', label: 'Images', icon: 'fa-solid fa-image' },
-                  { view: 'songs', label: 'Songs', icon: 'fa-solid fa-compact-disc' },
-                  { view: 'soundscapes', label: 'Soundscapes', icon: 'fa-solid fa-podcast' },
-                ] as const).map(({ view, label, icon }) => (
-                  <button
-                    key={view}
-                    className={`toggle-btn notes-mode-button icon-btn btn-glyph${sidebarView === view ? ' is-active' : ''}`}
-                    type="button"
-                    role="tab"
-                    aria-selected={sidebarView === view}
-                    data-tooltip={label}
-                    aria-label={label}
-                    onClick={() => {
-                      if (view === 'songs' || view === 'soundscapes') handleViewModeButtonClick(view)
-                      else showSidebarListView(view)
-                    }}
-                  >
-                    <span className={`view-toggle-glyph ${icon}`} aria-hidden="true" />
-                  </button>
-                ))}
+                ] as const).map(({ view, label, icon }) => {
+                  const isActive = sidebarView === view
+                  return (
+                    <button
+                      key={view}
+                      className={`toggle-btn notes-mode-button icon-btn btn-glyph${isActive ? ' is-active' : ''}`}
+                      type="button"
+                      role="tab"
+                      aria-selected={isActive}
+                      data-tooltip={label}
+                      aria-label={label}
+                      onClick={() => showSidebarListView(view)}
+                    >
+                      <span className={`view-toggle-glyph ${icon}`} aria-hidden="true" />
+                    </button>
+                  )
+                })}
                 <button
                   className={`toggle-btn notes-mode-button icon-btn btn-glyph${isFindMode ? ' is-active' : ''}`}
                   type="button"
@@ -8287,22 +8608,80 @@ ${markdownHtml}
                 >
                   <span className="view-toggle-glyph fa-solid fa-microscope" aria-hidden="true" />
                 </button>
-                <button
-                  className={`toggle-btn notes-mode-button icon-btn btn-glyph${sidebarMode === 'options' ? ' is-active' : ''}`}
-                  type="button"
-                  role="tab"
-                  aria-selected={sidebarMode === 'options'}
-                  data-tooltip="Options"
-                  aria-label="Options"
-                  onClick={toggleSidebarOptionsMenu}
-                >
-                  <WorkIndicatorGlyph
-                    speedX={customCursorClickSpeedX}
-                    ramp={customCursorClickRamp}
-                    skew={customCursorClickSkew}
-                  />
-                </button>
+                {([
+                  { view: 'soundkeeper', label: 'Soundkeeper', icon: 'fa-solid fa-play' },
+                ] as const).map(({ view, label, icon }) => {
+                  const isActive = isSoundkeeperSection(sidebarMode)
+                  return (
+                    <button
+                      key={view}
+                      className={`toggle-btn notes-mode-button icon-btn btn-glyph${isActive ? ' is-active' : ''}`}
+                      type="button"
+                      role="tab"
+                      aria-selected={isActive}
+                      data-tooltip={label}
+                      aria-label={label}
+                      onClick={() => handleViewModeButtonClick(lastSoundkeeperSectionRef.current)}
+                    >
+                      <span className={`view-toggle-glyph ${icon}`} aria-hidden="true" />
+                    </button>
+                  )
+                })}
+                <div className="view-toggle-split">
+                  <button
+                    className={`toggle-btn notes-mode-button icon-btn btn-glyph view-toggle-half${sidebarMode === 'layouts' ? ' is-active' : ''}`}
+                    type="button"
+                    role="tab"
+                    aria-selected={sidebarMode === 'layouts'}
+                    data-tooltip="Layouts"
+                    aria-label="Layouts"
+                    onClick={() => handleViewModeButtonClick('layouts')}
+                  >
+                    <span className="view-toggle-glyph fa-solid fa-rectangle-list" aria-hidden="true" />
+                  </button>
+                  <button
+                    className={`toggle-btn notes-mode-button icon-btn btn-glyph view-toggle-half${sidebarMode === 'keystrokeSounds' ? ' is-active' : ''}`}
+                    type="button"
+                    role="tab"
+                    aria-selected={sidebarMode === 'keystrokeSounds'}
+                    data-tooltip="Keystroke Sounds"
+                    aria-label="Keystroke Sounds"
+                    onClick={() => handleViewModeButtonClick('keystrokeSounds')}
+                  >
+                    <span className="view-toggle-glyph fa-solid fa-keyboard" aria-hidden="true" />
+                  </button>
+                </div>
+                <div className="view-toggle-split">
+                  <button
+                    className={`toggle-btn notes-mode-button icon-btn btn-glyph view-toggle-half${sidebarMode === 'generalOptions' ? ' is-active' : ''}`}
+                    type="button"
+                    role="tab"
+                    aria-selected={sidebarMode === 'generalOptions'}
+                    data-tooltip="General Options"
+                    aria-label="General Options"
+                    onClick={() => handleViewModeButtonClick('generalOptions')}
+                  >
+                    <span className="view-toggle-glyph fa-solid fa-house" aria-hidden="true" />
+                  </button>
+                  <button
+                    className={`toggle-btn notes-mode-button icon-btn btn-glyph view-toggle-half${sidebarMode === 'options' ? ' is-active' : ''}`}
+                    type="button"
+                    role="tab"
+                    aria-selected={sidebarMode === 'options'}
+                    data-tooltip="Options"
+                    aria-label="Options"
+                    onClick={toggleSidebarOptionsMenu}
+                  >
+                    <WorkIndicatorGlyph
+                      speedX={customCursorClickSpeedX}
+                      ramp={customCursorClickRamp}
+                      skew={customCursorClickSkew}
+                    />
+                  </button>
+                </div>
               </div>
+
+              {sectionRow}
 
               <SidebarFrame
                 panelMode={isSidebarPanelMode}
@@ -8349,24 +8728,24 @@ ${markdownHtml}
                       <ColorPickerRow />
                     </div>
                   ) : null}
-                  {sidebarMode === 'options' && !isDictionaryShown && optionsSection === 'layouts' ? (
+                  {sidebarMode === 'layouts' && !isIconPickMode ? (
                     // The layout in use, docked as the soundscapes' is.
                     <div className="sidebar-plain-dock">
                       <LayoutDock entries={layoutEntriesForCurrentMode} change={changeLoadouts} onReset={() => void resetActiveLoadout()} />
                     </div>
                   ) : null}
-                  {sidebarMode === 'options' && !isDictionaryShown && optionsSection === 'music' && openPresetSubsection === 'soundstages' ? (
-                    // The playing soundstage's row, docked as the soundscapes' is, while its subsection is open.
+                  {sidebarMode === 'soundstages' ? (
+                    // The playing soundstage's row, the phone's dock (SoundstagesTab.tsx).
                     <div className="sidebar-plain-dock">
-                      <PresetDock kind={SOUNDSTAGE_KIND} list={soundstagePreferences} onChange={changeSoundstageList} pickKind="soundstage" resetTo={NEUTRAL_SOUNDSTAGE} />
+                      <SoundstagesDock preferences={soundstagePreferences} onChange={changeSoundstages} />
                     </div>
                   ) : null}
-                  {sidebarMode === 'options' && !isDictionaryShown && optionsSection === 'music' && openPresetSubsection === 'keystrokeSounds' ? (
+                  {sidebarMode === 'keystrokeSounds' ? (
                     <div className="sidebar-plain-dock">
                       <PresetDock kind={KEYSTROKE_SOUND_KIND} list={keystrokeSoundPreferences} onChange={setKeystrokeSoundPreferences} pickKind="keystrokeSound" resetTo={NEUTRAL_KEYSTROKE_SOUND} />
                     </div>
                   ) : null}
-                  {sidebarMode === 'options' && !isDictionaryShown && optionsSection === 'glitz' && openPresetSubsection === 'visualizer' ? (
+                  {sidebarMode === 'visualizer' ? (
                     <div className="sidebar-plain-dock">
                       <PresetDock kind={VISUALIZER_PRESET_KIND} list={visualizerPresetPreferences} onChange={setVisualizerPresetPreferences} pickKind="visualizer" resetTo={NEUTRAL_VISUALIZER_PRESET} />
                     </div>
@@ -8374,6 +8753,51 @@ ${markdownHtml}
                   {sidebarMode === 'options' && !isDictionaryShown && optionsSection === 'advanced' && openPresetSubsection === 'flashing' ? (
                     <div className="sidebar-plain-dock">
                       <PresetDock kind={FLASH_SHAPE_KIND} list={flashShapePreferences} onChange={setFlashShapePreferences} pickKind="flashing" resetTo={NEUTRAL_FLASH_SHAPE} />
+                    </div>
+                  ) : null}
+                  {sidebarMode === 'dashboard' ? (
+                    // The phone's dashboard dock (Dashboard.tsx), the countdown
+                    // re-rendering it alone once a second while a timer runs.
+                    <div className="sidebar-plain-dock">
+                      <CountdownDock
+                        countdown={{ endsAtMs: timerEndsAt ?? -1 }}
+                        render={(timeLeftMs) => (
+                          <DashboardDock
+                            page={dashboardPage}
+                            timerFace={timer.enabled ? durationLabel(timer.seconds) : 'off'}
+                            timerLabel={`Timer ${timer.enabled ? durationLabel(timer.seconds) : 'off'}: press to choose`}
+                            layoutFace={activeEntryForCurrentMode ? <PresetMark preset={activeEntryForCurrentMode} /> : null}
+                            layoutLabel={`Layout ${activeEntryForCurrentMode?.name ?? ''}: press to choose`}
+                            layoutChoices={dashboardLayoutChoices}
+                            stageFace={<PresetMark preset={activeSoundstage(soundstagePreferences)} />}
+                            stageLabel={`Soundstage ${activeSoundstage(soundstagePreferences).name}: press to choose`}
+                            stageChoices={dashboardStageChoices}
+                            onVisualizer={toggleVisualizerMode}
+                            onOpenPool={openPoolAtSong}
+                            timeLeft={timeLeftMs >= 0 ? remainingText(timeLeftMs) : null}
+                            soundscape={soundscapePreferences.enabled ? 'playing' : 'stopped'}
+                            soundscapeHeard={scheduleRunHeard || (soundscapePreferences.enabled && soundscapeChannel)}
+                            onSoundscapeTransport={(mode) => setSoundscapePreferences((current) => ({ ...current, enabled: mode === 'playing' }))}
+                            onPause={() => setSoundscapePreferences((current) => ({ ...current, enabled: false }))}
+                            soundscapeChannel={soundscapeChannel}
+                            onSoundscapeChannel={setSoundscapeChannel}
+                            soundscapeVolume={soundscapePreferences.masterVolume}
+                            onSoundscapeVolume={(volume) => setSoundscapePreferences((current) => ({ ...current, masterVolume: volume }))}
+                            onSoundscapeVolumeDragging={noVolumeDragging}
+                            schedule={schedule.enabled}
+                            scheduleHeard={scheduleRunHeard}
+                            onScheduleToggle={() => setSchedule((current) => ({ ...current, enabled: !current.enabled }))}
+                            help={false}
+                            onHelpToggle={() => { void handleHelpModeOpen() }}
+                          />
+                        )}
+                      />
+                    </div>
+                  ) : null}
+                  {sidebarMode === 'schedules' && editingScheduleEntryId !== null ? (
+                    // The entry open for editing: its name, mix and soundstage (the phone's dock).
+                    <div className="sidebar-plain-dock">
+                      <ScheduleDock schedule={schedule} editingId={editingScheduleEntryId} soundstages={soundstagePreferences} onChange={setSchedule} onEdit={setEditingScheduleEntryId} trailing={null} masterVolumeName="master" />
                     </div>
                   ) : null}
                   {sidebarMode === 'soundscapes' ? (
@@ -8529,7 +8953,6 @@ ${markdownHtml}
                         ref={setSidebarTreeScrollerEl}
                         aria-label="Image library"
                       >
-                        {listSectionBar}
                         <div className="notes-list-rows" role="listbox" aria-label="Images">
                         <ImageLibraryList
                           view={sidebarMode as ImageLibraryView}
@@ -8549,7 +8972,6 @@ ${markdownHtml}
                         className={`notes-list date-view thockdown-custom-scrollbar${hasDateFilter ? ' is-filtered' : ''}`}
                         ref={setSidebarTreeScrollerEl}
                       >
-                        {listSectionBar}
                         <div className="notes-list-rows" role="listbox" aria-label="Note list">
                         {pagedVisibleNotes.map((note) => {
                           // menuIdentityNoteId collapses an active chapter to
@@ -8671,6 +9093,28 @@ ${markdownHtml}
                           </div>
                         ) : null}
                       </div>
+                    ) : sidebarMode === 'dashboard' && dashboardPage !== 'options' ? (
+                      // The panel is ONE element, the content box's second child (sidebarFrame.css).
+                      <div className="options-content sidebar-options-content" aria-label="Dashboard">
+                        {dashboardPage === 'timer' ? (
+                          <div className="options-loadout-grid timer-grid" role="group" aria-label="Timer">
+                            <TimerPicker timer={timer} onChange={setTimer} onPicked={() => showDashboardPage('songs')} />
+                          </div>
+                        ) : dashboardPage === 'sets' ? <DashboardSets />
+                          : dashboardPage === 'soundscapes' ? <DashboardSoundscapes preferences={soundscapePreferences} onPick={pickDashboardSoundscape} />
+                          : <PoolSongList scrollerRef={sidebarContentRef} focusRequest={poolSongFocusRequest} onFocusRequestHandled={finishPoolSongFocus} />}
+                      </div>
+                    ) : sidebarMode === 'schedules' ? (
+                      <div className="options-content sidebar-options-content" aria-label="Schedules">
+                        <ScheduleRows
+                          schedule={schedule}
+                          presets={soundscapePresetList}
+                          musicSets={musicSets}
+                          onChange={setSchedule}
+                          editingId={editingScheduleEntryId}
+                          onEdit={setEditingScheduleEntryId}
+                        />
+                      </div>
                     ) : sidebarMode === 'songs' ? (
                       isIconPickMode
                         ? <MusicSetIconPicker query={iconPickQuery} />
@@ -8679,25 +9123,26 @@ ${markdownHtml}
                       isIconPickMode
                         ? <SoundscapeIconPicker preferences={soundscapePreferences} onChange={setSoundscapePreferences} query={iconPickQuery} />
                         : <SoundscapesView preferences={soundscapePreferences} onChange={setSoundscapePreferences} filter={soundscapesSearchQuery} />
+                    ) : sidebarMode === 'soundstages' && isIconPickMode ? (
+                      <PresetIconPicker kind={SOUNDSTAGE_KIND} list={soundstagePreferences} onChange={changeSoundstageList} pickKind="soundstage" query={iconPickQuery} />
+                    ) : sidebarMode === 'visualizer' && isIconPickMode ? (
+                      <PresetIconPicker kind={VISUALIZER_PRESET_KIND} list={visualizerPresetPreferences} onChange={setVisualizerPresetPreferences} pickKind="visualizer" query={iconPickQuery} />
                     ) : sidebarMode === 'options' && isIconPickMode && iconPick?.target.kind === 'dictionary' ? (
                       <DictionaryIconPicker query={iconPickQuery} />
                     ) : isDictionaryShown ? (
                       <DictionaryPanel filter={dictionarySearchQuery} />
+                    ) : sidebarMode === 'layouts' && isIconPickMode ? (
+                      <LayoutIconPicker entries={layoutEntriesForCurrentMode} change={changeLoadouts} query={iconPickQuery} />
+                    ) : sidebarMode === 'keystrokeSounds' && isIconPickMode ? (
+                      <PresetIconPicker kind={KEYSTROKE_SOUND_KIND} list={keystrokeSoundPreferences} onChange={setKeystrokeSoundPreferences} pickKind="keystrokeSound" query={iconPickQuery} />
                     ) : sidebarMode === 'options' && isIconPickMode ? (
-                      iconPick?.target.kind === 'layout'
-                        ? <LayoutIconPicker entries={layoutEntriesForCurrentMode} change={changeLoadouts} query={iconPickQuery} />
-                        : iconPick?.target.kind === 'visualizer'
-                        ? <PresetIconPicker kind={VISUALIZER_PRESET_KIND} list={visualizerPresetPreferences} onChange={setVisualizerPresetPreferences} pickKind="visualizer" query={iconPickQuery} />
-                        : iconPick?.target.kind === 'keystrokeSound'
-                          ? <PresetIconPicker kind={KEYSTROKE_SOUND_KIND} list={keystrokeSoundPreferences} onChange={setKeystrokeSoundPreferences} pickKind="keystrokeSound" query={iconPickQuery} />
-                          : iconPick?.target.kind === 'flashing'
-                            ? <PresetIconPicker kind={FLASH_SHAPE_KIND} list={flashShapePreferences} onChange={setFlashShapePreferences} pickKind="flashing" query={iconPickQuery} />
-                            : <PresetIconPicker kind={SOUNDSTAGE_KIND} list={soundstagePreferences} onChange={changeSoundstageList} pickKind="soundstage" query={iconPickQuery} />
-                    ) : sidebarMode === 'options' ? (
+                      <PresetIconPicker kind={FLASH_SHAPE_KIND} list={flashShapePreferences} onChange={setFlashShapePreferences} pickKind="flashing" query={iconPickQuery} />
+                    ) : sidebarMode === 'options' || isOptionsPanelView(sidebarMode) || sidebarMode === 'dashboard' ? (
+                      // The dashboard's Options page is the General Options view.
                       <SidebarOptionsPanel
+                        view={sidebarMode === 'options' ? undefined : sidebarMode === 'dashboard' ? 'generalOptions' : sidebarMode}
                         searchQuery={optionsSearchQuery}
                         optionsSection={optionsSection}
-                        setOptionsSection={setOptionsSection}
                         uiMode={uiMode}
                         optionsContentRef={optionsContentRef}
                         onColorsOpenChange={setIsColorsSectionOpen}
@@ -8914,7 +9359,6 @@ ${markdownHtml}
                         className={`notes-list tree-view thockdown-custom-scrollbar${hasDateFilter ? ' is-filtered' : ''}`}
                         ref={setSidebarTreeScrollerEl}
                       >
-                        {listSectionBar}
                         <CategoryTreeView
                           groups={sidebarMode === 'category' ? categoryTree : archiveTree}
                           activeNoteId={activeSection?.menuIdentityNoteId ?? null}
@@ -8948,22 +9392,26 @@ ${markdownHtml}
               <AudioControls
                 isVisualizerMode={isVisualizerMode}
                 onToggleVisualizer={toggleVisualizerMode}
-                volume={musicVolume}
+                volume={runEntry !== null ? runEntry.mix.music : musicVolume}
                 onVolumeChange={setMusicVolume}
                 isMuted={musicMuted}
                 onMutedChange={setMusicMuted}
-                reverbAmount={musicReverbAmount}
+                reverbAmount={playedSoundstage.reverb}
                 onReverbAmountChange={setMusicReverbAmount}
-                reverbRoom={musicReverbRoom}
+                reverbRoom={playedSoundstage.size}
                 onReverbRoomChange={setMusicReverbRoom}
-                isReverbBypassed={musicReverbBypassed}
+                isReverbBypassed={runEntry === null && musicReverbBypassed}
                 onReverbBypassedChange={setMusicReverbBypassed}
-                activeSlots={musicActiveSlots}
+                activeSlots={runEntry !== null ? (runSetId !== null ? [runSetId] : []) : musicActiveSlots}
                 onActiveSlotsChange={setMusicActiveSlots}
                 musicSets={musicSets}
                 onMusicSetsChange={setMusicSets}
                 poolFilter={musicPoolFilter}
                 onPoolFilterChange={setMusicPoolFilter}
+                playMode={musicPlayMode}
+                onPlayModeChange={setMusicPlayMode}
+                musicChannel={runEntry !== null || musicChannel}
+                onMusicChannelChange={setMusicChannel}
                 soundscapePreferences={soundscapePreferences}
                 onSoundscapePreferencesChange={setSoundscapePreferences}
                 initialSongId={musicRestoreSongId}
@@ -8971,8 +9419,13 @@ ${markdownHtml}
                 initialWasPlaying={musicRestoreWasPlaying}
                 playbackStateRef={musicPlaybackRef}
                 onPlaybackStateChange={queueActiveAppStateSave}
-                barRow={musicBarRow}
-                onBarRowChange={setMusicBarRow}
+                soundscapeChannel={soundscapeChannel}
+                scheduleHeard={runEntry !== null}
+                scheduleEntryId={runEntry?.id ?? null}
+                settingGlideSec={stageGlideRef.current.glideSec}
+                onScheduleOff={switchScheduleOff}
+                onSoundscapeChannelChange={setSoundscapeChannel}
+                onOpenDashboard={openSoundkeeperDashboard}
               />
 
               <div className="window-controls window-controls-right" aria-label="Window controls right">

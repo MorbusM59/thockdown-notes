@@ -1,4 +1,6 @@
 import React from 'react'
+import { installMixPorts } from '@thockdown/visualizer/sound/mixTransport'
+import { logPlayback } from './playbackLog'
 import ReactDOM from 'react-dom/client'
 import { installUncaughtFailureLog } from '@thockdown/audio/healthLog'
 import { MobileSoundscapeApp } from './MobileSoundscapeApp'
@@ -27,6 +29,8 @@ installHoverTracking()
 installTexturePorts({ cache: phoneTextureCache })
 // The output device the beat delay is kept for (audioRoute.ts).
 installAudioRoute()
+// The mix transport's Playback log (mixTransport.ts).
+installMixPorts({ log: logPlayback })
 // mouse-default: focus suppression, which only the mousedown default controls
 window.addEventListener('mousedown', keepFocusOnPress, { capture: true })
 

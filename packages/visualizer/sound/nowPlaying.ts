@@ -8,6 +8,7 @@
  */
 
 import type { MusicPoolFilter, MusicSet, MusicSongEntry, PlaylistCountsResult, PlaylistSlot, SetSelection } from '../shared/audioPlayer'
+import type { PlayMode } from '../shared/musicPool'
 
 export type NowPlaying = {
   song: MusicSongEntry | null
@@ -21,7 +22,7 @@ export type NowPlaying = {
    * write to it: a song finishing, being skipped or (un)favourited always
    * hands over a new `song`.
    */
-  pool: { slots: readonly PlaylistSlot[]; active: readonly PlaylistSlot[]; counts: PlaylistCountsResult; filter: MusicPoolFilter } | null
+  pool: { slots: readonly PlaylistSlot[]; active: readonly PlaylistSlot[]; counts: PlaylistCountsResult; filter: MusicPoolFilter; playMode: PlayMode } | null
   /** The user's ordered sets; the first five are quick access in the player. */
   musicSets: readonly MusicSet[]
   /** Play a song of the pool now: it goes to the queue's head, the other songs keeping their places (`shared/musicPool.ts`'s `choose`). */
@@ -59,6 +60,18 @@ export type NowPlaying = {
    * no way to say it yet.
    */
   likeSong: ((id: number, steps: number) => void) | null
+  /** Choose the order the pool plays in (`pool.playMode`). */
+  setPlayMode: (mode: PlayMode) => void
+  /** Whether the music's channel is in the mix: switched out, the music does not play (the transport plays the rest). */
+  musicChannel: boolean
+  /** Whether the music plays now. */
+  musicPlaying: boolean
+  /** Switch the music's channel in or out of the mix; out, the music pauses. */
+  setMusicChannel: (on: boolean) => void
+  /** Start the music if its channel is in and it is not playing (a song from the pool). */
+  startMusic: () => Promise<void>
+  /** Pause the music if it plays. */
+  pauseMusic: () => void
 }
 
 /** What an add button picks: songs one by one, or a folder and everything under it. */
@@ -85,6 +98,12 @@ let current: NowPlaying = {
   addPathsToMusicSet: async () => false,
   setPoolFilter: () => {},
   likeSong: null,
+  setPlayMode: () => {},
+  musicChannel: true,
+  musicPlaying: false,
+  setMusicChannel: () => {},
+  startMusic: async () => {},
+  pauseMusic: () => {},
   levels: { volume: 0, reverb: 0, room: 0 },
   setLevel: () => {},
 }
@@ -111,6 +130,12 @@ export function publishNowPlaying(next: NowPlaying): void {
     && next.addPathsToMusicSet === current.addPathsToMusicSet
     && next.setPoolFilter === current.setPoolFilter
     && next.likeSong === current.likeSong
+    && next.setPlayMode === current.setPlayMode
+    && next.musicChannel === current.musicChannel
+    && next.musicPlaying === current.musicPlaying
+    && next.setMusicChannel === current.setMusicChannel
+    && next.startMusic === current.startMusic
+    && next.pauseMusic === current.pauseMusic
     && next.levels === current.levels
     && next.setLevel === current.setLevel
   ) return

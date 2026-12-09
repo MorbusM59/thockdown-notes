@@ -7,7 +7,7 @@ import { GLAZE_RAY_NEAREST } from './glaze'
  * plus the visualizer mode's own scene (`VisualizerImmersive`).
  *
  * The cut between what is GLOBAL and what belongs to a LAYOUT: how the
- * visualizer follows the music (`VisualizerSettings`, Options > Visualizer)
+ * visualizer follows the music (`VisualizerSettings`, Soundkeeper > Visualizer)
  * is one setting for every layout, saved in the app state; its COLOURS
  * (`VisualizerColors`, Options > Colors) are part of the layout, picked like
  * any other layout colour (so a theme's invert applies to them as to the
@@ -71,11 +71,6 @@ export function mixResponse(mix: VisualizerMix, thump: number, pierce: number, t
   return Math.min(1, thump * mix.thump + pierce * mix.pierce + tick * mix.tick)
 }
 
-/** Whether a mix reads `tracker` at all. */
-export function mixReads(mix: VisualizerMix, tracker: VisualizerTrackerName): boolean {
-  return mix[tracker] > 0
-}
-
 /** How one block follows the music. */
 export interface VisualizerChannel {
   /**
@@ -121,15 +116,16 @@ export interface VisualizerSettings {
   /** What is detected in the music, read by every block below through its own mix. */
   trackers: VisualizerTrackers
   /**
-   * How far below full scale, in dB, the track's peak around the listener may
-   * be and still give every response its full strength (`sound/peakWindow.ts`'s
-   * `loudnessGain`): a track mixed quieter, or a quiet passage between loud
-   * ones, responds in proportion to its peak's amplitude below that.
+   * How far below a correctly mastered song's loudness, in dB, the music's
+   * loudness around the listener may be and still give every response its full
+   * strength (`sound/peakWindow.ts`'s `loudnessGain`, `REFERENCE_LOUDNESS_DB`):
+   * a quiet song, or a quiet passage between loud ones, dims below that, about
+   * half for each further 10 dB.
    */
   responseDb: number
   /**
    * GRID BEAT: the blocks on the editor while the visualizer mode is NOT up
-   * (Options > Grid Beat), one set per light/dark mode: the same response
+   * (Soundkeeper > Visualizer > Grid Beat), one set per light/dark mode: the same response
    * reads very differently on a light page and a dark one. The active
    * mode's set is shown and edited.
    */
@@ -150,7 +146,7 @@ export interface VisualizerSettings {
 }
 
 /**
- * The beat on the editor (Options > Grid Beat), independent of the
+ * The beat on the editor (Soundkeeper > Visualizer > Grid Beat), independent of the
  * visualizer mode's own edge and pane. A response draws each.
  */
 export interface VisualizerGridBeatModes {
@@ -249,6 +245,19 @@ export interface VisualizerImmersive {
   pulseHalfLifeSec: number
   /** 0.1 to 5 seconds: each pulse layer fades linearly from full to nothing over this long. */
   pulseFadeSec: number
+  /**
+   * PULSE_WIDTH_MIN to PULSE_WIDTH_MAX: the pulse ring's width, as a share of
+   * the face's half-side at the rim where it sets off: the width a full hit
+   * draws (default 0.5).
+   */
+  pulseWidth: number
+  /**
+   * 0 to 1, the width's BOOST: at 0 a ring is `pulseWidth` times the hit's
+   * strength (the pulse mix's response, before the signal boost), so only a
+   * full hit reaches `pulseWidth`; at 1 every ring is `pulseWidth` wide;
+   * between them in proportion (`pulseRingWidth`).
+   */
+  pulseWidthBoost: number
   /** 0 to 1: how gradually the pulse's ring fades at its edges (`pulseRingStrength`); 0 is a hard-edged band, 1 a smooth bell. */
   pulseSoftness: number
   /**
@@ -257,6 +266,23 @@ export interface VisualizerImmersive {
    * every hit pulses in full; at 0 a hit pulses in proportion to its strength.
    */
   pulseBoost: number
+  /**
+   * THUMPER, 0.5 to 1.5: the centre solid's resting size, as a share of the
+   * size it is drawn at by itself (each solid's own seeded size, so the
+   * variety between solids stays). Past what the cutout holds it is trimmed
+   * by the cutout's edge, deliberately: it reads as the solid being nearer.
+   */
+  thumperRest: number
+  /**
+   * THUMPER, 1 to 2: the size a full-strength thump grows the solid to, as a
+   * share of its resting size (a weaker hit grows it in proportion, as the
+   * pulse's signal boost says). 1 is no thump.
+   */
+  thumperMax: number
+  /** THUMPER, THUMPER_SPRING_MIN to THUMPER_SPRING_MAX: how fast the solid swings back to rest, in swings a second at 100% resting size (`editor/solidSpring.ts`). */
+  thumperSpringHz: number
+  /** THUMPER, THUMPER_DAMPING_MIN to THUMPER_DAMPING_MAX: the spring's damping ratio; 1 returns without overshooting, lower rings, higher creeps. */
+  thumperDamping: number
   /** 0 to 1: how round the centre cutout's corners are, as a share of half its side; 0 square (the cutout as it always was), 1 a circle. The grid's square hole stays the same whole boxes either way. */
   cutoutRound: number
   /** Seconds a spectrum bar hangs after it last rose before it falls (`spectrumBands.ts`'s `SpectrumFall`). */
@@ -319,7 +345,39 @@ export function waveTertiaryBeats(waveTurn: number): number | null {
   return Math.sign(waveTurn) * WAVE_TURN_BEATS[Math.abs(waveTurn) - 1]
 }
 /** The base every layout's immersive block is built from; neither side's default as it stands (`defaultVisualizer`). */
-export const DEFAULT_VISUALIZER_IMMERSIVE: VisualizerImmersive = { glareStrength: 1, flairStrength: 0.5, glazeStrengthOffset: 0.05, glareMinStacks: 3, flairMinSources: 2, swayRange: 180, swayCycle: 8, swaySpread: 0.5, swayPush: 60, swayReturn: 0.4, swayDrift: -30, poleOrbit: 0.04, poleOrbitCycle: 32, waveBoxes: 128, waveBeats: 4, waveTurn: 0, waveShape: 0, waveFallSec: 0.25, pulseSpeed: 20, pulseHalfLifeSec: 5, pulseFadeSec: 5, pulseSoftness: 1, pulseBoost: 1, cutoutRound: 0, spectrumDelaySec: 0, spectrumGravity: 1000, crestDelaySec: 0.7, crestFallReduction: 0, spectrumStripRows: 7, waveMix: { thump: 0, pierce: 1, tick: 0 }, glazeMix: { thump: 0, pierce: 1, tick: 0 }, pulseMix: { thump: 1, pierce: 0, tick: 0 } }
+/** The pulse ring's width range (`VisualizerImmersive.pulseWidth`), a share of the face's half-side. */
+export const PULSE_WIDTH_MIN = 0.125
+export const PULSE_WIDTH_MAX = 1
+/** The narrowest ring a faint hit still draws. */
+const PULSE_RING_MIN = 0.02
+/**
+ * The widest ring drawn. A ring as wide as the half-side would have its inner
+ * edge at the centre, where the travel (inner edge scaled out to the far
+ * corner) divides by zero, so the full-width setting draws just short of it.
+ */
+const PULSE_RING_MAX = 0.95
+
+/**
+ * A pulse ring's width for a hit of `strength` (0..1): `width` scaled toward
+ * the strength, lifted toward flat by `boost` (`VisualizerImmersive.pulseWidthBoost`):
+ * `width x (boost + (1 - boost) x strength)`, kept within PULSE_RING_MIN and PULSE_RING_MAX.
+ */
+export function pulseRingWidth(width: number, boost: number, strength: number): number {
+  const s = Math.max(0, Math.min(1, strength))
+  return Math.min(PULSE_RING_MAX, Math.max(PULSE_RING_MIN, width * (boost + (1 - boost) * s)))
+}
+
+/** The Thumper's slider ranges (`VisualizerImmersive.thumperRest`, `thumperMax`). */
+export const THUMPER_REST_MIN = 0.5
+export const THUMPER_REST_MAX = 1.5
+export const THUMPER_MAX_MIN = 1
+export const THUMPER_MAX_MAX = 2
+export const THUMPER_SPRING_MIN = 0.5
+export const THUMPER_SPRING_MAX = 8
+export const THUMPER_DAMPING_MIN = 0.05
+export const THUMPER_DAMPING_MAX = 2
+
+export const DEFAULT_VISUALIZER_IMMERSIVE: VisualizerImmersive = { glareStrength: 1, flairStrength: 0.5, glazeStrengthOffset: 0.05, glareMinStacks: 3, flairMinSources: 2, swayRange: 180, swayCycle: 8, swaySpread: 0.5, swayPush: 60, swayReturn: 0.4, swayDrift: -30, poleOrbit: 0.04, poleOrbitCycle: 32, waveBoxes: 128, waveBeats: 4, waveTurn: 0, waveShape: 0, waveFallSec: 0.25, pulseSpeed: 20, pulseHalfLifeSec: 5, pulseFadeSec: 5, pulseSoftness: 1, pulseWidth: 0.5, pulseWidthBoost: 0.5, pulseBoost: 1, thumperRest: 1, thumperMax: 1.25, thumperSpringHz: 3, thumperDamping: 0.3, cutoutRound: 0, spectrumDelaySec: 0, spectrumGravity: 1000, crestDelaySec: 0.7, crestFallReduction: 0, spectrumStripRows: 7, waveMix: { thump: 0, pierce: 1, tick: 0 }, glazeMix: { thump: 0, pierce: 1, tick: 0 }, pulseMix: { thump: 1, pierce: 0, tick: 0 } }
 
 export const BEAT_CONTRAST_MAX = 0.95
 /**
@@ -649,6 +707,12 @@ function sanitizeImmersive(input: unknown, d: VisualizerImmersive, legacyPulseMi
     pulseFadeSec: bounded(source.pulseFadeSec, PULSE_SEC_MIN, PULSE_SEC_MAX, d.pulseFadeSec),
     pulseSoftness: bounded(source.pulseSoftness, 0, 1, d.pulseSoftness),
     pulseBoost: bounded(source.pulseBoost, 0, 1, d.pulseBoost),
+    pulseWidth: bounded(source.pulseWidth, PULSE_WIDTH_MIN, PULSE_WIDTH_MAX, d.pulseWidth),
+    pulseWidthBoost: bounded(source.pulseWidthBoost, 0, 1, d.pulseWidthBoost),
+    thumperRest: bounded(source.thumperRest, THUMPER_REST_MIN, THUMPER_REST_MAX, d.thumperRest),
+    thumperMax: bounded(source.thumperMax, THUMPER_MAX_MIN, THUMPER_MAX_MAX, d.thumperMax),
+    thumperSpringHz: bounded(source.thumperSpringHz, THUMPER_SPRING_MIN, THUMPER_SPRING_MAX, d.thumperSpringHz),
+    thumperDamping: bounded(source.thumperDamping, THUMPER_DAMPING_MIN, THUMPER_DAMPING_MAX, d.thumperDamping),
     cutoutRound: bounded(source.cutoutRound, 0, 1, d.cutoutRound),
     spectrumDelaySec: bounded(source.spectrumDelaySec, 0, SPECTRUM_DELAY_MAX_SEC, d.spectrumDelaySec),
     spectrumGravity: bounded(source.spectrumGravity, SPECTRUM_GRAVITY_MIN, SPECTRUM_GRAVITY_MAX, d.spectrumGravity),

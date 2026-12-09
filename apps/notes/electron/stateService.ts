@@ -12,7 +12,9 @@ import type {
 } from '../src/shared/appState';
 import { sanitizeGameSave } from '../src/adventure/save';
 import { VIEW_LETTER_SPACING_MAX_EM, VIEW_LETTER_SPACING_MIN_EM, roundViewLetterSpacingEm } from '../src/editor/EditorTypography';
-import { isPlaylistSlot, sanitizeMusicBarRow, sanitizePoolFilter } from '@thockdown/visualizer/shared/audioPlayer';
+import { sanitizeTimer } from '@thockdown/visualizer/schedule/timer';
+import { isPlaylistSlot, sanitizePoolFilter } from '@thockdown/visualizer/shared/audioPlayer';
+import { sanitizePlayMode } from '@thockdown/visualizer/shared/musicPool';
 import { sanitizeEqCurve } from '@thockdown/visualizer/shared/musicEqCurve';
 import { sanitizeSoundstagePreferences } from '@thockdown/visualizer/shared/soundstages';
 import { sanitizeKeystrokeSoundPreferences } from '../src/shared/keystrokeSounds';
@@ -33,8 +35,9 @@ import { DEFAULT_MUSIC_SET_LIST_GROUPING, sanitizeMusicSetListGrouping } from '@
 import { sanitizeSidebarSections } from '../src/shared/sidebarSections';
 import { sanitizeBoxBevel } from '@thockdown/look/boxBevel';
 import { DEFAULT_TEXTURE_MATERIALS, TEXTURE_SURFACES, type TextureColorHsva, type TextureMaterialSettings, type TextureMaterialsBySurface, type TextureSurfaceKey } from '@thockdown/look/textureTypes';
-import { sanitizeSoundscapePreferences } from '@thockdown/soundscape/soundscape';
-import { DEFAULT_UI_FONT_KEY, DEFAULT_UI_FONT_SCALE, UI_FONT_OPTIONS, UI_FONT_SCALE_MIN, UI_FONT_SCALE_MAX, roundUiFontScale, type UiFontKey } from '../src/shared/UiTypography';
+import { sanitizeSoundscapePreferences, soundscapePresets } from '@thockdown/soundscape/soundscape';
+import { sanitizeSchedule } from '@thockdown/visualizer/schedule/schedule';
+import { DEFAULT_UI_FONT_KEY, DEFAULT_UI_FONT_SCALE, UI_FONT_OPTIONS, UI_FONT_SCALE_MIN, UI_FONT_SCALE_MAX, roundUiFontScale, type UiFontKey } from '@thockdown/look/uiTypography';
 
 const APP_STATE_FILE = 'app-state.json';
 const WINDOW_STATE_FILE = 'window-state.json';
@@ -118,7 +121,7 @@ function sanitizeViewport(input: Partial<PersistedViewportState> | undefined): P
 }
 
 function sanitizeSidebarMode(input: unknown): SidebarMode {
-  if (input === 'date' || input === 'category' || input === 'archive' || input === 'trash' || input === 'external' || input === 'songs' || input === 'soundscapes' || input === 'find') {
+  if (input === 'date' || input === 'category' || input === 'archive' || input === 'trash' || input === 'external' || input === 'dashboard' || input === 'schedules' || input === 'soundstages' || input === 'visualizer' || input === 'layouts' || input === 'keystrokeSounds' || input === 'generalOptions' || input === 'songs' || input === 'soundscapes' || input === 'find') {
     return input;
   }
   return 'date';
@@ -588,9 +591,13 @@ function sanitizeMenu(input: Partial<PersistedMenuState> | undefined): Persisted
     musicStereoWidth: sanitizeOptionalNumber(input?.musicStereoWidth),
     musicMuted: sanitizeOptionalBoolean(input?.musicMuted),
     musicReverbBypassed: sanitizeOptionalBoolean(input?.musicReverbBypassed),
-    musicBarRow: sanitizeMusicBarRow(input?.musicBarRow),
+    soundscapeChannel: sanitizeOptionalBoolean(input?.soundscapeChannel),
+    soundkeeperTimer: input?.soundkeeperTimer === undefined ? undefined : sanitizeTimer(input.soundkeeperTimer),
+    soundkeeperSchedule: input?.soundkeeperSchedule === undefined ? undefined : sanitizeSchedule(input.soundkeeperSchedule, soundscapePresets(sanitizeSoundscapePreferences(input?.soundscapes))),
     musicActiveSlots: sanitizeMusicActiveSlots(input?.musicActiveSlots),
     musicPoolFilter: input?.musicPoolFilter === undefined ? undefined : sanitizePoolFilter(input.musicPoolFilter),
+    musicPlayMode: input?.musicPlayMode === undefined ? undefined : sanitizePlayMode(input.musicPlayMode),
+    musicChannel: sanitizeOptionalBoolean(input?.musicChannel),
     musicSoundstages: input?.musicSoundstages === undefined ? undefined : sanitizeSoundstagePreferences(input.musicSoundstages),
     musicEqCurve: input?.musicEqCurve === undefined ? undefined : sanitizeEqCurve(input.musicEqCurve),
     musicLastSongId: sanitizeOptionalNumber(input?.musicLastSongId),

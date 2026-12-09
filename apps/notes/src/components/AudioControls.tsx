@@ -1,7 +1,9 @@
 import { encodeTooltip } from '@thockdown/interaction/tooltipContent'
-import { memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import { FieldActionButton } from '@thockdown/interaction/FieldActionButton'
-import type { MusicBarRow, MusicPoolFilter, MusicSet, MusicSongEntry, PlaylistSlot, PlaylistCountsResult } from '@thockdown/visualizer/shared/audioPlayer'
+import { FADE_LONG_SEC } from '@thockdown/audio/fades'
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { mixHeard, switchMusicChannel, switchSoundscapeChannel, toggleMix } from '@thockdown/visualizer/sound/mixTransport'
+import type { MusicPoolFilter, MusicSet, MusicSongEntry, PlaylistSlot, PlaylistCountsResult } from '@thockdown/visualizer/shared/audioPlayer'
+import type { PlayMode } from '@thockdown/visualizer/shared/musicPool'
 import { createPoolMatcher, samePoolFilter, songAlbumText, songArtistText, songTitleText } from '@thockdown/visualizer/shared/audioPlayer'
 import {
   AUDIO_GRID_COLUMNS,
@@ -35,9 +37,6 @@ import { publishNowPlaying, type MusicAddSource, type SoundLevels } from '@thock
 // below) starts at silence behind a closed low-pass and ramps up over this span.
 import { RESTORE_FADE_IN_SEC } from '@thockdown/soundscape/audioOutputBus'
 import { armHold, HOLD_CONFIRM_MS } from '@thockdown/interaction/holdTiming'
-import { readSoundstageControls, subscribeSoundstageControls } from '@thockdown/visualizer/sound/soundstageControls'
-import { commitPoolFilterDraft, readShownPoolFilter, setPoolFilterQuery, subscribePoolFilterDraft, togglePoolFilter } from '@thockdown/visualizer/visualizer/poolFilterDraft'
-import { PresetMark } from '@thockdown/interaction/PresetMark'
 import { isTextEntryElement } from '@thockdown/interaction/focusOwnership'
 import { beginBackgroundWork } from '../shared/backgroundWork'
 
@@ -110,6 +109,12 @@ export interface AudioControlsProps {
   /** The pool's filter (the visualizer's fields): which songs of the active slots are picked. */
   poolFilter: MusicPoolFilter
   onPoolFilterChange: (filter: MusicPoolFilter) => void
+  /** The order the pool plays in (musicPool.ts's PlayMode). */
+  playMode: PlayMode
+  onPlayModeChange: (mode: PlayMode) => void
+  /** Whether the music's channel is in the mix (the phone's model: the transport plays the channels that are in). */
+  musicChannel: boolean
+  onMusicChannelChange: (on: boolean) => void
   /**
    * Procedural ambience preferences. The player shows only the on/off switch
    * and the master volume (a wheel over that switch); everything else is in
@@ -117,9 +122,23 @@ export interface AudioControlsProps {
    */
   soundscapePreferences: SoundscapePreferences
   onSoundscapePreferencesChange: (preferences: SoundscapePreferences) => void
-  /** What the second row shows. Owned by the parent so it survives a restart. */
-  barRow: MusicBarRow
-  onBarRowChange: (row: MusicBarRow) => void
+  /** The soundscape's CHANNEL switch (the phone's model, mixTransport.ts): off, the soundscape plays silent. */
+  soundscapeChannel: boolean
+  onSoundscapeChannelChange: (on: boolean) => void
+  /** A scheduled run is what is heard: play/pause pauses it by switching the schedule off (docs/soundkeeper-session.md, P3). */
+  scheduleHeard: boolean
+  /**
+   * The schedule entry heard now, or null. When it changes to another entry
+   * while music plays (a run following a run, or a run taking over from a
+   * timer) and the song leaves the pool, the next song comes in on a LONG
+   * crossfade (docs/fades.md) instead of a cut.
+   */
+  scheduleEntryId: string | null
+  /** The time constant the reverb mix glides on for this change (a schedule entry's soundstage coming in over a LONG crossfade); the player's own when absent. */
+  settingGlideSec?: number
+  onScheduleOff: () => void
+  /** Opens Soundkeeper's Dashboard in the sidebar (the bar's last button). */
+  onOpenDashboard: () => void
   /** DB id of the song that was last active in the previous session, if any. */
   initialSongId?: number | null
   /** Playback position (seconds) to resume the initial song at. */
@@ -155,10 +174,19 @@ export const AudioControls = memo(function AudioControls({
   onMusicSetsChange,
   poolFilter,
   onPoolFilterChange,
+  playMode,
+  onPlayModeChange,
+  musicChannel,
+  onMusicChannelChange,
   soundscapePreferences,
   onSoundscapePreferencesChange,
-  barRow,
-  onBarRowChange,
+  soundscapeChannel,
+  onSoundscapeChannelChange,
+  scheduleHeard,
+  scheduleEntryId,
+  settingGlideSec,
+  onScheduleOff,
+  onOpenDashboard,
   initialSongId,
   initialPositionSec,
   initialWasPlaying,
@@ -190,6 +218,8 @@ export const AudioControls = memo(function AudioControls({
   // gesture that committed a filter is looked up in that filter's pool.
   const filterRef = useRef(poolFilter)
   filterRef.current = poolFilter
+  const playModeRef = useRef(playMode)
+  playModeRef.current = playMode
 
   const currentSongRef = useRef<MusicSongEntry | null>(null)
   /** Music stopped by the pool emptying, to start again when it holds a song (the pool-following effect). */
@@ -239,6 +269,8 @@ export const AudioControls = memo(function AudioControls({
   // its own uses of config.volume (the scrub dim, the resume-from-pause gain
   // restore, the fade-in ramp) stays silent while muted without any of them
   // needing to learn about mute.
+  const settingGlideSecRef = useRef(settingGlideSec)
+  settingGlideSecRef.current = settingGlideSec
   const effectiveVolume = isMuted ? 0 : volume
   const effectiveReverbAmount = isReverbBypassed ? 0 : reverbAmount
   useEffect(() => {
@@ -246,7 +278,7 @@ export const AudioControls = memo(function AudioControls({
       volume: effectiveVolume,
       reverbAmount: effectiveReverbAmount,
       reverbRoom,
-    })
+    }, settingGlideSecRef.current)
   }, [effectiveVolume, effectiveReverbAmount, reverbRoom])
 
   // Refresh playlist counts on mount.
@@ -281,10 +313,10 @@ export const AudioControls = memo(function AudioControls({
    */
   const playSong = useCallback(async (
     song: MusicSongEntry,
-    options: { position?: StartPosition; recordInHistory?: boolean } = {},
+    options: { position?: StartPosition; recordInHistory?: boolean; crossfadeSec?: number } = {},
   ) => {
     setCurrentSong(song)
-    await musicPlayerService.play(song.filePath)
+    await musicPlayerService.play(song.filePath, options.crossfadeSec)
     if (options.recordInHistory !== false) {
       historyRef.current = pushPlayed(historyRef.current, song.id)
     }
@@ -319,6 +351,7 @@ export const AudioControls = memo(function AudioControls({
   const advanceToNextSong = useCallback(async (
     slotsOverride?: PlaylistSlot[],
     startAtSec = 0,
+    crossfadeSec = 0,
   ) => {
     const slots = slotsOverride ?? poolSlotsRef.current
     if (slots.length === 0) {
@@ -333,7 +366,7 @@ export const AudioControls = memo(function AudioControls({
     // purged the head is simply read again.
     let leftId = currentSongRef.current?.id ?? null
     for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
-      const next = await window.thockdownAudioPlayer?.nextSong({ slots, filter: filterRef.current }, leftId)
+      const next = await window.thockdownAudioPlayer?.nextSong({ slots, filter: filterRef.current, mode: playModeRef.current }, leftId)
       leftId = null
       if (!next) {
         setIsPlaying(false)
@@ -341,7 +374,7 @@ export const AudioControls = memo(function AudioControls({
         return
       }
       try {
-        await playSong(next, startAtSec > 0 ? { position: { fromStart: startAtSec } } : {})
+        await playSong(next, startAtSec > 0 ? { position: { fromStart: startAtSec }, crossfadeSec } : { crossfadeSec })
         return
       } catch (err) {
         if (err instanceof MissingFileError) {
@@ -382,7 +415,7 @@ export const AudioControls = memo(function AudioControls({
 
       // The interrupted song goes to the queue's head and the one gone back
       // to in front of it, so NEXT returns to the interrupted song.
-      await window.thockdownAudioPlayer?.stepBackTo({ slots: poolSlotsRef.current, filter: filterRef.current }, currentSongRef.current?.id ?? null, song.id)
+      await window.thockdownAudioPlayer?.stepBackTo({ slots: poolSlotsRef.current, filter: filterRef.current, mode: playModeRef.current }, currentSongRef.current?.id ?? null, song.id)
       // Commit the cursor move before playing, so playSong does not re-record
       // (and thereby truncate) the entries being walked.
       historyRef.current = step.history
@@ -550,7 +583,7 @@ export const AudioControls = memo(function AudioControls({
     if (isCrossingSongRef.current || currentSongRef.current?.id === id) return
     isCrossingSongRef.current = true
     try {
-      const song = await window.thockdownAudioPlayer?.chooseSong({ slots: poolSlotsRef.current, filter: filterRef.current }, currentSongRef.current?.id ?? null, id) ?? entry
+      const song = await window.thockdownAudioPlayer?.chooseSong({ slots: poolSlotsRef.current, filter: filterRef.current, mode: playModeRef.current }, currentSongRef.current?.id ?? null, id) ?? entry
       if (!song) return
       try {
         await playSong(song)
@@ -657,12 +690,15 @@ export const AudioControls = memo(function AudioControls({
    * once the pool changes to hold a song (`waitingForPoolRef`).
    */
   // The wait ends once a song plays, whichever route started it.
-  const advanceFollowingPool = useCallback(async () => {
-    await advanceToNextSong()
+  const advanceFollowingPool = useCallback(async (crossfadeSec = 0) => {
+    await advanceToNextSong(undefined, 0, crossfadeSec)
     if (currentSongRef.current) waitingForPoolRef.current = false
   }, [advanceToNextSong])
   const currentSongSetIds = currentSong?.setIds
+  const scheduleEntryIdRef = useRef(scheduleEntryId)
   useEffect(() => {
+    const previousEntryId = scheduleEntryIdRef.current
+    scheduleEntryIdRef.current = scheduleEntryId
     // Keyed on what can change membership (the sets, the filter, the song's own sets, the counts), not on the
     // song: a song chosen from outside the pool plays until the pool next changes.
     if (waitingForPoolRef.current && !isPlaying) {
@@ -674,9 +710,9 @@ export const AudioControls = memo(function AudioControls({
     if (!isPlaying || !song) return
     if (createPoolMatcher({ slots: activeSlots, filter: poolFilter })(song)) return
     waitingForPoolRef.current = true
-    void advanceFollowingPool()
+    void advanceFollowingPool(scheduleEntryId !== null && scheduleEntryId !== previousEntryId ? FADE_LONG_SEC : 0)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- isPlaying and the song are read, not watched (above)
-  }, [activeSlots, poolFilter, currentSongSetIds, counts, advanceFollowingPool])
+  }, [activeSlots, poolFilter, currentSongSetIds, counts, advanceFollowingPool, scheduleEntryId])
 
   const addPathsToMusicSet = useCallback(async (slot: PlaylistSlot, paths: string[]): Promise<boolean> => {
     if (paths.length === 0) return false
@@ -817,6 +853,22 @@ export const AudioControls = memo(function AudioControls({
 
   const mediaActionsRef = useRef({ handlePlayToggle, jumpSong, playFromPool, selectSlot, setLevel, isPlaying })
   mediaActionsRef.current = { handlePlayToggle, jumpSong, playFromPool, selectSlot, setLevel, isPlaying }
+  const musicChannelRef = useRef(musicChannel)
+  musicChannelRef.current = musicChannel
+  // The music side of the mix, as the phone's player publishes it (sound/nowPlaying.ts).
+  const publishedStartMusic = useCallback(async () => {
+    if (mediaActionsRef.current.isPlaying || !musicChannelRef.current) return
+    await mediaActionsRef.current.handlePlayToggle()
+  }, [])
+  const publishedPauseMusic = useCallback(() => {
+    if (mediaActionsRef.current.isPlaying) void mediaActionsRef.current.handlePlayToggle()
+  }, [])
+  const publishedSetMusicChannel = useCallback((on: boolean) => {
+    if (on === musicChannelRef.current) return
+    musicChannelRef.current = on
+    if (!on) publishedPauseMusic()
+    onMusicChannelChange(on)
+  }, [onMusicChannelChange, publishedPauseMusic])
 
   useEffect(() => {
     const session = navigator.mediaSession
@@ -855,7 +907,7 @@ export const AudioControls = memo(function AudioControls({
     filterRef.current = filter
     onPoolFilterChange(filter)
   }, [onPoolFilterChange])
-  const publishedPool = useMemo(() => ({ slots: poolSlots, active: activeSlots, counts, filter: poolFilter }), [poolSlots, activeSlots, counts, poolFilter])
+  const publishedPool = useMemo(() => ({ slots: poolSlots, active: activeSlots, counts, filter: poolFilter, playMode }), [poolSlots, activeSlots, counts, poolFilter, playMode])
   const publishedLevels = useMemo(() => ({ volume, reverb: reverbAmount, room: reverbRoom }), [volume, reverbAmount, reverbRoom])
   const publishedSetLevel = useCallback((level: keyof SoundLevels, fraction: number) => { mediaActionsRef.current.setLevel(level, fraction) }, [])
   useEffect(() => {
@@ -879,6 +931,12 @@ export const AudioControls = memo(function AudioControls({
       setPoolFilter,
       // The desktop's way to like a song is still to be designed.
       likeSong: null,
+      setPlayMode: onPlayModeChange,
+      musicChannel,
+      musicPlaying: isPlaying,
+      setMusicChannel: publishedSetMusicChannel,
+      startMusic: publishedStartMusic,
+      pauseMusic: publishedPauseMusic,
       levels: publishedLevels,
       setLevel: publishedSetLevel,
     })
@@ -897,6 +955,12 @@ export const AudioControls = memo(function AudioControls({
     purgeMusicSet,
     removeFromMusicSet,
     addToMusicSet,
+    onPlayModeChange,
+    musicChannel,
+    isPlaying,
+    publishedSetMusicChannel,
+    publishedStartMusic,
+    publishedPauseMusic,
     addPathsToMusicSet,
     setPoolFilter,
     publishedLevels,
@@ -1052,20 +1116,19 @@ export const AudioControls = memo(function AudioControls({
   }, [isVisualizerMode, handlePlayToggle, startSeekHold, stopSeekScrub, jumpSong, handleSeekActivate])
 
   // ---------------------------------------------------------------- render
-  // Two rows six buttons wide. The top row is fixed: Music (a button and a
-  // half), Filter, Visualizer (the centre), Soundstages, Soundscape (a button
-  // and a half). The second row shows the two volume
-  // sliders, or in their place the stages or the pool filter: the two toggles
-  // both claim it, so pressing one replaces the other, and pressing the one
-  // that is showing gives the row back to the sliders. Filter is also the
-  // filter's switch, lit while it is on: switching it off closes its row and
-  // keeps the query.
+  // Two rows six buttons wide. The top row: Visualizer, the music's channel,
+  // the mix's play/pause (two buttons wide), the soundscape's channel, and
+  // Soundkeeper (its Dashboard in the sidebar). The second row: the two volumes.
 
-  const soundstage = useSyncExternalStore(subscribeSoundstageControls, readSoundstageControls)
-  const toggleRow = (row: MusicBarRow) => onBarRowChange(barRow === row ? 'levels' : row)
   const soundscape = activeSoundscape(soundscapePreferences)
   const nextSoundscape = nextSoundscapePreset(soundscapePreferences)
-  const filterQuery = poolFilter.query.trim()
+  // THE MIX (mixTransport.ts, as on the phone): one play/pause for the music
+  // and the soundscape together, and a channel switch for each. On the desktop
+  // the soundscape's regular mode is its preferences' `enabled`, playing or not.
+  const soundscapeMode = soundscapePreferences.enabled ? 'playing' as const : 'stopped' as const
+  const heard = scheduleHeard || mixHeard(isPlaying, soundscapePreferences.enabled && soundscapeChannel)
+  const setSoundscapeMode = (mode: 'playing' | 'paused') => onSoundscapePreferencesChange({ ...soundscapePreferences, enabled: mode === 'playing' })
+  const pauseSoundscape = () => setSoundscapeMode('paused')
 
   return (
     <div className="audio-controls" aria-label="Audio player controls">
@@ -1074,43 +1137,6 @@ export const AudioControls = memo(function AudioControls({
         style={{ '--audio-grid-columns': AUDIO_GRID_COLUMNS } as React.CSSProperties}
       >
         <div className="audio-top-row">
-          <button
-            type="button"
-            className={`audio-ctrl-btn audio-wide-btn${isPlaying ? ' is-active' : ''}`}
-            data-tooltip={encodeTooltip({ intention: 'Music', value: songLabel, gestures: [{ press: 'right', intention: 'Skip forward' }, { press: 'holdRight', intention: 'Next song' }] })}
-            aria-label={isPlaying ? 'Pause music' : 'Play music'}
-            aria-pressed={isPlaying}
-            onClick={() => {
-              // Nothing to play from: show the Songs view, where sets are filled and chosen.
-              if (!isPlaying && activeSlots.length === 0) openMusicLibrary()
-              else void handlePlayToggle()
-            }}
-            data-secondary-press="action"
-            onContextMenu={(event) => event.preventDefault()}
-            onPointerDown={handleMusicPointerDown}
-            onPointerUp={handleMusicPointerUp}
-            onPointerCancel={cancelMusicHold}
-            onMouseLeave={cancelMusicHold}
-          >
-            <span className="fa-solid fa-compact-disc" aria-hidden="true" />
-          </button>
-
-          <button
-            type="button"
-            className={`audio-ctrl-btn${poolFilter.enabled ? ' is-active' : ''}`}
-            data-tooltip={encodeTooltip({ intention: 'Filter', value: (poolFilter.enabled && filterQuery) || undefined })}
-            aria-label="Filter songs"
-            aria-pressed={poolFilter.enabled}
-            onClick={() => {
-              // The button is the filter's switch: on opens its row, off closes it, the query kept either way.
-              const on = !poolFilter.enabled
-              togglePoolFilter()
-              onBarRowChange(on ? 'filter' : barRow === 'filter' ? 'levels' : barRow)
-            }}
-          >
-            <span className="fa-solid fa-filter" aria-hidden="true" />
-          </button>
-
           <button
             type="button"
             className={`audio-ctrl-btn${isVisualizerMode ? ' is-active' : ''}`}
@@ -1124,22 +1150,43 @@ export const AudioControls = memo(function AudioControls({
 
           <button
             type="button"
-            className={`audio-ctrl-btn${barRow === 'soundstages' ? ' is-active' : ''}`}
-            data-tooltip="Soundstages"
-            aria-label="Soundstages"
-            aria-pressed={barRow === 'soundstages'}
-            onClick={() => toggleRow('soundstages')}
+            className={`audio-ctrl-btn${musicChannel ? ' is-active' : ''}`}
+            data-tooltip={encodeTooltip({ intention: 'Music', value: songLabel })}
+            aria-label={musicChannel ? 'Switch the music out' : 'Switch the music in'}
+            aria-pressed={musicChannel}
+            onClick={() => switchMusicChannel(!musicChannel, heard)}
           >
-            <span className="fa-solid fa-headphones" aria-hidden="true" />
+            <span className="fa-solid fa-compact-disc" aria-hidden="true" />
           </button>
 
           <button
             type="button"
-            className={`audio-ctrl-btn audio-wide-btn${soundscapePreferences.enabled ? ' is-active' : ''}`}
+            className="audio-ctrl-btn audio-wide-btn"
+            data-tooltip={encodeTooltip({ intention: heard ? 'Pause' : 'Play', gestures: [{ press: 'right', intention: 'Skip forward' }, { press: 'holdRight', intention: 'Next song' }] })}
+            aria-label={heard ? 'Pause' : 'Play'}
+            onClick={() => {
+              // Nothing to play from: show the Songs section, where sets are filled and chosen.
+              if (scheduleHeard) onScheduleOff()
+              else if (!heard && musicChannel && activeSlots.length === 0 && !soundscapeChannel) openMusicLibrary()
+              else toggleMix(heard, setSoundscapeMode, pauseSoundscape)
+            }}
+            data-secondary-press="action"
+            onContextMenu={(event) => event.preventDefault()}
+            onPointerDown={handleMusicPointerDown}
+            onPointerUp={handleMusicPointerUp}
+            onPointerCancel={cancelMusicHold}
+            onMouseLeave={cancelMusicHold}
+          >
+            <span className={`fa-solid ${heard ? 'fa-pause' : 'fa-play'}`} aria-hidden="true" />
+          </button>
+
+          <button
+            type="button"
+            className={`audio-ctrl-btn${soundscapeChannel ? ' is-active' : ''}`}
             data-tooltip={encodeTooltip({ intention: 'Soundscape', value: soundscape.name, gestures: [{ press: 'right', intention: 'Next soundscape' }] })}
-            aria-label={soundscapePreferences.enabled ? 'Stop the soundscape' : 'Play the soundscape'}
-            aria-pressed={soundscapePreferences.enabled}
-            onClick={() => onSoundscapePreferencesChange({ ...soundscapePreferences, enabled: !soundscapePreferences.enabled })}
+            aria-label={soundscapeChannel ? 'Switch the soundscape out' : 'Switch the soundscape in'}
+            aria-pressed={soundscapeChannel}
+            onClick={() => switchSoundscapeChannel(!soundscapeChannel, heard, soundscapeMode, setSoundscapeMode, onSoundscapeChannelChange)}
             data-secondary-press="action"
             onContextMenu={(event) => {
               event.preventDefault()
@@ -1148,117 +1195,44 @@ export const AudioControls = memo(function AudioControls({
           >
             <span className="fa-solid fa-podcast" aria-hidden="true" />
           </button>
+
+          <button
+            type="button"
+            className="audio-ctrl-btn"
+            data-tooltip="Soundkeeper"
+            aria-label="Soundkeeper"
+            onClick={onOpenDashboard}
+          >
+            <span className="fa-solid fa-gear" aria-hidden="true" />
+          </button>
         </div>
 
-        {barRow === 'soundstages' ? (
-          Array.from({ length: AUDIO_GRID_COLUMNS }, (_, index) => {
-            const stage = soundstage.presets[index]
-            if (!stage) return <span key={`empty-${index}`} className="audio-grid-cell" aria-hidden="true" />
-            const isActive = soundstage.activeId === stage.id
-            return (
-              <button
-                key={stage.id}
-                type="button"
-                className={`audio-ctrl-btn audio-sound-btn${isActive ? ' is-active' : ''}`}
-                data-tooltip={stage.name}
-                aria-label={`${stage.name} soundstage`}
-                aria-pressed={isActive}
-                onClick={() => soundstage.select(stage.id)}
-              >
-                <PresetMark preset={stage} lettersClassName="audio-playlist-custom-label" />
-              </button>
-            )
-          })
-        ) : barRow === 'filter' ? (
-          <MusicBarFilter />
-        ) : (
-          <>
-            <div className="audio-slider-cell">
-              <CompactScrollbarSlider
-                id="music-bar-music-volume"
-                value={toDisplayLevel(volume)}
-                min={0}
-                max={SOUND_LEVEL_MAX_DISPLAY}
-                step={1}
-                trackLabel="Music"
-                ariaLabel="Music volume"
-                dimmed={isMuted}
-                onCommit={handleMusicSlider}
-              />
-            </div>
-            <div className="audio-slider-cell">
-              <CompactScrollbarSlider
-                id="music-bar-ambient-volume"
-                value={toDisplayLevel(soundscapePreferences.masterVolume)}
-                min={0}
-                max={SOUND_LEVEL_MAX_DISPLAY}
-                step={1}
-                trackLabel="Ambient"
-                ariaLabel="Soundscape volume"
-                onCommit={(display) => onSoundscapePreferencesChange({ ...soundscapePreferences, masterVolume: fromDisplayLevel(display) })}
-              />
-            </div>
-          </>
-        )}
+        <div className="audio-slider-cell">
+          <CompactScrollbarSlider
+            id="music-bar-music-volume"
+            value={toDisplayLevel(volume)}
+            min={0}
+            max={SOUND_LEVEL_MAX_DISPLAY}
+            step={1}
+            trackLabel="Music"
+            ariaLabel="Music volume"
+            dimmed={isMuted}
+            onCommit={handleMusicSlider}
+          />
+        </div>
+        <div className="audio-slider-cell">
+          <CompactScrollbarSlider
+            id="music-bar-ambient-volume"
+            value={toDisplayLevel(soundscapePreferences.masterVolume)}
+            min={0}
+            max={SOUND_LEVEL_MAX_DISPLAY}
+            step={1}
+            trackLabel="Ambient"
+            ariaLabel="Soundscape volume"
+            onCommit={(display) => onSoundscapePreferencesChange({ ...soundscapePreferences, masterVolume: fromDisplayLevel(display) })}
+          />
+        </div>
       </div>
     </div>
   )
 })
-
-/**
- * The pool filter in the music bar's second row: the same filter as the
- * visualizer's field (`visualizer/poolFilterDraft.ts`), followed as typed by
- * anything showing the shown filter and handed to playback when the field
- * is left. Enter or Tab leaves it; Escape empties it first. It takes the
- * keyboard when it appears, because showing it is asking to type.
- */
-function MusicBarFilter() {
-  const filter = useSyncExternalStore(subscribePoolFilterDraft, readShownPoolFilter)
-  const inputRef = useRef<HTMLInputElement | null>(null)
-  const [isFocused, setIsFocused] = useState(false)
-  return (
-    <>
-      <input
-        ref={inputRef}
-        className="audio-filter-field"
-        type="text"
-        value={filter.query}
-        aria-label="Filter songs"
-        spellCheck={false}
-        autoComplete="off"
-        autoFocus
-        onChange={(event) => setPoolFilterQuery(event.currentTarget.value)}
-        onFocus={() => setIsFocused(true)}
-        onBlur={() => {
-          setIsFocused(false)
-          commitPoolFilterDraft()
-        }}
-        onKeyDown={(event) => {
-          if (event.key === 'Enter' || event.key === 'Tab') {
-            event.preventDefault()
-            event.currentTarget.blur()
-          } else if (event.key === 'Escape') {
-            event.preventDefault()
-            setPoolFilterQuery('')
-            event.currentTarget.blur()
-          }
-        }}
-      />
-      {/* The row's sixth column: applying the filter while it is being typed
-          in, and clearing the applied filter (committed at once, the field
-          left alone) while it is not. */}
-      <FieldActionButton
-        className="audio-ctrl-btn"
-        icon="fa-filter"
-        submitLabel="Filter"
-        isFieldFocused={isFocused}
-        hasValue={filter.query !== ''}
-        onSubmit={() => inputRef.current?.blur()}
-        onClear={() => {
-          setPoolFilterQuery('')
-          commitPoolFilterDraft()
-        }}
-      />
-    </>
-  )
-}

@@ -1,88 +1,82 @@
 /**
- * The Dashboard's Debugging section: what the native music's output is doing (MusicSession
- * and OutputLane's `diagnostics`), read twice a second while the section is
- * open, so a fault in the output can be read on a phone without adb; and
- * the visualizer's frame rate on its last visit (visualizerFrameRate.ts);
- * and the BEAT TRACE (@thockdown/visualizer/sound/beatTrace.ts), the
- * desktop's console trace of what the visualizer's analysis reads, switched
- * on here and its latest lines shown, since a phone has no console; and the
- * health log of the playback's failures (HealthLogPanel).
+ * The Dashboard's Debugging section, for a phone that has no console: the
+ * build and the visualizer's frame rate on its last visit, then ONE SPLIT
+ * BUTTON PER LOG (debugLogs.ts). The top half's tap switches the log on or
+ * off and its hold clears it; the bottom half's tap shows the log below and
+ * its hold copies it. A bottom half carries the dashed mark (`is-heard`)
+ * while the log holds lines written since it was last shown. Nothing polls:
+ * a log is read when it is shown, copied, or tells us (its `subscribe`) that
+ * a line was added while it is shown.
  */
-import { useEffect, useState } from 'react'
-import { HealthLogPanel } from '@thockdown/interaction/HealthLogPanel'
+import { useEffect, useState, useSyncExternalStore } from 'react'
 import { useAccordionSectionOpen } from '@thockdown/interaction/accordionSectionOpen'
+import { TapHoldButton } from '@thockdown/visualizer/soundkeeper/Dashboard'
 import { nativeMusic } from './nativeMusic'
+import { clearDebugLog, DEBUG_LOGS, debugLogsRevision, hasUnseenLines, setShownDebugLog, subscribeDebugLogs, type DebugLog } from './debugLogs'
 import { lastVisualizerFrameRate, readVisualizerFrameRate } from './visualizerFrameRate'
 
-const BEAT_TRACE_FLAG = 'thockdown:debug-beat'
-/** The trace lines shown: the newest, enough to cover a few seconds. */
-const TRACE_LINES = 40
-
-function beatTraceOn(): boolean {
-  try { return localStorage.getItem(BEAT_TRACE_FLAG) === '1' } catch { return false }
+/** A log's text, or why it could not be read. */
+async function readLog(log: DebugLog): Promise<string> {
+  try {
+    return await log.read()
+  } catch (error) {
+    return `Could not be read: ${error instanceof Error ? error.message : String(error)}`
+  }
 }
-
-function beatTraceTail(): string {
-  const lines = (window as unknown as { __beatTrace?: string[] }).__beatTrace ?? []
-  return lines.slice(-TRACE_LINES).join('\n')
-}
-
-const READ_MS = 500
 
 export function MusicDiagnostics() {
   const open = useAccordionSectionOpen()
-  const [text, setText] = useState('')
-  const [tracing, setTracing] = useState(beatTraceOn)
-  const [trace, setTrace] = useState('')
+  const revision = useSyncExternalStore(subscribeDebugLogs, debugLogsRevision)
+  const [shown, setShown] = useState<string | null>(null)
+  const [shownText, setShownText] = useState('')
+  const [, setToggles] = useState(0)
   useEffect(() => (open ? readVisualizerFrameRate() : undefined), [open])
+  // The shown log, read when shown and again on each change the logs report (`revision`), only while the section is open.
+  const shownLog = open ? DEBUG_LOGS.find((log) => log.id === shown) ?? null : null
   useEffect(() => {
-    if (!open) return undefined
-    const readTrace = () => setTrace(beatTraceTail())
-    readTrace()
-    const timer = window.setInterval(readTrace, READ_MS)
-    return () => window.clearInterval(timer)
-  }, [open])
+    if (!shownLog) return undefined
+    let live = true
+    void readLog(shownLog).then((text) => { if (live) setShownText(text) })
+    return () => { live = false }
+  }, [shownLog, revision])
+  // Folding the section away stops showing its log, so new lines mark it again.
   useEffect(() => {
-    if (!open || !nativeMusic) return undefined
-    const plugin = nativeMusic
-    const read = () => { void plugin.getDiagnostics().then((result) => setText(result.text)) }
-    read()
-    const timer = window.setInterval(read, READ_MS)
-    return () => window.clearInterval(timer)
-  }, [open])
+    setShownDebugLog(open ? shown : null)
+  }, [open, shown])
   const rate = lastVisualizerFrameRate()
   return (<>
-    <p className="mobile-tab-placeholder">{nativeMusic ? text : 'Only in the app.'}</p>
+    <p className="mobile-tab-placeholder">{__BUILD_MARK__}</p>
     <p className="mobile-tab-placeholder">{rate
       ? `Visualizer, last visit: ${rate.averageFps.toFixed(1)} fps on average, ${rate.slowestSecondFps.toFixed(0)} in its slowest second, over ${Math.round(rate.seconds)} s`
       : 'Visualizer: not opened yet'}</p>
-    <div className="options-loadout-grid" role="group" aria-label="Beat trace">
-      <button
-        type="button"
-        className={`btn-icon options-color-swatch options-loadout-btn${tracing ? ' is-active' : ''}`}
-        aria-pressed={tracing}
-        aria-label="Beat trace: record what the visualizer's analysis reads"
-        onClick={() => {
-          const next = !tracing
-          try {
-            if (next) localStorage.setItem(BEAT_TRACE_FLAG, '1')
-            else localStorage.removeItem(BEAT_TRACE_FLAG)
-          } catch { /* storage unavailable: the trace stays as it was */ }
-          setTracing(next)
-        }}
-      >
-        <span className="fa-solid fa-wave-square" aria-hidden="true" />
-      </button>
-      <button
-        type="button"
-        className="btn-icon options-color-swatch options-loadout-btn"
-        aria-label="Copy the beat trace"
-        onClick={() => { void navigator.clipboard?.writeText(((window as unknown as { __beatTrace?: string[] }).__beatTrace ?? []).join('\n')) }}
-      >
-        <span className="fa-solid fa-copy" aria-hidden="true" />
-      </button>
+    <div className="options-loadout-grid debug-log-grid" role="group" aria-label="Logs">
+      {DEBUG_LOGS.map((log) => {
+        const on = log.isOn()
+        return (
+          <div key={log.id} className="debug-log-split">
+            <TapHoldButton
+              label={`${log.label}: ${on === null ? 'always kept' : on ? 'on' : 'off'}; hold to clear`}
+              active={on !== false}
+              className="debug-log-top"
+              onTap={() => { if (on !== null) { log.setOn(!on); setToggles((value) => value + 1) } }}
+              onHold={() => { clearDebugLog(log); if (shown === log.id) setShownText('') }}
+            >
+              <span className={`fa-solid ${log.icon}`} aria-hidden="true" />
+            </TapHoldButton>
+            <TapHoldButton
+              label={`${log.label}: show; hold to copy`}
+              active={shown === log.id}
+              heard={hasUnseenLines(log.id)}
+              className="debug-log-bottom"
+              onTap={() => { setShownText(''); setShown(shown === log.id ? null : log.id) }}
+              onHold={() => { void readLog(log).then((text) => nativeMusic?.copyText({ text: `${__BUILD_MARK__}\n${log.label}\n${text}` })) }}
+            >
+              <span className="fa-solid fa-align-left" aria-hidden="true" />
+            </TapHoldButton>
+          </div>
+        )
+      })}
     </div>
-    {trace ? <pre className="mobile-beat-trace">{trace}</pre> : null}
-    <HealthLogPanel build={__BUILD_MARK__} />
+    {shownLog ? <pre className="mobile-beat-trace">{`${shownLog.label}\n${shownText || 'Empty'}`}</pre> : null}
   </>)
 }

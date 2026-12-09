@@ -106,8 +106,11 @@ final class SoundscapeSession {
         final boolean scheduleEnabled;
         /** When what is heard ends (wall clock, ms): the timer's end, or the scheduled run's next change; -1 for none. */
         final long endsAtMs;
+        /** The soundscape's channel: switched out, the session plays on silent. */
+        final boolean channel;
 
-        State(Regular regular, Source source, String currentId, boolean scheduleEnabled, long endsAtMs) {
+        State(Regular regular, Source source, String currentId, boolean scheduleEnabled, long endsAtMs, boolean channel) {
+            this.channel = channel;
             this.regular = regular;
             this.source = source;
             this.currentId = currentId;
@@ -118,7 +121,8 @@ final class SoundscapeSession {
         /** The same in what it says is heard; when it ends follows from that and is not compared. */
         boolean sameAs(State other) {
             return regular == other.regular && source == other.source
-                && java.util.Objects.equals(currentId, other.currentId) && scheduleEnabled == other.scheduleEnabled;
+                && java.util.Objects.equals(currentId, other.currentId) && scheduleEnabled == other.scheduleEnabled
+                && channel == other.channel;
         }
     }
 
@@ -135,24 +139,17 @@ final class SoundscapeSession {
         }
     }
 
-    private static final double VOLUME_TIME_CONSTANT_SEC = 0.08;
-    /**
-     * The shortest a change of what is heard may take: a change of
-     * soundscape is crossfaded, a start from silence (opening, resuming
-     * from a pause) faded in, and a stop with nothing to hand over to faded
-     * out, at least this long. The engine's
-     * SOUNDSCAPE_SWITCH_SEC (SoundscapeEngine.ts), which the page's own
-     * changes of soundscape arrive with.
-     */
-    static final double SWITCH_FADE_SEC = 2;
-    /** How long the hand-over takes when the listener stops regular mode: they asked for the change, so it comes promptly. */
-    static final double HANDOVER_FADE_SEC = 10;
-    /** A fade back from an ending that was interrupted. */
-    private static final double RESTORE_FADE_SEC = 0.5;
+    /** A volume or setting edited: applied at once, over a short glide (docs/fades.md). */
+    private static final double VOLUME_TIME_CONSTANT_SEC = Fades.timeConstantFor(Fades.SHORT_SEC);
+    /** The soundscape's channel switched out: an instant fade-out to nothing. */
+    private static final double CHANNEL_OFF_TIME_CONSTANT_SEC = Fades.timeConstantFor(Fades.INSTANT_SEC);
+    /** The listener stops regular mode while schedule playback is due: it takes over over the long fade. */
+    static final double HANDOVER_FADE_SEC = Fades.LONG_SEC;
     /** How long a pause holds before it becomes a stop, ending the silent session. */
-    private static final long PAUSE_STOP_MS = 30L * 60 * 1000;
+    static final long PAUSE_STOP_MS = 30L * 60 * 1000;
     private static final String LIBRARY_PREFERENCES = "soundscape-library";
     private static final String LIBRARY_KEY = "library";
+    private static final String CHANNEL_KEY = "channel";
     private static SoundscapeSession instance;
 
     private final Context context;
@@ -184,6 +181,19 @@ final class SoundscapeSession {
      * began, and the entries may have been changed under it.
      */
     private Entry scheduled = null;
+    /** The gain the run under way plays the soundscape at: its entry's, never the listener's volume or channel switch. */
+    private float scheduledVolume = 1f;
+    /** The phone volume the run under way's entry wants (a slider position, -1 unset): its gain is trimmed by what the phone holds above it (DeviceVolume.trim). */
+    private float scheduledDevice = -1f;
+    /**
+     * THE AUDITION: a schedule entry being edited, heard while it is (the
+     * Schedules tab's dock), overruling everything else; null when none.
+     * `audition` is its soundscape, null for an entry that plays none, which
+     * is heard as silence.
+     */
+    private boolean auditioning = false;
+    private Entry audition = null;
+    private float auditionVolume = 1f;
     private List<Entry> entries = Collections.emptyList();
     /** The soundscape regular mode plays or is paused on. */
     private String regularId = null;
@@ -218,12 +228,13 @@ final class SoundscapeSession {
         // with no web page at all.
         SoundscapeSchedule schedule = SoundscapeSchedule.load(this.context);
         masterVolume = schedule.masterVolume;
-        scheduled = scheduledNow(schedule);
+        followSchedule(schedule);
         loadLibrary();
     }
 
     static synchronized SoundscapeSession get(Context context) {
         if (instance == null) instance = new SoundscapeSession(context);
+        HomeWidget.remember(context);
         return instance;
     }
 
@@ -266,7 +277,7 @@ final class SoundscapeSession {
         } else if (source() == Source.SCHEDULE) {
             endsAt = schedule.nextChangeMillis();
         }
-        return new State(regular, source(), currentId(), schedule.enabled, endsAt);
+        return new State(regular, source(), currentId(), schedule.enabled, endsAt, channelOn());
     }
 
     synchronized Source source() {
@@ -276,11 +287,72 @@ final class SoundscapeSession {
 
     /** Whether anything is heard (the notification's play/pause control). */
     synchronized boolean isAudible() {
-        return output != null && (regular == Regular.PLAYING || (regular == Regular.STOPPED && scheduled != null));
+        return output != null && (auditioning || regular == Regular.PLAYING || (regular == Regular.STOPPED && scheduled != null));
+    }
+
+    /** Whether the soundscape is actually heard: audible, with its channel switched into the mix (a scheduled run ignores the switch). */
+    synchronized boolean isHeard() {
+        return isAudible() && (channelOn() || auditioning || regular == Regular.STOPPED);
     }
 
     synchronized boolean isActive() {
         return output != null;
+    }
+
+    // --- The channel ---
+
+    /**
+     * THE SOUNDSCAPE'S CHANNEL: whether it is part of the mix. Switched out,
+     * the session plays on SILENT (so switching it back in carries on rather
+     * than starting over), every volume given to the output passing through
+     * heard(). Kept here, not in the page, because the car and the
+     * notification act with the page paused: this is the one record of it,
+     * which the page's toggle follows (State.channel).
+     */
+    private Boolean channel = null;
+
+    synchronized boolean channelOn() {
+        if (channel == null) channel = preferences().getBoolean(CHANNEL_KEY, true);
+        return channel;
+    }
+
+    private float heard(float volume) {
+        return channelOn() ? volume : 0f;
+    }
+
+    /**
+     * The gain the output plays at: a scheduled run's own (its entry's mix,
+     * which neither the listener's volume nor the channel switch reaches),
+     * otherwise the listener's volume through their channel switch.
+     */
+    private float outputVolume() {
+        if (auditioning) return auditionVolume;
+        return regular == Regular.STOPPED && scheduled != null ? scheduledGain() : heard(masterVolume);
+    }
+
+    /** The run's gain: its entry's, trimmed for a phone held louder than the entry wants (DeviceVolume.trim). */
+    private float scheduledGain() {
+        return scheduledVolume * DeviceVolume.trim(context, scheduledDevice);
+    }
+
+    /**
+     * Switch the channel in or out of the mix (the page's toggle or the
+     * car's), and `announce` the outcome to the page only when the page did
+     * not ask, as controlPause does. The page's switch-in during a playing
+     * mix asks for play and the channel together (mixTransport.ts's
+     * switchSoundscapeChannel); its play reaches this session only once the
+     * engine has opened its playback, so an echo of the channel carried the
+     * regular mode from BEFORE that play, the page followed it back to
+     * paused, and the soundscape stayed silent until the next play.
+     */
+    synchronized void setChannel(boolean on, boolean announce) {
+        PlaybackLog.add("soundscape session: channel " + on + " (was " + channelOn() + ", audible " + isAudible() + ")");
+        if (channelOn() == on) return;
+        channel = on;
+        preferences().edit().putBoolean(CHANNEL_KEY, on).apply();
+        if (output != null && isAudible()) output.setVolume(outputVolume(), on ? VOLUME_TIME_CONSTANT_SEC : CHANNEL_OFF_TIME_CONSTANT_SEC);
+        refreshService();
+        if (announce) report();
     }
 
     synchronized String currentId() {
@@ -289,10 +361,16 @@ final class SoundscapeSession {
 
     /** "Soundscape: <name>" for whatever is heard, regular or scheduled; "Soundscape" when the name is unknown. */
     synchronized String title() {
+        String name = name();
+        return !name.isEmpty() ? "Soundscape: " + name : "Soundscape";
+    }
+
+    /** The name of whatever is heard, regular or scheduled; empty when unknown. */
+    synchronized String name() {
         String id = currentId();
         Entry entry = find(id);
         String name = entry != null ? entry.name : (id == null || id.equals(regularId) ? regularName : null);
-        return name != null && !name.isEmpty() ? "Soundscape: " + name : "Soundscape";
+        return name == null ? "" : name;
     }
 
     /** The soundscapes next and previous step through: what Android Auto browses. */
@@ -314,12 +392,13 @@ final class SoundscapeSession {
         SoundscapePlaybackService.libraryChanged();
         // What the schedule plays is not reached by the page's engine, which
         // is closed then: its volume is followed here.
-        if (source() == Source.SCHEDULE) output.setVolume(masterVolume, VOLUME_TIME_CONSTANT_SEC);
+        if (source() == Source.SCHEDULE) output.setVolume(outputVolume(), VOLUME_TIME_CONSTANT_SEC);
         refreshService();
     }
 
     /** Regular mode PLAYING (the engine opened its playback): open, resume, or take over from the schedule. */
     synchronized void play() {
+        PlaybackLog.add("soundscape session: play (regular " + regular + ", channel " + channelOn() + ")");
         cancelPendingEnd();
         Regular before = regular;
         if (regular != Regular.PLAYING) {
@@ -329,9 +408,9 @@ final class SoundscapeSession {
         if (before != Regular.PLAYING) startCountdown();
         if (output == null) {
             open(find(regularId));
-            output.fadeFrom(0f, 1f, SWITCH_FADE_SEC);
+            output.fadeFrom(0f, 1f, Fades.SHORT_SEC);
         } else if (output.isPaused()) {
-            fadeIn(SWITCH_FADE_SEC);
+            fadeIn(Fades.SHORT_SEC);
         }
         refreshService();
     }
@@ -344,36 +423,36 @@ final class SoundscapeSession {
      * the schedule.
      */
     synchronized void pause() {
+        PlaybackLog.add("soundscape session: pause (regular " + regular + ")");
         if (regular != Regular.PLAYING || output == null) return;
         setRegular(Regular.PAUSED);
-        output.setPaused(true);
+        output.pause();
         refreshService();
     }
 
     /** From the page's engine: `transitionSec` 0 for a settings change, else a change of soundscape crossfaded that long. */
     synchronized void configure(String configuration, double transitionSec) {
-        if (renderer == null || regular != Regular.PLAYING) return;
+        if (renderer == null || regular != Regular.PLAYING || auditioning) return;
         // A change of soundscape is a new play: the timer counts from it.
         if (transitionSec > 0) startCountdown();
-        if (nextConfigure == NextConfigure.CROSSFADE) transitionSec = Math.max(transitionSec, SWITCH_FADE_SEC);
+        if (nextConfigure == NextConfigure.CROSSFADE && transitionSec <= 0) transitionSec = Fades.SHORT_SEC;
         if (nextConfigure == NextConfigure.REPLACE) {
             // Playing again after silence: start from silence, not from the
             // soundscape the output held when it paused (heard fading out
             // under the new one otherwise).
             nextConfigure = NextConfigure.AS_SENT;
-            output.discardQueued();
-            output.fadeFrom(0f, 1f, SWITCH_FADE_SEC);
-            renderer.restart(configuration);
+            change(configuration, Fades.INSTANT_SEC, Fades.SHORT_SEC, true);
             return;
         }
         nextConfigure = NextConfigure.AS_SENT;
-        if (transitionSec > 0) renderer.transition(configuration, transitionSec);
+        // A change of soundscape: instant out, short in (docs/fades.md).
+        if (transitionSec > 0) change(configuration, Fades.INSTANT_SEC, Fades.SHORT_SEC, false);
         else renderer.configure(configuration);
     }
 
     /** The engine's volume: regular mode's alone. A fade-out it sends while handing over must not silence the schedule. */
     synchronized void setVolume(float volume, double timeConstantSec) {
-        if (output != null && regular == Regular.PLAYING) output.setVolume(volume, timeConstantSec);
+        if (output != null && regular == Regular.PLAYING && !auditioning) output.setVolume(heard(volume), timeConstantSec);
     }
 
     // --- From the media controls and the system ---
@@ -388,10 +467,10 @@ final class SoundscapeSession {
         }
         if (regular != Regular.PAUSED) return;
         setRegular(Regular.PLAYING);
-        fadeIn(SWITCH_FADE_SEC);
+        fadeIn(Fades.SHORT_SEC);
         startCountdown();
         // The page may have faded the output to silence before it paused it.
-        output.setVolume(masterVolume, VOLUME_TIME_CONSTANT_SEC);
+        output.setVolume(outputVolume(), VOLUME_TIME_CONSTANT_SEC);
         refreshService();
         report();
     }
@@ -414,7 +493,7 @@ final class SoundscapeSession {
             }
             cancelPendingEnd();
             setRegular(Regular.PAUSED);
-            output.setPaused(true);
+            output.pause();
             refreshService();
         }
         if (announce) report();
@@ -429,6 +508,28 @@ final class SoundscapeSession {
             ? (direction > 0 ? 0 : entries.size() - 1)
             : Math.floorMod(index + direction, entries.size());
         choose(entries.get(next));
+    }
+
+    /**
+     * Step `direction` through the soundscapes as the dashboard picks one
+     * (the home-screen widget): while one is heard the next crossfades in,
+     * as controlSkip; otherwise it is only chosen, and play starts it.
+     */
+    synchronized void controlStep(int direction) {
+        if (isHeard()) {
+            controlSkip(direction);
+            return;
+        }
+        if (entries.isEmpty()) return;
+        int index = indexOf(regularId);
+        Entry entry = entries.get(index < 0
+            ? (direction > 0 ? 0 : entries.size() - 1)
+            : Math.floorMod(index + direction, entries.size()));
+        regularId = entry.id;
+        regularName = entry.name;
+        saveLibrary();
+        report();
+        HomeWidget.changed();
     }
 
     /** A soundscape chosen by id (Android Auto's list): play it. */
@@ -446,17 +547,11 @@ final class SoundscapeSession {
         startCountdown();
         if (output == null) {
             open(entry);
-            output.fadeFrom(0f, 1f, SWITCH_FADE_SEC);
-        } else if (output.isPaused()) {
-            // From a pause nothing is heard to crossfade from: the new
-            // soundscape replaces what was queued and fades in alone.
-            output.discardQueued();
-            renderer.restart(entry.configuration);
-            fadeIn(SWITCH_FADE_SEC);
+            output.fadeFrom(0f, 1f, Fades.SHORT_SEC);
         } else {
-            renderer.transition(entry.configuration, SWITCH_FADE_SEC);
+            change(entry.configuration, Fades.INSTANT_SEC, Fades.SHORT_SEC, false);
         }
-        output.setVolume(masterVolume, VOLUME_TIME_CONSTANT_SEC);
+        output.setVolume(outputVolume(), VOLUME_TIME_CONSTANT_SEC);
         saveLibrary();
         refreshService();
         report();
@@ -465,7 +560,7 @@ final class SoundscapeSession {
     /** The notification dismissed, or the app being closed: regular mode stops; the schedule carries on. */
     synchronized void controlStop() {
         setRegular(Regular.STOPPED);
-        settle(HANDOVER_FADE_SEC, SWITCH_FADE_SEC);
+        settle(HANDOVER_FADE_SEC, Fades.INSTANT_SEC);
         report();
     }
 
@@ -476,12 +571,15 @@ final class SoundscapeSession {
         State before = state();
         SoundscapeSchedule schedule = SoundscapeSchedule.load(context);
         SoundscapeSchedule.Event current = schedule.current();
-        // Switched on while paused: its run, if one is under way, is heard.
-        if (schedule.enabled && !wasOn && regular == Regular.PAUSED && scheduledNow(schedule) != null) setRegular(Regular.STOPPED);
+        // A run that begins while paused is heard, as at the schedule's alarm
+        // (applyScheduleEvents): switched on under a run, or an entry added or
+        // edited so that it covers this moment. `scheduled` is still the run
+        // the last settle found, so null there means none was under way.
+        if (regular == Regular.PAUSED && scheduledNow(schedule) != null && (!wasOn || scheduled == null)) setRegular(Regular.STOPPED);
         // Turned on in a run: it fades in over its fade. Turned off: what it
         // played goes like a stop, which the listener asked for.
         double fade = !schedule.enabled ? HANDOVER_FADE_SEC
-            : current != null ? Math.max(current.fadeSec, SWITCH_FADE_SEC) : SWITCH_FADE_SEC;
+            : current != null ? current.fadeSec : Fades.INSTANT_SEC;
         settle(fade, fade);
         // Reported even when the page changed the schedule, since what is
         // heard, and from which source, is the session's to work out -- but
@@ -501,7 +599,75 @@ final class SoundscapeSession {
      */
     synchronized void applyScheduleEvents(double fadeSec) {
         if (regular == Regular.PAUSED && scheduledNow(SoundscapeSchedule.load(context)) != null) setRegular(Regular.STOPPED);
-        settle(fadeSec, fadeSec);
+        settle(fadeSec, fadeSec, true);
+        report();
+    }
+
+    // --- The audition ---
+
+    /**
+     * Hear `entry` at `volume` (AUDITION above): an instant fade-out of
+     * whatever was heard, then a short fade-in (docs/fades.md); an
+     * edit of the entry under way changes only what it changed (a new
+     * volume glides, a new soundscape crossfades). `entry` null is an entry
+     * playing no soundscape: silence.
+     */
+    synchronized void audition(Entry entry, float volume) {
+        Entry before = audition;
+        boolean first = !auditioning;
+        auditioning = true;
+        audition = entry;
+        auditionVolume = volume;
+        cancelPendingEnd();
+        if (entry == null) {
+            if (output != null && !output.isPaused()) output.setFade(0f, Fades.INSTANT_SEC);
+        } else if (output == null) {
+            open(entry);
+            output.fadeFrom(0f, 1f, Fades.SHORT_SEC);
+            output.setVolume(outputVolume(), VOLUME_TIME_CONSTANT_SEC);
+        } else if (first || before == null || !before.configuration.equals(entry.configuration) || !output.audibleNow()) {
+            change(entry.configuration, Fades.INSTANT_SEC, Fades.SHORT_SEC, false);
+        } else {
+            // The same soundscape, edited only in its volume: it glides.
+            output.setFade(1f, Fades.SHORT_SEC);
+            output.setVolume(outputVolume(), VOLUME_TIME_CONSTANT_SEC);
+        }
+        refreshService();
+        if (first) report();
+    }
+
+    /**
+     * The audition ends: back to what was heard before it, over the same
+     * short fade -- the listener's soundscape playing, or paused (faded out,
+     * then paused on it), or the schedule's run, or silence.
+     */
+    synchronized void endAudition() {
+        if (!auditioning) return;
+        auditioning = false;
+        audition = null;
+        if (regular == Regular.STOPPED || output == null) {
+            settle(Fades.SHORT_SEC, Fades.INSTANT_SEC);
+            report();
+            return;
+        }
+        Entry own = find(regularId);
+        if (regular == Regular.PLAYING && own != null) {
+            change(own.configuration, Fades.INSTANT_SEC, Fades.SHORT_SEC, false);
+        } else if (regular == Regular.PLAYING) {
+            output.setFade(1f, Fades.SHORT_SEC);
+            output.setVolume(outputVolume(), VOLUME_TIME_CONSTANT_SEC);
+        } else if (!output.isPaused()) {
+            output.setFade(0f, Fades.INSTANT_SEC);
+            main.postDelayed(() -> {
+                synchronized (SoundscapeSession.this) {
+                    if (auditioning || regular != Regular.PAUSED || output == null) return;
+                    output.pause();
+                    output.setFade(1f, 0);
+                    output.setVolume(outputVolume(), VOLUME_TIME_CONSTANT_SEC);
+                }
+            }, Math.round(Fades.INSTANT_SEC * 1000));
+        }
+        refreshService();
         report();
     }
 
@@ -561,7 +727,10 @@ final class SoundscapeSession {
         }
         long now = android.os.SystemClock.elapsedRealtime();
         timerDeadline = now + timerLeftMs;
-        long fadeMs = Math.round(timerFadeSec * 1000);
+        // A run due when the timer ends takes over by the LONG crossfade, finished at the timer's end
+        // (docs/fades.md), whatever fade the timer has on its own.
+        boolean runAfter = SoundscapeSchedule.load(context).runEvent(System.currentTimeMillis() + timerLeftMs) != null;
+        long fadeMs = Math.round((runAfter ? Math.max(timerFadeSec, Fades.LONG_SEC) : timerFadeSec) * 1000);
         timerFade = () -> {
             synchronized (SoundscapeSession.this) {
                 timerFade = null;
@@ -569,7 +738,8 @@ final class SoundscapeSession {
                 if (left <= 0) return;
                 // The music the listener plays ends with the timer, over the same fade.
                 double fadeSec = left / 1000.0;
-                main.post(() -> MusicSession.get(context).timerFade(fadeSec));
+                long endsAt = System.currentTimeMillis() + left;
+                main.post(() -> MusicSession.get(context).timerFade(fadeSec, endsAt));
                 if (regular != Regular.PLAYING || output == null || renderer == null) return;
                 Entry next = SoundscapeSchedule.load(context).playingAt(System.currentTimeMillis() + left);
                 if (next != null) {
@@ -609,13 +779,13 @@ final class SoundscapeSession {
         }
         if (timerFading) {
             timerFading = false;
-            if (output != null) output.setFade(1f, RESTORE_FADE_SEC);
+            if (output != null) output.setFade(1f, Fades.SHORT_SEC);
         }
         if (timerHandover != null) {
             timerHandover = null;
             // The crossfade into the schedule is turned back to what plays.
             Entry own = find(regularId);
-            if (renderer != null && own != null) renderer.transition(own.configuration, SWITCH_FADE_SEC);
+            if (renderer != null && own != null) renderer.transition(own.configuration, Fades.SHORT_SEC);
         }
         if (timerFade != null) main.removeCallbacks(timerFade);
         if (timerEnd != null) main.removeCallbacks(timerEnd);
@@ -645,19 +815,27 @@ final class SoundscapeSession {
             // Already crossfaded into the run: it simply goes on, unless the
             // schedule has changed under the crossfade.
             setRegular(Regular.STOPPED);
-            scheduled = scheduledNow(SoundscapeSchedule.load(context));
-            if (scheduled == null || !scheduled.id.equals(handedTo.id)) settle(SWITCH_FADE_SEC, SWITCH_FADE_SEC);
-            else output.setVolume(masterVolume, VOLUME_TIME_CONSTANT_SEC);
+            followSchedule(SoundscapeSchedule.load(context));
+            if (scheduled == null || !scheduled.id.equals(handedTo.id)) settle(Fades.SHORT_SEC, Fades.INSTANT_SEC);
+            else output.setVolume(outputVolume(), VOLUME_TIME_CONSTANT_SEC);
             refreshService();
             report();
             return;
         }
-        if (output != null) output.setPaused(true);
+        if (output != null) output.pause();
         setRegular(Regular.STOPPED);
         SoundscapeSchedule.Event current = SoundscapeSchedule.load(context).current();
-        double fade = current != null ? Math.max(current.fadeSec, SWITCH_FADE_SEC) : SWITCH_FADE_SEC;
+        double fade = current != null ? current.fadeSec : Fades.INSTANT_SEC;
         settle(fade, 0);
         report();
+    }
+
+    /** Follow the run `schedule` is in at this moment: its soundscape and the gain its entry plays it at. */
+    private void followSchedule(SoundscapeSchedule schedule) {
+        scheduled = scheduledNow(schedule);
+        SoundscapeSchedule.Event current = scheduled == null ? null : schedule.current();
+        scheduledVolume = current == null ? 1f : current.volume;
+        scheduledDevice = current == null ? -1f : current.deviceVolume;
     }
 
     /** The soundscape of the run the stored schedule is in at this moment, or null. */
@@ -675,7 +853,20 @@ final class SoundscapeSession {
      * is heard, and the schedule changes nothing.
      */
     private void settle(double fadeSec, double endSec) {
-        scheduled = scheduledNow(SoundscapeSchedule.load(context));
+        settle(fadeSec, endSec, false);
+    }
+
+    /** settle(), the schedule's own change (`entryToEntry`, its alarm) crossfading a run from entry to entry. */
+    private void settle(double fadeSec, double endSec, boolean entryToEntry) {
+        // What the run heard so far plays at, at the phone's volume as it now stands (DeviceVolume.prepare may have raised it).
+        Entry before = scheduled;
+        float beforeGain = scheduledVolume * DeviceVolume.trim(context, scheduledDevice);
+        followSchedule(SoundscapeSchedule.load(context));
+        PlaybackLog.add("soundscape settle: scheduled " + (scheduled == null ? "none" : scheduled.id) + ", regular " + regular
+            + ", output " + (output != null) + ", paused " + (output != null && output.isPaused()) + ", auditioning " + auditioning
+            + ", fade " + fadeSec + " s");
+        // The audition is heard until it ends, which settles again.
+        if (auditioning) return;
         if (regular != Regular.STOPPED) {
             refreshService();
             return;
@@ -688,16 +879,20 @@ final class SoundscapeSession {
         if (output == null) {
             open(scheduled);
             output.fadeFrom(0f, 1f, fadeSec);
-        } else if (output.isPaused()) {
-            // Nothing is heard to crossfade from: the run replaces what was queued.
-            output.discardQueued();
-            renderer.restart(scheduled.configuration);
-            fadeIn(fadeSec);
-        } else {
+            output.setVolume(outputVolume(), VOLUME_TIME_CONSTANT_SEC);
+        } else if (entryToEntry && before != null && output.audibleNow() && !output.isPaused()) {
+            // ENTRY TO ENTRY (docs/fades.md): one run moving on is a crossfade
+            // over the whole fade, finished at the new entry's start (the event
+            // fires `fadeSec` early), the renderer crossing the voices and the
+            // gain moving from the old entry's to the new one's over the same
+            // span. The old entry's gain is first brought to what it is at the
+            // phone's volume now, as the phone steps up under it.
             renderer.transition(scheduled.configuration, fadeSec);
-            output.setFade(1f, RESTORE_FADE_SEC);
+            output.setVolume(beforeGain, 0);
+            output.setVolume(outputVolume(), fadeSec / 3);
+        } else {
+            change(scheduled.configuration, Fades.INSTANT_SEC, Fades.SHORT_SEC, false);
         }
-        output.setVolume(masterVolume, VOLUME_TIME_CONSTANT_SEC);
         refreshService();
     }
 
@@ -722,9 +917,41 @@ final class SoundscapeSession {
     }
 
     /** Resume a paused output, faded in from silence over `seconds`. */
+    /**
+     * THE ONE TRANSITION PATH of the soundscape (MusicSession.change is the
+     * music's, by the same rule): something heard is crossed from by the
+     * renderer over `seconds`, from its splice, the lane's gain only brought
+     * back to full; nothing heard (paused, faded out) or `fromSilence`, the
+     * lane is held silent and the new soundscape, started afresh, rises from
+     * its own first frame (OutputLane.enter). Every change of what the
+     * soundscape plays goes through here: a pick, the schedule, an audition.
+     * Every one fades by docs/fades.md: what is heard fades out over
+     * `outSec` (OutputLane.fadeOutThen; instant for every change but the
+     * schedule's), and in the silence the volume is set and the new
+     * soundscape rises over `inSec` from its own first frame, so the volume
+     * never moves under audio that is heard.
+     */
+    private void change(String configuration, double outSec, double inSec, boolean fromSilence) {
+        Runnable enter = () -> {
+            DeviceVolume.atSilence();
+            output.setVolume(outputVolume(), 0);
+            output.enter(inSec, () -> renderer.restart(configuration));
+        };
+        if (fromSilence || !output.audibleNow()) {
+            enter.run();
+            return;
+        }
+        OutputLane lane = output;
+        lane.fadeOutThen(outSec, () -> {
+            synchronized (SoundscapeSession.this) {
+                if (output == lane) enter.run();
+                else DeviceVolume.atSilence();
+            }
+        });
+    }
+
     private void fadeIn(double seconds) {
-        output.fadeFrom(0f, 1f, seconds);
-        output.setPaused(false);
+        output.enter(seconds, null);
     }
 
     /** An ending abandoned: something is to be heard after all. */
@@ -732,7 +959,7 @@ final class SoundscapeSession {
         if (pendingEnd == null) return;
         main.removeCallbacks(pendingEnd);
         pendingEnd = null;
-        if (output != null) output.setFade(1f, RESTORE_FADE_SEC);
+        if (output != null) output.setFade(1f, Fades.SHORT_SEC);
     }
 
     // --- Internals ---
@@ -749,7 +976,7 @@ final class SoundscapeSession {
                     pauseStop = null;
                     if (regular != Regular.PAUSED) return;
                     setRegular(Regular.STOPPED);
-                    settle(HANDOVER_FADE_SEC, SWITCH_FADE_SEC);
+                    settle(HANDOVER_FADE_SEC, Fades.INSTANT_SEC);
                     report();
                 }
             };
@@ -773,6 +1000,10 @@ final class SoundscapeSession {
         output = AudioOutput.openLane(() -> {
             SoundscapeRenderer current = renderer;
             if (current != null) current.wake();
+        });
+        output.setEntrant(() -> {
+            SoundscapeRenderer current = renderer;
+            if (current != null) current.reEnter();
         });
         output.refillInBursts(true);
         // A renderer's failure counts only while it is the current one: one
@@ -875,8 +1106,10 @@ final class SoundscapeSession {
      * pressed.
      */
     private void refreshService() {
+        HomeWidget.changed();
         if (output == null) return;
         if (!SoundscapePlaybackService.sourceChanged(context, true)) {
+            PlaybackLog.add("soundscape: the system refused the playback service");
             // Refused a start from the background: end rather than play with
             // no service to keep the process, or the listener, informed.
             setRegular(Regular.STOPPED);

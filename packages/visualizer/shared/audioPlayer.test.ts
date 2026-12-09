@@ -3,6 +3,7 @@ import {
   AUDIO_GRID_COLUMNS,
   defaultMusicSetName,
   EMPTY_POOL_FILTER,
+  isAudioFilePath,
   FACTORY_MUSIC_SETS,
   getNextActiveSlotsForSelection,
   isFactoryMusicSet,
@@ -86,5 +87,14 @@ describe('music sets', () => {
       expect(sanitizePoolFilter({ query: 'mich jack' })).toEqual({ query: 'mich jack', enabled: true })
       expect(sanitizePoolFilter({ query: 'mich jack', enabled: false })).toEqual({ query: 'mich jack', enabled: false })
     })
+  })
+})
+
+describe('isAudioFilePath', () => {
+  it('admits the supported formats by extension, in paths and content URIs alike', () => {
+    expect(isAudioFilePath('/music/a.MP3')).toBe(true)
+    expect(isAudioFilePath('content://x/document/primary%3AMusic%2FOutkast%2FBowtie.wma')).toBe(false)
+    expect(isAudioFilePath('content://x/document/primary%3AMusic%2FA%2Fsong.flac')).toBe(true)
+    expect(isAudioFilePath('content://x/document/primary%3AMusic%2Fa.mp3%2Fnoext')).toBe(false)
   })
 })

@@ -1,6 +1,6 @@
 /**
  * The visualizer's smooth wave: soft bands of the layout's wave colour
- * (Options > Visualizer, `--visualizer-wave-color`), travelling left to
+ * (Soundkeeper > Visualizer, `--visualizer-wave-color`), travelling left to
  * right across the box grid's LINES (the 1px lines
  * between the boxes, `.thockdown-grid-lines`), brightening them as they pass.
  *
@@ -44,10 +44,11 @@
  * into a package without touching anything else.
  */
 
+import { frameRect } from '@thockdown/interaction/screenFrame'
 import { cutoutClosure } from './cutoutRing'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react'
 import { createPortal, flushSync } from 'react-dom'
-import { FALL_MIN_SEC, pulseRingStrength, pulseTimeToTravel, roundedSquareGauge, roundedSquareOffsetGauge, pulseTravelBoxes } from '@thockdown/look/visualizer'
+import { FALL_MIN_SEC, pulseRingStrength, pulseRingWidth, pulseTimeToTravel, roundedSquareGauge, roundedSquareOffsetGauge, pulseTravelBoxes } from '@thockdown/look/visualizer'
 import { canUseShaderPulse } from './glazeShaderSupport'
 import { GridWaveCanvas, type GridWaveCanvasHandle, type WaveFrame } from './GridWaveCanvas'
 import { subscribeMusicMix, subscribeMusicTempo, type MusicMixChannel } from '../sound/musicBeat'
@@ -56,17 +57,18 @@ import { emitPulseHit, pulseAmount, subscribePulseHits } from './pulseHits'
 import { setSwayReturnFall, swaySnareHit } from './parallaxSway'
 import { WAVE_ANGLES_AT_REST, advanceWaveAngles, readGridWaveSettings, subscribeGridWaveSettings, waveTurnPlacement, waveTurnTransform } from './gridWaveTurn'
 
-/** The centre pulse's ring, as a share of its layer's radius at the rim (`.visualizer-grid-wave-pulse`'s gradient). */
-const PULSE_RING_SHARE = 0.25
 /**
- * The scale a pulse sets off at: the ring's middle, its strongest line, on
+ * The scale a pulse whose ring is `width` of the face's half-side sets off
+ * at: the ring's middle, its strongest line, on
  * the face's rim, so on the hit it is already showing at the rim at full
  * strength with its inner half still behind the face. Set off from the
  * resting layer (the ring wholly behind the face), the middle would only
  * reach the rim after travelling an eighth of the face's half-side, and the
  * pulse read as starting outside the face.
  */
-const PULSE_START_SCALE = 1 / (1 - PULSE_RING_SHARE / 2)
+function pulseStartScale(width: number): number {
+  return 1 / (1 - width / 2)
+}
 /** Keyframes sampled along the pulse's travel curve; linear between them. */
 const PULSE_KEYFRAMES = 24
 /**
@@ -102,7 +104,8 @@ export function GridWave({ boxPx, originXPx, originYPx, cutout, cutoutRound }: {
     if (!anchor) return
     setHost(anchor.closest('.app-saturate-wrapper'))
     const measure = () => {
-      const rect = anchor.getBoundingClientRect()
+      // In the frame (screenFrame.ts): the host it is placed in may be turned.
+      const rect = frameRect(anchor)
       setSceneBox(previous => previous && previous.left === rect.left && previous.top === rect.top
         && previous.width === rect.width && previous.height === rect.height
         ? previous
@@ -138,7 +141,7 @@ export function GridWave({ boxPx, originXPx, originYPx, cutout, cutoutRound }: {
   showWaveRef.current = showWave
 
   const turnRef = useRef<HTMLDivElement>(null)
-  const { waveTurn, waveBoxes, waveBeats, pulseSpeed, pulseHalfLifeSec, pulseFadeSec, pulseColor, waveColor, pulseSoftness, waveShape, waveFallSec, waveMix, glazeMix, glazePushes, pulseMix } = useSyncExternalStore(subscribeGridWaveSettings, readGridWaveSettings)
+  const { waveTurn, waveBoxes, waveBeats, pulseSpeed, pulseHalfLifeSec, pulseFadeSec, pulseColor, waveColor, pulseSoftness, pulseWidth, waveShape, waveFallSec, waveMix, glazeMix, glazePushes, pulseMix } = useSyncExternalStore(subscribeGridWaveSettings, readGridWaveSettings)
   const widthPx = sceneBox?.width ?? 0
   // The rotation turns at the app's one TEMPO (`subscribeMusicTempo`,
   // `musicTempo.ts`), one transform written per frame on the beat loop's own
@@ -290,7 +293,7 @@ export function GridWave({ boxPx, originXPx, originYPx, cutout, cutoutRound }: {
   // The centre pulse: a ring at the rim of a layer exactly the cutout's
   // square, invisible at rest. On each hit of the pulse's mix
   // (`pulseHits.ts`) the next ring of the stack sets off with its middle on
-  // the face's rim (PULSE_START_SCALE) and is scaled out, its inner edge travelling at the layout's
+  // the face's rim (`pulseStartScale`) and is scaled out, its inner edge travelling at the layout's
   // starting speed and losing its decay share of that speed each second
   // (`pulseTravelBoxes`), until that edge reaches the scene's farthest corner
   // from the cutout's centre. A decay that stops it short ends it once it has
@@ -303,53 +306,62 @@ export function GridWave({ boxPx, originXPx, originYPx, cutout, cutoutRound }: {
   // exit is measured on is the offset one too.
   const shaderPulse = shader
   const exitGauge = shaderPulse ? roundedSquareOffsetGauge : roundedSquareGauge
-  const pulseInnerPx = cutout && cutout.size > 0 ? (cutout.size / 2) * (1 - PULSE_RING_SHARE) : 0
+  const pulseHalfPx = cutout && cutout.size > 0 ? cutout.size / 2 : 0
   // The ring is the cutout face's shape, so its inner edge clears the scene
   // when the farthest corner lies on it: that corner's gauge, in half-sides.
-  const pulseExitScale = sceneBox && cutout && pulseInnerPx > 0
+  const pulseExitGauge = sceneBox && cutout && pulseHalfPx > 0
     ? exitGauge(
       Math.max(cutout.left + cutout.size / 2, sceneBox.width - cutout.left - cutout.size / 2) / (cutout.size / 2),
       Math.max(cutout.top + cutout.size / 2, sceneBox.height - cutout.top - cutout.size / 2) / (cutout.size / 2),
       cutoutRound,
-    ) * (cutout.size / 2) / pulseInnerPx
+    )
     : 0
-  // The ring itself: the face's rounded square, PULSE_RING_SHARE of its
-  // half-side wide at the rim, drawn once per change of colour, softness,
-  // roundness or size and then only scaled.
+  // The ring itself (the layers without WebGL2): the face's rounded square,
+  // `pulseWidth` of its half-side wide at the rim, drawn once per change of
+  // colour, softness, roundness, width or size and then only scaled. Those
+  // prerendered layers keep the base width; only the shader's rings take
+  // the hit's strength into their width.
   const pulseRingSize = cutout?.size ?? 0
   const pulseRingImage = useMemo(
-    () => (pulseRingSize > 0 && !shaderPulse ? drawPulseRing(pulseRingSize, cutoutRound, pulseColor, pulseSoftness) : 'none'),
-    [pulseRingSize, cutoutRound, pulseColor, pulseSoftness, shaderPulse],
+    () => (pulseRingSize > 0 && !shaderPulse ? drawPulseRing(pulseRingSize, cutoutRound, pulseColor, pulseSoftness, pulseWidth) : 'none'),
+    [pulseRingSize, cutoutRound, pulseColor, pulseSoftness, pulseWidth, shaderPulse],
   )
   // Read through a ref, so a resize or a slider changes the next pulse
   // without cancelling the pulses under way.
-  const pulseInputs = useRef({ pulseExitScale, pulseInnerPx, boxPx, pulseSpeed, pulseHalfLifeSec, pulseFadeSec })
-  pulseInputs.current = { pulseExitScale, pulseInnerPx, boxPx, pulseSpeed, pulseHalfLifeSec, pulseFadeSec }
-  const hasPulse = pulseInnerPx > 0
+  const pulseInputs = useRef({ pulseExitGauge, pulseHalfPx, boxPx, pulseSpeed, pulseHalfLifeSec, pulseFadeSec })
+  pulseInputs.current = { pulseExitGauge, pulseHalfPx, boxPx, pulseSpeed, pulseHalfLifeSec, pulseFadeSec }
+  const hasPulse = pulseHalfPx > 0
   useEffect(() => {
     const layers = pulseRefs.current.filter((layer): layer is HTMLDivElement => layer !== null)
     if (layers.length === 0 && !shaderPulse) return
     const running: Array<Animation | null> = layers.map(() => null)
     const startedAt: number[] = layers.map(() => -Infinity)
     const unsubscribe = subscribePulseHits((strength) => {
-      const amount = pulseAmount(strength, readGridWaveSettings().pulseBoost)
-      const { pulseExitScale: exitScale, pulseInnerPx: innerPx, boxPx: box, pulseSpeed: speed, pulseHalfLifeSec: halfLife, pulseFadeSec: fadeSec } = pulseInputs.current
-      if (reducedMotion.matches || !(exitScale > PULSE_START_SCALE) || !(box > 0)) return
-      const exitBoxes = ((exitScale - PULSE_START_SCALE) * innerPx) / box
+      const { pulseBoost, pulseWidth: baseWidth, pulseWidthBoost } = readGridWaveSettings()
+      const amount = pulseAmount(strength, pulseBoost)
+      const { pulseExitGauge: exitGauge, pulseHalfPx: halfPx, boxPx: box, pulseSpeed: speed, pulseHalfLifeSec: halfLife, pulseFadeSec: fadeSec } = pulseInputs.current
+      // The shader draws each ring at its own width; the prerendered layers only at the base width.
+      const width = shaderPulse ? pulseRingWidth(baseWidth, pulseWidthBoost, strength) : baseWidth
+      const innerPx = halfPx * (1 - width)
+      const startScale = pulseStartScale(width)
+      const exitScale = innerPx > 0 ? (exitGauge * halfPx) / innerPx : 0
+      if (reducedMotion.matches || !(exitScale > startScale) || !(box > 0)) return
+      const exitBoxes = ((exitScale - startScale) * innerPx) / box
       // Done when it has left the screen or faded out, whichever is first;
       // a ring the half-life stops short has faded by then all the same.
       const durationSec = Math.min(pulseTimeToTravel(exitBoxes, speed, halfLife), fadeSec)
       if (shaderPulse) {
         canvasRef.current?.launch({
           durationSec,
-          sample: (t) => ({ scale: PULSE_START_SCALE + (pulseTravelBoxes(t, speed, halfLife) * box) / innerPx, opacity: amount * (1 - t / fadeSec) }),
+          inner: 1 - width,
+          sample: (t) => ({ scale: startScale + (pulseTravelBoxes(t, speed, halfLife) * box) / innerPx, opacity: amount * (1 - t / fadeSec) }),
         })
         return
       }
       const keyframes: Keyframe[] = []
       for (let i = 0; i <= PULSE_KEYFRAMES; i++) {
         const t = (i / PULSE_KEYFRAMES) * durationSec
-        keyframes.push({ transform: `scale(${PULSE_START_SCALE + (pulseTravelBoxes(t, speed, halfLife) * box) / innerPx})`, opacity: amount * (1 - t / fadeSec) })
+        keyframes.push({ transform: `scale(${startScale + (pulseTravelBoxes(t, speed, halfLife) * box) / innerPx})`, opacity: amount * (1 - t / fadeSec) })
       }
       // The first layer at rest, or else the one that set off longest ago.
       let pick = 0
@@ -412,7 +424,6 @@ export function GridWave({ boxPx, originXPx, originYPx, cutout, cutoutRound }: {
             originYPx={originYPx}
             face={cutout && cutout.size > 0 ? cutout : null}
             round={cutoutRound}
-            inner={1 - PULSE_RING_SHARE}
             pulseColor={pulseColor}
             softness={pulseSoftness}
             waveColor={waveColor}
@@ -464,7 +475,7 @@ export function GridWave({ boxPx, originXPx, originYPx, cutout, cutoutRound }: {
  * ratio: the colour, its alpha scaled per pixel by `pulseRingStrength` on the
  * rounded square's gauge, so the colour's own alpha is the ring's peak.
  */
-function drawPulseRing(size: number, round: number, color: string, softness: number): string {
+function drawPulseRing(size: number, round: number, color: string, softness: number, width: number): string {
   const side = Math.max(1, Math.min(1024, Math.round(size * (window.devicePixelRatio || 1))))
   const canvas = document.createElement('canvas')
   canvas.width = side
@@ -479,7 +490,7 @@ function drawPulseRing(size: number, round: number, color: string, softness: num
   for (let py = 0; py < side; py++) {
     const y = (py + 0.5 - half) / half
     for (let px = 0; px < side; px++) {
-      const strength = pulseRingStrength(roundedSquareGauge((px + 0.5 - half) / half, y, round), softness, 1 - PULSE_RING_SHARE)
+      const strength = pulseRingStrength(roundedSquareGauge((px + 0.5 - half) / half, y, round), softness, 1 - width)
       const i = (py * side + px) * 4 + 3
       data[i] = Math.round(data[i] * strength)
     }

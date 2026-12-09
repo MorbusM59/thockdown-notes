@@ -16,10 +16,10 @@ import { AccordionGroup, AccordionSection } from '@thockdown/interaction/Accordi
 import { OptionsFixedSection } from '@thockdown/interaction/OptionsFixedSection'
 import { PresetMark } from '@thockdown/interaction/PresetMark'
 import { CompactScrollbarSlider } from '@thockdown/interaction/CompactScrollbarSlider'
-import { FontSection } from './FontSection'
+import { FontSection } from '@thockdown/interaction/FontSection'
 import { VisualizerFontControls } from '@thockdown/visualizer/visualizer/VisualizerFontControls'
-import { OptionsSectionBar } from './OptionsSectionBar'
-import type { OptionsSectionId, PresetSubsectionId } from '../shared/optionsSections'
+import { type OptionsPanelView, type OptionsSectionId, type PresetSubsectionId } from '../shared/optionsSections'
+
 import { DEFAULT_VISUALIZER_FONT, type VisualizerFont } from '@thockdown/visualizer/shared/visualizerFont'
 import { OptionsSliderRows } from '@thockdown/interaction/OptionsSliderRows'
 import { readNowPlaying } from '@thockdown/visualizer/sound/nowPlaying'
@@ -130,7 +130,7 @@ import {
   UI_FONT_SCALE_STEP,
   roundUiFontScale,
   type UiFontKey,
-} from '../shared/UiTypography'
+} from '@thockdown/look/uiTypography'
 import { DEFAULT_RENDER_SCROLL_MAX_SPEED_PX_PER_SEC, RENDER_SCROLL_SKEW_MIN, RENDER_SCROLL_SKEW_MAX } from '@thockdown/interaction/NonQuantizedSmoothScroll'
 import {
   CURSOR_DOT_COUNT_MIN,
@@ -413,7 +413,6 @@ export interface SidebarOptionsPanelProps {
   searchQuery: string
   /** The section the selector bar shows (shared/optionsSections.ts); a search looks through all of them. */
   optionsSection: OptionsSectionId
-  setOptionsSection: (section: OptionsSectionId) => void
 
   viewStyle: ViewStyleKey
   setViewStyle: (key: ViewStyleKey) => void
@@ -512,6 +511,12 @@ export interface SidebarOptionsPanelProps {
   setKeystrokeSound: (patch: Partial<KeystrokeSoundSettings>) => void
   keystrokeSoundPreferences: KeystrokeSoundPreferences
   onKeystrokeSoundPreferencesChange: (preferences: KeystrokeSoundPreferences) => void
+  /**
+   * Set when the panel is drawn as another sidebar view rather than as
+   * Options: it then shows that view's subsections alone and takes no
+   * search. What these views hold is nowhere in Options.
+   */
+  view?: OptionsPanelView
   /** Which preset subsection is unfolded (its dock shows below the panel); App keeps it. */
   openPresetSubsection: PresetSubsectionId | null
   onOpenPresetSubsectionChange: (open: PresetSubsectionId | null) => void
@@ -667,7 +672,6 @@ export function SidebarOptionsPanel({
   onColorsOpenChange,
   searchQuery,
   optionsSection,
-  setOptionsSection,
   viewStyle,
   setViewStyle,
   viewFontSize,
@@ -758,6 +762,7 @@ export function SidebarOptionsPanel({
   onKeystrokeSoundPreferencesChange,
   openPresetSubsection,
   onOpenPresetSubsectionChange,
+  view,
   soundscapePreferences,
   onSoundscapePreferencesChange,
   musicReverbFoliage,
@@ -947,8 +952,10 @@ export function SidebarOptionsPanel({
 
     // One section at a time, except while searching: a search answers from
     // every section, so the selector bar steps aside like the bars above it.
-    const isSearching = searchQuery.trim() !== ''
-    const showsSection = (section: OptionsSectionId) => isSearching || optionsSection === section
+    const isSearching = view === undefined && searchQuery.trim() !== ''
+    const showsSection = (section: OptionsSectionId | OptionsPanelView) => (
+      view !== undefined ? section === view : isSearching || optionsSection === section
+    )
 
     return (
     <div
@@ -956,11 +963,8 @@ export function SidebarOptionsPanel({
       className="options-content sidebar-options-content"
       aria-label="Settings panel"
     >
-      <div className="preset-section" data-options-search-hidden={isSearching ? '' : undefined}>
-        <OptionsSectionBar selected={optionsSection} onSelect={setOptionsSection} />
-      </div>
-      <AccordionGroup filter={searchQuery}>
-      {showsSection('general') ? (<>
+      <AccordionGroup filter={isSearching ? searchQuery : ''}>
+      {showsSection('generalOptions') ? (<>
       <OptionsFixedSection className="sidebar-options-section-quick-toggles" heading="Feature Toggles" iconClass="fa-toggle-on" hiddenWhileSearching={isSearching}>
         <FeatureToggleBar features={features} setFeatures={setFeatures} />
       </OptionsFixedSection>
@@ -1108,7 +1112,7 @@ export function SidebarOptionsPanel({
       {showsSection('layouts') ? (<>
       {/* One flat list, as Music and Soundscapes have: the factory presets,
           the saved layouts, then the unsaved changes while there are any. */}
-      <OptionsFixedSection className="sidebar-options-section-layout-presets" heading="Presets" iconClass="fa-star" hiddenWhileSearching={isSearching}>
+      <div className="preset-section">
         <div className="options-loadout-grid" role="group" aria-label="Layout presets">
           {[...factoryPresetEntriesForCurrentMode, ...customSlotEntriesForCurrentMode].map((entry) => {
             const isCustom = idKind(entry.id) === 'custom'
@@ -1145,7 +1149,7 @@ export function SidebarOptionsPanel({
             <span className="options-loadout-plus-glyph fa-solid fa-plus" aria-hidden="true" />
           </button>
         </div>
-      </OptionsFixedSection>
+      </div>
 
       <AccordionSection
         className="sidebar-options-section-colors"
@@ -2032,21 +2036,9 @@ export function SidebarOptionsPanel({
 
       </>) : null}
 
-      {showsSection('music') ? (<>
-      {/* Sound: the music's and the keystrokes', app-wide and never the
-          layout's. Each subsection is a preset list whose dock shows while it
-          is open, so only one may be open at a time (a right press does what
-          a left press does). */}
-      <AccordionSection
-        className="sidebar-options-section-music-presets"
-        ariaLabel="Soundstages"
-        heading="Soundstages"
-        iconClass="fa-star"
-        exclusive
-        open={openPresetSubsection === 'soundstages'}
-        onRequestOpenChange={(open) => onOpenPresetSubsectionChange(open ? 'soundstages' : null)}
-      >
-        <div className="utility-setting-slider-stack" aria-label="Soundstages">
+      {showsSection('soundstages') ? (<>
+        {/* A view of its own, laid out as Songs and Soundscapes are: the presets first, no heading. */}
+        <div className="preset-section" aria-label="Soundstages">
           <PresetGrid
             kind={SOUNDSTAGE_KIND}
             list={soundstagePreferences}
@@ -2066,18 +2058,11 @@ export function SidebarOptionsPanel({
             else setMusicReverbFoliage(value as number)
           }}
         />
-      </AccordionSection>
+      </>) : null}
 
-      <AccordionSection
-        className="sidebar-options-section-audio"
-        ariaLabel="Keystroke Sounds"
-        heading="Keystroke Sounds"
-        iconClass="fa-keyboard"
-        exclusive
-        open={openPresetSubsection === 'keystrokeSounds'}
-        onRequestOpenChange={(open) => onOpenPresetSubsectionChange(open ? 'keystrokeSounds' : null)}
-      >
-        <div className="utility-setting-slider-stack" aria-label="Keystroke sound controls">
+      {showsSection('keystrokeSounds') ? (<>
+        {/* A view of its own (Keystroke Sounds), laid out as Songs and Soundscapes are: the presets first, no heading. */}
+        <div className="preset-section" aria-label="Keystroke sounds">
           <PresetGrid
             kind={KEYSTROKE_SOUND_KIND}
             list={keystrokeSoundPreferences}
@@ -2086,6 +2071,8 @@ export function SidebarOptionsPanel({
             label="Keystroke sounds"
             plural="a keystroke sound"
           />
+        </div>
+        <div className="utility-setting-slider-stack" aria-label="Keystroke sound controls">
           <OptionsSubsectionLabel>Channels</OptionsSubsectionLabel>
           <KeystrokeChannelOptions settings={keystrokeSound} onChange={(channels) => setKeystrokeSound({ channels })} />
           <OptionsSubsectionLabel>Mix</OptionsSubsectionLabel>
@@ -2160,7 +2147,6 @@ export function SidebarOptionsPanel({
             />
           </OptionsSliderRows>
         </div>
-      </AccordionSection>
 
       </>) : null}
 
@@ -2217,36 +2203,6 @@ export function SidebarOptionsPanel({
           </div>
       </AccordionSection>
 
-      <AccordionSection
-        className="sidebar-options-section-grid-beat"
-        ariaLabel="Grid Beat"
-        heading="Grid Beat"
-        iconClass="fa-table-cells"
-      >
-          {beatChannelControls('grid-beat-edge', 'Edge', 'the active editor\'s edge shows', shownGrid.edge, gridDefaults.edge, setGrid('edge'))}
-          {beatChannelControls('grid-beat-editor-pane', 'Editor Pane', 'the box outlines show in the editor', shownGrid.editorPane, gridDefaults.editorPane, setGrid('editorPane'))}
-          {beatChannelControls('grid-beat-reader-pane', 'Reader Pane', 'a flat wash of the pane color shows in the reader', shownGrid.readerPane, gridDefaults.readerPane, setGrid('readerPane'))}
-      </AccordionSection>
-
-      <AccordionSection
-        className="sidebar-options-section-visualizer"
-        ariaLabel="Visualizer"
-        heading="Visualizer"
-        iconClass="fa-eye"
-        open={openPresetSubsection === 'visualizer'}
-        onRequestOpenChange={(open) => onOpenPresetSubsectionChange(open ? 'visualizer' : null)}
-      >
-          <PresetGrid
-            kind={VISUALIZER_PRESET_KIND}
-            list={visualizerPresetPreferences}
-            onChange={onVisualizerPresetPreferencesChange}
-            idPrefix="visualizer-preset"
-            label="Visualizer presets"
-            plural="a visualizer preset"
-          />
-          <VisualizerFontControls font={visualizerFont} onChange={setVisualizerFont} defaultSizePx={DEFAULT_VISUALIZER_FONT.sizePx} />
-          <VisualizerSceneControls visualizer={visualizer} setVisualizer={setVisualizer} uiMode={uiMode} />
-      </AccordionSection>
       </>) : null}
 
       {showsSection('tools') ? (<>
@@ -2632,22 +2588,6 @@ export function SidebarOptionsPanel({
       </AccordionSection>
 
       <AccordionSection
-        className="sidebar-options-section-beat-detection"
-        ariaLabel="Beat Detection"
-        heading="Beat Detection"
-        iconClass="fa-drum"
-      >
-          <BeatLoopCalibration loops={BEAT_LOOPS} startLoop={startBeatLoop} fontFamily={monoFontFamily(visualizerFont.style)} fontPerBox={1 / visualizerFont.boxSize} falls={{ edge: visualizer.edge, pane: visualizer.pane[uiMode] }} delayMs={beatSettings.delayMsByDevice[outputDevice] ?? 0} onChange={(delayMs) => setBeatSettings((prev) => ({ ...prev, delayMsByDevice: { ...prev.delayMsByDevice, [outputDevice]: delayMs } }))} />
-          <BeatDetectionControls
-            beatSettings={beatSettings}
-            outputDevice={outputDevice}
-            onBeatSettings={setBeatSettings}
-            visualizer={visualizer}
-            setVisualizer={setVisualizer}
-          />
-      </AccordionSection>
-
-      <AccordionSection
         className="sidebar-options-section-notes"
         ariaLabel="Notes and Import"
         heading="Data"
@@ -3028,6 +2968,59 @@ export function SidebarOptionsPanel({
         <AboutPanel appName="Thockdown Notes" version={APP_VERSION} links={ABOUT_LINKS} credits={CREDITS} openLink={(url) => void window.thockdownExport?.openExternalUrl(url)} />
       </AccordionSection>
 
+      </>) : null}
+
+      {/* Soundkeeper's Visualizer section: the scene, then what the beat
+          drives it from (Beat Detection: delay, Signal, Thumper), then the
+          same beat on the editor's grid (Grid Beat). */}
+      {showsSection('visualizer') ? (<>
+      {/* The presets head the section, their dock always shown, as on the phone. */}
+      <div className="preset-section">
+          <PresetGrid
+            kind={VISUALIZER_PRESET_KIND}
+            list={visualizerPresetPreferences}
+            onChange={onVisualizerPresetPreferencesChange}
+            idPrefix="visualizer-preset"
+            label="Visualizer presets"
+            plural="a visualizer preset"
+          />
+      </div>
+      <AccordionSection
+        className="sidebar-options-section-visualizer"
+        ariaLabel="Visualizer"
+        heading="Visualizer"
+        iconClass="fa-eye"
+      >
+          <VisualizerFontControls font={visualizerFont} onChange={setVisualizerFont} defaultSizePx={DEFAULT_VISUALIZER_FONT.sizePx} />
+          <VisualizerSceneControls visualizer={visualizer} setVisualizer={setVisualizer} uiMode={uiMode} />
+      </AccordionSection>
+
+      <AccordionSection
+        className="sidebar-options-section-beat-detection"
+        ariaLabel="Beat Detection"
+        heading="Beat Detection"
+        iconClass="fa-drum"
+      >
+          <BeatLoopCalibration loops={BEAT_LOOPS} startLoop={startBeatLoop} fontFamily={monoFontFamily(visualizerFont.style)} fontPerBox={1 / visualizerFont.boxSize} falls={{ edge: visualizer.edge, pane: visualizer.pane[uiMode] }} delayMs={beatSettings.delayMsByDevice[outputDevice] ?? 0} onChange={(delayMs) => setBeatSettings((prev) => ({ ...prev, delayMsByDevice: { ...prev.delayMsByDevice, [outputDevice]: delayMs } }))} />
+          <BeatDetectionControls
+            beatSettings={beatSettings}
+            outputDevice={outputDevice}
+            onBeatSettings={setBeatSettings}
+            visualizer={visualizer}
+            setVisualizer={setVisualizer}
+          />
+      </AccordionSection>
+
+      <AccordionSection
+        className="sidebar-options-section-grid-beat"
+        ariaLabel="Grid Beat"
+        heading="Grid Beat"
+        iconClass="fa-table-cells"
+      >
+          {beatChannelControls('grid-beat-edge', 'Edge', 'the active editor\'s edge shows', shownGrid.edge, gridDefaults.edge, setGrid('edge'))}
+          {beatChannelControls('grid-beat-editor-pane', 'Editor Pane', 'the box outlines show in the editor', shownGrid.editorPane, gridDefaults.editorPane, setGrid('editorPane'))}
+          {beatChannelControls('grid-beat-reader-pane', 'Reader Pane', 'a flat wash of the pane color shows in the reader', shownGrid.readerPane, gridDefaults.readerPane, setGrid('readerPane'))}
+      </AccordionSection>
       </>) : null}
 
       </AccordionGroup>

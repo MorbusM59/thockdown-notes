@@ -1,6 +1,7 @@
 package com.thockdown.soundscapes;
 
 import android.Manifest;
+import android.content.Context;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Build;
@@ -102,6 +103,10 @@ public class BackgroundAudioPlugin extends Plugin {
 
     @Override
     protected void handleOnDestroy() {
+        // An audition is the page's: it ends with it.
+        session.endAudition();
+        MusicSession.get(getContext()).endAudition();
+        DeviceVolume.endAudition(getContext());
         session.clearListener(sessionListener);
         if (clip != null) clip.cancel();
     }
@@ -113,6 +118,7 @@ public class BackgroundAudioPlugin extends Plugin {
         data.put("currentId", state.currentId);
         data.put("scheduleEnabled", state.scheduleEnabled);
         data.put("endsAtMs", state.endsAtMs);
+        data.put("channel", state.channel);
         return data;
     }
 
@@ -146,10 +152,52 @@ public class BackgroundAudioPlugin extends Plugin {
             // what is heard may have changed.
             session.applyScheduleState(wasOn);
             MusicSession.get(getContext()).applySchedule(SoundscapeSession.HANDOVER_FADE_SEC);
-            SoundscapeSchedule.arm(getContext());
+            SoundscapeSchedule.settled(getContext());
             call.resolve();
         } catch (Exception error) {
             call.reject("Invalid schedule: " + error);
+        }
+    }
+
+    /** The phone's media volume as a slider position (`{ position }`): a new schedule entry starts at it. */
+    @PluginMethod
+    public void deviceVolume(PluginCall call) {
+        JSObject result = new JSObject();
+        result.put("position", (double) DeviceVolume.position(getContext()));
+        call.resolve(result);
+    }
+
+    /**
+     * THE AUDITION: hear a schedule entry while it is edited, overruling
+     * everything else (SoundscapeSession.audition, MusicSession.audition).
+     * `{ entry }`: `null` ends it; otherwise `{ soundscape: { id, name,
+     * configuration } | null, soundscapeVolume, setId | null, musicVolume,
+     * stage }`, the volumes as gains and the stage a MusicStage as JSON.
+     * Sent again on every edit of the entry; only what changed changes.
+     */
+    @PluginMethod
+    public void audition(PluginCall call) {
+        try {
+            JSObject data = call.getData();
+            JSONObject entry = data.isNull("entry") ? null : data.getJSONObject("entry");
+            Context context = getContext();
+            if (entry == null) {
+                session.endAudition();
+                MusicSession.get(context).endAudition();
+                DeviceVolume.endAudition(context);
+            } else {
+                JSONObject soundscape = entry.isNull("soundscape") ? null : entry.getJSONObject("soundscape");
+                session.audition(soundscape == null ? null
+                    : new SoundscapeSession.Entry(soundscape.getString("id"), soundscape.getString("name"), soundscape.getString("configuration")),
+                    (float) entry.getDouble("soundscapeVolume"));
+                MusicSession.get(context).audition(entry.isNull("setId") ? null : entry.getInt("setId"),
+                    (float) entry.getDouble("musicVolume"), entry.isNull("stage") ? null : entry.getString("stage"));
+                // After the sessions, so it waits for the silence their change fades to.
+                DeviceVolume.audition(context, entry.optString("entryId", ""), (float) entry.getDouble("deviceVolume"));
+            }
+            call.resolve();
+        } catch (Exception error) {
+            call.reject("Invalid audition: " + error);
         }
     }
 
@@ -258,6 +306,13 @@ public class BackgroundAudioPlugin extends Plugin {
     @PluginMethod
     public void setVisuals(PluginCall call) {
         session.setVisuals(call.getInt("bands", 0), Boolean.TRUE.equals(call.getBoolean("signals", false)));
+        call.resolve();
+    }
+
+    /** `{ on }`: the soundscape's channel in or out of the mix; out, it plays on silent (SoundscapeSession.setChannel). */
+    @PluginMethod
+    public void setChannel(PluginCall call) {
+        session.setChannel(Boolean.TRUE.equals(call.getBoolean("on", true)), false);
         call.resolve();
     }
 

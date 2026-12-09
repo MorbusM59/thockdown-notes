@@ -56,6 +56,19 @@
             </intent-filter>
         </receiver>
 
+        <!-- The home-screen widget; see HomeWidget. Its own taps come back as
+             broadcasts to it, so it is not exported beyond the launcher's update. -->
+        <receiver
+            android:name=".HomeWidget"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/home_widget_info" />
+        </receiver>
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"

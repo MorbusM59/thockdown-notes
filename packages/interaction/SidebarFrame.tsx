@@ -1,7 +1,7 @@
 /**
  * THE SIDEBAR FRAME, which both apps draw their sidebar in: the panel the
  * content scrolls in (with its texture layer, which scrolls with it), the
- * dock below the panel, and the scrollbar slot beside them. The view
+ * scrollbar slot beside it, and the dock below both, across the whole width. The view
  * selector and anything else above the frame are the app's, drawn before it.
  *
  * The scrollbar is a slot rather than a component because the platforms draw
@@ -16,7 +16,7 @@ export interface SidebarFrameProps {
   panelMode: boolean
   contentRef?: Ref<HTMLDivElement>
   textureRef?: Ref<HTMLDivElement>
-  /** Below the panel: the docks. */
+  /** Below the panel and its scrollbar: the docks. */
   dock?: ReactNode
   /** In the scrollbar slot. */
   scrollbar?: ReactNode
@@ -26,19 +26,21 @@ export interface SidebarFrameProps {
 
 export function SidebarFrame({ panelMode, contentRef, textureRef, dock, scrollbar, onScrollbarWheel, children }: SidebarFrameProps) {
   return (
-    <div className={`sidebar-scroll-frame${panelMode ? '' : ' is-tree-mode'}`}>
-      <div className="sidebar-content-column">
-        <div className="sidebar-wrapper">
-          <div className={`sidebar-content${panelMode ? ' is-scrollbar-mode' : ' is-tree-mode'}`} ref={contentRef}>
-            <div ref={textureRef} className="sidebar-content-texture" />
-            {children}
+    <div className="sidebar-frame-stack">
+      <div className={`sidebar-scroll-frame${panelMode ? '' : ' is-tree-mode'}`}>
+        <div className="sidebar-content-column">
+          <div className="sidebar-wrapper">
+            <div className={`sidebar-content${panelMode ? ' is-scrollbar-mode' : ' is-tree-mode'}`} ref={contentRef}>
+              <div ref={textureRef} className="sidebar-content-texture" />
+              {children}
+            </div>
           </div>
         </div>
-        {dock}
+        <aside className="sidebar-scrollbar-slot" aria-hidden="true" onWheel={onScrollbarWheel}>
+          <div className="sidebar-scrollbar-slot-inner">{scrollbar}</div>
+        </aside>
       </div>
-      <aside className="sidebar-scrollbar-slot" aria-hidden="true" onWheel={onScrollbarWheel}>
-        <div className="sidebar-scrollbar-slot-inner">{scrollbar}</div>
-      </aside>
+      {dock}
     </div>
   )
 }

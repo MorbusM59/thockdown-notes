@@ -35,6 +35,14 @@ export function isBeatTraceOn(): boolean {
   }
 }
 
+const beatTraceListeners = new Set<() => void>()
+
+/** Told on every line appended (the phone's Debugging section marks the log as holding new lines). */
+export function subscribeBeatTrace(listener: () => void): () => void {
+  beatTraceListeners.add(listener)
+  return () => beatTraceListeners.delete(listener)
+}
+
 export function appendBeatTrace(line: string): void {
   if (typeof window === 'undefined') return
   const host = window as unknown as BeatTraceHost
@@ -42,4 +50,5 @@ export function appendBeatTrace(line: string): void {
   host.__beatTrace.push(line)
   if (host.__beatTrace.length > BEAT_TRACE_LIMIT) host.__beatTrace.splice(0, host.__beatTrace.length - BEAT_TRACE_LIMIT)
   console.log(line)
+  for (const listener of beatTraceListeners) listener()
 }

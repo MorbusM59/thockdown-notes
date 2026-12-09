@@ -83,6 +83,10 @@ import type { ReviewFlagEntry, ReviewFlagWrite, ReviewFlagRemap } from '../src/s
 import {
   advance,
   choose,
+  oneEntryPerRecording,
+  queueOrder,
+  twinKeyOf,
+  sanitizePlayMode,
   settleDues,
   stepBack,
   type DueChanges,
@@ -3733,7 +3737,8 @@ export class DatabaseService {
    * definition of which songs are in it: the next song, the list the
    * visualizer draws and a chosen song all read it. It searches title,
    * artist and album tags, so the filter is applied here rather than in SQL;
-   * with no filter nothing is tested. The desktop plays the mix.
+   * with no filter nothing is tested. The pool comes back in the query's play
+   * order (`musicPool.ts`'s `queueOrder`).
    */
   private musicPool(query: MusicPoolQuery): MusicSongEntry[] {
     const slots = query.slots.filter(isPlaylistSlot);
@@ -3748,10 +3753,20 @@ export class DatabaseService {
        )
        ORDER BY due ASC, id ASC`
     ).all(...slots) as Record<string, unknown>[];
-    const pool = rows.map((row) => this.rowToSongEntry(row));
-    if (poolFilterPassesAll(filter)) return pool;
-    const matches = createPoolFilterMatcher(filter);
-    return pool.filter((song) => matches(song));
+    const songs = rows.map((row) => this.rowToSongEntry(row));
+    const matches = poolFilterPassesAll(filter) ? null : createPoolFilterMatcher(filter);
+    const mode = sanitizePlayMode(query.mode);
+    const admitted = matches ? songs.filter((song) => matches(song)) : songs;
+    // One entry per recording, as on the phone; folder order plays every file where it lies.
+    return queueOrder(mode === 'folder' ? admitted : oneEntryPerRecording(admitted), mode);
+  }
+
+  /** `songId` as `pool` holds it: a copy left out of the pool stands as the copy that is in (`twinKeyOf`). */
+  private pooledId(pool: readonly MusicSongEntry[], songId: number | null): number | null {
+    if (songId === null || pool.some((song) => song.id === songId)) return songId;
+    const row = this.requireDb().prepare(`SELECT ${this.musicSongSelectColumns()} FROM music_songs WHERE id = ?`).get(songId) as Record<string, unknown> | undefined;
+    const key = row ? twinKeyOf(this.rowToSongEntry(row)) : null;
+    return (key !== null && pool.find((song) => twinKeyOf(song) === key)?.id) || songId;
   }
 
   getMusicPool(query: MusicPoolQuery): MusicSongEntry[] {
@@ -3777,7 +3792,8 @@ export class DatabaseService {
   nextMusicSong(query: MusicPoolQuery, currentId: number | null): MusicSongEntry | null {
     let song: MusicSongEntry | null = null;
     this.requireDb().transaction(() => {
-      const move = advance(this.musicPool(query), 'mix', currentId);
+      const pool = this.musicPool(query);
+      const move = advance(pool, sanitizePlayMode(query.mode), this.pooledId(pool, currentId));
       this.writeDues(move.changes);
       song = move.song;
     })();
@@ -3788,7 +3804,8 @@ export class DatabaseService {
   chooseMusicSong(query: MusicPoolQuery, currentId: number | null, id: number): MusicSongEntry | null {
     let song: MusicSongEntry | null = null;
     this.requireDb().transaction(() => {
-      const move = choose(this.musicPool(query), 'mix', currentId, id);
+      const pool = this.musicPool(query);
+      const move = choose(pool, sanitizePlayMode(query.mode), this.pooledId(pool, currentId), id);
       this.writeDues(move.changes);
       song = move.song;
     })();
@@ -3798,7 +3815,8 @@ export class DatabaseService {
   /** PREVIOUS (`musicPool.ts`'s `stepBack`). */
   stepBackMusicQueue(query: MusicPoolQuery, currentId: number | null, previousId: number): void {
     this.requireDb().transaction(() => {
-      this.writeDues(stepBack(this.musicPool(query), 'mix', currentId, previousId));
+      const pool = this.musicPool(query);
+      this.writeDues(stepBack(pool, sanitizePlayMode(query.mode), this.pooledId(pool, currentId), previousId));
     })();
   }
 

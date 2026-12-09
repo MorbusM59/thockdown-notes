@@ -11,6 +11,9 @@ import { MusicDiagnostics } from './MusicDiagnostics'
 import { AboutPanel } from '@thockdown/interaction/AboutPanel'
 import { AccordionGroup, AccordionSection } from '@thockdown/interaction/AccordionSection'
 import { ABOUT_LINKS, APP_VERSION, CREDITS, openAboutLink } from './about'
+import type { ReactNode } from 'react'
+import { FontControls, type FontControlsProps } from '@thockdown/interaction/FontControls'
+import type { UiFontKey } from '@thockdown/look/uiTypography'
 import { MOBILE_TABS, type MobileTab } from './mobileTabList'
 
 
@@ -35,14 +38,24 @@ export function MobileTabSelector({ tab, onChange }: { tab: MobileTab; onChange:
 }
 
 /** The Dashboard's foot: Debugging and About, the desktop's Options > Advanced sections, folded. */
-export function DashboardAppSections() {
+/**
+ * The dashboard's OPTIONS page (dashboardPage.ts), opened by the dock's
+ * cogwheel in place of the pool list.
+ */
+export function DashboardOptions({ uiFont, importExport }: { uiFont: FontControlsProps<UiFontKey>; importExport: ReactNode }) {
   return (
     <AccordionGroup>
+      <AccordionSection ariaLabel="UI Font" heading="UI Font" iconClass="fa-table-list">
+        <FontControls {...uiFont} />
+      </AccordionSection>
+      <AccordionSection ariaLabel="Import & Export" heading="Import & Export" iconClass="fa-right-left">
+        <div className="options-loadout-grid" role="group" aria-label="Import & Export">{importExport}</div>
+      </AccordionSection>
       <AccordionSection ariaLabel="Debugging" heading="Debugging" iconClass="fa-bug">
         <MusicDiagnostics />
       </AccordionSection>
       <AccordionSection ariaLabel="About" heading="About" iconClass="fa-circle-info">
-        <AboutPanel appName="Thockdown Soundscapes" version={APP_VERSION} links={ABOUT_LINKS} credits={CREDITS} openLink={openAboutLink} />
+        <AboutPanel appName="Thockdown Soundkeeper" version={APP_VERSION} links={ABOUT_LINKS} credits={CREDITS} openLink={openAboutLink} />
       </AccordionSection>
     </AccordionGroup>
   )

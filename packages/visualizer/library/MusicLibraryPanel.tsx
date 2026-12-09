@@ -18,15 +18,7 @@ import { readMusicIndexing, subscribeMusicIndexing, type MusicProgress } from '@
 import { useSelectorReorder } from '@thockdown/interaction/useSelectorReorder'
 import { MUSIC_SET_DROP_NEW_ATTRIBUTE, MUSIC_SET_DROP_SLOT_ATTRIBUTE, readMusicLibrarySlot, selectMusicLibrarySet, subscribeMusicLibrarySlot } from './musicLibraryView'
 import { musicLibraryReads } from '@thockdown/visualizer/shared/musicLibraryReads'
-
-/** A song's length without leading zeros: 3:21, or 1:02:05 past an hour. */
-function formatSongDuration(seconds: number): string {
-  const total = Math.round(seconds)
-  const hours = Math.floor(total / 3600)
-  const minutes = Math.floor(total / 60) % 60
-  const pad = (value: number) => String(value).padStart(2, '0')
-  return hours > 0 ? `${hours}:${pad(minutes)}:${pad(total % 60)}` : `${minutes}:${pad(total % 60)}`
-}
+import { formatSongDuration } from './songDuration'
 
 /**
  * The selector bar: every set, six to a row, in a window of whole rows
@@ -291,7 +283,7 @@ function MusicLibrarySet({ set, grouping, filter, editsOnTap, showLikes, selecto
  * of steps, a broken heart and the number of steps down, nothing for a song
  * neither liked nor disliked.
  */
-function SongLikes({ likes }: { likes: number }) {
+export function SongLikes({ likes }: { likes: number }) {
   if (likes === 0) return <span className="options-music-song-likes" />
   return (
     <span className="options-music-song-likes" aria-label={likes > 0 ? `Liked ${likes}` : `Disliked ${-likes}`}>
@@ -328,13 +320,35 @@ function IndexingBar({ id, name, unit, progress }: { id: string; name: string; u
   )
 }
 
-export function MusicLibraryDock({ grouping, onGroupingChange, trailing }: {
+export function MusicLibraryDock({ grouping, onGroupingChange, groupingInRow = false, trailing }: {
   grouping: MusicSetListGrouping
   onGroupingChange: (grouping: MusicSetListGrouping) => void
+  /**
+   * The phone's layout: the groupings are a pair of half-height icon buttons
+   * at the start of the set's row (artist over folder, the dashboard's icons
+   * for the two orders) rather than a row of text buttons of their own.
+   */
+  groupingInRow?: boolean
   trailing?: ReactNode
 }) {
   const set = useOpenMusicSet()
   const indexing = useSyncExternalStore(subscribeMusicIndexing, readMusicIndexing)
+  const label = (option: MusicSetListGrouping) => (option === 'folder' ? 'Group the songs by folder' : 'Group the songs by artist')
+  const pair = groupingInRow
+    ? (['artist', 'folder'] as const).map((option) => (
+      <button
+        key={option}
+        type="button"
+        className={`options-curve-cell options-curve-button options-music-set-grouping-${option}${grouping === option ? ' is-active' : ''}`}
+        aria-pressed={grouping === option}
+        aria-label={label(option)}
+        data-tooltip={label(option)}
+        onClick={() => onGroupingChange(option)}
+      >
+        <span className={`fa-solid ${option === 'folder' ? 'fa-folder-tree' : 'fa-user'}`} aria-hidden="true" />
+      </button>
+    ))
+    : null
   return (
     <div className="options-curve-rows options-music-set-list-dock">
       {indexing ? (<>
@@ -342,21 +356,23 @@ export function MusicLibraryDock({ grouping, onGroupingChange, trailing }: {
           ? <IndexingBar id="music-library-indexing" name="Indexing" unit="Songs read" progress={indexing.indexing} />
           : <IndexingBar id="music-library-scanning" name="Scanning" unit="Folders listed" progress={indexing.scanning} />}
       </>) : null}
-      <div className="options-curve-row options-music-set-list-dock-row" role="radiogroup" aria-label="Song grouping">
-        {(['folder', 'artist'] as const).map((option) => (
-          <TextButton
-            key={option}
-            role="radio"
-            aria-checked={grouping === option}
-            isActive={grouping === option}
-            data-tooltip={option === 'folder' ? 'Group the songs by folder' : 'Group the songs by artist'}
-            onClick={() => onGroupingChange(option)}
-          >
-            {option === 'folder' ? 'By folder...' : 'By artist...'}
-          </TextButton>
-        ))}
-      </div>
-      {set ? <MusicSetRow set={set} trailing={trailing} /> : null}
+      {groupingInRow ? null : (
+        <div className="options-curve-row options-music-set-list-dock-row" role="radiogroup" aria-label="Song grouping">
+          {(['folder', 'artist'] as const).map((option) => (
+            <TextButton
+              key={option}
+              role="radio"
+              aria-checked={grouping === option}
+              isActive={grouping === option}
+              data-tooltip={label(option)}
+              onClick={() => onGroupingChange(option)}
+            >
+              {option === 'folder' ? 'By folder...' : 'By artist...'}
+            </TextButton>
+          ))}
+        </div>
+      )}
+      {set ? <MusicSetRow set={set} leading={pair} trailing={trailing} /> : null}
     </div>
   )
 }

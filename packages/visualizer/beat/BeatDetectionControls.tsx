@@ -8,6 +8,14 @@ import {
   BEAT_RESPONSE_MIN_DB,
   DEFAULT_VISUALIZER,
   DEFAULT_VISUALIZER_TRACKERS,
+  THUMPER_DAMPING_MAX,
+  THUMPER_DAMPING_MIN,
+  THUMPER_MAX_MAX,
+  THUMPER_MAX_MIN,
+  THUMPER_REST_MAX,
+  THUMPER_REST_MIN,
+  THUMPER_SPRING_MAX,
+  THUMPER_SPRING_MIN,
   type VisualizerSettings,
   type VisualizerTrackerName,
 } from '@thockdown/look/visualizer'
@@ -44,6 +52,8 @@ export function BeatDetectionControls({ beatSettings, outputDevice, onBeatSettin
       <BeatDelayControl beatSettings={beatSettings} outputDevice={outputDevice} onBeatSettings={onBeatSettings} />
       <OptionsSubsectionLabel>Signal</OptionsSubsectionLabel>
       <BeatSignalControls visualizer={visualizer} setVisualizer={setVisualizer} />
+      <OptionsSubsectionLabel>Thumper</OptionsSubsectionLabel>
+      <ThumperControls visualizer={visualizer} setVisualizer={setVisualizer} />
     </>
   )
 }
@@ -62,7 +72,7 @@ export function BeatDelayControl({ beatSettings, outputDevice, onBeatSettings }:
           id="beat-delay"
           min={BEAT_DELAY_MIN_MS}
           max={BEAT_DELAY_MAX_MS}
-          step={10}
+          step={5}
           value={beatSettings.delayMsByDevice[outputDevice] ?? 0}
           trackLabel="delay"
           tooltipLabel={`Additional ms to draw the pulse later than its built-in timing offset, for ${outputDevice || 'this output device'}: kept per device and picked up again when you switch back. Raise it if the pulse leads the music, as a wireless headset often makes it`}
@@ -94,8 +104,8 @@ export function BeatSignalControls({ visualizer, setVisualizer }: {
             step={1}
             value={visualizer.responseDb}
             trackLabel="response"
-            tooltipLabel="dB below full scale the music's peak may be and still pulse at full strength. A track mixed quieter than this, or a quiet passage between loud ones, pulses less in proportion: 6 dB further down is half"
-            ariaLabel="Beat pulse: dB below full scale that still gives a full response"
+            tooltipLabel="Headroom: how far below a loud master the music may be and still pulse in full. Quieter dims by half per 10 dB"
+            ariaLabel="Beat pulse headroom: dB below a loud master that still pulses in full"
             defaultValue={DEFAULT_VISUALIZER.responseDb}
             formatValue={(value) => Math.round(value).toString()}
             onCommit={(value) => setVisualizer((prev) => ({ ...prev, responseDb: Math.round(value) }))}
@@ -143,5 +153,77 @@ export function BeatSignalControls({ visualizer, setVisualizer }: {
         </Fragment>
       ))}
     </>
+  )
+}
+
+/** The THUMPER: the centre solid's resting size and the size a full thump grows it to (`VisualizerImmersive.thumperRest`, `thumperMax`). */
+export function ThumperControls({ visualizer, setVisualizer }: {
+  visualizer: VisualizerSettings
+  setVisualizer: (update: (prev: VisualizerSettings) => VisualizerSettings) => void
+}) {
+  const percent = (value: number) => Math.round(value * 100).toString()
+  return (
+    <div className="utility-setting-slider-stack" aria-label="Thumper settings">
+      <OptionsSliderRows rows={[2, 2]}>
+        {[
+          <CompactScrollbarSlider
+            key="rest"
+            id="thumper-rest"
+            min={THUMPER_REST_MIN}
+            max={THUMPER_REST_MAX}
+            step={0.01}
+            value={visualizer.immersive.thumperRest}
+            trackLabel="rest"
+            tooltipLabel="Solid's resting size (%)"
+            ariaLabel="Thumper: resting size of the center solid, percent"
+            defaultValue={DEFAULT_VISUALIZER.immersive.thumperRest}
+            formatValue={percent}
+            onCommit={(value) => setVisualizer((prev) => ({ ...prev, immersive: { ...prev.immersive, thumperRest: value } }))}
+          />,
+          <CompactScrollbarSlider
+            key="max"
+            id="thumper-max"
+            min={THUMPER_MAX_MIN}
+            max={THUMPER_MAX_MAX}
+            step={0.01}
+            value={visualizer.immersive.thumperMax}
+            trackLabel="max"
+            tooltipLabel="Size a full thump grows the solid to (% of rest)"
+            ariaLabel="Thumper: size of the center solid at a full thump, percent of its resting size"
+            defaultValue={DEFAULT_VISUALIZER.immersive.thumperMax}
+            formatValue={percent}
+            onCommit={(value) => setVisualizer((prev) => ({ ...prev, immersive: { ...prev.immersive, thumperMax: value } }))}
+          />,
+          <CompactScrollbarSlider
+            key="spring"
+            id="thumper-spring"
+            min={THUMPER_SPRING_MIN}
+            max={THUMPER_SPRING_MAX}
+            step={0.1}
+            value={visualizer.immersive.thumperSpringHz}
+            trackLabel="spring"
+            tooltipLabel="Swings a second back to rest, at 100% size (a larger solid is heavier and swings slower)"
+            ariaLabel="Thumper: spring, swings per second at full size"
+            defaultValue={DEFAULT_VISUALIZER.immersive.thumperSpringHz}
+            formatValue={(value) => value.toFixed(1)}
+            onCommit={(value) => setVisualizer((prev) => ({ ...prev, immersive: { ...prev.immersive, thumperSpringHz: Math.round(value * 10) / 10 } }))}
+          />,
+          <CompactScrollbarSlider
+            key="damping"
+            id="thumper-damping"
+            min={THUMPER_DAMPING_MIN}
+            max={THUMPER_DAMPING_MAX}
+            step={0.01}
+            value={visualizer.immersive.thumperDamping}
+            trackLabel="damping"
+            tooltipLabel="Damping (%): 100 returns without overshooting, lower rings, higher creeps back"
+            ariaLabel="Thumper: spring damping, percent of critical"
+            defaultValue={DEFAULT_VISUALIZER.immersive.thumperDamping}
+            formatValue={percent}
+            onCommit={(value) => setVisualizer((prev) => ({ ...prev, immersive: { ...prev.immersive, thumperDamping: value } }))}
+          />,
+        ]}
+      </OptionsSliderRows>
+    </div>
   )
 }

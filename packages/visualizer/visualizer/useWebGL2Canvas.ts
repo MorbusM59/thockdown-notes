@@ -1,97 +1,135 @@
 import { reportFailure } from '@thockdown/audio/healthLog'
-import { useEffect, useRef, useState, type DependencyList, type RefObject } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type DependencyList, type MutableRefObject, type RefCallback } from 'react'
+
+/** How a pooled canvas is shown: the attributes its component would have written on a `<canvas>` of its own. */
+export interface WebGL2CanvasLook {
+  className?: string
+  style?: CSSProperties
+}
+
+const CONTEXT_ATTRIBUTES: WebGLContextAttributes = { premultipliedAlpha: true, alpha: true, antialias: false }
 
 /**
- * Runs `setup` against a canvas's WebGL2 context and owns that context's
- * lifetime, which a component cannot leave to the browser.
+ * Canvases whose WebGL2 context outlived the component that used it, shrunk to
+ * one pixel (which frees the drawing buffer) and waiting to be used again.
+ * Creating a context and releasing it cost the phone about 36 ms per opening
+ * of the visualizer (DevTools on the device: getContext 86 ms and loseContext
+ * 60 ms over two openings and two closings), held under the frozen screen of
+ * the display change. A context kept here costs its GPU process entry and
+ * its compiled state, not a buffer.
+ */
+const pool: { canvas: HTMLCanvasElement, gl: WebGL2RenderingContext }[] = []
+/** The most contexts kept: the visualizer's three, plus one. Beyond it a context is released as before. */
+const POOL_MAX = 4
+
+function takeCanvas(): { canvas: HTMLCanvasElement, gl: WebGL2RenderingContext } | null {
+  while (pool.length > 0) {
+    const kept = pool.pop()!
+    if (!kept.gl.isContextLost()) {
+      resetState(kept.gl)
+      return kept
+    }
+  }
+  const canvas = document.createElement('canvas')
+  const gl = canvas.getContext('webgl2', CONTEXT_ATTRIBUTES)
+  return gl ? { canvas, gl } : null
+}
+
+/** A reused context starts from the state a new one has, since every user was written against a new one. */
+function resetState(gl: WebGL2RenderingContext): void {
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null)
+  gl.bindVertexArray(null)
+  gl.bindBuffer(gl.ARRAY_BUFFER, null)
+  gl.useProgram(null)
+  gl.activeTexture(gl.TEXTURE0)
+  gl.bindTexture(gl.TEXTURE_2D, null)
+  for (const cap of [gl.BLEND, gl.DEPTH_TEST, gl.SCISSOR_TEST, gl.CULL_FACE, gl.STENCIL_TEST]) gl.disable(cap)
+  gl.blendFunc(gl.ONE, gl.ZERO)
+  gl.clearColor(0, 0, 0, 0)
+  gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4)
+  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false)
+  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false)
+}
+
+function returnCanvas(kept: { canvas: HTMLCanvasElement, gl: WebGL2RenderingContext }): void {
+  kept.canvas.remove()
+  if (kept.gl.isContextLost()) return
+  if (pool.length < POOL_MAX) {
+    kept.canvas.width = 1
+    kept.canvas.height = 1
+    kept.canvas.removeAttribute('class')
+    kept.canvas.removeAttribute('style')
+    pool.push(kept)
+    return
+  }
+  // A WebGL context and its drawing buffer belong to the GPU process and are
+  // freed only when the canvas is garbage collected, which can be long after
+  // it left the page: released explicitly, or switching layouts repeatedly
+  // ran the GPU out of memory (GL_OUT_OF_MEMORY, then a lost, black scene).
+  kept.gl.getExtension('WEBGL_lose_context')?.loseContext()
+}
+
+/**
+ * Runs `setup` against a WebGL2 canvas that this hook places in the returned
+ * host (an element with `display: contents`, so the canvas lays out as its
+ * parent's child), and sets `canvasRef` to it. The canvas and its context
+ * come from a POOL and go back to it on unmount, so a remount (the
+ * visualizer opened again) reuses a context rather than creating one.
  *
- * A WebGL context and its drawing buffer belong to the GPU process and are
- * freed only when the canvas element is garbage collected, which can be long
- * after it was unmounted. Every remount of a visualizer canvas therefore left
- * a full-screen drawing buffer behind, and switching layouts repeatedly ran the
- * GPU out of memory (GL_OUT_OF_MEMORY allocating a Texture2D, then the context
- * lost and the scene black). On unmount the context is released explicitly
- * through WEBGL_lose_context.
- *
- * A lost context (released here, or lost by the GPU) is recovered rather than
- * left dead: `webglcontextlost` is cancelled so the browser may restore it,
- * `webglcontextrestored` runs `setup` again on the new context, and a mount
- * that finds the context released by its own earlier unmount (React's
- * development double mount) asks for it back.
+ * A context lost while in use (the GPU process reset, the driver took it
+ * back) is a failure, reported; `webglcontextlost` is cancelled so the
+ * browser may restore it, and `webglcontextrestored` runs `setup` again.
  */
 export function useWebGL2Canvas(
-  ref: RefObject<HTMLCanvasElement | null>,
+  canvasRef: MutableRefObject<HTMLCanvasElement | null>,
+  look: WebGL2CanvasLook,
   setup: (gl: WebGL2RenderingContext, canvas: HTMLCanvasElement) => (() => void) | void,
   deps: DependencyList,
-): void {
+): RefCallback<HTMLElement> {
   const [generation, setGeneration] = useState(0)
-  const loseRef = useRef<WEBGL_lose_context | null>(null)
-  // A context released by this component's own unmount can be asked back
-  // only once its loss has been DISPATCHED (Chromium refuses restoreContext
-  // before the webglcontextlost event, which is queued, not synchronous),
-  // and React's development double mount remounts before that. So a mount
-  // that finds the context lost asks for it at once if the loss has been
-  // seen, and otherwise when it is.
-  const lossSeenRef = useRef(false)
-  const restorePendingRef = useRef(false)
-  /** This component released the context itself (unmount), so the loss it queued is not a failure. */
-  const releasingRef = useRef(false)
+  const [kept, setKept] = useState<{ canvas: HTMLCanvasElement, gl: WebGL2RenderingContext } | null>(null)
+  const hostRef = useRef<HTMLElement | null>(null)
+  const lookRef = useRef(look)
+  lookRef.current = look
 
-  useEffect(() => {
-    const canvas = ref.current
-    if (!canvas) return
+  // A layout effect, so the canvas is in place (and `canvasRef` set) before any passive effect reads it.
+  useLayoutEffect(() => {
+    const host = hostRef.current
+    const taken = host ? takeCanvas() : null
+    if (!host || !taken) return
+    host.appendChild(taken.canvas)
+    canvasRef.current = taken.canvas
     const onLost = (event: Event) => {
       event.preventDefault()
-      lossSeenRef.current = true
-      // A loss this component did not cause (the GPU process reset, the
-      // driver took it back) is a failure; the browser restores it, and
-      // `onRestored` sets the scene up again.
-      // The loss a release queues may reach the NEXT mount's listener, so the flag outlives the effect.
-      if (releasingRef.current) releasingRef.current = false
-      else reportFailure('visualizer', `WebGL context lost on a ${canvas.width}x${canvas.height} canvas`)
-      // The browser decides whether the loss may be restored once this
-      // listener has RETURNED (by whether it cancelled the event), so the
-      // pending restore is asked for after the dispatch, not inside it (a
-      // microtask would still run inside it, at the listener's checkpoint).
-      if (restorePendingRef.current) {
-        restorePendingRef.current = false
-        setTimeout(() => loseRef.current?.restoreContext(), 0)
-      }
+      reportFailure('visualizer', `WebGL context lost on a ${taken.canvas.width}x${taken.canvas.height} canvas`)
     }
-    const onRestored = () => {
-      lossSeenRef.current = false
-      setGeneration((g) => g + 1)
-    }
-    canvas.addEventListener('webglcontextlost', onLost)
-    canvas.addEventListener('webglcontextrestored', onRestored)
+    const onRestored = () => setGeneration((g) => g + 1)
+    taken.canvas.addEventListener('webglcontextlost', onLost)
+    taken.canvas.addEventListener('webglcontextrestored', onRestored)
+    setKept(taken)
     return () => {
-      // Released while the loss listener is still attached: loseContext
-      // dispatches webglcontextlost synchronously, and only a loss whose
-      // event was cancelled may be restored, so releasing after removing it
-      // left a remount's context dead for good.
-      const gl = canvas.getContext('webgl2')
-      releasingRef.current = true
-      if (gl && !gl.isContextLost()) loseRef.current?.loseContext()
-      canvas.removeEventListener('webglcontextlost', onLost)
-      canvas.removeEventListener('webglcontextrestored', onRestored)
+      taken.canvas.removeEventListener('webglcontextlost', onLost)
+      taken.canvas.removeEventListener('webglcontextrestored', onRestored)
+      if (canvasRef.current === taken.canvas) canvasRef.current = null
+      setKept(null)
+      returnCanvas(taken)
     }
-  }, [ref])
+  }, [canvasRef])
+
+  useLayoutEffect(() => {
+    if (!kept) return
+    kept.canvas.className = look.className ?? ''
+    kept.canvas.setAttribute('aria-hidden', 'true')
+    Object.assign(kept.canvas.style, look.style ?? {})
+  }, [kept, look.className, look.style])
 
   useEffect(() => {
-    const canvas = ref.current
-    const gl = canvas?.getContext('webgl2', { premultipliedAlpha: true, alpha: true, antialias: false })
-    if (!canvas || !gl) return
-    if (gl.isContextLost()) {
-      // Released by this component's own unmount: ask for it back. A loss the
-      // GPU caused is restored by the browser, and restoreContext declines it.
-      if (lossSeenRef.current) loseRef.current?.restoreContext()
-      else restorePendingRef.current = true
-      return
-    }
-    loseRef.current = gl.getExtension('WEBGL_lose_context')
-    return setup(gl, canvas) ?? undefined
+    if (!kept || kept.gl.isContextLost()) return
+    return setup(kept.gl, kept.canvas) ?? undefined
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [...deps, generation])
+  }, [...deps, kept, generation])
+
+  return useCallback((element: HTMLElement | null) => { hostRef.current = element }, [])
 }
 
 /** Compiles and links a program; the shaders are deleted once linked, since the program keeps what it needs. */

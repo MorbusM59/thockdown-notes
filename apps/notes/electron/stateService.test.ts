@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { StateService } from './stateService'
 import type { PersistedMenuState } from '../src/shared/appState'
-import { UI_FONT_SCALE_MAX, UI_FONT_SCALE_MIN } from '../src/shared/UiTypography'
+import { UI_FONT_SCALE_MAX, UI_FONT_SCALE_MIN } from '@thockdown/look/uiTypography'
 import { THOCKQUEST } from '../src/adventure/content'
 import { choose, enterEntryScreen, type DirectorDeps } from '../src/adventure/core/director'
 import { emptySave } from '../src/adventure/model/gameState'
@@ -392,12 +392,12 @@ describe('StateService app-state field round-trip', () => {
     expect(menu?.flashMatching).toBe(5)
   })
 
-  it('persists the options panel\'s selected section, and reads anything else as General', async () => {
+  it('persists the options panel\'s selected section, and reads anything else as Glitz', async () => {
     const base = { sidebarMode: 'date' as const, selectedMonths: [], selectedYears: [], searchQuery: '' }
-    await new StateService(dataRoot).saveAppState({ selectedNoteId: null, menu: { ...base, optionsSection: 'music' } })
-    expect((await new StateService(dataRoot).loadAppState()).menu?.optionsSection).toBe('music')
-    await new StateService(dataRoot).saveAppState({ selectedNoteId: null, menu: { ...base, optionsSection: 'nowhere' as unknown as 'music' } })
-    expect((await new StateService(dataRoot).loadAppState()).menu?.optionsSection).toBe('general')
+    await new StateService(dataRoot).saveAppState({ selectedNoteId: null, menu: { ...base, optionsSection: 'tools' } })
+    expect((await new StateService(dataRoot).loadAppState()).menu?.optionsSection).toBe('tools')
+    await new StateService(dataRoot).saveAppState({ selectedNoteId: null, menu: { ...base, optionsSection: 'nowhere' as unknown as 'tools' } })
+    expect((await new StateService(dataRoot).loadAppState()).menu?.optionsSection).toBe('glitz')
   })
 
   it('persists the Songs view, the Music Library set and each list view\'s section across a restart', async () => {
@@ -474,7 +474,8 @@ describe('StateService app-state field round-trip', () => {
         musicSoundstages: { activeId: 's1', factory: 'wide', lastCustom: 's1', lastShaped: 's1', factoryEdits: [{ id: 'wide', name: 'Wider', icon: 'fa-wind', settings: { eq: [{ hz: 20, db: 0, handle: 0 }, { hz: 20000, db: 2, handle: 0 }], width: 1.1, reverb: 0.2, size: 0.4, room: 0.3 } }], custom: [{ id: 's1', name: 'Mine', icon: null, settings: { eq: [{ hz: 20, db: 0, handle: 0 }, { hz: 20000, db: 0, handle: 0 }], width: 0.9, reverb: 0.5, size: 0.6, room: 0.7 } }] },
         musicMuted: true,
         musicReverbBypassed: true,
-        musicBarRow: 'filter',
+        soundscapeChannel: false,
+        soundkeeperTimer: { seconds: 3600, enabled: true },
       },
     })
 
@@ -482,7 +483,8 @@ describe('StateService app-state field round-trip', () => {
     const loaded = await reader.loadAppState()
     expect(loaded.menu?.musicMuted).toBe(true)
     expect(loaded.menu?.musicReverbBypassed).toBe(true)
-    expect(loaded.menu?.musicBarRow).toBe('filter')
+    expect(loaded.menu?.soundscapeChannel).toBe(false)
+    expect(loaded.menu?.soundkeeperTimer).toEqual({ seconds: 3600, enabled: true })
     // The levels are retained, not destroyed, by the flags being on.
     expect(loaded.menu?.musicVolume).toBe(0.42)
     expect(loaded.menu?.musicReverbAmount).toBe(0.6)

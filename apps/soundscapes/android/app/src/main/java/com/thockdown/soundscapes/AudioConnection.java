@@ -130,8 +130,6 @@ final class AudioConnection {
             .setOnAudioFocusChangeListener(this::focusChanged, MAIN)
             .build();
         AudioOutput.onHeard = this::requestFocus;
-        // Reported once the halt has rewound the lanes, so the song's position is the one heard, not one a deep buffer ahead.
-        AudioOutput.onHalted = () -> MusicSession.get(context).haltChanged();
         audio.registerAudioDeviceCallback(new AudioDeviceCallback() {
             @Override
             public void onAudioDevicesAdded(AudioDeviceInfo[] added) {
@@ -172,6 +170,7 @@ final class AudioConnection {
         int result = audio.requestAudioFocus(focusRequest);
         boolean granted = result == AudioManager.AUDIOFOCUS_REQUEST_GRANTED;
         Log.i(LOG, "focus: requested, " + (granted ? "granted" : "refused"));
+        PlaybackLog.add("audio focus: requested, " + (granted ? "granted" : "refused"));
         synchronized (this) {
             focusHeld = granted;
             if (granted) return;
@@ -183,6 +182,7 @@ final class AudioConnection {
 
     private void focusChanged(int change) {
         Log.i(LOG, "focus: change " + change);
+        PlaybackLog.add("audio focus: change " + change);
         boolean halt;
         switch (change) {
             case AudioManager.AUDIOFOCUS_GAIN:
@@ -272,6 +272,7 @@ final class AudioConnection {
             connected = false;
         }
         Log.i(LOG, "connection: output disconnected, halting");
+        PlaybackLog.add("connection: output disconnected, halting");
         AudioOutput.setHalted(true);
         notifyChanged();
     }
@@ -305,6 +306,14 @@ final class AudioConnection {
             AudioOutput.setHalted(false);
         } else if (pickedLost) {
             AudioOutput.setPreferredDevice(null);
+        } else if (added != null) {
+            // The system may move media onto what was added (headphones plugged in while playing).
+            for (AudioDeviceInfo device : added) {
+                if (device.isSink() && isPrivate(device.getType())) {
+                    AudioOutput.deviceAdded();
+                    break;
+                }
+            }
         }
         notifyChanged();
     }
@@ -315,7 +324,6 @@ final class AudioConnection {
             copy = new ArrayList<>(listeners);
         }
         MAIN.post(() -> {
-            MusicSession.get(context).haltChanged();
             for (Listener listener : copy) listener.changed();
         });
         SoundscapePlaybackService.refreshIfRunning();

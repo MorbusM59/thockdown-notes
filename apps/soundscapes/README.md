@@ -90,12 +90,11 @@ ahead had got to, ten seconds later, and every gust, swell, peal and chime
 pattern jumped at each change. A new room (size, foliage) is the
 one expensive change -- about a tenth of a second to build, longer than a
 splice's margin -- so it is built only once half a second is queued again,
-then spliced in at the playhead (`soundscapeRenderAhead.ts`, THE ROOM). A change of SOUNDSCAPE is spliced at the
-same frame and crossfaded into a fresh voice over at least two seconds
-(the schedule's fades are a minute, a stop's hand-over ten seconds), and a
-start from silence or a pause fades in, and a stop with no run to hand over
-to fades out, over two seconds (counted from the first rendered sample, not
-from the moment of asking); on Android the playhead is read in the same
+then spliced in at the playhead (`soundscapeRenderAhead.ts`, THE ROOM). Every change of what is heard fades by
+the named fades of `docs/fades.md` (a change of soundscape: an instant
+fade-out, then a fresh voice rising over the short fade from its first
+rendered sample, not from the moment of asking; schedule playback: the long
+fade); on Android the playhead is read in the same
 process at the moment of the change, so the margin only covers what the
 device has already been handed (its buffer and one writer block).
 
@@ -114,7 +113,7 @@ bundle in a context with no web APIs, as the sandbox has none.
 
 ## Launch
 
-The app opens as one field, then an image on it, then the finished page. The system splash is `launch_background` alone (`#04060F`) with an empty icon: whether the system splash shows an icon at all is the LAUNCHER's choice, and many third-party launchers do not ask for one, so an icon there would appear on some phones and not others. The app's first frame is the launch overlay (`MainActivity`): `launch_image` (`drawable-nodpi/launch_image.webp`, 1500px wide, whose edges are the background colour) centred on the same colour, 80% of the screen's shorter side wide and as tall as its aspect ratio makes it, added to the decor view so it covers the system bars too. It stays until the page reports, through `LaunchPlugin`, that it shows the state it will keep: the theme is applied in a layout effect, so it is in place before the frame is painted, and `launchHandover.ts` reports two animation frames after the commit in which the playback mode is settled and, where a native session exists, followed once, so a session that outlived a recreated activity never shows stale controls first. The overlay then fades over 200ms. The bars' icons start light (over the overlay's dark field) and take the look's style once the overlay is released.
+The app opens as one field, then an image on it, then the finished page. The system splash is `launch_background` alone (`#04070F`) with an empty icon: whether the system splash shows an icon at all is the LAUNCHER's choice, and many third-party launchers do not ask for one, so an icon there would appear on some phones and not others. The app's first frame is the launch overlay (`MainActivity`): `launch_image` (`drawable-nodpi/launch_image.webp`, 1500px wide, whose edges are the background colour) centred on the same colour, 80% of the screen's shorter side wide and as tall as its aspect ratio makes it, added to the decor view so it covers the system bars too. It stays until the page reports, through `LaunchPlugin`, that it shows the state it will keep: the theme is applied in a layout effect, so it is in place before the frame is painted, and `launchHandover.ts` reports two animation frames after the commit in which the playback mode is settled and, where a native session exists, followed once, so a session that outlived a recreated activity never shows stale controls first. The overlay then fades over 200ms. The bars' icons start light (over the overlay's dark field) and take the look's style once the overlay is released.
 
 The page draws under both system bars from its first layout: `capacitor.config.ts` gives Capacitor's SystemBars the `initialViewportFitValueHint` of `cover`, which `index.html` declares. Without the hint Capacitor padded the WebView clear of the bars until the page had committed and it had read the meta tag, so the navigation bar's strip showed the bare window and filled in afterwards. The bars' icons follow the look's mode rather than the phone's night mode, because they sit over the page.
 
@@ -176,7 +175,16 @@ outcome is returned to the call. The session reads the schedule's current run fr
 schedule whenever it settles, never from a value carried between alarms,
 so a restarted process or entries edited under a run are followed. The
 schedule's events are at minutes of the WEEK from Monday 00:00, worked out
-in `schedule.ts` from its entries, so the native side restates no rule. The
+in `schedule.ts` from its entries, so the native side restates no rule. An
+entry is a whole SOUND: where entries overlap the highest owns all of it, and
+each event carries its MIX (each channel's gain, the phone's media volume,
+the music's soundstage), which scheduled playback plays at whatever the live
+volumes, channel switches and soundstage are (`DeviceVolume.java` sets the
+phone's volume per entry and puts it back when no run is left, unless the
+listener moved it meanwhile). The entry docked for editing is AUDITIONED:
+heard as it would play, overruling everything, every edit at once, and the
+sound before it brought back over the short switch fade when the dock
+closes (`SoundscapeSession.audition`, `MusicSession.audition`). The
 renderer skips a configuration identical to the one in force, so the page following the session changes
 nothing audible.
 
@@ -187,10 +195,22 @@ session, controls, clips or saving to files.
 ### Android Auto (and other media browsers)
 
 `SoundscapePlaybackService` is also a platform `MediaBrowserService`: a
-browser binds it and sees one browsable node, "Soundscapes", holding the
-session's entries (the same list next and previous step through) as
-playable items. Choosing one is `controlPlayFrom`; play with no session
-plays the soundscape last chosen, or the first. Because the car may connect
+browser binds it and sees four browsable nodes, which Android Auto shows as
+tabs: CONTROLS (a grid: the music and soundscape channel switches, each
+named by what a press does, next soundstage, next soundscape, and Filter off
+while a song filter is on), SOUNDSCAPES (the session's entries, the same
+list next and previous step through; choosing one is `controlPlayFrom`),
+SETS and FILTERS (recent queries, and Filter off). **Both CHANNELS are held
+natively** (`MusicSession.setChannel`, `SoundscapeSession.setChannel`, whose
+output volume passes through `heard()`), never in the page, because the car
+acts with the page paused: the page's toggles follow them (`channel` events,
+`SessionState.channel`). The car's PLAY is the app's transport
+(`mixTransport.ts`'s `toggleMix`): it starts the music when its channel is
+in, rather than only resuming music already open, and plays the soundscape;
+"playing" is what is HEARD, so a soundscape switched out of the mix does not
+read as playing. A set or a filter chosen in the car switches the music in,
+since its rules run in the music renderer. Play with no session plays the
+soundscape last chosen, or the first. Because the car may connect
 before the page has run since the process started, the session STORES the
 published list and the last choice (`saveLibrary`/`loadLibrary`). Before
 anything has been published (a fresh install), it reads the factory
@@ -202,6 +222,10 @@ session starting while bound still starts the service, so it outlives the
 binding (`started`). Media3 was not used: its session wants a `Player`, and
 ours is the renderer; the platform classes are what the service already
 used for its session and notification. Test with Google's Desktop Head Unit.
+
+### The home-screen widget
+
+`HomeWidget.java`, a fourth view of the session beside the notification, the lock screen and the car, in plain RemoteViews (no Glance: the app has no Kotlin or Compose, and both would cost megabytes for a few rows of buttons). Four layouts handed to the launcher together, which picks one per size on Android 12+ (before it, the 4x1 at every size): 2x1 art, play, next; 2x2 art and play over the music and soundscape toggles; 4x1 adds the title and the line Android Auto shows under it (`SoundscapePlaybackService.shown`, the one definition both read); 4x2 adds a second row of music, soundscape, schedule, visualizer and next, on one grid of five cells with the first row so next sits under play; 4x3 adds the song's progress (a Chronometer the launcher ticks, a bar redrawn at each tenth of the song while the screen is on) and soundstage and soundscape steppers. A soundscape stepped while none is heard is only chosen, as on the dashboard (`SoundscapeSession.controlStep`). Updates are pushed only on change: `refreshIfRunning` and `sourceChanged`, which every state change already calls, call `HomeWidget.changed`, coalesced per main-thread turn and skipped when the drawn state is the same; `updatePeriodMillis` is 0. Transport taps go to the service as the notification's do, toggles and steppers come back as broadcasts; a widget tap is a user interaction, which is what allows either to start the foreground service. The art opens the dashboard's pool song list, the text the dashboard, the eye the visualizer (`MainActivity.LAUNCH_TARGET`, `LaunchPlugin.takeTarget`, `src/launchTarget.ts`). The schedule switches on from the widget only when exact alarms are granted; otherwise its button opens the app. A widget cannot load the app's fonts: it is drawn in the system font.
 
 ## Clips, export and import
 - A CLIP is the current soundscape rendered OFFLINE, two minutes to an hour

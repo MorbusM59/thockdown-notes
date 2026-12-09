@@ -8,6 +8,7 @@
  * bar's own controls do). Re-rendered only when a level changes.
  */
 
+import { pointInElement } from '@thockdown/interaction/screenFrame'
 import { hitFrame } from './hitFrame'
 import { Fragment, useSyncExternalStore } from 'react'
 import { readNowPlaying, subscribeNowPlaying, type SoundLevels } from '../sound/nowPlaying'
@@ -82,7 +83,7 @@ export function LevelBars({ layout, area, font }: { layout: VisualizerLayout; ar
               style={hitFrame(place(bar, 0, bar.columns), boxPx)}
               onPointerDown={(event) => {
                 if (event.button !== 0) return
-                const column = Math.floor((event.clientX - event.currentTarget.getBoundingClientRect().left) / boxPx)
+                const column = Math.floor(pointInElement(event.currentTarget, event.clientX, event.clientY).x / boxPx)
                 readNowPlaying().setLevel(key, levelAtColumn(bar.columns, column))
               }}
             />

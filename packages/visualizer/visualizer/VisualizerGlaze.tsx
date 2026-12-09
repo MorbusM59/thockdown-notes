@@ -1,7 +1,7 @@
 /**
  * The glaze the visualizer mode sways (parallaxSway.ts says how it moves):
  * the layout's linear stacks and radial sources at full count
- * (`visualizerGlazeSettings`), at the strength set under Options > Visualizer
+ * (`visualizerGlazeSettings`), at the strength set under Soundkeeper > Visualizer
  * > Immersive, each stack on an element of its own at its own depth, so they
  * can shift against each other (the layout's glare spread is already in each
  * stack's stripes, `buildLinearGlazeStacks`); the sway range and its spread
@@ -21,6 +21,7 @@
  * tempo while anything is set to move.
  */
 
+import { frameSize, subscribeFrameTurn } from '@thockdown/interaction/screenFrame'
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { glazeRayAngle, visualizerGlazeSettings, type GlazeSettings } from '@thockdown/look/glaze'
 import { arcminToPx, type VisualizerImmersive } from '@thockdown/look/visualizer'
@@ -95,11 +96,16 @@ export function VisualizerGlaze({ glaze, immersive }: { glaze: GlazeSettings; im
   // The widest the music ever carries the nearest layer, which no layer exceeds.
   // The motion is set in arc minutes and drawn as the centre's travel in px,
   // which depends on the screen's size (`arcminToPx`).
-  const [screen, setScreen] = useState(() => ({ w: window.innerWidth, h: window.innerHeight }))
+  // The FRAME's size (screenFrame.ts), which a turned landscape visualizer swaps.
+  const [screen, setScreen] = useState(() => { const size = frameSize(); return { w: size.width, h: size.height } })
   useEffect(() => {
-    const onResize = () => setScreen({ w: window.innerWidth, h: window.innerHeight })
+    const onResize = () => { const size = frameSize(); setScreen({ w: size.width, h: size.height }) }
     window.addEventListener('resize', onResize)
-    return () => window.removeEventListener('resize', onResize)
+    const unsubscribe = subscribeFrameTurn(onResize)
+    return () => {
+      window.removeEventListener('resize', onResize)
+      unsubscribe()
+    }
   }, [])
   const toPx = (arcmin: number) => arcminToPx(arcmin, screen.w, screen.h)
   const rangePx = toPx(immersive.swayRange)

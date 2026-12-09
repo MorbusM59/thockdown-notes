@@ -28,6 +28,7 @@
  * (the slider does not, on touch).
  */
 import { HOLD_GRACE_TOUCH_PX, pressTakenByHold } from './holdTiming'
+import { framePoint } from './screenFrame'
 
 /** A move is vertical when its rise is more than this many times its run. */
 export const VERTICAL_RATIO = 2
@@ -81,12 +82,16 @@ export interface SwipeHandlers {
 
 interface Touch {
   readonly pointerId: number
+  /** Where the finger landed, in frame coordinates (screenFrame.ts), as every position below. */
   readonly x: number
   readonly y: number
   readonly target: Element
   owner: TouchOwner | null
   lastX: number
   lastY: number
+  /** The last position in screen coordinates, for the `pointercancel` this module dispatches. */
+  lastClientX: number
+  lastClientY: number
   /** Recent positions while swiping, for the speed at the lift. */
   samples: SwipeSample[]
 }
@@ -114,7 +119,7 @@ export function installTouchSwipe(surface: HTMLElement, handlers: SwipeHandlers 
     try {
       current.target.dispatchEvent(new PointerEvent('pointercancel', {
         pointerId: current.pointerId, pointerType: 'touch', isPrimary: true, bubbles: true,
-        clientX: current.lastX, clientY: current.lastY,
+        clientX: current.lastClientX, clientY: current.lastClientY,
       }))
     } finally {
       cancelling = false
@@ -130,17 +135,23 @@ export function installTouchSwipe(surface: HTMLElement, handlers: SwipeHandlers 
     }
     // A finger landing stops a coast, as on any scrolling surface.
     handlers.land?.()
-    touch = { pointerId: event.pointerId, x: event.clientX, y: event.clientY, target, owner: null, lastX: event.clientX, lastY: event.clientY, samples: [] }
+    // Positions are taken in the FRAME, so "vertical" and a swipe's travel
+    // mean the same on a turned landscape visualizer as upright.
+    const at = framePoint(event.clientX, event.clientY)
+    touch = { pointerId: event.pointerId, x: at.x, y: at.y, target, owner: null, lastX: at.x, lastY: at.y, lastClientX: event.clientX, lastClientY: event.clientY, samples: [] }
   }
 
   const onMove = (event: PointerEvent) => {
     const current = touch
     if (!current || event.pointerId !== current.pointerId) return
-    current.lastX = event.clientX
-    current.lastY = event.clientY
+    const at = framePoint(event.clientX, event.clientY)
+    current.lastX = at.x
+    current.lastY = at.y
+    current.lastClientX = event.clientX
+    current.lastClientY = event.clientY
     if (current.owner === null) {
-      const dx = event.clientX - current.x
-      const dy = event.clientY - current.y
+      const dx = at.x - current.x
+      const dy = at.y - current.y
       if (Math.hypot(dx, dy) <= HOLD_GRACE_TOUCH_PX) return
       current.owner = touchOwner(dx, dy, pressTakenByHold(current.pointerId), gripOf(current.target))
       if (current.owner === 'control') return
@@ -150,7 +161,7 @@ export function installTouchSwipe(surface: HTMLElement, handlers: SwipeHandlers 
     if (current.owner !== 'scroll') return
     event.stopImmediatePropagation()
     event.preventDefault()
-    const sample = { x: event.clientX, y: event.clientY, t: event.timeStamp }
+    const sample = { x: at.x, y: at.y, t: event.timeStamp }
     handlers.move(sample)
     current.samples.push(sample)
     while (current.samples.length > 2 && event.timeStamp - current.samples[0].t > VELOCITY_WINDOW_MS) current.samples.shift()

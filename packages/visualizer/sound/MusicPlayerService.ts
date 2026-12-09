@@ -1,3 +1,4 @@
+import { FADE_INSTANT_SEC } from '@thockdown/audio/fades';
 import { volumeGain } from '@thockdown/audio/volumeLaw';
 import { createRecovery } from '@thockdown/audio/healthLog';
 import { LiveRoom } from '@thockdown/audio/liveRoom';
@@ -220,6 +221,19 @@ export class MusicPlayerService {
   private element: HTMLAudioElement | null = null;
   private audioCtx: AudioContext | null = null;
   private sourceNode: MediaElementAudioSourceNode | null = null;
+  /**
+   * The playing element's own gain, between its source and the EQ: 1 except
+   * while a CROSSFADE (`play`'s `crossfadeSec`) brings it up. Two elements
+   * share the rest of the graph only during a crossfade.
+   */
+  private laneGain: GainNode | null = null;
+  /**
+   * The element a crossfade is taking OUT: still heard, falling to silence on
+   * its own lane, never read by anything (position, duration, the beat clock
+   * and the analysis all read `element`, the incoming one, from its first
+   * frame). Cut at once by anything the listener does meanwhile.
+   */
+  private outgoing: { element: HTMLAudioElement; source: MediaElementAudioSourceNode; lane: GainNode; timer: number } | null = null;
   private gainNode: GainNode | null = null;
   private dryGain: GainNode | null = null;
   private wetGain: GainNode | null = null;
@@ -447,21 +461,22 @@ export class MusicPlayerService {
     return volumeGain(this.config.volume);
   }
 
-  /** The EQ curve: the band gains are fitted to it here, once, and each band glides to its gain. */
-  setEqCurve(curve: EqCurve): void {
+  /** The EQ curve: the band gains are fitted to it here, once, and each band glides to its gain (time constant `glideSec`). */
+  setEqCurve(curve: EqCurve, glideSec = SETTING_GLIDE_SEC): void {
     this.eqGainsDb = fitEqBandGains(curve);
     const context = this.audioCtx;
     if (!context) return;
     const now = context.currentTime;
     this.eqBands.forEach((filter, band) => {
       filter.gain.cancelAndHoldAtTime(now);
-      filter.gain.setTargetAtTime(this.eqGainsDb[band], now, SETTING_GLIDE_SEC);
+      filter.gain.setTargetAtTime(this.eqGainsDb[band], now, glideSec);
     });
   }
 
   // ── Config ─────────────────────────────────────────────────────────────────
 
-  setConfig(cfg: Partial<MusicPlayerConfig>): void {
+  /** `glideSec`: the time constant the reverb mix, width and foliage glide on (a LONG crossfade's soundstage passes a longer one). */
+  setConfig(cfg: Partial<MusicPlayerConfig>, glideSec = SETTING_GLIDE_SEC): void {
     const prev = this.config;
     this.config = { ...prev, ...cfg };
 
@@ -477,15 +492,15 @@ export class MusicPlayerService {
     if (this.dryGain && this.wetGain && this.audioCtx) {
       const now = this.audioCtx.currentTime;
       this.dryGain.gain.cancelAndHoldAtTime(now);
-      this.dryGain.gain.setTargetAtTime(1 - this.config.reverbAmount, now, SETTING_GLIDE_SEC);
+      this.dryGain.gain.setTargetAtTime(1 - this.config.reverbAmount, now, glideSec);
       this.wetGain.gain.cancelAndHoldAtTime(now);
-      this.wetGain.gain.setTargetAtTime(this.config.reverbAmount, now, SETTING_GLIDE_SEC);
+      this.wetGain.gain.setTargetAtTime(this.config.reverbAmount, now, glideSec);
     }
     // The room rebuilds itself only when its shape changed, once the control rests (liveRoom.ts).
     this.room?.setRoom(this.roomShape());
-    if (cfg.stereoWidth !== undefined && cfg.stereoWidth !== prev.stereoWidth) this.width?.setWidth(this.config.stereoWidth, SETTING_GLIDE_SEC);
+    if (cfg.stereoWidth !== undefined && cfg.stereoWidth !== prev.stereoWidth) this.width?.setWidth(this.config.stereoWidth, glideSec);
     if (this.foliageFilter && this.audioCtx && cfg.reverbFoliage !== undefined && cfg.reverbFoliage !== prev.reverbFoliage) {
-      this.foliageFilter.frequency.setTargetAtTime(foliageNearCutoffHz(this.config.reverbFoliage), this.audioCtx.currentTime, SETTING_GLIDE_SEC);
+      this.foliageFilter.frequency.setTargetAtTime(foliageNearCutoffHz(this.config.reverbFoliage), this.audioCtx.currentTime, glideSec);
     }
   }
 
@@ -555,9 +570,18 @@ export class MusicPlayerService {
     this.recovery.cancel();
   }
 
-  async play(filePath: string): Promise<void> {
+  /**
+   * Play `filePath`. With `crossfadeSec` > 0, and another song playing, the
+   * two cross over that long (docs/fades.md's LONG crossfade, a schedule
+   * entry following another): the playing element moves to `outgoing` and
+   * falls to silence on its own lane while the new one rises on its own.
+   */
+  async play(filePath: string, crossfadeSec = 0): Promise<void> {
     this.cancelSeekFade()
     if (this.resumeAfterFailure && this.resumeAfterFailure.filePath !== filePath) this.resumeAfterFailure = null
+    const crossfading = crossfadeSec > 0 && this.element !== null && this._isPlaying && this.currentFilePath !== filePath
+    if (crossfading) this.handOutgoing(crossfadeSec);
+    else this.cutOutgoing();
     if (this.element && (this.currentFilePath !== filePath || this.element.ended)) {
       this.teardownSource();
     }
@@ -575,6 +599,7 @@ export class MusicPlayerService {
       el.src = toMusicUrl(filePath);
 
       el.addEventListener('ended', () => {
+        if (el !== this.element) return;
         this.setPlaying(false);
         this.onEndedHandler?.();
       });
@@ -597,7 +622,13 @@ export class MusicPlayerService {
 
       // Wire element into the Web Audio graph.
       this.sourceNode = ctx.createMediaElementSource(el);
-      this.sourceNode.connect(this.eqBands[0]);
+      this.laneGain = ctx.createGain();
+      if (crossfading) {
+        this.laneGain.gain.setValueAtTime(0, ctx.currentTime);
+        this.laneGain.gain.linearRampToValueAtTime(1, ctx.currentTime + crossfadeSec);
+      }
+      this.sourceNode.connect(this.laneGain);
+      this.laneGain.connect(this.eqBands[0]);
 
       this.element = el;
       this.currentFilePath = filePath;
@@ -646,6 +677,7 @@ export class MusicPlayerService {
 
   pause(): void {
     this.cancelRecovery();
+    this.cutOutgoing();
     if (!this.element) return;
     this.cancelSeekFade()
     this.setPlaying(false);
@@ -663,6 +695,7 @@ export class MusicPlayerService {
 
   stop(): void {
     this.cancelRecovery();
+    this.cutOutgoing();
     if (!this.element) return;
     this.cancelSeekFade()
     this.setPlaying(false);
@@ -682,6 +715,7 @@ export class MusicPlayerService {
   /** Fade to silence over 100 ms then pause.  Resolves when the fade completes. */
   fadeOut(): Promise<void> {
     this.cancelRecovery();
+    this.cutOutgoing();
     this.cancelSeekFade()
     return new Promise((resolve) => {
       if (!this.element) { resolve(); return; }
@@ -782,10 +816,54 @@ export class MusicPlayerService {
     });
   }
 
+  /** Moves the playing element to `outgoing`, to fall silent over `seconds` and then close. */
+  private handOutgoing(seconds: number): void {
+    this.cutOutgoing();
+    const element = this.element, source = this.sourceNode, lane = this.laneGain, context = this.audioCtx;
+    if (!element || !source || !lane || !context) return;
+    const now = context.currentTime;
+    lane.gain.cancelScheduledValues(now);
+    lane.gain.setValueAtTime(lane.gain.value, now);
+    lane.gain.linearRampToValueAtTime(0, now + seconds);
+    const timer = window.setTimeout(() => this.cutOutgoing(), seconds * 1000 + 100);
+    this.outgoing = { element, source, lane, timer };
+    this.element = null;
+    this.sourceNode = null;
+    this.laneGain = null;
+    this.currentFilePath = null;
+    this.currentDuration = 0;
+  }
+
+  /** Ends a crossfade's outgoing element now (docs/fades.md: a listener's action cuts it). */
+  private cutOutgoing(): void {
+    const outgoing = this.outgoing;
+    if (!outgoing) return;
+    this.outgoing = null;
+    window.clearTimeout(outgoing.timer);
+    const close = () => {
+      outgoing.source.disconnect();
+      outgoing.lane.disconnect();
+      outgoing.element.pause();
+      outgoing.element.src = '';
+    };
+    const context = outgoing.lane.context;
+    if (outgoing.lane.gain.value <= 0) { close(); return; }
+    // The INSTANT fade (10 ms), so the cut does not click.
+    const now = context.currentTime;
+    outgoing.lane.gain.cancelScheduledValues(now);
+    outgoing.lane.gain.setValueAtTime(outgoing.lane.gain.value, now);
+    outgoing.lane.gain.linearRampToValueAtTime(0, now + FADE_INSTANT_SEC);
+    window.setTimeout(close, FADE_INSTANT_SEC * 1000 + 20);
+  }
+
   private teardownSource(): void {
     if (this.sourceNode) {
       this.sourceNode.disconnect();
       this.sourceNode = null;
+    }
+    if (this.laneGain) {
+      this.laneGain.disconnect();
+      this.laneGain = null;
     }
     if (this.element) {
       this.element.pause();

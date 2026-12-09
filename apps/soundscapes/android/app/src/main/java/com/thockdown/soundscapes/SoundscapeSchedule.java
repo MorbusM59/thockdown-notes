@@ -21,11 +21,15 @@ import org.json.JSONObject;
  * act with the app closed and after a restart or a reboot, when no web page
  * exists to ask.
  *
- * Two CHANNELS, each with its own events (schedule.ts decides each on its
- * own): the soundscape's (`events`, played by SoundscapeSession) and the
- * music's (`musicEvents`, a song set each, played by MusicSession).
+ * Two CHANNELS, each with its own events: the soundscape's (`events`,
+ * played by SoundscapeSession) and the music's (`musicEvents`, a song set
+ * each, played by MusicSession). Both change where the entry OWNING the
+ * sound changes (schedule.ts: the highest entry owns all of it), and each
+ * event carries that entry's MIX -- its channel's gain, the phone's volume
+ * and, for the music, its soundstage -- which scheduled playback plays at
+ * whatever the live volumes, channel switches and soundstage are.
  *
- * It ARMS one exact alarm at a time, for the next event, which
+ * It ARMS one alarm-clock alarm at a time (arm), for the next event, which
  * ScheduleReceiver hands to the session (SoundscapeSession.applyScheduleEvents)
  * before arming the one after. An exact alarm is also what allows the
  * session's foreground service to be started from the background; the
@@ -42,6 +46,14 @@ final class SoundscapeSchedule {
         final Integer setId;
         /** How long the change takes (timer.ts's fade rule, worked out by schedule.ts). */
         final double fadeSec;
+        /** The owning entry's gain for this channel (volumeLaw.ts applied by the page). */
+        final float volume;
+        /** The owning entry's phone volume, a slider position 0..1. */
+        final float deviceVolume;
+        /** The owning entry's soundstage (MusicStage as JSON) on a music event; null otherwise. */
+        final String stage;
+        /** The owning entry, or null for a stop. */
+        final String entryId;
         /**
          * The second of the week the change BEGINS: a stop or a switch fades
          * out the entry ending so it is silent at `minute`, so it begins
@@ -49,12 +61,16 @@ final class SoundscapeSchedule {
          */
         final int at;
 
-        Event(int minute, String kind, String presetId, Integer setId, double fadeSec) {
+        Event(int minute, String kind, String presetId, Integer setId, double fadeSec, JSONObject json) {
             this.minute = minute;
             this.kind = kind;
             this.presetId = presetId;
             this.setId = setId;
             this.fadeSec = fadeSec;
+            this.volume = (float) json.optDouble("volume", 1);
+            this.deviceVolume = (float) json.optDouble("deviceVolume", 1);
+            this.stage = json.isNull("stage") ? null : json.optString("stage", null);
+            this.entryId = json.isNull("entryId") ? null : json.optString("entryId", null);
             int lead = "start".equals(kind) ? 0 : (int) Math.round(fadeSec);
             this.at = Math.floorMod(minute * 60 - lead, SECONDS_PER_WEEK);
         }
@@ -101,14 +117,14 @@ final class SoundscapeSchedule {
         for (int index = 0; index < eventArray.length(); index += 1) {
             JSONObject event = eventArray.getJSONObject(index);
             events.add(new Event(event.getInt("minute"), event.getString("kind"),
-                event.isNull("presetId") ? null : event.getString("presetId"), null, event.optDouble("fadeSec", 0)));
+                event.isNull("presetId") ? null : event.getString("presetId"), null, event.optDouble("fadeSec", 0), event));
         }
         List<Event> musicEvents = new ArrayList<>();
         JSONArray musicArray = json.optJSONArray("musicEvents");
         for (int index = 0; musicArray != null && index < musicArray.length(); index += 1) {
             JSONObject event = musicArray.getJSONObject(index);
             musicEvents.add(new Event(event.getInt("minute"), event.getString("kind"),
-                null, event.isNull("setId") ? null : event.getInt("setId"), event.optDouble("fadeSec", 0)));
+                null, event.isNull("setId") ? null : event.getInt("setId"), event.optDouble("fadeSec", 0), event));
         }
         List<SoundscapeSession.Entry> entries = new ArrayList<>();
         JSONArray entryArray = json.getJSONArray("entries");
@@ -184,6 +200,29 @@ final class SoundscapeSchedule {
     /** Store `json` (a schedule as fromJson reads it). */
     static void save(Context context, JSONObject json) {
         preferences(context).edit().putString(KEY, json.toString()).apply();
+        HomeWidget.changed();
+    }
+
+    /**
+     * Switch the stored schedule on or off, as the page's switch does
+     * (BackgroundAudioPlugin.setSchedule): stored, applied at this moment, and
+     * armed. Off without exact alarms only: switching on needs the grant,
+     * which the app asks for (HomeWidget opens it instead).
+     */
+    static void setEnabled(Context context, boolean on) {
+        String stored = preferences(context).getString(KEY, null);
+        if (stored == null || (on && !canArm(context))) return;
+        try {
+            JSONObject json = new JSONObject(stored);
+            boolean wasOn = load(context).enabled;
+            json.put("enabled", on);
+            save(context, json);
+            SoundscapeSession.get(context).applyScheduleState(wasOn);
+            MusicSession.get(context).applySchedule(SoundscapeSession.HANDOVER_FADE_SEC);
+        } catch (Exception ignored) {
+            // Unreadable: load() already reads it as off.
+        }
+        settled(context);
     }
 
     /**
@@ -209,7 +248,7 @@ final class SoundscapeSchedule {
         } catch (Exception ignored) {
             // Unreadable: load() already reads it as off.
         }
-        arm(context);
+        settled(context);
     }
 
     /**
@@ -291,11 +330,30 @@ final class SoundscapeSchedule {
 
     /** The song set the schedule plays at wall-clock time `millis`, or null: off, or no music run then. */
     Integer musicSetAt(long millis) {
+        Event event = musicRunAt(millis);
+        return event == null ? null : event.setId;
+    }
+
+    /**
+     * The event of the run under way at wall-clock time `millis`, either
+     * channel (both carry the owning entry's mix), or null: off, or no run.
+     */
+    Event runEvent(long millis) {
+        Event music = musicRunAt(millis);
+        if (music != null) return music;
+        Calendar at = Calendar.getInstance();
+        at.setTimeInMillis(millis);
+        Event event = holdingAt(events, secondOfWeek(at));
+        return event == null || "stop".equals(event.kind) ? null : event;
+    }
+
+    /** The music event of the run under way at wall-clock time `millis` (its set, gain and soundstage), or null: off, or no music run then. */
+    Event musicRunAt(long millis) {
         if (!enabled) return null;
         Calendar at = Calendar.getInstance();
         at.setTimeInMillis(millis);
         Event event = holdingAt(musicEvents, secondOfWeek(at));
-        return event == null || "stop".equals(event.kind) ? null : event.setId;
+        return event == null || "stop".equals(event.kind) ? null : event;
     }
 
     private Event holdingAt(int now) {
@@ -370,6 +428,16 @@ final class SoundscapeSchedule {
             PendingIntent.getBroadcast(app, 1, intent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
     }
 
+    /**
+     * The schedule has just been applied (its alarm, an edit, switched on or
+     * off): arm the next alarm, and set the phone's volume for the run in
+     * force, or put it back with none (DeviceVolume).
+     */
+    static void settled(Context context) {
+        arm(context);
+        DeviceVolume.followSchedule(context.getApplicationContext());
+    }
+
     /** Arm the alarm for the stored schedule's next event, or cancel it if the schedule is off. */
     static void arm(Context context) {
         Context app = context.getApplicationContext();
@@ -396,7 +464,16 @@ final class SoundscapeSchedule {
             }
         }
         intent.putExtra(EXTRA_AT, next.at);
-        alarms.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, wallClockMillis(now, next.at),
+        // An ALARM CLOCK (Joe 2026-12-07), not an exact allow-while-idle
+        // alarm: Android and the makers' battery managers batch the latter,
+        // and on a realme phone runs began one to two minutes late. An alarm
+        // clock is never deferred and brings the device out of idle a little
+        // before it; the system shows it (status bar icon, the next alarm on
+        // the lock screen), and a tap on that opens the app.
+        PendingIntent show = PendingIntent.getActivity(app, 0,
+            new Intent(app, MainActivity.class).setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            PendingIntent.FLAG_IMMUTABLE);
+        alarms.setAlarmClock(new AlarmManager.AlarmClockInfo(wallClockMillis(now, next.at), show),
             PendingIntent.getBroadcast(app, 0, intent, flags));
     }
 }

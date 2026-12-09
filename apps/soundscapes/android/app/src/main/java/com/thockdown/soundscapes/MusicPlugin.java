@@ -1,8 +1,11 @@
 package com.thockdown.soundscapes;
 
 import android.app.Activity;
+import android.content.ClipData;
 import android.content.Intent;
+import android.database.Cursor;
 import android.net.Uri;
+import android.provider.OpenableColumns;
 import androidx.activity.result.ActivityResult;
 import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
@@ -31,7 +34,7 @@ public class MusicPlugin extends Plugin {
 
     private final MusicSession.Listener listener = new MusicSession.Listener() {
         @Override
-        public void onHeard(Integer songId, double seconds, long frame, int sampleRate, boolean playing, long heardNanos) {
+        public void onHeard(Integer songId, double seconds, long frame, int sampleRate, boolean playing, boolean audible, long heardNanos) {
             JSObject data = new JSObject();
             data.put("heardNanos", heardNanos);
             data.put("sentNanos", System.nanoTime());
@@ -40,6 +43,7 @@ public class MusicPlugin extends Plugin {
             data.put("frame", frame);
             data.put("sampleRate", sampleRate);
             data.put("playing", playing);
+            data.put("audible", audible);
             notifyListeners("heard", data);
         }
 
@@ -72,6 +76,22 @@ public class MusicPlugin extends Plugin {
             // Retained, as a stage: the car changes the sets with the page paused.
             notifyListeners("catalog", data, true);
         }
+
+        @Override
+        public void onChannel(boolean on) {
+            JSObject data = new JSObject();
+            data.put("on", on);
+            // Retained, as a catalog: the car switches the channel with the page paused.
+            notifyListeners("channel", data, true);
+        }
+
+        @Override
+        public void onRotation(String rotationJson) {
+            JSObject data = new JSObject();
+            data.put("rotation", rotationJson);
+            // Retained, as a catalog: the car steps songs with the page paused.
+            notifyListeners("rotation", data, true);
+        }
     };
 
     /** The delay calibration's loop while it plays (CalibrationLoop), or null. */
@@ -81,11 +101,14 @@ public class MusicPlugin extends Plugin {
     public void load() {
         session = MusicSession.get(getContext());
         session.setListener(listener);
+        // A line added to the playback log: the Debugging section reads it only when told.
+        PlaybackLog.setListener(() -> notifyListeners("playbackLogged", new JSObject()));
     }
 
     @Override
     protected void handleOnDestroy() {
         session.setListener(null);
+        PlaybackLog.setListener(null);
         stopLoopNow();
     }
 
@@ -110,7 +133,66 @@ public class MusicPlugin extends Plugin {
         call.resolve(out);
     }
 
-    /** Give a folder up: its grant is released. */
+    /**
+     * The system's file picker, several audio files at once; resolves
+     * `{ files: [{ uri, name }] }`, empty when the reader backs out. Each file
+     * keeps its own grant across restarts. The system holds at most 512 kept
+     * grants per app (128 before Android 11); a file past that is left out
+     * rather than added unplayable.
+     */
+    @PluginMethod
+    public void pickFiles(PluginCall call) {
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("audio/*");
+        intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+        startActivityForResult(call, intent, "filesPicked");
+    }
+
+    @ActivityCallback
+    private void filesPicked(PluginCall call, ActivityResult result) {
+        Intent data = result.getData();
+        List<Uri> picked = new ArrayList<>();
+        if (result.getResultCode() == Activity.RESULT_OK && data != null) {
+            ClipData clip = data.getClipData();
+            if (clip != null) {
+                for (int index = 0; index < clip.getItemCount(); index += 1) picked.add(clip.getItemAt(index).getUri());
+            } else if (data.getData() != null) {
+                picked.add(data.getData());
+            }
+        }
+        JSArray files = new JSArray();
+        for (Uri file : picked) {
+            try {
+                getContext().getContentResolver().takePersistableUriPermission(file, Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            } catch (SecurityException full) {
+                continue;
+            }
+            JSObject entry = new JSObject();
+            entry.put("uri", file.toString());
+            entry.put("name", displayNameOf(file));
+            files.put(entry);
+        }
+        JSObject out = new JSObject();
+        out.put("files", files);
+        call.resolve(out);
+    }
+
+    /** A document's file name, "" when the provider gives none. */
+    private String displayNameOf(Uri document) {
+        try (Cursor cursor = getContext().getContentResolver().query(document, new String[] { OpenableColumns.DISPLAY_NAME }, null, null, null)) {
+            if (cursor != null && cursor.moveToFirst()) {
+                String name = cursor.getString(0);
+                return name == null ? "" : name;
+            }
+        } catch (RuntimeException unreadable) {
+            // No name: the page falls back on the document's id.
+        }
+        return "";
+    }
+
+    /** Give a folder or a file up: its grant is released. */
     @PluginMethod
     public void releaseFolder(PluginCall call) {
         try {
@@ -207,13 +289,16 @@ public class MusicPlugin extends Plugin {
         try {
             JSArray ids = call.getArray("ids", new JSArray());
             JSArray stages = call.getArray("stages", new JSArray());
+            JSArray names = call.getArray("names", new JSArray());
             String[] idList = new String[Math.min(ids.length(), stages.length())];
             String[] stageList = new String[idList.length];
+            String[] nameList = new String[idList.length];
             for (int index = 0; index < idList.length; index += 1) {
                 idList[index] = ids.getString(index);
                 stageList[index] = stages.getString(index);
+                nameList[index] = index < names.length() ? names.getString(index) : "";
             }
-            session.setStageCycle(idList, stageList, call.getString("activeId", ""));
+            session.setStageCycle(idList, stageList, nameList, call.getString("activeId", ""), call.getString("activeName", ""));
             call.resolve();
         } catch (org.json.JSONException unreadable) {
             call.reject("Unreadable stage cycle");
@@ -325,6 +410,58 @@ public class MusicPlugin extends Plugin {
         loop = null;
     }
 
+    /** The Debugging section's playback log (PlaybackLog): switched on or off, read, cleared. */
+    @PluginMethod
+    public void setPlaybackLog(PluginCall call) {
+        PlaybackLog.setOn(getContext(), Boolean.TRUE.equals(call.getBoolean("on", false)));
+        call.resolve();
+    }
+
+    /** The main thread watch (MainThreadWatch) for the Frames log: each slow message as a 'mainThreadSlow' event. */
+    @PluginMethod
+    public void setMainThreadWatch(PluginCall call) {
+        boolean on = Boolean.TRUE.equals(call.getBoolean("on", false));
+        MainThreadWatch.set(on, (millis, what) -> {
+            JSObject data = new JSObject();
+            data.put("ms", millis);
+            data.put("what", what);
+            notifyListeners("mainThreadSlow", data);
+        });
+        call.resolve();
+    }
+
+    /** A line from the page into the playback log (its own actions, in the same timeline as the sessions'). */
+    @PluginMethod
+    public void addLogLine(PluginCall call) {
+        PlaybackLog.add("page: " + call.getString("line", ""));
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void getPlaybackLog(PluginCall call) {
+        JSObject out = new JSObject();
+        out.put("text", PlaybackLog.text());
+        call.resolve(out);
+    }
+
+    /**
+     * Put `text` on the clipboard. The page's navigator.clipboard is refused
+     * when the write comes from a hold (a timer, not a user gesture), so the
+     * Debugging section copies through here.
+     */
+    @PluginMethod
+    public void copyText(PluginCall call) {
+        android.content.ClipboardManager clipboard = (android.content.ClipboardManager) getContext().getSystemService(android.content.Context.CLIPBOARD_SERVICE);
+        clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Thockdown log", call.getString("text", "")));
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void clearPlaybackLog(PluginCall call) {
+        PlaybackLog.clear();
+        call.resolve();
+    }
+
     @PluginMethod
     public void getDiagnostics(PluginCall call) {
         JSObject out = new JSObject();
@@ -336,6 +473,7 @@ public class MusicPlugin extends Plugin {
     public void getState(PluginCall call) {
         JSObject out = new JSObject();
         out.put("playing", session.isPlaying());
+        out.put("channel", session.channelOn());
         call.resolve(out);
     }
 }

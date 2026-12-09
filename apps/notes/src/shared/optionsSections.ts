@@ -1,5 +1,5 @@
 /**
- * The options panel's SECTIONS: the six groups the section selector bar
+ * The options panel's SECTIONS: the groups the section selector bar
  * switches between, one at a time (`sidebar/OptionsSectionBar.tsx`). Each
  * section holds subsections (the collapsible headings), and a subsection may
  * hold dividers (`OptionsSubsectionLabel`). Exactly one section is shown;
@@ -10,16 +10,13 @@
  * main process's `sanitizeMenu` can use it.
  */
 
-export const OPTIONS_SECTION_IDS = ['general', 'layouts', 'music', 'glitz', 'tools', 'advanced'] as const
+export const OPTIONS_SECTION_IDS = ['glitz', 'tools', 'advanced'] as const
 
 export type OptionsSectionId = typeof OPTIONS_SECTION_IDS[number]
 
-export const DEFAULT_OPTIONS_SECTION: OptionsSectionId = 'general'
+export const DEFAULT_OPTIONS_SECTION: OptionsSectionId = 'glitz'
 
 export const OPTIONS_SECTIONS: ReadonlyArray<{ id: OptionsSectionId; label: string; icon: string }> = [
-  { id: 'general', label: 'General', icon: 'fa-solid fa-house' },
-  { id: 'layouts', label: 'Layouts', icon: 'fa-solid fa-rectangle-list' },
-  { id: 'music', label: 'Sound', icon: 'fa-solid fa-volume' },
   { id: 'glitz', label: 'Glitz', icon: 'fa-solid fa-hand-sparkles' },
   { id: 'tools', label: 'Tools', icon: 'fa-solid fa-toolbox' },
   { id: 'advanced', label: 'Advanced', icon: 'fa-solid fa-screwdriver' },
@@ -30,9 +27,21 @@ export function sanitizeOptionsSection(value: unknown): OptionsSectionId {
 }
 
 /**
- * The Options subsections that dock their preset list's active entry below
- * the panel while they are unfolded (App.tsx). At most one is open: the
- * subsections in Sound are strictly one-at-a-time, and Flashing lives in
- * another section, which shows alone.
+ * The subsections that dock their preset list's active entry below the
+ * panel while they are unfolded (App.tsx): Advanced's Flashing and
+ * Soundkeeper's Visualizer, which never show together. (Layouts, Keystroke
+ * Sounds and Soundstages are views of their own whose dock always shows.)
  */
-export type PresetSubsectionId = 'soundstages' | 'keystrokeSounds' | 'flashing' | 'visualizer'
+export type PresetSubsectionId = 'flashing'
+
+/**
+ * The sidebar VIEWS this panel draws besides Options (see `view`): Layouts,
+ * Keystroke Sounds and General Options (their own view buttons), and
+ * Soundkeeper's Soundstages and Visualizer sections. Each is the sidebar
+ * mode of the same name.
+ */
+export const OPTIONS_PANEL_VIEWS = ['generalOptions', 'layouts', 'keystrokeSounds', 'soundstages', 'visualizer'] as const
+export type OptionsPanelView = typeof OPTIONS_PANEL_VIEWS[number]
+export function isOptionsPanelView(mode: unknown): mode is OptionsPanelView {
+  return (OPTIONS_PANEL_VIEWS as readonly unknown[]).includes(mode)
+}

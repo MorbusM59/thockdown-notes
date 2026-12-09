@@ -1,6 +1,6 @@
 /**
  * A SOUNDSTAGE's controls (shared/soundstages.ts): the EQ curve and the room
- * parameters, as the desktop's Options > Sound > Soundstages and the phone's
+ * parameters, as the desktop's Soundkeeper > Soundstages and the phone's
  * Soundstages tab both show them. The stage shown is the active one; an edit
  * goes back through `onEdit`, which each app routes to its player.
  */

@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { addScanToSet, chooseSong, createSet, deleteSet, likeSong, nextSong, poolOf, removeFromSet, sanitizeCatalog, sanitizeRotation, setCounts, withPoolFilter, RECENT_FILTER_LIMIT, settleRotation, stepBackRotation, type MusicCatalog } from './musicLibrary';
+import { addScanToSet, fileKeyOf, chooseSong, createSet, deleteSet, likeSong, nextSong, poolOf, removeFromSet, sanitizeCatalog, sanitizeRotation, setCounts, withPoolFilter, RECENT_FILTER_LIMIT, settleRotation, stepBackRotation, type MusicCatalog } from './musicLibrary';
 
 function song(id: number, setIds: number[], title = `Song ${id}`) {
-  return { id, filePath: `content://music/${id}`, setIds, title, artist: '', album: '', durationSec: 0, likes: 0 };
+  return { id, filePath: `content://music/${id}.ogg`, setIds, title, artist: '', album: '', durationSec: 0, likes: 0 };
 }
 
 const catalog: MusicCatalog = {
@@ -45,9 +45,23 @@ describe('the Android music library', () => {
   });
 
   it('plays in folder order when the mode says so', () => {
-    const ordered = { ...catalog, playMode: 'order' as const, songs: catalog.songs.map((entry) => ({ ...entry, filePath: `content://music/${5 - entry.id}` })) };
+    const ordered = { ...catalog, playMode: 'folder' as const, songs: catalog.songs.map((entry) => ({ ...entry, filePath: `content://music/${5 - entry.id}.ogg` })) };
     expect(poolOf(ordered, rotation).map((entry) => entry.id)).toEqual([4, 2, 1]);
     expect(nextSong(ordered, rotation, 2)).toEqual({ song: expect.objectContaining({ id: 1 }), rotation });
+  });
+
+  it('plays in artist and album order without moving the mix rotation', () => {
+    const ordered = {
+      ...catalog,
+      playMode: 'artist' as const,
+      songs: [
+        { ...song(1, [1]), artist: 'Zed', album: 'One' },
+        { ...song(2, [1]), artist: 'Amy', album: 'Two' },
+        { ...song(4, [1]), artist: 'Amy', album: 'One' },
+      ],
+    };
+    expect(poolOf(ordered, rotation).map((entry) => entry.id)).toEqual([4, 2, 1]);
+    expect(nextSong(ordered, rotation, 4)).toEqual({ song: expect.objectContaining({ id: 2 }), rotation });
   });
 
   it('plays a chosen song at once and goes back to the one before', () => {
@@ -70,6 +84,7 @@ describe('the Android music library', () => {
     const old = sanitizeCatalog({ songs: [{ ...song(1, [1]), likes: undefined }] });
     expect(old.songs[0].likes).toBe(0);
     expect(old.playMode).toBe('mix');
+    expect(sanitizeCatalog({ ...catalog, playMode: 'order' }).playMode).toBe('folder');
     expect(sanitizeRotation([{ id: 1, priority: 3, favorability: 2 }, { id: 2, due: 4 }])).toEqual([{ id: 2, due: 4 }]);
   });
 
@@ -77,11 +92,11 @@ describe('the Android music library', () => {
     const created = createSet(catalog);
     const slot = created.slot;
     expect(created.catalog.activeSetIds).toEqual([...catalog.activeSetIds, slot]);
-    const scanned = addScanToSet(created.catalog, slot, 'tree://a', ['content://music/3', 'content://new'], [
-      { filePath: 'content://new', title: 'New', artist: '', album: '', durationSec: 1 },
+    const scanned = addScanToSet(created.catalog, slot, 'tree://a', ['content://music/3.ogg', 'content://new.ogg'], [
+      { filePath: 'content://new.ogg', title: 'New', artist: '', album: '', durationSec: 1 },
     ]);
     expect(setCounts(scanned)[slot]).toBe(2);
-    expect(scanned.songs.find((entry) => entry.filePath === 'content://new')?.id).toBe(5);
+    expect(scanned.songs.find((entry) => entry.filePath === 'content://new.ogg')?.id).toBe(5);
     const deleted = deleteSet(scanned, slot);
     expect(deleted.released).toEqual(['tree://a']);
     expect(deleted.catalog.songs.map((entry) => entry.id)).toEqual([1, 2, 3, 4]);
@@ -107,5 +122,96 @@ describe('recent filters', () => {
 
   it('survives storage', () => {
     expect(sanitizeCatalog(JSON.parse(JSON.stringify(withPoolFilter(catalog, { query: 'Blue', enabled: true })))).recentFilters).toEqual(['Blue']);
+  });
+});
+
+describe('one entry per file', () => {
+  const viaParent = 'content://com.android.externalstorage.documents/tree/primary%3AMusic/document/primary%3AMusic%2FA%2Fsong.mp3'
+  const viaChild = 'content://com.android.externalstorage.documents/tree/primary%3AMusic%2FA/document/primary%3AMusic%2FA%2Fsong.mp3'
+  const facts = { title: 's', artist: '', album: '', durationSec: 1 }
+
+  it('keys one file reached through two trees alike', () => {
+    expect(fileKeyOf(viaParent)).toBe(fileKeyOf(viaChild))
+  })
+
+  it('joins a second folder reaching a known file to its set instead of adding it', () => {
+    const base = sanitizeCatalog({ sets: [{ slot: 11, name: 'A', icon: null }, { slot: 12, name: 'B', icon: null }] })
+    const one = addScanToSet(base, 11, 'u1', [viaParent], [{ ...facts, filePath: viaParent }])
+    const two = addScanToSet(one, 12, 'u2', [viaChild], [{ ...facts, filePath: viaChild }])
+    expect(two.songs).toHaveLength(1)
+    expect(two.songs[0].setIds).toEqual([11, 12])
+  })
+
+  it('merges duplicates a stored catalog already holds', () => {
+    const stored = sanitizeCatalog({ songs: [
+      { ...facts, id: 1, filePath: viaParent, setIds: [11], likes: 1 },
+      { ...facts, id: 2, filePath: viaChild, setIds: [12], likes: -3 },
+    ] })
+    expect(stored.songs).toHaveLength(1)
+    expect(stored.songs[0]).toMatchObject({ id: 1, setIds: [11, 12], likes: -3 })
+  })
+})
+
+describe('copies of one recording', () => {
+  const copy = (id: number, setIds: number[], likes = 0) =>
+    ({ ...song(id, setIds, 'Same'), artist: 'A', album: 'B', durationSec: 200.5, likes })
+  const library = (playMode: 'mix' | 'folder' | 'artist') => sanitizeCatalog({
+    ...catalog, playMode, activeSetIds: [11],
+    songs: [copy(1, [11], 2), song(2, [11]), copy(3, [11], -1)],
+  })
+
+  it('lists every file in folder mode and the recording once otherwise', () => {
+    expect(poolOf(library('folder'), []).map((entry) => entry.id)).toEqual([1, 2, 3])
+    expect(poolOf(library('mix'), settleRotation(library('mix'), [])).map((entry) => entry.id).sort()).toEqual([1, 2])
+    expect(poolOf(library('artist'), []).map((entry) => entry.id).sort()).toEqual([1, 2])
+  })
+
+  it('shares likes between copies', () => {
+    expect(library('mix').songs.map((entry) => entry.likes)).toEqual([2, 0, 2])
+    expect(likeSong(library('mix'), 3, 1).songs.map((entry) => entry.likes)).toEqual([3, 0, 3])
+  })
+
+  it('never plays a recording twice in a mix cycle', () => {
+    const lib = library('mix')
+    let rotation = settleRotation(lib, [], () => 0.5)
+    let current: number | null = null
+    const played: number[] = []
+    for (let i = 0; i < 4; i += 1) {
+      const move = nextSong(lib, rotation, current)
+      rotation = move.rotation
+      current = move.song!.id
+      played.push(current)
+    }
+    expect(played).not.toContain(3)
+    expect(nextSong(lib, rotation, 3).song!.id).not.toBe(1)
+  })
+})
+
+describe('single files as sources', () => {
+  const AUTH = 'com.android.externalstorage.documents';
+  const tree = `content://${AUTH}/tree/primary%3AMusic`;
+  const viaTree = `${tree}/document/primary%3AMusic%2Fa.mp3`;
+  const file = `content://${AUTH}/document/primary%3AMusic%2Fa.mp3`;
+  const base = (): MusicCatalog => ({ ...sanitizeCatalog({}), sets: [{ slot: 0, name: 'A' }, { slot: 1, name: 'B' }] as MusicCatalog['sets'] });
+
+  it('keys a file picked alone as the same file a folder reaches', () => {
+    expect(fileKeyOf(file)).toBe(fileKeyOf(viaTree));
+  });
+
+  it('moves a song still held elsewhere onto the picked file when its folder is released', () => {
+    let catalog = addScanToSet(base(), 0, tree, [], [{ filePath: viaTree, title: 'a', artist: '', album: '', durationSec: 1 }]);
+    catalog = addScanToSet(catalog, 1, file, [file], []);
+    const deleted = deleteSet(catalog, 0);
+    expect(deleted.released).toEqual([tree]);
+    expect(deleted.catalog.songs).toHaveLength(1);
+    expect(deleted.catalog.songs[0]!.filePath).toBe(file);
+  });
+
+  it('moves a song onto a held folder when the file picked alone is released', () => {
+    let catalog = addScanToSet(base(), 0, file, [], [{ filePath: file, title: 'a', artist: '', album: '', durationSec: 1 }]);
+    catalog = addScanToSet(catalog, 1, tree, [viaTree], []);
+    const deleted = deleteSet(catalog, 0);
+    expect(deleted.released).toEqual([file]);
+    expect(deleted.catalog.songs[0]!.filePath).toBe(viaTree);
   });
 });

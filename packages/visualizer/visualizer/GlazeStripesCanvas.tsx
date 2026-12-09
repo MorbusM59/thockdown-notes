@@ -1,4 +1,4 @@
-import { useRef } from 'react'
+import { useMemo, useRef } from 'react'
 import { linkProgram, useWebGL2Canvas } from '@thockdown/visualizer/visualizer/useWebGL2Canvas'
 import type { GlazeStripe } from '@thockdown/look/loadoutTheme'
 import { poleOrbitAt, registerLinearSlide } from './parallaxSway'
@@ -52,6 +52,13 @@ const MAX_STACKS = 8
  * slow sway on a 120 Hz screen redraws only as often as it visibly moves.
  */
 const MIN_VISIBLE_MOVE_DEVICE_PX = 0.25
+/**
+ * The canvas's pixels per CSS px, at most: the stripes' rows hold one texel
+ * per CSS px (`buildRows`), so a finer canvas draws no more detail, only more
+ * pixels. On a phone at a pixel ratio of 3 that was nine times the fill for
+ * the same picture, which the compositor now scales up instead.
+ */
+const MAX_CANVAS_PIXEL_RATIO = 1
 
 const VERTEX = `#version 300 es
 in vec2 a; void main() { gl_Position = vec4(a, 0.0, 1.0); }`
@@ -125,6 +132,10 @@ function buildRows(stacks: ShaderStack[]): { data: Uint8Array; width: number } {
   return { data, width }
 }
 
+// The blend is the host layer's (`.visualizer-glare-over`): a blend here would
+// meet only that layer's empty backdrop.
+const CANVAS_STYLE = { position: 'absolute', inset: 0, width: '100%', height: '100%', pointerEvents: 'none' } as const
+
 export function GlazeStripesCanvas({ stacks, sway, glaze, className }: {
   stacks: ShaderStack[]
   /** Per stack, in the same order; omit for the still glaze. */
@@ -134,7 +145,8 @@ export function GlazeStripesCanvas({ stacks, sway, glaze, className }: {
   className?: string
 }) {
   const ref = useRef<HTMLCanvasElement | null>(null)
-  useWebGL2Canvas(ref, (gl, canvas) => {
+  const look = useMemo(() => ({ className, style: CANVAS_STYLE }), [className])
+  const host = useWebGL2Canvas(ref, look, (gl, canvas) => {
     const used = stacks.slice(0, MAX_STACKS)
     const program = linkProgram(gl, VERTEX, FRAGMENT)
     gl.useProgram(program)
@@ -208,7 +220,7 @@ export function GlazeStripesCanvas({ stacks, sway, glaze, className }: {
     }
     const request = () => { if (!frame) frame = requestAnimationFrame(() => draw()) }
     const resize = () => {
-      const dpr = window.devicePixelRatio || 1
+      const dpr = Math.min(MAX_CANVAS_PIXEL_RATIO, window.devicePixelRatio || 1)
       const cssW = canvas.clientWidth
       const cssH = canvas.clientHeight
       // Assigning a canvas's size clears it, even to the size it already has,
@@ -248,12 +260,6 @@ export function GlazeStripesCanvas({ stacks, sway, glaze, className }: {
     }
   }, [stacks, sway, glaze.rayCurvature, glaze.rayPosition, glaze.rayDensity])
   return (
-    <canvas
-      ref={ref}
-      className={className}
-      // The blend is the host layer's (`.visualizer-glare-over`): a blend here
-      // would meet only that layer's empty backdrop.
-      style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', pointerEvents: 'none' }}
-    />
+    <span ref={host} style={{ display: 'contents' }} />
   )
 }

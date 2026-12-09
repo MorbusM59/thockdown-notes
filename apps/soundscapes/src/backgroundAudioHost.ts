@@ -14,7 +14,7 @@
  * controls, clips or saving to files.
  */
 import { Capacitor, registerPlugin, type PluginListenerHandle } from '@capacitor/core'
-import type { MusicScheduleEvent, ScheduleEvent } from './schedule'
+import type { MusicScheduleEvent, ScheduleEvent } from '@thockdown/visualizer/schedule/schedule'
 
 /** One soundscape the media controls step through. */
 export interface SessionEntry {
@@ -25,7 +25,8 @@ export interface SessionEntry {
 }
 
 /** Regular mode: the soundscape the listener chose, which overrules the schedule while playing; paused, it is silence kept ready to resume. */
-export type RegularMode = 'stopped' | 'playing' | 'paused'
+import type { RegularMode } from '@thockdown/visualizer/sound/mixTransport'
+export type { RegularMode }
 
 /** What is heard: the listener's choice, the schedule's run, or nothing. */
 export type SoundSource = 'regular' | 'schedule' | 'none'
@@ -39,6 +40,8 @@ export interface SessionState {
   scheduleEnabled: boolean
   /** When what is heard ends (wall clock, ms): the timer's end, or the scheduled run's next change; -1 for none. */
   endsAtMs: number
+  /** The soundscape's channel: switched out of the mix, it plays on silent. The session's record is the only one. */
+  channel: boolean
 }
 
 /** The schedule as the native side runs it (schedule.ts works it out). */
@@ -46,11 +49,28 @@ export interface NativeSchedule {
   enabled: boolean
   /** The listener's volume as a GAIN (volumeGain of the slider), for a run started with no web page to ask. */
   masterVolume: number
-  events: ScheduleEvent[]
+  events: Array<ScheduleEvent & NativeMix>
   /** The song set's events (schedule.ts's music channel), played by the native music session. */
-  musicEvents: MusicScheduleEvent[]
+  musicEvents: Array<MusicScheduleEvent & NativeMix & { stage: string | null }>
   /** Every soundscape the events name. */
   entries: SessionEntry[]
+}
+
+/** An event's mix as the native session plays it: the channel's GAIN (volumeGain) and the phone's volume as a slider position (-1: none set, left alone). */
+export interface NativeMix {
+  volume: number
+  deviceVolume: number
+}
+
+/** A schedule entry heard while it is edited (the audition): volumes as gains, the stage a MusicStage as JSON. */
+export interface NativeAudition {
+  entryId: string
+  soundscape: SessionEntry | null
+  soundscapeVolume: number
+  setId: number | null
+  musicVolume: number
+  stage: string
+  deviceVolume: number
 }
 
 export interface NativeSoundscapePlugin {
@@ -66,6 +86,10 @@ export interface NativeSoundscapePlugin {
   setTimer(options: { seconds: number; fadeSec: number }): Promise<void>
   /** Store and arm the schedule; turning it on applies its state at this moment. */
   setSchedule(schedule: NativeSchedule): Promise<void>
+  /** The phone's media volume now, as a slider position 0..1 (a new schedule entry starts at it). */
+  deviceVolume(): Promise<{ position: number }>
+  /** Hear a schedule entry while it is edited, overruling everything else; `null` ends it and brings back what was heard. Sent again on each edit. */
+  audition(options: { entry: NativeAudition | null }): Promise<void>
   /** Whether exact alarms are allowed; if not, opens the system page that grants them. */
   ensureExactAlarms(): Promise<{ granted: boolean }>
   /** Regular mode PLAYING; idempotent. */
@@ -77,6 +101,8 @@ export interface NativeSoundscapePlugin {
   /** `configuration` is a ConfigureMessage as JSON; `transitionSec` 0 for a settings change, else a change of soundscape crossfaded that long. */
   configure(options: { configuration: string; transitionSec: number }): Promise<void>
   setVolume(options: { volume: number; timeConstantSec: number }): Promise<void>
+  /** Switch the soundscape's channel in or out of the mix; answered by `sessionChanged`. */
+  setChannel(options: { on: boolean }): Promise<void>
   /** The visualizer's view of the soundscape, sent as `visuals` events: its spectrum in `bands` log bands (0 for none) and its signals or not (nativeSoundscapeVisuals.ts). */
   setVisuals(options: { bands: number; signals: boolean }): Promise<void>
   /** Ask where to save `<name>.m4a` (the system's "Save as" dialog), then render `seconds` of `configuration` into it. */

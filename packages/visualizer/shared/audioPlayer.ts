@@ -1,5 +1,6 @@
 import type { InvokeChannels } from './ipcContract';
 import { sanitizeDocumentText } from './textSanitization';
+import type { PlayMode } from './musicPool';
 // Shared types and IPC channel names for the music player feature.
 
 export const AUDIO_PLAYER_CHANNELS = {
@@ -199,6 +200,20 @@ export const AUDIO_EXTENSIONS = new Set([
   '.mp3', '.wav', '.ogg', '.flac', '.m4a', '.aac', '.opus', '.weba', '.webm',
 ]);
 
+/**
+ * Whether `path` names a file of a supported audio format, by its
+ * extension: a file path or a content URI alike (whose name follows the last
+ * `/` or encoded `%2F`). The one rule both apps' libraries admit songs by,
+ * so a format a player cannot decode (WMA) never enters a pool.
+ */
+export function isAudioFilePath(path: string): boolean {
+  const lower = path.toLowerCase()
+  const nameStart = Math.max(lower.lastIndexOf('/') + 1, lower.lastIndexOf('%2f') + 3)
+  const name = lower.slice(nameStart)
+  const dot = name.lastIndexOf('.')
+  return dot >= 0 && AUDIO_EXTENSIONS.has(name.slice(dot))
+}
+
 /** FA icon classes used for each visible playlist button (bottom row). */
 export const PLAYLIST_SLOT_ICONS: Record<PlaylistButtonSlot, string> = {
   2: 'fa-solid fa-radio',
@@ -314,16 +329,6 @@ export function songListTitleText(song: Pick<MusicSongEntry, 'title' | 'filePath
 
 /** The visualizer's song search, shared by the song list and the next pick. */
 /**
- * What the music bar's second row shows: the two volume sliders, or in
- * their place the soundstages or the pool filter (`AudioControls.tsx`).
- */
-export type MusicBarRow = 'levels' | 'soundstages' | 'filter';
-
-export function sanitizeMusicBarRow(input: unknown): MusicBarRow | undefined {
-  return input === 'levels' || input === 'soundstages' || input === 'filter' ? input : undefined;
-}
-
-/**
  * The pool filter: a query, and whether it is in effect. Switching it off keeps
  * the query for when it is switched on again; an empty query filters nothing
  * either way. Editing the query switches it on.
@@ -332,8 +337,8 @@ export type MusicPoolFilter = { query: string; enabled: boolean };
 
 export const EMPTY_POOL_FILTER: MusicPoolFilter = { query: '', enabled: false };
 
-/** Which songs are in the pool: those belonging to any active set in `slots` that pass `filter`. */
-export type MusicPoolQuery = { slots: PlaylistSlot[]; filter: MusicPoolFilter };
+/** Which songs are in the pool: those belonging to any active set in `slots` that pass `filter`; `mode` is the order they play in (musicPool.ts's PlayMode, the mix when absent). */
+export type MusicPoolQuery = { slots: PlaylistSlot[]; filter: MusicPoolFilter; mode?: PlayMode };
 
 /** Whether the filter lets every song through: switched off, or with nothing to match. */
 export function poolFilterPassesAll(filter: MusicPoolFilter): boolean {

@@ -19,6 +19,8 @@ import {
   POLE_ORBIT_MAX,
   PULSE_SEC_MAX,
   PULSE_SEC_MIN,
+  PULSE_WIDTH_MAX,
+  PULSE_WIDTH_MIN,
   PULSE_SPEED_MAX,
   PULSE_SPEED_MIN,
   SPECTRUM_DELAY_MAX_SEC,
@@ -39,12 +41,14 @@ import { beatChannelControls, fallSliders, mixSliders } from './visualizerSlider
 
 const visualizerDefaults = DEFAULT_VISUALIZER
 
-export function VisualizerSceneControls({ visualizer, setVisualizer, uiMode, folds = false }: {
+export function VisualizerSceneControls({ visualizer, setVisualizer, uiMode, folds = false, spectrumSource = true }: {
   visualizer: VisualizerSettings
   setVisualizer: (update: (prev: VisualizerSettings) => VisualizerSettings) => void
   uiMode: 'light' | 'dark'
   /** Each group an accordion section rather than a divider (OptionsSubsection): the phone's tab, whose page is the section. */
   folds?: boolean
+  /** The Spectrum's soundscape toggle; the phone has it on its dashboard's Visualizer pane instead. */
+  spectrumSource?: boolean
 }) {
   return (
     <>
@@ -275,7 +279,7 @@ export function VisualizerSceneControls({ visualizer, setVisualizer, uiMode, fol
           </OptionsSubsection>
           <OptionsSubsection label="Pulse" iconClass="fa-bullseye" folds={folds}>
           <div className="utility-setting-slider-stack" aria-label="Immersive pulse settings">
-            <OptionsSliderRows rows={[3, 3, 3]}>
+            <OptionsSliderRows rows={[3, 3, 3, 2]}>
               {mixSliders('visualizer-pulse', 'Immersive pulse', visualizer.immersive.pulseMix, visualizerDefaults.immersive.pulseMix, (pulseMix) => setVisualizer((prev) => ({ ...prev, immersive: { ...prev.immersive, pulseMix } })))}
               <CompactScrollbarSlider
                 id="visualizer-pulse-speed"
@@ -355,6 +359,32 @@ export function VisualizerSceneControls({ visualizer, setVisualizer, uiMode, fol
                 formatValue={(value) => String(Math.round(value * 100))}
                 onCommit={(value) => setVisualizer((prev) => ({ ...prev, immersive: { ...prev.immersive, cutoutRound: value } }))}
               />
+              <CompactScrollbarSlider
+                id="visualizer-pulse-width"
+                min={PULSE_WIDTH_MIN}
+                max={PULSE_WIDTH_MAX}
+                step={0.01}
+                value={visualizer.immersive.pulseWidth}
+                trackLabel="width"
+                tooltipLabel="Ring width (% of the cutout's half-side)"
+                ariaLabel="Immersive: center pulse ring width, percent of the cutout's half-side"
+                defaultValue={visualizerDefaults.immersive.pulseWidth}
+                formatValue={(value) => String(Math.round(value * 100))}
+                onCommit={(value) => setVisualizer((prev) => ({ ...prev, immersive: { ...prev.immersive, pulseWidth: value } }))}
+              />
+              <CompactScrollbarSlider
+                id="visualizer-pulse-width-hit"
+                min={0}
+                max={1}
+                step={0.01}
+                value={visualizer.immersive.pulseWidthBoost}
+                trackLabel="boost"
+                tooltipLabel="Ring width lift for weak hits (%)"
+                ariaLabel="Immersive: center pulse ring width boost, percent"
+                defaultValue={visualizerDefaults.immersive.pulseWidthBoost}
+                formatValue={(value) => String(Math.round(value * 100))}
+                onCommit={(value) => setVisualizer((prev) => ({ ...prev, immersive: { ...prev.immersive, pulseWidthBoost: value } }))}
+              />
             </OptionsSliderRows>
           </div>
           </OptionsSubsection>
@@ -427,7 +457,7 @@ export function VisualizerSceneControls({ visualizer, setVisualizer, uiMode, fol
                 onCommit={(value) => setVisualizer((prev) => ({ ...prev, immersive: { ...prev.immersive, spectrumStripRows: Math.round(value) } }))}
               />
             </OptionsSliderRows>
-          <div className="typography-grid" role="group" aria-label="Spectrum source">
+          {spectrumSource ? <div className="typography-grid" role="group" aria-label="Spectrum source">
             <button
               type="button"
               className={`btn-icon typography-font-btn${visualizer.spectrumSoundscape ? ' is-active' : ''}`}
@@ -438,7 +468,7 @@ export function VisualizerSceneControls({ visualizer, setVisualizer, uiMode, fol
             >
               <i className="fa-solid fa-podcast" aria-hidden="true" />
             </button>
-          </div>
+          </div> : null}
           </div>
           </OptionsSubsection>
     </>

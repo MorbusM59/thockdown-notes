@@ -16,14 +16,14 @@ import type { OrbGestures } from '@thockdown/visualizer/visualizer/orbGestures'
 import { useBeatFeedback } from '@thockdown/visualizer/beat/useBeatFeedback'
 import type { BeatSettings } from '@thockdown/visualizer/shared/beatSettings'
 import type { VisualizerColors, VisualizerSettings } from '@thockdown/look/visualizer'
-import { setDisplayScale, setVisualizerOpen } from './display'
 import { measureVisualizerFrameRate } from './visualizerFrameRate'
+import { runLayerTest } from './visualizerLayerTest'
 import { visualizerBoxPx, visualizerFontForMode, type VisualizerFont } from '@thockdown/visualizer/shared/visualizerFont'
 import { monoFontFamily } from '@thockdown/visualizer/visualizer/visualizerFonts'
 import { nativeSoundscape } from './backgroundAudioHost'
 import { holdFrameWhileTyping } from './keyboardSteadyFrame'
 
-export function VisualizerPage({ onExit, colors, mode, visualizer, beatSettings, font, double, orbGestures }: {
+export function VisualizerPage({ onExit, colors, mode, visualizer, beatSettings, font, scale, orbGestures }: {
   onExit: () => void
   colors: VisualizerColors
   mode: 'light' | 'dark'
@@ -31,7 +31,7 @@ export function VisualizerPage({ onExit, colors, mode, visualizer, beatSettings,
   beatSettings: BeatSettings
   font: VisualizerFont
   /** Double size: boxes and letters at twice the font setting's (visualizerStore.ts). */
-  double: boolean
+  scale: number
   /** What a finger on the orb does (MobileSoundscapeApp's `orbGestures`). */
   orbGestures: OrbGestures
 }) {
@@ -48,16 +48,13 @@ export function VisualizerPage({ onExit, colors, mode, visualizer, beatSettings,
     beatPaneRef(el)
     mirrorRef(el)
   }, [beatPaneRef, mirrorRef])
-  useEffect(() => {
-    // Drawn at the screen's full resolution: the scene's shaders hold the frame rate there.
-    void setDisplayScale(1)
-    void setVisualizerOpen(true)
-    const stopMeasuring = measureVisualizerFrameRate()
-    return () => {
-      stopMeasuring()
-      void setVisualizerOpen(false)
-    }
-  }, [])
+  // Double size draws the page at half the screen's resolution and scales it
+  // up 2x, a quarter of the pixels (MainActivity's x n mode), as the desktop's
+  // window zoom doubles its page; the font is halved inside it. `scale` is
+  // the mode IN EFFECT, owned by useDisplayMode.ts: this page is only ever
+  // rendered once the WebView has that mode's size.
+  useEffect(() => measureVisualizerFrameRate(), [])
+  useEffect(() => runLayerTest(), [])
   // The back gesture leaves the visualizer rather than the app.
   useEffect(() => {
     if (!nativeSoundscape) return undefined
@@ -70,16 +67,17 @@ export function VisualizerPage({ onExit, colors, mode, visualizer, beatSettings,
   }, [onExit])
   // The keyboard must not relayout the scene (keyboardSteadyFrame.ts).
   const pageRef = useRef<HTMLDivElement | null>(null)
+  const pageFont = visualizerFontForMode(font, scale > 1)
   useEffect(() => holdFrameWhileTyping(pageRef.current!), [])
   return (
     <div ref={pageRef} className="visualizer-page">
       <div className="editor-stage is-visualizer">
       <VisualizerScene
-        boxPx={double ? 2 * visualizerBoxPx(visualizerFontForMode(font, true)) : visualizerBoxPx(font)}
+        boxPx={visualizerBoxPx(pageFont)}
         fontFamily={monoFontFamily(font.style)}
-        fontSizePx={font.sizePx /* double size keeps the text size and doubles only the box spacing (visualizerFontForMode) */}
+        fontSizePx={pageFont.sizePx}
+        pixelScale={scale}
         solidMaxPixelRatio={1.5}
-        pixelScale={1}
         sceneSeed="soundscapes"
         gridOutlineRef={gridRef}
         orbGestures={orbGestures}

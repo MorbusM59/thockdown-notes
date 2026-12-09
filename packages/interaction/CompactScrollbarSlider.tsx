@@ -2,6 +2,12 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useGracedWheel } from './useGracedWheel'
 import { clamp } from './clamp'
 import { encodeTooltip } from './tooltipContent'
+import { armHold, HOLD_CONFIRM_MS } from './holdTiming'
+
+/** The short fade (docs/fades.md): the halo's pulse out after a reset. */
+const HALO_PULSE_MS = 250
+/** How far the halo has grown, relative to the thumb, when the hold completes. */
+const HALO_HELD_SCALE = 1.6
 
 
 function formatCompactSettingNumber(value: number, step: number): string {
@@ -229,6 +235,37 @@ export function CompactScrollbarSlider({
 
   /** A finger is down and has not yet left the tap radius (see onPointerDown). */
   const touchPendingRef = useRef(false)
+  // A finger held still on the slider resets it (HOLD_CONFIRM_MS, the same
+  // hold as a preset's reset button). The halo shows the hold: it grows with
+  // it, pulses out when it completes and shrinks back if it is abandoned.
+  // Only `transform` and `opacity` animate, through the Web Animations API,
+  // so the compositor runs it and nothing is laid out or repainted.
+  const cancelResetHoldRef = useRef<(() => void) | null>(null)
+  const haloRef = useRef<HTMLSpanElement | null>(null)
+  const haloAnimationRef = useRef<Animation | null>(null)
+  const animateHalo = (keyframes: Keyframe[], durationMs: number, easing: string) => {
+    const halo = haloRef.current
+    if (!halo || typeof halo.animate !== 'function') return
+    // Start from wherever the running animation has got to, so an abandoned
+    // hold shrinks back from its real size rather than jumping.
+    const from = haloAnimationRef.current ? getComputedStyle(halo) : null
+    const start: Keyframe = from ? { transform: from.transform, opacity: from.opacity } : keyframes[0]
+    haloAnimationRef.current?.cancel()
+    haloAnimationRef.current = halo.animate([start, ...keyframes.slice(1)], { duration: durationMs, easing })
+    const animation = haloAnimationRef.current
+    animation.onfinish = () => { if (haloAnimationRef.current === animation) haloAnimationRef.current = null }
+  }
+  const endResetHold = (completed: boolean) => {
+    const cancel = cancelResetHoldRef.current
+    if (!cancel) return
+    cancelResetHoldRef.current = null
+    cancel()
+    if (!completed) animateHalo([{}, { transform: 'scale(1)', opacity: 0 }], HOLD_CONFIRM_MS / 2, 'ease-out')
+  }
+  useEffect(() => () => {
+    cancelResetHoldRef.current?.()
+    haloAnimationRef.current?.cancel()
+  }, [])
 
   useGracedWheel(shellRef, handleWheel)
 
@@ -299,6 +336,17 @@ export function CompactScrollbarSlider({
         // left alone, and a release inside the radius is a tap.
         if (event.pointerType === 'touch') {
           touchPendingRef.current = true
+          if (defaultValue !== undefined) {
+            const resetTo = snapValue(defaultValue)
+            animateHalo([{ transform: 'scale(1)', opacity: 0 }, { transform: `scale(${HALO_HELD_SCALE})`, opacity: 1 }], HOLD_CONFIRM_MS, 'ease-in')
+            cancelResetHoldRef.current = armHold(() => {
+              cancelResetHoldRef.current = null
+              // The press is spent: its release is not a tap.
+              touchPendingRef.current = false
+              animateHalo([{}, { transform: `scale(${HALO_HELD_SCALE * 1.4})`, opacity: 0 }], HALO_PULSE_MS, 'ease-out')
+              onCommit(resetTo)
+            }, HOLD_CONFIRM_MS)
+          }
           return
         }
         setIsDragging(true)
@@ -309,11 +357,13 @@ export function CompactScrollbarSlider({
           // Still here once the finger left the radius: the move was not a swipe.
           if (!event.currentTarget.hasPointerCapture(event.pointerId)) return
           touchPendingRef.current = false
+          endResetHold(false)
           setIsDragging(true)
         } else if (!isDragging) return
         applyPointerValue(event.clientX)
       }}
       onPointerUp={(event) => {
+        endResetHold(false)
         if (touchPendingRef.current) {
           touchPendingRef.current = false
           applyPointerValue(event.clientX)
@@ -323,6 +373,7 @@ export function CompactScrollbarSlider({
         setIsDragging(false)
       }}
       onPointerCancel={() => {
+        endResetHold(false)
         flushCommit()
         touchPendingRef.current = false
         setIsDragging(false)
@@ -374,7 +425,9 @@ export function CompactScrollbarSlider({
           style={{
             left: `calc((var(--canonical-scroll-handle-gap) - 2px) + (${ratio} * (100% - ((var(--canonical-scroll-handle-gap) - 2px) * 2) - (var(--canonical-scroll-handle-thickness) + 2px))))`,
           }}
-        />
+        >
+          <span className="utility-setting-scrollbar-halo" ref={haloRef} />
+        </div>
       </div>
     </div>
   )

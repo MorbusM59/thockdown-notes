@@ -29,6 +29,7 @@ import { heardAtSec } from './nativeClock'
 import { addBandLevels, spectrumIncludesSoundscape, spectrumMixWeights } from '@thockdown/visualizer/visualizer/spectrumMix'
 import type { NativeSoundscapeVisuals, SpectrumBatch } from './nativeSoundscapeVisuals'
 import type { NativeMusicPlugin } from './nativeMusic'
+import { frameEvent } from './frameLog'
 
 /** Must match MusicFileServer.java's PATH. */
 const SONG_PATH = '/_music'
@@ -48,7 +49,12 @@ interface Heard {
   seconds: number
   frame: number
   sampleRate: number
-  playing: boolean
+  /**
+   * Whether the music is HEARD now (the report's `audible`): playing, and the
+   * output not halted (disconnected). A halt freezes the frame and leaves the
+   * play state alone, so the clock runs on this and never on `playing`.
+   */
+  audible: boolean
   /** `performance.now()` seconds when `frame` (and `seconds`) is heard (nativeClock.ts); may be ahead of now. */
   at: number
 }
@@ -66,25 +72,26 @@ export type SoundscapeSpectrumPort = Pick<NativeSoundscapeVisuals, 'requestSpect
 /**
  * The native music as the visualizer reads it. `volumeGain` is the gain the
  * page gives the player (its slider and channel switch); the music is heard
- * at it while the player reports playing.
+ * at it while the player reports it audible.
  */
 export function createNativeMusicListening(plugin: NativeMusicPlugin, lookup: SongLookup, volumeGain: () => number, soundscape: SoundscapeSpectrumPort | null = null): MusicListening {
-  let heard: Heard = { songId: null, seconds: 0, frame: 0, sampleRate: 48000, playing: false, at: 0 }
+  let heard: Heard = { songId: null, seconds: 0, frame: 0, sampleRate: 48000, audible: false, at: 0 }
   const playingListeners = new Set<(playing: boolean) => void>()
   void plugin.addListener('heard', (data) => {
-    const wasPlaying = heard.playing
-    heard = { songId: data.songId, seconds: data.seconds, frame: data.frame, sampleRate: data.sampleRate, playing: data.playing, at: heardAtSec(data) }
-    if (heard.playing !== wasPlaying) for (const listener of playingListeners) listener(heard.playing)
+    const wasAudible = heard.audible
+    if (data.songId !== heard.songId) frameEvent(() => `HEARD song ${data.songId}`, true)
+    heard = { songId: data.songId, seconds: data.seconds, frame: data.frame, sampleRate: data.sampleRate, audible: data.audible, at: heardAtSec(data) }
+    if (heard.audible !== wasAudible) for (const listener of playingListeners) listener(heard.audible)
   })
 
   /** The output frame at the playhead at `nowSec` (performance clock), which may be before the last report (a delayed reader's). */
   const playheadFrame = (nowSec: number): number =>
-    heard.playing ? heard.frame + (nowSec - heard.at) * heard.sampleRate : heard.frame
+    heard.audible ? heard.frame + (nowSec - heard.at) * heard.sampleRate : heard.frame
 
-  const heardGain = () => (heard.playing ? volumeGain() : 0)
+  const heardGain = () => (heard.audible ? volumeGain() : 0)
 
   return {
-    get isPlaying() { return heard.playing },
+    get isPlaying() { return heard.audible },
     heardGain,
     subscribePlaying(listener) {
       playingListeners.add(listener)
@@ -95,7 +102,7 @@ export function createNativeMusicListening(plugin: NativeMusicPlugin, lookup: So
       return song ? songUrl(song.filePath) : null
     },
     get currentTime() {
-      return heard.playing ? heard.seconds + (performance.now() / 1000 - heard.at) : heard.seconds
+      return heard.audible ? heard.seconds + (performance.now() / 1000 - heard.at) : heard.seconds
     },
     get currentDurationSec() {
       return heard.songId === null ? 0 : lookup(heard.songId)?.durationSec ?? 0
@@ -204,8 +211,11 @@ class NativeSpectrum implements SpectrumSource {
 
   start(): void {
     if (this.listeners.length > 0) return
-    this.listeners.push(this.plugin.addListener('spectrum', ({ batches }) =>
-      this.music.receive(JSON.parse(batches) as SpectrumBatch[], this.playheadFrame(drawnAt(performance.now() / 1000)))))
+    this.listeners.push(this.plugin.addListener('spectrum', ({ batches }) => {
+      const began = performance.now()
+      this.music.receive(JSON.parse(batches) as SpectrumBatch[], this.playheadFrame(drawnAt(performance.now() / 1000)))
+      frameEvent(() => `spectrum ${(batches.length / 1024).toFixed(0)}KB ${(performance.now() - began).toFixed(1)}ms`)
+    }))
     document.addEventListener('visibilitychange', this.onVisibility)
     this.ask()
   }

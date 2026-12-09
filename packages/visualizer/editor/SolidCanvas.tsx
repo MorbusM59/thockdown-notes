@@ -24,7 +24,7 @@
  */
 
 import { useEffect, useRef, useState, type MutableRefObject, type RefObject } from 'react'
-import { pulseCurve } from '@thockdown/look/visualizer'
+import { kickSpring, springOmega, springSettled, stepSpring, type SpringState } from './solidSpring'
 import { createSolidDrawScratch, drawSolidScene, emptyStateSolid, type SolidPlacement, type SolidScene } from './EmptyStateScene'
 import { createSolidShader } from './solidShader'
 import { canUseShaderSolid } from '../visualizer/glazeShaderSupport'
@@ -42,11 +42,11 @@ function edgeOf(canvas: HTMLCanvasElement): number {
 }
 
 export type SolidThump = {
-  /** How much the solid grows at the hit, as a share of its size (0.1 is 10%). */
-  growth: number
-  fallSec: number
-  /** The fall's curve shape (`pulseCurve`). */
-  shape: number
+  /** How far the hit kicks the solid above its resting size, as a share of it (0.1 is 10%). */
+  kick: number
+  /** The spring that brings it back (`solidSpring.ts`): swings a second at 100% rest size, and the damping ratio. */
+  springHz: number
+  damping: number
 }
 
 export type SolidCanvasProps = {
@@ -56,6 +56,8 @@ export type SolidCanvasProps = {
   active: boolean
   className?: string
   subscribeThump?: (listener: (thump: SolidThump) => void) => () => void
+  /** The solid's resting size as a share of its own (1, the default, as drawn); a thump and a swap scale from it. */
+  restScale?: number
   /**
    * The most device pixels per CSS pixel the canvas is drawn at. The whole
    * canvas is repainted every frame, which at a phone's ~2.6 density cost
@@ -137,19 +139,27 @@ function runSolidLoop(
   active: boolean,
   maxPixelRatio: number,
   subscribeThump: SolidCanvasProps['subscribeThump'],
+  restScale: number,
 ): () => void {
   let frame: number | null = null
   let lastDrawMs = -Infinity
-  let thump: (SolidThump & { atMs: number }) | null = null
+  // The thump's spring: displacement from rest and its rate, the latest
+  // hit's spring settings, and when it was last advanced (null at rest).
+  let spring: SpringState = { x: 0, v: 0 }
+  let springOf: SolidThump | null = null
+  let springAtMs = 0
   const placements: SolidPlacement[] = []
 
   const draw = (nowMs: number) => {
-    let scale = 1
-    if (thump) {
-      const elapsed = (nowMs - thump.atMs) / 1000
-      if (elapsed >= thump.fallSec || thump.fallSec <= 0) thump = null
-      else scale = 1 + thump.growth * pulseCurve(elapsed / thump.fallSec, thump.shape)
+    if (springOf) {
+      spring = stepSpring(spring, Math.min(0.25, (nowMs - springAtMs) / 1000), springOmega(springOf.springHz, restScale), springOf.damping)
+      springAtMs = nowMs
+      if (springSettled(spring)) {
+        spring = { x: 0, v: 0 }
+        springOf = null
+      }
     }
+    const scale = restScale * (1 + spring.x)
     const timeSec = nowMs / 1000
     placements.length = 0
     const swap = swapRef.current
@@ -172,7 +182,7 @@ function runSolidLoop(
   }
   const tick = (nowMs: number) => {
     frame = null
-    if (thump || swapRef.current || nowMs - lastDrawMs >= MIN_FRAME_MS) draw(nowMs)
+    if (springOf || swapRef.current || nowMs - lastDrawMs >= MIN_FRAME_MS) draw(nowMs)
     if (active) frame = requestAnimationFrame(tick)
   }
   const resize = () => {
@@ -194,7 +204,14 @@ function runSolidLoop(
     else if (!active) draw(performance.now())
   }
   const unsubscribe = subscribeThump?.((next) => {
-    thump = { ...next, atMs: performance.now() }
+    const nowMs = performance.now()
+    // Bring the motion under way up to now before the hit lands on it.
+    if (springOf) {
+      spring = stepSpring(spring, Math.min(0.25, (nowMs - springAtMs) / 1000), springOmega(springOf.springHz, restScale), springOf.damping)
+    }
+    spring = kickSpring(spring, next.kick)
+    springOf = next
+    springAtMs = nowMs
     if (frame === null && active) frame = requestAnimationFrame(tick)
   })
   return () => {
@@ -205,24 +222,24 @@ function runSolidLoop(
   }
 }
 
-function SolidCanvasGL({ seed, animateTo, active, className, subscribeThump, maxPixelRatio = Infinity, cornerRadiusPx = 0 }: SolidCanvasProps) {
+function SolidCanvasGL({ seed, animateTo, active, className, subscribeThump, restScale = 1, maxPixelRatio = Infinity, cornerRadiusPx = 0 }: SolidCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const motion = useSolidMotion(canvasRef, seed, animateTo, active)
-  useWebGL2Canvas(canvasRef, (gl, canvas) => {
+  const host = useWebGL2Canvas(canvasRef, { className }, (gl, canvas) => {
     const shader = createSolidShader(gl)
     const stop = runSolidLoop(canvas, {
       resize: shader.resize,
       draw: (placements) => shader.draw(placements, cornerRadiusPx),
-    }, motion, active, maxPixelRatio, subscribeThump)
+    }, motion, active, maxPixelRatio, subscribeThump, restScale)
     return () => {
       stop()
       shader.dispose()
     }
-  }, [active, subscribeThump, maxPixelRatio, cornerRadiusPx])
-  return <canvas ref={canvasRef} className={className} aria-hidden="true" />
+  }, [active, subscribeThump, restScale, maxPixelRatio, cornerRadiusPx])
+  return <span ref={host} style={{ display: 'contents' }} />
 }
 
-function SolidCanvas2D({ seed, animateTo, active, className, subscribeThump, maxPixelRatio = Infinity, cornerRadiusPx = 0 }: SolidCanvasProps) {
+function SolidCanvas2D({ seed, animateTo, active, className, subscribeThump, restScale = 1, maxPixelRatio = Infinity, cornerRadiusPx = 0 }: SolidCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const motion = useSolidMotion(canvasRef, seed, animateTo, active)
   useEffect(() => {
@@ -234,9 +251,9 @@ function SolidCanvas2D({ seed, animateTo, active, className, subscribeThump, max
     return runSolidLoop(canvas, {
       resize: (_width, _height, nextDpr) => { dpr = nextDpr },
       draw: (placements) => drawSolidScene(context, scratch, placements, dpr, cornerRadiusPx),
-    }, motion, active, maxPixelRatio, subscribeThump)
+    }, motion, active, maxPixelRatio, subscribeThump, restScale)
     // `motion` is refs, stable for the component's life.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [active, subscribeThump, maxPixelRatio, cornerRadiusPx])
+  }, [active, subscribeThump, restScale, maxPixelRatio, cornerRadiusPx])
   return <canvas ref={canvasRef} className={className} aria-hidden="true" />
 }

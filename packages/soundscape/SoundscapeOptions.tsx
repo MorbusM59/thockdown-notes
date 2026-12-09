@@ -415,6 +415,12 @@ interface SoundscapeControlsProps extends SoundscapeOptionsProps {
    * order itself is `presetOrder`, moved by `moveSoundscapePreset`.
    */
   presetReorder?: (presetId: string) => { onPointerDown: (event: PointerEvent<HTMLElement>) => void; props: HTMLAttributes<HTMLElement> }
+  /**
+   * A tap on a soundscape, which a host may take over (the phone, where a tap
+   * also starts playback). Without one, the tap applies the soundscape through
+   * `onChange`.
+   */
+  onActivatePreset?: (preset: SoundscapePreset) => void
 }
 
 /**
@@ -427,6 +433,23 @@ interface SoundscapeControlsProps extends SoundscapeOptionsProps {
  * `paragraphs` are spaced apart; one that opens with a short "Label:" has the
  * label drawn bold on a line of its own, the rest below it.
  */
+/**
+ * A help paragraph's body: one line per interaction, split on newlines, a
+ * line opening with "***Tap:***" (bold and italic, as in Markdown) naming the
+ * interaction it describes.
+ */
+function helpBody(body: string) {
+  return body.split('\n').map((line, index) => {
+    const interaction = /^\*\*\*([^*]+):\*\*\*\s*([\s\S]*)$/.exec(line)
+    return (
+      <span key={index}>
+        {index > 0 ? <br /> : null}
+        {interaction ? <><strong><em>{interaction[1]}:</em></strong> {interaction[2]}</> : line}
+      </span>
+    )
+  })
+}
+
 export function SubsectionHelp({ paragraphs }: { paragraphs: readonly string[] }) {
   return (
     <div className="options-loadout-grid options-subsection-help-grid">
@@ -435,7 +458,7 @@ export function SubsectionHelp({ paragraphs }: { paragraphs: readonly string[] }
           const labelled = /^([^:.]{1,40}):\s+([\s\S]*)$/.exec(paragraph)
           return (
             <p key={paragraph} className="options-subsection-help-paragraph">
-              {labelled ? <><strong>{labelled[1]}:</strong><br />{labelled[2]}</> : paragraph}
+              {labelled ? <><strong>{labelled[1]}:</strong><br />{helpBody(labelled[2])}</> : helpBody(paragraph)}
             </p>
           )
         })}
@@ -581,7 +604,7 @@ interface SoundscapePartsProps extends SoundscapeControlsProps {
 }
 
 /** The soundscape's controls and their state, laid out by the host (`arrange`). */
-function SoundscapeParts({ preferences, onChange, help, framePresets = (grid) => grid, presetReorder, arrange }: SoundscapePartsProps) {
+function SoundscapeParts({ preferences, onChange, help, framePresets = (grid) => grid, presetReorder, onActivatePreset, arrange }: SoundscapePartsProps) {
   const channelSelectorRef = useRef<HTMLDivElement | null>(null)
   const channelHoldRef = useRef<{ pointerId: number; cancel: () => void } | null>(null)
   // A right press on a channel, until its release decides what it was: a
@@ -759,6 +782,7 @@ function SoundscapeParts({ preferences, onChange, help, framePresets = (grid) =>
   }
 
   const activatePreset = (preset: SoundscapePreset) => {
+    if (onActivatePreset) return onActivatePreset(preset)
     onChange(applySoundscapePreset(preferences, preset))
   }
 

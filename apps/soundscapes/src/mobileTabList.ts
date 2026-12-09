@@ -1,15 +1,10 @@
 /** The phone's tabs (MobileTabs.tsx draws them) and the one shown, remembered across launches. */
 
-export const MOBILE_TABS = [
-  { tab: 'dashboard', label: 'Dashboard', icon: 'fa-solid fa-play' },
-  { tab: 'songs', label: 'Songs', icon: 'fa-solid fa-compact-disc' },
-  { tab: 'soundscapes', label: 'Soundscapes', icon: 'fa-solid fa-podcast' },
-  { tab: 'schedules', label: 'Schedules', icon: 'fa-solid fa-clock' },
-  { tab: 'visualizer', label: 'Visualizer', icon: 'fa-solid fa-eye' },
-  { tab: 'soundstages', label: 'Soundstages', icon: 'fa-solid fa-sliders' },
-] as const
+import { SOUNDKEEPER_TABS, type SoundkeeperTab } from '@thockdown/visualizer/soundkeeper/soundkeeperTabs'
 
-export type MobileTab = typeof MOBILE_TABS[number]['tab']
+export const MOBILE_TABS = SOUNDKEEPER_TABS
+
+export type MobileTab = SoundkeeperTab
 
 const TAB_KEY = 'thockdown:mobile-tab'
 

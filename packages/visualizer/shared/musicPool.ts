@@ -8,7 +8,7 @@
  * song is left (it ended, or the listener moved on) only that song moves.
  * Nothing else in the list changes place because something played.
  *
- * There are two PLAY MODES:
+ * There are three PLAY MODES:
  *
  * - MIX: the list is ordered by each song's DUE, a number stored per song.
  *   A song that is left goes back in at `L x (least favorability in the pool
@@ -19,9 +19,10 @@
  *   song's due changes (`reinsertDue`). Dues are stored for the whole
  *   library, not per pool, so a change of sets or filter keeps the order of
  *   the songs that stay and drops the ones that leave.
- * - ORDER: the pool by file path; the song after the one playing is next,
- *   wrapping round at the end. Dues are not read or written, so the mix
- *   carries on from where it was when the mode is switched back.
+ * - FOLDER: the pool by its full file path; the song after the one playing is
+ *   next, wrapping round at the end. Dues are not read or written.
+ * - ARTIST: artist, album, title, then path; next is the song after the one
+ *   playing, wrapping round. Dues are not read or written.
  *
  * FAVORABILITY is `LIKE_FACTOR ^ likes`, `likes` being a whole number of
  * steps in -MAX_LIKES..MAX_LIKES stored per song (the same song in every set
@@ -35,13 +36,23 @@
  * at a random place.
  */
 
-export type PlayMode = 'mix' | 'order'
+import { songAlbumText, songArtistText, songListTitleText, songPathParts } from './audioPlayer'
 
-export const PLAY_MODES: readonly PlayMode[] = ['mix', 'order']
+export type PlayMode = 'mix' | 'folder' | 'artist'
 
-/** A stored value read as a play mode; anything else is the default, mix. */
+export const PLAY_MODES: readonly PlayMode[] = ['mix', 'folder', 'artist']
+
+/** How each play mode is named and drawn, the same in both apps. */
+export const PLAY_MODE_CHOICES: readonly { mode: PlayMode; label: string; icon: string }[] = [
+  { mode: 'mix', label: 'Priority', icon: 'fa-shuffle' },
+  { mode: 'folder', label: 'Folder order', icon: 'fa-folder-tree' },
+  { mode: 'artist', label: 'Artist and album', icon: 'fa-user' },
+]
+
+/** A stored value; `order` is the former name of folder mode. */
 export function sanitizePlayMode(value: unknown): PlayMode {
-  return value === 'order' ? 'order' : 'mix'
+  if (value === 'folder' || value === 'order') return 'folder'
+  return value === 'artist' ? 'artist' : 'mix'
 }
 
 /** How far a song can be liked or disliked, in steps. */
@@ -66,6 +77,9 @@ export interface QueuedSong {
   filePath: string
   due: number
   likes: number
+  artist?: string
+  album?: string
+  title?: string
 }
 
 /** Changes to dues, as [id, due] pairs. */
@@ -115,14 +129,43 @@ function isDigit(code: number): boolean {
   return code >= 48 && code <= 57
 }
 
-/** Folder order: file path (`comparePaths`), then id. */
+/** Folder order: decoded path components (`comparePaths`), then id. */
 export function comparePath(a: Pick<QueuedSong, 'id' | 'filePath'>, b: Pick<QueuedSong, 'id' | 'filePath'>): number {
-  return comparePaths(a.filePath, b.filePath) || a.id - b.id
+  const left = songPathParts(a.filePath).join('/')
+  const right = songPathParts(b.filePath).join('/')
+  return comparePaths(left, right) || compareExact(left, right) || a.id - b.id
 }
 
-/** The pool as the list it plays in, from its head. */
+function compareExact(a: string, b: string): number {
+  return a < b ? -1 : a > b ? 1 : 0
+}
+
+function compareDisplayedText(a: string, b: string): number {
+  return comparePaths(a, b) || compareExact(a, b)
+}
+
+/** Artist/album order, using the same fallback text the lists show. */
+export function compareArtistAlbum<T extends QueuedSong>(a: T, b: T): number {
+  const artist = compareDisplayedText(
+    songArtistText({ artist: a.artist ?? '' }),
+    songArtistText({ artist: b.artist ?? '' }),
+  )
+  if (artist !== 0) return artist
+  const album = compareDisplayedText(
+    songAlbumText({ album: a.album ?? '' }),
+    songAlbumText({ album: b.album ?? '' }),
+  )
+  if (album !== 0) return album
+  const title = compareDisplayedText(
+    songListTitleText({ title: a.title ?? '', filePath: a.filePath }),
+    songListTitleText({ title: b.title ?? '', filePath: b.filePath }),
+  )
+  return title || comparePath(a, b)
+}
+
+/** The pool in its selected play order, from its head. */
 export function queueOrder<T extends QueuedSong>(pool: readonly T[], mode: PlayMode): T[] {
-  return [...pool].sort(mode === 'order' ? comparePath : compareDue)
+  return [...pool].sort(mode === 'mix' ? compareDue : mode === 'folder' ? comparePath : compareArtistAlbum)
 }
 
 /**
@@ -241,8 +284,8 @@ export interface QueueMove<T> {
  */
 export function advance<T extends QueuedSong>(pool: readonly T[], mode: PlayMode, currentId: number | null): QueueMove<T> {
   if (pool.length === 0) return { song: null, changes: [] }
-  if (mode === 'order') {
-    const list = queueOrder(pool, 'order')
+  if (mode !== 'mix') {
+    const list = queueOrder(pool, mode)
     const at = currentId === null ? -1 : list.findIndex((song) => song.id === currentId)
     return { song: list[(at + 1) % list.length], changes: [] }
   }
@@ -258,7 +301,7 @@ export function advance<T extends QueuedSong>(pool: readonly T[], mode: PlayMode
  */
 export function choose<T extends QueuedSong>(pool: readonly T[], mode: PlayMode, currentId: number | null, chosenId: number): QueueMove<T> {
   const chosen = pool.find((song) => song.id === chosenId) ?? null
-  if (mode === 'order' || !chosen) return { song: chosen, changes: [] }
+  if (mode !== 'mix' || !chosen) return { song: chosen, changes: [] }
   const steps: Array<(songs: readonly T[]) => DueChanges> = [(songs) => toFrontDue(songs, chosenId)]
   if (currentId !== null && currentId !== chosenId) steps.push((songs) => reinsertDue(songs, currentId))
   const moved = compose(pool, steps)
@@ -272,9 +315,40 @@ export function choose<T extends QueuedSong>(pool: readonly T[], mode: PlayMode,
  * returns to the interrupted song. In folder order nothing moves.
  */
 export function stepBack(pool: readonly QueuedSong[], mode: PlayMode, currentId: number | null, previousId: number): DueChanges {
-  if (mode === 'order') return []
+  if (mode !== 'mix') return []
   const steps: Array<(songs: readonly QueuedSong[]) => DueChanges> = []
   if (currentId !== null && currentId !== previousId) steps.push((songs) => toFrontDue(songs, currentId))
   steps.push((songs) => toFrontDue(songs, previousId))
   return compose(pool, steps).changes
+}
+
+/** What tells one recording from another: the tags and the decoded length. */
+export type RecordingFacts = { title: string; artist: string; album: string; durationSec: number }
+
+const twinKeys = new WeakMap<object, string | null>()
+
+/** What identifies the recording a song file holds, or null when too little was read to tell. */
+export function twinKeyOf(song: RecordingFacts): string | null {
+  const cached = twinKeys.get(song)
+  if (cached !== undefined) return cached
+  const title = song.title.trim().toLowerCase()
+  // Decoded lengths of one file agree to the sample; a millisecond tells re-encodings apart.
+  const key = title && song.durationSec > 0
+    ? `${song.artist.trim().toLowerCase()}|${song.album.trim().toLowerCase()}|${title}|${Math.round(song.durationSec * 1000)}`
+    : null
+  twinKeys.set(song, key)
+  return key
+}
+
+/** `songs` with each recording once: the first copy (lowest id) stands for the rest. */
+export function oneEntryPerRecording<T extends RecordingFacts & { id: number }>(songs: readonly T[]): T[] {
+  const first = new Map<string, number>()
+  for (const song of songs) {
+    const key = twinKeyOf(song)
+    if (key !== null && (first.get(key) ?? Infinity) > song.id) first.set(key, song.id)
+  }
+  return songs.filter((song) => {
+    const key = twinKeyOf(song)
+    return key === null || first.get(key) === song.id
+  })
 }

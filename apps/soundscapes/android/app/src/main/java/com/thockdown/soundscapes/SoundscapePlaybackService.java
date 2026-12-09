@@ -82,9 +82,9 @@ public class SoundscapePlaybackService extends MediaBrowserService {
     private static final int CONTENT_STYLE_LIST = 1;
     private static final int CONTENT_STYLE_GRID = 2;
 
-    private static final String ACTION_PLAY = "com.thockdown.soundscapes.PLAY";
-    private static final String ACTION_PAUSE = "com.thockdown.soundscapes.PAUSE";
-    private static final String ACTION_NEXT = "com.thockdown.soundscapes.NEXT";
+    static final String ACTION_PLAY = "com.thockdown.soundscapes.PLAY";
+    static final String ACTION_PAUSE = "com.thockdown.soundscapes.PAUSE";
+    static final String ACTION_NEXT = "com.thockdown.soundscapes.NEXT";
     private static final String ACTION_PREVIOUS = "com.thockdown.soundscapes.PREVIOUS";
     private static final String ACTION_STOP = "com.thockdown.soundscapes.STOP";
 
@@ -96,7 +96,11 @@ public class SoundscapePlaybackService extends MediaBrowserService {
     /** The two extra buttons a car (Android Auto) and the media controls show beside the transport. */
     private static final String ACTION_NEXT_SOUNDSTAGE = "next_soundstage";
     private static final String ACTION_NEXT_SOUNDSCAPE = "next_soundscape";
-    /** The artwork the car and the lock screen show: the splash, decoded once. */
+    /** The car's Controls: the two channels switched, and the filter switched off (each tile shows what a press will do). */
+    private static final String ACTION_MUSIC_CHANNEL = "music_channel";
+    private static final String ACTION_SOUNDSCAPE_CHANNEL = "soundscape_channel";
+    private static final String ACTION_FILTER_OFF = "filter_off";
+    /** The artwork the car and the lock screen show: the splash logo, decoded once. */
     private android.graphics.Bitmap artwork;
 
     private SoundscapeSession soundscape;
@@ -114,12 +118,19 @@ public class SoundscapePlaybackService extends MediaBrowserService {
      */
     private volatile boolean started;
 
-    /** Redraw the started service from the session; false when it is not started. */
+    /**
+     * Redraw the service from the sessions; false when it is not started.
+     * A service only BOUND (Android Auto's browser) is redrawn too: its media
+     * session is what the car shows, and a state published only while
+     * started was left standing whenever something changed while merely
+     * bound, so the car's play button showed what had last been true.
+     */
     static boolean refreshIfRunning() {
+        HomeWidget.changed();
         SoundscapePlaybackService service = running;
-        if (service == null || !service.started) return false;
+        if (service == null) return false;
         MAIN.post(service::refresh);
-        return true;
+        return service.started;
     }
 
     /** The published soundscapes changed: browsers re-read the list. */
@@ -141,6 +152,7 @@ public class SoundscapePlaybackService extends MediaBrowserService {
                 AudioOutput.interact();
                 if (ACTION_NEXT_SOUNDSTAGE.equals(action)) music.nextStage();
                 else if (ACTION_NEXT_SOUNDSCAPE.equals(action)) soundscape.controlSkip(1);
+                else if (ACTION_SOUNDSCAPE_CHANNEL.equals(action)) switchSoundscapeChannel(!soundscape.channelOn());
             }
             @Override public void onPause() { pause(); }
             @Override public void onSkipToNext() { skip(1); }
@@ -207,8 +219,19 @@ public class SoundscapePlaybackService extends MediaBrowserService {
                 items.add(playable(FILTER_PREFIX + query, query, library.filterOn && query.equals(library.filterQuery) ? "In use" : null, null));
             }
         } else if (CONTROLS_ID.equals(parentId)) {
+            // The channels as the dashboard's toggles, named by what a press does.
+            boolean musicOn = music.channelOn();
+            boolean soundscapeOn = soundscape.channelOn();
+            items.add(playable(CONTROL_PREFIX + ACTION_MUSIC_CHANNEL, musicOn ? "Music off" : "Music on", null,
+                tile(musicOn ? R.drawable.ic_action_music_off : R.drawable.ic_action_music)));
+            items.add(playable(CONTROL_PREFIX + ACTION_SOUNDSCAPE_CHANNEL, soundscapeOn ? "Soundscape off" : "Soundscape on", null,
+                tile(soundscapeOn ? R.drawable.ic_action_soundscape_off : R.drawable.ic_action_soundscape)));
             items.add(playable(CONTROL_PREFIX + ACTION_NEXT_SOUNDSTAGE, "Next soundstage", null, tile(R.drawable.ic_action_soundstage)));
             items.add(playable(CONTROL_PREFIX + ACTION_NEXT_SOUNDSCAPE, "Next soundscape", null, tile(R.drawable.ic_action_soundscape)));
+            LibraryView library = LibraryView.of(music.catalog());
+            if (library.filterOn) {
+                items.add(playable(CONTROL_PREFIX + ACTION_FILTER_OFF, "Filter off", library.filterQuery, tile(R.drawable.ic_action_filter_off)));
+            }
         }
         result.sendResult(items);
     }
@@ -256,6 +279,12 @@ public class SoundscapePlaybackService extends MediaBrowserService {
             }
         } else if (mediaId.startsWith(FILTER_PREFIX)) {
             editCatalog("filter", mediaId.substring(FILTER_PREFIX.length()));
+        } else if (mediaId.equals(CONTROL_PREFIX + ACTION_MUSIC_CHANNEL)) {
+            switchMusicChannel(!music.channelOn());
+        } else if (mediaId.equals(CONTROL_PREFIX + ACTION_SOUNDSCAPE_CHANNEL)) {
+            switchSoundscapeChannel(!soundscape.channelOn());
+        } else if (mediaId.equals(CONTROL_PREFIX + ACTION_FILTER_OFF)) {
+            editCatalog("filter", "");
         } else if (mediaId.equals(CONTROL_PREFIX + ACTION_NEXT_SOUNDSTAGE)) {
             music.nextStage();
         } else if (mediaId.equals(CONTROL_PREFIX + ACTION_NEXT_SOUNDSCAPE)) {
@@ -263,6 +292,43 @@ public class SoundscapePlaybackService extends MediaBrowserService {
         } else {
             soundscape.controlPlayFrom(mediaId);
         }
+    }
+
+    /**
+     * The dashboard's channel toggles (Dashboard.tsx, mixTransport.ts's
+     * switchSoundscapeChannel), for the car: switched out, a channel falls
+     * silent; switched in while the mix is heard, it joins at once rather
+     * than waiting for the next play.
+     */
+    private void switchMusicChannel(boolean on) {
+        switchMusicChannel(this, on);
+        showControls();
+    }
+
+    private void switchSoundscapeChannel(boolean on) {
+        switchSoundscapeChannel(this, on);
+        showControls();
+    }
+
+    /** The music channel switched by a control outside the page: the car, or the home-screen widget. */
+    static void switchMusicChannel(Context context, boolean on) {
+        MusicSession music = MusicSession.get(context);
+        boolean heard = mixHeard(context);
+        music.setChannel(on);
+        if (on && heard) music.start();
+    }
+
+    static void switchSoundscapeChannel(Context context, boolean on) {
+        SoundscapeSession soundscape = SoundscapeSession.get(context);
+        boolean heard = mixHeard(context);
+        soundscape.setChannel(on, true);
+        if (on && heard && !soundscape.isAudible()) soundscape.controlPlay();
+    }
+
+    /** Whether anything is heard: the transport's pause, as mixTransport.ts's mixHeard. */
+    private static boolean mixHeard(Context context) {
+        MusicSession music = MusicSession.get(context);
+        return (music.isActive() && music.isPlaying()) || SoundscapeSession.get(context).isHeard();
     }
 
     private void editCatalog(String key, Object value) {
@@ -280,12 +346,15 @@ public class SoundscapePlaybackService extends MediaBrowserService {
             if (service == null) return;
             service.notifyChildrenChanged(SETS_ID);
             service.notifyChildrenChanged(FILTERS_ID);
+            // The Filter off tile comes and goes with the filter.
+            service.notifyChildrenChanged(CONTROLS_ID);
         });
     }
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
         String action = intent == null ? null : intent.getAction();
+        PlaybackLog.add("service: start command " + action + ", active " + active());
         if (ACTION_PLAY.equals(action)) play();
         else if (ACTION_PAUSE.equals(action)) pause();
         else if (ACTION_NEXT.equals(action)) skip(1);
@@ -309,6 +378,8 @@ public class SoundscapePlaybackService extends MediaBrowserService {
             }
             stopForeground(STOP_FOREGROUND_REMOVE);
             stopSelf();
+            // The session shows that nothing plays, whatever it last showed.
+            refresh();
             return START_NOT_STICKY;
         }
         started = true;
@@ -334,10 +405,12 @@ public class SoundscapePlaybackService extends MediaBrowserService {
             return;
         }
         AudioOutput.interact();
-        boolean withMusic = music.isActive();
-        android.util.Log.i("ThockdownAudio", "media play: music active " + withMusic + ", soundscape active " + soundscape.isActive());
-        if (withMusic) music.resume();
-        if (soundscape.isActive() || !withMusic) soundscape.controlPlay();
+        // The app's transport (mixTransport.ts's toggleMix): both channels
+        // play together, the music started rather than only resumed, so a
+        // play from the car is the same press as the app's.
+        android.util.Log.i("ThockdownAudio", "media play: music channel " + music.channelOn() + ", soundscape channel " + soundscape.channelOn());
+        if (music.channelOn()) music.start();
+        soundscape.controlPlay();
     }
 
     private void pause() {
@@ -387,6 +460,7 @@ public class SoundscapePlaybackService extends MediaBrowserService {
      * background): the caller ends what it started.
      */
     static boolean sourceChanged(android.content.Context context, boolean starting) {
+        HomeWidget.changed();
         if (refreshIfRunning()) return true;
         if (!starting) {
             MAIN.post(() -> {
@@ -406,14 +480,27 @@ public class SoundscapePlaybackService extends MediaBrowserService {
         }
     }
 
+    /** The channels last shown on the Controls tab, so a refresh with the same ones re-reads nothing. */
+    private String shownControls = null;
+
+    /** The car's Controls name each channel by what a press does: re-read when a channel was switched. */
+    private void showControls() {
+        String now = music.channelOn() + "|" + soundscape.channelOn();
+        if (now.equals(shownControls)) return;
+        boolean first = shownControls == null;
+        shownControls = now;
+        if (!first) notifyChildrenChanged(CONTROLS_ID);
+    }
+
     private void refresh() {
         if (running != this) return;
-        if (!started || !active()) {
-            if (started) {
-                // Everything ended while started: the service ends too.
-                started = false;
-                stopSelf();
-            }
+        showControls();
+        if (started && !active()) {
+            // Everything ended while started: the service ends too.
+            started = false;
+            stopSelf();
+        }
+        if (!active()) {
             // Bound by a browser with no session: nothing plays, and the
             // controls a browser offers are choosing a soundscape and play.
             session.setMetadata(null);
@@ -427,30 +514,23 @@ public class SoundscapePlaybackService extends MediaBrowserService {
             holdWakeLock(false);
             return;
         }
-        boolean withMusic = music.isActive();
-        boolean disconnected = !connection.isConnected();
-        boolean playing = !disconnected && ((withMusic && music.isPlaying()) || soundscape.isAudible());
-        String title = withMusic ? music.title() : soundscape.title();
-        String status = disconnected ? "Disconnected: play resumes" : withMusic
-            ? (playing ? "Playing" : "Paused") + (soundscape.isActive() ? " with " + soundscape.title() : "")
-            : statusText(playing);
+        Shown shown = shown(this, music, soundscape, connection);
+        boolean withMusic = shown.withMusic;
+        boolean playing = shown.playing;
+        String title = shown.title;
+        String status = shown.status;
+        org.json.JSONObject song = shown.song;
+        // The song's own cover where it has one (Joe 2026-12-04: lock screen and car only), else the logo.
+        android.graphics.Bitmap cover = withMusic && song != null ? music.heardCover() : null;
         MediaMetadata.Builder metadata = new MediaMetadata.Builder()
             .putString(MediaMetadata.METADATA_KEY_TITLE, title)
-            .putBitmap(MediaMetadata.METADATA_KEY_ART, artwork());
-        org.json.JSONObject song = withMusic ? music.heardEntry() : null;
+            .putBitmap(MediaMetadata.METADATA_KEY_ART, cover != null ? cover : artwork())
+            .putString(MediaMetadata.METADATA_KEY_ARTIST, shown.subtitle);
         if (song != null) {
-            // The song as its file tags it: artist (with the soundscape heard beside it), album and length,
-            // so the lock screen and a car show its position. The status line stays the notification's.
-            String artist = song.optString("artist", "").trim();
-            String beside = soundscape.isActive() ? soundscape.title() : "";
-            String line = artist.isEmpty() ? status : beside.isEmpty() ? artist : artist + "  |  " + beside;
-            metadata.putString(MediaMetadata.METADATA_KEY_ARTIST, line);
             String album = song.optString("album", "").trim();
             if (!album.isEmpty()) metadata.putString(MediaMetadata.METADATA_KEY_ALBUM, album);
             double durationSec = song.optDouble("durationSec", 0);
             if (durationSec > 0) metadata.putLong(MediaMetadata.METADATA_KEY_DURATION, Math.round(durationSec * 1000));
-        } else {
-            metadata.putString(MediaMetadata.METADATA_KEY_ARTIST, status);
         }
         session.setMetadata(metadata.build());
         Integer heardSong = withMusic ? music.heardSong() : null;
@@ -458,7 +538,12 @@ public class SoundscapePlaybackService extends MediaBrowserService {
         PlaybackState.Builder state = new PlaybackState.Builder();
         // Next soundstage only with music (a soundstage shapes the music alone).
         if (withMusic) state.addCustomAction(new PlaybackState.CustomAction.Builder(ACTION_NEXT_SOUNDSTAGE, "Next soundstage", R.drawable.ic_action_soundstage).build());
-        state.addCustomAction(new PlaybackState.CustomAction.Builder(ACTION_NEXT_SOUNDSCAPE, "Next soundscape", R.drawable.ic_action_soundscape).build());
+        // The soundscape's channel by what a press does, then the next soundscape while one is heard.
+        boolean soundscapeOn = soundscape.channelOn();
+        state.addCustomAction(new PlaybackState.CustomAction.Builder(ACTION_SOUNDSCAPE_CHANNEL,
+            soundscapeOn ? "Soundscape off" : "Soundscape on",
+            soundscapeOn ? R.drawable.ic_action_soundscape_off : R.drawable.ic_action_soundscape).build());
+        if (soundscapeOn) state.addCustomAction(new PlaybackState.CustomAction.Builder(ACTION_NEXT_SOUNDSCAPE, "Next soundscape", R.drawable.ic_action_soundscape).build());
         session.setPlaybackState(state
             .setActions(PlaybackState.ACTION_PLAY | PlaybackState.ACTION_PAUSE | PlaybackState.ACTION_PLAY_PAUSE
                 | PlaybackState.ACTION_SKIP_TO_NEXT | PlaybackState.ACTION_SKIP_TO_PREVIOUS
@@ -469,8 +554,67 @@ public class SoundscapePlaybackService extends MediaBrowserService {
                 song != null ? Math.round(music.heardPosition() * 1000) : PlaybackState.PLAYBACK_POSITION_UNKNOWN,
                 playing ? 1f : 0f, android.os.SystemClock.elapsedRealtime())
             .build());
+        if (!started) {
+            // Bound but not started (paused, or the warm renderer stocked):
+            // the car is shown the real state, and nothing enters the
+            // foreground, which only a started service may.
+            holdWakeLock(false);
+            return;
+        }
         startForegroundWith(buildNotification(title, status, playing));
         holdWakeLock(playing);
+    }
+
+    /**
+     * What every surface says is going on, worked out once: the lock screen
+     * and the car (refresh) and the home-screen widget (HomeWidget) read the
+     * same lines, so they cannot disagree.
+     */
+    static final class Shown {
+        final boolean withMusic;
+        /** What is HEARD: nothing while the audio device is disconnected. */
+        final boolean playing;
+        final String title;
+        /** The notification's status line. */
+        final String status;
+        /** Under the title: the song's artist with what it is heard with, else the status. */
+        final String subtitle;
+        /** The song heard, as the renderer describes it; null without music. */
+        final org.json.JSONObject song;
+
+        Shown(boolean withMusic, boolean playing, String title, String status, String subtitle, org.json.JSONObject song) {
+            this.withMusic = withMusic;
+            this.playing = playing;
+            this.title = title;
+            this.status = status;
+            this.subtitle = subtitle;
+            this.song = song;
+        }
+    }
+
+    static Shown shown(Context context, MusicSession music, SoundscapeSession soundscape, AudioConnection connection) {
+        boolean withMusic = music.isActive();
+        boolean disconnected = !connection.isConnected();
+        // What is HEARD, not what runs: a soundscape switched out of the mix plays on silent.
+        boolean soundscapeHeard = soundscape.isActive() && soundscape.channelOn();
+        boolean playing = !disconnected && ((withMusic && music.isPlaying()) || soundscape.isHeard());
+        String title = withMusic ? music.title() : soundscape.title();
+        String status = disconnected ? "Disconnected: play resumes" : withMusic
+            ? (playing ? "Playing" : "Paused") + (soundscapeHeard ? " with " + soundscape.title() : "")
+            : soundscape.channelOn() ? statusText(context, soundscape, playing) : "Soundscape switched off";
+        org.json.JSONObject song = withMusic ? music.heardEntry() : null;
+        String subtitle = status;
+        if (song != null) {
+            // The song as its file tags it, then what it is heard with:
+            // "[Crisp] Soundscape: Stormy Night" or "[Thocky] No Soundscape".
+            // The status line stays the notification's.
+            String artist = song.optString("artist", "").trim();
+            String stage = music.stageName();
+            String beside = (stage.isEmpty() ? "" : "[" + stage + "] ")
+                + (soundscapeHeard ? "Soundscape: " + soundscape.title() : "No Soundscape");
+            subtitle = artist.isEmpty() ? beside : artist + "  |  " + beside;
+        }
+        return new Shown(withMusic, playing, title, status, subtitle, song);
     }
 
     private void startForegroundWith(Notification notification) {
@@ -498,12 +642,6 @@ public class SoundscapePlaybackService extends MediaBrowserService {
             new Intent(this, SoundscapePlaybackService.class).setAction(action), immutable);
     }
 
-    @SuppressWarnings("deprecation")
-    /**
-     * The splash (launch_image), as the car's and lock screen's artwork:
-     * decoded once, at most ARTWORK_PX on its longer side (the car scales it;
-     * a full-size bitmap would cross the session's binder for nothing).
-     */
     /** The queue last given to the session, so a refresh with the same one sends nothing. */
     private String shownQueue = null;
 
@@ -528,29 +666,39 @@ public class SoundscapePlaybackService extends MediaBrowserService {
         session.setQueue(queue.isEmpty() ? null : queue);
     }
 
+    /**
+     * The splash logo with transparent corners (media_artwork; launch_image
+     * stays the splash itself), as the car's and lock screen's artwork, the
+     * sharp tile and the blurred background alike: decoded once, at most
+     * ARTWORK_PX on its longer side (the car scales it; a full-size bitmap
+     * would cross the session's binder on every metadata change for nothing).
+     * Shipped at 750 px with alpha; whether a surface honours the alpha or
+     * flattens it is that surface's choice, checked on a device.
+     */
     private android.graphics.Bitmap artwork() {
         if (artwork != null) return artwork;
         android.graphics.BitmapFactory.Options bounds = new android.graphics.BitmapFactory.Options();
         bounds.inJustDecodeBounds = true;
-        android.graphics.BitmapFactory.decodeResource(getResources(), R.drawable.launch_image, bounds);
+        android.graphics.BitmapFactory.decodeResource(getResources(), R.drawable.media_artwork, bounds);
         android.graphics.BitmapFactory.Options options = new android.graphics.BitmapFactory.Options();
         options.inSampleSize = Math.max(1, Integer.highestOneBit(Math.max(bounds.outWidth, bounds.outHeight) / ARTWORK_PX));
-        artwork = android.graphics.BitmapFactory.decodeResource(getResources(), R.drawable.launch_image, options);
+        artwork = android.graphics.BitmapFactory.decodeResource(getResources(), R.drawable.media_artwork, options);
         return artwork;
     }
 
     private static final int ARTWORK_PX = 512;
 
+    @SuppressWarnings("deprecation")
     private Notification.Action action(int icon, String title, PendingIntent intent) {
         return new Notification.Action.Builder(icon, title, intent).build();
     }
 
     /** What the notification says is going on: playing, paused, or scheduled, and until when, if it ends. */
-    private String statusText(boolean playing) {
+    private static String statusText(Context context, SoundscapeSession soundscape, boolean playing) {
         String status = soundscape.source() == SoundscapeSession.Source.SCHEDULE ? "Scheduled" : playing ? "Playing" : "Paused";
         long endsAt = soundscape.state().endsAtMs;
         if (endsAt < 0) return status;
-        return status + " until " + android.text.format.DateFormat.getTimeFormat(this).format(new java.util.Date(endsAt));
+        return status + " until " + android.text.format.DateFormat.getTimeFormat(context).format(new java.util.Date(endsAt));
     }
 
     @Override

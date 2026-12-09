@@ -83,7 +83,7 @@ const FADE_OUT_TIME_CONSTANT_SEC = 0.025;
  * long, where a settings change within one is a splice of a few
  * milliseconds. Longer fades (the mobile app's schedule) are the session's.
  */
-export const SOUNDSCAPE_SWITCH_SEC = 2;
+export const SOUNDSCAPE_SWITCH_SEC = 0.5;
 
 export class SoundscapeEngine {
   private playbackFactory: SoundscapePlaybackFactory = createLivePlayback;
@@ -97,8 +97,6 @@ export class SoundscapeEngine {
   /** The preset the sent settings last matched (kept through edits off it): another one is a change of soundscape, not of settings. */
   private sentPresetId: string | null = null;
   private volumeTarget = -1;
-  /** The soundscape's channel in the host's mix (setChannel): switched out, it plays on silent. */
-  private channelOn = true;
   /** A slow fade from silence for the next start (fadeInNextStart); null for the usual quick one. */
   private startFadeSec: number | null = null;
   private preferences: SoundscapePreferences | null = null;
@@ -124,24 +122,20 @@ export class SoundscapeEngine {
    * open at full volume. Only the volume fades. Dropped if what is applied
    * next is silent, so a later start by hand is quick again.
    */
+  private switchSec = SOUNDSCAPE_SWITCH_SEC;
+
   fadeInNextStart(seconds: number): void {
     this.startFadeSec = seconds;
   }
 
   /**
-   * Switch the soundscape's channel in or out of the host's mix (the phone
-   * dashboard's soundscape button). Switched out, it is silent but keeps
-   * playing, so switching it back in carries on rather than starting over;
-   * nothing else about playback changes.
+   * Plays `preferences`. A change of soundscape crosses over `switchSec`
+   * (default SOUNDSCAPE_SWITCH_SEC; the desktop schedule passes LONG,
+   * docs/fades.md).
    */
-  setChannel(on: boolean): void {
-    if (on === this.channelOn) return;
-    this.channelOn = on;
-    if (this.preferences && this.playback) this.update(this.preferences);
-  }
-
-  apply(preferences: SoundscapePreferences): void {
+  apply(preferences: SoundscapePreferences, switchSec = SOUNDSCAPE_SWITCH_SEC): void {
     this.preferences = preferences;
+    this.switchSec = switchSec;
     if (!isSoundscapeAudible(preferences)) {
       this.recovery.cancel();
       this.startFadeSec = null;
@@ -192,7 +186,7 @@ export class SoundscapeEngine {
   private update(preferences: SoundscapePreferences): void {
     const playback = this.playback;
     if (!playback) return;
-    const volume = this.channelOn ? preferences.masterVolume : 0;
+    const volume = preferences.masterVolume;
     if (this.volumeTarget !== volume) {
       // A glide reaching ~98% of the target in four time constants.
       const fade = this.volumeTarget < 0 && this.startFadeSec !== null ? this.startFadeSec / 4 : VOLUME_TIME_CONSTANT_SEC;
@@ -209,7 +203,7 @@ export class SoundscapeEngine {
       // the soundscape that plays, so its id stays put.
       const switching = this.sentConfiguration !== null
         && preferences.activePresetId !== this.sentPresetId;
-      playback.configure(configuration, switching ? SOUNDSCAPE_SWITCH_SEC : 0);
+      playback.configure(configuration, switching ? this.switchSec : 0);
       this.sentConfiguration = serialised;
     }
     this.sentPresetId = preferences.activePresetId;

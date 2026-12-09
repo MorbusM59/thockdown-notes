@@ -16,6 +16,7 @@
  * The functions it defines on globalThis:
  * - musicInit(json): `{ sampleRate, spliceMarginSec }`; the EQ bands are the
  *   desktop's (musicEqCurve.ts's EQ_BAND_FREQUENCIES_HZ at EQ_BAND_Q);
+ * - musicClear(): drop the stream (the pool emptied), as a fresh init.
  * - musicConfigure(json): MusicSettings (the soundstage; `cut` for a skip or
  *   a seek, which drops the stream from the splice on);
  * - musicSong(songId, sourceRate, offsetFrames): the audio appended next is
@@ -72,6 +73,8 @@ let engine: RenderAheadEngine<MusicSettings> | null = null;
 let voice: MusicVoice | null = null;
 let resampler: StreamResampler | null = null;
 let outputRate = 48000;
+let marginSec = 0;
+let spectrumBands = 0;
 let catalog: MusicCatalog = EMPTY_CATALOG;
 let rotation: MusicRotation = [];
 const tasks: Array<() => void> = [];
@@ -81,15 +84,28 @@ let spectrum: SpectrumFrames | null = null;
 const scope = globalThis as unknown as Record<string, unknown>;
 
 scope.musicInit = (json: string): string => {
-  const { sampleRate, spliceMarginSec } = JSON.parse(json) as { sampleRate: number; spliceMarginSec: number };
+  const { sampleRate, spliceMarginSec: margin } = JSON.parse(json) as { sampleRate: number; spliceMarginSec: number };
   const bands = EQ_BAND_FREQUENCIES_HZ.map((frequencyHz) => ({ frequencyHz, q: EQ_BAND_Q }));
   outputRate = sampleRate;
+  marginSec = margin;
   voice = new MusicVoice(sampleRate, bands);
   resampler = null;
   spectrum = null;
   tasks.length = 0;
   rendered.length = 0;
-  engine = new RenderAheadEngine<MusicSettings>(voice, sampleRate, spliceMarginSec, (chunk) => rendered.push(chunk), (work) => tasks.push(work));
+  engine = new RenderAheadEngine<MusicSettings>(voice, sampleRate, margin, (chunk) => rendered.push(chunk), (work) => tasks.push(work));
+  return 'ok';
+};
+
+/**
+ * Clear the stream (the pool emptied): a new voice and engine, as at init,
+ * so nothing queued or rendered of the last song is played or named again.
+ * The spectrum is kept; the soundstage is configured again by the caller.
+ */
+scope.musicClear = (): string => {
+  const bands = spectrum ? spectrumBands : 0;
+  (scope.musicInit as (json: string) => string)(JSON.stringify({ sampleRate: outputRate, spliceMarginSec: marginSec }));
+  if (bands > 0) (scope.musicSpectrum as (bands: number) => string)(bands);
   return 'ok';
 };
 
@@ -98,6 +114,14 @@ scope.musicConfigure = (json: string): string => {
   // A cut drops the stream from the splice on: what the old song's resampler still holds goes with it.
   if (settings.cut) resampler = null;
   engine?.configure(settings);
+  // What follows a cut is another song: an entry from silence (musicEnter) may not go back past it.
+  if (settings.cut) engine?.markCut();
+  return 'ok';
+};
+
+/** Render again from the playhead, nothing from before a silence carried over (RenderAheadEngine.enter). */
+scope.musicEnter = (): string => {
+  engine?.enter();
   return 'ok';
 };
 
@@ -135,7 +159,10 @@ scope.musicEnd = (): string => {
 
 scope.musicStep = (playedFrame: number, maxChunks: number, spliceMarginSec?: number, heardFrame?: number): string => {
   if (!engine || !voice) return '{"chunks":[],"ahead":0,"at":null,"next":-1}';
-  if (spliceMarginSec !== undefined) engine.setMargin(spliceMarginSec);
+  if (spliceMarginSec !== undefined) {
+    marginSec = spliceMarginSec;
+    engine.setMargin(spliceMarginSec);
+  }
   engine.played(playedFrame);
   // The stream frame heard at the playhead: the voice reads the stream in
   // order, one chunk per chunk rendered, so the two differ by a constant
@@ -169,6 +196,7 @@ scope.musicStep = (playedFrame: number, maxChunks: number, spliceMarginSec?: num
 };
 
 scope.musicSpectrum = (bands: number): string => {
+  spectrumBands = bands;
   spectrum = bands > 0 ? new SpectrumFrames(outputRate, logBandEdges(bands)) : null;
   if (spectrum) engine?.rerender();
   return 'ok';
@@ -202,6 +230,9 @@ scope.musicQueueJson = (limit: number): string =>
  * Whether the pool holds the song `songId`, or any song at all (-1):
  * MusicRenderer.java's followPool, which plays what the pool holds.
  */
+/** How many songs the pool holds: how many a start may pass over before nothing in it can be played. */
+scope.musicPoolSize = (): string => String(poolOf(poolCatalog(), rotation).length);
+
 scope.musicPoolHolds = (songId: number): string => {
   const pool = poolOf(poolCatalog(), rotation);
   return String(songId < 0 ? pool.length > 0 : pool.some((song) => song.id === songId));
@@ -235,7 +266,15 @@ scope.musicPoolSet = (setId: number): string => {
   return 'ok';
 };
 
-const poolCatalog = (): MusicCatalog => (poolSet < 0 ? catalog : { ...catalog, activeSetIds: [poolSet], filter: EMPTY_CATALOG.filter });
+/** The schedule's catalog, built once per catalog and set, so the pool computed from it is kept (musicLibrary.ts's poolOf). */
+let scheduled: { from: MusicCatalog; set: number; catalog: MusicCatalog } | null = null;
+const poolCatalog = (): MusicCatalog => {
+  if (poolSet < 0) return catalog;
+  if (!scheduled || scheduled.from !== catalog || scheduled.set !== poolSet) {
+    scheduled = { from: catalog, set: poolSet, catalog: { ...catalog, activeSetIds: [poolSet], filter: EMPTY_CATALOG.filter } };
+  }
+  return scheduled.catalog;
+};
 
 /**
  * What this renderer played, for PREVIOUS: kept for as long as the renderer
@@ -259,6 +298,18 @@ function played(move: RotationMove): string {
 scope.musicNext = (previousId: number): string => {
   settle();
   return played(nextSong(poolCatalog(), rotation, previousId < 0 ? null : previousId));
+};
+
+/**
+ * The song NEXT would play after `currentId`, without playing it: the
+ * rotation and the history are left as they are. MusicRenderer.java opens
+ * that song's file ahead of time (`prepareNext`), so a press of next does not
+ * wait on Android opening it.
+ */
+scope.musicPeekNext = (currentId: number): string => {
+  settle();
+  const song = nextSong(poolCatalog(), rotation, currentId < 0 ? null : currentId).song;
+  return song ? JSON.stringify({ id: song.id, uri: song.filePath }) : 'null';
 };
 
 scope.musicJump = (currentId: number, direction: number): string => {

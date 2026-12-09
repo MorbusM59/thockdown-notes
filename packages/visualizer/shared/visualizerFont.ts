@@ -2,7 +2,7 @@ import { isMonoFontKey, type MonoFontKey } from '../visualizer/visualizerFonts'
 
 /**
  * The visualizer scene's typography, one setting for every visualizer and
- * independent of the editor's: Options > Visualizer's font on the desktop
+ * independent of the editor's: Soundkeeper > Visualizer's font on the desktop
  * (its size remembered per size mode, in App's fontSizesByMode), the
  * Visualizer tab's Font on the phone, the same controls and ranges on both.
  * The scene is a grid of SQUARE boxes, so where the editor has an x-box and
@@ -34,13 +34,14 @@ export const DEFAULT_VISUALIZER_FONT: VisualizerFont = {
 
 /**
  * The font the scene draws with in double size mode, where the page itself is
- * drawn at twice the size. The TEXT keeps its regular on-screen size and only
- * the box's SPACING (box minus font) doubles: the font is halved, and the ratio
- * becomes 1 + 2 x (boxSize - 1), so a box grows only by its spacing. The phone,
- * whose page is not doubled, doubles this font's box itself (VisualizerPage.tsx).
+ * drawn at twice the size (desktop: the window's zoom; phone: the WebView laid
+ * out at half the screen and scaled up 2x, MainActivity's x n mode). The font
+ * is halved and the box follows it (box = font x line height), so text and
+ * boxes keep their regular on-screen size, drawn at half the resolution.
+ * Both apps call this; there is no second rule.
  */
 export function visualizerFontForMode(font: VisualizerFont, isDoubleSize: boolean): VisualizerFont {
-  return isDoubleSize ? { ...font, sizePx: font.sizePx / 2, boxSize: 2 * font.boxSize - 1 } : font
+  return isDoubleSize ? { ...font, sizePx: font.sizePx / 2 } : font
 }
 
 /** A font size on its 0.5px step, inside its range. */

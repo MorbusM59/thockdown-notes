@@ -8,3 +8,5 @@
 @import '@thockdown/soundscape/soundscape.css';
 @import '@thockdown/interaction/sidebarFrame.css';
 @import '@thockdown/visualizer/library/library.css';
+@import '@thockdown/visualizer/schedule/schedule.css';
+@import '@thockdown/visualizer/soundkeeper/soundkeeper.css';

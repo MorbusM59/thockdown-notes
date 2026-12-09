@@ -221,10 +221,15 @@ let unsubscribeSignals: (() => void) | null = null
 
 /** The loudness gain the last frame read (`tick`). */
 let gain = 1
-/** How far below full scale a window's peak may be and still give a full response (`loudnessGain`); the reader's Response setting. */
+/** How far below the reference loudness the music may be and still give a full response (`loudnessGain`); the reader's Response setting. */
 let headroomDb = 5
 /** The music's peak around the listener (the analysis's window, linear, full scale), which a soundscape hit is masked by; 0 with no music. */
-let musicPeak = 0
+/**
+ * The music's peak around the listener (the decoded window's), NaN while it
+ * is not known: from a play or a resync until the decoding reaches the
+ * listener, a few seconds in which the music is already heard.
+ */
+let musicPeak = NaN
 /** Each tracker's response to the soundscape's hits since the last frame, in `trackerRaw`'s order. */
 const soundscapeRaw = new Float64Array(VISUALIZER_TRACKERS.length)
 /**
@@ -330,6 +335,13 @@ function traceCaret(listenerTime: number, heardTime: number): void {
   appendBeatTrace(`caret el=${musicListening().currentTime.toFixed(3)} listener=${listenerTime.toFixed(3)} heard=${heardTime.toFixed(3)} mapBeat=${(heardTime - map.phase * map.period).toFixed(3)} mapPer=${map.period.toFixed(4)} drawn=${drawnDips} clocks=${clocks.size} frames=${framesSinceTrace}`)
   drawnDips = 0
   framesSinceTrace = 0
+  for (const band of bands) appendBeatTrace(`band sec ${bandLabel(band)} published=${band.published.toFixed(2)} gain=${gain.toFixed(2)}`)
+}
+
+/** How a band reads in the beat trace: its mix's weights (thump/pierce/tick) and its fall, which tell the elements apart. */
+function bandLabel(band: Band): string {
+  const { mix, fallSec } = band.channel
+  return `mix=${mix.thump.toFixed(2)}/${mix.pierce.toFixed(2)}/${mix.tick.toFixed(2)} fall=${fallSec.toFixed(2)}`
 }
 
 function send(request: AnalysisRequest): void {
@@ -369,12 +381,10 @@ function receive(answer: AnalysisAnswer): void {
   } else if (!(answer.heardTime - barBeatTime < MAP_BEAT_LOSS_SEC)) {
     barBeatTime = barBeat = barBeatPeriod = NaN
   }
-  // Until the decoding has reached the listener there is no peak to read:
-  // the last gain holds rather than reading as silence.
-  if (!Number.isNaN(answer.peak)) {
-    gain = loudnessGain(answer.peak, headroomDb)
-    musicPeak = answer.peak
-  }
+  // Until the decoding has reached the listener there is no peak or loudness
+  // to read: the last of each holds rather than reading as silence.
+  if (!Number.isNaN(answer.peak)) musicPeak = answer.peak
+  if (!Number.isNaN(answer.loudness)) gain = loudnessGain(answer.loudness, headroomDb)
   for (const line of answer.traceLines) appendBeatTrace(line)
   if (semitoneSubscribers.size > 0) {
     for (const subscriber of semitoneSubscribers) {
@@ -508,9 +518,9 @@ function restartAnalysis(listenerTime: number): void {
 
 /**
  * The response for what the listener hears at `listenerTime`, from the
- * element's mixed response (`raw`, `mixResponse` of the trackers'), at `gain` (`loudnessGain`: how near full scale the track's peak
- * around the listener comes), so a track mixed quiet, or a quiet passage
- * between loud ones, pulses less than one at full scale. Every tracker is
+ * element's mixed response (`raw`, `mixResponse` of the trackers'), at `gain` (`loudnessGain`: how near a correctly mastered song's loudness the
+ * music around the listener comes), so a quiet song, or a quiet passage
+ * between loud ones, pulses less than a full one. Every tracker is
  * scaled alike, and a hit's strength (`onHit`) with it; a clock
  * (the caret's beat) is not, being a beat rather than a level.
  */
@@ -525,7 +535,10 @@ function respond(band: Band, raw: number, listenerTime: number, gain: number): n
     // Judged before the gain, which only scales what is shown: a gain that
     // moves (the decoding reaching the listener, a loud passage coming into
     // the window) must not read as the music rising.
-    if (!band.rising)     band.onHit?.(gain * raw, listenerTime)
+    if (!band.rising) {
+      band.onHit?.(gain * raw, listenerTime)
+      if (isBeatTraceOn()) appendBeatTrace(`band hit ${bandLabel(band)} at=${listenerTime.toFixed(3)} raw=${raw.toFixed(2)} gain=${gain.toFixed(2)} shown=${(gain * raw).toFixed(2)}`)
+    }
     band.rising = true
     band.peak = raw
     band.peakTime = listenerTime
@@ -567,7 +580,7 @@ function publish(subscriber: Band | Clock, response: number): void {
 
 let visualDelaySec = 0
 
-/** Sets how far below full scale a track's peak may be and still give a full response (`VisualizerSettings.responseDb`). */
+/** Sets how far below the reference loudness the music may be and still give a full response (`VisualizerSettings.responseDb`). */
 export function setBeatResponseHeadroomDb(db: number): void {
   headroomDb = db
 }
@@ -600,7 +613,10 @@ function takeSoundscape(now: number): void {
   if (hits.length === 0) return
   const weights = soundscapeSignalWeights()
   const reads = readsOf()
-  const peak = musicHeard() ? musicPeak : 0
+  // Music heard at a level not yet known masks as a track at full scale: read
+  // as silence, it left every drop, drip and chime unmasked (full strength)
+  // for the seconds the decoding took to reach the listener after a play.
+  const peak = !musicHeard() ? 0 : Number.isNaN(musicPeak) ? 1 : musicPeak
   for (const hit of hits) {
     if (now - hit.at > HIT_LATE_SEC) {
       soundscapeTrace.late++
@@ -776,7 +792,7 @@ function forgetMusic(): void {
   // An answer to the last ask before the stop describes a moment that has passed.
   pendingRaw.fill(0)
   trackerRaw.fill(0)
-  musicPeak = 0
+  musicPeak = NaN
   for (const subscriber of clocks) setLocked(subscriber, false)
   for (const subscriber of semitoneSubscribers) subscriber.listener(NaN, null, null, NaN)
 }

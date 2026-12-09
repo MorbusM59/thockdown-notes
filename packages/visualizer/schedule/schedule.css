@@ -1,0 +1,152 @@
+/* The timer's lengths (TimerPicker.tsx): a duration in one line, never
+   wrapped; half a button tall, like a schedule entry's picks, so the grid's
+   gap stays. Both apps. */
+.options-loadout-btn.timer-btn {
+  aspect-ratio: 2;
+  font-size: var(--timer-btn-font-size, calc(15px * var(--ui-font-scale)));
+  line-height: 1;
+  white-space: nowrap;
+}
+
+/* The timer's grid: its rows as tall as the half-height lengths. */
+.options-loadout-grid.timer-grid {
+  grid-auto-rows: auto;
+}
+
+/* The schedule (ScheduleRows.tsx): its entries, one under another, each six
+   buttons wide; placement is each grid's own, row by row, so only the spans
+   are written. */
+/* An entry's wrapper is what a drag moves and marks as its target (the
+   reorder's source and target attributes land on it), and it is exactly the
+   size of the subsection box inside it, so it takes that box's corners: an
+   outline follows its own element's radius, and this one had none. */
+.mobile-schedule-slot {
+  border-radius: var(--border-radius-small);
+}
+
+/* The entries are subsections of the tab like any other, spaced by the
+   tab's own rule: the wrapper only groups them for assistive technology. */
+.mobile-schedule {
+  display: contents;
+}
+
+/* An entry's two rows on one grid of 72 columns (ScheduleRows.tsx): a
+   button spans 12, a chip 6, a time field 9 and a day 9, so both rows share
+   the gaps. (The desktop's narrower sidebar uses 24 columns, sidebar.css:
+   the same widths in theory, but sub-pixel rounding differs, so the phone
+   keeps its own.) Every row is one chip tall, a chip being a twelfth of the width
+   less its eleven gaps. */
+/* Twelve chip columns whose gaps are the panel's button gap, so two chips
+   and the gap between them are exactly one of the six-wide grid's buttons. */
+.mobile-schedule-grid {
+  display: grid;
+  grid-template-columns: repeat(72, minmax(0, 1fr));
+  grid-auto-rows: calc((100cqw - 11 * var(--toolbar-options-gap)) / 12);
+  gap: var(--toolbar-options-gap);
+}
+
+.sidebar-options-content .mobile-schedule-grid > * {
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  font-size: calc(12px * var(--ui-font-scale));
+  font-variant-numeric: tabular-nums;
+}
+
+.mobile-schedule-chip {
+  grid-column: span 6;
+}
+
+.mobile-schedule-label {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+/* The on, song set, soundscape and edit buttons (and the "+"): a regular
+   button, two chips by two rows, its mark at a regular button's icon size. */
+.sidebar-options-content .mobile-schedule-grid > .mobile-schedule-button {
+  grid-column: span 12;
+  grid-row: span 2;
+  font-size: var(--mobile-button-icon-size, 18px);
+}
+
+.sidebar-options-content .mobile-schedule-time {
+  grid-column: span 9;
+  font-size: calc(14px * var(--ui-font-scale));
+}
+
+.mobile-schedule-day,
+.mobile-schedule-calendar {
+  grid-column: span 9;
+}
+
+/* The entry's picker, below its two rows: the panel's six-wide button grid
+   for every kind; a time's choices are its digits, at a time field's size. */
+.sidebar-options-content .mobile-schedule-pick {
+  aspect-ratio: 2;
+  font-size: calc(16px * var(--ui-font-scale));
+  font-variant-numeric: tabular-nums;
+}
+
+.mobile-schedule-entry {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-regular);
+  container-type: inline-size;
+}
+
+/* The open picker: a box drawn as a song's cell in a song set, its choices
+   one regular spacing in from its border all round. */
+.mobile-schedule-picker {
+  box-sizing: border-box;
+  padding: var(--spacing-regular);
+  border: 1px solid var(--btn-border-default);
+  border-radius: var(--border-radius-small);
+  background: var(--btn-bg-default);
+  container-type: inline-size;
+}
+
+.mobile-schedule-grid.is-off > :not(.mobile-schedule-on, .mobile-schedule-edit) {
+  opacity: 0.4;
+}
+
+.mobile-schedule-button.is-drop-target {
+  outline: 2px solid var(--color-text-80);
+}
+
+.mobile-schedule-button.is-drop-target > * {
+  opacity: 0.2;
+}
+
+/* A schedule entry docks its name, then delete (and the phone's help, its
+   app laying the row out on its own six columns). */
+.preset-dock-row.soundkeeper-schedule-dock-row {
+  grid-template-columns: 1fr var(--entry-height);
+}
+
+/* Its mix: half-height rows, the phone's volume alone, then music and
+   soundscape side by side, split by the dock's own gap. */
+.sidebar-plain-dock .soundkeeper-schedule-dock-sliders {
+  display: flex;
+  gap:     var(--toolbar-options-gap);
+}
+
+.sidebar-plain-dock .soundkeeper-schedule-dock-slider {
+  display: flex;
+  flex:    1 1 0;
+  min-width: 0;
+  --canonical-scroll-thickness: calc(var(--entry-height) / 2);
+  --canonical-scroll-handle-thickness: calc(
+    var(--canonical-scroll-thickness) - (var(--canonical-scroll-handle-gap) * 2)
+  );
+}
+
+.sidebar-plain-dock .soundkeeper-schedule-dock-slider > * {
+  flex:      1 1 0;
+  min-width: 0;
+}
+

@@ -25,6 +25,8 @@ run() {
 run ScheduleWithoutExactAlarmsTest || { adb shell dumpsys alarm | grep -n -i "soundscapes\|history" | head -40; exit 1; }
 adb shell appops set "$APP" SCHEDULE_EXACT_ALARM allow
 run ScheduleWithExactAlarmsTest
+# Along a chain of three entries the phone volume only steps up, the rest made up in the mix (needs exact alarms: the schedule is in force).
+run ScheduleChainVolumeTest
 # Revoked in the system settings: the system cancels the alarm, and the schedule must read off.
 adb shell appops set "$APP" SCHEDULE_EXACT_ALARM deny
 run ScheduleWithoutExactAlarmsTest || { adb shell dumpsys alarm | grep -n -i "soundscapes\|history" | head -40; exit 1; }
@@ -32,7 +34,27 @@ run ScheduleWithoutExactAlarmsTest || { adb shell dumpsys alarm | grep -n -i "so
 # The music files the beat analysis reads by range, through a real WebView.
 run MusicFileServerRangeTest
 
-# A seek into a VBR MP3 decodes the audio at the time it reports, and what stepping there costs.
-adb logcat -c
-run SongDecoderSeekTest
-adb logcat -d -s SongDecoderSeekTest
+# The frame the music reports its position with is heard now, through a real AudioTrack.
+run MusicReportClockTest
+
+# A deep jump into a long constant-bitrate mp3 plays what playing from the start reaches, sample for sample.
+run Mp3DeepJumpTest
+
+# A halt (disconnected) freezes the reported frame, is announced, and resumes from the frozen frame.
+run OutputHaltTest
+
+# Nothing queued before a silence (a pause, a halt) is heard after it: every start renders afresh.
+run CleanEntryTest
+
+
+# A change of sound and of the phone's volume is made where nothing is heard, through a real AudioTrack.
+run SilentChangeTest
+
+# A song changed while the visualizer reads the music is heard as soon as a flat-out one, and the paced refill never runs dry.
+run PacedRefillTest
+
+# Songs chained with no fade decode to exactly their own frames (encoder delay and padding trimmed).
+run GaplessDecodeTest
+
+# A start with the app in the background, fed less than the deep buffer, is heard (the track's start threshold is ours).
+run DeepStartTest

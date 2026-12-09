@@ -53,6 +53,18 @@ export function rememberSidebarSection(sections: SidebarSections, mode: SidebarM
   return sections[view] === mode ? sections : { ...sections, [view]: mode };
 }
 
+/**
+ * The SOUNDKEEPER view's sections: the Soundkeeper app's tabs
+ * (packages/visualizer/soundkeeper/soundkeeperTabs.ts) that the desktop
+ * draws so far, each a panel scrolled by the sidebar's content box.
+ */
+export type SoundkeeperSection = 'dashboard' | 'songs' | 'soundscapes' | 'soundstages' | 'schedules' | 'visualizer';
+export const SOUNDKEEPER_SECTIONS: readonly SoundkeeperSection[] = ['dashboard', 'songs', 'soundscapes', 'soundstages', 'schedules', 'visualizer'];
+
+export function isSoundkeeperSection(mode: unknown): mode is SoundkeeperSection {
+  return SOUNDKEEPER_SECTIONS.includes(mode as SoundkeeperSection);
+}
+
 export function sanitizeSidebarSections(input: unknown): SidebarSections {
   const candidate = (input ?? {}) as Partial<Record<SidebarListView, unknown>>;
   return {

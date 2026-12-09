@@ -119,7 +119,7 @@ const HELP_GUIDE_CHAPTER_CONTENTS: string[] = [
 - Flags stay with the note when the column is hidden.
 
 ### [Spell Check](#spell-check)
-- **On or off**: Options → [Feature Toggles](${guideLink('APPEARANCE-SETTINGS', 'feature-toggles')}). It checks the slot you are typing in.
+- **On or off**: General Options → [Feature Toggles](${guideLink('APPEARANCE-SETTINGS', 'feature-toggles')}). It checks the slot you are typing in.
 - **Dictionaries**: Options → Tools → Spell Checking. Click a dictionary's icon to use it, type over its name to rename it, the pen to see and edit its words. The dock below imports Hunspell dictionaries and resets the open one.
 - **Add a word to your User Dictionary**: \`Ctrl+D\`.
 - **Correct a word**: \`Shift+Space\` replaces the nearest marked word before the caret; press again for the next suggestion.
@@ -128,9 +128,9 @@ const HELP_GUIDE_CHAPTER_CONTENTS: string[] = [
 - A trail along the line you are typing in. **On or off**: [Feature Toggles](${guideLink('APPEARANCE-SETTINGS', 'feature-toggles')}). **Tune**: Options → Glitz → Typing Trail. **Color**: Colors → Editor Boxes.
 
 ### [Visualizer](#visualizer)
-- **Grid Beat**: the caret, the edge and the pane of the active slot follow the music. On or off in [Feature Toggles](${guideLink('APPEARANCE-SETTINGS', 'feature-toggles')}); tuned in Options → Glitz → Grid Beat.
-- **Visualizer scene**: \`F5\` or the eye in the music player. Tuned in Options → Glitz → Visualizer; its colors are part of the layout.
-- **Beat detection**: Options → Advanced → Beat Detection. Every effect mixes three kinds of hits: **Thump** (kick, bass), **Pierce** (snare, clap) and **Tick** (hats, shakers). To line the effects up with what you hear, press the strip at the top: a drum loop plays and the strip flashes on its kick, snare and hats. Right-click for the next loop; press again or Escape to stop. Use Left and Right (Up and Down for steps of 10), or scroll over the strip, until the flashes land exactly on the drums. This sets the **delay** for your current output device.
+- **Grid Beat**: the caret, the edge and the pane of the active slot follow the music. On or off in [Feature Toggles](${guideLink('APPEARANCE-SETTINGS', 'feature-toggles')}); tuned in Soundkeeper → Visualizer → Grid Beat.
+- **Visualizer scene**: \`F5\` or the eye in the music player. Tuned in Soundkeeper → Visualizer; its colors are part of the layout.
+- **Beat detection**: Soundkeeper → Visualizer → Beat Detection. Every effect mixes three kinds of hits: **Thump** (kick, bass), **Pierce** (snare, clap) and **Tick** (hats, shakers). To line the effects up with what you hear, press the strip at the top: a drum loop plays and the strip flashes on its kick, snare and hats. Right-click for the next loop; press again or Escape to stop. Use Left and Right (Up and Down for steps of 10), or scroll over the strip, until the flashes land exactly on the drums. This sets the **delay** for your current output device.
 - In the scene:
   - **Play a song**: click it in the song list on the left.
   - **Add or remove a set**: click it in the list on the right; hold to play that set alone.
@@ -182,9 +182,10 @@ const HELP_GUIDE_CHAPTER_CONTENTS: string[] = [
   `## Sidebar & Search
 
 ### [Sidebar Views](#sidebar-views)
-- The icons at the top switch between **Notes**, **Images**, **Songs**, **Soundscapes**, **Find** and **Options**.
+- The icons at the top switch between **Notes**, **Images**, **Find** and **Soundkeeper**, then two split cells: **Layouts** over **Keystroke Sounds** and **General Options** over **Options**.
 - **Notes** has four sections: **Date**, **Category** (by tag; right-click a group to open it without folding the others), **Archive** and **Trash**.
 - **Images**: see [Images](${guideLink('TOOLBAR-FORMATTING', 'images')}). **Find**: see [Find and Replace](${guideLink('FIND-REPLACE', 'find-and-replace')}). **Options**: see [Options](${guideLink('APPEARANCE-SETTINGS', 'settings-panel')}).
+- **Soundkeeper** has the sections **Dashboard** (the songs in play, in the order they will play; click one to play it), **Songs**, **Soundscapes** and **Schedules**: entries that play a soundscape and a song set at set times and days, at their own volumes, whatever the music bar's switches say. The clock button on the Dashboard switches schedule playback on and off; play/pause during a scheduled run switches it off. Anything you play yourself takes priority over the schedule.
 - **Songs**: see [Music Player](${guideLink('MUSIC-PLAYER')}). Drop files or folders on a set's icon to add them to it, or between the icons to make a new set.
 
 ### [Pagination](#pagination)
@@ -363,44 +364,44 @@ ${shortcutTable()}
 - **Adjust a slider**: drag or scroll over it; right-click to type a value.
 
 ### [Editor Font](#editor-font)
-- Options → General → Editor Font and Reader Font.
+- General Options → Editor Font and Reader Font.
 - **From the text**: \`Ctrl\`+wheel for size, \`Ctrl+Alt\`+wheel for spacing, \`Ctrl+Shift\`+wheel for line height, in the mode under the pointer.
 
 ### [UI Font](#ui-font)
-- Options → General → UI Font: the font of the app's own controls.
+- General Options → UI Font: the font of the app's own controls.
 
 ### [Feature Toggles](#feature-toggles)
-- Options → General → Feature Toggles: [Spell Check](${guideLink('NOTES-EDITING', 'spell-check')}), the [custom cursor]($#mouse-options), [keystroke sounds]($#keystroke-sounds), [Grid Beat](${guideLink('NOTES-EDITING', 'visualizer')}) and [Typing Trail](${guideLink('NOTES-EDITING', 'typing-trail')}).
+- General Options → Feature Toggles: [Spell Check](${guideLink('NOTES-EDITING', 'spell-check')}), the [custom cursor]($#mouse-options), [keystroke sounds]($#keystroke-sounds), [Grid Beat](${guideLink('NOTES-EDITING', 'visualizer')}) and [Typing Trail](${guideLink('NOTES-EDITING', 'typing-trail')}).
 - A feature that is off costs nothing; its settings stay adjustable.
 
 ### [Presets](#presets)
-- Options → Layouts → Presets. Changes are kept in the layout you use; there is nothing to save.
+- Layouts: the presets at the top. Changes are kept in the layout you use; there is nothing to save.
 - **New layout**: the plus copies the current one.
 - **The dock at the bottom**: click the icon to pick another, right-click the name to rename, the turning arrow to reset, hold the last button to trash your own or restore a built-in one.
 - **Export a layout**: hold right-click on it.
-- Soundstages, keystroke sounds, flashing and the visualizer (Options → Glitz → Visualizer) work the same way.
+- Keystroke sounds and flashing work the same way, and so do Soundkeeper's Soundstages and Visualizer presets.
 
 ### [Colors](#colors-and-textures)
-- Options → Layouts → Colors.
+- Layouts → Colors.
 - **Pick up a color**: click it; the picker then paints it. **Paint with the picker's color**: right-click a color.
 - **H**, **S**, **V**, **A**: which channels a right-click paints.
 - **Textures**: pick up a surface to edit its texture.
 
 ### [Borders](#borders-and-spacing)
-- Options → Layouts → Borders: border widths, corners and spacing.
+- Layouts → Borders: border widths, corners and spacing.
 
 ### [Glaze](#glaze)
-- Options → Layouts → Glaze: decorative light layers over the app.
+- Layouts → Glaze: decorative light layers over the app.
 
 ### [Filters](#filters)
-- Options → Layouts → Filters: color filters over the whole app.
+- Layouts → Filters: color filters over the whole app.
 
 ### [Cursor](#mouse-options)
-- Options → Layouts → Cursor: the animated cursor. On or off in [Feature Toggles]($#feature-toggles); colors under Colors → Cursor.
+- Layouts → Cursor: the animated cursor. On or off in [Feature Toggles]($#feature-toggles); colors under Colors → Cursor.
 - While you hold a button for a hold gesture, the halo grows; it is full when the gesture happens.
 
 ### [Caret](#caret)
-- Options → Layouts → Caret: size, outline, halo and blur of the caret. Colors under [Colors]($#colors-and-textures).
+- Layouts → Caret: size, outline, halo and blur of the caret. Colors under [Colors]($#colors-and-textures).
 
 ### [Animations](#animations)
 - Options → Advanced → Movement: how the app's own scrolling moves.
@@ -416,7 +417,7 @@ ${shortcutTable()}
 - Options → Tools → Speed Reading: the pace in each mode, the Editor's row and pause per chunk, and how it eases. See [Speed Reading](${guideLink('NOTES-EDITING', 'speed-reading')}).
 
 ### [Keystroke Sounds](#keystroke-sounds)
-- Options → Sound → Keystroke Sounds. On or off in [Feature Toggles]($#feature-toggles).
+- Keystroke Sounds: the presets at the top, then Channels and Mix. On or off in [Feature Toggles]($#feature-toggles).
 - **Channels**: click to show one, hold to turn it on, hold right-click to turn it off, scroll to set its volume.
 - **Mix**: all channels together. **Spatial**: left pans by key position, right by caret position.
 
@@ -438,11 +439,15 @@ ${shortcutTable()}
 
 In the middle of the window's top bar.
 
-- **Play or pause**: **Music**.
-- **Skip forward**: right-click **Music**. **Next song**: hold right-click on **Music**.
+- **Play or pause**: the wide button in the middle plays or pauses the music and the soundscape together.
+- **Music** and **Soundscape** (either side of it) switch each in or out of what plays. Right-click **Soundscape**: next soundscape.
+- **Skip forward**: right-click play/pause. **Next song**: hold right-click on it.
 - **Volume**: the **Music** and **Ambient** sliders.
-- **Filter what plays**: **Filter** switches the filter on and off, keeping what you typed. Type in its field; it applies when you leave the field. \`Esc\` empties it.
-- **Soundstage**: **Soundstages** (the headphones), then pick one.
+- **Soundkeeper**: the cogwheel opens its **Dashboard** in the sidebar.
+- **The Dashboard's dock** (the same as the phone's): the music and soundscape volumes; the song playing (click it to find it in the list), with its position; the **filter** and the **play order** beside it; then the visualizer, schedule playback (the clock), the layouts and soundstages to pick from, play/pause, the **Timer**, and the soundscape's switch. The cogwheel opens General Options in its place.
+- **Filter what plays**: on Soundkeeper's **Dashboard**, type in the search field; it applies when you leave the field. The filter button switches it off and on, keeping what you typed. In the visualizer, just type.
+- **Timer**: pick a length; while anything plays it counts down, and at the end the music and soundscape pause. A pause ends the countdown; the next play starts it again.
+- **Soundstage**: in the visualizer, click the solid; or Soundkeeper → Soundstages.
 - **Visualizer**: the eye, or \`F5\`. See [Visualizer](${guideLink('NOTES-EDITING', 'visualizer')}).
 - **Soundscape**: see [Soundscapes](${guideLink('APPEARANCE-SETTINGS', 'soundscapes')}).
 - **Media keys** and your system's media controls work too.

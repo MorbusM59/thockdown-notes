@@ -1,0 +1,55 @@
+/**
+ * Which page the dashboard shows: the POOL'S SONG LIST (PoolSongList.tsx) by
+ * default, the song sets or the soundscapes to pick from, its OPTIONS
+ * (DashboardOptions in MobileTabs.tsx), or the TIMER's lengths
+ * (TimerPicker.tsx), each opened by its button in the dock (Dashboard.tsx).
+ * One page at a time, so opening one closes the other. A store rather than
+ * component state, because a launch (the home-screen widget's album art) can
+ * ask for the song list before the dashboard has drawn. What closes it
+ * (Back, another tab, help) is decided in MobileSoundscapeApp.tsx.
+ *
+ * Beside it, the dock's FOLD, which changes what the dock's bottom row holds
+ * and outlives a visit to another tab: the row given to the layouts or the
+ * soundstages in place of the full-height play button.
+ */
+export type DashboardPage = 'songs' | 'sets' | 'soundscapes' | 'options' | 'timer'
+
+/** What the half row under the play button holds: nothing (the play button is two rows tall), or a preset row. */
+export type DockBottom = 'playback' | 'layouts' | 'soundstages'
+
+export interface DockFolds {
+  bottom: DockBottom
+}
+
+const listeners = new Set<() => void>()
+let page: DashboardPage = 'songs'
+let folds: DockFolds = { bottom: 'playback' }
+
+const notify = () => { for (const listener of listeners) listener() }
+
+export function showDashboardPage(next: DashboardPage): void {
+  if (next === page) return
+  page = next
+  notify()
+}
+
+/** Shows `next`, or returns to the pool list when `next` is already up. */
+export const toggleDashboardPage = (next: Exclude<DashboardPage, 'songs'>): void => showDashboardPage(page === next ? 'songs' : next)
+export const readDashboardPage = (): DashboardPage => page
+
+export const readDockFolds = (): DockFolds => folds
+
+export function setDockFolds(change: Partial<DockFolds>): void {
+  const next = { ...folds, ...change }
+  if (next.bottom === folds.bottom) return
+  folds = next
+  notify()
+}
+
+/** Gives the bottom row to `bottom`, or back to the play button when it already holds it. */
+export const toggleDockBottom = (bottom: Exclude<DockBottom, 'playback'>): void => setDockFolds({ bottom: folds.bottom === bottom ? 'playback' : bottom })
+
+export function subscribeDashboardPage(listener: () => void): () => void {
+  listeners.add(listener)
+  return () => { listeners.delete(listener) }
+}

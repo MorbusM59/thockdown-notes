@@ -27,16 +27,23 @@ public class ScheduleReceiver extends BroadcastReceiver {
     @Override
     public void onReceive(Context context, Intent intent) {
         String action = intent.getAction();
+        PlaybackLog.restore(context);
         SoundscapeSession session = SoundscapeSession.get(context);
+        PlaybackLog.add("schedule: " + action + " at " + intent.getIntExtra(SoundscapeSchedule.EXTRA_AT, -1)
+            + ", now " + SoundscapeSchedule.secondOfWeek(java.util.Calendar.getInstance()));
         if (SoundscapeSchedule.ACTION_ALARM.equals(action)) {
             SoundscapeSchedule schedule = SoundscapeSchedule.load(context);
+            if (!schedule.enabled) PlaybackLog.add("schedule: alarm with the schedule off");
             if (schedule.enabled) {
                 int at = intent.getIntExtra(SoundscapeSchedule.EXTRA_AT, -1);
                 if (at >= 0) {
+                    // A raise of the phone's volume first, so the crossfade's gains are set for it.
+                    DeviceVolume.prepare(context.getApplicationContext());
                     List<SoundscapeSchedule.Event> due = schedule.dueSince(at);
                     // The latest change decides how long it takes.
                     if (!due.isEmpty()) session.applyScheduleEvents(due.get(due.size() - 1).fadeSec);
                     List<SoundscapeSchedule.Event> musicDue = schedule.musicDueSince(at);
+                    PlaybackLog.add("schedule: due " + due.size() + " soundscape, " + musicDue.size() + " music");
                     if (!musicDue.isEmpty()) MusicSession.get(context).applySchedule(musicDue.get(musicDue.size() - 1).fadeSec);
                 }
             }
@@ -53,6 +60,6 @@ public class ScheduleReceiver extends BroadcastReceiver {
         } else if (Intent.ACTION_BOOT_COMPLETED.equals(action) || Intent.ACTION_MY_PACKAGE_REPLACED.equals(action)) {
             SoundscapeSchedule.armApplyState(context);
         }
-        SoundscapeSchedule.arm(context);
+        SoundscapeSchedule.settled(context);
     }
 }

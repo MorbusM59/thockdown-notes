@@ -253,6 +253,19 @@
   z-index:       1;
 }
 
+/* The hold-to-reset halo (CompactScrollbarSlider): a copy of the thumb's
+   shape in its own border colour and shadow, invisible at rest. Only its
+   transform and opacity are animated, so the compositor draws the motion. */
+.utility-setting-scrollbar-halo {
+  position:       absolute;
+  inset:          -1px;
+  border:         1px solid var(--canonical-handle-border);
+  border-radius:  var(--border-radius-small);
+  box-shadow:     var(--box-shadow-regular-light);
+  opacity:        0;
+  pointer-events: none;
+}
+
 .utility-setting-scrollbar-shell.is-dragging .utility-setting-scrollbar-thumb {
   border-color: rgba(81, 73, 66, 0.8);
 }
@@ -920,10 +933,9 @@
 }
 
 /* A dashed inner frame marks the mobile app's schedule button while what
-   is heard is the schedule's. A frame
-   rather than an outline: a long press also FOCUSES the button, and
-   `.app-shell button:focus` clears the outline -- the mark was invisible
-   until focus moved elsewhere. */
+   is heard is the schedule's. A frame rather than an outline: a long press
+   also focuses the button, and `.app-shell button:focus` clears the outline
+   -- the mark was invisible until focus moved elsewhere. */
 .options-loadout-btn.is-heard {
   position: relative;
 }
