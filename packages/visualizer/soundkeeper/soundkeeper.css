@@ -20,13 +20,17 @@
 }
 
 /* Every piece fills its area; a chip's icon is sized for the chip, a full
-   button's for a regular button. */
+   button's for a regular button. A chip's icon is also held to two thirds of
+   the chip's height, the share the desktop's own half-height buttons give
+   theirs (12px in an 18px box, audio.css): the chip follows the dock's width,
+   and on the desktop's narrow sidebar a fixed icon filled it edge to edge.
+   On the phone the chip is tall enough that the fixed size is the smaller. */
 .sidebar-plain-dock .soundkeeper-dashboard-dock > * {
   width:        100%;
   height:       100%;
   min-width:    0;
   aspect-ratio: auto;
-  font-size:    calc(var(--soundkeeper-dock-icon-size, var(--btn-large-icon-size)) * 0.75);
+  font-size:    min(calc(var(--soundkeeper-dock-icon-size, var(--btn-large-icon-size)) * 0.75), calc(var(--dock-chip) * 2 / 3));
 }
 
 .sidebar-plain-dock .soundkeeper-dashboard-dock > .soundkeeper-dock-full,
