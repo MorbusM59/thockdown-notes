@@ -405,12 +405,8 @@ public class SoundscapePlaybackService extends MediaBrowserService {
 
     /** Resume what is paused; with nothing at all, the soundscape last heard (as before there was music). */
     // Every press is the listener's, heard at once rather than after a deep background buffer: Transport.request applies that rule (isPress) before this runs.
+    // A play while halted never gets here: the Transport's halt gate lifts the halt instead.
     private void play() {
-        if (!connection.isConnected()) {
-            // Play while disconnected resumes the halted output on the route available, and changes nothing else.
-            connection.resume(-1);
-            return;
-        }
         // The app's transport (mixTransport.ts's toggleMix): both channels
         // play together, the music started rather than only resumed, so a
         // play from the car is the same press as the app's.

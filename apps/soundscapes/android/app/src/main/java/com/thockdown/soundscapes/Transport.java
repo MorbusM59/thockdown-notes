@@ -17,10 +17,10 @@ import android.content.Context;
  * https://claude.ai/artifact/P1xumwtX8iGsNK8xQ6qhu2) moves those steps here,
  * one at a time, so they run in the same order for every request.
  *
- * So far: every request is logged to the Playback log with the state it
- * found (a Playback log line about a session or the output with no
- * `transport:` line before it is a way in that was missed), the press rule
- * (isPress) is applied, and then the caller's own code runs.
+ * In order, for every request: it is logged to the Playback log with the
+ * state it found (a Playback log line about a session or the output with no
+ * `transport:` line before it is a way in that was missed); the halt gate
+ * (liftsInstead); the press rule (isPress); then the caller's own code.
  *
  * Lock order: a request is made with no session lock held, except SYSTEM
  * requests, which may come from inside the audio connection; those read
@@ -49,8 +49,28 @@ final class Transport {
     static void request(Context context, Source source, Intent intent, String detail, Runnable apply) {
         if (context != null && app == null) app = context.getApplicationContext();
         if (PlaybackLog.isOn()) PlaybackLog.add("transport: " + source + " " + intent + (detail.isEmpty() ? "" : " " + detail) + " [" + state(source) + "]");
+        if (liftsInstead(context, source, intent)) {
+            // Play while disconnected (or after a lost focus) resumes the halted
+            // output on the route available, and changes nothing else (AUDIO DEVICE).
+            AudioConnection.get(context).resume(-1);
+            return;
+        }
         if (isPress(source, intent)) AudioOutput.interact();
         apply.run();
+    }
+
+    /**
+     * THE HALT GATE: a play pressed outside the app (lock screen,
+     * notification, car, widget) while the output is halted only lifts the
+     * halt. The app's own transport tap makes the same decision before it
+     * sends anything (mixTransport.ts's toggleMix, the orb and the play button
+     * alike), so a play the page sends is already the outcome of that rule
+     * and is carried out as sent.
+     */
+    private static boolean liftsInstead(Context context, Source source, Intent intent) {
+        if (intent != Intent.PLAY || context == null) return false;
+        if (source != Source.MEDIA && source != Source.WIDGET) return false;
+        return !AudioConnection.get(context).isConnected();
     }
 
     /**
