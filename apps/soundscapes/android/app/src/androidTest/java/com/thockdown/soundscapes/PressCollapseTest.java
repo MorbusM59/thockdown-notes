@@ -17,8 +17,8 @@ import org.junit.runner.RunWith;
  * soundscape playing, a song picked in the app was heard 6.3 s after the tap,
  * behind the deep background buffer still playing down, because only the
  * lock screen, the notification, the car and the widget collapsed it. Here
- * two lanes play (so a music cut cannot flush the device on its own,
- * AudioOutput.cutFor), the output goes deep in the background, comes back
+ * two lanes play (so the output never runs music alone; a cut is always
+ * the splice crossfade), the output goes deep in the background, comes back
  * and is draining: a request of the APP's must leave the output shallow,
  * with what is written now heard within a second; a request of the
  * SCHEDULE's must not touch the depth.

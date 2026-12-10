@@ -7,7 +7,7 @@
 /** Streams chained seamlessly: one song's last sample, then the next song's first. */
 export const FADE_NONE_SEC = 0
 /** As snappy as possible, only long enough not to click. */
-export const FADE_INSTANT_SEC = 0.01
+export const FADE_INSTANT_SEC = 0.05
 /** A camera pan from one sound scene to the next. */
 export const FADE_SHORT_SEC = 0.25
 /** A gentle ease between two states that should not be noticed. */

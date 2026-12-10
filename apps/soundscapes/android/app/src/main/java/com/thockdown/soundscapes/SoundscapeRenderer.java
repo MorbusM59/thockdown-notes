@@ -166,7 +166,7 @@ final class SoundscapeRenderer {
                         : seconds > 0
                         ? "soundscapeTransition(" + JSONObject.quote(configuration) + ", " + seconds + ")"
                         : "soundscapeConfigure(" + JSONObject.quote(configuration) + ")").get();
-                    // A lane held silent for this change (OutputLane.holdSilent) rises from its first frame.
+                    // A lane held silent for this change (LaneFade.holdSilent) rises from its first frame.
                     output.armEntry();
                     PlaybackLog.add("soundscape renderer: " + (seconds == RESTART ? "restart" : seconds > 0 ? "transition" : "configure")
                         + " applied in " + (System.nanoTime() - askedNanos) / 1_000_000 + " ms");
