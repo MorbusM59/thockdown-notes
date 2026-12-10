@@ -12,7 +12,7 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 
 /**
- * THE PRESS RULE (Transport.isPress): a listener's request is heard now,
+ * THE PRESS RULE (Transport.decide, PRESS): a listener's request is heard now,
  * whoever made it. Joe, 2026-12-10: back in the app with music and a
  * soundscape playing, a song picked in the app was heard 6.3 s after the tap,
  * behind the deep background buffer still playing down, because only the

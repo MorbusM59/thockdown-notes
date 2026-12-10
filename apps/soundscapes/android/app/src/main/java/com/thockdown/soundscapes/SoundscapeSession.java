@@ -205,17 +205,16 @@ final class SoundscapeSession {
     private String regularName = null;
     private float masterVolume;
     /**
-     * How the page's next configuration is applied, set when regular mode
-     * starts playing; the page only knows its own last configuration, not
-     * what the session was doing.
-     * - CROSSFADE: something was heard (the schedule's soundscape), so the
-     *   new one is a change of soundscape whatever the page says.
-     * - REPLACE: nothing was heard (a new output, or one paused), so there
-     *   is nothing to crossfade from: the new soundscape simply replaces
-     *   what was queued and fades in alone.
+     * Set when the page's engine opens its playback from silence (play), and
+     * taken by the configuration it sends right after (configure), which IS
+     * the entry: the one render of the soundscape the page asks for, entered
+     * from silence or crossed to from what is heard (the schedule's). The
+     * engine always sends its configuration right after opening
+     * (SoundscapeEngine.start). Entering on the open with the configuration
+     * stored here and then restarting on the page's rendered every play
+     * twice, the first one thrown away.
      */
-    private enum NextConfigure { AS_SENT, CROSSFADE, REPLACE }
-    private NextConfigure nextConfigure = NextConfigure.AS_SENT;
+    private boolean awaitingEntry = false;
     /** The end of a fade-out that ends the session, while one is under way. */
     private Runnable pendingEnd = null;
     /** The stop a pause becomes after PAUSE_STOP_MS, while paused. */
@@ -396,22 +395,16 @@ final class SoundscapeSession {
         refreshService();
     }
 
-    /** Regular mode PLAYING (the engine opened its playback): open, resume, or take over from the schedule. */
+    /** Regular mode PLAYING (the engine opened its playback): its first configuration, which follows, enters it (awaitingEntry). */
     synchronized void play() {
         PlaybackLog.add("soundscape session: play (regular " + regular + ", channel " + channelOn() + ")");
         cancelPendingEnd();
-        Regular before = regular;
-        if (regular != Regular.PLAYING) {
-            nextConfigure = output != null && !output.isPaused() ? NextConfigure.CROSSFADE : NextConfigure.REPLACE;
-        }
+        // Already playing (the page opening its engine again over a session
+        // that played on, after a return to the app): carried on as it is.
+        if (regular == Regular.PLAYING) return;
         setRegular(Regular.PLAYING);
-        if (before != Regular.PLAYING) startCountdown();
-        if (output == null) {
-            open(find(regularId));
-            output.fadeFrom(0f, 1f, Fades.SHORT_SEC);
-        } else if (output.isPaused()) {
-            fadeIn(Fades.SHORT_SEC);
-        }
+        startCountdown();
+        awaitingEntry = true;
         refreshService();
     }
 
@@ -432,19 +425,15 @@ final class SoundscapeSession {
 
     /** From the page's engine: `transitionSec` 0 for a settings change, else a change of soundscape crossfaded that long. */
     synchronized void configure(String configuration, double transitionSec) {
-        if (renderer == null || regular != Regular.PLAYING || auditioning) return;
-        // A change of soundscape is a new play: the timer counts from it.
-        if (transitionSec > 0) startCountdown();
-        if (nextConfigure == NextConfigure.CROSSFADE && transitionSec <= 0) transitionSec = Fades.SHORT_SEC;
-        if (nextConfigure == NextConfigure.REPLACE) {
-            // Playing again after silence: start from silence, not from the
-            // soundscape the output held when it paused (heard fading out
-            // under the new one otherwise).
-            nextConfigure = NextConfigure.AS_SENT;
-            change(configuration, Fades.INSTANT_SEC, Fades.SHORT_SEC, true);
+        if (regular != Regular.PLAYING || auditioning) return;
+        if (awaitingEntry) {
+            awaitingEntry = false;
+            enter(configuration);
             return;
         }
-        nextConfigure = NextConfigure.AS_SENT;
+        if (renderer == null) return;
+        // A change of soundscape is a new play: the timer counts from it.
+        if (transitionSec > 0) startCountdown();
         // A change of soundscape: instant out, short in (docs/fades.md).
         if (transitionSec > 0) change(configuration, Fades.INSTANT_SEC, Fades.SHORT_SEC, false);
         else renderer.configure(configuration);
@@ -731,7 +720,7 @@ final class SoundscapeSession {
         // (docs/fades.md), whatever fade the timer has on its own.
         boolean runAfter = SoundscapeSchedule.load(context).runEvent(System.currentTimeMillis() + timerLeftMs) != null;
         long fadeMs = Math.round((runAfter ? Math.max(timerFadeSec, Fades.LONG_SEC) : timerFadeSec) * 1000);
-        timerFade = () -> {
+        timerFade = () -> Transport.request(context, Transport.Source.TIMER, Transport.Intent.TIMER, "fade", () -> {
             synchronized (SoundscapeSession.this) {
                 timerFade = null;
                 long left = timerDeadline - android.os.SystemClock.elapsedRealtime();
@@ -750,13 +739,13 @@ final class SoundscapeSession {
                     timerFading = true;
                 }
             }
-        };
-        timerEnd = () -> {
+        });
+        timerEnd = () -> Transport.request(context, Transport.Source.TIMER, Transport.Intent.TIMER, "end", () -> {
             synchronized (SoundscapeSession.this) {
                 timerEnd = null;
                 timerExpired();
             }
-        };
+        });
         main.postDelayed(timerFade, Math.max(0, timerLeftMs - fadeMs));
         main.postDelayed(timerEnd, timerLeftMs);
         reportCountdown();
@@ -950,6 +939,22 @@ final class SoundscapeSession {
         });
     }
 
+    /**
+     * Regular mode's soundscape `configuration` becomes what is heard: a new
+     * output rises from silence, a paused one is entered from silence with
+     * it, and one heard (the schedule's) is crossed from, instant out and
+     * short in (docs/fades.md).
+     */
+    private void enter(String configuration) {
+        if (output == null) {
+            open(new Entry(regularId, regularName, configuration));
+            output.fadeFrom(0f, 1f, Fades.SHORT_SEC);
+        } else {
+            change(configuration, Fades.INSTANT_SEC, Fades.SHORT_SEC, output.isPaused());
+        }
+        refreshService();
+    }
+
     private void fadeIn(double seconds) {
         output.enter(seconds, null);
     }
@@ -966,6 +971,8 @@ final class SoundscapeSession {
 
     /** Move regular mode; leaving PLAYING ends the countdown. */
     private void setRegular(Regular next) {
+        // Whatever moves regular mode ends a wait for the page's entry; play sets it again after this.
+        awaitingEntry = false;
         if (pauseStop != null) {
             main.removeCallbacks(pauseStop);
             pauseStop = null;

@@ -139,6 +139,7 @@ public class HomeWidget extends AppWidgetProvider {
         }
     }
 
+    // Runs inside a Transport request (TransportContractTest).
     private static void act(Context context, String action) {
         MusicSession music = MusicSession.get(context);
         SoundscapeSession soundscape = SoundscapeSession.get(context);

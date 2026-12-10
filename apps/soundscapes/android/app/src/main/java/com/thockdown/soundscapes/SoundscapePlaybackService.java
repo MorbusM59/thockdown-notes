@@ -276,6 +276,7 @@ public class SoundscapePlaybackService extends MediaBrowserService {
     private static final int TILE_PX = 256;
 
     /** A browsed item played: a set toggled, a filter used, a control pressed, else a soundscape. */
+    // Runs inside a Transport request (TransportContractTest).
     private void playFrom(String mediaId) {
         if (mediaId.startsWith(SET_PREFIX)) {
             try {
@@ -317,6 +318,7 @@ public class SoundscapePlaybackService extends MediaBrowserService {
     }
 
     /** The music channel switched by a control outside the page: the car, or the home-screen widget. */
+    // Runs inside a Transport request (TransportContractTest).
     static void switchMusicChannel(Context context, boolean on) {
         MusicSession music = MusicSession.get(context);
         boolean heard = mixHeard(context);
@@ -324,6 +326,7 @@ public class SoundscapePlaybackService extends MediaBrowserService {
         if (on && heard) music.start();
     }
 
+    // Runs inside a Transport request (TransportContractTest).
     static void switchSoundscapeChannel(Context context, boolean on) {
         SoundscapeSession soundscape = SoundscapeSession.get(context);
         boolean heard = mixHeard(context);
@@ -337,6 +340,7 @@ public class SoundscapePlaybackService extends MediaBrowserService {
         return (music.isActive() && music.isPlaying()) || SoundscapeSession.get(context).isHeard();
     }
 
+    // Runs inside a Transport request (TransportContractTest).
     private void editCatalog(String key, Object value) {
         try {
             music.editCatalog(new org.json.JSONObject().put(key, value).toString());
@@ -404,13 +408,10 @@ public class SoundscapePlaybackService extends MediaBrowserService {
     }
 
     /** Resume what is paused; with nothing at all, the soundscape last heard (as before there was music). */
-    // Every press is the listener's, heard at once rather than after a deep background buffer: Transport.request applies that rule (isPress) before this runs.
+    // Every press is the listener's, heard at once rather than after a deep background buffer: Transport.decide applies that rule (PRESS) before this runs.
+    // A play while halted never gets here: the Transport's halt gate lifts the halt instead.
+    // Runs inside a Transport request (TransportContractTest).
     private void play() {
-        if (!connection.isConnected()) {
-            // Play while disconnected resumes the halted output on the route available, and changes nothing else.
-            connection.resume(-1);
-            return;
-        }
         // The app's transport (mixTransport.ts's toggleMix): both channels
         // play together, the music started rather than only resumed, so a
         // play from the car is the same press as the app's.
@@ -419,6 +420,7 @@ public class SoundscapePlaybackService extends MediaBrowserService {
         soundscape.controlPlay();
     }
 
+    // Runs inside a Transport request (TransportContractTest).
     private void pause() {
         pauseAll(this, true);
     }
@@ -433,6 +435,7 @@ public class SoundscapePlaybackService extends MediaBrowserService {
      * music's run is handed to the listener first, so play resumes it.
      * Returns the soundscape's outcome; `announce` as in controlPause.
      */
+    // Runs inside a Transport request (TransportContractTest).
     static SoundscapeSession.State pauseAll(Context context, boolean announce) {
         MusicSession music = MusicSession.get(context);
         SoundscapeSession soundscape = SoundscapeSession.get(context);
@@ -444,12 +447,14 @@ public class SoundscapePlaybackService extends MediaBrowserService {
         return soundscape.controlPause(announce);
     }
 
+    // Runs inside a Transport request (TransportContractTest).
     private void skip(int direction) {
         if (!music.isActive()) soundscape.controlSkip(direction);
         else if (direction > 0) music.skip();
         else music.jump(-1);
     }
 
+    // Runs inside a Transport request (TransportContractTest).
     private void stop() {
         music.stop();
         soundscape.controlStop();

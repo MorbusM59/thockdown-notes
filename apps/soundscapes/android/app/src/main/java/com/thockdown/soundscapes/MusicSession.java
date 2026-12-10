@@ -824,22 +824,6 @@ final class MusicSession {
         return output != null && (channelOn() || scheduledRun);
     }
 
-    /** Resume paused music (the media controls); nothing without music or with its channel switched out. */
-    synchronized void resume() {
-        PlaybackLog.add("music session: resume");
-        if (output == null && released != null) {
-            // Released after a long pause in the background: opened again where it was.
-            start();
-            return;
-        }
-        if (output == null || !output.isPaused() || (!channelOn() && !scheduledRun)) return;
-        output.enter(OutputLane.RESUME_SEC, null);
-        // A stream that ran out while paused starts the pool's next pick, as play does.
-        renderer.resume();
-        report();
-        SoundscapePlaybackService.sourceChanged(context, true);
-    }
-
     /** The song heard, for the notification: its title, else its file's name; "Music" with none. */
     synchronized String title() {
         org.json.JSONObject song = heardEntry();
@@ -1161,11 +1145,7 @@ final class MusicSession {
         // the edit to land at all: with its channel out, an edit was dropped.
         // Asking for music from the car switches it in, as a song tapped in the app does.
         setChannel(true);
-        if (renderer == null) {
-            start();
-        } else if (output.isPaused()) {
-            resume();
-        }
+        if (renderer == null || output.isPaused()) start();
         if (renderer != null) renderer.editCatalog(editJson);
     }
 
