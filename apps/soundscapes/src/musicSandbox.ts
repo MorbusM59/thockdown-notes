@@ -231,6 +231,19 @@ scope.musicQueueJson = (limit: number): string =>
  * MusicRenderer.java's followPool, which plays what the pool holds.
  */
 /** How many songs the pool holds: how many a start may pass over before nothing in it can be played. */
+/**
+ * Why the pool is what it is, for the Playback log when a pick finds nothing
+ * (MusicRenderer.java's next): the catalog's songs and sets, which sets are
+ * active, the filter, the schedule's set and the pool's size.
+ */
+scope.musicPoolReport = (): string => {
+  const pooled = poolCatalog();
+  const inActive = pooled.songs.filter((song) => song.setIds.some((id) => pooled.activeSetIds.includes(id))).length;
+  return `catalog ${catalog.songs.length} songs, ${catalog.sets.length} sets, active [${pooled.activeSetIds.join(', ')}]`
+    + `, ${inActive} songs in them, filter ${pooled.filter.enabled ? JSON.stringify(pooled.filter.query) : 'off'}`
+    + `, schedule set ${poolSet}, mode ${pooled.playMode}, pool ${poolOf(pooled, rotation).length}`;
+};
+
 scope.musicPoolSize = (): string => String(poolOf(poolCatalog(), rotation).length);
 
 scope.musicPoolHolds = (songId: number): string => {

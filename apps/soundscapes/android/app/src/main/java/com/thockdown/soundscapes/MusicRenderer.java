@@ -530,10 +530,18 @@ final class MusicRenderer {
         if (decoder != null) handOver(first);
     }
 
+    /** Whether a pick that found nothing has said why (next). */
+    private boolean poolReported = false;
+
     /** The pool's pick after `previousId` (null at the start), counting it as played. */
     private Song next(Integer previousId) throws Exception {
         Song song = songFrom(isolate.evaluateJavaScriptAsync("musicNext(" + (previousId == null ? -1 : previousId) + ")").get());
         trace("picked " + (song == null ? "nothing" : "song " + song.id));
+        // A pick that finds nothing is a silent decline: say why, once per renderer.
+        if (song == null && !poolReported) {
+            poolReported = true;
+            PlaybackLog.add("music renderer: picked nothing: " + isolate.evaluateJavaScriptAsync("musicPoolReport()").get());
+        }
         rotated();
         trace("rotation reported");
         return song;
