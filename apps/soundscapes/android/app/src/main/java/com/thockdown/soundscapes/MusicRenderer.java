@@ -107,12 +107,19 @@ final class MusicRenderer {
     /** How much decoded audio is handed to the sandbox at once (decodeBatch). */
     private static final double DECODE_BATCH_SEC = 0.5;
     /**
-     * The FIRST batch of a song is this short, so a start is heard as soon
-     * as there is audio to render rather than after half a second of it has
-     * been gathered. Batch size moves no timestamp: the song is cued at its
-     * offset (musicSong) and its samples follow in order whatever the batches.
+     * The FIRST batch of a song is a READY CHUNK: what the output commits
+     * ahead of its playhead plus the splice's slack (the margin the cut lands
+     * at) and one refill, decoded BEFORE the cut. A first batch of 0.1 s
+     * against a 0.107 s margin ran the lane dry right after every cut, which
+     * stopped the waveform mid-cycle: a click at the start of a song, its
+     * sound depending on the song. Batch size moves no timestamp: the song is
+     * cued at its offset (musicSong) and its samples follow in order
+     * whatever the batches; the cut only lands as much later as the decode
+     * takes, the old song playing on meanwhile.
      */
-    private static final double FIRST_BATCH_SEC = 0.1;
+    private double firstBatchSec() {
+        return output.committedSec() + SPLICE_SLACK_SEC + DECODE_BATCH_SEC;
+    }
     /** Empty dequeues in a row (each waits up to SongDecoder's TIMEOUT_US) before a batch goes with what it has. */
     private static final int MAX_IDLE_DEQUEUES = 5;
 
@@ -843,7 +850,7 @@ final class MusicRenderer {
      * running on through the silence.
      */
     private short[] decodeBatch() {
-        long target = Math.round((cued ? DECODE_BATCH_SEC : FIRST_BATCH_SEC) * decoder.sampleRate()) * 2;
+        long target = Math.round((cued ? DECODE_BATCH_SEC : firstBatchSec()) * decoder.sampleRate()) * 2;
         java.util.List<short[]> parts = new java.util.ArrayList<>();
         int total = 0;
         int idle = 0;
