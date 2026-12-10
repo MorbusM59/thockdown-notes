@@ -395,6 +395,24 @@ final class AudioOutput {
         }
     }
 
+    /**
+     * The output's state for the Playback log (Transport): "none", or the
+     * device buffer's depth -- "shallow", "draining" (wanted shallow, still
+     * playing a deep buffer down) or "deep" -- with ", halted" and
+     * ", offloaded" when they hold.
+     */
+    static String describe() {
+        AudioOutput output;
+        synchronized (AudioOutput.class) {
+            output = shared;
+        }
+        if (output == null) return "none";
+        synchronized (output) {
+            String depth = output.deep() ? "deep" : output.depthFrames > output.shallowFrames ? "draining" : "shallow";
+            return depth + (output.halted ? ", halted" : "") + (output.offloaded ? ", offloaded" : "");
+        }
+    }
+
     /** Whether anything is heard now: an output exists, is not halted, and some lane does not hold. */
     static boolean isHeard() {
         AudioOutput output;

@@ -121,14 +121,25 @@ public class HomeWidget extends AppWidgetProvider {
         remember(context);
         String action = intent.getAction();
         if (action != null && action.startsWith("com.thockdown.soundscapes.widget.")) {
-            act(context, action);
+            Transport.request(context, Transport.Source.WIDGET, intentOf(action), action.substring(action.lastIndexOf('.') + 1), () -> act(context, action));
             return;
         }
         super.onReceive(context, intent);
     }
 
+    /** What a widget button asks the Transport for. */
+    private static Transport.Intent intentOf(String action) {
+        switch (action) {
+            case ACTION_MUSIC:
+            case ACTION_SOUNDSCAPE: return Transport.Intent.CHANNEL;
+            case ACTION_SCHEDULE: return Transport.Intent.SCHEDULE_STATE;
+            case ACTION_STAGE_PREVIOUS:
+            case ACTION_STAGE_NEXT: return Transport.Intent.STAGE;
+            default: return Transport.Intent.STEP_SOUNDSCAPE;
+        }
+    }
+
     private static void act(Context context, String action) {
-        AudioOutput.interact();
         MusicSession music = MusicSession.get(context);
         SoundscapeSession soundscape = SoundscapeSession.get(context);
         switch (action) {

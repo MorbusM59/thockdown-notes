@@ -38,6 +38,11 @@ final class PlaybackLog {
         context.getApplicationContext().getSharedPreferences(PREFERENCES, android.content.Context.MODE_PRIVATE).edit().putBoolean("on", value).apply();
     }
 
+    /** Whether the log is recording (a caller building an expensive line asks first). */
+    static boolean isOn() {
+        return on;
+    }
+
     static void add(String line) {
         if (!on) return;
         String stamped = new java.text.SimpleDateFormat("HH:mm:ss.SSS", java.util.Locale.ROOT).format(new java.util.Date()) + " " + line;

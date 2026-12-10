@@ -159,6 +159,11 @@ final class AudioConnection {
         return connected && !focusLost;
     }
 
+    /** Halt or lift the output, as a Transport request of the system's ("why" for the Playback log). */
+    private static void halt(boolean halt, String why) {
+        Transport.request(null, Transport.Source.SYSTEM, halt ? Transport.Intent.HALT : Transport.Intent.LIFT, why, () -> AudioOutput.setHalted(halt));
+    }
+
     /** Ask for focus (main thread). Refused (a call is up) is a focus loss. */
     private void requestFocus() {
         synchronized (this) {
@@ -173,7 +178,7 @@ final class AudioConnection {
             if (granted) return;
             focusLost = true;
         }
-        AudioOutput.setHalted(true);
+        halt(true, "focus refused");
         notifyChanged();
     }
 
@@ -189,7 +194,7 @@ final class AudioConnection {
                     focusLost = false;
                     halt = !connected;
                 }
-                AudioOutput.setHalted(halt);
+                halt(halt, "focus gained");
                 break;
             case AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK:
                 AudioOutput.setDucked(true);
@@ -205,7 +210,7 @@ final class AudioConnection {
                 synchronized (this) {
                     focusLost = true;
                 }
-                AudioOutput.setHalted(true);
+                halt(true, "focus lost");
                 break;
             default:
                 return;
@@ -257,7 +262,7 @@ final class AudioConnection {
             if (focusLost) return;
         }
         Log.i(LOG, "connection: resumed by the listener on " + (device == null ? "the system's route" : device.getProductName()));
-        AudioOutput.setHalted(false);
+        halt(false, "resumed by the listener");
         notifyChanged();
     }
 
@@ -270,7 +275,7 @@ final class AudioConnection {
         }
         Log.i(LOG, "connection: output disconnected, halting");
         PlaybackLog.add("connection: output disconnected, halting");
-        AudioOutput.setHalted(true);
+        halt(true, "output disconnected");
         notifyChanged();
     }
 
@@ -300,7 +305,7 @@ final class AudioConnection {
         if (resume) {
             Log.i(LOG, "connection: an output was connected, resuming");
             AudioOutput.setPreferredDevice(null);
-            AudioOutput.setHalted(false);
+            halt(false, "output reconnected");
         } else if (pickedLost) {
             AudioOutput.setPreferredDevice(null);
         } else if (added != null) {

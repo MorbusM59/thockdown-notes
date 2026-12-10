@@ -147,33 +147,40 @@ public class SoundscapePlaybackService extends MediaBrowserService {
         music = MusicSession.get(this);
         session = new MediaSession(this, "ThockdownSoundscape");
         session.setCallback(new MediaSession.Callback() {
-            @Override public void onPlay() { play(); }
+            @Override public void onPlay() { Transport.request(SoundscapePlaybackService.this, Transport.Source.MEDIA, Transport.Intent.PLAY, "", () -> play()); }
             @Override public void onCustomAction(String action, Bundle extras) {
-                AudioOutput.interact();
-                if (ACTION_NEXT_SOUNDSTAGE.equals(action)) music.nextStage();
-                else if (ACTION_NEXT_SOUNDSCAPE.equals(action)) soundscape.controlSkip(1);
-                else if (ACTION_SOUNDSCAPE_CHANNEL.equals(action)) switchSoundscapeChannel(!soundscape.channelOn());
+                Transport.Intent intent = ACTION_NEXT_SOUNDSTAGE.equals(action) ? Transport.Intent.STAGE
+                    : ACTION_NEXT_SOUNDSCAPE.equals(action) ? Transport.Intent.STEP_SOUNDSCAPE : Transport.Intent.CHANNEL;
+                Transport.request(SoundscapePlaybackService.this, Transport.Source.MEDIA, intent, action, () -> {
+                    if (ACTION_NEXT_SOUNDSTAGE.equals(action)) music.nextStage();
+                    else if (ACTION_NEXT_SOUNDSCAPE.equals(action)) soundscape.controlSkip(1);
+                    else if (ACTION_SOUNDSCAPE_CHANNEL.equals(action)) switchSoundscapeChannel(!soundscape.channelOn());
+                });
             }
-            @Override public void onPause() { pause(); }
-            @Override public void onSkipToNext() { skip(1); }
-            @Override public void onSkipToPrevious() { skip(-1); }
+            @Override public void onPause() { Transport.request(SoundscapePlaybackService.this, Transport.Source.MEDIA, Transport.Intent.PAUSE, "", () -> pause()); }
+            @Override public void onSkipToNext() { Transport.request(SoundscapePlaybackService.this, Transport.Source.MEDIA, Transport.Intent.STEP_SONG, "+1", () -> skip(1)); }
+            @Override public void onSkipToPrevious() { Transport.request(SoundscapePlaybackService.this, Transport.Source.MEDIA, Transport.Intent.STEP_SONG, "-1", () -> skip(-1)); }
             // Pause is the only way to silence (SoundscapeSession): a stop from a media controller is one.
-            @Override public void onStop() { pause(); }
-            @Override public void onPlayFromMediaId(String mediaId, Bundle extras) { playFrom(mediaId); }
+            @Override public void onStop() { Transport.request(SoundscapePlaybackService.this, Transport.Source.MEDIA, Transport.Intent.PAUSE, "stop", () -> pause()); }
+            @Override public void onPlayFromMediaId(String mediaId, Bundle extras) { Transport.request(SoundscapePlaybackService.this, Transport.Source.MEDIA, Transport.Intent.CATALOG, mediaId, () -> playFrom(mediaId)); }
             @Override public void onSeekTo(long positionMs) {
-                AudioOutput.interact();
-                music.seek(positionMs / 1000.0);
+                Transport.request(SoundscapePlaybackService.this, Transport.Source.MEDIA, Transport.Intent.SEEK, String.valueOf(positionMs / 1000.0), () -> {
+                    music.seek(positionMs / 1000.0);
+                });
             }
             @Override public void onSkipToQueueItem(long id) {
-                AudioOutput.interact();
-                music.choose((int) id);
+                Transport.request(SoundscapePlaybackService.this, Transport.Source.MEDIA, Transport.Intent.PICK_SONG, String.valueOf(id), () -> {
+                    music.choose((int) id);
+                });
             }
             // A voice search ("play ... in Thockdown") is the pool filter; nothing said plays.
             // (Typed search needs MediaBrowserServiceCompat's onSearch, which the framework service lacks.)
             @Override public void onPlayFromSearch(String query, Bundle extras) {
-                AudioOutput.interact();
-                if (query == null || query.trim().isEmpty()) play();
-                else editCatalog("filter", query.trim());
+                boolean empty = query == null || query.trim().isEmpty();
+                Transport.request(SoundscapePlaybackService.this, Transport.Source.MEDIA, (empty ? Transport.Intent.PLAY : Transport.Intent.CATALOG), empty ? "search" : "search " + query.trim(), () -> {
+                    if (empty) play();
+                    else editCatalog("filter", query.trim());
+                });
             }
         });
         session.setActive(true);
@@ -270,7 +277,6 @@ public class SoundscapePlaybackService extends MediaBrowserService {
 
     /** A browsed item played: a set toggled, a filter used, a control pressed, else a soundscape. */
     private void playFrom(String mediaId) {
-        AudioOutput.interact();
         if (mediaId.startsWith(SET_PREFIX)) {
             try {
                 editCatalog("set", Integer.parseInt(mediaId.substring(SET_PREFIX.length())));
@@ -355,12 +361,13 @@ public class SoundscapePlaybackService extends MediaBrowserService {
     public int onStartCommand(Intent intent, int flags, int startId) {
         String action = intent == null ? null : intent.getAction();
         PlaybackLog.add("service: start command " + action + ", active " + active());
-        if (ACTION_PLAY.equals(action)) play();
-        else if (ACTION_PAUSE.equals(action)) pause();
-        else if (ACTION_NEXT.equals(action)) skip(1);
-        else if (ACTION_PREVIOUS.equals(action)) skip(-1);
+        // A notification or widget button (both are this service's intents).
+        if (ACTION_PLAY.equals(action)) Transport.request(this, Transport.Source.MEDIA, Transport.Intent.PLAY, "button", this::play);
+        else if (ACTION_PAUSE.equals(action)) Transport.request(this, Transport.Source.MEDIA, Transport.Intent.PAUSE, "button", this::pause);
+        else if (ACTION_NEXT.equals(action)) Transport.request(this, Transport.Source.MEDIA, Transport.Intent.STEP_SONG, "+1 button", () -> skip(1));
+        else if (ACTION_PREVIOUS.equals(action)) Transport.request(this, Transport.Source.MEDIA, Transport.Intent.STEP_SONG, "-1 button", () -> skip(-1));
         else if (ACTION_STOP.equals(action)) {
-            stop();
+            Transport.request(this, Transport.Source.MEDIA, Transport.Intent.STOP, "button", this::stop);
             return START_NOT_STICKY;
         }
         if (!active()) {
@@ -397,14 +404,13 @@ public class SoundscapePlaybackService extends MediaBrowserService {
     }
 
     /** Resume what is paused; with nothing at all, the soundscape last heard (as before there was music). */
-    // Every press is the listener's, to be heard at once rather than after a deep background buffer (AudioOutput.interact).
+    // Every press is the listener's, heard at once rather than after a deep background buffer: Transport.request applies that rule (isPress) before this runs.
     private void play() {
         if (!connection.isConnected()) {
             // Play while disconnected resumes the halted output on the route available, and changes nothing else.
             connection.resume(-1);
             return;
         }
-        AudioOutput.interact();
         // The app's transport (mixTransport.ts's toggleMix): both channels
         // play together, the music started rather than only resumed, so a
         // play from the car is the same press as the app's.
@@ -414,7 +420,6 @@ public class SoundscapePlaybackService extends MediaBrowserService {
     }
 
     private void pause() {
-        AudioOutput.interact();
         pauseAll(this, true);
     }
 
@@ -440,7 +445,6 @@ public class SoundscapePlaybackService extends MediaBrowserService {
     }
 
     private void skip(int direction) {
-        AudioOutput.interact();
         if (!music.isActive()) soundscape.controlSkip(direction);
         else if (direction > 0) music.skip();
         else music.jump(-1);
