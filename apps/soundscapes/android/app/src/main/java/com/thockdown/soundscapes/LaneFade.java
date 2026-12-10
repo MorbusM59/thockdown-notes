@@ -88,6 +88,11 @@ final class LaneFade {
         return fade;
     }
 
+    /** Held silent for an entry still to come (holdSilent, before its first frame). */
+    boolean held() {
+        return held;
+    }
+
     /** Whether anything is heard through it: not held, and above silence or moving to above it. */
     boolean audible(float silent) {
         return !held && (target > 0f || fade > silent);

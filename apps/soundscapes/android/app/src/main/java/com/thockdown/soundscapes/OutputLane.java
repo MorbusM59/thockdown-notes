@@ -111,6 +111,8 @@ final class OutputLane {
     private float listenerVolume = 0f;
     /** The fade and the entry from silence (LaneFade). */
     private final LaneFade fade;
+    /** The INSTANT fade in frames: how long before running dry the lane fades out (mixInto). */
+    private final int starveFrames;
     private boolean paused = false;
     /** The largest sample this lane added to the mix since `diagnostics` last read it, at full scale 1. */
     private float peak = 0f;
@@ -120,6 +122,7 @@ final class OutputLane {
         this.listener = listener;
         sampleRate = output.sampleRate;
         fade = new LaneFade(sampleRate);
+        starveFrames = (int) Math.max(1, Math.round(Fades.INSTANT_SEC * sampleRate));
         capacity = (int) Math.ceil(CAPACITY_SEC * sampleRate);
         ring = new short[capacity * 2];
         reportFrames = idleReportFrames();
@@ -512,10 +515,15 @@ final class OutputLane {
         // moment to start, and a fade-in run over that silence would be over
         // before the first sample, which then starts at full level.
         boolean ramp = started;
+        // RUNNING DRY: the renderer keeps seconds ahead, so a queue this short is a stall. Its
+        // last INSTANT fade's worth fades to nothing instead of stopping mid-waveform (a crack),
+        // and the lane rises from its next written frame (an entry, below).
+        boolean dry = started && !fade.held() && end - playhead < frames + starveFrames;
         for (int index = 0; index < frames; index += 1) {
             if (ramp) volume += (volumeTarget - volume) * volumeStep;
             float faded = fade.at(playhead + index, ramp);
             if (index >= available) continue;
+            if (dry) faded *= Math.min(1f, (float) (end - (playhead + index)) / starveFrames);
             float gain = volume * faded * HEADROOM / 32768f;
             int slot = (int) ((playhead + index) % capacity) * 2;
             float left = ring[slot] * gain;
@@ -523,6 +531,12 @@ final class OutputLane {
             mix[index * 2] += left;
             mix[(index * 2) + 1] += right;
             peak = Math.max(peak, Math.max(Math.abs(left), Math.abs(right)));
+        }
+        if (dry && end - playhead <= frames) {
+            // Ran out: silent until audio arrives again, then risen from its first frame.
+            fade.holdSilent(Fades.INSTANT_SEC);
+            fade.armEntry();
+            PlaybackLog.add("lane ran dry at frame " + end);
         }
         if (fade.value() <= 0f || volume < SILENT) DeviceVolume.laneSilent();
         // A lane not started yet has nothing heard either, whatever its fade.
