@@ -1,0 +1,15 @@
+name: FFmpeg for Android
+description: >
+  The app's fallback decoder's FFmpeg (apps/soundscapes/android/ffmpeg/buildFfmpeg.sh),
+  restored from the cache or built, before Gradle links libsongfallback.so against it.
+runs:
+  using: composite
+  steps:
+    - uses: actions/cache@v4
+      id: cache
+      with:
+        path: apps/soundscapes/android/ffmpeg/out
+        key: ffmpeg-android-${{ hashFiles('apps/soundscapes/android/ffmpeg/buildFfmpeg.sh') }}
+    - if: steps.cache.outputs.cache-hit != 'true'
+      shell: bash
+      run: apps/soundscapes/android/ffmpeg/buildFfmpeg.sh

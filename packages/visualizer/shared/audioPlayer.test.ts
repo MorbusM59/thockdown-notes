@@ -93,7 +93,9 @@ describe('music sets', () => {
 describe('isAudioFilePath', () => {
   it('admits the supported formats by extension, in paths and content URIs alike', () => {
     expect(isAudioFilePath('/music/a.MP3')).toBe(true)
-    expect(isAudioFilePath('content://x/document/primary%3AMusic%2FOutkast%2FBowtie.wma')).toBe(false)
+    expect(isAudioFilePath('content://x/document/primary%3AMusic%2FOutkast%2FBowtie.wma')).toBe(true)
+    expect(isAudioFilePath('/music/a.DSF')).toBe(true)
+    expect(isAudioFilePath('/music/movie.ac3')).toBe(false)
     expect(isAudioFilePath('content://x/document/primary%3AMusic%2FA%2Fsong.flac')).toBe(true)
     expect(isAudioFilePath('content://x/document/primary%3AMusic%2Fa.mp3%2Fnoext')).toBe(false)
   })

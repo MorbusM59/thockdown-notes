@@ -15,7 +15,7 @@ import org.json.JSONObject;
  * built into assets/music-renderer.js) in a JavaScriptSandbox isolate, on a
  * thread that waits for something to do rather than polling.
  *
- * It also DECODES (SongDecoder): the songs, one after another, are handed to
+ * It also DECODES (SongStream: the platform's SongDecoder, or FallbackSongDecoder for a format the phone cannot read): the songs, one after another, are handed to
  * the isolate as they are needed, kept DECODE_AHEAD_SEC ahead of the
  * output's playhead, which is more than the renderer's lead, so the renderer
  * never waits on the decoder in ordinary play. When a song is decoded to its
@@ -139,7 +139,7 @@ final class MusicRenderer {
     // The renderer's thread only.
     private JavaScriptIsolate isolate;
     private String stage = null;
-    private SongDecoder decoder = null;
+    private SongStream decoder = null;
     private Song decoding = null;
     /** Every song started, by id: a seek goes back into the one heard, which the decoder may already have left. */
     private final java.util.Map<Integer, Uri> uris = new java.util.HashMap<>();
@@ -583,9 +583,9 @@ final class MusicRenderer {
         Mp3FrameIndex.prepare(context, want.uri);
         Song target = want;
         PREPARE.execute(() -> {
-            SongDecoder opened;
+            SongStream opened;
             try {
-                opened = new SongDecoder(context, target.uri, 0);
+                opened = SongStream.open(context, target.uri, 0);
             } catch (Exception unopenable) {
                 // startSong opens it itself, and passes it over if it cannot.
                 return;
@@ -601,10 +601,10 @@ final class MusicRenderer {
     }
 
     /** The decoder opened ahead for `song`, now the caller's, or null when it is another song's or not open yet. */
-    private SongDecoder takePrepared(Song song) {
+    private SongStream takePrepared(Song song) {
         synchronized (preparedLock) {
             if (preparedDecoder == null || preparedSong.id != song.id || !preparedSong.uri.equals(song.uri)) return null;
-            SongDecoder taken = preparedDecoder;
+            SongStream taken = preparedDecoder;
             preparedDecoder = null;
             preparedSong = null;
             return taken;
@@ -620,7 +620,7 @@ final class MusicRenderer {
 
     private final Object preparedLock = new Object();
     private Song preparedSong = null;
-    private SongDecoder preparedDecoder = null;
+    private SongStream preparedDecoder = null;
 
     /** One thread for every renderer's ahead-of-time opens (prepareNext): a slow file never holds up rendering. */
     private static final java.util.concurrent.ExecutorService PREPARE = java.util.concurrent.Executors.newSingleThreadExecutor(runnable -> new Thread(runnable, "music-prepare"));
@@ -705,7 +705,7 @@ final class MusicRenderer {
                 if (decoder != null) {
                     trace("decoder open (opened ahead)");
                 } else {
-                    decoder = new SongDecoder(context, song.uri, (long) (seconds * 1_000_000));
+                    decoder = SongStream.open(context, song.uri, (long) (seconds * 1_000_000));
                     trace("decoder open");
                 }
                 // Off the playback path: opening the file for its tags must never delay a start or a skip.
@@ -799,6 +799,15 @@ final class MusicRenderer {
                 retriever.release();
             } catch (Exception ignored) {
                 // Releasing is best effort.
+            }
+        }
+        // A format the platform cannot read has no length from its retriever: the fallback decoder's container states it.
+        if (!tags.has("durationSec") && !SongFormats.platformDecodes(context, uri)) {
+            try (FallbackSongDecoder fallback = new FallbackSongDecoder(context, uri, 0)) {
+                double sec = fallback.frames() / (double) fallback.sampleRate();
+                if (sec > 0 && sec < 86400) tags.put("durationSec", sec);
+            } catch (Exception unreadable) {
+                // No length.
             }
         }
         return tags;

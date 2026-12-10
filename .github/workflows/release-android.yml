@@ -75,6 +75,9 @@ jobs:
       - name: Build web app and sync it into the Android project
         run: npm run build -w thockdown-soundscapes
 
+      - name: FFmpeg for the fallback decoder
+        uses: ./.github/actions/ffmpeg-android
+
       - name: Build the release bundle, signed with the upload key
         working-directory: apps/soundscapes/android
         env:

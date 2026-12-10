@@ -195,23 +195,36 @@ export function getNextActiveSlotsForSelection(
   return activeSlots.filter((slot) => slot !== selectedSlot)
 }
 
-/** Supported audio file extensions that can be added to playlists. */
+/** Extensions of the formats the platforms' own decoders read (Chromium's on the desktop, Android's on the phone). */
 export const AUDIO_EXTENSIONS = new Set([
   '.mp3', '.wav', '.ogg', '.flac', '.m4a', '.aac', '.opus', '.weba', '.webm',
 ]);
 
 /**
- * Whether `path` names a file of a supported audio format, by its
+ * Extensions of the formats only the app's own FFmpeg decoder reads (the
+ * phone's FallbackSongDecoder.java): WMA, AIFF, APE, WavPack, Musepack, DSD
+ * (DSF and DFF) and TTA. ALAC shares `.m4a` with AAC, so it is in the list
+ * above; which decoder a file takes is decided per file, by whether the
+ * platform has a decoder for its codec, never by its extension.
+ */
+export const FALLBACK_AUDIO_EXTENSIONS = new Set([
+  '.wma', '.aif', '.aiff', '.aifc', '.ape', '.wv', '.mpc', '.dsf', '.dff', '.tta',
+]);
+
+/**
+ * Whether `path` names a file the phone's library admits, by its
  * extension: a file path or a content URI alike (whose name follows the last
- * `/` or encoded `%2F`). The one rule both apps' libraries admit songs by,
- * so a format a player cannot decode (WMA) never enters a pool.
+ * `/` or encoded `%2F`). Every format the phone can decode, its platform's or
+ * its own fallback's, so a format nothing can decode never enters a pool.
  */
 export function isAudioFilePath(path: string): boolean {
   const lower = path.toLowerCase()
   const nameStart = Math.max(lower.lastIndexOf('/') + 1, lower.lastIndexOf('%2f') + 3)
   const name = lower.slice(nameStart)
   const dot = name.lastIndexOf('.')
-  return dot >= 0 && AUDIO_EXTENSIONS.has(name.slice(dot))
+  if (dot < 0) return false
+  const extension = name.slice(dot)
+  return AUDIO_EXTENSIONS.has(extension) || FALLBACK_AUDIO_EXTENSIONS.has(extension)
 }
 
 /** FA icon classes used for each visible playlist button (bottom row). */
