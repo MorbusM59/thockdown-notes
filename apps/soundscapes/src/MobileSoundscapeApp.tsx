@@ -860,13 +860,7 @@ export function MobileSoundscapeApp() {
                       page={dashboardPage}
                       timerFace={timer.enabled ? durationLabel(timer.seconds) : 'off'}
                       timerLabel={`Timer ${timer.enabled ? durationLabel(timer.seconds) : 'off'}: tap to choose`}
-                      layoutFace={<span className={PRESET_ICONS[look.mode][look.preset[look.mode]]} aria-hidden="true" />}
-                      layoutLabel={`Layout ${PRESET_NAMES[look.mode][look.preset[look.mode]]}: tap to choose`}
-                      layoutChoices={layoutChoices}
-                      stageFace={<PresetMark preset={activeStagePreset} />}
-                      stageLabel={`Soundstage ${activeStagePreset.name}: tap to choose`}
                       stageChoices={stageChoices}
-                      onVisualizer={() => setVisualizerOpen(true)}
                       onOpenPool={openPoolAtSong}
                       timeLeft={timeLeftMs >= 0 ? remainingText(timeLeftMs) : null}
                       soundscape={regular}
@@ -881,8 +875,16 @@ export function MobileSoundscapeApp() {
                       schedule={schedule.enabled}
                       scheduleHeard={source === 'schedule'}
                       onScheduleToggle={() => { void toggleSchedule() }}
-                      help={helpMode}
-                      onHelpToggle={toggleHelp}
+                      phone={{
+                        layoutFace: <span className={PRESET_ICONS[look.mode][look.preset[look.mode]]} aria-hidden="true" />,
+                        layoutLabel: `Layout ${PRESET_NAMES[look.mode][look.preset[look.mode]]}: tap to choose`,
+                        layoutChoices: layoutChoices,
+                        stageFace: <PresetMark preset={activeStagePreset} />,
+                        stageLabel: `Soundstage ${activeStagePreset.name}: tap to choose`,
+                        onVisualizer: () => setVisualizerOpen(true),
+                        help: helpMode,
+                        onHelpToggle: toggleHelp,
+                      }}
                     />
                   )
                   : tab === 'songs' ? (

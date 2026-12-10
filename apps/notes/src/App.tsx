@@ -6626,28 +6626,8 @@ ${markdownHtml}
     publishSoundstageControls(soundstageControlsFor(soundstagePreferences, (update) => changeSoundstages(update(soundstagePreferencesRef.current))))
   }, [soundstagePreferences, changeSoundstages])
 
-  // The dashboard dock's layout and soundstage rows (Dashboard.tsx): the
-  // light/dark switch and the mode's factory layouts, and the factory
-  // soundstages. Picking one keeps the row open, so they can be compared.
-  const dashboardLayoutChoices = useMemo((): DockChoice[] => {
-    const otherMode = uiMode === 'light' ? 'dark' : 'light'
-    return [
-      {
-        id: 'mode',
-        label: `Switch to the ${otherMode} layouts`,
-        active: false,
-        face: <span className={`fa-solid ${otherMode === 'light' ? 'fa-sun' : 'fa-moon'}`} aria-hidden="true" />,
-        onPick: toggleUiMode,
-      },
-      ...factoryPresetEntriesForCurrentMode.map((entry): DockChoice => ({
-        id: String(entry.id),
-        label: entry.name,
-        active: activeEntryForCurrentMode?.id === entry.id,
-        face: <PresetMark preset={entry} />,
-        onPick: () => { void selectLoadoutPreset(entry.id) },
-      })),
-    ]
-  }, [uiMode, toggleUiMode, factoryPresetEntriesForCurrentMode, activeEntryForCurrentMode, selectLoadoutPreset])
+  // The dashboard dock's soundstage grid (Dashboard.tsx): the factory
+  // soundstages. Picking one keeps the grid, so they can be compared.
   const dashboardStageChoices = useMemo((): DockChoice[] => presetsOf(SOUNDSTAGE_KIND, soundstagePreferences)
     .filter((stage) => isFactorySoundstageId(stage.id))
     .map((stage) => ({
@@ -8766,13 +8746,7 @@ ${markdownHtml}
                             page={dashboardPage}
                             timerFace={timer.enabled ? durationLabel(timer.seconds) : 'off'}
                             timerLabel={`Timer ${timer.enabled ? durationLabel(timer.seconds) : 'off'}: press to choose`}
-                            layoutFace={activeEntryForCurrentMode ? <PresetMark preset={activeEntryForCurrentMode} /> : null}
-                            layoutLabel={`Layout ${activeEntryForCurrentMode?.name ?? ''}: press to choose`}
-                            layoutChoices={dashboardLayoutChoices}
-                            stageFace={<PresetMark preset={activeSoundstage(soundstagePreferences)} />}
-                            stageLabel={`Soundstage ${activeSoundstage(soundstagePreferences).name}: press to choose`}
                             stageChoices={dashboardStageChoices}
-                            onVisualizer={toggleVisualizerMode}
                             onOpenPool={openPoolAtSong}
                             timeLeft={timeLeftMs >= 0 ? remainingText(timeLeftMs) : null}
                             soundscape={soundscapePreferences.enabled ? 'playing' : 'stopped'}
@@ -8787,8 +8761,6 @@ ${markdownHtml}
                             schedule={schedule.enabled}
                             scheduleHeard={scheduleRunHeard}
                             onScheduleToggle={() => setSchedule((current) => ({ ...current, enabled: !current.enabled }))}
-                            help={false}
-                            onHelpToggle={() => { void handleHelpModeOpen() }}
                           />
                         )}
                       />

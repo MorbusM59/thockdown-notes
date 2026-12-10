@@ -310,7 +310,7 @@ export interface DockChoice {
   onPick: () => void
 }
 
-function ChoiceChip({ choice, style }: { choice: DockChoice; style: CSSProperties }) {
+function ChoiceChip({ choice, style }: { choice: DockChoice; style?: CSSProperties }) {
   return (
     <button
       type="button"
@@ -335,8 +335,11 @@ function ChoiceChip({ choice, style }: { choice: DockChoice; style: CSSPropertie
  *          row, or the filter's field while the filter is on, or the three
  *          play orders while Sort is open
  *   5      previous, the song's position, next
- *   6-7    VISUALIZER (2 x 2, starts it), schedule over
- *          layouts, the PLAY button (4 x 2), timer over soundstages, help
+ *   6-7    phone: VISUALIZER (2 x 2, starts it), schedule over
+ *          layouts, the PLAY button (4 x 2), timer over soundstages, help;
+ *          desktop (no `phone`): SCHEDULE (2 x 2), TIMER (2 x 2), the PLAY
+ *          button (4 x 2) and the six factory soundstages as a 3 x 2 grid
+ *          (4 x 2), each half a row tall and three quarters of a cell wide
  *
  * Layouts and soundstages are toggles that give row 7 to their choices:
  * the play button shrinks to row 6, and row 7 holds the pressed toggle, as
@@ -363,7 +366,21 @@ function ChoiceChip({ choice, style }: { choice: DockChoice; style: CSSPropertie
  * aid), the active one lit, and a way back; a tap on one plays through it
  * (resuming, if disconnected). Past five outputs they wrap onto more rows.
  */
-export function DashboardDock({ page, onOpenPool, timeLeft, timerFace, timerLabel, layoutFace, layoutLabel, layoutChoices, stageFace, stageLabel, stageChoices, onVisualizer, soundscape, soundscapeHeard, onSoundscapeTransport, onPause, soundscapeChannel, onSoundscapeChannel, soundscapeVolume, onSoundscapeVolume, onSoundscapeVolumeDragging, schedule, scheduleHeard, onScheduleToggle, help, onHelpToggle }: {
+/** What only the phone's dock has below the play button (DashboardDock's `phone`). */
+export interface PhoneDockRow {
+  /** The layout and soundstage toggles' faces and names, and the layouts' six choices for row 7. */
+  layoutFace: ReactNode
+  layoutLabel: string
+  layoutChoices: readonly DockChoice[]
+  stageFace: ReactNode
+  stageLabel: string
+  /** Starts the visualizer (its modes are on the Visualizer tab). */
+  onVisualizer: () => void
+  help: boolean
+  onHelpToggle: () => void
+}
+
+export function DashboardDock({ page, onOpenPool, timeLeft, timerFace, timerLabel, stageChoices, phone, soundscape, soundscapeHeard, onSoundscapeTransport, onPause, soundscapeChannel, onSoundscapeChannel, soundscapeVolume, onSoundscapeVolume, onSoundscapeVolumeDragging, schedule, scheduleHeard, onScheduleToggle }: {
   /** The dashboard's page (dashboardPage.ts), which the buttons opening one show as pressed. */
   page: DashboardPage
   onOpenPool: (songId: number | null) => void
@@ -372,15 +389,15 @@ export function DashboardDock({ page, onOpenPool, timeLeft, timerFace, timerLabe
   /** The timer button's face (its length, or off) and name. */
   timerFace: string
   timerLabel: string
-  /** The layout and soundstage buttons' faces, and the six choices each gives row 7. */
-  layoutFace: ReactNode
-  layoutLabel: string
-  layoutChoices: readonly DockChoice[]
-  stageFace: ReactNode
-  stageLabel: string
+  /** The six factory soundstages: row 7's choices on the phone, the soundstage grid on the desktop. */
   stageChoices: readonly DockChoice[]
-  /** Starts the visualizer (its modes are on the Visualizer tab). */
-  onVisualizer: () => void
+  /**
+   * The phone's bottom rows: the visualizer, layouts, the soundstage toggle
+   * and help. Absent on the desktop, where the visualizer is the music bar's
+   * (or F5), layouts and help live outside the Soundkeeper, and the bottom
+   * row is schedule, timer, play and the soundstage grid.
+   */
+  phone?: PhoneDockRow
   /** The schedule is on; it plays now (it is what is heard). */
   schedule: boolean
   scheduleHeard: boolean
@@ -397,8 +414,6 @@ export function DashboardDock({ page, onOpenPool, timeLeft, timerFace, timerLabe
   onSoundscapeVolume: (volume: number) => void
   /** Told when a drag of the soundscape volume starts and ends, so what only needs the resting volume waits for it. */
   onSoundscapeVolumeDragging: (dragging: boolean) => void
-  help: boolean
-  onHelpToggle: () => void
 }) {
   const nowPlaying = useSyncExternalStore(subscribeNowPlaying, readNowPlaying)
   const { musicPlaying, musicChannel } = nowPlaying
@@ -414,8 +429,8 @@ export function DashboardDock({ page, onOpenPool, timeLeft, timerFace, timerLabe
   const currentPlayMode = PLAY_MODES.find((entry) => entry.mode === playMode) ?? PLAY_MODES[0]!
   // Row 4 between Filter and Sort: the open sort choices, else the filter's field while it is on, else the title's third row.
   const row4 = sorting ? 'sort' : filter.enabled ? 'filter' : 'title'
-  const split = folds.bottom !== 'playback'
-  const bottomChoices = folds.bottom === 'layouts' ? layoutChoices : folds.bottom === 'soundstages' ? stageChoices : []
+  const split = phone !== undefined && folds.bottom !== 'playback'
+  const bottomChoices = !phone ? [] : folds.bottom === 'layouts' ? phone.layoutChoices : folds.bottom === 'soundstages' ? stageChoices : []
   const toggleMusicChannel = () => switchMusicChannel(!musicChannel, heard)
   return (
     <div className="soundkeeper-dashboard-dock" role="group" aria-label="Dashboard">
@@ -557,19 +572,21 @@ export function DashboardDock({ page, onOpenPool, timeLeft, timerFace, timerLabe
           </button>
         </div>
       ) : (<>
+        {phone ? <>
         <button
           type="button"
           className={`${CHIP} soundkeeper-dock-full`}
           style={at(6, 1, 2, 2)}
           aria-label="Start the visualizer"
-          onClick={onVisualizer}
+          onClick={phone.onVisualizer}
         >
           <span className="fa-solid fa-eye" aria-hidden="true" />
         </button>
+        </> : null}
         <button
           type="button"
-          className={`${CHIP}${schedule ? ' is-active' : ''}${scheduleHeard ? ' is-heard' : ''}`}
-          style={at(6, 3, 2)}
+          className={`${CHIP}${phone ? '' : ' soundkeeper-dock-full'}${schedule ? ' is-active' : ''}${scheduleHeard ? ' is-heard' : ''}`}
+          style={phone ? at(6, 3, 2) : at(6, 1, 2, 2)}
           aria-pressed={schedule}
           aria-label={`Schedule ${schedule ? 'on' : 'off'}${scheduleHeard ? ', playing now' : ''}`}
           onClick={onScheduleToggle}
@@ -598,22 +615,23 @@ export function DashboardDock({ page, onOpenPool, timeLeft, timerFace, timerLabe
         <button
           type="button"
           className={`${CHIP} soundkeeper-dock-text${page === 'timer' ? ' is-active' : ''}`}
-          style={at(6, 9, 2)}
+          style={phone ? at(6, 9, 2) : at(6, 3, 2, 2)}
           aria-pressed={page === 'timer'}
           aria-label={timerLabel}
           onClick={() => toggleDashboardPage('timer')}
         >
           {timerFace}
         </button>
+        {phone ? <>
         {folds.bottom === 'soundstages' ? null : <button
           type="button"
           className={`${CHIP}${folds.bottom === 'layouts' ? ' is-active' : ''}`}
           style={at(7, 3, 2)}
           aria-pressed={folds.bottom === 'layouts'}
-          aria-label={layoutLabel}
+          aria-label={phone.layoutLabel}
           onClick={() => toggleDockBottom('layouts')}
         >
-          {layoutFace}
+          {phone.layoutFace}
         </button>}
         {bottomChoices.map((choice, index) => <ChoiceChip key={choice.id} choice={choice} style={at(7, (folds.bottom === 'layouts' ? 5 : 3) + index)} />)}
         {folds.bottom === 'layouts' ? null : <button
@@ -621,12 +639,17 @@ export function DashboardDock({ page, onOpenPool, timeLeft, timerFace, timerLabe
           className={`${CHIP}${folds.bottom === 'soundstages' ? ' is-active' : ''}`}
           style={at(7, 9, 2)}
           aria-pressed={folds.bottom === 'soundstages'}
-          aria-label={stageLabel}
+          aria-label={phone.stageLabel}
           onClick={() => toggleDockBottom('soundstages')}
         >
-          {stageFace}
+          {phone.stageFace}
         </button>}
-        <DockHelpButton active={help} onToggle={onHelpToggle} style={at(6, 11, 2, 2)} />
+        <DockHelpButton active={phone.help} onToggle={phone.onHelpToggle} style={at(6, 11, 2, 2)} />
+        </> : (
+          <div className="soundkeeper-dock-stages" style={at(6, 9, 4, 2)} role="group" aria-label="Soundstage">
+          {stageChoices.map((choice) => <ChoiceChip key={choice.id} choice={choice} />)}
+        </div>
+        )}
       </>)}
     </div>
   )
