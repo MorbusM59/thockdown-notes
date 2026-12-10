@@ -515,17 +515,17 @@ final class MusicRenderer {
         steppedId = decoding == null ? null : decoding.id;
         short[] first = decoder == null ? new short[0] : decodeBatch();
         trace("first batch decoded before the cut");
-        // Music heard alone: nothing else needs to carry on seamlessly, so what
-        // the device buffer holds of the old song is thrown away (AudioOutput.cutFor)
-        // and the splice below lands right after the frame heard now.
-        if (decoder != null && AudioOutput.cutFor(output)) trace("device buffer flushed");
+        // The old song is never cut by flushing the device buffer, even heard alone:
+        // a flush ends it on the platform's own few-millisecond ramp, heard as a
+        // click (Joe, 2026-12-10). The splice crosses from it over the instant
+        // fade's S-curve instead, just past what the device buffer holds.
         // What the loop wrote before the cut was the old song's: trace the new song's first writes.
         wroteTraced = false;
         appendTraced = false;
         stepsTraced = 0;
         settle();
         configure(true);
-        // A lane held silent for this change (OutputLane.holdSilent) rises from its first frame.
+        // A lane held silent for this change (LaneFade.holdSilent) rises from its first frame.
         output.armEntry();
         if (decoder != null) handOver(first);
     }

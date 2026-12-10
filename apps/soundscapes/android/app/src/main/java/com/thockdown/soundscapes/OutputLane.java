@@ -305,25 +305,6 @@ final class OutputLane {
         }
     }
 
-    /**
-     * The silent half of ENTER FROM SILENCE (`enter`, which sessions call),
-     * used alone by the output's cut (AudioOutput.resync): what is queued is
-     * dropped, the fade is held at zero NOW, and it rises over `seconds` from
-     * the first frame of the renderer's next change (armEntry), never from
-     * "now". A fade started now ran over the old audio still queued ahead of
-     * the change, so that audio was heard swelling back before the new
-     * arrived. The renderer arms the entry when its change is applied, on its
-     * own thread, so audio it wrote before the change can never be taken for
-     * the change.
-     */
-    void holdSilent(double seconds) {
-        synchronized (output) {
-            atSilence = null;
-            if (started) end = Math.min(end, playhead);
-            fade.holdSilent(seconds);
-        }
-    }
-
     /** The renderer applied a change (a cut, a restart): if the lane is held silent for it, its next write is where the fade rises. */
     void armEntry() {
         synchronized (output) {
@@ -477,15 +458,6 @@ final class OutputLane {
     private void glideTo(float target, double timeConstantSec) {
         volumeStep = (float) (1 - Math.exp(-1 / (Math.max(0.001, timeConstantSec) * sampleRate)));
         volumeTarget = target;
-    }
-
-    /**
-     * Whether nothing of the lane is heard or will be: holding, or gliding to
-     * (or at) zero volume, as a soundscape whose channel is switched out plays
-     * on silent. Under the output's lock (AudioOutput.cutFor).
-     */
-    boolean inaudible() {
-        return holding() || volumeTarget == 0f;
     }
 
     /** Paused and faded out: contributes nothing and its playhead stands still. Under the output's lock. */

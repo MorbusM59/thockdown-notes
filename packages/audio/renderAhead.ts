@@ -609,8 +609,11 @@ export class RenderAheadEngine<C> {
       const slot = frame % size;
       const fade = this.fade;
       if (fade && frame < fade.from + fade.frames) {
-        // Linear: old and new are the same audio wherever the change does not reach (see THE REWIND above).
-        const into = (frame - fade.from + 1) / fade.frames;
+        // An S-curve (smoothstep) whose two weights still sum to one: old and new are the same audio wherever
+        // the change does not reach (see THE REWIND above), so the sum keeps that audio unchanged, while the
+        // curve's zero slope at both ends removes the corner a linear ramp puts at its start and end.
+        const t = (frame - fade.from + 1) / fade.frames;
+        const into = t * t * (3 - (2 * t));
         left[index] = (left[index] * into) + (this.historyLeft[slot] * (1 - into));
         right[index] = (right[index] * into) + (this.historyRight[slot] * (1 - into));
       }

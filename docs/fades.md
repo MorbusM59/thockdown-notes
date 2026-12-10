@@ -10,7 +10,7 @@ name fades by the names below and by nothing else.
 | Name | Length | What it is for |
 |---|---|---|
 | **none** | 0 | Sound streams chained seamlessly: one song's last sample is followed by the next song's first, with no gap and no overlap. |
-| **instant** | 10 ms | As snappy as possible; only long enough that the cut does not click. |
+| **instant** | 50 ms | As snappy as possible; only long enough that the cut does not click. Shaped as an S-curve (smoothstep), so neither end has a corner. |
 | **short** | 250 ms | A camera pan from one sound scene to the next. |
 | **long** | 15 s | A gentle ease between two states that should not be noticed. |
 

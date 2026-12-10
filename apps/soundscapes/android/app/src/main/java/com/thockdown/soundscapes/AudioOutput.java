@@ -138,15 +138,6 @@ final class AudioOutput {
     private final boolean offloadSupported;
     /** Pause, flush and rewind before the next block (see THE DEVICE BUFFER). */
     private boolean resyncWanted = false;
-    /**
-     * The lane a CUT is for (cutFor): its queue past the frame heard is the
-     * OLD song, so the resync drops it and holds the lane silent until the
-     * new song is written (OutputLane.holdSilent), instead of rewinding to
-     * replay it. Replayed, the old song came back for the splice's margin
-     * after the flush had already ramped it out: a cut heard as two steps
-     * down. Null for any other resync.
-     */
-    private OutputLane cutLane = null;
     /** The route changed or is to change (a pick, a device added): the next resync applies `preferred` and opens with ROUTE_SETTLE_SEC of silence. */
     private boolean routeChangeWanted = false;
 
@@ -340,16 +331,6 @@ final class AudioOutput {
         }
     }
 
-    /**
-     * A STEP OF THE MUSIC heard at once (MusicRenderer.stepTo): when `lane`
-     * is the only lane heard, nothing else needs to carry on without a seam,
-     * so the output resyncs (the track flushed, every lane rewound to the
-     * frame heard, the seam faded in) and the step's splice, measured from
-     * the playhead after this returns, lands right after what is heard now
-     * instead of behind what the device buffer held. With another lane heard
-     * (the soundscape) nothing happens and the step is spliced seamlessly
-     * past the buffer. A deep buffer is interact's. Returns whether it flushed.
-     */
     /** Whether any lane is heard on its way to silence (DeviceVolume waits for that silence). */
     static boolean anyFadingOut() {
         AudioOutput output;
@@ -360,24 +341,6 @@ final class AudioOutput {
         synchronized (output) {
             for (OutputLane lane : output.lanes) if (lane.fadingOut()) return true;
             return false;
-        }
-    }
-
-    static boolean cutFor(OutputLane lane) {
-        AudioOutput output;
-        synchronized (AudioOutput.class) {
-            output = shared;
-        }
-        if (output == null) return false;
-        synchronized (output) {
-            if (output.halted || output.deep() || output.offloaded || lane.holding()) return false;
-            // A lane playing on silent (the soundscape's channel switched out) is not heard either.
-            for (OutputLane other : output.lanes) if (other != lane && !other.inaudible()) return false;
-            output.resyncWanted = true;
-            output.cutLane = lane;
-            output.notifyAll();
-            output.awaitResync(System.nanoTime());
-            return true;
         }
     }
 
@@ -577,11 +540,6 @@ final class AudioOutput {
         if (heard < mixedFrames) {
             mixedFrames = heard;
             for (OutputLane lane : lanes) lane.rewindTo(mixedFrames);
-        }
-        // A cut: none of the old song is played again; the new one rises from its first frame by the instant fade.
-        if (cutLane != null) {
-            cutLane.holdSilent(Fades.INSTANT_SEC);
-            cutLane = null;
         }
         // A flush starts the head from zero.
         trackBase = mixedFrames;
