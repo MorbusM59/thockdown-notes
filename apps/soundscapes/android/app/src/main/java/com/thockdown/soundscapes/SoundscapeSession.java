@@ -720,7 +720,7 @@ final class SoundscapeSession {
         // (docs/fades.md), whatever fade the timer has on its own.
         boolean runAfter = SoundscapeSchedule.load(context).runEvent(System.currentTimeMillis() + timerLeftMs) != null;
         long fadeMs = Math.round((runAfter ? Math.max(timerFadeSec, Fades.LONG_SEC) : timerFadeSec) * 1000);
-        timerFade = () -> {
+        timerFade = () -> Transport.request(context, Transport.Source.TIMER, Transport.Intent.TIMER, "fade", () -> {
             synchronized (SoundscapeSession.this) {
                 timerFade = null;
                 long left = timerDeadline - android.os.SystemClock.elapsedRealtime();
@@ -739,13 +739,13 @@ final class SoundscapeSession {
                     timerFading = true;
                 }
             }
-        };
-        timerEnd = () -> {
+        });
+        timerEnd = () -> Transport.request(context, Transport.Source.TIMER, Transport.Intent.TIMER, "end", () -> {
             synchronized (SoundscapeSession.this) {
                 timerEnd = null;
                 timerExpired();
             }
-        };
+        });
         main.postDelayed(timerFade, Math.max(0, timerLeftMs - fadeMs));
         main.postDelayed(timerEnd, timerLeftMs);
         reportCountdown();

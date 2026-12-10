@@ -50,7 +50,7 @@ public class ScheduleReceiver extends BroadcastReceiver {
                 }
             }
         } else if (SoundscapeSchedule.ACTION_APPLY_STATE.equals(action)) {
-            Transport.request(context, Transport.Source.SCHEDULE, Transport.Intent.SCHEDULE_STATE, "restored", () -> {
+            Transport.request(context, Transport.Source.SCHEDULE, Transport.Intent.RESTORE, "after boot or update", () -> {
                 session.applyScheduleState(true);
                 MusicSession.get(context).applySchedule(SoundscapeSession.HANDOVER_FADE_SEC);
             });

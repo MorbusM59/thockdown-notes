@@ -111,6 +111,16 @@ full scale before the volume is not clipped early. The sandbox needs a
 WebView of about version 110; `soundscapeSandbox.test.ts` runs the shipped
 bundle in a context with no web APIs, as the sandbox has none.
 
+### One way in: the Transport
+
+Everything that starts, stops, picks or switches what is heard reaches the sessions through `Transport.request(source, intent, detail, apply)`. That covers the page's plugins, the media session (lock screen, notification, headphones, Android Auto), the widget, the schedule's alarms, the timer running out, the audio connection's halts and lifts, and the app's move to and from the background. Each request runs the same steps in the same order:
+
+1. One `transport:` line goes to the Playback log, with the output's depth and both sessions' state.
+2. `Transport.decide` gives the outcome. A play from outside the app while disconnected only lifts the halt (LIFT_ONLY). Any other request of a listener (app, media, widget) first collapses a deep or draining device buffer, so it is heard now (PRESS). The schedule, the timer and the system never collapse it.
+3. The caller's own code runs.
+
+`TransportRulesTest` holds the rules as a table. `TransportContractTest` fails on a session verb, or a halt, depth or press of the output, called anywhere but inside a request. A Playback log line about a session with no `transport:` line before it is a way in that was missed. The page's own transport tap (`mixTransport.ts`'s `toggleMix`) makes the halt decision before it sends anything, and the desktop shares it.
+
 ## Launch
 
 The app opens as one field, then an image on it, then the finished page. The system splash is `launch_background` alone (`#04070F`) with an empty icon: whether the system splash shows an icon at all is the LAUNCHER's choice, and many third-party launchers do not ask for one, so an icon there would appear on some phones and not others. The app's first frame is the launch overlay (`MainActivity`): `launch_image` (`drawable-nodpi/launch_image.webp`, 1500px wide, whose edges are the background colour) centred on the same colour, 80% of the screen's shorter side wide and as tall as its aspect ratio makes it, added to the decor view so it covers the system bars too. It stays until the page reports, through `LaunchPlugin`, that it shows the state it will keep: the theme is applied in a layout effect, so it is in place before the frame is painted, and `launchHandover.ts` reports two animation frames after the commit in which the playback mode is settled and, where a native session exists, followed once, so a session that outlived a recreated activity never shows stale controls first. The overlay then fades over 200ms. The bars' icons start light (over the overlay's dark field) and take the look's style once the overlay is released.

@@ -104,9 +104,12 @@ public class BackgroundAudioPlugin extends Plugin {
     @Override
     protected void handleOnDestroy() {
         // An audition is the page's: it ends with it.
-        session.endAudition();
-        MusicSession.get(getContext()).endAudition();
-        DeviceVolume.endAudition(getContext());
+        Context context = getContext();
+        Transport.request(context, Transport.Source.SYSTEM, Transport.Intent.AUDITION, "end, page closed", () -> {
+            session.endAudition();
+            MusicSession.get(context).endAudition();
+            DeviceVolume.endAudition(context);
+        });
         session.clearListener(sessionListener);
         if (clip != null) clip.cancel();
     }
@@ -318,8 +321,9 @@ public class BackgroundAudioPlugin extends Plugin {
             call.resolve();
             return;
         }
-        // A settings change glides and is no transport request; a change of soundscape is one.
+        // A change of soundscape is a request.
         if (transitionSec > 0) Transport.request(getContext(), Transport.Source.APP, Transport.Intent.PICK_SOUNDSCAPE, "from the page", () -> session.configure(configuration, transitionSec));
+        // Not a playback request: a settings change, which glides.
         else session.configure(configuration, transitionSec);
         call.resolve();
     }

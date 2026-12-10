@@ -19,8 +19,10 @@ import android.content.Context;
  *
  * In order, for every request: it is logged to the Playback log with the
  * state it found (a Playback log line about a session or the output with no
- * `transport:` line before it is a way in that was missed); the halt gate
- * (liftsInstead); the press rule (isPress); then the caller's own code.
+ * `transport:` line before it is a way in that was missed); then decide()
+ * says whether it only lifts a halt, collapses a deep buffer first, or just
+ * runs; then the caller's own code runs. TransportContractTest keeps every
+ * way in coming through here.
  *
  * Lock order: a request is made with no session lock held, except SYSTEM
  * requests, which may come from inside the audio connection; those read
@@ -30,8 +32,8 @@ final class Transport {
     private Transport() {
     }
 
-    /** Who asked. A listener's sources are APP, MEDIA and WIDGET. */
-    enum Source { APP, MEDIA, WIDGET, SCHEDULE, SYSTEM }
+    /** Who asked. A listener's sources are APP, MEDIA and WIDGET; the timer running out is TIMER. */
+    enum Source { APP, MEDIA, WIDGET, SCHEDULE, TIMER, SYSTEM }
 
     /** What for. */
     enum Intent {
@@ -40,7 +42,7 @@ final class Transport {
         PICK_SOUNDSCAPE, STEP_SOUNDSCAPE,
         CHANNEL, STAGE, CATALOG, AUDITION, TIMER,
         SCHEDULE_EVENT, SCHEDULE_STATE,
-        HALT, LIFT, BACKGROUND, FOREGROUND
+        HALT, LIFT, BACKGROUND, FOREGROUND, RESTORE
     }
 
     private static volatile Context app;
@@ -49,45 +51,53 @@ final class Transport {
     static void request(Context context, Source source, Intent intent, String detail, Runnable apply) {
         if (context != null && app == null) app = context.getApplicationContext();
         if (PlaybackLog.isOn()) PlaybackLog.add("transport: " + source + " " + intent + (detail.isEmpty() ? "" : " " + detail) + " [" + state(source) + "]");
-        if (liftsInstead(context, source, intent)) {
-            // Play while disconnected (or after a lost focus) resumes the halted
-            // output on the route available, and changes nothing else (AUDIO DEVICE).
-            AudioConnection.get(context).resume(-1);
-            return;
+        boolean connected = context == null || AudioConnection.get(context).isConnected();
+        switch (decide(source, intent, connected, AudioOutput.isHalted())) {
+            case LIFT_ONLY:
+                // Play while disconnected (or after a lost focus) resumes the halted
+                // output on the route available, and changes nothing else (AUDIO DEVICE).
+                AudioConnection.get(context).resume(-1);
+                return;
+            case PRESS:
+                AudioOutput.interact();
+                apply.run();
+                return;
+            default:
+                apply.run();
         }
-        if (isPress(source, intent)) AudioOutput.interact();
-        apply.run();
     }
 
-    /**
-     * THE HALT GATE: a play pressed outside the app (lock screen,
-     * notification, car, widget) while the output is halted only lifts the
-     * halt. The app's own transport tap makes the same decision before it
-     * sends anything (mixTransport.ts's toggleMix, the orb and the play button
-     * alike), so a play the page sends is already the outcome of that rule
-     * and is carried out as sent.
-     */
-    private static boolean liftsInstead(Context context, Source source, Intent intent) {
-        if (intent != Intent.PLAY || context == null) return false;
-        if (source != Source.MEDIA && source != Source.WIDGET) return false;
-        return !AudioConnection.get(context).isConnected();
-    }
+    /** What a request does before (or instead of) its own code. */
+    enum Step { LIFT_ONLY, PRESS, APPLY }
 
     /**
-     * THE PRESS RULE: what a listener asks for is heard now, not after the
-     * seconds a deep background buffer holds, so every listener request
+     * THE RULES every request goes through, as a pure function of who asked,
+     * what for, and the output's state (TransportRulesTest holds the table).
+     *
+     * THE HALT GATE (LIFT_ONLY): a play pressed outside the app (lock screen,
+     * notification, car, widget) while the output is disconnected or has lost
+     * focus only lifts the halt. The app's own transport tap makes the same
+     * decision before it sends anything (mixTransport.ts's toggleMix, the orb
+     * and the play button alike), so a play the page sends is already the
+     * outcome of that rule and is carried out as sent.
+     *
+     * THE PRESS RULE (PRESS): what a listener asks for is heard now, not after
+     * the seconds a deep background buffer holds, so every listener request
      * collapses the device buffer to the foreground's depth first
      * (AudioOutput.interact; nothing to do when it is shallow already).
      * Whoever asked: a song picked in the app after a return from the
      * background waited behind ~4 s of buffer while the same pick from the
      * lock screen did not, because only the media controls applied the rule.
-     * Not for the timer (it changes nothing heard when set), the schedule or
-     * the system (battery: nobody is waiting on them), nor while the output is
-     * halted, which a lift resyncs anyway.
+     * Not for the timer being set (it changes nothing heard), the schedule,
+     * the timer running out or the system (battery: nobody is waiting on
+     * them), nor while the output is halted, which a lift resyncs anyway.
      */
-    static boolean isPress(Source source, Intent intent) {
-        boolean listener = source == Source.APP || source == Source.MEDIA || source == Source.WIDGET;
-        return listener && intent != Intent.TIMER && !AudioOutput.isHalted();
+    static Step decide(Source source, Intent intent, boolean connected, boolean halted) {
+        boolean outside = source == Source.MEDIA || source == Source.WIDGET;
+        if (intent == Intent.PLAY && outside && !connected) return Step.LIFT_ONLY;
+        boolean listener = outside || source == Source.APP;
+        if (listener && intent != Intent.TIMER && !halted) return Step.PRESS;
+        return Step.APPLY;
     }
 
     /** The state a request found: output (halted, depth), music and soundscape. */

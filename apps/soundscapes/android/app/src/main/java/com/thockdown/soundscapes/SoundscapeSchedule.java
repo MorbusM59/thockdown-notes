@@ -209,6 +209,7 @@ final class SoundscapeSchedule {
      * armed. Off without exact alarms only: switching on needs the grant,
      * which the app asks for (HomeWidget opens it instead).
      */
+    // Runs inside a Transport request (TransportContractTest).
     static void setEnabled(Context context, boolean on) {
         String stored = preferences(context).getString(KEY, null);
         if (stored == null || (on && !canArm(context))) return;
