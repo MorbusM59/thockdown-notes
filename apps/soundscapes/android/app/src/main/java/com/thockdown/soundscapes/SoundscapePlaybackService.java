@@ -152,7 +152,6 @@ public class SoundscapePlaybackService extends MediaBrowserService {
                 Transport.Intent intent = ACTION_NEXT_SOUNDSTAGE.equals(action) ? Transport.Intent.STAGE
                     : ACTION_NEXT_SOUNDSCAPE.equals(action) ? Transport.Intent.STEP_SOUNDSCAPE : Transport.Intent.CHANNEL;
                 Transport.request(SoundscapePlaybackService.this, Transport.Source.MEDIA, intent, action, () -> {
-                    AudioOutput.interact();
                     if (ACTION_NEXT_SOUNDSTAGE.equals(action)) music.nextStage();
                     else if (ACTION_NEXT_SOUNDSCAPE.equals(action)) soundscape.controlSkip(1);
                     else if (ACTION_SOUNDSCAPE_CHANNEL.equals(action)) switchSoundscapeChannel(!soundscape.channelOn());
@@ -166,13 +165,11 @@ public class SoundscapePlaybackService extends MediaBrowserService {
             @Override public void onPlayFromMediaId(String mediaId, Bundle extras) { Transport.request(SoundscapePlaybackService.this, Transport.Source.MEDIA, Transport.Intent.CATALOG, mediaId, () -> playFrom(mediaId)); }
             @Override public void onSeekTo(long positionMs) {
                 Transport.request(SoundscapePlaybackService.this, Transport.Source.MEDIA, Transport.Intent.SEEK, String.valueOf(positionMs / 1000.0), () -> {
-                    AudioOutput.interact();
                     music.seek(positionMs / 1000.0);
                 });
             }
             @Override public void onSkipToQueueItem(long id) {
                 Transport.request(SoundscapePlaybackService.this, Transport.Source.MEDIA, Transport.Intent.PICK_SONG, String.valueOf(id), () -> {
-                    AudioOutput.interact();
                     music.choose((int) id);
                 });
             }
@@ -181,7 +178,6 @@ public class SoundscapePlaybackService extends MediaBrowserService {
             @Override public void onPlayFromSearch(String query, Bundle extras) {
                 boolean empty = query == null || query.trim().isEmpty();
                 Transport.request(SoundscapePlaybackService.this, Transport.Source.MEDIA, (empty ? Transport.Intent.PLAY : Transport.Intent.CATALOG), empty ? "search" : "search " + query.trim(), () -> {
-                    AudioOutput.interact();
                     if (empty) play();
                     else editCatalog("filter", query.trim());
                 });
@@ -281,7 +277,6 @@ public class SoundscapePlaybackService extends MediaBrowserService {
 
     /** A browsed item played: a set toggled, a filter used, a control pressed, else a soundscape. */
     private void playFrom(String mediaId) {
-        AudioOutput.interact();
         if (mediaId.startsWith(SET_PREFIX)) {
             try {
                 editCatalog("set", Integer.parseInt(mediaId.substring(SET_PREFIX.length())));
@@ -409,14 +404,13 @@ public class SoundscapePlaybackService extends MediaBrowserService {
     }
 
     /** Resume what is paused; with nothing at all, the soundscape last heard (as before there was music). */
-    // Every press is the listener's, to be heard at once rather than after a deep background buffer (AudioOutput.interact).
+    // Every press is the listener's, heard at once rather than after a deep background buffer: Transport.request applies that rule (isPress) before this runs.
     private void play() {
         if (!connection.isConnected()) {
             // Play while disconnected resumes the halted output on the route available, and changes nothing else.
             connection.resume(-1);
             return;
         }
-        AudioOutput.interact();
         // The app's transport (mixTransport.ts's toggleMix): both channels
         // play together, the music started rather than only resumed, so a
         // play from the car is the same press as the app's.
@@ -426,7 +420,6 @@ public class SoundscapePlaybackService extends MediaBrowserService {
     }
 
     private void pause() {
-        AudioOutput.interact();
         pauseAll(this, true);
     }
 
@@ -452,7 +445,6 @@ public class SoundscapePlaybackService extends MediaBrowserService {
     }
 
     private void skip(int direction) {
-        AudioOutput.interact();
         if (!music.isActive()) soundscape.controlSkip(direction);
         else if (direction > 0) music.skip();
         else music.jump(-1);

@@ -140,7 +140,6 @@ public class HomeWidget extends AppWidgetProvider {
     }
 
     private static void act(Context context, String action) {
-        AudioOutput.interact();
         MusicSession music = MusicSession.get(context);
         SoundscapeSession soundscape = SoundscapeSession.get(context);
         switch (action) {

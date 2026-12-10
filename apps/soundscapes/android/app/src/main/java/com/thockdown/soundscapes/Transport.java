@@ -17,10 +17,10 @@ import android.content.Context;
  * https://claude.ai/artifact/P1xumwtX8iGsNK8xQ6qhu2) moves those steps here,
  * one at a time, so they run in the same order for every request.
  *
- * Stage 1 (this): a pass-through. Every request is logged to the Playback
- * log with the state it found, then runs exactly what its caller ran
- * before. A Playback log line about a session or the output with no
- * `transport:` line before it is a way in that was missed.
+ * So far: every request is logged to the Playback log with the state it
+ * found (a Playback log line about a session or the output with no
+ * `transport:` line before it is a way in that was missed), the press rule
+ * (isPress) is applied, and then the caller's own code runs.
  *
  * Lock order: a request is made with no session lock held, except SYSTEM
  * requests, which may come from inside the audio connection; those read
@@ -49,7 +49,25 @@ final class Transport {
     static void request(Context context, Source source, Intent intent, String detail, Runnable apply) {
         if (context != null && app == null) app = context.getApplicationContext();
         if (PlaybackLog.isOn()) PlaybackLog.add("transport: " + source + " " + intent + (detail.isEmpty() ? "" : " " + detail) + " [" + state(source) + "]");
+        if (isPress(source, intent)) AudioOutput.interact();
         apply.run();
+    }
+
+    /**
+     * THE PRESS RULE: what a listener asks for is heard now, not after the
+     * seconds a deep background buffer holds, so every listener request
+     * collapses the device buffer to the foreground's depth first
+     * (AudioOutput.interact; nothing to do when it is shallow already).
+     * Whoever asked: a song picked in the app after a return from the
+     * background waited behind ~4 s of buffer while the same pick from the
+     * lock screen did not, because only the media controls applied the rule.
+     * Not for the timer (it changes nothing heard when set), the schedule or
+     * the system (battery: nobody is waiting on them), nor while the output is
+     * halted, which a lift resyncs anyway.
+     */
+    static boolean isPress(Source source, Intent intent) {
+        boolean listener = source == Source.APP || source == Source.MEDIA || source == Source.WIDGET;
+        return listener && intent != Intent.TIMER && !AudioOutput.isHalted();
     }
 
     /** The state a request found: output (halted, depth), music and soundscape. */
