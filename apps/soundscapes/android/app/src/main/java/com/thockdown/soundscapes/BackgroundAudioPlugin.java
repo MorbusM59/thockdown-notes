@@ -150,8 +150,10 @@ public class BackgroundAudioPlugin extends Plugin {
             SoundscapeSchedule.save(getContext(), json);
             // Turned on or off, or its slots changed under a run: either way
             // what is heard may have changed.
-            session.applyScheduleState(wasOn);
-            MusicSession.get(getContext()).applySchedule(SoundscapeSession.HANDOVER_FADE_SEC);
+            Transport.request(getContext(), Transport.Source.APP, Transport.Intent.SCHEDULE_STATE, "edited", () -> {
+                session.applyScheduleState(wasOn);
+                MusicSession.get(getContext()).applySchedule(SoundscapeSession.HANDOVER_FADE_SEC);
+            });
             SoundscapeSchedule.settled(getContext());
             call.resolve();
         } catch (Exception error) {
@@ -182,18 +184,27 @@ public class BackgroundAudioPlugin extends Plugin {
             JSONObject entry = data.isNull("entry") ? null : data.getJSONObject("entry");
             Context context = getContext();
             if (entry == null) {
-                session.endAudition();
-                MusicSession.get(context).endAudition();
-                DeviceVolume.endAudition(context);
+                Transport.request(context, Transport.Source.APP, Transport.Intent.AUDITION, "end", () -> {
+                    session.endAudition();
+                    MusicSession.get(context).endAudition();
+                    DeviceVolume.endAudition(context);
+                });
             } else {
                 JSONObject soundscape = entry.isNull("soundscape") ? null : entry.getJSONObject("soundscape");
-                session.audition(soundscape == null ? null
-                    : new SoundscapeSession.Entry(soundscape.getString("id"), soundscape.getString("name"), soundscape.getString("configuration")),
-                    (float) entry.getDouble("soundscapeVolume"));
-                MusicSession.get(context).audition(entry.isNull("setId") ? null : entry.getInt("setId"),
-                    (float) entry.getDouble("musicVolume"), entry.isNull("stage") ? null : entry.getString("stage"));
-                // After the sessions, so it waits for the silence their change fades to.
-                DeviceVolume.audition(context, entry.optString("entryId", ""), (float) entry.getDouble("deviceVolume"));
+                SoundscapeSession.Entry soundscapeEntry = soundscape == null ? null
+                    : new SoundscapeSession.Entry(soundscape.getString("id"), soundscape.getString("name"), soundscape.getString("configuration"));
+                float soundscapeVolume = (float) entry.getDouble("soundscapeVolume");
+                Integer setId = entry.isNull("setId") ? null : entry.getInt("setId");
+                float musicVolume = (float) entry.getDouble("musicVolume");
+                String stage = entry.isNull("stage") ? null : entry.getString("stage");
+                String entryId = entry.optString("entryId", "");
+                float deviceVolume = (float) entry.getDouble("deviceVolume");
+                Transport.request(context, Transport.Source.APP, Transport.Intent.AUDITION, entryId, () -> {
+                    session.audition(soundscapeEntry, soundscapeVolume);
+                    MusicSession.get(context).audition(setId, musicVolume, stage);
+                    // After the sessions, so it waits for the silence their change fades to.
+                    DeviceVolume.audition(context, entryId, deviceVolume);
+                });
             }
             call.resolve();
         } catch (Exception error) {
@@ -242,7 +253,9 @@ public class BackgroundAudioPlugin extends Plugin {
     /** The timer (timer.ts): `{ seconds, fadeSec }`, seconds 0 for none. */
     @PluginMethod
     public void setTimer(PluginCall call) {
-        session.setTimer(call.getDouble("seconds", 0.0), call.getDouble("fadeSec", 0.0));
+        double seconds = call.getDouble("seconds", 0.0);
+        double fadeSec = call.getDouble("fadeSec", 0.0);
+        Transport.request(getContext(), Transport.Source.APP, Transport.Intent.TIMER, seconds + " s", () -> session.setTimer(seconds, fadeSec));
         call.resolve();
     }
 
@@ -265,7 +278,7 @@ public class BackgroundAudioPlugin extends Plugin {
 
     @PluginMethod
     public void play(PluginCall call) {
-        session.play();
+        Transport.request(getContext(), Transport.Source.APP, Transport.Intent.PLAY, "soundscape", session::play);
         // Android 13+ shows a foreground service's notification only with
         // this permission. Playback does not wait on the answer; asking once
         // is enough, and a refusal only hides the notification.
@@ -284,21 +297,30 @@ public class BackgroundAudioPlugin extends Plugin {
 
     @PluginMethod
     public void pause(PluginCall call) {
-        session.pause();
+        Transport.request(getContext(), Transport.Source.APP, Transport.Intent.PAUSE, "soundscape", session::pause);
         call.resolve();
     }
 
     /** The listener's pause (SoundscapePlaybackService.pauseAll): resolves the outcome, which may have switched the schedule off. */
     @PluginMethod
     public void pauseAll(PluginCall call) {
-        call.resolve(toJs(SoundscapePlaybackService.pauseAll(getContext(), false)));
+        SoundscapeSession.State[] outcome = new SoundscapeSession.State[1];
+        Transport.request(getContext(), Transport.Source.APP, Transport.Intent.PAUSE, "all", () -> outcome[0] = SoundscapePlaybackService.pauseAll(getContext(), false));
+        call.resolve(toJs(outcome[0]));
     }
 
     /** New settings: `configuration` is a ConfigureMessage as JSON; `transitionSec` 0 for a settings change, else a change of soundscape crossfaded that long. */
     @PluginMethod
     public void configure(PluginCall call) {
         String configuration = call.getString("configuration");
-        if (configuration != null) session.configure(configuration, call.getDouble("transitionSec", 0.0));
+        double transitionSec = call.getDouble("transitionSec", 0.0);
+        if (configuration == null) {
+            call.resolve();
+            return;
+        }
+        // A settings change glides and is no transport request; a change of soundscape is one.
+        if (transitionSec > 0) Transport.request(getContext(), Transport.Source.APP, Transport.Intent.PICK_SOUNDSCAPE, "from the page", () -> session.configure(configuration, transitionSec));
+        else session.configure(configuration, transitionSec);
         call.resolve();
     }
 
@@ -312,7 +334,8 @@ public class BackgroundAudioPlugin extends Plugin {
     /** `{ on }`: the soundscape's channel in or out of the mix; out, it plays on silent (SoundscapeSession.setChannel). */
     @PluginMethod
     public void setChannel(PluginCall call) {
-        session.setChannel(Boolean.TRUE.equals(call.getBoolean("on", true)), false);
+        boolean on = Boolean.TRUE.equals(call.getBoolean("on", true));
+        Transport.request(getContext(), Transport.Source.APP, Transport.Intent.CHANNEL, "soundscape " + on, () -> session.setChannel(on, false));
         call.resolve();
     }
 

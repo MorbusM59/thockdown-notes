@@ -37,25 +37,31 @@ public class ScheduleReceiver extends BroadcastReceiver {
             if (schedule.enabled) {
                 int at = intent.getIntExtra(SoundscapeSchedule.EXTRA_AT, -1);
                 if (at >= 0) {
-                    // A raise of the phone's volume first, so the crossfade's gains are set for it.
-                    DeviceVolume.prepare(context.getApplicationContext());
-                    List<SoundscapeSchedule.Event> due = schedule.dueSince(at);
-                    // The latest change decides how long it takes.
-                    if (!due.isEmpty()) session.applyScheduleEvents(due.get(due.size() - 1).fadeSec);
-                    List<SoundscapeSchedule.Event> musicDue = schedule.musicDueSince(at);
-                    PlaybackLog.add("schedule: due " + due.size() + " soundscape, " + musicDue.size() + " music");
-                    if (!musicDue.isEmpty()) MusicSession.get(context).applySchedule(musicDue.get(musicDue.size() - 1).fadeSec);
+                    Transport.request(context, Transport.Source.SCHEDULE, Transport.Intent.SCHEDULE_EVENT, "at " + at, () -> {
+                        // A raise of the phone's volume first, so the crossfade's gains are set for it.
+                        DeviceVolume.prepare(context.getApplicationContext());
+                        List<SoundscapeSchedule.Event> due = schedule.dueSince(at);
+                        // The latest change decides how long it takes.
+                        if (!due.isEmpty()) session.applyScheduleEvents(due.get(due.size() - 1).fadeSec);
+                        List<SoundscapeSchedule.Event> musicDue = schedule.musicDueSince(at);
+                        PlaybackLog.add("schedule: due " + due.size() + " soundscape, " + musicDue.size() + " music");
+                        if (!musicDue.isEmpty()) MusicSession.get(context).applySchedule(musicDue.get(musicDue.size() - 1).fadeSec);
+                    });
                 }
             }
         } else if (SoundscapeSchedule.ACTION_APPLY_STATE.equals(action)) {
-            session.applyScheduleState(true);
-            MusicSession.get(context).applySchedule(SoundscapeSession.HANDOVER_FADE_SEC);
+            Transport.request(context, Transport.Source.SCHEDULE, Transport.Intent.SCHEDULE_STATE, "restored", () -> {
+                session.applyScheduleState(true);
+                MusicSession.get(context).applySchedule(SoundscapeSession.HANDOVER_FADE_SEC);
+            });
         } else if (android.app.AlarmManager.ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED.equals(action)) {
             // Granted after the listener tapped the schedule on: it is on now,
             // and the page follows the session's report.
             if (SoundscapeSchedule.switchOnIfWanted(context)) {
-                session.applyScheduleState(false);
-                MusicSession.get(context).applySchedule(SoundscapeSession.HANDOVER_FADE_SEC);
+                Transport.request(context, Transport.Source.SCHEDULE, Transport.Intent.SCHEDULE_STATE, "exact alarms granted", () -> {
+                    session.applyScheduleState(false);
+                    MusicSession.get(context).applySchedule(SoundscapeSession.HANDOVER_FADE_SEC);
+                });
             }
         } else if (Intent.ACTION_BOOT_COMPLETED.equals(action) || Intent.ACTION_MY_PACKAGE_REPLACED.equals(action)) {
             SoundscapeSchedule.armApplyState(context);

@@ -109,16 +109,20 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onStart() {
         super.onStart();
-        AudioOutput.setBackground(false);
-        MusicSession.get(this).setForeground(true);
+        Transport.request(this, Transport.Source.SYSTEM, Transport.Intent.FOREGROUND, "", () -> {
+            AudioOutput.setBackground(false);
+            MusicSession.get(this).setForeground(true);
+        });
     }
 
     @Override
     public void onStop() {
         // Screen off or another app in front: the output plays from a deep
         // buffer (AudioOutput, THE DEVICE BUFFER).
-        AudioOutput.setBackground(true);
-        MusicSession.get(this).setForeground(false);
+        Transport.request(this, Transport.Source.SYSTEM, Transport.Intent.BACKGROUND, "", () -> {
+            AudioOutput.setBackground(true);
+            MusicSession.get(this).setForeground(false);
+        });
         super.onStop();
     }
 

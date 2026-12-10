@@ -279,7 +279,8 @@ public class MusicPlugin extends Plugin {
     /** `{ stage }`: play (or carry on) with this soundstage, a MusicStage as JSON text. */
     @PluginMethod
     public void play(PluginCall call) {
-        session.play(call.getString("stage", ""));
+        String stage = call.getString("stage", "");
+        Transport.request(getContext(), Transport.Source.APP, Transport.Intent.PLAY, "music", () -> session.play(stage));
         call.resolve();
     }
 
@@ -313,40 +314,43 @@ public class MusicPlugin extends Plugin {
 
     @PluginMethod
     public void pause(PluginCall call) {
-        session.pause();
+        Transport.request(getContext(), Transport.Source.APP, Transport.Intent.PAUSE, "music", session::pause);
         call.resolve();
     }
 
     @PluginMethod
     public void stop(PluginCall call) {
-        session.stop();
+        Transport.request(getContext(), Transport.Source.APP, Transport.Intent.STOP, "music", session::stop);
         call.resolve();
     }
 
     @PluginMethod
     public void skip(PluginCall call) {
-        session.skip();
+        Transport.request(getContext(), Transport.Source.APP, Transport.Intent.STEP_SONG, "+1", session::skip);
         call.resolve();
     }
 
     /** `{ direction }`: the previous (-1) or next (1) song of the pool's ring, from the song playing. */
     @PluginMethod
     public void jump(PluginCall call) {
-        session.jump(call.getInt("direction", 1) < 0 ? -1 : 1);
+        int direction = call.getInt("direction", 1) < 0 ? -1 : 1;
+        Transport.request(getContext(), Transport.Source.APP, Transport.Intent.STEP_SONG, (direction > 0 ? "+1" : "-1") + " jump", () -> session.jump(direction));
         call.resolve();
     }
 
     /** `{ songId }`: play this song now, chosen from the list. */
     @PluginMethod
     public void choose(PluginCall call) {
-        session.choose(call.getInt("songId", -1));
+        int songId = call.getInt("songId", -1);
+        Transport.request(getContext(), Transport.Source.APP, Transport.Intent.PICK_SONG, String.valueOf(songId), () -> session.choose(songId));
         call.resolve();
     }
 
     /** `{ seconds }`: go to this time in the song heard. */
     @PluginMethod
     public void seek(PluginCall call) {
-        session.seek(call.getDouble("seconds", 0.0));
+        double seconds = call.getDouble("seconds", 0.0);
+        Transport.request(getContext(), Transport.Source.APP, Transport.Intent.SEEK, String.valueOf(seconds), () -> session.seek(seconds));
         call.resolve();
     }
 
@@ -360,7 +364,8 @@ public class MusicPlugin extends Plugin {
     /** `{ on }`: the music channel in or out of the mix; out, the music pauses and nothing starts it (MusicSession.setChannel). */
     @PluginMethod
     public void setChannel(PluginCall call) {
-        session.setChannel(Boolean.TRUE.equals(call.getBoolean("on", true)));
+        boolean on = Boolean.TRUE.equals(call.getBoolean("on", true));
+        Transport.request(getContext(), Transport.Source.APP, Transport.Intent.CHANNEL, "music " + on, () -> session.setChannel(on));
         call.resolve();
     }
 
