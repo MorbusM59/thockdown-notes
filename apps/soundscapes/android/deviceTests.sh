@@ -59,5 +59,8 @@ run PacedRefillTest
 # Songs chained with no fade decode to exactly their own frames (encoder delay and padding trimmed).
 run GaplessDecodeTest
 
+# The app's own decoder for formats the phone cannot read: exact seeks, and the analysis WAV holds the played samples.
+run FallbackDecodeTest
+
 # A start with the app in the background, fed less than the deep buffer, is heard (the track's start threshold is ours).
 run DeepStartTest

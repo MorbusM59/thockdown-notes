@@ -45,9 +45,13 @@ function readPackage(dir) {
   return { name: manifest.name, version: manifest.version, license, texts }
 }
 
-/** The notices text for a set of package directories, sorted by package name. */
-export function noticesFor(packageDirs) {
-  const packages = [...packageDirs].map(readPackage).sort((a, b) => a.name.localeCompare(b.name))
+/**
+ * The notices text for a set of package directories plus `extra` entries for
+ * code that is not an npm package (the Android app's native FFmpeg), sorted by
+ * name. An extra entry is `{ name, version, license, texts }` like a package's.
+ */
+export function noticesFor(packageDirs, extra = []) {
+  const packages = [...[...packageDirs].map(readPackage), ...extra].sort((a, b) => a.name.localeCompare(b.name))
   const unlicensed = packages.filter((p) => !p.license && p.texts.length === 0)
   if (unlicensed.length > 0) {
     throw new Error(`third-party notices: no licence found for ${unlicensed.map((p) => p.name).join(', ')}`)
@@ -70,7 +74,7 @@ export function noticesFor(packageDirs) {
  * spell checker's Hunspell, the music decoder). Worker builds finish while the
  * main build is still transforming, so both feed one set before `emit` writes.
  */
-export function createThirdPartyNotices() {
+export function createThirdPartyNotices(extra = []) {
   const dirs = new Set()
   const gather = (context) => {
     for (const id of context.getModuleIds()) {
@@ -89,14 +93,37 @@ export function createThirdPartyNotices() {
       apply: 'build',
       generateBundle() {
         gather(this)
-        if (dirs.size === 0) return
-        this.emitFile({ type: 'asset', fileName: FILE_NAME, source: noticesFor(dirs) })
+        if (dirs.size === 0 && extra.length === 0) return
+        this.emitFile({ type: 'asset', fileName: FILE_NAME, source: noticesFor(dirs, extra) })
       },
     },
   }
 }
 
-/** For a build with no workers. */
-export function thirdPartyNotices() {
-  return createThirdPartyNotices().emit
+/** For a build with no workers; `extra` as `noticesFor`'s. */
+export function thirdPartyNotices(extra = []) {
+  return createThirdPartyNotices(extra).emit
+}
+
+/**
+ * The notice for the FFmpeg linked into the Android app's native fallback
+ * decoder (apps/soundscapes/android/ffmpeg/buildFfmpeg.sh), which no npm
+ * package carries: its version read from that script, its licence text
+ * committed beside it, and where its exact source and build are, which the
+ * LGPL requires to be offered.
+ */
+export function ffmpegAndroidNotice() {
+  const dir = path.resolve(import.meta.dirname, '../apps/soundscapes/android/ffmpeg')
+  const version = /^FFMPEG_VERSION=(\S+)$/m.exec(fs.readFileSync(path.join(dir, 'buildFfmpeg.sh'), 'utf8'))?.[1]
+  if (!version) throw new Error('buildFfmpeg.sh: no FFMPEG_VERSION')
+  const source = [
+    `FFmpeg ${version} (https://ffmpeg.org), configured with only its audio`,
+    'demuxers and decoders for WMA, ALAC, AIFF, APE, WavPack, Musepack, DSD and TTA',
+    'and linked statically into libsongfallback.so. Its source is',
+    `https://ffmpeg.org/releases/ffmpeg-${version}.tar.xz, unmodified, built by`,
+    'apps/soundscapes/android/ffmpeg/buildFfmpeg.sh in',
+    'https://github.com/MorbusM59/thockdown-notes, with the code that links it.',
+  ].join('\n')
+  const license = fs.readFileSync(path.join(dir, 'COPYING.LGPLv2.1'), 'utf8')
+  return { name: 'FFmpeg', version, license: 'LGPL-2.1-or-later', texts: [source, license] }
 }

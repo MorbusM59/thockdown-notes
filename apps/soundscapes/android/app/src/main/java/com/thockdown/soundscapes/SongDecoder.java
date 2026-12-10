@@ -40,7 +40,7 @@ import java.nio.ShortBuffer;
  * index built once per song in the background (`Mp3FrameIndex`), so a jump
  * reads a few kilobytes more than the platform's seek and walks nothing.
  */
-final class SongDecoder implements AutoCloseable {
+final class SongDecoder implements SongStream {
     private static final long TIMEOUT_US = 10_000;
     /**
      * Decoded, and dropped, before a seek's time: enough for every codec's
@@ -148,7 +148,8 @@ final class SongDecoder implements AutoCloseable {
     }
 
     /** The file's sample rate; the decoder's output format may correct it once decoding starts. */
-    int sampleRate() {
+    @Override
+    public int sampleRate() {
         return sampleRate;
     }
 
@@ -157,7 +158,8 @@ final class SongDecoder implements AutoCloseable {
         return source != extractor;
     }
 
-    boolean finished() {
+    @Override
+    public boolean finished() {
         return outputDone;
     }
 
@@ -166,7 +168,8 @@ final class SongDecoder implements AutoCloseable {
      * the decoder had nothing ready yet (call again) or the song is over
      * (`finished`).
      */
-    short[] next() {
+    @Override
+    public short[] next() {
         feedInput();
         while (!outputDone) {
             int index = codec.dequeueOutputBuffer(info, TIMEOUT_US);
@@ -211,7 +214,8 @@ final class SongDecoder implements AutoCloseable {
         return new short[0];
     }
 
-    String formatText() {
+    @Override
+    public String formatText() {
         return formatText;
     }
 

@@ -45,7 +45,10 @@ final class MusicFileServer extends BridgeWebViewClient {
         String song = url.getQueryParameter("uri");
         if (song == null || !granted(Uri.parse(song))) return status(404, "Not Found");
         try {
-            return respond(context.getContentResolver(), Uri.parse(song), request.getRequestHeaders().get("Range"));
+            Uri document = Uri.parse(song);
+            String range = request.getRequestHeaders().get("Range");
+            if (!SongFormats.platformDecodes(context, document)) return respondWav(context, document, range);
+            return respond(context.getContentResolver(), document, range);
         } catch (Exception unreadable) {
             return status(404, "Not Found");
         }
@@ -70,6 +73,34 @@ final class MusicFileServer extends BridgeWebViewClient {
             length = file.getLength();
         }
         if (length < 0) return status(404, "Not Found");
+        String type = resolver.getType(document);
+        return ranged(length, range, () -> resolver.openInputStream(document), type == null ? "application/octet-stream" : type);
+    }
+
+    /**
+     * The response for a song the phone cannot decode: the song as a WAV of the
+     * decoder playback uses (FallbackWavStream), so the analysis reads the samples
+     * that are played.
+     */
+    static WebResourceResponse respondWav(Context context, Uri document, String range) throws IOException {
+        FallbackWavStream wav = new FallbackWavStream(context, document);
+        try {
+            return ranged(wav.length(), range, () -> {
+                wav.handedOver = true;
+                return wav;
+            }, "audio/wav");
+        } finally {
+            // A refused range never handed the stream over.
+            if (!wav.handedOver) wav.close();
+        }
+    }
+
+    private interface Opener {
+        InputStream open() throws IOException;
+    }
+
+    /** A response of `length` bytes for Range header `range`, its stream opened by `opener` at byte 0. */
+    private static WebResourceResponse ranged(long length, String range, Opener opener, String type) throws IOException {
         long first = 0;
         long last = length - 1;
         boolean partial = range != null && range.startsWith("bytes=");
@@ -95,16 +126,15 @@ final class MusicFileServer extends BridgeWebViewClient {
         // to the first byte), so a stream we had positioned was skipped twice
         // and every range came from twice as deep (MusicFileServerRangeTest).
         // It ends after the range's last byte.
-        InputStream in = resolver.openInputStream(document);
+        InputStream in = opener.open();
         if (in == null) return status(404, "Not Found");
         long count = last - first + 1;
         Map<String, String> headers = new HashMap<>();
         headers.put("Accept-Ranges", "bytes");
         headers.put("Content-Length", Long.toString(count));
         if (partial) headers.put("Content-Range", "bytes " + first + "-" + last + "/" + length);
-        String type = resolver.getType(document);
         return new WebResourceResponse(
-            type == null ? "application/octet-stream" : type,
+            type,
             null,
             partial ? 206 : 200,
             partial ? "Partial Content" : "OK",

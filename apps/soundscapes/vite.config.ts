@@ -8,7 +8,7 @@
  */
 import { defineConfig } from 'vite'
 import path from 'node:path'
-import { thirdPartyNotices } from '../../scripts/thirdPartyNotices.mjs'
+import { ffmpegAndroidNotice, thirdPartyNotices } from '../../scripts/thirdPartyNotices.mjs'
 import react from '@vitejs/plugin-react'
 import { execSync } from 'node:child_process'
 
@@ -28,7 +28,7 @@ export default defineConfig({
   base: './',
   publicDir: false,
   define: { __BUILD_MARK__: JSON.stringify(buildMark()) },
-  plugins: [react(), thirdPartyNotices()],
+  plugins: [react(), thirdPartyNotices([ffmpegAndroidNotice()])],
   build: {
     outDir: path.resolve(__dirname, 'dist'),
     emptyOutDir: true,
