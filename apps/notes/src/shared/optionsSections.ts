@@ -28,8 +28,8 @@ export function sanitizeOptionsSection(value: unknown): OptionsSectionId {
 
 /**
  * The subsections that dock their preset list's active entry below the
- * panel while they are unfolded (App.tsx): Advanced's Flashing and
- * Soundkeeper's Visualizer, which never show together. (Layouts, Keystroke
+ * panel while they are unfolded (App.tsx): Soundkeeper > Visualizer's Caret
+ * Pulse, whose dock replaces the visualizer presets' dock while it is open. (Layouts, Keystroke
  * Sounds and Soundstages are views of their own whose dock always shows.)
  */
 export type PresetSubsectionId = 'flashing'

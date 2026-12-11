@@ -128,7 +128,7 @@ const HELP_GUIDE_CHAPTER_CONTENTS: string[] = [
 - A trail along the line you are typing in. **On or off**: [Feature Toggles](${guideLink('APPEARANCE-SETTINGS', 'feature-toggles')}). **Tune**: Options → Glitz → Typing Trail. **Color**: Colors → Editor Boxes.
 
 ### [Visualizer](#visualizer)
-- **Grid Beat**: the edge and the pane of the active slot follow the music (the caret follows it on its own, through Flashing's matching). On or off in [Feature Toggles](${guideLink('APPEARANCE-SETTINGS', 'feature-toggles')}); tuned in Soundkeeper → Visualizer → Grid Beat.
+- **Grid Beat**: the edge and the pane of the active slot follow the music (the caret follows it on its own, through Caret Pulse's matching). On or off in [Feature Toggles](${guideLink('APPEARANCE-SETTINGS', 'feature-toggles')}); tuned in Soundkeeper → Visualizer → Grid Beat.
 - **Visualizer scene**: \`F5\` or the eye in the music player. Tuned in Soundkeeper → Visualizer; its colors are part of the layout.
 - **Beat detection**: Soundkeeper → Visualizer → Beat Detection. Every effect mixes three kinds of hits: **Thump** (kick, bass), **Pierce** (snare, clap) and **Tick** (hats, shakers). To line the effects up with what you hear, press the strip at the top: a drum loop plays and the strip flashes on its kick, snare and hats. Right-click for the next loop; press again or Escape to stop. Use Left and Right (Up and Down for steps of 10), or scroll over the strip, until the flashes land exactly on the drums. This sets the **delay** for your current output device.
 - In the scene:
@@ -405,7 +405,7 @@ ${shortcutTable()}
 
 ### [Animations](#animations)
 - Options → Advanced → Movement: how the app's own scrolling moves.
-- Options → Advanced → Flashing: how the caret blinks. **Curve**: click to add a point, drag to move, right-drag to round, right-click to remove. **Matching** times the blink to the music's beat.
+- Soundkeeper → Visualizer → Caret Pulse: how the caret blinks. **Curve**: click to add a point, drag to move, right-drag to round, right-click to remove. **Matching** times the blink to the music's beat.
 - Options → Advanced → Tooltips: their delay, and which parts they show.
 
 ### [Scrolling](#scrolling)

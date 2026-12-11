@@ -8880,12 +8880,13 @@ ${markdownHtml}
                       <PresetDock kind={KEYSTROKE_SOUND_KIND} list={keystrokeSoundPreferences} onChange={setKeystrokeSoundPreferences} pickKind="keystrokeSound" resetTo={NEUTRAL_KEYSTROKE_SOUND} />
                     </div>
                   ) : null}
-                  {sidebarMode === 'visualizer' ? (
+                  {sidebarMode === 'visualizer' && openPresetSubsection !== 'flashing' ? (
                     <div className="sidebar-plain-dock">
                       <PresetDock kind={VISUALIZER_PRESET_KIND} list={visualizerPresetPreferences} onChange={setVisualizerPresetPreferences} pickKind="visualizer" resetTo={NEUTRAL_VISUALIZER_PRESET} />
                     </div>
                   ) : null}
-                  {sidebarMode === 'options' && !isDictionaryShown && optionsSection === 'advanced' && openPresetSubsection === 'flashing' ? (
+                  {/* Caret Pulse's dock takes the visualizer dock's place while that subsection is open. */}
+                  {sidebarMode === 'visualizer' && openPresetSubsection === 'flashing' ? (
                     <div className="sidebar-plain-dock">
                       <PresetDock kind={FLASH_SHAPE_KIND} list={flashShapePreferences} onChange={setFlashShapePreferences} pickKind="flashing" resetTo={NEUTRAL_FLASH_SHAPE} />
                     </div>
