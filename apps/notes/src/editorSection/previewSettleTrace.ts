@@ -1,9 +1,8 @@
 // The opt-in trace for the render view's settle gate: why the preview was
 // revealed, and what moved afterwards.
 //
-// `localStorage['thockdown:debug-preview-settle'] = '1'`, open a note in
-// render view, then `copy(window.__previewSettleTrace.join('\n'))`. Attaches
-// nothing when unset.
+// Options > Debugging, Reader settle: switch on, open a note in Reader mode,
+// then show or copy the log. Builds nothing while off.
 //
 // ## What this exists to answer
 //
@@ -47,35 +46,15 @@
 // the commit line land in the same frame, the question is answered outright
 // rather than reconstructed by eye from two buffers.
 
-const SETTLE_TRACE_FLAG = 'thockdown:debug-preview-settle'
-const SETTLE_TRACE_LIMIT = 400
+import { createTraceLog } from '@thockdown/interaction/debugLogs'
 
-interface SettleTraceHost {
-  __previewSettleTrace?: string[]
-}
+/** The reader's settle trace, a log of Options > Debugging. */
+export const settleTraceLog = createTraceLog({ id: 'reader-settle', label: 'Reader settle', icon: 'fa-hourglass-half', flag: 'thockdown:debug-preview-settle', consolePrefix: '[preview-settle]' })
 
-/** Read live, not latched -- see scrollTrace.ts's isScrollTraceOn for why. */
-export function isSettleTraceOn(): boolean {
-  if (typeof window === 'undefined') return false
-  try {
-    return window.localStorage.getItem(SETTLE_TRACE_FLAG) === '1'
-  } catch {
-    return false
-  }
-}
+export const isSettleTraceOn = settleTraceLog.isOn
+export const appendSettleTrace = settleTraceLog.append
 
-export function appendSettleTrace(line: string): void {
-  if (typeof window === 'undefined') return
-  const host = window as unknown as SettleTraceHost
-  if (!host.__previewSettleTrace) host.__previewSettleTrace = []
-  host.__previewSettleTrace.push(line)
-  if (host.__previewSettleTrace.length > SETTLE_TRACE_LIMIT) {
-    host.__previewSettleTrace.splice(0, host.__previewSettleTrace.length - SETTLE_TRACE_LIMIT)
-  }
-  console.log('[preview-settle] ' + line)
-}
-
-/** Trace `line` only when the flag is on, building it lazily. */
+/** Builds and appends a line only while the trace is on. */
 export function traceSettle(build: () => string): void {
   if (!isSettleTraceOn()) return
   appendSettleTrace(build())

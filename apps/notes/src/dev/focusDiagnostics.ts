@@ -11,10 +11,8 @@
 // this puts the instrument where the defect is.
 //
 // HOW TO USE
-//   localStorage.setItem('thockdown:debug-focus', '1')   // then reload
-//   ... perform the gesture ...
-//   copy the [focus] lines out of the console
-//   localStorage.removeItem('thockdown:debug-focus')     // to stop
+//   Options > Debugging, Focus: switch on, perform the gesture, then show or
+//   copy the log there. Switch off to stop.
 //
 // It logs the four things that together say who took focus and who took it
 // away: every mousedown (capture phase, before any handler can redirect it),
@@ -22,18 +20,15 @@
 // focus one frame after each mousedown -- which is the moment the missing
 // focus should have arrived and does not.
 //
-// Costs nothing when the flag is off: the listeners are never attached.
+// Costs nothing until first switched on: the listeners attach then, and write
+// nothing while it is off.
 
-const FLAG = 'thockdown:debug-focus'
+import { createTraceLog } from '@thockdown/interaction/debugLogs'
 
-function isEnabled(): boolean {
-  try {
-    return typeof window !== 'undefined' && window.localStorage.getItem(FLAG) === '1'
-  } catch {
-    // Private mode, or storage blocked. Never let diagnostics break the app.
-    return false
-  }
-}
+/** The focus trace, a log of Options > Debugging. Its listeners attach the first time it is on and write nothing while it is off. */
+export const focusTraceLog = createTraceLog({ id: 'focus', label: 'Focus', icon: 'fa-crosshairs', flag: 'thockdown:debug-focus', consolePrefix: '[focus]', onToggle: (on) => { if (on) attach() } })
+
+const isEnabled = focusTraceLog.isOn
 
 /** A short, stable description of an element: tag, the classes that identify it, and which section column it lives in. */
 function describe(node: EventTarget | null): string {
@@ -63,14 +58,16 @@ let installed = false
 
 /** Attaches the trace once, if the flag is set. Safe to call on every mount. */
 export function installFocusDiagnostics(): void {
-  if (installed || !isEnabled()) return
+  if (isEnabled()) attach()
+}
+
+function attach(): void {
+  if (installed) return
   installed = true
 
   const log = (label: string, detail: string) => {
-    console.log(`[focus] ${label.padEnd(11)} ${detail}`)
+    if (isEnabled()) focusTraceLog.append(`${label.padEnd(11)} ${detail}`)
   }
-
-  log('armed', 'tracing mousedown / focusin / focusout. Clear with localStorage.removeItem(\'thockdown:debug-focus\')')
 
   // Capture phase: this runs before any application handler has had the
   // chance to redirect, preventDefault, or re-render anything.

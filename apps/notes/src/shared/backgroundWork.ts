@@ -35,6 +35,7 @@
  * Named rather than free-form so the register can be read in a debugger and
  * mean something.
  */
+import { createTraceLog } from '@thockdown/interaction/debugLogs'
 export type BackgroundWorkKind =
   | 'document-split'
   | 'document-find'
@@ -82,7 +83,7 @@ interface Entry {
 /**
  * What is turning the cogwheel, when the answer is not obvious.
  *
- * `localStorage['thockdown:debug-background-work'] = '1'`, read live. The
+ * Options > Debugging, Background work, read live. The
  * indicator deliberately says only THAT the app is working, which is right
  * for a reader and useless the moment someone asks WHICH work -- and that
  * question came up the day the wheel shipped, with three plausible answers
@@ -90,14 +91,10 @@ interface Entry {
  *
  * Each line carries the kind, how long it took, and what is left in flight.
  */
+export const backgroundWorkTraceLog = createTraceLog({ id: 'background-work', label: 'Background work', icon: 'fa-gear', flag: 'thockdown:debug-background-work', consolePrefix: '[background-work]' })
+
 function traceBackgroundWork(line: string): void {
-  if (typeof window === 'undefined') return
-  try {
-    if (window.localStorage.getItem('thockdown:debug-background-work') !== '1') return
-  } catch {
-    return
-  }
-  console.log(`[background-work] ${line}`)
+  if (backgroundWorkTraceLog.isOn()) backgroundWorkTraceLog.append(line)
 }
 
 let nextId = 1

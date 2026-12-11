@@ -72,6 +72,7 @@ import { requestFullBlockSplit } from '../editor/documentFactsClient'
 import type { NoteDocumentChange } from './noteDocumentStore'
 import { selectWholePane } from './wholePaneSelection'
 import { borrowAutoScrollBehavior } from '@thockdown/interaction/scrollBehaviorLock'
+import { inputLagLog, traceInputLag } from '../shared/inputLagTrace'
 
 /**
  * Throwaway checkpoint logger for the commit-to-paint input-lag
@@ -82,11 +83,10 @@ import { borrowAutoScrollBehavior } from '@thockdown/interaction/scrollBehaviorL
  * Gated the same way (localStorage flag), effectively free when off.
  */
 function debugLogCheckpoint(label: string): void {
-  if (typeof window === 'undefined') return
-  if (window.localStorage.getItem('thockdown:debug-input-lag') !== '1') return
+  if (!inputLagLog.isOn()) return
   const keydownAt = (window as unknown as { __thockdownDebugKeydownAt?: number }).__thockdownDebugKeydownAt
   if (keydownAt === undefined) return
-  console.log(`[input-lag]   +${(performance.now() - keydownAt).toFixed(1)}ms  ${label}`)
+  traceInputLag(`[input-lag]   +${(performance.now() - keydownAt).toFixed(1)}ms  ${label}`)
 }
 
 /** Same opt-in flag as debugLogCheckpoint, but not tied to a keydown origin -- for logging mode-toggle scroll-sync diagnostics, which don't happen inside a keydown at all. */
@@ -108,17 +108,14 @@ function resolveLineEndOffset(text: string, line: number): number {
 }
 
 function debugLogScrollSync(label: string): void {
-  if (typeof window === 'undefined') return
-  if (window.localStorage.getItem('thockdown:debug-input-lag') !== '1') return
-  console.log(`[scroll-sync] ${label}`)
+  if (!inputLagLog.isOn()) return
+  traceInputLag(`[scroll-sync] ${label}`)
 }
 
 /** Same opt-in flag: logs preview-block cache lifecycle (DB restore and incremental reuse). */
 function debugLogPreviewBlockCache(label: string, details?: Record<string, unknown>): void {
-  if (typeof window === 'undefined') return
-  if (window.localStorage.getItem('thockdown:debug-input-lag') !== '1') return
-  const detailString = details ? ` ${JSON.stringify(details)}` : ''
-  console.log(`[preview-block-cache] ${label}${detailString}`)
+  if (!inputLagLog.isOn()) return
+  traceInputLag(`[preview-block-cache] ${label}`, details)
 }
 
 

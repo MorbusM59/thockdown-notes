@@ -48,6 +48,7 @@ import type { SectionHandle } from './sectionRegistry'
 import { buildPersistedBlockMap, restorePersistedBlockMap } from '../editor/persistedBlockMap'
 import { requestFullBlockSplit } from '../editor/documentFactsClient'
 import { sanitizeDocumentText } from '@thockdown/visualizer/shared/textSanitization'
+import { inputLagLog, traceInputLag } from '../shared/inputLagTrace'
 
 /** Same seed text as App.tsx's own NEW_NOTE_TEMPLATE (createNote) -- kept as its own local copy rather than a shared import to avoid a circular dependency (App.tsx is what mounts EditorSection). */
 const NEW_NOTE_TEMPLATE = '# '
@@ -564,10 +565,10 @@ export function EditorSection(rawProps: EditorSectionProps) {
   const activateNote = useCallback(async (noteId: string, overrideCursorPos?: number, overrideSourceAnchorLine?: number) => {
     if (!window.thockdownNotes) return
 
-    const debugTiming = window.localStorage.getItem('thockdown:debug-input-lag') === '1'
+    const debugTiming = inputLagLog.isOn()
     const logStep = (label: string, start: number) => {
       if (debugTiming) {
-        console.log(`[activate-note-timing] ${label}: ${(performance.now() - start).toFixed(1)}ms`)
+        traceInputLag(`[activate-note-timing] ${label}: ${(performance.now() - start).toFixed(1)}ms`)
       }
     }
     const activateStart = performance.now()
@@ -618,8 +619,8 @@ export function EditorSection(rawProps: EditorSectionProps) {
         // measured: this used to hand-roll the record with a hardcoded
         // `v: 1` while its three siblings used the version constant, which
         // is the drift the constant exists to prevent.
-        if (window.localStorage.getItem('thockdown:debug-input-lag') === '1') {
-          console.log('[preview-block-cache] persisting out', {
+        if (inputLagLog.isOn()) {
+          traceInputLag('[preview-block-cache] persisting out', {
             noteId: previousNoteId,
             leavingLength: leavingText.length,
             cacheLength: previewBlockSplitCacheRef.current?.text.length ?? null,
@@ -755,8 +756,8 @@ export function EditorSection(rawProps: EditorSectionProps) {
         previewBlocksCacheRef.current = null
       }
     }
-    if (window.localStorage.getItem('thockdown:debug-input-lag') === '1') {
-      console.log('[preview-block-cache] activation', {
+    if (inputLagLog.isOn()) {
+      traceInputLag('[preview-block-cache] activation', {
         noteId,
         persisted: restored.reason,
         memoryMatches: previewBlockSplitCacheRef.current?.text === hydratedText,
