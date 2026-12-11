@@ -1,10 +1,9 @@
 /**
  * A button whose tap does one thing and whose hold another; the click after a
- * hold is swallowed. A SECONDARY press (a right click, or a two-finger tap,
- * which `touchInput.ts` turns into one) does what the hold does at once, so a
- * mouse need not wait out the hold: the same meaning under both gestures,
- * which is the mapping a later universal gesture table will state for every
- * control rather than this one.
+ * hold is swallowed. A right click does what the hold does at once, so a
+ * mouse need not wait out the hold; a finger always holds. The same meaning
+ * under both gestures, which is the mapping a later universal gesture table
+ * will state for every control rather than this one.
  */
 import { type CSSProperties, type ReactNode, useEffect, useRef } from 'react'
 import { armHold, HOLD_CONFIRM_MS } from './holdTiming'
