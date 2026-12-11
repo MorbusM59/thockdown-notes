@@ -90,5 +90,6 @@ export const BOX_SHADOW_ALPHA_TOKENS: readonly string[] = [
   '--box-shadow-regular-filtered-active-flip',
   '--box-shadow-inverted-filtered-active-flip',
   '--btn-shadow-active',
+  '--btn-outline-active',
   '--canonical-handle-shadow',
 ]

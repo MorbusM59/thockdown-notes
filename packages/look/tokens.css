@@ -480,6 +480,15 @@
   --btn-border-hover:   var(--color-border-dark-50);
   --btn-border-active:  var(--color-border-dark-70);
 
+  /* The bright rim drawn OUTSIDE a pressed or active button's dark border:
+     the edge of the pressed-in effect, so it belongs to the shadow and fades
+     with the shadow slider (BOX_SHADOW_ALPHA_TOKENS), not the border one. It
+     stays light in both modes, like the shadows' own light rim. A container
+     that clips its buttons leaves --btn-outline-width of room for it
+     (overflow: clip with overflow-clip-margin). */
+  --btn-outline-width:  1px;
+  --btn-outline-active: rgba(255, 255, 255, 0.5);
+
   --btn-bg-default: var(--palette-parchment-input);
   --btn-bg-hover:   var(--color-border-light-90);
   --btn-bg-pressed: var(--color-border-dark-10);

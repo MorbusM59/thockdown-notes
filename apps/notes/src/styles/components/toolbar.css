@@ -212,7 +212,9 @@
   flex-direction: row;
   gap:         var(--markdown-toolbar-gap);
   min-width:   0;
-  overflow:    hidden;
+  /* Clipped, but with room for a pressed button's outline (tokens.css). */
+  overflow:    clip;
+  overflow-clip-margin: var(--btn-outline-width);
   flex-wrap:   wrap;
   margin: 0;
   /* The separation between groups is the toolbar's own column gap

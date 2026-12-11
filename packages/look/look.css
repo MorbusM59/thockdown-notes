@@ -120,6 +120,7 @@ button[data-pressed],
   background: var(--btn-bg-pressed);
   border-color: var(--btn-border-active);
   box-shadow:   var(--box-shadow-inverted-harsh-active);
+  outline:      var(--btn-outline-width) solid var(--btn-outline-active);
 }
 
 /* A BARE ICON: an interaction icon inside another element, with no button
@@ -132,6 +133,7 @@ button.bare-icon[data-pressed] {
   background:   transparent;
   border-color: transparent;
   box-shadow:   none;
+  outline:      none;
 }
 
 .bare-icon[data-pressed] {
@@ -143,7 +145,7 @@ button.is-active,
 .btn-icon.is-active {
   border-color: var(--btn-border-active);
   box-shadow:   var(--box-shadow-inverted-harsh-active);
-  outline: 1px solid var(--color-border-light-50);
+  outline:      var(--btn-outline-width) solid var(--btn-outline-active);
 }
 .btn-icon {
   min-width:       var(--btn-square-regular-size);
