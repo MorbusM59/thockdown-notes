@@ -364,7 +364,7 @@
 }
 
 .section-identity-tab.is-active {
-  border: 1px solid var(--color-border-dark-70);
+  border: 1px solid var(--btn-border-active);
   outline: var(--edge-outline);
   box-shadow: var(--box-shadow-inverted-harsh-active);
 }
@@ -515,7 +515,7 @@
 .note-tab-pill[data-pressed] { background: var(--btn-bg-pressed); }
 
 .note-tab-pill.is-active {
-  border: 1px solid var(--color-border-dark-70);
+  border: 1px solid var(--btn-border-active);
   outline: var(--edge-outline);
   box-shadow: var(--box-shadow-inverted-harsh-active);
 }
