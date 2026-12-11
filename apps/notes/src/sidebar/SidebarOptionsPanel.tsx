@@ -56,7 +56,6 @@ import { exportSoundscapes, importSoundscapes } from '@thockdown/soundscape/soun
 import { type SoundscapePreferences } from '@thockdown/soundscape/soundscape'
 import { isTextEntryElement } from '@thockdown/interaction/focusOwnership'
 import type { HighlightColorKey, HighlightColors } from '../shared/highlightColors'
-import type { FeatureToggles } from '../shared/features'
 import {
   BORDER_RADIUS_REGULAR_MIN_PX,
   BORDER_RADIUS_REGULAR_MAX_PX,
@@ -532,7 +531,6 @@ export interface SidebarOptionsPanelProps {
   changeSoundstages: (next: SoundstagePreferences) => void
   allowRemoteImages: boolean
   onAllowRemoteImagesChange: (value: boolean) => void
-  features: FeatureToggles
   /** The spell checker's active dictionaries by id. */
   spellCheckDictionaries: string[]
   setSpellCheckDictionaries: (updater: (previous: string[]) => string[]) => void
@@ -773,7 +771,6 @@ export function SidebarOptionsPanel({
   changeSoundstages,
   allowRemoteImages,
   onAllowRemoteImagesChange,
-  features,
   spellCheckDictionaries,
   setSpellCheckDictionaries,
   typingTrailSettings,

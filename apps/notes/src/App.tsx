@@ -9263,7 +9263,6 @@ ${markdownHtml}
                         changeSoundstages={changeSoundstages}
                         allowRemoteImages={allowRemoteImages}
                         onAllowRemoteImagesChange={handleAllowRemoteImagesChange}
-                        features={features}
                         spellCheckDictionaries={spellCheckDictionaries}
                         setSpellCheckDictionaries={setSpellCheckDictionaries}
                         typingTrailSettings={typingTrailSettings}
