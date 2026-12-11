@@ -1,4 +1,4 @@
-import { useEffect, useRef, useSyncExternalStore, type ReactNode } from 'react'
+import { useEffect, useRef, useSyncExternalStore, type ButtonHTMLAttributes, type ReactNode } from 'react'
 
 import { DockEntryRow } from '@thockdown/interaction/DockEntryRow'
 import { armHold, HOLD_CONFIRM_MS } from '@thockdown/interaction/holdTiming'
@@ -64,30 +64,63 @@ export function PresetGrid<S>({ kind, list, onChange, idPrefix, label, plural, c
     scope === 'all' || (scope === 'factory') === isFactoryPreset(kind, preset.id)
   ))
   return (
-    <div className="options-loadout-grid" role="group" aria-label={label}>
-      {entries.map((preset) => (
-        <button
-          key={preset.id}
-          type="button"
-          className={`btn-icon options-chip options-loadout-btn${list.activeId === preset.id ? ' is-active' : ''}`}
-          data-tooltip={preset.name}
-          aria-label={preset.name}
-          aria-pressed={list.activeId === preset.id}
-          onClick={() => onChange(selectPreset(kind, list, preset.id))}
-        >
-          <PresetMark preset={preset} />
-        </button>
-      ))}
-      {creates && scope !== 'custom' ? <button
-        type="button"
-        className="btn-icon options-chip options-loadout-btn options-loadout-plus"
-        aria-label={`Create ${plural}`}
-        data-tooltip={canCreate ? `New ${kind.noun.toLowerCase()}` : `No room for another ${kind.noun.toLowerCase()}`}
-        disabled={!canCreate}
-        onClick={() => {
+    <PresetChipGrid
+      label={label}
+      entries={entries}
+      activeId={list.activeId}
+      onSelect={(id) => onChange(selectPreset(kind, list, id))}
+      create={creates && scope !== 'custom' ? {
+        label: `Create ${plural}`,
+        tooltip: canCreate ? `New ${kind.noun.toLowerCase()}` : `No room for another ${kind.noun.toLowerCase()}`,
+        disabled: !canCreate,
+        onCreate: () => {
           const created = createPreset(kind, list, newPresetId(idPrefix))
           if (created) onChange(created)
-        }}
+        },
+      } : null}
+    />
+  )
+}
+
+/**
+ * The chips of a preset grid, whatever stores the presets: one button per
+ * entry (the active one marked) and optionally the plus. `PresetGrid` feeds
+ * it from a preset list; the Layouts view (apps/notes LayoutPresetGrid) from
+ * the database's layout rows. `entryProps` adds what only some entries have
+ * (a custom layout's export hold).
+ */
+export function PresetChipGrid<Id extends string | number, E extends { id: Id } & Parameters<typeof PresetMark>[0]['preset']>({ label, entries, activeId, onSelect, create, entryProps }: {
+  label: string
+  entries: E[]
+  activeId: Id | null
+  onSelect: (id: Id) => void
+  create: { label: string; tooltip: string; disabled: boolean; onCreate: () => void } | null
+  entryProps?: (entry: E) => ButtonHTMLAttributes<HTMLButtonElement> & { 'data-secondary-press'?: 'action' | 'none' }
+}) {
+  return (
+    <div className="options-loadout-grid" role="group" aria-label={label}>
+      {entries.map((entry) => (
+        <button
+          key={entry.id}
+          type="button"
+          className={`btn-icon options-chip options-loadout-btn${activeId === entry.id ? ' is-active' : ''}`}
+          data-tooltip={entry.name}
+          aria-label={entry.name}
+          aria-pressed={activeId === entry.id}
+          data-secondary-press="none"
+          onClick={() => onSelect(entry.id)}
+          {...entryProps?.(entry)}
+        >
+          <PresetMark preset={entry} />
+        </button>
+      ))}
+      {create ? <button
+        type="button"
+        className="btn-icon options-chip options-loadout-btn options-loadout-plus"
+        aria-label={create.label}
+        data-tooltip={create.tooltip}
+        disabled={create.disabled}
+        onClick={create.onCreate}
       >
         <span className="options-loadout-plus-glyph fa-solid fa-plus" aria-hidden="true" />
       </button> : null}

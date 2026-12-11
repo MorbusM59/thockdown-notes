@@ -1,16 +1,18 @@
 import type { MouseEvent, PointerEvent } from 'react'
 
-import { PresetMark } from '@thockdown/interaction/PresetMark'
+import { PresetChipGrid } from '@thockdown/interaction/PresetListControls'
 import { idKind, LOADOUT_MAX_CUSTOM_SLOTS, type UiLoadoutEntry } from '@thockdown/look/loadouts'
 
 /**
- * The Layouts view's preset grid, split as `PresetGrid` splits a preset list
+ * The Layouts view's preset grid: the shared `PresetChipGrid`, fed from the
+ * database's layout rows, and split as `PresetGrid` splits a preset list
  * (`packages/interaction/PresetListControls.tsx`): the factory layouts of the
  * current mode and the plus sit in the view's section row (App.tsx's
  * `sectionRow`), the reader's own layouts in the view below it
  * (SidebarOptionsPanel), which shows that block only when there are any.
- * Layouts keep their own grid because they live in the database rather than
- * on the preset-list model (`packages/look/loadouts.ts`).
+ * Layouts are not on the preset-list model (they live in the database,
+ * `packages/look/loadouts.ts`), so this is only the adapter onto the shared
+ * chips: which entries, which plus, and a custom layout's export hold.
  */
 export function LayoutPresetGrid({
   scope,
@@ -38,43 +40,25 @@ export function LayoutPresetGrid({
 }) {
   const canCreate = customCount < LOADOUT_MAX_CUSTOM_SLOTS
   return (
-    <div className="options-loadout-grid" role="group" aria-label={scope === 'factory' ? 'Layout presets' : 'Custom layouts'}>
-      {entries.map((entry) => {
-        const isCustom = idKind(entry.id) === 'custom'
-        return (
-          <button
-            key={entry.id}
-            type="button"
-            className={`btn-icon options-chip options-loadout-btn${activeId === entry.id ? ' is-active' : ''}`}
-            data-tooltip={entry.name}
-            aria-label={entry.name}
-            aria-pressed={activeId === entry.id}
-            onClick={() => onSelect(entry.id)}
-            {...(isCustom ? {
-              onPointerDown: (event: PointerEvent<HTMLButtonElement>) => onCustomPointerDown(event, entry.id),
-              onPointerUp: onCustomHoldCancel,
-              onPointerCancel: onCustomHoldCancel,
-              onPointerLeave: onCustomHoldCancel,
-            } : {})}
-            data-secondary-press={isCustom ? 'action' : 'none'}
-            onContextMenu={onCustomContextMenu}
-          >
-            <PresetMark preset={entry} />
-          </button>
-        )
-      })}
-      {scope === 'factory' ? (
-        <button
-          type="button"
-          className="btn-icon options-chip options-loadout-btn options-loadout-plus"
-          aria-label="Create a layout"
-          data-tooltip={canCreate ? 'New layout' : 'No room for another layout'}
-          disabled={!canCreate}
-          onClick={onCreate}
-        >
-          <span className="options-loadout-plus-glyph fa-solid fa-plus" aria-hidden="true" />
-        </button>
-      ) : null}
-    </div>
+    <PresetChipGrid
+      label={scope === 'factory' ? 'Layout presets' : 'Custom layouts'}
+      entries={entries}
+      activeId={activeId}
+      onSelect={onSelect}
+      create={scope === 'factory' ? {
+        label: 'Create a layout',
+        tooltip: canCreate ? 'New layout' : 'No room for another layout',
+        disabled: !canCreate,
+        onCreate,
+      } : null}
+      entryProps={(entry) => (idKind(entry.id) === 'custom' ? {
+        onPointerDown: (event: PointerEvent<HTMLButtonElement>) => onCustomPointerDown(event, entry.id),
+        onPointerUp: onCustomHoldCancel,
+        onPointerCancel: onCustomHoldCancel,
+        onPointerLeave: onCustomHoldCancel,
+        'data-secondary-press': 'action',
+        onContextMenu: onCustomContextMenu,
+      } : { onContextMenu: onCustomContextMenu })}
+    />
   )
 }
