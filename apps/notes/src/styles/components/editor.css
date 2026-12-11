@@ -66,6 +66,7 @@
 .chapter-tab-mode-shell {
   background:     var(--backdrop-surface-background);
   border:         var(--backdrop-surface-border);
+  outline:         var(--backdrop-surface-outline);
   box-shadow:     var(--backdrop-surface-shadow);
   border-radius:  var(--border-radius-regular);
 }
@@ -309,6 +310,7 @@
   height:         var(--bottom-utility-bar-content-height);
   padding:        0 var(--spacing-large);
   border:         var(--backdrop-surface-border);
+  outline:         var(--backdrop-surface-outline);
   border-radius:  var(--border-radius-regular);
   box-shadow:     var(--backdrop-surface-shadow);
   background:     var(--backdrop-surface-background);
@@ -372,6 +374,7 @@
   position:      absolute;
   inset:         0;
   border:        var(--backdrop-surface-border);
+  outline:        var(--backdrop-surface-outline);
   border-radius: var(--border-radius-regular);
   background:    var(--backdrop-surface-background);
   box-shadow:    var(--backdrop-surface-shadow);
@@ -500,7 +503,8 @@
   min-width:     0;
   position:      relative;
   padding:       0;
-  border:        1px solid var(--color-border-light-70);
+  border:        var(--edge-border);
+  outline:       var(--edge-outline);
   border-radius: var(--border-radius-regular);
   background:    transparent;
   overflow:      hidden;
@@ -529,7 +533,7 @@
 }
 
 .editor-section-column.is-active .editor-shell {
-  border-color: var(--color-border-light-90);
+  border-color: var(--color-border-dark-70);
 }
 
 .editor-section-column.is-active .editor-shell::after {

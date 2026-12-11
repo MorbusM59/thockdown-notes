@@ -6,7 +6,6 @@
 // here or it won't respond to the sliders.
 
 export const BORDER_ALPHA_TOKENS: readonly string[] = [
-  '--color-panel-border',
   '--color-border-dark-10',
   '--color-border-dark-20',
   '--color-border-dark-30',
@@ -43,7 +42,6 @@ export const BORDER_ALPHA_TOKENS: readonly string[] = [
   '--color-border-light-70-flip',
   '--color-border-light-80-flip',
   '--color-border-light-90-flip',
-  '--color-tag-active-border',
   '--color-tag-suggested-border',
   '--color-danger-border',
   '--color-archive-border',
@@ -90,6 +88,6 @@ export const BOX_SHADOW_ALPHA_TOKENS: readonly string[] = [
   '--box-shadow-regular-filtered-active-flip',
   '--box-shadow-inverted-filtered-active-flip',
   '--btn-shadow-active',
-  '--btn-outline-active',
+  '--color-edge-outline',
   '--canonical-handle-shadow',
 ]

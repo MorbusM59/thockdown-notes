@@ -48,7 +48,7 @@
   gap: var(--spacing-regular);
   overflow: hidden;
   font-size: var(--text-info-size);
-  border-right: 1px solid var(--color-panel-border);
+  border-right: var(--edge-border);
   box-shadow: var(--box-shadow-regular);
   padding: var(--spacing-large);
 }
@@ -105,7 +105,8 @@
   min-height: calc(20px * var(--ui-font-scale));
   padding: var(--spacing-regular);
   margin-top: var(--spacing-large);
-  border: 1px solid var(--color-panel-border);
+  border: var(--edge-border);
+  outline: var(--edge-outline);
   box-shadow: var(--box-shadow-regular);
   border-radius: var(--border-radius-small);
   background-color: var(--color-background-light);
@@ -121,7 +122,8 @@
 
 .shortcut-reference .options-subsection-label {
   margin-top: var(--spacing-regular);
-  border: 1px solid var(--color-panel-border);
+  border: var(--edge-border);
+  outline: var(--edge-outline);
   box-shadow: var(--box-shadow-regular-light);
   border-radius: var(--border-radius-small);
   background-color: var(--color-background-dark);

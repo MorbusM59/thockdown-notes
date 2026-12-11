@@ -43,6 +43,7 @@
   width: var(--canonical-scroll-thickness);
   height: 100%;
   border: var(--backdrop-surface-border);
+  outline: var(--backdrop-surface-outline);
   border-radius: var(--border-radius-regular);
   box-shadow: var(--backdrop-surface-shadow);
   background: var(--backdrop-surface-background);
@@ -88,6 +89,7 @@
 .utility-setting-row input {
   width:         100%;
   border:        var(--backdrop-surface-border);
+  outline:        var(--backdrop-surface-outline);
   border-radius: var(--border-radius-regular);
   box-shadow:    var(--backdrop-surface-shadow);
   background:    var(--backdrop-surface-background);
@@ -218,6 +220,7 @@
   position:      absolute;
   inset:         0;
   border:        var(--backdrop-surface-border);
+  outline:        var(--backdrop-surface-outline);
   border-radius: var(--border-radius-regular);
   background:    var(--backdrop-surface-background);
   box-shadow:    var(--backdrop-surface-shadow);
@@ -1019,6 +1022,7 @@
 
 .options-curve-field {
   border:      var(--backdrop-surface-border);
+  outline:      var(--backdrop-surface-outline);
   background:  var(--backdrop-surface-background);
   box-shadow:  var(--backdrop-surface-shadow);
 }

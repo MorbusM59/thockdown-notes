@@ -61,6 +61,7 @@
 
 .app-shell *::-webkit-scrollbar-track {
   border:        var(--backdrop-surface-border);
+  outline:        var(--backdrop-surface-outline);
   border-radius: var(--border-radius-regular);
   background:    var(--backdrop-surface-background);
   box-shadow:    var(--backdrop-surface-shadow);
@@ -120,7 +121,7 @@ button[data-pressed],
   background: var(--btn-bg-pressed);
   border-color: var(--btn-border-active);
   box-shadow:   var(--box-shadow-inverted-harsh-active);
-  outline:      var(--btn-outline-width) solid var(--btn-outline-active);
+  outline:      var(--edge-outline);
 }
 
 /* A BARE ICON: an interaction icon inside another element, with no button
@@ -145,7 +146,7 @@ button.is-active,
 .btn-icon.is-active {
   border-color: var(--btn-border-active);
   box-shadow:   var(--box-shadow-inverted-harsh-active);
-  outline:      var(--btn-outline-width) solid var(--btn-outline-active);
+  outline:      var(--edge-outline);
 }
 .btn-icon {
   min-width:       var(--btn-square-regular-size);

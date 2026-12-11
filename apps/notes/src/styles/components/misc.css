@@ -58,7 +58,8 @@
   max-width:     320px;
   padding:       var(--spacing-large) calc(var(--spacing-regular) * 3);
   background:    var(--color-background-light);
-  border:        1px solid var(--color-border-light-70);
+  border:        var(--edge-border);
+  outline:       var(--edge-outline);
   border-radius: var(--border-radius-regular);
   box-shadow:    var(--box-shadow-regular-harsh);
   color:         var(--color-text-base);

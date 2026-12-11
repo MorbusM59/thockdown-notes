@@ -69,6 +69,7 @@
   margin:     0;
   padding:    0;
   border:          var(--backdrop-surface-border);
+  outline:          var(--backdrop-surface-outline);
   border-left:     none;
   border-radius:   0 var(--border-radius-regular) var(--border-radius-regular) 0;
 }
@@ -93,6 +94,7 @@
      border box, so without it the shadow ran over the panel's border line
      instead of starting inside it. */
   border:         var(--backdrop-surface-border);
+  outline:         var(--backdrop-surface-outline);
   border-color:   transparent;
   border-left:    none;
   box-shadow:     var(--backdrop-surface-shadow);

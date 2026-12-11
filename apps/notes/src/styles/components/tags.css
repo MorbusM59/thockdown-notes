@@ -32,6 +32,7 @@
 .tab-mode-shell {
   background: var(--backdrop-surface-background);
   border:        var(--backdrop-surface-border);
+  outline:        var(--backdrop-surface-outline);
   box-shadow:    var(--backdrop-surface-shadow);
   border-radius: var(--border-radius-regular);
 }
@@ -363,7 +364,8 @@
 }
 
 .section-identity-tab.is-active {
-  border: 1px solid var(--color-border-light-30);
+  border: 1px solid var(--color-border-dark-70);
+  outline: var(--edge-outline);
   box-shadow: var(--box-shadow-inverted-harsh-active);
 }
 
@@ -491,7 +493,12 @@
 }
 
 .tabbar-tabs-display {
-  width:       100%;
+  /* A scroller cannot clip with a margin, so it reaches an outline's width
+     past its box on every side and pads it back: the active tab's outline
+     (tokens.css, THE EDGE) is inside the scroll box, the tabs stay put. */
+  width:       calc(100% + 2 * var(--edge-outline-width));
+  margin:      calc(-1 * var(--edge-outline-width));
+  padding:     var(--edge-outline-width);
   overflow-x:  auto;
   overflow-y:  hidden;
   scrollbar-width: none;      /* Firefox */
@@ -513,7 +520,8 @@
 .note-tab-pill[data-pressed] { background: var(--btn-bg-pressed); }
 
 .note-tab-pill.is-active {
-  border: 1px solid var(--color-border-light-30);
+  border: 1px solid var(--color-border-dark-70);
+  outline: var(--edge-outline);
   box-shadow: var(--box-shadow-inverted-harsh-active);
 }
 

@@ -30,7 +30,6 @@
   --color-background-light:     var(--palette-parchment-lightest);
   --color-background-dark:      #eeeeee;
   --color-panel-shadow:         rgba(20, 0, 0, 0.4);
-  --color-panel-border:         #ffffff88;
   --color-accent:               var(--palette-parchment-input);
 
   --color-border-dark-10: rgba(0, 0, 0, 0.1);
@@ -84,7 +83,6 @@
 
   --color-tag-active-bg:        #ffffff;
   --color-tag-active-text:      var(--color-text-base);
-  --color-tag-active-border:    #ffffff;
   --color-tag-suggested-bg:     #f5f5f5;
   --color-tag-suggested-text:   var(--color-text-80);
   --color-tag-suggested-border: #ddd;
@@ -480,14 +478,18 @@
   --btn-border-hover:   var(--color-border-dark-50);
   --btn-border-active:  var(--color-border-dark-70);
 
-  /* The bright rim drawn OUTSIDE a pressed or active button's dark border:
-     the edge of the pressed-in effect, so it belongs to the shadow and fades
-     with the shadow slider (BOX_SHADOW_ALPHA_TOKENS), not the border one. It
-     stays light in both modes, like the shadows' own light rim. A container
-     that clips its buttons leaves --btn-outline-width of room for it
-     (overflow: clip with overflow-clip-margin). */
-  --btn-outline-width:  1px;
-  --btn-outline-active: rgba(255, 255, 255, 0.5);
+  /* THE EDGE: every framed surface (a panel, a track, a card, an active
+     pill or button) is a DARK border with a BRIGHT outline just outside it.
+     The border gives the shape, the outline is the rim of the 3D effect, so
+     its colour belongs to the shadow and fades with the shadow slider
+     (BOX_SHADOW_ALPHA_TOKENS), not the border one; it stays light in both
+     modes, like the shadows' own light rim. A container that clips framed
+     children leaves --edge-outline-width of room for it (overflow: clip
+     with overflow-clip-margin). */
+  --edge-outline-width:  1px;
+  --color-edge-outline:  rgba(255, 255, 255, 0.5);
+  --edge-border:         1px solid var(--color-border-dark-30);
+  --edge-outline:        var(--edge-outline-width) solid var(--color-edge-outline);
 
   --btn-bg-default: var(--palette-parchment-input);
   --btn-bg-hover:   var(--color-border-light-90);
@@ -523,7 +525,8 @@
      base shows through. The shell redeclares all three with the back panel
      texture (loadoutTheme.ts). */
   --backdrop-surface-background:   transparent;
-  --backdrop-surface-border:       1px solid var(--color-border-light-70);
+  --backdrop-surface-border:       var(--edge-border);
+  --backdrop-surface-outline:      var(--edge-outline);
   --backdrop-surface-shadow:       var(--box-shadow-inverted);
   --canonical-handle-border:       rgba(81, 73, 66, 0.6);
   --canonical-handle-bg:           var(--btn-bg-default);

@@ -16,6 +16,7 @@
   border-radius:    0 0 0 var(--border-radius-regular);
   border-left:      var(--backdrop-surface-border);
   border-bottom:    var(--backdrop-surface-border);
+  outline:          var(--backdrop-surface-outline);
   box-shadow:       var(--backdrop-surface-shadow);
   background:       var(--backdrop-surface-background);
 }
@@ -31,6 +32,7 @@
 
 .window-controls-grid.is-collapsed {
   border: var(--backdrop-surface-border);
+  outline: var(--backdrop-surface-outline);
   grid-template-columns: auto auto;
 }
 
