@@ -1,5 +1,6 @@
 import { volumeGain } from '@thockdown/audio/volumeLaw'
-import { sanitizePlayMode, type PlayMode } from '@thockdown/visualizer/shared/musicPool'
+import { playOrderOf, sanitizePlayMode, sanitizePlayOrder, type PlayMode, type PlayOrder } from '@thockdown/visualizer/shared/musicPool'
+import { installMixSoundscape } from '@thockdown/visualizer/sound/mixTransport'
 import { encodeTooltip } from '@thockdown/interaction/tooltipContent'
 import { DEFAULT_VISUALIZER_STATE, NEUTRAL_VISUALIZER_PRESET, VISUALIZER_PRESET_KIND, editVisualizerState, sanitizeVisualizerPresetPreferences, shownVisualizer, type VisualizerPresetPreferences, type VisualizerState } from '@thockdown/visualizer/shared/visualizerPresets'
 import { DEFAULT_VISUALIZER_FONT, sanitizeVisualizerFont, visualizerFontForMode, type VisualizerFont } from '@thockdown/visualizer/shared/visualizerFont'
@@ -2318,6 +2319,15 @@ function App() {
   useEffect(() => {
     if (!musicHeard) setMusicIsScheduled(false)
   }, [musicHeard])
+  // The soundscape as a song picked from the pool reaches it (mixTransport.ts's startMixForPick).
+  const desktopSoundscapeHeard = scheduleRunHeard || (soundscapePreferences.enabled && soundscapeChannel)
+  useEffect(() => {
+    installMixSoundscape({
+      heard: desktopSoundscapeHeard,
+      set: (mode) => setSoundscapePreferences((current) => ({ ...current, enabled: mode === 'playing' })),
+    })
+    return () => installMixSoundscape(null)
+  }, [desktopSoundscapeHeard])
   const regularHeard = !scheduleRunHeard && ((musicHeard && !musicIsScheduled) || (soundscapePreferences.enabled && soundscapeChannel))
   const publishSession = useCallback(() => {
     const session = sessionRef.current
@@ -2443,7 +2453,14 @@ function App() {
     FACTORY_MUSIC_SETS.map((set) => ({ ...set })),
   )
   const [musicPoolFilter, setMusicPoolFilter] = useState<MusicPoolFilter>(EMPTY_POOL_FILTER)
-  const [musicPlayMode, setMusicPlayMode] = useState<PlayMode>('mix')
+  const [musicPlayMode, setMusicPlayModeState] = useState<PlayMode>('mix')
+  // The order kept while the mix plays (musicPool.ts's PlayOrder): choosing an
+  // order records it, so switching the mix off returns to it.
+  const [musicPlayOrder, setMusicPlayOrder] = useState<PlayOrder>('folder')
+  const setMusicPlayMode = useCallback((mode: PlayMode, order?: PlayOrder) => {
+    setMusicPlayModeState(mode)
+    setMusicPlayOrder((kept) => playOrderOf(mode, order ?? kept))
+  }, [])
   const [musicChannel, setMusicChannel] = useState(true)
   // The EQ curve (shared/musicEqCurve.ts) and the soundstages (shared/soundstages.ts).
   const [musicEqCurve, setMusicEqCurve] = useState<EqPoint[]>(() => FLAT_EQ_CURVE.map((point) => ({ ...point })))
@@ -3442,6 +3459,7 @@ function App() {
       musicActiveSlots,
       musicPoolFilter,
       musicPlayMode,
+      musicPlayOrder,
       musicChannel,
       musicSoundstages: soundstagePreferences,
       musicEqCurve,
@@ -3593,6 +3611,7 @@ function App() {
     musicActiveSlots,
     musicPoolFilter,
     musicPlayMode,
+    musicPlayOrder,
     musicChannel,
     soundstagePreferences,
     musicEqCurve,
@@ -5411,7 +5430,8 @@ ${markdownHtml}
               setMusicActiveSlots((appState.menu.musicActiveSlots as number[]).filter((slot) => existingSlots.has(slot)))
             }
             if (appState.menu.musicPoolFilter) setMusicPoolFilter(sanitizePoolFilter(appState.menu.musicPoolFilter))
-            if (appState.menu.musicPlayMode) setMusicPlayMode(sanitizePlayMode(appState.menu.musicPlayMode))
+            if (appState.menu.musicPlayMode) setMusicPlayModeState(sanitizePlayMode(appState.menu.musicPlayMode))
+            setMusicPlayOrder(sanitizePlayOrder(appState.menu.musicPlayOrder ?? appState.menu.musicPlayMode))
             setMusicChannel(appState.menu.musicChannel ?? true)
             setSoundstagePreferences(sanitizeSoundstagePreferences(appState.menu.musicSoundstages))
             setMusicEqCurve(sanitizeEqCurve(appState.menu.musicEqCurve))
@@ -8782,7 +8802,7 @@ ${markdownHtml}
                             onOpenPool={openPoolAtSong}
                             timeLeft={timeLeftMs >= 0 ? remainingText(timeLeftMs) : null}
                             soundscape={soundscapePreferences.enabled ? 'playing' : 'stopped'}
-                            soundscapeHeard={scheduleRunHeard || (soundscapePreferences.enabled && soundscapeChannel)}
+                            soundscapeHeard={desktopSoundscapeHeard}
                             onSoundscapeTransport={(mode) => setSoundscapePreferences((current) => ({ ...current, enabled: mode === 'playing' }))}
                             onPause={() => setSoundscapePreferences((current) => ({ ...current, enabled: false }))}
                             soundscapeChannel={soundscapeChannel}
@@ -9411,6 +9431,7 @@ ${markdownHtml}
                 onPoolFilterChange={setMusicPoolFilter}
                 playMode={musicPlayMode}
                 onPlayModeChange={setMusicPlayMode}
+                playOrder={musicPlayOrder}
                 musicChannel={runEntry !== null || musicChannel}
                 onMusicChannelChange={setMusicChannel}
                 soundscapePreferences={soundscapePreferences}

@@ -14,6 +14,7 @@
  * watch and the last one ends it, so a closed list costs nothing.
  */
 import { readNowPlaying, subscribeNowPlaying } from '../sound/nowPlaying'
+import { startMixForPick } from '../sound/mixTransport'
 import { claimPlayback, commitPoolFilterDraft, readShownPoolFilter, subscribePoolFilterDraft } from '../visualizer/poolFilterDraft'
 import { musicLibraryReads } from './musicLibraryReads'
 import type { MusicSongEntry } from './audioPlayer'
@@ -93,10 +94,12 @@ export function poolFromPlaying(songs: readonly MusicSongEntry[], playingId: num
 /**
  * A song tapped in a list of the pool: the filter as shown is committed (a
  * song chosen from the list as filtered is played from that pool) and the
- * song plays now (`NowPlaying.playFromPool`).
+ * song plays now (`NowPlaying.playFromPool`), starting the mix with it from
+ * silence (`mixTransport.ts`'s `startMixForPick`).
  */
 export function playFromPoolList(song: MusicSongEntry): void {
   commitPoolFilterDraft()
   claimPlayback()
+  startMixForPick()
   readNowPlaying().playFromPool(song.id)
 }

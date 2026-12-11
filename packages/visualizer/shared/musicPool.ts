@@ -49,6 +49,26 @@ export const PLAY_MODE_CHOICES: readonly { mode: PlayMode; label: string; icon: 
   { mode: 'artist', label: 'Artist and album', icon: 'fa-user' },
 ]
 
+/**
+ * The two orders that are not the mix. The desktop dock offers the play mode
+ * as two settings, Mix on or off and this order, so the order a reader chose
+ * is kept while Mix is on: `playModeOf` puts them back together.
+ */
+export type PlayOrder = Exclude<PlayMode, 'mix'>
+
+export function playModeOf(mix: boolean, order: PlayOrder): PlayMode {
+  return mix ? 'mix' : order
+}
+
+/** The order a play mode stands for; the mix keeps `fallback`. */
+export function playOrderOf(mode: PlayMode, fallback: PlayOrder = 'folder'): PlayOrder {
+  return mode === 'mix' ? fallback : mode
+}
+
+export function sanitizePlayOrder(value: unknown): PlayOrder {
+  return value === 'artist' ? 'artist' : 'folder'
+}
+
 /** A stored value; `order` is the former name of folder mode. */
 export function sanitizePlayMode(value: unknown): PlayMode {
   if (value === 'folder' || value === 'order') return 'folder'

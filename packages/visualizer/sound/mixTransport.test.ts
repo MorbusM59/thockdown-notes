@@ -1,11 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const music = vi.hoisted(() => ({ pauseMusic: vi.fn(), startMusic: vi.fn(async () => {}) }))
+const music = vi.hoisted(() => ({ pauseMusic: vi.fn(), startMusic: vi.fn(async () => {}), musicPlaying: false }))
 vi.mock('./nowPlaying', () => ({ readNowPlaying: () => music }))
 const route = vi.hoisted(() => ({ connected: true, resumeAudioConnection: vi.fn() }))
 vi.mock('./audioConnection', () => ({ readAudioConnection: () => ({ connected: route.connected }), resumeAudioConnection: () => route.resumeAudioConnection() }))
 
-import { installMixPorts, mixHeard, switchSoundscapeChannel, toggleMix } from './mixTransport'
+import { installMixPorts, installMixSoundscape, mixHeard, startMixForPick, switchSoundscapeChannel, toggleMix } from './mixTransport'
 
 installMixPorts({ log: () => {} })
 
@@ -65,5 +65,19 @@ describe('the mix transport', () => {
     switchSoundscapeChannel(true, false, 'paused', setSoundscape, setChannel)
     expect(setSoundscape).not.toHaveBeenCalled()
     expect(setChannel).toHaveBeenCalledWith(true)
+  })
+
+  it('starts the soundscape with a song picked from silence, and leaves it while anything is heard', () => {
+    const set = vi.fn()
+    for (const [musicPlaying, heard, starts] of [[false, false, true], [true, false, false], [false, true, false]] as const) {
+      set.mockClear()
+      music.musicPlaying = musicPlaying
+      installMixSoundscape({ heard, set })
+      startMixForPick()
+      expect(set.mock.calls).toEqual(starts ? [['playing']] : [])
+    }
+    music.musicPlaying = false
+    installMixSoundscape(null)
+    expect(() => startMixForPick()).not.toThrow()
   })
 })

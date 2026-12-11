@@ -18,8 +18,8 @@ import { SoundscapeMark } from '@thockdown/soundscape/SoundscapeOptions'
 import { orderedSoundscapePresets, type SoundscapePreferences, type SoundscapePreset } from '@thockdown/soundscape/soundscape'
 import { commitPoolFilterDraft, readShownPoolFilter, setPoolFilterQuery, subscribePoolFilterDraft, togglePoolFilter } from '@thockdown/visualizer/visualizer/poolFilterDraft'
 import { songAlbumText, songArtistText, songTitleText, type MusicSongEntry } from '@thockdown/visualizer/shared/audioPlayer'
-import { PLAY_MODE_CHOICES } from '@thockdown/visualizer/shared/musicPool'
-import { musicListening } from '@thockdown/visualizer/sound/musicListening'
+import { PLAY_MODE_CHOICES, playModeOf, type PlayMode, type PlayOrder } from '@thockdown/visualizer/shared/musicPool'
+import { musicListening, subscribeMusicDuration } from '@thockdown/visualizer/sound/musicListening'
 import { mixHeard, switchMusicChannel, switchSoundscapeChannel, toggleMix } from '@thockdown/visualizer/sound/mixTransport'
 import type { RegularMode } from '@thockdown/visualizer/sound/mixTransport'
 import { audioOutputIcon, BLUETOOTH_B_PATH, readAudioConnection, resumeAudioConnection, subscribeAudioConnection } from '@thockdown/visualizer/sound/audioConnection'
@@ -151,6 +151,42 @@ const at = (row: number, column: number, width = 1, height = 1): CSSProperties =
 const CHIP = 'btn-icon options-chip options-loadout-btn'
 
 /**
+ * The desktop's play order, as two settings on row 4's chips: MIX, on or off,
+ * and the ORDER, artist or folder, which a tap switches and which shows the
+ * order it is in; it is never drawn as pressed, being a choice rather than a
+ * state. The order is kept while the mix plays (`pool.playOrder`), so a tap
+ * on it then only changes what the mix returns to.
+ */
+function DesktopPlayOrder({ playMode, playOrder, setPlayMode }: { playMode: PlayMode; playOrder: PlayOrder; setPlayMode: (mode: PlayMode, order?: PlayOrder) => void }) {
+  const mix = playMode === 'mix'
+  const other: PlayOrder = playOrder === 'artist' ? 'folder' : 'artist'
+  const choice = (mode: PlayMode) => PLAY_MODES.find((entry) => entry.mode === mode)!
+  return (
+    <>
+      <button
+        type="button"
+        className={`${CHIP}${mix ? ' is-active' : ''}`}
+        style={at(4, 1, 2)}
+        aria-pressed={mix}
+        aria-label={mix ? 'Mix on: tap to play in order' : 'Mix off: tap to mix'}
+        onClick={() => setPlayMode(playModeOf(!mix, playOrder))}
+      >
+        <span className={`fa-solid ${choice('mix').icon}`} aria-hidden="true" />
+      </button>
+      <button
+        type="button"
+        className={CHIP}
+        style={at(4, 11, 2)}
+        aria-label={`${choice(playOrder).label}: tap for ${choice(other).label.toLowerCase()}`}
+        onClick={() => setPlayMode(playModeOf(mix, other), other)}
+      >
+        <span className={`fa-solid ${choice(playOrder).icon}`} aria-hidden="true" />
+      </button>
+    </>
+  )
+}
+
+/**
  * The song that plays, across the title field: its title (two lines while the
  * field has three rows, one when the filter or the sort row takes its third),
  * then "artist (album)" on one line. Tapping it brings the playing song into
@@ -187,7 +223,8 @@ function SongName({ song, tall, style, onOpenPool }: { song: MusicSongEntry | nu
  */
 function SongProgress({ row, playing, jumpSong }: { row: number; playing: boolean; jumpSong: (direction: -1 | 1) => void }) {
   const listening = musicListening()
-  const duration = listening.currentDurationSec
+  // Followed, not read once: the length becomes known after the song starts.
+  const duration = useSyncExternalStore(subscribeMusicDuration, () => musicListening().currentDurationSec)
   const trackRef = useRef<HTMLDivElement | null>(null)
   const [, setTick] = useState(0)
   // Where the thumb is held: during a drag, and after a seek until the music catches up.
@@ -427,8 +464,11 @@ export function DashboardDock({ page, onOpenPool, timeLeft, timerFace, timerLabe
   const disconnected = !connection.connected
   const playMode = nowPlaying.pool?.playMode ?? 'mix'
   const currentPlayMode = PLAY_MODES.find((entry) => entry.mode === playMode) ?? PLAY_MODES[0]!
-  // Row 4 between Filter and Sort: the open sort choices, else the filter's field while it is on, else the title's third row.
-  const row4 = sorting ? 'sort' : filter.enabled ? 'filter' : 'title'
+  // Row 4 between its two chips. On the phone: the open sort choices, else the
+  // filter's field while it is on, else the title's third row. The desktop
+  // filters from its search bar, so there row 4 is always the title's: its
+  // chips are Mix and the order (DesktopPlayOrder).
+  const row4 = !phone ? 'title' : sorting ? 'sort' : filter.enabled ? 'filter' : 'title'
   const split = phone !== undefined && folds.bottom !== 'playback'
   const bottomChoices = !phone ? [] : folds.bottom === 'layouts' ? phone.layoutChoices : folds.bottom === 'soundstages' ? stageChoices : []
   const toggleMusicChannel = () => switchMusicChannel(!musicChannel, heard)
@@ -495,50 +535,54 @@ export function DashboardDock({ page, onOpenPool, timeLeft, timerFace, timerLabe
       >
         <span className="fa-solid fa-podcast" aria-hidden="true" />
       </TapHoldButton>
-      <button
-        type="button"
-        className={`${CHIP}${filter.enabled ? ' is-active' : ''}`}
-        style={at(4, 1, 2)}
-        aria-pressed={filter.enabled}
-        aria-label={filter.enabled ? 'Filter on: tap to switch it off' : 'Filter off: tap to switch it on'}
-        onClick={() => {
-          setSorting(false)
-          togglePoolFilter()
-        }}
-      >
-        <span className="fa-solid fa-filter" aria-hidden="true" />
-      </button>
-      {row4 === 'filter' ? <DashboardFilter style={at(4, 3, 8)} /> : null}
-      {row4 === 'sort' ? (
-        <div className="soundkeeper-dock-sort" style={at(4, 3, 8)} role="group" aria-label="Play order">
-          {PLAY_MODES.map(({ mode, label, icon }) => (
-            <button
-              key={mode}
-              type="button"
-              className={`${CHIP}${playMode === mode ? ' is-active' : ''}`}
-              aria-label={label}
-              aria-pressed={playMode === mode}
-              onClick={() => {
-                nowPlaying.setPlayMode(mode)
-                setSorting(false)
-              }}
-            >
-              <span className={`fa-solid ${icon}`} aria-hidden="true" />
-            </button>
-          ))}
-        </div>
-      ) : null}
-      <button
-        type="button"
-        className={`${CHIP}${sorting ? ' is-active' : ''}`}
-        style={at(4, 11, 2)}
-        aria-label={sorting ? 'Close play order choices' : `Choose play order: ${currentPlayMode.label}`}
-        aria-pressed={sorting}
-        aria-expanded={sorting}
-        onClick={() => setSorting((open) => !open)}
-      >
-        <span className={`fa-solid ${currentPlayMode.icon}`} aria-hidden="true" />
-      </button>
+      {!phone ? <DesktopPlayOrder playMode={playMode} playOrder={nowPlaying.pool?.playOrder ?? 'folder'} setPlayMode={nowPlaying.setPlayMode} /> : (
+        <>
+          <button
+            type="button"
+            className={`${CHIP}${filter.enabled ? ' is-active' : ''}`}
+            style={at(4, 1, 2)}
+            aria-pressed={filter.enabled}
+            aria-label={filter.enabled ? 'Filter on: tap to switch it off' : 'Filter off: tap to switch it on'}
+            onClick={() => {
+              setSorting(false)
+              togglePoolFilter()
+            }}
+          >
+            <span className="fa-solid fa-filter" aria-hidden="true" />
+          </button>
+          {row4 === 'filter' ? <DashboardFilter style={at(4, 3, 8)} /> : null}
+          {row4 === 'sort' ? (
+            <div className="soundkeeper-dock-sort" style={at(4, 3, 8)} role="group" aria-label="Play order">
+              {PLAY_MODES.map(({ mode, label, icon }) => (
+                <button
+                  key={mode}
+                  type="button"
+                  className={`${CHIP}${playMode === mode ? ' is-active' : ''}`}
+                  aria-label={label}
+                  aria-pressed={playMode === mode}
+                  onClick={() => {
+                    nowPlaying.setPlayMode(mode)
+                    setSorting(false)
+                  }}
+                >
+                  <span className={`fa-solid ${icon}`} aria-hidden="true" />
+                </button>
+              ))}
+            </div>
+          ) : null}
+          <button
+            type="button"
+            className={`${CHIP}${sorting ? ' is-active' : ''}`}
+            style={at(4, 11, 2)}
+            aria-label={sorting ? 'Close play order choices' : `Choose play order: ${currentPlayMode.label}`}
+            aria-pressed={sorting}
+            aria-expanded={sorting}
+            onClick={() => setSorting((open) => !open)}
+          >
+            <span className={`fa-solid ${currentPlayMode.icon}`} aria-hidden="true" />
+          </button>
+        </>
+      )}
 
       <SongProgress key={nowPlaying.song?.id ?? 'none'} row={5} playing={musicPlaying} jumpSong={nowPlaying.jumpSong} />
 

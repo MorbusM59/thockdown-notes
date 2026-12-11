@@ -3,7 +3,7 @@ import { FADE_LONG_SEC } from '@thockdown/audio/fades'
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { mixHeard, switchMusicChannel, switchSoundscapeChannel, toggleMix } from '@thockdown/visualizer/sound/mixTransport'
 import type { MusicPoolFilter, MusicSet, MusicSongEntry, PlaylistSlot, PlaylistCountsResult } from '@thockdown/visualizer/shared/audioPlayer'
-import type { PlayMode } from '@thockdown/visualizer/shared/musicPool'
+import type { PlayMode, PlayOrder } from '@thockdown/visualizer/shared/musicPool'
 import { createPoolMatcher, samePoolFilter, songAlbumText, songArtistText, songTitleText } from '@thockdown/visualizer/shared/audioPlayer'
 import {
   AUDIO_GRID_COLUMNS,
@@ -111,7 +111,9 @@ export interface AudioControlsProps {
   onPoolFilterChange: (filter: MusicPoolFilter) => void
   /** The order the pool plays in (musicPool.ts's PlayMode). */
   playMode: PlayMode
-  onPlayModeChange: (mode: PlayMode) => void
+  onPlayModeChange: (mode: PlayMode, order?: PlayOrder) => void
+  /** The order kept while the mix plays (musicPool.ts's PlayOrder). */
+  playOrder: PlayOrder
   /** Whether the music's channel is in the mix (the phone's model: the transport plays the channels that are in). */
   musicChannel: boolean
   onMusicChannelChange: (on: boolean) => void
@@ -176,6 +178,7 @@ export const AudioControls = memo(function AudioControls({
   onPoolFilterChange,
   playMode,
   onPlayModeChange,
+  playOrder,
   musicChannel,
   onMusicChannelChange,
   soundscapePreferences,
@@ -907,7 +910,7 @@ export const AudioControls = memo(function AudioControls({
     filterRef.current = filter
     onPoolFilterChange(filter)
   }, [onPoolFilterChange])
-  const publishedPool = useMemo(() => ({ slots: poolSlots, active: activeSlots, counts, filter: poolFilter, playMode }), [poolSlots, activeSlots, counts, poolFilter, playMode])
+  const publishedPool = useMemo(() => ({ slots: poolSlots, active: activeSlots, counts, filter: poolFilter, playMode, playOrder }), [poolSlots, activeSlots, counts, poolFilter, playMode, playOrder])
   const publishedLevels = useMemo(() => ({ volume, reverb: reverbAmount, room: reverbRoom }), [volume, reverbAmount, reverbRoom])
   const publishedSetLevel = useCallback((level: keyof SoundLevels, fraction: number) => { mediaActionsRef.current.setLevel(level, fraction) }, [])
   useEffect(() => {

@@ -52,14 +52,29 @@
 }
 
 /* The song: one line of title and one of "artist (album)", each cut with an
-   ellipsis; with the field three rows tall, the title takes two lines. */
+   ellipsis; with the field three rows tall, the title takes two lines.
+   Every line's box is 1.2em tall, so descenders sit inside it and are never
+   cut by the clip. The font is the dock's text size, capped by what the
+   field's rows hold: two rows carry the title and the detail line, three
+   carry two title lines and the detail (the detail is 2px smaller, which the
+   cap ignores in the reader's favour). So a large UI font shrinks the song to
+   fit, centred, instead of pushing lines out of the field. */
 .sidebar-plain-dock .soundkeeper-dock-song {
-  font-size: calc(15px * var(--ui-font-scale));
-  overflow:  hidden;
+  --song-rows:  2;
+  --song-lines: 2.4;
+  font-size:   min(calc(15px * var(--ui-font-scale)),
+                   calc((var(--song-rows) * var(--dock-chip) + (var(--song-rows) - 1) * var(--toolbar-options-gap) - var(--spacing-regular) - 2px) / var(--song-lines)));
+  overflow:    hidden;
+}
+
+.sidebar-plain-dock .soundkeeper-dock-song.is-tall {
+  --song-rows:  3;
+  --song-lines: 3.6;
 }
 
 .sidebar-plain-dock .soundkeeper-dock-song .options-dock-entry-title,
 .sidebar-plain-dock .soundkeeper-dock-song .options-dock-entry-detail {
+  line-height:   1.2;
   max-width:     100%;
   white-space:   nowrap;
   overflow:      hidden;
@@ -89,9 +104,11 @@
   font-size:    inherit;
 }
 
-/* The pool filter's field, in that row while the filter is on. */
+/* The pool filter's field, in that row while the filter is on. One row
+   tall: the font is capped so its 1.2em line box fits the chip. */
 .sidebar-plain-dock .soundkeeper-dashboard-dock > .soundkeeper-dock-field {
-  font-size:  calc(15px * var(--ui-font-scale));
+  font-size:   min(calc(15px * var(--ui-font-scale)), calc((var(--dock-chip) - 2px) / 1.2));
+  line-height: 1.2;
   padding:    0 var(--spacing-large);
   text-align: left;
 }

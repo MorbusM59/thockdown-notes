@@ -32,6 +32,7 @@ export const desktopMusicListening: MusicListening = {
   get trackUrl() { return musicPlayerService.trackUrl },
   get currentTime() { return musicPlayerService.currentTime },
   get currentDurationSec() { return musicPlayerService.currentDurationSec },
+  subscribeDuration: (listener) => musicPlayerService.subscribeDuration(listener),
   setCurrentTimeFraction: (fraction) => { void musicPlayerService.setCurrentTimeFraction(fraction) },
   outputLatencySec,
   createSpectrum: (edges) => new SpectrumTap(musicPlayerService, edges),

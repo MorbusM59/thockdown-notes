@@ -53,7 +53,7 @@ import {
 import { loadMusicLibrary, type NativeMusicPlugin, type ScannedSong } from './nativeMusic'
 import { scanFolder } from './folderScan'
 import { describeSongs } from './songFacts'
-import type { PlayMode } from '@thockdown/visualizer/shared/musicPool'
+import { playOrderOf, type PlayMode } from '@thockdown/visualizer/shared/musicPool'
 
 let catalog: MusicCatalog = EMPTY_CATALOG
 let rotation: MusicRotation = []
@@ -393,7 +393,7 @@ function publish(): void {
   publishNowPlaying({
     ...actions,
     song: entryOf(shownSongId()),
-    pool: { slots, active: catalog.activeSetIds, counts: setCounts(catalog), filter: catalog.filter, playMode: catalog.playMode },
+    pool: { slots, active: catalog.activeSetIds, counts: setCounts(catalog), filter: catalog.filter, playMode: catalog.playMode, playOrder: playOrderOf(catalog.playMode) },
     musicSets: catalog.sets,
     levels,
     setPlayMode,

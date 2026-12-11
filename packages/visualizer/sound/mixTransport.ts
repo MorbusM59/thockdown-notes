@@ -32,6 +32,33 @@ export function installMixPorts(next: MixPorts): void {
 /** Regular mode as this page sets it (MobileSoundscapeApp's `setRegularMode`). */
 export type SoundscapeTransport = (mode: 'playing' | 'paused') => void
 
+/**
+ * The soundscape as the transport reaches it from outside a transport button:
+ * whether it is heard, and its regular mode's setter. Each app installs its
+ * own while it is mounted (`installMixSoundscape`); none means no soundscape.
+ */
+export type MixSoundscape = { heard: boolean; set: SoundscapeTransport }
+
+let soundscapePort: MixSoundscape | null = null
+
+export function installMixSoundscape(next: MixSoundscape | null): void {
+  soundscapePort = next
+}
+
+/**
+ * A song PICKED to play now from the pool (the pool list, the visualizer's
+ * song list): navigation of what plays, like next and previous, so from
+ * silence it starts the mix as a tap on play does, the soundscape with it.
+ * While anything is heard it changes only the song. Called before the song
+ * starts, while the music still reads as not playing. An audition (the Songs
+ * tab trying a song out of a set) does not come here and plays the song alone.
+ */
+export function startMixForPick(): void {
+  const heard = mixHeard(readNowPlaying().musicPlaying, soundscapePort?.heard ?? false)
+  ports.log(() => `startMixForPick (heard ${heard})`)
+  if (!heard) soundscapePort?.set('playing')
+}
+
 /** Whether the transport has anything to pause: the listener's music, or a soundscape heard (theirs or the schedule's). */
 export function mixHeard(musicPlaying: boolean, soundscapeHeard: boolean): boolean {
   return musicPlaying || soundscapeHeard

@@ -8,7 +8,7 @@
  */
 
 import type { MusicPoolFilter, MusicSet, MusicSongEntry, PlaylistCountsResult, PlaylistSlot, SetSelection } from '../shared/audioPlayer'
-import type { PlayMode } from '../shared/musicPool'
+import type { PlayMode, PlayOrder } from '../shared/musicPool'
 
 export type NowPlaying = {
   song: MusicSongEntry | null
@@ -22,7 +22,7 @@ export type NowPlaying = {
    * write to it: a song finishing, being skipped or (un)favourited always
    * hands over a new `song`.
    */
-  pool: { slots: readonly PlaylistSlot[]; active: readonly PlaylistSlot[]; counts: PlaylistCountsResult; filter: MusicPoolFilter; playMode: PlayMode } | null
+  pool: { slots: readonly PlaylistSlot[]; active: readonly PlaylistSlot[]; counts: PlaylistCountsResult; filter: MusicPoolFilter; playMode: PlayMode; playOrder: PlayOrder } | null
   /** The user's ordered sets; the first five are quick access in the player. */
   musicSets: readonly MusicSet[]
   /** Play a song of the pool now: it goes to the queue's head, the other songs keeping their places (`shared/musicPool.ts`'s `choose`). */
@@ -60,8 +60,12 @@ export type NowPlaying = {
    * no way to say it yet.
    */
   likeSong: ((id: number, steps: number) => void) | null
-  /** Choose the order the pool plays in (`pool.playMode`). */
-  setPlayMode: (mode: PlayMode) => void
+  /**
+   * Choose the order the pool plays in (`pool.playMode`) and, where given,
+   * `pool.playOrder`, the order kept while the mix plays; choosing an order
+   * that is not the mix makes it that order too.
+   */
+  setPlayMode: (mode: PlayMode, order?: PlayOrder) => void
   /** Whether the music's channel is in the mix: switched out, the music does not play (the transport plays the rest). */
   musicChannel: boolean
   /** Whether the music plays now. */
