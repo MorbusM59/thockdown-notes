@@ -1208,6 +1208,7 @@ export const AudioControls = memo(function AudioControls({
   }
   mixTapRef.current = tapTransport
   mixHeardRef.current = heard
+  useEffect(() => { window.windowControls?.setMixHeard?.(heard) }, [heard])
 
   return (
     <div className="audio-controls" aria-label="Audio player controls">

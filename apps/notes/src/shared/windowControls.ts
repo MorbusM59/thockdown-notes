@@ -10,6 +10,8 @@ export interface WindowControlsApi {
   toggleMaximize(): void;
   close(): void;
   toggleDevTools(): void;
+  /** Whether the mix is heard; the main process holds the global media keys from the first play until MEDIA_KEYS_RELEASE_MS of pause. */
+  setMixHeard(heard: boolean): void;
   /** Enters or leaves mini mode; resolves to whether the window changed. */
   toggleUtilityCollapse(size: { width: number; height: number }): Promise<boolean>;
   reportBackgroundColor(hex: string): void;
@@ -57,6 +59,7 @@ export const WINDOW_CONTROL_SEND_CHANNELS = {
   toggleMaximize: 'window-control:toggle-maximize',
   close: 'window-control:close',
   toggleDevTools: 'window-control:toggle-devtools',
+  setMixHeard: 'window-control:mix-heard',
   reportBackgroundColor: 'window-control:report-background-color',
   setSidebarVisible: 'window-control:sidebar-visibility',
   setSectionCount: 'window-control:section-count',
@@ -94,3 +97,6 @@ export const WINDOW_EVENT_CHANNELS = {
   prepareToQuit: 'window-prepare-to-quit',
   mediaKey: 'window-media-key',
 } as const satisfies EventChannels<WindowEvents>;
+
+/** A pause this long gives the global media keys back to other apps: the phone's pause-to-stop time (SoundscapeSession.java's PAUSE_STOP_MS). */
+export const MEDIA_KEYS_RELEASE_MS = 30 * 60 * 1000;

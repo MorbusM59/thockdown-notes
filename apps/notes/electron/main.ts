@@ -30,7 +30,7 @@ import type { MusicPoolQuery, PlaylistSlot } from '@thockdown/visualizer/shared/
 import { NOTE_TABS_CHANNELS, type NoteTabsApi } from '../src/shared/tabs'
 import { doubleSizeFits } from './doubleSizeFits'
 import { eventEmitter, registerInvokeHandlers, registerSendHandlers } from '@thockdown/visualizer/shared/ipcContract'
-import { WINDOW_CONTROL_INVOKE_CHANNELS, WINDOW_CONTROL_SEND_CHANNELS, WINDOW_EVENT_CHANNELS, type WindowControlsApi, type WindowEvents } from '../src/shared/windowControls'
+import { MEDIA_KEYS_RELEASE_MS, WINDOW_CONTROL_INVOKE_CHANNELS, WINDOW_CONTROL_SEND_CHANNELS, WINDOW_EVENT_CHANNELS, type WindowControlsApi, type WindowEvents } from '../src/shared/windowControls'
 import { computeWindowControlsWidthPx, DEFAULT_SPACING_REGULAR_PX } from '../src/shared/windowChromeMetrics'
 import { EDITOR_SECTIONS_CHANNELS, type EditorSectionsApi } from '../src/shared/sections'
 import { CHAPTER_CHANNELS, type ChaptersApi } from '../src/shared/chapters'
@@ -47,6 +47,43 @@ import { imageFilesIn } from './imageDrop'
 
 // Typed senders for the events the main process pushes to the window.
 const emitWindowEvent = eventEmitter<WindowEvents>(WINDOW_EVENT_CHANNELS)
+
+// The media keys work while another app has focus: registered globally and
+// sent to the window, whose one handler also takes the focused keydown and
+// drops a second route answering the same press. Held only from the first
+// play until a pause of MEDIA_KEYS_RELEASE_MS, so the app does not take the
+// keys from other players before it is used. A key another app already holds
+// fails to register (macOS without accessibility permission too); the
+// focused keydown still works then.
+const MEDIA_KEYS = [
+  ['MediaPlayPause', 'playPause'], ['MediaNextTrack', 'next'],
+  ['MediaPreviousTrack', 'previous'], ['MediaStop', 'stop'],
+] as const
+let mediaKeysHeld = false
+let mediaKeysReleaseTimer: ReturnType<typeof setTimeout> | null = null
+function releaseMediaKeys() {
+  if (mediaKeysReleaseTimer) clearTimeout(mediaKeysReleaseTimer)
+  mediaKeysReleaseTimer = null
+  if (!mediaKeysHeld) return
+  for (const [accelerator] of MEDIA_KEYS) globalShortcut.unregister(accelerator)
+  mediaKeysHeld = false
+}
+function onMixHeard(heard: boolean) {
+  if (!heard) {
+    if (mediaKeysHeld && !mediaKeysReleaseTimer) mediaKeysReleaseTimer = setTimeout(releaseMediaKeys, MEDIA_KEYS_RELEASE_MS)
+    return
+  }
+  if (mediaKeysReleaseTimer) clearTimeout(mediaKeysReleaseTimer)
+  mediaKeysReleaseTimer = null
+  if (mediaKeysHeld) return
+  mediaKeysHeld = true
+  for (const [accelerator, key] of MEDIA_KEYS) {
+    globalShortcut.register(accelerator, () => {
+      const target = BrowserWindow.getAllWindows()[0]
+      if (target && !target.isDestroyed()) emitWindowEvent(target.webContents, 'mediaKey', key)
+    })
+  }
+}
 const emitExternalFileEvent = eventEmitter<ExternalFileEvents>(EXTERNAL_FILE_EVENTS)
 const emitNoteEvent = eventEmitter<NoteLifecycleEvents>(NOTE_LIFECYCLE_EVENTS)
 
@@ -789,6 +826,7 @@ function registerIpcHandlers() {
   }, handleTracked);
 
   registerSendHandlers<WindowControlsApi, IpcMainEvent>(WINDOW_CONTROL_SEND_CHANNELS, {
+    setMixHeard: (_event, heard) => onMixHeard(heard),
     minimize: () => {
       if (!win || win.isDestroyed()) return
       win.minimize()
@@ -2128,22 +2166,7 @@ app.on('before-quit', (event) => {
 })
 
 app.whenReady().then(() => {
-  // The media keys work while another app has focus: registered globally and
-  // sent to the window, whose one handler also takes the focused keydown and
-  // drops a second route answering the same press. A key another app already
-  // holds fails to register (macOS without accessibility permission too);
-  // the focused keydown still works then.
-  const mediaKeys = [
-    ['MediaPlayPause', 'playPause'], ['MediaNextTrack', 'next'],
-    ['MediaPreviousTrack', 'previous'], ['MediaStop', 'stop'],
-  ] as const
-  for (const [accelerator, key] of mediaKeys) {
-    globalShortcut.register(accelerator, () => {
-      const win = BrowserWindow.getAllWindows()[0]
-      if (win && !win.isDestroyed()) emitWindowEvent(win.webContents, 'mediaKey', key)
-    })
-  }
-  app.on('will-quit', () => globalShortcut.unregisterAll())
+  app.on('will-quit', releaseMediaKeys)
   // Linux and macOS: the system is shutting down.
   powerMonitor.on('shutdown', () => {
     void quitRoutine.quit('the system is shutting down')
