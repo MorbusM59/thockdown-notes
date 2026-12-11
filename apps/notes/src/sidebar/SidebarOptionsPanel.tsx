@@ -666,6 +666,9 @@ export interface SidebarOptionsPanelProps {
  * Purely App-global (no per-section state), extracted verbatim from
  * App.tsx with zero behavior change.
  */
+/** A fold request the subsection ignores: Keystroke Sounds' Channels and Mix are always unfolded. */
+const keepUnfolded = () => {}
+
 export function SidebarOptionsPanel({
   uiMode,
   optionsContentRef,
@@ -2075,10 +2078,10 @@ export function SidebarOptionsPanel({
             />
           </div>
         ) : null}
-        <div className="utility-setting-slider-stack" aria-label="Keystroke sound controls">
-          <OptionsSubsectionLabel>Channels</OptionsSubsectionLabel>
+        <AccordionSection ariaLabel="Channels" heading="Channels" iconClass="fa-layer-group" open onRequestOpenChange={keepUnfolded}>
           <KeystrokeChannelOptions settings={keystrokeSound} onChange={(channels) => setKeystrokeSound({ channels })} />
-          <OptionsSubsectionLabel>Mix</OptionsSubsectionLabel>
+        </AccordionSection>
+        <AccordionSection ariaLabel="Mix" heading="Mix" iconClass="fa-sliders" open onRequestOpenChange={keepUnfolded}>
           {/* What every channel goes through together: level and pitch, then the space. */}
           <OptionsSliderRows rows={[3, 3]}>
             <CompactScrollbarSlider
@@ -2149,7 +2152,7 @@ export function SidebarOptionsPanel({
               onCommit={(value) => setKeystrokeSound({ spatial: clamp(value, KEYSTROKE_SOUND_RANGES.spatial[0], KEYSTROKE_SOUND_RANGES.spatial[1]) })}
             />
           </OptionsSliderRows>
-        </div>
+        </AccordionSection>
 
       </>) : null}
 
