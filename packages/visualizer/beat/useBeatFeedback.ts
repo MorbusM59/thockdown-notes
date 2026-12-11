@@ -103,11 +103,11 @@ const OFF_CHANNEL: VisualizerChannel = { effect: 0, mix: { thump: 0, pierce: 0, 
  * null while the matching is off. One subscription for as long as it is on;
  * a new curve or matching retunes it in place.
  */
-function useFlashBeat(on: boolean, flash: FlashClock | null): void {
+function useFlashBeat(flash: FlashClock | null): void {
   const flashRef = useRef(flash)
   flashRef.current = flash
   const subscriptionRef = useRef<MusicClockSubscription | null>(null)
-  const active = on && flash !== null
+  const active = flash !== null
   useEffect(() => {
     if (!active || !flashRef.current) return
     const root = document.documentElement
@@ -134,7 +134,9 @@ export function useBeatFeedback(enabled: boolean, settings: BeatSettings, visual
   // analysis already listens to the trackers.
   const { trackers } = visualizer
   useEffect(() => setVisualizerTrackers(trackers), [trackers])
-  useFlashBeat(enabled, flash)
+  // The caret's matching is its own switch (the flashing's matching), not
+  // Grid Beat's: with both off nothing subscribes and the music is not analysed.
+  useFlashBeat(flash)
   // The same two elements show the grid beat on the editor and the visualizer
   // mode's own edge and pane over its scene, each set of settings in its turn.
   const grid = visualizer.grid[uiMode]

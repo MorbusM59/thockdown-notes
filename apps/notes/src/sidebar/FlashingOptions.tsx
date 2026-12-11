@@ -46,8 +46,6 @@ interface FlashingOptionsProps {
   /** An edit of the curve or the cycle, written into the active preset. */
   editShape: (patch: Partial<FlashShape>) => void
   setMatching: (matching: number) => void
-  /** Whether a beat can be followed at all: Grid Beat is on. */
-  beatAvailable: boolean
 }
 
 /**
@@ -55,11 +53,9 @@ interface FlashingOptionsProps {
  * (PresetListControls' grid): the curve over one cycle, and the cycle's
  * length and its matching to the music.
  */
-export function FlashingOptions({ flashing, editShape, setMatching, beatAvailable }: FlashingOptionsProps) {
+export function FlashingOptions({ flashing, editShape, setMatching }: FlashingOptionsProps) {
   const matching = FLASH_MATCHINGS[flashing.matching]
-  const matchingTooltip = !beatAvailable
-    ? 'Matching to the music needs Grid Beat: switch it on (the drum) under Feature Toggles. Until then the cycle runs on its own'
-    : "How the cycle follows the music's beat, in bar notation: 4/4 is one cycle a beat, 1/4 one a bar. Off runs the cycle on its own. Whenever no beat is found the cycle runs on its own"
+  const matchingTooltip = "How the cycle follows the music's beat, in bar notation: 4/4 is one cycle a beat, 1/4 one a bar. Off runs the cycle on its own. Whenever no beat is found the cycle runs on its own"
 
   return (
     <>
@@ -105,7 +101,6 @@ export function FlashingOptions({ flashing, editShape, setMatching, beatAvailabl
             ariaLabel={`Flashing matched to the music: ${matching.label}`}
             defaultValue={DEFAULT_FLASHING_SETTINGS.matching}
             formatValue={(value) => FLASH_MATCHINGS[Math.round(value)]?.label ?? ''}
-            dimmed={!beatAvailable && matching.cyclesPerBeat > 0}
             onCommit={(value) => setMatching(Math.max(0, Math.min(FLASH_MATCHINGS.length - 1, Math.round(value))))}
           />
         </OptionsSliderRows>

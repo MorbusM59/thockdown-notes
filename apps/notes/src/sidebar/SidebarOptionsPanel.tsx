@@ -2553,7 +2553,6 @@ export function SidebarOptionsPanel({
           flashing={flashing}
           editShape={editFlashShape}
           setMatching={setFlashMatching}
-          beatAvailable={features.visualizer}
         />
       </AccordionSection>
 
