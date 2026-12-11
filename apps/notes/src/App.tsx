@@ -77,6 +77,7 @@ import { SECTION_SELECTOR_GAP, SectionSelector, type SectionSelectorEntry } from
 import { SoundscapeDock, SoundscapeIconPicker, SoundscapesView } from './sidebar/SoundscapesView'
 import { PresetDock, PresetGrid, PresetIconPicker } from '@thockdown/interaction/PresetListControls'
 import { LayoutPresetGrid } from './sidebar/LayoutPresetGrid'
+import { FeatureToggleBar } from './sidebar/FeatureToggleBar'
 import { LayoutDock, LayoutIconPicker } from './sidebar/LayoutDock'
 import { applySoundscapePreset, DEFAULT_SOUNDSCAPE_PREFERENCES, sanitizeSoundscapePreferences, soundscapePresets, type SoundscapePreferences, type SoundscapePreset } from '@thockdown/soundscape/soundscape'
 import {
@@ -7333,6 +7334,9 @@ ${markdownHtml}
           onSelect={(tab) => { if (isSoundkeeperSection(tab)) handleViewModeButtonClick(tab) }}
           ariaLabel="Soundkeeper sections"
         />
+      ) : sidebarMode === 'generalOptions' ? (
+        // The feature switches (FeatureToggleBar) sit in General Options' section row.
+        <FeatureToggleBar features={features} setFeatures={setFeatures} />
       ) : sidebarMode === 'layouts' ? (
         // The factory layouts and the plus; the reader's own are in the view below (SidebarOptionsPanel).
         <LayoutPresetGrid
@@ -9260,7 +9264,6 @@ ${markdownHtml}
                         allowRemoteImages={allowRemoteImages}
                         onAllowRemoteImagesChange={handleAllowRemoteImagesChange}
                         features={features}
-                        setFeatures={setFeatures}
                         spellCheckDictionaries={spellCheckDictionaries}
                         setSpellCheckDictionaries={setSpellCheckDictionaries}
                         typingTrailSettings={typingTrailSettings}

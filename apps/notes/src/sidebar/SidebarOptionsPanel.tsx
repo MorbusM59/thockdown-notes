@@ -57,7 +57,6 @@ import { type SoundscapePreferences } from '@thockdown/soundscape/soundscape'
 import { isTextEntryElement } from '@thockdown/interaction/focusOwnership'
 import type { HighlightColorKey, HighlightColors } from '../shared/highlightColors'
 import type { FeatureToggles } from '../shared/features'
-import { FeatureToggleBar } from './FeatureToggleBar'
 import {
   BORDER_RADIUS_REGULAR_MIN_PX,
   BORDER_RADIUS_REGULAR_MAX_PX,
@@ -534,7 +533,6 @@ export interface SidebarOptionsPanelProps {
   allowRemoteImages: boolean
   onAllowRemoteImagesChange: (value: boolean) => void
   features: FeatureToggles
-  setFeatures: (updater: (previous: FeatureToggles) => FeatureToggles) => void
   /** The spell checker's active dictionaries by id. */
   spellCheckDictionaries: string[]
   setSpellCheckDictionaries: (updater: (previous: string[]) => string[]) => void
@@ -776,7 +774,6 @@ export function SidebarOptionsPanel({
   allowRemoteImages,
   onAllowRemoteImagesChange,
   features,
-  setFeatures,
   spellCheckDictionaries,
   setSpellCheckDictionaries,
   typingTrailSettings,
@@ -963,10 +960,6 @@ export function SidebarOptionsPanel({
     >
       <AccordionGroup filter={isSearching ? searchQuery : ''}>
       {showsSection('generalOptions') ? (<>
-      <OptionsFixedSection className="sidebar-options-section-quick-toggles" heading="Feature Toggles" iconClass="fa-toggle-on" hiddenWhileSearching={isSearching}>
-        <FeatureToggleBar features={features} setFeatures={setFeatures} />
-      </OptionsFixedSection>
-
       <FontSection
         className="sidebar-options-section-editor-font"
         heading="Editor Font"

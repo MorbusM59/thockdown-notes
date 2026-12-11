@@ -1,8 +1,9 @@
 import { FEATURE_IDS, type FeatureId, type FeatureToggles } from '../shared/features'
 import { IS_LINUX_DESKTOP } from '../shared/platform'
+import { SectionRowBlanks } from './SectionSelector'
 
 /**
- * The row of quick switches at the top of Options (Feature Toggles): the
+ * The row of quick switches in General Options' section row (App.tsx): the
  * features (shared/features.ts). A feature switched off stops running, and so
  * stops costing anything, and that is all: its Options subsection stays, so it
  * can be tuned while off; the tooltip
@@ -46,6 +47,7 @@ export function FeatureToggleBar({
           </button>
         )
       })}
+      <SectionRowBlanks filled={OFFERED_FEATURES.length} />
     </div>
   )
 }

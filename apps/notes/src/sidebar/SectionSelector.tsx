@@ -6,7 +6,7 @@ export type SectionSelectorEntry<Id extends string> = { id: Id; label: string; i
 export const SECTION_SELECTOR_GAP = null
 
 /** How many cells a selector row has, whatever number of sections it holds. */
-const SECTION_SELECTOR_CELLS = 6
+export const SECTION_SELECTOR_CELLS = 6
 
 /**
  * A SECTION SELECTOR: one row of six cells at the top of a sidebar view,
@@ -33,7 +33,6 @@ export function SectionSelector<Id extends string>({
   ariaLabel: string
   buttonProps?: (section: Id) => ButtonHTMLAttributes<HTMLButtonElement> & { 'data-secondary-press'?: 'action' | 'none' } | undefined
 }) {
-  const blanks = Math.max(0, SECTION_SELECTOR_CELLS - sections.length)
   return (
     <div className="options-loadout-grid options-section-selector-grid" role="radiogroup" aria-label={ariaLabel}>
       {sections.map((entry, index) => {
@@ -69,7 +68,20 @@ export function SectionSelector<Id extends string>({
           </button>
         )
       })}
-      {Array.from({ length: blanks }, (_, index) => (
+      <SectionRowBlanks filled={sections.length} />
+    </div>
+  )
+}
+
+/**
+ * The blank cells that fill a section row up to its six (drawn, not
+ * pressable), for any row in that place: the section selector, and a row of
+ * other controls standing in for it (General Options' feature switches).
+ */
+export function SectionRowBlanks({ filled }: { filled: number }) {
+  return (
+    <>
+      {Array.from({ length: Math.max(0, SECTION_SELECTOR_CELLS - filled) }, (_, index) => (
         <button
           key={`blank-${index}`}
           type="button"
@@ -79,6 +91,6 @@ export function SectionSelector<Id extends string>({
           tabIndex={-1}
         />
       ))}
-    </div>
+    </>
   )
 }
