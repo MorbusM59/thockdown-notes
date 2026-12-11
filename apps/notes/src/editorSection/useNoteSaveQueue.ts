@@ -6,6 +6,7 @@ import { withSavedNote } from '../shared/noteContentStore'
 import type { PreviewBlockSplitCache } from '../editor/PreviewBlockSplit'
 import { buildPersistedBlockMap } from '../editor/persistedBlockMap'
 import type { NoteDocumentStore } from './noteDocumentStore'
+import { inputLagLog, traceInputLag } from '../shared/inputLagTrace'
 
 export interface UseNoteSaveQueueOptions {
   sectionId: string
@@ -71,8 +72,8 @@ export function useNoteSaveQueue(options: UseNoteSaveQueueOptions): UseNoteSaveQ
     // process applies the same rule on save regardless (sanitizeDocumentText).
     const previewBlockCache = await buildPersistedBlockMap(previewBlockSplitCacheRef.current, text)
 
-    if (typeof window !== 'undefined' && window.localStorage.getItem('thockdown:debug-input-lag') === '1') {
-      console.log('[preview-block-cache] piggybacking on saveNote', {
+    if (inputLagLog.isOn()) {
+      traceInputLag('[preview-block-cache] piggybacking on saveNote', {
         noteId,
         textLength: text.length,
         hasCache: !!previewBlockCache,

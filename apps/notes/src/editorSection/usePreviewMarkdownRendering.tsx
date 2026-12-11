@@ -59,6 +59,7 @@ import {
   resolvePreviewEdgeBlockClass,
 } from './previewBlockGeometry'
 import { resolvePreviewLandingScrollTop } from './previewLanding'
+import { inputLagLog, traceInputLag } from '../shared/inputLagTrace'
 
 /**
  * The preview's position in character space, published for the scrollbar.
@@ -726,13 +727,13 @@ export function usePreviewMarkdownRendering({
   const splitState = useMemo(
     () => {
       const cache = splitCacheRef.current
-      const start = typeof window !== 'undefined' && window.localStorage.getItem('thockdown:debug-input-lag') === '1' ? performance.now() : 0
+      const start = inputLagLog.isOn() ? performance.now() : 0
       const splitSourceText = splitSourceRef.current?.text ?? ''
       const incremental = splitPreviewBlocksWithoutFullParse(splitSourceText, cache)
       const fromWorker = workerSplit?.cache.text === splitSourceText ? workerSplit : null
       const resolved = incremental ? { cache: incremental, isComplete: true } : fromWorker
-      if (typeof window !== 'undefined' && window.localStorage.getItem('thockdown:debug-input-lag') === '1') {
-        console.log('[preview-block-cache] usePreviewMarkdownRendering split', {
+      if (inputLagLog.isOn()) {
+        traceInputLag('[preview-block-cache] usePreviewMarkdownRendering split', {
           renderedLength: splitSourceText.length,
           hasMatchingCache: cache?.text === splitSourceText,
           cacheTextLength: cache?.text.length,

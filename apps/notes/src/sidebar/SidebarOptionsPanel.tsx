@@ -1,4 +1,4 @@
-import { HealthLogPanel } from '@thockdown/interaction/HealthLogPanel'
+import { DebugLogPanel } from '@thockdown/interaction/DebugLogPanel'
 import { encodeTooltip } from '@thockdown/interaction/tooltipContent'
 import type { MouseEvent, MutableRefObject, PointerEvent } from 'react'
 import { IS_LINUX_DESKTOP } from '../shared/platform'
@@ -2713,7 +2713,7 @@ export function SidebarOptionsPanel({
         heading="Debugging"
         iconClass="fa-bug"
       >
-<div className="options-loadout-grid" role="group" aria-label="Debug tools">
+        <div className="options-loadout-grid" role="group" aria-label="Debug tools">
           <button
             type="button"
             className="btn-icon options-chip options-loadout-btn"
@@ -2733,7 +2733,7 @@ export function SidebarOptionsPanel({
             <span className="fa-solid fa-trash-can" aria-hidden="true" />
           </button>
         </div>
-        <HealthLogPanel />
+        <DebugLogPanel build={`Thockdown Notes ${APP_VERSION}`} copyText={(text) => { void navigator.clipboard?.writeText(text) }} />
       </AccordionSection>
 
       {/* THOCKQUEST'S OWN SETTINGS. Four sliders in a two-by-two, then the

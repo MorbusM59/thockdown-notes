@@ -1,49 +1,17 @@
 /**
- * THE DEBUGGING SECTION'S LOGS (MusicDiagnostics.tsx): every log a phone can
- * keep, each with the same four operations, so the section draws one split
- * button per log and nothing per log type. A log is switched on or off
- * (`setOn`; a log that is always kept has none), read as text and cleared,
- * and tells its subscribers when a line is added, so nothing polls it.
- * Each costs nothing while off.
+ * THE PHONE'S DEBUGGING LOGS (MusicDiagnostics.tsx), registered with the
+ * shared Debugging section (`@thockdown/interaction/debugLogs`). Each costs
+ * nothing while off.
  */
 import { PLAYBACK_LOG_FLAG, setPlaybackLogOn } from './playbackLog'
-import { clearHealthLog, healthLogText, subscribeHealthLog } from '@thockdown/audio/healthLog'
-import { subscribeBeatTrace } from '@thockdown/visualizer/sound/beatTrace'
+import { readFlag as flagOn, registerDebugLogs, writeFlag as setFlag, type DebugLog } from '@thockdown/interaction/debugLogs'
+import { failuresDebugLog } from '@thockdown/interaction/failuresDebugLog'
+import { beatTraceLog } from '@thockdown/visualizer/sound/beatTrace'
 import { nativeMusic } from './nativeMusic'
 import { clearFrameLog, frameLogOn, frameLogText, resumeFrameLog, setFrameLog, subscribeFrameLog } from './frameLog'
 import { layerTestOn, layerTrace, setLayerTest, subscribeLayerTrace } from './visualizerLayerTest'
 
-export interface DebugLog {
-  id: string
-  label: string
-  icon: string
-  /** Whether it records; null for a log that is always kept. */
-  isOn: () => boolean | null
-  setOn: (on: boolean) => void
-  read: () => Promise<string>
-  clear: () => void
-  /** Told when a line is added; returns the unsubscribe. */
-  subscribe: (listener: () => void) => () => void
-}
-
-function flagOn(flag: string): boolean {
-  try { return localStorage.getItem(flag) === '1' } catch { return false }
-}
-
-function setFlag(flag: string, on: boolean): void {
-  try {
-    if (on) localStorage.setItem(flag, '1')
-    else localStorage.removeItem(flag)
-  } catch { /* storage unavailable: the switch stays as it was */ }
-}
-
-function windowLines(name: '__beatTrace' | '__layerTrace'): string[] {
-  const store = window as unknown as Record<string, string[] | undefined>
-  return store[name] ?? []
-}
-
 const SONG_FLAG = PLAYBACK_LOG_FLAG
-const BEAT_FLAG = 'thockdown:debug-beat'
 const OUTPUT_FLAG = 'thockdown:debug-output'
 
 /**
@@ -78,7 +46,7 @@ function runOutputLog(on: boolean): void {
   }, OUTPUT_READ_MS)
 }
 
-export const DEBUG_LOGS: readonly DebugLog[] = [
+const DEBUG_LOGS: readonly DebugLog[] = [
   {
     id: 'songs',
     label: 'Playback',
@@ -102,16 +70,7 @@ export const DEBUG_LOGS: readonly DebugLog[] = [
     clear: () => { outputLines = []; outputLast = '' },
     subscribe: (listener) => { outputListeners.add(listener); return () => { outputListeners.delete(listener) } },
   },
-  {
-    id: 'beat',
-    label: 'Beat trace',
-    icon: 'fa-wave-square',
-    isOn: () => flagOn(BEAT_FLAG),
-    setOn: (on) => setFlag(BEAT_FLAG, on),
-    read: async () => windowLines('__beatTrace').join('\n'),
-    clear: () => { windowLines('__beatTrace').length = 0 },
-    subscribe: subscribeBeatTrace,
-  },
+  beatTraceLog,
   {
     id: 'frames',
     label: 'Frames',
@@ -132,73 +91,13 @@ export const DEBUG_LOGS: readonly DebugLog[] = [
     clear: () => { layerTrace().length = 0 },
     subscribe: subscribeLayerTrace,
   },
-  {
-    id: 'failures',
-    label: 'Failures',
-    icon: 'fa-triangle-exclamation',
-    isOn: () => null,
-    setOn: () => {},
-    read: async () => healthLogText(),
-    clear: clearHealthLog,
-    subscribe: subscribeHealthLog,
-  },
+  failuresDebugLog,
 ]
 
 /** Resumes the logs left on at the last run (the native side forgets its switch with the process). */
 export function resumeDebugLogs(): void {
-  followLogs()
+  registerDebugLogs(DEBUG_LOGS)
   if (flagOn(SONG_FLAG)) void nativeMusic?.setPlaybackLog({ on: true })
   if (flagOn(OUTPUT_FLAG)) runOutputLog(true)
   resumeFrameLog()
-}
-
-/**
- * WHICH LOGS HOLD LINES NOT YET SHOWN: followed from start-up (`resumeDebugLogs`)
- * through each log's own `subscribe`, so the section's dashed marks are right
- * whenever it is opened and nothing polls. `revision` moves on every change,
- * for useSyncExternalStore.
- */
-const unseen = new Set<string>()
-let shownId: string | null = null
-let revision = 0
-const stateListeners = new Set<() => void>()
-
-function changed(): void {
-  revision += 1
-  for (const listener of stateListeners) listener()
-}
-
-function followLogs(): void {
-  for (const log of DEBUG_LOGS) {
-    log.subscribe(() => {
-      if (log.id !== shownId) unseen.add(log.id)
-      changed()
-    })
-  }
-}
-
-export function debugLogsRevision(): number {
-  return revision
-}
-
-export function subscribeDebugLogs(listener: () => void): () => void {
-  stateListeners.add(listener)
-  return () => { stateListeners.delete(listener) }
-}
-
-export function hasUnseenLines(id: string): boolean {
-  return unseen.has(id)
-}
-
-/** The log shown in the section, or none: a shown log has nothing unseen. */
-export function setShownDebugLog(id: string | null): void {
-  shownId = id
-  if (id) unseen.delete(id)
-  changed()
-}
-
-export function clearDebugLog(log: DebugLog): void {
-  log.clear()
-  unseen.delete(log.id)
-  changed()
 }

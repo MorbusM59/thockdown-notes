@@ -1424,17 +1424,6 @@
   opacity: 0.45;
 }
 
-/* The health log (HealthLogPanel.tsx): one failure per line, scrolled sideways rather than wrapped. */
-.health-log {
-  margin:      var(--spacing-regular) 0 0;
-  overflow-x:  auto;
-  font-size:   calc(9px * var(--ui-font-scale));
-  line-height: 1.3;
-  white-space: pre;
-  user-select: text;
-  color:       var(--color-text-base);
-}
-
 /* A button group (ButtonGroup.tsx): its buttons at the small gap, square
    where two of them meet. */
 .button-group {
@@ -1453,4 +1442,46 @@
 .button-group > :not(:last-child) {
   border-top-right-radius:    0;
   border-bottom-right-radius: 0;
+}
+
+/* THE DEBUGGING SECTION (DebugLogPanel.tsx), both apps. One button per log,
+   split across: the top half switches the log, the bottom half shows it. One
+   square cell of the grid, the halves --spacing-small apart with no rounding
+   where they face each other, so the pair reads as one button. */
+.debug-log-split {
+  display:        flex;
+  flex-direction: column;
+  gap:            var(--spacing-small);
+  min-height:     0;
+}
+
+.debug-log-split > .options-loadout-btn {
+  flex:         1 1 0;
+  width:        100%;
+  height:       auto;
+  min-height:   0;
+  aspect-ratio: auto;
+  font-size:    0.6em;
+  line-height:  1;
+}
+
+.debug-log-split > .debug-log-top {
+  border-bottom-left-radius:  0;
+  border-bottom-right-radius: 0;
+}
+
+.debug-log-split > .debug-log-bottom {
+  border-top-left-radius:  0;
+  border-top-right-radius: 0;
+}
+
+/* The shown log's text: small, each line wrapped to the panel's width. */
+.debug-log-text {
+  margin:        var(--spacing-regular) 0 0;
+  font-size:     calc(9px * var(--ui-font-scale));
+  line-height:   1.3;
+  white-space:   pre-wrap;
+  overflow-wrap: anywhere;
+  color:         var(--color-text-base);
+  user-select:   text;
 }
