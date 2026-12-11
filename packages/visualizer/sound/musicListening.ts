@@ -47,6 +47,13 @@ export interface MusicListening {
   readonly currentTime: number
   /** The song's length, or 0 while it is not known. */
   readonly currentDurationSec: number
+  /**
+   * Calls `listener` whenever `currentDurationSec` may have changed (a new
+   * song, or its length becoming known); returns the unsubscribe. A reader
+   * that draws the length follows this, since it can arrive after the song
+   * has started and nothing else re-renders it then.
+   */
+  subscribeDuration(listener: () => void): () => void
   /** Go to this share of the song. */
   setCurrentTimeFraction(fraction: number): void
   /** How long after `currentTime` reads a moment the listener hears it. */
@@ -62,6 +69,7 @@ const silence: MusicListening = {
   trackUrl: null,
   currentTime: 0,
   currentDurationSec: 0,
+  subscribeDuration: () => () => {},
   setCurrentTimeFraction: () => {},
   outputLatencySec: () => 0,
   createSpectrum: () => ({ start: () => {}, stop: () => {}, hearing: false, sample: (_now, out) => { out.fill(-Infinity) } }),
@@ -80,6 +88,27 @@ export function setMusicListening(listening: MusicListening): void {
     unsubscribe()
     playingFollowers.set(listener, listening.subscribePlaying(listener))
     if (listening.isPlaying !== wasPlaying) listener(listening.isPlaying)
+  }
+  for (const [listener, unsubscribe] of durationFollowers) {
+    unsubscribe()
+    durationFollowers.set(listener, listening.subscribeDuration(listener))
+    listener()
+  }
+}
+
+/** Every length follower, each bound to the installed listening (`subscribeMusicDuration`). */
+const durationFollowers = new Map<() => void, () => void>()
+
+/**
+ * Calls `listener` whenever the song's length may have changed, through
+ * whichever listening is installed now or later; returns the unsubscribe.
+ */
+export function subscribeMusicDuration(listener: () => void): () => void {
+  const follower = () => listener()
+  durationFollowers.set(follower, installed.subscribeDuration(follower))
+  return () => {
+    durationFollowers.get(follower)?.()
+    durationFollowers.delete(follower)
   }
 }
 

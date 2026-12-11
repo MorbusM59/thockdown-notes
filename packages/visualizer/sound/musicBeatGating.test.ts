@@ -33,6 +33,7 @@ describe('musicBeat: the analysis runs only for readers that need it', () => {
       isPlaying: true,
       heardGain: () => musicGain,
       subscribePlaying: () => () => {},
+      subscribeDuration: () => () => {},
       trackUrl: 'song',
       currentTime: 0,
       currentDurationSec: 100,
