@@ -931,7 +931,14 @@ export const AudioControls = memo(function AudioControls({
       once(intend)
     }
     window.addEventListener('keydown', onKeyDown)
+    const unsubscribeGlobal = window.windowControls?.onMediaKey?.((key) => {
+      traceMediaKey(() => `global ${key} (mix heard ${mixHeardRef.current})`)
+      if (key === 'playPause') once(() => mixTapRef.current())
+      else if (key === 'stop') once(() => { if (mixHeardRef.current) mixTapRef.current() })
+      else once(() => { void mediaActionsRef.current.jumpSong(key === 'next' ? 1 : -1) })
+    })
     return () => {
+      unsubscribeGlobal?.()
       window.removeEventListener('keydown', onKeyDown)
       for (const [action] of actions) session.setActionHandler(action, null)
     }

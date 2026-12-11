@@ -63,6 +63,7 @@ const windowControls: WindowControlsApi = {
   onFullScreenStateChange: (callback) => onWindowEvent('fullScreenState', callback),
   onDoubleSizeAvailableChange: (callback) => onWindowEvent('doubleSizeAvailable', callback),
   onPrepareToQuit: (callback) => onWindowEvent('prepareToQuit', callback),
+  onMediaKey: (callback) => onWindowEvent('mediaKey', callback),
 }
 
 const exportApi: ExportApi = invokeBridge<ExportApi>(EXPORT_CHANNELS, invoke)

@@ -1,7 +1,7 @@
 // verify: reads-repository (scripts/verify.mjs, "what a module reads from disk")
 import { installHangLog } from './hangLog'
 import { SOUNDSCAPE_FILE_CHANNELS, type SoundscapeFileApi, SOUNDSCAPE_FILE_EXTENSION } from '@thockdown/soundscape/soundscapeFile';
-import { app, BrowserWindow, Menu, ipcMain, dialog, powerMonitor, protocol, shell, screen } from 'electron'
+import { app, BrowserWindow, Menu, ipcMain, dialog, globalShortcut, powerMonitor, protocol, shell, screen } from 'electron'
 import type { IpcMainEvent, IpcMainInvokeEvent, OpenDialogOptions, PrintToPDFOptions } from 'electron'
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
@@ -2128,6 +2128,22 @@ app.on('before-quit', (event) => {
 })
 
 app.whenReady().then(() => {
+  // The media keys work while another app has focus: registered globally and
+  // sent to the window, whose one handler also takes the focused keydown and
+  // drops a second route answering the same press. A key another app already
+  // holds fails to register (macOS without accessibility permission too);
+  // the focused keydown still works then.
+  const mediaKeys = [
+    ['MediaPlayPause', 'playPause'], ['MediaNextTrack', 'next'],
+    ['MediaPreviousTrack', 'previous'], ['MediaStop', 'stop'],
+  ] as const
+  for (const [accelerator, key] of mediaKeys) {
+    globalShortcut.register(accelerator, () => {
+      const win = BrowserWindow.getAllWindows()[0]
+      if (win && !win.isDestroyed()) emitWindowEvent(win.webContents, 'mediaKey', key)
+    })
+  }
+  app.on('will-quit', () => globalShortcut.unregisterAll())
   // Linux and macOS: the system is shutting down.
   powerMonitor.on('shutdown', () => {
     void quitRoutine.quit('the system is shutting down')

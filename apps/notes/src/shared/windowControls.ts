@@ -47,6 +47,8 @@ export interface WindowControlsApi {
    * everything it holds and then answers `quitPrepared` with the same token.
    */
   onPrepareToQuit(callback: (token: number) => void): () => void;
+  /** A media key pressed anywhere, focused window or not (registered globally by the main process). */
+  onMediaKey?(callback: (key: MediaKey) => void): () => void;
   quitPrepared(token: number): void;
 }
 
@@ -79,7 +81,10 @@ export interface WindowEvents {
   fullScreenState: boolean;
   doubleSizeAvailable: boolean;
   prepareToQuit: number;
+  mediaKey: MediaKey;
 }
+
+export type MediaKey = 'playPause' | 'next' | 'previous' | 'stop';
 
 export const WINDOW_EVENT_CHANNELS = {
   maximizeState: 'window-maximize-state',
@@ -87,4 +92,5 @@ export const WINDOW_EVENT_CHANNELS = {
   fullScreenState: 'window-fullscreen-state',
   doubleSizeAvailable: 'window-double-size-available',
   prepareToQuit: 'window-prepare-to-quit',
+  mediaKey: 'window-media-key',
 } as const satisfies EventChannels<WindowEvents>;
