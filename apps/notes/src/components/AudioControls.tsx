@@ -854,6 +854,8 @@ export const AudioControls = memo(function AudioControls({
     }
   }, [isMuted, onMutedChange, isReverbBypassed, onReverbBypassedChange, onVolumeChange, onReverbAmountChange, onReverbRoomChange])
 
+  // One tap on the mix's transport with this render's state, for the OS media keys.
+  const mixTapRef = useRef<() => void>(() => {})
   const mediaActionsRef = useRef({ handlePlayToggle, jumpSong, playFromPool, selectSlot, setLevel, isPlaying })
   mediaActionsRef.current = { handlePlayToggle, jumpSong, playFromPool, selectSlot, setLevel, isPlaying }
   const musicChannelRef = useRef(musicChannel)
@@ -877,8 +879,11 @@ export const AudioControls = memo(function AudioControls({
     const session = navigator.mediaSession
     if (!session) return
     const actions: [MediaSessionAction, MediaSessionActionHandler][] = [
-      ['play', () => { if (!mediaActionsRef.current.isPlaying) void mediaActionsRef.current.handlePlayToggle() }],
-      ['pause', () => { if (mediaActionsRef.current.isPlaying) void mediaActionsRef.current.handlePlayToggle() }],
+      // The media key is the mix's transport, as the dock's play button is:
+      // the OS may say play or pause by its own idea of the state (it sees the
+      // music alone), so both mean one tap on the mix (mixTransport.ts).
+      ['play', () => mixTapRef.current()],
+      ['pause', () => mixTapRef.current()],
       ['previoustrack', () => { void mediaActionsRef.current.jumpSong(-1) }],
       ['nexttrack', () => { void mediaActionsRef.current.jumpSong(1) }],
     ]
@@ -1132,6 +1137,14 @@ export const AudioControls = memo(function AudioControls({
   const heard = scheduleHeard || mixHeard(isPlaying, soundscapePreferences.enabled && soundscapeChannel)
   const setSoundscapeMode = (mode: 'playing' | 'paused') => onSoundscapePreferencesChange({ ...soundscapePreferences, enabled: mode === 'playing' })
   const pauseSoundscape = () => setSoundscapeMode('paused')
+  // The transport's tap, the play button's and the OS media key's alike.
+  const tapTransport = () => {
+    // Nothing to play from: show the Songs section, where sets are filled and chosen.
+    if (scheduleHeard) onScheduleOff()
+    else if (!heard && musicChannel && activeSlots.length === 0 && !soundscapeChannel) openMusicLibrary()
+    else toggleMix(heard, setSoundscapeMode, pauseSoundscape)
+  }
+  mixTapRef.current = tapTransport
 
   return (
     <div className="audio-controls" aria-label="Audio player controls">
@@ -1167,12 +1180,7 @@ export const AudioControls = memo(function AudioControls({
             className="audio-ctrl-btn audio-wide-btn"
             data-tooltip={encodeTooltip({ intention: heard ? 'Pause' : 'Play', gestures: [{ press: 'right', intention: 'Skip forward' }, { press: 'holdRight', intention: 'Next song' }] })}
             aria-label={heard ? 'Pause' : 'Play'}
-            onClick={() => {
-              // Nothing to play from: show the Songs section, where sets are filled and chosen.
-              if (scheduleHeard) onScheduleOff()
-              else if (!heard && musicChannel && activeSlots.length === 0 && !soundscapeChannel) openMusicLibrary()
-              else toggleMix(heard, setSoundscapeMode, pauseSoundscape)
-            }}
+            onClick={tapTransport}
             data-secondary-press="action"
             onContextMenu={(event) => event.preventDefault()}
             onPointerDown={handleMusicPointerDown}
