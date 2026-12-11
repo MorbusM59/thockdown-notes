@@ -663,14 +663,23 @@
 }
 
 /* The timer's lengths in the sidebar (schedule.css): six columns sharing the
-   content's whole width, each length keeping its half-height shape, the grid
-   resting on the bottom of the content box, nearest the dock that opened it. */
+   content's whole width, each length keeping its half-height shape. */
 .sidebar-options-content .timer-grid {
   --timer-btn-font-size: calc(9px * var(--ui-font-scale));
   width:                 100%;
-  min-height:            100%;
   grid-template-columns: repeat(6, minmax(0, 1fr));
-  align-content:         end;
+}
+
+/* The content box holding them is as tall as the sidebar's scroll box at
+   least (it is positioned there, sidebarFrame.css, so the percentage is of
+   that box), and the lengths sit at its bottom, just above the dock's timer
+   button. */
+.sidebar-options-content:has(> .timer-grid) {
+  box-sizing:      border-box;
+  min-height:      100%;
+  display:         flex;
+  flex-direction:  column;
+  justify-content: flex-end;
 }
 
 .sidebar-options-content .timer-grid > .timer-btn {
