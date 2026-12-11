@@ -70,7 +70,7 @@ import {
 import type { PersistedMenuState, PersistedSidebarViewState, SidebarMode } from './shared/appState'
 import {
   DEFAULT_SIDEBAR_SECTIONS, isPagedNoteSection, isSidebarListSection, isSoundkeeperSection, rememberSidebarSection, sanitizeSidebarSections, sidebarListViewOf,
-  type SidebarListSection, type SidebarListView, type SidebarSections, type SoundkeeperSection,
+  type SidebarListSection, type SidebarListView, type SidebarSections,
   isSidebarPanelMode,
 } from './shared/sidebarSections'
 import { OptionsSectionBar } from './sidebar/OptionsSectionBar'
@@ -3899,7 +3899,12 @@ function App() {
   const showSidebarInModeRef = useRef(showSidebarInMode)
   showSidebarInModeRef.current = showSidebarInMode
   const switchScheduleOff = useCallback(() => setSchedule((current) => ({ ...current, enabled: false })), [])
-  const openSoundkeeperDashboard = useCallback(() => showSidebarInModeRef.current('dashboard'), [])
+  // The music bar's options button: the Dashboard on the pool's song list,
+  // as the Soundkeeper view's own button opens it (openSoundkeeperHome).
+  const openSoundkeeperDashboard = useCallback(() => {
+    showDashboardPage('songs')
+    showSidebarInModeRef.current('dashboard')
+  }, [])
   useEffect(() => registerMusicLibraryPresenter(() => showSidebarInModeRef.current('songs')), [])
   useEffect(() => registerDictionaryPresenter(() => showSidebarInModeRef.current('options')), [])
 
@@ -7322,12 +7327,12 @@ ${markdownHtml}
     if (sidebarMode === 'external' && !hasExternalNotes) runSidebarMenuTransition('date')
   }, [hasExternalNotes, runSidebarMenuTransition, sidebarMode])
 
-  // The Soundkeeper view's sections in the section row.
-  // Its button returns to the section it was last on.
-  const lastSoundkeeperSectionRef = useRef<SoundkeeperSection>('dashboard')
-  useEffect(() => {
-    if (isSoundkeeperSection(sidebarMode)) lastSoundkeeperSectionRef.current = sidebarMode
-  }, [sidebarMode])
+  // The Soundkeeper view's button always opens the Dashboard on the pool's
+  // song list (Joe 2026-12-11), as the phone's Back returns to it.
+  const openSoundkeeperHome = useCallback(() => {
+    showDashboardPage('songs')
+    handleViewModeButtonClick('dashboard')
+  }, [handleViewModeButtonClick])
   // The SECTION ROW: one row of six section buttons between the view buttons
   // and the content, outside the content's scroll box so it stays in view.
   // Each view fills it with its own sections; a view without sections keeps
@@ -8652,7 +8657,7 @@ ${markdownHtml}
                       aria-selected={isActive}
                       data-tooltip={label}
                       aria-label={label}
-                      onClick={() => handleViewModeButtonClick(lastSoundkeeperSectionRef.current)}
+                      onClick={openSoundkeeperHome}
                     >
                       <span className={`view-toggle-glyph ${icon}`} aria-hidden="true" />
                     </button>
