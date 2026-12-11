@@ -1,7 +1,7 @@
 import type { KeystrokeSoundPreferences } from './keystrokeSounds';
 import type { OptionsSectionId } from './optionsSections';
 import type { MusicSetListGrouping } from '@thockdown/visualizer/shared/musicSetList';
-import type { PlayMode } from '@thockdown/visualizer/shared/musicPool';
+import type { PlayMode, PlayOrder } from '@thockdown/visualizer/shared/musicPool';
 import type { SidebarSections } from './sidebarSections';
 import type { EqPoint } from '@thockdown/visualizer/shared/musicEqCurve';
 import type { SoundstagePreferences } from '@thockdown/visualizer/shared/soundstages';
@@ -235,6 +235,8 @@ export interface PersistedMenuState {
   musicPoolFilter?: MusicPoolFilter;
   /** The order the pool plays in (`musicPool.ts`'s `PlayMode`). */
   musicPlayMode?: PlayMode;
+  /** The order kept while the mix plays (`musicPool.ts`'s `PlayOrder`). */
+  musicPlayOrder?: PlayOrder;
   /** Whether the music's channel is in the mix (`sound/nowPlaying.ts`'s `musicChannel`). */
   musicChannel?: boolean;
   /** The music's soundstages (`shared/soundstages.ts`): the last factory stage, the custom stage, the saved ones. */

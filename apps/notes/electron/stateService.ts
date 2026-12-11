@@ -14,7 +14,7 @@ import { sanitizeGameSave } from '../src/adventure/save';
 import { VIEW_LETTER_SPACING_MAX_EM, VIEW_LETTER_SPACING_MIN_EM, roundViewLetterSpacingEm } from '../src/editor/EditorTypography';
 import { sanitizeTimer } from '@thockdown/visualizer/schedule/timer';
 import { isPlaylistSlot, sanitizePoolFilter } from '@thockdown/visualizer/shared/audioPlayer';
-import { sanitizePlayMode } from '@thockdown/visualizer/shared/musicPool';
+import { sanitizePlayMode, sanitizePlayOrder } from '@thockdown/visualizer/shared/musicPool';
 import { sanitizeEqCurve } from '@thockdown/visualizer/shared/musicEqCurve';
 import { sanitizeSoundstagePreferences } from '@thockdown/visualizer/shared/soundstages';
 import { sanitizeKeystrokeSoundPreferences } from '../src/shared/keystrokeSounds';
@@ -597,6 +597,7 @@ function sanitizeMenu(input: Partial<PersistedMenuState> | undefined): Persisted
     musicActiveSlots: sanitizeMusicActiveSlots(input?.musicActiveSlots),
     musicPoolFilter: input?.musicPoolFilter === undefined ? undefined : sanitizePoolFilter(input.musicPoolFilter),
     musicPlayMode: input?.musicPlayMode === undefined ? undefined : sanitizePlayMode(input.musicPlayMode),
+    musicPlayOrder: input?.musicPlayOrder === undefined ? undefined : sanitizePlayOrder(input.musicPlayOrder),
     musicChannel: sanitizeOptionalBoolean(input?.musicChannel),
     musicSoundstages: input?.musicSoundstages === undefined ? undefined : sanitizeSoundstagePreferences(input.musicSoundstages),
     musicEqCurve: input?.musicEqCurve === undefined ? undefined : sanitizeEqCurve(input.musicEqCurve),
