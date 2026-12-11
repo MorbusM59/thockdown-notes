@@ -82,15 +82,21 @@ export function SectionRowBlanks({ filled }: { filled: number }) {
   return (
     <>
       {Array.from({ length: Math.max(0, SECTION_SELECTOR_CELLS - filled) }, (_, index) => (
-        <button
-          key={`blank-${index}`}
-          type="button"
-          className="btn-icon options-chip options-loadout-btn is-blank"
-          disabled
-          aria-hidden="true"
-          tabIndex={-1}
-        />
+        <SectionRowBlank key={`blank-${index}`} />
       ))}
     </>
+  )
+}
+
+/** One blank cell of a section row, for a row that leaves a cell empty in its middle (Find's). */
+export function SectionRowBlank() {
+  return (
+    <button
+      type="button"
+      className="btn-icon options-chip options-loadout-btn is-blank"
+      disabled
+      aria-hidden="true"
+      tabIndex={-1}
+    />
   )
 }

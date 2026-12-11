@@ -74,7 +74,7 @@ import {
   isSidebarPanelMode,
 } from './shared/sidebarSections'
 import { OptionsSectionBar } from './sidebar/OptionsSectionBar'
-import { SECTION_SELECTOR_GAP, SectionSelector, type SectionSelectorEntry } from './sidebar/SectionSelector'
+import { SECTION_SELECTOR_GAP, SectionSelector, type SectionSelectorEntry, SectionRowBlank } from './sidebar/SectionSelector'
 import { SoundscapeDock, SoundscapeIconPicker, SoundscapesView } from './sidebar/SoundscapesView'
 import { PresetDock, PresetGrid, PresetIconPicker } from '@thockdown/interaction/PresetListControls'
 import { LayoutPresetGrid } from './sidebar/LayoutPresetGrid'
@@ -7366,6 +7366,69 @@ ${markdownHtml}
           onSelect={(tab) => { if (isSoundkeeperSection(tab)) handleViewModeButtonClick(tab) }}
           ariaLabel="Soundkeeper sections"
         />
+      ) : sidebarMode === 'find' ? (
+        // Find's buttons, six cells: whole word and case first, replace mode's
+        // two actions in cells four and five while it is on, the mode toggle last.
+        <div className="options-loadout-grid" role="group" aria-label="Find options">
+          <button
+            type="button"
+            className={`btn-icon options-chip options-loadout-btn${activeSection?.isDocumentFindWholeWord ? ' is-active' : ''}`}
+            aria-pressed={Boolean(activeSection?.isDocumentFindWholeWord)}
+            aria-label="Whole word"
+            data-tooltip="Match whole words only"
+            onClick={() => getActiveSection()?.setIsDocumentFindWholeWord((previous: boolean) => !previous)}
+          >
+            <span className="fa-solid fa-arrows-left-right-to-line" aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            className={`btn-icon options-chip options-loadout-btn find-dock-case${activeSection?.isDocumentFindCaseSensitive ? ' is-active' : ''}`}
+            aria-pressed={Boolean(activeSection?.isDocumentFindCaseSensitive)}
+            aria-label={isReplaceMode ? 'Keep case' : 'Match case'}
+            data-tooltip={isReplaceMode ? 'Keep the case of what is replaced' : 'Match case'}
+            onClick={() => getActiveSection()?.setIsDocumentFindCaseSensitive((previous: boolean) => !previous)}
+          >
+            Aa
+          </button>
+          <SectionRowBlank />
+          {isReplaceMode ? (
+            <>
+              <button
+                type="button"
+                className="btn-icon options-chip options-loadout-btn"
+                aria-label="Replace"
+                data-tooltip="Replace the marked occurrence"
+                onClick={() => getActiveSection()?.replaceSelectedDocumentFindHit()}
+              >
+                <span className="fa-solid fa-arrow-turn-down find-dock-replace-icon" aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                className="btn-icon options-chip options-loadout-btn"
+                aria-label="Replace all"
+                data-tooltip={encodeTooltip({ intention: 'Replace every occurrence', shortcut: 'replaceAll' })}
+                onClick={() => getActiveSection()?.replaceAllDocumentFindHits()}
+              >
+                <span className="fa-solid fa-arrows-turn-right" aria-hidden="true" />
+              </button>
+            </>
+          ) : (
+            <>
+              <SectionRowBlank />
+              <SectionRowBlank />
+            </>
+          )}
+          <button
+            type="button"
+            className={`btn-icon options-chip options-loadout-btn${isReplaceMode ? ' is-active' : ''}`}
+            aria-pressed={isReplaceMode}
+            aria-label="Find and replace"
+            data-tooltip={isReplaceMode ? 'Back to find only' : encodeTooltip({ intention: 'Find and replace', shortcut: 'findReplace' })}
+            onClick={() => getActiveSection()?.setIsDocumentReplaceMode(!isReplaceMode)}
+          >
+            <span className="fa-solid fa-arrow-down-up-across-line find-dock-mode-icon" aria-hidden="true" />
+          </button>
+        </div>
       ) : sidebarMode === 'generalOptions' ? (
         // The feature switches (FeatureToggleBar) sit in General Options' section row.
         <FeatureToggleBar features={features} setFeatures={setFeatures} />
@@ -8873,67 +8936,11 @@ ${markdownHtml}
                   ) : null}
                   {isFindMode ? (
                     // Find & Replace's options, straight on the sidebar as the
-                    // Music Library's dock is: stepping through the hits, letter
-                    // case and whole words, the way into replace mode, and --
-                    // there -- its two actions.
+                    // Music Library's dock is: stepping through the hits.
                     <div className="sidebar-plain-dock">
                       <div className="options-curve-rows options-music-set-list-dock">
-                        {/* One row: the mode toggle, replace mode's two actions
-                            beside it, the square toggles, then the pager
-                            filling what the row leaves. */}
-                        <div className={`options-curve-row find-dock-row${isReplaceMode ? ' is-replace-mode' : ''}`}>
-                          <button
-                            type="button"
-                            className={`options-curve-cell options-curve-button options-dock-entry-icon${isReplaceMode ? ' is-active' : ''}`}
-                            aria-pressed={isReplaceMode}
-                            aria-label="Find and replace"
-                            data-tooltip={isReplaceMode ? 'Back to find only' : encodeTooltip({ intention: 'Find and replace', shortcut: 'findReplace' })}
-                            onClick={() => getActiveSection()?.setIsDocumentReplaceMode(!isReplaceMode)}
-                          >
-                            <span className="fa-solid fa-arrow-down-up-across-line find-dock-mode-icon" aria-hidden="true" />
-                          </button>
-                          {isReplaceMode ? (
-                            <>
-                              <button
-                                type="button"
-                                className="options-curve-cell options-curve-button options-dock-entry-icon"
-                                aria-label="Replace"
-                                data-tooltip="Replace the marked occurrence"
-                                onClick={() => getActiveSection()?.replaceSelectedDocumentFindHit()}
-                              >
-                                <span className="fa-solid fa-arrow-turn-down find-dock-replace-icon" aria-hidden="true" />
-                              </button>
-                              <button
-                                type="button"
-                                className="options-curve-cell options-curve-button options-dock-entry-icon"
-                                aria-label="Replace all"
-                                data-tooltip={encodeTooltip({ intention: 'Replace every occurrence', shortcut: 'replaceAll' })}
-                                onClick={() => getActiveSection()?.replaceAllDocumentFindHits()}
-                              >
-                                <span className="fa-solid fa-arrows-turn-right" aria-hidden="true" />
-                              </button>
-                            </>
-                          ) : null}
-                          <button
-                            type="button"
-                            className={`options-curve-cell options-curve-button options-dock-entry-icon${activeSection?.isDocumentFindWholeWord ? ' is-active' : ''}`}
-                            aria-pressed={Boolean(activeSection?.isDocumentFindWholeWord)}
-                            aria-label="Whole word"
-                            data-tooltip="Match whole words only"
-                            onClick={() => getActiveSection()?.setIsDocumentFindWholeWord((previous: boolean) => !previous)}
-                          >
-                            <span className="fa-solid fa-arrows-left-right-to-line" aria-hidden="true" />
-                          </button>
-                          <button
-                            type="button"
-                            className={`options-curve-cell options-curve-button options-dock-entry-icon find-dock-case${activeSection?.isDocumentFindCaseSensitive ? ' is-active' : ''}`}
-                            aria-pressed={Boolean(activeSection?.isDocumentFindCaseSensitive)}
-                            aria-label={isReplaceMode ? 'Keep case' : 'Match case'}
-                            data-tooltip={isReplaceMode ? 'Keep the case of what is replaced' : 'Match case'}
-                            onClick={() => getActiveSection()?.setIsDocumentFindCaseSensitive((previous: boolean) => !previous)}
-                          >
-                            Aa
-                          </button>
+                        {/* The pager; its buttons are in the view's section row (sectionRow). */}
+                        <div className="options-curve-row find-dock-row">
                           <Pager
                             hits={{
                               current: markedFindHitPosition,
