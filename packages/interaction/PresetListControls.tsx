@@ -43,7 +43,13 @@ interface PresetListHostProps<S> {
   onChange: (list: PresetList<S>) => void
 }
 
-export function PresetGrid<S>({ kind, list, onChange, idPrefix, label, plural, creates = true }: PresetListHostProps<S> & {
+export function PresetGrid<S>({ kind, list, onChange, idPrefix, label, plural, creates = true, scope = 'all' }: PresetListHostProps<S> & {
+  /**
+   * Which entries the grid holds: every one, or the list split in two -- the
+   * factory entries (with the plus) in a view's section row, and the reader's
+   * own in the view below it (`'custom'` never holds the plus).
+   */
+  scope?: 'all' | 'factory' | 'custom'
   /** Whether the grid ends in the plus that creates an entry; false where the grid only picks (the phone's dashboard). */
   creates?: boolean
   /** Prefix of a new entry's id. */
@@ -54,9 +60,12 @@ export function PresetGrid<S>({ kind, list, onChange, idPrefix, label, plural, c
   plural: string
 }) {
   const canCreate = list.custom.length < kind.maxCustom
+  const entries = presetsOf(kind, list).filter((preset) => (
+    scope === 'all' || (scope === 'factory') === isFactoryPreset(kind, preset.id)
+  ))
   return (
     <div className="options-loadout-grid" role="group" aria-label={label}>
-      {presetsOf(kind, list).map((preset) => (
+      {entries.map((preset) => (
         <button
           key={preset.id}
           type="button"
@@ -69,7 +78,7 @@ export function PresetGrid<S>({ kind, list, onChange, idPrefix, label, plural, c
           <PresetMark preset={preset} />
         </button>
       ))}
-      {creates ? <button
+      {creates && scope !== 'custom' ? <button
         type="button"
         className="btn-icon options-chip options-loadout-btn options-loadout-plus"
         aria-label={`Create ${plural}`}

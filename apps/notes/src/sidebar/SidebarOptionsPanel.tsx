@@ -2061,17 +2061,20 @@ export function SidebarOptionsPanel({
       </>) : null}
 
       {showsSection('keystrokeSounds') ? (<>
-        {/* A view of its own (Keystroke Sounds), laid out as Songs and Soundscapes are: the presets first, no heading. */}
-        <div className="preset-section" aria-label="Keystroke sounds">
-          <PresetGrid
-            kind={KEYSTROKE_SOUND_KIND}
-            list={keystrokeSoundPreferences}
-            onChange={onKeystrokeSoundPreferencesChange}
-            idPrefix="keys"
-            label="Keystroke sounds"
-            plural="a keystroke sound"
-          />
-        </div>
+        {/* A view of its own (Keystroke Sounds): the factory presets and the plus sit in the view's section row (App.tsx's sectionRow); the reader's own presets come first here, and only when there are any. */}
+        {keystrokeSoundPreferences.custom.length > 0 ? (
+          <div className="preset-section" aria-label="Custom keystroke sounds">
+            <PresetGrid
+              kind={KEYSTROKE_SOUND_KIND}
+              list={keystrokeSoundPreferences}
+              onChange={onKeystrokeSoundPreferencesChange}
+              idPrefix="keys"
+              label="Custom keystroke sounds"
+              plural="a keystroke sound"
+              scope="custom"
+            />
+          </div>
+        ) : null}
         <div className="utility-setting-slider-stack" aria-label="Keystroke sound controls">
           <OptionsSubsectionLabel>Channels</OptionsSubsectionLabel>
           <KeystrokeChannelOptions settings={keystrokeSound} onChange={(channels) => setKeystrokeSound({ channels })} />

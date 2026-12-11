@@ -75,7 +75,7 @@ import {
 import { OptionsSectionBar } from './sidebar/OptionsSectionBar'
 import { SECTION_SELECTOR_GAP, SectionSelector, type SectionSelectorEntry } from './sidebar/SectionSelector'
 import { SoundscapeDock, SoundscapeIconPicker, SoundscapesView } from './sidebar/SoundscapesView'
-import { PresetDock, PresetIconPicker } from '@thockdown/interaction/PresetListControls'
+import { PresetDock, PresetGrid, PresetIconPicker } from '@thockdown/interaction/PresetListControls'
 import { LayoutDock, LayoutIconPicker } from './sidebar/LayoutDock'
 import { applySoundscapePreset, DEFAULT_SOUNDSCAPE_PREFERENCES, sanitizeSoundscapePreferences, soundscapePresets, type SoundscapePreferences, type SoundscapePreset } from '@thockdown/soundscape/soundscape'
 import {
@@ -7331,6 +7331,17 @@ ${markdownHtml}
           selected={sidebarMode}
           onSelect={(tab) => { if (isSoundkeeperSection(tab)) handleViewModeButtonClick(tab) }}
           ariaLabel="Soundkeeper sections"
+        />
+      ) : sidebarMode === 'keystrokeSounds' ? (
+        // The factory presets and the plus; the reader's own are in the view below (SidebarOptionsPanel).
+        <PresetGrid
+          kind={KEYSTROKE_SOUND_KIND}
+          list={keystrokeSoundPreferences}
+          onChange={setKeystrokeSoundPreferences}
+          idPrefix="keys"
+          label="Keystroke sounds"
+          plural="a keystroke sound"
+          scope="factory"
         />
       ) : sidebarMode === 'options' ? (
         <OptionsSectionBar selected={optionsSection} onSelect={setOptionsSection} />
