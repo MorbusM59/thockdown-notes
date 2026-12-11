@@ -53,6 +53,33 @@
   width: auto;
   height: auto;
   min-width: 0;
+  /* The corner of a pill at either END of the well, concentric with the
+     well's own: its radius less the border and the padding between them. */
+  --pill-bar-end-radius: max(var(--border-radius-small), calc(var(--border-radius-regular) - 1px - var(--spacing-small)));
+}
+
+/* The pills at the ends of a well round their outer corners to fit it. */
+:is(.tabbar-tabs-display, .chapter-bar-display) > :first-child,
+.tabbar-tag-input-field {
+  border-top-left-radius:    var(--pill-bar-end-radius);
+  border-bottom-left-radius: var(--pill-bar-end-radius);
+}
+:is(.tabbar-tabs-display, .chapter-bar-display, .tabbar-tags-display) > :last-child {
+  border-top-right-radius:    var(--pill-bar-end-radius);
+  border-bottom-right-radius: var(--pill-bar-end-radius);
+}
+
+/* Room for a pill's outline (tokens.css, THE EDGE) inside the strip's two
+   clipping boxes: the scroll shell (overflow and its fade mask) reaches an
+   outline's width past its place on every side, and the scroller inside it
+   pads that back, so the pills stay where they were and their outlines fall
+   inside both clips. */
+.tabbar-tabs-scroll-shell,
+.chapter-bar-scroll-shell {
+  margin: calc(-1 * var(--edge-outline-width));
+}
+:is(.tabbar-tabs-scroll-shell, .chapter-bar-scroll-shell) > :is(.tabbar-tabs-display, .tabbar-tags-display, .tabbar-suggested-tags-expanded, .chapter-bar-display) {
+  padding: var(--edge-outline-width);
 }
 
 /* Scroll shell -- fade-masked horizontal scroller wrapping the display row.

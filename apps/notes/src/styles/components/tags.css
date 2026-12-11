@@ -493,12 +493,7 @@
 }
 
 .tabbar-tabs-display {
-  /* A scroller cannot clip with a margin, so it reaches an outline's width
-     past its box on every side and pads it back: the active tab's outline
-     (tokens.css, THE EDGE) is inside the scroll box, the tabs stay put. */
-  width:       calc(100% + 2 * var(--edge-outline-width));
-  margin:      calc(-1 * var(--edge-outline-width));
-  padding:     var(--edge-outline-width);
+  width:       100%;
   overflow-x:  auto;
   overflow-y:  hidden;
   scrollbar-width: none;      /* Firefox */
