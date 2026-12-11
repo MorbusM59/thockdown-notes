@@ -482,7 +482,9 @@ export function themeFrame(loadout: ThemeLoadout, options: ThemeOptions): ThemeF
     // on the element that declares it: the texture image (App.tsx's
     // `--backdrop-texture`) and the flipped border and shadow (`.shadow-flip`)
     // exist on the shell and not on :root. tokens.css carries the same three
-    // for anything outside a shell, untextured.
+    // for anything outside a shell, untextured. The BORDER is the one shared
+    // edge (tokens.css, THE EDGE), resolved on :root on purpose: it stays dark
+    // in both modes, where a border re-resolved here would take the flip.
     // The texture is painted over the app base (the colour the window wrapper
     // paints, which may carry alpha) over the page's own white, so a back
     // panel is an opaque canvas of its own: the Chrome texture
@@ -490,7 +492,7 @@ export function themeFrame(loadout: ThemeLoadout, options: ThemeOptions): ThemeF
     // thins out.
     '--backdrop-surface-background': 'var(--backdrop-texture, none) 0 0 / var(--texture-tile-size) var(--texture-tile-size) repeat, var(--backdrop-surface-base)',
     '--backdrop-surface-base': 'linear-gradient(var(--palette-parchment-lightest), var(--palette-parchment-lightest)) #ffffff',
-    '--backdrop-surface-border': '1px solid var(--color-border-light-70)',
+    '--backdrop-surface-border': 'var(--edge-border)',
     '--backdrop-surface-shadow': 'var(--box-shadow-inverted)',
     '--btn-bg-default': colors.appButtons,
     '--canonical-handle-bg': colors.appButtons,
