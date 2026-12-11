@@ -118,8 +118,8 @@ import { activeSoundstage } from '@thockdown/visualizer/shared/soundstages'
 import { publishSoundstageControls, soundstageControlsFor, steppedSoundstagePreferences } from '@thockdown/visualizer/sound/soundstageControls'
 import { loadTab, saveTab, type MobileTab } from './mobileTabList'
 import { musicStageOf, nativeMusic } from './nativeMusic'
-import { setMusicChannel, setMusicStage, startMobileMusicPlayer } from './mobileMusicPlayer'
-import { installMixSoundscape, mixHeard, switchSoundscapeChannel, toggleMix } from '@thockdown/visualizer/sound/mixTransport'
+import { setMusicStage, startMobileMusicPlayer } from './mobileMusicPlayer'
+import { installMixSoundscape, mixHeard, playFrom, switchSoundscapeChannel, toggleMix } from '@thockdown/visualizer/sound/mixTransport'
 import { cueTrackerHit } from '@thockdown/visualizer/sound/musicBeat'
 import type { OrbGestures } from '@thockdown/visualizer/visualizer/orbGestures'
 import { loadBeatSettings, loadVisualizerDouble, loadVisualizerFont, loadVisualizerOrientation, loadVisualizerState, saveBeatSettings, saveVisualizerDouble, saveVisualizerFont, saveVisualizerOrientation, saveVisualizerState } from './visualizerStore'
@@ -654,20 +654,18 @@ export function MobileSoundscapeApp() {
     setPreferences((current) => (current.enabled === (mode === 'playing') ? current : { ...current, enabled: mode === 'playing' }))
   }, [])
 
-  // The soundscape as a song picked from the pool reaches it (mixTransport.ts's startMixForPick).
+  // The soundscape as a pick reaches it (mixTransport.ts's playFrom).
   useEffect(() => {
-    installMixSoundscape({ heard: soundscapeHeard, set: setRegularMode })
+    installMixSoundscape({ heard: soundscapeHeard, set: setRegularMode, setChannel: setSoundscapeChannel })
     return () => installMixSoundscape(null)
-  }, [soundscapeHeard, setRegularMode])
+  }, [soundscapeHeard, setRegularMode, setSoundscapeChannel])
 
   // A soundscape tapped in the Soundscapes tab (Joe 2026-12-01): it becomes
   // the active one and is heard alone, whatever played before: the music
   // channel out, the soundscape channel in, playback on.
   const tapInSoundscapesTab = (preset: SoundscapePreset) => {
-    setMusicChannel(false)
-    setSoundscapeChannel(true)
     setPreferences(applySoundscapePreset(preferences, preset))
-    setRegularMode('playing')
+    playFrom('soundscapes')
   }
 
   // A soundscape picked on the dashboard: while a soundscape is heard it is
