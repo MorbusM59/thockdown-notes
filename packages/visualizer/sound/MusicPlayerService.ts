@@ -252,6 +252,7 @@ export class MusicPlayerService {
   private seekFadeGeneration = 0;
   private cancelPendingSeek: (() => void) | null = null;
   private playingListeners = new Set<(playing: boolean) => void>();
+  private durationListeners = new Set<() => void>();
   /** The visualizer's taps on the processed music (`tapProcessed`), whose gain undoes the volume. */
   private processedTaps = new Set<GainNode>();
 
@@ -271,6 +272,12 @@ export class MusicPlayerService {
     if (this._isPlaying === playing) return;
     this._isPlaying = playing;
     for (const listener of this.playingListeners) listener(playing);
+  }
+
+  /** Calls `listener` whenever the playing song's length becomes known (`currentDurationSec`); returns the unsubscribe. */
+  subscribeDuration(listener: () => void): () => void {
+    this.durationListeners.add(listener);
+    return () => { this.durationListeners.delete(listener); };
   }
 
   /** Calls `listener` whenever playback starts or stops; returns the unsubscribe. */
@@ -605,6 +612,7 @@ export class MusicPlayerService {
       });
       el.addEventListener('loadedmetadata', () => {
         this.currentDuration = el.duration ?? 0;
+        if (el === this.element) for (const listener of this.durationListeners) listener();
       });
       // An error while the song PLAYS (a read the transport refused, a decode
       // fault part-way) stops the element with no 'ended', so the music fell

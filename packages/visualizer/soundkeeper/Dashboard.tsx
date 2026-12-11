@@ -19,7 +19,7 @@ import { orderedSoundscapePresets, type SoundscapePreferences, type SoundscapePr
 import { commitPoolFilterDraft, readShownPoolFilter, setPoolFilterQuery, subscribePoolFilterDraft, togglePoolFilter } from '@thockdown/visualizer/visualizer/poolFilterDraft'
 import { songAlbumText, songArtistText, songTitleText, type MusicSongEntry } from '@thockdown/visualizer/shared/audioPlayer'
 import { PLAY_MODE_CHOICES, playModeOf, type PlayMode, type PlayOrder } from '@thockdown/visualizer/shared/musicPool'
-import { musicListening } from '@thockdown/visualizer/sound/musicListening'
+import { musicListening, subscribeMusicDuration } from '@thockdown/visualizer/sound/musicListening'
 import { mixHeard, switchMusicChannel, switchSoundscapeChannel, toggleMix } from '@thockdown/visualizer/sound/mixTransport'
 import type { RegularMode } from '@thockdown/visualizer/sound/mixTransport'
 import { audioOutputIcon, BLUETOOTH_B_PATH, readAudioConnection, resumeAudioConnection, subscribeAudioConnection } from '@thockdown/visualizer/sound/audioConnection'
@@ -223,7 +223,8 @@ function SongName({ song, tall, style, onOpenPool }: { song: MusicSongEntry | nu
  */
 function SongProgress({ row, playing, jumpSong }: { row: number; playing: boolean; jumpSong: (direction: -1 | 1) => void }) {
   const listening = musicListening()
-  const duration = listening.currentDurationSec
+  // Followed, not read once: the length becomes known after the song starts.
+  const duration = useSyncExternalStore(subscribeMusicDuration, () => musicListening().currentDurationSec)
   const trackRef = useRef<HTMLDivElement | null>(null)
   const [, setTick] = useState(0)
   // Where the thumb is held: during a drag, and after a seek until the music catches up.
