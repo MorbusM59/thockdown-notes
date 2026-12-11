@@ -59,12 +59,20 @@
 }
 
 /* The pills at the ends of a well round their outer corners to fit it. */
-:is(.tabbar-tabs-display, .chapter-bar-display) > :first-child,
+/* The pills at the ends of a well round their outer corners to fit it.
+   The tag bar has two layouts: the field, the note's tags and the
+   suggestions packed against the right edge (row-reverse, so the strongest
+   suggestion is the FIRST child and the rightmost), or the suggestions alone,
+   expanded across the well. The note's last tag ends the well only while
+   no suggestion follows it. */
+:is(.tabbar-tabs-display, .chapter-bar-display, .tabbar-suggested-tags-expanded) > :first-child,
 .tabbar-tag-input-field {
   border-top-left-radius:    var(--pill-bar-end-radius);
   border-bottom-left-radius: var(--pill-bar-end-radius);
 }
-:is(.tabbar-tabs-display, .chapter-bar-display, .tabbar-tags-display) > :last-child {
+:is(.tabbar-tabs-display, .chapter-bar-display, .tabbar-suggested-tags-expanded) > :last-child,
+.tab-mode-shell:has(> .tabbar-suggested-tags:empty) .tabbar-tags-display > :last-child,
+.tabbar-suggested-tags > :first-child {
   border-top-right-radius:    var(--pill-bar-end-radius);
   border-bottom-right-radius: var(--pill-bar-end-radius);
 }
