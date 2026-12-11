@@ -3,7 +3,7 @@ import { FADE_LONG_SEC } from '@thockdown/audio/fades'
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { traceMediaKey } from '../dev/mediaKeyTrace'
 import { tapTransport as runTransportTap } from './transportTap'
-import { mixHeard, switchMusicChannel, switchSoundscapeChannel, toggleMix } from '@thockdown/visualizer/sound/mixTransport'
+import { mixHeard, switchMusicChannel, switchSoundscapeChannel } from '@thockdown/visualizer/sound/mixTransport'
 
 import type { MusicPoolFilter, MusicSet, MusicSongEntry, PlaylistSlot, PlaylistCountsResult } from '@thockdown/visualizer/shared/audioPlayer'
 import type { PlayMode, PlayOrder } from '@thockdown/visualizer/shared/musicPool'
