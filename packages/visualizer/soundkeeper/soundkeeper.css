@@ -39,15 +39,11 @@
   font-size: var(--soundkeeper-dock-icon-size, var(--btn-large-icon-size));
 }
 
-/* The sliders (the volumes, the song's position) one chip tall. The handle
-   thickness is redeclared with the track's: the root's is a value written in
-   pixels (scrollTrackGeometry.ts), so it would not follow. */
+/* The sliders (the volumes, the song's position) one chip tall; the thumb
+   follows on its own (.utility-setting-scrollbar-shell). */
 .sidebar-plain-dock .soundkeeper-dock-slider {
   display: flex;
   --canonical-scroll-thickness: var(--dock-chip);
-  --canonical-scroll-handle-thickness: calc(
-    var(--canonical-scroll-thickness) - (var(--canonical-scroll-handle-gap) * 2)
-  );
 }
 
 .sidebar-plain-dock .soundkeeper-dock-slider > * {

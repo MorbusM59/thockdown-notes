@@ -192,6 +192,14 @@
 
 /* Custom slider / scrollbar shell */
 .utility-setting-scrollbar-shell {
+  /* The thumb is sized from THIS slider's thickness, which a container may
+     set (a slider pair, the music bar, the docks). The root's handle
+     thickness is a pixel value written for the root's own thickness
+     (scrollTrackGeometry.ts), so a slider inheriting it kept the global
+     thumb in a track of another size. */
+  --canonical-scroll-handle-thickness: calc(
+    var(--canonical-scroll-thickness) - (var(--canonical-scroll-handle-gap) * 2)
+  );
   position:    relative;
   width:       100%;
   height:      var(--canonical-scroll-thickness);
@@ -773,9 +781,6 @@
   min-width:          0;
   min-height:         0;
   --canonical-scroll-thickness: var(--micro-height);
-  --canonical-scroll-handle-thickness: calc(
-    var(--canonical-scroll-thickness) - (var(--canonical-scroll-handle-gap) * 2)
-  );
 }
 
 .options-slider-pair > [role="slider"] {

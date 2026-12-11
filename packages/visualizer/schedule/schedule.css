@@ -140,9 +140,6 @@
   flex:    1 1 0;
   min-width: 0;
   --canonical-scroll-thickness: calc(var(--entry-height) / 2);
-  --canonical-scroll-handle-thickness: calc(
-    var(--canonical-scroll-thickness) - (var(--canonical-scroll-handle-gap) * 2)
-  );
 }
 
 .sidebar-plain-dock .soundkeeper-schedule-dock-slider > * {
