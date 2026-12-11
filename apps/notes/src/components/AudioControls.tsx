@@ -856,6 +856,7 @@ export const AudioControls = memo(function AudioControls({
 
   // One tap on the mix's transport with this render's state, for the OS media keys.
   const mixTapRef = useRef<() => void>(() => {})
+  const mixHeardRef = useRef(false)
   const mediaActionsRef = useRef({ handlePlayToggle, jumpSong, playFromPool, selectSlot, setLevel, isPlaying })
   mediaActionsRef.current = { handlePlayToggle, jumpSong, playFromPool, selectSlot, setLevel, isPlaying }
   const musicChannelRef = useRef(musicChannel)
@@ -879,11 +880,13 @@ export const AudioControls = memo(function AudioControls({
     const session = navigator.mediaSession
     if (!session) return
     const actions: [MediaSessionAction, MediaSessionActionHandler][] = [
-      // The media key is the mix's transport, as the dock's play button is:
-      // the OS may say play or pause by its own idea of the state (it sees the
-      // music alone), so both mean one tap on the mix (mixTransport.ts).
-      ['play', () => mixTapRef.current()],
-      ['pause', () => mixTapRef.current()],
+      // The media key is the mix's transport, as the dock's play button is,
+      // but each action states its INTENT and is idempotent: one key press
+      // can arrive twice (the OS media session and Chromium's own media-key
+      // listener), and two taps on a toggle cancel out. The OS picks play or
+      // pause from `playbackState`, which is the mix's (below).
+      ['play', () => { if (!mixHeardRef.current) mixTapRef.current() }],
+      ['pause', () => { if (mixHeardRef.current) mixTapRef.current() }],
       ['previoustrack', () => { void mediaActionsRef.current.jumpSong(-1) }],
       ['nexttrack', () => { void mediaActionsRef.current.jumpSong(1) }],
     ]
@@ -975,11 +978,15 @@ export const AudioControls = memo(function AudioControls({
     publishedSetLevel,
   ])
 
+  // Whether the mix is heard (mixTransport.ts): the schedule's run, the music or the soundscape.
+  const heard = scheduleHeard || mixHeard(isPlaying, soundscapePreferences.enabled && soundscapeChannel)
+  const mixPlaybackState: MediaSessionPlaybackState = heard ? 'playing' : currentSong ? 'paused' : 'none'
   useEffect(() => {
     const session = navigator.mediaSession
     if (!session) return
-    session.playbackState = currentSong ? (isPlaying ? 'playing' : 'paused') : 'none'
-  }, [currentSong, isPlaying])
+    // The mix's state, not the music's: the media key plays and pauses the mix.
+    session.playbackState = mixPlaybackState
+  }, [mixPlaybackState])
 
   // ---------------------------------------------------------------- song label
 
@@ -1134,7 +1141,6 @@ export const AudioControls = memo(function AudioControls({
   // and the soundscape together, and a channel switch for each. On the desktop
   // the soundscape's regular mode is its preferences' `enabled`, playing or not.
   const soundscapeMode = soundscapePreferences.enabled ? 'playing' as const : 'stopped' as const
-  const heard = scheduleHeard || mixHeard(isPlaying, soundscapePreferences.enabled && soundscapeChannel)
   const setSoundscapeMode = (mode: 'playing' | 'paused') => onSoundscapePreferencesChange({ ...soundscapePreferences, enabled: mode === 'playing' })
   const pauseSoundscape = () => setSoundscapeMode('paused')
   // The transport's tap, the play button's and the OS media key's alike.
@@ -1145,6 +1151,7 @@ export const AudioControls = memo(function AudioControls({
     else toggleMix(heard, setSoundscapeMode, pauseSoundscape)
   }
   mixTapRef.current = tapTransport
+  mixHeardRef.current = heard
 
   return (
     <div className="audio-controls" aria-label="Audio player controls">
