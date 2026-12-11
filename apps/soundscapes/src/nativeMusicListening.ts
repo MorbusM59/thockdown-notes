@@ -77,10 +77,14 @@ export type SoundscapeSpectrumPort = Pick<NativeSoundscapeVisuals, 'requestSpect
 export function createNativeMusicListening(plugin: NativeMusicPlugin, lookup: SongLookup, volumeGain: () => number, soundscape: SoundscapeSpectrumPort | null = null): MusicListening {
   let heard: Heard = { songId: null, seconds: 0, frame: 0, sampleRate: 48000, audible: false, at: 0 }
   const playingListeners = new Set<(playing: boolean) => void>()
+  const durationListeners = new Set<() => void>()
   void plugin.addListener('heard', (data) => {
     const wasAudible = heard.audible
-    if (data.songId !== heard.songId) frameEvent(() => `HEARD song ${data.songId}`, true)
+    const newSong = data.songId !== heard.songId
+    if (newSong) frameEvent(() => `HEARD song ${data.songId}`, true)
     heard = { songId: data.songId, seconds: data.seconds, frame: data.frame, sampleRate: data.sampleRate, audible: data.audible, at: heardAtSec(data) }
+    // The length is the song's own (`lookup`), so it changes with the song.
+    if (newSong) for (const listener of durationListeners) listener()
     if (heard.audible !== wasAudible) for (const listener of playingListeners) listener(heard.audible)
   })
 
@@ -103,6 +107,10 @@ export function createNativeMusicListening(plugin: NativeMusicPlugin, lookup: So
     },
     get currentTime() {
       return heard.audible ? heard.seconds + (performance.now() / 1000 - heard.at) : heard.seconds
+    },
+    subscribeDuration(listener) {
+      durationListeners.add(listener)
+      return () => { durationListeners.delete(listener) }
     },
     get currentDurationSec() {
       return heard.songId === null ? 0 : lookup(heard.songId)?.durationSec ?? 0

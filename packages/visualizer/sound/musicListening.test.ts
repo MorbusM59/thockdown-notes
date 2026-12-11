@@ -14,6 +14,7 @@ function fakeListening(): MusicListening & { set(playing: boolean): void } {
     trackUrl: null,
     currentTime: 0,
     currentDurationSec: 0,
+    subscribeDuration: () => () => {},
     setCurrentTimeFraction: () => {},
     outputLatencySec: () => 0,
     createSpectrum: () => ({ start: () => {}, stop: () => {}, hearing: false, sample: () => {} }),
