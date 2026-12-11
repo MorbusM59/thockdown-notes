@@ -521,7 +521,8 @@ html[data-beat-pane] .visualizer-page > .editor-beat-pane.has-grid {
   display: flex;
   justify-content: center;
   align-items: flex-end;
-  padding: 0;
+  /* The arrow keeps the grid's gap from the edge it lies against. */
+  padding: var(--gap);
 }
 .mobile-app-shell .visualizer-orientation-picker > .options-loadout-btn:has(.is-rotated) { align-items: flex-start; }
 .mobile-app-shell .visualizer-orientation-arrow {
