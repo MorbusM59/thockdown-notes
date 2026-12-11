@@ -1,9 +1,9 @@
 /**
  * The visualizer's orientation, chosen in the Visualizer tab's Modes: four
  * buttons in one 2x1 area of the button grid, exactly one pressed. Left to
- * right, four half-width buttons: upright (arrow up), turned counter-clockwise
- * (arrow right), turned clockwise (arrow left), upside down (arrow down), each
- * arrow's flat side against its button's edge, as Joe specified the glyphs. The turn itself is screenFrame.ts's.
+ * right, four half-width buttons: upright (arrow up), turned clockwise (arrow
+ * right), turned counter-clockwise (arrow left), upside down (arrow down): each
+ * arrow points where the visualizer's top is, its flat side against its button's edge, as Joe specified the glyphs. The turn itself is screenFrame.ts's.
  */
 import type { FrameTurn } from '@thockdown/interaction/screenFrame'
 
@@ -19,8 +19,8 @@ interface Choice {
 
 const CHOICES: readonly Choice[] = [
   { turn: 0, label: 'Visualizer upright', arrow: 'up', className: 'is-upright' },
-  { turn: 270, label: 'Visualizer turned counter-clockwise', arrow: 'right', className: 'is-counter-clockwise' },
-  { turn: 90, label: 'Visualizer turned clockwise', arrow: 'left', className: 'is-clockwise' },
+  { turn: 90, label: 'Visualizer turned clockwise', arrow: 'right', className: 'is-clockwise' },
+  { turn: 270, label: 'Visualizer turned counter-clockwise', arrow: 'left', className: 'is-counter-clockwise' },
   { turn: 180, label: 'Visualizer upside down', arrow: 'down', className: 'is-upside-down' },
 ]
 
