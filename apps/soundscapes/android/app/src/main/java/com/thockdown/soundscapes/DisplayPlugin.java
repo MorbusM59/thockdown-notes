@@ -8,21 +8,11 @@ import com.getcapacitor.annotation.CapacitorPlugin;
 
 /**
  * The Android side of src/display.ts: the x n mode (MainActivity's
- * applyDisplayScale) and the visualizer's orientation, chosen by the reader
- * rather than by the phone's sensor and applied only while the page reports
- * the visualizer open. Both are kept by the activity.
+ * applyDisplayScale) and whether the visualizer is open. The visualizer's
+ * orientation is the page's own (packages/interaction/screenFrame.ts).
  */
 @CapacitorPlugin(name = "Display")
 public class DisplayPlugin extends Plugin {
-
-    @PluginMethod
-    public void get(PluginCall call) {
-        MainActivity activity = (MainActivity) getActivity();
-        JSObject result = new JSObject();
-        result.put("scale", activity.appliedScale());
-        result.put("landscape", activity.landscape());
-        call.resolve(result);
-    }
 
     @PluginMethod
     public void setMode(PluginCall call) {
@@ -49,16 +39,5 @@ public class DisplayPlugin extends Plugin {
         result.put("scale", activity.appliedScale());
         result.put("width", width);
         return result;
-    }
-
-    @PluginMethod
-    public void setLandscape(PluginCall call) {
-        Boolean landscape = call.getBoolean("landscape");
-        if (landscape == null) {
-            call.reject("landscape must be true or false");
-            return;
-        }
-        ((MainActivity) getActivity()).setLandscape(landscape);
-        call.resolve();
     }
 }

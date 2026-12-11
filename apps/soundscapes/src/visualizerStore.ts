@@ -6,6 +6,7 @@
  * The beat delay is kept per output device, named by audioRoute.ts.
  */
 import { sanitizeVisualizer } from '@thockdown/look/visualizer'
+import { isFrameTurn, type FrameTurn } from '@thockdown/interaction/screenFrame'
 import { sanitizeVisualizerPresetPreferences, type VisualizerState } from '@thockdown/visualizer/shared/visualizerPresets'
 import { sanitizeBeatSettings, type BeatSettings } from '@thockdown/visualizer/shared/beatSettings'
 import { DEFAULT_VISUALIZER_FONT, sanitizeVisualizerFont, type VisualizerFont } from '@thockdown/visualizer/shared/visualizerFont'
@@ -15,6 +16,7 @@ const VISUALIZER_PRESETS_KEY = 'thockdown:visualizer-presets'
 const BEAT_KEY = 'thockdown:beat'
 const VISUALIZER_FONT_KEY = 'thockdown:visualizer-font'
 const VISUALIZER_DOUBLE_KEY = 'thockdown:visualizer-double'
+const VISUALIZER_ORIENTATION_KEY = 'thockdown:visualizer-orientation'
 
 /** The visualizer's font (Visualizer tab > Font), the desktop's setting and ranges; the phone has one size mode, the desktop's regular one. */
 function sanitizePhoneVisualizerFont(input: unknown): VisualizerFont {
@@ -57,3 +59,6 @@ export const saveVisualizerFont = (font: VisualizerFont): void => save(VISUALIZE
  */
 export const loadVisualizerDouble = (): boolean => load(VISUALIZER_DOUBLE_KEY, (input) => input === true)
 export const saveVisualizerDouble = (double: boolean): void => save(VISUALIZER_DOUBLE_KEY, double)
+/** How the visualizer is turned on the screen, clockwise degrees (screenFrame.ts); upright when unset. */
+export const loadVisualizerOrientation = (): FrameTurn => load(VISUALIZER_ORIENTATION_KEY, (input) => (isFrameTurn(input) ? input : 0))
+export const saveVisualizerOrientation = (turn: FrameTurn): void => save(VISUALIZER_ORIENTATION_KEY, turn)

@@ -1,6 +1,5 @@
 package com.thockdown.soundscapes;
 
-import android.content.SharedPreferences;
 import android.graphics.Bitmap;
 import android.os.Handler;
 import android.os.Looper;
@@ -47,7 +46,6 @@ public class MainActivity extends BridgeActivity {
 
     static final int MIN_DISPLAY_SCALE = 1;
     static final int MAX_DISPLAY_SCALE = 2;
-    private static final String DISPLAY_PREFERENCES = "display";
     /**
      * The visualizer's x n mode (applied only while it is open): the WebView is laid out at 1/n of its parent and drawn n
      * times larger, into a hardware layer of its own size. The page sees a
@@ -60,16 +58,11 @@ public class MainActivity extends BridgeActivity {
     private int displayScale = MIN_DISPLAY_SCALE;
     private static final android.graphics.Paint UNFILTERED_LAYER = new android.graphics.Paint();
     static { UNFILTERED_LAYER.setFilterBitmap(false); }
-    private static final String LANDSCAPE_KEY = "landscape";
-    /**
-     * The visualizer's orientation, a switch the reader turns rather than the
-     * phone's sensor, kept here so it survives the page. The activity itself
-     * is ALWAYS portrait (the manifest): the page turns its own root with CSS
-     * for a landscape visualizer (packages/interaction/screenFrame.ts), so
-     * Android never rotates the window, and there is no surface resize, no
-     * system rotation animation and no stale frame to hold back.
+    /*
+     * The activity is ALWAYS portrait (the manifest): the page turns its own
+     * root with CSS for a turned visualizer (packages/interaction/screenFrame.ts)
+     * and keeps that choice itself, so Android never rotates the window.
      */
-    private boolean landscape = false;
     private boolean visualizerOpen = false;
     /** The x n mode the WebView is laid out for now (applyDisplayScale). */
     private int appliedScale = MIN_DISPLAY_SCALE;
@@ -154,8 +147,6 @@ public class MainActivity extends BridgeActivity {
         getBridge().getWebView().getSettings().setMinimumLogicalFontSize(1);
         addLaunchOverlay();
         takeLaunchTarget(getIntent());
-        SharedPreferences display = getSharedPreferences(DISPLAY_PREFERENCES, MODE_PRIVATE);
-        landscape = display.getBoolean(LANDSCAPE_KEY, false);
         View webView = getBridge().getWebView();
         // Whatever the page has not drawn yet is the app's own dark rather than the WebView's default white.
         webView.setBackgroundColor(ContextCompat.getColor(this, R.color.launch_background));
@@ -184,15 +175,6 @@ public class MainActivity extends BridgeActivity {
             applySystemBars();
             applyDisplayScale(applied);
         });
-    }
-
-    boolean landscape() {
-        return landscape;
-    }
-
-    void setLandscape(boolean value) {
-        landscape = value;
-        getSharedPreferences(DISPLAY_PREFERENCES, MODE_PRIVATE).edit().putBoolean(LANDSCAPE_KEY, value).apply();
     }
 
     /**
