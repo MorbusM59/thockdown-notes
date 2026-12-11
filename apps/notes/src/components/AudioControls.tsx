@@ -1,6 +1,7 @@
 import { encodeTooltip } from '@thockdown/interaction/tooltipContent'
 import { FADE_LONG_SEC } from '@thockdown/audio/fades'
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { traceMediaKey } from '../dev/mediaKeyTrace'
 import { mixHeard, switchMusicChannel, switchSoundscapeChannel, toggleMix } from '@thockdown/visualizer/sound/mixTransport'
 import type { MusicPoolFilter, MusicSet, MusicSongEntry, PlaylistSlot, PlaylistCountsResult } from '@thockdown/visualizer/shared/audioPlayer'
 import type { PlayMode, PlayOrder } from '@thockdown/visualizer/shared/musicPool'
@@ -885,8 +886,14 @@ export const AudioControls = memo(function AudioControls({
       // can arrive twice (the OS media session and Chromium's own media-key
       // listener), and two taps on a toggle cancel out. The OS picks play or
       // pause from `playbackState`, which is the mix's (below).
-      ['play', () => { if (!mixHeardRef.current) mixTapRef.current() }],
-      ['pause', () => { if (mixHeardRef.current) mixTapRef.current() }],
+      ['play', () => {
+        traceMediaKey(() => `action play (mix heard ${mixHeardRef.current}, music playing ${mediaActionsRef.current.isPlaying}, state ${session.playbackState})`)
+        if (!mixHeardRef.current) mixTapRef.current()
+      }],
+      ['pause', () => {
+        traceMediaKey(() => `action pause (mix heard ${mixHeardRef.current}, music playing ${mediaActionsRef.current.isPlaying}, state ${session.playbackState})`)
+        if (mixHeardRef.current) mixTapRef.current()
+      }],
       ['previoustrack', () => { void mediaActionsRef.current.jumpSong(-1) }],
       ['nexttrack', () => { void mediaActionsRef.current.jumpSong(1) }],
     ]
@@ -986,6 +993,7 @@ export const AudioControls = memo(function AudioControls({
     if (!session) return
     // The mix's state, not the music's: the media key plays and pauses the mix.
     session.playbackState = mixPlaybackState
+    traceMediaKey(() => `state ${mixPlaybackState}`)
   }, [mixPlaybackState])
 
   // ---------------------------------------------------------------- song label
@@ -1146,9 +1154,16 @@ export const AudioControls = memo(function AudioControls({
   // The transport's tap, the play button's and the OS media key's alike.
   const tapTransport = () => {
     // Nothing to play from: show the Songs section, where sets are filled and chosen.
-    if (scheduleHeard) onScheduleOff()
-    else if (!heard && musicChannel && activeSlots.length === 0 && !soundscapeChannel) openMusicLibrary()
-    else toggleMix(heard, setSoundscapeMode, pauseSoundscape)
+    if (scheduleHeard) {
+      traceMediaKey(() => 'tap: schedule off')
+      onScheduleOff()
+    } else if (!heard && musicChannel && activeSlots.length === 0 && !soundscapeChannel) {
+      traceMediaKey(() => 'tap: no sets, opens the library')
+      openMusicLibrary()
+    } else {
+      traceMediaKey(() => `tap: toggleMix (heard ${heard}, music channel ${musicChannel}, soundscape channel ${soundscapeChannel}, soundscape ${soundscapePreferences.enabled})`)
+      traceMediaKey(() => `tap: did ${toggleMix(heard, setSoundscapeMode, pauseSoundscape)}`)
+    }
   }
   mixTapRef.current = tapTransport
   mixHeardRef.current = heard

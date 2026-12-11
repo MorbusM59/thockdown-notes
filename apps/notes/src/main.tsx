@@ -1,6 +1,7 @@
 import ReactDOM from 'react-dom/client'
 import { installUncaughtFailureLog } from '@thockdown/audio/healthLog'
 import App from './App'
+import { installMediaKeyTrace } from './dev/mediaKeyTrace'
 import { installBrowserMockBridges } from './dev/installBrowserMockBridges.ts'
 import { installHoverTracking } from '@thockdown/interaction/hoverTracking'
 import { installPressTracking } from '@thockdown/interaction/pressTracking'
@@ -20,6 +21,7 @@ import '@fortawesome/fontawesome-free/css/all.min.css'
 installBrowserMockBridges()
 // First: it must see every touch pointer event before any other window listener.
 installTouchInput()
+installMediaKeyTrace()
 setMusicListening(desktopMusicListening)
 installDesktopSoundscapeSignals()
 if (window.thockdownAudioPlayer) {
