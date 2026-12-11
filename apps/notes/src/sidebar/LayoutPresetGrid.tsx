@@ -1,4 +1,4 @@
-import type { MouseEvent, PointerEvent } from 'react'
+import type { MouseEvent, PointerEvent, ReactNode } from 'react'
 
 import { PresetChipGrid } from '@thockdown/interaction/PresetListControls'
 import { idKind, LOADOUT_MAX_CUSTOM_SLOTS, type UiLoadoutEntry } from '@thockdown/look/loadouts'
@@ -7,9 +7,9 @@ import { idKind, LOADOUT_MAX_CUSTOM_SLOTS, type UiLoadoutEntry } from '@thockdow
  * The Layouts view's preset grid: the shared `PresetChipGrid`, fed from the
  * database's layout rows, and split as `PresetGrid` splits a preset list
  * (`packages/interaction/PresetListControls.tsx`): the factory layouts of the
- * current mode and the plus sit in the view's section row (App.tsx's
- * `sectionRow`), the reader's own layouts in the view below it
- * (SidebarOptionsPanel), which shows that block only when there are any.
+ * current mode and the light/dark switch sit in the view's section row
+ * (App.tsx's `sectionRow`), the reader's own layouts and the plus in the
+ * view below it (SidebarOptionsPanel).
  * Layouts are not on the preset-list model (they live in the database,
  * `packages/look/loadouts.ts`), so this is only the adapter onto the shared
  * chips: which entries, which plus, and a custom layout's export hold.
@@ -24,6 +24,7 @@ export function LayoutPresetGrid({
   onCustomPointerDown,
   onCustomHoldCancel,
   onCustomContextMenu,
+  trailing,
 }: {
   scope: 'factory' | 'custom'
   /** The entries of `scope`, in order. */
@@ -37,6 +38,8 @@ export function LayoutPresetGrid({
   onCustomPointerDown: (event: PointerEvent<HTMLButtonElement>, id: number) => void
   onCustomHoldCancel: () => void
   onCustomContextMenu: (event: MouseEvent<HTMLButtonElement>) => void
+  /** A cell after the entries (the section row's light/dark switch). */
+  trailing?: ReactNode
 }) {
   const canCreate = customCount < LOADOUT_MAX_CUSTOM_SLOTS
   return (
@@ -45,7 +48,7 @@ export function LayoutPresetGrid({
       entries={entries}
       activeId={activeId}
       onSelect={onSelect}
-      create={scope === 'factory' ? {
+      create={scope === 'custom' ? {
         label: 'Create a layout',
         tooltip: canCreate ? 'New layout' : 'No room for another layout',
         disabled: !canCreate,
@@ -59,6 +62,7 @@ export function LayoutPresetGrid({
         'data-secondary-press': 'action',
         onContextMenu: onCustomContextMenu,
       } : { onContextMenu: onCustomContextMenu })}
+      trailing={trailing}
     />
   )
 }

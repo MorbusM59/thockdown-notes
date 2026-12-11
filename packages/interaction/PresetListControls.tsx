@@ -43,13 +43,15 @@ interface PresetListHostProps<S> {
   onChange: (list: PresetList<S>) => void
 }
 
-export function PresetGrid<S>({ kind, list, onChange, idPrefix, label, plural, creates = true, scope = 'all' }: PresetListHostProps<S> & {
+export function PresetGrid<S>({ kind, list, onChange, idPrefix, label, plural, creates = true, scope = 'all', trailing }: PresetListHostProps<S> & {
   /**
    * Which entries the grid holds: every one, or the list split in two -- the
-   * factory entries (with the plus) in a view's section row, and the reader's
-   * own in the view below it (`'custom'` never holds the plus).
+   * factory entries in a view's section row, and the reader's own (with the
+   * plus) in the view below it (`'factory'` never holds the plus).
    */
   scope?: 'all' | 'factory' | 'custom'
+  /** A cell after the entries (the section row's own action), or nothing. */
+  trailing?: ReactNode
   /** Whether the grid ends in the plus that creates an entry; false where the grid only picks (the phone's dashboard). */
   creates?: boolean
   /** Prefix of a new entry's id. */
@@ -69,7 +71,7 @@ export function PresetGrid<S>({ kind, list, onChange, idPrefix, label, plural, c
       entries={entries}
       activeId={list.activeId}
       onSelect={(id) => onChange(selectPreset(kind, list, id))}
-      create={creates && scope !== 'custom' ? {
+      create={creates && scope !== 'factory' ? {
         label: `Create ${plural}`,
         tooltip: canCreate ? `New ${kind.noun.toLowerCase()}` : `No room for another ${kind.noun.toLowerCase()}`,
         disabled: !canCreate,
@@ -78,6 +80,7 @@ export function PresetGrid<S>({ kind, list, onChange, idPrefix, label, plural, c
           if (created) onChange(created)
         },
       } : null}
+      trailing={trailing}
     />
   )
 }
@@ -89,13 +92,15 @@ export function PresetGrid<S>({ kind, list, onChange, idPrefix, label, plural, c
  * the database's layout rows. `entryProps` adds what only some entries have
  * (a custom layout's export hold).
  */
-export function PresetChipGrid<Id extends string | number, E extends { id: Id } & Parameters<typeof PresetMark>[0]['preset']>({ label, entries, activeId, onSelect, create, entryProps }: {
+export function PresetChipGrid<Id extends string | number, E extends { id: Id } & Parameters<typeof PresetMark>[0]['preset']>({ label, entries, activeId, onSelect, create, entryProps, trailing }: {
   label: string
   entries: E[]
   activeId: Id | null
   onSelect: (id: Id) => void
   create: { label: string; tooltip: string; disabled: boolean; onCreate: () => void } | null
   entryProps?: (entry: E) => ButtonHTMLAttributes<HTMLButtonElement> & { 'data-secondary-press'?: 'action' | 'none' }
+  /** A cell after the entries and the plus (a section row's own action, e.g. Keystroke Sounds' mute). */
+  trailing?: ReactNode
 }) {
   return (
     <div className="options-loadout-grid" role="group" aria-label={label}>
@@ -124,6 +129,7 @@ export function PresetChipGrid<Id extends string | number, E extends { id: Id } 
       >
         <span className="options-loadout-plus-glyph fa-solid fa-plus" aria-hidden="true" />
       </button> : null}
+      {trailing}
     </div>
   )
 }

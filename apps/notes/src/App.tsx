@@ -7375,6 +7375,18 @@ ${markdownHtml}
           onCustomPointerDown={handleCustomLoadoutSlotRightPointerDown}
           onCustomHoldCancel={cancelCustomLoadoutExportHold}
           onCustomContextMenu={handleCustomLoadoutSlotContextMenu}
+          trailing={(
+            // The switch to the other mode, showing what it switches TO (the toolbar's F3 action).
+            <button
+              type="button"
+              className="btn-icon options-chip options-loadout-btn"
+              data-tooltip={uiMode === 'dark' ? 'Light mode' : 'Dark mode'}
+              aria-label={uiMode === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+              onClick={toggleUiMode}
+            >
+              <span className={`fa-solid ${uiMode === 'dark' ? 'fa-sun' : 'fa-moon'}`} aria-hidden="true" />
+            </button>
+          )}
         />
       ) : sidebarMode === 'keystrokeSounds' ? (
         // The factory presets and the plus; the reader's own are in the view below (SidebarOptionsPanel).
@@ -7386,6 +7398,19 @@ ${markdownHtml}
           label="Keystroke sounds"
           plural="a keystroke sound"
           scope="factory"
+          trailing={(
+            // Mute: the Keystroke sounds feature switch (FeatureToggleBar), lit while muted.
+            <button
+              type="button"
+              className={`btn-icon options-chip options-loadout-btn${features.keySounds ? '' : ' is-active'}`}
+              data-tooltip={features.keySounds ? 'Mute' : 'Unmute'}
+              aria-label={features.keySounds ? 'Mute keystroke sounds' : 'Unmute keystroke sounds'}
+              aria-pressed={!features.keySounds}
+              onClick={() => setFeatures((previous) => ({ ...previous, keySounds: !previous.keySounds }))}
+            >
+              <span className="fa-solid fa-ban" aria-hidden="true" />
+            </button>
+          )}
         />
       ) : sidebarMode === 'options' ? (
         <OptionsSectionBar selected={optionsSection} onSelect={setOptionsSection} />

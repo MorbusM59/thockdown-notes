@@ -1098,22 +1098,20 @@ export function SidebarOptionsPanel({
       </>) : null}
 
       {showsSection('layouts') ? (<>
-      {/* The factory layouts and the plus are in the view's section row (App.tsx); the reader's own come first here, and only when there are any. */}
-      {customSlotEntriesForCurrentMode.length > 0 ? (
-        <div className="preset-section">
-          <LayoutPresetGrid
-            scope="custom"
-            entries={customSlotEntriesForCurrentMode}
-            activeId={activeEntryForCurrentMode?.id ?? null}
-            onSelect={(id) => void selectLoadoutPreset(id)}
-            customCount={customSlotEntriesForCurrentMode.length}
-            onCreate={() => void createLoadout()}
-            onCustomPointerDown={handleCustomLoadoutSlotRightPointerDown}
-            onCustomHoldCancel={cancelCustomLoadoutExportHold}
-            onCustomContextMenu={handleCustomLoadoutSlotContextMenu}
-          />
-        </div>
-      ) : null}
+      {/* The factory layouts are in the view's section row (App.tsx); the reader's own and the plus come first here. */}
+      <div className="preset-section">
+        <LayoutPresetGrid
+          scope="custom"
+          entries={customSlotEntriesForCurrentMode}
+          activeId={activeEntryForCurrentMode?.id ?? null}
+          onSelect={(id) => void selectLoadoutPreset(id)}
+          customCount={customSlotEntriesForCurrentMode.length}
+          onCreate={() => void createLoadout()}
+          onCustomPointerDown={handleCustomLoadoutSlotRightPointerDown}
+          onCustomHoldCancel={cancelCustomLoadoutExportHold}
+          onCustomContextMenu={handleCustomLoadoutSlotContextMenu}
+        />
+      </div>
 
       <AccordionSection
         className="sidebar-options-section-colors"
@@ -2025,20 +2023,18 @@ export function SidebarOptionsPanel({
       </>) : null}
 
       {showsSection('keystrokeSounds') ? (<>
-        {/* A view of its own (Keystroke Sounds): the factory presets and the plus sit in the view's section row (App.tsx's sectionRow); the reader's own presets come first here, and only when there are any. */}
-        {keystrokeSoundPreferences.custom.length > 0 ? (
-          <div className="preset-section" aria-label="Custom keystroke sounds">
-            <PresetGrid
-              kind={KEYSTROKE_SOUND_KIND}
-              list={keystrokeSoundPreferences}
-              onChange={onKeystrokeSoundPreferencesChange}
-              idPrefix="keys"
-              label="Custom keystroke sounds"
-              plural="a keystroke sound"
-              scope="custom"
-            />
-          </div>
-        ) : null}
+        {/* A view of its own (Keystroke Sounds): the factory presets and the mute sit in the view's section row (App.tsx's sectionRow); the reader's own presets and the plus come first here. */}
+        <div className="preset-section" aria-label="Custom keystroke sounds">
+          <PresetGrid
+            kind={KEYSTROKE_SOUND_KIND}
+            list={keystrokeSoundPreferences}
+            onChange={onKeystrokeSoundPreferencesChange}
+            idPrefix="keys"
+            label="Custom keystroke sounds"
+            plural="a keystroke sound"
+            scope="custom"
+          />
+        </div>
         <OptionsFixedSection heading="Channels" iconClass="fa-layer-group">
           <KeystrokeChannelOptions settings={keystrokeSound} onChange={(channels) => setKeystrokeSound({ channels })} />
         </OptionsFixedSection>
@@ -2942,14 +2938,14 @@ export function SidebarOptionsPanel({
       {showsSection('visualizer') ? (<>
       {/* The presets head the section, their dock always shown, as on the phone. */}
       <div className="preset-section">
-          <PresetGrid
-            kind={VISUALIZER_PRESET_KIND}
-            list={visualizerPresetPreferences}
-            onChange={onVisualizerPresetPreferencesChange}
-            idPrefix="visualizer-preset"
-            label="Visualizer presets"
-            plural="a visualizer preset"
-          />
+        <PresetGrid
+          kind={VISUALIZER_PRESET_KIND}
+          list={visualizerPresetPreferences}
+          onChange={onVisualizerPresetPreferencesChange}
+          idPrefix="visualizer-preset"
+          label="Visualizer presets"
+          plural="a visualizer preset"
+        />
       </div>
       <AccordionSection
         className="sidebar-options-section-visualizer"
