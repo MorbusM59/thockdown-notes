@@ -515,6 +515,21 @@ html[data-beat-pane] .visualizer-page > .editor-beat-pane.has-grid {
   min-height: 0;
 }
 
+/* The arrow's flat side lies against the button's edge: the bottom for an
+   upward arrow, the top for a downward one. */
+.mobile-app-shell .visualizer-orientation-picker > .options-loadout-btn {
+  display: flex;
+  justify-content: center;
+  align-items: flex-end;
+  padding: 0;
+}
+.mobile-app-shell .visualizer-orientation-picker > .options-loadout-btn:has(.is-rotated) { align-items: flex-start; }
+.mobile-app-shell .visualizer-orientation-arrow {
+  height: 0.35em;
+  width: 0.6em;
+  flex: none;
+}
+.mobile-app-shell .visualizer-orientation-arrow.is-rotated { transform: rotate(180deg); }
 .mobile-app-shell .visualizer-orientation-picker > .is-upright { grid-area: 1 / 1 / span 2 / span 1; }
 .mobile-app-shell .visualizer-orientation-picker > .is-counter-clockwise { grid-area: 1 / 2 / span 1 / span 1; }
 .mobile-app-shell .visualizer-orientation-picker > .is-clockwise { grid-area: 2 / 2 / span 1 / span 1; }
