@@ -57,7 +57,7 @@ export function TooltipOptions({ settings, onChange }: { settings: TooltipSettin
           <button
             key={key}
             type="button"
-            className={`btn-icon options-color-swatch options-loadout-btn${settings.show[key] ? ' is-active' : ''}`}
+            className={`btn-icon options-chip options-loadout-btn${settings.show[key] ? ' is-active' : ''}`}
             aria-pressed={settings.show[key]}
             aria-label={`Show ${fixed.title.toLowerCase()} in tooltips`}
             data-tooltip={encodeTooltip({ fixed })}

@@ -151,7 +151,7 @@ export function SurfaceTexturePicker({ materials, onWrite }: {
         />
       ))}
       <div
-        className="options-color-swatch options-texture-preview options-surface-texture-preview"
+        className="options-chip options-color-swatch options-texture-preview options-surface-texture-preview"
         role="img"
         aria-label="Surface texture preview"
         style={shown ? {

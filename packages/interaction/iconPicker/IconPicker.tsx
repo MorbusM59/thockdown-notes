@@ -53,7 +53,7 @@ export function IconPickerGrid({ label, current, query, onPick }: IconPickerProp
             type="button"
             role="option"
             aria-selected={current === icon}
-            className={`btn-icon options-color-swatch options-loadout-btn${current === icon ? ' is-active' : ''}`}
+            className={`btn-icon options-chip options-loadout-btn${current === icon ? ' is-active' : ''}`}
             data-tooltip={words}
             aria-label={words}
             onClick={() => onPick(icon)}

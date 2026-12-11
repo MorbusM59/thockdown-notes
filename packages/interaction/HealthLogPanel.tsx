@@ -24,7 +24,7 @@ export function HealthLogPanel({ build }: { build?: string } = {}) {
     <div className="options-loadout-grid" role="group" aria-label="Failure log">
       <button
         type="button"
-        className="btn-icon options-color-swatch options-loadout-btn"
+        className="btn-icon options-chip options-loadout-btn"
         data-tooltip="Copy the failure log"
         aria-label="Copy the failure log"
         disabled={!log}
@@ -34,7 +34,7 @@ export function HealthLogPanel({ build }: { build?: string } = {}) {
       </button>
       <button
         type="button"
-        className="btn-icon options-color-swatch options-loadout-btn"
+        className="btn-icon options-chip options-loadout-btn"
         data-tooltip="Clear the failure log"
         aria-label="Clear the failure log"
         disabled={!log}

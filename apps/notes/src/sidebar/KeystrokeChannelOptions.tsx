@@ -79,7 +79,7 @@ export function KeystrokeChannelOptions({ settings, onChange }: KeystrokeChannel
           <button
             key={id}
             type="button"
-            className={`btn-icon options-color-swatch options-loadout-btn soundscape-channel-selector-btn${id === selectedId ? ' is-active' : ''}${channel.on ? ' is-enabled' : ' is-disabled'}`}
+            className={`btn-icon options-chip options-loadout-btn soundscape-channel-selector-btn${id === selectedId ? ' is-active' : ''}${channel.on ? ' is-enabled' : ' is-disabled'}`}
             aria-label={`${look.name}, ${channel.on ? 'on' : 'off'}`}
             aria-pressed={id === selectedId}
             data-tooltip={encodeTooltip(channel.on

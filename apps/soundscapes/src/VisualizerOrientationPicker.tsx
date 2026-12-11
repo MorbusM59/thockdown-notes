@@ -31,7 +31,7 @@ export function VisualizerOrientationPicker({ value, onChange }: { value: FrameT
           key={choice.turn}
           type="button"
           role="radio"
-          className={`btn-icon options-color-swatch options-loadout-btn ${choice.className}${value === choice.turn ? ' is-active' : ''}`}
+          className={`btn-icon options-chip options-loadout-btn ${choice.className}${value === choice.turn ? ' is-active' : ''}`}
           aria-label={choice.label}
           aria-checked={value === choice.turn}
           onClick={() => onChange(choice.turn)}

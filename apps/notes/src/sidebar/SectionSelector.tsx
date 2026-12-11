@@ -42,7 +42,7 @@ export function SectionSelector<Id extends string>({
             <button
               key={`gap-${index}`}
               type="button"
-              className="btn-icon options-color-swatch options-loadout-btn"
+              className="btn-icon options-chip options-loadout-btn"
               style={{ visibility: 'hidden' }}
               disabled
               aria-hidden="true"
@@ -57,7 +57,7 @@ export function SectionSelector<Id extends string>({
             key={id}
             type="button"
             role="radio"
-            className={`btn-icon options-color-swatch options-loadout-btn${selected === id ? ' is-active' : ''}${extraClassName ? ` ${extraClassName}` : ''}`}
+            className={`btn-icon options-chip options-loadout-btn${selected === id ? ' is-active' : ''}${extraClassName ? ` ${extraClassName}` : ''}`}
             data-tooltip={label}
             aria-label={label}
             aria-checked={selected === id}
@@ -73,7 +73,7 @@ export function SectionSelector<Id extends string>({
         <button
           key={`blank-${index}`}
           type="button"
-          className="btn-icon options-color-swatch options-loadout-btn is-blank"
+          className="btn-icon options-chip options-loadout-btn is-blank"
           disabled
           aria-hidden="true"
           tabIndex={-1}

@@ -36,7 +36,7 @@ export function FeatureToggleBar({
           <button
             key={id}
             type="button"
-            className={`btn-icon options-color-swatch options-loadout-btn${on ? ' is-active' : ''}`}
+            className={`btn-icon options-chip options-loadout-btn${on ? ' is-active' : ''}`}
             data-tooltip={label}
             aria-label={tooltip}
             aria-pressed={on}

@@ -580,8 +580,11 @@
   grid-template-columns: repeat(6, var(--color-grid-cell));
 }
 
-/* Swatch base */
-.options-color-swatch {
+/* An OPTIONS CHIP: a square cell of an options grid that shows an icon or
+   letters, pressed while it is the active choice. A colour swatch is a chip
+   that also paints its colour (below); every other chip is the same box with
+   nothing behind its face. */
+.options-chip {
   width:      100%;
   height:     100%;
   font-size: 18px; /* icon glyph, fixed box -- see --ui-font-scale's scope note in tokens.css */
@@ -589,7 +592,7 @@
   transition: none;
 }
 
-.options-element-grid .options-color-swatch,
+.options-element-grid .options-chip,
 .options-color-target,
 .options-color-picker-current {
   position:   relative;
@@ -601,8 +604,8 @@
 .options-color-target::after,
 .options-color-picker-current::before,
 .options-color-picker-current::after,
-.options-element-grid .options-color-swatch::before,
-.options-element-grid .options-color-swatch::after {
+.options-element-grid .options-chip::before,
+.options-element-grid .options-chip::after {
   content:        '';
   position:       absolute;
   inset:          0;
@@ -613,31 +616,32 @@
 
 .options-color-target::before,
 .options-color-picker-current::before,
-.options-element-grid .options-color-swatch::before {
+.options-element-grid .options-chip::before {
   background: var(--color-background-light);
 }
 
+/* A COLOUR SWATCH: a chip whose top layer is the colour it stands for. */
 .options-color-target::after,
 .options-color-picker-current::after,
 .options-element-grid .options-color-swatch::after {
   background: var(--options-swatch-color, transparent);
 }
 
-/* The pressed/active box-shadow lives on the button itself, but the swatch
-   color layers above (::before/::after) paint on top of it and hide it.
+/* The pressed/active box-shadow lives on the button itself, but the chip's
+   layers above (::before/::after) paint on top of it and hide it.
    Re-apply the shadow on ::after, the topmost of the two layers, so it
-   remains visible over the swatch color. */
+   remains visible over a swatch's color. */
 .options-color-target.is-active::after,
 .options-color-target[data-pressed]::after,
 .options-color-picker-current.is-active::after,
 .options-color-picker-current[data-pressed]::after,
-.options-element-grid .options-color-swatch.is-active::after,
-.options-element-grid .options-color-swatch[data-pressed]::after {
+.options-element-grid .options-chip.is-active::after,
+.options-element-grid .options-chip[data-pressed]::after {
   box-shadow: var(--box-shadow-inverted-harsh-active);
 }
 
 .options-color-target > *,
-.options-element-grid .options-color-swatch > * {
+.options-element-grid .options-chip > * {
   position: relative;
   z-index:  1;
 }

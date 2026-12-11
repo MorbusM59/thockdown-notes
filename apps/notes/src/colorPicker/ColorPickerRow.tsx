@@ -60,7 +60,7 @@ export function ColorPickerRow() {
     <div className="options-color-picker-row" role="group" aria-label="Staged color">
       <button
         type="button"
-        className={`btn-icon options-color-swatch options-color-picker-current${allActive ? ' is-active' : ''}`}
+        className={`btn-icon options-chip options-color-swatch options-color-picker-current${allActive ? ' is-active' : ''}`}
         style={{ '--options-swatch-color': css(color) } as React.CSSProperties}
         data-live-tooltip={`All channels\n${rgbaToHex(hsvaToRgba(color))}`}
         aria-pressed={allActive}

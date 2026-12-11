@@ -148,7 +148,7 @@ function PickerGrid<K>({ label, choices, assigned, onPick, none = true, classNam
     <button
       key={key === null ? 'none' : String(key)}
       type="button"
-      className={`btn-icon options-color-swatch options-loadout-btn${className}${assigned === key ? ' is-active' : ''}`}
+      className={`btn-icon options-chip options-loadout-btn${className}${assigned === key ? ' is-active' : ''}`}
       aria-pressed={assigned === key}
       aria-label={name}
       data-secondary-press="none"
@@ -176,7 +176,7 @@ function HoldChip({ className, label, icon, tap, held }: { className: string; la
   return (
     <button
       type="button"
-      className={`btn-icon options-color-swatch options-loadout-btn mobile-schedule-chip ${className}`}
+      className={`btn-icon options-chip options-loadout-btn mobile-schedule-chip ${className}`}
       aria-label={label}
       data-secondary-press="none"
       onPointerDown={(event) => {
@@ -232,7 +232,7 @@ export function ScheduleRows({ schedule, presets, musicSets, onChange, editingId
     const opened = open?.id === entry.id ? open : null
     const accepts = drop.handlers(entry.id)
     const days = effectiveDays(entry)
-    const chip = 'btn-icon options-color-swatch options-loadout-btn mobile-schedule-chip'
+    const chip = 'btn-icon options-chip options-loadout-btn mobile-schedule-chip'
     const opener = (target: Open) => ({
       ref: sameOpen(opened, target) ? openerRef : undefined,
       'aria-expanded': sameOpen(opened, target),
@@ -271,7 +271,7 @@ export function ScheduleRows({ schedule, presets, musicSets, onChange, editingId
       return (
         <button
           type="button"
-          className={`btn-icon options-color-swatch options-loadout-btn mobile-schedule-button${sameOpen(opened, target) ? ' is-active' : ''}`}
+          className={`btn-icon options-chip options-loadout-btn mobile-schedule-button${sameOpen(opened, target) ? ' is-active' : ''}`}
           aria-label={label}
           data-secondary-press="none"
           {...opener(target)}
@@ -331,7 +331,7 @@ export function ScheduleRows({ schedule, presets, musicSets, onChange, editingId
           <div className={`mobile-schedule-grid${entry.active ? '' : ' is-off'}`}>
             <button
               type="button"
-              className={`btn-icon options-color-swatch options-loadout-btn mobile-schedule-button mobile-schedule-on${entry.active ? ' is-active' : ''}`}
+              className={`btn-icon options-chip options-loadout-btn mobile-schedule-button mobile-schedule-on${entry.active ? ' is-active' : ''}`}
               aria-pressed={entry.active}
               aria-label={entry.active ? 'Turn off' : 'Turn on'}
               data-secondary-press="none"
@@ -341,7 +341,7 @@ export function ScheduleRows({ schedule, presets, musicSets, onChange, editingId
             </button>
             {pickerButton('set', `Song set: ${set?.name ?? 'none'}`, set ? <SetMark set={set} /> : null)}
             {pickerButton('soundscape', `Soundscape: ${preset?.name ?? 'none'}`, preset ? <SoundscapeMark preset={preset} /> : null, {
-              className: `btn-icon options-color-swatch options-loadout-btn mobile-schedule-button${opened?.kind === 'soundscape' ? ' is-active' : ''}${drop.over === entry.id ? ' is-drop-target' : ''}`,
+              className: `btn-icon options-chip options-loadout-btn mobile-schedule-button${opened?.kind === 'soundscape' ? ' is-active' : ''}${drop.over === entry.id ? ' is-drop-target' : ''}`,
               onDragOver: accepts.onDragOver,
               onDragLeave: accepts.onDragLeave,
               onDrop: accepts.onDrop,
@@ -351,7 +351,7 @@ export function ScheduleRows({ schedule, presets, musicSets, onChange, editingId
             {time('start', 'minute')}
             <button
               type="button"
-              className={`btn-icon options-color-swatch options-loadout-btn mobile-schedule-button mobile-schedule-edit${editingId === entry.id ? ' is-active' : ''}`}
+              className={`btn-icon options-chip options-loadout-btn mobile-schedule-button mobile-schedule-edit${editingId === entry.id ? ' is-active' : ''}`}
               aria-pressed={editingId === entry.id}
               aria-label={editingId === entry.id ? `Stop editing ${entry.name}` : `Edit ${entry.name}`}
               data-secondary-press="none"
@@ -386,7 +386,7 @@ export function ScheduleRows({ schedule, presets, musicSets, onChange, editingId
       <div className="mobile-schedule-entry"><div className="mobile-schedule-grid">
         <button
           type="button"
-          className={`btn-icon options-color-swatch options-loadout-btn mobile-schedule-button${drop.over === '+' ? ' is-drop-target' : ''}`}
+          className={`btn-icon options-chip options-loadout-btn mobile-schedule-button${drop.over === '+' ? ' is-drop-target' : ''}`}
           aria-label="New schedule entry"
           data-secondary-press="none"
           onDragOver={plus.onDragOver}

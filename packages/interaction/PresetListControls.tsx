@@ -60,7 +60,7 @@ export function PresetGrid<S>({ kind, list, onChange, idPrefix, label, plural, c
         <button
           key={preset.id}
           type="button"
-          className={`btn-icon options-color-swatch options-loadout-btn${list.activeId === preset.id ? ' is-active' : ''}`}
+          className={`btn-icon options-chip options-loadout-btn${list.activeId === preset.id ? ' is-active' : ''}`}
           data-tooltip={preset.name}
           aria-label={preset.name}
           aria-pressed={list.activeId === preset.id}
@@ -71,7 +71,7 @@ export function PresetGrid<S>({ kind, list, onChange, idPrefix, label, plural, c
       ))}
       {creates ? <button
         type="button"
-        className="btn-icon options-color-swatch options-loadout-btn options-loadout-plus"
+        className="btn-icon options-chip options-loadout-btn options-loadout-plus"
         aria-label={`Create ${plural}`}
         data-tooltip={canCreate ? `New ${kind.noun.toLowerCase()}` : `No room for another ${kind.noun.toLowerCase()}`}
         disabled={!canCreate}

@@ -130,9 +130,13 @@
   grid-template-columns: repeat(3, minmax(0, 1fr));
   grid-template-rows:    repeat(2, minmax(0, 1fr));
   gap:                   var(--toolbar-options-gap);
+  /* Its chips are half a dock row tall, so their faces are sized from the
+     grid's own height rather than a chip's fixed 18px glyph. */
+  container-type:        size;
 }
 
 .sidebar-plain-dock .soundkeeper-dock-stages > * {
+  font-size:    min(18px, 28cqh);
   width:        100%;
   height:       100%;
   min-width:    0;

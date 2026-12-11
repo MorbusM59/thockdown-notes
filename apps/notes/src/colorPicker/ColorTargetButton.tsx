@@ -71,7 +71,7 @@ export function ColorTargetButton({ color, glyph, tooltip, onApply, onPaint, lin
   return (
     <button
       type="button"
-      className={`btn-icon options-color-swatch options-color-target${isLinked ? ' is-active' : ''}${className ? ` ${className}` : ''}`}
+      className={`btn-icon options-chip options-color-swatch options-color-target${isLinked ? ' is-active' : ''}${className ? ` ${className}` : ''}`}
       style={{ '--options-swatch-color': linkedColor ?? color, ...style } as CSSProperties}
       data-tooltip={tooltip}
       aria-pressed={isLinked}

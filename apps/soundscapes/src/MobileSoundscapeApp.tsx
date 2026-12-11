@@ -781,7 +781,7 @@ export function MobileSoundscapeApp() {
   const importExportCells = (<>
         <button
           type="button"
-          className="btn-icon options-color-swatch options-loadout-btn"
+          className="btn-icon options-chip options-loadout-btn"
           aria-label="Import soundscapes; hold to export yours"
           aria-disabled={!native}
           data-secondary-press="none"
@@ -811,7 +811,7 @@ export function MobileSoundscapeApp() {
         </button>
         <button
           type="button"
-          className={`btn-icon options-color-swatch options-loadout-btn${clipProgress !== null ? ' is-active' : ''}`}
+          className={`btn-icon options-chip options-loadout-btn${clipProgress !== null ? ' is-active' : ''}`}
           aria-label={clipProgress !== null
             ? `Rendering a ${clipMinutes} minute clip, ${Math.round(clipProgress * 100)}%: press to cancel`
             : `Save a ${clipMinutes} minute clip of this soundscape; drag up or down to change its length`}
@@ -1015,7 +1015,7 @@ export function MobileSoundscapeApp() {
                         <button
                           key={mode.id}
                           type="button"
-                          className={`btn-icon options-color-swatch options-loadout-btn${mode.active ? ' is-active' : ''}`}
+                          className={`btn-icon options-chip options-loadout-btn${mode.active ? ' is-active' : ''}`}
                           aria-label={mode.label}
                           aria-pressed={mode.active}
                           onClick={mode.onPick}

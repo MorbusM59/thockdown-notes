@@ -53,7 +53,7 @@ function SetSelector({ slot, editsOnTap }: { slot: PlaylistSlot | null; editsOnT
             // right click opens it here. With `editsOnTap` (the phone, whose
             // dashboard picks what plays) this view only edits: a tap opens
             // the set here and the open set is the one pressed in.
-            className={`btn-icon options-color-swatch options-loadout-btn${isActive ? ' is-active' : ''}${!editsOnTap && edited ? ' is-edited' : ''}`}
+            className={`btn-icon options-chip options-loadout-btn${isActive ? ' is-active' : ''}${!editsOnTap && edited ? ' is-edited' : ''}`}
             data-tooltip={`${candidate.name}: ${nowPlaying.pool?.counts[candidate.slot] ?? 0} songs`}
             aria-label={editsOnTap ? candidate.name : `${candidate.name}, ${inPool ? 'playing in the pool' : 'not in the pool'}`}
             aria-checked={edited}
@@ -81,7 +81,7 @@ function SetSelector({ slot, editsOnTap }: { slot: PlaylistSlot | null; editsOnT
       })}
       <button
         type="button"
-        className="btn-icon options-color-swatch options-loadout-btn options-loadout-plus"
+        className="btn-icon options-chip options-loadout-btn options-loadout-plus"
         data-tooltip="Create a music set"
         aria-label="Create a music set"
         onClick={nowPlaying.createMusicSet}

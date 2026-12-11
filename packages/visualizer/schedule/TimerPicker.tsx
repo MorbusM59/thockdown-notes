@@ -18,7 +18,7 @@ export function TimerPicker({ timer, onChange, onPicked }: {
       <button
         key={cell}
         type="button"
-        className={`btn-icon options-color-swatch options-loadout-btn timer-btn${selected ? ' is-active' : ''}`}
+        className={`btn-icon options-chip options-loadout-btn timer-btn${selected ? ' is-active' : ''}`}
         aria-pressed={selected}
         aria-label={cell === 'off' ? 'Timer off' : `Timer ${label}`}
         onClick={() => {

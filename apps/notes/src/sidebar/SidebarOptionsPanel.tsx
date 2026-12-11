@@ -1120,7 +1120,7 @@ export function SidebarOptionsPanel({
               <button
                 key={entry.id}
                 type="button"
-                className={`btn-icon options-color-swatch options-loadout-btn${activeEntryForCurrentMode?.id === entry.id ? ' is-active' : ''}`}
+                className={`btn-icon options-chip options-loadout-btn${activeEntryForCurrentMode?.id === entry.id ? ' is-active' : ''}`}
                 data-tooltip={isCustom ? entry.name : entry.name}
                 aria-label={entry.name}
                 aria-pressed={activeEntryForCurrentMode?.id === entry.id}
@@ -1140,7 +1140,7 @@ export function SidebarOptionsPanel({
           })}
           <button
             type="button"
-            className="btn-icon options-color-swatch options-loadout-btn options-loadout-plus"
+            className="btn-icon options-chip options-loadout-btn options-loadout-plus"
             aria-label="Create a layout"
             data-tooltip={customSlotEntriesForCurrentMode.length < LOADOUT_MAX_CUSTOM_SLOTS ? 'New layout' : 'No room for another layout'}
             disabled={customSlotEntriesForCurrentMode.length >= LOADOUT_MAX_CUSTOM_SLOTS}
@@ -2597,7 +2597,7 @@ export function SidebarOptionsPanel({
         <div className="options-loadout-grid" role="group" aria-label="Database backup">
           <button
             type="button"
-            className="btn-icon options-color-swatch options-loadout-btn"
+            className="btn-icon options-chip options-loadout-btn"
             onClick={backupDatabase}
             data-tooltip="Back up all notes"
             aria-label="Back up all notes"
@@ -2613,7 +2613,7 @@ export function SidebarOptionsPanel({
         <div className="options-loadout-grid" role="group" aria-label="Markdown export and import">
           <button
             type="button"
-            className="btn-icon options-color-swatch options-loadout-btn"
+            className="btn-icon options-chip options-loadout-btn"
             onClick={() => { void window.thockdownExport?.exportAllNotesMarkdown() }}
             data-tooltip="Export all notes and images"
             aria-label="Export all notes and images"
@@ -2622,7 +2622,7 @@ export function SidebarOptionsPanel({
           </button>
           <button
             type="button"
-            className="btn-icon options-color-swatch options-loadout-btn"
+            className="btn-icon options-chip options-loadout-btn"
             onClick={importNotes}
             data-tooltip="Import notes or a backup"
             aria-label="Import notes or a backup"
@@ -2631,7 +2631,7 @@ export function SidebarOptionsPanel({
           </button>
           <button
             type="button"
-            className={`btn-icon options-color-swatch options-loadout-btn${importRenamesExisting ? ' is-active' : ''}`}
+            className={`btn-icon options-chip options-loadout-btn${importRenamesExisting ? ' is-active' : ''}`}
             onClick={() => onImportRenamesExistingChange(!importRenamesExisting)}
             data-tooltip={importRenamesExisting ? 'Rename existing ids on conflict' : 'Rename imported ids on conflict'}
             aria-label={importRenamesExisting ? 'Rename existing ids on conflict' : 'Rename imported ids on conflict'}
@@ -2644,7 +2644,7 @@ export function SidebarOptionsPanel({
         <div className="options-loadout-grid" role="group" aria-label="Custom layouts">
           <button
             type="button"
-            className="btn-icon options-color-swatch options-loadout-btn"
+            className="btn-icon options-chip options-loadout-btn"
             onClick={() => void exportLayoutsTdl()}
             data-tooltip="Export custom layouts to a .tdl file"
             aria-label="Export custom layouts to a .tdl file"
@@ -2653,7 +2653,7 @@ export function SidebarOptionsPanel({
           </button>
           <button
             type="button"
-            className="btn-icon options-color-swatch options-loadout-btn"
+            className="btn-icon options-chip options-loadout-btn"
             onClick={() => void importLayoutsTdl()}
             data-tooltip="Import layouts from a .tdl file"
             aria-label="Import layouts from a .tdl file"
@@ -2665,7 +2665,7 @@ export function SidebarOptionsPanel({
         <div className="options-loadout-grid" role="group" aria-label="Custom soundscapes">
           <button
             type="button"
-            className="btn-icon options-color-swatch options-loadout-btn"
+            className="btn-icon options-chip options-loadout-btn"
             onClick={() => void exportSoundscapes(soundscapePreferences.customPresets, 'my-soundscapes')}
             disabled={soundscapePreferences.customPresets.length === 0}
             data-tooltip={soundscapePreferences.customPresets.length === 0 ? 'No custom soundscapes to export' : 'Export custom soundscapes to a .tds file'}
@@ -2675,7 +2675,7 @@ export function SidebarOptionsPanel({
           </button>
           <button
             type="button"
-            className="btn-icon options-color-swatch options-loadout-btn"
+            className="btn-icon options-chip options-loadout-btn"
             onClick={() => {
               void importSoundscapes(soundscapePreferences).then((next) => {
                 if (next) onSoundscapePreferencesChange(next)
@@ -2695,7 +2695,7 @@ export function SidebarOptionsPanel({
         <div className="options-loadout-grid" role="group" aria-label="Network">
           <button
             type="button"
-            className={`btn-icon options-color-swatch options-loadout-btn${allowRemoteImages ? ' is-active' : ''}`}
+            className={`btn-icon options-chip options-loadout-btn${allowRemoteImages ? ' is-active' : ''}`}
             onPointerDown={(event) => {
               if (event.button !== 0) return
               remoteImagesHoldPressRef.current = !allowRemoteImages
@@ -2750,7 +2750,7 @@ export function SidebarOptionsPanel({
 <div className="options-loadout-grid" role="group" aria-label="Debug tools">
           <button
             type="button"
-            className="btn-icon options-color-swatch options-loadout-btn"
+            className="btn-icon options-chip options-loadout-btn"
             onClick={() => window.windowControls?.toggleDevTools()}
             data-tooltip="Open DevTools"
             aria-label="Open DevTools"
@@ -2759,7 +2759,7 @@ export function SidebarOptionsPanel({
           </button>
           <button
             type="button"
-            className={`btn-icon options-color-swatch options-loadout-btn${clearAppStatePrimed ? ' primed' : ''}`}
+            className={`btn-icon options-chip options-loadout-btn${clearAppStatePrimed ? ' primed' : ''}`}
             onClick={clearAppState}
             data-tooltip={clearAppStatePrimed ? 'Confirm reset' : 'Reset UI settings'}
             aria-label={clearAppStatePrimed ? 'Confirm resetting UI settings to factory defaults and reload' : 'Reset UI settings'}
@@ -2885,7 +2885,7 @@ export function SidebarOptionsPanel({
         <div className="options-loadout-grid" role="group" aria-label="ThockQuest settings">
           <button
             type="button"
-            className={`btn-icon options-color-swatch options-loadout-btn${adventureSettings.trueMode ? ' is-active' : ''}`}
+            className={`btn-icon options-chip options-loadout-btn${adventureSettings.trueMode ? ' is-active' : ''}`}
             onPointerDown={(event) => {
               if (event.button !== 0) return
               // Only turning it ON can cost anything, and only past level one.
@@ -2941,7 +2941,7 @@ export function SidebarOptionsPanel({
               click either way -- nothing is at stake. */}
           <button
             type="button"
-            className={`btn-icon options-color-swatch options-loadout-btn${adventureSettings.verboseDescriptions ? ' is-active' : ''}`}
+            className={`btn-icon options-chip options-loadout-btn${adventureSettings.verboseDescriptions ? ' is-active' : ''}`}
             onClick={() => setAdventureSettings({ verboseDescriptions: !adventureSettings.verboseDescriptions })}
             data-secondary-press="none"
             data-tooltip={

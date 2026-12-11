@@ -453,7 +453,7 @@ function helpBody(body: string) {
 export function SubsectionHelp({ paragraphs }: { paragraphs: readonly string[] }) {
   return (
     <div className="options-loadout-grid options-subsection-help-grid">
-      <div className="btn-icon options-color-swatch options-loadout-btn options-subsection-help">
+      <div className="btn-icon options-chip options-loadout-btn options-subsection-help">
         {paragraphs.map((paragraph) => {
           const labelled = /^([^:.]{1,40}):\s+([\s\S]*)$/.exec(paragraph)
           return (
@@ -804,7 +804,7 @@ function SoundscapeParts({ preferences, onChange, help, framePresets = (grid) =>
               <button
                 key={preset.id}
                 type="button"
-                className={`btn-icon options-color-swatch options-loadout-btn soundscape-preset-btn${selectedPresetId === preset.id ? ' is-active' : ''}`}
+                className={`btn-icon options-chip options-loadout-btn soundscape-preset-btn${selectedPresetId === preset.id ? ' is-active' : ''}`}
                 aria-label={preset.name}
                 aria-pressed={selectedPresetId === preset.id}
                 data-tooltip={preset.name}
@@ -855,7 +855,7 @@ function SoundscapeParts({ preferences, onChange, help, framePresets = (grid) =>
           })}
             <button
               type="button"
-              className="btn-icon options-color-swatch options-loadout-btn options-loadout-plus"
+              className="btn-icon options-chip options-loadout-btn options-loadout-plus"
               aria-label="Create a soundscape"
               data-tooltip={canCreate ? 'New soundscape' : 'No room for another soundscape'}
               disabled={!canCreate}
@@ -897,7 +897,7 @@ function SoundscapeParts({ preferences, onChange, help, framePresets = (grid) =>
               <button
                 key={entry.id}
                 type="button"
-                className={`btn-icon options-color-swatch options-loadout-btn soundscape-channel-selector-btn${isSelected ? ' is-active' : ''}${channel.enabled ? ' is-enabled' : ' is-disabled'}${channel.solo ? ' is-solo' : ''}`}
+                className={`btn-icon options-chip options-loadout-btn soundscape-channel-selector-btn${isSelected ? ' is-active' : ''}${channel.enabled ? ' is-enabled' : ' is-disabled'}${channel.solo ? ' is-solo' : ''}`}
                 aria-label={`${layerTitle}, ${channel.enabled ? 'enabled' : 'disabled'}${channel.solo ? ', solo' : ''}`}
                 aria-pressed={isSelected}
                 data-tooltip={`${look.label} [${entry.number}]: ${toDisplayLevel(channel.volume)}`}

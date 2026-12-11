@@ -41,7 +41,7 @@ export function DashboardSets() {
             <button
               key={set.slot}
               type="button"
-              className={`btn-icon options-color-swatch options-loadout-btn${isActive ? ' is-active' : ''}`}
+              className={`btn-icon options-chip options-loadout-btn${isActive ? ' is-active' : ''}`}
               aria-label={`${set.name}, ${isActive ? 'in the pool' : 'not in the pool'}: tap to toggle, hold to make it the only set`}
               aria-pressed={isActive}
               data-secondary-press="none"
@@ -71,7 +71,7 @@ export function DashboardSoundscapes({ preferences, onPick }: { preferences: Sou
             <button
               key={preset.id}
               type="button"
-              className={`btn-icon options-color-swatch options-loadout-btn${isActive ? ' is-active' : ''}`}
+              className={`btn-icon options-chip options-loadout-btn${isActive ? ' is-active' : ''}`}
               aria-label={preset.name}
               aria-pressed={isActive}
               onClick={() => onPick(preset)}
@@ -97,7 +97,7 @@ export function TapHoldButton({ label, active, heard = false, className = '', st
   return (
     <button
       type="button"
-      className={`btn-icon options-color-swatch options-loadout-btn${className ? ` ${className}` : ''}${active ? ' is-active' : ''}${heard ? ' is-heard' : ''}`}
+      className={`btn-icon options-chip options-loadout-btn${className ? ` ${className}` : ''}${active ? ' is-active' : ''}${heard ? ' is-heard' : ''}`}
       style={style}
       aria-label={label}
       aria-pressed={active}
@@ -148,7 +148,7 @@ const at = (row: number, column: number, width = 1, height = 1): CSSProperties =
   gridArea: `${row} / ${column} / span ${height} / span ${width}`,
 })
 
-const CHIP = 'btn-icon options-color-swatch options-loadout-btn'
+const CHIP = 'btn-icon options-chip options-loadout-btn'
 
 /**
  * The song that plays, across the title field: its title (two lines while the
