@@ -1663,7 +1663,7 @@ function App() {
     const viewToggleRowWidthPx = sidebarWidthPx
       - spacingRegularPx /* --sidebar-padding-right */
       - spacingRegularPx /* --sidebar-view-padding-left */
-    const modeButtonPx = (viewToggleRowWidthPx - 5 * smallGapPx) / 6
+    const modeButtonPx = (viewToggleRowWidthPx - 4 * spacingRegularPx - smallGapPx) / 6
     const viewTogglePx = 2 * spacingRegularPx + modeButtonPx
     // Two rows of chips (months, years), the first with a spacing-regular
     // margin under it, and the rail's own padding-bottom.
@@ -8577,7 +8577,7 @@ ${markdownHtml}
 
               {/* The view bar: six cells. Notes and Images each hold four
                   sections, chosen in the section row below this one; then
-                  Find; Soundkeeper; then two cells split top and bottom:
+                  Find; Soundkeeper; then a block of four half cells, two splits a small gap apart:
                   Layouts over Keystroke Sounds, General Options over Options. */}
               {/* A press on any view, the Songs view's own included, ends an icon pick. */}
               <div className="view-toggle" role="tablist" aria-label="Sidebar views" onClickCapture={() => { closeIconPick(); closeDictionary() }}>
@@ -8633,6 +8633,7 @@ ${markdownHtml}
                     </button>
                   )
                 })}
+                <div className="view-toggle-quad">
                 <div className="view-toggle-split">
                   <button
                     className={`toggle-btn notes-mode-button icon-btn btn-glyph view-toggle-half${sidebarMode === 'layouts' ? ' is-active' : ''}`}
@@ -8684,6 +8685,7 @@ ${markdownHtml}
                       skew={customCursorClickSkew}
                     />
                   </button>
+                </div>
                 </div>
               </div>
 

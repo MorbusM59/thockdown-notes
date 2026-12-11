@@ -679,16 +679,27 @@
   --entry-height: calc(2 * var(--canonical-scroll-thickness));
 }
 
-/* A view cell split top and bottom (Layouts over Keystroke Sounds, General
-   Options over Options): the cell keeps the square of its neighbours and its
-   two halves share it, a small gap apart, with the outer corners rounded as
-   a whole button's and the inner ones small -- the display-modes split's
-   shape. Each half is its own query container, as wide as the cell, so the
-   glyph is sized from the same width as a whole cell's and halved. */
+/* The view bar's cells stand a regular gap apart. */
+.notes-sidebar .view-toggle {
+  gap: var(--spacing-regular);
+}
+
+/* The four half cells at the bar's right end (Layouts over Keystroke Sounds,
+   General Options over Options) are ONE block: two split cells side by side,
+   all four halves a small gap apart, and only the block's own outer corners
+   rounded. Its flex base is two whole cells' plus the small gap and it grows
+   twice as fast, so each split comes out exactly as wide (and, square, as
+   tall) as a whole cell. Each half is its own query container, as wide as
+   the cell, so the glyph is sized from the same width as a whole cell's. */
+.notes-sidebar .view-toggle .view-toggle-quad {
+  flex:      2 1 calc(4 * var(--spacing-regular) + 4px + var(--spacing-small));
+  min-width: 0;
+  display:   flex;
+  gap:       var(--spacing-small);
+}
+
 .notes-sidebar .view-toggle .view-toggle-split {
-  /* A whole cell's flex base is its padding and border (its content basis
-     is 0), so the split starts from the same base to come out as wide. */
-  flex:           1 1 calc(2 * var(--spacing-regular) + 2px);
+  flex:           1 1 0;
   min-width:      0;
   aspect-ratio:   1 / 1;
   display:        flex;
@@ -702,15 +713,13 @@
   min-height:    0;
   aspect-ratio:  auto;
   padding:       0;
+  border-radius: 0;
 }
 
-.notes-sidebar .view-toggle .view-toggle-split > .icon-btn.view-toggle-half:first-child {
-  border-radius: var(--border-radius-regular) var(--border-radius-regular) var(--border-radius-small) var(--border-radius-small);
-}
-
-.notes-sidebar .view-toggle .view-toggle-split > .icon-btn.view-toggle-half:last-child {
-  border-radius: var(--border-radius-small) var(--border-radius-small) var(--border-radius-regular) var(--border-radius-regular);
-}
+.notes-sidebar .view-toggle .view-toggle-split:first-child > .view-toggle-half:first-child { border-top-left-radius:     var(--border-radius-regular); }
+.notes-sidebar .view-toggle .view-toggle-split:first-child > .view-toggle-half:last-child  { border-bottom-left-radius:  var(--border-radius-regular); }
+.notes-sidebar .view-toggle .view-toggle-split:last-child  > .view-toggle-half:first-child { border-top-right-radius:    var(--border-radius-regular); }
+.notes-sidebar .view-toggle .view-toggle-split:last-child  > .view-toggle-half:last-child  { border-bottom-right-radius: var(--border-radius-regular); }
 
 .notes-sidebar .view-toggle .view-toggle-split > .icon-btn.btn-glyph .view-toggle-glyph,
 .notes-sidebar .view-toggle .view-toggle-split > .icon-btn.btn-glyph .view-toggle-options-glyph {
@@ -738,11 +747,11 @@
 
 /* Its buttons stretch to fill the row at the grid's standard gap, each as
    tall as one half of a split view cell (the Layouts / Keystroke Sounds
-   cell): a view cell is a sixth of the view buttons' row less its five small
-   gaps, and this box is that row's width, its padding and border inside. */
+   cell): a view cell is a sixth of the view buttons' row less its four
+   regular gaps and the half cells' one small gap, and this box is that row's width, its padding and border inside. */
 .notes-sidebar > .sidebar-section-row {
   container-type: inline-size;
-  --view-cell: calc((100cqw + 2 * var(--toolbar-options-gap) + 2px - 5 * var(--spacing-small)) / 6);
+  --view-cell: calc((100cqw + 2 * var(--toolbar-options-gap) + 2px - 4 * var(--spacing-regular) - var(--spacing-small)) / 6);
 }
 
 .notes-sidebar > .sidebar-section-row > .options-loadout-grid {
