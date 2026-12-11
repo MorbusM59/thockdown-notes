@@ -11,5 +11,9 @@
   mask:             var(--glyph-src) center / contain no-repeat;
 }
 
-/* Soundkeeper's mark: the T in its ring over the key, after the splash. */
-.td-glyph-soundkeeper { --glyph-src: url('../assets/glyphs/soundkeeper.svg'); }
+/* Soundkeeper's mark: the T in its ring over the key, after the splash.
+   Drawn larger than an em because its open ring reads small beside solid icons. */
+.td-glyph-soundkeeper {
+  font-size:   1.25em;
+  --glyph-src: url('../assets/glyphs/soundkeeper.svg');
+}
