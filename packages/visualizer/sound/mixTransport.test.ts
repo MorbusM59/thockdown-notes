@@ -1,11 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const music = vi.hoisted(() => ({ pauseMusic: vi.fn(), startMusic: vi.fn(async () => {}), musicPlaying: false }))
+const music = vi.hoisted(() => ({ pauseMusic: vi.fn(), startMusic: vi.fn(async () => {}), musicPlaying: false, setMusicChannel: vi.fn() }))
 vi.mock('./nowPlaying', () => ({ readNowPlaying: () => music }))
 const route = vi.hoisted(() => ({ connected: true, resumeAudioConnection: vi.fn() }))
 vi.mock('./audioConnection', () => ({ readAudioConnection: () => ({ connected: route.connected }), resumeAudioConnection: () => route.resumeAudioConnection() }))
 
-import { installMixPorts, installMixSoundscape, mixHeard, startMixForPick, switchSoundscapeChannel, toggleMix } from './mixTransport'
+import { installMixPorts, installMixSoundscape, mixHeard, playFrom, switchSoundscapeChannel, toggleMix } from './mixTransport'
 
 installMixPorts({ log: () => {} })
 
@@ -67,17 +67,36 @@ describe('the mix transport', () => {
     expect(setChannel).toHaveBeenCalledWith(true)
   })
 
-  it('starts the soundscape with a song picked from silence, and leaves it while anything is heard', () => {
+  it('plays a dashboard pick as regular playback: from silence the soundscape starts with it (N1)', () => {
     const set = vi.fn()
+    const setChannel = vi.fn()
     for (const [musicPlaying, heard, starts] of [[false, false, true], [true, false, false], [false, true, false]] as const) {
       set.mockClear()
       music.musicPlaying = musicPlaying
-      installMixSoundscape({ heard, set })
-      startMixForPick()
+      installMixSoundscape({ heard, set, setChannel })
+      playFrom('dashboard')
       expect(set.mock.calls).toEqual(starts ? [['playing']] : [])
     }
+    expect(setChannel).not.toHaveBeenCalled()
     music.musicPlaying = false
+  })
+
+  it('plays a Songs pick as the music alone and a Soundscapes pick as the soundscape alone (N2, N3)', () => {
+    const set = vi.fn()
+    const setChannel = vi.fn()
+    installMixSoundscape({ heard: true, set, setChannel })
+    music.setMusicChannel.mockClear()
+    playFrom('songs')
+    expect(music.setMusicChannel.mock.calls).toEqual([[true]])
+    expect(setChannel.mock.calls).toEqual([[false]])
+    expect(set).not.toHaveBeenCalled()
+    music.setMusicChannel.mockClear()
+    setChannel.mockClear()
+    playFrom('soundscapes')
+    expect(music.setMusicChannel.mock.calls).toEqual([[false]])
+    expect(setChannel.mock.calls).toEqual([[true]])
+    expect(set.mock.calls).toEqual([['playing']])
     installMixSoundscape(null)
-    expect(() => startMixForPick()).not.toThrow()
+    expect(() => playFrom('dashboard')).not.toThrow()
   })
 })

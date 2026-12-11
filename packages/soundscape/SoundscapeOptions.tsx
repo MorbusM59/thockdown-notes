@@ -545,7 +545,7 @@ export function SoundscapeMark({ preset, lettersClassName }: { preset: Soundscap
  * `filter` is the sidebar's search field, searching the subsections the way
  * the options search does; the selector steps aside while it is in force.
  */
-export function SoundscapeView({ filter, ...props }: SoundscapeOptionsProps & Pick<SoundscapeControlsProps, 'framePresets' | 'presetReorder'> & { filter: string }) {
+export function SoundscapeView({ filter, ...props }: SoundscapeOptionsProps & Pick<SoundscapeControlsProps, 'framePresets' | 'presetReorder' | 'onActivatePreset'> & { filter: string }) {
   const isSearching = filter.trim() !== ''
   return (
     <SoundscapeParts

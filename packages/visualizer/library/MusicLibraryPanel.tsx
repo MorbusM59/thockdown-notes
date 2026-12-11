@@ -1,3 +1,4 @@
+import { playFrom } from '@thockdown/visualizer/sound/mixTransport'
 import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { TextButton } from '@thockdown/interaction/TextButton'
 import { AccordionCount, AccordionDivider, AccordionGroup, AccordionSection } from '@thockdown/interaction/AccordionSection'
@@ -246,7 +247,10 @@ function MusicLibrarySet({ set, grouping, filter, editsOnTap, showLikes, selecto
                           className="options-curve-cell options-curve-display options-music-set-name"
                           data-hover-host=""
                           data-tooltip={song.filePath}
-                          onClick={() => nowPlaying.playFromPool(song.id, song)}
+                          onClick={() => {
+                            playFrom('songs')
+                            nowPlaying.playFromPool(song.id, song)
+                          }}
                         >
                           <span className="options-music-song-title">{title}</span>
                           {showLikes ? (

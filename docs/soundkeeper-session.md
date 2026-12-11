@@ -25,6 +25,16 @@ Fade names are `docs/fades.md`'s.
 - **P6** A scheduled run that begins while regular mode is PAUSED takes over: regular becomes STOPPED.
 - **P7** A change of soundscape while PLAYING is a crossfade (short); from silence, a fade in.
 
+## Navigation by tab (Joe 2026-12-11)
+Something PICKED to play now is played by the tab it was picked in (`mixTransport.ts`'s `playFrom`,
+called by both apps; `mixTransport.test.ts`).
+- **N1** DASHBOARD (its pool list, and the visualizer's song list of the same pool) is regular
+  playback: a pick is navigation like next and previous. From silence it starts the mix as play does
+  (P1), the soundscape with it; while anything is heard only the song changes.
+- **N2** SONGS is the music alone: the music channel switches in and the soundscape's out.
+- **N3** SOUNDSCAPES is the soundscape alone: the soundscape channel switches in, the music's out,
+  and the soundscape plays.
+
 ## Timer
 - **T1** The timer counts while the listener's own play is under way: soundscape regular PLAYING,
   or the listener's music playing.
