@@ -26,8 +26,8 @@ export const KEYSTROKE_CHANNEL_LOOK: Record<KeystrokeChannelId, { name: string; 
   pins: { name: 'Pins', icon: 'fa-solid fa-map-pin' },
   creamy: { name: 'Creamy', icon: 'fa-solid fa-ice-cream' },
   forge: { name: 'Forge', icon: 'fa-solid fa-hammer' },
-  bass: { name: 'Bass', icon: 'fa-solid fa-drum' },
-  treble: { name: 'Treble', icon: 'fa-solid fa-bell' },
+  bass: { name: 'Bass', icon: 'fa-solid fa-chevron-down' },
+  treble: { name: 'Treble', icon: 'fa-solid fa-chevron-up' },
 }
 
 export interface KeystrokeChannelSettings {
