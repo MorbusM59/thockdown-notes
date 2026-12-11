@@ -416,8 +416,11 @@
   --timeline-mark-band: max(1px, round(down, calc(var(--timeline-mark-size) / 6), 1px));
   --timeline-mark-line: var(--color-text-60);
   --timeline-mark-fill: var(--color-text-30);
-  /* The outer corner; every inner layer's corner is derived from it. */
-  --timeline-mark-radius: var(--border-radius-small);
+  /* The outer corner, concentric with what the mark sits in (the timeline's
+     rail, the present-state button: both a track's thickness, radius
+     regular): that radius less the gap between their edges. Every inner
+     layer's corner is derived from it. */
+  --timeline-mark-radius: max(0px, calc(var(--border-radius-regular) - (var(--canonical-scroll-thickness) - var(--timeline-mark-size)) / 2));
   position:       relative;
   box-sizing:     border-box;
   width:          var(--timeline-mark-size);
@@ -493,13 +496,6 @@
 .manual-snapshot-panel {
   width: var(--bottom-utility-bar-content-height);
   height: var(--bottom-utility-bar-content-height);
-}
-
-/* In the present-state button the mark is a cutout of the button, so its
-   corner is concentric with the button's: the button's radius less the gap
-   between their edges. */
-.manual-snapshot-circle .timeline-mark {
-  --timeline-mark-radius: max(0px, calc(var(--border-radius-regular) - (var(--bottom-utility-bar-content-height) - var(--timeline-mark-size)) / 2));
 }
 
 .manual-snapshot-circle:disabled .timeline-mark {
