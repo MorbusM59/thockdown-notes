@@ -1,9 +1,9 @@
 // The opt-in beat-pulse trace: what the drum responses and the caret read,
 // for a beat that drifts out of step or a hit that shows wrong in a real session.
 //
-// `localStorage['thockdown:debug-beat'] = '1'` (read live, so it can be set
-// from the console with the music already playing), then
-// `copy(window.__beatTrace.join('\n'))`. Attaches nothing when unset.
+// The Debugging section's Beat trace, in both apps (read live, so it can be
+// switched on with the music already playing), then show or copy the log.
+// Builds nothing while off.
 //
 // The lines, all stamped with media time:
 // - `score sec`: once a second, how far ahead the drum score is written and
@@ -19,36 +19,11 @@
 // - `beat RESYNC`: the analysis started over at the listener (a seek, a new
 //   track, a tracker newly read), decoding the window around it afresh.
 
-const BEAT_TRACE_FLAG = 'thockdown:debug-beat'
-const BEAT_TRACE_LIMIT = 400
+import { createTraceLog } from '@thockdown/interaction/debugLogs'
 
-interface BeatTraceHost {
-  __beatTrace?: string[]
-}
+/** The beat trace, a log of both apps' Debugging sections. */
+export const beatTraceLog = createTraceLog({ id: 'beat', label: 'Beat trace', icon: 'fa-wave-square', flag: 'thockdown:debug-beat', consolePrefix: '' })
 
-export function isBeatTraceOn(): boolean {
-  if (typeof window === 'undefined') return false
-  try {
-    return window.localStorage.getItem(BEAT_TRACE_FLAG) === '1'
-  } catch {
-    return false
-  }
-}
-
-const beatTraceListeners = new Set<() => void>()
-
-/** Told on every line appended (the phone's Debugging section marks the log as holding new lines). */
-export function subscribeBeatTrace(listener: () => void): () => void {
-  beatTraceListeners.add(listener)
-  return () => beatTraceListeners.delete(listener)
-}
-
-export function appendBeatTrace(line: string): void {
-  if (typeof window === 'undefined') return
-  const host = window as unknown as BeatTraceHost
-  if (!host.__beatTrace) host.__beatTrace = []
-  host.__beatTrace.push(line)
-  if (host.__beatTrace.length > BEAT_TRACE_LIMIT) host.__beatTrace.splice(0, host.__beatTrace.length - BEAT_TRACE_LIMIT)
-  console.log(line)
-  for (const listener of beatTraceListeners) listener()
-}
+export const isBeatTraceOn = beatTraceLog.isOn
+export const subscribeBeatTrace = beatTraceLog.subscribe
+export const appendBeatTrace = beatTraceLog.append

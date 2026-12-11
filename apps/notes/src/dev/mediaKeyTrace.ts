@@ -2,8 +2,8 @@
 // reaches in the window and what the transport did with it, for a key that
 // does nothing in a real session.
 //
-// `localStorage['thockdown:debug-media-keys'] = '1'`, reload (the key
-// listener is attached at start only while the flag is set), press the key, then `copy(window.__mediaKeyTrace.join('\n'))`. Attaches nothing when unset.
+// Options > Debugging, Media keys: switch on, press the key, show or copy
+// the log. The key listener is attached the first time it is on.
 //
 // The lines, each stamped with milliseconds since the page loaded:
 // - `key`: a media key's keydown as the window saw it (only while focused).
@@ -11,37 +11,39 @@
 // - `tap`: which branch the transport's tap took (schedule off, library, mix).
 // - `state`: the playbackState the app told the OS.
 
-const FLAG = 'thockdown:debug-media-keys'
-const LIMIT = 400
-
-interface MediaKeyTraceHost {
-  __mediaKeyTrace?: string[]
-}
-
-export function isMediaKeyTraceOn(): boolean {
-  try {
-    return window.localStorage.getItem(FLAG) === '1'
-  } catch {
-    return false
-  }
-}
-
-export function traceMediaKey(line: () => string): void {
-  if (!isMediaKeyTraceOn()) return
-  const host = window as MediaKeyTraceHost
-  const buffer = host.__mediaKeyTrace ?? (host.__mediaKeyTrace = [])
-  const text = `${performance.now().toFixed(0)} ${line()}`
-  buffer.push(text)
-  if (buffer.length > LIMIT) buffer.splice(0, buffer.length - LIMIT)
-  console.log(`[media-keys] ${text}`)
-}
+import { createTraceLog } from '@thockdown/interaction/debugLogs'
 
 const MEDIA_KEYS = new Set(['MediaPlayPause', 'MediaPlay', 'MediaPause', 'MediaStop', 'MediaTrackNext', 'MediaTrackPrevious'])
 
-/** Logs media keys the window sees, in the capture phase so nothing in the app can hide them first. */
-export function installMediaKeyTrace(): void {
-  if (!isMediaKeyTraceOn()) return
+let keyListenerAttached = false
+
+/** Attaches the window's media-key listener, once, the first time the trace is on (at start or when switched on). */
+function attachKeyListener(): void {
+  if (keyListenerAttached) return
+  keyListenerAttached = true
   window.addEventListener('keydown', (event) => {
     if (MEDIA_KEYS.has(event.key)) traceMediaKey(() => `key ${event.key} (code ${event.code}, defaultPrevented ${event.defaultPrevented})`)
   }, true)
+}
+
+/** The media-key trace, a log of Options > Debugging. */
+export const mediaKeyTraceLog = createTraceLog({
+  id: 'media-keys',
+  label: 'Media keys',
+  icon: 'fa-play',
+  flag: 'thockdown:debug-media-keys',
+  consolePrefix: '[media-keys]',
+  onToggle: (on) => { if (on) attachKeyListener() },
+})
+
+export const isMediaKeyTraceOn = mediaKeyTraceLog.isOn
+
+export function traceMediaKey(line: () => string): void {
+  if (!isMediaKeyTraceOn()) return
+  mediaKeyTraceLog.append(`${performance.now().toFixed(0)} ${line()}`)
+}
+
+/** At start: attaches the key listener when the trace was left on. */
+export function installMediaKeyTrace(): void {
+  if (isMediaKeyTraceOn()) attachKeyListener()
 }

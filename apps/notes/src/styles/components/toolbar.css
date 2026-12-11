@@ -410,15 +410,10 @@
   box-shadow:   var(--box-shadow-inverted);
 }
 
-/* The Find dock (App.tsx): one row of square chips and the pager, which
-   fills what the row leaves. In replace mode two more chips join and the
-   pager narrows by their width. */
+/* The Find dock (App.tsx): the pager alone; Find's buttons are in the
+   view's section row. */
 .options-curve-row.find-dock-row {
-  grid-template-columns: repeat(3, var(--entry-height)) 1fr;
-}
-
-.options-curve-row.find-dock-row.is-replace-mode {
-  grid-template-columns: repeat(5, var(--entry-height)) 1fr;
+  grid-template-columns: 1fr;
 }
 
 
@@ -433,7 +428,7 @@
 }
 
 /* "Aa" is a word, set in the UI font rather than drawn as an icon. */
-.options-curve-button.find-dock-case {
+.find-dock-case {
   font-family: var(--ui-font-family);
   font-weight: 700;
 }

@@ -1,7 +1,7 @@
 /**
  * Why a find hit's card is, or is not, marked as visible on screen.
  *
- * Opt-in via `localStorage['thockdown:debug-find-marking'] = '1'`, read LIVE
+ * Opt-in via Options > Debugging, Find marking, read LIVE
  * rather than latched, so it can be switched on with the symptom already on
  * screen -- this defect is intermittent and a reload loses it.
  *
@@ -11,12 +11,14 @@
  * question "which of the five ways this can answer nothing did it take" is
  * unanswerable from outside, and each one needs a different fix.
  *
- * Buffered on `window.__findMarkingTrace` (last 200), because the answer is
- * usually one line inside a burst:
- *   copy(window.__findMarkingTrace.join('\n'))
+ * Buffered as that log (last 200), because the answer is usually one line
+ * inside a burst.
  */
 
-const BUFFER_LIMIT = 200
+import { createTraceLog } from '@thockdown/interaction/debugLogs'
+
+/** The find-marking trace, a log of Options > Debugging. */
+export const findMarkingTraceLog = createTraceLog({ id: 'find-marking', label: 'Find marking', icon: 'fa-magnifying-glass', flag: 'thockdown:debug-find-marking', limit: 200 })
 
 /**
  * The same line, over and over, is one fact -- not a thousand.
@@ -34,34 +36,21 @@ const BUFFER_LIMIT = 200
 let lastLine = ''
 let repeatCount = 0
 
-function enabled(): boolean {
-  if (typeof window === 'undefined') return false
-  try {
-    return window.localStorage.getItem('thockdown:debug-find-marking') === '1'
-  } catch {
-    return false
-  }
-}
-
 export function traceFindMarking(line: () => string): void {
-  if (!enabled()) return
+  if (!findMarkingTraceLog.isOn()) return
   const text = `[find-mark] ${line()}`
-  const w = window as unknown as { __findMarkingTrace?: string[] }
-  if (!w.__findMarkingTrace) w.__findMarkingTrace = []
 
   if (text === lastLine) {
     repeatCount += 1
     const collapsed = `${text}  (x${repeatCount + 1})`
-    w.__findMarkingTrace[w.__findMarkingTrace.length - 1] = collapsed
-    // Logged on a widening interval so a genuine storm is still visible in
-    // the console without being the console.
+    findMarkingTraceLog.replaceLast(collapsed)
+    // Logged to the console only at each power of ten, so a storm reads as a few lines there too.
     if (Number.isInteger(Math.log10(repeatCount))) console.log(collapsed)
     return
   }
 
   lastLine = text
   repeatCount = 0
-  w.__findMarkingTrace.push(text)
-  if (w.__findMarkingTrace.length > BUFFER_LIMIT) w.__findMarkingTrace.shift()
+  findMarkingTraceLog.append(text)
   console.log(text)
 }

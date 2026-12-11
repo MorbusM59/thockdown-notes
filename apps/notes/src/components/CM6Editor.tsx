@@ -64,6 +64,8 @@ import type {
 } from '../editor/EditorContract';
 import { resolveGlyphWidthPx } from '../editor/EditorTypography';
 import { SpeedReadingEditOverlay } from '../speedReading/SpeedReadingEditOverlay';
+import { inputLagLog, traceInputLag } from '../shared/inputLagTrace';
+import { cageTraceLog } from '../editor/cageTrace';
 
 /**
  * Phase 2, slice 1 of the CM6 migration spike (see
@@ -1049,16 +1051,14 @@ export function CM6Editor({
   // view is recognised as following on from it by identity.
   const pendingExternalTextRef = useRef<string | null>(null);
   const previousSelectionRef = useRef<EditorSelectionState>({ anchor: 0, focus: 0, start: 0, end: 0, isCollapsed: true });
-  // Real-usage input-lag diagnostics -- opt-in via
-  // localStorage.setItem('thockdown:debug-input-lag', '1') + reload. Logs
+  // Real-usage input-lag diagnostics -- opt-in via Options > Debugging,
+  // Input lag, read at mount (so: switch on, then reopen the note). Logs
   // wall-clock time from a real physical keydown to the resulting CM6
   // update commit, and again to the next painted frame, straight to the
   // console -- for reproducing a lag report live in the actual app instead
   // of a synthetic harness. Zero cost when the flag is unset (one
   // localStorage read at mount, no per-keystroke overhead).
-  const debugInputLagEnabled = useRef(
-    typeof window !== 'undefined' && window.localStorage.getItem('thockdown:debug-input-lag') === '1',
-  ).current;
+  const debugInputLagEnabled = useRef(inputLagLog.isOn()).current;
   const debugLastKeydownAtRef = useRef<number | null>(null);
   const debugLastKeyRef = useRef<string | null>(null);
   // The physical key (KeyboardEvent.code) behind the most recent keydown,
@@ -1072,7 +1072,7 @@ export function CM6Editor({
   const lastPhysicalKeyCodeRef = useRef<string | null>(null);
   // TEMP, read-only diagnostic for the Phase-4 arrow-up chunk-boundary drift
   // investigation (docs/cm6-parity-hardening-plan.md lead #4) -- opt-in via
-  // localStorage.setItem('thockdown:debug-cage-state', '1'). Exposes a pure
+  // Options > Debugging, Caret cage. Exposes a pure
   // accessor (no side effects, changes no behavior) so an external script
   // can pull {analyticalTop, scrollTop, ...} after each keystroke without
   // any console-log-ordering ambiguity. Remove once that investigation
@@ -1080,21 +1080,10 @@ export function CM6Editor({
   // Read LIVE, not latched at mount, so the trace can be switched on in a
   // console session without reloading -- reloading a huge note to turn a log
   // on is a real cost when the defect takes a hundred keypresses to reach.
-  const cageTraceOn = () => (
-    typeof window !== 'undefined' && window.localStorage.getItem('thockdown:debug-cage-state') === '1'
-  );
+  const cageTraceOn = cageTraceLog.isOn;
 
-  /** Keeps the last 400 trace lines on `window.__cageTrace`, so they can be copied out in one go rather than scraped off the console. */
-  const appendCageTrace = (line: string) => {
-    if (typeof window === 'undefined') return;
-    const host = window as unknown as { __cageTrace?: string[] };
-    if (!host.__cageTrace) host.__cageTrace = [];
-    host.__cageTrace.push(line);
-    if (host.__cageTrace.length > 400) host.__cageTrace.splice(0, host.__cageTrace.length - 400);
-  };
-  const debugCageStateEnabled = useRef(
-    typeof window !== 'undefined' && window.localStorage.getItem('thockdown:debug-cage-state') === '1',
-  ).current;
+  const appendCageTrace = cageTraceLog.append;
+  const debugCageStateEnabled = useRef(cageTraceLog.isOn()).current;
   // Right-click selection-scope-cycling state -- mirrors ContractBridgePlugin.tsx's
   // (Lexical) rightClickCycleRef exactly, since resolveScopeRange/isSameRange are
   // pure text+offset functions with no Lexical dependency and are reused unchanged
@@ -3166,8 +3155,8 @@ export function CM6Editor({
         // Buffered as well as logged. The console is a hostile place to read a
         // trace from -- a stray filter, a "hide messages from this file", or
         // another flag's flood, and the line you needed is the one that is not
-        // there. window.__cageTrace always has the last 400, whatever the
-        // console is doing:  copy(window.__cageTrace.join('\n'))
+        // there. The Caret cage log in Options > Debugging always has the
+        // last 400, whatever the console is doing.
         appendCageTrace(line);
         console.log(line);
       }
@@ -4259,7 +4248,7 @@ export function CM6Editor({
         let debugKeydownAt: number | null = null;
         const debugCheckpoint = (label: string) => {
           if (debugKeydownAt === null) return;
-          console.log(`[input-lag]   +${(performance.now() - debugKeydownAt).toFixed(1)}ms  ${label}`);
+          traceInputLag(`[input-lag]   +${(performance.now() - debugKeydownAt).toFixed(1)}ms  ${label}`);
         };
         if (debugInputLagEnabled && update.docChanged) {
           const keydownAt = debugLastKeydownAtRef.current;
@@ -4277,7 +4266,7 @@ export function CM6Editor({
             debugCheckpoint(`commit (commitMs=${commitMs.toFixed(1)}, docLen=${docLen})`);
             requestAnimationFrame(() => {
               const paintMs = performance.now() - keydownAt;
-              console.log(`[input-lag] key=${JSON.stringify(key)} docLen=${docLen} commitMs=${commitMs.toFixed(1)} paintMs=${paintMs.toFixed(1)}`);
+              traceInputLag(`[input-lag] key=${JSON.stringify(key)} docLen=${docLen} commitMs=${commitMs.toFixed(1)} paintMs=${paintMs.toFixed(1)}`);
             });
           }
         }
@@ -4550,8 +4539,7 @@ export function CM6Editor({
     // The silent declines are logged too -- an unlogged early return is
     // precisely where a swallowed notch hides, and the `blocked` line has
     // already saved one session from mistaking a settle gate for a scroll
-    // bug. Buffered on window.__wheelTrace (last 400):
-    //   copy(window.__wheelTrace.join(String.fromCharCode(10)))
+    // bug. Buffered as the Wheel log of Options > Debugging (last 400).
     // Flag and buffer live in scroll/wheelTrace.ts: the render view runs the
     // same feature through the same trace, and a gesture that crosses panes
     // has to read as one story.
@@ -5248,7 +5236,7 @@ export function CM6Editor({
     if (debugSwitchStartedAt !== null) {
       requestAnimationFrame(() => {
         const paintMs = performance.now() - debugSwitchStartedAt;
-        console.log(`[input-lag] note-switch noteId=${noteId} docLen=${initialText.length} paintMs=${paintMs.toFixed(1)}`);
+        traceInputLag(`[input-lag] note-switch noteId=${noteId} docLen=${initialText.length} paintMs=${paintMs.toFixed(1)}`);
       });
     }
     // textKey is not read: it is the signal that readText's answer changed.

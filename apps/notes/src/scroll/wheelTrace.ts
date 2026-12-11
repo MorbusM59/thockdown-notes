@@ -1,7 +1,7 @@
 // The opt-in wheel trace, shared by every pane that scrolls under a wheel.
 //
-// `localStorage['thockdown:debug-wheel'] = '1'`, reload, reproduce, then
-// `copy(window.__wheelTrace.join('\n'))`. Attaches nothing when unset.
+// Options > Debugging, Wheel: switch on, reproduce, then show or copy the
+// log. Builds nothing while off.
 //
 // One buffer for both panes on purpose. The questions this trace answers --
 // what is the device actually sending, did a spin start, why did a coast
@@ -11,36 +11,10 @@
 // therefore names its pane (`wheel`/`edit`, `preview`), so a single-pane
 // read is still a filter away.
 
-const WHEEL_TRACE_FLAG = 'thockdown:debug-wheel'
-const WHEEL_TRACE_LIMIT = 400
+import { createTraceLog } from '@thockdown/interaction/debugLogs'
 
-interface WheelTraceHost {
-  __wheelTrace?: string[]
-}
+/** The wheel trace, a log of Options > Debugging. Its switch is read live, so it can be turned on with the defect in front of you. */
+export const wheelTraceLog = createTraceLog({ id: 'wheel', label: 'Wheel', icon: 'fa-computer-mouse', flag: 'thockdown:debug-wheel', consolePrefix: '' })
 
-/**
- * Read live rather than cached, unlike the preview-window trace's flag.
- *
- * The wheel trace is the one people turn on WHILE the app is running, from
- * the console, because the defect is already in front of them and a reload
- * would lose it. A cached flag would make that not work and give no hint why.
- */
-export function isWheelTraceOn(): boolean {
-  if (typeof window === 'undefined') return false
-  try {
-    return window.localStorage.getItem(WHEEL_TRACE_FLAG) === '1'
-  } catch {
-    return false
-  }
-}
-
-export function appendWheelTrace(line: string): void {
-  if (typeof window === 'undefined') return
-  const host = window as unknown as WheelTraceHost
-  if (!host.__wheelTrace) host.__wheelTrace = []
-  host.__wheelTrace.push(line)
-  if (host.__wheelTrace.length > WHEEL_TRACE_LIMIT) {
-    host.__wheelTrace.splice(0, host.__wheelTrace.length - WHEEL_TRACE_LIMIT)
-  }
-  console.log(line)
-}
+export const isWheelTraceOn = wheelTraceLog.isOn
+export const appendWheelTrace = wheelTraceLog.append

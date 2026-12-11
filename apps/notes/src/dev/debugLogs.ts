@@ -1,0 +1,36 @@
+/**
+ * THE DESKTOP'S DEBUGGING LOGS, registered with the shared Debugging section
+ * (`@thockdown/interaction/debugLogs`, drawn in Options > Debugging by
+ * `DebugLogPanel`). Each is a trace that builds nothing while off; its switch
+ * is a `localStorage` flag, so a log left on stays on across a restart.
+ */
+import { registerDebugLogs } from '@thockdown/interaction/debugLogs'
+import { failuresDebugLog } from '@thockdown/interaction/failuresDebugLog'
+import { scrollTraceLog } from '@thockdown/interaction/scrollTrace'
+import { beatTraceLog } from '@thockdown/visualizer/sound/beatTrace'
+import { cageTraceLog } from '../editor/cageTrace'
+import { inputLagLog } from '../shared/inputLagTrace'
+import { backgroundWorkTraceLog } from '../shared/backgroundWork'
+import { wheelTraceLog } from '../scroll/wheelTrace'
+import { settleTraceLog } from '../editorSection/previewSettleTrace'
+import { frameCostTraceLog } from '../editorSection/previewFrameCostTrace'
+import { findMarkingTraceLog } from '../editorSection/findMarkingTrace'
+import { focusTraceLog } from './focusDiagnostics'
+import { mediaKeyTraceLog } from './mediaKeyTrace'
+
+export function installDebugLogs(): void {
+  registerDebugLogs([
+    failuresDebugLog,
+    inputLagLog,
+    cageTraceLog,
+    wheelTraceLog,
+    scrollTraceLog,
+    settleTraceLog,
+    frameCostTraceLog,
+    findMarkingTraceLog,
+    focusTraceLog,
+    backgroundWorkTraceLog,
+    mediaKeyTraceLog,
+    beatTraceLog,
+  ])
+}

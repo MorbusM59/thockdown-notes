@@ -1,7 +1,7 @@
 // What scrolling the render view actually costs, per frame.
 //
-// `localStorage['thockdown:debug-frame-cost'] = '1'`, scroll, read the line
-// it prints when you stop. Attaches nothing when unset.
+// Options > Debugging, Reader frame cost: switch on, scroll, then show the
+// line it writes when you stop. Builds nothing while off.
 //
 // ## What this is for
 //
@@ -31,39 +31,18 @@
 // and the dropped-frame count are the numbers that describe what a reader
 // feels; the median only says whether the baseline is healthy.
 
-const FRAME_COST_FLAG = 'thockdown:debug-frame-cost'
-const FRAME_COST_LIMIT = 200
+import { createTraceLog } from '@thockdown/interaction/debugLogs'
 
-/** How long after the last scroll event the recording is considered over. */
+/** The reader's frame-cost trace, a log of Options > Debugging. */
+export const frameCostTraceLog = createTraceLog({ id: 'reader-frame-cost', label: 'Reader frame cost', icon: 'fa-gauge', flag: 'thockdown:debug-frame-cost', limit: 200, consolePrefix: '[frame-cost]' })
+
 const FRAME_COST_QUIET_MS = 250
 
 /** Above this, a frame did not make its slot. 16.7ms is one frame at 60Hz; 1.5x of it is a miss nobody argues about. */
 const DROPPED_FRAME_MS = 25
 
-interface FrameCostHost {
-  __previewFrameCostTrace?: string[]
-}
-
-/** Read live, not latched -- see scrollTrace.ts's isScrollTraceOn for why. */
-export function isFrameCostTraceOn(): boolean {
-  if (typeof window === 'undefined') return false
-  try {
-    return window.localStorage.getItem(FRAME_COST_FLAG) === '1'
-  } catch {
-    return false
-  }
-}
-
-function appendFrameCost(line: string): void {
-  if (typeof window === 'undefined') return
-  const host = window as unknown as FrameCostHost
-  if (!host.__previewFrameCostTrace) host.__previewFrameCostTrace = []
-  host.__previewFrameCostTrace.push(line)
-  if (host.__previewFrameCostTrace.length > FRAME_COST_LIMIT) {
-    host.__previewFrameCostTrace.splice(0, host.__previewFrameCostTrace.length - FRAME_COST_LIMIT)
-  }
-  console.log('[frame-cost] ' + line)
-}
+export const isFrameCostTraceOn = frameCostTraceLog.isOn
+const appendFrameCost = frameCostTraceLog.append
 
 /** What the run should say about the document it was measured on. */
 export interface FrameCostContext {

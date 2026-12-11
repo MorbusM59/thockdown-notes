@@ -2,6 +2,7 @@ import { unified } from 'unified'
 import remarkParse from 'remark-parse'
 import remarkGfm from 'remark-gfm'
 import type { MdastAstNode } from './mdastShape'
+import { inputLagLog, traceInputLag } from '../shared/inputLagTrace'
 
 
 
@@ -418,9 +419,8 @@ function shiftRange(range: PreviewBlockRange, delta: number): PreviewBlockRange 
  * because the diagnostic is what someone reads instead of the code.
  */
 function debugLogDeclined(reason: string): void {
-  if (typeof window === 'undefined') return
-  if (window.localStorage.getItem('thockdown:debug-input-lag') !== '1') return
-  console.log(`[input-lag] splitPreviewBlocksWithoutFullParse -> null, worker will parse (${reason})`)
+  if (!inputLagLog.isOn()) return
+  traceInputLag(`[input-lag] splitPreviewBlocksWithoutFullParse -> null, worker will parse (${reason})`)
 }
 
 export function splitPreviewBlocksWithoutFullParse(
