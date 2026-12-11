@@ -1,5 +1,6 @@
 import { volumeGain } from '@thockdown/audio/volumeLaw'
 import { playOrderOf, sanitizePlayMode, sanitizePlayOrder, type PlayMode, type PlayOrder } from '@thockdown/visualizer/shared/musicPool'
+import { installMixSoundscape } from '@thockdown/visualizer/sound/mixTransport'
 import { encodeTooltip } from '@thockdown/interaction/tooltipContent'
 import { DEFAULT_VISUALIZER_STATE, NEUTRAL_VISUALIZER_PRESET, VISUALIZER_PRESET_KIND, editVisualizerState, sanitizeVisualizerPresetPreferences, shownVisualizer, type VisualizerPresetPreferences, type VisualizerState } from '@thockdown/visualizer/shared/visualizerPresets'
 import { DEFAULT_VISUALIZER_FONT, sanitizeVisualizerFont, visualizerFontForMode, type VisualizerFont } from '@thockdown/visualizer/shared/visualizerFont'
@@ -2318,6 +2319,15 @@ function App() {
   useEffect(() => {
     if (!musicHeard) setMusicIsScheduled(false)
   }, [musicHeard])
+  // The soundscape as a song picked from the pool reaches it (mixTransport.ts's startMixForPick).
+  const desktopSoundscapeHeard = scheduleRunHeard || (soundscapePreferences.enabled && soundscapeChannel)
+  useEffect(() => {
+    installMixSoundscape({
+      heard: desktopSoundscapeHeard,
+      set: (mode) => setSoundscapePreferences((current) => ({ ...current, enabled: mode === 'playing' })),
+    })
+    return () => installMixSoundscape(null)
+  }, [desktopSoundscapeHeard])
   const regularHeard = !scheduleRunHeard && ((musicHeard && !musicIsScheduled) || (soundscapePreferences.enabled && soundscapeChannel))
   const publishSession = useCallback(() => {
     const session = sessionRef.current
@@ -8792,7 +8802,7 @@ ${markdownHtml}
                             onOpenPool={openPoolAtSong}
                             timeLeft={timeLeftMs >= 0 ? remainingText(timeLeftMs) : null}
                             soundscape={soundscapePreferences.enabled ? 'playing' : 'stopped'}
-                            soundscapeHeard={scheduleRunHeard || (soundscapePreferences.enabled && soundscapeChannel)}
+                            soundscapeHeard={desktopSoundscapeHeard}
                             onSoundscapeTransport={(mode) => setSoundscapePreferences((current) => ({ ...current, enabled: mode === 'playing' }))}
                             onPause={() => setSoundscapePreferences((current) => ({ ...current, enabled: false }))}
                             soundscapeChannel={soundscapeChannel}

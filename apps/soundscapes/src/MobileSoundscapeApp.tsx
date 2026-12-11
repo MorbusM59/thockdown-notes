@@ -119,7 +119,7 @@ import { publishSoundstageControls, soundstageControlsFor, steppedSoundstagePref
 import { loadTab, saveTab, type MobileTab } from './mobileTabList'
 import { musicStageOf, nativeMusic } from './nativeMusic'
 import { setMusicChannel, setMusicStage, startMobileMusicPlayer } from './mobileMusicPlayer'
-import { mixHeard, switchSoundscapeChannel, toggleMix } from '@thockdown/visualizer/sound/mixTransport'
+import { installMixSoundscape, mixHeard, switchSoundscapeChannel, toggleMix } from '@thockdown/visualizer/sound/mixTransport'
 import { cueTrackerHit } from '@thockdown/visualizer/sound/musicBeat'
 import type { OrbGestures } from '@thockdown/visualizer/visualizer/orbGestures'
 import { loadBeatSettings, loadVisualizerDouble, loadVisualizerFont, loadVisualizerOrientation, loadVisualizerState, saveBeatSettings, saveVisualizerDouble, saveVisualizerFont, saveVisualizerOrientation, saveVisualizerState } from './visualizerStore'
@@ -653,6 +653,12 @@ export function MobileSoundscapeApp() {
     if (mode !== 'stopped') setSource('regular')
     setPreferences((current) => (current.enabled === (mode === 'playing') ? current : { ...current, enabled: mode === 'playing' }))
   }, [])
+
+  // The soundscape as a song picked from the pool reaches it (mixTransport.ts's startMixForPick).
+  useEffect(() => {
+    installMixSoundscape({ heard: soundscapeHeard, set: setRegularMode })
+    return () => installMixSoundscape(null)
+  }, [soundscapeHeard, setRegularMode])
 
   // A soundscape tapped in the Soundscapes tab (Joe 2026-12-01): it becomes
   // the active one and is heard alone, whatever played before: the music
