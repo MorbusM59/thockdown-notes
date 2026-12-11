@@ -557,6 +557,12 @@ export function applyDocumentTheme(root: HTMLElement, loadout: Pick<ThemeLoadout
   if (!bases) {
     bases = new Map()
     tokenBaseValues.set(root, bases)
+    // The bases are the STYLESHEET's values, so any value a previous copy of
+    // this module wrote inline is taken off first. Without this, a module
+    // reload (a hot update in development) read its own scaled output back as
+    // the original: at a shadow strength of 0 every shadow became 0 for good
+    // and the slider stopped doing anything.
+    for (const token of [...BORDER_ALPHA_TOKENS, ...BOX_SHADOW_ALPHA_TOKENS]) root.style.removeProperty(token)
   }
   const computed = getComputedStyle(root)
   const scale = (tokens: readonly string[], factor: number) => {
