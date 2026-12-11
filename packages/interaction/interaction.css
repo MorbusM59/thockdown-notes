@@ -1434,3 +1434,23 @@
   user-select: text;
   color:       var(--color-text-base);
 }
+
+/* A button group (ButtonGroup.tsx): its buttons at the small gap, square
+   where two of them meet. */
+.button-group {
+  display:          grid;
+  grid-auto-flow:   column;
+  grid-auto-columns: minmax(0, 1fr);
+  column-gap:       var(--spacing-small);
+  min-width:        0;
+}
+
+.button-group > :not(:first-child) {
+  border-top-left-radius:    0;
+  border-bottom-left-radius: 0;
+}
+
+.button-group > :not(:last-child) {
+  border-top-right-radius:    0;
+  border-bottom-right-radius: 0;
+}

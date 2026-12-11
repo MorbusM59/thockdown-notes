@@ -63,6 +63,7 @@ export function LayoutPresetGrid({
         onContextMenu: onCustomContextMenu,
       } : { onContextMenu: onCustomContextMenu })}
       trailing={trailing}
+      grouped={scope === 'factory'}
     />
   )
 }

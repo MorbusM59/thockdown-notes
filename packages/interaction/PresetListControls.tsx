@@ -1,5 +1,6 @@
 import { useEffect, useRef, useSyncExternalStore, type ButtonHTMLAttributes, type ReactNode } from 'react'
 
+import { ButtonGroup } from '@thockdown/interaction/ButtonGroup'
 import { DockEntryRow } from '@thockdown/interaction/DockEntryRow'
 import { armHold, HOLD_CONFIRM_MS } from '@thockdown/interaction/holdTiming'
 import { PresetMark } from '@thockdown/interaction/PresetMark'
@@ -83,6 +84,7 @@ export function PresetGrid<S>({ kind, list, onChange, idPrefix, label, plural, c
         },
       } : null}
       trailing={trailing}
+      grouped={scope === 'factory'}
     />
   )
 }
@@ -94,7 +96,7 @@ export function PresetGrid<S>({ kind, list, onChange, idPrefix, label, plural, c
  * the database's layout rows. `entryProps` adds what only some entries have
  * (a custom layout's export hold).
  */
-export function PresetChipGrid<Id extends string | number, E extends { id: Id } & Parameters<typeof PresetMark>[0]['preset']>({ label, entries, activeId, onSelect, create, entryProps, trailing }: {
+export function PresetChipGrid<Id extends string | number, E extends { id: Id } & Parameters<typeof PresetMark>[0]['preset']>({ label, entries, activeId, onSelect, create, entryProps, trailing, grouped = false }: {
   label: string
   entries: E[]
   activeId: Id | null
@@ -103,10 +105,10 @@ export function PresetChipGrid<Id extends string | number, E extends { id: Id } 
   entryProps?: (entry: E) => ButtonHTMLAttributes<HTMLButtonElement> & { 'data-secondary-press'?: 'action' | 'none' }
   /** A cell after the entries and the plus (a section row's own action, e.g. Keystroke Sounds' mute). */
   trailing?: ReactNode
+  /** Whether the entries are drawn as one bundle (ButtonGroup), as a section row draws them beside its own action. */
+  grouped?: boolean
 }) {
-  return (
-    <div className="options-loadout-grid" role="group" aria-label={label}>
-      {entries.map((entry) => (
+  const chips = entries.map((entry) => (
         <button
           key={entry.id}
           type="button"
@@ -120,7 +122,10 @@ export function PresetChipGrid<Id extends string | number, E extends { id: Id } 
         >
           <PresetMark preset={entry} />
         </button>
-      ))}
+      ))
+  return (
+    <div className="options-loadout-grid" role="group" aria-label={label}>
+      {grouped ? <ButtonGroup span={entries.length}>{chips}</ButtonGroup> : chips}
       {create ? <button
         type="button"
         className="btn-icon options-chip options-loadout-btn options-loadout-plus"
