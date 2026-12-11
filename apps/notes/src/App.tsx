@@ -2226,6 +2226,12 @@ function App() {
   // the live settings ARE the active preset's.
   const [keystrokeSoundPreferences, setKeystrokeSoundPreferences] = useState<KeystrokeSoundPreferences>(DEFAULT_KEYSTROKE_SOUND_PREFERENCES)
   const keystrokeSound = useMemo(() => activePreset(KEYSTROKE_SOUND_KIND, keystrokeSoundPreferences).settings, [keystrokeSoundPreferences])
+  // A preset chosen (or created) in Keystroke Sounds' grids: Mute is a choice
+  // beside the presets there, so choosing one of them also ends the mute.
+  const chooseKeystrokeSound = useCallback((list: KeystrokeSoundPreferences) => {
+    setKeystrokeSoundPreferences(list)
+    setFeatures((previous) => (previous.keySounds ? previous : { ...previous, keySounds: true }))
+  }, [])
   useBeatFeedback(features.visualizer, beatSettings, visualizer, visualizerColors, flashClock, isVisualizerMode, uiMode)
   // The setting lives in a module store (the preview's img component and the
   // export read it there); App subscribes so the persisted snapshot follows it.
@@ -7393,20 +7399,23 @@ ${markdownHtml}
         <PresetGrid
           kind={KEYSTROKE_SOUND_KIND}
           list={keystrokeSoundPreferences}
-          onChange={setKeystrokeSoundPreferences}
+          onChange={chooseKeystrokeSound}
           idPrefix="keys"
           label="Keystroke sounds"
           plural="a keystroke sound"
           scope="factory"
+          showsActive={features.keySounds}
           trailing={(
-            // Mute: the Keystroke sounds feature switch (FeatureToggleBar), lit while muted.
+            // Mute, one choice among the presets: it is the Keystroke sounds
+            // feature switch (FeatureToggleBar) off, and choosing a preset
+            // turns it back on (chooseKeystrokeSound).
             <button
               type="button"
               className={`btn-icon options-chip options-loadout-btn${features.keySounds ? '' : ' is-active'}`}
-              data-tooltip={features.keySounds ? 'Mute' : 'Unmute'}
-              aria-label={features.keySounds ? 'Mute keystroke sounds' : 'Unmute keystroke sounds'}
+              data-tooltip="Mute"
+              aria-label="Mute keystroke sounds"
               aria-pressed={!features.keySounds}
-              onClick={() => setFeatures((previous) => ({ ...previous, keySounds: !previous.keySounds }))}
+              onClick={() => setFeatures((previous) => ({ ...previous, keySounds: false }))}
             >
               <span className="fa-solid fa-ban" aria-hidden="true" />
             </button>
@@ -9298,7 +9307,8 @@ ${markdownHtml}
                         keystrokeSound={keystrokeSound}
                         setKeystrokeSound={editKeystrokeSound}
                         keystrokeSoundPreferences={keystrokeSoundPreferences}
-                        onKeystrokeSoundPreferencesChange={setKeystrokeSoundPreferences}
+                        onKeystrokeSoundPreferencesChange={chooseKeystrokeSound}
+                        isKeystrokeSoundMuted={!features.keySounds}
                         openPresetSubsection={openPresetSubsection}
                         onOpenPresetSubsectionChange={setOpenPresetSubsection}
                         soundscapePreferences={soundscapePreferences}

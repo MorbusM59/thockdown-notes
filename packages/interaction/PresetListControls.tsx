@@ -43,7 +43,7 @@ interface PresetListHostProps<S> {
   onChange: (list: PresetList<S>) => void
 }
 
-export function PresetGrid<S>({ kind, list, onChange, idPrefix, label, plural, creates = true, scope = 'all', trailing }: PresetListHostProps<S> & {
+export function PresetGrid<S>({ kind, list, onChange, idPrefix, label, plural, creates = true, scope = 'all', trailing, showsActive = true }: PresetListHostProps<S> & {
   /**
    * Which entries the grid holds: every one, or the list split in two -- the
    * factory entries in a view's section row, and the reader's own (with the
@@ -52,6 +52,8 @@ export function PresetGrid<S>({ kind, list, onChange, idPrefix, label, plural, c
   scope?: 'all' | 'factory' | 'custom'
   /** A cell after the entries (the section row's own action), or nothing. */
   trailing?: ReactNode
+  /** False while a choice outside the list stands in for it (Keystroke Sounds' mute): no entry is marked. */
+  showsActive?: boolean
   /** Whether the grid ends in the plus that creates an entry; false where the grid only picks (the phone's dashboard). */
   creates?: boolean
   /** Prefix of a new entry's id. */
@@ -69,7 +71,7 @@ export function PresetGrid<S>({ kind, list, onChange, idPrefix, label, plural, c
     <PresetChipGrid
       label={label}
       entries={entries}
-      activeId={list.activeId}
+      activeId={showsActive ? list.activeId : null}
       onSelect={(id) => onChange(selectPreset(kind, list, id))}
       create={creates && scope !== 'factory' ? {
         label: `Create ${plural}`,

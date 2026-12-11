@@ -507,6 +507,8 @@ export interface SidebarOptionsPanelProps {
   keystrokeSound: KeystrokeSoundSettings
   setKeystrokeSound: (patch: Partial<KeystrokeSoundSettings>) => void
   keystrokeSoundPreferences: KeystrokeSoundPreferences
+  /** Mute is chosen in Keystroke Sounds' section row (App.tsx): no preset is marked as the choice. */
+  isKeystrokeSoundMuted: boolean
   onKeystrokeSoundPreferencesChange: (preferences: KeystrokeSoundPreferences) => void
   /**
    * Set when the panel is drawn as another sidebar view rather than as
@@ -753,6 +755,7 @@ export function SidebarOptionsPanel({
   keystrokeSound,
   setKeystrokeSound,
   keystrokeSoundPreferences,
+  isKeystrokeSoundMuted,
   onKeystrokeSoundPreferencesChange,
   openPresetSubsection,
   onOpenPresetSubsectionChange,
@@ -2033,6 +2036,7 @@ export function SidebarOptionsPanel({
             label="Custom keystroke sounds"
             plural="a keystroke sound"
             scope="custom"
+          showsActive={!isKeystrokeSoundMuted}
           />
         </div>
         <OptionsFixedSection heading="Channels" iconClass="fa-layer-group">
