@@ -752,12 +752,19 @@
 .notes-sidebar > .sidebar-section-row {
   container-type: inline-size;
   --view-cell: calc((100cqw + 2 * var(--toolbar-options-gap) + 2px - 4 * var(--spacing-regular) - var(--spacing-small)) / 6);
+  /* A button is half a split view cell tall, in WHOLE pixels, and its glyph
+     is a whole number of pixels with the same parity, so the space above and
+     below the glyph is equal and whole: a fractional height (19.875px at the
+     default width) put the glyph's leftover half pixel at one edge only, and
+     it read as sitting low. */
+  --section-row-height: round(down, calc((var(--view-cell) - var(--spacing-small)) / 2), 1px);
+  --section-row-glyph:  calc(var(--section-row-height) - 2 * round(calc((var(--section-row-height) - var(--view-cell) * 0.27 - var(--spacing-small)) / 2), 1px));
 }
 
 .notes-sidebar > .sidebar-section-row > .options-loadout-grid {
   flex:                  1 1 auto;
   grid-template-columns: repeat(6, minmax(0, 1fr));
-  grid-auto-rows:        calc((var(--view-cell) - var(--spacing-small)) / 2);
+  grid-auto-rows:        var(--section-row-height);
 }
 
 .notes-sidebar > .sidebar-section-row .options-loadout-btn {
@@ -765,6 +772,6 @@
   min-width:    0;
   height:       100%;
   aspect-ratio: auto;
-  /* The split view cells' glyph size (27cqw of a view cell, above). */
-  font-size:    calc(var(--view-cell) * 0.27 + var(--spacing-small));
+  /* The split view cells' glyph size (27cqw of a view cell), snapped above. */
+  font-size:    var(--section-row-glyph);
 }
