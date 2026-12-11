@@ -1,13 +1,13 @@
 /**
- * THE APP'S FRAME, which may be turned a quarter on the screen.
+ * THE APP'S FRAME, which may be turned on the screen.
  *
- * The phone's landscape visualizer is not an Android rotation: the activity
- * stays in portrait, and the page turns its own root (`.app-saturate-wrapper`)
- * a quarter turn clockwise with CSS, laid out at the screen's height
- * by its width. Android never learns of it, so there is no resize of the
- * window's surface, no system rotation animation and no frame of the old
- * orientation drawn at the new size: the turn is one React commit. The phone
- * is held with its top to the right.
+ * The phone's visualizer can be shown in four orientations, and none of them
+ * is an Android rotation: the activity stays in portrait, and the page turns
+ * its own root (`.app-saturate-wrapper`) with CSS, laid out at the screen's
+ * height by its width for a quarter turn. Android never learns of it, so
+ * there is no resize of the window's surface, no system rotation animation
+ * and no frame of the old orientation drawn at the new size: a turn is one
+ * React commit.
  *
  * Everything inside the turned root lays out in FRAME coordinates, but the
  * browser still reports pointer positions (`clientX`/`clientY`) and boxes
@@ -17,55 +17,87 @@
  * threshold) are the same in either and need nothing. `elementFromPoint` and
  * hit testing take screen coordinates and need nothing either.
  *
- * Mapping, with W the screen's width in CSS px: a frame point (fx, fy) is
- * drawn at screen (W - fy, fx), so screen (sx, sy) is frame (sy, W - sx).
+ * Mappings, with W and H the screen's width and height in CSS px:
+ *  -  90 (clockwise):        frame (fx, fy) is screen (W - fy, fx)
+ *  - 180 (upside down):      frame (fx, fy) is screen (W - fx, H - fy)
+ *  - 270 (counter-clockwise): frame (fx, fy) is screen (fy, H - fx)
  */
 
-let turned = false
+/** How far the frame is turned, clockwise, in degrees. */
+export type FrameTurn = 0 | 90 | 180 | 270
+
+export const FRAME_TURNS: readonly FrameTurn[] = [0, 90, 180, 270]
+
+export function isFrameTurn(value: unknown): value is FrameTurn {
+  return value === 0 || value === 90 || value === 180 || value === 270
+}
+
+let turn: FrameTurn = 0
 const listeners = new Set<() => void>()
 
+/** The frame's turn now. */
+export function frameTurn(): FrameTurn {
+  return turn
+}
+
 /**
- * Sets whether the frame is turned. Called by the one owner of the turn
- * (the phone app) in the same render that applies `TURNED_FRAME_CLASS`, so a
- * child measuring in its layout effect already reads the new mapping.
+ * Sets the frame's turn. Called by the one owner of the turn (the phone app)
+ * in the same render that applies `frameTurnClass`, so a child measuring in
+ * its layout effect already reads the new mapping.
  */
-export function setFrameTurned(next: boolean): void {
-  if (next === turned) return
-  turned = next
+export function setFrameTurn(next: FrameTurn): void {
+  if (next === turn) return
+  turn = next
   for (const listener of listeners) listener()
 }
 
-/** Calls `listener` whenever the frame turns or turns back. Returns the unsubscriber. */
+/** Calls `listener` whenever the frame's turn changes. Returns the unsubscriber. */
 export function subscribeFrameTurn(listener: () => void): () => void {
   listeners.add(listener)
   return () => listeners.delete(listener)
 }
 
-/** The class that turns the root; its rule is with the one app that turns (the phone's `mobile.css`). */
-export const TURNED_FRAME_CLASS = 'is-frame-turned'
+/** The class that turns the root, none for upright; the rules are with the one app that turns (the phone's `mobile.css`). */
+export function frameTurnClass(value: FrameTurn): string | null {
+  return value === 0 ? null : `is-frame-turned-${value}`
+}
 
-/** The frame's size in CSS px: the window's, swapped while turned. */
+/** The frame's size in CSS px: the window's, swapped for a quarter turn. */
 export function frameSize(): { width: number; height: number } {
-  return turned
+  return turn === 90 || turn === 270
     ? { width: window.innerHeight, height: window.innerWidth }
     : { width: window.innerWidth, height: window.innerHeight }
 }
 
 /** A screen point (`clientX`, `clientY`) in frame coordinates. */
 export function framePoint(clientX: number, clientY: number): { x: number; y: number } {
-  return turned ? { x: clientY, y: window.innerWidth - clientX } : { x: clientX, y: clientY }
+  switch (turn) {
+    case 90: return { x: clientY, y: window.innerWidth - clientX }
+    case 180: return { x: window.innerWidth - clientX, y: window.innerHeight - clientY }
+    case 270: return { x: window.innerHeight - clientY, y: clientX }
+    default: return { x: clientX, y: clientY }
+  }
 }
 
 /** A screen-space movement (dx, dy) as a frame-space movement. */
 export function frameDelta(dx: number, dy: number): { x: number; y: number } {
-  return turned ? { x: dy, y: -dx } : { x: dx, y: dy }
+  switch (turn) {
+    case 90: return { x: dy, y: -dx }
+    case 180: return { x: -dx, y: -dy }
+    case 270: return { x: -dy, y: dx }
+    default: return { x: dx, y: dy }
+  }
 }
 
-/** An element's box in frame coordinates (a quarter turn keeps it axis-aligned). */
+/** An element's box in frame coordinates (a turn by quarters keeps it axis-aligned). */
 export function frameRect(element: Element): { left: number; top: number; width: number; height: number } {
   const rect = element.getBoundingClientRect()
-  if (!turned) return { left: rect.left, top: rect.top, width: rect.width, height: rect.height }
-  return { left: rect.top, top: window.innerWidth - rect.right, width: rect.height, height: rect.width }
+  switch (turn) {
+    case 90: return { left: rect.top, top: window.innerWidth - rect.right, width: rect.height, height: rect.width }
+    case 180: return { left: window.innerWidth - rect.right, top: window.innerHeight - rect.bottom, width: rect.width, height: rect.height }
+    case 270: return { left: window.innerHeight - rect.bottom, top: rect.left, width: rect.height, height: rect.width }
+    default: return { left: rect.left, top: rect.top, width: rect.width, height: rect.height }
+  }
 }
 
 /** A screen point relative to `element`'s top-left corner, in frame coordinates. */

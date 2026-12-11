@@ -109,8 +109,8 @@ import { DEFAULT_MUSIC_SET_LIST_GROUPING, type MusicSetListGrouping } from '@tho
 import { DashboardOptions, MobileTabSelector } from './MobileTabs'
 import type { FontControlsProps } from '@thockdown/interaction/FontControls'
 import { resolveUiFontFamily, UI_FONT_OPTIONS, type UiFontKey } from '@thockdown/look/uiTypography'
-import { useVisualizerLandscape } from './useVisualizerLandscape'
-import { setFrameTurned, TURNED_FRAME_CLASS } from '@thockdown/interaction/screenFrame'
+import { frameTurnClass, setFrameTurn, type FrameTurn } from '@thockdown/interaction/screenFrame'
+import { VisualizerOrientationPicker } from './VisualizerOrientationPicker'
 import { subscribeLaunchTarget } from './launchTarget'
 import { SoundstagesDock, SoundstagesTab } from '@thockdown/visualizer/soundstage/SoundstagesTab'
 import { loadSoundstages, saveSoundstages } from './soundstageStore'
@@ -122,7 +122,7 @@ import { setMusicChannel, setMusicStage, startMobileMusicPlayer } from './mobile
 import { mixHeard, switchSoundscapeChannel, toggleMix } from '@thockdown/visualizer/sound/mixTransport'
 import { cueTrackerHit } from '@thockdown/visualizer/sound/musicBeat'
 import type { OrbGestures } from '@thockdown/visualizer/visualizer/orbGestures'
-import { loadBeatSettings, loadVisualizerDouble, loadVisualizerFont, loadVisualizerState, saveBeatSettings, saveVisualizerDouble, saveVisualizerFont, saveVisualizerState } from './visualizerStore'
+import { loadBeatSettings, loadVisualizerDouble, loadVisualizerFont, loadVisualizerOrientation, loadVisualizerState, saveBeatSettings, saveVisualizerDouble, saveVisualizerFont, saveVisualizerOrientation, saveVisualizerState } from './visualizerStore'
 import { DEFAULT_VISUALIZER_FONT } from '@thockdown/visualizer/shared/visualizerFont'
 import { VisualizerFontControls } from '@thockdown/visualizer/visualizer/VisualizerFontControls'
 import { monoFontFamily } from '@thockdown/visualizer/visualizer/visualizerFonts'
@@ -342,6 +342,9 @@ export function MobileSoundscapeApp() {
   useEffect(() => saveVisualizerFont(visualizerFont), [visualizerFont])
   const [visualizerDouble, setVisualizerDouble] = useState(loadVisualizerDouble)
   useEffect(() => saveVisualizerDouble(visualizerDouble), [visualizerDouble])
+  // How the visualizer is turned on the screen (screenFrame.ts), chosen in the Visualizer tab's Modes.
+  const [visualizerOrientation, setVisualizerOrientation] = useState(loadVisualizerOrientation)
+  useEffect(() => saveVisualizerOrientation(visualizerOrientation), [visualizerOrientation])
   // What the screen shows NOW, which follows the visualizer's open state and
   // double size through one fixed sequence (useDisplayMode.ts).
   const display = useDisplayMode(visualizerOpen, visualizerDouble, loadVisualizerPage)
@@ -620,7 +623,6 @@ export function MobileSoundscapeApp() {
     },
     tap: toggleClip,
   })
-  const [visualizerLandscape, setVisualizerLandscape] = useVisualizerLandscape()
 
   // A browser (not the native shell, which allows playback without a
   // gesture) keeps the audio context suspended until the first touch.
@@ -757,14 +759,6 @@ export function MobileSoundscapeApp() {
     }))
   // The visualizer's modes, in the Visualizer tab's Modes section.
   const visualizerModes: DockChoice[] = [
-    {
-      // The visualizer's orientation, applied only while it is open (display.ts).
-      id: 'orientation',
-      label: visualizerLandscape ? 'Show the visualizer upright' : 'Show the visualizer sideways',
-      active: visualizerLandscape,
-      face: <span className={`fa-solid fa-mobile-screen-button${visualizerLandscape ? ' fa-rotate-90' : ''}`} aria-hidden="true" />,
-      onPick: () => setVisualizerLandscape(!visualizerLandscape),
-    },
     {
       // Double size: the desktop's button and glyph (EditorToolbar.tsx).
       id: 'double',
@@ -911,20 +905,21 @@ export function MobileSoundscapeApp() {
                   : null
   }
 
-  // The landscape visualizer turns the app's root with CSS (screenFrame.ts).
+  // A turned visualizer turns the app's root with CSS (screenFrame.ts).
   // The mapping is set here, in the render that applies the class, because a
   // child's layout effect (GridWave's measure) runs before any of this
   // component's effects and must already read the turned frame. Idempotent,
   // and `display` is committed state, so a render that is not committed
   // cannot leave it wrong for long.
-  const frameTurned = display.visualizer && visualizerLandscape
-  setFrameTurned(frameTurned)
+  const turn: FrameTurn = display.visualizer ? visualizerOrientation : 0
+  setFrameTurn(turn)
+  const turnClass = frameTurnClass(turn)
 
   // The desktop's frame, outermost first (see shared/loadoutTheme.ts), so the
   // shared stylesheet and theme variables land where they expect to.
   return (
     <div className="app-root" style={theme.rootVariables}>
-      <div className={`app-saturate-wrapper${frameTurned ? ` ${TURNED_FRAME_CLASS}` : ''}`} style={{ ...theme.wrapperStyle, position: 'fixed', ...(frameTurned ? null : { inset: 0 }) }}>
+      <div className={`app-saturate-wrapper${turnClass ? ` ${turnClass}` : ''}`} style={{ ...theme.wrapperStyle, position: 'fixed', ...(turnClass ? null : { inset: 0 }) }}>
         {/* The linear and radial glaze are drawn by VisualizerGlaze from the
             LAYOUT's glaze at the visualizer's glaze settings, on every tab
             as in the visualizer; only the visualizer scene feeds it the
@@ -1015,6 +1010,7 @@ export function MobileSoundscapeApp() {
                 <AccordionGroup>
                   <AccordionSection ariaLabel="Modes" heading="Modes" iconClass="fa-sliders">
                     <div className="options-loadout-grid" role="group" aria-label="Modes">
+                      <VisualizerOrientationPicker value={visualizerOrientation} onChange={setVisualizerOrientation} />
                       {visualizerModes.map((mode) => (
                         <button
                           key={mode.id}
