@@ -502,8 +502,13 @@
   flex:          1 1 auto;
   min-width:     0;
   position:      relative;
-  padding:       0;
-  border:        var(--edge-border);
+  /* The 1px border is drawn by ::after, ABOVE the content, not by the shell:
+     content clipped at a border's inner curve leaves an anti-aliased seam of
+     the background between the two curves. Here the fill runs under the
+     border to the outer curve and the border covers its edge. The padding
+     keeps the border's 1px of layout. */
+  padding:       1px;
+  border:        none;
   outline:       var(--edge-outline);
   border-radius: var(--border-radius-regular);
   background:    transparent;
@@ -525,14 +530,15 @@
   content:        '';
   position:       absolute;
   inset:          0;
-  border-radius:  var(--edge-inner-radius);
+  border:         var(--edge-border);
+  border-radius:  inherit;
   pointer-events: none;
   box-shadow:     var(--box-shadow-inverted-light);
   z-index:        4;
   transition: box-shadow 350ms ease-out;
 }
 
-.editor-section-column.is-active .editor-shell {
+.editor-section-column.is-active .editor-shell::after {
   border-color: var(--color-border-dark-70);
 }
 

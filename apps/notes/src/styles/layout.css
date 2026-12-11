@@ -136,8 +136,12 @@
 }
 .app-grid.is-immersive .editor-shell {
   margin: 0;
-  border: none;
+  padding: 0;
+  outline: none;
   border-radius: 0;
+}
+.app-grid.is-immersive .editor-shell::after {
+  border: none;
 }
 .app-grid.is-immersive .editor-stage {
   border-radius: 0;
