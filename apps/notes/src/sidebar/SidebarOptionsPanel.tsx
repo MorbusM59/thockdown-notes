@@ -14,7 +14,6 @@ import { BeatDetectionControls } from '@thockdown/visualizer/beat/BeatDetectionC
 import { ABOUT_LINKS, APP_VERSION, CREDITS } from '../about/about'
 import { AccordionGroup, AccordionSection } from '@thockdown/interaction/AccordionSection'
 import { OptionsFixedSection } from '@thockdown/interaction/OptionsFixedSection'
-import { PresetMark } from '@thockdown/interaction/PresetMark'
 import { CompactScrollbarSlider } from '@thockdown/interaction/CompactScrollbarSlider'
 import { FontSection } from '@thockdown/interaction/FontSection'
 import { VisualizerFontControls } from '@thockdown/visualizer/visualizer/VisualizerFontControls'
@@ -205,10 +204,11 @@ import {
   DEFAULT_GLAZE_SETTINGS,
   type GlazeSettings,
 } from '@thockdown/look/glaze'
-import { idKind, LOADOUT_MAX_CUSTOM_SLOTS, type UiLoadoutEntry } from '@thockdown/look/loadouts'
+import type { UiLoadoutEntry } from '@thockdown/look/loadouts'
 import { VISUALIZER_PRESET_KIND, type VisualizerPresetPreferences } from '@thockdown/visualizer/shared/visualizerPresets'
 import { KEYSTROKE_SOUND_KIND, KEYSTROKE_SOUND_RANGES, type KeystrokeSoundPreferences, type KeystrokeSoundSettings } from '../shared/keystrokeSounds'
 import { KeystrokeChannelOptions } from './KeystrokeChannelOptions'
+import { LayoutPresetGrid } from './LayoutPresetGrid'
 import { useOutputDevice } from '@thockdown/visualizer/sound/outputDevice'
 import { BeatLoopCalibration } from '@thockdown/visualizer/beat/BeatLoopCalibration'
 import { BEAT_LOOPS, startBeatLoop } from '../sound/beatLoopCalibration'
@@ -438,7 +438,6 @@ export interface SidebarOptionsPanelProps {
   uiFontScale: number
   setUiFontScale: (scale: number) => void
 
-  factoryPresetEntriesForCurrentMode: UiLoadoutEntry[]
   activeEntryForCurrentMode: UiLoadoutEntry | null
   selectLoadoutPreset: (id: number) => Promise<void>
   customSlotEntriesForCurrentMode: UiLoadoutEntry[]
@@ -694,7 +693,6 @@ export function SidebarOptionsPanel({
   setUiFontStyle,
   uiFontScale,
   setUiFontScale,
-  factoryPresetEntriesForCurrentMode,
   activeEntryForCurrentMode,
   selectLoadoutPreset,
   customSlotEntriesForCurrentMode,
@@ -1110,46 +1108,22 @@ export function SidebarOptionsPanel({
       </>) : null}
 
       {showsSection('layouts') ? (<>
-      {/* One flat list, as Music and Soundscapes have: the factory presets,
-          the saved layouts, then the unsaved changes while there are any. */}
-      <div className="preset-section">
-        <div className="options-loadout-grid" role="group" aria-label="Layout presets">
-          {[...factoryPresetEntriesForCurrentMode, ...customSlotEntriesForCurrentMode].map((entry) => {
-            const isCustom = idKind(entry.id) === 'custom'
-            return (
-              <button
-                key={entry.id}
-                type="button"
-                className={`btn-icon options-chip options-loadout-btn${activeEntryForCurrentMode?.id === entry.id ? ' is-active' : ''}`}
-                data-tooltip={isCustom ? entry.name : entry.name}
-                aria-label={entry.name}
-                aria-pressed={activeEntryForCurrentMode?.id === entry.id}
-                onClick={() => void selectLoadoutPreset(entry.id)}
-                {...(isCustom ? {
-                  onPointerDown: (event: PointerEvent<HTMLButtonElement>) => handleCustomLoadoutSlotRightPointerDown(event, entry.id),
-                  onPointerUp: cancelCustomLoadoutExportHold,
-                  onPointerCancel: cancelCustomLoadoutExportHold,
-                  onPointerLeave: cancelCustomLoadoutExportHold,
-                } : {})}
-                data-secondary-press={isCustom ? 'action' : 'none'}
-                onContextMenu={handleCustomLoadoutSlotContextMenu}
-              >
-                <PresetMark preset={entry} />
-              </button>
-            )
-          })}
-          <button
-            type="button"
-            className="btn-icon options-chip options-loadout-btn options-loadout-plus"
-            aria-label="Create a layout"
-            data-tooltip={customSlotEntriesForCurrentMode.length < LOADOUT_MAX_CUSTOM_SLOTS ? 'New layout' : 'No room for another layout'}
-            disabled={customSlotEntriesForCurrentMode.length >= LOADOUT_MAX_CUSTOM_SLOTS}
-            onClick={() => void createLoadout()}
-          >
-            <span className="options-loadout-plus-glyph fa-solid fa-plus" aria-hidden="true" />
-          </button>
+      {/* The factory layouts and the plus are in the view's section row (App.tsx); the reader's own come first here, and only when there are any. */}
+      {customSlotEntriesForCurrentMode.length > 0 ? (
+        <div className="preset-section">
+          <LayoutPresetGrid
+            scope="custom"
+            entries={customSlotEntriesForCurrentMode}
+            activeId={activeEntryForCurrentMode?.id ?? null}
+            onSelect={(id) => void selectLoadoutPreset(id)}
+            customCount={customSlotEntriesForCurrentMode.length}
+            onCreate={() => void createLoadout()}
+            onCustomPointerDown={handleCustomLoadoutSlotRightPointerDown}
+            onCustomHoldCancel={cancelCustomLoadoutExportHold}
+            onCustomContextMenu={handleCustomLoadoutSlotContextMenu}
+          />
         </div>
-      </div>
+      ) : null}
 
       <AccordionSection
         className="sidebar-options-section-colors"

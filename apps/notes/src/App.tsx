@@ -76,6 +76,7 @@ import { OptionsSectionBar } from './sidebar/OptionsSectionBar'
 import { SECTION_SELECTOR_GAP, SectionSelector, type SectionSelectorEntry } from './sidebar/SectionSelector'
 import { SoundscapeDock, SoundscapeIconPicker, SoundscapesView } from './sidebar/SoundscapesView'
 import { PresetDock, PresetGrid, PresetIconPicker } from '@thockdown/interaction/PresetListControls'
+import { LayoutPresetGrid } from './sidebar/LayoutPresetGrid'
 import { LayoutDock, LayoutIconPicker } from './sidebar/LayoutDock'
 import { applySoundscapePreset, DEFAULT_SOUNDSCAPE_PREFERENCES, sanitizeSoundscapePreferences, soundscapePresets, type SoundscapePreferences, type SoundscapePreset } from '@thockdown/soundscape/soundscape'
 import {
@@ -7332,6 +7333,19 @@ ${markdownHtml}
           onSelect={(tab) => { if (isSoundkeeperSection(tab)) handleViewModeButtonClick(tab) }}
           ariaLabel="Soundkeeper sections"
         />
+      ) : sidebarMode === 'layouts' ? (
+        // The factory layouts and the plus; the reader's own are in the view below (SidebarOptionsPanel).
+        <LayoutPresetGrid
+          scope="factory"
+          entries={factoryPresetEntriesForCurrentMode}
+          activeId={activeEntryForCurrentMode?.id ?? null}
+          onSelect={(id) => void selectLoadoutPreset(id)}
+          customCount={customSlotEntriesForCurrentMode.length}
+          onCreate={() => void createLoadout()}
+          onCustomPointerDown={handleCustomLoadoutSlotRightPointerDown}
+          onCustomHoldCancel={cancelCustomLoadoutExportHold}
+          onCustomContextMenu={handleCustomLoadoutSlotContextMenu}
+        />
       ) : sidebarMode === 'keystrokeSounds' ? (
         // The factory presets and the plus; the reader's own are in the view below (SidebarOptionsPanel).
         <PresetGrid
@@ -9152,7 +9166,6 @@ ${markdownHtml}
                         setUiFontStyle={setUiFontStyle}
                         uiFontScale={uiFontScale}
                         setUiFontScale={setUiFontScale}
-                        factoryPresetEntriesForCurrentMode={factoryPresetEntriesForCurrentMode}
                         activeEntryForCurrentMode={activeEntryForCurrentMode}
                         selectLoadoutPreset={selectLoadoutPreset}
                         customSlotEntriesForCurrentMode={customSlotEntriesForCurrentMode}
