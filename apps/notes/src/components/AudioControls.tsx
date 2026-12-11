@@ -2,7 +2,7 @@ import { encodeTooltip } from '@thockdown/interaction/tooltipContent'
 import { FADE_LONG_SEC } from '@thockdown/audio/fades'
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { traceMediaKey } from '../dev/mediaKeyTrace'
-import { mixHeard, switchMusicChannel, switchSoundscapeChannel, toggleMix } from '@thockdown/visualizer/sound/mixTransport'
+
 import type { MusicPoolFilter, MusicSet, MusicSongEntry, PlaylistSlot, PlaylistCountsResult } from '@thockdown/visualizer/shared/audioPlayer'
 import type { PlayMode, PlayOrder } from '@thockdown/visualizer/shared/musicPool'
 import { createPoolMatcher, samePoolFilter, songAlbumText, songArtistText, songTitleText } from '@thockdown/visualizer/shared/audioPlayer'
@@ -40,6 +40,9 @@ import { RESTORE_FADE_IN_SEC } from '@thockdown/soundscape/audioOutputBus'
 import { armHold, HOLD_CONFIRM_MS } from '@thockdown/interaction/holdTiming'
 import { isTextEntryElement } from '@thockdown/interaction/focusOwnership'
 import { beginBackgroundWork } from '../shared/backgroundWork'
+
+/** Two routes (the media session's action, the window's keydown) answering one media-key press within this window are one press. */
+const MEDIA_KEY_DEDUPE_MS = 400
 
 const VISUALIZER_DOUBLE_PRESS_MS = 300
 /** The desktop's native dialogs pick files or a folder, never both in one dialog: one add button each. */
@@ -897,8 +900,38 @@ export const AudioControls = memo(function AudioControls({
       ['previoustrack', () => { void mediaActionsRef.current.jumpSong(-1) }],
       ['nexttrack', () => { void mediaActionsRef.current.jumpSong(1) }],
     ]
-    for (const [action, handler] of actions) session.setActionHandler(action, handler)
+    // In Electron the media session's play/pause actions never fire for this
+    // page (traced: the MediaPlayPause keydown reaches the window and no
+    // action follows), so the key is also taken here. Both routes end in one
+    // intent per press, and a second route answering the same press within
+    // MEDIA_KEY_DEDUPE_MS is dropped, so a platform where both fire still
+    // toggles once.
+    let lastIntentAt = -Infinity
+    const once = (intend: () => void) => {
+      const now = performance.now()
+      if (now - lastIntentAt < MEDIA_KEY_DEDUPE_MS) return
+      lastIntentAt = now
+      intend()
+    }
+    const wrapped = actions.map(([action, handler]): [MediaSessionAction, MediaSessionActionHandler] =>
+      [action, (details) => once(() => handler(details))])
+    for (const [action, handler] of wrapped) session.setActionHandler(action, handler)
+    const onKeyDown = (event: KeyboardEvent) => {
+      const key = event.key
+      let intend: (() => void) | null = null
+      if (key === 'MediaPlayPause') intend = () => mixTapRef.current()
+      else if (key === 'MediaPlay') intend = () => { if (!mixHeardRef.current) mixTapRef.current() }
+      else if (key === 'MediaPause' || key === 'MediaStop') intend = () => { if (mixHeardRef.current) mixTapRef.current() }
+      else if (key === 'MediaTrackNext') intend = () => { void mediaActionsRef.current.jumpSong(1) }
+      else if (key === 'MediaTrackPrevious') intend = () => { void mediaActionsRef.current.jumpSong(-1) }
+      if (!intend || event.repeat) return
+      event.preventDefault()
+      traceMediaKey(() => `keydown ${key} handled (mix heard ${mixHeardRef.current})`)
+      once(intend)
+    }
+    window.addEventListener('keydown', onKeyDown)
     return () => {
+      window.removeEventListener('keydown', onKeyDown)
       for (const [action] of actions) session.setActionHandler(action, null)
     }
   }, [])
