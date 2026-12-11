@@ -2,6 +2,7 @@ import { encodeTooltip } from '@thockdown/interaction/tooltipContent'
 import { FADE_LONG_SEC } from '@thockdown/audio/fades'
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { traceMediaKey } from '../dev/mediaKeyTrace'
+import { tapTransport as runTransportTap } from './transportTap'
 import { mixHeard, switchMusicChannel, switchSoundscapeChannel, toggleMix } from '@thockdown/visualizer/sound/mixTransport'
 
 import type { MusicPoolFilter, MusicSet, MusicSongEntry, PlaylistSlot, PlaylistCountsResult } from '@thockdown/visualizer/shared/audioPlayer'
@@ -1193,19 +1194,10 @@ export const AudioControls = memo(function AudioControls({
   const setSoundscapeMode = (mode: 'playing' | 'paused') => onSoundscapePreferencesChange({ ...soundscapePreferences, enabled: mode === 'playing' })
   const pauseSoundscape = () => setSoundscapeMode('paused')
   // The transport's tap, the play button's and the OS media key's alike.
-  const tapTransport = () => {
-    // Nothing to play from: show the Songs section, where sets are filled and chosen.
-    if (scheduleHeard) {
-      traceMediaKey(() => 'tap: schedule off')
-      onScheduleOff()
-    } else if (!heard && musicChannel && activeSlots.length === 0 && !soundscapeChannel) {
-      traceMediaKey(() => 'tap: no sets, opens the library')
-      openMusicLibrary()
-    } else {
-      traceMediaKey(() => `tap: toggleMix (heard ${heard}, music channel ${musicChannel}, soundscape channel ${soundscapeChannel}, soundscape ${soundscapePreferences.enabled})`)
-      traceMediaKey(() => `tap: did ${toggleMix(heard, setSoundscapeMode, pauseSoundscape)}`)
-    }
-  }
+  const tapTransport = () => runTransportTap(
+    { scheduleHeard, heard, musicChannel, soundscapeChannel, hasActiveSets: activeSlots.length > 0, soundscapeEnabled: soundscapePreferences.enabled },
+    { scheduleOff: onScheduleOff, openMusicLibrary, setSoundscapeMode, pauseSoundscape },
+  )
   mixTapRef.current = tapTransport
   mixHeardRef.current = heard
   useEffect(() => { window.windowControls?.setMixHeard?.(heard) }, [heard])
