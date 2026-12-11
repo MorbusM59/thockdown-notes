@@ -488,7 +488,7 @@
      with overflow-clip-margin). */
   --edge-outline-width:  1px;
   --color-edge-outline:  rgba(255, 255, 255, 0.5);
-  --edge-border:         1px solid var(--color-border-dark-30);
+  --edge-border:         1px solid var(--btn-border-default);
   --edge-outline:        var(--edge-outline-width) solid var(--color-edge-outline);
   /* The corner of whatever fills a framed box: its radius less the 1px
      border, so the fill's curve meets the border's inner curve and no

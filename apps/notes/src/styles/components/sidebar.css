@@ -44,7 +44,7 @@
   max-height: calc(var(--btn-square-regular-size) + var(--spacing-regular) * 2);
 }
 
-.search-box .search-input-field:focus    { border-color: var(--color-border-dark-50); }
+.search-box .search-input-field:focus    { border-color: var(--btn-border-hover); }
 .search-box .search-input-field:disabled { opacity: 0.75;}
 
 .search-box .search-input-field.has-field-action {
@@ -205,7 +205,7 @@
 }
 .find-hit-item[data-hovered],
 .find-hit-item.active {
-  border-color: var(--color-border-dark-50);
+  border-color: var(--btn-border-hover);
   background: var(--bg-menu-card-active);
 }
 .find-hit-item:focus-visible {
@@ -349,7 +349,7 @@
 
 .note-list-column[data-hovered],
 .note-list-column.is-active[data-hovered] {
-  border-color: var(--color-border-dark-50);
+  border-color: var(--btn-border-hover);
   background: var(--bg-menu-card-active);
 }
 

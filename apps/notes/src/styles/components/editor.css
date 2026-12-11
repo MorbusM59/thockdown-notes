@@ -544,7 +544,7 @@
 }
 
 .editor-section-column.is-active .editor-shell::after {
-  border-color: var(--color-border-dark-70);
+  border-color: var(--btn-border-active);
 }
 
 .editor-section-column.is-active .editor-shell::after {
