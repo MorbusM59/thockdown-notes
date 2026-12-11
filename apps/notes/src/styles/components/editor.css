@@ -525,7 +525,7 @@
   content:        '';
   position:       absolute;
   inset:          0;
-  border-radius:  inherit;
+  border-radius:  var(--edge-inner-radius);
   pointer-events: none;
   box-shadow:     var(--box-shadow-inverted-light);
   z-index:        4;
@@ -577,7 +577,7 @@
   display:          none;
   position:         absolute;
   inset:            0;
-  border-radius:    var(--border-radius-regular);
+  border-radius:    var(--edge-inner-radius);
   pointer-events:   none;
   z-index:          1;
   opacity:          var(--beat-wash, 0);
@@ -627,7 +627,7 @@ html[data-beat-wash] .editor-section-column.is-active .editor-beat-wash.is-shown
   position:      relative;
   width:         100%;
   height:        100%;
-  border-radius: var(--border-radius-regular);
+  border-radius: var(--edge-inner-radius);
   overflow:      hidden;
   z-index:       1;
 }

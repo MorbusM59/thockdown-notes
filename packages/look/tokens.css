@@ -490,6 +490,10 @@
   --color-edge-outline:  rgba(255, 255, 255, 0.5);
   --edge-border:         1px solid var(--color-border-dark-30);
   --edge-outline:        var(--edge-outline-width) solid var(--color-edge-outline);
+  /* The corner of whatever fills a framed box: its radius less the 1px
+     border, so the fill's curve meets the border's inner curve and no
+     crescent of the background shows between them. */
+  --edge-inner-radius:   max(0px, calc(var(--border-radius-regular) - 1px));
 
   --btn-bg-default: var(--palette-parchment-input);
   --btn-bg-hover:   var(--color-border-light-90);
