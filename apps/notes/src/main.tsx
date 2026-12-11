@@ -18,6 +18,7 @@ import { installFieldRightClickSelection } from './shared/fieldRightClickSelecti
 import './fonts.css'
 import './index.css'
 import '@fortawesome/fontawesome-free/css/all.min.css'
+import './styles/glyphs.css'
 
 installBrowserMockBridges()
 // First: it must see every touch pointer event before any other window listener.

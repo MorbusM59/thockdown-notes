@@ -1,0 +1,15 @@
+/* App-drawn glyphs that sit where a Font Awesome icon would: one em square,
+   painted in currentColor through the artwork as a mask, so colour, size and
+   every state rule that styles an icon's text colour apply unchanged.
+   A new glyph is an SVG in assets/glyphs/ plus one --glyph-src line. */
+.td-glyph {
+  display:          inline-block;
+  width:            1em;
+  height:           1em;
+  vertical-align:   -0.125em;
+  background-color: currentColor;
+  mask:             var(--glyph-src) center / contain no-repeat;
+}
+
+/* Soundkeeper's mark: the T in its ring over the key, after the splash. */
+.td-glyph-soundkeeper { --glyph-src: url('../assets/glyphs/soundkeeper.svg'); }

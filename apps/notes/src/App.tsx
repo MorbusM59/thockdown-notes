@@ -8742,7 +8742,7 @@ ${markdownHtml}
                   <span className="view-toggle-glyph fa-solid fa-microscope" aria-hidden="true" />
                 </button>
                 {([
-                  { view: 'soundkeeper', label: 'Soundkeeper', icon: 'fa-solid fa-play' },
+                  { view: 'soundkeeper', label: 'Soundkeeper', icon: 'td-glyph td-glyph-soundkeeper' },
                 ] as const).map(({ view, label, icon }) => {
                   const isActive = isSoundkeeperSection(sidebarMode)
                   return (
