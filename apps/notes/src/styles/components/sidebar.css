@@ -662,9 +662,21 @@
   grid-template-columns: repeat(2, var(--color-grid-cell)) repeat(4, minmax(var(--color-grid-cell), 1fr));
 }
 
-/* The timer's lengths in the sidebar's narrower cells (schedule.css). */
+/* The timer's lengths in the sidebar (schedule.css): six columns sharing the
+   content's whole width, each length keeping its half-height shape, the grid
+   resting on the bottom of the content box, nearest the dock that opened it. */
 .sidebar-options-content .timer-grid {
   --timer-btn-font-size: calc(9px * var(--ui-font-scale));
+  width:                 100%;
+  min-height:            100%;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  align-content:         end;
+}
+
+.sidebar-options-content .timer-grid > .timer-btn {
+  width:     100%;
+  min-width: 0;
+  height:    auto;
 }
 
 /* The schedule's entries (schedule.css) in the sidebar's six-button column:

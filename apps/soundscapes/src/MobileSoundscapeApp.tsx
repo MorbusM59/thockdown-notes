@@ -859,6 +859,7 @@ export function MobileSoundscapeApp() {
                       timerFace={timer.enabled ? durationLabel(timer.seconds) : 'off'}
                       timerLabel={`Timer ${timer.enabled ? durationLabel(timer.seconds) : 'off'}: tap to choose`}
                       stageChoices={stageChoices}
+                      visualizer={{ active: false, onToggle: () => setVisualizerOpen(true) }}
                       onOpenPool={openPoolAtSong}
                       timeLeft={timeLeftMs >= 0 ? remainingText(timeLeftMs) : null}
                       soundscape={regular}
@@ -879,7 +880,6 @@ export function MobileSoundscapeApp() {
                         layoutChoices: layoutChoices,
                         stageFace: <PresetMark preset={activeStagePreset} />,
                         stageLabel: `Soundstage ${activeStagePreset.name}: tap to choose`,
-                        onVisualizer: () => setVisualizerOpen(true),
                         help: helpMode,
                         onHelpToggle: toggleHelp,
                       }}

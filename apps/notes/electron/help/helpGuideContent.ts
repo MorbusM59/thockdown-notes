@@ -444,7 +444,7 @@ In the middle of the window's top bar.
 - **Skip forward**: right-click play/pause. **Next song**: hold right-click on it.
 - **Volume**: the **Music** and **Ambient** sliders.
 - **Soundkeeper**: the cogwheel opens its **Dashboard** in the sidebar.
-- **The Dashboard's dock**: the music and soundscape volumes; the song playing (click it to find it in the list), with its position; **Mix** on its left, and on its right the **order** it plays in otherwise (artist or folder; ***Click:*** switch them); then the visualizer, schedule playback (the clock), the layouts and soundstages to pick from, play/pause, the **Timer**, and the soundscape's switch. The cogwheel opens General Options in its place.
+- **The Dashboard's dock**: the music and soundscape volumes with the **Timer** between them; the song playing (click it to find it in the list), with its position; **Mix** on its left, and on its right the **order** it plays in otherwise (artist or folder; ***Click:*** switch them); then the visualizer, schedule playback (the clock), play/pause and the soundstages.
 - **Filter what plays**: on Soundkeeper's **Dashboard**, type in the search field; it applies when you leave the field. The filter button switches it off and on, keeping what you typed. In the visualizer, just type.
 - **Timer**: pick a length; while anything plays it counts down, and at the end the music and soundscape pause. A pause ends the countdown; the next play starts it again.
 - **Soundstage**: in the visualizer, click the solid; or Soundkeeper → Soundstages.

@@ -8805,6 +8805,7 @@ ${markdownHtml}
                             timerFace={timer.enabled ? durationLabel(timer.seconds) : 'off'}
                             timerLabel={`Timer ${timer.enabled ? durationLabel(timer.seconds) : 'off'}: press to choose`}
                             stageChoices={dashboardStageChoices}
+                            visualizer={{ active: isVisualizerMode, onToggle: toggleVisualizerMode }}
                             onOpenPool={openPoolAtSong}
                             timeLeft={timeLeftMs >= 0 ? remainingText(timeLeftMs) : null}
                             soundscape={soundscapePreferences.enabled ? 'playing' : 'stopped'}
