@@ -70,6 +70,7 @@ import type { PersistedMenuState, PersistedSidebarViewState, SidebarMode } from 
 import {
   DEFAULT_SIDEBAR_SECTIONS, isPagedNoteSection, isSidebarListSection, isSoundkeeperSection, rememberSidebarSection, sanitizeSidebarSections, sidebarListViewOf,
   type SidebarListSection, type SidebarListView, type SidebarSections, type SoundkeeperSection,
+  isSidebarPanelMode,
 } from './shared/sidebarSections'
 import { OptionsSectionBar } from './sidebar/OptionsSectionBar'
 import { SECTION_SELECTOR_GAP, SectionSelector, type SectionSelectorEntry } from './sidebar/SectionSelector'
@@ -3667,9 +3668,9 @@ function App() {
   }, [])
 
   const getSidebarScrollerForMode = useCallback((mode: SidebarMode): HTMLDivElement | null => {
-    // Options and the Music Library scroll the sidebar's content box itself;
+    // Panels (`isSidebarPanelMode`) scroll the sidebar's content box itself;
     // every list scrolls in its own box inside it.
-    if (mode === 'options' || isSoundkeeperSection(mode)) {
+    if (isSidebarPanelMode(mode)) {
       return sidebarContentEl
     }
 
@@ -7064,7 +7065,7 @@ ${markdownHtml}
   // scrolls them itself. Every other mode is a list in a scroll box of its
   // own inside the content box (`setSidebarTreeScrollerEl`). Either way the
   // sidebar's own scrollbar beside the box is what shows and moves it.
-  const isSidebarPanelMode = sidebarMode === 'options' || isSoundkeeperSection(sidebarMode)
+  const isPanelMode = isSidebarPanelMode(sidebarMode)
   // Whether the two pages controls are needed at all: only the Date, Trash
   // and External sections of the Notes view are paged.
   // The list turns to the page of the marked hit, however it was marked.
@@ -8664,7 +8665,7 @@ ${markdownHtml}
               {sectionRow}
 
               <SidebarFrame
-                panelMode={isSidebarPanelMode}
+                panelMode={isPanelMode}
                 contentRef={setSidebarContentRef}
                 textureRef={sidebarTextureRef}
                 // The rail sits beside the scroller, not inside it, so a
@@ -8873,7 +8874,7 @@ ${markdownHtml}
                 </div>
               ) : null}
 
-              {(isSidebarPanelMode || isFindMode || isImageLibraryShown) ? (
+              {(isPanelMode || isFindMode || isImageLibraryShown) ? (
                 <div className="date-filter-rail date-filter-rail-placeholder" aria-hidden="true" />
               ) : null}
 

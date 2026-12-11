@@ -1,4 +1,5 @@
 import type { SidebarMode } from './appState';
+import { isOptionsPanelView } from './optionsSections';
 
 /**
  * The sidebar's VIEWS and their SECTIONS.
@@ -63,6 +64,17 @@ export const SOUNDKEEPER_SECTIONS: readonly SoundkeeperSection[] = ['dashboard',
 
 export function isSoundkeeperSection(mode: unknown): mode is SoundkeeperSection {
   return SOUNDKEEPER_SECTIONS.includes(mode as SoundkeeperSection);
+}
+
+/**
+ * Whether a sidebar mode is a PANEL, scrolled by the sidebar's content box
+ * itself (Options, every view the options panel draws, and Soundkeeper's
+ * sections), rather than a list in a scroll box of its own. The content box
+ * only hides its native scrollbar in panel mode, and the custom rail follows
+ * whichever box this names, so both must ask this one question.
+ */
+export function isSidebarPanelMode(mode: SidebarMode): boolean {
+  return mode === 'options' || isOptionsPanelView(mode) || isSoundkeeperSection(mode);
 }
 
 export function sanitizeSidebarSections(input: unknown): SidebarSections {
