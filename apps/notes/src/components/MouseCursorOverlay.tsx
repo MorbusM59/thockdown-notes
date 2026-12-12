@@ -18,6 +18,7 @@ import {
 } from '../editor/CursorClickCurve'
 import { subscribeCursorHoldFeedback } from '@thockdown/interaction/cursorHoldFeedback'
 import { readPageZoomFactor } from '../window/pageZoom'
+import { latestPointerPosition } from '@thockdown/interaction/moveGate'
 
 /** Half the cursor canvas side, in device pixels, at the least (192x192): above Chromium's minimum area for a GPU-accelerated 2D canvas. */
 const MIN_CANVAS_HALF_EXTENT = 96
@@ -282,7 +283,11 @@ export function MouseCursorOverlay({
     }
 
     function draw(now: number) {
-      const pos = posRef.current
+      // The newest raw position, not the last move the app was handed: this
+      // frame's draw can run before the move gate delivers this frame's move.
+      const gated = posRef.current
+      const raw = latestPointerPosition()
+      const pos = gated && raw ? raw : gated
       const activeSince = activeSinceRef.current
       const leftAt = leftAtRef.current
 
