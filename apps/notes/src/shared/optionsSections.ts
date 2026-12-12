@@ -10,13 +10,14 @@
  * main process's `sanitizeMenu` can use it.
  */
 
-export const OPTIONS_SECTION_IDS = ['glitz', 'tools', 'advanced'] as const
+export const OPTIONS_SECTION_IDS = ['fonts', 'glitz', 'tools', 'advanced'] as const
 
 export type OptionsSectionId = typeof OPTIONS_SECTION_IDS[number]
 
-export const DEFAULT_OPTIONS_SECTION: OptionsSectionId = 'glitz'
+export const DEFAULT_OPTIONS_SECTION: OptionsSectionId = 'fonts'
 
 export const OPTIONS_SECTIONS: ReadonlyArray<{ id: OptionsSectionId; label: string; icon: string }> = [
+  { id: 'fonts', label: 'Fonts', icon: 'fa-solid fa-font' },
   { id: 'glitz', label: 'Glitz', icon: 'fa-solid fa-hand-sparkles' },
   { id: 'tools', label: 'Tools', icon: 'fa-solid fa-toolbox' },
   { id: 'advanced', label: 'Advanced', icon: 'fa-solid fa-screwdriver' },
@@ -36,11 +37,11 @@ export type PresetSubsectionId = 'flashing'
 
 /**
  * The sidebar VIEWS this panel draws besides Options (see `view`): Layouts,
- * Keystroke Sounds and General Options (their own view buttons), and
+ * Keystroke Sounds (their own view buttons), and
  * Soundkeeper's Soundstages and Visualizer sections. Each is the sidebar
  * mode of the same name.
  */
-export const OPTIONS_PANEL_VIEWS = ['generalOptions', 'layouts', 'keystrokeSounds', 'soundstages', 'visualizer'] as const
+export const OPTIONS_PANEL_VIEWS = ['layouts', 'keystrokeSounds', 'soundstages', 'visualizer'] as const
 export type OptionsPanelView = typeof OPTIONS_PANEL_VIEWS[number]
 export function isOptionsPanelView(mode: unknown): mode is OptionsPanelView {
   return (OPTIONS_PANEL_VIEWS as readonly unknown[]).includes(mode)

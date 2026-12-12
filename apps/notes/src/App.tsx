@@ -78,7 +78,6 @@ import { SECTION_SELECTOR_GAP, SectionSelector, type SectionSelectorEntry, Secti
 import { SoundscapeDock, SoundscapeIconPicker, SoundscapesView } from './sidebar/SoundscapesView'
 import { PresetDock, PresetGrid, PresetIconPicker } from '@thockdown/interaction/PresetListControls'
 import { LayoutPresetGrid } from './sidebar/LayoutPresetGrid'
-import { FeatureToggleBar } from './sidebar/FeatureToggleBar'
 import { LayoutDock, LayoutIconPicker } from './sidebar/LayoutDock'
 import { applySoundscapePreset, DEFAULT_SOUNDSCAPE_PREFERENCES, sanitizeSoundscapePreferences, soundscapePresets, type SoundscapePreferences, type SoundscapePreset } from '@thockdown/soundscape/soundscape'
 import {
@@ -622,7 +621,6 @@ function createDefaultSidebarViewStateByMode(): SidebarViewStateByMode {
     soundstages: sanitizeSidebarViewState(undefined),
     layouts: sanitizeSidebarViewState(undefined),
     keystrokeSounds: sanitizeSidebarViewState(undefined),
-    generalOptions: sanitizeSidebarViewState(undefined),
     visualizer: sanitizeSidebarViewState(undefined),
     songs: sanitizeSidebarViewState(undefined),
     soundscapes: sanitizeSidebarViewState(undefined),
@@ -5274,7 +5272,6 @@ ${markdownHtml}
               soundstages: sanitizeSidebarViewState(appState.menu.sidebarViewState?.soundstages),
               layouts: sanitizeSidebarViewState(appState.menu.sidebarViewState?.layouts),
               keystrokeSounds: sanitizeSidebarViewState(appState.menu.sidebarViewState?.keystrokeSounds),
-              generalOptions: sanitizeSidebarViewState(appState.menu.sidebarViewState?.generalOptions),
               visualizer: sanitizeSidebarViewState(appState.menu.sidebarViewState?.visualizer),
               songs: sanitizeSidebarViewState(appState.menu.sidebarViewState?.songs),
               soundscapes: sanitizeSidebarViewState(appState.menu.sidebarViewState?.soundscapes),
@@ -7429,9 +7426,6 @@ ${markdownHtml}
             <span className="fa-solid fa-arrow-down-up-across-line find-dock-mode-icon" aria-hidden="true" />
           </button>
         </div>
-      ) : sidebarMode === 'generalOptions' ? (
-        // The feature switches (FeatureToggleBar) sit in General Options' section row.
-        <FeatureToggleBar features={features} setFeatures={setFeatures} />
       ) : sidebarMode === 'layouts' ? (
         // The factory layouts and the plus; the reader's own are in the view below (SidebarOptionsPanel).
         <LayoutPresetGrid
@@ -7470,7 +7464,7 @@ ${markdownHtml}
           showsActive={features.keySounds}
           trailing={(
             // Mute, one choice among the presets: it is the Keystroke sounds
-            // feature switch (FeatureToggleBar) off, and choosing a preset
+            // feature (shared/features.ts) off, and choosing a preset
             // turns it back on (chooseKeystrokeSound).
             <button
               type="button"
@@ -8704,8 +8698,8 @@ ${markdownHtml}
 
               {/* The view bar: six cells. Notes and Images each hold four
                   sections, chosen in the section row below this one; then
-                  Find; Soundkeeper; then a block of four half cells, two splits a small gap apart:
-                  Layouts over Keystroke Sounds, General Options over Options. */}
+                  Find; Soundkeeper; then one block of three: a split cell, Layouts
+                  over Keystroke Sounds, and Options, a small gap apart. */}
               {/* A press on any view, the Songs view's own included, ends an icon pick. */}
               <div className="view-toggle" role="tablist" aria-label="Sidebar views" onClickCapture={() => { closeIconPick(); closeDictionary() }}>
                 {([
@@ -8760,7 +8754,7 @@ ${markdownHtml}
                     </button>
                   )
                 })}
-                <div className="view-toggle-quad">
+                <div className="view-toggle-trio">
                 <div className="view-toggle-split">
                   <button
                     className={`toggle-btn notes-mode-button icon-btn btn-glyph view-toggle-half${sidebarMode === 'layouts' ? ' is-active' : ''}`}
@@ -8785,34 +8779,21 @@ ${markdownHtml}
                     <span className="view-toggle-glyph fa-solid fa-keyboard" aria-hidden="true" />
                   </button>
                 </div>
-                <div className="view-toggle-split">
-                  <button
-                    className={`toggle-btn notes-mode-button icon-btn btn-glyph view-toggle-half${sidebarMode === 'generalOptions' ? ' is-active' : ''}`}
-                    type="button"
-                    role="tab"
-                    aria-selected={sidebarMode === 'generalOptions'}
-                    data-tooltip="General Options"
-                    aria-label="General Options"
-                    onClick={() => handleViewModeButtonClick('generalOptions')}
-                  >
-                    <span className="view-toggle-glyph fa-solid fa-house" aria-hidden="true" />
-                  </button>
-                  <button
-                    className={`toggle-btn notes-mode-button icon-btn btn-glyph view-toggle-half${sidebarMode === 'options' ? ' is-active' : ''}`}
-                    type="button"
-                    role="tab"
-                    aria-selected={sidebarMode === 'options'}
-                    data-tooltip="Options"
-                    aria-label="Options"
-                    onClick={toggleSidebarOptionsMenu}
-                  >
-                    <WorkIndicatorGlyph
-                      speedX={customCursorClickSpeedX}
-                      ramp={customCursorClickRamp}
-                      skew={customCursorClickSkew}
-                    />
-                  </button>
-                </div>
+                <button
+                  className={`toggle-btn notes-mode-button icon-btn btn-glyph view-toggle-whole${sidebarMode === 'options' ? ' is-active' : ''}`}
+                  type="button"
+                  role="tab"
+                  aria-selected={sidebarMode === 'options'}
+                  data-tooltip="Options"
+                  aria-label="Options"
+                  onClick={toggleSidebarOptionsMenu}
+                >
+                  <WorkIndicatorGlyph
+                    speedX={customCursorClickSpeedX}
+                    ramp={customCursorClickRamp}
+                    skew={customCursorClickSkew}
+                  />
+                </button>
                 </div>
               </div>
 
@@ -9198,6 +9179,8 @@ ${markdownHtml}
                         : <SoundscapesView preferences={soundscapePreferences} onChange={setSoundscapePreferences} filter={soundscapesSearchQuery} onActivatePreset={(preset) => { setSoundscapePreferences((current) => applySoundscapePreset(current, preset)); playFrom('soundscapes') }} />
                     ) : sidebarMode === 'soundstages' && isIconPickMode ? (
                       <PresetIconPicker kind={SOUNDSTAGE_KIND} list={soundstagePreferences} onChange={changeSoundstageList} pickKind="soundstage" query={iconPickQuery} />
+                    ) : sidebarMode === 'visualizer' && isIconPickMode && openPresetSubsection === 'flashing' ? (
+                      <PresetIconPicker kind={FLASH_SHAPE_KIND} list={flashShapePreferences} onChange={setFlashShapePreferences} pickKind="flashing" query={iconPickQuery} />
                     ) : sidebarMode === 'visualizer' && isIconPickMode ? (
                       <PresetIconPicker kind={VISUALIZER_PRESET_KIND} list={visualizerPresetPreferences} onChange={setVisualizerPresetPreferences} pickKind="visualizer" query={iconPickQuery} />
                     ) : sidebarMode === 'options' && isIconPickMode && iconPick?.target.kind === 'dictionary' ? (
@@ -9208,12 +9191,10 @@ ${markdownHtml}
                       <LayoutIconPicker entries={layoutEntriesForCurrentMode} change={changeLoadouts} query={iconPickQuery} />
                     ) : sidebarMode === 'keystrokeSounds' && isIconPickMode ? (
                       <PresetIconPicker kind={KEYSTROKE_SOUND_KIND} list={keystrokeSoundPreferences} onChange={setKeystrokeSoundPreferences} pickKind="keystrokeSound" query={iconPickQuery} />
-                    ) : sidebarMode === 'options' && isIconPickMode ? (
-                      <PresetIconPicker kind={FLASH_SHAPE_KIND} list={flashShapePreferences} onChange={setFlashShapePreferences} pickKind="flashing" query={iconPickQuery} />
                     ) : sidebarMode === 'options' || isOptionsPanelView(sidebarMode) || sidebarMode === 'dashboard' ? (
-                      // The dashboard's Options page is the General Options view.
+                      // The dashboard's Options page shows the Options' Fonts section.
                       <SidebarOptionsPanel
-                        view={sidebarMode === 'options' ? undefined : sidebarMode === 'dashboard' ? 'generalOptions' : sidebarMode}
+                        view={sidebarMode === 'options' ? undefined : sidebarMode === 'dashboard' ? 'fonts' : sidebarMode}
                         searchQuery={optionsSearchQuery}
                         optionsSection={optionsSection}
                         uiMode={uiMode}

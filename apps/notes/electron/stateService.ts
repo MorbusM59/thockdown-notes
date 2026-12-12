@@ -121,7 +121,7 @@ function sanitizeViewport(input: Partial<PersistedViewportState> | undefined): P
 }
 
 function sanitizeSidebarMode(input: unknown): SidebarMode {
-  if (input === 'date' || input === 'category' || input === 'archive' || input === 'trash' || input === 'external' || input === 'dashboard' || input === 'schedules' || input === 'soundstages' || input === 'visualizer' || input === 'layouts' || input === 'keystrokeSounds' || input === 'generalOptions' || input === 'songs' || input === 'soundscapes' || input === 'find') {
+  if (input === 'date' || input === 'category' || input === 'archive' || input === 'trash' || input === 'external' || input === 'dashboard' || input === 'schedules' || input === 'soundstages' || input === 'visualizer' || input === 'layouts' || input === 'keystrokeSounds' || input === 'songs' || input === 'soundscapes' || input === 'find') {
     return input;
   }
   return 'date';

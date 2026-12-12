@@ -1,6 +1,8 @@
 /**
- * The features a reader can switch off entirely from the toggle bar at the
- * top of Options (`sidebar/FeatureToggleBar.tsx`). The switch is an override
+ * The features that can be switched off entirely. Their toggle bar is
+ * removed (2026-12-12) and the switches are to be reintroduced elsewhere;
+ * until then a saved value still holds, and the keystroke sounds' Mute
+ * preset is the one switch on screen. The switch is an override
  * and nothing else: its options stay in the panel, but whatever it runs --
  * listeners, an audio graph, an analysis, an overlay, an animation -- is not
  * started, so it costs nothing. Each feature's consumer reads its flag here

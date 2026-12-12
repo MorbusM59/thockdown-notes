@@ -515,7 +515,7 @@ export interface SidebarOptionsPanelProps {
    * Options: it then shows that view's subsections alone and takes no
    * search. What these views hold is nowhere in Options.
    */
-  view?: OptionsPanelView
+  view?: OptionsPanelView | OptionsSectionId
   /** Which preset subsection is unfolded (its dock shows below the panel); App keeps it. */
   openPresetSubsection: PresetSubsectionId | null
   onOpenPresetSubsectionChange: (open: PresetSubsectionId | null) => void
@@ -959,7 +959,7 @@ export function SidebarOptionsPanel({
       aria-label="Settings panel"
     >
       <AccordionGroup filter={isSearching ? searchQuery : ''}>
-      {showsSection('generalOptions') ? (<>
+      {showsSection('fonts') ? (<>
       <FontSection
         className="sidebar-options-section-editor-font"
         heading="Editor Font"
@@ -2183,8 +2183,7 @@ export function SidebarOptionsPanel({
             active dictionary accepts it (spellCheck/spellCheckClient.ts). The
             user dictionary is always active and has no toggle. The edit
             button opens a dictionary's words in the sidebar
-            (DictionaryPanel.tsx). The checker itself is switched in
-            Feature Toggles. */}
+            (DictionaryPanel.tsx). */}
         <OptionsSubsectionLabel>Dictionaries</OptionsSubsectionLabel>
         <div className="options-curve-rows options-dictionary-rows" role="group" aria-label="Spell checking dictionaries">
           {availableDictionaries.map((dictionary) => {

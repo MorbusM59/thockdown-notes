@@ -75,8 +75,7 @@ export function SectionSelector<Id extends string>({
 
 /**
  * The blank cells that fill a section row up to its six (drawn, not
- * pressable), for any row in that place: the section selector, and a row of
- * other controls standing in for it (General Options' feature switches).
+ * pressable), after the section selector's own cells.
  */
 export function SectionRowBlanks({ filled }: { filled: number }) {
   return (

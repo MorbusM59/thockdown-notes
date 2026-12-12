@@ -710,14 +710,15 @@
   gap: var(--spacing-regular);
 }
 
-/* The four half cells at the bar's right end (Layouts over Keystroke Sounds,
-   General Options over Options) are ONE block: two split cells side by side,
-   all four halves a small gap apart, and only the block's own outer corners
+/* The three cells at the bar's right end (Layouts over Keystroke Sounds,
+   then Options) are ONE block: a split cell of two halves beside a whole
+   cell, all a small gap apart, and only the block's own outer corners
    rounded. Its flex base is two whole cells' plus the small gap and it grows
-   twice as fast, so each split comes out exactly as wide (and, square, as
-   tall) as a whole cell. Each half is its own query container, as wide as
-   the cell, so the glyph is sized from the same width as a whole cell's. */
-.notes-sidebar .view-toggle .view-toggle-quad {
+   twice as fast, so the split and the whole cell each come out exactly as
+   wide (and, square, as tall) as a whole cell. Each half is its own query
+   container, as wide as the cell, so the glyph is sized from the same width
+   as a whole cell's. */
+.notes-sidebar .view-toggle .view-toggle-trio {
   flex:      2 1 calc(4 * var(--spacing-regular) + 4px + var(--spacing-small));
   min-width: 0;
   display:   flex;
@@ -742,10 +743,15 @@
   border-radius: 0;
 }
 
-.notes-sidebar .view-toggle .view-toggle-split:first-child > .view-toggle-half:first-child { border-top-left-radius:     var(--border-radius-regular); }
-.notes-sidebar .view-toggle .view-toggle-split:first-child > .view-toggle-half:last-child  { border-bottom-left-radius:  var(--border-radius-regular); }
-.notes-sidebar .view-toggle .view-toggle-split:last-child  > .view-toggle-half:first-child { border-top-right-radius:    var(--border-radius-regular); }
-.notes-sidebar .view-toggle .view-toggle-split:last-child  > .view-toggle-half:last-child  { border-bottom-right-radius: var(--border-radius-regular); }
+.notes-sidebar .view-toggle .view-toggle-trio > .icon-btn.view-toggle-whole {
+  flex:          1 1 0;
+  min-width:     0;
+  aspect-ratio:  1 / 1;
+  border-radius: 0 var(--border-radius-regular) var(--border-radius-regular) 0;
+}
+
+.notes-sidebar .view-toggle .view-toggle-split > .view-toggle-half:first-child { border-top-left-radius:    var(--border-radius-regular); }
+.notes-sidebar .view-toggle .view-toggle-split > .view-toggle-half:last-child  { border-bottom-left-radius: var(--border-radius-regular); }
 
 .notes-sidebar .view-toggle .view-toggle-split > .icon-btn.btn-glyph .view-toggle-glyph,
 .notes-sidebar .view-toggle .view-toggle-split > .icon-btn.btn-glyph .view-toggle-options-glyph {
