@@ -84,7 +84,7 @@ let spectrumFall: SpectrumFall = { delaySec: FALL_DEFAULTS.spectrumDelaySec, gra
 let spectrumStripRows = FALL_DEFAULTS.spectrumStripRows
 const stripListeners = new Set<() => void>()
 
-/** Sets the rows the bottom strip asks for (Soundkeeper > Visualizer > Spectrum); the scene re-lays out on a change. */
+/** Sets the rows the bottom strip asks for (Soundkeeper > Visualization > Spectrum); the scene re-lays out on a change. */
 export function setSpectrumStripRows(rows: number): void {
   if (rows === spectrumStripRows) return
   spectrumStripRows = rows

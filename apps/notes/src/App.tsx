@@ -1433,7 +1433,7 @@ function App() {
   // the snapshot is built from the render that already holds the new value.
   const [beatSettings, setBeatSettings] = useState<BeatSettings>(DEFAULT_BEAT_SETTINGS)
   // Global, not the layout's: how flashing elements (the caret's blink) flash,
-  // and the presets of its shape (shared/flashing.ts). Soundkeeper > Visualizer >
+  // and the presets of its shape (shared/flashing.ts). Soundkeeper > Visualization >
   // Caret Pulse.
   const [flashMatching, setFlashMatching] = useState(FLASH_MATCHING_DEFAULT)
   // Global: Options > Tools > Tooltips (shared/tooltipSettings.ts).
@@ -1496,7 +1496,7 @@ function App() {
   const [caretHaloSpreadPx, setCaretHaloSpreadPx] = useState(DEFAULT_CARET_SETTINGS.haloSpreadPx)
   const [caretHaloBlurPx, setCaretHaloBlurPx] = useState(DEFAULT_CARET_SETTINGS.haloBlurPx)
   const [caretHaloColor, setCaretHaloColor] = useState(DEFAULT_CARET_SETTINGS.haloColor)
-  // How the visualizer follows the music, global (Soundkeeper > Visualizer, saved in the app state).
+  // How the visualizer follows the music, global (Soundkeeper > Visualization, saved in the app state).
   // The grid beat is kept here; the edge, the pane, the rest of the
   // visualizer mode's look and the signal it reads are the ACTIVE VISUALIZER
   // PRESET's (@thockdown/visualizer/shared/visualizerPresets.ts, VisualizerState).
@@ -2230,7 +2230,7 @@ function App() {
     setKeystrokeSoundPreferences(list)
     setFeatures((previous) => (previous.keySounds ? previous : { ...previous, keySounds: true }))
   }, [])
-  useBeatFeedback(features.visualizer, beatSettings, visualizer, visualizerColors, flashClock, isVisualizerMode, uiMode)
+  useBeatFeedback(beatSettings, visualizer, visualizerColors, flashClock, isVisualizerMode, uiMode)
   // The setting lives in a module store (the preview's img component and the
   // export read it there); App subscribes so the persisted snapshot follows it.
   const allowRemoteImages = useRemoteImagesAllowed()

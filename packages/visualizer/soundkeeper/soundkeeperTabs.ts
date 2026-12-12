@@ -9,7 +9,7 @@ export const SOUNDKEEPER_TABS = [
   { tab: 'soundscapes', label: 'Soundscapes', icon: 'fa-solid fa-podcast' },
   { tab: 'soundstages', label: 'Soundstages', icon: 'fa-solid fa-wave-square' },
   { tab: 'schedules', label: 'Schedules', icon: 'fa-solid fa-clock' },
-  { tab: 'visualizer', label: 'Visualizer', icon: 'fa-solid fa-eye' },
+  { tab: 'visualizer', label: 'Visualization', icon: 'fa-solid fa-eye' },
 ] as const
 
 export type SoundkeeperTab = typeof SOUNDKEEPER_TABS[number]['tab']

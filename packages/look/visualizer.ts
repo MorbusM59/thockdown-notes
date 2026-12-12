@@ -7,7 +7,7 @@ import { GLAZE_RAY_NEAREST } from './glaze'
  * plus the visualizer mode's own scene (`VisualizerImmersive`).
  *
  * The cut between what is GLOBAL and what belongs to a LAYOUT: how the
- * visualizer follows the music (`VisualizerSettings`, Soundkeeper > Visualizer)
+ * visualizer follows the music (`VisualizerSettings`, Soundkeeper > Visualization)
  * is one setting for every layout, saved in the app state; its COLOURS
  * (`VisualizerColors`, Options > Colors) are part of the layout, picked like
  * any other layout colour (so a theme's invert applies to them as to the
@@ -125,7 +125,7 @@ export interface VisualizerSettings {
   responseDb: number
   /**
    * GRID BEAT: the blocks on the editor while the visualizer mode is NOT up
-   * (Soundkeeper > Visualizer > Grid Beat), one set per light/dark mode: the same response
+   * (Soundkeeper > Visualization > Grid Beat), one set per light/dark mode: the same response
    * reads very differently on a light page and a dark one. The active
    * mode's set is shown and edited.
    */
@@ -146,7 +146,7 @@ export interface VisualizerSettings {
 }
 
 /**
- * The beat on the editor (Soundkeeper > Visualizer > Grid Beat), independent of the
+ * The beat on the editor (Soundkeeper > Visualization > Grid Beat), independent of the
  * visualizer mode's own edge and pane. A response draws each.
  */
 export interface VisualizerGridBeatModes {
@@ -763,6 +763,20 @@ export function sanitizeVisualizer(input: unknown): VisualizerSettings {
     immersive: sanitizeImmersive(source.immersive, d.immersive, legacyPulseMix, isLegacy ? soleMix('pierce') : null),
     spectrumSoundscape: typeof source.spectrumSoundscape === 'boolean' ? source.spectrumSoundscape : d.spectrumSoundscape,
   }
+}
+
+/**
+ * Grid Beat switched off: its three effects (edge, editor pane, reader pane)
+ * at zero in both modes, their other settings kept. Zero effects ARE the
+ * off switch: no block subscribes, so nothing is analysed for them.
+ */
+export function withGridBeatOff(settings: VisualizerSettings): VisualizerSettings {
+  const off = (mode: VisualizerGridBeat): VisualizerGridBeat => ({
+    edge: { ...mode.edge, effect: 0 },
+    editorPane: { ...mode.editorPane, effect: 0 },
+    readerPane: { ...mode.readerPane, effect: 0 },
+  })
+  return { ...settings, grid: { light: off(settings.grid.light), dark: off(settings.grid.dark) } }
 }
 
 /**

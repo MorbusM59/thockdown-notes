@@ -21,13 +21,13 @@ import { sanitizeKeystrokeSoundPreferences } from '../src/shared/keystrokeSounds
 import { resetMenuWithPreservedPresets } from '../src/shared/appStateReset';
 import { DEFAULT_TYPING_TRAIL_SETTINGS, sanitizeTypingTrailSettings } from '../src/shared/typingTrailSettings';
 import { sanitizeVisualizerFont } from '@thockdown/visualizer/shared/visualizerFont';
-import { sanitizeVisualizer } from '@thockdown/look/visualizer';
+import { sanitizeVisualizer, withGridBeatOff } from '@thockdown/look/visualizer';
 import { sanitizeVisualizerPresetPreferences } from '@thockdown/visualizer/shared/visualizerPresets';
 import { sanitizeSpeedReadingSettings } from '../src/speedReading/speedReadingSettings';
 import { DEFAULT_BEAT_SETTINGS, sanitizeBeatSettings } from '@thockdown/visualizer/shared/beatSettings';
 import { DEFAULT_TOOLTIP_SETTINGS, sanitizeTooltipSettings } from '../src/shared/tooltipSettings';
 import { FLASH_MATCHING_DEFAULT, sanitizeFlashMatching, sanitizeFlashShapePreferences } from '@thockdown/visualizer/shared/flashing';
-import { DEFAULT_FEATURE_TOGGLES, legacyTypingTrailSwitch, sanitizeFeatureToggles } from '../src/shared/features';
+import { DEFAULT_FEATURE_TOGGLES, legacyGridBeatSwitch, legacyTypingTrailSwitch, sanitizeFeatureToggles } from '../src/shared/features';
 import { sanitizeSpellCheckDictionaries } from '../src/shared/spellCheck';
 import { DEFAULT_GLAZE_SETTINGS, sanitizeGlazeSettings } from '@thockdown/look/glaze';
 import { DEFAULT_OPTIONS_SECTION, sanitizeOptionsSection } from '../src/shared/optionsSections';
@@ -619,7 +619,10 @@ function sanitizeMenu(input: Partial<PersistedMenuState> | undefined): Persisted
     typingTrail: sanitizeTypingTrailSettings(input?.typingTrail ?? legacyTrailFade((input as { flow?: unknown } | undefined)?.flow), legacyTypingTrailSwitch(input)),
     visualizerFont: sanitizeVisualizerFont(input?.visualizerFont),
     // Absent stays absent: that is how the one-time migration from the active layout knows to run.
-    visualizer: input?.visualizer === undefined ? undefined : sanitizeVisualizer(input.visualizer),
+    // Grid Beat's old switch, off, reads as its three effects at zero (they are its switch now).
+    visualizer: input?.visualizer === undefined ? undefined
+      : legacyGridBeatSwitch(input) === false ? withGridBeatOff(sanitizeVisualizer(input.visualizer))
+      : sanitizeVisualizer(input.visualizer),
     visualizerPresets: input?.visualizerPresets === undefined ? undefined : sanitizeVisualizerPresetPreferences(input.visualizerPresets),
     speedReading: sanitizeSpeedReadingSettings(input?.speedReading),
     beat: sanitizeBeatSettings(input?.beat),

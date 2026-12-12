@@ -15,7 +15,7 @@
  * `sanitizeMenu` can use it.
  */
 
-export const FEATURE_IDS = ['spellCheck', 'customCursor', 'keySounds', 'visualizer'] as const
+export const FEATURE_IDS = ['spellCheck', 'customCursor', 'keySounds'] as const
 
 export type FeatureId = typeof FEATURE_IDS[number]
 
@@ -25,25 +25,21 @@ export const DEFAULT_FEATURE_TOGGLES: FeatureToggles = {
   spellCheck: false,
   customCursor: true,
   keySounds: true,
-  visualizer: false,
 }
 
 /**
  * Reads the persisted record, falling back for a save written before it
  * existed to the separate fields that held four of these flags then
- * (`spellCheckEnabled`, `customCursorEnabled`, `beat.enabled` and
- * `flow.enabled`), so an
+ * (`spellCheckEnabled` and `customCursorEnabled`), so an
  * upgrade keeps what the reader had chosen. A record saved before a feature
  * joined it takes that feature's old field too.
  */
 export function sanitizeFeatureToggles(menu: unknown): FeatureToggles {
   const source = (menu && typeof menu === 'object' ? menu : {}) as Record<string, unknown>
   const stored = (source.features && typeof source.features === 'object' ? source.features : null) as Record<string, unknown> | null
-  const beat = (source.beat && typeof source.beat === 'object' ? source.beat : {}) as Record<string, unknown>
   const legacy: Partial<Record<FeatureId, unknown>> = {
     spellCheck: source.spellCheckEnabled,
     customCursor: source.customCursorEnabled,
-    visualizer: beat.enabled,
   }
   const result = { ...DEFAULT_FEATURE_TOGGLES }
   for (const id of FEATURE_IDS) {
@@ -65,5 +61,19 @@ export function legacyTypingTrailSwitch(menu: unknown): boolean | undefined {
   const stored = (source.features && typeof source.features === 'object' ? source.features : null) as Record<string, unknown> | null
   const flow = (source.flow && typeof source.flow === 'object' ? source.flow : {}) as Record<string, unknown>
   const value = stored && 'typingTrail' in stored ? stored.typingTrail : stored && 'flow' in stored ? stored.flow : flow.enabled
+  return typeof value === 'boolean' ? value : undefined
+}
+
+/**
+ * Grid Beat's old on/off switch (`features.visualizer`, or before the
+ * feature record `beat.enabled`), for a save written before its three
+ * effects became the switch: off reads as all three at zero
+ * (`withGridBeatOff`), on keeps them. Undefined when the save says nothing.
+ */
+export function legacyGridBeatSwitch(menu: unknown): boolean | undefined {
+  const source = (menu && typeof menu === 'object' ? menu : {}) as Record<string, unknown>
+  const stored = (source.features && typeof source.features === 'object' ? source.features : null) as Record<string, unknown> | null
+  const beat = (source.beat && typeof source.beat === 'object' ? source.beat : {}) as Record<string, unknown>
+  const value = stored && 'visualizer' in stored ? stored.visualizer : beat.enabled
   return typeof value === 'boolean' ? value : undefined
 }

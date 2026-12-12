@@ -1,6 +1,6 @@
 /**
  * The visualizer's smooth wave: soft bands of the layout's wave colour
- * (Soundkeeper > Visualizer, `--visualizer-wave-color`), travelling left to
+ * (Soundkeeper > Visualization, `--visualizer-wave-color`), travelling left to
  * right across the box grid's LINES (the 1px lines
  * between the boxes, `.thockdown-grid-lines`), brightening them as they pass.
  *

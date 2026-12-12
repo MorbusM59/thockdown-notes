@@ -37,7 +37,7 @@ export function VisualizerPage({ onExit, colors, mode, visualizer, beatSettings,
 }) {
   // The phone's visualizer and beat settings (visualizerStore.ts) and the
   // look preset's own colors, fed exactly as the desktop feeds them.
-  useBeatFeedback(true, beatSettings, visualizer, colors, null, true, mode)
+  useBeatFeedback(beatSettings, visualizer, colors, null, true, mode)
   // The beat's EDGE and PANE, as the desktop's editor shell draws them over
   // its scene (SectionEditorArea.tsx): the edge reads --beat-edge, the pane
   // --beat-pane and is a copy of the scene's grid outline (useBeatGridMirror).

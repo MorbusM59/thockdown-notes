@@ -41,7 +41,7 @@ const GOLDEN = 0.6180339887498949
 
 /**
  * Layer `index`'s depth (0 the nearest, at 1) for a range spread of `spread`
- * (0 to 1, Soundkeeper > Visualizer > Immersive): each layer travels
+ * (0 to 1, Soundkeeper > Visualization > Immersive): each layer travels
  * `1 - spread / 2` as far as the one in front of it, so at 0 every layer has
  * the nearest's range and at 1 each has half the range of the one in front.
  */

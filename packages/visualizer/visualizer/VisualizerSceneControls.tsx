@@ -1,7 +1,7 @@
 /**
  * The visualizer mode's own settings below its presets and font: the
  * scene's edge and pane, the glaze, the wave, the pulse and the spectrum.
- * Shared by the desktop's Soundkeeper > Visualizer and the phone's
+ * Shared by the desktop's Soundkeeper > Visualization and the phone's
  * Visualizer tab, each passing its settings and the light/dark mode whose
  * pane is shown.
  */

@@ -59,8 +59,8 @@ const subscribeMix: Subscribe<VisualizerChannel> = (channel, listener, present) 
   return subscribeMusicMix(channel, listener)
 }
 
-function useBeatBlock<T extends BlockSettings>(name: BlockName, channel: T, on: boolean, subscribeTo: Subscribe<T>): void {
-  const active = on && channel.effect !== 0
+function useBeatBlock<T extends BlockSettings>(name: BlockName, channel: T, subscribeTo: Subscribe<T>): void {
+  const active = channel.effect !== 0
   // The latest channel, read by the subscription without re-creating it: a
   // slider moving retunes the band in place and keeps its measurements.
   const channelRef = useRef(channel)
@@ -129,7 +129,7 @@ function useFlashBeat(flash: FlashClock | null): void {
   }, [flash])
 }
 
-export function useBeatFeedback(enabled: boolean, settings: BeatSettings, visualizer: VisualizerSettings, colors: VisualizerColors, flash: FlashClock | null, isVisualizerMode: boolean, uiMode: 'light' | 'dark'): void {
+export function useBeatFeedback(settings: BeatSettings, visualizer: VisualizerSettings, colors: VisualizerColors, flash: FlashClock | null, isVisualizerMode: boolean, uiMode: 'light' | 'dark'): void {
   // Set before the blocks subscribe (effects run in order), so the first
   // analysis already listens to the trackers.
   const { trackers } = visualizer
@@ -140,13 +140,19 @@ export function useBeatFeedback(enabled: boolean, settings: BeatSettings, visual
   // The same two elements show the grid beat on the editor and the visualizer
   // mode's own edge and pane over its scene, each set of settings in its turn.
   const grid = visualizer.grid[uiMode]
-  // `enabled` is the Grid Beat switch, which governs the editor's beat only:
-  // the visualizer mode's edge and pane are its own and run there regardless.
-  const blocksOn = enabled || isVisualizerMode
+  // Grid Beat has no switch of its own: a block whose effect is zero
+  // subscribes nothing (`useBeatBlock`), so with all three at zero and the
+  // visualizer mode down, only the caret's matching (above) can ask for the
+  // analysis, and only while it is on.
   const shownEdge = isVisualizerMode ? visualizer.edge : grid.edge
-  useBeatBlock('edge', shownEdge, blocksOn, subscribeMix)
-  useBeatBlock('pane', isVisualizerMode ? visualizer.pane[uiMode] : grid.editorPane, blocksOn, subscribeMix)
-  useBeatBlock('wash', isVisualizerMode ? OFF_CHANNEL : grid.readerPane, blocksOn, subscribeMix)
+  const shownPane = isVisualizerMode ? visualizer.pane[uiMode] : grid.editorPane
+  const shownWash = isVisualizerMode ? OFF_CHANNEL : grid.readerPane
+  useBeatBlock('edge', shownEdge, subscribeMix)
+  useBeatBlock('pane', shownPane, subscribeMix)
+  useBeatBlock('wash', shownWash, subscribeMix)
+  // Whether anything here reads the beat: the output device (whose delay
+  // places it) is followed only then.
+  const reading = isVisualizerMode || flash !== null || shownEdge.effect !== 0 || shownPane.effect !== 0 || shownWash.effect !== 0
   const edgeSpreadPx = shownEdge.spreadPx
   const edgeBlurPx = shownEdge.blurPx
   const { edge: edgeColor, pane: paneColor, wave: waveColor, pulse: pulseColor, accent: accentColor, letterbox: letterboxColor } = colors
@@ -174,7 +180,7 @@ export function useBeatFeedback(enabled: boolean, settings: BeatSettings, visual
     if (letterboxColor) root.setProperty('--visualizer-letterbox-color', letterboxColor)
     else root.removeProperty('--visualizer-letterbox-color')
   }, [edgeColor, edgeSpreadPx, edgeBlurPx, paneColor, waveColor, waveBoxes, pulseColor, accentColor, letterboxColor])
-  const device = useOutputDevice(blocksOn)
+  const device = useOutputDevice(reading)
   const delayMs = settings.delayMsByDevice[device] ?? 0
   useEffect(() => setBeatVisualDelaySec(delayMs / 1000), [delayMs])
   useEffect(() => setBeatResponseHeadroomDb(visualizer.responseDb), [visualizer.responseDb])

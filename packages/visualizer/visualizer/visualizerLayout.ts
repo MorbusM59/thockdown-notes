@@ -14,7 +14,7 @@
  *
  * TWO STRIPS frame the scene. The top one is `STRIP_ROWS` full rows (fewer
  * only on a screen too short for both and a row between them); the bottom
- * one is as many rows as Soundkeeper > Visualizer > Spectrum asks for
+ * one is as many rows as Soundkeeper > Visualization > Spectrum asks for
  * (`spectrumStripRows`, 0 leaving only the volume bar), up to the top one's
  * height always, and past it only as far as the volume bar keeps an empty
  * row below the cutout and the middle keeps the smallest scene's rows. The

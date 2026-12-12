@@ -1,7 +1,7 @@
 /**
  * The glaze the visualizer mode sways (parallaxSway.ts says how it moves):
  * the layout's linear stacks and radial sources at full count
- * (`visualizerGlazeSettings`), at the strength set under Soundkeeper > Visualizer
+ * (`visualizerGlazeSettings`), at the strength set under Soundkeeper > Visualization
  * > Immersive, each stack on an element of its own at its own depth, so they
  * can shift against each other (the layout's glare spread is already in each
  * stack's stripes, `buildLinearGlazeStacks`); the sway range and its spread

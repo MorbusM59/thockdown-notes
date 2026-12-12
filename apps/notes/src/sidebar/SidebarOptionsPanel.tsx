@@ -2991,16 +2991,6 @@ export function SidebarOptionsPanel({
         />
       </div>
       <AccordionSection
-        className="sidebar-options-section-visualizer"
-        ariaLabel="Visualizer"
-        heading="Visualizer"
-        iconClass="fa-eye"
-      >
-          <VisualizerFontControls font={visualizerFont} onChange={setVisualizerFont} defaultSizePx={DEFAULT_VISUALIZER_FONT.sizePx} />
-          <VisualizerSceneControls visualizer={visualizer} setVisualizer={setVisualizer} uiMode={uiMode} />
-      </AccordionSection>
-
-      <AccordionSection
         className="sidebar-options-section-beat-detection"
         ariaLabel="Beat Detection"
         heading="Beat Detection"
@@ -3014,6 +3004,16 @@ export function SidebarOptionsPanel({
             visualizer={visualizer}
             setVisualizer={setVisualizer}
           />
+      </AccordionSection>
+
+      <AccordionSection
+        className="sidebar-options-section-visualizer"
+        ariaLabel="Visualizer"
+        heading="Visualizer"
+        iconClass="fa-eye"
+      >
+          <VisualizerFontControls font={visualizerFont} onChange={setVisualizerFont} defaultSizePx={DEFAULT_VISUALIZER_FONT.sizePx} />
+          <VisualizerSceneControls visualizer={visualizer} setVisualizer={setVisualizer} uiMode={uiMode} />
       </AccordionSection>
 
       <AccordionSection

@@ -42,7 +42,7 @@ const EFFECTS = [
 ] as const
 
 /**
- * Soundkeeper > Visualizer > Beat Detection's delay calibration (`sound/beatLoopCalibration.ts`):
+ * Soundkeeper > Visualization > Beat Detection's delay calibration (`sound/beatLoopCalibration.ts`):
  * one strip, six cells wide and one high. Pressing it plays a drum loop whose
  * hits are known, over a row of the visualizer's boxes, and shows them as
  * the visualizer would: the kick on the edge, the snare on the box outlines

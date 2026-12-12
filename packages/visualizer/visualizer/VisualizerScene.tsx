@@ -95,7 +95,7 @@ const EMPTY_SCENE_DIAMETER_PX = 220
 const MAX_FRAME_SEC = 0.1
 
 export type VisualizerSceneProps = {
-  /** The scene's box, this wide and this tall: Soundkeeper > Visualizer (its font)'s box size (`shared/visualizerFont.ts`'s `visualizerBoxPx`). */
+  /** The scene's box, this wide and this tall: Soundkeeper > Visualization (its font)'s box size (`shared/visualizerFont.ts`'s `visualizerBoxPx`). */
   boxPx: number
   fontFamily: string
   fontSizePx: number

@@ -93,10 +93,10 @@ export interface PersistedMenuState {
   editorFontSize?: number;
   editorSpacing?: number;
   editorGlyphPaddingPx?: number;
-  /** Soundkeeper > Visualizer (its font); absent in a save from before it existed, and then the defaults (shared/visualizerFont.ts). */
+  /** Soundkeeper > Visualization (its font); absent in a save from before it existed, and then the defaults (shared/visualizerFont.ts). */
   visualizerFont?: VisualizerFont;
   /**
-   * Soundkeeper > Visualizer: how the visualizer follows the music, one setting
+   * Soundkeeper > Visualization: how the visualizer follows the music, one setting
    * for every layout (its colours are each layout's). Absent in a save from
    * before it became global, until `electron/visualizerTuningMigration.ts`
    * writes the active layout's there; the renderer then takes the defaults.
@@ -263,9 +263,9 @@ export interface PersistedMenuState {
   /** The typing trail's tuning (Options > Typing Trail; on/off is `features.typingTrail`); see typingTrail/typingTrail.ts. Saved as `flow` before 0.7.4, read from there by `sanitizeMenu`. */
   typingTrail?: TypingTrailSettings;
   speedReading?: SpeedReadingSettings;
-  /** The visualizer's per-device delay (Soundkeeper > Visualizer; on/off is `features.visualizer`); see sound/musicBeat.ts. */
+  /** The visualizer's per-device delay (Soundkeeper > Visualization); see sound/musicBeat.ts. */
   beat?: BeatSettings;
-  /** How flashing follows the music (Soundkeeper > Visualizer > Caret Pulse), an index into FLASH_MATCHINGS: global, the caret's blink being the one reader today. */
+  /** How flashing follows the music (Soundkeeper > Visualization > Caret Pulse), an index into FLASH_MATCHINGS: global, the caret's blink being the one reader today. */
   flashMatching?: number;
   /** The flashing shapes' presets (shared/flashing.ts); the live shape is the active one's. */
   flashingPresets?: FlashShapePreferences;

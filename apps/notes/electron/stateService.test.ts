@@ -1,4 +1,5 @@
 // verify: reads-temp (scripts/verify.mjs, "what a test reads from disk")
+import { DEFAULT_VISUALIZER } from '@thockdown/look/visualizer'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { mkdtempSync, readdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -369,7 +370,7 @@ describe('StateService app-state field round-trip', () => {
 
   it('persists the feature toggles across a save -> fresh-instance load', async () => {
     const base = { sidebarMode: 'date' as const, selectedMonths: [], selectedYears: [], searchQuery: '' }
-    const features = { spellCheck: true, customCursor: false, keySounds: false, visualizer: true }
+    const features = { spellCheck: true, customCursor: false, keySounds: false }
     await new StateService(dataRoot).saveAppState({ selectedNoteId: null, menu: { ...base, features } })
     expect((await new StateService(dataRoot).loadAppState()).menu?.features).toEqual(features)
   })
@@ -432,10 +433,24 @@ describe('StateService app-state field round-trip', () => {
     }
     await new StateService(dataRoot).saveAppState({ selectedNoteId: null, menu: legacy as unknown as PersistedMenuState })
     expect((await new StateService(dataRoot).loadAppState()).menu?.features).toEqual({
-      spellCheck: true, customCursor: false, keySounds: true, visualizer: true,
+      spellCheck: true, customCursor: false, keySounds: true,
     })
     // The trail's old switch, on, becomes its Effect at full strength.
     expect((await new StateService(dataRoot).loadAppState()).menu?.typingTrail?.effectPercent).toBe(100)
+  })
+
+  it('carries Grid Beat\'s old switch, off, into its three effects at zero, keeping the rest', async () => {
+    const base = { sidebarMode: 'date' as const, selectedMonths: [], selectedYears: [], searchQuery: '' }
+    const visualizer = DEFAULT_VISUALIZER
+    await new StateService(dataRoot).saveAppState({ selectedNoteId: null, menu: { ...base, features: { visualizer: false }, visualizer } as unknown as PersistedMenuState })
+    const off = (await new StateService(dataRoot).loadAppState()).menu?.visualizer
+    for (const mode of ['light', 'dark'] as const) {
+      expect([off?.grid[mode].edge.effect, off?.grid[mode].editorPane.effect, off?.grid[mode].readerPane.effect]).toEqual([0, 0, 0])
+      expect(off?.grid[mode].edge.fallSec).toBe(visualizer.grid[mode].edge.fallSec)
+    }
+    expect(off?.edge).toEqual(visualizer.edge)
+    await new StateService(dataRoot).saveAppState({ selectedNoteId: null, menu: { ...base, features: { visualizer: true }, visualizer } as unknown as PersistedMenuState })
+    expect((await new StateService(dataRoot).loadAppState()).menu?.visualizer?.grid).toEqual(visualizer.grid)
   })
 
   it('carries the typing trail\'s old switch into its Effect only while the record has none', async () => {
