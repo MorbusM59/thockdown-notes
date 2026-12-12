@@ -1467,6 +1467,7 @@ function App() {
     void persistMenuStateNowRef.current()
   }, [typingTrailSettings, beatSettings, speedReadingSettings, features])
   const customCursorEnabled = features.customCursor
+  const toggleCustomCursor = useCallback(() => setFeatures((previous) => ({ ...previous, customCursor: !previous.customCursor })), [])
   const [customCursorDotColor, setCustomCursorDotColor] = useState(DEFAULT_CUSTOM_CURSOR_SETTINGS.dotColor)
   const [customCursorCenterColor, setCustomCursorCenterColor] = useState(DEFAULT_CUSTOM_CURSOR_SETTINGS.centerColor)
   const [customCursorTrailColor, setCustomCursorTrailColor] = useState(DEFAULT_CUSTOM_CURSOR_SETTINGS.trailColor)
@@ -9195,6 +9196,8 @@ ${markdownHtml}
                     ) : sidebarMode === 'options' || isOptionsPanelView(sidebarMode) || sidebarMode === 'dashboard' ? (
                       // The dashboard's Options page shows the Options' Fonts section.
                       <SidebarOptionsPanel
+                        customCursorEnabled={customCursorEnabled}
+                        onToggleCustomCursor={toggleCustomCursor}
                         view={sidebarMode === 'options' ? undefined : sidebarMode === 'dashboard' ? 'fonts' : sidebarMode}
                         searchQuery={optionsSearchQuery}
                         optionsSection={optionsSection}

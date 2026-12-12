@@ -518,6 +518,9 @@ export interface SidebarOptionsPanelProps {
    * search. What these views hold is nowhere in Options.
    */
   view?: OptionsPanelView | OptionsSectionId
+  /** The custom cursor feature (`features.customCursor`) and its switch, Performance's quick toggle. */
+  customCursorEnabled: boolean
+  onToggleCustomCursor: () => void
   /** Which preset subsection is unfolded (its dock shows below the panel); App keeps it. */
   openPresetSubsection: PresetSubsectionId | null
   onOpenPresetSubsectionChange: (open: PresetSubsectionId | null) => void
@@ -762,6 +765,8 @@ export function SidebarOptionsPanel({
   openPresetSubsection,
   onOpenPresetSubsectionChange,
   view,
+  customCursorEnabled,
+  onToggleCustomCursor,
   soundscapePreferences,
   onSoundscapePreferencesChange,
   musicReverbFoliage,
@@ -2566,7 +2571,7 @@ export function SidebarOptionsPanel({
       </AccordionSection>
       </>) : null}
 
-      {showsSection('dataSync') ? (<>
+      {showsSection('data') ? (<>
 
       <AccordionSection
         className="sidebar-options-section-data-database"
@@ -2751,7 +2756,51 @@ export function SidebarOptionsPanel({
 
       </>) : null}
 
-      {showsSection('thockquest') ? (<>
+      {showsSection('performance') ? (<>
+      {/* PERFORMANCE: switches that turn a feature off entirely, so whatever it
+          runs is not started (shared/features.ts). The top block holds the
+          quick toggles; the section is to grow. */}
+      <OptionsFixedSection className="sidebar-options-section-performance-toggles" ariaLabel="Quick toggles">
+        <div className="options-loadout-grid" role="group" aria-label="Quick toggles">
+          {!IS_LINUX_DESKTOP ? (
+            <button
+              type="button"
+              className={`btn-icon options-chip options-loadout-btn${customCursorEnabled ? ' is-active' : ''}`}
+              onClick={onToggleCustomCursor}
+              data-tooltip={customCursorEnabled ? 'Custom cursor: on' : 'Custom cursor: off'}
+              aria-label="Custom cursor"
+              aria-pressed={customCursorEnabled}
+            >
+              <span className="fa-solid fa-arrow-pointer" aria-hidden="true" />
+            </button>
+          ) : null}
+        </div>
+      </OptionsFixedSection>
+      </>) : null}
+
+      {showsSection('about') ? (<>
+      {/* About: the version, where the app is published and where to report a
+          problem (a headless subsection, read first), the credits, and the
+          debugging tools (about/about.ts). */}
+      <OptionsFixedSection className="sidebar-options-section-about" ariaLabel="About">
+        <AboutSummary appName="Thockdown Notes" version={APP_VERSION} links={ABOUT_LINKS} openLink={(url) => void window.thockdownExport?.openExternalUrl(url)} />
+      </OptionsFixedSection>
+
+      <AccordionSection
+        className="sidebar-options-section-about-attributions"
+        ariaLabel="Attributions"
+        heading="Attributions"
+        iconClass="fa-award"
+      >
+        <AboutCredits credits={CREDITS} openLink={(url) => void window.thockdownExport?.openExternalUrl(url)} />
+      </AccordionSection>
+
+      <AccordionSection
+        className="sidebar-options-section-thockquest"
+        ariaLabel="ThockQuest"
+        heading="ThockQuest"
+        iconClass="fa-dice-d20"
+      >
       {/* THOCKQUEST'S OWN SETTINGS. Four sliders in a two-by-two, then the
           toggle that says whether the tuning is an override or a commitment.
           In that order because it is the order they are read in: what kind of
@@ -2762,12 +2811,7 @@ export function SidebarOptionsPanel({
           grid every other section's buttons sit in. It stood in a bespoke
           `options-toggle-row` that no stylesheet matched, so the button was
           the one control in the panel with no grid under it. */}
-      <AccordionSection
-        className="sidebar-options-section-thockquest-difficulty"
-        ariaLabel="Difficulty"
-        heading="Difficulty"
-        iconClass="fa-skull"
-      >
+        <OptionsSubsectionLabel>Difficulty</OptionsSubsectionLabel>
         <div className="typography-sliders">
           {/* DIFFICULTY: the base of the exponential a monster's power is
               raised by. The gentlest curve is the default and the leftmost
@@ -2809,14 +2853,8 @@ export function SidebarOptionsPanel({
             />
           </div>
         </div>
-      </AccordionSection>
 
-      <AccordionSection
-        className="sidebar-options-section-thockquest-auto-play"
-        ariaLabel="Auto play"
-        heading="Auto play"
-        iconClass="fa-forward"
-      >
+        <OptionsSubsectionLabel>Auto play</OptionsSubsectionLabel>
         <div className="typography-sliders">
           {/* AUTO ADVANCE: how far holding space carries. An INDEX rather than
               a value, so the five choices are evenly spaced on the track the
@@ -2858,14 +2896,8 @@ export function SidebarOptionsPanel({
             />
           </div>
         </div>
-      </AccordionSection>
 
-      <AccordionSection
-        className="sidebar-options-section-thockquest-mode"
-        ariaLabel="Mode"
-        heading="Mode"
-        iconClass="fa-lock"
-      >
+        <OptionsSubsectionLabel>Mode</OptionsSubsectionLabel>
         {/* TRUE MODE. A CLICK while nothing is at stake and a HOLD once a run
             has survived a level -- `HOLD_COMMIT_MS`, the threshold this app
             reserves for "I know this is not undoable", which is exactly what
@@ -2950,25 +2982,6 @@ export function SidebarOptionsPanel({
             <span className="fa-solid fa-comment-dots" aria-hidden="true" />
           </button>
         </div>
-      </AccordionSection>
-
-      </>) : null}
-
-      {showsSection('about') ? (<>
-      {/* About: the version, where the app is published and where to report a
-          problem (a headless subsection, read first), the credits, and the
-          debugging tools (about/about.ts). */}
-      <OptionsFixedSection className="sidebar-options-section-about" ariaLabel="About">
-        <AboutSummary appName="Thockdown Notes" version={APP_VERSION} links={ABOUT_LINKS} openLink={(url) => void window.thockdownExport?.openExternalUrl(url)} />
-      </OptionsFixedSection>
-
-      <AccordionSection
-        className="sidebar-options-section-about-attributions"
-        ariaLabel="Attributions"
-        heading="Attributions"
-        iconClass="fa-award"
-      >
-        <AboutCredits credits={CREDITS} openLink={(url) => void window.thockdownExport?.openExternalUrl(url)} />
       </AccordionSection>
 
       <AccordionSection

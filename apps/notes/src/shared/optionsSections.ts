@@ -10,7 +10,7 @@
  * main process's `sanitizeMenu` can use it.
  */
 
-export const OPTIONS_SECTION_IDS = ['fonts', 'animation', 'tools', 'dataSync', 'thockquest', 'about'] as const
+export const OPTIONS_SECTION_IDS = ['fonts', 'animation', 'tools', 'data', 'performance', 'about'] as const
 
 export type OptionsSectionId = typeof OPTIONS_SECTION_IDS[number]
 
@@ -20,8 +20,8 @@ export const OPTIONS_SECTIONS: ReadonlyArray<{ id: OptionsSectionId; label: stri
   { id: 'fonts', label: 'Fonts', icon: 'fa-solid fa-font' },
   { id: 'animation', label: 'Animation', icon: 'fa-solid fa-spinner' },
   { id: 'tools', label: 'Tools', icon: 'fa-solid fa-toolbox' },
-  { id: 'dataSync', label: 'Data Sync', icon: 'fa-solid fa-arrows-rotate' },
-  { id: 'thockquest', label: 'ThockQuest', icon: 'fa-solid fa-dice-d20' },
+  { id: 'data', label: 'Data', icon: 'fa-solid fa-database' },
+  { id: 'performance', label: 'Performance', icon: 'fa-solid fa-gauge-high' },
   { id: 'about', label: 'About', icon: 'fa-solid fa-circle-info' },
 ]
 
@@ -31,8 +31,8 @@ export function sanitizeOptionsSection(value: unknown): OptionsSectionId {
 
 /**
  * The subsections that dock their preset list's active entry below the
- * panel while they are unfolded (App.tsx): Soundkeeper > Visualization's Caret
- * Pulse, whose dock replaces the visualizer presets' dock while it is open. (Layouts, Keystroke
+ * panel while they are unfolded (App.tsx): Options > Animation's Caret
+ * Pulse. (Layouts, Keystroke
  * Sounds and Soundstages are views of their own whose dock always shows.)
  */
 export type PresetSubsectionId = 'flashing'

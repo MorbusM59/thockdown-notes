@@ -319,7 +319,7 @@ const HELP_GUIDE_CHAPTER_CONTENTS: string[] = [
 `,
   `## Import & Backup
 
-All in Options → Data Sync.
+All in Options → Data.
 
 ### [Export All Notes](#export-all-notes)
 - Writes every note and image to a folder of plain Markdown and image files, sorted by tag.
@@ -427,7 +427,10 @@ ${shortcutTable()}
 - **Export a soundscape**: hold right-click on it.
 
 ### [Data](#data-synchronization-settings)
-- Options → Data Sync: [Export All Notes](${guideLink('IMPORT-BACKUP', 'export-all-notes')}), [Import](${guideLink('IMPORT-BACKUP', 'import')}), [Back Up All Notes](${guideLink('IMPORT-BACKUP', 'back-up-all-notes')}), and import or export of layouts (\`.tdl\`) and soundscapes (\`.tds\`).
+- Options → Data: [Export All Notes](${guideLink('IMPORT-BACKUP', 'export-all-notes')}), [Import](${guideLink('IMPORT-BACKUP', 'import')}), [Back Up All Notes](${guideLink('IMPORT-BACKUP', 'back-up-all-notes')}), and import or export of layouts (\`.tdl\`) and soundscapes (\`.tds\`).
+
+### [Performance](#performance)
+- Options → Performance: quick switches that turn a feature off entirely, so it costs nothing. **Custom cursor** switches the drawn mouse pointer off in favor of the system's.
 
 ### [Debugging](#debugging)
 - Options → About → Debugging: opens developer tools.
