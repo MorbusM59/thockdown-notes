@@ -64,7 +64,11 @@ export function sceneOf(settings: SceneSettings, grading = true): SceneDescripti
     ? decorative
     : (settings.filterInvert > 0 ? [{ kind: 'invert', amount: settings.filterInvert }, ...decorative] : decorative)
   const colorize = settings.filterColorize > 0
-    ? { hueDeg: settings.filterHueRotate, opacity: settings.filterColorize }
+    // The tint's hue is the hue rotation, and with grading on the hue-rotate
+    // filter turns the tint by that much again. Grading off drops the filter
+    // but keeps the tint, so the turn it no longer gets is folded into its
+    // hue: the tint shows the same hue either way.
+    ? { hueDeg: (grading ? 1 : 2) * settings.filterHueRotate, opacity: settings.filterColorize }
     : null
   return { filterEffects, invertViaBlendMode, colorize }
 }
