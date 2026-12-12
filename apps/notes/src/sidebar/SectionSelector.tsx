@@ -36,19 +36,7 @@ export function SectionSelector<Id extends string>({
   return (
     <div className="options-loadout-grid options-section-selector-grid" role="radiogroup" aria-label={ariaLabel}>
       {sections.map((entry, index) => {
-        if (entry === SECTION_SELECTOR_GAP) {
-          return (
-            <button
-              key={`gap-${index}`}
-              type="button"
-              className="btn-icon options-chip options-loadout-btn"
-              style={{ visibility: 'hidden' }}
-              disabled
-              aria-hidden="true"
-              tabIndex={-1}
-            />
-          )
-        }
+        if (entry === SECTION_SELECTOR_GAP) return <SectionRowGap key={`gap-${index}`} />
         const { id, label, icon, disabled } = entry
         const { className: extraClassName, ...extra } = buttonProps?.(id) ?? {}
         return (
@@ -87,12 +75,30 @@ export function SectionRowBlanks({ filled }: { filled: number }) {
   )
 }
 
-/** One blank cell of a section row, for a row that leaves a cell empty in its middle (Find's). */
-export function SectionRowBlank() {
+/** One blank cell of a section row: drawn, not pressable (the fill after a row's last section). */
+function SectionRowBlank() {
   return (
     <button
       type="button"
       className="btn-icon options-chip options-loadout-btn is-blank"
+      disabled
+      aria-hidden="true"
+      tabIndex={-1}
+    />
+  )
+}
+
+/**
+ * One hidden cell of a section row: drawn with `visibility: hidden`, so it
+ * keeps its place and the cells after it keep theirs (the Images view's
+ * selector, Find's empty cells).
+ */
+export function SectionRowGap() {
+  return (
+    <button
+      type="button"
+      className="btn-icon options-chip options-loadout-btn"
+      style={{ visibility: 'hidden' }}
       disabled
       aria-hidden="true"
       tabIndex={-1}

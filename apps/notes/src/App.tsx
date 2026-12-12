@@ -74,7 +74,7 @@ import {
   isSidebarPanelMode,
 } from './shared/sidebarSections'
 import { OptionsSectionBar } from './sidebar/OptionsSectionBar'
-import { SECTION_SELECTOR_GAP, SectionSelector, type SectionSelectorEntry, SectionRowBlank } from './sidebar/SectionSelector'
+import { SECTION_SELECTOR_GAP, SectionSelector, type SectionSelectorEntry, SectionRowGap } from './sidebar/SectionSelector'
 import { SoundscapeDock, SoundscapeIconPicker, SoundscapesView } from './sidebar/SoundscapesView'
 import { PresetDock, PresetGrid, PresetIconPicker } from '@thockdown/interaction/PresetListControls'
 import { LayoutPresetGrid } from './sidebar/LayoutPresetGrid'
@@ -7387,7 +7387,7 @@ ${markdownHtml}
           >
             Aa
           </button>
-          <SectionRowBlank />
+          <SectionRowGap />
           {isReplaceMode ? (
             <>
               <button
@@ -7411,8 +7411,8 @@ ${markdownHtml}
             </>
           ) : (
             <>
-              <SectionRowBlank />
-              <SectionRowBlank />
+              <SectionRowGap />
+              <SectionRowGap />
             </>
           )}
           <button
