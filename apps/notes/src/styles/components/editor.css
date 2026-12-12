@@ -991,10 +991,12 @@ html[data-beat-wash] .editor-section-column.is-active .editor-beat-wash.is-shown
    given a z-index above literally everything else in the app, so it paints
    over dialogs/menus/tooltips too, not just the editor. */
 .mouse-cursor-overlay-canvas {
+  /* As large as the cursor and moved by transform (MouseCursorOverlay.tsx):
+     a full-window layer that changes every frame costs a full-window blend. */
   position:       fixed;
-  inset:          0;
-  width:          100%;
-  height:         100%;
+  top:            0;
+  left:           0;
+  will-change:    transform;
   pointer-events: none;
   z-index:        2147483647;
 }

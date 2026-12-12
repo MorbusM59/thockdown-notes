@@ -130,13 +130,10 @@ export function MouseCursorOverlay({
   // the window to a monitor with other display scaling changes the ratio but
   // leaves page coordinates where they are.
   const pageZoomRef = useRef(readPageZoomFactor())
-  // Exact backing-buffer-to-CSS-box scale, not just `devicePixelRatio`: the
-  // canvas's backing resolution is rounded to a whole pixel count, which can
-  // shift the true scale by a fraction of a percent. Using that exact ratio
-  // (rather than assuming it equals dpr) keeps the drawn cursor's center
-  // pinned exactly under the real pointer position instead of drifting a
-  // sub-pixel further off at wider parts of the window.
-  const scaleRef = useRef({ x: 1, y: 1 })
+  // Half the side of the canvas, in device pixels (see the draw loop: the
+  // canvas is as large as the cursor and follows the pointer). Zero means
+  // "reallocate on the next frame".
+  const halfExtentRef = useRef(0)
   const rafRef = useRef<number | null>(null)
   const activeSinceRef = useRef<number | null>(null)
   const leftAtRef = useRef<number | null>(null)
@@ -226,16 +223,8 @@ export function MouseCursorOverlay({
       pageZoomRef.current = pageZoom
 
       dpr = window.devicePixelRatio || 1
-      const width = window.innerWidth
-      const height = window.innerHeight
-      const backingWidth = Math.max(1, Math.round(width * dpr))
-      const backingHeight = Math.max(1, Math.round(height * dpr))
-      canvas!.width = backingWidth
-      canvas!.height = backingHeight
-      scaleRef.current = {
-        x: width > 0 ? backingWidth / width : dpr,
-        y: height > 0 ? backingHeight / height : dpr,
-      }
+      // The canvas is reallocated at the new density on the next frame.
+      halfExtentRef.current = 0
     }
 
     updateCanvasResolution()
@@ -303,13 +292,6 @@ export function MouseCursorOverlay({
         }
       }
 
-      ctx!.clearRect(0, 0, canvas!.width, canvas!.height)
-
-      // Drawn exactly at the pointer, everywhere. Editor click accuracy is the
-      // editor's own business (editor/boxPointer.ts) -- an offset here used to
-      // stand in for it, which made every click outside the editor miss.
-      const cx = pos.x * scaleRef.current.x
-      const cy = pos.y * scaleRef.current.y
 
       // Cap frame delta so a backgrounded-tab / dropped-frame gap doesn't
       // register as one giant jump in continuous-hold motion or spin phase.
@@ -395,6 +377,45 @@ export function MouseCursorOverlay({
 
       const dotHeadRadius = Math.max(0.5, dotSizePx * dpr * 0.5)
       const lineWidth = Math.max(1, trailThicknessPx * dpr)
+      const haloOuterRadius = haloRadiusPx > 0 ? haloRadiusPx * dpr * cursorHoldHaloMultiplier(holdLevel, clickMaxSpeed) * 4 : 0
+
+      // THE CANVAS IS ONLY AS LARGE AS THE CURSOR, and follows the pointer by
+      // `transform`. A full-window canvas that changes every frame (the dots
+      // never stop spinning) made the compositor re-blend every pixel of the
+      // window each frame; a small layer moved by transform changes only its
+      // own square. Its half-extent, in device pixels, is the farthest thing
+      // drawn from the centre this frame; it only grows (a reallocation is a
+      // frame's cost, so a pulsing orbit must not reallocate every beat) and
+      // is reset when the settings or the pixel density change.
+      const reach = Math.ceil(Math.max(
+        orbitRadius + lineWidth / 2 + dotHeadRadius,
+        haloOuterRadius,
+        centerSizePx * dpr * 0.5,
+      )) + 2
+      if (reach > halfExtentRef.current) {
+        halfExtentRef.current = Math.ceil(reach * 1.25)
+        const side = halfExtentRef.current * 2
+        canvas!.width = side
+        canvas!.height = side
+        canvas!.style.width = `${side / dpr}px`
+        canvas!.style.height = `${side / dpr}px`
+      } else {
+        ctx!.clearRect(0, 0, canvas!.width, canvas!.height)
+      }
+      const half = halfExtentRef.current
+      // Drawn exactly at the pointer, everywhere. Editor click accuracy is the
+      // editor's own business (editor/boxPointer.ts) -- an offset here used to
+      // stand in for it, which made every click outside the editor miss.
+      // The layer's corner is snapped to a whole DEVICE pixel, so the backing
+      // store maps 1:1 onto the screen (no resampling blur), and the pointer's
+      // sub-pixel remainder goes into the drawing's centre instead.
+      const pointerX = pos.x * dpr
+      const pointerY = pos.y * dpr
+      const originX = Math.round(pointerX) - half
+      const originY = Math.round(pointerY) - half
+      canvas!.style.transform = `translate(${originX / dpr}px, ${originY / dpr}px)`
+      const cx = pointerX - originX
+      const cy = pointerY - originY
 
       // Everything from here to the matching restore() below is drawn as if
       // spin were positive; for reversed spin the whole frame is mirrored
@@ -449,7 +470,6 @@ export function MouseCursorOverlay({
       }
 
       if (haloRadiusPx > 0) {
-        const haloOuterRadius = haloRadiusPx * dpr * cursorHoldHaloMultiplier(holdLevel, clickMaxSpeed) * 4
         const falloffStop = haloFalloff / 100
         const gradient = ctx!.createRadialGradient(cx, cy, 0, cx, cy, haloOuterRadius)
         gradient.addColorStop(0, `rgba(${halo.r}, ${halo.g}, ${halo.b}, ${halo.a * fadeAlpha})`)
