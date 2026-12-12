@@ -68,9 +68,18 @@
   inset: 0;
   border-radius: inherit;
   background-color: var(--color-caret);
-  outline: var(--caret-outline-width, 0px) solid var(--caret-outline-color, transparent);
-  outline-offset: 0;
-  box-shadow: 0 0 var(--caret-halo-blur, 0px) var(--caret-halo-spread, 0px) var(--caret-halo-color, transparent);
+  /* The outline is a shadow RING (no blur, spread = its width), drawn over
+     the halo as the outline was: a CSS outline repaints on every opacity
+     change even on a composited element (measured, 19 editor-sized repaints
+     in 3s against none), so it cannot be what the blink fades. */
+  box-shadow:
+    0 0 0 var(--caret-outline-width, 0px) var(--caret-outline-color, transparent),
+    0 0 var(--caret-halo-blur, 0px) var(--caret-halo-spread, 0px) var(--caret-halo-color, transparent);
+  /* Its own compositor layer for good: an opacity change is then a property
+     of the layer, never a paint. Promoted only while a ramp played, the face
+     was created and dropped at every segment boundary of the curve, and each
+     time the editor's layers were rebuilt and the whole pane repainted. */
+  will-change: opacity;
 }
 
 /* The typing trail: one segment per character typed, tracing the grid lines

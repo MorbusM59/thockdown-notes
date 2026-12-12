@@ -6401,12 +6401,11 @@ export function CM6Editor({
             zIndex: 8,
             top: 0,
             left: 0,
-            // No will-change: transform here: a permanently promoted caret
-            // drags the editor into an anonymous squashed overlap layer. The
-            // face is promoted only while a ramp of the blink plays on the
-            // compositor (shared/caretBlink.ts), measured at a few small
-            // face-sized paints a second against the editor-sized repaint
-            // every frame the colour keyframes cost.
+            // No will-change here: the FACE inside is the composited layer
+            // (`will-change: opacity`, index.css), so the blink
+            // (shared/caretBlink.ts) changes a layer property and never
+            // paints -- measured at zero paints against an editor-sized
+            // repaint every frame for the colour keyframes it replaced.
             ...caretStyle,
           }}
         >
