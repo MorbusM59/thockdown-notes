@@ -17,6 +17,7 @@ import { frameCostTraceLog } from '../editorSection/previewFrameCostTrace'
 import { findMarkingTraceLog } from '../editorSection/findMarkingTrace'
 import { focusTraceLog } from './focusDiagnostics'
 import { mediaKeyTraceLog } from './mediaKeyTrace'
+import { cursorTraceLog } from './cursorTrace'
 
 export function installDebugLogs(): void {
   registerDebugLogs([
@@ -31,6 +32,7 @@ export function installDebugLogs(): void {
     focusTraceLog,
     backgroundWorkTraceLog,
     mediaKeyTraceLog,
+    cursorTraceLog,
     beatTraceLog,
   ])
 }
