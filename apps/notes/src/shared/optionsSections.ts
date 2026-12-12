@@ -18,7 +18,7 @@ export const DEFAULT_OPTIONS_SECTION: OptionsSectionId = 'fonts'
 
 export const OPTIONS_SECTIONS: ReadonlyArray<{ id: OptionsSectionId; label: string; icon: string }> = [
   { id: 'fonts', label: 'Fonts', icon: 'fa-solid fa-font' },
-  { id: 'animation', label: 'Animation', icon: 'fa-solid fa-hand-sparkles' },
+  { id: 'animation', label: 'Animation', icon: 'fa-solid fa-spinner' },
   { id: 'tools', label: 'Tools', icon: 'fa-solid fa-toolbox' },
   { id: 'advanced', label: 'Advanced', icon: 'fa-solid fa-screwdriver' },
 ]
