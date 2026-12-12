@@ -113,8 +113,6 @@ export function installMoveGate(): void {
     scheduleFlush()
   }, { capture: true })
 
-  // mouse-default: gates the compatibility mousemove, which follows every
-  // pointermove and runs its own listeners; it handles no press.
   window.addEventListener('mousemove', (event) => {
     if (dispatching || event.sourceCapabilities?.firesTouchEvents) return
     event.stopImmediatePropagation()
