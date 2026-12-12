@@ -25,9 +25,7 @@ const MIN_CANVAS_HALF_EXTENT = 96
 /** Device pixels the pointer may travel before the cursor canvas is moved (see the draw loop). */
 const CURSOR_CANVAS_SLACK = 128
 
-const NO_DRAW_CURSOR = (() => { try { return localStorage.getItem('thockdown:debug-cursor-no-draw') === '1' } catch { return false } })()
 
-const FULL_WINDOW_CURSOR = (() => { try { return localStorage.getItem('thockdown:debug-cursor-full-window') === '1' } catch { return false } })()
 
 export interface MouseCursorOverlayProps {
   settings: CustomCursorSettings
@@ -284,9 +282,6 @@ export function MouseCursorOverlay({
     }
 
     function draw(now: number) {
-      // DIAGNOSTIC A/B (localStorage 'thockdown:debug-cursor-no-draw' = '1',
-      // then reload): the frame loop keeps running but never touches the canvas.
-      if (NO_DRAW_CURSOR) { rafRef.current = requestAnimationFrame(draw); return }
       const pos = posRef.current
       const activeSince = activeSinceRef.current
       const leftAt = leftAtRef.current
@@ -415,24 +410,7 @@ export function MouseCursorOverlay({
       // machine); within the slack only the canvas's pixels change.
       const pointerX = pos.x * dpr
       const pointerY = pos.y * dpr
-      // DIAGNOSTIC A/B (localStorage 'thockdown:debug-cursor-full-window' =
-      // '1', then reload): the pre-2026-12-12 arrangement, one canvas the size
-      // of the window, never moved, to compare against the small moved one.
-      if (FULL_WINDOW_CURSOR) {
-        const w = Math.round(window.innerWidth * dpr)
-        const h = Math.round(window.innerHeight * dpr)
-        if (canvas!.width !== w || canvas!.height !== h) {
-          canvas!.width = w
-          canvas!.height = h
-          canvas!.style.width = `${w / dpr}px`
-          canvas!.style.height = `${h / dpr}px`
-          canvas!.style.transform = 'none'
-        } else {
-          ctx!.clearRect(0, 0, w, h)
-        }
-        halfExtentRef.current = Number.POSITIVE_INFINITY
-        originRef.current = { x: 0, y: 0 }
-      } else if (reach + CURSOR_CANVAS_SLACK > halfExtentRef.current) {
+      if (reach + CURSOR_CANVAS_SLACK > halfExtentRef.current) {
         // Never smaller than MIN_CANVAS_HALF_EXTENT: Chromium draws a 2D
         // canvas below a minimum area (about 128x128) on the CPU.
         halfExtentRef.current = Math.max(MIN_CANVAS_HALF_EXTENT, Math.ceil(reach * 1.25) + CURSOR_CANVAS_SLACK)
@@ -453,17 +431,16 @@ export function MouseCursorOverlay({
       // and its offset from the canvas centre go into the drawing's centre.
       let origin = originRef.current
       if (
-        !FULL_WINDOW_CURSOR && (
         origin === null
         || Math.abs(pointerX - (origin.x + half)) + reach > half
-        || Math.abs(pointerY - (origin.y + half)) + reach > half)
+        || Math.abs(pointerY - (origin.y + half)) + reach > half
       ) {
         origin = { x: Math.round(pointerX) - half, y: Math.round(pointerY) - half }
         originRef.current = origin
         canvas!.style.transform = `translate(${origin.x / dpr}px, ${origin.y / dpr}px)`
       }
-      const cx = pointerX - (origin?.x ?? 0)
-      const cy = pointerY - (origin?.y ?? 0)
+      const cx = pointerX - origin.x
+      const cy = pointerY - origin.y
 
       // Everything from here to the matching restore() below is drawn as if
       // spin were positive; for reversed spin the whole frame is mirrored
