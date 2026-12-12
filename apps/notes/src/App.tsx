@@ -57,6 +57,7 @@ import {
   DEFAULT_SPACING_REGULAR_PX,
 } from './shared/windowChromeMetrics'
 import MouseCursorOverlay from './components/MouseCursorOverlay'
+import { setCaretBlinkCycle } from '@thockdown/visualizer/shared/caretBlink'
 import { installFocusDiagnostics } from './dev/focusDiagnostics'
 import { TooltipLayer } from './components/TooltipLayer'
 import { DragLayer } from '@thockdown/interaction/DragLayer'
@@ -149,7 +150,6 @@ import {
 } from '@thockdown/look/cursorSettings'
 import {
   DEFAULT_CARET_SETTINGS,
-  buildCaretBlinkKeyframesCss,
   CARET_SIZE_DEVIATION_MIN_PX, CARET_SIZE_DEVIATION_MAX_PX,
   CARET_OUTLINE_WIDTH_MIN_PX, CARET_OUTLINE_WIDTH_MAX_PX,
   CARET_HALO_SPREAD_MIN_PX, CARET_HALO_SPREAD_MAX_PX,
@@ -4095,15 +4095,13 @@ function App() {
     const style: CSSProperties & Record<string, string> = {
       gridTemplateColumns: layout.gridTemplateColumns,
       ...theme.shellVariables,
-      // Caret outline/halo geometry + colours (Options > Caret). The blink
-      // keyframes read these same vars so fill, outline and halo fade as one
-      // -- see buildCaretBlinkKeyframesCss.
+      // Caret outline/halo geometry + colours (Options > Caret), at full
+      // strength: the blink is the caret face's opacity (shared/caretBlink.ts).
       '--caret-outline-width': `${caretOutlineWidthPx}px`,
       '--caret-outline-color': caretOutlineColor,
       '--caret-halo-spread': `${caretHaloSpreadPx}px`,
       '--caret-halo-blur': `${caretHaloBlurPx}px`,
       '--caret-halo-color': caretHaloColor,
-      '--flash-cycle': `${flashing.cycleMs}ms`,
       ...textureVariables,
     }
     return style
@@ -4115,28 +4113,13 @@ function App() {
     caretHaloSpreadPx,
     caretHaloBlurPx,
     caretHaloColor,
-    flashing.cycleMs,
     layout.gridTemplateColumns,
   ])
 
-  // The caret's blink keyframes are generated rather than shipped statically:
-  // the stops are the flashing curve's samples and the colours the Options >
-  // Caret settings. There is deliberately no `@keyframes thockdown-blink` in
-  // index.css to shadow or be shadowed by -- this is the only definition.
-  const caretBlinkKeyframesCss = useMemo(
-    () => buildCaretBlinkKeyframesCss({
-      levels: flashCycleLevels,
-      // Resolved here and baked into the rule as concrete rgba() rather than
-      // referenced as var()/color-mix(): those are not interpolable in every
-      // engine this ships on -- see holdAdjustedRgba's comment in caretSettings.ts.
-      caretColor: highlightColors.caret,
-      outlineColor: caretOutlineColor,
-      haloColor: caretHaloColor,
-      haloSpreadPx: caretHaloSpreadPx,
-      haloBlurPx: caretHaloBlurPx,
-    }),
-    [flashCycleLevels, highlightColors.caret, caretOutlineColor, caretHaloColor, caretHaloSpreadPx, caretHaloBlurPx],
-  )
+  // The caret's blink: one opacity, drawn only when it changes (shared/caretBlink.ts).
+  useEffect(() => {
+    setCaretBlinkCycle(flashCycleLevels, flashing.cycleMs)
+  }, [flashCycleLevels, flashing.cycleMs])
 
   const appRootStyle = useMemo(
     () => theme.rootVariables as CSSProperties & Record<string, string>,
@@ -8570,7 +8553,6 @@ ${markdownHtml}
           </button>
         </div>
       ) : null}
-      <style>{caretBlinkKeyframesCss}</style>
       <div className="app-saturate-wrapper" style={{ ...theme.wrapperStyle, position: 'fixed', inset: 0 }}>
         {/* In the visualizer the linear and radial glaze sway, drawn by
             VisualizerGlaze at full count; gloom and sheen stay as they are. */}

@@ -5,11 +5,11 @@
  * effect and turned over when that effect is negative, so CSS only reads it:
  *
  * - `--beat-caret`, the caret's DIP: while the flashing is matched to the
- *   music its own free cycle is held at its peak (`html[data-beat-caret]`
- *   eases `--beat-caret-hold` to 1) and the value takes that share off its
+ *   music its own free cycle is held at its peak (`shared/caretBlink.ts`'s
+ *   `setCaretBeatHeld` eases its hold to 1) and the value takes that share off its
  *   opacity. It follows no band and no detected hit: it is the flashing
  *   curve run on the music's counted beat (`subscribeMusicClock`), one minus
- *   the curve. It runs only while the matching is not off, and the attribute
+ *   the curve. It runs only while the matching is not off, and the hold
  *   is set only while that clock HAS a beat (music playing, a tempo found):
  *   at any other moment the caret runs its own cycle.
  * - `--beat-edge`, the opacity of the active editor's beat edge
@@ -41,6 +41,7 @@ import { useOutputDevice } from '../sound/outputDevice'
 import { setSpectrumFall, setSpectrumStripRows } from '@thockdown/visualizer/visualizer/spectrumBands'
 import { setSpectrumIncludesSoundscape } from '@thockdown/visualizer/visualizer/spectrumMix'
 import { setLiveStyle } from '../shared/liveStyle'
+import { setCaretBeatHeld } from '../shared/caretBlink'
 
 type BlockName = 'edge' | 'pane' | 'wash'
 
@@ -110,18 +111,17 @@ function useFlashBeat(flash: FlashClock | null): void {
   const active = flash !== null
   useEffect(() => {
     if (!active || !flashRef.current) return
-    const root = document.documentElement
     const subscription = subscribeMusicClock(flashRef.current, (response) => {
       // Quantized to the 1/255 an 8-bit colour channel resolves (as `useBeatBlock`).
       const steps = Math.round((musicListening().isPlaying ? response : 0) * 255)
       setLiveStyle('--beat-caret', steps <= 0 ? null : (steps / 255).toFixed(4))
-    }, (present) => root.toggleAttribute('data-beat-caret', present))
+    }, (present) => setCaretBeatHeld(present))
     subscriptionRef.current = subscription
     return () => {
       subscriptionRef.current = null
       subscription.unsubscribe()
       setLiveStyle('--beat-caret', null)
-      root.removeAttribute('data-beat-caret')
+      setCaretBeatHeld(false)
     }
   }, [active])
   useEffect(() => {

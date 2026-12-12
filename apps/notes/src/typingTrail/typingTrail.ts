@@ -27,6 +27,7 @@
 
 import { DEFAULT_TYPING_TRAIL_SETTINGS, type TypingTrailSettings } from '../shared/typingTrailSettings'
 import { setLiveStyle } from '@thockdown/visualizer/shared/liveStyle'
+import { setCaretTypingHold } from '@thockdown/visualizer/shared/caretBlink'
 
 /** Samples per curve: the curve is not one CSS can name, so it becomes a linear keyframe list. */
 const SAMPLES = 32
@@ -74,8 +75,8 @@ export function typesCharacter(event: Pick<KeyboardEvent, 'key' | 'ctrlKey' | 'm
  * (`shared/liveStyle.ts`): a typed character sets it to 1, so the caret
  * stands at the peak of its own blink, and it falls back to 0 on the same
  * fade curve a trail box fades on, so the ordinary blink returns as the
- * trail behind it goes. The blink keyframes take the larger of it and the
- * music's hold (`buildCaretBlinkKeyframesCss`), so neither breaks the other.
+ * trail behind it goes. The blink takes the larger of it and the music's hold
+ * (`shared/caretBlink.ts`), so neither breaks the other.
  * A frame loop runs only while the hold is falling.
  *
  * The same loop writes the trail's SOURCE, `--typing-trail-source`: the
@@ -94,11 +95,11 @@ function holdStep(): void {
   const hold = fadeCurve(nowSec() - holdStartSec, settings.fadeMaxTime, settings.fadeShape)
   if (hold <= 0) {
     holdStartSec = null
-    setLiveStyle('--caret-typing-hold', null)
+    setCaretTypingHold(0)
     setLiveStyle('--typing-trail-source', null)
     return
   }
-  setLiveStyle('--caret-typing-hold', hold.toFixed(3))
+  setCaretTypingHold(hold)
   setLiveStyle('--typing-trail-source', sourceLevel(hold).toFixed(3))
   holdFrame = requestAnimationFrame(holdStep)
 }
@@ -110,7 +111,7 @@ function sourceLevel(hold: number): number {
 
 function holdCaret(): void {
   holdStartSec = nowSec()
-  setLiveStyle('--caret-typing-hold', '1')
+  setCaretTypingHold(1)
   setLiveStyle('--typing-trail-source', sourceLevel(1).toFixed(3))
   if (holdFrame === null) holdFrame = requestAnimationFrame(holdStep)
 }
@@ -119,7 +120,7 @@ function releaseCaret(): void {
   if (holdFrame !== null) cancelAnimationFrame(holdFrame)
   holdFrame = null
   holdStartSec = null
-  setLiveStyle('--caret-typing-hold', null)
+  setCaretTypingHold(0)
   setLiveStyle('--typing-trail-source', null)
 }
 

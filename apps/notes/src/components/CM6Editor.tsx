@@ -13,6 +13,7 @@ import { suppressNextPlainTypingSoundOnce, typingSoundManager } from '../sound/T
 import { typingTrail } from '../typingTrail/typingTrail';
 import { spellCheckExtension } from '../spellCheck/spellCheckExtension';
 import { liveStyleTarget } from '@thockdown/visualizer/shared/liveStyle';
+import { caretFaceOpacity, registerCaretFace } from '@thockdown/visualizer/shared/caretBlink';
 
 import { ARROW_KEY_VOICES, SHIFT_TAB_KEY_VOICE, TAB_KEY_VOICE } from '../sound/keyVoices';
 import { readSelectionRect, type SelectionRect } from '../editor/CaretRect';
@@ -1145,8 +1146,18 @@ export function CM6Editor({
   // The caret's own DOM node, so its new position can be written in the SAME
   // frame that computed it. See applyCaretStyle below for why that matters.
   const caretElRef = useRef<HTMLDivElement | null>(null);
-  // The caret reads --caret-typing-hold and --beat-caret, set on it rather than on <html> (shared/liveStyle.ts).
-  const [caretElLiveRef] = useState(() => liveStyleTarget(caretElRef, ['--caret-typing-hold', '--beat-caret']));
+  // The caret reads the holds and the music's dip, set on it rather than on <html> (shared/liveStyle.ts).
+  const [caretElLiveRef] = useState(() => liveStyleTarget(caretElRef, ['--caret-typing-hold', '--beat-caret', '--beat-caret-hold']));
+  // The caret's face: its opacity is the blink, drawn by shared/caretBlink.ts.
+  const caretFaceRef = useRef<HTMLDivElement | null>(null);
+  const [caretFaceCallbackRef] = useState(() => {
+    let unregister: (() => void) | null = null;
+    return (el: HTMLDivElement | null) => {
+      unregister?.();
+      unregister = el ? registerCaretFace(el) : null;
+      caretFaceRef.current = el;
+    };
+  });
   // The typing trail's SOURCE: the caret's grid cell, all four 1px grid
   // lines, in the trail colour at the strength the next mark would start at
   // (--typing-trail-source, typingTrail/typingTrail.ts). Placed with the
@@ -3895,7 +3906,10 @@ export function CM6Editor({
                 fill.style.top = `${caretCell.top - caretCell.grid.top}px`;
                 fill.style.width = `${caretCell.width}px`;
                 fill.style.height = `${caretCell.height}px`;
-                fill.style.backgroundColor = caretLook.backgroundColor;
+                // The face's colour under the blink and the dip as they stand.
+                const face = caretFaceRef.current;
+                fill.style.backgroundColor = face ? getComputedStyle(face).backgroundColor : '';
+                fill.style.opacity = String((face ? caretFaceOpacity(face) : 1) * Number(caretLook.opacity));
                 fill.style.borderRadius = caretLook.borderRadius;
                 ghost.appendChild(fill);
                 ghostLayer.appendChild(ghost);
@@ -6387,15 +6401,17 @@ export function CM6Editor({
             zIndex: 8,
             top: 0,
             left: 0,
-            // No will-change: transform here, deliberately -- it promotes the
-            // caret onto its own compositor layer, which is what drags the
-            // whole editor into an anonymous squashed overlap layer that
-            // renders black under the edge-fade mask at some border radii.
-            // Same reason the transform above is 2D and the blink animates
-            // background-color; see index.css's .thockdown-block-caret.
+            // No will-change: transform here: a permanently promoted caret
+            // drags the editor into an anonymous squashed overlap layer. The
+            // face is promoted only while a ramp of the blink plays on the
+            // compositor (shared/caretBlink.ts), measured at a few small
+            // face-sized paints a second against the editor-sized repaint
+            // every frame the colour keyframes cost.
             ...caretStyle,
           }}
-        />
+        >
+          <div ref={caretFaceCallbackRef} className="thockdown-block-caret-face" />
+        </div>
       )}
       {hasViewportLines && fontReady && !caretHidden && caretStyle && trailSourceStyle && (
         <div
