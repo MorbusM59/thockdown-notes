@@ -72,6 +72,7 @@ export type ThemeLoadout = Pick<
   | 'filterContrast'
   | 'filterSaturate'
   | 'filterColorize'
+  | 'filterColorizeHue'
 >
 
 export interface ThemeOptions {

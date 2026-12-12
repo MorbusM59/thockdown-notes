@@ -138,6 +138,7 @@ export interface PersistedMenuState {
   filterContrast?: number;
   filterSaturate?: number;
   filterColorize?: number;
+  filterColorizeHue?: number;
   scrollEaseMultiplier?: number;
   scrollDistanceTimeInfluence?: number;
   scrollBaseDistanceRows?: number;

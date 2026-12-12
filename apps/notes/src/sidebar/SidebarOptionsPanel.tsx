@@ -497,6 +497,8 @@ export interface SidebarOptionsPanelProps {
   setFilterSaturate: (value: number) => void
   filterColorize: number
   setFilterColorize: (value: number) => void
+  filterColorizeHue: number
+  setFilterColorizeHue: (value: number) => void
 
   renderScrollDynamic: number
   setRenderScrollDynamic: (value: number) => void
@@ -758,6 +760,8 @@ export function SidebarOptionsPanel({
   setFilterSaturate,
   filterColorize,
   setFilterColorize,
+  filterColorizeHue,
+  setFilterColorizeHue,
   renderScrollDynamic,
   setRenderScrollDynamic,
   renderScrollTotalTimeSec,
@@ -1596,9 +1600,10 @@ export function SidebarOptionsPanel({
       >
 <div className="utility-setting-slider-stack" aria-label="CSS filter controls">
           {/* Colour, then light, then the whole-image effects. */}
-          <OptionsSliderRows rows={[3, 2, 2]}>
+          <OptionsSliderRows rows={[2, 2, 2, 2]}>
             <CompactScrollbarSlider id="filter-hue-rotate" min={0} max={360} step={1} value={filterHueRotate} trackLabel="hue-rotate" ariaLabel="Hue rotate (degrees)" defaultValue={0} onCommit={setFilterHueRotate} />
             <CompactScrollbarSlider id="filter-saturate" min={0} max={1} step={0.001} value={filterSaturate} trackLabel="saturate" ariaLabel="Saturate" defaultValue={0.5} onCommit={setFilterSaturate} />
+            <CompactScrollbarSlider id="filter-colorize-hue" min={0} max={360} step={1} value={filterColorizeHue} trackLabel="colorize hue" ariaLabel="Colorize hue (degrees)" defaultValue={0} onCommit={setFilterColorizeHue} />
             <CompactScrollbarSlider id="filter-colorize" min={0} max={1} step={0.01} value={filterColorize} trackLabel="colorize" ariaLabel="Colorize opacity" defaultValue={0} onCommit={setFilterColorize} />
             <CompactScrollbarSlider id="filter-brightness" min={0} max={2} step={0.01} value={filterBrightness} trackLabel="brightness" ariaLabel="Brightness" defaultValue={1} onCommit={setFilterBrightness} />
             <CompactScrollbarSlider id="filter-contrast" min={0} max={2} step={0.01} value={filterContrast} trackLabel="contrast" ariaLabel="Contrast" defaultValue={1} onCommit={setFilterContrast} />

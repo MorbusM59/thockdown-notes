@@ -46,7 +46,7 @@ import { AccordionGroup, AccordionSection } from '@thockdown/interaction/Accordi
 import { installScrollTrackTokens } from '@thockdown/interaction/scrollTrackGeometry'
 import { roundUiFontScale, uiScaleFactor, UI_FONT_SCALE_MAX, UI_FONT_SCALE_MIN, UI_FONT_SCALE_STEP } from '@thockdown/look/uiFontScale'
 import { applyDocumentTheme, themeFrame } from '@thockdown/look/loadoutTheme'
-import { ThemeBlendOverlays, ThemeGlazeLayers } from '@thockdown/look/ThemeLayers'
+import { ThemeColorizeOverlay, ThemeGlazeLayers, ThemeInvertOverlay } from '@thockdown/look/ThemeLayers'
 import { nativeSoundscape, type RegularMode, type SessionState, type SoundSource } from './backgroundAudioHost'
 import { nativePlayback } from './playbackMode'
 import { reportFirstFrame, styleSystemBars } from './launchHandover'
@@ -1060,8 +1060,9 @@ export function MobileSoundscapeApp() {
             </div>
           </div>
         </div>
-        <ThemeBlendOverlays theme={theme} />
+        <ThemeInvertOverlay theme={theme} />
       </div>
+      <ThemeColorizeOverlay theme={theme} />
     </div>
   )
 }

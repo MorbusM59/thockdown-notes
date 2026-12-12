@@ -181,7 +181,8 @@ import {
 import { applyDocumentTheme, FALLBACK_SPELL_CHECK_COLOR, themeFrame } from '@thockdown/look/loadoutTheme'
 import { DEFAULT_SPELL_CHECK_DICTIONARIES } from './shared/spellCheck'
 import { spellCheckClient } from './spellCheck/spellCheckClient'
-import { ImageCorrectionFilter, ThemeBlendOverlays, ThemeGlazeLayers } from '@thockdown/look/ThemeLayers'
+import { legacyColorizeHue } from '@thockdown/look/scene'
+import { ImageCorrectionFilter, ThemeColorizeOverlay, ThemeGlazeLayers, ThemeInvertOverlay } from '@thockdown/look/ThemeLayers'
 import { VisualizerGlaze } from '@thockdown/visualizer/visualizer/VisualizerGlaze'
 import { DEFAULT_TYPING_TRAIL_SETTINGS, sanitizeTypingTrailSettings, type TypingTrailSettings } from './shared/typingTrailSettings'
 import { typingTrail } from './typingTrail/typingTrail'
@@ -522,16 +523,17 @@ type DarkModePresetValues = {
   filterContrast: number
   filterSaturate: number
   filterColorize: number
+  filterColorizeHue: number
 }
 
 
 const DARK_MODE_PRESET_VALUES: Record<DarkModeKey, DarkModePresetValues> = {
-  none:   { filterInvert: 0, filterSepia: 0, filterHueRotate: 0,   filterBrightness: 1,    filterContrast: 1,    filterSaturate: 0.5000, filterColorize: 0 },
-  mono:   { filterInvert: 1, filterSepia: 1, filterHueRotate: 0,   filterBrightness: 0.6,  filterContrast: 0.96, filterSaturate: 0.0000, filterColorize: 0 },
-  red:    { filterInvert: 1, filterSepia: 0, filterHueRotate: 0,   filterBrightness: 0.3,  filterContrast: 0.95, filterSaturate: 0.45,    filterColorize: 1 },
-  dusk:   { filterInvert: 1, filterSepia: 1, filterHueRotate: 150, filterBrightness: 0.55, filterContrast: 0.95, filterSaturate: 0.4690, filterColorize: 0 },
-  neon:   { filterInvert: 1, filterSepia: 1, filterHueRotate: 280, filterBrightness: 0.5,  filterContrast: 1.05, filterSaturate: 0.9126, filterColorize: 0 },
-  matrix: { filterInvert: 1, filterSepia: 1, filterHueRotate: 70,  filterBrightness: 0.4,  filterContrast: 1.1,  filterSaturate: 0.8633, filterColorize: 0 },
+  none:   { filterInvert: 0, filterSepia: 0, filterHueRotate: 0,   filterBrightness: 1,    filterContrast: 1,    filterSaturate: 0.5000, filterColorize: 0, filterColorizeHue: 0 },
+  mono:   { filterInvert: 1, filterSepia: 1, filterHueRotate: 0,   filterBrightness: 0.6,  filterContrast: 0.96, filterSaturate: 0.0000, filterColorize: 0, filterColorizeHue: 0 },
+  red:    { filterInvert: 1, filterSepia: 0, filterHueRotate: 0,   filterBrightness: 0.3,  filterContrast: 0.95, filterSaturate: 0.45,    filterColorize: 1, filterColorizeHue: 180 },
+  dusk:   { filterInvert: 1, filterSepia: 1, filterHueRotate: 150, filterBrightness: 0.55, filterContrast: 0.95, filterSaturate: 0.4690, filterColorize: 0, filterColorizeHue: 0 },
+  neon:   { filterInvert: 1, filterSepia: 1, filterHueRotate: 280, filterBrightness: 0.5,  filterContrast: 1.05, filterSaturate: 0.9126, filterColorize: 0, filterColorizeHue: 0 },
+  matrix: { filterInvert: 1, filterSepia: 1, filterHueRotate: 70,  filterBrightness: 0.4,  filterContrast: 1.1,  filterSaturate: 0.8633, filterColorize: 0, filterColorizeHue: 0 },
 }
 
 
@@ -897,6 +899,19 @@ function normalizeUiLoadoutForSignature(loadout: unknown): UiLayoutLoadout {
     filterContrast: clamp(toFiniteNumber(source.filterContrast, 1), 0, 2),
     filterSaturate: clamp(toFiniteNumber(source.filterSaturate, 0.5), 0, 1),
     filterColorize: clamp(toFiniteNumber(source.filterColorize, 0), 0, 1),
+    // A layout saved before the tint had a hue of its own keeps the hue its
+    // tint showed (scene.ts's legacyColorizeHue).
+    filterColorizeHue: typeof source.filterColorizeHue === 'number' && Number.isFinite(source.filterColorizeHue)
+      ? clamp(source.filterColorizeHue, 0, 360)
+      : legacyColorizeHue({
+        filterInvert: clamp(toFiniteNumber(source.filterInvert, 0), 0, 1),
+        filterSepia: clamp(toFiniteNumber(source.filterSepia, 0), 0, 1),
+        filterHueRotate: clamp(toFiniteNumber(source.filterHueRotate, 0), 0, 360),
+        filterBrightness: clamp(toFiniteNumber(source.filterBrightness, 1), 0, 2),
+        filterContrast: clamp(toFiniteNumber(source.filterContrast, 1), 0, 2),
+        filterSaturate: clamp(toFiniteNumber(source.filterSaturate, 0.5), 0, 1),
+        filterColorize: 0,
+      }),
     highlightColors: normalizedHighlightColors,
     editorTextColors: {
       editorEditText: typeof source.editorTextColors === 'object' && source.editorTextColors !== null && typeof (source.editorTextColors as Record<string, unknown>).editorEditText === 'string'
@@ -2225,6 +2240,7 @@ function App() {
   const [filterContrast, setFilterContrast] = useState(1)
   const [filterSaturate, setFilterSaturate] = useState(1)
   const [filterColorize, setFilterColorize] = useState(0)
+  const [filterColorizeHue, setFilterColorizeHue] = useState(0)
   // Keystroke sounds: app-wide, a preset list of their own (shared/keystrokeSounds.ts);
   // the live settings ARE the active preset's.
   const [keystrokeSoundPreferences, setKeystrokeSoundPreferences] = useState<KeystrokeSoundPreferences>(DEFAULT_KEYSTROKE_SOUND_PREFERENCES)
@@ -2570,6 +2586,7 @@ function App() {
     filterContrast,
     filterSaturate,
     filterColorize,
+    filterColorizeHue,
   }, {
     isPreviewMode: activeSectionSnapshot?.isPreviewMode ?? false,
     colorGrading: features.colorGrading,
@@ -2589,6 +2606,7 @@ function App() {
     filterContrast,
     filterSaturate,
     filterColorize,
+    filterColorizeHue,
     activeSectionSnapshot?.isPreviewMode,
   ])
 
@@ -2723,6 +2741,7 @@ function App() {
     setFilterContrast(v.filterContrast)
     setFilterSaturate(v.filterSaturate)
     setFilterColorize(v.filterColorize)
+    setFilterColorizeHue(v.filterColorizeHue)
   }, [])
 
   const captureUiLayoutLoadout = useCallback((): UiLayoutLoadout => {
@@ -2741,6 +2760,7 @@ function App() {
       filterContrast,
       filterSaturate,
       filterColorize,
+      filterColorizeHue,
       highlightColors: {
         caret: highlightColors.caret,
         search: highlightColors.search,
@@ -2821,6 +2841,7 @@ function App() {
     filterContrast,
     filterSaturate,
     filterColorize,
+    filterColorizeHue,
     textureMaterials,
     highlightColors,
     editorTextColors,
@@ -2896,6 +2917,7 @@ function App() {
     setFilterContrast(loadout.filterContrast ?? 1)
     setFilterSaturate(loadout.filterSaturate ?? 0.5)
     setFilterColorize(loadout.filterColorize ?? 0)
+    setFilterColorizeHue(loadout.filterColorizeHue ?? 0)
     setHighlightColors({
       caret: loadout.highlightColors.caret,
       search: loadout.highlightColors.search,
@@ -3456,6 +3478,7 @@ function App() {
       filterContrast,
       filterSaturate,
       filterColorize,
+      filterColorizeHue,
       keystrokeSoundPresets: keystrokeSoundPreferences,
       musicVolume,
       musicReverbAmount,
@@ -3636,6 +3659,7 @@ function App() {
     filterContrast,
     filterSaturate,
     filterColorize,
+    filterColorizeHue,
     textureMaterials,
     highlightColors,
     editorTextColors,
@@ -5407,6 +5431,7 @@ ${markdownHtml}
             setFilterContrast(appState.menu.filterContrast ?? 1)
             setFilterSaturate(appState.menu.filterSaturate ?? 0.5)
             setFilterColorize(appState.menu.filterColorize ?? 0)
+            setFilterColorizeHue(appState.menu.filterColorizeHue ?? 0)
             setKeystrokeSoundPreferences(sanitizeKeystrokeSoundPreferences(appState.menu.keystrokeSoundPresets))
             setRemoteImagesAllowed(appState.menu.allowRemoteImages === true)
             setSidebarShowsImages(appState.menu.sidebarShowsImages === true)
@@ -9266,6 +9291,8 @@ ${markdownHtml}
                         setFilterSaturate={setFilterSaturate}
                         filterColorize={filterColorize}
                         setFilterColorize={setFilterColorize}
+                        filterColorizeHue={filterColorizeHue}
+                        setFilterColorizeHue={setFilterColorizeHue}
                         renderScrollDynamic={renderScrollDynamic}
                         setRenderScrollDynamic={setRenderScrollDynamic}
                         renderScrollTotalTimeSec={renderScrollTotalTimeSec}
@@ -9736,9 +9763,10 @@ ${markdownHtml}
             }}
           />
         ) : null}
-        <ThemeBlendOverlays theme={theme} />
+        <ThemeInvertOverlay theme={theme} />
         <ImageCorrectionFilter theme={theme} />
       </div>
+      <ThemeColorizeOverlay theme={theme} />
       {/* Mounted once, app-wide -- not scoped to the editor. See that
           component's own doc comment for why it's a sibling of
           .app-saturate-wrapper (not nested inside it) and how it tracks the

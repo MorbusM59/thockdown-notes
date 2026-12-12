@@ -23,13 +23,41 @@ export function ThemeGlazeLayers({ glaze }: { glaze: ThemeGlazeImages }) {
   )
 }
 
-/** The invert and colorize overlays, for after everything else inside the filter wrapper. */
-export function ThemeBlendOverlays({ theme }: { theme: Pick<ThemeFrame, 'invertViaBlendMode' | 'colorize'> }) {
+/** The invert overlay, for after everything else inside the filter wrapper. */
+export function ThemeInvertOverlay({ theme }: { theme: Pick<ThemeFrame, 'invertViaBlendMode'> }) {
   return (
     <>
-      {/* Under the invert: as a filter, the invert applies to everything in
-          the wrapper, this overlay included, so drawn as a blend it must
-          cover this overlay too, or the tint lands 180 degrees off. */}
+      {theme.invertViaBlendMode && (
+        <div
+          className="theme-blend-overlay"
+          style={{
+            position: 'fixed',
+            inset: 0,
+            backgroundColor: '#fff',
+            // 'difference' against solid white is an exact per-channel invert
+            // (|255 - c| = 255 - c), and a compositor blend rather than a
+            // filter that re-rasterizes the subtree on every repaint (see
+            // themeFrame).
+            mixBlendMode: 'difference',
+            pointerEvents: 'none',
+            zIndex: 9998,
+          }}
+          aria-hidden="true"
+        />
+      )}
+    </>
+  )
+}
+
+/**
+ * The colorize overlay, for right AFTER the filter wrapper, as its sibling:
+ * the tint is the last stage of the scene (scene.ts), so it shows exactly its
+ * own hue whatever the filter does. The custom cursor, the one sibling after
+ * it, stays above it.
+ */
+export function ThemeColorizeOverlay({ theme }: { theme: Pick<ThemeFrame, 'colorize'> }) {
+  return (
+    <>
       {theme.colorize && (
         <div
           className="theme-blend-overlay"
@@ -46,24 +74,6 @@ export function ThemeBlendOverlays({ theme }: { theme: Pick<ThemeFrame, 'invertV
             // colorizes near-neutral pixels (e.g. text at #222), since the
             // saturation comes entirely from the overlay.
             mixBlendMode: 'color',
-            pointerEvents: 'none',
-            zIndex: 9998,
-          }}
-          aria-hidden="true"
-        />
-      )}
-      {theme.invertViaBlendMode && (
-        <div
-          className="theme-blend-overlay"
-          style={{
-            position: 'fixed',
-            inset: 0,
-            backgroundColor: '#fff',
-            // 'difference' against solid white is an exact per-channel invert
-            // (|255 - c| = 255 - c), and a compositor blend rather than a
-            // filter that re-rasterizes the subtree on every repaint (see
-            // themeFrame).
-            mixBlendMode: 'difference',
             pointerEvents: 'none',
             zIndex: 9999,
           }}

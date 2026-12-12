@@ -37,6 +37,8 @@ export type UiLayoutLoadout = {
   filterContrast: number;
   filterSaturate: number;
   filterColorize: number;
+  /** The colorize tint's hue in degrees, as seen on screen (drawn after the filter). */
+  filterColorizeHue: number;
   highlightColors: {
     caret: string;
     search: string;

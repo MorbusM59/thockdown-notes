@@ -7,15 +7,18 @@ import { mapThroughScene, type SceneEffect } from './imageCorrection'
  * trail colour, `trailColor.ts`) reads instead of restating the order.
  *
  * The order on screen is: content, then the invert blend overlay (only when
- * invert is the scene's sole effect, see `invertViaBlendMode`), then the
- * colorize overlay, all inside the filter wrapper, whose filter applies last.
+ * invert is the scene's sole effect, see `invertViaBlendMode`), both inside
+ * the filter wrapper, whose filter applies next; then the colorize overlay,
+ * OUTSIDE the wrapper, last. The tint is drawn after the filter so that it
+ * shows exactly its own hue (`filterColorizeHue`): inside the wrapper, the
+ * invert and the hue rotation turned it a second time.
  */
 export interface SceneDescription {
   /** The wrapper's filter, in the order it applies (invert first, when it is in the filter). */
   filterEffects: SceneEffect[]
   /** Invert is drawn as a `difference` overlay inside the wrapper instead of in the filter. */
   invertViaBlendMode: boolean
-  /** The `color`-blend overlay, or null. */
+  /** The `color`-blend overlay drawn after the filter, or null. */
   colorize: { hueDeg: number; opacity: number } | null
 }
 
@@ -27,6 +30,8 @@ export interface SceneSettings {
   filterContrast: number
   filterSaturate: number
   filterColorize: number
+  /** The colorize tint's hue in degrees, as seen on screen. */
+  filterColorizeHue: number
 }
 
 // Saturate slider: position x in [0,1] maps to CSS saturate value via
@@ -64,7 +69,7 @@ export function sceneOf(settings: SceneSettings, grading = true): SceneDescripti
     ? decorative
     : (settings.filterInvert > 0 ? [{ kind: 'invert', amount: settings.filterInvert }, ...decorative] : decorative)
   const colorize = settings.filterColorize > 0
-    ? { hueDeg: settings.filterHueRotate, opacity: settings.filterColorize }
+    ? { hueDeg: settings.filterColorizeHue, opacity: settings.filterColorize }
     : null
   return { filterEffects, invertViaBlendMode, colorize }
 }
@@ -105,10 +110,35 @@ export function hslToRgb(h: number, s: number, l: number): number[] {
  */
 export function screenColorOf(scene: SceneDescription, rgb: readonly number[]): number[] {
   let c = rgb.map(clamp01)
+  if (scene.invertViaBlendMode) c = c.map((v) => 1 - v)
+  c = mapThroughScene(scene.filterEffects, c).map(clamp01)
   if (scene.colorize) {
     const tinted = setLum(hslToRgb(scene.colorize.hueDeg, 0.5, 0.5), lum(c))
-    c = c.map((v, i) => v + (tinted[i] - v) * scene.colorize!.opacity)
+    c = c.map((v, i) => clamp01(v + (tinted[i] - v) * scene.colorize!.opacity))
   }
-  if (scene.invertViaBlendMode) c = c.map((v) => 1 - v)
-  return mapThroughScene(scene.filterEffects, c).map(clamp01)
+  return c
+}
+
+/**
+ * The hue a layout saved before the tint had a hue of its own showed its tint
+ * at. The tint then took the hue rotation's value and was drawn INSIDE the
+ * filter wrapper, so the filter (invert, sepia, the hue rotation itself, ...)
+ * turned it again -- except where the invert was the only effect, when it was
+ * drawn as an overlay under the tint. Reading such a layout with this keeps
+ * its tint the colour it was.
+ */
+export function legacyColorizeHue(settings: Omit<SceneSettings, 'filterColorizeHue'>): number {
+  const tint = hslToRgb(settings.filterHueRotate, 0.5, 0.5)
+  const scene = sceneOf({ ...settings, filterColorizeHue: 0 })
+  const seen = scene.invertViaBlendMode ? tint : mapThroughScene(scene.filterEffects, tint).map(clamp01)
+  return hueOf(seen) ?? settings.filterHueRotate
+}
+
+/** The hue of an RGB colour (0..1) in whole degrees, or null for a grey. */
+function hueOf([r, g, b]: readonly number[]): number | null {
+  const max = Math.max(r, g, b)
+  const d = max - Math.min(r, g, b)
+  if (d < 1e-6) return null
+  const h = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4
+  return Math.round((h * 60 + 360) % 360)
 }

@@ -509,6 +509,7 @@ function sanitizeMenu(input: Partial<PersistedMenuState> | undefined): Persisted
     filterContrast: sanitizeOptionalNumber(input?.filterContrast),
     filterSaturate: sanitizeOptionalNumber(input?.filterSaturate),
     filterColorize: sanitizeOptionalNumber(input?.filterColorize),
+    filterColorizeHue: sanitizeOptionalNumber(input?.filterColorizeHue),
     renderScrollDynamic: sanitizeOptionalNumber(input?.renderScrollDynamic),
     renderScrollResponsiveness: sanitizeOptionalNumber(input?.renderScrollResponsiveness),
     renderScrollTotalTimeSec: sanitizeOptionalNumber(input?.renderScrollTotalTimeSec),
