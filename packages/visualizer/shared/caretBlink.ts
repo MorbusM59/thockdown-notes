@@ -18,15 +18,15 @@
  * larger of the two HOLDS that stand the caret at its peak -- typing
  * (`setCaretTypingHold`, falling on the typing trail's fade) and the music
  * (`setCaretBeatHeld`, eased in and out over one cycle while the flashing is
- * matched to a beat). With no hold, the cycle is WALKED segment by segment:
- *
- * - a FLAT stretch (the level within 1/255, what an 8-bit channel resolves)
- *   sets the value once and waits on a timer for its end: nothing is drawn;
- * - a RAMP plays as an opacity animation, which the compositor runs: no style,
- *   layout or paint on the main thread.
- *
- * So a steady curve is one flat stretch and costs nothing at all, and a binary
- * one is two flats and two short ramps. While a hold is between 0 and 1 the
+ * matched to a beat). With no hold, the cycle plays as ONE repeating opacity
+ * animation on the compositor, so nothing on the main thread runs while the
+ * caret blinks, and a stretch where the level holds changes no layer property
+ * and damages nothing. A steady curve (one flat stretch, `blinkSegments`) is
+ * not animated at all. Walking the curve segment by segment, a timer per flat
+ * stretch and an animation per ramp, was the first version: every boundary
+ * was a main-thread commit that started a compositor animation, and on a real
+ * GPU each of those re-rasterized the editor pane (seen with Paint flashing,
+ * at every boundary and never during a ramp). While a hold is between 0 and 1 the
  * factor depends on the hold too, so a frame loop writes it (the typing hold
  * is already moving every frame then); at a full hold the factor is exactly 1
  * and nothing runs.
@@ -54,7 +54,6 @@ let beatTarget = 0
 let beatFrom = 0
 let beatSince = 0
 
-let timer: ReturnType<typeof setTimeout> | null = null
 let frame: number | null = null
 let written: number | null = null
 const animations = new Map<HTMLElement, Animation>()
@@ -96,8 +95,6 @@ function beatHoldAt(nowMs: number): number {
 }
 
 function stopWalking(): void {
-  if (timer !== null) clearTimeout(timer)
-  timer = null
   for (const animation of animations.values()) animation.cancel()
   animations.clear()
 }
@@ -136,31 +133,22 @@ function schedule(): void {
 }
 
 function walk(now: number): void {
-  const phase = phaseAt(now)
-  const segment = segments.find((s) => phase < s.end) ?? segments[segments.length - 1]
-  const remainingMs = Math.max(1, (segment.end - phase) * cycleMs)
-  if (segment.flat) {
-    write(segment.levels[0])
-  } else {
-    // The ramp's own samples as keyframes, linear between them, started part
-    // way in when the walk joins it late. The face's inline opacity is set to
-    // the ramp's END so nothing changes when the animation is dropped.
-    written = null
-    const spanMs = (segment.end - segment.start) * cycleMs
-    const keyframes = segment.levels.map((value) => ({ opacity: value }))
-    for (const face of faces) {
-      face.style.opacity = String(segment.levels[segment.levels.length - 1])
-      const animation = face.animate(keyframes, { duration: spanMs, easing: 'linear', fill: 'none' })
-      animation.currentTime = (phase - segment.start) * cycleMs
-      animations.set(face, animation)
-    }
+  if (segments.length === 1 && segments[0].flat) {
+    write(segments[0].levels[0])
+    return
   }
-  timer = setTimeout(() => {
-    timer = null
-    for (const animation of animations.values()) animation.cancel()
-    animations.clear()
-    walk(performance.now())
-  }, remainingMs)
+  // One animation for the whole cycle, repeating, on the compositor: once
+  // started, nothing on the main thread touches the caret again until a hold
+  // or a new curve. Joined at the clock's phase, so every caret blinks
+  // together and a hand-over from a hold cannot jump. A stretch where the
+  // level does not change changes no layer property, so it damages nothing.
+  written = null
+  const keyframes = Array.from(levels, (value) => ({ opacity: value }))
+  for (const face of faces) {
+    const animation = face.animate(keyframes, { duration: cycleMs, iterations: Infinity, easing: 'linear' })
+    animation.currentTime = phaseAt(now) * cycleMs
+    animations.set(face, animation)
+  }
 }
 
 /** One cycle of the flashing curve (`flashLevels`) and its length. */
