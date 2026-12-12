@@ -22,6 +22,9 @@ import { readPageZoomFactor } from '../window/pageZoom'
 /** Half the cursor canvas side, in device pixels, at the least (192x192): above Chromium's minimum area for a GPU-accelerated 2D canvas. */
 const MIN_CANVAS_HALF_EXTENT = 96
 
+/** Device pixels the pointer may travel before the cursor canvas is moved (see the draw loop). */
+const CURSOR_CANVAS_SLACK = 128
+
 export interface MouseCursorOverlayProps {
   settings: CustomCursorSettings
   /** Not the same as settings.trailFadeMs (a per-trail-particle decay time) -- this is how long the *whole overlay* takes to fade out after the pointer leaves the window entirely. Not exposed in the options UI. */
@@ -137,6 +140,8 @@ export function MouseCursorOverlay({
   // canvas is as large as the cursor and follows the pointer). Zero means
   // "reallocate on the next frame".
   const halfExtentRef = useRef(0)
+  // The canvas's top-left corner in device pixels, or null when it must be placed afresh.
+  const originRef = useRef<{ x: number; y: number } | null>(null)
   const rafRef = useRef<number | null>(null)
   const activeSinceRef = useRef<number | null>(null)
   const leftAtRef = useRef<number | null>(null)
@@ -395,34 +400,45 @@ export function MouseCursorOverlay({
         haloOuterRadius,
         centerSizePx * dpr * 0.5,
       )) + 2
-      if (reach > halfExtentRef.current) {
+      // The canvas is the cursor's reach plus CURSOR_CANVAS_SLACK on every
+      // side, and is moved only when the pointer has carried the drawing past
+      // that slack. Moving it is a style write, and every style write makes
+      // Chromium re-layerize the whole window on the main thread (measured:
+      // ~1ms a frame at 4x CPU throttle, enough to starve frames on a busy
+      // machine); within the slack only the canvas's pixels change.
+      const pointerX = pos.x * dpr
+      const pointerY = pos.y * dpr
+      if (reach + CURSOR_CANVAS_SLACK > halfExtentRef.current) {
         // Never smaller than MIN_CANVAS_HALF_EXTENT: Chromium draws a 2D
-        // canvas below a minimum area (about 128x128) on the CPU instead of
-        // the GPU, which put every cursor frame on the main thread and made
-        // the cursor lag under load.
-        halfExtentRef.current = Math.max(MIN_CANVAS_HALF_EXTENT, Math.ceil(reach * 1.25))
+        // canvas below a minimum area (about 128x128) on the CPU.
+        halfExtentRef.current = Math.max(MIN_CANVAS_HALF_EXTENT, Math.ceil(reach * 1.25) + CURSOR_CANVAS_SLACK)
         const side = halfExtentRef.current * 2
         canvas!.width = side
         canvas!.height = side
         canvas!.style.width = `${side / dpr}px`
         canvas!.style.height = `${side / dpr}px`
+        originRef.current = null
       } else {
         ctx!.clearRect(0, 0, canvas!.width, canvas!.height)
       }
       const half = halfExtentRef.current
       // Drawn exactly at the pointer, everywhere. Editor click accuracy is the
-      // editor's own business (editor/boxPointer.ts) -- an offset here used to
-      // stand in for it, which made every click outside the editor miss.
-      // The layer's corner is snapped to a whole DEVICE pixel, so the backing
-      // store maps 1:1 onto the screen (no resampling blur), and the pointer's
-      // sub-pixel remainder goes into the drawing's centre instead.
-      const pointerX = pos.x * dpr
-      const pointerY = pos.y * dpr
-      const originX = Math.round(pointerX) - half
-      const originY = Math.round(pointerY) - half
-      canvas!.style.transform = `translate(${originX / dpr}px, ${originY / dpr}px)`
-      const cx = pointerX - originX
-      const cy = pointerY - originY
+      // editor's own business (editor/boxPointer.ts). The layer's corner is
+      // snapped to a whole DEVICE pixel, so the backing store maps 1:1 onto
+      // the screen (no resampling blur); the pointer's sub-pixel remainder
+      // and its offset from the canvas centre go into the drawing's centre.
+      let origin = originRef.current
+      if (
+        origin === null
+        || Math.abs(pointerX - (origin.x + half)) + reach > half
+        || Math.abs(pointerY - (origin.y + half)) + reach > half
+      ) {
+        origin = { x: Math.round(pointerX) - half, y: Math.round(pointerY) - half }
+        originRef.current = origin
+        canvas!.style.transform = `translate(${origin.x / dpr}px, ${origin.y / dpr}px)`
+      }
+      const cx = pointerX - origin.x
+      const cy = pointerY - origin.y
 
       // Everything from here to the matching restore() below is drawn as if
       // spin were positive; for reversed spin the whole frame is mirrored
