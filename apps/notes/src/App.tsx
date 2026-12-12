@@ -3769,7 +3769,7 @@ function App() {
 
   // extraOverrides exists for callers that changed some OTHER menu field
   // (e.g. isSidebarVisible) in the same synchronous handler just before
-  // triggering this transition -- see toggleSidebarOptionsMenu, the reason
+  // triggering this transition -- see the sidebar visibility toggle, which hides Options this way; the reason
   // this parameter exists. Passing it through here (merged into the same
   // snapshot as sidebarMode/sidebarViewStateByMode) is load-bearing, not a
   // convenience: buildMenuStateSnapshot falls back to reading isSidebarVisible
@@ -3777,7 +3777,7 @@ function App() {
   // state hasn't re-rendered yet this tick -- a caller that persisted its
   // own change first, via a *separate* persistMenuStateNow call, would just
   // get it silently clobbered back to the pre-change value by this call
-  // (confirmed live: exactly what toggleSidebarOptionsMenu was doing).
+  // (confirmed live: exactly what that toggle was doing).
   const persistMenuStateOnce = useCallback(async (
     nextSidebarMode: SidebarMode,
     nextSidebarViewStateByMode: SidebarViewStateByMode,
@@ -3887,15 +3887,15 @@ function App() {
     }
   }, [isImmersiveMode, setImmersiveMode, isSidebarVisible, sidebarMode, runSidebarMenuTransition, persistMenuStateNow])
 
-  const toggleSidebarOptionsMenu = useCallback(() => {
-    if (sidebarMode === 'options') {
-      runSidebarMenuTransition(lastSidebarModeBeforeOptions)
-      return
-    }
-
-    setLastSidebarModeBeforeOptions(sidebarMode)
+  // The view bar's Options button: always Options at its first section,
+  // Fonts, as the Soundkeeper button always opens the Dashboard
+  // (openSoundkeeperHome). The mode left is remembered for hiding the
+  // sidebar or collapsing the window while Options is up.
+  const openOptionsHome = useCallback(() => {
+    if (sidebarMode !== 'options') setLastSidebarModeBeforeOptions(sidebarMode)
+    setOptionsSection(DEFAULT_OPTIONS_SECTION)
     showSidebarInMode('options')
-  }, [lastSidebarModeBeforeOptions, runSidebarMenuTransition, showSidebarInMode, sidebarMode])
+  }, [showSidebarInMode, sidebarMode])
 
   // The Music Library is asked for from outside the sidebar (a held right
   // press on a set button of the music player): this is how such a request shows the Songs view,
@@ -8786,7 +8786,7 @@ ${markdownHtml}
                   aria-selected={sidebarMode === 'options'}
                   data-tooltip="Options"
                   aria-label="Options"
-                  onClick={toggleSidebarOptionsMenu}
+                  onClick={openOptionsHome}
                 >
                   <WorkIndicatorGlyph
                     speedX={customCursorClickSpeedX}
