@@ -723,10 +723,15 @@
   min-width: 0;
   display:   flex;
   gap:       var(--spacing-small);
+  /* Each cell takes its height from its own width (aspect-ratio), never from
+     the row: stretched, the taller one set the width of the other. */
+  align-items: flex-start;
 }
 
 .notes-sidebar .view-toggle .view-toggle-split {
-  flex:           1 1 0;
+  /* Half the block each, as a definite basis: a basis of 0 lets the button's
+     own border (which the bare split lacks) count on top of its share. */
+  flex:           0 0 calc((100% - var(--spacing-small)) / 2);
   min-width:      0;
   aspect-ratio:   1 / 1;
   display:        flex;
@@ -744,9 +749,12 @@
 }
 
 .notes-sidebar .view-toggle .view-toggle-trio > .icon-btn.view-toggle-whole {
-  flex:          1 1 0;
+  flex:          0 0 calc((100% - var(--spacing-small)) / 2);
   min-width:     0;
+  width:         auto;
+  min-height:    0;
   aspect-ratio:  1 / 1;
+  padding:       0;
   border-radius: 0 var(--border-radius-regular) var(--border-radius-regular) 0;
 }
 
