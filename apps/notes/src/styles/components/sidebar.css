@@ -815,3 +815,13 @@
   /* The split view cells' glyph size (27cqw of a view cell), snapped above. */
   font-size:    var(--section-row-glyph);
 }
+
+/* The options column gets a compositing layer of its own. A fold
+   (AccordionSection) changes its height on every animation frame; without
+   this layer the column shares the window's root layer, so each of those
+   frames re-recorded and re-rasterized the whole window on a GPU-raster
+   renderer (measured on Windows: the editor, tab bar, chapter bar and
+   timeline all repainted on every fold). With it, only the column repaints. */
+.sidebar-options-content {
+  will-change: transform;
+}
