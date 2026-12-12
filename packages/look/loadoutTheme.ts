@@ -79,10 +79,10 @@ export interface ThemeOptions {
   isPreviewMode: boolean
   /**
    * False when the reader switched color grading off (Options > Performance):
-   * the scene's filter is not applied, so nothing re-filters the whole page
-   * every frame, and the image correction is dropped with it, since images
-   * are then seen unfiltered. The invert and colorize overlays are blends,
-   * not the filter, and stay. Absent means on.
+   * every effect but the invert is dropped (scene.ts's `sceneOf`), so the
+   * invert alone is drawn as a blend overlay and nothing re-filters the whole
+   * page every frame; the image correction follows what is left. The
+   * colorize overlay is a blend too, and stays. Absent means on.
    */
   colorGrading?: boolean
 }
@@ -517,9 +517,8 @@ export function themeFrame(loadout: ThemeLoadout, options: ThemeOptions): ThemeF
   // The scene's effects as DATA (scene.ts), so the filter string, the
   // image correction and the trail colour's fit are read off one
   // description and cannot disagree about what the scene does.
-  const scene = sceneOf(loadout)
-  const { invertViaBlendMode, colorize } = scene
-  const filterEffects = options.colorGrading === false ? [] : scene.filterEffects
+  const scene = sceneOf(loadout, options.colorGrading !== false)
+  const { filterEffects, invertViaBlendMode, colorize } = scene
   const wrapperStyle: CSSProperties = { backgroundColor: 'var(--palette-parchment-lightest)' }
   if (filterEffects.length > 0) wrapperStyle.filter = filterEffects.map(sceneEffectCss).join(' ')
   // What an image is actually seen through: the filter, plus the blend
