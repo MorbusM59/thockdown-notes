@@ -19,8 +19,6 @@ import {
 import { subscribeCursorHoldFeedback } from '@thockdown/interaction/cursorHoldFeedback'
 import { readPageZoomFactor } from '../window/pageZoom'
 
-/** Half the cursor canvas side, in device pixels, at the least (192x192): above Chromium's minimum area for a GPU-accelerated 2D canvas. */
-const MIN_CANVAS_HALF_EXTENT = 96
 
 /** Device pixels the pointer may travel before the cursor canvas is moved (see the draw loop). */
 const CURSOR_CANVAS_SLACK = 128
@@ -411,9 +409,7 @@ export function MouseCursorOverlay({
       const pointerX = pos.x * dpr
       const pointerY = pos.y * dpr
       if (reach + CURSOR_CANVAS_SLACK > halfExtentRef.current) {
-        // Never smaller than MIN_CANVAS_HALF_EXTENT: Chromium draws a 2D
-        // canvas below a minimum area (about 128x128) on the CPU.
-        halfExtentRef.current = Math.max(MIN_CANVAS_HALF_EXTENT, Math.ceil(reach * 1.25) + CURSOR_CANVAS_SLACK)
+        halfExtentRef.current = Math.ceil(reach * 1.25) + CURSOR_CANVAS_SLACK
         const side = halfExtentRef.current * 2
         canvas!.width = side
         canvas!.height = side
