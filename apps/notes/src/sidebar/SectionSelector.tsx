@@ -6,7 +6,7 @@ export type SectionSelectorEntry<Id extends string> = { id: Id; label: string; i
 export const SECTION_SELECTOR_GAP = null
 
 /** How many cells a selector row has, whatever number of sections it holds. */
-export const SECTION_SELECTOR_CELLS = 6
+const SECTION_SELECTOR_CELLS = 6
 
 /**
  * A SECTION SELECTOR: one row of six cells at the top of a sidebar view,
@@ -65,7 +65,7 @@ export function SectionSelector<Id extends string>({
  * The blank cells that fill a section row up to its six (drawn, not
  * pressable), after the section selector's own cells.
  */
-export function SectionRowBlanks({ filled }: { filled: number }) {
+function SectionRowBlanks({ filled }: { filled: number }) {
   return (
     <>
       {Array.from({ length: Math.max(0, SECTION_SELECTOR_CELLS - filled) }, (_, index) => (
