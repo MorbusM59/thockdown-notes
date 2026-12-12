@@ -19,6 +19,9 @@ import {
 import { subscribeCursorHoldFeedback } from '@thockdown/interaction/cursorHoldFeedback'
 import { readPageZoomFactor } from '../window/pageZoom'
 
+/** Half the cursor canvas side, in device pixels, at the least (192x192): above Chromium's minimum area for a GPU-accelerated 2D canvas. */
+const MIN_CANVAS_HALF_EXTENT = 96
+
 export interface MouseCursorOverlayProps {
   settings: CustomCursorSettings
   /** Not the same as settings.trailFadeMs (a per-trail-particle decay time) -- this is how long the *whole overlay* takes to fade out after the pointer leaves the window entirely. Not exposed in the options UI. */
@@ -393,7 +396,11 @@ export function MouseCursorOverlay({
         centerSizePx * dpr * 0.5,
       )) + 2
       if (reach > halfExtentRef.current) {
-        halfExtentRef.current = Math.ceil(reach * 1.25)
+        // Never smaller than MIN_CANVAS_HALF_EXTENT: Chromium draws a 2D
+        // canvas below a minimum area (about 128x128) on the CPU instead of
+        // the GPU, which put every cursor frame on the main thread and made
+        // the cursor lag under load.
+        halfExtentRef.current = Math.max(MIN_CANVAS_HALF_EXTENT, Math.ceil(reach * 1.25))
         const side = halfExtentRef.current * 2
         canvas!.width = side
         canvas!.height = side
