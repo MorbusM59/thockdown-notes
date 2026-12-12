@@ -25,6 +25,8 @@ const MIN_CANVAS_HALF_EXTENT = 96
 /** Device pixels the pointer may travel before the cursor canvas is moved (see the draw loop). */
 const CURSOR_CANVAS_SLACK = 128
 
+const NO_DRAW_CURSOR = (() => { try { return localStorage.getItem('thockdown:debug-cursor-no-draw') === '1' } catch { return false } })()
+
 const FULL_WINDOW_CURSOR = (() => { try { return localStorage.getItem('thockdown:debug-cursor-full-window') === '1' } catch { return false } })()
 
 export interface MouseCursorOverlayProps {
@@ -282,6 +284,9 @@ export function MouseCursorOverlay({
     }
 
     function draw(now: number) {
+      // DIAGNOSTIC A/B (localStorage 'thockdown:debug-cursor-no-draw' = '1',
+      // then reload): the frame loop keeps running but never touches the canvas.
+      if (NO_DRAW_CURSOR) { rafRef.current = requestAnimationFrame(draw); return }
       const pos = posRef.current
       const activeSince = activeSinceRef.current
       const leftAt = leftAtRef.current
