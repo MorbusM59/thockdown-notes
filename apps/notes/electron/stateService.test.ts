@@ -370,7 +370,7 @@ describe('StateService app-state field round-trip', () => {
 
   it('persists the feature toggles across a save -> fresh-instance load', async () => {
     const base = { sidebarMode: 'date' as const, selectedMonths: [], selectedYears: [], searchQuery: '' }
-    const features = { spellCheck: true, customCursor: false, keySounds: false }
+    const features = { spellCheck: true, customCursor: false, keySounds: false, colorGrading: false, visualizerGlaze: false }
     await new StateService(dataRoot).saveAppState({ selectedNoteId: null, menu: { ...base, features } })
     expect((await new StateService(dataRoot).loadAppState()).menu?.features).toEqual(features)
   })
@@ -433,7 +433,7 @@ describe('StateService app-state field round-trip', () => {
     }
     await new StateService(dataRoot).saveAppState({ selectedNoteId: null, menu: legacy as unknown as PersistedMenuState })
     expect((await new StateService(dataRoot).loadAppState()).menu?.features).toEqual({
-      spellCheck: true, customCursor: false, keySounds: true,
+      spellCheck: true, customCursor: false, keySounds: true, colorGrading: true, visualizerGlaze: true,
     })
     // The trail's old switch, on, becomes its Effect at full strength.
     expect((await new StateService(dataRoot).loadAppState()).menu?.typingTrail?.effectPercent).toBe(100)

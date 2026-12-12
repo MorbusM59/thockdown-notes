@@ -369,6 +369,13 @@
   padding-top: var(--toolbar-options-gap);
 }
 
+/* ...and that inset is the whole gap: a block that brings its own top margin
+   for the space below a heading (.options-curve-rows) adds none here, so
+   every headerless box has the same inset whatever it leads with. */
+.sidebar-options-accordion.is-headerless > .sidebar-options-accordion-body > :first-child {
+  margin-top: 0;
+}
+
 /* A swatch glyph drawn at half strength: the caret's halo, a softened square. */
 .options-color-swatch-glyph.options-color-swatch-glyph-faint {
   opacity: 0.5;

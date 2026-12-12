@@ -30,7 +30,7 @@ export function OptionsFixedSection({
       aria-label={heading ?? ariaLabel}
       data-options-search-hidden={hiddenWhileSearching ? '' : undefined}
     >
-      <div className="sidebar-options-accordion">
+      <div className={`sidebar-options-accordion${heading === undefined ? ' is-headerless' : ''}`}>
         {heading !== undefined ? (
           <div className="sidebar-options-section-heading is-fixed">
             <span className={`fa-solid ${iconClass}`} aria-hidden="true" />

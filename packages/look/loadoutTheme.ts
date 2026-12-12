@@ -77,6 +77,14 @@ export type ThemeLoadout = Pick<
 export interface ThemeOptions {
   /** Selection colour follows the active view: the render view has its own. */
   isPreviewMode: boolean
+  /**
+   * False when the reader switched color grading off (Options > Performance):
+   * the scene's filter is not applied, so nothing re-filters the whole page
+   * every frame, and the image correction is dropped with it, since images
+   * are then seen unfiltered. The invert and colorize overlays are blends,
+   * not the filter, and stay. Absent means on.
+   */
+  colorGrading?: boolean
 }
 
 export interface ThemeGlazeImages {
@@ -510,7 +518,8 @@ export function themeFrame(loadout: ThemeLoadout, options: ThemeOptions): ThemeF
   // image correction and the trail colour's fit are read off one
   // description and cannot disagree about what the scene does.
   const scene = sceneOf(loadout)
-  const { filterEffects, invertViaBlendMode, colorize } = scene
+  const { invertViaBlendMode, colorize } = scene
+  const filterEffects = options.colorGrading === false ? [] : scene.filterEffects
   const wrapperStyle: CSSProperties = { backgroundColor: 'var(--palette-parchment-lightest)' }
   if (filterEffects.length > 0) wrapperStyle.filter = filterEffects.map(sceneEffectCss).join(' ')
   // What an image is actually seen through: the filter, plus the blend

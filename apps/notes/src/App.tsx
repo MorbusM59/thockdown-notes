@@ -189,7 +189,7 @@ import { DEFAULT_SPEED_READING_SETTINGS, sanitizeSpeedReadingSettings, type Spee
 import { onSpeedReadingSettingsCommit, setSpeedReadingSettings as applySpeedReadingSettings } from './speedReading/speedReadingStore'
 import { useBeatFeedback } from '@thockdown/visualizer/beat/useBeatFeedback'
 import { DEFAULT_BEAT_SETTINGS, sanitizeBeatSettings, type BeatSettings } from '@thockdown/visualizer/shared/beatSettings'
-import { DEFAULT_FEATURE_TOGGLES, sanitizeFeatureToggles, type FeatureToggles } from './shared/features'
+import { DEFAULT_FEATURE_TOGGLES, sanitizeFeatureToggles, type FeatureId, type FeatureToggles } from './shared/features'
 import { DEFAULT_OPTIONS_SECTION, isOptionsPanelView, sanitizeOptionsSection, type OptionsSectionId, type PresetSubsectionId } from './shared/optionsSections'
 import { DEFAULT_MUSIC_SET_LIST_GROUPING, sanitizeMusicSetListGrouping, type MusicSetListGrouping } from '@thockdown/visualizer/shared/musicSetList'
 import { addDroppedFilesToMusicLibrary, readMusicLibrarySlot, registerMusicLibraryPresenter, selectMusicLibrarySet, subscribeMusicLibrarySlot } from '@thockdown/visualizer/library/musicLibraryView'
@@ -1467,7 +1467,7 @@ function App() {
     void persistMenuStateNowRef.current()
   }, [typingTrailSettings, beatSettings, speedReadingSettings, features])
   const customCursorEnabled = features.customCursor
-  const toggleCustomCursor = useCallback(() => setFeatures((previous) => ({ ...previous, customCursor: !previous.customCursor })), [])
+  const toggleFeature = useCallback((id: FeatureId) => setFeatures((previous) => ({ ...previous, [id]: !previous[id] })), [])
   const [customCursorDotColor, setCustomCursorDotColor] = useState(DEFAULT_CUSTOM_CURSOR_SETTINGS.dotColor)
   const [customCursorCenterColor, setCustomCursorCenterColor] = useState(DEFAULT_CUSTOM_CURSOR_SETTINGS.centerColor)
   const [customCursorTrailColor, setCustomCursorTrailColor] = useState(DEFAULT_CUSTOM_CURSOR_SETTINGS.trailColor)
@@ -2569,7 +2569,9 @@ function App() {
     filterColorize,
   }, {
     isPreviewMode: activeSectionSnapshot?.isPreviewMode ?? false,
+    colorGrading: features.colorGrading,
   }), [
+    features.colorGrading,
     borderRadiusRegularPx,
     spacingRegularPx,
     borderAlphaPercent,
@@ -8560,7 +8562,7 @@ ${markdownHtml}
         <ThemeGlazeLayers
           glaze={isVisualizerMode ? { ...theme.glaze, linear: 'none', radial: 'none' } : theme.glaze}
         />
-        {isVisualizerMode ? <VisualizerGlaze glaze={glazeSettings} immersive={visualizer.immersive} /> : null}
+        {isVisualizerMode && features.visualizerGlaze ? <VisualizerGlaze glaze={glazeSettings} immersive={visualizer.immersive} /> : null}
         {/* Mounted here (inside .app-saturate-wrapper, not as a sibling of
             it like MouseCursorOverlay) deliberately: tooltips take this
             wrapper's filter like the rest of the UI, but are stacked above
@@ -9178,8 +9180,8 @@ ${markdownHtml}
                     ) : sidebarMode === 'options' || isOptionsPanelView(sidebarMode) || sidebarMode === 'dashboard' ? (
                       // The dashboard's Options page shows the Options' Fonts section.
                       <SidebarOptionsPanel
-                        customCursorEnabled={customCursorEnabled}
-                        onToggleCustomCursor={toggleCustomCursor}
+                        features={features}
+                        onToggleFeature={toggleFeature}
                         view={sidebarMode === 'options' ? undefined : sidebarMode === 'dashboard' ? 'fonts' : sidebarMode}
                         searchQuery={optionsSearchQuery}
                         optionsSection={optionsSection}

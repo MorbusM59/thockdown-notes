@@ -14,6 +14,8 @@ import { BeatDetectionControls } from '@thockdown/visualizer/beat/BeatDetectionC
 import { ABOUT_LINKS, APP_VERSION, CREDITS } from '../about/about'
 import { AccordionGroup, AccordionSection } from '@thockdown/interaction/AccordionSection'
 import { OptionsFixedSection } from '@thockdown/interaction/OptionsFixedSection'
+import { PerformanceMeter } from './PerformanceMeter'
+import type { FeatureId, FeatureToggles } from '../shared/features'
 import { CompactScrollbarSlider } from '@thockdown/interaction/CompactScrollbarSlider'
 import { FontSection } from '@thockdown/interaction/FontSection'
 import { VisualizerFontControls } from '@thockdown/visualizer/visualizer/VisualizerFontControls'
@@ -518,9 +520,9 @@ export interface SidebarOptionsPanelProps {
    * search. What these views hold is nowhere in Options.
    */
   view?: OptionsPanelView | OptionsSectionId
-  /** The custom cursor feature (`features.customCursor`) and its switch, Performance's quick toggle. */
-  customCursorEnabled: boolean
-  onToggleCustomCursor: () => void
+  /** The feature switches (shared/features.ts), Performance's toggles. */
+  features: FeatureToggles
+  onToggleFeature: (id: FeatureId) => void
   /** Which preset subsection is unfolded (its dock shows below the panel); App keeps it. */
   openPresetSubsection: PresetSubsectionId | null
   onOpenPresetSubsectionChange: (open: PresetSubsectionId | null) => void
@@ -668,6 +670,13 @@ export interface SidebarOptionsPanelProps {
  * Purely App-global (no per-section state), extracted verbatim from
  * App.tsx with zero behavior change.
  */
+/** Performance's switches, costliest first (measured 2026-12-12, apps/notes/scripts/perf/measureFeatureCost.mjs). */
+const PERFORMANCE_SWITCHES: { id: FeatureId; label: string; icon: string }[] = [
+  { id: 'colorGrading', label: 'Color grading', icon: 'fa-palette' },
+  { id: 'visualizerGlaze', label: 'Visualizer glaze', icon: 'fa-sun' },
+  { id: 'customCursor', label: 'Custom cursor', icon: 'fa-arrow-pointer' },
+]
+
 export function SidebarOptionsPanel({
   uiMode,
   optionsContentRef,
@@ -765,8 +774,8 @@ export function SidebarOptionsPanel({
   openPresetSubsection,
   onOpenPresetSubsectionChange,
   view,
-  customCursorEnabled,
-  onToggleCustomCursor,
+  features,
+  onToggleFeature,
   soundscapePreferences,
   onSoundscapePreferencesChange,
   musicReverbFoliage,
@@ -2757,23 +2766,27 @@ export function SidebarOptionsPanel({
       </>) : null}
 
       {showsSection('performance') ? (<>
-      {/* PERFORMANCE: switches that turn a feature off entirely, so whatever it
-          runs is not started (shared/features.ts). The top block holds the
-          quick toggles; the section is to grow. */}
-      <OptionsFixedSection className="sidebar-options-section-performance-toggles" ariaLabel="Quick toggles">
-        <div className="options-loadout-grid" role="group" aria-label="Quick toggles">
-          {!IS_LINUX_DESKTOP ? (
+      {/* PERFORMANCE: a headless dashboard of how the frames are going, then
+          the switches that turn a costly feature off entirely, so whatever it
+          runs is not started (shared/features.ts). */}
+      <OptionsFixedSection className="sidebar-options-section-performance-meter" ariaLabel="Frame rate">
+        <PerformanceMeter />
+      </OptionsFixedSection>
+      <OptionsFixedSection className="sidebar-options-section-performance-toggles" ariaLabel="Feature switches">
+        <div className="options-loadout-grid" role="group" aria-label="Feature switches">
+          {PERFORMANCE_SWITCHES.filter((item) => !(item.id === 'customCursor' && IS_LINUX_DESKTOP)).map((item) => (
             <button
+              key={item.id}
               type="button"
-              className={`btn-icon options-chip options-loadout-btn${customCursorEnabled ? ' is-active' : ''}`}
-              onClick={onToggleCustomCursor}
-              data-tooltip={customCursorEnabled ? 'Custom cursor: on' : 'Custom cursor: off'}
-              aria-label="Custom cursor"
-              aria-pressed={customCursorEnabled}
+              className={`btn-icon options-chip options-loadout-btn${features[item.id] ? ' is-active' : ''}`}
+              onClick={() => onToggleFeature(item.id)}
+              data-tooltip={`${item.label}: ${features[item.id] ? 'on' : 'off'}`}
+              aria-label={item.label}
+              aria-pressed={features[item.id]}
             >
-              <span className="fa-solid fa-arrow-pointer" aria-hidden="true" />
+              <span className={`fa-solid ${item.icon}`} aria-hidden="true" />
             </button>
-          ) : null}
+          ))}
         </div>
       </OptionsFixedSection>
       </>) : null}

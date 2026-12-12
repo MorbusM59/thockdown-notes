@@ -1,8 +1,8 @@
 /**
- * The features that can be switched off entirely. Their toggle bar is
- * removed (2026-12-12) and the switches are to be reintroduced elsewhere;
- * until then a saved value still holds, and the keystroke sounds' Mute
- * preset is the one switch on screen. The switch is an override
+ * The features that can be switched off entirely. Color grading, the
+ * visualizer glaze and the custom cursor are switched in Options >
+ * Performance; the keystroke sounds by their Mute preset; spell checking from
+ * its own section. The switch is an override
  * and nothing else: its options stay in the panel, but whatever it runs --
  * listeners, an audio graph, an analysis, an overlay, an animation -- is not
  * started, so it costs nothing. Each feature's consumer reads its flag here
@@ -15,7 +15,7 @@
  * `sanitizeMenu` can use it.
  */
 
-export const FEATURE_IDS = ['spellCheck', 'customCursor', 'keySounds'] as const
+export const FEATURE_IDS = ['spellCheck', 'customCursor', 'keySounds', 'colorGrading', 'visualizerGlaze'] as const
 
 export type FeatureId = typeof FEATURE_IDS[number]
 
@@ -25,6 +25,8 @@ export const DEFAULT_FEATURE_TOGGLES: FeatureToggles = {
   spellCheck: false,
   customCursor: true,
   keySounds: true,
+  colorGrading: true,
+  visualizerGlaze: true,
 }
 
 /**

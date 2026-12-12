@@ -825,3 +825,15 @@
 .sidebar-options-content {
   will-change: transform;
 }
+
+/* Options > Performance's frame-rate dashboard (sidebar/PerformanceMeter.tsx):
+   three figures side by side. */
+.options-performance-meter-row {
+  grid-template-columns: repeat(3, 1fr);
+}
+
+/* Figures stand 2pt over the cells' text, and do not jitter as they change. */
+.options-performance-meter-row > .options-curve-display {
+  font-size:            calc(11px * var(--ui-font-scale));
+  font-variant-numeric: tabular-nums;
+}
