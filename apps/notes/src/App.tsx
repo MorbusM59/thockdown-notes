@@ -1433,10 +1433,10 @@ function App() {
   // the snapshot is built from the render that already holds the new value.
   const [beatSettings, setBeatSettings] = useState<BeatSettings>(DEFAULT_BEAT_SETTINGS)
   // Global, not the layout's: how flashing elements (the caret's blink) flash,
-  // and the presets of its shape (shared/flashing.ts). Options > Advanced >
-  // Flashing.
+  // and the presets of its shape (shared/flashing.ts). Soundkeeper > Visualizer >
+  // Caret Pulse.
   const [flashMatching, setFlashMatching] = useState(FLASH_MATCHING_DEFAULT)
-  // Global: Options > Advanced > Tooltips (shared/tooltipSettings.ts).
+  // Global: Options > Tools > Tooltips (shared/tooltipSettings.ts).
   const [tooltipSettings, setTooltipSettings] = useState<TooltipSettings>(DEFAULT_TOOLTIP_SETTINGS)
   const [flashShapePreferences, setFlashShapePreferences] = useState<FlashShapePreferences>(DEFAULT_FLASH_SHAPE_PREFERENCES)
   // The live shape IS the active preset's; an edit is written into it.

@@ -1,6 +1,6 @@
 import type { TooltipElementVisibility } from '@thockdown/interaction/tooltipContent'
 
-// Options > Advanced > Tooltips: how long a hover waits before a tooltip
+// Options > Tools > Tooltips: how long a hover waits before a tooltip
 // shows (or that none ever does), and which of its elements are shown
 // (`@thockdown/interaction/tooltipContent`). Global, not per layout.
 

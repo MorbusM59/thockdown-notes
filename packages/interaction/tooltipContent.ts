@@ -1,5 +1,5 @@
 // What a tooltip SAYS, as fields rather than a sentence, so the reader can
-// choose which kinds of thing they want to be told (Options > Advanced >
+// choose which kinds of thing they want to be told (Options > Tools >
 // Tooltips) and every tooltip in the app obeys that choice by construction.
 //
 // A tooltip is up to four ELEMENTS:

@@ -269,7 +269,7 @@ export interface PersistedMenuState {
   flashMatching?: number;
   /** The flashing shapes' presets (shared/flashing.ts); the live shape is the active one's. */
   flashingPresets?: FlashShapePreferences;
-  /** Tooltip delay and which elements show (Options > Advanced > Tooltips); see shared/tooltipSettings.ts. */
+  /** Tooltip delay and which elements show (Options > Tools > Tooltips); see shared/tooltipSettings.ts. */
   tooltips?: TooltipSettings;
   /** Whether the tab bar shows tag management or pinned quick-access note tabs. */
   chapterBarMode?: 'tags' | 'tabs';

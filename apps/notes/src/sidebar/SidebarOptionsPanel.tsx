@@ -7,7 +7,7 @@ import { createDictionary, readDictionaries, renameDictionary, subscribeDictiona
 import { openDictionary } from './dictionaryView'
 import { DictionaryMark } from './DictionaryPanel'
 import { TextButton } from '@thockdown/interaction/TextButton'
-import { AboutPanel } from '@thockdown/interaction/AboutPanel'
+import { AboutCredits, AboutSummary } from '@thockdown/interaction/AboutPanel'
 import { VisualizerSceneControls } from '@thockdown/visualizer/visualizer/VisualizerSceneControls'
 import { beatChannelControls } from '@thockdown/visualizer/visualizer/visualizerSliders'
 import { BeatDetectionControls } from '@thockdown/visualizer/beat/BeatDetectionControls'
@@ -2511,9 +2511,7 @@ export function SidebarOptionsPanel({
       </AccordionSection>
 
 
-      </>) : null}
 
-      {showsSection('advanced') ? (<>
       {/* Tooltips: global. How long a hover waits, and which elements of a
           tooltip are shown (shared/tooltipSettings.ts). */}
       <AccordionSection
@@ -2524,14 +2522,16 @@ export function SidebarOptionsPanel({
       >
         <TooltipOptions settings={tooltipSettings} onChange={onTooltipSettingsChange} />
       </AccordionSection>
+      </>) : null}
+
+      {showsSection('dataSync') ? (<>
 
       <AccordionSection
-        className="sidebar-options-section-notes"
-        ariaLabel="Notes and Import"
-        heading="Data"
+        className="sidebar-options-section-data-database"
+        ariaLabel="Database"
+        heading="Database"
         iconClass="fa-database"
       >
-        <OptionsSubsectionLabel>Database</OptionsSubsectionLabel>
         <div className="options-loadout-grid" role="group" aria-label="Database backup">
           <button
             type="button"
@@ -2543,11 +2543,18 @@ export function SidebarOptionsPanel({
             <span className="fa-solid fa-database" aria-hidden="true" />
           </button>
         </div>
-        {/* MARKDOWN: every note and image as plain files in folders by tag
-            (shared/notesBackup.ts), readable without the app; importing its
-            thockdown.json reads it back. Plain .md/.txt files import as new
-            notes through the same button. */}
-        <OptionsSubsectionLabel>Markdown</OptionsSubsectionLabel>
+      </AccordionSection>
+
+      {/* MARKDOWN: every note and image as plain files in folders by tag
+          (shared/notesBackup.ts), readable without the app; importing its
+          thockdown.json reads it back. Plain .md/.txt files import as new
+          notes through the same button. */}
+      <AccordionSection
+        className="sidebar-options-section-data-markdown"
+        ariaLabel="Markdown"
+        heading="Markdown"
+        iconClass="fa-file-lines"
+      >
         <div className="options-loadout-grid" role="group" aria-label="Markdown export and import">
           <button
             type="button"
@@ -2578,7 +2585,14 @@ export function SidebarOptionsPanel({
             <span className="fa-solid fa-right-left" aria-hidden="true" />
           </button>
         </div>
-        <OptionsSubsectionLabel>Layouts</OptionsSubsectionLabel>
+      </AccordionSection>
+
+      <AccordionSection
+        className="sidebar-options-section-data-layouts"
+        ariaLabel="Layouts"
+        heading="Layouts"
+        iconClass="fa-rectangle-list"
+      >
         <div className="options-loadout-grid" role="group" aria-label="Custom layouts">
           <button
             type="button"
@@ -2599,7 +2613,14 @@ export function SidebarOptionsPanel({
             <span className="fa-solid fa-file-arrow-up" aria-hidden="true" />
           </button>
         </div>
-        <OptionsSubsectionLabel>Soundscapes</OptionsSubsectionLabel>
+      </AccordionSection>
+
+      <AccordionSection
+        className="sidebar-options-section-data-soundscapes"
+        ariaLabel="Soundscapes"
+        heading="Soundscapes"
+        iconClass="fa-cloud-rain"
+      >
         <div className="options-loadout-grid" role="group" aria-label="Custom soundscapes">
           <button
             type="button"
@@ -2625,7 +2646,14 @@ export function SidebarOptionsPanel({
             <span className="fa-solid fa-volume" aria-hidden="true" />
           </button>
         </div>
-        <OptionsSubsectionLabel>Network</OptionsSubsectionLabel>
+      </AccordionSection>
+
+      <AccordionSection
+        className="sidebar-options-section-data-network"
+        ariaLabel="Network"
+        heading="Network"
+        iconClass="fa-globe"
+      >
         {/* REMOTE IMAGES. The one setting that lets the app reach the web, so
             turning it ON is a HOLD (`HOLD_COMMIT_MS`, "I know what this
             does") and turning it off is a click: leaving local-only should
@@ -2679,35 +2707,9 @@ export function SidebarOptionsPanel({
         </div>
       </AccordionSection>
 
-      <AccordionSection
-        className="sidebar-options-section-debug"
-        ariaLabel="Debugging"
-        heading="Debugging"
-        iconClass="fa-bug"
-      >
-        <div className="options-loadout-grid" role="group" aria-label="Debug tools">
-          <button
-            type="button"
-            className="btn-icon options-chip options-loadout-btn"
-            onClick={() => window.windowControls?.toggleDevTools()}
-            data-tooltip="Open DevTools"
-            aria-label="Open DevTools"
-          >
-            <span className="fa-solid fa-code" aria-hidden="true" />
-          </button>
-          <button
-            type="button"
-            className={`btn-icon options-chip options-loadout-btn${clearAppStatePrimed ? ' primed' : ''}`}
-            onClick={clearAppState}
-            data-tooltip={clearAppStatePrimed ? 'Confirm reset' : 'Reset UI settings'}
-            aria-label={clearAppStatePrimed ? 'Confirm resetting UI settings to factory defaults and reload' : 'Reset UI settings'}
-          >
-            <span className="fa-solid fa-trash-can" aria-hidden="true" />
-          </button>
-        </div>
-        <DebugLogPanel build={`Thockdown Notes ${APP_VERSION}`} copyText={(text) => { void navigator.clipboard?.writeText(text) }} />
-      </AccordionSection>
+      </>) : null}
 
+      {showsSection('thockquest') ? (<>
       {/* THOCKQUEST'S OWN SETTINGS. Four sliders in a two-by-two, then the
           toggle that says whether the tuning is an override or a commitment.
           In that order because it is the order they are read in: what kind of
@@ -2719,12 +2721,11 @@ export function SidebarOptionsPanel({
           `options-toggle-row` that no stylesheet matched, so the button was
           the one control in the panel with no grid under it. */}
       <AccordionSection
-        className="sidebar-options-section-thockquest"
-        ariaLabel="ThockQuest"
-        heading="ThockQuest"
-        iconClass="fa-dice-d20"
+        className="sidebar-options-section-thockquest-difficulty"
+        ariaLabel="Difficulty"
+        heading="Difficulty"
+        iconClass="fa-skull"
       >
-        <OptionsSubsectionLabel>Difficulty</OptionsSubsectionLabel>
         <div className="typography-sliders">
           {/* DIFFICULTY: the base of the exponential a monster's power is
               raised by. The gentlest curve is the default and the leftmost
@@ -2766,7 +2767,14 @@ export function SidebarOptionsPanel({
             />
           </div>
         </div>
-        <OptionsSubsectionLabel>Auto play</OptionsSubsectionLabel>
+      </AccordionSection>
+
+      <AccordionSection
+        className="sidebar-options-section-thockquest-auto-play"
+        ariaLabel="Auto play"
+        heading="Auto play"
+        iconClass="fa-forward"
+      >
         <div className="typography-sliders">
           {/* AUTO ADVANCE: how far holding space carries. An INDEX rather than
               a value, so the five choices are evenly spaced on the track the
@@ -2808,7 +2816,14 @@ export function SidebarOptionsPanel({
             />
           </div>
         </div>
-        <OptionsSubsectionLabel>Mode</OptionsSubsectionLabel>
+      </AccordionSection>
+
+      <AccordionSection
+        className="sidebar-options-section-thockquest-mode"
+        ariaLabel="Mode"
+        heading="Mode"
+        iconClass="fa-lock"
+      >
         {/* TRUE MODE. A CLICK while nothing is at stake and a HOLD once a run
             has survived a level -- `HOLD_COMMIT_MS`, the threshold this app
             reserves for "I know this is not undoable", which is exactly what
@@ -2895,15 +2910,52 @@ export function SidebarOptionsPanel({
         </div>
       </AccordionSection>
 
-      {/* About: the version, where the app is published, where to report a
-          problem, and the credits (about/about.ts). */}
+      </>) : null}
+
+      {showsSection('about') ? (<>
+      {/* About: the version, where the app is published and where to report a
+          problem (a headless subsection, read first), the credits, and the
+          debugging tools (about/about.ts). */}
+      <OptionsFixedSection className="sidebar-options-section-about" ariaLabel="About">
+        <AboutSummary appName="Thockdown Notes" version={APP_VERSION} links={ABOUT_LINKS} openLink={(url) => void window.thockdownExport?.openExternalUrl(url)} />
+      </OptionsFixedSection>
+
       <AccordionSection
-        className="sidebar-options-section-about"
-        ariaLabel="About"
-        heading="About"
-        iconClass="fa-circle-info"
+        className="sidebar-options-section-about-attributions"
+        ariaLabel="Attributions"
+        heading="Attributions"
+        iconClass="fa-award"
       >
-        <AboutPanel appName="Thockdown Notes" version={APP_VERSION} links={ABOUT_LINKS} credits={CREDITS} openLink={(url) => void window.thockdownExport?.openExternalUrl(url)} />
+        <AboutCredits credits={CREDITS} openLink={(url) => void window.thockdownExport?.openExternalUrl(url)} />
+      </AccordionSection>
+
+      <AccordionSection
+        className="sidebar-options-section-debug"
+        ariaLabel="Debugging"
+        heading="Debugging"
+        iconClass="fa-bug"
+      >
+        <div className="options-loadout-grid" role="group" aria-label="Debug tools">
+          <button
+            type="button"
+            className="btn-icon options-chip options-loadout-btn"
+            onClick={() => window.windowControls?.toggleDevTools()}
+            data-tooltip="Open DevTools"
+            aria-label="Open DevTools"
+          >
+            <span className="fa-solid fa-code" aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            className={`btn-icon options-chip options-loadout-btn${clearAppStatePrimed ? ' primed' : ''}`}
+            onClick={clearAppState}
+            data-tooltip={clearAppStatePrimed ? 'Confirm reset' : 'Reset UI settings'}
+            aria-label={clearAppStatePrimed ? 'Confirm resetting UI settings to factory defaults and reload' : 'Reset UI settings'}
+          >
+            <span className="fa-solid fa-trash-can" aria-hidden="true" />
+          </button>
+        </div>
+        <DebugLogPanel build={`Thockdown Notes ${APP_VERSION}`} copyText={(text) => { void navigator.clipboard?.writeText(text) }} />
       </AccordionSection>
 
       </>) : null}

@@ -3,8 +3,8 @@ import { emptyPresetList, sanitizePresetList, type Preset, type PresetKind, type
 import { flatCurve, sameCurve, sampleCurve, sanitizeCurve, type CurvePlane, type CurvePoint, type DrawnCurve } from './drawnCurve'
 
 /**
- * FLASHING: how anything that flashes does it (Options > Advanced > Animations
- * > Flashing). Global, never part of a layout; the caret's blink is the one
+ * FLASHING: how anything that flashes does it (Soundkeeper > Visualizer >
+ * Caret Pulse). Global, never part of a layout; the caret's blink is the one
  * reader today, and a new flashing element reads these rather than growing
  * settings of its own. Pure, and shared with the main process's state
  * sanitizer.

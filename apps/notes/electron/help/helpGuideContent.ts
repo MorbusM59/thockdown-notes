@@ -318,7 +318,7 @@ const HELP_GUIDE_CHAPTER_CONTENTS: string[] = [
 `,
   `## Import & Backup
 
-All in Options → Advanced → Data.
+All in Options → Data Sync.
 
 ### [Export All Notes](#export-all-notes)
 - Writes every note and image to a folder of plain Markdown and image files, sorted by tag.
@@ -402,7 +402,7 @@ ${shortcutTable()}
 ### [Animations](#animations)
 - Options → Animation → Movement: how the app's own scrolling moves.
 - Soundkeeper → Visualizer → Caret Pulse: how the caret blinks. **Curve**: click to add a point, drag to move, right-drag to round, right-click to remove. **Matching** times the blink to the music's beat.
-- Options → Advanced → Tooltips: their delay, and which parts they show.
+- Options → Tools → Tooltips: their delay, and which parts they show.
 
 ### [Scrolling](#scrolling)
 - Options → Animation → Scrolling.
@@ -426,10 +426,10 @@ ${shortcutTable()}
 - **Export a soundscape**: hold right-click on it.
 
 ### [Data](#data-synchronization-settings)
-- Options → Advanced → Data: [Export All Notes](${guideLink('IMPORT-BACKUP', 'export-all-notes')}), [Import](${guideLink('IMPORT-BACKUP', 'import')}), [Back Up All Notes](${guideLink('IMPORT-BACKUP', 'back-up-all-notes')}), and import or export of layouts (\`.tdl\`) and soundscapes (\`.tds\`).
+- Options → Data Sync: [Export All Notes](${guideLink('IMPORT-BACKUP', 'export-all-notes')}), [Import](${guideLink('IMPORT-BACKUP', 'import')}), [Back Up All Notes](${guideLink('IMPORT-BACKUP', 'back-up-all-notes')}), and import or export of layouts (\`.tdl\`) and soundscapes (\`.tds\`).
 
 ### [Debugging](#debugging)
-- Options → Advanced → Debugging: opens developer tools.
+- Options → About → Debugging: opens developer tools.
 `,
   `## Music Player
 

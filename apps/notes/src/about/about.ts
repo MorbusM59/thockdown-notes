@@ -2,7 +2,7 @@ import type { AboutLink, Credit } from '@thockdown/interaction/AboutPanel'
 import { version } from '../../package.json'
 
 /**
- * What Options > Advanced > About shows: the version, where the app is
+ * What Options > About shows: the version, where the app is
  * published, where to report a problem, how to write, and what the app is
  * built from that asks to be credited.
  *

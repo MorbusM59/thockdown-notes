@@ -7,31 +7,36 @@ import type { ReactNode } from 'react'
  * reached for too often to sit behind a fold, and every section of the phone's
  * tabs that has nothing to fold against. Not part of the options search, so
  * it steps aside while one is in force (`hiddenWhileSearching`).
+ *
+ * HEADLESS when it has no `heading`: the body alone, as a block that leads
+ * its section before any heading (About's version and links). It then names
+ * itself to assistive technology through `ariaLabel`.
  */
 export function OptionsFixedSection({
   heading,
   iconClass,
+  ariaLabel,
   className,
   hiddenWhileSearching = false,
   children,
 }: {
-  heading: string
-  iconClass: string
   className?: string
   hiddenWhileSearching?: boolean
   children: ReactNode
-}) {
+} & ({ heading: string; iconClass: string; ariaLabel?: undefined } | { heading?: undefined; iconClass?: undefined; ariaLabel: string })) {
   return (
     <section
       className={`options-section sidebar-options-section${className ? ` ${className}` : ''}`}
-      aria-label={heading}
+      aria-label={heading ?? ariaLabel}
       data-options-search-hidden={hiddenWhileSearching ? '' : undefined}
     >
       <div className="sidebar-options-accordion">
-        <div className="sidebar-options-section-heading is-fixed">
-          <span className={`fa-solid ${iconClass}`} aria-hidden="true" />
-          {heading}
-        </div>
+        {heading !== undefined ? (
+          <div className="sidebar-options-section-heading is-fixed">
+            <span className={`fa-solid ${iconClass}`} aria-hidden="true" />
+            {heading}
+          </div>
+        ) : null}
         <div className="sidebar-options-accordion-body">{children}</div>
       </div>
     </section>

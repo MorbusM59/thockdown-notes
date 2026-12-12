@@ -6,7 +6,7 @@ import { DEFAULT_VISUALIZER, sanitizeVisualizer, type VisualizerSettings } from 
  * and what it answers to: its edge, its pane, the glaze, wave and pulse in
  * `immersive`, and the SIGNAL it reads (the full-response level and the
  * three trackers). App-wide, never part of a layout; the layout keeps only
- * the visualizer's colours. Pure, shared by the desktop (Options > Glitz >
+ * the visualizer's colours. Pure, shared by the desktop (Soundkeeper >
  * Visualizer and Beat Detection) and the phone (the Visualizer tab), and
  * with the desktop's main-process state sanitizer.
  *

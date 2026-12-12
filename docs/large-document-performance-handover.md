@@ -3176,7 +3176,7 @@ impossible. Markers are now the whole first token, compared exactly.
 
 ### What to capture when it next happens
 
-The app already has the trace built for this. Options > Advanced > Debugging, Caret cage: switch it on, reopen the note, reproduce the symptom, then hold the log's bottom half to copy it.
+The app already has the trace built for this. Options > About > Debugging, Caret cage: switch it on, reopen the note, reproduce the symptom, then hold the log's bottom half to copy it.
 
 That gives, per keypress, where the caret sat, what CM6 moved on its own via a
 height-map revision, the height change, the target, and what was actually

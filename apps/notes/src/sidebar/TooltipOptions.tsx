@@ -10,7 +10,7 @@ import {
   type TooltipSettings,
 } from '../shared/tooltipSettings'
 
-// Options > Advanced > Tooltips: the delay, then one icon toggle per tooltip
+// Options > Tools > Tooltips: the delay, then one icon toggle per tooltip
 // element. Each explains its element in a fixed tooltip after a fixed 300ms,
 // whatever the setting: they are what sets it.
 

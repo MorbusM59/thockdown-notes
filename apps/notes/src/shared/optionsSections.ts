@@ -10,7 +10,7 @@
  * main process's `sanitizeMenu` can use it.
  */
 
-export const OPTIONS_SECTION_IDS = ['fonts', 'animation', 'tools', 'advanced'] as const
+export const OPTIONS_SECTION_IDS = ['fonts', 'animation', 'tools', 'dataSync', 'thockquest', 'about'] as const
 
 export type OptionsSectionId = typeof OPTIONS_SECTION_IDS[number]
 
@@ -20,7 +20,9 @@ export const OPTIONS_SECTIONS: ReadonlyArray<{ id: OptionsSectionId; label: stri
   { id: 'fonts', label: 'Fonts', icon: 'fa-solid fa-font' },
   { id: 'animation', label: 'Animation', icon: 'fa-solid fa-spinner' },
   { id: 'tools', label: 'Tools', icon: 'fa-solid fa-toolbox' },
-  { id: 'advanced', label: 'Advanced', icon: 'fa-solid fa-screwdriver' },
+  { id: 'dataSync', label: 'Data Sync', icon: 'fa-solid fa-arrows-rotate' },
+  { id: 'thockquest', label: 'ThockQuest', icon: 'fa-solid fa-dice-d20' },
+  { id: 'about', label: 'About', icon: 'fa-solid fa-circle-info' },
 ]
 
 export function sanitizeOptionsSection(value: unknown): OptionsSectionId {
