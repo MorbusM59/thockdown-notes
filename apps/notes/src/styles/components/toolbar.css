@@ -73,7 +73,7 @@
   font-size: var(--btn-split-icon-size);
 }
 
-.display-modes-split-btn.dark-mode {
+.display-modes-split-btn.spell-check {
   border-radius: var(--border-radius-regular) var(--border-radius-regular) var(--border-radius-small) var(--border-radius-small);
 }
 

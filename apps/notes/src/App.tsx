@@ -1401,6 +1401,7 @@ function App() {
   // feature down when it is off.
   const [features, setFeatures] = useState<FeatureToggles>(DEFAULT_FEATURE_TOGGLES)
   const spellCheckEnabled = features.spellCheck
+  const toggleSpellCheck = useCallback(() => setFeatures((previous) => ({ ...previous, spellCheck: !previous.spellCheck })), [])
   const [spellCheckDictionaries, setSpellCheckDictionaries] = useState<string[]>(() => [...DEFAULT_SPELL_CHECK_DICTIONARIES])
   // The spell checker (spellCheck/spellCheckClient.ts) is one per window;
   // it loads nothing until an editor first asks, so this costs nothing while
@@ -9579,8 +9580,8 @@ ${markdownHtml}
               isForcedPreview={activeSection?.isForcedPreviewNote ?? false}
               activeNoteId={activeSection?.activeNoteId ?? null}
               toggleRenderViewMode={activeSection?.isForcedPreviewNote ? noopAsync : (activeSection?.toggleRenderViewMode ?? noopAsync)}
-              uiMode={uiMode}
-              toggleUiMode={toggleUiMode}
+              isSpellCheckOn={features.spellCheck}
+              toggleSpellCheck={toggleSpellCheck}
               isDoubleSizeMode={isDoubleSizeMode}
               isDoubleSizeAvailable={isDoubleSizeAvailable}
               handleToggleDoubleSizeMode={handleToggleDoubleSizeMode}

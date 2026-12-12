@@ -70,7 +70,7 @@ Thockdown is a Markdown note app. Each **slot** shows a note in one of two modes
 - **IDs** name a note so other notes can link to it. See [Assigning a Note Id](${guideLink('INTERNAL-LINKING', 'assigning-a-note-id')}).
 
 ## Worth Discovering
-- [Dark mode and double size](${guideLink('TOOLBAR-FORMATTING', 'toolbar-overview')})
+- [Spell check and double size](${guideLink('TOOLBAR-FORMATTING', 'toolbar-overview')})
 - The [music player](${guideLink('MUSIC-PLAYER')}) and its visualizer
 - [Options](${guideLink('APPEARANCE-SETTINGS', 'settings-panel')}), especially [layout presets](${guideLink('APPEARANCE-SETTINGS', 'presets')})
 - [Keystroke sounds](${guideLink('APPEARANCE-SETTINGS', 'keystroke-sounds')})
@@ -118,7 +118,8 @@ const HELP_GUIDE_CHAPTER_CONTENTS: string[] = [
 - **Go to the next flagged line**: the arrow at either end of the flag column, or \`Ctrl+Up\`/\`Ctrl+Down\`.
 - Flags stay with the note when the column is hidden.
 
-### [Spell Check](#spell-check)
+- Switched on and off by the top half of the split button left of the toolbar.
+- It checks the slot you are typing in.
 - It checks the slot you are typing in.
 - **Dictionaries**: Options → Tools → Spell Checking. Click a dictionary's icon to use it, type over its name to rename it, the pen to see and edit its words. The dock below imports Hunspell dictionaries and resets the open one.
 - **Add a word to your User Dictionary**: \`Ctrl+D\`.
@@ -267,7 +268,7 @@ const HELP_GUIDE_CHAPTER_CONTENTS: string[] = [
   `## Toolbar & Formatting
 
 ### [Toolbar Overview](#toolbar-overview)
-- **Dark mode**: the top half of the split button at the left; **double size**: the bottom half. Font sizes are kept separately for each size.
+- **Spell check**: the top half of the split button at the left switches it on and off; **double size**: the bottom half. Font sizes are kept separately for each size. **Dark mode**: \`F3\`, or the switch in the Layouts view.
 - The rest are formatting buttons. They act on the active slot.
 
 ### [Formatting Group](#formatting-group)

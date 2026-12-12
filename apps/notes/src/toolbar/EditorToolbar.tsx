@@ -83,9 +83,9 @@ export interface EditorToolbarProps extends UseMarkdownFormattingToolbarResult {
   activeNoteId: string | null
   /** Flips the active section between editor and reader -- what every formatting button does instead of formatting while the section is in the reader. */
   toggleRenderViewMode: () => void
-  /** 'dark' while the app is in dark UI mode -- drives the top arm of the display-modes split button. */
-  uiMode: string
-  toggleUiMode: () => void
+  /** Spell checking on (`features.spellCheck`) -- drives the top arm of the display-modes split button. Dark mode is F3 and the Layouts view's switch. */
+  isSpellCheckOn: boolean
+  toggleSpellCheck: () => void
   isDoubleSizeMode: boolean
   /** False while double size does not fit the screen: the mode is off, the button refuses, and its glyph dims. */
   isDoubleSizeAvailable: boolean
@@ -111,8 +111,8 @@ export function EditorToolbar({
   isForcedPreview,
   activeNoteId,
   toggleRenderViewMode,
-  uiMode,
-  toggleUiMode,
+  isSpellCheckOn,
+  toggleSpellCheck,
   isDoubleSizeMode,
   isDoubleSizeAvailable,
   handleToggleDoubleSizeMode,
@@ -168,16 +168,16 @@ export function EditorToolbar({
   return (
     <section className="toolbar-grid" style={{ gridArea: 'toolbar' }} aria-label="Editor toolbar">
       <div className="display-modes">
-        <div className="display-modes-split" role="group" aria-label="Dark mode and double size controls">
+        <div className="display-modes-split" role="group" aria-label="Spell check and double size controls">
           <button
             type="button"
-            className={`btn-icon display-modes-split-btn dark-mode${uiMode === 'dark' ? ' is-active' : ''}`}
-            data-tooltip={encodeTooltip({ intention: 'Dark mode', shortcut: 'lightDark' })}
-            aria-label="Dark mode"
-            aria-pressed={uiMode === 'dark'}
-            onClick={toggleUiMode}
+            className={`btn-icon display-modes-split-btn spell-check${isSpellCheckOn ? ' is-active' : ''}`}
+            data-tooltip={encodeTooltip({ intention: isSpellCheckOn ? 'Spell check off' : 'Spell check' })}
+            aria-label="Spell check"
+            aria-pressed={isSpellCheckOn}
+            onClick={toggleSpellCheck}
           >
-            <span className="fa-solid fa-moon" aria-hidden="true" />
+            <span className="fa-solid fa-spell-check" aria-hidden="true" />
           </button>
           <button
             type="button"
