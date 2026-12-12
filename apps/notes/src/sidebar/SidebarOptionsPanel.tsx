@@ -38,7 +38,9 @@ const BOX_BEVEL_SLIDERS: ReadonlyArray<{ field: keyof BoxBevelSettings; min: num
 import { OptionsSubsectionLabel } from '@thockdown/interaction/OptionsSubsectionLabel'
 import {
   DEFAULT_TYPING_TRAIL_SETTINGS,
-  TRAIL_FADE_MAX_TIME_MAX, TRAIL_FADE_MAX_TIME_MIN, TRAIL_FADE_SHAPE_MAX, TRAIL_FADE_SHAPE_MIN, TRAIL_GAIN_PERCENT_MAX, TRAIL_GAIN_PERCENT_MIN,
+  TRAIL_FADE_MAX_TIME_MAX, TRAIL_FADE_MAX_TIME_MIN, TRAIL_FADE_SHAPE_MAX, TRAIL_FADE_SHAPE_MIN, TRAIL_GAIN_PERCENT_MAX,
+  TRAIL_EFFECT_PERCENT_MIN,
+  TRAIL_EFFECT_PERCENT_MAX, TRAIL_GAIN_PERCENT_MIN,
   type TypingTrailSettings,
 } from '../shared/typingTrailSettings'
 import {
@@ -2285,8 +2287,21 @@ export function SidebarOptionsPanel({
         iconClass="fa-wand-sparkles"
       >
           <div className="utility-setting-slider-stack" aria-label="Typing trail settings">
-            {/* How a trail mark fades (fade, shape) and how many characters the trail takes to reach full strength (gain); typingTrail/typingTrail.ts. */}
-            <OptionsSliderRows rows={[3]}>
+            {/* How strong the trail is, 0 being off (effect), how a trail mark fades (fade, shape) and how many characters the trail takes to reach full strength (gain); typingTrail/typingTrail.ts. */}
+            <OptionsSliderRows rows={[2, 2]}>
+              <CompactScrollbarSlider
+                id="typing-trail-effect"
+                min={TRAIL_EFFECT_PERCENT_MIN}
+                max={TRAIL_EFFECT_PERCENT_MAX}
+                step={1}
+                value={typingTrailSettings.effectPercent}
+                trackLabel="effect"
+                tooltipLabel="Effect (%): 0 is off"
+                ariaLabel="Strength of the typing trail's colour, in percent; 0 switches the trail off"
+                defaultValue={DEFAULT_TYPING_TRAIL_SETTINGS.effectPercent}
+                formatValue={(value) => String(Math.round(value))}
+                onCommit={(value) => setTypingTrailSettings((prev) => ({ ...prev, effectPercent: Math.round(value) }))}
+              />
               <CompactScrollbarSlider
                 id="typing-trail-fade-time"
                 min={TRAIL_FADE_MAX_TIME_MIN}

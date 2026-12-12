@@ -125,7 +125,7 @@ const HELP_GUIDE_CHAPTER_CONTENTS: string[] = [
 - **Correct a word**: \`Shift+Space\` replaces the nearest marked word before the caret; press again for the next suggestion.
 
 ### [Typing Trail](#typing-trail)
-- A trail along the line you are typing in. **Tune**: Options → Animation → Typing Trail. **Color**: Colors → Editor Boxes.
+- A trail along the line you are typing in. **On or off**: Options → Animation → Typing Trail, the **effect** slider (0 is off). **Tune**: the same subsection. **Color**: Colors → Editor Boxes.
 
 ### [Visualizer](#visualizer)
 - **Grid Beat**: the edge and the pane of the active slot follow the music (the caret follows it on its own, through Caret Pulse's matching). Tuned in Soundkeeper → Visualizer → Grid Beat.

@@ -15,7 +15,7 @@
  * `sanitizeMenu` can use it.
  */
 
-export const FEATURE_IDS = ['spellCheck', 'customCursor', 'keySounds', 'visualizer', 'typingTrail'] as const
+export const FEATURE_IDS = ['spellCheck', 'customCursor', 'keySounds', 'visualizer'] as const
 
 export type FeatureId = typeof FEATURE_IDS[number]
 
@@ -26,7 +26,6 @@ export const DEFAULT_FEATURE_TOGGLES: FeatureToggles = {
   customCursor: true,
   keySounds: true,
   visualizer: false,
-  typingTrail: false,
 }
 
 /**
@@ -41,13 +40,10 @@ export function sanitizeFeatureToggles(menu: unknown): FeatureToggles {
   const source = (menu && typeof menu === 'object' ? menu : {}) as Record<string, unknown>
   const stored = (source.features && typeof source.features === 'object' ? source.features : null) as Record<string, unknown> | null
   const beat = (source.beat && typeof source.beat === 'object' ? source.beat : {}) as Record<string, unknown>
-  const flow = (source.flow && typeof source.flow === 'object' ? source.flow : {}) as Record<string, unknown>
   const legacy: Partial<Record<FeatureId, unknown>> = {
     spellCheck: source.spellCheckEnabled,
     customCursor: source.customCursorEnabled,
     visualizer: beat.enabled,
-    // Saved as `flow` in the record before the typing flow became the typing trail.
-    typingTrail: stored && 'flow' in stored ? stored.flow : flow.enabled,
   }
   const result = { ...DEFAULT_FEATURE_TOGGLES }
   for (const id of FEATURE_IDS) {
@@ -55,4 +51,19 @@ export function sanitizeFeatureToggles(menu: unknown): FeatureToggles {
     if (typeof value === 'boolean') result[id] = value
   }
   return result
+}
+
+/**
+ * The typing trail's old on/off switch, for a save written before the trail's
+ * Effect slider replaced it (typingTrailSettings.ts's `effectPercent`): the
+ * record's `typingTrail`, or its `flow` before the typing flow became the
+ * trail, or before that the flow record's own `enabled`. Undefined when the
+ * save says nothing.
+ */
+export function legacyTypingTrailSwitch(menu: unknown): boolean | undefined {
+  const source = (menu && typeof menu === 'object' ? menu : {}) as Record<string, unknown>
+  const stored = (source.features && typeof source.features === 'object' ? source.features : null) as Record<string, unknown> | null
+  const flow = (source.flow && typeof source.flow === 'object' ? source.flow : {}) as Record<string, unknown>
+  const value = stored && 'typingTrail' in stored ? stored.typingTrail : stored && 'flow' in stored ? stored.flow : flow.enabled
+  return typeof value === 'boolean' ? value : undefined
 }

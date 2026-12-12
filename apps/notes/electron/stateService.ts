@@ -27,7 +27,7 @@ import { sanitizeSpeedReadingSettings } from '../src/speedReading/speedReadingSe
 import { DEFAULT_BEAT_SETTINGS, sanitizeBeatSettings } from '@thockdown/visualizer/shared/beatSettings';
 import { DEFAULT_TOOLTIP_SETTINGS, sanitizeTooltipSettings } from '../src/shared/tooltipSettings';
 import { FLASH_MATCHING_DEFAULT, sanitizeFlashMatching, sanitizeFlashShapePreferences } from '@thockdown/visualizer/shared/flashing';
-import { DEFAULT_FEATURE_TOGGLES, sanitizeFeatureToggles } from '../src/shared/features';
+import { DEFAULT_FEATURE_TOGGLES, legacyTypingTrailSwitch, sanitizeFeatureToggles } from '../src/shared/features';
 import { sanitizeSpellCheckDictionaries } from '../src/shared/spellCheck';
 import { DEFAULT_GLAZE_SETTINGS, sanitizeGlazeSettings } from '@thockdown/look/glaze';
 import { DEFAULT_OPTIONS_SECTION, sanitizeOptionsSection } from '../src/shared/optionsSections';
@@ -616,7 +616,7 @@ function sanitizeMenu(input: Partial<PersistedMenuState> | undefined): Persisted
     // A save from before the typing trail had its own record keeps its fade
     // in `flow`. Only the fade is taken: the flow's `gainPercent` meant
     // something else and must not become the trail's.
-    typingTrail: sanitizeTypingTrailSettings(input?.typingTrail ?? legacyTrailFade((input as { flow?: unknown } | undefined)?.flow)),
+    typingTrail: sanitizeTypingTrailSettings(input?.typingTrail ?? legacyTrailFade((input as { flow?: unknown } | undefined)?.flow), legacyTypingTrailSwitch(input)),
     visualizerFont: sanitizeVisualizerFont(input?.visualizerFont),
     // Absent stays absent: that is how the one-time migration from the active layout knows to run.
     visualizer: input?.visualizer === undefined ? undefined : sanitizeVisualizer(input.visualizer),

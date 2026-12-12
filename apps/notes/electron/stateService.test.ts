@@ -369,7 +369,7 @@ describe('StateService app-state field round-trip', () => {
 
   it('persists the feature toggles across a save -> fresh-instance load', async () => {
     const base = { sidebarMode: 'date' as const, selectedMonths: [], selectedYears: [], searchQuery: '' }
-    const features = { spellCheck: true, customCursor: false, keySounds: false, visualizer: true, typingTrail: true }
+    const features = { spellCheck: true, customCursor: false, keySounds: false, visualizer: true }
     await new StateService(dataRoot).saveAppState({ selectedNoteId: null, menu: { ...base, features } })
     expect((await new StateService(dataRoot).loadAppState()).menu?.features).toEqual(features)
   })
@@ -432,11 +432,23 @@ describe('StateService app-state field round-trip', () => {
     }
     await new StateService(dataRoot).saveAppState({ selectedNoteId: null, menu: legacy as unknown as PersistedMenuState })
     expect((await new StateService(dataRoot).loadAppState()).menu?.features).toEqual({
-      spellCheck: true, customCursor: false, keySounds: true, visualizer: true, typingTrail: true,
+      spellCheck: true, customCursor: false, keySounds: true, visualizer: true,
     })
+    // The trail's old switch, on, becomes its Effect at full strength.
+    expect((await new StateService(dataRoot).loadAppState()).menu?.typingTrail?.effectPercent).toBe(100)
   })
 
-  it('reads a save from before the typing trail: the feature from `flow`, the fade kept, the rest of the flow record dropped', async () => {
+  it('carries the typing trail\'s old switch into its Effect only while the record has none', async () => {
+    const base = { sidebarMode: 'date' as const, selectedMonths: [], selectedYears: [], searchQuery: '' }
+    const off = { ...base, features: { typingTrail: false } } as unknown as PersistedMenuState
+    await new StateService(dataRoot).saveAppState({ selectedNoteId: null, menu: off })
+    expect((await new StateService(dataRoot).loadAppState()).menu?.typingTrail?.effectPercent).toBe(0)
+    const set = { ...base, features: { typingTrail: false }, typingTrail: { fadeMaxTime: 3, fadeShape: 0, gainPercent: 8, effectPercent: 40 } } as unknown as PersistedMenuState
+    await new StateService(dataRoot).saveAppState({ selectedNoteId: null, menu: set })
+    expect((await new StateService(dataRoot).loadAppState()).menu?.typingTrail?.effectPercent).toBe(40)
+  })
+
+  it('reads a save from before the typing trail: the switch from `flow` (as the Effect), the fade kept, the rest of the flow record dropped', async () => {
     const legacy = {
       sidebarMode: 'date', selectedMonths: [], selectedYears: [], searchQuery: '',
       features: { spellCheck: false, customCursor: true, keySounds: true, visualizer: false, glaze: true, flow: true, caretBlink: true },
@@ -444,9 +456,9 @@ describe('StateService app-state field round-trip', () => {
     }
     await new StateService(dataRoot).saveAppState({ selectedNoteId: null, menu: legacy as unknown as PersistedMenuState })
     const menu = (await new StateService(dataRoot).loadAppState()).menu as unknown as Record<string, unknown>
-    expect((menu.features as Record<string, unknown>).typingTrail).toBe(true)
+    expect('typingTrail' in (menu.features as object)).toBe(false)
     expect('flow' in (menu.features as object)).toBe(false)
-    expect(menu.typingTrail).toEqual({ fadeMaxTime: 5, fadeShape: -2, gainPercent: 8 })
+    expect(menu.typingTrail).toEqual({ fadeMaxTime: 5, fadeShape: -2, gainPercent: 8, effectPercent: 100 })
     expect('flow' in menu).toBe(false)
   })
 

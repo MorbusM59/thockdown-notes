@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { fadeCurve, nextTrailLevel, trailLevelAt, typesCharacter, type TrailBoxBirth } from './typingTrail'
 
-const settings = { fadeMaxTime: 3, fadeShape: 0, gainPercent: 5 }
+const settings = { fadeMaxTime: 3, fadeShape: 0, gainPercent: 5, effectPercent: 100 }
 
 /** Types `count` characters `intervalSec` apart and returns each box's starting level. */
 function run(count: number, intervalSec: number, s = settings, from: TrailBoxBirth | null = null, startSec = 0): number[] {

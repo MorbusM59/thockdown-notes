@@ -103,9 +103,9 @@ function holdStep(): void {
   holdFrame = requestAnimationFrame(holdStep)
 }
 
-/** The source frame's level: the next box's starting level, faded by the hold. */
+/** The source frame's level: the next box's starting level, faded by the hold, scaled by the Effect. */
 function sourceLevel(hold: number): number {
-  return Math.min(1, ((last?.level ?? 0) + settings.gainPercent / 100) * hold)
+  return Math.min(1, ((last?.level ?? 0) + settings.gainPercent / 100) * hold) * settings.effectPercent / 100
 }
 
 function holdCaret(): void {
@@ -132,10 +132,10 @@ let lastRow: number | null = null
 const nowSec = (): number => performance.now() / 1000
 
 export const typingTrail = {
-  configure(next: { enabled: boolean } & TypingTrailSettings): void {
-    const { enabled: nextEnabled, ...rest } = next
-    settings = rest
-    enabled = nextEnabled
+  /** Takes the reader's settings; an Effect of 0 switches the trail off, so no keystroke computes or draws anything. */
+  configure(next: TypingTrailSettings): void {
+    settings = next
+    enabled = next.effectPercent > 0
     if (!enabled) {
       last = null
       lastRow = null
@@ -169,11 +169,12 @@ export const typingTrail = {
     return last === null ? 0 : trailLevelAt(last, nowSec(), settings)
   },
 
-  /** Fades a box from `level` to nothing on the trail's curve, then removes it. */
+  /** Fades a box from `level` (scaled by the Effect) to nothing on the trail's curve, then removes it. */
   fadeBox(el: HTMLElement, level: number): void {
-    const { fadeMaxTime, fadeShape } = settings
+    const { fadeMaxTime, fadeShape, effectPercent } = settings
+    const strength = level * effectPercent / 100
     const animation = el.animate(
-      curveKeyframes(fadeMaxTime, fadeShape, (fade) => ({ opacity: level * fade })),
+      curveKeyframes(fadeMaxTime, fadeShape, (fade) => ({ opacity: strength * fade })),
       { duration: fadeMaxTime * 1000, fill: 'forwards' },
     )
     animation.onfinish = () => el.remove()

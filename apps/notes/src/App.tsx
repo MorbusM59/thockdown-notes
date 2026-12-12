@@ -1426,8 +1426,8 @@ function App() {
   }, [spellCheckDictionaryList, spellCheckDictionariesListed])
   const [typingTrailSettings, setTypingTrailSettings] = useState<TypingTrailSettings>(DEFAULT_TYPING_TRAIL_SETTINGS)
   useEffect(() => {
-    typingTrail.configure({ enabled: features.typingTrail, ...typingTrailSettings })
-  }, [features.typingTrail, typingTrailSettings])
+    typingTrail.configure(typingTrailSettings)
+  }, [typingTrailSettings])
   // Every change is persisted at once, through the one sanctioned path (see
   // persistMenuStateNowRef). An effect rather than a call in the setter, so
   // the snapshot is built from the render that already holds the new value.
