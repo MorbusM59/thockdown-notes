@@ -3,7 +3,7 @@ import { buildNextAutoImageId, imageReferenceEditsBy, imageReferencesIn, normali
 import { hierarchyFromTags } from './tagHierarchy'
 
 /**
- * The Markdown backup (Options > Data Sync > Markdown): every note and
+ * The Markdown backup (Options > Data > Markdown): every note and
  * every image written as ordinary files a third-party Markdown reader can
  * open, plus a manifest that lets the app read the folder back into the same
  * structure.
