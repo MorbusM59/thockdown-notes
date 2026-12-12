@@ -4,16 +4,17 @@
    A new glyph is an SVG in assets/glyphs/ plus one --glyph-src line. */
 .td-glyph {
   display:          inline-block;
-  width:            1em;
-  height:           1em;
-  vertical-align:   -0.125em;
+  width:            calc(1em * var(--glyph-scale, 1));
+  height:           calc(1em * var(--glyph-scale, 1));
+  vertical-align:   calc(-0.125em * var(--glyph-scale, 1));
   background-color: currentColor;
   mask:             var(--glyph-src) center / contain no-repeat;
 }
 
 /* Soundkeeper's mark: the T in its ring over the key, after the splash.
-   Drawn larger than an em because its open ring reads small beside solid icons. */
+   Drawn larger than an em (a scale, not a font-size, which the
+   icon's own sizing rules would override) because its open ring reads small beside solid icons. */
 .td-glyph-soundkeeper {
-  font-size:   1.25em;
+  --glyph-scale: 1.2;
   --glyph-src: url('../assets/glyphs/soundkeeper.svg');
 }
