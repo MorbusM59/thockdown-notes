@@ -7,7 +7,6 @@ import { installBrowserMockBridges } from './dev/installBrowserMockBridges.ts'
 import { installHoverTracking } from '@thockdown/interaction/hoverTracking'
 import { installPressTracking } from '@thockdown/interaction/pressTracking'
 import { installTouchInput } from '@thockdown/interaction/touchInput'
-import { installMoveGate } from '@thockdown/interaction/moveGate'
 import { setMusicListening } from '@thockdown/visualizer/sound/musicListening'
 import { setMusicLibraryReads } from '@thockdown/visualizer/shared/musicLibraryReads'
 import { desktopMusicListening, installDesktopSoundscapeSignals } from '@thockdown/visualizer/sound/desktopMusicListening'
@@ -22,10 +21,7 @@ import '@fortawesome/fontawesome-free/css/all.min.css'
 import './styles/glyphs.css'
 
 installBrowserMockBridges()
-// First: it lets one mouse move per frame through to every other listener.
-installMoveGate()
-// Next: it must see every touch pointer event before any other window listener
-// (the move gate passes touch through untouched).
+// First: it must see every touch pointer event before any other window listener.
 installTouchInput()
 installDebugLogs()
 installMediaKeyTrace()
