@@ -392,12 +392,12 @@ describe('StateService app-state field round-trip', () => {
     expect(menu?.flashMatching).toBe(5)
   })
 
-  it('persists the options panel\'s selected section, and reads anything else as Glitz', async () => {
+  it('persists the options panel\'s selected section, and reads anything else as Fonts', async () => {
     const base = { sidebarMode: 'date' as const, selectedMonths: [], selectedYears: [], searchQuery: '' }
     await new StateService(dataRoot).saveAppState({ selectedNoteId: null, menu: { ...base, optionsSection: 'tools' } })
     expect((await new StateService(dataRoot).loadAppState()).menu?.optionsSection).toBe('tools')
     await new StateService(dataRoot).saveAppState({ selectedNoteId: null, menu: { ...base, optionsSection: 'nowhere' as unknown as 'tools' } })
-    expect((await new StateService(dataRoot).loadAppState()).menu?.optionsSection).toBe('glitz')
+    expect((await new StateService(dataRoot).loadAppState()).menu?.optionsSection).toBe('fonts')
   })
 
   it('persists the Songs view, the Music Library set and each list view\'s section across a restart', async () => {

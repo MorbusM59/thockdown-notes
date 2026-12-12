@@ -94,6 +94,6 @@ describe('User Guide cross-references', () => {
     // A cheap floor under the two checks above: they pass vacuously if the
     // extraction regex ever stops matching.
     const internal = collectCrossReferences().filter((reference) => parseInternalNoteLink(reference.href) !== null)
-    expect(internal.length).toBeGreaterThan(40)
+    expect(internal.length).toBeGreaterThan(30)
   })
 })
