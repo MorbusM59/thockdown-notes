@@ -763,7 +763,10 @@ function normalizeTextureMaterial(source: unknown, fallback: TextureMaterialSett
       TEXTURE_VSTEPS_MAX,
     ),
     color: {
-      h: clamp(Math.round(toFiniteNumber(color.h, fallback.color.h)), 0, 360),
+      // Not rounded: a colour target writes the hue its RGB converts to, and a
+      // rounded hue comes back as a different RGB, which the link reads as a
+      // change from outside and ends (ColorTargetButton).
+      h: clamp(toFiniteNumber(color.h, fallback.color.h), 0, 360),
       s: clamp(toFiniteNumber(color.s, fallback.color.s), 0, 1),
       v: clamp(toFiniteNumber(color.v, fallback.color.v), 0, 1),
       a: clamp(toFiniteNumber(color.a, fallback.color.a), 0, 1),
