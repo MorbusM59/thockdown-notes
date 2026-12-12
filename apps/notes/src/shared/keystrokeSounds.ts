@@ -1,8 +1,8 @@
 import { emptyPresetList, sanitizePresetList, type Preset, type PresetKind, type PresetList } from '@thockdown/interaction/presetList'
 
 /**
- * KEYSTROKE SOUNDS: named sets of how typing sounds (Options > Glitz >
- * Keystroke Sounds). Pure, and shared with the main process's state
+ * KEYSTROKE SOUNDS: named sets of how typing sounds (the Keystroke Sounds
+ * view). Pure, and shared with the main process's state
  * sanitizer. App-wide, never part of a layout.
  *
  * They are a PRESET LIST (`packages/interaction/presetList.ts`), as

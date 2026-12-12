@@ -2117,7 +2117,167 @@ export function SidebarOptionsPanel({
 
       </>) : null}
 
-      {showsSection('glitz') ? (<>
+      {showsSection('animation') ? (<>
+      <AccordionSection
+        className="sidebar-options-section-animations"
+        ariaLabel="Movement"
+        heading="Movement"
+        iconClass="fa-spinner"
+      >
+        <div className="utility-setting-slider-stack" aria-label="Scroll curve settings">
+          <OptionsSliderRows>
+            <CompactScrollbarSlider
+              id="render-scroll-dynamic"
+              min={0.1}
+              max={5}
+              step={0.05}
+              value={renderScrollDynamic}
+              trackLabel="ramp"
+              ariaLabel="Curve dynamic parameter a"
+              defaultValue={5 / 3}
+              onCommit={(value) => setRenderScrollDynamic(clamp(value, 0.1, 5))}
+            />
+            <CompactScrollbarSlider
+              id="render-scroll-skew"
+              min={RENDER_SCROLL_SKEW_MIN}
+              max={RENDER_SCROLL_SKEW_MAX}
+              step={0.01}
+              value={renderScrollSkew}
+              trackLabel="shape"
+              ariaLabel="Curve skew (apex bias)"
+              defaultValue={0.5}
+              onCommit={(value) => setRenderScrollSkew(
+                Math.max(RENDER_SCROLL_SKEW_MIN, Math.min(RENDER_SCROLL_SKEW_MAX, value)),
+              )}
+            />
+            <CompactScrollbarSlider
+              id="render-scroll-total-time"
+              min={0}
+              max={2}
+              step={0.05}
+              value={renderScrollTotalTimeSec}
+              trackLabel="speed"
+              ariaLabel="Total time parameter t in seconds"
+              reverseScale
+              defaultValue={0.4}
+              onCommit={(value) => setRenderScrollTotalTimeSec(clamp(value, 0, 2))}
+            />
+            <CompactScrollbarSlider
+              id="render-scroll-max-speed"
+              min={1000}
+              max={100000}
+              step={1000}
+              value={renderScrollMaxSpeedPxPerSec}
+              trackLabel="max speed"
+              ariaLabel="Maximum scroll speed in pixels per second"
+              defaultValue={DEFAULT_RENDER_SCROLL_MAX_SPEED_PX_PER_SEC}
+              onCommit={(value) => setRenderScrollMaxSpeedPxPerSec(clamp(value, 1000, 100000))}
+            />
+          </OptionsSliderRows>
+        </div>
+
+      </AccordionSection>
+
+      {/* Scrolling is its own section because it answers a different
+          question from Animations. Those four sliders shape a journey the
+          APP decides to make -- a search jump, a page key, a chapter change.
+          These describe what the reader's own hand does to the page: what a
+          notch is worth, and whether a spin may outlive the hand that made
+          it. They were one section while there were only three of them, and
+          the split is what stops the reader hunting for a wheel setting
+          among curve parameters. */}
+      <AccordionSection
+        className="sidebar-options-section-scrolling"
+        ariaLabel="Scrolling"
+        heading="Scrolling"
+        iconClass="fa-up-down"
+      >
+<div className="utility-setting-slider-stack" aria-label="Wheel scrolling settings">
+          <OptionsSliderRows rows={[3, 2]}>
+            {/* Spin-to-keep-scrolling: `auto scroll` sets what counts as a
+                spin, `dampen` what happens after one, so they read in that
+                order. */}
+            <CompactScrollbarSlider
+              id="wheel-spin-threshold"
+              min={WHEEL_SPIN_THRESHOLD_OFF}
+              max={WHEEL_SPIN_THRESHOLD_MAX_MS}
+              step={WHEEL_SPIN_THRESHOLD_STEP_MS}
+              value={wheelSpinThresholdMs}
+              trackLabel="auto scroll"
+              formatValue={formatWheelSpinThreshold}
+              ariaLabel="Spin the wheel to keep scrolling: how close together nudges must be, in milliseconds. All the way left turns it off."
+              defaultValue={DEFAULT_WHEEL_SPIN_THRESHOLD_MS}
+              onCommit={(value) => setWheelSpinThresholdMs(
+                clamp(value, WHEEL_SPIN_THRESHOLD_OFF, WHEEL_SPIN_THRESHOLD_MAX_MS),
+              )}
+            />
+            {/* Reversed: the stored number is the divisor c, which gets
+                SMALLER as damping gets stronger, and a control whose right-hand
+                end damps less than its left would read backwards. */}
+            <CompactScrollbarSlider
+              id="wheel-spin-dampen"
+              min={WHEEL_SPIN_DAMPEN_ENDLESS}
+              max={WHEEL_SPIN_DAMPEN_DIVISOR_MAX}
+              step={WHEEL_SPIN_DAMPEN_DIVISOR_STEP}
+              value={wheelSpinDampenDivisor}
+              trackLabel="dampen"
+              ariaLabel="How quickly a wheel spin coasts to a stop. All the way left, it never stops on its own."
+              defaultValue={DEFAULT_WHEEL_SPIN_DAMPEN_DIVISOR}
+              onCommit={(value) => setWheelSpinDampenDivisor(
+                clamp(value, WHEEL_SPIN_DAMPEN_ENDLESS, WHEEL_SPIN_DAMPEN_DIVISOR_MAX),
+              )}
+            />
+            <CompactScrollbarSlider
+              id="wheel-spin-cutoff"
+              min={WHEEL_SPIN_CUTOFF_MIN_MS}
+              max={WHEEL_SPIN_CUTOFF_MAX_MS}
+              step={WHEEL_SPIN_CUTOFF_STEP_MS}
+              value={wheelSpinCutoffMs}
+              trackLabel="cut off"
+              ariaLabel="How slow a free scroll may get, in milliseconds between rows, before it stops."
+              defaultValue={DEFAULT_WHEEL_SPIN_CUTOFF_MS}
+              onCommit={(value) => setWheelSpinCutoffMs(
+                clamp(value, WHEEL_SPIN_CUTOFF_MIN_MS, WHEEL_SPIN_CUTOFF_MAX_MS),
+              )}
+            />
+            {/* What one notch is worth, per pane. Two controls rather than one
+                because the panes count in different units and always have: the
+                editor lands on row boundaries, so its step can only be a
+                whole number of rows, while the reader has no grid to land
+                on and can take a fraction of a line. A single shared number
+                would have to be one or the other, and would be lying to one of
+                the panes. */}
+            <CompactScrollbarSlider
+              id="wheel-step-rows"
+              min={WHEEL_STEP_ROWS_MIN}
+              max={WHEEL_STEP_ROWS_MAX}
+              step={WHEEL_STEP_ROWS_STEP}
+              value={wheelStepRows}
+              trackLabel="editor step"
+              ariaLabel="How many rows one notch of the wheel scrolls in the editor."
+              defaultValue={DEFAULT_WHEEL_STEP_ROWS}
+              onCommit={(value) => setWheelStepRows(
+                clamp(Math.round(value), WHEEL_STEP_ROWS_MIN, WHEEL_STEP_ROWS_MAX),
+              )}
+            />
+            <CompactScrollbarSlider
+              id="wheel-step-lines"
+              min={WHEEL_STEP_LINES_MIN}
+              max={WHEEL_STEP_LINES_MAX}
+              step={WHEEL_STEP_LINES_STEP}
+              value={wheelStepLines}
+              trackLabel="reader step"
+              formatValue={formatWheelStepLines}
+              ariaLabel="How many lines of text one notch of the wheel scrolls in the reader."
+              defaultValue={DEFAULT_WHEEL_STEP_LINES}
+              onCommit={(value) => setWheelStepLines(
+                clamp(value, WHEEL_STEP_LINES_MIN, WHEEL_STEP_LINES_MAX),
+              )}
+            />
+          </OptionsSliderRows>
+        </div>
+      </AccordionSection>
+
       <AccordionSection
         className="sidebar-options-section-typing-trail"
         ariaLabel="Typing Trail"
@@ -2354,166 +2514,6 @@ export function SidebarOptionsPanel({
       </>) : null}
 
       {showsSection('advanced') ? (<>
-      <AccordionSection
-        className="sidebar-options-section-animations"
-        ariaLabel="Movement"
-        heading="Movement"
-        iconClass="fa-spinner"
-      >
-        <div className="utility-setting-slider-stack" aria-label="Scroll curve settings">
-          <OptionsSliderRows>
-            <CompactScrollbarSlider
-              id="render-scroll-dynamic"
-              min={0.1}
-              max={5}
-              step={0.05}
-              value={renderScrollDynamic}
-              trackLabel="ramp"
-              ariaLabel="Curve dynamic parameter a"
-              defaultValue={5 / 3}
-              onCommit={(value) => setRenderScrollDynamic(clamp(value, 0.1, 5))}
-            />
-            <CompactScrollbarSlider
-              id="render-scroll-skew"
-              min={RENDER_SCROLL_SKEW_MIN}
-              max={RENDER_SCROLL_SKEW_MAX}
-              step={0.01}
-              value={renderScrollSkew}
-              trackLabel="shape"
-              ariaLabel="Curve skew (apex bias)"
-              defaultValue={0.5}
-              onCommit={(value) => setRenderScrollSkew(
-                Math.max(RENDER_SCROLL_SKEW_MIN, Math.min(RENDER_SCROLL_SKEW_MAX, value)),
-              )}
-            />
-            <CompactScrollbarSlider
-              id="render-scroll-total-time"
-              min={0}
-              max={2}
-              step={0.05}
-              value={renderScrollTotalTimeSec}
-              trackLabel="speed"
-              ariaLabel="Total time parameter t in seconds"
-              reverseScale
-              defaultValue={0.4}
-              onCommit={(value) => setRenderScrollTotalTimeSec(clamp(value, 0, 2))}
-            />
-            <CompactScrollbarSlider
-              id="render-scroll-max-speed"
-              min={1000}
-              max={100000}
-              step={1000}
-              value={renderScrollMaxSpeedPxPerSec}
-              trackLabel="max speed"
-              ariaLabel="Maximum scroll speed in pixels per second"
-              defaultValue={DEFAULT_RENDER_SCROLL_MAX_SPEED_PX_PER_SEC}
-              onCommit={(value) => setRenderScrollMaxSpeedPxPerSec(clamp(value, 1000, 100000))}
-            />
-          </OptionsSliderRows>
-        </div>
-
-      </AccordionSection>
-
-      {/* Scrolling is its own section because it answers a different
-          question from Animations. Those four sliders shape a journey the
-          APP decides to make -- a search jump, a page key, a chapter change.
-          These describe what the reader's own hand does to the page: what a
-          notch is worth, and whether a spin may outlive the hand that made
-          it. They were one section while there were only three of them, and
-          the split is what stops the reader hunting for a wheel setting
-          among curve parameters. */}
-      <AccordionSection
-        className="sidebar-options-section-scrolling"
-        ariaLabel="Scrolling"
-        heading="Scrolling"
-        iconClass="fa-up-down"
-      >
-<div className="utility-setting-slider-stack" aria-label="Wheel scrolling settings">
-          <OptionsSliderRows rows={[3, 2]}>
-            {/* Spin-to-keep-scrolling: `auto scroll` sets what counts as a
-                spin, `dampen` what happens after one, so they read in that
-                order. */}
-            <CompactScrollbarSlider
-              id="wheel-spin-threshold"
-              min={WHEEL_SPIN_THRESHOLD_OFF}
-              max={WHEEL_SPIN_THRESHOLD_MAX_MS}
-              step={WHEEL_SPIN_THRESHOLD_STEP_MS}
-              value={wheelSpinThresholdMs}
-              trackLabel="auto scroll"
-              formatValue={formatWheelSpinThreshold}
-              ariaLabel="Spin the wheel to keep scrolling: how close together nudges must be, in milliseconds. All the way left turns it off."
-              defaultValue={DEFAULT_WHEEL_SPIN_THRESHOLD_MS}
-              onCommit={(value) => setWheelSpinThresholdMs(
-                clamp(value, WHEEL_SPIN_THRESHOLD_OFF, WHEEL_SPIN_THRESHOLD_MAX_MS),
-              )}
-            />
-            {/* Reversed: the stored number is the divisor c, which gets
-                SMALLER as damping gets stronger, and a control whose right-hand
-                end damps less than its left would read backwards. */}
-            <CompactScrollbarSlider
-              id="wheel-spin-dampen"
-              min={WHEEL_SPIN_DAMPEN_ENDLESS}
-              max={WHEEL_SPIN_DAMPEN_DIVISOR_MAX}
-              step={WHEEL_SPIN_DAMPEN_DIVISOR_STEP}
-              value={wheelSpinDampenDivisor}
-              trackLabel="dampen"
-              ariaLabel="How quickly a wheel spin coasts to a stop. All the way left, it never stops on its own."
-              defaultValue={DEFAULT_WHEEL_SPIN_DAMPEN_DIVISOR}
-              onCommit={(value) => setWheelSpinDampenDivisor(
-                clamp(value, WHEEL_SPIN_DAMPEN_ENDLESS, WHEEL_SPIN_DAMPEN_DIVISOR_MAX),
-              )}
-            />
-            <CompactScrollbarSlider
-              id="wheel-spin-cutoff"
-              min={WHEEL_SPIN_CUTOFF_MIN_MS}
-              max={WHEEL_SPIN_CUTOFF_MAX_MS}
-              step={WHEEL_SPIN_CUTOFF_STEP_MS}
-              value={wheelSpinCutoffMs}
-              trackLabel="cut off"
-              ariaLabel="How slow a free scroll may get, in milliseconds between rows, before it stops."
-              defaultValue={DEFAULT_WHEEL_SPIN_CUTOFF_MS}
-              onCommit={(value) => setWheelSpinCutoffMs(
-                clamp(value, WHEEL_SPIN_CUTOFF_MIN_MS, WHEEL_SPIN_CUTOFF_MAX_MS),
-              )}
-            />
-            {/* What one notch is worth, per pane. Two controls rather than one
-                because the panes count in different units and always have: the
-                editor lands on row boundaries, so its step can only be a
-                whole number of rows, while the reader has no grid to land
-                on and can take a fraction of a line. A single shared number
-                would have to be one or the other, and would be lying to one of
-                the panes. */}
-            <CompactScrollbarSlider
-              id="wheel-step-rows"
-              min={WHEEL_STEP_ROWS_MIN}
-              max={WHEEL_STEP_ROWS_MAX}
-              step={WHEEL_STEP_ROWS_STEP}
-              value={wheelStepRows}
-              trackLabel="editor step"
-              ariaLabel="How many rows one notch of the wheel scrolls in the editor."
-              defaultValue={DEFAULT_WHEEL_STEP_ROWS}
-              onCommit={(value) => setWheelStepRows(
-                clamp(Math.round(value), WHEEL_STEP_ROWS_MIN, WHEEL_STEP_ROWS_MAX),
-              )}
-            />
-            <CompactScrollbarSlider
-              id="wheel-step-lines"
-              min={WHEEL_STEP_LINES_MIN}
-              max={WHEEL_STEP_LINES_MAX}
-              step={WHEEL_STEP_LINES_STEP}
-              value={wheelStepLines}
-              trackLabel="reader step"
-              formatValue={formatWheelStepLines}
-              ariaLabel="How many lines of text one notch of the wheel scrolls in the reader."
-              defaultValue={DEFAULT_WHEEL_STEP_LINES}
-              onCommit={(value) => setWheelStepLines(
-                clamp(value, WHEEL_STEP_LINES_MIN, WHEEL_STEP_LINES_MAX),
-              )}
-            />
-          </OptionsSliderRows>
-        </div>
-      </AccordionSection>
-
       {/* Tooltips: global. How long a hover waits, and which elements of a
           tooltip are shown (shared/tooltipSettings.ts). */}
       <AccordionSection

@@ -125,7 +125,7 @@ const HELP_GUIDE_CHAPTER_CONTENTS: string[] = [
 - **Correct a word**: \`Shift+Space\` replaces the nearest marked word before the caret; press again for the next suggestion.
 
 ### [Typing Trail](#typing-trail)
-- A trail along the line you are typing in. **Tune**: Options → Glitz → Typing Trail. **Color**: Colors → Editor Boxes.
+- A trail along the line you are typing in. **Tune**: Options → Animation → Typing Trail. **Color**: Colors → Editor Boxes.
 
 ### [Visualizer](#visualizer)
 - **Grid Beat**: the edge and the pane of the active slot follow the music (the caret follows it on its own, through Caret Pulse's matching). Tuned in Soundkeeper → Visualizer → Grid Beat.
@@ -400,12 +400,12 @@ ${shortcutTable()}
 - Layouts → Caret: size, outline, halo and blur of the caret. Colors under [Colors]($#colors-and-textures).
 
 ### [Animations](#animations)
-- Options → Advanced → Movement: how the app's own scrolling moves.
+- Options → Animation → Movement: how the app's own scrolling moves.
 - Soundkeeper → Visualizer → Caret Pulse: how the caret blinks. **Curve**: click to add a point, drag to move, right-drag to round, right-click to remove. **Matching** times the blink to the music's beat.
 - Options → Advanced → Tooltips: their delay, and which parts they show.
 
 ### [Scrolling](#scrolling)
-- Options → Advanced → Scrolling.
+- Options → Animation → Scrolling.
 - **Step**: how far one wheel notch goes in the Editor and the Reader.
 - **Auto scroll**: spin the wheel and the text keeps going; one more notch, typing or a click stops it. **Dampen** and **cut off** set how long it runs.
 
