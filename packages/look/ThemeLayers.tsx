@@ -27,24 +27,9 @@ export function ThemeGlazeLayers({ glaze }: { glaze: ThemeGlazeImages }) {
 export function ThemeBlendOverlays({ theme }: { theme: Pick<ThemeFrame, 'invertViaBlendMode' | 'colorize'> }) {
   return (
     <>
-      {theme.invertViaBlendMode && (
-        <div
-          className="theme-blend-overlay"
-          style={{
-            position: 'fixed',
-            inset: 0,
-            backgroundColor: '#fff',
-            // 'difference' against solid white is an exact per-channel invert
-            // (|255 - c| = 255 - c), and a compositor blend rather than a
-            // filter that re-rasterizes the subtree on every repaint (see
-            // themeFrame).
-            mixBlendMode: 'difference',
-            pointerEvents: 'none',
-            zIndex: 9998,
-          }}
-          aria-hidden="true"
-        />
-      )}
+      {/* Under the invert: as a filter, the invert applies to everything in
+          the wrapper, this overlay included, so drawn as a blend it must
+          cover this overlay too, or the tint lands 180 degrees off. */}
       {theme.colorize && (
         <div
           className="theme-blend-overlay"
@@ -61,6 +46,24 @@ export function ThemeBlendOverlays({ theme }: { theme: Pick<ThemeFrame, 'invertV
             // colorizes near-neutral pixels (e.g. text at #222), since the
             // saturation comes entirely from the overlay.
             mixBlendMode: 'color',
+            pointerEvents: 'none',
+            zIndex: 9998,
+          }}
+          aria-hidden="true"
+        />
+      )}
+      {theme.invertViaBlendMode && (
+        <div
+          className="theme-blend-overlay"
+          style={{
+            position: 'fixed',
+            inset: 0,
+            backgroundColor: '#fff',
+            // 'difference' against solid white is an exact per-channel invert
+            // (|255 - c| = 255 - c), and a compositor blend rather than a
+            // filter that re-rasterizes the subtree on every repaint (see
+            // themeFrame).
+            mixBlendMode: 'difference',
             pointerEvents: 'none',
             zIndex: 9999,
           }}

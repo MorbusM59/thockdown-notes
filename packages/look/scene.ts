@@ -105,10 +105,10 @@ export function hslToRgb(h: number, s: number, l: number): number[] {
  */
 export function screenColorOf(scene: SceneDescription, rgb: readonly number[]): number[] {
   let c = rgb.map(clamp01)
-  if (scene.invertViaBlendMode) c = c.map((v) => 1 - v)
   if (scene.colorize) {
     const tinted = setLum(hslToRgb(scene.colorize.hueDeg, 0.5, 0.5), lum(c))
     c = c.map((v, i) => v + (tinted[i] - v) * scene.colorize!.opacity)
   }
+  if (scene.invertViaBlendMode) c = c.map((v) => 1 - v)
   return mapThroughScene(scene.filterEffects, c).map(clamp01)
 }
