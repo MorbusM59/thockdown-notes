@@ -8862,13 +8862,13 @@ ${markdownHtml}
                       <PresetDock kind={KEYSTROKE_SOUND_KIND} list={keystrokeSoundPreferences} onChange={setKeystrokeSoundPreferences} pickKind="keystrokeSound" resetTo={NEUTRAL_KEYSTROKE_SOUND} />
                     </div>
                   ) : null}
-                  {sidebarMode === 'visualizer' && openPresetSubsection !== 'flashing' ? (
+                  {sidebarMode === 'visualizer' ? (
                     <div className="sidebar-plain-dock">
                       <PresetDock kind={VISUALIZER_PRESET_KIND} list={visualizerPresetPreferences} onChange={setVisualizerPresetPreferences} pickKind="visualizer" resetTo={NEUTRAL_VISUALIZER_PRESET} />
                     </div>
                   ) : null}
-                  {/* Caret Pulse's dock takes the visualizer dock's place while that subsection is open. */}
-                  {sidebarMode === 'visualizer' && openPresetSubsection === 'flashing' ? (
+                  {/* Caret Pulse's dock, while that subsection of Options > Animation is open. */}
+                  {sidebarMode === 'options' && optionsSection === 'animation' && openPresetSubsection === 'flashing' ? (
                     <div className="sidebar-plain-dock">
                       <PresetDock kind={FLASH_SHAPE_KIND} list={flashShapePreferences} onChange={setFlashShapePreferences} pickKind="flashing" resetTo={NEUTRAL_FLASH_SHAPE} />
                     </div>
@@ -9180,7 +9180,7 @@ ${markdownHtml}
                         : <SoundscapesView preferences={soundscapePreferences} onChange={setSoundscapePreferences} filter={soundscapesSearchQuery} onActivatePreset={(preset) => { setSoundscapePreferences((current) => applySoundscapePreset(current, preset)); playFrom('soundscapes') }} />
                     ) : sidebarMode === 'soundstages' && isIconPickMode ? (
                       <PresetIconPicker kind={SOUNDSTAGE_KIND} list={soundstagePreferences} onChange={changeSoundstageList} pickKind="soundstage" query={iconPickQuery} />
-                    ) : sidebarMode === 'visualizer' && isIconPickMode && openPresetSubsection === 'flashing' ? (
+                    ) : sidebarMode === 'options' && isIconPickMode && iconPick?.target.kind !== 'dictionary' && openPresetSubsection === 'flashing' ? (
                       <PresetIconPicker kind={FLASH_SHAPE_KIND} list={flashShapePreferences} onChange={setFlashShapePreferences} pickKind="flashing" query={iconPickQuery} />
                     ) : sidebarMode === 'visualizer' && isIconPickMode ? (
                       <PresetIconPicker kind={VISUALIZER_PRESET_KIND} list={visualizerPresetPreferences} onChange={setVisualizerPresetPreferences} pickKind="visualizer" query={iconPickQuery} />

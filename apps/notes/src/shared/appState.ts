@@ -265,7 +265,7 @@ export interface PersistedMenuState {
   speedReading?: SpeedReadingSettings;
   /** The visualizer's per-device delay (Soundkeeper > Visualization); see sound/musicBeat.ts. */
   beat?: BeatSettings;
-  /** How flashing follows the music (Soundkeeper > Visualization > Caret Pulse), an index into FLASH_MATCHINGS: global, the caret's blink being the one reader today. */
+  /** How flashing follows the music (Options > Animation > Caret Pulse), an index into FLASH_MATCHINGS: global, the caret's blink being the one reader today. */
   flashMatching?: number;
   /** The flashing shapes' presets (shared/flashing.ts); the live shape is the active one's. */
   flashingPresets?: FlashShapePreferences;

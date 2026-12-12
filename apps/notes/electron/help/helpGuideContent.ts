@@ -402,7 +402,7 @@ ${shortcutTable()}
 
 ### [Animations](#animations)
 - Options → Animation → Movement: how the app's own scrolling moves.
-- Soundkeeper → Visualization → Caret Pulse: how the caret blinks. **Curve**: click to add a point, drag to move, right-drag to round, right-click to remove. **Matching** times the blink to the music's beat.
+- Options → Animation → Caret Pulse: how the caret blinks. **Curve**: click to add a point, drag to move, right-drag to round, right-click to remove. **Matching** times the blink to the music's beat.
 - Options → Tools → Tooltips: their delay, and which parts they show.
 
 ### [Scrolling](#scrolling)

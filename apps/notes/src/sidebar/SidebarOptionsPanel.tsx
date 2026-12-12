@@ -2280,6 +2280,33 @@ export function SidebarOptionsPanel({
         </div>
       </AccordionSection>
 
+      {/* Caret Pulse (the flashing settings): global, the same for every layout (shared/flashing.ts).
+          The caret's blink is the only reader today; a new flashing element
+          reads these rather than growing its own. A preset list, so its dock
+          shows while it is open. */}
+      <AccordionSection
+        className="sidebar-options-section-caret-pulse"
+        ariaLabel="Caret Pulse"
+        heading="Caret Pulse"
+        iconClass="fa-lightbulb"
+        open={openPresetSubsection === 'flashing'}
+        onRequestOpenChange={(open) => onOpenPresetSubsectionChange(open ? 'flashing' : null)}
+      >
+        <PresetGrid
+          kind={FLASH_SHAPE_KIND}
+          list={flashShapePreferences}
+          onChange={onFlashShapePreferencesChange}
+          idPrefix="flash"
+          label="Caret pulse presets"
+          plural="a caret pulse preset"
+        />
+        <FlashingOptions
+          flashing={flashing}
+          editShape={editFlashShape}
+          setMatching={setFlashMatching}
+        />
+      </AccordionSection>
+
       <AccordionSection
         className="sidebar-options-section-typing-trail"
         ariaLabel="Typing Trail"
@@ -3025,33 +3052,6 @@ export function SidebarOptionsPanel({
           {beatChannelControls('grid-beat-edge', 'Edge', 'the active editor\'s edge shows', shownGrid.edge, gridDefaults.edge, setGrid('edge'))}
           {beatChannelControls('grid-beat-editor-pane', 'Editor Pane', 'the box outlines show in the editor', shownGrid.editorPane, gridDefaults.editorPane, setGrid('editorPane'))}
           {beatChannelControls('grid-beat-reader-pane', 'Reader Pane', 'a flat wash of the pane color shows in the reader', shownGrid.readerPane, gridDefaults.readerPane, setGrid('readerPane'))}
-      </AccordionSection>
-
-      {/* Caret Pulse (the flashing settings): global, the same for every layout (shared/flashing.ts).
-          The caret's blink is the only reader today; a new flashing element
-          reads these rather than growing its own. A preset list, so its dock
-          shows while it is open. */}
-      <AccordionSection
-        className="sidebar-options-section-caret-pulse"
-        ariaLabel="Caret Pulse"
-        heading="Caret Pulse"
-        iconClass="fa-lightbulb"
-        open={openPresetSubsection === 'flashing'}
-        onRequestOpenChange={(open) => onOpenPresetSubsectionChange(open ? 'flashing' : null)}
-      >
-        <PresetGrid
-          kind={FLASH_SHAPE_KIND}
-          list={flashShapePreferences}
-          onChange={onFlashShapePreferencesChange}
-          idPrefix="flash"
-          label="Caret pulse presets"
-          plural="a caret pulse preset"
-        />
-        <FlashingOptions
-          flashing={flashing}
-          editShape={editFlashShape}
-          setMatching={setFlashMatching}
-        />
       </AccordionSection>
       </>) : null}
 

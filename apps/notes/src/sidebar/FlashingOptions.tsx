@@ -49,7 +49,7 @@ interface FlashingOptionsProps {
 }
 
 /**
- * Soundkeeper > Visualization > Caret Pulse (`shared/flashing.ts`), below its presets
+ * Options > Animation > Caret Pulse (`shared/flashing.ts`), below its presets
  * (PresetListControls' grid): the curve over one cycle, and the cycle's
  * length and its matching to the music.
  */
