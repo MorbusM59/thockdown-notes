@@ -480,14 +480,16 @@ export const DEFAULT_VISUALIZER: VisualizerSettings = {
   edge: DEFAULT_SAVED_EDGE,
   pane: {
     dark: { ...DEFAULT_SAVED_PANE, effect: 0.3 },
-    light: { ...DEFAULT_SAVED_PANE, effect: 0.5 },
+    light: { ...DEFAULT_SAVED_PANE, effect: 0.8 },
   },
   immersive: {
     ...DEFAULT_VISUALIZER_IMMERSIVE,
-    waveBoxes: 72, waveBeats: 4, waveTurn: 4, waveShape: -0.5, waveFallSec: 1.5,
-    waveMix: { thump: 0, pierce: 1, tick: 0 },
+    waveBoxes: 124, waveBeats: 2, waveTurn: 3, waveShape: 1, waveFallSec: 2,
+    waveMix: { thump: 0, pierce: 0, tick: 1 },
     glazeMix: { thump: 0, pierce: 1, tick: 0 },
-    pulseSpeed: 35, pulseHalfLifeSec: 0.75, pulseFadeSec: 1.5, pulseSoftness: 0.5, pulseBoost: 0.5,
+    pulseSpeed: 35, pulseHalfLifeSec: 0.75, pulseFadeSec: 1.5, pulseSoftness: 1, pulseBoost: 0.5,
+    pulseWidth: 1, pulseWidthBoost: 0,
+    crestDelaySec: 0, spectrumStripRows: 14,
     cutoutRound: 1,
   },
 }

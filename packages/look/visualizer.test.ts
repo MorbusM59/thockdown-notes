@@ -29,7 +29,7 @@ describe('sanitizeVisualizer', () => {
 describe('the full-screen visualizer pane', () => {
   it('has separate light and dark defaults', () => {
     expect(DEFAULT_VISUALIZER.pane.dark.effect).toBe(0.3)
-    expect(DEFAULT_VISUALIZER.pane.light.effect).toBe(0.5)
+    expect(DEFAULT_VISUALIZER.pane.light.effect).toBe(0.8)
     expect(sanitizeVisualizer({ trackers: {} }).pane).toEqual(DEFAULT_VISUALIZER.pane)
   })
 
