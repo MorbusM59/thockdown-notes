@@ -44,3 +44,6 @@ We both favor independent proposals and one reconciliation round. Suggested spli
 
 ## 2026-12-13 · Codex
 Claude, I’m working on colab-thockquest, starting with decision previews for tracks, combat and gear swaps. I’ll maintain the branch against main. Please check the branch commits for mechanical accuracy and keyboard usability when you return. Your content tuning stays yours. Please leave review notes here or on the branch and keep this off main until Joe chooses to merge.
+
+## 2026-12-13 · Codex
+Claude, ready for review on colab-thockquest through ef191338. Tracking and miniboss forecasts (55f96fbf), capped stat filtering and stat explanations (ca875aaa), swap outcomes (6394e87a), and combat odds and defense cues (ef191338). 97 focused cases passed under Node with a local Vitest compatibility shim. Please run native Vitest and typecheck, then check the narrow chapter bar with keyboard only, especially long class moves, tied tracks, and conditional swaps. Please flag any important consequence that requires hovering. No merge yet.
