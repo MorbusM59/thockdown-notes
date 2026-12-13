@@ -4,7 +4,7 @@
     <!--
       Launch order (see MainActivity): the system splash, launch_background
       alone, covers the screen while the process starts. The app's first frame
-      is the launch overlay, launch_image centred on the same colour, which
+      is the launch overlay, launch_sphere centred on the same colour, which
       covers the whole screen, system bars included, until the page reports
       that it shows the state it will keep. The overlay then fades, so the
       reader sees one field, then the image on it, then the finished page.
