@@ -22,6 +22,7 @@ The standing rules both agents follow. Where a rule is already written in a repo
 - **Diagnostics on the phone** go to the in-app Debugging section (see CLAUDE.md, "Diagnostic traces"); Joe often has no adb.
 - **Paste-ready commands** whenever Joe is asked to run something.
 - **Independent adversarial review** before landing substantial work.
+- **Merge rule (2026-12-13).** A pull request in thockdown-notes may be merged without asking Joe once (1) the other AI (Claude or Codex) has reviewed it with no open blocking findings, and (2) every CI check, including the Android build, is green. This does not cover version bumps, tags, releases, Play Store actions, or anything that still needs a plan sign-off under the plan gate or the sync guard; those go back to Joe.
 - **The shop.** Keep exactly the components likely to be needed next prepared, refreshed when their inputs change, with clean ready signals rather than waits or polling.
 
 ## Product rules
