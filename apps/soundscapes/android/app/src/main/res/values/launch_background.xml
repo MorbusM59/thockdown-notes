@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- The field the app opens on: the launcher icon's background, the system
-         splash, the window, and the
-         launch overlay that carries launch_sphere (MainActivity). The sphere fades to transparency over this field. -->
+         splash, the window, and the launch overlay that carries launch_sphere
+         (MainActivity). The splash's glow fades to transparency over this field. -->
     <color name="launch_background">#04070F</color>
 </resources>
