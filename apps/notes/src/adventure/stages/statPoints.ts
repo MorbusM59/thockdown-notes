@@ -33,7 +33,7 @@
 
 import type { StageModule } from '../core/stage'
 import { statPointsAvailable } from '../model/motes'
-import { deriveStats, STAT_ICONS, STAT_KEYS, STAT_LABELS, type StatKey } from '../model/stats'
+import { BASE_STAT_CAP, deriveStats, STAT_ICONS, STAT_KEYS, STAT_LABELS, type StatKey } from '../model/stats'
 import { addStats } from '../model/stats'
 import { STAT_POINT_STAGE_ID } from './ids'
 
@@ -65,10 +65,9 @@ function differenceFrom(stat: StatKey, stats: ReturnType<typeof addStats>): stri
   for (const [key, label] of [['encounterChoices', 'encounter choices'], ['offerChoices', 'offers']] as const) {
     if (after[key] !== before[key]) lines.push(`+${after[key] - before[key]} ${label}`)
   }
-  // Intellect and Charisma derive nothing yet. Saying so is better than an
-  // empty detail pill, which reads as a rendering fault rather than as a
-  // stat whose uses are unwritten.
-  if (lines.length === 1) lines.push('Its uses are not written yet')
+  // These two stats govern rolls outside deriveStats.
+  if (stat === 'intellect') lines.push('Spell access and omen choices')
+  if (stat === 'charisma') lines.push('Charm foes to disrupt their turns')
   return lines
 }
 
@@ -81,9 +80,10 @@ export const statPointStage: StageModule = {
     const waiting = game
       ? statPointsAvailable(game.experienceEarned, game.experienceToNextStatPoint, game.statPointsSpent)
       : 0
+    const capped = game && STAT_KEYS.every((stat) => game.baseStats[stat] >= BASE_STAT_CAP)
     return {
       state: {},
-      narration: waiting > 0
+      narration: capped ? `All base stats at maximum (${BASE_STAT_CAP}).` : waiting > 0
         ? `**${waiting}** stat point${waiting === 1 ? '' : 's'} to spend.`
         : 'No stat points yet. *Motes earn them.*',
       rng,
@@ -110,7 +110,7 @@ export const statPointStage: StageModule = {
     return {
       screenKey: `statPoint:${game?.statPointsSpent ?? 0}`,
       choices: [
-        ...STAT_KEYS.map((stat) => ({
+        ...STAT_KEYS.filter((stat) => stats[stat] < BASE_STAT_CAP).map((stat) => ({
           id: `statPoint:${stat}`,
           label: STAT_LABELS[stat],
           icon: STAT_ICONS[stat],
@@ -125,6 +125,7 @@ export const statPointStage: StageModule = {
     const stat = STAT_KEYS.find((candidate) => `statPoint:${candidate}` === choiceId)
     if (!stat) return { kind: 'pop', rng }
     const before = context.game?.baseStats[stat] ?? 0
+    if (before >= BASE_STAT_CAP) return { kind: 'pop', rng }
 
     return {
       kind: 'pop',

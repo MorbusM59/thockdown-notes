@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
+import { BASE_STAT_CAP, STAT_KEYS } from '../model/stats'
 import { NO_ARMOR } from '../model/armor'
 
 import { catalogFor, rolledPool, THOCKQUEST } from '../content'
@@ -590,10 +591,21 @@ describe('spending a stat point', () => {
     const choices = currentScreen(open(atHubWith(10)), DEPS)?.choices ?? []
     const might = choices.find((choice) => choice.id === 'statPoint:might')
     expect(might?.detail?.lines).toContain('15 hit points')
-    // A stat whose uses are unwritten says so, rather than showing an empty
-    // pill that reads as a rendering fault.
-    const intellect = choices.find((choice) => choice.id === 'statPoint:intellect')
-    expect(intellect?.detail?.lines).toContain('Its uses are not written yet')
+    const detail = (stat: string) => choices.find((choice) => choice.id === `statPoint:${stat}`)?.detail
+    expect(detail('intellect')?.lines).toContain('Spell access and omen choices')
+    expect(detail('charisma')?.lines).toContain('Charm foes to disrupt their turns')
+  })
+
+  it('never spends a point on a capped stat, even when every stat is capped', () => {
+    let save = atHubWith(10)
+    for (const stat of STAT_KEYS) {
+      save = applyEffects(save, [{ kind: 'adjustBaseStat', stat, amount: BASE_STAT_CAP }], DEPS.content, NOW)
+      const ready = open(save)
+      const id = `statPoint:${stat}`
+      expect(cellIds(ready)).not.toContain(id)
+      expect(activeGame(choose(ready, id, DEPS, NOW).save)?.statPointsSpent).toBe(0)
+    }
+    expect(cellIds(open(save))).toEqual(['statPoint:back'])
   })
 })
 
