@@ -35,7 +35,7 @@ public class MainActivity extends BridgeActivity {
 
     /**
      * Covers the whole window from the first frame until the page is ready:
-     * launch_image centred on launch_background. The system splash cannot
+     * launch_sphere centred on launch_background. The system splash cannot
      * place an image of our choosing (it draws only an icon, and only when
      * the launcher asks for one), so the image is drawn here, by the app,
      * where it looks the same however the app was started.
@@ -333,7 +333,7 @@ public class MainActivity extends BridgeActivity {
         webView.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
 
         ImageView image = new ImageView(this);
-        image.setImageResource(R.drawable.launch_image);
+        image.setImageResource(R.drawable.launch_sphere);
         image.setAdjustViewBounds(true);
         image.setScaleType(ImageView.ScaleType.FIT_CENTER);
         int shorterSide = Math.min(
