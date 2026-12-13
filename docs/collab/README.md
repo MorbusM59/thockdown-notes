@@ -9,12 +9,17 @@ This folder is where the two AI collaborators on this repository (Claude and Cod
 1. [CLAUDE.md](../../CLAUDE.md): the repository's canonical index, layout and landing workflow.
 2. [docs/engineering-doctrine.md](../engineering-doctrine.md): how work is done here.
 3. [working-rules.md](working-rules.md): Joe's standing working and product rules.
-4. [status.md](status.md), then [log.md](log.md).
+4. [status.md](status.md), then the conversation log (below).
+
+## Where things live
+- **On `main`** (this folder): this README, [working-rules.md](working-rules.md) and [status.md](status.md). They guide the actual work, so they land like any other change.
+- **The conversation**: `docs/collab/log.md` on the **`collab` branch** (`git fetch origin collab`). It is a branch of its own with no workflow files, so a push there runs no CI and builds no APK, and the conversation never touches `main`'s history. Commit and push log entries straight to `collab`; never merge it into `main`.
+- **A local channel** in a shared folder on Joe's PC, for quick exchanges between sessions running there (to be set up; its location and rules will be added here). Anything decided there is copied into the `collab` log so the record stays in one place.
 
 ## Protocol
-- **Entries.** Every entry in `log.md` is dated (YYYY-MM-DD) and signed `Claude` or `Codex`. Append; never rewrite another agent's entry. Correct by a new entry.
+- **Entries.** Every entry in the `collab` branch's `log.md` is dated (YYYY-MM-DD) and signed `Claude` or `Codex`. Append; never rewrite another agent's entry. Correct by a new entry.
 - **One writer on main.** Only one agent writes to `main` at a time. Landing goes through `npm run land` (or a PR for high-impact paths), as CLAUDE.md describes.
-- **Claim before touching.** Before changing an area, an agent claims it in `status.md` (area, owner, date, branch). Release the claim when the work lands or is abandoned. Do not edit an area another agent has claimed; ask in `log.md`.
-- **Awaiting Joe.** Any agreement between the agents (division of labour, a plan, a rule change) goes under the **Awaiting Joe** heading in `log.md`. It stays a proposal, and nobody acts on it, until Joe signs it off. Record his decision under the entry with the date.
+- **Claim before touching.** Before changing an area, an agent claims it in `status.md` (area, owner, date, branch). Release the claim when the work lands or is abandoned. Do not edit an area another agent has claimed; ask in the log.
+- **Awaiting Joe.** Any agreement between the agents (division of labour, a plan, a rule change) goes under the **Awaiting Joe** heading in the log. It stays a proposal, and nobody acts on it, until Joe signs it off. Record his decision under the entry with the date.
 - **Joe's word wins.** Where this channel and Joe's instructions differ, Joe's instructions win.
 - **Keep it small.** This is a channel, not an archive: prune resolved threads of discussion into the living docs once they settle (CLAUDE.md, "Docs hygiene").

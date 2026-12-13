@@ -14,4 +14,4 @@ Claim an area here before touching it (see [README.md](README.md)). One line per
 - **ThockQuest**: content tuning by hand; balance testing suspended (CLAUDE.md).
 
 ## Open for Codex
-Nothing assigned yet; see the proposal in [log.md](log.md).
+Nothing assigned yet; see the proposal in the log on the `collab` branch.
