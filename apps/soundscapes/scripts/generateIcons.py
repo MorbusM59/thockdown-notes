@@ -1,71 +1,55 @@
-"""Builds every Soundkeeper app icon from ONE source, the splash's launch image.
+"""Builds every Soundkeeper app icon from ONE source, the gold icon master.
 
 Run from the repository root:  python3 -I apps/soundscapes/scripts/generateIcons.py
-Needs Pillow. Re-run whenever drawable-nodpi/launch_image.webp changes.
+Needs Pillow. Re-run whenever assets/Soundkeeper-Gold.png changes.
 
-The source is the lettered orb on the launch field (#04070F): its centre is the
-image's, its rim at ORB_RADIUS of the 1500px side. Outputs:
-- mipmap-*/ic_launcher_foreground.png: the orb, 72dp across on the 108dp adaptive
-  canvas (the visible circle of a round mask), transparent outside the rim.
+The source is the gold mark (the keycap T inside the ring with three orbs) on
+transparency, 1200px square, its ring's rim at the image's edge. It is only ever
+scaled, never redrawn, so the T stays pixel-identical in proportion to the Notes
+icon's. The splash (launch_image, launch_sphere) and the media artwork are not
+made here. Outputs:
+- mipmap-*/ic_launcher_foreground.png: the mark, 72dp across on the 108dp
+  adaptive canvas (the visible circle of a round mask), transparent elsewhere.
   The adaptive background is the launch colour (@color/ic_launcher_background).
-- mipmap-*/ic_launcher_monochrome.png: the orb's silhouette with the lettering cut
-  out (themed icons, Android 13+). A theme tints it, so only its alpha counts.
-- mipmap-*/ic_launcher.png, ic_launcher_round.png: legacy icons, the orb filling
-  the square on the launch colour, and the orb alone.
-- drawable-*/ic_stat_soundscape.png: the notification icon, the same silhouette
-  in white (a notification icon is alpha only), 24dp.
+- mipmap-*/ic_launcher_monochrome.png: the mark's alpha in white (themed icons,
+  Android 13+). A theme tints it, so only its alpha counts.
+- mipmap-*/ic_launcher.png, ic_launcher_round.png: legacy icons, the mark on the
+  launch colour, as a square and as a disc.
+- drawable-*/ic_stat_soundscape.png: the notification icon, the mark's alpha in
+  white (a notification icon is alpha only), 24dp.
 - store/icon-512.png: Google Play's icon, the legacy square at 512px.
 """
-from PIL import Image, ImageDraw, ImageFilter
+from PIL import Image, ImageDraw
 import os
 
 APP = 'apps/soundscapes'
 RES = f'{APP}/android/app/src/main/res'
-SRC = f'{RES}/drawable-nodpi/launch_image.webp'
-ORB_RADIUS = 545
+SRC = f'{APP}/assets/Soundkeeper-Gold.png'
 BACKGROUND = (4, 7, 15, 255)
 DENSITIES = {'mdpi': 1, 'hdpi': 1.5, 'xhdpi': 2, 'xxhdpi': 3, 'xxxhdpi': 4}
-SS = 4  # supersampling for the circular edges
+SS = 4  # supersampling for the disc behind the round legacy icon
+
+MASTER = Image.open(SRC).convert('RGBA')
 
 
-def orb(size):
-    """The orb on transparency, its rim exactly at the image's edge."""
-    image = Image.open(SRC).convert('RGBA')
-    c = image.width // 2
-    crop = image.crop((c - ORB_RADIUS, c - ORB_RADIUS, c + ORB_RADIUS, c + ORB_RADIUS))
+def mark(size):
+    """The gold mark on transparency, its rim exactly at the image's edge."""
+    return MASTER.resize((size, size), Image.LANCZOS)
+
+
+def silhouette(size):
+    """The mark's alpha in white."""
+    out = Image.new('RGBA', (size, size), (255, 255, 255, 255))
+    out.putalpha(mark(size).getchannel('A'))
+    return out
+
+
+def disc(size, color):
     big = size * SS
-    mask = Image.new('L', (big, big), 0)
-    ImageDraw.Draw(mask).ellipse((0, 0, big - 1, big - 1), fill=255)
-    crop = crop.resize((size, size), Image.LANCZOS)
-    crop.putalpha(mask.resize((size, size), Image.LANCZOS))
-    return crop
-
-
-def lettering_mask(side):
-    """Alpha of the copper lettering: warmer than the blue night around it."""
-    image = Image.open(SRC).convert('RGB')
-    c = image.width // 2
-    crop = image.crop((c - ORB_RADIUS, c - ORB_RADIUS, c + ORB_RADIUS, c + ORB_RADIUS))
-    r, g, b = crop.split()
-    warm = Image.new('L', crop.size, 0)
-    px_r, px_b = r.load(), b.load()
-    out = warm.load()
-    for y in range(crop.height):
-        for x in range(crop.width):
-            if px_r[x, y] > px_b[x, y] + 8 and px_r[x, y] > 40:
-                out[x, y] = 255
-    return warm.filter(ImageFilter.MaxFilter(5)).resize((side, side), Image.LANCZOS)
-
-
-def silhouette(side, color):
-    big = side * SS
-    disc = Image.new('L', (big, big), 0)
-    ImageDraw.Draw(disc).ellipse((0, 0, big - 1, big - 1), fill=255)
-    disc = disc.resize((side, side), Image.LANCZOS)
-    letters = lettering_mask(side)
-    alpha = Image.composite(Image.new('L', (side, side), 0), disc, letters)
-    out = Image.new('RGBA', (side, side), color)
-    out.putalpha(alpha)
+    alpha = Image.new('L', (big, big), 0)
+    ImageDraw.Draw(alpha).ellipse((0, 0, big - 1, big - 1), fill=255)
+    out = Image.new('RGBA', (size, size), color)
+    out.putalpha(alpha.resize((size, size), Image.LANCZOS))
     return out
 
 
@@ -84,13 +68,14 @@ def save(image, path):
 for name, scale in DENSITIES.items():
     canvas = round(108 * scale)
     visible = round(72 * scale)
-    save(on_canvas(orb(visible), canvas), f'{RES}/mipmap-{name}/ic_launcher_foreground.png')
-    save(on_canvas(silhouette(visible, (255, 255, 255, 255)), canvas),
-         f'{RES}/mipmap-{name}/ic_launcher_monochrome.png')
+    save(on_canvas(mark(visible), canvas), f'{RES}/mipmap-{name}/ic_launcher_foreground.png')
+    save(on_canvas(silhouette(visible), canvas), f'{RES}/mipmap-{name}/ic_launcher_monochrome.png')
     legacy = round(48 * scale)
-    save(on_canvas(orb(legacy), legacy, BACKGROUND), f'{RES}/mipmap-{name}/ic_launcher.png')
-    save(orb(legacy), f'{RES}/mipmap-{name}/ic_launcher_round.png')
+    save(on_canvas(mark(legacy), legacy, BACKGROUND), f'{RES}/mipmap-{name}/ic_launcher.png')
+    round_icon = disc(legacy, BACKGROUND)
+    round_icon.alpha_composite(mark(legacy))
+    save(round_icon, f'{RES}/mipmap-{name}/ic_launcher_round.png')
     stat = round(24 * scale)
-    save(silhouette(stat, (255, 255, 255, 255)), f'{RES}/drawable-{name}/ic_stat_soundscape.png')
+    save(silhouette(stat), f'{RES}/drawable-{name}/ic_stat_soundscape.png')
 
-save(on_canvas(orb(512), 512, BACKGROUND).convert('RGB'), f'{APP}/store/icon-512.png')
+save(on_canvas(mark(512), 512, BACKGROUND).convert('RGB'), f'{APP}/store/icon-512.png')
