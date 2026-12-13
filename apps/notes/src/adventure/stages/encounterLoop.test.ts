@@ -259,6 +259,24 @@ describe('the level counts to ten', () => {
     expect(new Set(ways.map((choice) => choice.id)).size).toBe(2)
   })
 
+  it('previews the next boss draw without recording a track or breaking a tie', () => {
+    const base = atEncounter(4)
+    const game = { ...base.game!, trackedPools: ['beasts', 'beasts', 'undead'] as const }
+    const show = (encounterIndex: number) => encounterSelectStage.present(
+      { trackIds: ['beasts', 'undead', 'spirits'] },
+      { ...base, game: { ...game, encounterIndex } },
+    ).choices
+    const choices = show(4)
+    expect(choices.map((choice) => choice.detail?.lines)).toEqual([
+      ['Mini boss at 5', 'Beasts ×3 · leading'],
+      ['Mini boss at 5', 'Undead ×2 · tied'],
+      ['Mini boss at 5', 'Spirits ×1 · behind'],
+    ])
+    expect(choices[1].detail?.more?.[0]).toContain('Beasts, Undead')
+    expect(show(6)[0].detail?.lines[0]).toBe('Mini boss at 9')
+    expect(game.trackedPools).toEqual(['beasts', 'beasts', 'undead'])
+  })
+
   it("offers only as many track choices as the player's perception allows", () => {
     const base = atEncounter(4)
     const withPerception = {
