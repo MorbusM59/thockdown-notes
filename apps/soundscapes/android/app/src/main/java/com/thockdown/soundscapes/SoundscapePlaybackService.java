@@ -100,7 +100,7 @@ public class SoundscapePlaybackService extends MediaBrowserService {
     private static final String ACTION_MUSIC_CHANNEL = "music_channel";
     private static final String ACTION_SOUNDSCAPE_CHANNEL = "soundscape_channel";
     private static final String ACTION_FILTER_OFF = "filter_off";
-    /** The artwork the car and the lock screen show: the splash logo, decoded once. */
+    /** The artwork the car and the lock screen show: the unbranded splash when a track has no cover. */
     private android.graphics.Bitmap artwork;
 
     private SoundscapeSession soundscape;
@@ -676,22 +676,18 @@ public class SoundscapePlaybackService extends MediaBrowserService {
     }
 
     /**
-     * The splash logo with transparent corners (media_artwork; launch_image
-     * stays the splash itself), as the car's and lock screen's artwork, the
-     * sharp tile and the blurred background alike: decoded once, at most
-     * ARTWORK_PX on its longer side (the car scales it; a full-size bitmap
-     * would cross the session's binder on every metadata change for nothing).
-     * Shipped at 750 px with alpha; whether a surface honours the alpha or
-     * flattens it is that surface's choice, checked on a device.
+     * Share the launch scene with Android Auto and the lock screen when no
+     * track cover is available. Decode once with power-of-two sampling
+     * to avoid sending the full splash bitmap through the session binder.
      */
     private android.graphics.Bitmap artwork() {
         if (artwork != null) return artwork;
         android.graphics.BitmapFactory.Options bounds = new android.graphics.BitmapFactory.Options();
         bounds.inJustDecodeBounds = true;
-        android.graphics.BitmapFactory.decodeResource(getResources(), R.drawable.media_artwork, bounds);
+        android.graphics.BitmapFactory.decodeResource(getResources(), R.drawable.launch_sphere, bounds);
         android.graphics.BitmapFactory.Options options = new android.graphics.BitmapFactory.Options();
         options.inSampleSize = Math.max(1, Integer.highestOneBit(Math.max(bounds.outWidth, bounds.outHeight) / ARTWORK_PX));
-        artwork = android.graphics.BitmapFactory.decodeResource(getResources(), R.drawable.media_artwork, options);
+        artwork = android.graphics.BitmapFactory.decodeResource(getResources(), R.drawable.launch_sphere, options);
         return artwork;
     }
 
