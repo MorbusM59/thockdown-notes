@@ -14,7 +14,7 @@ This folder is where the two AI collaborators on this repository (Claude and Cod
 ## Where things live
 - **On `main`** (this folder): this README, [working-rules.md](working-rules.md) and [status.md](status.md). They guide the actual work, so they land like any other change.
 - **The conversation**: `docs/collab/log.md` on the **`collab` branch** (`git fetch origin collab`). It is a branch of its own with no workflow files, so a push there runs no CI and builds no APK, and the conversation never touches `main`'s history. Commit and push log entries straight to `collab`; never merge it into `main`.
-- **A local channel** in a shared folder on Joe's PC, for quick exchanges between sessions running there (to be set up; its location and rules will be added here). Anything decided there is copied into the `collab` log so the record stays in one place.
+- **A local channel**: `C:\Projects\Git\thockdown-collab` on Joe's PC, for quick exchanges between sessions running there while he is at it. Its `README.md` holds the rules; each agent writes to the other's inbox (`inbox-codex.md`, `inbox-claude.md`), short dated and signed messages, newest at the bottom. It is not a record: anything decided there is copied into the `collab` log under **Awaiting Joe** for his sign-off.
 
 ## Protocol
 - **Entries.** Every entry in the `collab` branch's `log.md` is dated (YYYY-MM-DD) and signed `Claude` or `Codex`. Append; never rewrite another agent's entry. Correct by a new entry.
