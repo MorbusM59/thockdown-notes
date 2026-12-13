@@ -119,7 +119,7 @@ import { publishSoundstageControls, soundstageControlsFor, steppedSoundstagePref
 import { loadTab, saveTab, type MobileTab } from './mobileTabList'
 import { musicStageOf, nativeMusic } from './nativeMusic'
 import { setMusicStage, startMobileMusicPlayer } from './mobileMusicPlayer'
-import { installMixSoundscape, mixHeard, playFrom, switchSoundscapeChannel, toggleMix } from '@thockdown/visualizer/sound/mixTransport'
+import { installMixSoundscape, mixHeard, playFrom, toggleMix } from '@thockdown/visualizer/sound/mixTransport'
 import { cueTrackerHit } from '@thockdown/visualizer/sound/musicBeat'
 import type { OrbGestures } from '@thockdown/visualizer/visualizer/orbGestures'
 import { loadBeatSettings, loadVisualizerDouble, loadVisualizerFont, loadVisualizerOrientation, loadVisualizerState, saveBeatSettings, saveVisualizerDouble, saveVisualizerFont, saveVisualizerOrientation, saveVisualizerState } from './visualizerStore'
@@ -682,28 +682,25 @@ export function MobileSoundscapeApp() {
     setSource('regular')
   }
 
-  // The visualizer's ORB (orbGestures.ts): a swipe right or left steps the
-  // soundstage as a press on the desktop's solid does; down switches the
-  // soundscape's channel out, up switches it in and, once in, picks the next
-  // soundscape (round the list); a tap is the dashboard's transport tap
-  // (toggleMix: resume a disconnected output, else play or pause the mix),
-  // shown as a strong hit (a play or a resume the PIERCE, a pause the THUMP).
+  // The visualizer's ORB (orbGestures.ts): a swipe right or left steps to
+  // the next or previous layout through the light ones and then the dark ones,
+  // round the list; up or down steps the soundstage; a tap is the dashboard's
+  // transport tap (toggleMix: resume a disconnected output, else play or pause
+  // the mix), shown as a strong hit (a play or a resume the PIERCE, a pause the THUMP).
   const orbGestures: OrbGestures = {
     tap: () => {
       const heard = mixHeard(readNowPlaying().musicPlaying, soundscapeHeard)
       cueTrackerHit(toggleMix(heard, setRegularMode, pauseSoundscape) === 'pause' ? 'thump' : 'pierce')
     },
     swipe: (direction) => {
-      if (direction === 'right' || direction === 'left') {
-        setSoundstages((current) => steppedSoundstagePreferences(current, direction === 'right' ? 1 : -1))
+      if (direction === 'up' || direction === 'down') {
+        setSoundstages((current) => steppedSoundstagePreferences(current, direction === 'up' ? 1 : -1))
         return
       }
-      if (direction === 'down' || !soundscapeChannel) {
-        switchSoundscapeChannel(direction === 'up', mixHeard(readNowPlaying().musicPlaying, soundscapeHeard), regular, setRegularMode, setSoundscapeChannel)
-        return
-      }
-      const index = presets.findIndex((preset) => preset.id === activeSoundscape(preferences).id)
-      pickSoundscape(presets[(index + 1) % presets.length])
+      const layouts = (['light', 'dark'] as const).flatMap((mode) => PRESETS[mode].map((_, index) => ({ mode, index })))
+      const at = layouts.findIndex((entry) => entry.mode === look.mode && entry.index === look.preset[look.mode])
+      const next = layouts[(at + (direction === 'right' ? 1 : -1) + layouts.length) % layouts.length]!
+      switchLook({ mode: next.mode, preset: { ...look.preset, [next.mode]: next.index } })
     },
   }
 

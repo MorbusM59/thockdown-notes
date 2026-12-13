@@ -21,10 +21,25 @@ import { frameDelta } from '@thockdown/interaction/screenFrame'
 
 export type OrbSwipe = 'left' | 'right' | 'up' | 'down'
 
+/**
+ * Where a press began and ended ACROSS the element pressed, 0 its left edge
+ * and 1 its right, in the element's own coordinates (`offsetX`), so a turned
+ * landscape visualizer reads its own left and right.
+ */
+export interface PressSpan {
+  from: number
+  to: number
+}
+
 /** What the app does with each gesture on the orb. */
 export interface OrbGestures {
-  tap: () => void
-  swipe: (direction: OrbSwipe) => void
+  tap: (span: PressSpan) => void
+  swipe: (direction: OrbSwipe, span: PressSpan) => void
+}
+
+function across(event: ReactPointerEvent<HTMLElement>): number {
+  const width = event.currentTarget.offsetWidth
+  return width > 0 ? event.nativeEvent.offsetX / width : 0.5
 }
 
 /** The direction of a swipe that travelled `dx`, `dy` (screen axes, y down): its dominant axis, a tie going horizontal. */
@@ -35,6 +50,7 @@ export function swipeDirection(dx: number, dy: number): OrbSwipe {
 
 interface OrbPress {
   readonly origin: PressOrigin & { readonly pointerId: number }
+  readonly from: number
   swiped: boolean
 }
 
@@ -55,6 +71,7 @@ export function useOrbGestures(gestures: OrbGestures) {
       event.currentTarget.setPointerCapture?.(event.pointerId)
       pressRef.current = {
         origin: { pointerId: event.pointerId, pointerType: event.pointerType, screenX: event.screenX, screenY: event.screenY, clientX: event.clientX, clientY: event.clientY },
+        from: across(event),
         swiped: false,
       }
     },
@@ -67,12 +84,13 @@ export function useOrbGestures(gestures: OrbGestures) {
       const press = pressRef.current
       if (!press || event.pointerId !== press.origin.pointerId) return
       end()
+      const span = { from: press.from, to: across(event) }
       if (press.swiped || hasLeftHoldGrace(press.origin, event)) {
         // In the frame (screenFrame.ts), so a swipe up is up on a turned landscape visualizer too.
         const travel = frameDelta(event.clientX - press.origin.clientX, event.clientY - press.origin.clientY)
-        gesturesRef.current.swipe(swipeDirection(travel.x, travel.y))
+        gesturesRef.current.swipe(swipeDirection(travel.x, travel.y), span)
       } else {
-        gesturesRef.current.tap()
+        gesturesRef.current.tap(span)
       }
     },
     // A cancelled press (the system took the finger) does nothing.

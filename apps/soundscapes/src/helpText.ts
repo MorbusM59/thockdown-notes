@@ -53,8 +53,8 @@ const HELP: Record<string, string[]> = {
     'Modes: \n***Tap:*** Switches the visualizer upright or sideways, double size, or whether the spectrum shows the soundscape too.',
     'Delay: Play a calibration loop and set the delay until the flashes land on the beat you hear.',
     'Signal: How loud the music must be for a full response, and what counts as a hit: the low end, sharp sounds, and the busy top.',
-    'Orb: In the visualizer.\n***Tap:*** Plays or pauses.\n***Swipe right or left:*** Next or previous soundstage.\n***Swipe down:*** Mutes the soundscape.\n***Swipe up:*** Brings it back, then the next soundscape.',
-    'Spectrum: In the visualizer.\n***Tap:*** Shows or hides the song and the lists.\n***Swipe right or left:*** Likes the playing song more or less. A song you like comes back sooner.',
+    'Orb: In the visualizer.\n***Tap:*** Plays or pauses.\n***Swipe right or left:*** Next or previous layout, light and dark.\n***Swipe up or down:*** Next or previous soundstage.',
+    'Spectrum: In the visualizer.\n***Tap the right or left quarter:*** Next or previous song.\n***Tap the middle:*** Shows or hides the song and the lists.\n***Swipe from the middle to the right or left quarter:*** Likes the playing song more or less. A song you like comes back sooner.',
   ],
   Soundstages: [
     'Soundstages: The Dashboard picks from these. The active one shows in the dock.',

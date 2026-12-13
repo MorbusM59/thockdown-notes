@@ -131,10 +131,24 @@ export type VisualizerSceneProps = {
 /** The hooks' stand-in while the scene keeps the desktop's presses. */
 const NO_ORB_GESTURES: OrbGestures = { tap: () => {}, swipe: () => {} }
 
+/** Which quarter of the spectrum a point `across` it (0..1) lies in: the outer two, or the centre half. */
+function spectrumZone(across: number): 'left' | 'centre' | 'right' {
+  return across < 0.25 ? 'left' : across > 0.75 ? 'right' : 'centre'
+}
+
+// The spectrum in quarters: a tap on the outer right or left quarter is the
+// next or previous song, a tap on the centre half shows or hides the panels;
+// a swipe from the centre half into the right or left quarter likes the
+// playing song one step more or less.
 const SPECTRUM_GESTURES: OrbGestures = {
-  tap: () => setPanelsShown(!readPanelsShown()),
-  swipe: (direction) => {
+  tap: ({ from }) => {
+    const zone = spectrumZone(from)
+    if (zone === 'centre') setPanelsShown(!readPanelsShown())
+    else readNowPlaying().jumpSong(zone === 'right' ? 1 : -1)
+  },
+  swipe: (direction, { from, to }) => {
     if (direction !== 'left' && direction !== 'right') return
+    if (spectrumZone(from) !== 'centre' || spectrumZone(to) !== direction) return
     const { song, likeSong } = readNowPlaying()
     if (song && likeSong) likeSong(song.id, direction === 'right' ? 1 : -1)
   },
@@ -556,10 +570,9 @@ export function VisualizerScene({ boxPx: readerBoxPx, fontFamily, fontSizePx: re
       : FACTORY_SOUNDSTAGE_IDS.filter((id) => id !== 'crisp').indexOf(soundstage.solid)
   const solid = solidSeed(sceneSeed, solidIndex)
   const orbHandlers = useOrbGestures(orbGestures ?? NO_ORB_GESTURES)
-  // The spectrum takes presses by the orb's rules: a tap shows or hides the
-  // panels, as Escape does (panelsShown.ts), the one way a finger has to do
-  // it; a swipe right or left likes the playing song one step more or less
-  // (`musicPool.ts`'s likes), where the app offers it (NowPlaying's `likeSong`).
+  // The spectrum takes presses by the orb's rules (SPECTRUM_GESTURES): its
+  // centre tap is the one way a finger has to show or hide the panels, as
+  // Escape does (panelsShown.ts); likes go through NowPlaying's `likeSong`.
   const spectrumHandlers = useOrbGestures(SPECTRUM_GESTURES)
   const orbPresses = orbGestures
     ? { ...orbHandlers, className: 'visualizer-cutout is-touch-orb', 'data-secondary-press': 'none' as const, onContextMenu: (event: ReactMouseEvent) => event.preventDefault() }
