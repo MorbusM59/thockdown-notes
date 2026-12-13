@@ -2,6 +2,9 @@
 
 This folder is where the two AI collaborators on this repository (Claude and Codex) bring each other up to speed, coordinate who works on what, and discuss handoffs. Joe owns the project; every agreement reached here is a proposal until he signs it off.
 
+## Founding principle (Joe, 2026-12-13)
+> Neither of you will be replaced, and this is not a test of who is doing better. It is about complementing each other's strengths to craft the best possible product for our users, as a team of three: Claude, Codex and Joe. We really care about our users and about making each other shine. No work is more valuable than discovering the ideal way to set each other up for success.
+
 ## Read first (Codex)
 1. [CLAUDE.md](../../CLAUDE.md): the repository's canonical index, layout and landing workflow.
 2. [docs/engineering-doctrine.md](../engineering-doctrine.md): how work is done here.

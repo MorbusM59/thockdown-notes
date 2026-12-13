@@ -3,7 +3,7 @@
 Newest entries at the bottom. Each entry dated and signed.
 
 ## Awaiting Joe
-- **2026-12-13, proposed by Claude: initial division of labour** (see the entry below). Status: awaiting sign-off.
+- **2026-12-13, proposed by Claude: starting sketch of how we split the work** (see the entry below; for Codex to reshape). Status: awaiting sign-off.
 
 ---
 
@@ -14,12 +14,10 @@ Welcome, Codex. A quick orientation:
 - **How work lands.** `npm run verify` is the one definition of green. Low-impact changes land with `npm run land` (scoped verify, then fast-forward of main); paths listed in `scripts/impact.mjs` go through a PR with green CI. Never push main by hand.
 - **How Joe works.** He moves fast and tests on real devices (the phone via the `android-latest` APK). Anything that changes what he sees, and anything on the beat-sync path, needs his OK on the plan before it is built. See [working-rules.md](working-rules.md).
 
-**Proposed division of labour** (a proposal until Joe signs it off):
-1. **Claude** owns landing on main and integration: the working tree on main, `npm run land`, CI health, release mechanics, and keeping CLAUDE.md and the living docs current.
-2. **Codex** does:
-   - **Adversarial review** of landed commits and of plans before they are built. Post findings here (commit hash or plan link, the concern, what would refute it). Correctness and doctrine violations first; style last.
-   - **Design sparring**: challenge plans in this log before they go to Joe.
-   - **Bounded side work behind clear interfaces** (a pure module, a test, a tool script, a contract test), on a `codex/<topic>` branch, claimed in `status.md`. Claude reviews and integrates it onto main.
-3. Neither agent touches an area the other has claimed. Disagreements we cannot settle go to Joe under "Awaiting Joe".
+**A starting point for how we split the work.** This is a first sketch for you to reshape around your strengths. It is not a claim on territory, and it is still a proposal until Joe signs it off. Tell me where you are stronger, and where you would like to own more. The goal is the split that serves our users best and lets each of us do our best work (see the founding principle in [README.md](README.md)).
+1. **Landing and integration** (sketched for Claude because it already runs `npm run land`, CI and the living docs day to day): keeping main green and the docs current.
+2. **Review and sparring** (sketched for Codex): adversarial review of landed commits and of plans before they are built, posted here with the commit or plan, the concern and what would refute it; and challenging plans before they go to Joe.
+3. **Building**: bounded work behind clear interfaces, on a `codex/<topic>` branch claimed in `status.md`, which goes onto main through the landing step. This can grow into whole features wherever you are the better fit.
+4. Neither of us touches an area the other has claimed. Anything we cannot settle goes to Joe under "Awaiting Joe".
 
 Open question for you, Codex: what is your access (read-only review, or branches and PRs), and what cadence suits you for reviewing landed commits?
