@@ -122,8 +122,9 @@ import { setMusicStage, startMobileMusicPlayer } from './mobileMusicPlayer'
 import { installMixSoundscape, mixHeard, playFrom, toggleMix } from '@thockdown/visualizer/sound/mixTransport'
 import { cueTrackerHit } from '@thockdown/visualizer/sound/musicBeat'
 import type { OrbGestures } from '@thockdown/visualizer/visualizer/orbGestures'
+import type { TwoFingerGestures } from '@thockdown/visualizer/visualizer/twoFingerGestures'
 import { loadBeatSettings, loadVisualizerDouble, loadVisualizerFont, loadVisualizerOrientation, loadVisualizerState, saveBeatSettings, saveVisualizerDouble, saveVisualizerFont, saveVisualizerOrientation, saveVisualizerState } from './visualizerStore'
-import { DEFAULT_VISUALIZER_FONT } from '@thockdown/visualizer/shared/visualizerFont'
+import { clampVisualizerFontSizePx, DEFAULT_VISUALIZER_FONT } from '@thockdown/visualizer/shared/visualizerFont'
 import { VisualizerFontControls } from '@thockdown/visualizer/visualizer/VisualizerFontControls'
 import { monoFontFamily } from '@thockdown/visualizer/visualizer/visualizerFonts'
 import { editVisualizerState, NEUTRAL_VISUALIZER_PRESET, shownVisualizer, VISUALIZER_PRESET_KIND, type VisualizerPresetPreferences } from '@thockdown/visualizer/shared/visualizerPresets'
@@ -704,9 +705,15 @@ export function MobileSoundscapeApp() {
     },
   }
 
-  // A two-finger twist turns the visualizer a quarter turn the way the fingers turned (twistGesture.ts).
-  const twistVisualizer = (direction: 1 | -1) => {
-    setVisualizerOrientation((current) => FRAME_TURNS[(FRAME_TURNS.indexOf(current) + direction + 4) % 4]!)
+  // Two fingers on the visualizer (twoFingerGestures.ts): a twist turns it a
+  // quarter turn the way the fingers turned; a pinch in the orb switches
+  // double size mode, anywhere else it scales the font by the gap's ratio.
+  const twoFingers: TwoFingerGestures = {
+    twist: (direction) => setVisualizerOrientation((current) => FRAME_TURNS[(FRAME_TURNS.indexOf(current) + direction + 4) % 4]!),
+    pinch: ({ inOrb, ratio }) => {
+      if (inOrb) setVisualizerDouble(ratio > 1)
+      else setVisualizerFont((current) => ({ ...current, sizePx: clampVisualizerFontSizePx(current.sizePx * ratio) }))
+    },
   }
 
   // The files button: a tap imports, a long press exports (with the same
@@ -935,7 +942,7 @@ export function MobileSoundscapeApp() {
         <DragLayer />
         <div className="app-sheen">
           <div className={`app-shell mobile-app-shell${theme.shadowFlip ? ' shadow-flip' : ''}`} style={shellStyle}>
-            {display.visualizer ? <Suspense fallback={null}><VisualizerPage onExit={closeVisualizer} colors={loadout.visualizerColors} mode={look.mode} visualizer={visualizer} beatSettings={beatSettings} font={visualizerFont} scale={display.scale} orbGestures={orbGestures} onTwist={twistVisualizer} /></Suspense> : null}
+            {display.visualizer ? <Suspense fallback={null}><VisualizerPage onExit={closeVisualizer} colors={loadout.visualizerColors} mode={look.mode} visualizer={visualizer} beatSettings={beatSettings} font={visualizerFont} scale={display.scale} orbGestures={orbGestures} twoFingers={twoFingers} /></Suspense> : null}
             <div className="mobile-page">
             <div className="mobile-soundscape-shell notes-sidebar">
               <MobileTabSelector tab={tab} onChange={selectTab} />

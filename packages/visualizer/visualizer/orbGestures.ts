@@ -18,7 +18,7 @@
 import { useRef, type PointerEvent as ReactPointerEvent } from 'react'
 import { hasLeftHoldGrace, type PressOrigin } from '@thockdown/interaction/holdTiming'
 import { frameDelta } from '@thockdown/interaction/screenFrame'
-import { secondFingerMark } from './twistGesture'
+import { secondFingerMark } from './twoFingerGestures'
 
 export type OrbSwipe = 'left' | 'right' | 'up' | 'down'
 

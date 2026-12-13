@@ -13,6 +13,7 @@ import { useBeatGridMirror } from '@thockdown/visualizer/beat/useBeatGridMirror'
 import { liveStyleTarget } from '@thockdown/visualizer/shared/liveStyle'
 import { VisualizerScene } from '@thockdown/visualizer/visualizer/VisualizerScene'
 import type { OrbGestures } from '@thockdown/visualizer/visualizer/orbGestures'
+import type { TwoFingerGestures } from '@thockdown/visualizer/visualizer/twoFingerGestures'
 import { useBeatFeedback } from '@thockdown/visualizer/beat/useBeatFeedback'
 import type { BeatSettings } from '@thockdown/visualizer/shared/beatSettings'
 import type { VisualizerColors, VisualizerSettings } from '@thockdown/look/visualizer'
@@ -23,7 +24,7 @@ import { monoFontFamily } from '@thockdown/visualizer/visualizer/visualizerFonts
 import { nativeSoundscape } from './backgroundAudioHost'
 import { holdFrameWhileTyping } from './keyboardSteadyFrame'
 
-export function VisualizerPage({ onExit, colors, mode, visualizer, beatSettings, font, scale, orbGestures, onTwist }: {
+export function VisualizerPage({ onExit, colors, mode, visualizer, beatSettings, font, scale, orbGestures, twoFingers }: {
   onExit: () => void
   colors: VisualizerColors
   mode: 'light' | 'dark'
@@ -34,8 +35,8 @@ export function VisualizerPage({ onExit, colors, mode, visualizer, beatSettings,
   scale: number
   /** What a finger on the orb does (MobileSoundscapeApp's `orbGestures`). */
   orbGestures: OrbGestures
-  /** A two-finger twist (MobileSoundscapeApp's `twistVisualizer`). */
-  onTwist: (direction: 1 | -1) => void
+  /** Two fingers: a twist or a pinch (MobileSoundscapeApp's `twoFingers`). */
+  twoFingers: TwoFingerGestures
 }) {
   // The phone's visualizer and beat settings (visualizerStore.ts) and the
   // look preset's own colors, fed exactly as the desktop feeds them.
@@ -83,7 +84,7 @@ export function VisualizerPage({ onExit, colors, mode, visualizer, beatSettings,
         sceneSeed="soundscapes"
         gridOutlineRef={gridRef}
         orbGestures={orbGestures}
-        onTwist={onTwist}
+        twoFingers={twoFingers}
       />
       </div>
       <div ref={beatEdgeRef} className="editor-beat-edge" aria-hidden="true" />
