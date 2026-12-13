@@ -56,6 +56,7 @@ import { hitFrame } from './hitFrame'
 import { useGlyphOffset } from './glyphCentering'
 import { readSoundstageControls, subscribeSoundstageControls } from '../sound/soundstageControls'
 import { useOrbGestures, type OrbGestures } from './orbGestures'
+import { useTwistGesture } from './twistGesture'
 import { FACTORY_SOUNDSTAGE_IDS } from '../shared/soundstages'
 import { CUSTOM_SOLID_INDEX, RHOMBIC_SOLID_INDEX, solidSeed } from '../editor/EmptyStateScene'
 import { BucketList } from './BucketList'
@@ -126,6 +127,8 @@ export type VisualizerSceneProps = {
    * a right press back.
    */
   orbGestures?: OrbGestures
+  /** A two-finger twist about the orb (`twistGesture.ts`): 1 clockwise, -1 counter-clockwise. Supplied by the phone. */
+  onTwist?: (direction: 1 | -1) => void
 }
 
 /** The hooks' stand-in while the scene keeps the desktop's presses. */
@@ -234,7 +237,7 @@ function readThumperRest(): number {
   return readGridWaveSettings().thumperRest
 }
 
-export function VisualizerScene({ boxPx: readerBoxPx, fontFamily, fontSizePx: readerFontSizePx, sceneSeed, gridOutlineRef, onExit, orbGestures, solidMaxPixelRatio, pixelScale = 1 }: VisualizerSceneProps) {
+export function VisualizerScene({ boxPx: readerBoxPx, fontFamily, fontSizePx: readerFontSizePx, sceneSeed, gridOutlineRef, onExit, orbGestures, onTwist, solidMaxPixelRatio, pixelScale = 1 }: VisualizerSceneProps) {
   const [scene, setScene] = useState<HTMLDivElement | null>(null)
   const { width, height } = useBoxSize(scene)
   const cutoutPx = EMPTY_SCENE_DIAMETER_PX / pixelScale
@@ -570,6 +573,7 @@ export function VisualizerScene({ boxPx: readerBoxPx, fontFamily, fontSizePx: re
       : FACTORY_SOUNDSTAGE_IDS.filter((id) => id !== 'crisp').indexOf(soundstage.solid)
   const solid = solidSeed(sceneSeed, solidIndex)
   const orbHandlers = useOrbGestures(orbGestures ?? NO_ORB_GESTURES)
+  useTwistGesture(onTwist ? scene : null, '.visualizer-cutout', onTwist)
   // The spectrum takes presses by the orb's rules (SPECTRUM_GESTURES): its
   // centre tap is the one way a finger has to show or hide the panels, as
   // Escape does (panelsShown.ts); likes go through NowPlaying's `likeSong`.

@@ -18,6 +18,7 @@
 import { useRef, type PointerEvent as ReactPointerEvent } from 'react'
 import { hasLeftHoldGrace, type PressOrigin } from '@thockdown/interaction/holdTiming'
 import { frameDelta } from '@thockdown/interaction/screenFrame'
+import { secondFingerMark } from './twistGesture'
 
 export type OrbSwipe = 'left' | 'right' | 'up' | 'down'
 
@@ -51,6 +52,8 @@ export function swipeDirection(dx: number, dy: number): OrbSwipe {
 interface OrbPress {
   readonly origin: PressOrigin & { readonly pointerId: number }
   readonly from: number
+  /** `secondFingerMark` at the press: a second finger landing during it (a twist) voids it. */
+  readonly fingers: number
   swiped: boolean
 }
 
@@ -72,6 +75,7 @@ export function useOrbGestures(gestures: OrbGestures) {
       pressRef.current = {
         origin: { pointerId: event.pointerId, pointerType: event.pointerType, screenX: event.screenX, screenY: event.screenY, clientX: event.clientX, clientY: event.clientY },
         from: across(event),
+        fingers: secondFingerMark(),
         swiped: false,
       }
     },
@@ -84,6 +88,7 @@ export function useOrbGestures(gestures: OrbGestures) {
       const press = pressRef.current
       if (!press || event.pointerId !== press.origin.pointerId) return
       end()
+      if (press.fingers !== secondFingerMark()) return
       const span = { from: press.from, to: across(event) }
       if (press.swiped || hasLeftHoldGrace(press.origin, event)) {
         // In the frame (screenFrame.ts), so a swipe up is up on a turned landscape visualizer too.

@@ -109,7 +109,7 @@ import { DEFAULT_MUSIC_SET_LIST_GROUPING, type MusicSetListGrouping } from '@tho
 import { DashboardOptions, MobileTabSelector } from './MobileTabs'
 import type { FontControlsProps } from '@thockdown/interaction/FontControls'
 import { resolveUiFontFamily, UI_FONT_OPTIONS, type UiFontKey } from '@thockdown/look/uiTypography'
-import { frameTurnClass, setFrameTurn, type FrameTurn } from '@thockdown/interaction/screenFrame'
+import { FRAME_TURNS, frameTurnClass, setFrameTurn, type FrameTurn } from '@thockdown/interaction/screenFrame'
 import { VisualizerOrientationPicker } from './VisualizerOrientationPicker'
 import { subscribeLaunchTarget } from './launchTarget'
 import { SoundstagesDock, SoundstagesTab } from '@thockdown/visualizer/soundstage/SoundstagesTab'
@@ -704,6 +704,11 @@ export function MobileSoundscapeApp() {
     },
   }
 
+  // A two-finger twist turns the visualizer a quarter turn the way the fingers turned (twistGesture.ts).
+  const twistVisualizer = (direction: 1 | -1) => {
+    setVisualizerOrientation((current) => FRAME_TURNS[(FRAME_TURNS.indexOf(current) + direction + 4) % 4]!)
+  }
+
   // The files button: a tap imports, a long press exports (with the same
   // swallowed click after it as the power button).
   const filesHoldRef = useRef<(() => void) | null>(null)
@@ -930,7 +935,7 @@ export function MobileSoundscapeApp() {
         <DragLayer />
         <div className="app-sheen">
           <div className={`app-shell mobile-app-shell${theme.shadowFlip ? ' shadow-flip' : ''}`} style={shellStyle}>
-            {display.visualizer ? <Suspense fallback={null}><VisualizerPage onExit={closeVisualizer} colors={loadout.visualizerColors} mode={look.mode} visualizer={visualizer} beatSettings={beatSettings} font={visualizerFont} scale={display.scale} orbGestures={orbGestures} /></Suspense> : null}
+            {display.visualizer ? <Suspense fallback={null}><VisualizerPage onExit={closeVisualizer} colors={loadout.visualizerColors} mode={look.mode} visualizer={visualizer} beatSettings={beatSettings} font={visualizerFont} scale={display.scale} orbGestures={orbGestures} onTwist={twistVisualizer} /></Suspense> : null}
             <div className="mobile-page">
             <div className="mobile-soundscape-shell notes-sidebar">
               <MobileTabSelector tab={tab} onChange={selectTab} />

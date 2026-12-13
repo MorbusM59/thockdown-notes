@@ -23,7 +23,7 @@ import { monoFontFamily } from '@thockdown/visualizer/visualizer/visualizerFonts
 import { nativeSoundscape } from './backgroundAudioHost'
 import { holdFrameWhileTyping } from './keyboardSteadyFrame'
 
-export function VisualizerPage({ onExit, colors, mode, visualizer, beatSettings, font, scale, orbGestures }: {
+export function VisualizerPage({ onExit, colors, mode, visualizer, beatSettings, font, scale, orbGestures, onTwist }: {
   onExit: () => void
   colors: VisualizerColors
   mode: 'light' | 'dark'
@@ -34,6 +34,8 @@ export function VisualizerPage({ onExit, colors, mode, visualizer, beatSettings,
   scale: number
   /** What a finger on the orb does (MobileSoundscapeApp's `orbGestures`). */
   orbGestures: OrbGestures
+  /** A two-finger twist (MobileSoundscapeApp's `twistVisualizer`). */
+  onTwist: (direction: 1 | -1) => void
 }) {
   // The phone's visualizer and beat settings (visualizerStore.ts) and the
   // look preset's own colors, fed exactly as the desktop feeds them.
@@ -81,6 +83,7 @@ export function VisualizerPage({ onExit, colors, mode, visualizer, beatSettings,
         sceneSeed="soundscapes"
         gridOutlineRef={gridRef}
         orbGestures={orbGestures}
+        onTwist={onTwist}
       />
       </div>
       <div ref={beatEdgeRef} className="editor-beat-edge" aria-hidden="true" />
