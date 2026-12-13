@@ -8,6 +8,7 @@
 //   --skip-build        reuse dist/dist-electron
 //   --throttle=N        CPU throttle on the renderer's main thread (default 4)
 //   --gpu=off           launch with --disable-gpu (software compositing)
+//   --dark              press F3 first (the dark layouts)
 //   --layout=N          press F4 N times before measuring (a heavier factory layout)
 //   --scenarios=a,b     subset of: idle, type, mouse, scrollEdit, scrollRead, visualizer
 //   --variants=a,b      subset of the variant ids below
@@ -46,7 +47,9 @@ const VARIANTS = {
   noCursor: { kind: 'state', label: 'custom cursor off', state: (m) => { m.features = { ...(m.features ?? {}), customCursor: false } } },
   trail: { kind: 'state', label: 'typing trail ON (100%)', state: (m) => { m.typingTrail = { ...(m.typingTrail ?? {}), effectPercent: 100 } } },
   noGlaze: { kind: 'css', label: 'glaze off (glare, flair, gloom, sheen)', css: '[class*="glaze"]{display:none!important}' },
-  noSceneFilter: { kind: 'css', label: 'scene colour filter off', css: '.app-saturate-wrapper,.app-saturate-wrapper *{filter:none!important} [class*="colorize"],[class*="invert-overlay"]{display:none!important}' },
+  noSceneFilter: { kind: 'css', label: 'scene colour filter and blend overlays off', css: '.app-saturate-wrapper,.app-saturate-wrapper *{filter:none!important} .theme-blend-overlay{display:none!important}' },
+  noGrading: { kind: 'state', label: 'color grading off (invert and tint stay, as blends)', state: (m) => { m.features = { ...(m.features ?? {}), colorGrading: false } } },
+  noBlendOverlays: { kind: 'css', label: 'invert and colorize blend overlays off', css: '.theme-blend-overlay{display:none!important}' },
   noTexture: { kind: 'css', label: 'textures off', css: '[class*="texture"]{background-image:none!important} canvas[class*="texture"]{display:none!important}' },
   noShadows: { kind: 'css', label: 'shadows/drop-shadows off', css: '*{box-shadow:none!important;text-shadow:none!important} *:not(.app-saturate-wrapper){filter:none!important}' },
   noMasks: { kind: 'css', label: 'mask fades off', css: '*{mask-image:none!important;-webkit-mask-image:none!important}' },
@@ -58,10 +61,11 @@ const VARIANTS = {
 }
 
 function parseArgs(argv) {
-  const a = { skipBuild: false, throttle: 4, gpu: 'on', layout: 0, seconds: 4, json: null, scenarios: ['idle', 'type', 'mouse', 'scrollEdit', 'scrollRead'], variants: Object.keys(VARIANTS) }
+  const a = { dark: false, skipBuild: false, throttle: 4, gpu: 'on', layout: 0, seconds: 4, json: null, scenarios: ['idle', 'type', 'mouse', 'scrollEdit', 'scrollRead'], variants: Object.keys(VARIANTS) }
   for (const raw of argv) {
     const [k, v] = raw.replace(/^--/, '').split('=')
     if (k === 'skip-build') a.skipBuild = true
+    else if (k === 'dark') a.dark = true
     else if (k === 'throttle') a.throttle = Number(v)
     else if (k === 'gpu') a.gpu = v
     else if (k === 'layout') a.layout = Number(v)
@@ -118,6 +122,7 @@ async function prepareDataDir(args) {
   await page.waitForSelector('.editor-shell')
   await page.waitForTimeout(1500)
   await page.mouse.click(960, 500)
+  if (args.dark) { await page.keyboard.press('F3'); await page.waitForTimeout(800) }
   for (let i = 0; i < args.layout; i++) { await page.keyboard.press('F4'); await page.waitForTimeout(400) }
   await page.waitForTimeout(1500)
   await app.close()
@@ -290,7 +295,7 @@ async function main() {
       lines.push(`${VARIANTS[r.variant].label.padEnd(52)} fps ${r.fps.toFixed(1).padStart(5)}  p95 ${r.p95.toFixed(1).padStart(5)}  saves main ${d('main')} comp ${d('compositor')} raster ${d('raster')} gpu ${d('gpu')} ms/s`)
     }
   }
-  console.log(`throttle=${args.throttle}x gpu=${args.gpu} layout=+${args.layout} base=${(args.base ?? []).join('+') || 'none'}${lines.join('\n')}`)
+  console.log(`throttle=${args.throttle}x gpu=${args.gpu} layout=${args.dark ? 'dark' : 'light'}+${args.layout} base=${(args.base ?? []).join('+') || 'none'}${lines.join('\n')}`)
   if (args.json) writeFileSync(args.json, JSON.stringify({ args, results }, null, 2))
   process.exit(0)
 }
