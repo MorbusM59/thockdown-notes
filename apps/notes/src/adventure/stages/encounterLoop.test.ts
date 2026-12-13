@@ -782,3 +782,27 @@ describe('a reload mid-run', () => {
     }
   })
 })
+
+describe('combat decision previews', () => {
+  it('explains each response and gives per-strike odds without spending a roll', () => {
+    let save = createdRun()
+    const seen = new Set<string>()
+    for (let step = 0; step < 30 && seen.size < 4; step += 1) {
+      const before = JSON.stringify(save)
+      const choices = currentScreen(save, DEPS)?.choices ?? []
+      expect(JSON.stringify(save)).toBe(before)
+      for (const choice of choices) {
+        const lines = choice.detail?.lines ?? []
+        if (choice.id === 'combat:attack') expect(lines[0]).toMatch(/^\d+% hit per strike$/)
+        else if (choice.id === 'defence:dodge') expect(lines).toContain('Avoid this attack')
+        else if (choice.id === 'defence:defend') expect(lines).toContain('Enemy can miss')
+        else if (choice.id === 'defence:tradeBlows') expect(lines).toContain('Take the hit')
+        else continue
+        seen.add(choice.id)
+      }
+      if (!choices.length) break
+      save = choose(save, choices[0].id, DEPS, NOW).save
+    }
+    expect(seen.size).toBe(4)
+  })
+})

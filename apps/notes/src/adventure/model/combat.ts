@@ -586,6 +586,20 @@ export function rollDodgeOffered(options: {
   return { offered: draw.value.passed, roll: draw.value, rng: draw.rng }
 }
 
+/** One ordinary strike must pass both the monster's Agility check
+ * (the same check as pursuit) and the player's adjusted accuracy roll.
+ * Landing a hit does not guarantee damage through armor. */
+export function playerStrikeChance(options: Pick<Parameters<typeof resolvePlayerAttack>[0],
+  'monster' | 'playerStats' | 'playerChances' | 'successAdjust' | 'move'>): number {
+  const chances = withMoveShares(options.playerChances, options.move ?? null)
+  const accuracy = resolveChanceWith(HIT_CHANCE, options.playerStats, options.monster.stats, {
+    adjustment: chances?.hitChance,
+    side: 'player',
+    successAdjust: options.successAdjust,
+  })
+  return accuracy * (1 - pursuitChance(options.monster, options.playerStats, options.successAdjust))
+}
+
 /**
  * The player attacks. The enemy's defence is HIDDEN and automatic -- it takes
  * the best outcome, which is a total ordering rather than a judgement (see
