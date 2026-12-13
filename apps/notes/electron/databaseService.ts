@@ -40,7 +40,6 @@ import {
 import { firstFreePresetName, PRESET_ICON_PATTERN, PRESET_NAME_MAX_LENGTH } from '@thockdown/interaction/presetList';
 import { DEFAULT_GLAZE_SETTINGS, sanitizeGlazeSettings } from '@thockdown/look/glaze';
 import { DEFAULT_BOX_BEVEL, sanitizeBoxBevel } from '@thockdown/look/boxBevel';
-import { legacyColorizeHue } from '@thockdown/look/scene';
 import { defaultVisualizerColors, sanitizeVisualizerColors } from '@thockdown/look/visualizer';
 import {
   DEFAULT_CUSTOM_CURSOR_SETTINGS,
@@ -537,19 +536,9 @@ export function normalizeUiLayoutLoadout(input: unknown): UiLayoutLoadout | null
     filterContrast: Math.max(0, Math.min(2, source.filterContrast ?? 1)),
     filterSaturate: Math.max(0, Math.min(1, source.filterSaturate ?? 0.5)),
     filterColorize: Math.max(0, Math.min(1, source.filterColorize ?? 0)),
-    // A layout saved before the tint had a hue of its own keeps the hue its
-    // tint showed (scene.ts's legacyColorizeHue).
     filterColorizeHue: typeof source.filterColorizeHue === 'number' && Number.isFinite(source.filterColorizeHue)
       ? Math.max(0, Math.min(360, source.filterColorizeHue))
-      : legacyColorizeHue({
-        filterInvert: Math.max(0, Math.min(1, source.filterInvert ?? 0)),
-        filterSepia: Math.max(0, Math.min(1, source.filterSepia ?? 0)),
-        filterHueRotate: Math.max(0, Math.min(360, source.filterHueRotate ?? 0)),
-        filterBrightness: Math.max(0, Math.min(2, source.filterBrightness ?? 1)),
-        filterContrast: Math.max(0, Math.min(2, source.filterContrast ?? 1)),
-        filterSaturate: Math.max(0, Math.min(1, source.filterSaturate ?? 0.5)),
-        filterColorize: 0,
-      }),
+      : 0,
     highlightColors: {
       caret: sanitizeString(highlights.caret, DEFAULT_UI_LAYOUT_LOADOUT.highlightColors.caret),
       search: sanitizeString(highlights.search, DEFAULT_UI_LAYOUT_LOADOUT.highlightColors.search),

@@ -181,7 +181,6 @@ import {
 import { applyDocumentTheme, FALLBACK_SPELL_CHECK_COLOR, themeFrame } from '@thockdown/look/loadoutTheme'
 import { DEFAULT_SPELL_CHECK_DICTIONARIES } from './shared/spellCheck'
 import { spellCheckClient } from './spellCheck/spellCheckClient'
-import { legacyColorizeHue } from '@thockdown/look/scene'
 import { ImageCorrectionFilter, ThemeColorizeOverlay, ThemeGlazeLayers, ThemeInvertOverlay } from '@thockdown/look/ThemeLayers'
 import { VisualizerGlaze } from '@thockdown/visualizer/visualizer/VisualizerGlaze'
 import { DEFAULT_TYPING_TRAIL_SETTINGS, sanitizeTypingTrailSettings, type TypingTrailSettings } from './shared/typingTrailSettings'
@@ -899,19 +898,9 @@ function normalizeUiLoadoutForSignature(loadout: unknown): UiLayoutLoadout {
     filterContrast: clamp(toFiniteNumber(source.filterContrast, 1), 0, 2),
     filterSaturate: clamp(toFiniteNumber(source.filterSaturate, 0.5), 0, 1),
     filterColorize: clamp(toFiniteNumber(source.filterColorize, 0), 0, 1),
-    // A layout saved before the tint had a hue of its own keeps the hue its
-    // tint showed (scene.ts's legacyColorizeHue).
     filterColorizeHue: typeof source.filterColorizeHue === 'number' && Number.isFinite(source.filterColorizeHue)
       ? clamp(source.filterColorizeHue, 0, 360)
-      : legacyColorizeHue({
-        filterInvert: clamp(toFiniteNumber(source.filterInvert, 0), 0, 1),
-        filterSepia: clamp(toFiniteNumber(source.filterSepia, 0), 0, 1),
-        filterHueRotate: clamp(toFiniteNumber(source.filterHueRotate, 0), 0, 360),
-        filterBrightness: clamp(toFiniteNumber(source.filterBrightness, 1), 0, 2),
-        filterContrast: clamp(toFiniteNumber(source.filterContrast, 1), 0, 2),
-        filterSaturate: clamp(toFiniteNumber(source.filterSaturate, 0.5), 0, 1),
-        filterColorize: 0,
-      }),
+      : 0,
     highlightColors: normalizedHighlightColors,
     editorTextColors: {
       editorEditText: typeof source.editorTextColors === 'object' && source.editorTextColors !== null && typeof (source.editorTextColors as Record<string, unknown>).editorEditText === 'string'

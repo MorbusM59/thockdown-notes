@@ -118,27 +118,3 @@ export function screenColorOf(scene: SceneDescription, rgb: readonly number[]): 
   }
   return c
 }
-
-/**
- * The hue a layout saved before the tint had a hue of its own showed its tint
- * at. The tint then took the hue rotation's value and was drawn INSIDE the
- * filter wrapper, so the filter (invert, sepia, the hue rotation itself, ...)
- * turned it again -- except where the invert was the only effect, when it was
- * drawn as an overlay under the tint. Reading such a layout with this keeps
- * its tint the colour it was.
- */
-export function legacyColorizeHue(settings: Omit<SceneSettings, 'filterColorizeHue'>): number {
-  const tint = hslToRgb(settings.filterHueRotate, 0.5, 0.5)
-  const scene = sceneOf({ ...settings, filterColorizeHue: 0 })
-  const seen = scene.invertViaBlendMode ? tint : mapThroughScene(scene.filterEffects, tint).map(clamp01)
-  return hueOf(seen) ?? settings.filterHueRotate
-}
-
-/** The hue of an RGB colour (0..1) in whole degrees, or null for a grey. */
-function hueOf([r, g, b]: readonly number[]): number | null {
-  const max = Math.max(r, g, b)
-  const d = max - Math.min(r, g, b)
-  if (d < 1e-6) return null
-  const h = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4
-  return Math.round((h * 60 + 360) % 360)
-}
