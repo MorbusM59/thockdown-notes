@@ -11,9 +11,7 @@
   mask:             var(--glyph-src) center / contain no-repeat;
 }
 
-/* Soundkeeper's mark: the T in its ring over the key, after the splash.
-   Drawn larger than an em (a scale, not a font-size, which the
-   icon's own sizing rules would override) because its open ring reads small beside solid icons. */
+/* Soundkeeper’s T and three-orb ring, scaled to sit beside solid icons. */
 .td-glyph-soundkeeper {
   --glyph-scale: 1.2;
   --glyph-src: url('../assets/glyphs/soundkeeper.svg');
