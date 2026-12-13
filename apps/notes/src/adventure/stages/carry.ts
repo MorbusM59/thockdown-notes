@@ -44,7 +44,7 @@ function swapPreview(context: StageContext, kind: ModifierKind, outgoingId: stri
   function compare(label: string, from: string | number, to: string | number) {
     if (from !== to) changes.push(label + ' ' + from + ' → ' + to)
   }
-  compare('HP', context.game.hitPoints + '/' + before.derived.maxHitPoints, game.hitPoints + '/' + after.derived.maxHitPoints)
+  compare('Health', context.game.hitPoints + '/' + before.derived.maxHitPoints, game.hitPoints + '/' + after.derived.maxHitPoints)
   compare('Armor', totalArmor(context.armor), totalArmor(armorOf(save, game, context.content)))
   for (const key of DERIVED_KEYS) {
     if (key === 'maxHitPoints') continue

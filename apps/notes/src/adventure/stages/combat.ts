@@ -999,9 +999,9 @@ export const combatStage: StageModule = {
           title: move?.name ?? 'Attack',
           lines: [
             ...(chance == null ? [] : [Math.round(chance * 100) + '% hit per strike']),
-            ...(move ? [moveLine(move, 'concise')] : []),
+            ...(move ? [moveLine(move, context.describe)] : []),
           ],
-          more: [...(move ? [moveLine(move, 'verbose')] : []), 'Includes enemy dodge. Armor can still absorb damage.'],
+          more: ['Includes enemy dodge. Armor can still absorb damage.'],
         }
       return {
         // The offered set is part of the question, so it is part of the key:
@@ -1082,9 +1082,8 @@ export const combatStage: StageModule = {
                 defence === 'dodge' ? 'Avoid this attack'
                   : defence === 'tradeBlows' ? 'Take the hit' : 'Enemy can miss',
                 ...(traded(defence) > 0 ? [describeCounter(traded(defence), context.describe)] : []),
-                ...(move ? [moveLine(move, 'concise')] : []),
+                ...(move ? [moveLine(move, context.describe)] : []),
               ],
-              more: move ? [moveLine(move, 'verbose')] : [],
             },
         })),
     }
