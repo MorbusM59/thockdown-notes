@@ -244,7 +244,8 @@ public class SoundscapePlaybackService extends MediaBrowserService {
         Integer song = songMode ? music.heardSong() : null;
         String artist = songMode ? artist() : "";
         menu.build(channel, soundscape.timerSeconds() > 0, songMode && songLibrary.filterOn,
-            songMode && songLibrary.allActive(), songMode ? songLibrary.playMode : "", song, artist);
+            songMode && songLibrary.allActive(), songMode ? songLibrary.playMode : "", song, artist,
+            PlaybackOptions.get(this).namesOf(menu.mode == PlaybackMenu.Mode.SCENE ? PlaybackMenu.SCENES : PlaybackMenu.STAGES));
         if (menu.mode == null) return;
         String value;
         String detail = music.isActive() ? music.title() : soundscape.title();

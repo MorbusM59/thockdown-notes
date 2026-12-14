@@ -14,7 +14,7 @@ public class PlaybackMenuTest {
     private final PlaybackMenu menu = new PlaybackMenu();
 
     private void build() {
-        menu.build(true, false, false, true, "mix", 12, "Ada");
+        menu.build(true, false, false, true, "mix", 12, "Ada", new String[] { "A", "B", "C", "D", "E" });
     }
 
     @Test public void defaultUsesStandardSkipsAndEachModeFitsEightSlots() {

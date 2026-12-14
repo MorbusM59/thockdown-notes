@@ -35,6 +35,7 @@ writeFileSync(path.join(assets, 'factory-music-stage.json'), JSON.stringify(musi
 // Native controls must agree with the phone even before the first WebView opens.
 writeFileSync(path.join(assets, 'playback-options.json'), JSON.stringify({
   stages: FACTORY_SOUNDSTAGES.map(({ id, name, settings }) => ({ id, name, stage: musicStageOf(settings) })),
+  scenes: soundscapeCycle(DEFAULT_SOUNDSCAPE_PREFERENCES).map(({ id, name }) => ({ id, name })),
   timers: [...DURATIONS_SEC].sort((a, b) => a - b).map(seconds => ({ seconds, fade: timerEndFadeSec(seconds) })),
   gains: Array.from({ length: 101 }, (_, percent) => volumeGain(percent / 100)),
 }))

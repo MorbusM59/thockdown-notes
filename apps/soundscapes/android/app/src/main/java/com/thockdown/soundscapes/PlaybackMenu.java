@@ -36,8 +36,6 @@ final class PlaybackMenu {
     static final String[] SCENES = { "stormy-night", "wild-sea", "storm", "temple", "cloudburst" };
     static final String[] STAGES = { "muted", "wide", "crisp", "amped", "thocky" };
     static final int[] TIMES = { 120, 300, 900, 3600 };
-    private static final String[] SCENE_NAMES = { "Stormy Night", "Wild Sea", "Thunderstorm", "Temple", "Cloud Burst" };
-    private static final String[] STAGE_NAMES = { "Muted", "Wide", "Crisp", "Amped", "Thocky" };
     private static final int[] SCENE_ICONS = { R.drawable.ic_auto_thunderstorm, R.drawable.ic_auto_waves,
         R.drawable.ic_auto_flash_on, R.drawable.ic_auto_temple_buddhist, R.drawable.ic_auto_cloud };
     private static final int[] STAGE_ICONS = { R.drawable.ic_auto_grain, R.drawable.ic_auto_surround_sound,
@@ -101,7 +99,8 @@ final class PlaybackMenu {
         return null;
     }
 
-    void build(boolean channel, boolean timerOn, boolean filtered, boolean all, String order, Integer song, String artist) {
+    /** `picks`: the names of the mode's quick picks (SCENES or STAGES, in order), read from the shared catalog. */
+    void build(boolean channel, boolean timerOn, boolean filtered, boolean all, String order, Integer song, String artist, String[] picks) {
         buttons.clear();
         if (mode == null) {
             for (Mode choice : Mode.values()) add(choice.name(), choice.label, choice.icon);
@@ -138,8 +137,7 @@ final class PlaybackMenu {
             case SCENE:
             case STAGE:
                 for (int i = 0; i < 5; i++) {
-                    if (mode == Mode.SCENE) add("pick" + i, SCENE_NAMES[i], SCENE_ICONS[i]);
-                    else add("pick" + i, STAGE_NAMES[i], STAGE_ICONS[i]);
+                    add("pick" + i, picks[i], mode == Mode.SCENE ? SCENE_ICONS[i] : STAGE_ICONS[i]);
                 }
                 break;
             case TIMER:

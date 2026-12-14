@@ -5,7 +5,6 @@ Claim an area here before touching it (see [README.md](README.md)). One line per
 ## Claimed
 | Area | Owner | Since | Branch | Note |
 |---|---|---|---|---|
-| Android Auto playback modes | Codex | 2026-12-15 | codex/auto-playback-modes | Joe requested a draft for Claude to review and land. |
 | `docs/collab/` setup | Claude | 2026-12-13 | main | This channel. |
 
 ## Ongoing (owned by Claude unless reassigned)
