@@ -444,6 +444,16 @@ final class SoundscapeSession {
         if (output != null && regular == Regular.PLAYING && !auditioning) output.setVolume(heard(volume), timeConstantSec);
     }
 
+    synchronized float listenerGain() { return masterVolume; }
+
+    synchronized void setListenerGain(float gain) {
+        masterVolume = gain;
+        setVolume(gain, VOLUME_TIME_CONSTANT_SEC);
+        saveLibrary();
+    }
+
+    synchronized int timerSeconds() { return (int) timerSec; }
+
     // --- From the media controls and the system ---
 
     /** The soundscape played when none was chosen: the first factory soundscape (soundscape.ts's DEFAULT_SOUNDSCAPE_PREFERENCES). */
@@ -669,10 +679,11 @@ final class SoundscapeSession {
 
     /** The timer, from the page: `seconds` 0 for none. Changed while playing, it counts again from now. */
     synchronized void setTimer(double seconds, double fadeSec) {
+        if (timerSec == seconds && timerFadeSec == fadeSec) return;
         timerSec = Math.max(0, seconds);
         timerFadeSec = Math.max(0, fadeSec);
         saveLibrary();
-        if (regular == Regular.PLAYING) startCountdown();
+        if (manualPlaying()) startCountdown();
     }
 
     /**
@@ -1077,6 +1088,8 @@ final class SoundscapeSession {
             // into the assets at build time by scripts/writeFactoryLibrary.ts.
             JSONObject json = new JSONObject(stored != null ? stored : factoryLibrary());
             JSONArray array = json.getJSONArray("entries");
+            // Older builds could save an empty library before the first page publish.
+            if (array.length() == 0) array = new JSONObject(factoryLibrary()).getJSONArray("entries");
             List<Entry> loaded = new ArrayList<>();
             for (int index = 0; index < array.length(); index += 1) {
                 JSONObject entry = array.getJSONObject(index);

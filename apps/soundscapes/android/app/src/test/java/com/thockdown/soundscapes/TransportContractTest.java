@@ -35,7 +35,7 @@ public class TransportContractTest {
     private static final Pattern VERB = Pattern.compile(
         "\\b(session|music|soundscape|MusicSession\\.get\\([^()]*\\)|SoundscapeSession\\.get\\([^()]*\\))\\s*\\.\\s*"
         + "(play|start|pause|stop|choose|skip|jump|seek|setChannel|audition|endAudition|applySchedule|applyScheduleState"
-        + "|applyScheduleEvents|editCatalog|nextStage|stepStage|configure|controlPlay|controlPause|controlSkip|controlStep"
+        + "|applyScheduleEvents|editCatalog|editFromPlayback|pickStage|nextStage|stepStage|configure|controlPlay|controlPause|controlSkip|controlStep"
         + "|controlPlayFrom|controlStop|setTimer)\\(");
     private static final Pattern OUTPUT = Pattern.compile("\\bAudioOutput\\.(setHalted|setBackground|interact)\\(");
     private static final Pattern REQUEST = Pattern.compile("Transport\\.request\\(");

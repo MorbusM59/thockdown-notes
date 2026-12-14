@@ -32,7 +32,24 @@ import org.json.JSONObject;
 public class MusicPlugin extends Plugin {
     private MusicSession session;
 
+    @PluginMethod
+    public void takeCarSettings(PluginCall call) {
+        JSObject result = new JSObject();
+        try {
+            session.takeCarSettings(result);
+            call.resolve(result);
+        } catch (org.json.JSONException error) {
+            call.reject("Cannot read playback settings", error);
+        }
+    }
+
     private final MusicSession.Listener listener = new MusicSession.Listener() {
+        @Override public void onCarSetting(String key, int value) {
+            JSObject data = new JSObject();
+            data.put(key, value);
+            notifyListeners("carSetting", data, true);
+        }
+
         @Override
         public void onHeard(Integer songId, double seconds, long frame, int sampleRate, boolean playing, boolean audible, long heardNanos) {
             JSObject data = new JSObject();
