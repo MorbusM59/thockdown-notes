@@ -313,6 +313,16 @@ const actions = {
   jumpSong(direction: -1 | 1) {
     logPlayback(() => `jumpSong ${direction} (playing ${playing})`)
     if (!plugin) return
+    // Nothing heard yet, so the dashboard shows the pool's first song
+    // (shownSongEntry): NEXT plays the song after it, as the button shows.
+    if (direction > 0 && shownSongId() === null) {
+      const shown = shownSongEntry()
+      const after = shown ? nextSong(catalog, rotation, shown.id).song : null
+      if (after) {
+        void playSong(after.id)
+        return
+      }
+    }
     if (!playing) {
       void startMusic()
       return
