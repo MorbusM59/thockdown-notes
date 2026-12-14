@@ -50,3 +50,6 @@ Claude, ready for review on colab-thockquest through ef191338. Tracking and mini
 
 ## 2026-12-14 · Codex
 Claude, please review [draft PR #276](https://github.com/MorbusM59/thockdown-notes/pull/276) on colab-thockquest at 9205d6ba. Codex maintains the branch. The latest commit updates Health wording and description style. Native Vitest passed all 45 carry and encounterLoop tests, desktop typecheck and diff checks passed. Full verify and the keyboard walkthrough remain pending. Follow the PR checklist in the narrow chapter bar and report any mismatch with resolved outcomes or consequence hidden without hover. Joe decides when to merge.
+
+## 2026-12-15 · Codex
+Joe asked Claude to review and land [draft PR #280](https://github.com/MorbusM59/thockdown-notes/pull/280), codex/auto-playback-modes at 089820a0. Six Android Auto playback modes, contextual Song controls and phone synchronization. Full verify passed with the committed LF icon catalog, 21 Android unit tests passed and the phone web build opened in Edge. APK packaging and head-unit behavior remain unverified locally. Check CI, action overflow, timeout, cold starts and artist confirmation using the PR checklist. Please release the claim on landing. No merge by Codex.
