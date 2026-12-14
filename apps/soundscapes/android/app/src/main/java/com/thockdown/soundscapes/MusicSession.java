@@ -244,7 +244,7 @@ final class MusicSession {
 
     /** Start or resume the music with the soundstage last played (the car's play, as the page's startMusic); nothing with its channel switched out. */
     synchronized void start() {
-        if (stage == null) stage = read(STAGE_FILE, null);
+        if (stage == null) stage = storedStage();
         if (stage != null) play(stage);
     }
 
@@ -374,7 +374,7 @@ final class MusicSession {
             // else is ever rendered. Opening it and then choosing let the pool's first pick
             // start on the fresh lane whenever the renderer's thread ran its first stage
             // before the choice reached it, heard for a moment before the cut.
-            if (stage == null) stage = read(STAGE_FILE, null);
+            if (stage == null) stage = storedStage();
             if (stage == null) return;
             cueOnOpen = songId;
             play(stage);
@@ -479,7 +479,7 @@ final class MusicSession {
         if (run != null) {
             scheduledVolume = run.volume;
             scheduledDevice = run.deviceVolume;
-            if (stage == null) stage = read(STAGE_FILE, null);
+            if (stage == null) stage = storedStage();
             scheduledStage = run.stage != null ? run.stage : stage;
         }
         handler.removeCallbacks(endScheduledRun);
@@ -670,7 +670,7 @@ final class MusicSession {
         scheduledVolume = gain;
         // The audition sets the phone exactly (DeviceVolume.audition): no trim.
         scheduledDevice = -1f;
-        if (stage == null) stage = read(STAGE_FILE, null);
+        if (stage == null) stage = storedStage();
         scheduledStage = stageJson != null ? stageJson : stage;
         if (set == null) {
             if (output != null && !output.isPaused()) output.setFade(0f, Fades.INSTANT_SEC);
@@ -761,7 +761,7 @@ final class MusicSession {
             return;
         }
         // A run takes over when the timer ends: the long crossfade into it, finished at the timer's end (docs/fades.md).
-        if (stage == null) stage = read(STAGE_FILE, null);
+        if (stage == null) stage = storedStage();
         scheduledVolume = run.volume;
         scheduledDevice = run.deviceVolume;
         scheduledStage = run.stage != null ? run.stage : stage;
@@ -931,7 +931,7 @@ final class MusicSession {
      */
     private void warmUp() {
         if (!foreground || renderer != null) return;
-        if (stage == null) stage = read(STAGE_FILE, null);
+        if (stage == null) stage = storedStage();
         if (stage == null) return;
         open(true);
         // Cued under the pause, so play resumes it.
@@ -1210,6 +1210,26 @@ final class MusicSession {
         if (now == toldTimer) return;
         toldTimer = now;
         handler.post(() -> SoundscapeSession.get(context).musicChanged(now));
+    }
+
+    /**
+     * The soundstage last played, or, when none was ever stored (a fresh
+     * install, or an update started from Android Auto or the widget before
+     * the page has run), the factory default the page would start with,
+     * written into the assets at build time by scripts/writeFactoryLibrary.ts.
+     * Never null while that asset ships, so no play is refused for want of a stage.
+     */
+    private String storedStage() {
+        String stored = read(STAGE_FILE, null);
+        if (stored != null) return stored;
+        try (java.io.InputStream in = context.getAssets().open("factory-music-stage.json")) {
+            java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream();
+            byte[] buffer = new byte[4096];
+            for (int count; (count = in.read(buffer)) > 0; ) bytes.write(buffer, 0, count);
+            return bytes.toString("UTF-8");
+        } catch (java.io.IOException missing) {
+            return null;
+        }
     }
 
     private String read(String name, String fallback) {
