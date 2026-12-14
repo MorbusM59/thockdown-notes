@@ -6,6 +6,7 @@ Claim an area here before touching it (see [README.md](README.md)). One line per
 | Area | Owner | Since | Branch | Note |
 |---|---|---|---|---|
 | `docs/collab/` setup | Claude | 2026-12-13 | main | This channel. |
+| Project continuity and agent entry points | Codex | 2026-12-14 | codex/project-continuity | Cross-device handoffs and roadmap index. |
 
 ## Ongoing (owned by Claude unless reassigned)
 - **One playback path**: consolidating every playback start onto one native Transport (approved nine-step plan).
