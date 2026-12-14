@@ -446,10 +446,15 @@ final class SoundscapeSession {
 
     // --- From the media controls and the system ---
 
+    /** The soundscape played when none was chosen: the first factory soundscape (soundscape.ts's DEFAULT_SOUNDSCAPE_PREFERENCES). */
+    private static final String DEFAULT_SOUNDSCAPE_ID = "stormy-night";
+
     synchronized void controlPlay() {
         if (output == null) {
-            // Nothing is heard and there is no session: play what was heard last, or the first soundscape.
+            // Nothing is heard and there is no session: play what was heard last, else
+            // the factory default (Stormy Night), else the first soundscape published.
             Entry entry = find(regularId);
+            if (entry == null) entry = find(DEFAULT_SOUNDSCAPE_ID);
             if (entry == null && !entries.isEmpty()) entry = entries.get(0);
             if (entry != null) choose(entry);
             return;
