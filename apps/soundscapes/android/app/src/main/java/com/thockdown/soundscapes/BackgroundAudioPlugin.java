@@ -256,6 +256,9 @@ public class BackgroundAudioPlugin extends Plugin {
     /** The timer (timer.ts): `{ seconds, fadeSec }`, seconds 0 for none. */
     @PluginMethod
     public void setTimer(PluginCall call) {
+        Integer selected = call.getInt("duration");
+        if (selected != null) getContext().getSharedPreferences("playback", android.content.Context.MODE_PRIVATE)
+            .edit().putInt("duration", selected).apply();
         double seconds = call.getDouble("seconds", 0.0);
         double fadeSec = call.getDouble("fadeSec", 0.0);
         Transport.request(getContext(), Transport.Source.APP, Transport.Intent.TIMER, seconds + " s", () -> session.setTimer(seconds, fadeSec));

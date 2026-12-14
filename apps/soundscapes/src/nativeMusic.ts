@@ -15,7 +15,12 @@ import { fitEqBandGains } from '@thockdown/visualizer/shared/musicEqCurve'
 import type { SoundstageSettings } from '@thockdown/visualizer/shared/soundstages'
 import { sanitizeCatalog, sanitizeRotation, type MusicCatalog, type MusicRotation } from './musicLibrary'
 
+/** Timer seconds are negative when disabled, retaining the chosen duration. */
+export interface CarSettings { music?: number; ambience?: number; timer?: number; stage?: string }
+
 export interface NativeMusicPlugin {
+  takeCarSettings(): Promise<CarSettings>
+  addListener(event: 'carSetting', listener: (data: CarSettings) => void): Promise<PluginListenerHandle>
   /** The system's folder picker: the tree chosen, its read grant kept across restarts. */
   pickFolder(): Promise<{ uri?: string }>
   /** The system's file picker, several audio files at once: each `{ uri, name }` chosen, its own read grant kept across restarts. */

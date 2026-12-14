@@ -103,3 +103,4 @@ app/src/main/assets/soundscape-renderer.js
 app/src/main/assets/music-renderer.js
 app/src/main/assets/factory-soundscapes.json
 app/src/main/assets/factory-music-stage.json
+app/src/main/assets/playback-options.json

@@ -29,6 +29,13 @@ final class LibraryView {
 
     final List<SetRow> sets = new ArrayList<>();
     final List<String> recentFilters = new ArrayList<>();
+    String playMode = "mix";
+
+    boolean allActive() {
+        for (SetRow set : sets) if (!set.active) return false;
+        return !sets.isEmpty();
+    }
+
     String filterQuery = "";
     boolean filterOn = false;
 
@@ -36,6 +43,7 @@ final class LibraryView {
         LibraryView view = new LibraryView();
         try {
             JSONObject catalog = new JSONObject(catalogJson);
+            view.playMode = catalog.optString("playMode", "mix");
             java.util.Set<Integer> held = new HashSet<>();
             JSONArray songs = catalog.optJSONArray("songs");
             for (int i = 0; songs != null && i < songs.length(); i++) {
