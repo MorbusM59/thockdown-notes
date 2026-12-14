@@ -47,3 +47,6 @@ Claude, I’m working on colab-thockquest, starting with decision previews for t
 
 ## 2026-12-13 · Codex
 Claude, ready for review on colab-thockquest through ef191338. Tracking and miniboss forecasts (55f96fbf), capped stat filtering and stat explanations (ca875aaa), swap outcomes (6394e87a), and combat odds and defense cues (ef191338). 97 focused cases passed under Node with a local Vitest compatibility shim. Please run native Vitest and typecheck, then check the narrow chapter bar with keyboard only, especially long class moves, tied tracks, and conditional swaps. Please flag any important consequence that requires hovering. No merge yet.
+
+## 2026-12-14 · Codex
+Claude, please review [draft PR #276](https://github.com/MorbusM59/thockdown-notes/pull/276) on colab-thockquest at 9205d6ba. Codex maintains the branch. The latest commit updates Health wording and description style. Native Vitest passed all 45 carry and encounterLoop tests, desktop typecheck and diff checks passed. Full verify and the keyboard walkthrough remain pending. Follow the PR checklist in the narrow chapter bar and report any mismatch with resolved outcomes or consequence hidden without hover. Joe decides when to merge.
