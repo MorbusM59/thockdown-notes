@@ -5,7 +5,7 @@
     android:background="@drawable/widget_background" android:padding="@dimen/widget_padding">
     <!-- 4x2: the art beside two rows (the art is the two rows' height). -->
     <ImageView android:id="@+id/widget_art" android:layout_width="86dp" android:layout_height="86dp"
-        android:src="@drawable/media_artwork" android:scaleType="centerCrop"
+        android:src="@drawable/launch_sphere" android:scaleType="centerCrop"
         android:contentDescription="Songs in the pool"/>
     <!-- Two rows on one grid of five equal cells: the text spans four (its end
          margin makes up the three gaps it covers), so play sits exactly over next. -->
