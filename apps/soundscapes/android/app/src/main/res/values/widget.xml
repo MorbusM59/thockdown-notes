@@ -6,5 +6,6 @@
     <dimen name="widget_padding">8dp</dimen>
     <!-- Three gaps: the text spans four cells of the second row's grid of five. -->
     <dimen name="widget_text_end">18dp</dimen>
+    <dimen name="widget_button">40dp</dimen>
     <string name="widget_description">Play, next, the mix\'s channels and the schedule</string>
 </resources>
