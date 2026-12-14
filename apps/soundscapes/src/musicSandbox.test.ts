@@ -125,6 +125,25 @@ describe('the car\'s view of the library', () => {
   const songs = [1, 2, 3].map((id) => ({ id, filePath: `content://music/${id}.ogg`, setIds: [id === 3 ? 2 : 1], title: `Song ${id}`, artist: '', album: '', durationSec: 0, likes: 0 }));
   const sets = [{ slot: 1, name: 'One', icon: null }, { slot: 2, name: 'Two', icon: null }];
 
+  it('applies the car song actions to the live catalog and guards artist removal', () => {
+    const music = sandbox();
+    const tagged = songs.map(song => ({ ...song, artist: ['Ada', ' ADA ', 'Ada Trio'][song.id - 1] }));
+    music.musicCatalog(JSON.stringify({ songs: tagged, sets, activeSetIds: [1], playMode: 'mix' }));
+    const edit = (value: object) => JSON.parse(music.musicEditCatalog(JSON.stringify(value)));
+    expect(edit({ artist: 'Ada Trio' }).filter.query).toBe('$"Ada Trio"');
+    expect(music.musicPoolHolds(1)).toBe('false');
+    edit({ filter: '' });
+    expect(edit({ allSets: true }).activeSetIds).toEqual([1, 2]);
+    expect(edit({ songSets: 3 }).activeSetIds).toEqual([2]);
+    for (const mode of ['folder', 'artist', 'mix']) expect(edit({ order: true }).playMode).toBe(mode);
+    expect(edit({ like: 3 }).songs[2].likes).toBe(1);
+    for (const artist of ['', 'Ada Trio']) expect(edit({ removeArtist: { id: 1, artist } }).songs).toHaveLength(3);
+    const removed = edit({ removeArtist: { id: 1, artist: 'Ada' } });
+    expect(removed.songs).toHaveLength(1);
+    expect(removed.songs[0].artist).toBe('Ada Trio');
+    expect(removed.activeSetIds).toEqual([2]);
+  });
+
   it('queues the pool and edits the sets and the filter by the page\'s rules', () => {
     const music = sandbox();
     music.musicCatalog(JSON.stringify({ songs, sets, folders: [], activeSetIds: [1], filter: { query: '', enabled: false }, playMode: 'mix' }));

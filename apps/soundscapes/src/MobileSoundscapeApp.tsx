@@ -117,8 +117,8 @@ import { loadSoundstages, saveSoundstages } from './soundstageStore'
 import { activeSoundstage } from '@thockdown/visualizer/shared/soundstages'
 import { publishSoundstageControls, soundstageControlsFor, steppedSoundstagePreferences } from '@thockdown/visualizer/sound/soundstageControls'
 import { loadTab, saveTab, type MobileTab } from './mobileTabList'
-import { musicStageOf, nativeMusic } from './nativeMusic'
-import { setMusicStage, startMobileMusicPlayer } from './mobileMusicPlayer'
+import { musicStageOf, nativeMusic, type CarSettings } from './nativeMusic'
+import { followCarVolume, setMusicStage, startMobileMusicPlayer } from './mobileMusicPlayer'
 import { installMixSoundscape, mixHeard, playFrom, toggleMix } from '@thockdown/visualizer/sound/mixTransport'
 import { cueTrackerHit } from '@thockdown/visualizer/sound/musicBeat'
 import type { OrbGestures } from '@thockdown/visualizer/visualizer/orbGestures'
@@ -182,11 +182,15 @@ function clipName(preferences: SoundscapePreferences, minutes: number): string {
   return `${activeSoundscape(preferences).name} - ${minutes} min`.replace(/[^\w .-]+/g, '')
 }
 
-export function MobileSoundscapeApp() {
+function carTimer(seconds: number): TimerSettings {
+  return { seconds: Math.abs(seconds), enabled: seconds > 0 }
+}
+
+export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
   // Regular mode starts STOPPED: closing the app stops it (the session's
   // rule), so a stored `enabled` describes a session that no longer exists.
   // A session that outlived this page says otherwise when asked (getState).
-  const [preferences, setPreferences] = useState<SoundscapePreferences>(() => ({ ...loadPreferences(), enabled: false }))
+  const [preferences, setPreferences] = useState<SoundscapePreferences>(() => ({ ...loadPreferences(), ...(car.ambience === undefined ? {} : { masterVolume: car.ambience / 100 }), enabled: false }))
   const [regular, setRegular] = useState<RegularMode>('stopped')
   const [source, setSource] = useState<SoundSource>('none')
   // The look is one of the desktop's factory visual presets, drawn through
@@ -286,7 +290,10 @@ export function MobileSoundscapeApp() {
   }), [selectTab])
   const [songsGrouping, setSongsGrouping] = useState<MusicSetListGrouping>(DEFAULT_MUSIC_SET_LIST_GROUPING)
   // The soundstages (SoundstagesTab.tsx): stored, and the active one sent to the native music whenever it changes.
-  const [soundstages, setSoundstages] = useState(loadSoundstages)
+  const [soundstages, setSoundstages] = useState(() => {
+    const saved = loadSoundstages()
+    return car.stage ? withActiveSoundstage(saved, selectPreset(SOUNDSTAGE_KIND, saved, car.stage)) : saved
+  })
   const activeStage = useMemo(() => activeSoundstage(soundstages).settings, [soundstages])
   useEffect(() => {
     saveSoundstages(soundstages)
@@ -530,7 +537,16 @@ export function MobileSoundscapeApp() {
 
   // The timer (timer.ts): its active duration and fade go to the session,
   // which counts down; what it reports back is shown under the dock's name.
-  const [timer, setTimer] = useState<TimerSettings>(loadTimer)
+  const [timer, setTimer] = useState<TimerSettings>(() => car.timer === undefined ? loadTimer() : carTimer(car.timer))
+  useEffect(() => {
+    if (!nativeMusic) return
+    const handle = nativeMusic.addListener('carSetting', ({ music, ambience, timer }) => {
+      if (music !== undefined) followCarVolume(music)
+      if (ambience !== undefined) setPreferences(current => ({ ...current, masterVolume: ambience / 100 }))
+      if (timer !== undefined) setTimer(carTimer(timer))
+    })
+    return () => { void handle.then(listener => listener.remove()) }
+  }, [])
   // Text size: the desktop's UI Font scale, drawn the same way (--ui-font-scale on the root).
   const [uiFontScale, setUiFontScale] = useState(loadUiFontScale)
   const [uiFontStyle, setUiFontStyle] = useState(loadUiFontStyle)
@@ -549,8 +565,8 @@ export function MobileSoundscapeApp() {
   const timerSeconds = activeTimerSeconds(timer)
   useEffect(() => {
     if (!native) return
-    void nativeSoundscape!.setTimer({ seconds: timerSeconds, fadeSec: timerEndFadeSec(timerSeconds) })
-  }, [native, timerSeconds])
+    void nativeSoundscape!.setTimer({ seconds: timerSeconds, duration: timer.seconds, fadeSec: timerEndFadeSec(timerSeconds) })
+  }, [native, timerSeconds, timer.seconds])
   const [countdown, setCountdown] = useState<{ endsAtMs: number }>({ endsAtMs: -1 })
   const editedId = activeSoundscape(preferences).id
   const pickingSoundscapeIcon = isPickingIconFor(iconPick, { kind: 'soundscape', id: editedId })

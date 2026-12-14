@@ -50,6 +50,7 @@ final class MusicSession {
 
         /** The car's "next soundstage" chose the stage `id` (`nextStage`). */
         void onStage(String id);
+        void onCarSetting(String key, int value);
 
         /** The catalog changed away from the page (`editCatalog`): the page reloads it. */
         void onCatalog(String catalogJson);
@@ -166,6 +167,7 @@ final class MusicSession {
 
     private MusicSession(Context context) {
         this.context = context.getApplicationContext();
+        volume = carPreferences().getFloat("musicGain", 1f);
         // A halt and its end change what is audible, at the frame the halt froze.
         AudioOutput.addHaltListener(() -> {
             synchronized (MusicSession.this) {
@@ -302,16 +304,78 @@ final class MusicSession {
 
     /** The page's soundstages in cycle order, each with its stage and name, and the active one (MusicPlugin's setStageCycle). */
     synchronized void setStageCycle(String[] ids, String[] stages, String[] names, String activeId, String activeName) {
+        // Keep custom stages and edits available after the app process is recreated in the car.
+        org.json.JSONArray cycle = new org.json.JSONArray();
+        for (int i = 0; i < ids.length; i++) {
+            try {
+                cycle.put(new org.json.JSONObject().put("id", ids[i]).put("name", names[i]).put("stage", stages[i]));
+            } catch (org.json.JSONException invalid) {
+                return;
+            }
+        }
         cycleIds = ids;
         cycleStages = stages;
         cycleNames = names;
         cycleActiveId = activeId;
+        carPreferences().edit().putString("activeStage", activeId).putString("cycle", cycle.toString()).apply();
         activeStageName = activeName == null ? "" : activeName;
         SoundscapePlaybackService.refreshIfRunning();
     }
 
-    /** The name of the soundstage heard, for the car and the lock screen; empty before the page published one. */
+    private android.content.SharedPreferences carPreferences() {
+        return context.getSharedPreferences("playback", Context.MODE_PRIVATE);
+    }
+
+    synchronized float listenerGain() { return volume; }
+
+    /** Keep edits made before the WebView connects for its first render. */
+    synchronized void carSetting(String key, int value) {
+        if (listener != null) listener.onCarSetting(key, value);
+        else carPreferences().edit().putInt(key, value).apply();
+    }
+
+    synchronized void takeCarSettings(org.json.JSONObject result) throws org.json.JSONException {
+        android.content.SharedPreferences prefs = carPreferences();
+        android.content.SharedPreferences.Editor clear = prefs.edit();
+        for (String key : new String[] { "music", "ambience", "timer" }) {
+            if (prefs.contains(key)) result.put(key, prefs.getInt(key, 0));
+            clear.remove(key);
+        }
+        if (prefs.contains("stage")) result.put("stage", prefs.getString("stage", ""));
+        clear.remove("stage").apply();
+    }
+
+    private void ensureCycle() {
+        if (cycleIds.length > 0) return;
+        org.json.JSONArray stages;
+        try {
+            stages = new org.json.JSONArray(carPreferences().getString("cycle", "[]"));
+            if (stages.length() == 0) stages = PlaybackOptions.get(context).stages;
+        } catch (org.json.JSONException invalid) {
+            stages = PlaybackOptions.get(context).stages;
+        }
+        cycleIds = new String[stages.length()];
+        cycleNames = new String[stages.length()];
+        cycleStages = new String[stages.length()];
+        cycleActiveId = carPreferences().getString("activeStage", "neutral");
+        for (int i = 0; i < stages.length(); i++) {
+            org.json.JSONObject entry = stages.optJSONObject(i);
+            cycleIds[i] = entry.optString("id");
+            cycleNames[i] = entry.optString("name");
+            cycleStages[i] = entry.optString("stage");
+            if (cycleIds[i].equals(cycleActiveId)) activeStageName = cycleNames[i];
+        }
+    }
+
+    synchronized void pickStage(String id) {
+        ensureCycle();
+        int at = java.util.Arrays.asList(cycleIds).indexOf(id.equals(cycleActiveId) ? "neutral" : id);
+        if (at >= 0) selectStage(at);
+    }
+
+    /** The selected soundstage, including a cycle restored before the page opens. */
     synchronized String stageName() {
+        ensureCycle();
         return activeStageName;
     }
 
@@ -322,13 +386,20 @@ final class MusicSession {
 
     /** Step `direction` (+1 or -1) through the cycle, wrapping round: the car's next, the widget's both ways. */
     synchronized void stepStage(int direction) {
+        ensureCycle();
         if (cycleIds.length == 0) return;
         int at = java.util.Arrays.asList(cycleIds).indexOf(cycleActiveId);
         int next = Math.floorMod(at + direction, cycleIds.length);
+        selectStage(next);
+    }
+
+    private void selectStage(int next) {
         cycleActiveId = cycleIds[next];
+        carPreferences().edit().putString("activeStage", cycleActiveId).apply();
         activeStageName = cycleNames[next];
         setStage(cycleStages[next]);
         if (listener != null) listener.onStage(cycleActiveId);
+        else carPreferences().edit().putString("stage", cycleActiveId).apply();
         SoundscapePlaybackService.refreshIfRunning();
     }
 
@@ -424,6 +495,7 @@ final class MusicSession {
     }
 
     synchronized void setVolume(float volume) {
+        carPreferences().edit().putFloat("musicGain", volume).apply();
         this.volume = volume;
         if (output != null && !scheduledRun) output.setVolume(volume, VOLUME_TIME_CONSTANT_SEC);
     }
@@ -1134,12 +1206,14 @@ final class MusicSession {
         return queueJson;
     }
 
-    /**
-     * A change to the listener's choice from Android Auto, made by the
-     * renderer's copy of the page's rules (MusicRenderer.editCatalog): a
-     * set toggled, or a filter chosen. Choosing what to hear from the car is
-     * a request to hear it, so with nothing playing the music starts first.
-     */
+    /** Playback menu edits must leave a paused or muted track that way. */
+    synchronized boolean editFromPlayback(String editJson) {
+        if (renderer == null) return false;
+        renderer.editCatalog(editJson);
+        return true;
+    }
+
+    /** Unlike a playback menu edit, choosing a set or filter from Browse starts music. */
     synchronized void editCatalog(String editJson) {
         // The rules run in the renderer, so the music has to be in the mix for
         // the edit to land at all: with its channel out, an edit was dropped.

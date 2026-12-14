@@ -81,9 +81,18 @@ function showStep(songId: number | null): void {
 }
 // The music's own levels. Reverb and room are the soundstage's on the phone
 // (the Soundstages tab), so the visualizer's level bars move only the volume.
+const VOLUME_KEY = 'thockdown:music-volume'
 let levels: SoundLevels = { volume: loadVolume(), reverb: 0, room: 0 }
 
-const VOLUME_KEY = 'thockdown:music-volume'
+export function followCarVolume(percent: number): void {
+  levels = { ...levels, volume: percent / 100 }
+  try {
+    localStorage.setItem(VOLUME_KEY, String(levels.volume))
+  } catch {
+    // The session keeps the setting even if storage is unavailable.
+  }
+  if (plugin) publish()
+}
 
 /** The music volume last set (the slider's fraction), or full on a first launch. */
 function loadVolume(): number {

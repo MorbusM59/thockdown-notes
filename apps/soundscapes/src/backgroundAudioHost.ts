@@ -83,7 +83,7 @@ export interface NativeSoundscapePlugin {
   publish(options: { entries: SessionEntry[]; currentId: string | null; currentName: string | null; masterVolume: number }): Promise<void>
   getState(): Promise<SessionState>
   /** The timer (timer.ts): how long a soundscape the listener plays runs, `seconds` 0 for no end, and the fade it ends over. */
-  setTimer(options: { seconds: number; fadeSec: number }): Promise<void>
+  setTimer(options: { seconds: number; fadeSec: number; duration: number }): Promise<void>
   /** Store and arm the schedule; turning it on applies its state at this moment. */
   setSchedule(schedule: NativeSchedule): Promise<void>
   /** The phone's media volume now, as a slider position 0..1 (a new schedule entry starts at it). */

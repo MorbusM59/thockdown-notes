@@ -233,6 +233,42 @@ binding (`started`). Media3 was not used: its session wants a `Player`, and
 ours is the renderer; the platform classes are what the service already
 used for its session and notification. Test with Google's Desktop Head Unit.
 
+#### Playback modes
+
+The shared Android media session normally offers standard previous, play/pause
+and next plus six mode actions. In a mode, two custom adjustment actions
+take the unreserved skip slots, followed by the mode button (return) and
+five choices. The host decides placement and overflow. Actual media-key
+skip callbacks still navigate tracks or scenes. The separate Browse tabs
+are unchanged. Other controllers of the same session, including the lock
+screen, can see the temporary metadata and actions too.
+
+| Mode | Arrows | Choices |
+|---|---|---|
+| Music volume | 5 percentage points | Channel switch, 25%, 50%, 75%, 100% |
+| Soundscape volume | 5 percentage points | Channel switch, 25%, 50%, 75%, 100% |
+| Song | Previous or next song | Artist filter or clear, song sets or all populated sets, Mix/Folder/Artist, Like more, remove artist |
+| Soundscape | Published cycle | Stormy Night, Wild Sea, Thunderstorm, Temple Grounds, Cloudburst |
+| Soundstage | Published cycle | Muted, Wide, Crisp, Amped, Thocky. Select again for Neutral |
+| Timer | Adjacent timer duration | Start or disable, 2 min, 5 min, 15 min, 1 h |
+
+The timer starts on Start, which closes the menu. Adjusting an enabled timer
+restarts the countdown at the new duration. Inactive timers remember the
+choice. The volume percentages use the phone's perceptual curve. Generated
+`playback-options.json` supplies the same curve, timer durations, fades and
+factory stages even before the phone UI opens.
+
+The mode title and artwork replace song metadata for ten seconds after the
+last interaction. Removing an artist requires a separate confirmation bound
+to the same song and artist. A different song, cancel or timeout invalidates
+it. This removes matching catalog entries from every set and leaves audio
+files on disk. Try it only with a disposable test library.
+
+For a head-unit check, verify the default transport, overflow and the return
+button in each mode, including while Maps shares the display. Check a cold
+start, a muted channel, playback paused during an edit, the artist confirmation
+timeout, and that reopening the phone reflects car changes.
+
 ### The home-screen widget
 
 `HomeWidget.java`, a fourth view of the session beside the notification, the lock screen and the car, in plain RemoteViews (no Glance: the app has no Kotlin or Compose, and both would cost megabytes for a few rows of buttons). Four layouts handed to the launcher together, which picks one per size on Android 12+ (before it, the 4x1 at every size): 2x1 art, play, next; 2x2 art and play over the music and soundscape toggles; 4x1 adds the title and the line Android Auto shows under it (`SoundscapePlaybackService.shown`, the one definition both read); 4x2 adds a second row of music, soundscape, schedule, visualizer and next, on one grid of five cells with the first row so next sits under play; 4x3 adds the song's progress (a Chronometer the launcher ticks, a bar redrawn at each tenth of the song while the screen is on) and soundstage and soundscape steppers. A soundscape stepped while none is heard is only chosen, as on the dashboard (`SoundscapeSession.controlStep`). Updates are pushed only on change: `refreshIfRunning` and `sourceChanged`, which every state change already calls, call `HomeWidget.changed`, coalesced per main-thread turn and skipped when the drawn state is the same; `updatePeriodMillis` is 0. Transport taps go to the service as the notification's do, toggles and steppers come back as broadcasts; a widget tap is a user interaction, which is what allows either to start the foreground service. The art opens the dashboard's pool song list, the text the dashboard, the eye the visualizer (`MainActivity.LAUNCH_TARGET`, `LaunchPlugin.takeTarget`, `src/launchTarget.ts`). The schedule switches on from the widget only when exact alarms are granted; otherwise its button opens the app. A widget cannot load the app's fonts: it is drawn in the system font.

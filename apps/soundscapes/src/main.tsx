@@ -3,6 +3,8 @@ import { installMixPorts } from '@thockdown/visualizer/sound/mixTransport'
 import { logPlayback } from './playbackLog'
 import ReactDOM from 'react-dom/client'
 import { installUncaughtFailureLog } from '@thockdown/audio/healthLog'
+import { nativeMusic, type CarSettings } from './nativeMusic'
+import { followCarVolume } from './mobileMusicPlayer'
 import { MobileSoundscapeApp } from './MobileSoundscapeApp'
 import { keepFocusOnPress } from '@thockdown/interaction/focusOwnership'
 import { installHoverTracking } from '@thockdown/interaction/hoverTracking'
@@ -34,8 +36,15 @@ installMixPorts({ log: logPlayback })
 // mouse-default: focus suppression, which only the mousedown default controls
 window.addEventListener('mousedown', keepFocusOnPress, { capture: true })
 
-ReactDOM.createRoot(document.getElementById('root')!).render(
-  <React.StrictMode>
-    <MobileSoundscapeApp />
-  </React.StrictMode>,
-)
+// Adopt changes made with the page closed before its effects publish stored defaults.
+function mount(car: CarSettings) {
+  if (car.music !== undefined) followCarVolume(car.music)
+  ReactDOM.createRoot(document.getElementById('root')!).render(
+    <React.StrictMode>
+      <MobileSoundscapeApp car={car} />
+    </React.StrictMode>,
+  )
+}
+
+if (nativeMusic) void nativeMusic.takeCarSettings().then(mount, () => mount({}))
+else mount({})
