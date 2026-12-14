@@ -9,6 +9,7 @@ import { failuresDebugLog } from '@thockdown/interaction/failuresDebugLog'
 import { beatTraceLog } from '@thockdown/visualizer/sound/beatTrace'
 import { nativeMusic } from './nativeMusic'
 import { clearFrameLog, frameLogOn, frameLogText, resumeFrameLog, setFrameLog, subscribeFrameLog } from './frameLog'
+import { displayTraceLog } from './useDisplayMode'
 import { layerTestOn, layerTrace, setLayerTest, subscribeLayerTrace } from './visualizerLayerTest'
 
 const SONG_FLAG = PLAYBACK_LOG_FLAG
@@ -71,6 +72,7 @@ const DEBUG_LOGS: readonly DebugLog[] = [
     subscribe: (listener) => { outputListeners.add(listener); return () => { outputListeners.delete(listener) } },
   },
   beatTraceLog,
+  displayTraceLog,
   {
     id: 'frames',
     label: 'Frames',

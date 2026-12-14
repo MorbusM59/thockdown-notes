@@ -27,10 +27,15 @@
  *
  * Every step is logged with `[display]` (traceDisplay), a handful of lines
  * per change and nothing between changes, which reaches `adb logcat` as the
- * WebView's console; the native half logs as ThockDisplay.
+ * WebView's console and, while switched on, to the Debugging section's
+ * Display log; the native half logs as ThockDisplay.
  */
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { createTraceLog } from '@thockdown/interaction/debugLogs'
 import { revealDisplay, setDisplayMode } from './display'
+
+/** The page's half of the display trace, a log of the Debugging section (`Display`), so a change can be read on the phone without adb. */
+export const displayTraceLog = createTraceLog({ id: 'display', label: 'Display', icon: 'fa-display', flag: 'thockdown:debug-display' })
 
 export interface DisplayMode {
   visualizer: boolean
@@ -111,6 +116,7 @@ function animationFrames(count: number): Promise<void> {
 
 export function traceDisplay(line: string): void {
   console.info(`[display] ${line}`)
+  if (displayTraceLog.isOn()) displayTraceLog.append(`${new Date().toTimeString().slice(0, 8)} ${line}`)
 }
 
 interface LongFrame extends PerformanceEntry {
