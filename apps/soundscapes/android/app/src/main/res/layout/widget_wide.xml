@@ -5,7 +5,7 @@
     android:background="@drawable/widget_background" android:padding="@dimen/widget_padding">
     <!-- 4x1: art, the text as Android Auto shows it, play, next. -->
     <ImageView android:id="@+id/widget_art" android:layout_width="@dimen/widget_button" android:layout_height="@dimen/widget_button"
-        android:src="@drawable/media_artwork" android:scaleType="centerCrop"
+        android:src="@drawable/launch_sphere" android:scaleType="centerCrop"
         android:contentDescription="Songs in the pool"/>
     <LinearLayout android:id="@+id/widget_text" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:layout_marginStart="@dimen/widget_gap"
         android:orientation="vertical" android:gravity="center_vertical">
