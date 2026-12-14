@@ -8,8 +8,8 @@
         <ImageView android:id="@+id/widget_art" android:layout_width="0dp" android:layout_weight="1" android:layout_height="match_parent" android:contentDescription="Songs in the pool"
              android:src="@drawable/launch_sphere" android:scaleType="fitCenter"/>
         <ImageView android:id="@+id/widget_play" android:layout_width="0dp" android:layout_weight="1" android:layout_height="match_parent" android:layout_marginStart="@dimen/widget_gap"
-            android:background="@drawable/widget_button" android:padding="8dp" android:src="@android:drawable/ic_media_play" android:scaleType="fitCenter"/>
+            android:background="@drawable/widget_button" android:tint="@color/widget_icon" android:padding="8dp" android:src="@android:drawable/ic_media_play" android:scaleType="fitCenter"/>
         <ImageView android:id="@+id/widget_next" android:layout_width="0dp" android:layout_weight="1" android:layout_height="match_parent" android:layout_marginStart="@dimen/widget_gap" android:contentDescription="Next"
-            android:background="@drawable/widget_button" android:padding="8dp" android:src="@android:drawable/ic_media_next" android:scaleType="fitCenter"/>
+            android:background="@drawable/widget_button" android:tint="@color/widget_icon" android:padding="8dp" android:src="@android:drawable/ic_media_next" android:scaleType="fitCenter"/>
     </LinearLayout>
 </LinearLayout>

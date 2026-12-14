@@ -1,10 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="widget_background">#04070F</color>
-    <color name="widget_button">#1A2236</color>
-    <color name="widget_button_on">#3D6BD6</color>
-    <color name="widget_text">#E8ECF6</color>
-    <color name="widget_text_secondary">#8D96AD</color>
     <dimen name="widget_radius">20dp</dimen>
     <!-- One spacing between everything; the outer padding is the same. -->
     <dimen name="widget_gap">6dp</dimen>

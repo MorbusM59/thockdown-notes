@@ -15,9 +15,9 @@
             android:textColor="@color/widget_text_secondary" android:textSize="12sp" android:singleLine="true" android:ellipsize="end"/>
     </LinearLayout>
     <ImageView android:id="@+id/widget_play" android:layout_width="@dimen/widget_button" android:layout_height="@dimen/widget_button" android:layout_marginStart="@dimen/widget_gap"
-        android:background="@drawable/widget_button" android:src="@android:drawable/ic_media_play"
+        android:background="@drawable/widget_button" android:tint="@color/widget_icon" android:src="@android:drawable/ic_media_play"
         android:scaleType="centerInside" android:padding="8dp"/>
     <ImageView android:id="@+id/widget_next" android:layout_width="@dimen/widget_button" android:layout_height="@dimen/widget_button" android:layout_marginStart="@dimen/widget_gap" android:contentDescription="Next"
-        android:background="@drawable/widget_button" android:src="@android:drawable/ic_media_next"
+        android:background="@drawable/widget_button" android:tint="@color/widget_icon" android:src="@android:drawable/ic_media_next"
         android:scaleType="centerInside" android:padding="8dp"/>
 </LinearLayout>
