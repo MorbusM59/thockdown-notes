@@ -31,11 +31,6 @@ final class LibraryView {
     final List<String> recentFilters = new ArrayList<>();
     String playMode = "mix";
 
-    boolean allActive() {
-        for (SetRow set : sets) if (!set.active) return false;
-        return !sets.isEmpty();
-    }
-
     String filterQuery = "";
     boolean filterOn = false;
 

@@ -433,7 +433,7 @@ final class MusicRenderer {
     }
 
     /** PREVIOUS (-1), through the history of what played, or NEXT (1) from the song playing (musicPool.ts), now. */
-    void jump(int direction) {
+    void jump(int direction, String grouping) {
         traceStep(direction > 0 ? "next" : "previous");
         stepsWaiting.incrementAndGet();
         post(() -> {
@@ -441,7 +441,9 @@ final class MusicRenderer {
             if (stage == null) return;
             trace("command runs");
             Integer from = current();
-            Song song = songFrom(isolate.evaluateJavaScriptAsync("musicJump(" + (from == null ? -1 : from) + ", " + direction + ")").get());
+            String group = grouping == null ? "" : ", " + JSONObject.quote(grouping);
+            Song song = songFrom(isolate.evaluateJavaScriptAsync("musicJump(" + (from == null ? -1 : from)
+                + ", " + direction + group + ")").get());
             rotated();
             if (song == null) return;
             stepTo(song);

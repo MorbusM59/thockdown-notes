@@ -200,7 +200,7 @@ final class SoundscapeSchedule {
     /** Store `json` (a schedule as fromJson reads it). */
     static void save(Context context, JSONObject json) {
         preferences(context).edit().putString(KEY, json.toString()).apply();
-        HomeWidget.changed();
+        SoundscapePlaybackService.refreshIfRunning();
     }
 
     /**

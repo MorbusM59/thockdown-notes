@@ -34,9 +34,10 @@
  * - musicChoose(songId, currentId): the same for a song chosen from the
  *   list (`chooseSong`), `currentId` (-1 for none) going back in as NEXT
  *   would put it;
- * - musicJump(currentId, direction): NEXT from `currentId` (1), or
+ * - musicJump(currentId, direction, grouping?): NEXT from `currentId` (1), or
  *   PREVIOUS (-1): the song before it in the history of what this renderer
- *   played (musicPlayHistory.ts, the desktop's), null when there is none;
+ *   played (musicPlayHistory.ts, the desktop's), null when there is none.
+ *   With a grouping, jump to the adjacent folder or artist in queue order;
  * - musicQueueJson(limit), musicPoolHolds(songId), musicEditCatalog(json):
  *   the queue, whether the pool holds a song, and the car's edits (below);
  * - musicRotationJson(): the rotation, for the service to store after a
@@ -63,7 +64,7 @@ import { RenderAheadEngine, type RenderedChunk } from '@thockdown/audio/renderAh
 import { StreamResampler } from '@thockdown/audio/resampler';
 import { getNextActiveSlotsForSelection, songArtistText, songTitleText } from '@thockdown/visualizer/shared/audioPlayer';
 import { EQ_BAND_FREQUENCIES_HZ, EQ_BAND_Q } from '@thockdown/visualizer/shared/musicEqCurve';
-import { likeSong, chooseSong, EMPTY_CATALOG, nextSong, poolOf, sanitizeCatalog, withPoolFilter, sanitizeRotation, settleRotation, stepBackRotation, type MusicCatalog, type MusicRotation, type RotationMove } from './musicLibrary';
+import { adjacentGroup, chooseSong, likeSong, EMPTY_CATALOG, nextSong, poolOf, sanitizeCatalog, withPoolFilter, sanitizeRotation, settleRotation, stepBackRotation, type MusicCatalog, type MusicRotation, type RotationMove } from './musicLibrary';
 import { currentHistorySongId, emptyPlayHistory, forgetSong, pushPlayed, stepBack as stepBackHistory } from '@thockdown/visualizer/shared/musicPlayHistory';
 import { decodeFullScaleStereo, encodeHalfScaleStereo, toBase64 } from '@thockdown/soundscape/halfScalePcm';
 import { SpectrumFrames } from '@thockdown/visualizer/visualizer/spectrumFrames';
@@ -260,38 +261,19 @@ scope.musicPoolHolds = (songId: number): string => {
  */
 scope.musicEditCatalog = (json: string): string => {
   const edit = JSON.parse(json) as {
-    set?: number; filter?: string; artist?: string; order?: boolean; like?: number;
-    songSets?: number; allSets?: boolean; removeArtist?: { id: number; artist: string };
+    set?: number; filter?: string; order?: boolean; like?: number; dislike?: number;
   };
   if (typeof edit.set === 'number') {
     catalog = { ...catalog, activeSetIds: getNextActiveSlotsForSelection(catalog.activeSetIds, edit.set, 'toggle') };
   } else if (typeof edit.filter === 'string') {
     catalog = withPoolFilter(catalog, edit.filter === '' ? { ...catalog.filter, enabled: false } : { query: edit.filter, enabled: true });
-  } else if (edit.artist?.trim()) {
-    // Limit the existing search syntax to the artist field and one quoted phrase.
-    catalog = withPoolFilter(catalog, { query: '$' + JSON.stringify(edit.artist.trim()), enabled: true });
   } else if (edit.order) {
     const playMode = catalog.playMode === 'mix' ? 'folder' : catalog.playMode === 'folder' ? 'artist' : 'mix';
     catalog = { ...catalog, playMode };
-  } else if (typeof edit.like === 'number') {
+  } else if (catalog.playMode === 'mix' && typeof edit.like === 'number') {
     catalog = likeSong(catalog, edit.like, 1);
-  } else if (edit.allSets) {
-    const used = new Set(catalog.songs.flatMap(song => song.setIds));
-    catalog = { ...catalog, activeSetIds: catalog.sets.map(set => set.slot).filter(slot => used.has(slot)) };
-  } else if (typeof edit.songSets === 'number') {
-    const song = catalog.songs.find(entry => entry.id === edit.songSets);
-    if (song) catalog = { ...catalog, activeSetIds: [...song.setIds] };
-  } else if (edit.removeArtist) {
-    // Match the exact catalog artist confirmed in the car. Never remove by a
-    // partial search, an empty tag or a stale song id. No files are deleted.
-    const { id, artist } = edit.removeArtist;
-    const target = artist.trim().toLowerCase();
-    const matches = (song: MusicCatalog['songs'][number]) => song.artist.trim().toLowerCase() === target;
-    if (target && catalog.songs.some(song => song.id === id && matches(song))) {
-      const songs = catalog.songs.filter(song => !matches(song));
-      const used = new Set(songs.flatMap(song => song.setIds));
-      catalog = { ...catalog, songs, activeSetIds: catalog.activeSetIds.filter(slot => used.has(slot)) };
-    }
+  } else if (catalog.playMode === 'mix' && typeof edit.dislike === 'number') {
+    catalog = likeSong(catalog, edit.dislike, -1);
   }
   return JSON.stringify(catalog);
 };
@@ -353,8 +335,14 @@ scope.musicPeekNext = (currentId: number): string => {
   return song ? JSON.stringify({ id: song.id, uri: song.filePath }) : 'null';
 };
 
-scope.musicJump = (currentId: number, direction: number): string => {
+scope.musicJump = (currentId: number, direction: number, grouping?: 'folder' | 'artist'): string => {
   settle();
+  if (grouping) {
+    const pool = poolCatalog();
+    if (pool.playMode !== grouping) return 'null';
+    const target = adjacentGroup(pool, rotation, currentId, direction);
+    return target === null ? 'null' : played(chooseSong(pool, rotation, currentId, target));
+  }
   const current = currentId < 0 ? null : currentId;
   if (direction > 0) return played(nextSong(poolCatalog(), rotation, current));
   // The renderer picks the next song as soon as the current one is decoded,
