@@ -429,15 +429,22 @@ export function nextSong(catalog: MusicCatalog, rotation: MusicRotation, current
 export function adjacentGroup(catalog: MusicCatalog, rotation: MusicRotation, currentId: number, direction: number): number | null {
   const pool = poolOf(catalog, rotation);
   const heard = pooledId(pool, catalog, currentId);
-  const first = new Map<string, number>();
+  // Each group's position, and its first song, in queue order.
+  const groupOf = new Map<string, number>();
+  const firsts: number[] = [];
   let index = -1;
   for (const song of pool) {
     const key = catalog.playMode === 'folder' ? songPathParts(song.filePath).slice(0, -1).join('/') : songArtistText(song);
-    if (!first.has(key)) first.set(key, song.id);
-    if (song.id === heard) index = [...first.keys()].indexOf(key);
+    let group = groupOf.get(key);
+    if (group === undefined) {
+      group = firsts.length;
+      groupOf.set(key, group);
+      firsts.push(song.id);
+    }
+    if (song.id === heard) index = group;
   }
-  if (index < 0 || first.size < 2) return null;
-  return [...first.values()][(index + direction + first.size) % first.size];
+  if (index < 0 || firsts.length < 2) return null;
+  return firsts[(index + direction + firsts.length) % firsts.length];
 }
 
 /** A song chosen from the list plays now (`musicPool.ts`'s `choose`); one the pool does not hold is played as given. */

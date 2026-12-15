@@ -8,7 +8,7 @@ import java.util.List;
 final class PlaybackMenu {
     static final long TIMEOUT_MS = 10_000;
     enum Mode {
-        MUSIC("Music volume", R.drawable.ic_auto_music_note),
+        MUSIC("Music volume", R.drawable.ic_auto_library_music),
         AMBIENCE("Soundscape volume", R.drawable.ic_auto_water_drop),
         SONG("Song", R.drawable.ic_auto_music_note),
         SCENE("Soundscape", R.drawable.ic_auto_landscape),
