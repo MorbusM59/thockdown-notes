@@ -34,6 +34,8 @@ import {
 } from '@thockdown/visualizer/shared/musicPool';
 import {
   createPoolMatcher,
+  songArtistText,
+  songPathParts,
   isAudioFilePath,
   defaultMusicSetName,
   EMPTY_POOL_FILTER,
@@ -421,6 +423,21 @@ function applied(move: QueueMove<MusicSongEntry>, rotation: MusicRotation): Rota
 export function nextSong(catalog: MusicCatalog, rotation: MusicRotation, currentId: number | null): RotationMove {
   const pool = poolOf(catalog, rotation);
   return applied(advance(pool, catalog.playMode, pooledId(pool, catalog, currentId)), rotation);
+}
+
+/** First track of each distinct group in queue order, including nested Android document paths. */
+export function adjacentGroup(catalog: MusicCatalog, rotation: MusicRotation, currentId: number, direction: number): number | null {
+  const pool = poolOf(catalog, rotation);
+  const heard = pooledId(pool, catalog, currentId);
+  const first = new Map<string, number>();
+  let index = -1;
+  for (const song of pool) {
+    const key = catalog.playMode === 'folder' ? songPathParts(song.filePath).slice(0, -1).join('/') : songArtistText(song);
+    if (!first.has(key)) first.set(key, song.id);
+    if (song.id === heard) index = [...first.keys()].indexOf(key);
+  }
+  if (index < 0 || first.size < 2) return null;
+  return [...first.values()][(index + direction + first.size) % first.size];
 }
 
 /** A song chosen from the list plays now (`musicPool.ts`'s `choose`); one the pool does not hold is played as given. */

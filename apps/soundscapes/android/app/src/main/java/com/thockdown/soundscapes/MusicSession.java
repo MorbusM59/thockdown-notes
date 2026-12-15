@@ -423,9 +423,13 @@ final class MusicSession {
         if (renderer != null) renderer.skip();
     }
 
-    synchronized void jump(int direction) {
+    void jump(int direction) {
+        jump(direction, null);
+    }
+
+    synchronized void jump(int direction, String grouping) {
         dropRetiring();
-        if (renderer != null) renderer.jump(direction);
+        if (renderer != null) renderer.jump(direction, grouping);
     }
 
     /**

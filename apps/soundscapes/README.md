@@ -236,21 +236,29 @@ used for its session and notification. Test with Google's Desktop Head Unit.
 #### Playback modes
 
 The shared Android media session normally offers standard previous, play/pause
-and next plus six mode actions. In a mode, two custom adjustment actions
+and next plus five menus and a Schedule on/off action. Schedule stays on
+the main screen and uses the same exact-alarm permission as the widget. In a mode, two custom adjustment actions
 take the unreserved skip slots, followed by the mode button (return) and
-five choices. The host decides placement and overflow. Actual media-key
+three or five choices. The host decides placement and overflow. Actual media-key
 skip callbacks still navigate tracks or scenes. The separate Browse tabs
 are unchanged. Other controllers of the same session, including the lock
 screen, can see the temporary metadata and actions too.
 
 | Mode | Arrows | Choices |
 |---|---|---|
-| Music volume | 5 percentage points | Channel switch, 25%, 50%, 75%, 100% |
-| Soundscape volume | 5 percentage points | Channel switch, 25%, 50%, 75%, 100% |
-| Song | Previous or next song | Artist filter or clear, song sets or all populated sets, Mix/Folder/Artist, Like more, remove artist |
-| Soundscape | Published cycle | Stormy Night, Wild Sea, Thunderstorm, Temple Grounds, Cloudburst |
-| Soundstage | Published cycle | Muted, Wide, Crisp, Amped, Thocky. Select again for Neutral |
-| Timer | Adjacent timer duration | Start or disable, 2 min, 5 min, 15 min, 1 h |
+| Volume | 5 percentage points | Music, Soundscape, Mute or Unmute |
+| Song | Previous or next song | Mix/Folder/Artist, then Dislike song and Like song in Mix or previous and next folder or artist |
+| Soundscape | Published cycle | Thunderstorm, Temple Grounds, Cloudburst, Stormy Night, Wild Sea |
+| Soundstage | Published cycle | Muted, Crisp, Thocky, Wide, Amped. Select again for Neutral |
+| Timer | Adjacent timer duration | Start or disable, 2 min, 15 min |
+
+Volume remembers the selected channel while the service runs. The title,
+artwork and brackets in the subtitle identify the channel being adjusted.
+
+The first Song choice cycles Mix, Folder and Artist. Ratings change by one
+step without skipping. Group navigation wraps through the active queue and
+plays the first track in the adjacent folder or artist. With only one group
+the track stays put. These actions keep the menu open.
 
 The timer starts on Start, which closes the menu. Adjusting an enabled timer
 restarts the countdown at the new duration. Inactive timers remember the
@@ -259,14 +267,12 @@ choice. The volume percentages use the phone's perceptual curve. Generated
 factory stages even before the phone UI opens.
 
 The mode title and artwork replace song metadata for ten seconds after the
-last interaction. Removing an artist requires a separate confirmation bound
-to the same song and artist. A different song, cancel or timeout invalidates
-it. This removes matching catalog entries from every set and leaves audio
-files on disk. Try it only with a disposable test library.
+last interaction. The subtitle lists the choices in button order, separated
+by ` | `. Action feedback takes priority.
 
 For a head-unit check, verify the default transport, overflow and the return
 button in each mode, including while Maps shares the display. Check a cold
-start, a muted channel, playback paused during an edit, the artist confirmation
+start, a muted channel, playback paused during an edit, the menu
 timeout, and that reopening the phone reflects car changes.
 
 ### The home-screen widget

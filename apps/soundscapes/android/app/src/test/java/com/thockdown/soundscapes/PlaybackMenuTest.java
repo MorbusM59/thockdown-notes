@@ -14,16 +14,17 @@ public class PlaybackMenuTest {
     private final PlaybackMenu menu = new PlaybackMenu();
 
     private void build() {
-        menu.build(true, false, false, true, "mix", 12, "Ada", new String[] { "A", "B", "C", "D", "E" });
+        menu.build(true, false, "mix", new String[] { "A", "B", "C", "D", "E" });
     }
 
     @Test public void defaultUsesStandardSkipsAndEachModeFitsEightSlots() {
-        build();
+        menu.buildMain(false);
         assertEquals(6, menu.buttons.size());
         for (PlaybackMenu.Mode mode : PlaybackMenu.Mode.values()) {
             menu.enter(mode, 100);
             build();
-            assertEquals(8, menu.buttons.size());
+            boolean compact = mode != PlaybackMenu.Mode.SCENE && mode != PlaybackMenu.Mode.STAGE;
+            assertEquals(compact ? 6 : 8, menu.buttons.size());
             Set<String> ids = new HashSet<>();
             for (PlaybackMenu.Button button : menu.buttons) {
                 assertTrue(ids.add(button.id));
@@ -35,12 +36,50 @@ public class PlaybackMenuTest {
         }
     }
 
+    @Test public void scheduleTogglesOnMainAndVolumeRemembersItsChannel() {
+        menu.buildMain(false);
+        assertEquals("Volume | Song | Soundscape | Soundstage | Timer | Schedule on", menu.choiceLabels());
+        String enable = menu.buttons.get(5).id;
+        assertEquals("scheduleOn", menu.command(enable, 1));
+        menu.buildMain(true);
+        assertNull(menu.mode);
+        assertNull(menu.command(enable, 2));
+        assertEquals("scheduleOff", menu.command(menu.buttons.get(5).id, 2));
+        menu.enter(PlaybackMenu.Mode.MUSIC, 3);
+        build();
+        String muteMusic = menu.buttons.get(5).id;
+        menu.enter(PlaybackMenu.Mode.valueOf(menu.command(menu.buttons.get(4).id, 4)), 4);
+        build();
+        assertNull(menu.command(muteMusic, 5));
+        assertEquals("Music | [Soundscape] | Mute", menu.choiceLabels());
+        menu.enter(null, 6);
+        menu.buildMain(true);
+        assertEquals("AMBIENCE", menu.command(menu.buttons.get(0).id, 7));
+    }
+
+    @Test public void subtitleFollowsCurrentChoicesInButtonOrder() {
+        menu.enter(PlaybackMenu.Mode.SCENE, 0);
+        build();
+        assertEquals("A | B | C | D | E", menu.choiceLabels());
+        menu.enter(PlaybackMenu.Mode.MUSIC, 1);
+        build();
+        assertEquals("[Music] | Soundscape | Mute", menu.choiceLabels());
+        menu.build(false, false, "mix", null);
+        assertEquals("[Music] | Soundscape | Unmute", menu.choiceLabels());
+        menu.enter(PlaybackMenu.Mode.TIMER, 2);
+        build();
+        assertEquals("Start timer | 2 min | 15 min", menu.choiceLabels());
+        menu.enter(PlaybackMenu.Mode.SONG, 3);
+        build();
+        assertEquals("Mix | Dislike song | Like song", menu.choiceLabels());
+    }
+
     @Test public void idleTimeoutAndStaleActions() {
         menu.enter(PlaybackMenu.Mode.MUSIC, 0);
         build();
-        String volume = menu.buttons.get(4).id;
+        String volume = menu.buttons.get(5).id;
         menu.touch(9000);
-        assertEquals("pick0", menu.command(volume, 18999));
+        assertEquals("off", menu.command(volume, 18999));
         assertNull(menu.command(volume, 19000));
         menu.enter(PlaybackMenu.Mode.TIMER, 20000);
         build();
@@ -50,33 +89,42 @@ public class PlaybackMenuTest {
         assertEquals(45, PlaybackMenu.volumeStep(50, -1));
     }
 
-    @Test public void removalNeedsFreshConfirmationForTheSameArtistAndSong() {
+    @Test public void songAndTimerKeepThreeChoicesWhenStateChanges() {
         menu.enter(PlaybackMenu.Mode.SONG, 0);
-        build();
-        assertEquals("order", menu.command(menu.buttons.get(5).id, 1));
-        assertEquals("like", menu.command(menu.buttons.get(6).id, 1));
-        String request = menu.buttons.get(7).id;
-        menu.ask(12, " ");
-        build();
-        assertEquals(8, menu.buttons.size());
-        menu.ask(12, "Ada");
-        build();
-        assertEquals(2, menu.buttons.size());
-        assertNull(menu.command(request, 2));
-        String confirm = menu.buttons.get(1).id;
-        assertNull(menu.command(confirm, 10000));
-        assertFalse(menu.confirming(13, "Ada"));
-        menu.ask(12, "Ada");
-        build();
-        assertNull(menu.command(confirm, 3));
-        assertFalse(menu.confirming(12, "Ada Trio"));
-        menu.enter(null, 4);
-        build();
-        assertNull(menu.command(confirm, 5));
+        menu.build(true, false, "folder", null);
+        assertEquals("Folder | Previous folder | Next folder", menu.choiceLabels());
+        assertNull(menu.command("soundkeeper.SONG.like", 1));
+        String previousFolder = menu.buttons.get(4).id;
+        assertEquals("previousFolder", menu.command(previousFolder, 1));
+        menu.build(true, false, "artist", null);
+        assertEquals("Artist | Previous artist | Next artist", menu.choiceLabels());
+        assertNull(menu.command(previousFolder, 1));
+        assertEquals("nextArtist", menu.command(menu.buttons.get(5).id, 1));
+
+        menu.enter(PlaybackMenu.Mode.TIMER, 2);
+        menu.build(true, true, "", null);
+        assertEquals("Disable timer | 2 min | 15 min", menu.choiceLabels());
+        assertEquals(R.drawable.ic_auto_preset_2m, menu.buttons.get(4).icon);
+        assertEquals(R.drawable.ic_auto_preset_15m, menu.buttons.get(5).icon);
     }
 
     private JSONObject asset(String name) throws Exception {
         return new JSONObject(new String(Files.readAllBytes(Paths.get("src/main/assets/" + name + ".json")), java.nio.charset.StandardCharsets.UTF_8));
+    }
+
+    @Test public void quickPicksPutOverflowChoicesLast() throws Exception {
+        PlaybackOptions options = new PlaybackOptions(asset("playback-options"));
+        menu.enter(PlaybackMenu.Mode.SCENE, 0);
+        menu.build(true, false, "mix", options.namesOf(PlaybackMenu.SCENES));
+        assertEquals("Thunderstorm | Temple Grounds | Cloudburst | Stormy Night | Wild Sea", menu.choiceLabels());
+        assertEquals(R.drawable.ic_auto_thunderstorm, menu.buttons.get(6).icon);
+        assertEquals(R.drawable.ic_auto_waves, menu.buttons.get(7).icon);
+
+        menu.enter(PlaybackMenu.Mode.STAGE, 1);
+        menu.build(true, false, "mix", options.namesOf(PlaybackMenu.STAGES));
+        assertEquals("Muted | Crisp | Thocky | Wide | Amped", menu.choiceLabels());
+        assertEquals(R.drawable.ic_auto_surround_sound, menu.buttons.get(6).icon);
+        assertEquals(R.drawable.ic_auto_bolt, menu.buttons.get(7).icon);
     }
 
     @Test public void quickPicksExistBeforeThePageOpens() throws Exception {

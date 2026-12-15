@@ -231,24 +231,21 @@ public class SoundscapePlaybackService extends MediaBrowserService {
             ? music.listenerGain() : soundscape.listenerGain());
     }
 
-    private String artist() {
-        org.json.JSONObject song = music.heardEntry();
-        return song == null ? "" : song.optString("artist", "").trim();
-    }
-
     /** Only override the media session. The queue, notification and widget still refer to the real track. */
     private void publishMenu(MediaMetadata.Builder metadata) {
+        if (menu.mode == null) {
+            menu.buildMain(SoundscapeSchedule.load(this).enabled);
+            if (!feedback.isEmpty()) metadata.putString(MediaMetadata.METADATA_KEY_ARTIST, feedback);
+            return;
+        }
         boolean songMode = menu.mode == PlaybackMenu.Mode.SONG;
         if (songMode && songLibrary == null) songLibrary = LibraryView.of(music.catalog());
         boolean channel = menu.mode == PlaybackMenu.Mode.MUSIC ? music.channelOn() : soundscape.channelOn();
         Integer song = songMode ? music.heardSong() : null;
-        String artist = songMode ? artist() : "";
-        menu.build(channel, soundscape.timerSeconds() > 0, songMode && songLibrary.filterOn,
-            songMode && songLibrary.allActive(), songMode ? songLibrary.playMode : "", song, artist,
+        menu.build(channel, soundscape.timerSeconds() > 0, songMode ? songLibrary.playMode : "",
             PlaybackOptions.get(this).namesOf(menu.mode == PlaybackMenu.Mode.SCENE ? PlaybackMenu.SCENES : PlaybackMenu.STAGES));
-        if (menu.mode == null) return;
         String value;
-        String detail = music.isActive() ? music.title() : soundscape.title();
+        String detail = menu.choiceLabels();
         switch (menu.mode) {
             case MUSIC:
             case AMBIENCE:
@@ -256,12 +253,6 @@ public class SoundscapePlaybackService extends MediaBrowserService {
                 break;
             case SONG:
                 value = song == null ? "No current song" : music.title();
-                detail = artist + (artist.isEmpty() ? "" : " · ") + songLibrary.playMode;
-                if (songLibrary.filterOn) detail += " · " + songLibrary.filterQuery;
-                if (menu.confirming(song, artist)) {
-                    value = "Remove " + artist + " from all sets?";
-                    detail = "Cancel or confirm";
-                }
                 break;
             case SCENE:
                 value = soundscape.name();
@@ -285,7 +276,18 @@ public class SoundscapePlaybackService extends MediaBrowserService {
         String command = menu.command(action, now);
         if (command == null) return;
         feedback = "";
-        if (menu.mode == null) {
+        MAIN.removeCallbacks(expireMenu);
+        if ("scheduleOn".equals(command) || "scheduleOff".equals(command)) {
+            boolean on = "scheduleOn".equals(command);
+            Transport.request(this, Transport.Source.MEDIA, Transport.Intent.SCHEDULE_STATE, command, () -> {
+                SoundscapeSchedule.setEnabled(this, on);
+                if (SoundscapeSchedule.load(this).enabled != on) {
+                    feedback = on && !SoundscapeSchedule.canArm(this)
+                        ? "Allow alarms on your phone" : "Check schedule on your phone";
+                    MAIN.postDelayed(expireMenu, PlaybackMenu.TIMEOUT_MS);
+                }
+            });
+        } else if (menu.mode == null || "MUSIC".equals(command) || "AMBIENCE".equals(command)) {
             menu.enter(PlaybackMenu.Mode.valueOf(command), now);
         } else if ("exit".equals(command)) {
             closeMenu();
@@ -312,12 +314,12 @@ public class SoundscapePlaybackService extends MediaBrowserService {
             case MUSIC:
             case AMBIENCE:
                 boolean isMusic = menu.mode == PlaybackMenu.Mode.MUSIC;
-                if (direction == 0 && choice < 0) {
+                if (direction == 0) {
                     if (isMusic) switchMusicChannel("on".equals(command));
                     else switchSoundscapeChannel("on".equals(command));
                     break;
                 }
-                int percent = choice < 0 ? PlaybackMenu.volumeStep(level(), direction) : 25 * (choice + 1);
+                int percent = PlaybackMenu.volumeStep(level(), direction);
                 float gain = PlaybackOptions.get(this).gains[percent];
                 if (isMusic) music.setVolume(gain);
                 else soundscape.setListenerGain(gain);
@@ -366,25 +368,18 @@ public class SoundscapePlaybackService extends MediaBrowserService {
     // Runs inside a Transport request (TransportContractTest).
     private void songAction(String command) {
         Integer id = music.heardSong();
-        String artist = artist();
-        if ("cancel".equals(command)) {
-            menu.cancel();
-        } else if (command.startsWith("confirm")) {
-            if (!menu.confirming(id, artist)) return;
-            menu.cancel();
-            java.util.Map<String, Object> target = new java.util.HashMap<>();
-            target.put("artist", artist);
-            target.put("id", id);
-            editSong("removeArtist", new org.json.JSONObject(target));
-        } else if ("clear".equals(command)) editSong("filter", "");
-        else if ("order".equals(command) || "allSets".equals(command)) editSong(command, true);
-        else if (id == null) feedback = "No current song";
-        else if ("songSets".equals(command) || "like".equals(command)) {
-            if ("like".equals(command)) feedback = "Like more · " + music.title();
-            editSong(command, id);
-        } else if (artist.isEmpty()) feedback = "No artist tag";
-        else if ("artist".equals(command)) editSong("artist", artist);
-        else if ("remove".equals(command)) menu.ask(id, artist);
+        switch (command) {
+            case "order": editSong("order", true); break;
+            case "like":
+            case "dislike":
+                if (id == null) feedback = "No current song";
+                else editSong(command, id);
+                break;
+            case "previousFolder": music.jump(-1, "folder"); break;
+            case "nextFolder": music.jump(1, "folder"); break;
+            case "previousArtist": music.jump(-1, "artist"); break;
+            case "nextArtist": music.jump(1, "artist"); break;
+        }
     }
 
     // --- Browsing (Android Auto) ---
@@ -605,8 +600,9 @@ public class SoundscapePlaybackService extends MediaBrowserService {
     // --- The controls, on both together ---
 
     private boolean active() {
-        // Keep the unmute action reachable when music was the only active channel.
-        return soundscape.isActive() || music.isActive() || menu.mode == PlaybackMenu.Mode.MUSIC;
+        // Keep the unmute action reachable when the only active channel was muted.
+        return soundscape.isActive() || music.isActive()
+            || menu.mode == PlaybackMenu.Mode.MUSIC || menu.mode == PlaybackMenu.Mode.AMBIENCE;
     }
 
     /** Resume what is paused; with nothing at all, the soundscape last heard (as before there was music). */

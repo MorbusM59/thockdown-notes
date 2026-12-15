@@ -8,7 +8,7 @@ import java.util.List;
 final class PlaybackMenu {
     static final long TIMEOUT_MS = 10_000;
     enum Mode {
-        MUSIC("Music volume", R.drawable.ic_auto_volume_up),
+        MUSIC("Music volume", R.drawable.ic_auto_music_note),
         AMBIENCE("Soundscape volume", R.drawable.ic_auto_water_drop),
         SONG("Song", R.drawable.ic_auto_music_note),
         SCENE("Soundscape", R.drawable.ic_auto_landscape),
@@ -33,47 +33,30 @@ final class PlaybackMenu {
         }
     }
 
-    static final String[] SCENES = { "stormy-night", "wild-sea", "storm", "temple", "cloudburst" };
-    static final String[] STAGES = { "muted", "wide", "crisp", "amped", "thocky" };
-    static final int[] TIMES = { 120, 300, 900, 3600 };
-    private static final int[] SCENE_ICONS = { R.drawable.ic_auto_thunderstorm, R.drawable.ic_auto_waves,
-        R.drawable.ic_auto_flash_on, R.drawable.ic_auto_temple_buddhist, R.drawable.ic_auto_cloud };
-    private static final int[] STAGE_ICONS = { R.drawable.ic_auto_grain, R.drawable.ic_auto_surround_sound,
-        R.drawable.ic_auto_auto_awesome, R.drawable.ic_auto_bolt, R.drawable.ic_auto_piano };
-    private static final int[] LEVEL_ICONS = { R.drawable.ic_auto_preset_25, R.drawable.ic_auto_preset_50,
-        R.drawable.ic_auto_preset_75, R.drawable.ic_auto_preset_100 };
-    private static final int[] TIME_ICONS = { R.drawable.ic_auto_preset_2m, R.drawable.ic_auto_preset_5m,
-        R.drawable.ic_auto_preset_15m, R.drawable.ic_auto_preset_1h };
+    // Put the three direct choices first, then the two overflow choices.
+    static final String[] SCENES = { "storm", "temple", "cloudburst", "stormy-night", "wild-sea" };
+    static final String[] STAGES = { "muted", "crisp", "thocky", "wide", "amped" };
+    static final int[] TIMES = { 120, 900 };
+    private static final int[] SCENE_ICONS = { R.drawable.ic_auto_flash_on, R.drawable.ic_auto_temple_buddhist,
+        R.drawable.ic_auto_cloud, R.drawable.ic_auto_thunderstorm, R.drawable.ic_auto_waves };
+    private static final int[] STAGE_ICONS = { R.drawable.ic_auto_grain, R.drawable.ic_auto_auto_awesome,
+        R.drawable.ic_auto_piano, R.drawable.ic_auto_surround_sound, R.drawable.ic_auto_bolt };
+    private static final int[] TIME_ICONS = { R.drawable.ic_auto_preset_2m, R.drawable.ic_auto_preset_15m };
 
     Mode mode;
+    // Both volume channels share one main action. Keep their command IDs distinct.
+    private Mode volumeChannel = Mode.MUSIC;
     long deadline;
-    private Integer pendingSong;
-    private String pendingArtist;
-    private int confirmation;
     final List<Button> buttons = new ArrayList<>();
 
     void enter(Mode next, long now) {
         mode = next;
+        if (next == Mode.MUSIC || next == Mode.AMBIENCE) volumeChannel = next;
         deadline = next == null ? 0 : now + TIMEOUT_MS;
-        cancel();
     }
 
     void touch(long now) {
         if (mode != null) deadline = now + TIMEOUT_MS;
-    }
-
-    void cancel() { pendingSong = null; pendingArtist = null; }
-
-    void ask(Integer song, String artist) {
-        if (mode != Mode.SONG || song == null || artist.trim().isEmpty()) return;
-        pendingSong = song;
-        pendingArtist = artist;
-        confirmation++;
-    }
-
-    boolean confirming(Integer song, String artist) {
-        if (pendingSong == null || !pendingSong.equals(song) || !pendingArtist.equals(artist)) cancel();
-        return pendingSong != null;
     }
 
     static int volumeStep(int percent, int direction) {
@@ -90,6 +73,22 @@ final class PlaybackMenu {
         buttons.add(new Button(mode, command, label, icon));
     }
 
+    /** List the choices in action order, leaving out the shared navigation controls. */
+    String choiceLabels() {
+        StringBuilder labels = new StringBuilder();
+        for (Button button : buttons) {
+            switch (button.command) {
+                case "back":
+                case "forward":
+                case "exit":
+                    continue;
+            }
+            if (labels.length() > 0) labels.append(" | ");
+            labels.append(button.label);
+        }
+        return labels.toString();
+    }
+
     /** Return a command only if the host is showing a currently valid action. */
     String command(String id, long now) {
         if (mode != null && now >= deadline) return null;
@@ -99,40 +98,46 @@ final class PlaybackMenu {
         return null;
     }
 
-    /** `picks`: the names of the mode's quick picks (SCENES or STAGES, in order), read from the shared catalog. */
-    void build(boolean channel, boolean timerOn, boolean filtered, boolean all, String order, Integer song, String artist, String[] picks) {
+    void buildMain(boolean scheduled) {
         buttons.clear();
-        if (mode == null) {
-            for (Mode choice : Mode.values()) add(choice.name(), choice.label, choice.icon);
-            return;
+        add(volumeChannel.name(), "Volume", R.drawable.ic_auto_volume_up);
+        for (Mode choice : new Mode[] { Mode.SONG, Mode.SCENE, Mode.STAGE, Mode.TIMER }) {
+            add(choice.name(), choice.label, choice.icon);
         }
-        if (confirming(song, artist)) {
-            add("cancel", "Cancel", R.drawable.ic_auto_close);
-            add("confirm" + confirmation, "Remove " + artist + " from all sets", R.drawable.ic_auto_check);
-            return;
-        }
+        add(scheduled ? "scheduleOff" : "scheduleOn", scheduled ? "Schedule off" : "Schedule on",
+            scheduled ? R.drawable.ic_auto_schedule_off : R.drawable.ic_widget_schedule);
+    }
+
+    /** `picks`: the names of the mode's quick picks (SCENES or STAGES, in order), read from the shared catalog. */
+    void build(boolean channel, boolean timerOn, String order, String[] picks) {
+        buttons.clear();
         // The first two custom actions can occupy the unreserved skip slots.
         boolean numeric = mode == Mode.MUSIC || mode == Mode.AMBIENCE || mode == Mode.TIMER;
         add("back", numeric ? "Decrease" : "Previous", numeric ? R.drawable.ic_auto_remove : R.drawable.ic_auto_arrow_back);
         add("forward", numeric ? "Increase" : "Next", numeric ? R.drawable.ic_auto_add : R.drawable.ic_auto_arrow_forward);
-        add("exit", mode.label + " · Return to playback", mode.icon);
+        boolean volume = mode == Mode.MUSIC || mode == Mode.AMBIENCE;
+        add("exit", (volume ? "Volume" : mode.label) + " · Return to playback",
+            volume ? R.drawable.ic_auto_volume_up : mode.icon);
         switch (mode) {
             case MUSIC:
             case AMBIENCE:
+                add("MUSIC", mode == Mode.MUSIC ? "[Music]" : "Music", Mode.MUSIC.icon);
+                add("AMBIENCE", mode == Mode.AMBIENCE ? "[Soundscape]" : "Soundscape", Mode.AMBIENCE.icon);
                 add(channel ? "off" : "on", channel ? "Mute" : "Unmute",
                     channel ? R.drawable.ic_auto_volume_off : R.drawable.ic_auto_volume_up);
-                for (int i = 0; i < 4; i++) add("pick" + i, (i + 1) * 25 + "%", LEVEL_ICONS[i]);
                 break;
             case SONG:
-                add(filtered ? "clear" : "artist", filtered ? "Clear filter" : "Filter by artist",
-                    filtered ? R.drawable.ic_auto_filter_alt_off : R.drawable.ic_auto_filter_alt);
-                add(all ? "songSets" : "allSets", all ? "Song sets" : "All sets",
-                    all ? R.drawable.ic_auto_library_music : R.drawable.ic_auto_select_all);
-                boolean mix = "mix".equals(order), folder = "folder".equals(order);
+                boolean folder = "folder".equals(order);
+                boolean mix = !folder && !"artist".equals(order);
                 add("order", mix ? "Mix" : folder ? "Folder" : "Artist",
                     mix ? R.drawable.ic_auto_shuffle : folder ? R.drawable.ic_auto_folder : R.drawable.ic_auto_person);
-                add("like", "Like more", R.drawable.ic_auto_thumb_up);
-                add("remove", "Remove artist…", R.drawable.ic_auto_person_remove);
+                if (mix) {
+                    add("dislike", "Dislike song", R.drawable.ic_auto_thumb_down);
+                    add("like", "Like song", R.drawable.ic_auto_thumb_up);
+                } else {
+                    add(folder ? "previousFolder" : "previousArtist", "Previous " + order, R.drawable.ic_auto_skip_previous);
+                    add(folder ? "nextFolder" : "nextArtist", "Next " + order, R.drawable.ic_auto_skip_next);
+                }
                 break;
             case SCENE:
             case STAGE:
@@ -143,7 +148,7 @@ final class PlaybackMenu {
             case TIMER:
                 add(timerOn ? "disable" : "start", timerOn ? "Disable timer" : "Start timer",
                     timerOn ? R.drawable.ic_auto_timer_off : R.drawable.ic_auto_timer);
-                for (int i = 0; i < 4; i++) add("pick" + i, duration(TIMES[i]), TIME_ICONS[i]);
+                for (int i = 0; i < TIMES.length; i++) add("pick" + i, duration(TIMES[i]), TIME_ICONS[i]);
                 break;
         }
     }
