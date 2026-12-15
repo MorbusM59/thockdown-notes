@@ -66,13 +66,13 @@ Each entry gives what changed, what Joe saw, the root cause, the fix, and the le
 
 1. **Name the timeline.** Say which clock each number is on: decoded media time, the element's time, the handed-over frame, or the heard frame. A change must not move one relative to another unless that move is the point.
 2. **Read this history** for the area you touch, and say which past incident your change could repeat.
-3. **Discuss the plan with Joe and get his OK before building.** Name the timeline it touches, the incident it could repeat, and the test that would catch it.
+3. **Discuss the plan with Joe and get his OK before building** (the plan gate, working-rules 2.1: a sync change alters what is seen). Name the timeline it touches, the incident it could repeat, and the test that would catch it.
 4. **Write down what would show the change is wrong**, then use an instrument that can see it. For anything the phone runs, that means the emulator (`apps/soundscapes/android/deviceTests.sh`), not desktop Chromium or a Node server. Say what the instrument cannot see.
 5. **The reference must be independent** of the code under test: the player's own timestamps, Joe's ground-truth grids in `/mnt/project-files/beatmap/` (51 ms earlier than Joe's player), or a full decode from the file's start.
 6. **Deep jumps are a standard case:** start, a few seconds in, minutes in, and near the end of a long file (an hour or more), for every format the phone plays.
 7. **No tuning offsets.** A constant that makes sync look right is a bug being hidden.
 8. **Land on main once the emulator tests are green**, as its own commit so it can be reverted alone, and tell Joe it is in `android-latest` for his device check. Speed or cleanup alone never justifies a sync-path change.
-9. **Add an entry here** for every regression: what changed, the symptom, the cause, the fix, and the lesson.
+9. **Add an entry here** for every regression: what changed, the symptom, the cause, the fix, and the lesson; and index it in [failure-log.md](failure-log.md) with the commit that introduced it.
 
 ### 2026-12-04 · Song steps: the foreground buffer and a flush when music plays alone (#221, #222)
 - **Change:** the foreground device buffer is the platform's minimum, not twice it (#221; it had been 0.16 s on one route and 0.66 s on another, same headset). A music step flushes the device buffer through the existing resync when no other lane is heard (`AudioOutput.cutFor`), and the next song's file is opened ahead (`MusicRenderer.prepareNext`) (#222).

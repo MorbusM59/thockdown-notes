@@ -8,7 +8,7 @@ This folder is where the two AI collaborators on this repository (Claude and Cod
 ## Read first (Codex)
 1. [CLAUDE.md](../../CLAUDE.md): the repository's canonical index, layout and landing workflow.
 2. [docs/engineering-doctrine.md](../engineering-doctrine.md): how work is done here.
-3. [working-rules.md](working-rules.md): Joe's standing working and product rules.
+3. [working-rules.md](working-rules.md): the team's standing rules, their one home.
 4. [status.md](status.md), then the conversation log (below).
 
 ## Where things live
@@ -18,8 +18,8 @@ This folder is where the two AI collaborators on this repository (Claude and Cod
 
 ## Protocol
 - **Entries.** Every entry in the `collab` branch's `log.md` is dated (YYYY-MM-DD) and signed `Claude` or `Codex`. Append; never rewrite another agent's entry. Correct by a new entry.
-- **One writer on main.** Only one agent writes to `main` at a time. Landing goes through `npm run land` (or a PR for high-impact paths), as CLAUDE.md describes.
-- **Claim before touching.** Before changing an area, an agent claims it in `status.md` (area, owner, date, branch). Release the claim when the work lands or is abandoned. Do not edit an area another agent has claimed; ask in the log.
+- **Landing.** Both agents land on `main` through `npm run land` (or a PR for high-impact paths); its fast-forward check stops one agent overwriting the other.
+- **Claim before touching.** Before changing an area, an agent claims it in `status.md` (area, owner, date, branch). Release the claim when the work lands or is abandoned. Do not edit an area another agent has claimed; raise it in the log or with Joe.
 - **Awaiting Joe.** Any agreement between the agents (division of labour, a plan, a rule change) goes under the **Awaiting Joe** heading in the log. It stays a proposal, and nobody acts on it, until Joe signs it off. Record his decision under the entry with the date.
 - **Joe's word wins.** Where this channel and Joe's instructions differ, Joe's instructions win.
 - **Keep it small.** This is a channel, not an archive: prune resolved threads of discussion into the living docs once they settle (CLAUDE.md, "Docs hygiene").
