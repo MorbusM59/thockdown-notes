@@ -21,6 +21,7 @@ import { MUSIC_SET_DROP_NEW_ATTRIBUTE, MUSIC_SET_DROP_SLOT_ATTRIBUTE, readMusicL
 import { musicLibraryReads } from '@thockdown/visualizer/shared/musicLibraryReads'
 import { formatSongDuration } from './songDuration'
 import { useSongListCurtain } from './useSongListCurtain'
+import { installRenderAhead } from '@thockdown/interaction/renderAhead'
 import { readSetListCurtainRows } from './songListCurtainRows'
 
 /**
@@ -199,6 +200,11 @@ function MusicLibrarySet({ scrollerRef, set, grouping, filter, editsOnTap, showL
   const shownSlot = loaded?.slot ?? slot
   const groups = useMemo(() => groupMusicSetList(loaded?.songs ?? [], grouping, filter), [loaded, grouping, filter])
   const listRef = useRef<HTMLDivElement | null>(null)
+  useEffect(() => {
+    const scroller = scrollerRef.current
+    const list = listRef.current
+    return scroller && list ? installRenderAhead(scroller, list, '.options-music-song-row') : undefined
+  }, [scrollerRef])
   useSongListCurtain(
     scrollerRef,
     listRef,

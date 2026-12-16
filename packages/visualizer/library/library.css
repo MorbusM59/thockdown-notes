@@ -22,6 +22,12 @@
   contain-intrinsic-size: auto var(--entry-height);
 }
 
+/* Rendered ahead of the viewport (@thockdown/interaction/renderAhead.ts), so a
+   row is ready when it scrolls in rather than drawn in the frame it arrives. */
+.options-music-song-row[data-render-ahead] {
+  content-visibility: visible;
+}
+
 /* A song is one cell: its title, cut with an ellipsis, and its duration at
    the cell's end, which its remove action replaces on hover. */
 /* One class more than the centred display cell's rule further down, which it must beat. */

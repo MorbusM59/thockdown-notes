@@ -30,6 +30,7 @@
 import { HOLD_GRACE_TOUCH_PX, pressTakenByHold } from './holdTiming'
 import { framePoint } from './screenFrame'
 import { releaseTouchHover } from './hoverTracking'
+import { writeScrollTop } from './scrollWrites'
 
 /** A move is vertical when its rise is more than this many times its run. */
 export const VERTICAL_RATIO = 2
@@ -229,7 +230,8 @@ export function installTouchScroll(scroller: HTMLElement): () => void {
       const elapsed = now - last
       last = now
       const before = scroller.scrollTop
-      scroller.scrollTop += speed * elapsed
+      // Through scrollWrites, so a windowed list follows in this frame (scrollWrites.ts).
+      writeScrollTop(scroller, scroller.scrollTop + (speed * elapsed))
       speed *= Math.exp(-elapsed / COAST_TIME_CONSTANT_MS)
       // At either end, or slow enough to read as stopped: done.
       if (Math.abs(speed) < COAST_MIN_SPEED || scroller.scrollTop === before) {
@@ -245,7 +247,7 @@ export function installTouchScroll(scroller: HTMLElement): () => void {
     land: stopCoast,
     begin: (start) => { lastY = start.y },
     move: (sample) => {
-      scroller.scrollTop += lastY - sample.y
+      writeScrollTop(scroller, scroller.scrollTop + (lastY - sample.y))
       lastY = sample.y
     },
     end: (samples, liftMs, lifted) => {
