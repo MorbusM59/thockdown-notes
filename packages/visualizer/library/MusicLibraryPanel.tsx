@@ -1,5 +1,5 @@
 import { playFrom } from '@thockdown/visualizer/sound/mixTransport'
-import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from 'react'
 import { TextButton } from '@thockdown/interaction/TextButton'
 import { AccordionCount, AccordionDivider, AccordionGroup, AccordionSection } from '@thockdown/interaction/AccordionSection'
 import { OptionsFixedSection } from '@thockdown/interaction/OptionsFixedSection'
@@ -20,6 +20,8 @@ import { useSelectorReorder } from '@thockdown/interaction/useSelectorReorder'
 import { MUSIC_SET_DROP_NEW_ATTRIBUTE, MUSIC_SET_DROP_SLOT_ATTRIBUTE, readMusicLibrarySlot, selectMusicLibrarySet, subscribeMusicLibrarySlot } from './musicLibraryView'
 import { musicLibraryReads } from '@thockdown/visualizer/shared/musicLibraryReads'
 import { formatSongDuration } from './songDuration'
+import { useSongListCurtain } from './useSongListCurtain'
+import { readSetListCurtainRows } from './songListCurtainRows'
 
 /**
  * The selector bar: every set, six to a row, in a window of whole rows
@@ -160,7 +162,9 @@ function SelectorSection({ heading, children }: { heading: SelectorHeading; chil
     : <div className="preset-section">{children}</div>
 }
 
-export function MusicLibraryPanel({ grouping, filter, editsOnTap = false, showLikes = false, selectorHeading = null }: {
+export function MusicLibraryPanel({ scrollerRef, grouping, filter, editsOnTap = false, showLikes = false, selectorHeading = null }: {
+  /** The box the list scrolls in (the sidebar frame's content), which its curtain covers on a long journey (useSongListCurtain.ts). */
+  scrollerRef: RefObject<HTMLElement | null>
   grouping: MusicSetListGrouping
   filter: string
   /** A tap on a set's button opens it for editing, and the pool is left to another view (the phone's dashboard). */
@@ -185,18 +189,25 @@ export function MusicLibraryPanel({ grouping, filter, editsOnTap = false, showLi
       </div>
     )
   }
-  return <MusicLibrarySet set={set} grouping={grouping} filter={filter} editsOnTap={editsOnTap} showLikes={showLikes} selectorHeading={selectorHeading} />
+  return <MusicLibrarySet scrollerRef={scrollerRef} set={set} grouping={grouping} filter={filter} editsOnTap={editsOnTap} showLikes={showLikes} selectorHeading={selectorHeading} />
 }
 
-function MusicLibrarySet({ set, grouping, filter, editsOnTap, showLikes, selectorHeading }: { set: MusicSet; grouping: MusicSetListGrouping; filter: string; editsOnTap: boolean; showLikes: boolean; selectorHeading: SelectorHeading }) {
+function MusicLibrarySet({ scrollerRef, set, grouping, filter, editsOnTap, showLikes, selectorHeading }: { scrollerRef: RefObject<HTMLElement | null>; set: MusicSet; grouping: MusicSetListGrouping; filter: string; editsOnTap: boolean; showLikes: boolean; selectorHeading: SelectorHeading }) {
   const { slot, name } = set
   const nowPlaying = useSyncExternalStore(subscribeNowPlaying, readNowPlaying)
   const loaded = useSetSongs(slot, nowPlaying.pool?.counts[slot])
   const shownSlot = loaded?.slot ?? slot
   const groups = useMemo(() => groupMusicSetList(loaded?.songs ?? [], grouping, filter), [loaded, grouping, filter])
+  const listRef = useRef<HTMLDivElement | null>(null)
+  useSongListCurtain(
+    scrollerRef,
+    listRef,
+    () => (listRef.current ? readSetListCurtainRows(listRef.current) : null),
+    `${shownSlot}|${grouping}|${filter}|${groups.length}|${loaded?.songs.length ?? 0}`,
+  )
 
   return (
-    <div className="options-content sidebar-options-content" aria-label={`Songs in ${name}`}>
+    <div ref={listRef} className="options-content sidebar-options-content" aria-label={`Songs in ${name}`}>
       <SelectorSection heading={selectorHeading}>
         <SetSelector slot={slot} editsOnTap={editsOnTap} />
       </SelectorSection>

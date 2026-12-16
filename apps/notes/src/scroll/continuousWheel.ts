@@ -27,6 +27,7 @@
 import { borrowAutoScrollBehavior } from '@thockdown/interaction/scrollBehaviorLock'
 import { cancelSmoothScroll, isSmoothScrollActive } from '@thockdown/interaction/smoothScrollRegistry'
 import { clamp } from '@thockdown/interaction/clamp'
+import { writeScrollTop } from '@thockdown/interaction/scrollWrites'
 import { createWheelNotchState, resolveWheelEventUnits } from '@thockdown/interaction/wheelNotch'
 import { getWheelStepLines } from '@thockdown/visualizer/scroll/wheelStep'
 import { appendWheelTrace, isWheelTraceOn } from './wheelTrace'
@@ -155,7 +156,7 @@ export function createContinuousWheel({
     // The lock counts, so borrowing while a glide holds it cannot disturb it.
     const releaseForWrite = borrowAutoScrollBehavior(scroller)
     if (Math.abs(nextScrollTop - beforeTop) > 0.01) {
-      scroller.scrollTop = nextScrollTop
+      writeScrollTop(scroller, nextScrollTop)
       onScrolled()
     }
     releaseForWrite()

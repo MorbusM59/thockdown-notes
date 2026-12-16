@@ -26,6 +26,7 @@ import { traceScroll } from './scrollTrace';
 import { borrowAutoScrollBehavior } from './scrollBehaviorLock';
 import { activeSmoothScroll, cancelSmoothScroll, registerSmoothScroll, unregisterSmoothScroll } from './smoothScrollRegistry';
 import { clamp } from './clamp';
+import { writeScrollTop } from './scrollWrites';
 /**
  * Whether the reader has asked for less movement.
  *
@@ -124,13 +125,13 @@ export function scrollToNonQuantizedSmooth(
   const signedDistance = options?.journeyDistancePx ?? (targetPx - startPx);
 
   if (Math.abs(signedDistance) < 0.5) {
-    scroller.scrollTop = targetPx;
+    writeScrollTop(scroller, targetPx);
     options?.onStep?.();
     return null;
   }
 
   if (prefersReducedMotion()) {
-    scroller.scrollTop = targetPx;
+    writeScrollTop(scroller, targetPx);
     options?.onStep?.();
     return null;
   }
@@ -142,7 +143,7 @@ export function scrollToNonQuantizedSmooth(
     traceScroll(() => `journey land    at=${Math.round(landed)}`
       + ` target=${Math.round(targetPx)} max=${Math.round(maxScrollTopPx)}`
       + (Math.abs(landed - targetPx) > 0.5 ? ' (SHORT: target outside scroller)' : ''));
-    scroller.scrollTop = landed;
+    writeScrollTop(scroller, landed);
     options?.onStep?.();
     releaseScrollBehavior();
     unregisterSmoothScroll(scroller);
@@ -162,7 +163,7 @@ export function scrollToNonQuantizedSmooth(
       // here is the design working rather than a scroll failing to arrive --
       // reporting it would bury the real ones.
       if (scroller.scrollTop !== clamped) {
-        scroller.scrollTop = clamped;
+        writeScrollTop(scroller, clamped);
         options?.onStep?.();
       }
       return;
@@ -184,7 +185,7 @@ export function scrollToNonQuantizedSmooth(
       traceScroll(() => `journey freed   after ${held} pinned frame(s), top=${Math.round(clamped)}`);
     }
     if (scroller.scrollTop !== clamped) {
-      scroller.scrollTop = clamped;
+      writeScrollTop(scroller, clamped);
       options?.onStep?.();
     }
   };

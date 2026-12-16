@@ -26,7 +26,13 @@
  *
  * When the queue moves under a reader scrolled down the list (a song ended),
  * the song at the top of the screen is kept there. A tap on the song title
- * field in the dock explicitly scrolls the playing song into view.
+ * field in the dock explicitly scrolls the playing song into view: a
+ * journey (cut under the list's curtain when far, useSongListCurtain.ts) if
+ * the list was already on screen, put there at once if it just opened.
+ *
+ * The window follows every scroll engine's write in the same frame
+ * (@thockdown/interaction/scrollWrites.ts), so no journey, however fast, and
+ * no cut shows a row that is not mounted yet.
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type RefObject } from 'react'
 import { readNowPlaying, subscribeNowPlaying } from '@thockdown/visualizer/sound/nowPlaying'
@@ -35,6 +41,11 @@ import { songListTitleText, type MusicSongEntry } from '@thockdown/visualizer/sh
 import { SongLikes } from '@thockdown/visualizer/library/MusicLibraryPanel'
 import { formatSongDuration } from '@thockdown/visualizer/library/songDuration'
 import { poolListEntryAt, poolListWindow } from './poolListWindow'
+import { flushSync } from 'react-dom'
+import { scrollToNonQuantizedSmooth } from '@thockdown/interaction/NonQuantizedSmoothScroll'
+import { subscribeScrollWrites } from '@thockdown/interaction/scrollWrites'
+import { useSongListCurtain } from './useSongListCurtain'
+import { readPoolListCurtainRows } from './songListCurtainRows'
 import { poolListGroups, poolSectionText, poolSubsectionText, sliceOffsets, SLICE_ALBUM_START, SLICE_ARTIST_END, SLICE_ARTIST_START, SLICE_KINDS } from './poolListGroups'
 
 /** Slices mounted beyond each edge of the viewport, so a fling meets built slices. */
@@ -125,9 +136,13 @@ export function PoolSongList({ scrollerRef, focusRequest, onFocusRequestHandled 
   const listRef = useRef<HTMLDivElement | null>(null)
   const probesRef = useRef<HTMLDivElement | null>(null)
   const [range, setRange] = useState({ first: 0, last: -1 })
+  const rangeRef = useRef(range)
+  /** True while this list writes the scroller itself, inside its own layout effects, where React cannot render synchronously. */
+  const writingRef = useRef(false)
   const songsRef = useRef(songs)
   const offsetsRef = useRef(offsets)
   const handledFocusSequence = useRef(0)
+  const shownRef = useRef(false)
   /** False until the list has returned to its remembered song, so the opening scroll does not overwrite it. */
   const restoredRef = useRef(false)
 
@@ -135,7 +150,14 @@ export function PoolSongList({ scrollerRef, focusRequest, onFocusRequestHandled 
   const listTop = useCallback((scroller: HTMLElement, list: HTMLElement) =>
     list.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop, [])
 
-  const update = useCallback(() => {
+  /**
+   * Re-windows the list for where the scroller is now. `renderSynchronously`
+   * renders the new window before returning: a scroll engine's write
+   * (subscribeScrollWrites below) is followed in the same frame, so a journey
+   * that crosses a viewport per frame -- and a curtain's cut, which jumps
+   * thousands of rows at once -- never shows a row that is not mounted yet.
+   */
+  const update = useCallback((renderSynchronously = false) => {
     const scroller = scrollerRef.current
     const list = listRef.current
     if (!scroller || !list) return
@@ -144,7 +166,10 @@ export function PoolSongList({ scrollerRef, focusRequest, onFocusRequestHandled 
     const known = songsRef.current
     if (restoredRef.current && offsets[known.length] > 0) lastTopSongId = into > 0 ? known[poolListEntryAt(offsets, into)]?.id ?? null : null
     const next = poolListWindow(offsets, into, scroller.clientHeight, OVERSCAN)
-    setRange((current) => current.first === next.first && current.last === next.last ? current : next)
+    if (rangeRef.current.first === next.first && rangeRef.current.last === next.last) return
+    rangeRef.current = next
+    if (renderSynchronously) flushSync(() => setRange(next))
+    else setRange(next)
   }, [scrollerRef, listTop])
 
   // The list opens at its top, then (once measured) at the remembered song.
@@ -191,23 +216,63 @@ export function PoolSongList({ scrollerRef, focusRequest, onFocusRequestHandled 
     const scroller = scrollerRef.current
     const list = listRef.current
     if (!scroller || !list) return
-    scroller.scrollTop = listTop(scroller, list) + (index < 0 ? 0 : offsets[index])
+    const target = listTop(scroller, list) + (index < 0 ? 0 : offsets[index])
     handledFocusSequence.current = focusRequest.sequence
     onFocusRequestHandled(focusRequest.sequence)
+    // A list already on screen travels to the song (under the curtain, when
+    // it is far); one that has only just opened is put there, as a page is.
+    if (shownRef.current) {
+      writingRef.current = true
+      scrollToNonQuantizedSmooth(scroller, target)
+      writingRef.current = false
+    } else {
+      scroller.scrollTop = target
+    }
     update()
   }, [focusRequest, listTop, offsets, onFocusRequestHandled, queue.songs, scrollerRef, songs, update])
 
   useEffect(() => {
     const scroller = scrollerRef.current
     if (!scroller) return undefined
-    scroller.addEventListener('scroll', update, { passive: true })
-    const observer = new ResizeObserver(update)
+    // The scroll event still covers what the browser scrolls itself (a
+    // finger's pan); an engine's write is followed in its own frame.
+    const onScroll = () => update()
+    scroller.addEventListener('scroll', onScroll, { passive: true })
+    const unsubscribeWrites = subscribeScrollWrites(scroller, () => update(!writingRef.current))
+    const observer = new ResizeObserver(onScroll)
     observer.observe(scroller)
+    // On screen from the first frame after it mounted: a later request to
+    // show a song travels there rather than being put there.
+    const shown = requestAnimationFrame(() => { shownRef.current = true })
     return () => {
-      scroller.removeEventListener('scroll', update)
+      cancelAnimationFrame(shown)
+      shownRef.current = false
+      scroller.removeEventListener('scroll', onScroll)
+      unsubscribeWrites()
       observer.disconnect()
     }
   }, [scrollerRef, update])
+
+  // A long journey through the list is cut under a curtain of its own slices
+  // (songListCurtainRows.ts), the probes standing for each kind.
+  const kindsRef = useRef(groups.kinds)
+  kindsRef.current = groups.kinds
+  const gapRef = useRef(measured.gap)
+  gapRef.current = measured.gap
+  // The tile repeats the list's own run of kinds, so it is drawn again when that run changes.
+  const kindsHash = useMemo(() => {
+    let hash = 0
+    for (const kind of groups.kinds) hash = (Math.imul(hash, 31) + kind) | 0
+    return hash
+  }, [groups])
+  useSongListCurtain(
+    scrollerRef,
+    listRef,
+    () => (listRef.current && probesRef.current
+      ? readPoolListCurtainRows(listRef.current, probesRef.current, kindsRef.current, gapRef.current)
+      : null),
+    `${kindsHash}|${songs.length}|${measured.gap}|${measured.heights.join(',')}`,
+  )
 
   // Each kind's height off its hidden probe, and the gap between containers
   // off the probe that carries it, re-read when the probes change size (the

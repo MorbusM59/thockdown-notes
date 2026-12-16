@@ -17,6 +17,7 @@ import {
 } from '@thockdown/interaction/ScrollCurvePlan';
 import { planScrollJourney, type ScrollJourneyTiming } from '@thockdown/interaction/scrollJourney';
 import { resolveScrollBridge } from '@thockdown/interaction/scrollBridgeRegistry';
+import { writeScrollTop } from '@thockdown/interaction/scrollWrites';
 
 import { borrowAutoScrollBehavior } from '@thockdown/interaction/scrollBehaviorLock';
 import { activeSmoothScroll, cancelSmoothScroll, registerSmoothScroll, unregisterSmoothScroll } from '@thockdown/interaction/smoothScrollRegistry';
@@ -104,7 +105,7 @@ export function scrollToQuantizedSmooth(
   }
 
   if (Math.abs(quantizedTargetPx - quantizedStartPx) < 0.01) {
-    scroller.scrollTop = quantizedTargetPx;
+    writeScrollTop(scroller, quantizedTargetPx);
     onStep?.();
     cancelSmoothScroll(scroller);
     return null;
@@ -113,7 +114,7 @@ export function scrollToQuantizedSmooth(
   const distanceRows = Math.abs(quantizedTargetPx - quantizedStartPx) / lineHeightPx;
   if (distanceRows <= 1) {
     // Single-row jumps are snappier as an immediate write than as a curve.
-    scroller.scrollTop = quantizedTargetPx;
+    writeScrollTop(scroller, quantizedTargetPx);
     onStep?.();
     cancelSmoothScroll(scroller);
     return null;
@@ -122,7 +123,7 @@ export function scrollToQuantizedSmooth(
   cancelSmoothScroll(scroller);
 
   if (prefersReducedMotion()) {
-    scroller.scrollTop = quantizedTargetPx;
+    writeScrollTop(scroller, quantizedTargetPx);
     onStep?.();
     return null;
   }
@@ -138,7 +139,7 @@ export function scrollToQuantizedSmooth(
   const step = (nextPx: number) => {
     const onGridPx = clamp(quantizeScrollTopToRow(nextPx, lineHeightPx), 0, maxScrollTopPx);
     if (scroller.scrollTop !== onGridPx) {
-      scroller.scrollTop = onGridPx;
+      writeScrollTop(scroller, onGridPx);
       onStep?.();
     }
   };

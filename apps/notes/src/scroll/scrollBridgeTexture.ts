@@ -30,30 +30,7 @@
 // is readable in flight. It becomes legible only for a reader who has turned
 // the scroll speed down -- which is the right audience for it to find.
 
-import declarationMarkdown from '../assets/hrd.md?raw'
-
-/**
- * The Universal Declaration of Human Rights, in full.
- *
- * Published by the United Nations and freely reproducible with attribution;
- * the attribution belongs in the help guide rather than on the bridge, which
- * is meant to be glimpsed rather than read.
- *
- * In full rather than as one quoted article because one tile holds most of it
- * anyway -- ninety-seven lines at the width of an ordinary pane is around ten
- * thousand characters, and the Declaration is eleven -- so a reader who slows
- * the scroll down enough to read the bridge gets something that carries on
- * rather than something that loops every other line.
- *
- * The markdown is stripped rather than rendered: the bridge draws plain lines
- * of text, so heading hashes and rules would appear as literal characters in
- * the middle of the prose.
- */
-export const BRIDGE_DECLARATION_TEXT = declarationMarkdown
-  .replace(/^#{1,6}\s+/gm, '')
-  .replace(/^-{3,}$/gm, '')
-  .replace(/\s+/g, ' ')
-  .trim()
+import { DECLARATION_TEXT } from '@thockdown/interaction/declarationText'
 
 export interface BridgeLine {
   /** Fraction of the available width this line fills, 0..1. Zero is a gap. */
@@ -208,7 +185,7 @@ export function buildBridgeLineText(
 
   // Words are taken in order and cycled, so the Declaration reads as itself
   // rather than as a bag of its words for anyone who slows down enough to look.
-  const words = BRIDGE_DECLARATION_TEXT.split(' ')
+  const words = DECLARATION_TEXT.split(' ')
   let out = ''
   for (;;) {
     const word = words[wordCursor.at % words.length]
@@ -234,7 +211,7 @@ export function buildBridgeLineText(
  * Returns null where there is no canvas to draw on, which the caller should
  * treat as "no bridge available" rather than substituting something else.
  */
-export function drawBridgeTile(request: BridgeTextureRequest): { dataUri: string; heightPx: number } | null {
+export function drawBridgeTile(request: BridgeTextureRequest): { canvas: HTMLCanvasElement; heightPx: number } | null {
   const {
     rhythm, widthPx, lineHeightPx, fontPx, fontFamily, color,
     paddingLeftPx, paddingRightPx, devicePixelRatio, cellWidthPx,
@@ -313,5 +290,5 @@ export function drawBridgeTile(request: BridgeTextureRequest): { dataUri: string
     context.fillText(text, originXPx, baselineY)
   }
 
-  return { dataUri: canvas.toDataURL('image/png'), heightPx }
+  return { canvas, heightPx }
 }

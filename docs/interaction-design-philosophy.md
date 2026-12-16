@@ -533,7 +533,7 @@ any of them is a defect.
 - Travel time is a property of the interaction, not of the distance. A
   scrollbar click across a very large document takes about the same half second
   as one across a small one, because the journey's middle is removed rather
-  than played (`packages/interaction/scrollJourney.ts`, `apps/notes/src/scroll/scrollBridge.ts`).
+  than played (`packages/interaction/scrollJourney.ts`, `packages/interaction/scrollCurtain.ts`).
 - It is a cut, not a teleport, and the difference is the whole design: the
   motion ramps up on the real document, a curtain of spoof text sweeps in at
   the journey's own speed, the jump happens only while the pane is fully
@@ -548,6 +548,16 @@ any of them is a defect.
   did not take place.
 - Nothing here reaches the scroll-sync between the two panes, which keeps its
   own approach.
+- Every song list is cut the same way, on both apps: the set list and the
+  pool list each register the one curtain through `useSongListCurtain`, and
+  its tile is painted from the list's OWN rows (`songListCurtain.ts` measures
+  a template of each kind of row off the DOM and repeats the list's sequence
+  of them, text replaced). The tile is drawn and encoded while the app is
+  idle, never on a journey's first frame. A list that mounts only the rows on
+  screen (the pool list) follows the engines' writes (`scrollWrites.ts`) and
+  renders in the same frame, so neither a viewport-a-frame ramp nor the cut
+  itself ever shows a row that is not mounted yet. The visualizer's song list
+  is row-quantized and finite and has no journey to cut.
 
 ### 4. No hidden second chance paths
 - Fallbacks may exist, but they must not duplicate primary behavior in another phase.

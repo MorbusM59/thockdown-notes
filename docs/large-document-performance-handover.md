@@ -2331,10 +2331,12 @@ is what let the duration ceiling go (see that section above).
 **The modules.**
 - `packages/interaction/scrollJourney.ts` — plans it. Returns `direct` or `bridged` plus
   the two ramps and the bridge distance. No DOM.
-- `apps/notes/src/scroll/scrollBridge.ts` — the curtain itself. `registerScrollBridge`
-  once per pane; `begin` / `advance` / `isCovering` / `end` per journey.
-- `apps/notes/src/scroll/scrollBridgeTexture.ts` — the tile, drawn to a canvas and cached
-  per host plus typography key.
+- `packages/interaction/scrollCurtain.ts` — the curtain itself, for any pane (a note's
+  views, the song lists); `begin` / `advance` / `isCovering` / `end` per journey, the
+  tile cached per host and key and drawn ahead by `prewarmScrollCurtain`.
+- `apps/notes/src/scroll/scrollBridge.ts` — `registerScrollBridge`, once per note pane:
+  the curtain with a tile of the note's typography.
+- `apps/notes/src/scroll/scrollBridgeTexture.ts` — that tile, drawn to a canvas.
 - `apps/notes/src/scroll/scrollThumbRubberBand.ts` — the thumb's two edges.
 - Both engines (`NonQuantizedSmoothScroll`, `QuantizedSmoothScroll`) run the
   identical three-phase branch and return the journey's timing, so whatever

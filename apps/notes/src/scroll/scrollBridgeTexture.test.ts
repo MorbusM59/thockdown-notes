@@ -1,6 +1,6 @@
+import { DECLARATION_TEXT } from '@thockdown/interaction/declarationText'
 import { describe, expect, it } from 'vitest'
 import {
-  BRIDGE_DECLARATION_TEXT,
   buildBridgeLineText,
   resolveBridgeBaselineOffsetPx,
   sampleDocumentLineRhythm,
@@ -48,7 +48,7 @@ describe('buildBridgeLineText', () => {
   it('reads the Declaration in order rather than shuffling its words', () => {
     const cursor = { at: 0 }
     const first = buildBridgeLineText(30, cursor)
-    expect(BRIDGE_DECLARATION_TEXT.startsWith(first.slice(0, 20))).toBe(true)
+    expect(DECLARATION_TEXT.startsWith(first.slice(0, 20))).toBe(true)
     // The cursor carries on, so the next line continues the sentence.
     const second = buildBridgeLineText(30, cursor)
     expect(second).not.toBe(first)
@@ -75,22 +75,22 @@ describe('buildBridgeLineText', () => {
     const second = buildBridgeLineText(60, cursor)
     // Whatever fell off the end of the first line opens the second, exactly as
     // wrapping means -- rather than being dropped.
-    expect(`${first} ${second}`.startsWith(BRIDGE_DECLARATION_TEXT.slice(0, 40))).toBe(true)
+    expect(`${first} ${second}`.startsWith(DECLARATION_TEXT.slice(0, 40))).toBe(true)
   })
 
   it('carries the whole Declaration, not one article of it', () => {
     // A tile is around ten thousand characters wide by tall, so anything much
     // shorter than this would visibly loop within a single bridge.
-    expect(BRIDGE_DECLARATION_TEXT.length).toBeGreaterThan(9000)
-    expect(BRIDGE_DECLARATION_TEXT).toContain('Preamble')
-    expect(BRIDGE_DECLARATION_TEXT).toContain('Article 30')
+    expect(DECLARATION_TEXT.length).toBeGreaterThan(9000)
+    expect(DECLARATION_TEXT).toContain('Preamble')
+    expect(DECLARATION_TEXT).toContain('Article 30')
   })
 
   it('strips the markdown, which the bridge would otherwise draw literally', () => {
-    expect(BRIDGE_DECLARATION_TEXT).not.toMatch(/#/)
-    expect(BRIDGE_DECLARATION_TEXT).not.toMatch(/---/)
-    expect(BRIDGE_DECLARATION_TEXT).not.toMatch(/\n/)
-    expect(BRIDGE_DECLARATION_TEXT.startsWith('Universal Declaration')).toBe(true)
+    expect(DECLARATION_TEXT).not.toMatch(/#/)
+    expect(DECLARATION_TEXT).not.toMatch(/---/)
+    expect(DECLARATION_TEXT).not.toMatch(/\n/)
+    expect(DECLARATION_TEXT.startsWith('Universal Declaration')).toBe(true)
   })
 
   it('draws nothing for a gap', () => {
