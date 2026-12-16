@@ -559,9 +559,6 @@ const tokenBaseValues = new WeakMap<HTMLElement, Map<string, string>>()
  * read, so repeated changes never compound.
  */
 export function applyDocumentTheme(root: HTMLElement, loadout: Pick<ThemeLoadout, 'borderRadiusRegularPx' | 'spacingRegularPx' | 'borderAlphaPercent' | 'boxShadowAlphaPercent'>): void {
-  root.style.setProperty('--border-radius-regular', `${loadout.borderRadiusRegularPx}px`)
-  root.style.setProperty('--border-radius-small', `${Math.max(0, loadout.borderRadiusRegularPx / 2)}px`)
-  root.style.setProperty('--spacing-regular', `${loadout.spacingRegularPx}px`)
   let bases = tokenBaseValues.get(root)
   if (!bases) {
     bases = new Map()
@@ -573,16 +570,24 @@ export function applyDocumentTheme(root: HTMLElement, loadout: Pick<ThemeLoadout
     // and the slider stopped doing anything.
     for (const token of [...BORDER_ALPHA_TOKENS, ...BOX_SHADOW_ALPHA_TOKENS]) root.style.removeProperty(token)
   }
-  const computed = getComputedStyle(root)
+  // Every base is READ before anything is written. A custom property set on
+  // the root is inherited by the whole document, so reading the computed
+  // style after such a write restyles the whole document on the spot: read
+  // and written token by token, the first call (at start-up, where none is
+  // known yet) restyled the document once per token, about eighty times, and
+  // a token whose stylesheet value refers to another
+  // (`--btn-border-default: var(--color-border-dark-30)`) read the other one
+  // already scaled and was scaled twice.
+  const missing = [...BORDER_ALPHA_TOKENS, ...BOX_SHADOW_ALPHA_TOKENS].filter((token) => !bases!.has(token))
+  if (missing.length > 0) {
+    const computed = getComputedStyle(root)
+    for (const token of missing) bases.set(token, resolveCssVarValueDeep(computed.getPropertyValue(token).trim(), computed))
+  }
+  root.style.setProperty('--border-radius-regular', `${loadout.borderRadiusRegularPx}px`)
+  root.style.setProperty('--border-radius-small', `${Math.max(0, loadout.borderRadiusRegularPx / 2)}px`)
+  root.style.setProperty('--spacing-regular', `${loadout.spacingRegularPx}px`)
   const scale = (tokens: readonly string[], factor: number) => {
-    for (const token of tokens) {
-      let base = bases!.get(token)
-      if (base === undefined) {
-        base = resolveCssVarValueDeep(computed.getPropertyValue(token).trim(), computed)
-        bases!.set(token, base)
-      }
-      root.style.setProperty(token, scaleAlphaInCssValue(base, factor))
-    }
+    for (const token of tokens) root.style.setProperty(token, scaleAlphaInCssValue(bases!.get(token)!, factor))
   }
   scale(BORDER_ALPHA_TOKENS, loadout.borderAlphaPercent / 100)
   scale(BOX_SHADOW_ALPHA_TOKENS, loadout.boxShadowAlphaPercent / 100)
