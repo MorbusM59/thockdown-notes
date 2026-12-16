@@ -5,7 +5,7 @@ import {
   resolveScrollColumnLeftPx,
   snapThumbSpanToRows,
 } from './immersiveScrollColumn'
-import { resolveThumbRubberBand } from './scrollThumbRubberBand'
+import { resolveThumbRubberBand } from '@thockdown/interaction/scrollThumbRubberBand'
 
 // Small seeded LCG: reproducible sequences without a dependency.
 const createRandom = (seed: number) => () => {

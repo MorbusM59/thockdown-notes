@@ -43,7 +43,10 @@ thumb arithmetic in `packages/interaction/`):
   scroller, and CM6Editor's own row-quantized bar for the editor, whose thumb
   geometry and painting (the immersive column) are its own. Both use
   `trackRightHold.ts` for a right hold on the track and
-  `scrollThumbRubberBand.ts` for the thumb across a bridged journey, and
+  `packages/interaction/scrollThumbRubberBand.ts` for the thumb across a
+  bridged journey (the phone's `PageScrollbar` too), started for every bridged
+  journey on their scroller through `journeyAnnouncements.ts`, whoever began
+  it (a song list's own travel included), and
   `scrollTrackHold.ts` for click-travels, hold-snaps.
 - **Not scrollers**: the escape ring and the growing section selectors (the
   Music Library's sets and the Soundscapes view's presets, both in

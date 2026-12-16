@@ -26,6 +26,7 @@ import { traceScroll } from './scrollTrace';
 import { borrowAutoScrollBehavior } from './scrollBehaviorLock';
 import { activeSmoothScroll, cancelSmoothScroll, registerSmoothScroll, unregisterSmoothScroll } from './smoothScrollRegistry';
 import { clamp } from './clamp';
+import { announceBridgedJourney } from './journeyAnnouncements';
 import { writeScrollTop } from './scrollWrites';
 /**
  * Whether the reader has asked for less movement.
@@ -346,11 +347,13 @@ export function scrollToNonQuantizedSmooth(
     };
 
     keepAnimating(animateJourney);
-    return {
+    const timing: ScrollJourneyTiming = {
       rampUp: journey.rampUp,
       rampDown: journey.rampDown,
       bridgeDurationSec: journey.bridgeDurationSec,
     };
+    announceBridgedJourney(scroller, { timing, startScrollTopPx: startPx, targetScrollTopPx: targetPx });
+    return timing;
   }
 
   bridge?.end();

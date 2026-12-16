@@ -16,6 +16,9 @@ import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 import { scrollThumbFor, scrollTopForThumb } from '@thockdown/interaction/scrollTrackGeometry'
 import { isFoldMovingWithin, subscribeFoldSettled } from '@thockdown/interaction/foldMotion'
 import { scrollToNonQuantizedSmooth } from '@thockdown/interaction/NonQuantizedSmoothScroll'
+import { cancelSmoothScroll } from '@thockdown/interaction/smoothScrollRegistry'
+import { createThumbRubberBand } from '@thockdown/interaction/scrollThumbRubberBand'
+import { subscribeBridgedJourneys } from '@thockdown/interaction/journeyAnnouncements'
 
 export function PageScrollbar({ scrollerRef }: { scrollerRef: RefObject<HTMLElement | null> }) {
   const trackRef = useRef<HTMLDivElement | null>(null)
@@ -27,11 +30,33 @@ export function PageScrollbar({ scrollerRef }: { scrollerRef: RefObject<HTMLElem
 
   // The thumb's position is written to the DOM directly: a scroll event per
   // frame through React state would re-render the page every frame.
-  const sync = useCallback(() => {
+  const paint = useCallback((topPx: number, heightPx: number) => {
+    const thumb = thumbRef.current
+    if (!thumb) return
+    thumb.style.top = `${topPx}px`
+    thumb.style.height = `${Math.max(0, heightPx)}px`
+  }, [])
+  // A bridged journey (a track tap far away, or a list travelling to a song)
+  // stretches the thumb across it, as the desktop's scrollbars do
+  // (scrollThumbRubberBand.ts). Made once; it hands the thumb back to `sync`
+  // through a ref, since `sync` asks whether it is running.
+  const syncRef = useRef<(force?: boolean) => void>(() => {})
+  const [rubberBand] = useState(() => createThumbRubberBand({
+    scroller: () => scrollerRef.current,
+    thumbHeightPx: () => thumbHeightRef.current,
+    paint,
+    onSettled: () => syncRef.current(true),
+  }))
+  useEffect(() => rubberBand.stop, [rubberBand])
+
+  const sync = useCallback((force = false) => {
     const scroller = scrollerRef.current
     const track = trackRef.current
     const thumb = thumbRef.current
     if (!scroller || !track || !thumb) return
+    // The band owns the thumb while a journey is mid-cut: the real scroll
+    // position then says nothing anybody wants drawn.
+    if (rubberBand.isRunning() && !force) return
     // A fold animating inside the page: the thumb is drawn once, in the frame
     // it settles (foldMotion.ts), not for every height on the way.
     if (isFoldMovingWithin(scroller)) return
@@ -40,27 +65,41 @@ export function PageScrollbar({ scrollerRef }: { scrollerRef: RefObject<HTMLElem
     thumb.style.top = `${next.top}px`
     thumb.style.height = `${next.height}px`
     setActive(next.active)
-  }, [scrollerRef])
+  }, [scrollerRef, rubberBand])
+  syncRef.current = sync
 
   useEffect(() => {
     const scroller = scrollerRef.current
     if (!scroller) return undefined
+    const onScroll = () => sync()
     sync()
-    scroller.addEventListener('scroll', sync, { passive: true })
+    scroller.addEventListener('scroll', onScroll, { passive: true })
     // The content grows and shrinks (a channel's controls, the schedule), and
     // the window turns: either changes the thumb without a scroll.
-    const observer = new ResizeObserver(sync)
+    const observer = new ResizeObserver(onScroll)
     observer.observe(scroller)
     for (const child of Array.from(scroller.children)) observer.observe(child)
     const unsubscribeFold = subscribeFoldSettled((element) => {
       if (scroller.contains(element)) sync()
     })
+    const unsubscribeJourneys = subscribeBridgedJourneys(scroller, ({ timing, targetScrollTopPx }) => {
+      const track = trackRef.current
+      const thumb = thumbRef.current
+      if (!track || !thumb) return
+      const target = scrollThumbFor(
+        { scrollTop: targetScrollTopPx, scrollHeight: scroller.scrollHeight, clientHeight: scroller.clientHeight },
+        track.clientHeight,
+        thumb.offsetWidth,
+      )
+      rubberBand.start(timing, thumb.offsetTop, target.top)
+    })
     return () => {
+      unsubscribeJourneys()
       unsubscribeFold()
-      scroller.removeEventListener('scroll', sync)
+      scroller.removeEventListener('scroll', onScroll)
       observer.disconnect()
     }
-  }, [scrollerRef, sync])
+  }, [scrollerRef, sync, rubberBand])
 
   const endDrag = () => {
     dragRef.current = null
@@ -77,6 +116,13 @@ export function PageScrollbar({ scrollerRef }: { scrollerRef: RefObject<HTMLElem
         const thumb = thumbRef.current
         if (!scroller || !track || !thumb || !active) return
         event.preventDefault()
+        // A press during a journey ends it first, so the thumb is back at its
+        // own size where the page really is before anything reads it.
+        if (rubberBand.isRunning()) {
+          cancelSmoothScroll(scroller)
+          rubberBand.stop()
+          sync(true)
+        }
         const trackTop = track.getBoundingClientRect().top
         const y = event.clientY - trackTop
         if (y >= thumb.offsetTop && y <= thumb.offsetTop + thumb.offsetHeight) {

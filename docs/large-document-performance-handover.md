@@ -2337,7 +2337,7 @@ is what let the duration ceiling go (see that section above).
 - `apps/notes/src/scroll/scrollBridge.ts` — `registerScrollBridge`, once per note pane:
   the curtain with a tile of the note's typography.
 - `apps/notes/src/scroll/scrollBridgeTexture.ts` — that tile, drawn to a canvas.
-- `apps/notes/src/scroll/scrollThumbRubberBand.ts` — the thumb's two edges.
+- `packages/interaction/scrollThumbRubberBand.ts` — the thumb's two edges.
 - Both engines (`NonQuantizedSmoothScroll`, `QuantizedSmoothScroll`) run the
   identical three-phase branch and return the journey's timing, so whatever
   drives the scrollbar can move in step with it.

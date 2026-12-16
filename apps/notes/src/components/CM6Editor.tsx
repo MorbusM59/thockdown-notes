@@ -39,7 +39,7 @@ import { resolveCagedScrollTarget } from '../editor/CageMath';
 import { subscribeTouchModifiers, touchModifiers } from '@thockdown/interaction/touchInput';
 import { attachRowGridGuard, resolveRowGridCorrection, resolveRowGridDirection, type RowGridGuard } from '../editor/rowGridGuard';
 import { registerScrollBridge } from '../scroll/scrollBridge';
-import { createThumbRubberBand } from '../scroll/scrollThumbRubberBand';
+import { createThumbRubberBand } from '@thockdown/interaction/scrollThumbRubberBand';
 import { createTrackRightHold } from '../scroll/trackRightHold';
 import { boxMouseSelection, resolveBoxAtCoords } from '../editor/boxPointer';
 import { computeRightEdgeReservePx, quantizeThumbHeightToRows, resolveScrollColumnLeftPx, snapThumbSpanToRows } from '../scroll/immersiveScrollColumn';
@@ -1580,7 +1580,7 @@ export function CM6Editor({
     thumb.style.height = `${Math.max(0, heightPx)}px`;
   }, []);
 
-  // The bridged journey's thumb (scroll/scrollThumbRubberBand.ts, shared with
+  // The bridged journey's thumb (@thockdown/interaction/scrollThumbRubberBand.ts, shared with
   // the reader). Made once, so the mount-once effect may hold it directly.
   const [rubberBand] = useState(() => createThumbRubberBand({
     scroller: () => viewRef.current?.scrollDOM ?? null,

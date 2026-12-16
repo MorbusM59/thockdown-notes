@@ -5,7 +5,8 @@ import type { MouseEvent, MutableRefObject, PointerEvent } from 'react'
 import type { PreviewDocumentPositionApi } from './usePreviewMarkdownRendering'
 import { beginScrollTrackHold } from '../scroll/scrollTrackHold'
 import { registerScrollBridge } from '../scroll/scrollBridge'
-import { createThumbRubberBand } from '../scroll/scrollThumbRubberBand'
+import { createThumbRubberBand } from '@thockdown/interaction/scrollThumbRubberBand'
+import { subscribeBridgedJourneys } from '@thockdown/interaction/journeyAnnouncements'
 import { createTrackRightHold } from '../scroll/trackRightHold'
 import { createCommittedThumbHeight } from '../scroll/scrollThumbMetrics'
 import { measureAverageCharWidthPx } from '../scroll/scrollBridgeTexture'
@@ -86,7 +87,7 @@ export interface UseCanonicalScrollerOptions {
  * driven by its pixels alone. The wheel and the page keys are the shared
  * drivers in scroll/ (continuousWheel.ts, pageKeys.ts), and the scrollbar's
  * right hold and rubber band are scroll/trackRightHold.ts and
- * scroll/scrollThumbRubberBand.ts, which the editor's row-quantized
+ * @thockdown/interaction/scrollThumbRubberBand.ts, which the editor's row-quantized
  * scrollbar uses too.
  *
  * Direct DOM mutation instead of React state is deliberate: per-frame scroll
@@ -145,7 +146,7 @@ export function useCanonicalScroller({
     thumbEl.style.height = `${Math.max(0, heightPx)}px`
   }, [])
 
-  // The loop is scroll/scrollThumbRubberBand.ts's, shared with the editor.
+  // The loop is @thockdown/interaction/scrollThumbRubberBand.ts's, shared with the editor.
   // It is made once; the sync it hands the thumb back to is read through a
   // ref, since the sync itself asks whether the band is running.
   const syncScrollbarRef = useRef<(options?: { force?: boolean }) => void>(() => {})
@@ -263,6 +264,22 @@ export function useCanonicalScroller({
     const maxThumbTop = Math.max(0, usableTrackHeight - thumbHeightRef.current)
     return SCROLL_TRACK_EDGE_GAP_PX + Math.round(maxThumbTop * clamp(ratio, 0, 1))
   }, [])
+
+  // A bridged journey this scrollbar did not start (a song list travelling to
+  // the playing song, the dock jumping to a title) stretches the thumb too.
+  // One this scrollbar did start restarts the band right after, with the same
+  // numbers. A note's pane is windowed: its scroll space is not the
+  // document's, so its journeys are banded from the document position by the
+  // press that starts them, and the announcement is not read there.
+  useEffect(() => {
+    const scroller = scrollerRef.current
+    if (!scroller) return undefined
+    return subscribeBridgedJourneys(scroller, ({ timing, targetScrollTopPx }) => {
+      if (documentPositionRef?.current) return
+      const maxScrollTop = Math.max(1, scroller.scrollHeight - scroller.clientHeight)
+      rubberBand.start(timing, thumbTopRef.current, resolveThumbTopForRatio(targetScrollTopPx / maxScrollTop))
+    })
+  }, [scrollerRef, documentPositionRef, rubberBand, resolveThumbTopForRatio])
 
   /**
    * Travel to a ratio exactly as a click on the track would.
