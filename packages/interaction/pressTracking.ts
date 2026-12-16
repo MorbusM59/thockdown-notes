@@ -54,7 +54,12 @@
 // pressed" is precisely the shape of the drift this codebase keeps being
 // bitten by (see CLAUDE.md on sanitizeMenu): add a `[data-pressed]` rule for
 // a new control, forget the list, and the control silently never looks
-// pressed. Derived from the CSS, that cannot happen.
+// pressed. Derived from the CSS, that cannot happen. The derivation is
+// shared with hover (stateAttributeTargets.ts), and it marks the element a
+// rule's attribute sits on, not the rule's subject: in
+// `button.gauge[data-pressed] .gauge-count` that is the button.
+
+import { isStateTarget } from './stateAttributeTargets'
 
 // ## What a secondary press is allowed to look like
 //
@@ -130,44 +135,6 @@ export const PRESSED_ATTRIBUTE = 'data-pressed'
 /** Keys that activate a focused control, and so should look like a press. */
 const ACTIVATION_KEYS = new Set([' ', 'Spacebar', 'Enter'])
 
-/**
- * Every element a `[data-pressed]` rule could match, as one selector read
- * out of the stylesheets. Computed once, lazily, on the first press.
- *
- * The fallback when the sheets cannot be read (a cross-origin sheet throws
- * on `.cssRules`) is the ancestor chain unfiltered -- correct but wasteful,
- * which is the right way round for a fallback.
- *
- * In dev, a hot stylesheet reload after this has been computed leaves it
- * stale until the next full reload. That is a dev-only staleness in a value
- * that only ever narrows work, so the worst case is a control that misses
- * its pressed look until you reload -- never a wrong one.
- */
-let pressableSelector: string | null | undefined
-function resolvePressableSelector(): string | null {
-  if (pressableSelector !== undefined) return pressableSelector
-
-  const subjects = new Set<string>()
-  for (const sheet of Array.from(document.styleSheets)) {
-    let rules: CSSRuleList
-    try {
-      rules = sheet.cssRules
-    } catch {
-      continue
-    }
-    for (const rule of Array.from(rules)) {
-      if (!(rule instanceof CSSStyleRule) || !rule.selectorText.includes(`[${PRESSED_ATTRIBUTE}]`)) continue
-      for (const part of rule.selectorText.split(',')) {
-        const subject = part.trim().replace(`[${PRESSED_ATTRIBUTE}]`, '').replace(/::[\w-]+$/, '').trim()
-        if (subject.length > 0) subjects.add(subject)
-      }
-    }
-  }
-
-  pressableSelector = subjects.size > 0 ? Array.from(subjects).join(',') : null
-  return pressableSelector
-}
-
 /** Elements currently marked, so ending a press never has to search the document. */
 let marked: Element[] = []
 
@@ -181,10 +148,10 @@ function markChain(from: EventTarget | null): void {
   // while the first is held would otherwise strand the first press's marks.
   clearAll()
 
-  const selector = resolvePressableSelector()
+  // Only what a `[data-pressed]` rule could match (stateAttributeTargets.ts).
   let node = from instanceof Element ? from : null
   while (node) {
-    if (selector === null || node.matches(selector)) {
+    if (isStateTarget(node, PRESSED_ATTRIBUTE)) {
       node.setAttribute(PRESSED_ATTRIBUTE, '')
       marked.push(node)
     }
@@ -203,10 +170,8 @@ function markChain(from: EventTarget | null): void {
  * always on the control itself, so there is nothing to walk up to.
  */
 function pressableFocus(): Element | null {
-  const selector = resolvePressableSelector()
   const node = document.activeElement
-  if (!node) return null
-  if (selector !== null && !node.matches(selector)) return null
+  if (!node || !isStateTarget(node, PRESSED_ATTRIBUTE)) return null
   return node
 }
 

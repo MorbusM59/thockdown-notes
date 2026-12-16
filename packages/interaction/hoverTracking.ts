@@ -16,9 +16,10 @@
 //
 // ## What it does
 //
-// It keeps the last pointer position and marks every element under it, the
-// hit element and its whole ancestor chain, with `data-hovered` -- the same
-// set `:hover` covers. It re-resolves that set:
+// It keeps the last pointer position and marks the elements under it, the
+// hit element and its ancestor chain, with `data-hovered` -- the set `:hover`
+// covers, less the elements no hover rule could match
+// (stateAttributeTargets.ts). It re-resolves that set:
 //
 // - on `pointermove`, from the event's target (what the browser hit-tested);
 // - after the DOM changes under the pointer (a `MutationObserver`), and after
@@ -48,6 +49,8 @@
 // change reflowing it. The escape ring is the
 // one such surface and keeps its own re-resolve for exactly that.
 
+import { isStateTarget, onStylesChanged } from './stateAttributeTargets'
+
 /** The attribute every hover rule selects on, in place of `:hover`. */
 export const HOVERED_ATTRIBUTE = 'data-hovered'
 
@@ -63,19 +66,27 @@ let positionIsTouch = false
 /** Set when a finger's touch became a swipe: its moves no longer say anything about hover until the next touch lands. */
 let touchReleased = false
 
+/**
+ * The chain under `element` that a hover rule could match
+ * (stateAttributeTargets.ts): never `<html>` or `<body>`, whose marks made
+ * every hover change search the whole document for what to restyle.
+ */
 function chainOf(element: Element | null): Element[] {
   const chain: Element[] = []
-  for (let node = element; node; node = node.parentElement) chain.push(node)
+  for (let node = element; node; node = node.parentElement) {
+    if (isStateTarget(node, HOVERED_ATTRIBUTE)) chain.push(node)
+  }
   return chain
 }
 
 /**
  * Marks the chain under `element`, touching only what changed: moving within
  * a row adds and removes nothing above it, so ordinary pointer travel writes
- * one or two attributes rather than the whole ancestor chain.
+ * one or two attributes rather than the whole ancestor chain. `remark` marks
+ * the same element again, for when the stylesheets changed what is marked.
  */
-function setHit(element: Element | null): void {
-  if (element === hit) return
+function setHit(element: Element | null, remark = false): void {
+  if (element === hit && !remark) return
   hit = element
   const next = chainOf(element)
   const keep = new Set(next)
@@ -151,6 +162,9 @@ export function installHoverTracking(): void {
     setHit(event.target instanceof Element ? event.target : null)
   }
   window.addEventListener('pointermove', track, { capture: true, passive: true })
+  // A stylesheet arriving (a lazily loaded chunk's) can make more of the
+  // chain markable.
+  onStylesChanged(() => setHit(hit, true))
   window.addEventListener('pointerdown', (event) => {
     if (event.pointerType !== 'touch') return
     touchReleased = false
