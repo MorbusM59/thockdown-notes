@@ -29,6 +29,7 @@
  */
 import { HOLD_GRACE_TOUCH_PX, pressTakenByHold } from './holdTiming'
 import { framePoint } from './screenFrame'
+import { releaseTouchHover } from './hoverTracking'
 
 /** A move is vertical when its rise is more than this many times its run. */
 export const VERTICAL_RATIO = 2
@@ -156,6 +157,7 @@ export function installTouchSwipe(surface: HTMLElement, handlers: SwipeHandlers 
       current.owner = touchOwner(dx, dy, pressTakenByHold(current.pointerId), gripOf(current.target))
       if (current.owner === 'control') return
       takeFromControl(current)
+      releaseTouchHover()
       handlers.begin?.({ x: current.x, y: current.y, t: event.timeStamp })
     }
     if (current.owner !== 'scroll') return

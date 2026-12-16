@@ -58,6 +58,10 @@ let hit: Element | null = null
 /** Where the pointer was last seen, or null once it has left the window. */
 let position: { x: number; y: number } | null = null
 let refreshScheduled = false
+/** Whether `position` is where a finger landed, rather than where a mouse is. */
+let positionIsTouch = false
+/** Set when a finger's touch became a swipe: its moves no longer say anything about hover until the next touch lands. */
+let touchReleased = false
 
 function chainOf(element: Element | null): Element[] {
   const chain: Element[] = []
@@ -121,18 +125,36 @@ function mutationAffectsHit(records: MutationRecord[]): boolean {
  * `(hover: hover)`, so on a touch-only device this reveals controls without
  * leaving a tapped button looking highlighted.
  */
+/**
+ * A finger that became a swipe (touchScroll.ts) hovers nothing: the row it
+ * landed on is being carried away, and its moves, one per frame, would
+ * otherwise re-mark a new ancestor chain each time a row passes under it --
+ * a restyle per frame of the scroll, and hover buttons flickering along the
+ * list. Cleared now; the next touch landing hovers again.
+ */
+export function releaseTouchHover(): void {
+  if (!positionIsTouch) return
+  touchReleased = true
+  position = null
+  setHit(null)
+}
+
 let installed = false
 export function installHoverTracking(): void {
   if (installed) return
   installed = true
 
   const track = (event: PointerEvent) => {
+    if (event.pointerType === 'touch' && touchReleased) return
+    positionIsTouch = event.pointerType === 'touch'
     position = { x: event.clientX, y: event.clientY }
     setHit(event.target instanceof Element ? event.target : null)
   }
   window.addEventListener('pointermove', track, { capture: true, passive: true })
   window.addEventListener('pointerdown', (event) => {
-    if (event.pointerType === 'touch') track(event)
+    if (event.pointerType !== 'touch') return
+    touchReleased = false
+    track(event)
   }, { capture: true, passive: true })
 
   // Leaving the window: `relatedTarget` is null exactly when the pointer went
@@ -153,6 +175,10 @@ export function installHoverTracking(): void {
   window.addEventListener('pointerup', scheduleRefresh, { capture: true, passive: true })
   window.addEventListener('lostpointercapture', scheduleRefresh, { capture: true, passive: true })
 
-  window.addEventListener('scroll', scheduleRefresh, { capture: true, passive: true })
+  // A finger's hover is the thing it landed on, kept until the next touch
+  // lands. Re-asking what is under that point after a scroll would light
+  // whatever row the scroll carried there: a hit test and a restyle of two
+  // ancestor chains on every frame of it, and a row lit that nobody touched.
+  window.addEventListener('scroll', () => { if (!positionIsTouch) scheduleRefresh() }, { capture: true, passive: true })
   window.addEventListener('resize', scheduleRefresh, { passive: true })
 }
