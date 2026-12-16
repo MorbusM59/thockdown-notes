@@ -34,7 +34,7 @@
 }
 
 .sidebar-plain-dock .soundkeeper-dashboard-dock > .soundkeeper-dock-full,
-.sidebar-plain-dock .soundkeeper-dashboard-dock > .soundkeeper-dock-help,
+.sidebar-plain-dock .soundkeeper-dashboard-dock > .soundkeeper-dock-info,
 .sidebar-plain-dock .soundkeeper-dashboard-dock > .soundkeeper-dock-transport {
   font-size: var(--soundkeeper-dock-icon-size, var(--btn-large-icon-size));
 }
@@ -154,4 +154,29 @@
   height:       100%;
   min-width:    0;
   aspect-ratio: auto;
+}
+
+/* The info dock (InfoDock.tsx): the touched control's name and description
+   over four chip rows, then a half-height row of minus, plus, the value and
+   the close button. The text area keeps its height whatever it holds, so the
+   content pane does not move between one control and the next. */
+.sidebar-plain-dock .soundkeeper-info-text {
+  display:         flex;
+  flex-direction:  column;
+  gap:             var(--spacing-small, 4px);
+  padding:         var(--spacing-regular) var(--spacing-large);
+  overflow:        hidden;
+  font-size:       calc(13px * var(--ui-font-scale));
+  line-height:     1.35;
+  color:           var(--color-text-80);
+}
+
+.soundkeeper-info-title {
+  font-size:   calc(15px * var(--ui-font-scale));
+  font-weight: 600;
+  color:       var(--color-text);
+}
+
+.soundkeeper-info-description {
+  font-style: italic;
 }

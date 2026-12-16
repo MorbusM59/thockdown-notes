@@ -110,7 +110,7 @@ body {
 }
 
 .mobile-app-shell .preset-dock-row .options-curve-cell > .fa-solid,
-.mobile-app-shell .preset-dock-row > .soundkeeper-dock-help {
+.mobile-app-shell .preset-dock-row > .soundkeeper-dock-info {
   font-size: var(--mobile-button-icon-size);
 }
 
@@ -155,7 +155,7 @@ body {
 .mobile-app-shell .options-music-set-row > .options-music-set-add-files       { grid-area: 2 / 5 / span 1 / span 2; }
 .mobile-app-shell .options-music-set-row > .options-music-set-add-folder      { grid-area: 2 / 7 / span 1 / span 2; }
 .mobile-app-shell .options-music-set-row > .options-music-set-delete          { grid-area: 2 / 9 / span 1 / span 2; }
-.mobile-app-shell .options-music-set-row > .soundkeeper-dock-help                  { grid-area: 1 / 11 / span 2 / span 2; }
+.mobile-app-shell .options-music-set-row > .soundkeeper-dock-info                  { grid-area: 1 / 11 / span 2 / span 2; }
 
 /* The name is one line at half height: the title cut by its ellipsis, the count kept whole. */
 .mobile-app-shell .preset-dock-row.options-music-set-row > .options-curve-display.options-dock-entry-name {
@@ -402,7 +402,7 @@ html[data-beat-pane] .visualizer-page > .editor-beat-pane.has-grid {
 }
 
 /* Help sits at the bottom right of every dock: the last column of its row (the dashboard places its own). */
-.mobile-app-shell .soundkeeper-dock-help { grid-column: 6; }
+.mobile-app-shell .soundkeeper-dock-info { grid-column: 6; }
 
 /* ONE FIELD HEIGHT for the docks' text rows: the icon picker's filter and the
    indexing bar. The text's height plus a regular spacing above and below,

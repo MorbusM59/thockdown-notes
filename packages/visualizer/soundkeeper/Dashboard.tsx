@@ -24,6 +24,8 @@ import { mixHeard, switchMusicChannel, switchSoundscapeChannel, toggleMix } from
 import type { RegularMode } from '@thockdown/visualizer/sound/mixTransport'
 import { audioOutputIcon, BLUETOOTH_B_PATH, readAudioConnection, resumeAudioConnection, subscribeAudioConnection } from '@thockdown/visualizer/sound/audioConnection'
 import { readDockFolds, subscribeDashboardPage, toggleDashboardPage, toggleDockBottom, type DashboardPage } from './dashboardPage'
+import { DockInfoButton } from './InfoDock'
+import { encodeTooltip } from '@thockdown/interaction/tooltipContent'
 
 const PLAY_MODES = PLAY_MODE_CHOICES
 
@@ -44,6 +46,7 @@ export function DashboardSets() {
               className={`btn-icon options-chip options-loadout-btn${isActive ? ' is-active' : ''}`}
               aria-label={`${set.name}, ${isActive ? 'in the pool' : 'not in the pool'}: tap to toggle, hold to make it the only set`}
               aria-pressed={isActive}
+              data-tooltip={encodeTooltip({ intention: set.name, description: 'Tap: in or out of the pool. Hold: only this set.' })}
               data-secondary-press="none"
               onPointerDown={(event) => pressMusicSet(event.nativeEvent, {
                 toggle: () => nowPlaying.selectSlot(set.slot, 'toggle'),
@@ -74,6 +77,7 @@ export function DashboardSoundscapes({ preferences, onPick }: { preferences: Sou
               className={`btn-icon options-chip options-loadout-btn${isActive ? ' is-active' : ''}`}
               aria-label={preset.name}
               aria-pressed={isActive}
+              data-tooltip={encodeTooltip({ intention: preset.name, description: 'Picks what play starts; crossfades if heard.' })}
               onClick={() => onPick(preset)}
             >
               <SoundscapeMark preset={preset} />
@@ -242,27 +246,11 @@ function SongProgress({ row, playing, jumpSong }: { row: number; playing: boolea
   </>)
 }
 
-/** The help button every dock ends with, bottom right: help mode shows each tab's help section in place of its controls. */
-export function DockHelpButton({ active, onToggle, style }: { active: boolean; onToggle: () => void; style?: CSSProperties }) {
+/** A dock row holding only the info button, for a dock with no button row of its own (or a tab with no dock). */
+export function DockInfoRow(props: { active: boolean; onToggle: () => void }) {
   return (
-    <button
-      type="button"
-      className={`${CHIP} soundkeeper-dock-help${active ? ' is-active' : ''}`}
-      style={style}
-      aria-pressed={active}
-      aria-label={active ? 'Close the help' : 'Help: explain this tab'}
-      onClick={onToggle}
-    >
-      <span className="fa-solid fa-circle-question" aria-hidden="true" />
-    </button>
-  )
-}
-
-/** A dock row holding only the help button, for a dock with no button row of its own (or a tab with no dock). */
-export function DockHelpRow(props: { active: boolean; onToggle: () => void }) {
-  return (
-    <div className="options-loadout-grid" role="group" aria-label="Help">
-      <DockHelpButton {...props} />
+    <div className="options-loadout-grid" role="group" aria-label="Info">
+      <DockInfoButton {...props} />
     </div>
   )
 }
@@ -332,7 +320,7 @@ function ChoiceChip({ choice, style }: { choice: DockChoice; style?: CSSProperti
  *          play orders while Sort is open
  *   5      previous, the song's position, next
  *   6-7    phone: VISUALIZER (2 x 2, starts it), schedule over
- *          layouts, the PLAY button (4 x 2), timer over soundstages, help;
+ *          layouts, the PLAY button (4 x 2), timer over soundstages, info;
  *          desktop (no `phone`): VISUALIZER (2 x 2, a toggle), SCHEDULE (2 x 2), the PLAY
  *          button (4 x 2) and the six factory soundstages as a 3 x 2 grid
  *          (4 x 2), each half a row tall and three quarters of a cell wide
@@ -370,8 +358,8 @@ export interface PhoneDockRow {
   layoutChoices: readonly DockChoice[]
   stageFace: ReactNode
   stageLabel: string
-  help: boolean
-  onHelpToggle: () => void
+  info: boolean
+  onInfoToggle: () => void
 }
 
 export function DashboardDock({ page, onOpenPool, timeLeft, timerFace, timerLabel, stageChoices, phone, soundscape, soundscapeHeard, onSoundscapeTransport, onPause, soundscapeChannel, onSoundscapeChannel, soundscapeVolume, onSoundscapeVolume, onSoundscapeVolumeDragging, schedule, scheduleHeard, onScheduleToggle, visualizer }: {
@@ -386,8 +374,8 @@ export function DashboardDock({ page, onOpenPool, timeLeft, timerFace, timerLabe
   /** The six factory soundstages: row 7's choices on the phone, the soundstage grid on the desktop. */
   stageChoices: readonly DockChoice[]
   /**
-   * The phone's bottom rows: layouts, the soundstage toggle and help. Absent
-   * on the desktop, where layouts and help live outside the Soundkeeper, the
+   * The phone's bottom rows: layouts, the soundstage toggle and the info dock. Absent
+   * on the desktop, where layouts and tooltips live outside the Soundkeeper, the
    * timer sits between the volumes, and the bottom row is the visualizer,
    * schedule, play and the soundstage grid.
    */
@@ -654,7 +642,7 @@ export function DashboardDock({ page, onOpenPool, timeLeft, timerFace, timerLabe
         >
           {phone.stageFace}
         </button>}
-        <DockHelpButton active={phone.help} onToggle={phone.onHelpToggle} style={at(6, 11, 2, 2)} />
+        <DockInfoButton active={phone.info} onToggle={phone.onInfoToggle} style={at(6, 11, 2, 2)} />
         </> : (
           <div className="soundkeeper-dock-stages" style={at(6, 9, 4, 2)} role="group" aria-label="Soundstage">
           {stageChoices.map((choice) => <ChoiceChip key={choice.id} choice={choice} />)}

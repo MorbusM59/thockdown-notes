@@ -47,6 +47,12 @@ export interface TooltipContent {
   gestures?: readonly TooltipGestureLine[]
   value?: string
   /**
+   * What the control is for, in as few words as possible, beyond what its
+   * intention says. The desktop tooltip does not show it; the phone's info
+   * dock shows it under the intention, since a phone has no tooltips.
+   */
+  description?: string
+  /**
    * A fixed explanation, shown whatever the reader's element choice and
    * delay, after its own `delayMs`: for the controls that MAKE that choice,
    * which would otherwise explain themselves only under the setting they set.
@@ -76,8 +82,8 @@ const STRUCTURED_MARK = '\u0002'
 
 /** The attribute value for a tooltip; intention-only content stays a plain string. */
 export function encodeTooltip(content: TooltipContent): string {
-  const { intention, shortcut, gestures, value } = content
-  if (!content.fixed && !shortcut && !(gestures && gestures.length > 0) && value === undefined) return intention ?? ''
+  const { intention, shortcut, gestures, value, description } = content
+  if (!content.fixed && !description && !shortcut && !(gestures && gestures.length > 0) && value === undefined) return intention ?? ''
   return STRUCTURED_MARK + JSON.stringify(content)
 }
 

@@ -3,6 +3,7 @@ import { useGracedWheel } from './useGracedWheel'
 import { clamp } from './clamp'
 import { encodeTooltip } from './tooltipContent'
 import { armHold, HOLD_CONFIRM_MS } from './holdTiming'
+import { registerControlStepper } from './controlSteppers'
 
 /** The short fade (docs/fades.md): the halo's pulse out after a reset. */
 const HALO_PULSE_MS = 250
@@ -35,6 +36,8 @@ type CompactScrollbarSliderProps = {
    * whenever the setting and its unit are the same word.
    */
   tooltipLabel?: string
+  /** What the slider is for, in a few words, read by the phone's info dock (TooltipContent.description). */
+  description?: string
   ariaLabel: string
   reverseScale?: boolean
   defaultValue?: number
@@ -91,6 +94,7 @@ export function CompactScrollbarSlider({
   step,
   trackLabel,
   tooltipLabel,
+  description,
   ariaLabel,
   reverseScale = false,
   defaultValue,
@@ -215,6 +219,20 @@ export function CompactScrollbarSlider({
     onCommit(snapValue(value + delta))
   }, [onCommit, snapValue, value])
 
+  // Another control may step this one (the phone's info dock, controlSteppers.ts).
+  // The stepper reads through a ref, so it is registered once per element and
+  // not on every value change.
+  const stepperStateRef = useRef({ value, min, max, step, commit: (next: number) => onCommit(snapValue(next)) })
+  stepperStateRef.current = { value, min, max, step, commit: (next: number) => onCommit(snapValue(next)) }
+  useEffect(() => {
+    const element = shellRef.current
+    if (!element || inert) return undefined
+    return registerControlStepper(element, {
+      read: () => { const { value: v, min: lo, max: hi, step: s } = stepperStateRef.current; return { value: v, min: lo, max: hi, step: s } },
+      commit: (next) => stepperStateRef.current.commit(next),
+    })
+  }, [inert])
+
   const handleWheel = useCallback((event: WheelEvent) => {
     if (inert) return
     const dominantDelta = Math.abs(event.deltaY) >= Math.abs(event.deltaX) ? event.deltaY : event.deltaX
@@ -285,6 +303,7 @@ export function CompactScrollbarSlider({
       className={`utility-setting-scrollbar-shell${isDragging ? ' is-dragging' : ''}${disabled ? ' is-disabled' : ''}${dimmed ? ' is-dimmed' : ''}`}
       data-live-tooltip={encodeTooltip({
         intention: tooltipLabel ?? trackLabel,
+        description,
         value: formatValue ? formatValue(value) : formatCompactSettingNumber(value, step),
         gestures: inert
           ? undefined

@@ -81,11 +81,12 @@ import { DragLayer } from '@thockdown/interaction/DragLayer'
 import { prepareLookTextures } from '@thockdown/look/textures/textureStore'
 import { usePublishLayoutScene } from '@thockdown/visualizer/shared/publishLayoutScene'
 import { lookTextureRequests, useLookTextures } from '@thockdown/look/textures/useLookTextures'
-import { DashboardDock, type DockChoice, DashboardSets, DashboardSoundscapes, DockHelpButton, DockHelpRow, CountdownDock } from '@thockdown/visualizer/soundkeeper/Dashboard'
+import { InfoDock, DockInfoButton } from '@thockdown/visualizer/soundkeeper/InfoDock'
+import { useInfoTarget } from '@thockdown/visualizer/soundkeeper/infoTarget'
+import { DashboardDock, type DockChoice, DashboardSets, DashboardSoundscapes, DockInfoRow, CountdownDock } from '@thockdown/visualizer/soundkeeper/Dashboard'
 import { PresetDock, PresetGrid, PresetIconPicker } from '@thockdown/interaction/PresetListControls'
 import { FACTORY_SOUNDSTAGE_IDS, isFactorySoundstageId, NEUTRAL_SOUNDSTAGE, SOUNDSTAGE_KIND, withActiveSoundstage } from '@thockdown/visualizer/shared/soundstages'
-import { helpFor } from './helpText'
-import { SoundscapeControls, SubsectionHelp } from '@thockdown/soundscape/SoundscapeOptions'
+import { SoundscapeControls } from '@thockdown/soundscape/SoundscapeOptions'
 import { SoundscapeDock } from '@thockdown/soundscape/SoundscapeDock'
 import { IconPickerGrid } from '@thockdown/interaction/iconPicker/IconPicker'
 import { PageScrollbar } from './PageScrollbar'
@@ -158,20 +159,6 @@ const PRESET_NAMES = { light: LIGHT_PRESET_THEMES, dark: DARK_PRESET_THEMES }
 
 
 /** A clip length as the button shows it: 5m, 1h. */
-/**
- * The help section a tab shows in help mode in place of its controls, by its
- * heading in helpText.ts. Soundscapes and Schedules explain each subsection
- * in place instead (`help`), so they have none here.
- */
-const TAB_HELP: Partial<Record<MobileTab, string>> = { dashboard: 'Dashboard', songs: 'Songs', visualizer: 'Visualizer', soundstages: 'Soundstages' }
-
-function TabHelp({ heading }: { heading: string }) {
-  return (
-    <OptionsFixedSection heading={heading} iconClass="fa-circle-question">
-      <SubsectionHelp paragraphs={helpFor(heading)!} />
-    </OptionsFixedSection>
-  )
-}
 
 function clipLengthLabel(minutes: number): string {
   return minutes % 60 === 0 ? `${minutes / 60}h` : `${minutes}m`
@@ -249,10 +236,11 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
   // persisted; a pick, the mark again, another tab, or another soundscape
   // chosen for editing closes it.
   const iconPick = useSyncExternalStore(subscribeIconPick, readIconPick)
-  // HELP MODE: every subsection shows an explanation in place of its
-  // controls (helpText.ts). The system's back gesture ends it (takeBack,
-  // below).
-  const [helpMode, setHelpMode] = useState(false)
+  // THE INFO DOCK (InfoDock.tsx): in place of the tab's dock while open, it
+  // explains the content-pane control the reader last touched. The system's
+  // back gesture closes it (takeBack, below).
+  const [infoOpen, setInfoOpen] = useState(false)
+  const infoTarget = useInfoTarget(pageScrollerRef, infoOpen)
   // The dashboard page (dashboardPage.ts): the pool list by default.
   const dashboardPage = useSyncExternalStore(subscribeDashboardPage, readDashboardPage)
   const [poolSongFocusRequest, setPoolSongFocusRequest] = useState<{ sequence: number; songId: number | null } | null>(null)
@@ -284,7 +272,7 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
       return
     }
     setVisualizerOpen(false)
-    setHelpMode(false)
+    setInfoOpen(false)
     selectTab('dashboard')
     if (target === 'pool') showDashboardPage('songs')
   }), [selectTab])
@@ -372,14 +360,14 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
     return () => { cancelled = true; stop?.() }
   }, [])
   // The system's back gesture steps back through what is up, and leaves the
-  // app only from the dashboard: help closes first, then an icon picker,
+  // app only from the dashboard: the info dock closes first, then an icon picker,
   // then any other tab returns to the dashboard. The visualizer, over it
   // all, takes the gesture itself. One effect decides it, so the gesture is
   // taken or released once per change of what it would do.
   const pickingIcon = iconPick !== null
   const backStep: (() => void) | null = visualizerOpen
     ? null
-    : helpMode ? () => setHelpMode(false)
+    : infoOpen ? () => setInfoOpen(false)
     : pickingIcon ? closeIconPick
     : dashboardPage !== 'songs' && tab === 'dashboard' ? () => showDashboardPage('songs')
     : tab !== 'dashboard' ? () => selectTab('dashboard')
@@ -396,8 +384,7 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
       void handle.then((h) => h.remove())
     }
   }, [native, backTaken])
-  const help = helpMode ? helpFor : undefined
-  const toggleHelp = () => { showDashboardPage('songs'); setHelpMode((current) => !current) }
+  const toggleInfo = () => setInfoOpen((current) => !current)
 
   useEffect(() => {
     void nativePlayback.then((supported) => {
@@ -905,8 +892,8 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
                         layoutChoices: layoutChoices,
                         stageFace: <PresetMark preset={activeStagePreset} />,
                         stageLabel: `Soundstage ${activeStagePreset.name}: tap to choose`,
-                        help: helpMode,
-                        onHelpToggle: toggleHelp,
+                        info: false,
+                        onInfoToggle: toggleInfo,
                       }}
                     />
                   )
@@ -915,7 +902,7 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
                       grouping={songsGrouping}
                       onGroupingChange={setSongsGrouping}
                       groupingInRow
-                      trailing={<DockHelpButton active={helpMode} onToggle={toggleHelp} />}
+                      trailing={<DockInfoButton active={false} onToggle={toggleInfo} />}
                     />
                   )
                   : tab === 'soundscapes' ? (
@@ -925,12 +912,12 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
                       picking={pickingSoundscapeIcon}
                       onTogglePicker={() => toggleIconPick({ kind: 'soundscape', id: editedId })}
                       detail={timeLeft}
-                      trailing={<DockHelpButton active={helpMode} onToggle={toggleHelp} />}
+                      trailing={<DockInfoButton active={false} onToggle={toggleInfo} />}
                     />
                   )
-                  : tab === 'schedules' && editingEntryId !== null ? <ScheduleDock schedule={schedule} editingId={editingEntryId} soundstages={soundstages} onChange={setSchedule} onEdit={setEditingEntryId} trailing={<DockHelpButton active={helpMode} onToggle={toggleHelp} />} />
-                  : tab === 'soundstages' ? <SoundstagesDock preferences={soundstages} onChange={setSoundstages} trailing={<DockHelpButton active={helpMode} onToggle={toggleHelp} />} />
-                  : tab === 'visualizer' ? <PresetDock kind={VISUALIZER_PRESET_KIND} list={visualizerState.presets} onChange={setVisualizerPresets} pickKind="visualizer" resetTo={NEUTRAL_VISUALIZER_PRESET} trailing={<DockHelpButton active={helpMode} onToggle={toggleHelp} />} />
+                  : tab === 'schedules' && editingEntryId !== null ? <ScheduleDock schedule={schedule} editingId={editingEntryId} soundstages={soundstages} onChange={setSchedule} onEdit={setEditingEntryId} trailing={<DockInfoButton active={false} onToggle={toggleInfo} />} />
+                  : tab === 'soundstages' ? <SoundstagesDock preferences={soundstages} onChange={setSoundstages} trailing={<DockInfoButton active={false} onToggle={toggleInfo} />} />
+                  : tab === 'visualizer' ? <PresetDock kind={VISUALIZER_PRESET_KIND} list={visualizerState.presets} onChange={setVisualizerPresets} pickKind="visualizer" resetTo={NEUTRAL_VISUALIZER_PRESET} trailing={<DockInfoButton active={false} onToggle={toggleInfo} />} />
                   : null
   }
 
@@ -967,35 +954,33 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
                 contentRef={pageScrollerRef}
                 // Each dock in the desktop's dock wrapper (sidebarFrame.css's
                 // .sidebar-plain-dock), which sets it off the panel and the edge.
-                // Every dock ends with the help button at its bottom right,
+                // Every dock ends with the info button at its bottom right,
                 // in the dock's own last row, and a tab with no dock gets a
-                // row holding it alone.
+                // row holding it alone; the info dock replaces the dock.
                 dock={<div className="sidebar-plain-dock">
-                  <CountdownDock countdown={countdown} render={(timeLeftMs) => renderDock(timeLeftMs) ?? <DockHelpRow active={helpMode} onToggle={toggleHelp} />} />
+                  <CountdownDock countdown={countdown} render={(timeLeftMs) => infoOpen ? <InfoDock target={infoTarget} onClose={toggleInfo} /> : renderDock(timeLeftMs) ?? <DockInfoRow active={false} onToggle={toggleInfo} />} />
                 </div>}
                 scrollbar={<PageScrollbar scrollerRef={pageScrollerRef} />}
               >
               <div className="options-content sidebar-options-content mobile-tab-content">
-                {helpMode && TAB_HELP[tab] ? <TabHelp heading={TAB_HELP[tab]!} /> : null}
-                {helpMode && tab === 'dashboard' ? <TabHelp heading="Options" /> : null}
-                {tab === 'dashboard' && !helpMode && dashboardPage === 'songs' ? (
+                {tab === 'dashboard' && dashboardPage === 'songs' ? (
                   <PoolSongList
                     scrollerRef={pageScrollerRef}
                     focusRequest={poolSongFocusRequest}
                     onFocusRequestHandled={finishPoolSongFocus}
                   />
                 ) : null}
-                {tab === 'dashboard' && !helpMode && dashboardPage === 'timer' ? (
+                {tab === 'dashboard' && dashboardPage === 'timer' ? (
                   <div className="options-loadout-grid mobile-dashboard-picker" role="group" aria-label="Timer">
                     <TimerPicker timer={timer} onChange={setTimer} onPicked={() => showDashboardPage('songs')} />
                   </div>
                 ) : null}
-                {tab === 'dashboard' && !helpMode && dashboardPage === 'options' ? <DashboardOptions uiFont={uiFontControls} importExport={importExportCells} /> : null}
-                {tab === 'dashboard' && !helpMode && dashboardPage === 'sets' ? <DashboardSets /> : null}
-                {tab === 'dashboard' && !helpMode && dashboardPage === 'soundscapes' ? <DashboardSoundscapes preferences={preferences} onPick={pickSoundscape} /> : null}
+                {tab === 'dashboard' && dashboardPage === 'options' ? <DashboardOptions uiFont={uiFontControls} importExport={importExportCells} /> : null}
+                {tab === 'dashboard' && dashboardPage === 'sets' ? <DashboardSets /> : null}
+                {tab === 'dashboard' && dashboardPage === 'soundscapes' ? <DashboardSoundscapes preferences={preferences} onPick={pickSoundscape} /> : null}
                 {/* Picking an icon (a dock's mark) replaces the page with
                     the picker and its filter, as on the desktop. */}
-                {tab === 'songs' && !helpMode ? (iconPick?.target.kind === 'musicSet' ? (<>
+                {tab === 'songs' ? (iconPick?.target.kind === 'musicSet' ? (<>
                   <IconFilter query={iconPick.query} />
                   <MusicSetIconPicker query={iconPick.query} />
                 </>) : <MusicLibraryPanel scrollerRef={pageScrollerRef} grouping={songsGrouping} filter="" editsOnTap showLikes selectorHeading={{ heading: 'Song Sets', iconClass: 'fa-compact-disc' }} />) : null}
@@ -1015,23 +1000,18 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
                   onChange={(next) => setPreferences({ ...next, enabled: preferences.enabled })}
                   presetReorder={presetReorder}
                   onActivatePreset={tapInSoundscapesTab}
-                  help={help}
                 />) : null}
                 {tab === 'schedules' ? (<>
-                {helpMode ? (
-                  <OptionsFixedSection heading="Schedule" iconClass="fa-clock">
-                    <SubsectionHelp paragraphs={helpFor('Schedule')!} />
-                  </OptionsFixedSection>
-                ) : <ScheduleRows
+                <ScheduleRows
                   schedule={schedule}
                   presets={presets}
                   musicSets={musicSets}
                   onChange={setSchedule}
                   editingId={editingEntryId}
                   onEdit={setEditingEntryId}
-                />}
+                />
                 </>) : null}
-                {tab === 'visualizer' && !helpMode ? <>
+                {tab === 'visualizer' ? <>
                 <OptionsFixedSection heading="Presets" iconClass="fa-star">
                   <PresetGrid kind={VISUALIZER_PRESET_KIND} list={visualizerState.presets} onChange={setVisualizerPresets} idPrefix="visualizer-preset" label="Visualizer presets" plural="a visualizer preset" />
                   <PresetIconPicker kind={VISUALIZER_PRESET_KIND} list={visualizerState.presets} onChange={setVisualizerPresets} pickKind="visualizer" query="" />
@@ -1078,7 +1058,7 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
                   <VisualizerSceneControls visualizer={visualizer} setVisualizer={setVisualizer} uiMode={look.mode} folds spectrumSource={false} />
                 </AccordionGroup>
                 </> : null}
-                {tab === 'soundstages' && !helpMode ? <SoundstagesTab preferences={soundstages} onChange={setSoundstages} /> : null}
+                {tab === 'soundstages' ? <SoundstagesTab preferences={soundstages} onChange={setSoundstages} /> : null}
               </div>
               </SidebarFrame>
             </div>

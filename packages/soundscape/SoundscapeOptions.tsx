@@ -1,3 +1,4 @@
+import { encodeTooltip } from '@thockdown/interaction/tooltipContent'
 import { volumeDb } from '@thockdown/audio/volumeLaw'
 import { type HTMLAttributes, type PointerEvent, type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
 import { AccordionGroup, AccordionSection } from '@thockdown/interaction/AccordionSection'
@@ -168,6 +169,8 @@ interface ControlSpec {
   key: string
   track: string
   tooltip: string
+  /** What it does, in as few words as possible, for the phone's info dock (TooltipContent.description). */
+  description?: string
   min: number
   max: number
   step?: number
@@ -195,14 +198,14 @@ const CHIME_SCALE_STEPS = {
   positionOf: (value: number) => CHIME_SCALES.indexOf(chimeScaleOf(value)),
 }
 
-const unit = (key: string, track: string, tooltip: string, format: (value: number) => string): ControlSpec => (
-  { key, track, tooltip, min: 0, max: 1, format }
+const unit = (key: string, track: string, tooltip: string, format: (value: number) => string, description?: string): ControlSpec => (
+  { key, track, tooltip, description, min: 0, max: 1, format }
 )
 
-const VOLUME = unit('volume', 'vol', 'Volume; scroll the channel button to adjust', formatVolume)
-const DISTANCE = unit('distance', 'distance', 'Near and distinct to far, darker and diffuse in the space', (value) => formatAmount(value, 'Near', 'Far'))
-const PAN: ControlSpec = { key: 'pan', track: 'pan', tooltip: 'Where it is; toward a side it also narrows onto that side', min: -1, max: 1, format: formatPan }
-const WEATHER = unit('weather', 'weather', 'How closely it follows the weather\'s gusts', (value) => formatAmount(value, 'Ignores', 'Fully'))
+const VOLUME = unit('volume', 'vol', 'Volume; scroll the channel button to adjust', formatVolume, 'This layer only.')
+const DISTANCE = unit('distance', 'distance', 'Near and distinct to far, darker and diffuse in the space', (value) => formatAmount(value, 'Near', 'Far'), 'Far: quieter, darker, more room.')
+const PAN: ControlSpec = { key: 'pan', track: 'pan', tooltip: 'Where it is; toward a side it also narrows onto that side', description: 'Left to right. Off-center narrows it.', min: -1, max: 1, format: formatPan }
+const WEATHER = unit('weather', 'weather', 'How closely it follows the weather\'s gusts', (value) => formatAmount(value, 'Ignores', 'Fully'), 'Swells with gusts, fades in lulls.')
 
 const CONTROLS: { [K in SoundscapeChannelKind]: ControlGroup[] } = {
   noise: [
@@ -375,13 +378,13 @@ const ENVIRONMENT_CONTROLS: ControlGroup[] = [{
   // and the weather -- rows of two keep each pair together.
   rows: [1, 2, 2, 2],
   controls: [
-    unit('volume', 'volume', 'How loud this whole soundscape is. Lower it if the loudest moments make the rest of it duck', formatVolume),
-    unit('size', 'size', 'A small room to a wide valley: how far sound travels before it comes back, how far apart its echoes are, how long it rings', (value) => `${formatSeconds(roomDecaySec(value))} decay`),
-    unit('foliage', 'foliage', 'Bare, hard surfaces to dense, soft ones: clear echoes and a bright ring, or every echo scattered into a dark, soft wash, and distant sounds muffled', (value) => formatAmount(value, 'Bare', 'Dense')),
-    unit('brilliance', 'brilliance', 'How sharply it is all heard: soft and warm, neutral in the middle, or crisp, sparkling and full-bodied', formatBrilliance),
-    unit('amount', 'amount', 'How much of the space is heard', (value) => formatAmount(value, 'Dry', 'Full')),
-    unit('gustiness', 'gusts', 'Calm to squally: how far a gust or a lull moves every layer that follows the weather', (value) => formatAmount(value, 'Calm', 'Squally')),
-    { key: 'paceSec', track: 'pace', tooltip: 'Gust pace', min: SOUNDSCAPE_WEATHER_PACE_MIN_SEC, max: SOUNDSCAPE_WEATHER_PACE_MAX_SEC, log: true, format: formatSeconds },
+    unit('volume', 'volume', 'How loud this whole soundscape is. Lower it if the loudest moments make the rest of it duck', formatVolume, 'Whole soundscape. Too high: loud moments duck the rest.'),
+    unit('size', 'size', 'A small room to a wide valley: how far sound travels before it comes back, how far apart its echoes are, how long it rings', (value) => `${formatSeconds(roomDecaySec(value))} decay`, 'Room to valley: echo spacing and ring length.'),
+    unit('foliage', 'foliage', 'Bare, hard surfaces to dense, soft ones: clear echoes and a bright ring, or every echo scattered into a dark, soft wash, and distant sounds muffled', (value) => formatAmount(value, 'Bare', 'Dense'), 'Bare: clear, bright echoes. Dense: dark wash, muffled distance.'),
+    unit('brilliance', 'brilliance', 'How sharply it is all heard: soft and warm, neutral in the middle, or crisp, sparkling and full-bodied', formatBrilliance, 'Warm to crisp. Middle: neutral.'),
+    unit('amount', 'amount', 'How much of the space is heard', (value) => formatAmount(value, 'Dry', 'Full'), 'Dry to full reverb.'),
+    unit('gustiness', 'gusts', 'Calm to squally: how far a gust or a lull moves every layer that follows the weather', (value) => formatAmount(value, 'Calm', 'Squally'), 'Gust depth on layers set to follow weather.'),
+    { key: 'paceSec', track: 'pace', tooltip: 'Gust pace', description: 'Seconds between gusts.', min: SOUNDSCAPE_WEATHER_PACE_MIN_SEC, max: SOUNDSCAPE_WEATHER_PACE_MAX_SEC, log: true, format: formatSeconds },
   ],
 }]
 
@@ -393,14 +396,6 @@ interface SoundscapeOptionsProps {
 }
 
 interface SoundscapeControlsProps extends SoundscapeOptionsProps {
-  /**
-   * HELP, which a host may offer (the mobile app does): the explanation for
-   * a subsection by its heading ("Presets", "Channels", "Environment",
-   * "Sound", ...), shown under the heading IN PLACE OF its controls, or null
-   * to show the controls. The words are the host's, since what a control
-   * does by touch is not what it does by mouse.
-   */
-  help?: (heading: string) => readonly string[] | null
   /**
    * The presets grid's frame, which a host may supply: the desktop's
    * Soundscapes view shows it in a window of whole rows that scrolls once the
@@ -423,50 +418,6 @@ interface SoundscapeControlsProps extends SoundscapeOptionsProps {
   onActivatePreset?: (preset: SoundscapePreset) => void
 }
 
-/**
- * A subsection's explanation, where its controls would be
- * (SoundscapeControlsProps.help): ONE tile drawn as a button of the panel's
- * grid and spanning all of it, so help reads as the same surface the
- * controls sit on rather than as loose text between them. It does nothing
- * when pressed, so it is drawn with the button classes on a plain element.
- *
- * `paragraphs` are spaced apart; one that opens with a short "Label:" has the
- * label drawn bold on a line of its own, the rest below it.
- */
-/**
- * A help paragraph's body: one line per interaction, split on newlines, a
- * line opening with "***Tap:***" (bold and italic, as in Markdown) naming the
- * interaction it describes.
- */
-function helpBody(body: string) {
-  return body.split('\n').map((line, index) => {
-    const interaction = /^\*\*\*([^*]+):\*\*\*\s*([\s\S]*)$/.exec(line)
-    return (
-      <span key={index}>
-        {index > 0 ? <br /> : null}
-        {interaction ? <><strong><em>{interaction[1]}:</em></strong> {interaction[2]}</> : line}
-      </span>
-    )
-  })
-}
-
-export function SubsectionHelp({ paragraphs }: { paragraphs: readonly string[] }) {
-  return (
-    <div className="options-loadout-grid options-subsection-help-grid">
-      <div className="btn-icon options-chip options-loadout-btn options-subsection-help">
-        {paragraphs.map((paragraph) => {
-          const labelled = /^([^:.]{1,40}):\s+([\s\S]*)$/.exec(paragraph)
-          return (
-            <p key={paragraph} className="options-subsection-help-paragraph">
-              {labelled ? <><strong>{labelled[1]}:</strong><br />{helpBody(labelled[2])}</> : helpBody(paragraph)}
-            </p>
-          )
-        })}
-      </div>
-    </div>
-  )
-}
-
 function toPosition(spec: ControlSpec, value: number): number {
   if (spec.steps) return spec.steps.positionOf(value)
   if (spec.semitones) return chimeSemitoneOf(value)
@@ -483,7 +434,6 @@ function fromPosition(spec: ControlSpec, position: number): number {
 interface ControlGroupsProps {
   /** Leave out the group's own label: the host already names it (the Environment subsection, on both platforms). */
   unlabelled?: boolean
-  help?: (heading: string) => readonly string[] | null
   idPrefix: string
   groups: ControlGroup[]
   values: Record<string, number>
@@ -493,15 +443,13 @@ interface ControlGroupsProps {
   onCommit: (key: string, value: number) => void
 }
 
-function ControlGroups({ idPrefix, groups, values, defaults, disabled, name, onCommit, help, unlabelled = false }: ControlGroupsProps) {
+function ControlGroups({ idPrefix, groups, values, defaults, disabled, name, onCommit, unlabelled = false }: ControlGroupsProps) {
   return (
     <>
       {groups.map((group) => {
-        const helpText = help?.(group.label) ?? null
         return (
         <div className="soundscape-control-group" role="group" aria-label={`${name} ${group.label.toLowerCase()}`} key={group.label}>
           {unlabelled ? null : <OptionsSubsectionLabel>{group.label}</OptionsSubsectionLabel>}
-          {helpText !== null ? <SubsectionHelp paragraphs={helpText} /> : (
           <OptionsSliderRows rows={group.rows}>
           {group.controls.map((spec) => (
             <CompactScrollbarSlider
@@ -513,6 +461,7 @@ function ControlGroups({ idPrefix, groups, values, defaults, disabled, name, onC
               value={toPosition(spec, values[spec.key])}
               trackLabel={spec.track}
               tooltipLabel={spec.tooltip}
+              description={spec.description}
               ariaLabel={`${name} ${spec.track}`}
               disabled={disabled}
               defaultValue={defaults[spec.key] === undefined ? undefined : toPosition(spec, defaults[spec.key])}
@@ -521,7 +470,6 @@ function ControlGroups({ idPrefix, groups, values, defaults, disabled, name, onC
             />
           ))}
           </OptionsSliderRows>
-          )}
         </div>
         )
       })}
@@ -604,7 +552,7 @@ interface SoundscapePartsProps extends SoundscapeControlsProps {
 }
 
 /** The soundscape's controls and their state, laid out by the host (`arrange`). */
-function SoundscapeParts({ preferences, onChange, help, framePresets = (grid) => grid, presetReorder, onActivatePreset, arrange }: SoundscapePartsProps) {
+function SoundscapeParts({ preferences, onChange, framePresets = (grid) => grid, presetReorder, onActivatePreset, arrange }: SoundscapePartsProps) {
   const channelSelectorRef = useRef<HTMLDivElement | null>(null)
   const channelHoldRef = useRef<{ pointerId: number; cancel: () => void } | null>(null)
   // A right press on a channel, until its release decides what it was: a
@@ -786,15 +734,12 @@ function SoundscapeParts({ preferences, onChange, help, framePresets = (grid) =>
     onChange(applySoundscapePreset(preferences, preset))
   }
 
-  const presetsHelp = help?.('Presets') ?? null
-  const channelsHelp = help?.('Channels') ?? null
-
   const rosterEntry = SOUNDSCAPE_CHANNEL_ROSTER.find((entry) => entry.id === selectedChannel?.id)
   const layerName = rosterEntry ? `${KIND_LOOK[rosterEntry.kind].label} layer ${rosterEntry.number}` : ''
 
   return arrange({
     presets: (<>
-        {presetsHelp !== null ? <SubsectionHelp paragraphs={presetsHelp} /> : (<>
+        <>
         {/* One grid: the soundscapes in the listener's order, then the plus
             creating a new one, flowing on from wherever the last of them ends. */}
         {framePresets(<div className="options-loadout-grid soundscape-preset-grid" role="group" aria-label="Soundscapes">
@@ -807,7 +752,7 @@ function SoundscapeParts({ preferences, onChange, help, framePresets = (grid) =>
                 className={`btn-icon options-chip options-loadout-btn soundscape-preset-btn${selectedPresetId === preset.id ? ' is-active' : ''}`}
                 aria-label={preset.name}
                 aria-pressed={selectedPresetId === preset.id}
-                data-tooltip={preset.name}
+                data-tooltip={encodeTooltip({ intention: preset.name, description: 'Tap: edit, heard alone. Hold and drag: reorder.' })}
                 data-secondary-press="action"
                 onClick={() => { if (!swallowsClick()) activatePreset(preset) }}
                 {...reorder?.props}
@@ -857,14 +802,14 @@ function SoundscapeParts({ preferences, onChange, help, framePresets = (grid) =>
               type="button"
               className="btn-icon options-chip options-loadout-btn options-loadout-plus"
               aria-label="Create a soundscape"
-              data-tooltip={canCreate ? 'New soundscape' : 'No room for another soundscape'}
+              data-tooltip={encodeTooltip({ intention: canCreate ? 'New soundscape' : 'No room for another soundscape', description: 'Copies the one being edited.' })}
               disabled={!canCreate}
               onClick={() => { if (!swallowsClick()) createPreset() }}
             >
               <span className="options-loadout-plus-glyph fa-solid fa-plus" aria-hidden="true" />
             </button>
         </div>)}
-        </>)}
+        </>
     </>),
     environment: (<>
         {/* The volume, space and weather belong to the whole soundscape
@@ -879,13 +824,11 @@ function SoundscapeParts({ preferences, onChange, help, framePresets = (grid) =>
             disabled={false}
             name="Environment"
             onCommit={updateEnvironment}
-            help={help}
             unlabelled
           />
         </div>
     </>),
     channels: (<>
-        {channelsHelp !== null ? <SubsectionHelp paragraphs={channelsHelp} /> : (
         <div className="options-loadout-grid soundscape-channel-selector" role="group" aria-label="Soundscape channels" ref={channelSelectorRef}>
           {SOUNDSCAPE_CHANNEL_ROSTER.map((entry) => {
             const channel = channels.find((item) => item.id === entry.id)
@@ -900,7 +843,7 @@ function SoundscapeParts({ preferences, onChange, help, framePresets = (grid) =>
                 className={`btn-icon options-chip options-loadout-btn soundscape-channel-selector-btn${isSelected ? ' is-active' : ''}${channel.enabled ? ' is-enabled' : ' is-disabled'}${channel.solo ? ' is-solo' : ''}`}
                 aria-label={`${layerTitle}, ${channel.enabled ? 'enabled' : 'disabled'}${channel.solo ? ', solo' : ''}`}
                 aria-pressed={isSelected}
-                data-tooltip={`${look.label} [${entry.number}]: ${toDisplayLevel(channel.volume)}`}
+                data-tooltip={encodeTooltip({ intention: `${look.label} [${entry.number}]: ${toDisplayLevel(channel.volume)}`, description: 'Tap: edit layer. Double tap: solo. Hold: on or off.' })}
                 data-soundscape-channel-id={channel.id}
                 data-secondary-press="action"
                 onClick={() => { if (!swallowsClick()) setSelectedId(channel.id) }}
@@ -993,7 +936,6 @@ function SoundscapeParts({ preferences, onChange, help, framePresets = (grid) =>
             )
           })}
         </div>
-        )}
 
         {selectedChannel && rosterEntry && (
           <div
@@ -1010,7 +952,6 @@ function SoundscapeParts({ preferences, onChange, help, framePresets = (grid) =>
               disabled={!selectedChannel.enabled}
               name={layerName}
               onCommit={(key, value) => updateChannel(selectedChannel.id, { [key]: value })}
-              help={help}
             />
           </div>
         )}
