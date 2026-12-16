@@ -321,13 +321,29 @@ final class AudioOutput {
         synchronized (output) {
             long now = System.nanoTime();
             output.interactiveUntilNanos = now + (long) (INTERACTIVE_HOLD_SEC * 1e9);
-            // Nothing to collapse: shallow already, and not draining a deep buffer (drain).
-            if (!output.deep() && !output.offloaded && output.depthFrames <= output.shallowFrames && !output.resyncWanted) return;
+            if (!output.collapsible()) return;
             Log.i(LOG, "interact: collapsing depth " + output.depthFrames);
             output.wantedFrames = output.shallowFrames;
             output.resyncWanted = true;
             output.notifyAll();
             output.awaitResync(now);
+        }
+    }
+
+    /** Whether a press would collapse anything (interact): deep, draining a deep buffer (drain), offloaded, or a collapse already asked for. */
+    private boolean collapsible() {
+        return deep() || offloaded || depthFrames > shallowFrames || resyncWanted;
+    }
+
+    /** Whether a press now would collapse the device buffer (Transport logs a SETTING only then). */
+    static boolean wouldCollapse() {
+        AudioOutput output;
+        synchronized (AudioOutput.class) {
+            output = shared;
+        }
+        if (output == null) return false;
+        synchronized (output) {
+            return output.collapsible();
         }
     }
 

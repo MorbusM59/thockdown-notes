@@ -163,6 +163,11 @@ Each entry gives what changed, what Joe saw, the root cause, the fix, and the le
 - **Timeline:** a music-alone cut is heard after the queued shallow buffer rather than at once (the same latency the soundscape-on case always had); no reported frame or heard clock moves, because no flush or resync happens.
 - **Lesson:** a fade only removes a click if the faded audio is actually heard.
 
+### 2026-12-16 · A setting edited after a return is a press (Joe's OK 2026-12-16)
+- **Symptom:** a soundscape setting, a soundstage or a volume touched in the first seconds back in the app was heard only once the draining background buffer (up to 4 s) had played out.
+- **Change:** those edits are Transport requests of their own intent, `SETTING`, from the app, so the press rule collapses a deep or draining buffer first (`AudioOutput.interact`), as for a pick. Shallow already, the press does nothing and the request is not logged (a slider sends one per step).
+- **Timeline:** the collapse is the existing resync that `MusicReportClockTest` covers across `interact`; nothing new moves the reported frame or the heard clock.
+
 ### 2026-12-10 · A second decoder: formats the phone cannot read (Joe's OK 2026-12-05)
 - **Change:** WMA, AIFF, APE, WavPack, Musepack, DSD (DSF, DFF), TTA, and ALAC on phones without its decoder, are decoded by the app's own FFmpeg build (`FallbackSongDecoder`, `app/src/main/cpp/songFallback.c`). Which decoder reads a song is asked once per song (`SongFormats`), never tried and switched after a failure; every other format stays on `SongDecoder`.
 - **Timeline:** one decoder for both sides. Playback reads the fallback's PCM, and the analysis reads the SAME decoder's PCM as a WAV (`FallbackWavStream`, served by `MusicFileServer`), since the WebView cannot decode these formats either. In a WAV a byte is a sample, so a range request lands exactly, and Mediabunny decodes PCM with no encoder delay to restamp. DSD is decoded at 88.2 kHz.

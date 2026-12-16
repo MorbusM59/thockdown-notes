@@ -325,7 +325,8 @@ public class MusicPlugin extends Plugin {
 
     @PluginMethod
     public void setStage(PluginCall call) {
-        session.setStage(call.getString("stage", ""));
+        String stage = call.getString("stage", "");
+        Transport.request(getContext(), Transport.Source.APP, Transport.Intent.SETTING, "soundstage", () -> session.setStage(stage));
         call.resolve();
     }
 
@@ -389,7 +390,8 @@ public class MusicPlugin extends Plugin {
     /** `{ volume }`: 0..1 as a gain (the page applies the app's volume curve). */
     @PluginMethod
     public void setVolume(PluginCall call) {
-        session.setVolume(call.getFloat("volume", 1f));
+        float volume = call.getFloat("volume", 1f);
+        Transport.request(getContext(), Transport.Source.APP, Transport.Intent.SETTING, "music volume", () -> session.setVolume(volume));
         call.resolve();
     }
 
