@@ -1,5 +1,5 @@
 import { playFrom } from '@thockdown/visualizer/sound/mixTransport'
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from 'react'
+import { memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from 'react'
 import { TextButton } from '@thockdown/interaction/TextButton'
 import { AccordionCount, AccordionDivider, AccordionGroup, AccordionSection } from '@thockdown/interaction/AccordionSection'
 import { OptionsFixedSection } from '@thockdown/interaction/OptionsFixedSection'
@@ -21,7 +21,8 @@ import { MUSIC_SET_DROP_NEW_ATTRIBUTE, MUSIC_SET_DROP_SLOT_ATTRIBUTE, readMusicL
 import { musicLibraryReads } from '@thockdown/visualizer/shared/musicLibraryReads'
 import { formatSongDuration } from './songDuration'
 import { useSongListCurtain } from './useSongListCurtain'
-import { installRenderAhead } from '@thockdown/interaction/renderAhead'
+import { RowWindowProvider, WindowedRows } from './windowedRows'
+import { useRowWindowDriver } from './rowWindow'
 import { readSetListCurtainRows } from './songListCurtainRows'
 
 /**
@@ -200,11 +201,19 @@ function MusicLibrarySet({ scrollerRef, set, grouping, filter, editsOnTap, showL
   const shownSlot = loaded?.slot ?? slot
   const groups = useMemo(() => groupMusicSetList(loaded?.songs ?? [], grouping, filter), [loaded, grouping, filter])
   const listRef = useRef<HTMLDivElement | null>(null)
-  useEffect(() => {
-    const scroller = scrollerRef.current
-    const list = listRef.current
-    return scroller && list ? installRenderAhead(scroller, list, '.options-music-song-row') : undefined
-  }, [scrollerRef])
+  const probeRef = useRef<HTMLDivElement | null>(null)
+  const rowDriver = useRowWindowDriver(scrollerRef, listRef, probeRef)
+  // The cards' actions through a ref, so they are the same functions every
+  // render and a card whose song did not change is not rendered again (`memo`).
+  const nowPlayingRef = useRef(nowPlaying)
+  nowPlayingRef.current = nowPlaying
+  const playSong = useCallback((song: MusicSongEntry) => {
+    playFrom('songs')
+    nowPlayingRef.current.playFromPool(song.id, song)
+  }, [])
+  const removeSong = useCallback((song: MusicSongEntry) => {
+    void nowPlayingRef.current.removeFromMusicSet(shownSlot, [song.id])
+  }, [shownSlot])
   useSongListCurtain(
     scrollerRef,
     listRef,
@@ -213,7 +222,16 @@ function MusicLibrarySet({ scrollerRef, set, grouping, filter, editsOnTap, showL
   )
 
   return (
+    <RowWindowProvider driver={rowDriver}>
     <div ref={listRef} className="options-content sidebar-options-content" aria-label={`Songs in ${name}`}>
+      {/* The card every run's pitch is measured from (windowedRows.tsx), in a run's own markup. */}
+      <div className="options-divider windowed-rows-probe" aria-hidden="true">
+        <div className="options-curve-rows">
+          <div ref={probeRef} className="options-curve-row-probe">
+            <SongCard song={PROBE_SONG} setName={name} showLikes={showLikes} onPlay={undefined} onRemove={undefined} />
+          </div>
+        </div>
+      </div>
       <SelectorSection heading={selectorHeading}>
         <SetSelector slot={slot} editsOnTap={editsOnTap} />
       </SelectorSection>
@@ -253,41 +271,10 @@ function MusicLibrarySet({ scrollerRef, set, grouping, filter, editsOnTap, showL
                 }
               >
                 <div className="options-curve-rows">
-                  {divider.songs.map((song) => {
-                    const title = songListTitleText(song)
-                    return (
-                      // One cell, as an image's card is one: a click plays the
-                      // song, and on hover its remove action takes the end of the row.
-                      <div key={song.id} className={`options-curve-row options-music-song-row${showLikes ? ' is-two-row' : ''}`}>
-                        <div
-                          role="button"
-                          className="options-curve-cell options-curve-display options-music-set-name"
-                          data-hover-host=""
-                          data-tooltip={song.filePath}
-                          onClick={() => {
-                            playFrom('songs')
-                            nowPlaying.playFromPool(song.id, song)
-                          }}
-                        >
-                          <span className="options-music-song-title">{title}</span>
-                          {showLikes ? (
-                            <span className="options-music-song-facts">
-                              <SongLikes likes={song.likes} />
-                              <HoverActions
-                                rest={song.durationSec > 0 ? <span className="options-music-song-duration">{formatSongDuration(song.durationSec)}</span> : null}
-                                actions={[{ icon: 'fa-xmark', label: `Remove ${title} from ${name}`, onHold: () => { void nowPlaying.removeFromMusicSet(shownSlot, [song.id]) } }]}
-                              />
-                            </span>
-                          ) : (
-                            <HoverActions
-                              rest={song.durationSec > 0 ? <span className="options-music-song-duration">{formatSongDuration(song.durationSec)}</span> : null}
-                              actions={[{ icon: 'fa-xmark', label: `Remove ${title} from ${name}`, onHold: () => { void nowPlaying.removeFromMusicSet(shownSlot, [song.id]) } }]}
-                            />
-                          )}
-                        </div>
-                      </div>
-                    )
-                  })}
+                  <WindowedRows
+                    count={divider.songs.length}
+                    renderRow={(index) => <SongCard song={divider.songs[index]} setName={name} showLikes={showLikes} onPlay={playSong} onRemove={removeSong} />}
+                  />
                 </div>
               </AccordionDivider>
             ))}
@@ -296,8 +283,51 @@ function MusicLibrarySet({ scrollerRef, set, grouping, filter, editsOnTap, showL
         ))}
       </AccordionGroup>
     </div>
+    </RowWindowProvider>
   )
 }
+
+/** A song standing in for every card while the pitch is measured: as tall as any card, being one. */
+const PROBE_SONG: MusicSongEntry = { id: -1, filePath: '', setIds: [], due: 0, likes: 1, title: 'Probe', artist: '', album: '', durationSec: 1 }
+
+/**
+ * One song's card: a click plays the song, and on hover its remove action
+ * takes the end of the row. One cell, as an image's card is one. Memoized,
+ * with its actions taking the song: a reused card (windowedRows.tsx) renders
+ * again only when the song it shows changed.
+ */
+const SongCard = memo(function SongCard({ song, setName, showLikes, onPlay, onRemove }: {
+  song: MusicSongEntry
+  setName: string
+  showLikes: boolean
+  onPlay: ((song: MusicSongEntry) => void) | undefined
+  onRemove: ((song: MusicSongEntry) => void) | undefined
+}) {
+  const title = songListTitleText(song)
+  const actions = [{ icon: 'fa-xmark', label: `Remove ${title} from ${setName}`, onHold: () => onRemove?.(song) }]
+  const duration = song.durationSec > 0 ? <span className="options-music-song-duration">{formatSongDuration(song.durationSec)}</span> : null
+  return (
+    <div className={`options-curve-row options-music-song-row${showLikes ? ' is-two-row' : ''}`}>
+      <div
+        role="button"
+        className="options-curve-cell options-curve-display options-music-set-name"
+        data-hover-host=""
+        data-tooltip={song.filePath}
+        onClick={onPlay ? () => onPlay(song) : undefined}
+      >
+        <span className="options-music-song-title">{title}</span>
+        {showLikes ? (
+          <span className="options-music-song-facts">
+            <SongLikes likes={song.likes} />
+            <HoverActions rest={duration} actions={actions} />
+          </span>
+        ) : (
+          <HoverActions rest={duration} actions={actions} />
+        )}
+      </div>
+    </div>
+  )
+})
 
 /**
  * How much a song is liked (`musicPool.ts`'s likes): a heart and the number

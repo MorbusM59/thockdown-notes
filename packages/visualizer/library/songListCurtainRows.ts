@@ -72,6 +72,8 @@ export function setListSequence(available: ReadonlySet<SetListRowKind>, openShar
 export function readSetListCurtainRows(list: HTMLElement): SongListCurtainRows | null {
   const rows: Array<{ element: HTMLElement; kind: SetListRowKind }> = []
   for (const element of list.querySelectorAll<HTMLElement>('.sidebar-options-section, .options-divider, .options-music-song-row')) {
+    // The pitch probe (windowedRows.tsx) is no row of the list.
+    if (element.closest('.windowed-rows-probe')) continue
     if (element.matches('.sidebar-options-section')) {
       // A section of the set's songs, not the selector's (the phone's).
       if (!element.querySelector(':scope > details > summary .options-music-song-heading')) continue
@@ -85,9 +87,19 @@ export function readSetListCurtainRows(list: HTMLElement): SongListCurtainRows |
       if (details?.open && summary) rows.push({ element: summary, kind: 'divider-open' })
       else rows.push({ element, kind: 'divider' })
     } else {
-      rows.push({ element, kind: element.nextElementSibling ? 'song' : 'song-last' })
+      // Only the cards near the viewport are mounted, each placed at its own
+      // row and kept in the DOM in slot order (windowedRows.tsx): a run's
+      // last card says so itself.
+      rows.push({ element, kind: element.closest('.windowed-row')?.hasAttribute('data-last-row') ? 'song-last' : 'song' })
     }
   }
+  // In the order they stand, which for a run's cards is not the DOM's.
+  // A row with no box (inside a closed fold) has no place to sort by.
+  const tops = new Map(rows.map((row) => [row.element, row.element.getBoundingClientRect()]))
+  for (let index = rows.length - 1; index >= 0; index -= 1) {
+    if (tops.get(rows[index].element)!.height === 0) rows.splice(index, 1)
+  }
+  rows.sort((a, b) => tops.get(a.element)!.top - tops.get(b.element)!.top)
   const templates = new Map<SetListRowKind, CurtainRowTemplate>()
   let sections = 0
   let openSections = 0
@@ -98,8 +110,8 @@ export function readSetListCurtainRows(list: HTMLElement): SongListCurtainRows |
     if (templates.has(kind)) continue
     const next = rows[index + 1]
     if (!next) continue
-    const top = element.getBoundingClientRect().top
-    const heightPx = next.element.getBoundingClientRect().top - top
+    const top = tops.get(element)!.top
+    const heightPx = tops.get(next.element)!.top - top
     // Not drawn (inside a fold that is closing), or not followed in order.
     if (heightPx > 0) templates.set(kind, { element, topPx: top, heightPx })
   }

@@ -556,10 +556,18 @@ any of them is a defect.
   its tile is painted from the list's OWN rows (`songListCurtain.ts` measures
   a template of each kind of row off the DOM and repeats the list's sequence
   of them, text replaced). The tile is drawn and encoded while the app is
-  idle, never on a journey's first frame. A list that mounts only the rows on
-  screen (the pool list) follows the engines' writes (`scrollWrites.ts`) and
-  renders in the same frame, so neither a viewport-a-frame ramp nor the cut
-  itself ever shows a row that is not mounted yet. The visualizer's song list
+  idle, never on a journey's first frame. Both lists mount only the cards near
+  the screen, because every card's place is known before it is drawn (one
+  height per kind of card): the pool list (`poolListWindow.ts`) and every run
+  of cards in the set list's folds (`windowedRows.tsx`, one driver per list in
+  `rowWindow.ts`) hold a window of a CONSTANT number of cards keyed by slot,
+  so a card scrolling in reuses the element of the one scrolling out and
+  costs a text change. They follow the engines' writes, the finger's and the
+  coast's included (`scrollWrites.ts`), and render in the same frame, so
+  neither a viewport-a-frame ramp nor the cut itself ever shows a card that
+  is not mounted yet. Nothing in either is `content-visibility: auto`: a card
+  that skips rendering until it is on screen is drawn in the frame it
+  arrives, which is an empty card under a fling. The visualizer's song list
   is row-quantized and finite and has no journey to cut.
 
 ### 4. No hidden second chance paths

@@ -17,15 +17,30 @@
 /* The Music Library (packages/visualizer/library/MusicLibraryPanel.tsx): a song's name and its remove button. */
 .options-music-song-row {
   grid-template-columns: 1fr;
-  /* A long set is thousands of rows; only those on screen are painted. */
-  content-visibility:    auto;
-  contain-intrinsic-size: auto var(--entry-height);
 }
 
-/* Rendered ahead of the viewport (@thockdown/interaction/renderAhead.ts), so a
-   row is ready when it scrolls in rather than drawn in the frame it arrives. */
-.options-music-song-row[data-render-ahead] {
-  content-visibility: visible;
+/* A run of song cards (windowedRows.tsx): its full height, holding only the
+   cards near the viewport, each placed at its own row. Its layout is its own,
+   so a card whose text changes lays out alone. */
+.windowed-rows {
+  position: relative;
+  flex-shrink: 0;
+}
+
+.windowed-row {
+  position: absolute;
+  left:     0;
+  right:    0;
+  contain:  layout style;
+}
+
+/* The card that sets the pitch: laid out as the cards are, never seen. */
+.windowed-rows-probe {
+  position:       absolute;
+  left:           0;
+  right:          0;
+  visibility:     hidden;
+  pointer-events: none;
 }
 
 /* A song is one cell: its title, cut with an ellipsis, and its duration at
@@ -117,13 +132,6 @@
      list; clipped, they cannot overflow into the page, whose overflow-x:
      hidden turns any overflow into a second scrollbar. */
   overflow:    clip;
-}
-
-.pool-list-slot .options-music-song-row {
-  /* Mounted only near the viewport already (poolListSlotWindow): skipping
-     its rendering until it is on screen would draw it in the frame it
-     arrives, an empty card under a fling. */
-  content-visibility: visible;
 }
 
 .pool-list-slot {

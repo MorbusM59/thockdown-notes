@@ -58,6 +58,9 @@ A number is read on one timeline (decoded media time, the player element's time,
 - **26 s first open of a 2 MB note.** A full parse in a React render. Fixed by the partial split; held by `previewBlockSplit.contract.test.ts`. Paths: `PreviewBlockSplit.ts`.
 - **+267 MB after 120 characters on a 2 MB note.** Note text held as React state and kept by closures. Fixed by `useDisplayedNoteText.ts`; gate `measureTypingRetention.mjs`.
 
+## Scrolling pays for content in the frame it arrives
+- **2026-12-16 · Phone song lists showed empty cards and hitched under a fling.** Introduced a3eed8a (song cards `content-visibility: auto`, which then also reached the pool list's cards); the finger's scroll followed the pool list a frame late, a swipe hit-tested every move with no capture, and the coast read `scrollTop` back after each write. Fixed f0296cb (finger through `scrollWrites`), 761eae7 (pool list: reused cards keyed by slot, no skipped rendering, captured swipe, position kept by the scroller code) and the set-list commit after it (`windowedRows.tsx`, `rowWindow.ts`). Measured in phone emulation at 6x CPU: tasks over 16 ms per five flings ~66 → ~37 (pool), ~79 → ~38 (Songs tab). Paths: `PoolSongList.tsx`, `MusicLibraryPanel.tsx`, `touchScroll.ts`, `library.css`. Lesson: on a list whose card heights are known ahead, place cards from arithmetic and reuse their elements; never let the browser decide on arrival what to render.
+
 ## State believed after the thing it describes is gone
 - **The User Guide control lit and dead after its slot closed.** Occupancy entries from unmounted slots were believed. Fixed by filtering to live slots at the read. Paths: `slotOverlay.ts`.
 - **A superseded design doc read as current produced two false "code contradicts design" findings.** Paths: `docs/adventure-game-design.md`. Lesson: check which version of a document you hold.
