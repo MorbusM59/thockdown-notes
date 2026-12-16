@@ -21,10 +21,11 @@
  * `:disabled` can change while it is hovered, and a mark it then lacks would
  * be a look missing rather than an extra mark.
  *
- * The answer is kept until a stylesheet is added, removed or loaded (a lazily
- * loaded chunk's CSS arrives after the first pointer move) and then read
- * again; `onStylesChanged` tells the trackers, so they re-mark the chain they
- * hold. A sheet that cannot be read (cross-origin) is skipped; with no rule
+ * The answer is read while the page is idle after a tracker is installed
+ * (`prepareStateTargets`), kept until a stylesheet is added, removed or loaded
+ * (a lazily loaded chunk's CSS arrives after the first pointer move) and then
+ * read again; `onStylesChanged` tells the trackers, so they re-mark the chain
+ * they hold. A sheet that cannot be read (cross-origin) is skipped; with no rule
  * read at all, every element matches, which is the correct, costly answer.
  */
 
@@ -123,9 +124,14 @@ export function stateTargetSelector(selector: string, attribute: string): string
   }).join('')
 }
 
-/** Every rule's targets for `attribute`, as one selector list; null when none could be read. */
-function readTargets(attribute: string): string | null {
-  const targets = new Set<string>()
+/**
+ * Every rule's targets for each of `attributes`, each as one selector list,
+ * or null when none could be read. One walk of the stylesheets serves them
+ * all: reading a rule's `selectorText` serializes the selector, and that read,
+ * once per rule, is most of the walk's cost.
+ */
+function readTargets(attributes: readonly string[]): Map<string, string | null> {
+  const found = new Map(attributes.map((attribute) => [attribute, new Set<string>()]))
   for (const sheet of Array.from(document.styleSheets)) {
     let rules: CSSRuleList
     try {
@@ -133,8 +139,14 @@ function readTargets(attribute: string): string | null {
     } catch {
       continue
     }
-    collect(rules, attribute, targets)
+    collect(rules, found)
   }
+  const result = new Map<string, string | null>()
+  for (const [attribute, targets] of found) result.set(attribute, asSelector(targets))
+  return result
+}
+
+function asSelector(targets: Set<string>): string | null {
   if (targets.size === 0 || targets.has('*')) return null
   const selector = Array.from(targets).join(',')
   try {
@@ -145,24 +157,53 @@ function readTargets(attribute: string): string | null {
   return selector
 }
 
-function collect(rules: CSSRuleList, attribute: string, into: Set<string>): void {
+function collect(rules: CSSRuleList, into: Map<string, Set<string>>): void {
   for (const rule of Array.from(rules)) {
     if (rule instanceof CSSStyleRule) {
-      if (!rule.selectorText.includes(`[${attribute}]`)) continue
-      for (const part of splitSelectorList(rule.selectorText)) {
-        const target = stateTargetSelector(part, attribute)
-        if (target !== null) into.add(target)
+      const text = rule.selectorText
+      for (const [attribute, targets] of into) {
+        if (!text.includes(`[${attribute}]`)) continue
+        for (const part of splitSelectorList(text)) {
+          const target = stateTargetSelector(part, attribute)
+          if (target !== null) targets.add(target)
+        }
       }
     } else if ('cssRules' in rule) {
       // @media, @supports, @layer: their rules count the same.
-      collect((rule as CSSGroupingRule).cssRules, attribute, into)
+      collect((rule as CSSGroupingRule).cssRules, into)
     }
   }
 }
 
 const cache = new Map<string, string | null>()
 const listeners = new Set<() => void>()
+/** Every attribute asked about or prepared: a walk of the stylesheets reads them all. */
+const known = new Set<string>()
 let watching = false
+let preparing = false
+
+/** Reads the targets of every known attribute not yet read, in one walk. */
+function fill(): void {
+  const missing = Array.from(known).filter((attribute) => !cache.has(attribute))
+  if (missing.length === 0) return
+  for (const [attribute, selector] of readTargets(missing)) cache.set(attribute, selector)
+}
+
+/**
+ * Reads the targets while the page is idle, so the first press or hover after
+ * start-up (or after a stylesheet arrived) does not pay for the walk: on a
+ * phone that is the first touch of a scroll, in the frame it starts.
+ */
+function fillWhenIdle(): void {
+  if (preparing) return
+  preparing = true
+  const run = () => {
+    preparing = false
+    fill()
+  }
+  if (typeof requestIdleCallback === 'function') requestIdleCallback(run, { timeout: 2000 })
+  else setTimeout(run, 200)
+}
 
 function watchStyles(): void {
   if (watching) return
@@ -171,6 +212,7 @@ function watchStyles(): void {
     if (cache.size === 0) return
     cache.clear()
     for (const listener of listeners) listener()
+    fillWhenIdle()
   }
   new MutationObserver(changed).observe(document.head, { childList: true, subtree: true, characterData: true })
   document.addEventListener('load', (event) => {
@@ -178,13 +220,21 @@ function watchStyles(): void {
   }, true)
 }
 
+/** Reads `attribute`'s targets ahead of the first question about them, while the page is idle. */
+export function prepareStateTargets(attribute: string): void {
+  watchStyles()
+  known.add(attribute)
+  fillWhenIdle()
+}
+
 /** Whether `element` is one some rule on `attribute` could match. */
 export function isStateTarget(element: Element, attribute: string): boolean {
   watchStyles()
   let selector = cache.get(attribute)
   if (selector === undefined) {
-    selector = readTargets(attribute)
-    cache.set(attribute, selector)
+    known.add(attribute)
+    fill()
+    selector = cache.get(attribute) ?? null
   }
   return selector === null || element.matches(selector)
 }

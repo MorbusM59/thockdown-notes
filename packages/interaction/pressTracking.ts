@@ -59,7 +59,7 @@
 // rule's attribute sits on, not the rule's subject: in
 // `button.gauge[data-pressed] .gauge-count` that is the button.
 
-import { isStateTarget } from './stateAttributeTargets'
+import { isStateTarget, prepareStateTargets } from './stateAttributeTargets'
 
 // ## What a secondary press is allowed to look like
 //
@@ -213,6 +213,7 @@ let installed = false
 export function installPressTracking(): void {
   if (installed) return
   installed = true
+  prepareStateTargets(PRESSED_ATTRIBUTE)
 
   window.addEventListener('pointerdown', (event) => {
     if (event.button === 0) {

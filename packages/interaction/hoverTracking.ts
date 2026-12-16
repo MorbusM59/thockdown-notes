@@ -49,7 +49,7 @@
 // change reflowing it. The escape ring is the
 // one such surface and keeps its own re-resolve for exactly that.
 
-import { isStateTarget, onStylesChanged } from './stateAttributeTargets'
+import { isStateTarget, onStylesChanged, prepareStateTargets } from './stateAttributeTargets'
 
 /** The attribute every hover rule selects on, in place of `:hover`. */
 export const HOVERED_ATTRIBUTE = 'data-hovered'
@@ -154,6 +154,7 @@ let installed = false
 export function installHoverTracking(): void {
   if (installed) return
   installed = true
+  prepareStateTargets(HOVERED_ATTRIBUTE)
 
   const track = (event: PointerEvent) => {
     if (event.pointerType === 'touch' && touchReleased) return
