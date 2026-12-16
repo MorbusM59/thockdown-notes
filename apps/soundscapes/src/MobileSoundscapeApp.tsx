@@ -47,7 +47,7 @@ import { installScrollTrackTokens } from '@thockdown/interaction/scrollTrackGeom
 import { roundUiFontScale, uiScaleFactor, UI_FONT_SCALE_MAX, UI_FONT_SCALE_MIN, UI_FONT_SCALE_STEP } from '@thockdown/look/uiFontScale'
 import { applyDocumentTheme, themeFrame } from '@thockdown/look/loadoutTheme'
 import { ThemeColorizeOverlay, ThemeGlazeLayers, ThemeInvertOverlay } from '@thockdown/look/ThemeLayers'
-import { nativeSoundscape, type RegularMode, type SessionState, type SoundSource } from './backgroundAudioHost'
+import { nativeSoundscape, type RegularMode, type SessionEntry, type SessionState, type SoundSource } from './backgroundAudioHost'
 import { nativePlayback } from './playbackMode'
 import { reportFirstFrame, styleSystemBars } from './launchHandover'
 import {
@@ -437,8 +437,16 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
   // The schedule entry docked for editing (its name and delete), if any.
   const [editingEntryId, setEditingEntryId] = useState<string | null>(null)
   useEffect(() => saveSchedule(schedule), [schedule])
-  // A deleted soundscape leaves the schedule rows that held it empty.
-  useEffect(() => setSchedule((current) => sanitizeSchedule(current, presets)), [presets])
+  // A deleted soundscape leaves the schedule rows that held it empty. An edit
+  // of a soundscape (every step of its sliders) changes `presets` too, and
+  // leaves the schedule as it is: a new schedule object would recompute its
+  // events, store it and send it to the native session on every step.
+  useEffect(() => {
+    const known = new Set(presets.map((preset) => preset.id))
+    setSchedule((current) => (current.entries.every((entry) => entry.presetId === null || known.has(entry.presetId))
+      ? current
+      : sanitizeSchedule(current, presets)))
+  }, [presets])
   // A deleted song set leaves the schedule rows that held it without one,
   // once the library has been read (before, no set is known yet).
   const { musicSets } = useSyncExternalStore(subscribeNowPlaying, readNowPlaying)
@@ -479,22 +487,25 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
     deviceVolume: event.mix.device ?? -1,
     stage: event.stageId === null ? null : scheduleStages[event.stageId] ?? null,
   })), [musicEvents, scheduleStages])
+  // The soundscapes the schedule names, as the session plays them; keyed by
+  // their text, so an edit of a soundscape no entry names sends nothing.
+  const scheduleEntriesKey = useMemo(() => {
+    const named = new Set(events.map((event) => event.presetId))
+    return JSON.stringify(sessionEntries(presets.filter((preset) => named.has(preset.id))))
+  }, [events, presets])
   useEffect(() => {
     // Not before the page has followed the session: the session may have
     // switched the schedule off (a pause from the lock screen) while this
     // page was gone, and sending the stored copy first would switch it back on.
     if (!native || !hydrated) return
-    const named = new Set(events.map((event) => event.presetId))
     void nativeSoundscape!.setSchedule({
       enabled: schedule.enabled,
       masterVolume: restingSessionVolume,
       events: nativeEvents,
       musicEvents: nativeMusicEvents,
-      entries: presets
-        .filter((preset) => named.has(preset.id))
-        .map((preset) => ({ id: preset.id, name: preset.name, configuration: JSON.stringify(soundscapeConfiguration(preset.settings)) })),
+      entries: JSON.parse(scheduleEntriesKey) as SessionEntry[],
     })
-  }, [native, hydrated, schedule.enabled, events, nativeEvents, nativeMusicEvents, presets, restingSessionVolume])
+  }, [native, hydrated, schedule.enabled, nativeEvents, nativeMusicEvents, scheduleEntriesKey, restingSessionVolume])
 
   // THE AUDITION: the entry docked for editing is heard as it would play
   // (the session's audition), and every edit of it at once; closing the dock
@@ -505,7 +516,7 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
   const auditionPreset = auditioned?.presetId == null ? null : presets.find((preset) => preset.id === auditioned.presetId) ?? null
   const auditionKey = auditioned === null ? null : JSON.stringify({
     entryId: auditioned.id,
-    soundscape: auditionPreset === null ? null : { id: auditionPreset.id, name: auditionPreset.name, configuration: JSON.stringify(soundscapeConfiguration(auditionPreset.settings)) },
+    soundscape: auditionPreset === null ? null : sessionEntries([auditionPreset])[0],
     soundscapeVolume: volumeGain(auditioned.mix.soundscape),
     setId: auditioned.setId,
     musicVolume: volumeGain(auditioned.mix.music),

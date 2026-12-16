@@ -218,6 +218,35 @@ export function toGeneratorConfiguration(settings: SoundscapeSettings): Soundsca
   };
 }
 
+/**
+ * The tables a channel's configuration carries are pure functions of one or
+ * two of its settings, and a configuration is built far more often than any
+ * of those settings changes: on every step of any slider (the soundscape's
+ * volume included), and for every soundscape in the phone's media-control
+ * list. The tone table alone is 12,800 filter evaluations. So each table is
+ * kept per input and handed out shared; nothing writes to one, and what
+ * leaves this thread (a worklet message, the phone's JSON) is a copy.
+ */
+const TABLE_CACHE_SIZE = 64;
+
+function cachedTable<T>(cache: Map<string, T>, key: string, build: () => T): T {
+  const hit = cache.get(key);
+  if (hit !== undefined) {
+    // Most recently used last, so the oldest is the one let go.
+    cache.delete(key);
+    cache.set(key, hit);
+    return hit;
+  }
+  const table = build();
+  cache.set(key, table);
+  if (cache.size > TABLE_CACHE_SIZE) cache.delete(cache.keys().next().value!);
+  return table;
+}
+
+const toneTables = new Map<string, Float32Array>();
+const noiseCycles = new Map<string, Float32Array>();
+const spaceTables = new Map<string, readonly SoundscapeSpace[]>();
+
 /** A channel as the generator takes it; `foliage` is the space's (see resolveSoundscapeSpace). */
 export function toGeneratorChannel(channel: SoundscapeChannelSettings, foliage: number): SoundscapeWorkletChannel {
   const gain = volumeGain(channel.volume) * SOUNDSCAPE_KIND_GAIN[channel.kind];
@@ -227,10 +256,10 @@ export function toGeneratorChannel(channel: SoundscapeChannelSettings, foliage: 
         ...channel,
         gain,
         space: resolveSoundscapeSpace(channel.distance, foliage),
-        cycle: buildNoiseCycle(channel.curve, channel.skew),
+        cycle: cachedTable(noiseCycles, `${channel.curve}|${channel.skew}`, () => buildNoiseCycle(channel.curve, channel.skew)),
         colourWeights: noiseColourWeights(channel.colour),
         q: noiseFocusQ(channel.focus),
-        toneTable: buildNoiseToneTable(channel.colour, channel.focus),
+        toneTable: cachedTable(toneTables, `${channel.colour}|${channel.focus}`, () => buildNoiseToneTable(channel.colour, channel.focus)),
         toneTableRangeHz: TONE_TABLE_RANGE_HZ,
         sweepOctaves: channel.sweep * SOUNDSCAPE_NOISE_SWEEP_OCTAVES,
       };
@@ -263,6 +292,6 @@ const SPACE_TABLE_STEPS = 100;
  * per peal, and each chime tube keeps its own (its layer's width).
  */
 function distanceSpaceTable(foliage: number): readonly SoundscapeSpace[] {
-  return Array.from({ length: SPACE_TABLE_STEPS + 1 }, (_, index) => resolveSoundscapeSpace(index / SPACE_TABLE_STEPS, foliage));
+  return cachedTable(spaceTables, String(foliage), () => Array.from({ length: SPACE_TABLE_STEPS + 1 }, (_, index) => resolveSoundscapeSpace(index / SPACE_TABLE_STEPS, foliage)));
 }
 const THUNDER_LENGTH_RANGE_SEC = [SOUNDSCAPE_THUNDER_LENGTH_MIN_SEC, SOUNDSCAPE_THUNDER_LENGTH_MAX_SEC] as const;

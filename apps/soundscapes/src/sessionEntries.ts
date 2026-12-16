@@ -16,11 +16,28 @@ import {
 } from '@thockdown/soundscape/soundscape'
 import type { SessionEntry, SessionState } from './backgroundAudioHost'
 
+/**
+ * Each soundscape's configuration as sent, kept per settings object: a
+ * preset's settings are replaced, never changed in place, so an edit to one
+ * soundscape (every step of one of its sliders) builds and serializes that
+ * one, not the whole list.
+ */
+const configurations = new WeakMap<SoundscapePreset['settings'], string>()
+
+function configurationOf(settings: SoundscapePreset['settings']): string {
+  let configuration = configurations.get(settings)
+  if (configuration === undefined) {
+    configuration = JSON.stringify(soundscapeConfiguration(settings))
+    configurations.set(settings, configuration)
+  }
+  return configuration
+}
+
 export function sessionEntries(presets: readonly SoundscapePreset[]): SessionEntry[] {
   return presets.map((preset) => ({
     id: preset.id,
     name: preset.name,
-    configuration: JSON.stringify(soundscapeConfiguration(preset.settings)),
+    configuration: configurationOf(preset.settings),
   }))
 }
 
