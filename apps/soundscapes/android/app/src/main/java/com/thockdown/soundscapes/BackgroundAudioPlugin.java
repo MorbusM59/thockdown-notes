@@ -324,10 +324,9 @@ public class BackgroundAudioPlugin extends Plugin {
             call.resolve();
             return;
         }
-        // A change of soundscape is a request.
+        // A change of soundscape, or of its settings: a listener's request either way.
         if (transitionSec > 0) Transport.request(getContext(), Transport.Source.APP, Transport.Intent.PICK_SOUNDSCAPE, "from the page", () -> session.configure(configuration, transitionSec));
-        // Not a playback request: a settings change, which glides.
-        else session.configure(configuration, transitionSec);
+        else Transport.request(getContext(), Transport.Source.APP, Transport.Intent.SETTING, "soundscape settings", () -> session.configure(configuration, transitionSec));
         call.resolve();
     }
 
@@ -348,7 +347,9 @@ public class BackgroundAudioPlugin extends Plugin {
 
     @PluginMethod
     public void setVolume(PluginCall call) {
-        session.setVolume(call.getFloat("volume", 0f), call.getDouble("timeConstantSec", 0.08));
+        float volume = call.getFloat("volume", 0f);
+        double timeConstantSec = call.getDouble("timeConstantSec", 0.08);
+        Transport.request(getContext(), Transport.Source.APP, Transport.Intent.SETTING, "soundscape volume", () -> session.setVolume(volume, timeConstantSec));
         call.resolve();
     }
 

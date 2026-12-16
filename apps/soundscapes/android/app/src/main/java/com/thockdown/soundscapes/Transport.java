@@ -40,7 +40,7 @@ final class Transport {
         PLAY, PAUSE, STOP,
         PICK_SONG, STEP_SONG, SEEK,
         PICK_SOUNDSCAPE, STEP_SOUNDSCAPE,
-        CHANNEL, STAGE, CATALOG, AUDITION, TIMER,
+        CHANNEL, STAGE, SETTING, CATALOG, AUDITION, TIMER,
         SCHEDULE_EVENT, SCHEDULE_STATE,
         HALT, LIFT, BACKGROUND, FOREGROUND, RESTORE
     }
@@ -50,7 +50,8 @@ final class Transport {
     /** A request from `source` for `intent` (`detail` names its argument, or ""), carried out by `apply`. */
     static void request(Context context, Source source, Intent intent, String detail, Runnable apply) {
         if (context != null && app == null) app = context.getApplicationContext();
-        if (PlaybackLog.isOn()) PlaybackLog.add("transport: " + source + " " + intent + (detail.isEmpty() ? "" : " " + detail) + " [" + state(source) + "]");
+        // A SETTING comes once per slider step: logged only when its press has a buffer to collapse.
+        if (PlaybackLog.isOn() && (intent != Intent.SETTING || AudioOutput.wouldCollapse())) PlaybackLog.add("transport: " + source + " " + intent + (detail.isEmpty() ? "" : " " + detail) + " [" + state(source) + "]");
         boolean connected = context == null || AudioConnection.get(context).isConnected();
         switch (decide(source, intent, connected, AudioOutput.isHalted())) {
             case LIFT_ONLY:
@@ -88,6 +89,10 @@ final class Transport {
      * Whoever asked: a song picked in the app after a return from the
      * background waited behind ~4 s of buffer while the same pick from the
      * lock screen did not, because only the media controls applied the rule.
+     * A SETTING the listener edits (a soundscape setting, a soundstage, a
+     * volume) is a press as well (Joe, 2026-12-16): one touched in the
+     * seconds after a return was heard only once the draining background
+     * buffer had played out, where docs/fades.md applies it with no delay.
      * Not for the timer being set (it changes nothing heard), the schedule,
      * the timer running out or the system (battery: nobody is waiting on
      * them), nor while the output is halted, which a lift resyncs anyway.
