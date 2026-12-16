@@ -34,13 +34,13 @@
  * (@thockdown/interaction/scrollWrites.ts), so no journey, however fast, and
  * no cut shows a row that is not mounted yet.
  */
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type RefObject } from 'react'
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type RefObject } from 'react'
 import { readNowPlaying, subscribeNowPlaying } from '@thockdown/visualizer/sound/nowPlaying'
 import { playFromPoolList, poolFromPlaying, readPoolQueue, subscribePoolQueue } from '@thockdown/visualizer/shared/poolQueue'
 import { songListTitleText, type MusicSongEntry } from '@thockdown/visualizer/shared/audioPlayer'
 import { SongLikes } from '@thockdown/visualizer/library/MusicLibraryPanel'
 import { formatSongDuration } from '@thockdown/visualizer/library/songDuration'
-import { poolListEntryAt, poolListWindow } from './poolListWindow'
+import { poolListEntryAt, poolListSlotWindow, poolListWindow } from './poolListWindow'
 import { flushSync } from 'react-dom'
 import { scrollToNonQuantizedSmooth } from '@thockdown/interaction/NonQuantizedSmoothScroll'
 import { subscribeScrollWrites } from '@thockdown/interaction/scrollWrites'
@@ -61,7 +61,8 @@ interface SliceProps {
   albumCount: number
   mode: 'mix' | 'folder' | 'artist'
   folderDepth: number
-  onPlay?: () => void
+  /** Module-level (stable), so a slice whose song is unchanged is not re-rendered (`memo`). */
+  onPlay?: (song: MusicSongEntry) => void
 }
 
 /**
@@ -69,7 +70,7 @@ interface SliceProps {
  * top cap and the heading when it opens the run, the album label when it
  * opens an album, its bottom cap when it closes the run (mobile.css).
  */
-export function PoolSlice({ song, playing, kind, afterGroup, artistCount, albumCount, mode, folderDepth, onPlay }: SliceProps) {
+export const PoolSlice = memo(function PoolSlice({ song, playing, kind, afterGroup, artistCount, albumCount, mode, folderDepth, onPlay }: SliceProps) {
   const title = songListTitleText(song)
   const start = (kind & SLICE_ARTIST_START) !== 0
   const end = (kind & SLICE_ARTIST_END) !== 0
@@ -78,7 +79,7 @@ export function PoolSlice({ song, playing, kind, afterGroup, artistCount, albumC
       className={`options-section sidebar-options-section pool-list-entry${afterGroup ? ' is-after-group' : ''}`}
       aria-label={title}
       data-pool-kind={kind}
-      onClick={onPlay}
+      onClick={onPlay ? () => onPlay(song) : undefined}
     >
       <div className={`sidebar-options-accordion pool-list-slice${start ? ' is-start' : ''}${end ? ' is-end' : ''}`}>
         {start ? (
@@ -112,6 +113,13 @@ export function PoolSlice({ song, playing, kind, afterGroup, artistCount, albumC
       </div>
     </section>
   )
+})
+
+/** How many slices the window holds: a viewport of the shortest kind, the overscan either side, and one more for each partly shown slice. */
+function slotCount(heights: ArrayLike<number>, viewportPx: number): number {
+  let shortest = Infinity
+  for (let kind = 0; kind < heights.length; kind += 1) if (heights[kind] > 0) shortest = Math.min(shortest, heights[kind])
+  return Number.isFinite(shortest) && viewportPx > 0 ? Math.ceil(viewportPx / shortest) + (2 * OVERSCAN) + 2 : 0
 }
 
 /** Unmeasured: no slice has a height yet, so nothing is placed. */
@@ -132,6 +140,14 @@ export function PoolSongList({ scrollerRef, focusRequest, onFocusRequestHandled 
   // The groups change only with the list; the offsets only with it or a measurement.
   const groups = useMemo(() => poolListGroups(songs, mode), [songs, mode])
   const [measured, setMeasured] = useState(UNMEASURED)
+  /**
+   * How many slices are mounted, always (poolListSlotWindow): a screen of the
+   * shortest kind plus the overscan either side. Kept constant so a slice
+   * scrolling in reuses the element of the one scrolling out.
+   */
+  const slotsRef = useRef(0)
+  const measuredRef = useRef(measured)
+  measuredRef.current = measured
   const offsets = useMemo(() => sliceOffsets(groups.kinds, measured.heights, measured.gap), [groups, measured])
   const listRef = useRef<HTMLDivElement | null>(null)
   const probesRef = useRef<HTMLDivElement | null>(null)
@@ -165,7 +181,8 @@ export function PoolSongList({ scrollerRef, focusRequest, onFocusRequestHandled 
     const offsets = offsetsRef.current
     const known = songsRef.current
     if (restoredRef.current && offsets[known.length] > 0) lastTopSongId = into > 0 ? known[poolListEntryAt(offsets, into)]?.id ?? null : null
-    const next = poolListWindow(offsets, into, scroller.clientHeight, OVERSCAN)
+    slotsRef.current = slotCount(measuredRef.current.heights, scroller.clientHeight)
+    const next = poolListSlotWindow(poolListWindow(offsets, into, scroller.clientHeight, OVERSCAN), known.length, slotsRef.current)
     if (rangeRef.current.first === next.first && rangeRef.current.last === next.last) return
     rangeRef.current = next
     if (renderSynchronously) flushSync(() => setRange(next))
@@ -300,23 +317,35 @@ export function PoolSongList({ scrollerRef, focusRequest, onFocusRequestHandled 
   }, [hasProbes])
 
   const count = songs.length
-  const slices: JSX.Element[] = []
+  // One child per slot, in SLOT order: the slices are placed absolutely, so
+  // their order in the DOM says nothing, and kept in slot order it never
+  // changes. In index order the keys would rotate as the window slides and
+  // React would move a node on every step.
+  const slots = Math.max(1, slotsRef.current)
+  const slices: Array<JSX.Element | null> = []
   for (let index = range.first; index <= range.last && index < count; index += 1) {
     const song = songs[index]
     const kind = groups.kinds[index]
-    slices.push(
-      <PoolSlice
-        key={song.id}
-        song={song}
-        playing={song.id === playingId}
-        kind={kind}
-        afterGroup={index > 0 && (kind & SLICE_ARTIST_START) !== 0}
-        artistCount={groups.artistCounts[index]}
-        albumCount={groups.albumCounts[index]}
-        mode={mode}
-        folderDepth={groups.folderDepth}
-        onPlay={() => playFromPoolList(song)}
-      />,
+    const slot = index % slots
+    while (slices.length <= slot) slices.push(null)
+    slices[slot] = (
+      // Keyed by slot, not by song: the window is a constant length, so the
+      // slice entering takes the leaving slice's element (poolListSlotWindow)
+      // and only its text and its top change. Placed absolutely, so moving
+      // the window lays out the slices that changed and nothing else.
+      <div key={slot} className="pool-list-slot" style={{ top: offsets[index] }}>
+        <PoolSlice
+          song={song}
+          playing={song.id === playingId}
+          kind={kind}
+          afterGroup={index > 0 && (kind & SLICE_ARTIST_START) !== 0}
+          artistCount={groups.artistCounts[index]}
+          albumCount={groups.albumCounts[index]}
+          mode={mode}
+          folderDepth={groups.folderDepth}
+          onPlay={playFromPoolList}
+        />
+      </div>
     )
   }
   const probeSong = songs[0]
@@ -328,7 +357,6 @@ export function PoolSongList({ scrollerRef, focusRequest, onFocusRequestHandled 
         style={{ height: offsets[count] }}
         aria-label="Pool"
       >
-        {range.last >= range.first ? <div style={{ height: offsets[range.first] }} /> : null}
         {slices}
         {probeSong ? (
           <div ref={probesRef} className="pool-list-probes" aria-hidden="true">

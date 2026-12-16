@@ -31,6 +31,7 @@ import { HOLD_GRACE_TOUCH_PX, pressTakenByHold } from './holdTiming'
 import { framePoint } from './screenFrame'
 import { releaseTouchHover } from './hoverTracking'
 import { writeScrollTop } from './scrollWrites'
+import { cancelSmoothScroll, registerSmoothScroll, unregisterSmoothScroll } from './smoothScrollRegistry'
 
 /** A move is vertical when its rise is more than this many times its run. */
 export const VERTICAL_RATIO = 2
@@ -114,8 +115,17 @@ export function installTouchSwipe(surface: HTMLElement, handlers: SwipeHandlers 
   let cancelling = false
 
   const takeFromControl = (current: Touch) => {
-    for (let element: Element | null = current.target; element; element = element.parentElement) {
-      if (element.hasPointerCapture?.(current.pointerId)) element.releasePointerCapture(current.pointerId)
+    // The surface captures the finger, which also takes it from whatever
+    // control held it. Released to nothing instead, every move of the swipe
+    // was hit-tested to find its target and fired over/out/enter/leave on
+    // each row the finger crossed -- a hit test and a run of handlers per
+    // frame, for a finger that only scrolls.
+    try {
+      surface.setPointerCapture(current.pointerId)
+    } catch {
+      for (let element: Element | null = current.target; element; element = element.parentElement) {
+        if (element.hasPointerCapture?.(current.pointerId)) element.releasePointerCapture(current.pointerId)
+      }
     }
     cancelling = true
     try {
@@ -218,10 +228,48 @@ export function liftSpeed(samples: readonly SwipeSample[], liftMs: number, axis:
 export function installTouchScroll(scroller: HTMLElement): () => void {
   let coastFrame: number | null = null
   let lastY = 0
+  // Where the finger or the coast has put the page, and how far it can go,
+  // kept here rather than read back from the scroller. Reading `scrollTop`
+  // after writing it forces a layout on the spot, and a windowed list
+  // re-renders inside the write (scrollWrites.ts), so every frame of a swipe
+  // laid the page out twice. Read once when a swipe or a coast starts, when
+  // nothing is pending; a float, so a slow coast is not rounded to a stop.
+  let position = 0
+  let maxPosition = 0
 
-  const stopCoast = () => {
-    if (coastFrame !== null) cancelAnimationFrame(coastFrame)
-    coastFrame = null
+  const readScroller = () => {
+    position = scroller.scrollTop
+    maxPosition = Math.max(0, scroller.scrollHeight - scroller.clientHeight)
+  }
+
+  /** Moves the page by `deltaPx`; false when it was already against the end it moved towards. */
+  const scrollBy = (deltaPx: number): boolean => {
+    const next = Math.max(0, Math.min(maxPosition, position + deltaPx))
+    if (next === position) return false
+    position = next
+    // Through scrollWrites, so a windowed list follows in this frame (scrollWrites.ts).
+    writeScrollTop(scroller, position)
+    return true
+  }
+
+  /**
+   * A finger landing stops whatever moves the page, a coast or a journey, as
+   * on any scrolling surface. The registry's cancel runs a coast's `onCancel`
+   * below, which forgets its frame.
+   */
+  const stopCoast = () => cancelSmoothScroll(scroller)
+
+  // A coast is a travel like any other (smoothScrollRegistry.ts): whatever
+  // stops travel on this scroller (a press on its scrollbar, a journey
+  // started elsewhere) stops it, and nothing prewarms under it.
+  const scheduleCoastFrame = (frame: FrameRequestCallback) => {
+    coastFrame = requestAnimationFrame(frame)
+    registerSmoothScroll(scroller, {
+      rafId: coastFrame,
+      targetScrollTopPx: Number.NaN,
+      releaseScrollBehavior: () => {},
+      onCancel: () => { coastFrame = null },
+    })
   }
 
   const coast = (speed: number) => {
@@ -229,25 +277,28 @@ export function installTouchScroll(scroller: HTMLElement): () => void {
     const frame = (now: number) => {
       const elapsed = now - last
       last = now
-      const before = scroller.scrollTop
-      // Through scrollWrites, so a windowed list follows in this frame (scrollWrites.ts).
-      writeScrollTop(scroller, scroller.scrollTop + (speed * elapsed))
+      const moved = scrollBy(speed * elapsed)
       speed *= Math.exp(-elapsed / COAST_TIME_CONSTANT_MS)
       // At either end, or slow enough to read as stopped: done.
-      if (Math.abs(speed) < COAST_MIN_SPEED || scroller.scrollTop === before) {
+      if (!moved || Math.abs(speed) < COAST_MIN_SPEED) {
         coastFrame = null
+        unregisterSmoothScroll(scroller)
         return
       }
-      coastFrame = requestAnimationFrame(frame)
+      scheduleCoastFrame(frame)
     }
-    coastFrame = requestAnimationFrame(frame)
+    cancelSmoothScroll(scroller)
+    scheduleCoastFrame(frame)
   }
 
   const uninstall = installTouchSwipe(scroller, {
     land: stopCoast,
-    begin: (start) => { lastY = start.y },
+    begin: (start) => {
+      lastY = start.y
+      readScroller()
+    },
     move: (sample) => {
-      writeScrollTop(scroller, scroller.scrollTop + (lastY - sample.y))
+      scrollBy(lastY - sample.y)
       lastY = sample.y
     },
     end: (samples, liftMs, lifted) => {

@@ -116,10 +116,11 @@ export function PageScrollbar({ scrollerRef }: { scrollerRef: RefObject<HTMLElem
         const thumb = thumbRef.current
         if (!scroller || !track || !thumb || !active) return
         event.preventDefault()
-        // A press during a journey ends it first, so the thumb is back at its
-        // own size where the page really is before anything reads it.
+        // A press stops whatever is moving the page (a coast, a journey), as on
+        // any scroller. A journey's band goes with it, so the thumb is back at
+        // its own size where the page really is before anything reads it.
+        cancelSmoothScroll(scroller)
         if (rubberBand.isRunning()) {
-          cancelSmoothScroll(scroller)
           rubberBand.stop()
           sync(true)
         }

@@ -107,7 +107,7 @@
 
 /* The pool's song list (the phone's dashboard, the desktop's Soundkeeper) (PoolSongList.tsx): adjacent songs of
    one artist share a container drawn as the Songs tab's by-artist group, each
-   song drawing its own SLICE of it, in normal flow below a spacer. The list
+   song drawing its own SLICE of it, each placed absolutely at its offset. The list
    is as tall as all of them; containers stand the page's own section gap
    apart. */
 .pool-list-list {
@@ -117,6 +117,22 @@
      list; clipped, they cannot overflow into the page, whose overflow-x:
      hidden turns any overflow into a second scrollbar. */
   overflow:    clip;
+}
+
+.pool-list-slot .options-music-song-row {
+  /* Mounted only near the viewport already (poolListSlotWindow): skipping
+     its rendering until it is on screen would draw it in the frame it
+     arrives, an empty card under a fling. */
+  content-visibility: visible;
+}
+
+.pool-list-slot {
+  position: absolute;
+  left:     0;
+  right:    0;
+  /* Its slice's layout is its own: a slice whose text changes lays out
+     alone. (Not paint: the slice's shadow reaches past its box.) */
+  contain:  layout style;
 }
 
 .pool-list-entry.is-after-group {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { MusicSongEntry } from '@thockdown/visualizer/shared/audioPlayer'
 import { poolFromPlaying } from '@thockdown/visualizer/shared/poolQueue'
-import { poolListEntryAt, poolListWindow } from './poolListWindow'
+import { poolListEntryAt, poolListSlotWindow, poolListWindow } from './poolListWindow'
 import { poolListGroups, poolSectionText, poolSubsectionText, sliceOffsets, SLICE_ALBUM_START as A, SLICE_ARTIST_END as E, SLICE_ARTIST_START as S } from './poolListGroups'
 
 const even = (count: number, pitch: number) => Float64Array.from({ length: count + 1 }, (_, index) => index * pitch)
@@ -73,5 +73,20 @@ describe('poolListGroups', () => {
     expect(poolSectionText(songs[0], 'folder', groups.folderDepth)).toBe('House')
     expect(poolSubsectionText(songs[0], 'folder', groups.folderDepth)).toBe('Deep')
     expect(poolSectionText(songs[2], 'folder', groups.folderDepth)).toBe('Jazz')
+  })
+})
+
+describe('poolListSlotWindow', () => {
+  it('pads a window to the slot count, so a slide by one keeps every key but one', () => {
+    expect(poolListSlotWindow({ first: 10, last: 14 }, 100, 8)).toEqual({ first: 10, last: 17 })
+    const a = poolListSlotWindow({ first: 10, last: 14 }, 100, 8)
+    const b = poolListSlotWindow({ first: 11, last: 15 }, 100, 8)
+    const keys = (w: { first: number; last: number }) => new Set(Array.from({ length: w.last - w.first + 1 }, (_, i) => (w.first + i) % 8))
+    expect(keys(a)).toEqual(keys(b))
+  })
+  it('stays inside the list at its end, and shrinks to a short list', () => {
+    expect(poolListSlotWindow({ first: 95, last: 99 }, 100, 8)).toEqual({ first: 92, last: 99 })
+    expect(poolListSlotWindow({ first: 0, last: 2 }, 3, 8)).toEqual({ first: 0, last: 2 })
+    expect(poolListSlotWindow({ first: 0, last: -1 }, 0, 8)).toEqual({ first: 0, last: -1 })
   })
 })

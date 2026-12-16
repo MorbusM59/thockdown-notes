@@ -50,3 +50,18 @@ function firstAtOrAbove(offsets: ArrayLike<number>, y: number): number {
   }
   return low
 }
+
+/**
+ * A window of exactly `slots` entries (fewer only when the list is shorter)
+ * that holds `window`. Mounted entries are keyed by `index % slots`
+ * (PoolSongList.tsx), so when a window of constant length slides by one, the
+ * entry entering takes the key of the one leaving: React rewrites that
+ * element's text and position instead of unmounting one subtree and building
+ * another, and an entry scrolling in costs a few text nodes.
+ */
+export function poolListSlotWindow(window: { first: number; last: number }, count: number, slots: number): { first: number; last: number } {
+  if (window.last < window.first || count <= 0) return window
+  const length = Math.min(count, Math.max(slots, window.last - window.first + 1))
+  const first = Math.max(0, Math.min(window.first, count - length))
+  return { first, last: first + length - 1 }
+}
