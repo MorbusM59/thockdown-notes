@@ -112,7 +112,14 @@ describe('soundscape renderer bundle', () => {
     const played = 2 * SAMPLE_RATE;
     renderer.soundscapeStep(played, 0);
     expect(renderer.soundscapeVisuals(16, 1, SAMPLE_RATE)).toBe('ok');
-    const again = JSON.parse(renderer.soundscapeStep(played, 64)) as Array<{ s: number; d: string }>;
+    // Stepped as SoundscapeRenderer.java does, on until a step hands out nothing:
+    // the chunks near the playhead come one step each (renderAhead.ts's DUE_LEAD_SEC).
+    const again: Array<{ s: number; d: string }> = [];
+    for (;;) {
+      const chunks = JSON.parse(renderer.soundscapeStep(played, 64)) as Array<{ s: number; d: string }>;
+      if (chunks.length === 0) break;
+      again.push(...chunks);
+    }
     expect(again.length).toBeGreaterThan(0);
     expect(again[0].s).toBeLessThan(played + SAMPLE_RATE);
     // The rewind reproduces what the output already holds, sample for sample.

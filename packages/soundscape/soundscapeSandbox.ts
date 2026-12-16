@@ -30,6 +30,7 @@ import { encodeHalfScaleStereo } from './halfScalePcm';
 import { hostGenerator } from './soundscapeGeneratorHost';
 import { SoundscapeMix } from './soundscapeMix';
 import { RenderAhead, type ConfigureMessage, type RenderedChunk } from './soundscapeRenderAhead';
+import { runRenderTasks } from '@thockdown/audio/renderAhead';
 
 let renderer: RenderAhead | null = null;
 const tasks: Array<() => void> = [];
@@ -108,8 +109,9 @@ scope.soundscapeStep = (playedFrame: number, maxChunks: number, spliceMarginSec?
   if (spliceMarginSec !== undefined) renderer.setMargin(spliceMarginSec);
   renderer.played(playedFrame);
   // Each task renders at most one chunk and schedules the next while the
-  // lead allows; what is left waits for the next step.
-  while (tasks.length > 0 && rendered.length < maxChunks) tasks.shift()!();
+  // lead allows; what is left waits for the next step. A chunk due near the
+  // playhead (a change's first ones) is handed out on its own, at once.
+  runRenderTasks(renderer, tasks, rendered, maxChunks);
   const out = rendered.splice(0).map((chunk) => {
     observer?.(chunk);
     return { s: chunk.startFrame, d: encodeHalfScaleStereo(chunk.left, chunk.right) };

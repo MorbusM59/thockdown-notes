@@ -200,6 +200,9 @@ final class MusicRenderer {
         void run() throws Exception;
     }
 
+    /** A new soundstage (setStage): one followed directly by another is superseded before it is heard. */
+    private interface StageCommand extends Command {}
+
     MusicRenderer(Context context, OutputLane output, String catalogJson, String rotationJson, Listener listener) {
         this.context = context.getApplicationContext();
         this.output = output;
@@ -320,8 +323,11 @@ final class MusicRenderer {
 
     /** The soundstage (MusicStage as JSON); the first one starts playback with the pool's first pick. */
     void setStage(String stageJson) {
-        post(() -> {
+        post((StageCommand) () -> {
             if (stageJson.equals(stage)) return;
+            // A soundstage carries every setting, so a slider dragged faster
+            // than the renderer applies changes splices the latest only.
+            if (pending.peek() instanceof StageCommand) return;
             boolean first = stage == null;
             stage = stageJson;
             settle();
@@ -943,7 +949,7 @@ final class MusicRenderer {
         return output.heardFrame();
     }
 
-    /** Write a step's chunks into the output and report what is heard at `heard`, the frame the step's `at` describes (reportedFrame); returns how much input is held ahead. */
+    /** Write a step's chunks into the output and report what is heard at `heard`, the frame the step's `at` describes (reportedFrame); returns the chunks written, how much input is held ahead, and 1 when the step stopped at a DUE chunk (more to render now), else 0. */
     private long[] handle(String result, long heard) throws Exception {
         JSONObject step = new JSONObject(result);
         JSONArray chunks = step.getJSONArray("chunks");
@@ -973,7 +979,7 @@ final class MusicRenderer {
         // The lane refills in bursts, so it is asked to report when the next
         // song is heard: that is when the lock screen must name it.
         output.reportAt(step.optLong("next", -1));
-        return new long[] { chunks.length(), step.getLong("ahead") };
+        return new long[] { chunks.length(), step.getLong("ahead"), step.optBoolean("due") ? 1 : 0 };
     }
 
     private void run() {
@@ -1013,7 +1019,10 @@ final class MusicRenderer {
                     stepsTraced += 1;
                     trace("render step: " + step[0] + " chunks, " + (step[1] * 1000 / output.sampleRate) + " ms decoded ahead");
                 }
-                boolean renderable = step[0] >= MAX_CHUNKS_PER_STEP;
+                // A step that handed out a DUE chunk alone (renderAhead.ts's
+                // runRenderTasks: a cut's or a change's first chunks, near the
+                // playhead) has more to render now, ahead of any decoding.
+                boolean renderable = step[0] >= MAX_CHUNKS_PER_STEP || step[2] != 0;
                 boolean wantsInput = !renderable && step[1] < decodeAheadFrames && !ended;
                 if (wantsInput) decodeSlice();
                 if (step[0] > 0 || wantsInput) {

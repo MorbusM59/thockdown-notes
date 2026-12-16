@@ -113,6 +113,20 @@ export const CROSSFADE_SEC = FADE_INSTANT_SEC;
 export const SPLICE_GRID_FRAMES = 2 * RENDER_CHUNK_FRAMES;
 /** How much must be queued before a new room is built (see THE ROOM above): more than a build takes. */
 export const ROOM_BUILD_LEAD_SEC = 0.5;
+/**
+ * A chunk is DUE when it starts less than this far past the furthest a splice
+ * can land (the playhead, the margin the output has committed, and one
+ * splice grid's rounding): it is handed out on its
+ * own, at once, rather than with the rest of a step (`runRenderTasks`).
+ * After a settings change, a cut or an entry from silence the first chunks
+ * start a margin past the playhead, and a step that went on to render a
+ * whole batch before returning any (twelve chunks, half a second of audio,
+ * 60 to 100 ms on a desktop CPU and several times that in a phone's
+ * sandbox) wrote the change's first chunk after the playhead had passed its
+ * frame: the output dropped the part behind the playhead, crossfade
+ * included, and jumped from the old audio into the new mid-stream.
+ */
+export const DUE_LEAD_SEC = 0.15;
 
 export interface RenderedChunk {
   type: 'chunk';
@@ -302,6 +316,7 @@ export class RenderAheadEngine<C> {
   /** A transition waiting for its voice's room (see THE ROOM above), then blended in over `frames`. */
   private pendingBlend: { voice: VoiceSource<C>; frames: number } | null = null;
   private readonly roomLeadFrames: number;
+  private readonly dueLeadFrames: number;
 
   /**
    * @param spliceMarginSec how far past its last `played` report the
@@ -337,6 +352,7 @@ export class RenderAheadEngine<C> {
     this.marginFrames = Math.round(spliceMarginSec * sampleRate);
     this.crossfadeFrames = Math.max(1, Math.round(CROSSFADE_SEC * sampleRate));
     this.roomLeadFrames = Math.round(ROOM_BUILD_LEAD_SEC * sampleRate);
+    this.dueLeadFrames = SPLICE_GRID_FRAMES + Math.round(DUE_LEAD_SEC * sampleRate);
     const historyFrames = this.leadFrames + (2 * RENDER_CHUNK_FRAMES);
     this.historyLeft = new Float32Array(historyFrames);
     this.historyRight = new Float32Array(historyFrames);
@@ -566,6 +582,11 @@ export class RenderAheadEngine<C> {
     this.fade = { from: at, frames: this.crossfadeFrames };
   }
 
+  /** Whether `chunk` starts close enough to the playhead to be handed out at once (DUE_LEAD_SEC). */
+  isDue(chunk: RenderedChunk): boolean {
+    return chunk.startFrame < this.playedFrame + this.marginFrames + this.dueLeadFrames;
+  }
+
   /** The frame the next chunk is rendered at. */
   get written(): number {
     return this.writeFrame;
@@ -627,4 +648,25 @@ export class RenderAheadEngine<C> {
     if (signals.length > 0) chunk.signals = signals;
     this.send(chunk, [left.buffer, right.buffer]);
   }
+}
+
+/**
+ * Run an engine's scheduled `tasks` (each renders at most one chunk into
+ * `rendered`) until `maxChunks` chunks are rendered or a DUE chunk is
+ * (`RenderAheadEngine.isDue`), which is then handed out alone. Returns
+ * whether it stopped for a due chunk: rendering goes on at the next step,
+ * before anything else the caller would do between steps.
+ */
+export function runRenderTasks(
+  engine: { isDue(chunk: RenderedChunk): boolean },
+  tasks: Array<() => void>,
+  rendered: readonly RenderedChunk[],
+  maxChunks: number,
+): boolean {
+  while (tasks.length > 0 && rendered.length < maxChunks) {
+    tasks.shift()!();
+    const last = rendered[rendered.length - 1];
+    if (last !== undefined && engine.isDue(last)) return tasks.length > 0;
+  }
+  return false;
 }
