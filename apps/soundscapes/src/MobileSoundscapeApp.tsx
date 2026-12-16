@@ -571,13 +571,14 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
   useEffect(() => closeIconPick(), [editedId, tab])
 
   // What the media controls step through, published whenever it changes.
-  const entries = useMemo(() => sessionEntries(presets), [presets])
+  // Built in the effect, after the frame is drawn, and only for the native
+  // session: at start-up it is every soundscape's configuration.
   const currentId = currentEntryId(preferences)
   const currentName = currentSoundscapeName(preferences)
   useEffect(() => {
     if (!native) return
-    void nativeSoundscape!.publish({ entries, currentId, currentName, masterVolume: restingSessionVolume })
-  }, [native, entries, currentId, currentName, restingSessionVolume])
+    void nativeSoundscape!.publish({ entries: sessionEntries(presets), currentId, currentName, masterVolume: restingSessionVolume })
+  }, [native, presets, currentId, currentName, restingSessionVolume])
 
   // Follow the session: when a media control, the schedule or the system
   // changes it, on a stop's outcome, at startup, and on coming back to the
