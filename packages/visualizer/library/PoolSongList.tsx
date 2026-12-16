@@ -259,19 +259,18 @@ export function PoolSongList({ scrollerRef, focusRequest, onFocusRequestHandled 
   kindsRef.current = groups.kinds
   const gapRef = useRef(measured.gap)
   gapRef.current = measured.gap
-  // The tile repeats the list's own run of kinds, so it is drawn again when that run changes.
-  const kindsHash = useMemo(() => {
-    let hash = 0
-    for (const kind of groups.kinds) hash = (Math.imul(hash, 31) + kind) | 0
-    return hash
-  }, [groups])
+  // Drawn again when the rows measure differently or the pool changes size,
+  // NOT when the queue's order moves: every song change moves one song, and
+  // redrawing (measure, paint, encode, decode) on each one landed in the
+  // song-change moment for a picture nobody can tell apart from the last.
+  // The run of kinds is read fresh whenever the tile is drawn.
   useSongListCurtain(
     scrollerRef,
     listRef,
     () => (listRef.current && probesRef.current
       ? readPoolListCurtainRows(listRef.current, probesRef.current, kindsRef.current, gapRef.current)
       : null),
-    `${kindsHash}|${songs.length}|${measured.gap}|${measured.heights.join(',')}`,
+    `${songs.length}|${measured.gap}|${measured.heights.join(',')}`,
   )
 
   // Each kind's height off its hidden probe, and the gap between containers

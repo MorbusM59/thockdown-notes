@@ -355,11 +355,13 @@ function paintRow(context: CanvasRenderingContext2D, row: RowPicture, widthPx: n
 }
 
 /**
- * The tallest tile drawn, in device pixels. A canvas past ~16k device pixels
- * is refused or slow to encode on some GPUs; the sequence is cut at a row
- * boundary below it.
+ * The tallest tile drawn, in device pixels; the sequence is cut at a row
+ * boundary below it. The canvas and its decoded copy are each width x height
+ * x 4 bytes, held for as long as the list is open: at 16k on a phone at three
+ * device pixels per CSS pixel that was ~77MB apiece. 8k is still dozens of
+ * rows at that density, more than a sweep shows before it repeats.
  */
-const MAX_TILE_DEVICE_PX = 16000
+const MAX_TILE_DEVICE_PX = 8192
 
 function drawTile(pictures: ReadonlyMap<string, RowPicture>, sequence: readonly string[], widthPx: number): CurtainTile | null {
   const scale = Math.max(1, window.devicePixelRatio || 1)

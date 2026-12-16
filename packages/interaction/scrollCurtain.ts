@@ -33,6 +33,7 @@
 import { traceScroll } from './scrollTrace'
 import { provideScrollBridge, type ScrollBridge } from './scrollBridgeRegistry'
 import { activeSmoothScroll } from './smoothScrollRegistry'
+import { scrollBridgeThresholdPx } from './scrollJourney'
 
 /**
  * One tile of a curtain, as drawn: the canvas the band repeats, and its height
@@ -77,6 +78,14 @@ export function registerScrollCurtain(scroller: HTMLElement, surface: CurtainSur
 
 interface TileCache {
   key: string
+  /** The host width the tile was drawn for. */
+  widthPx: number
+  /**
+   * Whether its source carried a row grid. A grid moves with the scroll, so
+   * such a source is read on every journey; one without may be trusted
+   * whole while no prewarm request is pending (`stale`).
+   */
+  hasRowGrid: boolean
   /** The encoded tile: a data URI when encoded on the spot, an object URL when encoded ahead. */
   url: string
   heightPx: number
@@ -91,15 +100,24 @@ interface TileCache {
 
 const tiles = new WeakMap<HTMLElement, TileCache>()
 
+/**
+ * Hosts with a prewarm requested and not yet run: something the tile depends
+ * on may have changed, so a journey reads the source again. Every other
+ * journey uses the cached tile without measuring anything, because reading a
+ * source (a style and layout walk over the pane's rows) on a journey's first
+ * frame is a dropped frame even when the key turns out unchanged.
+ */
+const stale = new WeakSet<HTMLElement>()
+
 /** A journey's tile, and the row grid read with it (which moves with the scroll, so it is never cached). */
 type TileOutcome = { tile: TileCache; rowGrid?: CurtainSource['rowGrid'] } | 'no-tile' | 'not-drawn'
 
-function cacheTile(host: HTMLElement, key: string, url: string, heightPx: number): TileCache {
+function cacheTile(host: HTMLElement, key: string, widthPx: number, hasRowGrid: boolean, url: string, heightPx: number): TileCache {
   const image = new Image()
   image.src = url
   void image.decode().catch(() => undefined)
   const previous = tiles.get(host)
-  const tile = { key, url, heightPx, image }
+  const tile = { key, widthPx, hasRowGrid, url, heightPx, image }
   tiles.set(host, tile)
   // An object URL is released once nothing can still be painting it: a band
   // opened on the old tile lasts a journey, well under this.
@@ -114,6 +132,8 @@ function cacheTile(host: HTMLElement, key: string, url: string, heightPx: number
  * `prewarmScrollCurtain` exists to make rare.
  */
 function tileFor(surface: CurtainSurface, widthPx: number): TileOutcome {
+  const trusted = tiles.get(surface.host)
+  if (trusted && !trusted.hasRowGrid && trusted.widthPx === widthPx && !stale.has(surface.host)) return { tile: trusted }
   const source = surface.readTile(widthPx)
   if (!source) return 'no-tile'
   const key = `${widthPx}|${source.key}`
@@ -122,7 +142,16 @@ function tileFor(surface: CurtainSurface, widthPx: number): TileOutcome {
   const drawn = source.draw()
   if (!drawn) return 'not-drawn'
   traceScroll(() => 'bridge tile drawn and encoded on the journey\'s first frame (not prewarmed)')
-  return { tile: cacheTile(surface.host, key, drawn.canvas.toDataURL('image/png'), drawn.heightPx), rowGrid: source.rowGrid }
+  const url = drawn.canvas.toDataURL('image/png')
+  releaseCanvas(drawn.canvas)
+  stale.delete(surface.host)
+  return { tile: cacheTile(surface.host, key, widthPx, Boolean(source.rowGrid), url, drawn.heightPx), rowGrid: source.rowGrid }
+}
+
+/** Frees a drawn canvas's backing store now rather than at garbage collection: a tile is megabytes. */
+function releaseCanvas(canvas: HTMLCanvasElement): void {
+  canvas.width = 0
+  canvas.height = 0
 }
 
 /**
@@ -136,6 +165,7 @@ function tileFor(surface: CurtainSurface, widthPx: number): TileOutcome {
 export function prewarmScrollCurtain(scroller: HTMLElement, surface: CurtainSurface): () => void {
   let cancelled = false
   let handle: number | null = null
+  stale.add(surface.host)
   const schedule = () => {
     handle = typeof requestIdleCallback === 'function'
       ? requestIdleCallback(run, { timeout: 2000 })
@@ -150,16 +180,28 @@ export function prewarmScrollCurtain(scroller: HTMLElement, surface: CurtainSurf
     }
     const widthPx = surface.host.clientWidth
     if (!(widthPx > 0)) return
+    // A pane too short for any journey to be bridged never raises a curtain:
+    // draw nothing (the journey path still draws one should it ever need it).
+    // Left stale, so a journey there reads the source rather than trusting
+    // an older tile.
+    const thresholdPx = scrollBridgeThresholdPx()
+    if (thresholdPx !== null && scroller.scrollHeight - scroller.clientHeight <= thresholdPx) return
     const source = surface.readTile(widthPx)
     if (!source) return
     const key = `${widthPx}|${source.key}`
-    if (tiles.get(surface.host)?.key === key) return
+    if (tiles.get(surface.host)?.key === key) {
+      stale.delete(surface.host)
+      return
+    }
     const drawn = source.draw()
     if (!drawn) return
     drawn.canvas.toBlob((blob) => {
+      releaseCanvas(drawn.canvas)
       // A journey that began meanwhile may have drawn the same tile itself.
-      if (cancelled || !blob || tiles.get(surface.host)?.key === key) return
-      cacheTile(surface.host, key, URL.createObjectURL(blob), drawn.heightPx)
+      if (cancelled || !blob) return
+      stale.delete(surface.host)
+      if (tiles.get(surface.host)?.key === key) return
+      cacheTile(surface.host, key, widthPx, Boolean(source.rowGrid), URL.createObjectURL(blob), drawn.heightPx)
     }, 'image/png')
   }
   schedule()

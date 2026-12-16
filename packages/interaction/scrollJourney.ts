@@ -126,6 +126,22 @@ export function resolveBridgeDurationMs(distancePx: number, thresholdPx: number)
  * only when the curve settings cannot produce a ramp at all, which the caller
  * should also treat as "travel it directly".
  */
+/**
+ * The shortest journey that is bridged when no bridge is required: the two
+ * ramps' distance at the current curve. A pane whose whole scroll range is
+ * shorter can never raise a curtain unless it is windowed, so it need not
+ * draw one ahead (scrollCurtain.ts's prewarm). Null when the curve cannot
+ * produce a ramp.
+ */
+export function scrollBridgeThresholdPx(): number | null {
+  const peakSpeedPxPerSec = Math.max(1, getRenderScrollMaxSpeedPxPerSec());
+  const rampUp = buildScrollRampUpPlanFromCurrentParams(1, peakSpeedPxPerSec);
+  const rampDownPlan = buildReleaseRampDownPlanFromCurrentParams(1, peakSpeedPxPerSec);
+  if (!rampUp || !rampDownPlan) return null;
+  return Math.abs(rampUp.signedDistancePx)
+    + Math.abs(rampDownPlan.signedDistanceForFullCurve * (1 - rampDownPlan.apexProgress));
+}
+
 export function planScrollJourney(
   signedDistancePx: number,
   options?: {
