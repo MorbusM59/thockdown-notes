@@ -628,12 +628,24 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
     tap: toggleClip,
   })
 
-  // A browser (not the native shell, which allows playback without a
-  // gesture) keeps the audio context suspended until the first touch.
+  // A browser keeps the audio context suspended until the first touch, so the
+  // web playback (a plain browser, or a WebView too old for the native
+  // session) has it resumed by that touch. With the native session nothing on
+  // this page plays through the page's audio context, so none is made: an
+  // AudioContext holds the device's output open and renders silence on a
+  // real-time thread for as long as it exists, and building it cost the first
+  // touch a few milliseconds of its frame.
   useEffect(() => {
+    let cancelled = false
     const unlock = () => { void resumedOutputContext() }
-    window.addEventListener('pointerdown', unlock, { once: true, capture: true })
-    return () => window.removeEventListener('pointerdown', unlock, { capture: true })
+    void nativePlayback.then((supported) => {
+      if (cancelled || supported) return
+      window.addEventListener('pointerdown', unlock, { once: true, capture: true })
+    })
+    return () => {
+      cancelled = true
+      window.removeEventListener('pointerdown', unlock, { capture: true })
+    }
   }, [])
 
   // A layout effect, so the theme is in place before the frame it belongs to
