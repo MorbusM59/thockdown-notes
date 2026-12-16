@@ -60,7 +60,7 @@
  *   frames start there rather than a render lead later.
  */
 import { MusicVoice, type MusicSettings } from '@thockdown/audio/musicVoice';
-import { RenderAheadEngine, type RenderedChunk } from '@thockdown/audio/renderAhead';
+import { RenderAheadEngine, runRenderTasks, type RenderedChunk } from '@thockdown/audio/renderAhead';
 import { StreamResampler } from '@thockdown/audio/resampler';
 import { getNextActiveSlotsForSelection, songArtistText, songTitleText } from '@thockdown/visualizer/shared/audioPlayer';
 import { EQ_BAND_FREQUENCIES_HZ, EQ_BAND_Q } from '@thockdown/visualizer/shared/musicEqCurve';
@@ -179,7 +179,10 @@ scope.musicStep = (playedFrame: number, maxChunks: number, spliceMarginSec?: num
   // seconds the device held past a song's end, and PREVIOUS, with no song
   // heard, stepped back to the song playing.
   voice.input.forget(Math.min(heardNow, voice.position));
-  while (tasks.length > 0 && rendered.length < maxChunks) tasks.shift()!();
+  // A chunk due near the playhead (a change's or a cut's first ones) is
+  // handed out on its own, at once; `due` tells the renderer to step again
+  // before it decodes further ahead.
+  const due = runRenderTasks(engine, tasks, rendered, maxChunks);
   const done = rendered.splice(0);
   const chunks = done.map((chunk) => ({ s: chunk.startFrame, d: encodeHalfScaleStereo(chunk.left, chunk.right) }));
   const at = voice.input.at(heardNow);
@@ -187,13 +190,13 @@ scope.musicStep = (playedFrame: number, maxChunks: number, spliceMarginSec?: num
   // exactly then rather than by polling (-1: none queued).
   const cue = voice.input.nextCue(heard);
   const next = cue === null ? -1 : playedFrame + (cue - heard);
-  if (!spectrum) return JSON.stringify({ chunks, ahead: voice.input.end - heard, at, next });
+  if (!spectrum) return JSON.stringify({ chunks, ahead: voice.input.end - heard, at, next, due });
   const frames = [];
   for (const chunk of done) {
     const batch = spectrum.push(chunk.startFrame, chunk.left, chunk.right);
     if (batch) frames.push({ from: batch.from, first: batch.first, hop: batch.hop, l: toBase64(batch.levels) });
   }
-  return JSON.stringify({ chunks, ahead: voice.input.end - heard, at, next, spectrum: frames });
+  return JSON.stringify({ chunks, ahead: voice.input.end - heard, at, next, due, spectrum: frames });
 };
 
 scope.musicSpectrum = (bands: number): string => {

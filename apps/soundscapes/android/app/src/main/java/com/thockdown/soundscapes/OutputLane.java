@@ -241,6 +241,11 @@ final class OutputLane {
             }
             int skip = 0;
             if (startFrame < playhead) {
+                // A block written after the output passed its start: a splice
+                // that missed its margin, its crossfade dropped with the part
+                // behind the playhead (renderAhead.ts's DUE_LEAD_SEC).
+                PlaybackLog.add(String.format(java.util.Locale.ROOT, "lane write landed %.1f ms behind the playhead",
+                    (playhead - startFrame) * 1000.0 / sampleRate));
                 skip = (int) Math.min(frames, playhead - startFrame);
                 if (skip >= frames) return;
             }

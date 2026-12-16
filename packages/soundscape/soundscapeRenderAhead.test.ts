@@ -4,6 +4,7 @@ import { toGeneratorConfiguration } from './soundscapeDsp';
 import { generatorSource, noiseAt } from './soundscape-generator.harness';
 import { hostGenerator, type HostedGenerator } from './soundscapeGeneratorHost';
 import { SoundscapeMix } from './soundscapeMix';
+import { DUE_LEAD_SEC, runRenderTasks } from '@thockdown/audio/renderAhead';
 import {
   CROSSFADE_SEC,
   RENDER_CHUNK_FRAMES,
@@ -85,6 +86,53 @@ function heard(chunks: RenderedChunk[]): Float32Array {
   }
   return out.subarray(0, queuedEnd);
 }
+
+describe('due chunks (runRenderTasks)', () => {
+  /** Step as the phone's sandbox does: run tasks, at most `max` chunks, and hand out what was rendered. */
+  const step = (tasks: Array<() => void>, sent: RenderedChunk[], renderer: RenderAhead, max: number) => {
+    runRenderTasks(renderer, tasks, sent, max);
+    return sent.splice(0);
+  };
+
+  it('hands out a change\'s first chunks one step each, until they are past where a splice can land plus the due lead, then whole steps again', () => {
+    const { renderer, sent, tasks, drain } = setup();
+    renderer.configure(CONFIGURE);
+    drain();
+    sent.length = 0;
+    const played = 5 * RENDER_CHUNK_FRAMES + 300;
+    renderer.played(played);
+    drain();
+    sent.length = 0;
+    renderer.configure(CONFIGURE);
+    const dueEnd = played + MARGIN_FRAMES + SPLICE_GRID_FRAMES + Math.round(DUE_LEAD_SEC * SAMPLE_RATE);
+    const first = step(tasks, sent, renderer, 12);
+    expect(first).toHaveLength(1);
+    expect(first[0].startFrame).toBe(spliceAt(played));
+    let last = first[0];
+    // Every chunk that starts before the due end comes alone; the step after it is a whole one.
+    for (;;) {
+      const next = step(tasks, sent, renderer, 12);
+      expect(next[0].startFrame).toBe(last.startFrame + RENDER_CHUNK_FRAMES);
+      if (next[0].startFrame >= dueEnd) {
+        expect(next).toHaveLength(12);
+        break;
+      }
+      expect(next).toHaveLength(1);
+      last = next[0];
+    }
+  });
+
+  it('leaves steps whole while the lead is far ahead of the playhead', () => {
+    const { renderer, sent, tasks, drain } = setup();
+    renderer.configure(CONFIGURE);
+    drain();
+    sent.length = 0;
+    renderer.played(24 * RENDER_CHUNK_FRAMES);
+    const chunks = step(tasks, sent, renderer, 12);
+    expect(chunks.length).toBeGreaterThan(1);
+    for (const chunk of chunks) expect(renderer.isDue(chunk)).toBe(false);
+  });
+});
 
 describe('render ahead', () => {
   it('renders nothing before the first configure', () => {

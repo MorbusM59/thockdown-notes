@@ -157,6 +157,13 @@ final class SoundscapeRenderer {
                     double seconds = (Double) change[1];
                     // A restart is applied even when the settings are the same: what changes is where they start from.
                     if (seconds != RESTART && configuration.equals(applied)) continue;
+                    // A plain configure carries the whole settings, so one
+                    // followed by another is superseded before it is heard:
+                    // a slider dragged faster than the renderer applies
+                    // changes splices the latest only, rather than each step
+                    // in turn, every one a rewind and a round trip later.
+                    Object[] following = pending.peek();
+                    if (seconds == 0 && following != null && (Double) following[1] == 0) continue;
                     applied = configuration;
                     long askedNanos = System.nanoTime();
                     // The playhead first, so a splice is measured from now.

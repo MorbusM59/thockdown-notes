@@ -43,7 +43,21 @@ function sandbox() {
     musicPoolHolds(songId: number): string;
   };
   api.musicInit(JSON.stringify({ sampleRate: OUTPUT_RATE, spliceMarginSec: 0.15}));
-  return { ...api, step: (played: number, max = 1000) => JSON.parse(api.musicStep(played, max)) as Step };
+  /**
+   * One pass of MusicRenderer.java's loop: a step, and again at once while
+   * the step stopped at a DUE chunk (renderAhead.ts's runRenderTasks), the
+   * chunks of every step together.
+   */
+  const step = (played: number, max = 1000): Step => {
+    const first = JSON.parse(api.musicStep(played, max)) as Step & { due?: boolean };
+    let last = first;
+    while (last.due && max > 0) {
+      last = JSON.parse(api.musicStep(played, max)) as Step & { due?: boolean };
+      first.chunks.push(...last.chunks);
+    }
+    return { ...last, chunks: first.chunks };
+  };
+  return { ...api, step };
 }
 
 /** A tone as the decoder hands it over: 16-bit full scale, interleaved, base64. */
