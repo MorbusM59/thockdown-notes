@@ -43,7 +43,7 @@ import { formatSongDuration } from '@thockdown/visualizer/library/songDuration'
 import { poolListEntryAt, poolListSlotWindow, poolListWindow } from './poolListWindow'
 import { flushSync } from 'react-dom'
 import { scrollToNonQuantizedSmooth } from '@thockdown/interaction/NonQuantizedSmoothScroll'
-import { subscribeScrollWrites } from '@thockdown/interaction/scrollWrites'
+import { followScroll } from '@thockdown/interaction/scrollWrites'
 import { useSongListCurtain } from './useSongListCurtain'
 import { readPoolListCurtainRows } from './songListCurtainRows'
 import { poolListGroups, poolSectionText, poolSubsectionText, sliceOffsets, SLICE_ALBUM_START, SLICE_ARTIST_END, SLICE_ARTIST_START, SLICE_KINDS } from './poolListGroups'
@@ -167,27 +167,30 @@ export function PoolSongList({ scrollerRef, focusRequest, onFocusRequestHandled 
     list.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop, [])
 
   /**
-   * Re-windows the list for where the scroller is now. `renderSynchronously`
-   * renders the new window before returning: a scroll engine's write
-   * (subscribeScrollWrites below) is followed in the same frame, so a journey
-   * that crosses a viewport per frame -- and a curtain's cut, which jumps
-   * thousands of rows at once -- never shows a row that is not mounted yet.
+   * Reads the window for where the scroller is now and hands back the state
+   * to set, or null when the window did not change. Read and set apart, so a
+   * scroll engine's write (followScroll below) is followed by every reader of
+   * the scroller before anything is written (scrollWrites.ts), and rendered
+   * synchronously in the engine's own frame: a journey that crosses a
+   * viewport per frame -- and a curtain's cut, which jumps thousands of rows
+   * at once -- never shows a row that is not mounted yet.
    */
-  const update = useCallback((renderSynchronously = false) => {
+  const readWindow = useCallback((): (() => void) | null => {
     const scroller = scrollerRef.current
     const list = listRef.current
-    if (!scroller || !list) return
+    if (!scroller || !list) return null
     const into = scroller.scrollTop - listTop(scroller, list)
     const offsets = offsetsRef.current
     const known = songsRef.current
     if (restoredRef.current && offsets[known.length] > 0) lastTopSongId = into > 0 ? known[poolListEntryAt(offsets, into)]?.id ?? null : null
     slotsRef.current = slotCount(measuredRef.current.heights, scroller.clientHeight)
     const next = poolListSlotWindow(poolListWindow(offsets, into, scroller.clientHeight, OVERSCAN), known.length, slotsRef.current)
-    if (rangeRef.current.first === next.first && rangeRef.current.last === next.last) return
+    if (rangeRef.current.first === next.first && rangeRef.current.last === next.last) return null
     rangeRef.current = next
-    if (renderSynchronously) flushSync(() => setRange(next))
-    else setRange(next)
+    return () => setRange(next)
   }, [scrollerRef, listTop])
+  /** Re-windows the list for where the scroller is now, rendered when React next renders. */
+  const update = useCallback(() => { readWindow()?.() }, [readWindow])
 
   // The list opens at its top, then (once measured) at the remembered song.
   useLayoutEffect(() => { scrollerRef.current?.scrollTo({ top: 0 }) }, [scrollerRef])
@@ -251,12 +254,18 @@ export function PoolSongList({ scrollerRef, focusRequest, onFocusRequestHandled 
   useEffect(() => {
     const scroller = scrollerRef.current
     if (!scroller) return undefined
-    // The scroll event still covers what the browser scrolls itself (a
-    // finger's pan); an engine's write is followed in its own frame.
-    const onScroll = () => update()
-    scroller.addEventListener('scroll', onScroll, { passive: true })
-    const unsubscribeWrites = subscribeScrollWrites(scroller, () => update(!writingRef.current))
-    const observer = new ResizeObserver(onScroll)
+    // An engine's write is followed in its own frame (rendered there too,
+    // unless the list made the write itself while React is rendering it);
+    // the scroll event covers what the browser scrolls itself.
+    const stopFollowing = followScroll(scroller, {
+      onEngineWrite: () => {
+        const write = readWindow()
+        if (!write) return undefined
+        return writingRef.current ? write : () => flushSync(write)
+      },
+      onNativeScroll: update,
+    })
+    const observer = new ResizeObserver(update)
     observer.observe(scroller)
     // On screen from the first frame after it mounted: a later request to
     // show a song travels there rather than being put there.
@@ -264,11 +273,10 @@ export function PoolSongList({ scrollerRef, focusRequest, onFocusRequestHandled 
     return () => {
       cancelAnimationFrame(shown)
       shownRef.current = false
-      scroller.removeEventListener('scroll', onScroll)
-      unsubscribeWrites()
+      stopFollowing()
       observer.disconnect()
     }
-  }, [scrollerRef, update])
+  }, [scrollerRef, readWindow, update])
 
   // A long journey through the list is cut under a curtain of its own slices
   // (songListCurtainRows.ts), the probes standing for each kind.

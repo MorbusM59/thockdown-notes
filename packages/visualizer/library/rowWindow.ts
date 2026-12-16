@@ -4,14 +4,21 @@
  * a window holds, and the one driver per list that re-windows every run.
  */
 import { createContext, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
-import { subscribeScrollWrites } from '@thockdown/interaction/scrollWrites'
+import { flushSync } from 'react-dom'
+import { followScroll } from '@thockdown/interaction/scrollWrites'
 
 /** Cards mounted beyond the viewport on either side. */
 export const ROW_OVERSCAN = 6
 
 /** What a run re-windows against: the scroller's visible band, in viewport coordinates. */
 export type Band = { top: number; bottom: number; height: number }
-export type RowUpdate = (band: Band, renderSynchronously: boolean) => void
+/**
+ * A run re-windowing: it READS where it stands against `band` and hands back
+ * the state to set, or null when its window did not change. The driver reads
+ * every run before any of them renders (scrollWrites.ts: a frame reads, then
+ * writes, once).
+ */
+export type RowUpdate = (band: Band) => (() => void) | null
 
 export interface RowWindowDriver {
   /** A card's height plus the gap below it; 0 until the probe is measured. */
@@ -45,11 +52,17 @@ export function useRowWindowDriver(
     return { top: rect.top, bottom: rect.bottom, height: rect.height }
   }, [scrollerRef])
 
-  const updateAll = useCallback((renderSynchronously: boolean) => {
-    if (updates.current.size === 0) return
+  /** Every run's new window, read first, as one batch of state to set. */
+  const readAll = useCallback((): (() => void) | null => {
+    if (updates.current.size === 0) return null
     const current = band()
-    if (!current) return
-    for (const update of updates.current) update(current, renderSynchronously)
+    if (!current) return null
+    const writes: Array<() => void> = []
+    for (const update of updates.current) {
+      const write = update(current)
+      if (write) writes.push(write)
+    }
+    return writes.length > 0 ? () => { for (const write of writes) write() } : null
   }, [band])
 
   // The pitch, off the probe, again whenever the probe changes size (the
@@ -72,18 +85,26 @@ export function useRowWindowDriver(
   useEffect(() => {
     const scroller = scrollerRef.current
     if (!scroller) return undefined
-    const onScroll = () => updateAll(false)
-    scroller.addEventListener('scroll', onScroll, { passive: true })
-    const unsubscribeWrites = subscribeScrollWrites(scroller, () => updateAll(true))
-    const observer = new ResizeObserver(onScroll)
+    // Rendered when React next renders: the browser's own scroll (a frame
+    // late at worst, which the overscan covers) and every size change.
+    const renderLater = () => readAll()?.()
+    const stopFollowing = followScroll(scroller, {
+      // An engine's write, rendered before the engine's frame ends, so a
+      // journey crossing a viewport per frame never shows an unmounted card.
+      onEngineWrite: () => {
+        const writes = readAll()
+        return writes ? () => flushSync(writes) : undefined
+      },
+      onNativeScroll: renderLater,
+    })
+    const observer = new ResizeObserver(renderLater)
     observer.observe(scroller)
     if (listRef.current) observer.observe(listRef.current)
     return () => {
-      scroller.removeEventListener('scroll', onScroll)
-      unsubscribeWrites()
+      stopFollowing()
       observer.disconnect()
     }
-  }, [scrollerRef, listRef, updateAll])
+  }, [scrollerRef, listRef, readAll])
 
   return useMemo<RowWindowDriver>(() => ({
     pitch: measured.pitch,

@@ -19,6 +19,7 @@ import { scrollToNonQuantizedSmooth } from '@thockdown/interaction/NonQuantizedS
 import { cancelSmoothScroll } from '@thockdown/interaction/smoothScrollRegistry'
 import { createThumbRubberBand } from '@thockdown/interaction/scrollThumbRubberBand'
 import { subscribeBridgedJourneys } from '@thockdown/interaction/journeyAnnouncements'
+import { followScroll } from '@thockdown/interaction/scrollWrites'
 
 export function PageScrollbar({ scrollerRef }: { scrollerRef: RefObject<HTMLElement | null> }) {
   const trackRef = useRef<HTMLDivElement | null>(null)
@@ -49,23 +50,32 @@ export function PageScrollbar({ scrollerRef }: { scrollerRef: RefObject<HTMLElem
   }))
   useEffect(() => rubberBand.stop, [rubberBand])
 
-  const sync = useCallback((force = false) => {
+  /**
+   * Reads where the thumb belongs and hands back the writes that put it
+   * there, or null when it is not this bar's to draw now. Read and written
+   * apart, so an engine's scroll is read by every follower before anything
+   * is written (scrollWrites.ts).
+   */
+  const readThumb = useCallback((force = false): (() => void) | null => {
     const scroller = scrollerRef.current
     const track = trackRef.current
     const thumb = thumbRef.current
-    if (!scroller || !track || !thumb) return
+    if (!scroller || !track || !thumb) return null
     // The band owns the thumb while a journey is mid-cut: the real scroll
     // position then says nothing anybody wants drawn.
-    if (rubberBand.isRunning() && !force) return
+    if (rubberBand.isRunning() && !force) return null
     // A fold animating inside the page: the thumb is drawn once, in the frame
     // it settles (foldMotion.ts), not for every height on the way.
-    if (isFoldMovingWithin(scroller)) return
+    if (isFoldMovingWithin(scroller)) return null
     const next = scrollThumbFor(scroller, track.clientHeight, thumb.offsetWidth)
-    thumbHeightRef.current = next.height
-    thumb.style.top = `${next.top}px`
-    thumb.style.height = `${next.height}px`
-    setActive(next.active)
+    return () => {
+      thumbHeightRef.current = next.height
+      thumb.style.top = `${next.top}px`
+      thumb.style.height = `${next.height}px`
+      setActive(next.active)
+    }
   }, [scrollerRef, rubberBand])
+  const sync = useCallback((force = false) => { readThumb(force)?.() }, [readThumb])
   syncRef.current = sync
 
   useEffect(() => {
@@ -73,7 +83,9 @@ export function PageScrollbar({ scrollerRef }: { scrollerRef: RefObject<HTMLElem
     if (!scroller) return undefined
     const onScroll = () => sync()
     sync()
-    scroller.addEventListener('scroll', onScroll, { passive: true })
+    // An engine's scroll is drawn in its own frame, after every follower has
+    // read; the scroll event covers what the browser scrolls itself.
+    const stopFollowing = followScroll(scroller, { onEngineWrite: () => readThumb() ?? undefined, onNativeScroll: onScroll })
     // The content grows and shrinks (a channel's controls, the schedule), and
     // the window turns: either changes the thumb without a scroll.
     const observer = new ResizeObserver(onScroll)
@@ -96,10 +108,10 @@ export function PageScrollbar({ scrollerRef }: { scrollerRef: RefObject<HTMLElem
     return () => {
       unsubscribeJourneys()
       unsubscribeFold()
-      scroller.removeEventListener('scroll', onScroll)
+      stopFollowing()
       observer.disconnect()
     }
-  }, [scrollerRef, sync, rubberBand])
+  }, [scrollerRef, sync, readThumb, rubberBand])
 
   const endDrag = () => {
     dragRef.current = null

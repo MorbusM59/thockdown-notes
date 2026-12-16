@@ -17,14 +17,15 @@
  * absolutely, so their order in the DOM says nothing.
  *
  * One DRIVER per list (`useRowWindowDriver`) follows the scroller and tells
- * every run to re-window: on the scroll event (what the browser scrolls
- * itself), synchronously on every engine write (scrollWrites.ts, so a fling
- * or a journey never shows a card that is not mounted yet), and whenever the
- * scroller or the list changes size -- the list's height changes on every
- * frame of a fold's animation, which is also when runs move without a scroll.
+ * every run to re-window: synchronously on every engine write
+ * (scrollWrites.ts's `followScroll`, so a fling or a journey never shows a
+ * card that is not mounted yet), on the scroll event for what the browser
+ * scrolls itself, and whenever the scroller or the list changes size -- the
+ * list's height changes on every frame of a fold's animation, which is also
+ * when runs move without a scroll. Every run reads where it stands before
+ * any of them renders, so re-windowing lays the page out once.
  */
 import { useCallback, useContext, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { flushSync } from 'react-dom'
 import { poolListSlotWindow } from './poolListWindow'
 import { EMPTY_RANGE, ROW_OVERSCAN, RowWindowContext, rowsInBand, rowSlots, type Band, type Range, type RowWindowDriver } from './rowWindow'
 
@@ -45,29 +46,28 @@ export function WindowedRows({ count, renderRow }: { count: number; renderRow: (
   const slotsRef = useRef(0)
   const pitch = driver?.pitch ?? 0
 
-  const update = useCallback((band: Band, renderSynchronously: boolean) => {
+  const update = useCallback((band: Band) => {
     const box = boxRef.current
-    if (!box) return
+    if (!box) return null
     const rect = box.getBoundingClientRect()
     slotsRef.current = rowSlots(band.height, pitch, ROW_OVERSCAN)
     const next = poolListSlotWindow(rowsInBand(rect.top, rect.height, count, pitch, band, ROW_OVERSCAN), count, slotsRef.current)
     const current = rangeRef.current
-    if (current.first === next.first && current.last === next.last) return
+    if (current.first === next.first && current.last === next.last) return null
     rangeRef.current = next
-    if (renderSynchronously) flushSync(() => setRange(next))
-    else setRange(next)
+    return () => setRange(next)
   }, [count, pitch])
 
   useLayoutEffect(() => {
     if (!driver) return undefined
     const band = driver.band()
-    if (band) update(band, false)
+    if (band) update(band)?.()
     const unregister = driver.register(update)
     // This run's own box getting one (its fold opening) or changing size.
     const box = boxRef.current
     const observer = new ResizeObserver(() => {
       const current = driver.band()
-      if (current) update(current, false)
+      if (current) update(current)?.()
     })
     if (box) observer.observe(box)
     return () => {

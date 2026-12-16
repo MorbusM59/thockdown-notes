@@ -563,9 +563,12 @@ any of them is a defect.
   `rowWindow.ts`) hold a window of a CONSTANT number of cards keyed by slot,
   so a card scrolling in reuses the element of the one scrolling out and
   costs a text change. They follow the engines' writes, the finger's and the
-  coast's included (`scrollWrites.ts`), and render in the same frame, so
-  neither a viewport-a-frame ramp nor the cut itself ever shows a card that
-  is not mounted yet. Nothing in either is `content-visibility: auto`: a card
+  coast's included (`scrollWrites.ts`'s `followScroll`, as the phone's page
+  scrollbar does), and render in the same frame, so neither a
+  viewport-a-frame ramp nor the cut itself ever shows a card that is not
+  mounted yet. Every follower of a write reads before any of them writes,
+  and the `scroll` event a write causes is not measured again, so a scroll
+  frame lays the page out once, in the frame's own pass. Nothing in either is `content-visibility: auto`: a card
   that skips rendering until it is on screen is drawn in the frame it
   arrives, which is an empty card under a fling. The visualizer's song list
   is row-quantized and finite and has no journey to cut.
