@@ -82,6 +82,7 @@ import { prepareLookTextures } from '@thockdown/look/textures/textureStore'
 import { usePublishLayoutScene } from '@thockdown/visualizer/shared/publishLayoutScene'
 import { lookTextureRequests, useLookTextures } from '@thockdown/look/textures/useLookTextures'
 import { InfoDock, DockInfoButton } from '@thockdown/visualizer/soundkeeper/InfoDock'
+import { DashboardHelp } from './DashboardHelp'
 import { useInfoTarget } from '@thockdown/visualizer/soundkeeper/infoTarget'
 import { DashboardDock, type DockChoice, DashboardSets, DashboardSoundscapes, DockInfoRow, CountdownDock } from '@thockdown/visualizer/soundkeeper/Dashboard'
 import { PresetDock, PresetGrid, PresetIconPicker } from '@thockdown/interaction/PresetListControls'
@@ -916,7 +917,7 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
                         layoutChoices: layoutChoices,
                         stageFace: <PresetMark preset={activeStagePreset} />,
                         stageLabel: `Soundstage ${activeStagePreset.name}: tap to choose`,
-                        info: false,
+                        info: infoOpen,
                         onInfoToggle: toggleInfo,
                       }}
                     />
@@ -982,26 +983,27 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
                 // in the dock's own last row, and a tab with no dock gets a
                 // row holding it alone; the info dock replaces the dock.
                 dock={<div className="sidebar-plain-dock">
-                  <CountdownDock countdown={countdown} render={(timeLeftMs) => infoOpen ? <InfoDock target={infoTarget} onClose={toggleInfo} /> : renderDock(timeLeftMs) ?? <DockInfoRow active={false} onToggle={toggleInfo} />} />
+                  <CountdownDock countdown={countdown} render={(timeLeftMs) => infoOpen && tab !== 'dashboard' ? <InfoDock target={infoTarget} onClose={toggleInfo} /> : renderDock(timeLeftMs) ?? <DockInfoRow active={false} onToggle={toggleInfo} />} />
                 </div>}
                 scrollbar={<PageScrollbar scrollerRef={pageScrollerRef} />}
               >
               <div className="options-content sidebar-options-content mobile-tab-content">
-                {tab === 'dashboard' && dashboardPage === 'songs' ? (
+                {tab === 'dashboard' && infoOpen ? <DashboardHelp /> : null}
+                {tab === 'dashboard' && !infoOpen && dashboardPage === 'songs' ? (
                   <PoolSongList
                     scrollerRef={pageScrollerRef}
                     focusRequest={poolSongFocusRequest}
                     onFocusRequestHandled={finishPoolSongFocus}
                   />
                 ) : null}
-                {tab === 'dashboard' && dashboardPage === 'timer' ? (
+                {tab === 'dashboard' && !infoOpen && dashboardPage === 'timer' ? (
                   <div className="options-loadout-grid mobile-dashboard-picker" role="group" aria-label="Timer">
                     <TimerPicker timer={timer} onChange={setTimer} onPicked={() => showDashboardPage('songs')} />
                   </div>
                 ) : null}
-                {tab === 'dashboard' && dashboardPage === 'options' ? <DashboardOptions uiFont={uiFontControls} importExport={importExportCells} /> : null}
-                {tab === 'dashboard' && dashboardPage === 'sets' ? <DashboardSets /> : null}
-                {tab === 'dashboard' && dashboardPage === 'soundscapes' ? <DashboardSoundscapes preferences={preferences} onPick={pickSoundscape} /> : null}
+                {tab === 'dashboard' && !infoOpen && dashboardPage === 'options' ? <DashboardOptions uiFont={uiFontControls} importExport={importExportCells} /> : null}
+                {tab === 'dashboard' && !infoOpen && dashboardPage === 'sets' ? <DashboardSets /> : null}
+                {tab === 'dashboard' && !infoOpen && dashboardPage === 'soundscapes' ? <DashboardSoundscapes preferences={preferences} onPick={pickSoundscape} /> : null}
                 {/* Picking an icon (a dock's mark) replaces the page with
                     the picker and its filter, as on the desktop. */}
                 {tab === 'songs' ? (iconPick?.target.kind === 'musicSet' ? (<>
