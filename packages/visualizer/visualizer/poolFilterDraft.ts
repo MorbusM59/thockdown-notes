@@ -1,82 +1,89 @@
 /**
- * The pool filter as it stands in the visualizer's field, which can be ahead
- * of the one playback reads (`NowPlaying.pool.filter`): the song list follows
- * every keystroke, the next pick only what was COMMITTED, when the reader
- * leaves the field. Null until it is edited, meaning "the committed filter";
- * after a commit the two are equal, so nothing is ever reset.
+ * The pool filter as it stands in a filter field while it is being edited,
+ * ahead of the one playback reads (`NowPlaying.pool.filter`): the song list
+ * follows every keystroke, playback only a filter that is APPLIED.
+ *
+ * THE LIST AND PLAYBACK NEVER DISAGREE OUTSIDE TEXT ENTRY (Joe, 2026-12-17).
+ * Leaving a field either applies what it holds (Enter, the toggle, a song
+ * picked from the list as filtered) or clears the filter (Escape, a clear
+ * button); any other way out (a press elsewhere, Tab, the field unmounting)
+ * drops the edit (`endPoolFilterEdit`), so the field shows the applied
+ * filter again. The draft is null whenever nothing is being edited, so a
+ * filter changed from outside (Android Auto, a voice search, a restored
+ * session) is what every field shows.
  */
 
 import { EMPTY_POOL_FILTER, samePoolFilter, type MusicPoolFilter } from '../shared/audioPlayer'
-import { readNowPlaying } from '../sound/nowPlaying'
-import { musicLibraryReads } from '../shared/musicLibraryReads'
+import { readNowPlaying, subscribeNowPlaying } from '../sound/nowPlaying'
 
 let draft: MusicPoolFilter | null = null
 const listeners = new Set<() => void>()
 
-/** The filter the song list shows: the draft, or the committed one. */
+function appliedPoolFilter(): MusicPoolFilter {
+  return readNowPlaying().pool?.filter ?? EMPTY_POOL_FILTER
+}
+
+/** The filter the song list shows: the edit under way, or the applied one. */
 export function readShownPoolFilter(): MusicPoolFilter {
-  return draft ?? readNowPlaying().pool?.filter ?? EMPTY_POOL_FILTER
+  return draft ?? appliedPoolFilter()
 }
 
 /** The field's text as typed: editing the query switches the filter on. */
 export function setPoolFilterQuery(query: string): void {
-  setPoolFilterDraft({ query, enabled: true })
+  landing = null
+  setDraft({ query, enabled: true })
 }
 
 /**
- * Switch the filter on or off, its query kept. It reaches the next pick at once
- * but leaves the song playing alone, even one it would leave out: only
- * committing an edited query (`commitPoolFilterDraft`) moves playback.
+ * Hand `filter` to playback (`NowPlaying.setPoolFilter`, which ignores an
+ * unchanged filter) and end the edit. What the playing song does is the pool
+ * rule's, in one place per app (AudioControls' pool-following effect,
+ * MusicRenderer.followPool): a song the filter leaves out moves on to the
+ * pool's next pick while playing, is let go while paused, and an empty pool
+ * leaves it playing to its end.
  */
+function apply(filter: MusicPoolFilter): void {
+  readNowPlaying().setPoolFilter(filter)
+  // Shown as applied until playback publishes it (on the desktop a render
+  // later), so the field and the list never show the old filter between.
+  landing = samePoolFilter(appliedPoolFilter(), filter) ? null : filter
+  setDraft(landing)
+}
+
+/** A filter applied and not yet published by playback (`apply`). */
+let landing: MusicPoolFilter | null = null
+
+function followApplied(): void {
+  if (!landing || !samePoolFilter(appliedPoolFilter(), landing)) return
+  landing = null
+  setDraft(null)
+}
+
+/** Apply what the field shows (Enter, or a song picked from the list as filtered). */
+export function applyPoolFilterDraft(): void {
+  if (draft) apply(draft)
+}
+
+/** Remove the filter: the query emptied and switched off (Escape, a clear button). */
+export function clearPoolFilter(): void {
+  apply(EMPTY_POOL_FILTER)
+}
+
+/** Switch the filter on or off, applying the shown query (the toggle). */
 export function togglePoolFilter(): void {
   const shown = readShownPoolFilter()
-  const next = { ...shown, enabled: !shown.enabled }
-  setPoolFilterDraft(next)
-  readNowPlaying().setPoolFilter(next)
+  apply({ ...shown, enabled: !shown.enabled })
 }
 
-function setPoolFilterDraft(next: MusicPoolFilter): void {
-  if (draft && samePoolFilter(draft, next)) return
+/** A field was left without applying or clearing: the edit is dropped. */
+export function endPoolFilterEdit(): void {
+  if (!landing) setDraft(null)
+}
+
+function setDraft(next: MusicPoolFilter | null): void {
+  if (draft === next || (draft && next && samePoolFilter(draft, next))) return
   draft = next
   for (const listener of listeners) listener()
-}
-
-/**
- * Hand the draft to playback (`NowPlaying.setPoolFilter`, which ignores an
- * unchanged filter). A changed filter also plays the first song of the song
- * list it leaves: the playing song when it is still in the pool (it heads
- * the list, so nothing changes), otherwise the pool's first song in pick
- * order (`playFirstRemaining`).
- */
-export function commitPoolFilterDraft(): void {
-  if (!draft) return
-  const committed = readNowPlaying().pool?.filter ?? EMPTY_POOL_FILTER
-  readNowPlaying().setPoolFilter(draft)
-  if (!samePoolFilter(draft, committed)) void playFirstRemaining(draft)
-}
-
-/**
- * Bumped by every request to play something from the visualizer, so the
- * pool lookup a commit starts cannot override a song the reader chose while
- * it was in flight (a press on the song list commits the filter and then
- * plays its own choice).
- */
-let playRequest = 0
-
-/** Say that the caller is about to play a song of its own choosing. */
-export function claimPlayback(): void {
-  playRequest += 1
-}
-
-async function playFirstRemaining(filter: MusicPoolFilter): Promise<void> {
-  const request = ++playRequest
-  const pool = readNowPlaying().pool
-  if (!pool) return
-  const songs = await musicLibraryReads()?.getPool({ slots: [...pool.slots], filter, mode: pool.playMode }) ?? []
-  if (request !== playRequest || songs.length === 0) return
-  const { song, playFromPool } = readNowPlaying()
-  if (song && songs.some((entry) => entry.id === song.id)) return
-  playFromPool(songs[0].id)
 }
 
 type PoolFilterField = keyof MusicPoolFilter
@@ -106,7 +113,15 @@ export function readPoolFilterFields(): PoolFilterFields | null {
   return fields
 }
 
+/** Called whenever the shown filter can have changed: an edit, or the applied filter. */
 export function subscribePoolFilterDraft(listener: () => void): () => void {
   listeners.add(listener)
-  return () => { listeners.delete(listener) }
+  const unsubscribe = subscribeNowPlaying(() => {
+    followApplied()
+    listener()
+  })
+  return () => {
+    listeners.delete(listener)
+    unsubscribe()
+  }
 }

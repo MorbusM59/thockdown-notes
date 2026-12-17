@@ -15,7 +15,7 @@
  */
 import { readNowPlaying, subscribeNowPlaying } from '../sound/nowPlaying'
 import { playFrom } from '../sound/mixTransport'
-import { claimPlayback, commitPoolFilterDraft, readShownPoolFilter, subscribePoolFilterDraft } from '../visualizer/poolFilterDraft'
+import { applyPoolFilterDraft, readShownPoolFilter, subscribePoolFilterDraft } from '../visualizer/poolFilterDraft'
 import { musicLibraryReads } from './musicLibraryReads'
 import type { MusicSongEntry } from './audioPlayer'
 import type { PlayMode } from './musicPool'
@@ -92,14 +92,13 @@ export function poolFromPlaying(songs: readonly MusicSongEntry[], playingId: num
 }
 
 /**
- * A song tapped in a list of the pool: the filter as shown is committed (a
+ * A song tapped in a list of the pool: the filter as shown is applied (a
  * song chosen from the list as filtered is played from that pool) and the
  * song plays now (`NowPlaying.playFromPool`), starting the mix with it from
  * silence as regular playback (`mixTransport.ts`'s `playFrom`).
  */
 export function playFromPoolList(song: MusicSongEntry): void {
-  commitPoolFilterDraft()
-  claimPlayback()
+  applyPoolFilterDraft()
   playFrom('dashboard')
   readNowPlaying().playFromPool(song.id)
 }

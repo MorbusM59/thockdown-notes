@@ -1141,6 +1141,21 @@ final class MusicSession {
             }
 
             @Override
+            public void onRanOut(int songId) {
+                synchronized (MusicSession.this) {
+                    if (renderer != self[0] || output == null) return;
+                    // Paused as onPoolEmptied pauses, but the song stays the
+                    // song, from its beginning: the next play starts it again.
+                    output.pauseAndEmpty();
+                    heardId = songId;
+                    heardSeconds = 0;
+                    report();
+                }
+                SoundscapePlaybackService.refreshIfRunning();
+                SoundscapePlaybackService.sourceChanged(context, false);
+            }
+
+            @Override
             public void onPoolEmptied() {
                 synchronized (MusicSession.this) {
                     if (renderer != self[0] || output == null) return;

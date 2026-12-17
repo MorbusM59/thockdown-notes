@@ -9,9 +9,9 @@
  * Typing is a real `<input>` over the field, its own text and caret
  * transparent, so selection, clipboard and IME are the browser's; the boxes
  * draw its value and caret. The song list follows every keystroke
- * (`poolFilterDraft.ts`); playback takes the filter when the reader leaves
- * the field: Enter, Tab, Escape (which empties the field first), a press
- * anywhere outside the field, or leaving the visualizer. Typed text that
+ * (`poolFilterDraft.ts`); Enter applies the filter to playback and Escape
+ * clears it, and any other way out (Tab, a press outside the field, leaving
+ * the visualizer) puts back the filter that was applied. Typed text that
  * reaches the scene with no field holding the keyboard goes to this field
  * (App.tsx, through
  * `registerPoolFilterFields`).
@@ -21,21 +21,15 @@ import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } fr
 import { EMPTY_POOL_FILTER, type MusicPoolFilter } from '../shared/audioPlayer'
 import { dropWideGlyphs } from './cellGlyphs'
 import { middleStripOf, setMiddleHoles } from './middleHoles'
-import { commitPoolFilterDraft, readShownPoolFilter, registerPoolFilterFields, setPoolFilterQuery, subscribePoolFilterDraft } from './poolFilterDraft'
-import { subscribeNowPlaying } from '../sound/nowPlaying'
+import { applyPoolFilterDraft, clearPoolFilter, endPoolFilterEdit, readShownPoolFilter, registerPoolFilterFields, setPoolFilterQuery, subscribePoolFilterDraft } from './poolFilterDraft'
+import { useLeaveFieldOnPressOutside } from './useLeaveFieldOnPressOutside'
 import { fieldWindow, type PoolFilterArea, type VisualizerLayout } from './visualizerLayout'
 
 type FieldKey = keyof MusicPoolFilter
 const FIELD: FieldKey = 'query'
 
-const subscribeShown = (listener: () => void) => {
-  const a = subscribePoolFilterDraft(listener)
-  const b = subscribeNowPlaying(listener)
-  return () => { a(); b() }
-}
-
 export function PoolFilter({ layout, area, glyphFont }: { layout: VisualizerLayout; area: PoolFilterArea; glyphFont: string }) {
-  const filter = useSyncExternalStore(subscribeShown, readShownPoolFilter)
+  const filter = useSyncExternalStore(subscribePoolFilterDraft, readShownPoolFilter)
   const [focused, setFocused] = useState<FieldKey | null>(null)
   const [caret, setCaret] = useState(0)
   const anchorRef = useRef<HTMLDivElement | null>(null)
@@ -61,22 +55,10 @@ export function PoolFilter({ layout, area, glyphFont }: { layout: VisualizerLayo
     return () => setMiddleHoles(middle, 'pool-filter', [])
   }, [holeKey, boxPx, left, top])
 
-  // Leaving the fields in any way commits: a press outside them (which,
-  // focus being kept on a press, would not by itself take the keyboard
-  // away) gives the keyboard back, and leaving the visualizer commits too.
-  useEffect(() => {
-    const onPress = (event: PointerEvent) => {
-      const active = document.activeElement
-      if (!(active instanceof HTMLInputElement) || !Object.values(inputs.current).includes(active)) return
-      if (event.target instanceof Node && Object.values(inputs.current).some((input) => input?.contains(event.target as Node))) return
-      active.blur()
-    }
-    window.addEventListener('pointerdown', onPress, true)
-    return () => {
-      window.removeEventListener('pointerdown', onPress, true)
-      commitPoolFilterDraft()
-    }
-  }, [])
+  // A press outside the field leaves it (focus being kept on a press, it
+  // would not by itself), and the visualizer closing ends the edit.
+  const queryInput = useRef<HTMLInputElement | null>(null)
+  useLeaveFieldOnPressOutside(queryInput)
 
   useEffect(() => registerPoolFilterFields({
     focused: () => inputs.current[FIELD] === document.activeElement ? FIELD : null,
@@ -124,7 +106,7 @@ export function PoolFilter({ layout, area, glyphFont }: { layout: VisualizerLayo
       )))}
       {isFocused && <div className="visualizer-filter-caret" style={cell(field.column + Math.min(shown.caretColumn, field.columns - 1), field.row)} />}
       <input
-        ref={(element) => { inputs.current[FIELD] = element }}
+        ref={(element) => { inputs.current[FIELD] = element; queryInput.current = element }}
         className="visualizer-filter-input"
         style={cell(field.column, field.row, field.columns)}
         value={value}
@@ -132,20 +114,18 @@ export function PoolFilter({ layout, area, glyphFont }: { layout: VisualizerLayo
         spellCheck={false}
         autoComplete="off"
         onFocus={(event) => { setFocused(FIELD); readCaret(event.currentTarget) }}
-        onBlur={() => { setFocused((current) => (current === FIELD ? null : current)); commitPoolFilterDraft() }}
+        onBlur={() => { setFocused((current) => (current === FIELD ? null : current)); endPoolFilterEdit() }}
         onChange={(event) => {
           setPoolFilterQuery(event.currentTarget.value)
           readCaret(event.currentTarget)
         }}
         onSelect={(event) => readCaret(event.currentTarget)}
         onKeyDown={(event) => {
-          if (event.key === 'Enter' || event.key === 'Tab') {
+          // Enter applies, Escape clears, Tab leaves the filter as it was.
+          if (event.key === 'Enter' || event.key === 'Tab' || event.key === 'Escape') {
             event.preventDefault()
-            event.currentTarget.blur()
-          } else if (event.key === 'Escape') {
-            // Leaves the field emptied; the blur commits it.
-            event.preventDefault()
-            setPoolFilterQuery('')
+            if (event.key === 'Enter') applyPoolFilterDraft()
+            else if (event.key === 'Escape') clearPoolFilter()
             event.currentTarget.blur()
           }
         }}

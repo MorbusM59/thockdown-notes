@@ -66,6 +66,13 @@ final class MusicRenderer {
         void onPoolEmptied();
 
         /**
+         * A song ran out with the pool empty (a filter nothing matches): its
+         * tail has played, and the music pauses with `songId` kept as the
+         * song, which the next play starts again from its beginning.
+         */
+        void onRanOut(int songId);
+
+        /**
          * The FILE's own tags for a song that began decoding (title, artist,
          * album, durationSec; any may be missing). The catalog's copy of them
          * is filled in by the page lazily, so a song added a moment ago has
@@ -237,10 +244,11 @@ final class MusicRenderer {
     /**
      * THE POOL IS WHAT PLAYS, at once: after the pool changed (a set, the
      * filter, a song added or removed), while the music plays, a song the
-     * pool no longer holds is left for the pool's next pick (none left:
-     * poolEmptied, play goes off), and a pool refilled after that only cues
-     * its first pick for the next play. Paused, a song the pool still holds
-     * stays: play resumes it; one it no longer holds is purged.
+     * pool no longer holds is left for the pool's next pick, and a pool
+     * refilled after poolEmptied only cues its first pick for the next play.
+     * Paused, a song the pool still holds stays: play resumes it; one it no
+     * longer holds is purged. AN EMPTY POOL changes nothing: the song plays
+     * to its end and the music pauses there with it kept (ranOutPlayed).
      */
     private void followPool() throws Exception {
         if (stage == null) return;
@@ -253,14 +261,10 @@ final class MusicRenderer {
             cutTo(next(null), 0);
             return;
         }
-        if (!any) {
-            // Not a failure: an empty pool is a choice the listener can make
-            // (every set switched off), and music comes back with the pool.
-            // Paused or not, nothing of the song is kept: a paused song the
-            // pool no longer holds would otherwise resume on play.
-            poolEmptied();
-            return;
-        }
+        // AN EMPTY POOL NEVER TAKES THE SONG AWAY (Joe, 2026-12-17): a filter
+        // nothing matches leaves the song playing to its end, where the music
+        // pauses with it kept (ranOutPlayed); paused, it stays the song.
+        if (!any) return;
         if (output.isPaused()) {
             // A paused song the pool no longer holds is purged as an empty
             // pool's is, so play picks from the pool rather than resuming it.
@@ -269,6 +273,8 @@ final class MusicRenderer {
             return;
         }
         if (decoder == null) {
+            // A song running out plays its tail; ranOutPlayed moves on to the refilled pool at its end.
+            if (ranOut != null) return;
             cutTo(next(heardId), 0);
             return;
         }
@@ -301,6 +307,27 @@ final class MusicRenderer {
         heardSecond = -1;
         listener.onHeard(null, 0, reportedFrame(output));
         listener.onPoolEmptied();
+    }
+
+    /** The song whose end found the pool empty, while its tail plays (handOver); cleared by any start (cutTo). */
+    private Song ranOut = null;
+    /** The song that ran out, kept for the next play to start again (resume); cleared by any start (cutTo). */
+    private Song resumeSong = null;
+
+    /**
+     * The tail of a song that ran out has played (the stream holds nothing
+     * past what is heard). A pool refilled meanwhile carries on with its
+     * pick; still empty, the music pauses with the song kept (onRanOut).
+     */
+    private void ranOutPlayed() throws Exception {
+        Song song = ranOut;
+        ranOut = null;
+        if ("true".equals(isolate.evaluateJavaScriptAsync("musicPoolHolds(-1)").get())) {
+            cutTo(next(null), 0);
+            return;
+        }
+        resumeSong = song;
+        listener.onRanOut(song.id);
     }
 
     /** The pool emptied (poolEmptied): it starts again when the pool has a song. */
@@ -399,7 +426,8 @@ final class MusicRenderer {
     void resume() {
         post(() -> {
             if (stage == null || decoding != null) return;
-            cutTo(next(heardId), 0);
+            Song again = resumeSong;
+            cutTo(again != null ? again : next(heardId), 0);
         });
     }
 
@@ -519,6 +547,9 @@ final class MusicRenderer {
      * slice of the new song could reach the output ahead of that resume.
      */
     private void cutTo(Song song, double seconds) throws Exception {
+        // Any start ends a song's running out (handOver) and the pause after it (ranOutPlayed).
+        ranOut = null;
+        resumeSong = null;
         startSong(song, seconds);
         steppedId = decoding == null ? null : decoding.id;
         short[] first = decoder == null ? new short[0] : decodeBatch();
@@ -932,7 +963,12 @@ final class MusicRenderer {
                 trace("first decoded audio handed to the sandbox");
             }
         }
-        if (decoder.finished()) startSong(next(decoding.id), 0, false);
+        if (decoder.finished()) {
+            Song after = next(decoding.id);
+            // Nothing follows (the pool is empty): this song RUNS OUT, its tail playing to its end (ranOutPlayed).
+            if (after == null) ranOut = decoding;
+            startSong(after, 0, false);
+        }
     }
 
     /**
@@ -1008,6 +1044,7 @@ final class MusicRenderer {
                 long heard = reportedFrame(output);
                 long[] step = handle(isolate.evaluateJavaScriptAsync(
                     "musicStep(" + played + ", " + MAX_CHUNKS_PER_STEP + ", " + (output.committedSec() + SPLICE_SLACK_SEC) + ", " + heard + ")").get(), heard);
+                if (ranOut != null && ended && step[1] <= 0) ranOutPlayed();
                 // RENDERING COMES FIRST: a step that stopped at its cap has
                 // input left to render, and the output is fed before the
                 // decoder runs further ahead. Decoding after every step
