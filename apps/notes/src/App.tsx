@@ -28,7 +28,7 @@ import {
   type MusicSet,
 } from '@thockdown/visualizer/shared/audioPlayer'
 import { readPanelsShown, setPanelsShown } from '@thockdown/visualizer/visualizer/panelsShown'
-import { commitPoolFilterDraft, readPoolFilterFields, readShownPoolFilter, setPoolFilterQuery, subscribePoolFilterDraft } from '@thockdown/visualizer/visualizer/poolFilterDraft'
+import { applyPoolFilterDraft, clearPoolFilter, endPoolFilterEdit, readPoolFilterFields, readShownPoolFilter, setPoolFilterQuery, subscribePoolFilterDraft } from '@thockdown/visualizer/visualizer/poolFilterDraft'
 import { FLAT_EQ_CURVE, sanitizeEqCurve, type EqPoint } from '@thockdown/visualizer/shared/musicEqCurve'
 import { DEFAULT_KEYSTROKE_SOUND_PREFERENCES, KEYSTROKE_CHANNEL_IDS, KEYSTROKE_SOUND_KIND, NEUTRAL_KEYSTROKE_SOUND, sanitizeKeystrokeSoundPreferences, type KeystrokeSoundPreferences, type KeystrokeSoundSettings } from './shared/keystrokeSounds'
 import { activeSoundstage, DEFAULT_SOUNDSTAGE_PREFERENCES, isFactorySoundstageId, NEUTRAL_SOUNDSTAGE, sameSoundstage, sanitizeSoundstagePreferences, SOUNDSTAGE_KIND, withActiveSoundstage, type SoundstagePreferences, type SoundstageSettings } from '@thockdown/visualizer/shared/soundstages'
@@ -6876,9 +6876,11 @@ ${markdownHtml}
       section?.handleJumpToDocumentFindHit(firstHit)
       setFindPage(1)
     }
+    // Enter APPLIES the song filter; the blur below then has no edit left to drop.
+    if (field === 'search' && isDashboardSearchMode) applyPoolFilterDraft()
     if (input && document.activeElement === input) input.blur()
     section?.scheduleFocusEditorInEditMode()
-  }, [getActiveSection, isFindMode, isReplaceMode])
+  }, [getActiveSection, isDashboardSearchMode, isFindMode, isReplaceMode])
 
   /** CLEARING a search-bar field from its action button: the keyboard stays where it is. */
   const clearSidebarField = useCallback((field: 'search' | 'replace') => {
@@ -6890,10 +6892,7 @@ ${markdownHtml}
     else if (isOptionsSearchMode) setOptionsSearchQuery('')
     else if (isSongsSearchMode) setSongsSearchQuery('')
     else if (isSoundscapesSearchMode) setSoundscapesSearchQuery('')
-    else if (isDashboardSearchMode) {
-      setPoolFilterQuery('')
-      commitPoolFilterDraft()
-    }
+    else if (isDashboardSearchMode) clearPoolFilter()
     else setSearchQuery('')
   }, [getActiveSection, isDashboardSearchMode, isDictionarySearchMode, isFindMode, isIconPickMode, isOptionsSearchMode, isSongsSearchMode, isSoundscapesSearchMode])
 
@@ -8623,7 +8622,8 @@ ${markdownHtml}
                     onFocus={() => setFocusedSidebarField('search')}
                     onBlur={() => {
                       setFocusedSidebarField(null)
-                      if (isDashboardSearchMode) commitPoolFilterDraft()
+                      // Left without Enter: the song filter's edit is dropped (poolFilterDraft.ts).
+                      if (isDashboardSearchMode) endPoolFilterEdit()
                       window.setTimeout(() => {
                         if (!isTextEntryElement(document.activeElement)) {
                           getActiveSection()?.scheduleFocusEditorInEditMode()

@@ -16,7 +16,8 @@ import { pressMusicSet } from '@thockdown/visualizer/sound/setPress'
 import { readNowPlaying, subscribeNowPlaying } from '@thockdown/visualizer/sound/nowPlaying'
 import { SoundscapeMark } from '@thockdown/soundscape/SoundscapeOptions'
 import { orderedSoundscapePresets, type SoundscapePreferences, type SoundscapePreset } from '@thockdown/soundscape/soundscape'
-import { commitPoolFilterDraft, readShownPoolFilter, setPoolFilterQuery, subscribePoolFilterDraft, togglePoolFilter } from '@thockdown/visualizer/visualizer/poolFilterDraft'
+import { applyPoolFilterDraft, clearPoolFilter, endPoolFilterEdit, readShownPoolFilter, setPoolFilterQuery, subscribePoolFilterDraft, togglePoolFilter } from '@thockdown/visualizer/visualizer/poolFilterDraft'
+import { useLeaveFieldOnPressOutside } from '@thockdown/visualizer/visualizer/useLeaveFieldOnPressOutside'
 import { songAlbumText, songArtistText, songTitleText, type MusicSongEntry } from '@thockdown/visualizer/shared/audioPlayer'
 import { PLAY_MODE_CHOICES, playModeOf, type PlayMode, type PlayOrder } from '@thockdown/visualizer/shared/musicPool'
 import { musicListening, subscribeMusicDuration } from '@thockdown/visualizer/sound/musicListening'
@@ -257,13 +258,17 @@ export function DockInfoRow(props: { active: boolean; onToggle: () => void }) {
 
 /**
  * The pool filter's field, in the title field's third row while the filter is
- * on. Typing reaches the song list at once and playback when the field is
- * left (poolFilterDraft.ts), as on the desktop's music bar; Enter leaves it.
+ * on. Typing reaches the song list at once; Enter applies the filter to
+ * playback and Escape clears it, and any other way out (a press elsewhere,
+ * the field closing) puts back the filter that was applied (poolFilterDraft.ts).
  */
 function DashboardFilter({ style }: { style: CSSProperties }) {
   const filter = useSyncExternalStore(subscribePoolFilterDraft, readShownPoolFilter)
+  const input = useRef<HTMLInputElement | null>(null)
+  useLeaveFieldOnPressOutside(input)
   return (
     <input
+      ref={input}
       style={style}
       className="options-curve-cell options-curve-field soundkeeper-dock-field"
       type="text"
@@ -273,10 +278,12 @@ function DashboardFilter({ style }: { style: CSSProperties }) {
       spellCheck={false}
       autoComplete="off"
       onChange={(event) => setPoolFilterQuery(event.currentTarget.value)}
-      onBlur={commitPoolFilterDraft}
+      onBlur={endPoolFilterEdit}
       onKeyDown={(event) => {
-        if (event.key === 'Enter') {
+        if (event.key === 'Enter' || event.key === 'Escape') {
           event.preventDefault()
+          if (event.key === 'Enter') applyPoolFilterDraft()
+          else clearPoolFilter()
           event.currentTarget.blur()
         }
       }}

@@ -154,6 +154,7 @@ public class PacedRefillTest {
             @Override public void onCatalogEdited(String catalogJson) { }
             @Override public void onFailure(String message) { report.append(" failure: ").append(message).append(';'); }
             @Override public void onPoolEmptied() { }
+            @Override public void onRanOut(int songId) { }
             @Override public void onFileTags(int songId, JSONObject tags, android.graphics.Bitmap cover) { }
         };
     }

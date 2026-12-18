@@ -43,12 +43,15 @@ A number is read on one timeline (decoded media time, the player element's time,
 - **Persisted settings reverted on restart (five separate times).** Hand-rolled immediate saves and two persists in one handler. Introduced: not traced. Paths: `App.tsx` (`persistMenuStateNow`). See CLAUDE.md, "State persistence".
 - **A setting silently dropped by the main process (a whole release for `isDoubleSizeMode`).** A field missing from `sanitizeMenu`'s allowlist. Paths: `apps/notes/electron/stateService.ts`. The browser mock does not catch it.
 
+- **2026-12-17 · Song filter: list and playback disagreed, an empty pool lost the song, Android Auto's "Filter off" restarted at the library's first song.** Four routes applied a filter (field blur, toggle, list tap, the car) and two rules moved the song (`playFirstRemaining`, the pool-following effect / `followPool`); the draft was never reset, and an empty pool purged the song so a refill started over from the pool's head. Introduced: not traced. Fixed: this change (draft only during text entry, one pool rule per app, an empty pool plays the song out and pauses with it kept). Paths: `poolFilterDraft.ts`, `AudioControls.tsx`, `MusicRenderer.java`. Lesson: one rule decides what plays after a pool change; a field never commits on blur.
+
 ## A press or hover the browser infers wrongly
 - **Pressed look stuck after a right-click.** Chromium clears `:active` only on a primary release. Fixed by `pressTracking.ts`. Paths: `packages/interaction/pressTracking.ts`.
 - **Window-level press listeners dead on controls that cancel the pointer event (hit twice: pressed look, cursor click response).** Mouse events are suppressed after a cancelled pointer event. Rule: window-level press listeners use pointer events.
 - **Hover not updated when content moves under a still pointer.** Fixed by `hoverTracking.ts`; the escape ring keeps its own re-resolve.
 
 ## Focus lands where it cannot be used
+- **2026-12-17 · The phone's song filter field kept the keyboard after it was left.** A press never moves focus (`focusOwnership.ts`), and only the visualizer's field blurred itself on a press outside; the dashboard's stayed focused, so every later tap raised the soft keyboard. Introduced: not traced. Fixed by `useLeaveFieldOnPressOutside.ts`, shared by both fields. Lesson: every field that suppressing the press-focus applies to needs its own way out.
 - **A sidebar press took the keyboard off the escape ring.** Buttons are focusable by default. Fixed by `focusOwnership.ts`.
 - **Tab handled by the wrong owner after find-and-replace opened.** A rule depended on listener registration order. Fixed by asking who holds the keyboard.
 

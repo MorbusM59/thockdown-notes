@@ -231,8 +231,6 @@ export const AudioControls = memo(function AudioControls({
   playModeRef.current = playMode
 
   const currentSongRef = useRef<MusicSongEntry | null>(null)
-  /** Music stopped by the pool emptying, to start again when it holds a song (the pool-following effect). */
-  const waitingForPoolRef = useRef(false)
 
   // Back-stack of what has been played, so the rewind button's right-click can
   // walk backwards more than one song. A ref, not state: nothing renders from
@@ -378,8 +376,12 @@ export const AudioControls = memo(function AudioControls({
       const next = await window.thockdownAudioPlayer?.nextSong({ slots, filter: filterRef.current, mode: playModeRef.current }, leftId)
       leftId = null
       if (!next) {
+        // An empty pool (a filter nothing matches) pauses with the song kept,
+        // from its beginning: the next play starts it again (Joe, 2026-12-17).
+        musicPlayerService.pause()
         setIsPlaying(false)
-        setCurrentSong(null)
+        if (currentSongRef.current) pendingSeekSecRef.current = 0
+        else setCurrentSong(null)
         return
       }
       try {
@@ -494,8 +496,6 @@ export const AudioControls = memo(function AudioControls({
   // ---------------------------------------------------------------- play / stop
 
   const handlePlayToggle = useCallback(async () => {
-    // The listener's own play or pause ends any wait for the pool.
-    waitingForPoolRef.current = false
     if (isPlaying) {
       musicPlayerService.pause()
       setIsPlaying(false)
@@ -693,16 +693,11 @@ export const AudioControls = memo(function AudioControls({
    * THE POOL IS WHAT PLAYS, at once (the phone's MusicRenderer.followPool
    * states the same rule): while music plays, a change that leaves the song
    * playing out of the pool (its set deactivated, the filter, the song
-   * removed) moves on to the pool's next pick, and stops the music when the
-   * pool is empty. Paused, nothing moves. Music stopped BY the pool
-   * emptying (not by the listener) starts again with the pool's next pick
-   * once the pool changes to hold a song (`waitingForPoolRef`).
+   * removed) moves on to the pool's next pick. Paused, such a song is let go,
+   * so the next play picks from the pool; nothing starts. AN EMPTY POOL
+   * changes nothing: the song plays to its end, where advanceToNextSong
+   * pauses with it kept (Joe, 2026-12-17).
    */
-  // The wait ends once a song plays, whichever route started it.
-  const advanceFollowingPool = useCallback(async (crossfadeSec = 0) => {
-    await advanceToNextSong(undefined, 0, crossfadeSec)
-    if (currentSongRef.current) waitingForPoolRef.current = false
-  }, [advanceToNextSong])
   const currentSongSetIds = currentSong?.setIds
   const scheduleEntryIdRef = useRef(scheduleEntryId)
   useEffect(() => {
@@ -710,18 +705,23 @@ export const AudioControls = memo(function AudioControls({
     scheduleEntryIdRef.current = scheduleEntryId
     // Keyed on what can change membership (the sets, the filter, the song's own sets, the counts), not on the
     // song: a song chosen from outside the pool plays until the pool next changes.
-    if (waitingForPoolRef.current && !isPlaying) {
-      // Stops again (and stays waiting) when the pool is still empty.
-      void advanceFollowingPool()
-      return
-    }
     const song = currentSongRef.current
-    if (!isPlaying || !song) return
-    if (createPoolMatcher({ slots: activeSlots, filter: poolFilter })(song)) return
-    waitingForPoolRef.current = true
-    void advanceFollowingPool(scheduleEntryId !== null && scheduleEntryId !== previousEntryId ? FADE_LONG_SEC : 0)
+    if (!song) return
+    const query = { slots: activeSlots, filter: poolFilter }
+    if (createPoolMatcher(query)(song)) return
+    const playing = isPlaying
+    void (async () => {
+      const pool = await window.thockdownAudioPlayer?.getPool({ ...query, mode: playModeRef.current }) ?? []
+      if (pool.length === 0 || currentSongRef.current?.id !== song.id) return
+      if (playing) {
+        await advanceToNextSong(undefined, 0, scheduleEntryId !== null && scheduleEntryId !== previousEntryId ? FADE_LONG_SEC : 0)
+        return
+      }
+      musicPlayerService.stop()
+      setCurrentSong(null)
+    })()
     // eslint-disable-next-line react-hooks/exhaustive-deps -- isPlaying and the song are read, not watched (above)
-  }, [activeSlots, poolFilter, currentSongSetIds, counts, advanceFollowingPool, scheduleEntryId])
+  }, [activeSlots, poolFilter, currentSongSetIds, counts, advanceToNextSong, scheduleEntryId])
 
   const addPathsToMusicSet = useCallback(async (slot: PlaylistSlot, paths: string[]): Promise<boolean> => {
     if (paths.length === 0) return false
