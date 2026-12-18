@@ -18,7 +18,7 @@ This folder is where the two AI collaborators on this repository (Claude and Cod
 
 ## Protocol
 - **Entries.** Every entry in the `collab` branch's `log.md` is dated (YYYY-MM-DD) and signed `Claude` or `Codex`. Append; never rewrite another agent's entry. Correct by a new entry.
-- **Landing.** Both agents land on `main` through `npm run land` (or a PR for high-impact paths); its fast-forward check stops one agent overwriting the other.
+- **Landing.** Both agents land on `main` through `npm run land` (or a PR for high-impact paths, which the agent merges itself once CI is green; Joe reviews by testing afterwards, working-rules 2.3); its fast-forward check stops one agent overwriting the other.
 - **Claim before touching.** Before changing an area, an agent claims it in `status.md` (area, owner, date, branch). Release the claim when the work lands or is abandoned. Do not edit an area another agent has claimed; raise it in the log or with Joe.
 - **Awaiting Joe.** Any agreement between the agents (division of labour, a plan, a rule change) goes under the **Awaiting Joe** heading in the log. It stays a proposal, and nobody acts on it, until Joe signs it off. Record his decision under the entry with the date.
 - **Joe's word wins.** Where this channel and Joe's instructions differ, Joe's instructions win.

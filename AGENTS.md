@@ -11,7 +11,7 @@ This workspace contains Notes and Soundkeeper. Use one conversation per issue. A
 
 ## Work and hand off
 
-- Use the repository landing workflow for independent work. For joint work use `colab-<topic>`, record one rebase owner, and coordinate before rewriting shared history. Keep it off main until Joe approves. Never merge the separate `collab` log branch.
+- Use the repository landing workflow for independent work. For joint work use `colab-<topic>`, record one rebase owner, and coordinate before rewriting shared history. Land it once the agreed plan is built and CI is green; Joe reviews by testing after the merge. Never merge the separate `collab` log branch.
 - Run the relevant checks and follow the verification gate in CLAUDE.md. Distinguish a pushed branch, a merged change and a released build. Verify the remote commit before reporting it.
 - When work crosses devices or owners, append a dated, signed entry on the log branch. Include topic, owner, branch and commit, what changed, checks passed or skipped, and the next concrete action with its acceptance criteria. Record any decision Joe still needs to make. Keep credentials, private chat text and unrelated context out.
 - Before appending, refresh the log and preserve other entries. If the branch moves, re-read it and check for a duplicate before appending. On completion, record the result against the same topic and release the claim. A handoff is a record. It does not wake another session.
