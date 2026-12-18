@@ -139,14 +139,14 @@ describe('the car\'s view of the library', () => {
   const songs = [1, 2, 3].map((id) => ({ id, filePath: `content://music/${id}.ogg`, setIds: [id === 3 ? 2 : 1], title: `Song ${id}`, artist: '', album: '', durationSec: 0, likes: 0 }));
   const sets = [{ slot: 1, name: 'One', icon: null }, { slot: 2, name: 'Two', icon: null }];
 
-  it('cycles sort modes and rates only in Mix', () => {
+  it('selects sort modes directly and rates only in Mix', () => {
     const music = sandbox();
     music.musicCatalog(JSON.stringify({ songs, sets, activeSetIds: [1, 2], playMode: 'mix' }));
     const edit = (value: object) => JSON.parse(music.musicEditCatalog(JSON.stringify(value)));
     expect(edit({ dislike: 3 }).songs[2].likes).toBe(-1);
     expect(edit({ like: 3 }).songs[2].likes).toBe(0);
-    for (const mode of ['folder', 'artist', 'mix']) {
-      expect(edit({ order: true }).playMode).toBe(mode);
+    for (const mode of ['artist', 'folder', 'folder', 'mix']) {
+      expect(edit({ order: mode }).playMode).toBe(mode);
       if (mode !== 'mix') expect(edit({ like: 3 }).songs[2].likes).toBe(0);
     }
     expect(edit({ like: 3 }).songs.map((song: { likes: number }) => song.likes)).toEqual([0, 0, 1]);
@@ -162,7 +162,7 @@ describe('the car\'s view of the library', () => {
     expect(JSON.parse(music.musicJump(2, 1, 'folder')).id).toBe(3);
     expect(JSON.parse(music.musicJump(3, 1, 'folder')).id).toBe(1);
     expect(JSON.parse(music.musicJump(1, -1, 'folder')).id).toBe(3);
-    music.musicEditCatalog(JSON.stringify({ order: true }));
+    music.musicEditCatalog(JSON.stringify({ order: 'artist' }));
     expect(music.musicJump(3, -1, 'folder')).toBe('null');
     expect(JSON.parse(music.musicJump(3, -1, 'artist')).id).toBe(1);
     expect(JSON.parse(music.musicJump(1, 1, 'artist')).id).toBe(2);

@@ -294,13 +294,10 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
   useEffect(() => {
     setMusicStage(JSON.stringify(musicStageOf(activeStage)))
   }, [activeStage])
-  // The car's "next soundstage" (Android Auto) cycles the factory stages and
-  // then the reader's own stage chosen last, as the solid steps forward,
-  // wrapping round: the native side steps by itself and reports the choice.
+  // Publish the full cycle so the car can reach every saved stage while the page sleeps.
   useEffect(() => {
     if (!nativeMusic) return
-    const ownId = soundstages.lastCustom ?? soundstages.custom[0]?.id
-    const ids: string[] = [...FACTORY_SOUNDSTAGE_IDS, ...(ownId ? [ownId] : [])]
+    const ids: string[] = [...FACTORY_SOUNDSTAGE_IDS, ...soundstages.custom.map(({ id }) => id)]
     const presets = presetsOf(SOUNDSTAGE_KIND, soundstages)
     const stages = ids.map((id) => {
       const preset = presets.find((entry) => entry.id === id)

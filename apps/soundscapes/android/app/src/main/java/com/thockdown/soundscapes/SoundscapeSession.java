@@ -677,8 +677,17 @@ final class SoundscapeSession {
     // --- The timer ---
 
     /** The timer, from the page: `seconds` 0 for none. Changed while playing, it counts again from now. */
+    synchronized long countdownMillis() {
+        return manualPlaying() && timerLeftMs >= 0
+            ? Math.max(0, timerDeadline - android.os.SystemClock.elapsedRealtime()) : -1;
+    }
+
     synchronized void setTimer(double seconds, double fadeSec) {
-        if (timerSec == seconds && timerFadeSec == fadeSec) return;
+        setTimer(seconds, fadeSec, false);
+    }
+
+    synchronized void setTimer(double seconds, double fadeSec, boolean restart) {
+        if (!restart && timerSec == seconds && timerFadeSec == fadeSec) return;
         timerSec = Math.max(0, seconds);
         timerFadeSec = Math.max(0, fadeSec);
         saveLibrary();

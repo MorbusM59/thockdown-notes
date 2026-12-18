@@ -264,15 +264,14 @@ scope.musicPoolHolds = (songId: number): string => {
  */
 scope.musicEditCatalog = (json: string): string => {
   const edit = JSON.parse(json) as {
-    set?: number; filter?: string; order?: boolean; like?: number; dislike?: number;
+    set?: number; filter?: string; order?: 'mix' | 'artist' | 'folder'; like?: number; dislike?: number;
   };
   if (typeof edit.set === 'number') {
     catalog = { ...catalog, activeSetIds: getNextActiveSlotsForSelection(catalog.activeSetIds, edit.set, 'toggle') };
   } else if (typeof edit.filter === 'string') {
     catalog = withPoolFilter(catalog, edit.filter === '' ? { ...catalog.filter, enabled: false } : { query: edit.filter, enabled: true });
-  } else if (edit.order) {
-    const playMode = catalog.playMode === 'mix' ? 'folder' : catalog.playMode === 'folder' ? 'artist' : 'mix';
-    catalog = { ...catalog, playMode };
+  } else if (edit.order === 'mix' || edit.order === 'folder' || edit.order === 'artist') {
+    catalog = { ...catalog, playMode: edit.order };
   } else if (catalog.playMode === 'mix' && typeof edit.like === 'number') {
     catalog = likeSong(catalog, edit.like, 1);
   } else if (catalog.playMode === 'mix' && typeof edit.dislike === 'number') {
