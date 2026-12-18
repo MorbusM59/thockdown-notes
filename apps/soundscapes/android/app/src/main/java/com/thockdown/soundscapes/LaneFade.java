@@ -1,7 +1,8 @@
 package com.thockdown.soundscapes;
 
 /**
- * A lane's FADE (OutputLane): a second gain, linear over a set time, for a
+ * A lane's FADE (OutputLane): a second gain, on THE FADE CURVE (Fades.level)
+ * over a set time, for a
  * fade in or out and for ENTERING FROM SILENCE, kept apart from the lane so
  * its rules can be tested without an audio device. Not thread-safe: the lane
  * calls it under the output's lock.
@@ -17,8 +18,14 @@ package com.thockdown.soundscapes;
 final class LaneFade {
     private final int sampleRate;
     private float fade = 1f;
+    /** Where the fade under way set off from, and where it goes. */
+    private float origin = 1f;
     private float target = 1f;
-    private float step = 1f;
+    /** How far through the fade under way (0..1), and how far one frame moves it. */
+    private double progress = 1;
+    private double step = 1;
+    /** The rising side of a crossfade (Fades.crossfadeIn) rather than the ordinary curve. */
+    private boolean partner = false;
     /** A value the fade must start from, taken at the next block; NaN for none. */
     private float start = Float.NaN;
     private boolean held = false;
@@ -31,13 +38,12 @@ final class LaneFade {
         this.sampleRate = sampleRate;
     }
 
-    /** Move linearly to `to` (0..1) over `seconds`, from where it is; an entry still waiting is abandoned. */
+    /** Move to `to` (0..1) over `seconds` on the fade curve, from where it is; an entry still waiting is abandoned. */
     void set(float to, double seconds) {
         held = false;
         armed = false;
         entryFrame = -1;
-        step = (float) (1 / Math.max(1, seconds * sampleRate));
-        target = to;
+        begin(Float.isNaN(start) ? fade : start, to, seconds, false);
     }
 
     /** Jump to `from` at the next block, then move to `to` over `seconds`. */
@@ -46,11 +52,27 @@ final class LaneFade {
         set(to, seconds);
     }
 
+    /** From silence at the next block, up to full over `seconds` as the rising side of a crossfade (Fades.crossfadeIn). */
+    void crossfadeIn(double seconds) {
+        from(0f, 1f, seconds);
+        partner = true;
+    }
+
+    private void begin(float from, float to, double seconds, boolean crossfade) {
+        origin = from;
+        target = to;
+        progress = 0;
+        step = 1 / Math.max(1, seconds * sampleRate);
+        partner = crossfade;
+    }
+
     /** Silent from the next block until the renderer's change is written, then rise over `seconds` from its first frame. */
     void holdSilent(double seconds) {
         start = 0f;
+        origin = 0f;
         target = 0f;
-        step = 1f;
+        progress = 1;
+        partner = false;
         held = true;
         armed = false;
         entryFrame = -1;
@@ -81,10 +103,14 @@ final class LaneFade {
         if (entryFrame >= 0 && frame >= entryFrame) {
             entryFrame = -1;
             held = false;
-            target = 1f;
-            step = (float) (1 / Math.max(1, entrySec * sampleRate));
+            begin(0f, 1f, entrySec, false);
         }
-        if (moving) fade = fade < target ? Math.min(target, fade + step) : Math.max(target, fade - step);
+        if (moving && progress < 1) {
+            progress = Math.min(1, progress + step);
+            fade = progress >= 1 ? target
+                : partner ? origin + ((target - origin) * Fades.crossfadeIn(progress))
+                : Fades.level(origin, target, progress);
+        }
         return fade;
     }
 

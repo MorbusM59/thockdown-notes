@@ -10,15 +10,43 @@ name fades by the names below and by nothing else.
 | Name | Length | What it is for |
 |---|---|---|
 | **none** | 0 | Sound streams chained seamlessly: one song's last sample is followed by the next song's first, with no gap and no overlap. |
-| **instant** | 50 ms | As snappy as possible; only long enough that the cut does not click. Shaped as an S-curve (smoothstep), so neither end has a corner. |
+| **instant** | 50 ms | As snappy as possible; only long enough that the cut does not click. |
 | **short** | 250 ms | A camera pan from one sound scene to the next. |
 | **long** | 15 s | A gentle ease between two states that should not be noticed. |
 
 A fade is a **fade-in** (from nothing), a **fade-out** (to nothing) or a
 **crossfade** (between two streams; short or long only).
 
+## The curve
+
+Every fade, of every length and kind, on the phone and the desktop, follows
+ONE curve (Joe, 2026-12-18): the gain moves **linearly in its cube root**.
+From full to nothing that is `(1 - t)^3`, from nothing to full `t^3`, where
+`t` runs 0 to 1 over the fade. Its loudness falls about evenly, it is at
+-60 dB with a tenth of the fade left and lands on zero with no slope, so the
+end of a fade is never heard as a cut. (A linear gain, used before, falls
+from -20 dB to nothing in its last tenth, which was heard as a cut at the
+end of a long fade.) A fade asked for mid-fade starts from the level
+reached, on the same rule.
+
+A **crossfade** between two unrelated streams pairs the falling side's
+`(1 - t)^3` with its equal-power partner `sqrt(1 - (1 - t)^6)` on the rising
+side, so the two together keep the loudness even.
+
+Defined once in `packages/audio/fades.ts` (`fadeLevel`, `crossfadeIn`, and
+`fadeParam` for a Web Audio gain) and `Fades.java` (`level`, `crossfadeIn`,
+used by `LaneFade`). Not fades, and not on this curve: the glide a setting
+takes (an exponential), a pause's instant fade on the phone (an exponential
+to -80 dB over the instant fade), and a settings splice in a renderer, which
+blends two copies of the SAME audio and so must sum to one (an S-curve).
+
 **Any fade-out to nothing is instant.** Where a rule below would fade out
 to nothing over a short fade, the fade-out is instant.
+
+A fade that must be silent at a moment (a timer's end) is placed so that
+it is HEARD reaching silence then: a fade made in the phone's mix is heard
+the output's lead later (`AudioOutput.mixLeadSec`), so it starts and ends one
+lead early.
 
 ## Which case gets which
 

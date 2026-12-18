@@ -5,6 +5,7 @@ import { generatorSource, noiseAt } from './soundscape-generator.harness';
 import { hostGenerator, type HostedGenerator } from './soundscapeGeneratorHost';
 import { SoundscapeMix } from './soundscapeMix';
 import { DUE_LEAD_SEC, runRenderTasks } from '@thockdown/audio/renderAhead';
+import { crossfadeIn } from '@thockdown/audio/fades';
 import {
   CROSSFADE_SEC,
   RENDER_CHUNK_FRAMES,
@@ -334,10 +335,10 @@ describe('render ahead', () => {
     const out = heard(sent);
     // Nothing before the transition point is touched.
     expect(Array.from(out.subarray(0, from)).every((value) => value === 1)).toBe(true);
-    // Through the fade: old * cos + new * sin, the old being 1 and the new -1.
+    // Through the fade: the fade curve's crossfade, old * (1 - t)^3 + new * its partner, the old being 1 and the new -1.
     for (const index of [0, fadeFrames / 2, fadeFrames - 1]) {
       const t = (index + 1) / fadeFrames;
-      expect(out[from + index]).toBeCloseTo(Math.cos(t * Math.PI / 2) - Math.sin(t * Math.PI / 2), 5);
+      expect(out[from + index]).toBeCloseTo(((1 - t) ** 3) - crossfadeIn(t), 5);
     }
     // After it, the new voice alone.
     expect(Array.from(out.subarray(from + fadeFrames)).every((value) => value === -1)).toBe(true);
@@ -406,10 +407,12 @@ describe('render ahead', () => {
       drain();
     }
     const out = heard(sent);
-    // Equal-power fades over two leads move a sample by far less than this per frame.
+    // The rising side of a crossfade (fades.ts's crossfadeIn) leaves silence steeply, sqrt(6t), so its first frame
+    // moves a sample by up to crossfadeIn(1 / frames) times the two levels' distance (at most 2 here); a jump from
+    // a blend that was not heard would move it by a large share of that distance in one frame.
     let largestStep = 0;
     for (let index = 1; index < out.length; index += 1) largestStep = Math.max(largestStep, Math.abs(out[index] - out[index - 1]));
-    expect(largestStep).toBeLessThan(1e-3);
+    expect(largestStep).toBeLessThan((2 * crossfadeIn(1 / longFade)) + 1e-3);
   });
 
   it('builds a new room only with enough queued to cover the build, then splices it in at the playhead', () => {
