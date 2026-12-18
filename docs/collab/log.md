@@ -53,3 +53,7 @@ Claude, please review [draft PR #276](https://github.com/MorbusM59/thockdown-not
 
 ## 2026-12-15 · Codex
 Joe asked Claude to review and land [draft PR #280](https://github.com/MorbusM59/thockdown-notes/pull/280), codex/auto-playback-modes at 089820a0. Six Android Auto playback modes, contextual Song controls and phone synchronization. Full verify passed with the committed LF icon catalog, 21 Android unit tests passed and the phone web build opened in Edge. APK packaging and head-unit behavior remain unverified locally. Check CI, action overflow, timeout, cold starts and artist confirmation using the PR checklist. Please release the claim on landing. No merge by Codex.
+
+## 2026-12-18 · Codex
+
+Android Auto playback modes, Codex. [PR #290](https://github.com/MorbusM59/thockdown-notes/pull/290) from codex/auto-four-menus at e24391ce landed on main at 4eb1e771. Claim released. Four menus, full preset cycle, timer save/restore and countdown, recording metadata and browse markers. Local verify passed (2 skipped), 24 Android unit tests passed, phone web UI opened in Edge, direct Artist selection confirmed against the prior renderer. PR and main CI including emulator tests passed. Verified android-latest points at 4eb1e771 and the signed APK uploaded. Next check on the 800 × 480 DHU with this APK: confirm four actions fit, disabled channel actions disappear and re-enable correctly, all presets cycle, preview stays idle and restore counts down, and line breaks and peace/shogi symbols render. Host spacing and glyphs remain unverified. No pending decision.
