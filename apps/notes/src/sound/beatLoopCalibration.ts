@@ -20,6 +20,7 @@
 
 import { LOOP_01, LOOP_02, LOOP_03, LOOP_04, LOOP_05, LOOP_06, LOOP_07, type BeatLoop, type BeatLoopPlayer, type LoopRun } from '@thockdown/visualizer/beat/beatLoops'
 import { connectToOutput, holdOutputAlone, resumedOutputContext } from '@thockdown/soundscape/audioOutputBus'
+import { fadeParam } from '@thockdown/audio/fades'
 import { outputLatencySec } from '@thockdown/visualizer/sound/desktopMusicListening'
 import { SmoothClock } from '@thockdown/visualizer/sound/smoothClock'
 
@@ -130,8 +131,7 @@ export const startBeatLoop: BeatLoopPlayer = (loop: BeatLoop, onFailed: () => vo
       releaseOutput = holdOutputAlone()
       await element.play()
       if (over) return
-      fade.gain.setValueAtTime(0, context.currentTime)
-      fade.gain.linearRampToValueAtTime(1, context.currentTime + FADE_SEC)
+      fadeParam(fade.gain, 1, FADE_SEC, context.currentTime, { from: 0 })
     } catch {
       fail()
     }
@@ -155,9 +155,7 @@ export const startBeatLoop: BeatLoopPlayer = (loop: BeatLoop, onFailed: () => vo
       }
       if (!fade || element.paused) return release()
       const now = fade.context.currentTime
-      fade.gain.cancelScheduledValues(now)
-      fade.gain.setValueAtTime(fade.gain.value, now)
-      fade.gain.linearRampToValueAtTime(0, now + FADE_SEC)
+      fadeParam(fade.gain, 0, FADE_SEC, now)
       setTimeout(release, FADE_SEC * 1000 + 20)
     },
   }

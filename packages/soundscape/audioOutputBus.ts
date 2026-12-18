@@ -24,6 +24,8 @@
  * silence, so the app does not open at full volume: the music player's
  * restored song and the soundscape both use it.
  */
+import { fadeParam } from '@thockdown/audio/fades';
+
 export const RESTORE_FADE_IN_SEC = 10;
 
 /**
@@ -90,14 +92,12 @@ export function connectToOutput(source: AudioNode, alone = false): void {
   source.connect(alone ? limiter : duck);
 }
 
-/** Glide the app-wide master gain to `gain` (0..1) over `seconds`. */
+/** Fade the app-wide master gain to `gain` (0..1) over `seconds`, on the fade curve (`fadeParam`). */
 export function setOutputMaster(gain: number, seconds: number): void {
   outputContext();
   if (!master) return;
   const now = master.context.currentTime;
-  master.gain.cancelScheduledValues(now);
-  master.gain.setValueAtTime(master.gain.value, now);
-  master.gain.linearRampToValueAtTime(gain, now + Math.max(seconds, 0.01));
+  fadeParam(master.gain, gain, Math.max(seconds, 0.01), now);
 }
 
 /**
@@ -121,7 +121,5 @@ function rampDuck(target: number): void {
   if (!duck) return;
   const gain = duck.gain;
   const now = duck.context.currentTime;
-  gain.cancelScheduledValues(now);
-  gain.setValueAtTime(gain.value, now);
-  gain.linearRampToValueAtTime(target, now + DUCK_FADE_SEC);
+  fadeParam(gain, target, DUCK_FADE_SEC, now);
 }

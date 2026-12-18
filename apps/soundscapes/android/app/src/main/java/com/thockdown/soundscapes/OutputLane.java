@@ -27,7 +27,7 @@ package com.thockdown.soundscapes;
  * where each report wakes the renderer and a round trip to its sandbox.
  *
  * THE VOLUME is the listener's, glided so a change is not heard as a step.
- * A FADE is a second gain, linear over a set time, for a schedule's fade in
+ * A FADE is a second gain, on the fade curve (Fades.level) over a set time, for a schedule's fade in
  * and out of a run (SoundscapeSession): separate from the volume, which is
  * restored on its own.
  *
@@ -356,7 +356,7 @@ final class OutputLane {
         return fade.fadingOut(SILENT) || (volumeTarget <= 0f && volume > SILENT);
     }
 
-    /** Move the fade gain linearly to `target` (0..1) over `seconds`, from where it is. */
+    /** Move the fade gain to `target` (0..1) over `seconds` on the fade curve, from where it is. */
     void setFade(float target, double seconds) {
         synchronized (output) {
             atSilence = null;
@@ -373,6 +373,14 @@ final class OutputLane {
         synchronized (output) {
             atSilence = null;
             fade.from(from, to, seconds);
+        }
+    }
+
+    /** The rising side of a crossfade: from silence at the next block to full over `seconds` (Fades.crossfadeIn). */
+    void crossfadeIn(double seconds) {
+        synchronized (output) {
+            atSilence = null;
+            fade.crossfadeIn(seconds);
         }
     }
 

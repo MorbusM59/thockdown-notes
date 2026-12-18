@@ -1,4 +1,4 @@
-import { FADE_INSTANT_SEC } from '@thockdown/audio/fades';
+import { FADE_INSTANT_SEC, fadeParam } from '@thockdown/audio/fades';
 import { volumeGain } from '@thockdown/audio/volumeLaw';
 import { createRecovery } from '@thockdown/audio/healthLog';
 import { LiveRoom } from '@thockdown/audio/liveRoom';
@@ -327,9 +327,7 @@ export class MusicPlayerService {
     this.cancelSeekFade()
     const generation = this.seekFadeGeneration
     const now = context.currentTime
-    gain.gain.cancelScheduledValues(now)
-    gain.gain.setValueAtTime(gain.gain.value, now)
-    gain.gain.linearRampToValueAtTime(0, now + SEEK_FADE_OUT_SEC)
+    fadeParam(gain.gain, 0, SEEK_FADE_OUT_SEC, now)
 
     await new Promise<void>((resolve) => {
       window.setTimeout(resolve, SEEK_FADE_OUT_SEC * 1000)
@@ -363,9 +361,7 @@ export class MusicPlayerService {
     if (generation !== this.seekFadeGeneration || element !== this.element || gain !== this.gainNode) return
 
     const resumedAt = context.currentTime
-    gain.gain.cancelScheduledValues(resumedAt)
-    gain.gain.setValueAtTime(0, resumedAt)
-    gain.gain.linearRampToValueAtTime(this.volumeGain(), resumedAt + SEEK_FADE_IN_SEC)
+    fadeParam(gain.gain, this.volumeGain(), SEEK_FADE_IN_SEC, resumedAt, { from: 0 })
   }
 
   private cancelSeekFade(): void {
@@ -534,9 +530,7 @@ export class MusicPlayerService {
     const ctx = this.audioCtx;
     const now = ctx.currentTime;
 
-    this.gainNode.gain.cancelScheduledValues(now);
-    this.gainNode.gain.setValueAtTime(0, now);
-    this.gainNode.gain.linearRampToValueAtTime(this.volumeGain(), now + durationSec);
+    fadeParam(this.gainNode.gain, this.volumeGain(), durationSec, now, { from: 0 });
 
     this.endLaunchLowpass();
     const lowpass = ctx.createBiquadFilter();
@@ -632,8 +626,7 @@ export class MusicPlayerService {
       this.sourceNode = ctx.createMediaElementSource(el);
       this.laneGain = ctx.createGain();
       if (crossfading) {
-        this.laneGain.gain.setValueAtTime(0, ctx.currentTime);
-        this.laneGain.gain.linearRampToValueAtTime(1, ctx.currentTime + crossfadeSec);
+        fadeParam(this.laneGain.gain, 1, crossfadeSec, ctx.currentTime, { from: 0, crossfade: true });
       }
       this.sourceNode.connect(this.laneGain);
       this.laneGain.connect(this.eqBands[0]);
@@ -692,9 +685,7 @@ export class MusicPlayerService {
     const el = this.element;
     if (this.gainNode && this.audioCtx) {
       const now = this.audioCtx.currentTime;
-      this.gainNode.gain.cancelScheduledValues(now);
-      this.gainNode.gain.setValueAtTime(this.gainNode.gain.value, now);
-      this.gainNode.gain.linearRampToValueAtTime(0, now + 0.1);
+      fadeParam(this.gainNode.gain, 0, 0.1, now);
       setTimeout(() => { if (el === this.element) el.pause(); }, 110);
     } else {
       el.pause();
@@ -710,9 +701,7 @@ export class MusicPlayerService {
     const el = this.element;
     if (this.gainNode && this.audioCtx) {
       const now = this.audioCtx.currentTime;
-      this.gainNode.gain.cancelScheduledValues(now);
-      this.gainNode.gain.setValueAtTime(this.gainNode.gain.value, now);
-      this.gainNode.gain.linearRampToValueAtTime(0, now + 0.1);
+      fadeParam(this.gainNode.gain, 0, 0.1, now);
       setTimeout(() => { if (el === this.element) { el.pause(); el.currentTime = 0; } }, 110);
     } else {
       el.pause();
@@ -731,9 +720,7 @@ export class MusicPlayerService {
       const el = this.element;
       if (this.gainNode && this.audioCtx) {
         const now = this.audioCtx.currentTime;
-        this.gainNode.gain.cancelScheduledValues(now);
-        this.gainNode.gain.setValueAtTime(this.gainNode.gain.value, now);
-        this.gainNode.gain.linearRampToValueAtTime(0, now + 0.1);
+        fadeParam(this.gainNode.gain, 0, 0.1, now);
         setTimeout(() => { if (el === this.element) el.pause(); resolve(); }, 110);
       } else {
         el.pause();
@@ -830,9 +817,7 @@ export class MusicPlayerService {
     const element = this.element, source = this.sourceNode, lane = this.laneGain, context = this.audioCtx;
     if (!element || !source || !lane || !context) return;
     const now = context.currentTime;
-    lane.gain.cancelScheduledValues(now);
-    lane.gain.setValueAtTime(lane.gain.value, now);
-    lane.gain.linearRampToValueAtTime(0, now + seconds);
+    fadeParam(lane.gain, 0, seconds, now);
     const timer = window.setTimeout(() => this.cutOutgoing(), seconds * 1000 + 100);
     this.outgoing = { element, source, lane, timer };
     this.element = null;
@@ -856,11 +841,9 @@ export class MusicPlayerService {
     };
     const context = outgoing.lane.context;
     if (outgoing.lane.gain.value <= 0) { close(); return; }
-    // The INSTANT fade (10 ms), so the cut does not click.
+    // The INSTANT fade, so the cut does not click.
     const now = context.currentTime;
-    outgoing.lane.gain.cancelScheduledValues(now);
-    outgoing.lane.gain.setValueAtTime(outgoing.lane.gain.value, now);
-    outgoing.lane.gain.linearRampToValueAtTime(0, now + FADE_INSTANT_SEC);
+    fadeParam(outgoing.lane.gain, 0, FADE_INSTANT_SEC, now);
     window.setTimeout(close, FADE_INSTANT_SEC * 1000 + 20);
   }
 

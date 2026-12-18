@@ -90,4 +90,42 @@ public class LaneFadeTest {
         }
         assertEquals(1f, previous, 0f);
     }
+
+    /**
+     * THE FADE CURVE (Fades.level, docs/fades.md): a fade-out is (1 - t)^3,
+     * at -60 dB with a tenth of it left and on zero at its end; a fade asked
+     * for mid-fade carries on from the level reached.
+     */
+    @Test
+    public void fadesOutOnTheCurveAndCarriesOnFromTheLevelReached() {
+        LaneFade fade = new LaneFade(RATE);
+        fade.set(0f, 1.0);
+        float gain = 1f;
+        for (long frame = 0; frame < 900; frame += 1) gain = fade.at(frame, true);
+        assertEquals(1e-3f, gain, 1e-5f);
+        fade.set(1f, 0.1);
+        float reached = fade.value();
+        assertEquals(gain, reached, 0f);
+        float next = fade.at(900, true);
+        assertTrue("carries on from the level reached, no jump", next >= reached && next - reached < 0.05f);
+        for (long frame = 901; frame < 1000; frame += 1) gain = fade.at(frame, true);
+        assertEquals(1f, gain, 0f);
+    }
+
+    /** The two sides of a crossfade keep the power even: the falling side's square plus the rising side's is one. */
+    @Test
+    public void aCrossfadeKeepsThePowerEven() {
+        LaneFade out = new LaneFade(RATE);
+        LaneFade in = new LaneFade(RATE);
+        out.set(0f, 0.5);
+        in.crossfadeIn(0.5);
+        in.beginBlock();
+        for (long frame = 0; frame < 500; frame += 1) {
+            float a = out.at(frame, true);
+            float b = in.at(frame, true);
+            assertEquals(1f, (a * a) + (b * b), 1e-4f);
+        }
+        assertEquals(0f, out.value(), 0f);
+        assertEquals(1f, in.value(), 0f);
+    }
 }

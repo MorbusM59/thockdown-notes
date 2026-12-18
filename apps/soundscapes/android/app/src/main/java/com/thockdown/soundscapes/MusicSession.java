@@ -683,7 +683,7 @@ final class MusicSession {
         Retiring old = retire(fromGain, fadeSec);
         open();
         output.setVolume(scheduledGain(), 0);
-        output.fadeFrom(0f, 1f, fadeSec);
+        output.crossfadeIn(fadeSec);
         renderer.setPoolSet(set, false);
         if (scheduledStage != null) renderer.setStage(scheduledStage);
         report();

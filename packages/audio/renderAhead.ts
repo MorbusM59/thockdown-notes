@@ -97,7 +97,7 @@
  * so its blend starts the same way, once that room is ready. The first
  * room is built at once: nothing is playing yet.
  */
-import { FADE_INSTANT_SEC } from './fades';
+import { FADE_INSTANT_SEC, crossfadeIn } from './fades';
 import { BLOCK } from './partitionedConvolver';
 
 /** How much finished audio to keep queued ahead of playback. */
@@ -264,10 +264,11 @@ class BlendSource<C> implements AudioSource {
     const oldRight = new Float32Array(right.length);
     this.from.read(start, oldLeft, oldRight, signals);
     for (let index = 0; index < left.length; index += 1) {
-      // Equal-power: the two soundscapes are uncorrelated.
+      // The fade curve's crossfade (fades.ts): the two soundscapes are uncorrelated, so the rising side is the
+      // falling side's equal-power partner.
       const t = Math.min(1, Math.max(0, (start + index - this.start + 1) / this.frames));
-      const into = Math.sin(t * Math.PI * 0.5);
-      const out = Math.cos(t * Math.PI * 0.5);
+      const into = crossfadeIn(t);
+      const out = (1 - t) ** 3;
       left[index] = (left[index] * into) + (oldLeft[index] * out);
       right[index] = (right[index] * into) + (oldRight[index] * out);
     }

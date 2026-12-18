@@ -741,8 +741,12 @@ final class SoundscapeSession {
                 timerFade = null;
                 long left = timerDeadline - android.os.SystemClock.elapsedRealtime();
                 if (left <= 0) return;
+                // The fade is made in the MIX, which is heard the output's lead later, and the timer's end
+                // pauses with the device buffer dropped (OutputLane.pause): a fade ending in the mix at the
+                // deadline was cut off by that drop with its last stretch still unheard. So it ends in the
+                // mix one lead early, and is heard reaching silence as the timer runs out.
+                double fadeSec = Math.max(Fades.INSTANT_SEC, (left / 1000.0) - AudioOutput.mixLeadSec());
                 // The music the listener plays ends with the timer, over the same fade.
-                double fadeSec = left / 1000.0;
                 long endsAt = System.currentTimeMillis() + left;
                 main.post(() -> MusicSession.get(context).timerFade(fadeSec, endsAt));
                 if (regular != Regular.PLAYING || output == null || renderer == null) return;
@@ -751,7 +755,7 @@ final class SoundscapeSession {
                     renderer.transition(next.configuration, fadeSec);
                     timerHandover = next;
                 } else {
-                    output.setFade(0f, left / 1000.0);
+                    output.setFade(0f, fadeSec);
                     timerFading = true;
                 }
             }
@@ -762,7 +766,9 @@ final class SoundscapeSession {
                 timerExpired();
             }
         });
-        main.postDelayed(timerFade, Math.max(0, timerLeftMs - fadeMs));
+        // Started one output lead early, so the whole fade is heard before the timer's end (see timerFade).
+        long leadMs = Math.round(AudioOutput.mixLeadSec() * 1000);
+        main.postDelayed(timerFade, Math.max(0, timerLeftMs - fadeMs - leadMs));
         main.postDelayed(timerEnd, timerLeftMs);
         reportCountdown();
     }

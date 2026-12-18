@@ -33,6 +33,7 @@
  */
 import { buildNoiseLoops, noiseLoopGains, type NoiseLoops } from './soundscapeNoiseLoops';
 import { LiveRoom } from '@thockdown/audio/liveRoom';
+import { fadeParam } from '@thockdown/audio/fades';
 import type { SoundscapePlayback, SoundscapePlaybackHandlers } from './SoundscapeEngine';
 import { connectToOutput, resumedOutputContext } from './audioOutputBus';
 import { clearSoundscapeHeardGain, publishSoundscapeSignals, setSoundscapeHeardGain, soundscapeTapNode, type GeneratorSignal } from './soundscapeTap';
@@ -59,17 +60,6 @@ function noiseLoopsFor(sampleRate: number) {
   return entry;
 }
 
-
-/** An equal-power fade, 0 to 1 (or 1 to 0), as a gain curve. */
-function equalPowerCurve(rising: boolean, from: number): Float32Array {
-  const points = 64;
-  const curve = new Float32Array(points);
-  for (let index = 0; index < points; index += 1) {
-    const t = index / (points - 1);
-    curve[index] = rising ? from + ((1 - from) * Math.sin(t * Math.PI * 0.5)) : from * Math.cos(t * Math.PI * 0.5);
-  }
-  return curve;
-}
 
 class Voice {
   readonly gain: GainNode;
@@ -128,7 +118,9 @@ class Voice {
   }
 
   /**
-   * Fade this voice's gain in or out, equal-power, over `seconds` from now,
+   * Fade this voice's gain in or out over `seconds` from now, as the two
+   * sides of a crossfade on the fade curve (`fadeParam`: the falling side the
+   * ordinary curve, the rising side its equal-power partner),
    * starting from `from` (by default wherever its gain is): a voice switched away from while it
    * is still fading in leaves from that level. Cancelling its curve without
    * holding made the gain snap back to the curve's start (full) for the
@@ -137,8 +129,7 @@ class Voice {
   fade(rising: boolean, seconds: number, from = this.gain.gain.value): void {
     const now = this.context.currentTime;
     const param = this.gain.gain;
-    param.cancelAndHoldAtTime(now);
-    param.setValueCurveAtTime(equalPowerCurve(rising, from), now, seconds);
+    fadeParam(param, rising ? 1 : 0, seconds, now, { from, crossfade: rising });
   }
 
   /** Stop the generator and take the voice down. `stop` is what lets the audio thread drop the processor. */
