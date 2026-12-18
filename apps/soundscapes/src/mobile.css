@@ -504,37 +504,33 @@ html[data-beat-pane] .visualizer-page > .editor-beat-pane.has-grid {
 .mobile-app-shell .visualizer-orientation-arrow:is(.is-up, .is-down) { width: 0.6em; height: 0.35em; }
 .mobile-app-shell .visualizer-orientation-arrow:is(.is-left, .is-right) { width: 0.35em; height: 0.6em; }
 
-/* The dashboard's help (DashboardHelp.tsx): one button-tile across the whole grid,
-   as tall as its text. */
-.options-subsection-help-grid {
-  width: 100%;
-}
-
-/* Three classes: it must outrank any host rule that sizes every grid cell
-   (the mobile app squares them), whatever order the stylesheets load in. */
-.options-loadout-grid > .options-loadout-btn.options-subsection-help {
-  grid-column: 1 / -1;
-  aspect-ratio: auto;
-  width: auto;
-  height: auto;
-  display: block;
-  padding: 8px 10px;
-  text-align: left;
-  font-weight: normal;
+.dashboard-help-entry {
   font-size: calc(13px * var(--ui-font-scale));
-  line-height: 1.45;
   color: var(--color-text-80);
 }
 
-.options-subsection-help-paragraph {
-  margin: 0;
+.dashboard-help-entry h3 {
+  margin-bottom: 0;
+  font-size: 1em;
+  font-weight: normal;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
 }
 
-.options-subsection-help-paragraph + .options-subsection-help-paragraph {
-  margin-top: 0.75em;
+.dashboard-help-icon {
+  flex: none;
+  margin-right: auto;
+  font-size: 1.25em;
+  line-height: 1;
+  letter-spacing: normal;
 }
 
-.options-subsection-help-paragraph strong {
+.dashboard-help-entry p {
+  margin: var(--spacing-regular) var(--spacing-regular) 0;
+  line-height: 1.45;
+}
+
+.dashboard-help-entry strong {
   font-weight: 600;
   color: var(--color-text);
 }

@@ -450,7 +450,7 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
   }, [presets])
   // A deleted song set leaves the schedule rows that held it without one,
   // once the library has been read (before, no set is known yet).
-  const { musicSets } = useSyncExternalStore(subscribeNowPlaying, readNowPlaying)
+  const { musicSets, pool } = useSyncExternalStore(subscribeNowPlaying, readNowPlaying)
   useEffect(() => {
     if (!libraryLoaded) return
     const known = new Set(musicSets.map((set) => set.slot))
@@ -772,6 +772,8 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
   // soundstages. Picking one keeps the row open, so looks can be compared.
   const stagePresets = presetsOf(SOUNDSTAGE_KIND, soundstages)
   const activeStagePreset = activeSoundstage(soundstages)
+  const stageFace = <PresetMark preset={activeStagePreset} />
+  const layoutFace = <span className={PRESET_ICONS[look.mode][look.preset[look.mode]]} aria-hidden="true" />
   const otherMode = look.mode === 'light' ? 'dark' : 'light'
   const layoutChoices: DockChoice[] = [
     {
@@ -912,10 +914,10 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
                       scheduleHeard={source === 'schedule'}
                       onScheduleToggle={() => { void toggleSchedule() }}
                       phone={{
-                        layoutFace: <span className={PRESET_ICONS[look.mode][look.preset[look.mode]]} aria-hidden="true" />,
+                        layoutFace,
                         layoutLabel: `Layout ${PRESET_NAMES[look.mode][look.preset[look.mode]]}: tap to choose`,
                         layoutChoices: layoutChoices,
-                        stageFace: <PresetMark preset={activeStagePreset} />,
+                        stageFace,
                         stageLabel: `Soundstage ${activeStagePreset.name}: tap to choose`,
                         info: infoOpen,
                         onInfoToggle: toggleInfo,
@@ -988,7 +990,7 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
                 scrollbar={<PageScrollbar scrollerRef={pageScrollerRef} />}
               >
               <div className="options-content sidebar-options-content mobile-tab-content">
-                {tab === 'dashboard' && infoOpen ? <DashboardHelp /> : null}
+                {tab === 'dashboard' && infoOpen ? <DashboardHelp layoutFace={layoutFace} stageFace={stageFace} playMode={pool?.playMode ?? 'mix'} /> : null}
                 {tab === 'dashboard' && !infoOpen && dashboardPage === 'songs' ? (
                   <PoolSongList
                     scrollerRef={pageScrollerRef}
