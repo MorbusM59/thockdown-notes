@@ -26,6 +26,7 @@ A number is read on one timeline (decoded media time, the player element's time,
 - **2026-11-25/26 · Long tracks lost their beat map.** Introduced: not traced; fixed eb94650f, 694360bf, e36712d3 (#163). The WebView cut long range bodies, the file server walked from byte 0, and the WebView applied the Range a second time. Paths: `MusicFileServer`. Lesson: only an emulator test proves the WebView's range handling.
 
 ## Audio starts with stale sound, clicks or cracks
+- **2026-12-18 · A first soundscape play from nothing was silent until pause and play.** Introduced: the page's play entering through `SoundscapeSession.enter`, whose fresh-output branch never set a volume (a new lane plays at 0, and the page's volume message was dropped while there was no output); every other caller of `open` set it by hand. Fixed by `open` setting the output's gain itself. Paths: `SoundscapeSession.open`, `OutputLane`. Lesson: a value every caller must set after construction belongs in the constructor.
 - **2026-12-05 · Lane fades ran over audio queued before the splice.** Introduced: each feature fading the lane its own way; fixed by one transition path per lane. Paths: `MusicSession.change`, `SoundscapeSession.change`, `LaneFade`.
 - **2026-12-05 · Schedule changes spiked and stuttered.** One change landed at three moments. Fixed by making the change in silence. Paths: `OutputLane.fadeOutThen`, `DeviceVolume`.
 - **2026-12-05 · A skip cut the old song out in two steps.** The cut's resync replayed the old queue. Paths: `AudioOutput.cutFor`, `OutputLane.holdSilent`.
