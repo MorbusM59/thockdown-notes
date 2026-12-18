@@ -255,6 +255,14 @@ body {
   justify-content: flex-end;
 }
 
+/* Square timer buttons can wrap the unit below the number. */
+.mobile-app-shell .mobile-dashboard-picker > .timer-btn {
+  padding: 0 0.2em;
+  font-size: min(var(--mobile-button-icon-size), 20px);
+  line-height: 1;
+  white-space: normal;
+  text-align: center;
+}
 
 /* The browser pans nothing on the phone. The page's content scrolls by the
    app's rule rather than the browser's (touchScroll.ts), and every other
