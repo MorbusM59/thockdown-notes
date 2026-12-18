@@ -628,7 +628,6 @@ final class SoundscapeSession {
         } else if (output == null) {
             open(entry);
             output.fadeFrom(0f, 1f, Fades.SHORT_SEC);
-            output.setVolume(outputVolume(), VOLUME_TIME_CONSTANT_SEC);
         } else if (first || before == null || !before.configuration.equals(entry.configuration) || !output.audibleNow()) {
             change(entry.configuration, Fades.INSTANT_SEC, Fades.SHORT_SEC, false);
         } else {
@@ -890,7 +889,6 @@ final class SoundscapeSession {
         if (output == null) {
             open(scheduled);
             output.fadeFrom(0f, 1f, fadeSec);
-            output.setVolume(outputVolume(), VOLUME_TIME_CONSTANT_SEC);
         } else if (entryToEntry && before != null && output.audibleNow() && !output.isPaused()) {
             // ENTRY TO ENTRY (docs/fades.md): one run moving on is a crossfade
             // over the whole fade, finished at the new entry's start (the event
@@ -1035,6 +1033,13 @@ final class SoundscapeSession {
             if (current != null) current.reEnter();
         });
         output.refillInBursts(true);
+        // A new lane plays at volume 0 until told otherwise, and the page's
+        // own volume message may already have come and gone (dropped while
+        // there was no output), so every output opens at the gain it is to
+        // be heard at. Callers once each set it after opening; the
+        // listener's play (enter) did not, and a first play was silent
+        // until a pause and play went through `change`, which does.
+        output.setVolume(outputVolume(), 0);
         // A renderer's failure counts only while it is the current one: one
         // being closed can fail on its way out and must not end its successor.
         final SoundscapeRenderer[] self = new SoundscapeRenderer[1];
