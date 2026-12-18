@@ -235,34 +235,37 @@ used for its session and notification. Test with Google's Desktop Head Unit.
 
 #### Playback modes
 
-The shared Android media session normally offers standard previous, play/pause
-and next plus five menus and a Schedule on/off action. Schedule stays on
-the main screen and uses the same exact-alarm permission as the widget. In a mode, two custom adjustment actions
-take the unreserved skip slots, followed by the mode button (return) and
-three or five choices. The host decides placement and overflow. Actual media-key
-skip callbacks still navigate tracks or scenes. The separate Browse tabs
-are unchanged. Other controllers of the same session, including the lock
-screen, can see the temporary metadata and actions too.
+Home has four menus beside the standard playback controls. In each menu
+two contextual actions take the unreserved skip slots. The host decides
+placement and overflow. Play/pause and hardware skips keep their normal
+meaning. The shared session also serves other surfaces such as the lock
+screen. Repeating an active choice returns home, as does ten seconds of
+inactivity.
 
-| Mode | Arrows | Choices |
+| Menu | Left pair | Direct choices |
 |---|---|---|
-| Volume | 5 percentage points | Music, Soundscape, Mute or Unmute |
-| Song | Previous or next song | Mix/Folder/Artist, then Dislike song and Like song in Mix or previous and next folder or artist |
-| Soundscape | Published cycle | Thunderstorm, Temple Grounds, Cloudburst, Stormy Night, Wild Sea |
-| Soundstage | Published cycle | Muted, Crisp, Thocky, Wide, Amped. Select again for Neutral |
-| Timer | Adjacent timer duration | Start or disable, 2 min, 15 min |
+| Volume | Adjust by five percentage points | Music, disable music, soundscape, disable soundscape |
+| Source | Rate in Mix, jump groups in Artist or Folder, step scenes in Soundscape | Mix, Artist, Folder, Soundscape |
+| Soundstages | Cycle all factory and custom stages | Neutral, Muted, Crisp, Thocky |
+| Timer and schedule | Adjust the selected duration | Start/disable timer, save duration, restore and start, toggle schedule |
 
-Volume remembers the selected channel while the service runs. The title,
-artwork and brackets in the subtitle identify the channel being adjusted.
+Selecting a disabled channel enables it. Disable actions only appear for
+enabled channels and return home. Scene navigation preserves the music
+order. Ratings change by one step without skipping. Group jumps wrap
+through the active queue and start the first track in the adjacent group.
 
-The first Song choice cycles Mix, Folder and Artist. Ratings change by one
-step without skipping. Group navigation wraps through the active queue and
-plays the first track in the adjacent folder or artist. With only one group
-the track stays put. These actions keep the menu open.
+Timer adjustments preserve the enabled state. The title shows the live
+countdown or, in the timer menu, the selected duration when idle. All four
+direct timer actions return home. Restore starts a fresh interval, using
+the current duration if none has been saved. Schedule uses the widget's
+exact-alarm permission.
 
-The timer starts on Start, which closes the menu. Adjusting an enabled timer
-restarts the countdown at the new duration. Inactive timers remember the
-choice. The volume percentages use the phone's perceptual curve. Generated
+Music metadata requests artist and album on one line and the stage and
+scene on the next. The host controls wrapping and glyph presentation.
+Soundscapes, Sets and Filters mark selections with a black shogi piece.
+Sets also mark inactive rows with a white piece.
+
+The volume percentages use the phone's perceptual curve. Generated
 `playback-options.json` supplies the same curve, timer durations, fades and
 factory stages even before the phone UI opens.
 
