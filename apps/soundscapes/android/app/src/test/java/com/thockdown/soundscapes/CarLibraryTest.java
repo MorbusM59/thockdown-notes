@@ -21,7 +21,7 @@ public class CarLibraryTest {
 
     @Test public void artistAndAlbumRowsRespectBaseSets() throws Exception {
         CarLibrary library = new CarLibrary(CATALOG);
-        assertEquals("[A, \u2666 One, \u2666 Two, B, \u2666 One]", labels(library.artists()).toString());
+        assertEquals("[A, \u2666\ufe0e One, \u2666\ufe0e Two, B, \u2666\ufe0e One]", labels(library.artists()).toString());
         assertNotEquals(library.artists().get(1).id, library.artists().get(4).id);
         String album = library.select(library.artists().get(1).id);
         JSONObject selected = new JSONObject(album);
@@ -30,7 +30,7 @@ public class CarLibraryTest {
         assertEquals(5, new CarLibrary(album).artists().size());
         String other = new CarLibrary(album).select("set:12");
         assertFalse(new JSONObject(other).has("libraryChoice"));
-        assertEquals("[C, \u2666 One]", labels(new CarLibrary(other).artists()).toString());
+        assertEquals("[C, \u2666\ufe0e One]", labels(new CarLibrary(other).artists()).toString());
         assertNull(new CarLibrary(other).select(library.artists().get(0).id));
         String all = new CarLibrary(other).select("set:all");
         assertEquals(7, new CarLibrary(all).artists().size());

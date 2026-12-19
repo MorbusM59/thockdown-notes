@@ -68,7 +68,7 @@ final class CarLibrary {
         for (String artist : groups.keySet()) {
             rows.add(new Row(artist, "artist", artist));
             for (String album : groups.get(artist)) {
-                rows.add(new Row("\u2666 " + album, "artist", artist, album));
+                rows.add(new Row("\u2666\ufe0e " + album, "artist", artist, album));
             }
         }
         return rows;
