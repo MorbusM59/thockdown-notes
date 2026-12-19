@@ -18,6 +18,7 @@ import type { MusicScheduleEvent, ScheduleEvent } from '@thockdown/visualizer/sc
 
 /** One soundscape the media controls step through. */
 export interface SessionEntry {
+  icon?: string | null
   id: string
   name: string
   /** A ConfigureMessage as JSON, as the engine would send it (soundscapeConfiguration). */

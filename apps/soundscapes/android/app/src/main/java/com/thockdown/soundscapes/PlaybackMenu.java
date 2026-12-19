@@ -135,10 +135,10 @@ final class PlaybackMenu {
         buttons.clear();
         add("back", "Previous soundstage", R.drawable.ic_auto_arrow_back);
         add("forward", "Next soundstage", R.drawable.ic_auto_arrow_forward);
-        add(STAGES[0], names[0], R.drawable.ic_auto_circle);
-        add(STAGES[1], names[1], R.drawable.ic_auto_blur_circular);
-        add(STAGES[2], names[2], R.drawable.ic_auto_stars);
-        add(STAGES[3], names[3], R.drawable.ic_auto_charger);
+        add(STAGES[0], names[0], R.drawable.ic_stage_neutral);
+        add(STAGES[1], names[1], R.drawable.ic_stage_muted);
+        add(STAGES[2], names[2], R.drawable.ic_stage_crisp);
+        add(STAGES[3], names[3], R.drawable.ic_stage_thocky);
     }
 
     void timer(boolean enabled, boolean scheduled) {

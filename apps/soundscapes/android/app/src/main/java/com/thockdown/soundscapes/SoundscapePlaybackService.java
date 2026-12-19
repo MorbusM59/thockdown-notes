@@ -432,18 +432,21 @@ public class SoundscapePlaybackService extends MediaBrowserService {
         } else if (SOUNDSCAPES_ID.equals(parentId)) {
             String selected = soundscape.currentId();
             for (SoundscapeSession.Entry entry : soundscape.entries()) {
-                items.add(playable(entry.id, marked(entry.name, entry.id.equals(selected), false), null, null));
+                items.add(browseRow(entry.id, entry.name, null,
+                    icons().assigned("scenes", entry.id, entry.icon, entry.name, entry.id.equals(selected))));
             }
         } else if (SETS_ID.equals(parentId)) {
             LibraryView library = LibraryView.of(music.catalog());
             for (LibraryView.SetRow set : library.sets) {
-                items.add(playable(SET_PREFIX + set.id, marked(set.name, set.active, true), null, null));
+                items.add(browseRow(SET_PREFIX + set.id, set.name, null,
+                    icons().assigned("sets", String.valueOf(set.id), set.icon, set.name, set.active)));
             }
         } else if (FILTERS_ID.equals(parentId)) {
             LibraryView library = LibraryView.of(music.catalog());
-            items.add(playable(FILTER_PREFIX, marked("Filter off", !library.filterOn, false), null, null));
+            items.add(browseRow(FILTER_PREFIX, "Filter off", null, icons().action("fa-filter-circle-xmark", !library.filterOn)));
             for (String query : library.recentFilters) {
-                items.add(playable(FILTER_PREFIX + query, marked(query, library.filterOn && query.equals(library.filterQuery), false), null, null));
+                items.add(browseRow(FILTER_PREFIX + query, query, null,
+                    icons().action("fa-filter", library.filterOn && query.equals(library.filterQuery))));
             }
         } else if (CONTROLS_ID.equals(parentId) || DELETE_MENU.equals(parentId)) {
             try {
@@ -455,22 +458,11 @@ public class SoundscapePlaybackService extends MediaBrowserService {
         result.sendResult(items);
     }
 
-    private static String marked(String name, boolean active, boolean set) {
-        return (active ? "\u26ca " : set ? "\u26c9 " : "") + name;
-    }
-
     private static MediaBrowser.MediaItem node(String id, String title, int childStyle) {
         Bundle extras = new Bundle();
         extras.putInt(CONTENT_STYLE_PLAYABLE_HINT, childStyle);
         return new MediaBrowser.MediaItem(new MediaDescription.Builder()
             .setMediaId(id).setTitle(title).setExtras(extras).build(), MediaBrowser.MediaItem.FLAG_BROWSABLE);
-    }
-
-    private static MediaBrowser.MediaItem playable(String id, String title, String subtitle, android.graphics.Bitmap icon) {
-        MediaDescription.Builder description = new MediaDescription.Builder().setMediaId(id).setTitle(title);
-        if (subtitle != null) description.setSubtitle(subtitle);
-        if (icon != null) description.setIconBitmap(icon);
-        return new MediaBrowser.MediaItem(description.build(), MediaBrowser.MediaItem.FLAG_PLAYABLE);
     }
 
     /** A control's tile: its vector icon drawn once into a bitmap, which every browser can show. */
@@ -494,7 +486,12 @@ public class SoundscapePlaybackService extends MediaBrowserService {
         return bitmap;
     }
 
-    private final java.util.Map<Integer, android.graphics.Bitmap> smallPresetIcons = new java.util.HashMap<>();
+    private BrowseIcons browserIcons;
+
+    private BrowseIcons icons() {
+        if (browserIcons == null) browserIcons = new BrowseIcons(this);
+        return browserIcons;
+    }
     private static final int TILE_PX = 256;
     private static final String PRESET = "home:recall:";
     private static final String SAVE = "home:save";
@@ -510,8 +507,8 @@ public class SoundscapePlaybackService extends MediaBrowserService {
 
     private void homeItems(List<MediaBrowser.MediaItem> items, boolean deleting) throws org.json.JSONException {
         if (!deleting) items.add(mixHeard(this)
-            ? presetRow("home:pause", "Pause playback", null, R.drawable.ic_preset_pause_fill)
-            : presetRow(OPEN_PLAYER, "Resume playback", null, R.drawable.ic_preset_play_arrow_fill));
+            ? browseRow("home:pause", "Pause playback", null, icons().action("fa-pause", false))
+            : browseRow(OPEN_PLAYER, "Resume playback", null, icons().action("fa-play", false)));
         ListeningPresets presets = ListeningPresets.load(this);
         LibraryView library = LibraryView.of(music.catalog());
         for (int i = 0; i < presets.size(); i++) {
@@ -524,28 +521,20 @@ public class SoundscapePlaybackService extends MediaBrowserService {
             String title = ListeningPresets.title(state, music.stageLabel(state.getString("stage")), scene);
             String subtitle = ListeningPresets.musicLine(state, library);
             String mode = state.getString("playMode");
-            int icon = "artist".equals(mode) ? R.drawable.ic_preset_person
-                : "folder".equals(mode) ? R.drawable.ic_preset_folder : R.drawable.ic_preset_shuffle;
-            items.add(presetRow((deleting ? DELETE_PRESET : PRESET) + id, title, subtitle, icon, i == 1 ? 256 : 128));
+            String icon = "artist".equals(mode) ? "fa-user" : "folder".equals(mode) ? "fa-folder-tree" : "fa-shuffle";
+            items.add(browseRow((deleting ? DELETE_PRESET : PRESET) + id, title, subtitle, icons().action(icon, false)));
         }
         if (!deleting) {
-            items.add(presetRow(SAVE, "Tap to save", null, R.drawable.ic_preset_save));
-            items.add(presetRow(DELETE_MENU, "Delete a preset", null, R.drawable.ic_preset_delete));
+            items.add(browseRow(SAVE, "Tap to save", null, icons().action("fa-floppy-disk", false)));
+            items.add(browseRow(DELETE_MENU, "Delete a preset", null, icons().action("fa-trash-can", false)));
         }
     }
 
-    private MediaBrowser.MediaItem presetRow(String id, String label, String subtitle, int icon) {
-        return presetRow(id, label, subtitle, icon, 128);
-    }
-
-    private MediaBrowser.MediaItem presetRow(String id, String label, String subtitle, int icon, int pixels) {
+    private MediaBrowser.MediaItem browseRow(String id, String label, String subtitle, android.graphics.Bitmap bitmap) {
         Bundle extras = new Bundle();
         // Hosts may fall back to ordinary list rows for playable items.
         extras.putInt(CONTENT_STYLE_SINGLE_ITEM_HINT, CONTENT_STYLE_CATEGORY_LIST);
         int flags = DELETE_MENU.equals(id) ? MediaBrowser.MediaItem.FLAG_BROWSABLE : MediaBrowser.MediaItem.FLAG_PLAYABLE;
-        // Compare native raster sizes without changing the host's layout hint.
-        android.graphics.Bitmap bitmap = pixels == TILE_PX ? tile(icon) : smallPresetIcons.computeIfAbsent(
-            icon, key -> renderIcon(key, 128));
         return new MediaBrowser.MediaItem(new MediaDescription.Builder()
             .setMediaId(id).setTitle(label).setSubtitle(subtitle).setIconBitmap(bitmap).setExtras(extras).build(), flags);
     }

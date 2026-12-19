@@ -14,6 +14,9 @@
  * was ever stored, so music started from the car or the widget before the
  * page has run is not refused.
  */
+import { createRequire } from 'node:module'
+import { FACTORY_SOUNDSCAPE_ICONS } from '@thockdown/soundscape/soundscape'
+import { PLAYLIST_SLOT_ICONS } from '@thockdown/visualizer/shared/audioPlayer'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { DEFAULT_FACTORY_SOUNDSTAGE, FACTORY_SOUNDSTAGES } from '@thockdown/visualizer/shared/soundstages'
@@ -38,4 +41,22 @@ writeFileSync(path.join(assets, 'playback-options.json'), JSON.stringify({
   scenes: soundscapeCycle(DEFAULT_SOUNDSCAPE_PREFERENCES).map(({ id, name }) => ({ id, name })),
   timers: [...DURATIONS_SEC].sort((a, b) => a - b).map(seconds => ({ seconds, fade: timerEndFadeSec(seconds) })),
   gains: Array.from({ length: 101 }, (_, percent) => volumeGain(percent / 100)),
+}))
+
+// Include the full solid picker so a new custom icon works offline without rebuilding.
+const loadPackage = createRequire(path.join(__dirname, 'writeFactoryLibrary.ts'))
+const faRoot = path.dirname(loadPackage.resolve('@fortawesome/fontawesome-free/package.json'))
+type Family = { aliases?: { names?: string[] }; svgs?: { classic?: { solid?: { width: number; height: number; path: string } } } }
+const families: Record<string, Family> = loadPackage(path.join(faRoot, 'metadata/icon-families.json'))
+const icons: Record<string, [number, number, string]> = {}
+const aliases: Record<string, string> = {}
+for (const [name, family] of Object.entries(families)) {
+  const shape = family.svgs?.classic?.solid
+  if (!shape) continue
+  icons['fa-' + name] = [shape.width, shape.height, shape.path]
+  for (const alias of family.aliases?.names ?? []) aliases['fa-' + alias] = 'fa-' + name
+}
+writeFileSync(path.join(assets, 'browse-icons.json'), JSON.stringify({
+  attribution: 'Font Awesome Free by Fonticons, Inc. https://fontawesome.com/ — icons CC BY 4.0 https://creativecommons.org/licenses/by/4.0/',
+  icons, aliases, scenes: FACTORY_SOUNDSCAPE_ICONS, sets: PLAYLIST_SLOT_ICONS,
 }))

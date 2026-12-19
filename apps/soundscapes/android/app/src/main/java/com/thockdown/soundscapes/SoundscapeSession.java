@@ -132,7 +132,14 @@ final class SoundscapeSession {
         /** A ConfigureMessage as JSON, exactly as the engine would send it. */
         final String configuration;
 
+        final String icon;
+
         Entry(String id, String name, String configuration) {
+            this(id, name, configuration, "");
+        }
+
+        Entry(String id, String name, String configuration, String icon) {
+            this.icon = icon;
             this.id = id;
             this.name = name;
             this.configuration = configuration;
@@ -1103,7 +1110,7 @@ final class SoundscapeSession {
         try {
             JSONArray array = new JSONArray();
             for (Entry entry : entries) {
-                array.put(new JSONObject().put("id", entry.id).put("name", entry.name).put("configuration", entry.configuration));
+                array.put(new JSONObject().put("id", entry.id).put("name", entry.name).put("icon", entry.icon).put("configuration", entry.configuration));
             }
             JSONObject json = new JSONObject().put("entries", array).put("masterVolume", (double) masterVolume);
             if (regularId != null) json.put("currentId", regularId);
@@ -1128,7 +1135,7 @@ final class SoundscapeSession {
             List<Entry> loaded = new ArrayList<>();
             for (int index = 0; index < array.length(); index += 1) {
                 JSONObject entry = array.getJSONObject(index);
-                loaded.add(new Entry(entry.getString("id"), entry.getString("name"), entry.getString("configuration")));
+                loaded.add(new Entry(entry.getString("id"), entry.getString("name"), entry.getString("configuration"), entry.optString("icon", "")));
             }
             entries = loaded;
             regularId = json.optString("currentId", null);

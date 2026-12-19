@@ -89,8 +89,8 @@ public class PlaybackMenuTest {
         menu.enter(PlaybackMenu.Mode.STAGE, 0);
         menu.stages(options.namesOf(PlaybackMenu.STAGES));
         expect("back", "forward", "neutral", "muted", "crisp", "thocky");
-        assertEquals(R.drawable.ic_auto_blur_circular, menu.buttons.get(3).icon);
-        assertEquals(R.drawable.ic_auto_charger, menu.buttons.get(5).icon);
+        assertEquals(R.drawable.ic_stage_muted, menu.buttons.get(3).icon);
+        assertEquals(R.drawable.ic_stage_thocky, menu.buttons.get(5).icon);
         Set<String> ids = new HashSet<>();
         for (int i = 0; i < options.stages.length(); i++) ids.add(options.stages.getJSONObject(i).getString("id"));
         for (String id : PlaybackMenu.STAGES) assertTrue(id, ids.contains(id));

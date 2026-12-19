@@ -37,6 +37,7 @@ export function sessionEntries(presets: readonly SoundscapePreset[]): SessionEnt
   return presets.map((preset) => ({
     id: preset.id,
     name: preset.name,
+    icon: preset.icon,
     configuration: configurationOf(preset.settings),
   }))
 }
