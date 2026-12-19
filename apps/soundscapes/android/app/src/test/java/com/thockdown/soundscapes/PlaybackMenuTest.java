@@ -23,7 +23,7 @@ public class PlaybackMenuTest {
 
     @Test public void volumeRetainsEverySlotAndRemembersChannel() {
         menu.buildMain(true, true, "mix");
-        expect("MUSIC", "SONG", "STAGE", "TIMER");
+        expect("nextSong", "like", "MUSIC", "SONG", "STAGE", "TIMER");
         menu.enter(PlaybackMenu.Mode.MUSIC, 0);
         menu.volume(true, true);
         expect("back", "forward", "exit.MUSIC", "AMBIENCE", "musicOff", "resetVolume");
@@ -41,9 +41,9 @@ public class PlaybackMenuTest {
         assertNull(menu.command(old, 100));
         menu.enter(null, 0);
         menu.buildMain(true, true, "mix");
-        expect("AMBIENCE", "SONG", "STAGE", "TIMER");
+        expect("nextSong", "like", "AMBIENCE", "SONG", "STAGE", "TIMER");
         menu.buildMain(true, false, "mix");
-        expect("MUSIC", "SONG", "STAGE", "TIMER");
+        expect("nextSong", "like", "MUSIC", "SONG", "STAGE", "TIMER");
         assertEquals(100, PlaybackMenu.volumeStep(98, 1));
         assertEquals(0, PlaybackMenu.volumeStep(3, -1));
     }
@@ -64,8 +64,8 @@ public class PlaybackMenuTest {
         expect("back", "forward", "mix", "artist", "folder", "exit.SCENE");
         menu.enter(null, 0);
         menu.buildMain(true, true, "mix");
-        expect("MUSIC", "SONG", "STAGE", "TIMER");
-        assertEquals(R.drawable.ic_fa_shuffle, menu.buttons.get(1).icon);
+        expect("nextSong", "like", "MUSIC", "SONG", "STAGE", "TIMER");
+        assertEquals(R.drawable.ic_fa_shuffle, menu.buttons.get(3).icon);
     }
 
     @Test public void sourceReflectsPlaybackOrderAndChannelInsteadOfLastMenu() {
@@ -82,7 +82,7 @@ public class PlaybackMenuTest {
         assertEquals(R.drawable.ic_fa_folder_tree, menu.buttons.get(3).icon);
     }
 
-    @Test public void groupedSkipsOnlyReplaceTheMainMusicTransport() {
+    @Test public void musicActionsOnlyReplaceTheMainMusicTransport() {
         menu.buildMain(true, true, "artist");
         assertFalse(menu.useStandardSkips());
         expect("nextSong", "nextArtist", "MUSIC", "SONG", "STAGE", "TIMER");
@@ -100,9 +100,12 @@ public class PlaybackMenuTest {
         expect("previousFolder", "nextFolder", "mix", "artist", "exit.folder", "SCENE");
         menu.enter(null, 0);
         menu.buildMain(true, true, "mix");
-        assertTrue(menu.useStandardSkips());
-        expect("MUSIC", "SONG", "STAGE", "TIMER");
+        assertFalse(menu.useStandardSkips());
+        assertEquals(R.drawable.ic_fa_thumbs_up, menu.buttons.get(1).icon);
+        String like = menu.buttons.get(1).id;
+        expect("nextSong", "like", "MUSIC", "SONG", "STAGE", "TIMER");
         menu.buildMain(false, true, "artist");
+        assertNull(menu.command(like, 100));
         assertTrue(menu.useStandardSkips());
         expect("AMBIENCE", "SCENE", "STAGE", "TIMER");
     }

@@ -317,6 +317,8 @@ public class SoundscapePlaybackService extends MediaBrowserService {
                     MAIN.postDelayed(expireMenu, PlaybackMenu.TIMEOUT_MS);
                 }
             });
+        } else if (menu.mode == null && "like".equals(command)) {
+            Transport.request(this, Transport.Source.MEDIA, Transport.Intent.CATALOG, command, () -> songAction(command));
         } else if (menu.mode == null && ("nextSong".equals(command) || "nextFolder".equals(command) || "nextArtist".equals(command))) {
             Transport.request(this, Transport.Source.MEDIA, Transport.Intent.STEP_SONG, command, () -> songAction(command));
         } else if (menu.mode == null) {
