@@ -533,9 +533,12 @@ public class SoundscapePlaybackService extends MediaBrowserService {
                     icons().assigned("sets", String.valueOf(set.id), set.icon, set.name, set.active)));
             }
         } else if (FILTERS_ID.equals(parentId)) {
-            items.add(browseRow(CarTags.CLEAR, "Remove all tag filters", null, icons().action("fa-filter-circle-xmark", false)));
             try {
-                for (CarTags.Row row : new CarTags(music.catalog()).rows()) {
+                CarTags tags = new CarTags(music.catalog());
+                if (tags.hasFilters()) {
+                    items.add(browseRow(CarTags.CLEAR, "Remove all tag filters", null, icons().action("fa-filter-circle-xmark", false)));
+                }
+                for (CarTags.Row row : tags.rows()) {
                     android.graphics.Bitmap image = row.kind == CarTags.Kind.PERSONAL
                         ? tile(R.mipmap.ic_launcher_monochrome) : icons().action(row.kind.icon, false);
                     items.add(listRow(row.id, row.name, null, image, MediaBrowser.MediaItem.FLAG_PLAYABLE, row.kind.heading));

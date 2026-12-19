@@ -88,6 +88,8 @@ final class CarTags {
         }
     }
 
+    boolean hasFilters() { return filters.length() > 0; }
+
     List<Row> rows() { return rows; }
 
     String select(String id) throws JSONException {

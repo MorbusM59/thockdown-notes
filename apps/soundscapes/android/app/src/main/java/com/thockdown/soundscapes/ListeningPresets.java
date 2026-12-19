@@ -77,7 +77,14 @@ final class ListeningPresets {
                 if (row.id == ids.getInt(i)) names.add(row.name);
             }
         }
-        return label + ": " + String.join(" | ", names);
+        String sets = !names.isEmpty() && names.size() == library.sets.size()
+            ? "All sets" : String.join(" | ", names);
+        JSONArray filters = state.optJSONArray("tagFilters");
+        java.util.List<String> tags = new java.util.ArrayList<>();
+        for (int i = 0; filters != null && i < filters.length(); i++) {
+            tags.add("#" + filters.getJSONObject(i).getString("name"));
+        }
+        return label + ": " + sets + (tags.isEmpty() ? "" : " (" + String.join("/", tags) + ")");
     }
 
     JSONObject settings(int index) throws JSONException {

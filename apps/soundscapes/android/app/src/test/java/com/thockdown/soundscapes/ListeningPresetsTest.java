@@ -20,6 +20,27 @@ public class ListeningPresetsTest {
         assertTrue(list.suggestResume());
     }
 
+    @Test public void presetRestoresOrderedTagsAndLabelsOnlyTheFullLibraryAsAllSets() throws Exception {
+        JSONObject catalog = new JSONObject("{activeSetIds:[1,2],filter:{},tagFilters:["
+            + "{kind:'genre',name:'Rock'},{kind:'mood',name:'Calm'}]}");
+        ListeningPresets presets = new ListeningPresets("[]");
+        presets.save(ListeningPresets.snapshot(catalog,"neutral","sea",77,44,true,false));
+        JSONObject saved = new JSONObject(presets.settings(0).toString());
+        catalog.remove("tagFilters");
+        JSONObject unfiltered = ListeningPresets.snapshot(catalog,"neutral","sea",77,44,true,false);
+        ListeningPresets.applyPool(catalog, saved);
+        assertEquals("genre", catalog.getJSONArray("tagFilters").getJSONObject(0).getString("kind"));
+        assertEquals("Calm", catalog.getJSONArray("tagFilters").getJSONObject(1).getString("name"));
+        LibraryView library = LibraryView.of("{}");
+        library.sets.add(new LibraryView.SetRow(1,"Set A",true));
+        library.sets.add(new LibraryView.SetRow(2,"Set B",true));
+        assertEquals("Random: All sets (#Rock/#Calm)", ListeningPresets.musicLine(saved,library));
+        library.sets.add(new LibraryView.SetRow(3,"Set C",false));
+        assertEquals("Random: Set A | Set B (#Rock/#Calm)", ListeningPresets.musicLine(saved,library));
+        ListeningPresets.applyPool(catalog, unfiltered);
+        assertFalse(catalog.has("tagFilters"));
+    }
+
     @Test public void snapshotsIgnoreRotationAndKeepStableIds() throws Exception {
         JSONObject c = new JSONObject("{activeSetIds:[2,1],filter:{query:'rain',enabled:true},playMode:'folder',songs:[]}");
         JSONObject a = ListeningPresets.snapshot(c,"neutral","sea",77,44,true,false);
@@ -31,10 +52,10 @@ public class ListeningPresetsTest {
         LibraryView library = LibraryView.of("{}");
         library.sets.add(new LibraryView.SetRow(1,"SetA",true));
         library.sets.add(new LibraryView.SetRow(2,"SetB",true));
-        assertEquals("By folder: SetA | SetB", ListeningPresets.musicLine(a,library));
+        assertEquals("By folder: All sets", ListeningPresets.musicLine(a,library));
         c.put("playMode","artist");
         JSONObject b = ListeningPresets.snapshot(c,"neutral","sea",77,44,true,false);
-        assertEquals("By artist: SetA | SetB", ListeningPresets.musicLine(b,library));
+        assertEquals("By artist: All sets", ListeningPresets.musicLine(b,library));
         list.save(b);
         String id = list.id(1);
         String deleted = list.id(0);

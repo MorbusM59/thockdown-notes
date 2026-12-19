@@ -22,13 +22,17 @@ public class CarTagsTest {
     @Test public void choicesAreGroupedDeduplicatedAndNarrowed() throws Exception {
         CarTags all = new CarTags(CATALOG);
         assertEquals("[tag:genre:jazz, tag:genre:rock, tag:subgenre:indie, tag:mood:calm, tag:mood:fast, tag:grouping:live, tag:soundkeeper:calm, tag:soundkeeper:road]", ids(all).toString());
+        assertFalse(all.hasFilters());
         CarTags rock = new CarTags(all.select("tag:genre:rock"));
+        assertTrue(rock.hasFilters());
         assertFalse(ids(rock).contains("tag:genre:jazz"));
         assertNull(rock.select("tag:genre:rock"));
         CarTags calm = new CarTags(rock.select("tag:mood:calm"));
         assertEquals("[tag:subgenre:indie, tag:grouping:live, tag:soundkeeper:road]", ids(calm).toString());
         assertNull(calm.select("tag:soundkeeper:calm"));
-        assertEquals(ids(all), ids(new CarTags(calm.select(CarTags.CLEAR))));
+        CarTags cleared = new CarTags(calm.select(CarTags.CLEAR));
+        assertFalse(cleared.hasFilters());
+        assertEquals(ids(all), ids(cleared));
     }
 
     @Test public void scopesAndSnapshotsSurviveClearing() throws Exception {
