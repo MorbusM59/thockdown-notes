@@ -322,11 +322,12 @@ const actions = {
   jumpSong(direction: -1 | 1) {
     logPlayback(() => `jumpSong ${direction} (playing ${playing})`)
     if (!plugin) return
-    // Nothing heard yet, so the dashboard shows the pool's first song
-    // (shownSongEntry): NEXT plays the song after it, as the button shows.
+    // Before the renderer places new songs, their dues can all be Infinity.
+    // Step directly through the displayed queue instead of advancing those dues.
     if (direction > 0 && shownSongId() === null) {
-      const shown = shownSongEntry()
-      const after = shown ? nextSong(catalog, rotation, shown.id).song : null
+      if (!channelOn) return
+      const pool = poolOf(catalog, rotation)
+      const after = pool[1] ?? pool[0]
       if (after) {
         void playSong(after.id)
         return
@@ -407,17 +408,10 @@ export function setPlayMode(playMode: PlayMode): void {
   if (playMode !== catalog.playMode) commit({ ...catalog, playMode })
 }
 
-/**
- * The song the dashboard shows. With nothing stepped to or heard yet (a fresh
- * start, an update, a first launch from Android Auto), the song a play would
- * start: the pool's first in queue order, the pick the renderer makes when it
- * opens with nothing to resume (musicSandbox.ts's `nextSong` from nothing).
- * Only SHOWN: `shownSongId` stays null, so a step is still taken from nothing,
- * as the native side takes it. Null only while the pool is empty.
- */
+/** Preview the head of the displayed queue without marking it as heard. */
 function shownSongEntry(): MusicSongEntry | null {
   const id = shownSongId()
-  return id !== null ? entryOf(id) : nextSong(catalog, rotation, null).song
+  return id !== null ? entryOf(id) : poolOf(catalog, rotation)[0] ?? null
 }
 
 function publish(): void {
