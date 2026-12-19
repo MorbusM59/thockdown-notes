@@ -513,19 +513,11 @@ public class SoundscapePlaybackService extends MediaBrowserService {
             String id = presets.id(i);
             String title = ListeningPresets.title(state, music.stageLabel(state.getString("stage")), scene);
             String subtitle = ListeningPresets.musicLine(state, library);
-            if (deleting) {
-                Bundle extras = new Bundle();
-                extras.putString("android.media.browse.CONTENT_STYLE_GROUP_TITLE_HINT", "Delete preset...");
-                items.add(new MediaBrowser.MediaItem(new MediaDescription.Builder()
-                    .setMediaId(DELETE_PRESET + id).setTitle(title).setSubtitle(subtitle).setExtras(extras)
-                    .build(), MediaBrowser.MediaItem.FLAG_PLAYABLE));
-            } else {
-                items.add(playable(PRESET + id, title, subtitle, null));
-            }
+            items.add(playable((deleting ? DELETE_PRESET : PRESET) + id, title, subtitle, null));
         }
         if (!deleting) {
             items.add(playable(SAVE, "Tap to save the current settings as a new preset.", null, null));
-            items.add(node(DELETE_MENU, "Delete a preset.", CONTENT_STYLE_LIST));
+            items.add(node(DELETE_MENU, "Delete a preset...", CONTENT_STYLE_LIST));
         }
     }
 
