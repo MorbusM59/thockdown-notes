@@ -19,6 +19,16 @@ public class CarLibraryTest {
         return result;
     }
 
+    @Test public void albumCoversUseOnlyTheirOwnArtistAndActiveSets() throws Exception {
+        String catalog = CATALOG.replace("artist:'C'", "artist:'A'").replace("Music/Jazz/C/One/w.mp3", "other.mp3");
+        List<CarLibrary.Row> rows = new CarLibrary(catalog).artists();
+        assertTrue(rows.get(0).tracks.isEmpty());
+        assertEquals("[Music/Rock/A/One/y.mp3]", rows.get(1).tracks.toString());
+        assertEquals("[Music/Jazz/B/One/z.mp3]", rows.get(4).tracks.toString());
+        rows = new CarLibrary(new CarLibrary(catalog).select("set:all")).artists();
+        assertEquals("[Music/Rock/A/One/y.mp3, other.mp3]", rows.get(1).tracks.toString());
+    }
+
     @Test public void artistAndAlbumRowsRespectBaseSets() throws Exception {
         CarLibrary library = new CarLibrary(CATALOG);
         assertEquals("[A, A, A, B, B]", labels(library.artists()).toString());

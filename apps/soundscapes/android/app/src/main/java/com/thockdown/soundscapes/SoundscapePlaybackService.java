@@ -414,7 +414,7 @@ public class SoundscapePlaybackService extends MediaBrowserService {
 
     @Override
     public BrowserRoot onGetRoot(String clientPackageName, int clientUid, Bundle rootHints) {
-        // Every browser may see the lists: they name soundscapes, sets and filters, nothing more.
+        AlbumArtProvider.allowAndroidAuto(this, clientPackageName);
         Bundle extras = new Bundle();
         extras.putBoolean(CONTENT_STYLE_SUPPORTED, true);
         extras.putInt(CONTENT_STYLE_BROWSABLE_HINT, CONTENT_STYLE_LIST);
@@ -439,10 +439,14 @@ public class SoundscapePlaybackService extends MediaBrowserService {
         } else if (ARTISTS_ID.equals(parentId) || FOLDERS_ID.equals(parentId)) {
             try {
                 CarLibrary library = new CarLibrary(music.catalog());
-                // Keep potentially long lists text-only to avoid sending a bitmap per album.
-                for (CarLibrary.Row row : ARTISTS_ID.equals(parentId) ? library.artists() : library.folders()) {
-                    items.add(new MediaBrowser.MediaItem(new MediaDescription.Builder()
-                        .setMediaId(row.id).setTitle(row.label).setSubtitle(row.subtitle).build(), MediaBrowser.MediaItem.FLAG_PLAYABLE));
+                boolean artists = ARTISTS_ID.equals(parentId);
+                List<CarLibrary.Row> rows = artists ? library.artists() : library.folders();
+                if (artists) AlbumArtProvider.publish(rows);
+                for (CarLibrary.Row row : rows) {
+                    MediaDescription.Builder description = new MediaDescription.Builder()
+                        .setMediaId(row.id).setTitle(row.label).setSubtitle(row.subtitle);
+                    if (artists) description.setIconUri(AlbumArtProvider.uri(this, row.tracks));
+                    items.add(new MediaBrowser.MediaItem(description.build(), MediaBrowser.MediaItem.FLAG_PLAYABLE));
                 }
             } catch (org.json.JSONException invalid) {
                 android.util.Log.w("Soundkeeper", "Cannot read music library", invalid);
@@ -1065,14 +1069,18 @@ public class SoundscapePlaybackService extends MediaBrowserService {
      * to avoid sending the full splash bitmap through the session binder.
      */
     private android.graphics.Bitmap artwork() {
-        if (artwork != null) return artwork;
+        if (artwork == null) artwork = splash(getResources(), ARTWORK_PX);
+        return artwork;
+    }
+
+    static android.graphics.Bitmap splash(android.content.res.Resources resources, int size) {
         android.graphics.BitmapFactory.Options bounds = new android.graphics.BitmapFactory.Options();
         bounds.inJustDecodeBounds = true;
-        android.graphics.BitmapFactory.decodeResource(getResources(), R.drawable.launch_sphere, bounds);
+        android.graphics.BitmapFactory.decodeResource(resources, R.drawable.launch_sphere, bounds);
         android.graphics.BitmapFactory.Options options = new android.graphics.BitmapFactory.Options();
-        options.inSampleSize = Math.max(1, Integer.highestOneBit(Math.max(bounds.outWidth, bounds.outHeight) / ARTWORK_PX));
-        artwork = android.graphics.BitmapFactory.decodeResource(getResources(), R.drawable.launch_sphere, options);
-        return artwork;
+        options.inSampleSize = Math.max(1, Integer.highestOneBit(Math.max(bounds.outWidth, bounds.outHeight) / size));
+        options.inScaled = false;
+        return android.graphics.BitmapFactory.decodeResource(resources, R.drawable.launch_sphere, options);
     }
 
     private static final int ARTWORK_PX = 512;

@@ -22,6 +22,7 @@ final class CarLibrary {
 
     static final class Row {
         final String label, subtitle, id;
+        final List<String> tracks = new ArrayList<>();
         Row(String label, String subtitle, String... choice) {
             this.label = label;
             this.subtitle = subtitle;
@@ -61,16 +62,19 @@ final class CarLibrary {
     }
 
     List<Row> artists() {
-        TreeMap<String, Set<String>> groups = new TreeMap<>(ORDER);
+        TreeMap<String, TreeMap<String, Row>> groups = new TreeMap<>(ORDER);
         for (JSONObject song : songs) {
-            groups.computeIfAbsent(tag(song, "artist"), ignored -> new TreeSet<>(ORDER)).add(tag(song, "album"));
+            String artist = tag(song, "artist");
+            String album = tag(song, "album");
+            Row row = groups.computeIfAbsent(artist, ignored -> new TreeMap<>(ORDER))
+                .computeIfAbsent(album, ignored -> new Row(artist, album, "artist", artist, album));
+            String path = song.optString("filePath");
+            if (!path.isEmpty()) row.tracks.add(path);
         }
         List<Row> rows = new ArrayList<>();
         for (String artist : groups.keySet()) {
             rows.add(new Row(artist, "All songs", "artist", artist));
-            for (String album : groups.get(artist)) {
-                rows.add(new Row(artist, album, "artist", artist, album));
-            }
+            rows.addAll(groups.get(artist).values());
         }
         return rows;
     }
