@@ -81,7 +81,7 @@ public class SoundscapePlaybackService extends MediaBrowserService {
     private static final String CONTENT_STYLE_BROWSABLE_HINT = "android.media.browse.CONTENT_STYLE_BROWSABLE_HINT";
     private static final int CONTENT_STYLE_LIST = 1;
     private static final String CONTENT_STYLE_SINGLE_ITEM_HINT = "android.media.browse.CONTENT_STYLE_SINGLE_ITEM_HINT";
-    private static final int CONTENT_STYLE_CATEGORY_GRID = 4;
+    private static final int CONTENT_STYLE_CATEGORY_LIST = 3;
 
     static final String ACTION_PLAY = "com.thockdown.soundscapes.PLAY";
     static final String ACTION_PAUSE = "com.thockdown.soundscapes.PAUSE";
@@ -159,7 +159,6 @@ public class SoundscapePlaybackService extends MediaBrowserService {
             // Pause is the only way to silence (SoundscapeSession): a stop from a media controller is one.
             @Override public void onStop() { Transport.request(SoundscapePlaybackService.this, Transport.Source.MEDIA, Transport.Intent.PAUSE, "stop", () -> pause()); }
             @Override public void onPlayFromMediaId(String mediaId, Bundle extras) {
-                if (mediaId.startsWith(PLACEHOLDER)) return;
                 Transport.request(SoundscapePlaybackService.this, Transport.Source.MEDIA, Transport.Intent.CATALOG, mediaId, () -> playFrom(mediaId));
             }
             @Override public void onSeekTo(long positionMs) {
@@ -492,7 +491,6 @@ public class SoundscapePlaybackService extends MediaBrowserService {
 
     private static final int TILE_PX = 256;
     private static final String PRESET = "home:recall:";
-    private static final String PLACEHOLDER = "home:placeholder:";
     private static final String SAVE = "home:save";
     private static final String DELETE_MENU = "home:delete-menu";
     private static final String DELETE_PRESET = "home:delete:";
@@ -506,8 +504,8 @@ public class SoundscapePlaybackService extends MediaBrowserService {
 
     private void homeItems(List<MediaBrowser.MediaItem> items, boolean deleting) throws org.json.JSONException {
         if (!deleting) items.add(mixHeard(this)
-            ? playable("home:pause", "Pause playback", null, null)
-            : playable(OPEN_PLAYER, "Resume playback", null, null));
+            ? presetRow("home:pause", "Pause playback", null, R.drawable.ic_auto_pause_fill)
+            : presetRow(OPEN_PLAYER, "Resume playback", null, R.drawable.ic_auto_play_arrow_fill));
         ListeningPresets presets = ListeningPresets.load(this);
         LibraryView library = LibraryView.of(music.catalog());
         for (int i = 0; i < presets.size(); i++) {
@@ -519,30 +517,25 @@ public class SoundscapePlaybackService extends MediaBrowserService {
             String id = presets.id(i);
             String title = ListeningPresets.title(state, music.stageLabel(state.getString("stage")), scene);
             String subtitle = ListeningPresets.musicLine(state, library);
-            items.add(playable((deleting ? DELETE_PRESET : PRESET) + id, title, subtitle, null));
+            String mode = state.getString("playMode");
+            int icon = "artist".equals(mode) ? R.drawable.ic_auto_person
+                : "folder".equals(mode) ? R.drawable.ic_auto_folder : R.drawable.ic_auto_shuffle;
+            items.add(presetRow((deleting ? DELETE_PRESET : PRESET) + id, title, subtitle, icon));
         }
         if (!deleting) {
-            items.add(presetTile(SAVE, "Tap to save", R.drawable.ic_auto_save, MediaBrowser.MediaItem.FLAG_PLAYABLE));
-            items.add(presetTile(DELETE_MENU, "Delete a preset", R.drawable.ic_auto_delete, MediaBrowser.MediaItem.FLAG_BROWSABLE));
-            if (getPackageName().endsWith(".dev")) {
-                int[] icons = { R.drawable.ic_auto_blur_circular, R.drawable.ic_auto_charger,
-                    R.drawable.ic_auto_genres, R.drawable.ic_auto_triangle_circle };
-                for (int i = 0; i < icons.length; i++) {
-                    int slot = i + 3;
-                    items.add(presetTile(PLACEHOLDER + slot, "Tile " + slot, icons[i], MediaBrowser.MediaItem.FLAG_PLAYABLE));
-                }
-            }
+            items.add(presetRow(SAVE, "Tap to save", null, R.drawable.ic_auto_save));
+            items.add(presetRow(DELETE_MENU, "Delete a preset", null, R.drawable.ic_auto_delete));
         }
     }
 
-    private MediaBrowser.MediaItem presetTile(String id, String label, int icon, int flags) {
+    private MediaBrowser.MediaItem presetRow(String id, String label, String subtitle, int icon) {
         Bundle extras = new Bundle();
-        // Experiment: ask for matching tiles. Hosts may ignore category styling on playable Save.
-        extras.putInt(CONTENT_STYLE_SINGLE_ITEM_HINT, CONTENT_STYLE_CATEGORY_GRID);
-        extras.putInt(CONTENT_STYLE_PLAYABLE_HINT, CONTENT_STYLE_LIST);
+        // Hosts may fall back to ordinary list rows for playable items.
+        extras.putInt(CONTENT_STYLE_SINGLE_ITEM_HINT, CONTENT_STYLE_CATEGORY_LIST);
+        int flags = DELETE_MENU.equals(id) ? MediaBrowser.MediaItem.FLAG_BROWSABLE : MediaBrowser.MediaItem.FLAG_PLAYABLE;
         android.net.Uri uri = android.net.Uri.parse("android.resource://" + getPackageName() + "/" + icon);
         return new MediaBrowser.MediaItem(new MediaDescription.Builder()
-            .setMediaId(id).setTitle(label).setIconUri(uri).setExtras(extras).build(), flags);
+            .setMediaId(id).setTitle(label).setSubtitle(subtitle).setIconUri(uri).setExtras(extras).build(), flags);
     }
 
     // Runs inside a Transport request (TransportContractTest).
