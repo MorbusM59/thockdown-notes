@@ -66,9 +66,9 @@ final class CarLibrary {
         }
         List<Row> rows = new ArrayList<>();
         for (String artist : groups.keySet()) {
-            rows.add(new Row(artist, "artist", artist));
+            rows.add(new Row("\u2605 " + artist, "artist", artist));
             for (String album : groups.get(artist)) {
-                rows.add(new Row("\u2666\ufe0e " + album, "artist", artist, album));
+                rows.add(new Row("\u00a0\u00a0\u00a0\u00a0\u00a0" + album, "artist", artist, album));
             }
         }
         return rows;
