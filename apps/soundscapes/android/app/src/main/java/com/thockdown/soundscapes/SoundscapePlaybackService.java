@@ -80,6 +80,8 @@ public class SoundscapePlaybackService extends MediaBrowserService {
     private static final String CONTENT_STYLE_PLAYABLE_HINT = "android.media.browse.CONTENT_STYLE_PLAYABLE_HINT";
     private static final String CONTENT_STYLE_BROWSABLE_HINT = "android.media.browse.CONTENT_STYLE_BROWSABLE_HINT";
     private static final int CONTENT_STYLE_LIST = 1;
+    private static final String CONTENT_STYLE_SINGLE_ITEM_HINT = "android.media.browse.CONTENT_STYLE_SINGLE_ITEM_HINT";
+    private static final int CONTENT_STYLE_CATEGORY_GRID = 4;
 
     static final String ACTION_PLAY = "com.thockdown.soundscapes.PLAY";
     static final String ACTION_PAUSE = "com.thockdown.soundscapes.PAUSE";
@@ -516,9 +518,19 @@ public class SoundscapePlaybackService extends MediaBrowserService {
             items.add(playable((deleting ? DELETE_PRESET : PRESET) + id, title, subtitle, null));
         }
         if (!deleting) {
-            items.add(playable(SAVE, "Tap to save the current settings as a new preset.", null, null));
-            items.add(node(DELETE_MENU, "Delete a preset...", CONTENT_STYLE_LIST));
+            items.add(presetTile(SAVE, "Tap to save", R.drawable.ic_auto_save, MediaBrowser.MediaItem.FLAG_PLAYABLE));
+            items.add(presetTile(DELETE_MENU, "Delete a preset", R.drawable.ic_auto_delete, MediaBrowser.MediaItem.FLAG_BROWSABLE));
         }
+    }
+
+    private MediaBrowser.MediaItem presetTile(String id, String label, int icon, int flags) {
+        Bundle extras = new Bundle();
+        // Experiment: ask for matching tiles. Hosts may ignore category styling on playable Save.
+        extras.putInt(CONTENT_STYLE_SINGLE_ITEM_HINT, CONTENT_STYLE_CATEGORY_GRID);
+        extras.putInt(CONTENT_STYLE_PLAYABLE_HINT, CONTENT_STYLE_LIST);
+        android.net.Uri uri = android.net.Uri.parse("android.resource://" + getPackageName() + "/" + icon);
+        return new MediaBrowser.MediaItem(new MediaDescription.Builder()
+            .setMediaId(id).setTitle(label).setIconUri(uri).setExtras(extras).build(), flags);
     }
 
     // Runs inside a Transport request (TransportContractTest).
