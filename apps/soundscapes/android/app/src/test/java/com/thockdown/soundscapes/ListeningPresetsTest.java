@@ -34,9 +34,9 @@ public class ListeningPresetsTest {
         LibraryView library = LibraryView.of("{}");
         library.sets.add(new LibraryView.SetRow(1,"Set A",true));
         library.sets.add(new LibraryView.SetRow(2,"Set B",true));
-        assertEquals("Random: All sets (#Rock/#Calm)", ListeningPresets.musicLine(saved,library));
+        assertEquals("Random: All sets <Rock|Calm>", ListeningPresets.musicLine(saved,library));
         library.sets.add(new LibraryView.SetRow(3,"Set C",false));
-        assertEquals("Random: Set A | Set B (#Rock/#Calm)", ListeningPresets.musicLine(saved,library));
+        assertEquals("Random: Set A | Set B <Rock|Calm>", ListeningPresets.musicLine(saved,library));
         ListeningPresets.applyPool(catalog, unfiltered);
         assertFalse(catalog.has("tagFilters"));
     }

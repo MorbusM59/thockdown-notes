@@ -24,12 +24,12 @@ public class CarTagsTest {
         assertEquals("[tag:genre:jazz, tag:genre:rock, tag:subgenre:indie, tag:mood:calm, tag:mood:fast, tag:grouping:live, tag:soundkeeper:calm, tag:soundkeeper:road]", ids(all).toString());
         assertNull(all.clearLabel());
         CarTags rock = new CarTags(all.select("tag:genre:rock"));
-        assertEquals("Clear filter: #Rock", rock.clearLabel());
+        assertEquals("Rock", rock.clearLabel());
         assertFalse(ids(rock).contains("tag:genre:jazz"));
         assertNull(rock.select("tag:genre:rock"));
         CarTags calm = new CarTags(rock.select("tag:mood:calm"));
         assertEquals("[tag:subgenre:indie, tag:grouping:live, tag:soundkeeper:road]", ids(calm).toString());
-        assertEquals("Clear filter: #Rock | #Calm", calm.clearLabel());
+        assertEquals("Rock | Calm", calm.clearLabel());
         assertNull(calm.select("tag:soundkeeper:calm"));
         CarTags cleared = new CarTags(calm.select(CarTags.CLEAR));
         assertNull(cleared.clearLabel());

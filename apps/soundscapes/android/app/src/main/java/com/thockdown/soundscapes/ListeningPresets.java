@@ -82,9 +82,9 @@ final class ListeningPresets {
         JSONArray filters = state.optJSONArray("tagFilters");
         java.util.List<String> tags = new java.util.ArrayList<>();
         for (int i = 0; filters != null && i < filters.length(); i++) {
-            tags.add("#" + filters.getJSONObject(i).getString("name"));
+            tags.add(filters.getJSONObject(i).getString("name"));
         }
-        return label + ": " + sets + (tags.isEmpty() ? "" : " (" + String.join("/", tags) + ")");
+        return label + ": " + sets + (tags.isEmpty() ? "" : " <" + String.join("|", tags) + ">");
     }
 
     JSONObject settings(int index) throws JSONException {

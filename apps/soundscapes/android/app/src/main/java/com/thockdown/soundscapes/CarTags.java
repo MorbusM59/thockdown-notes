@@ -92,9 +92,9 @@ final class CarTags {
         if (filters.length() == 0) return null;
         List<String> names = new ArrayList<>();
         for (int i = 0; i < filters.length(); i++) {
-            names.add("#" + filters.getJSONObject(i).getString("name"));
+            names.add(filters.getJSONObject(i).getString("name"));
         }
-        return "Clear filter: " + String.join(" | ", names);
+        return String.join(" | ", names);
     }
 
     List<Row> rows() { return rows; }
