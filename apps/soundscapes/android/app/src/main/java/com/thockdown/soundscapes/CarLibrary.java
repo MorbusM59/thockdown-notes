@@ -99,13 +99,18 @@ final class CarLibrary {
 
     private static final class Folder {
         final TreeMap<String, Folder> children = new TreeMap<>(ORDER);
-        boolean hasTracks;
+        final List<String> direct = new ArrayList<>();
 
-        void append(List<Row> rows, String parent, String indent) {
+        void append(List<Row> rows, String parent, String indent, Row parentRow) {
             for (String name : children.keySet()) {
                 String full = parent.isEmpty() ? name : parent + "/" + name;
-                rows.add(new Row(indent + name, null, "folder", full));
-                children.get(name).append(rows, full, indent + ".../");
+                Folder child = children.get(name);
+                Row row = new Row(indent + name, null, "folder", full);
+                rows.add(row);
+                // Prefer local tracks, then descendants in the same order as the list.
+                row.tracks.addAll(child.direct);
+                child.append(rows, full, indent + ".../", row);
+                if (parentRow != null) parentRow.tracks.addAll(row.tracks);
             }
         }
     }
@@ -117,19 +122,19 @@ final class CarLibrary {
             for (String part : directory(song.optString("filePath"))) {
                 node = node.children.computeIfAbsent(part, ignored -> new Folder());
             }
-            node.hasTracks = true;
+            node.direct.add(song.optString("filePath"));
         }
         List<Row> rows = new ArrayList<>();
         // Hide the common container, keeping its children even when only one artist exists.
-        if (root.children.size() == 1 && !root.hasTracks) {
+        if (root.children.size() == 1 && root.direct.isEmpty()) {
             String name = root.children.firstKey();
             Folder only = root.children.get(name);
             if (!only.children.isEmpty()) {
-                only.append(rows, name, "");
+                only.append(rows, name, "", null);
                 return rows;
             }
         }
-        root.append(rows, "", "");
+        root.append(rows, "", "", null);
         return rows;
     }
 

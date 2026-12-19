@@ -54,6 +54,19 @@ public class CarLibraryTest {
         assertEquals("[Rock, .../A, .../.../One, .../.../Two]", labels(library.folders()).toString());
     }
 
+    @Test public void folderCoversPreferLocalTracksThenChildrenWithinSelectedSets() throws Exception {
+        String catalog = CATALOG.replace("Music/Jazz/B/One/z.mp3", "Music/Rock/local.mp3")
+            .replace("Music/Jazz/C/One/w.mp3", "Music/Rock/excluded.mp3");
+        List<CarLibrary.Row> rows = new CarLibrary(catalog).folders();
+        assertEquals("Rock", rows.get(0).label);
+        assertEquals(3, rows.get(0).tracks.size());
+        assertEquals("Music/Rock/local.mp3", rows.get(0).tracks.get(0));
+        assertEquals("Music/Rock/A/One/y.mp3", rows.get(0).tracks.get(1));
+        assertEquals(rows.get(0).tracks.subList(1, 3), rows.get(1).tracks);
+        assertEquals(1, rows.get(2).tracks.size());
+        assertTrue(rows.get(3).tracks.get(0).endsWith("Two%2Fx.mp3"));
+    }
+
     @Test public void flattenedFoldersKeepTheirFullIdentity() throws Exception {
         CarLibrary library = new CarLibrary(CATALOG);
         List<CarLibrary.Row> rows = library.folders();

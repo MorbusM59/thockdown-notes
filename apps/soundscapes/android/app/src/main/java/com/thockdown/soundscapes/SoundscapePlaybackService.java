@@ -441,11 +441,11 @@ public class SoundscapePlaybackService extends MediaBrowserService {
                 CarLibrary library = new CarLibrary(music.catalog());
                 boolean artists = ARTISTS_ID.equals(parentId);
                 List<CarLibrary.Row> rows = artists ? library.artists() : library.folders();
-                if (artists) AlbumArtProvider.publish(rows);
+                AlbumArtProvider.publish(parentId, rows);
                 for (CarLibrary.Row row : rows) {
                     MediaDescription.Builder description = new MediaDescription.Builder()
                         .setMediaId(row.id).setTitle(row.label).setSubtitle(row.subtitle);
-                    if (artists) description.setIconUri(AlbumArtProvider.uri(this, row.tracks));
+                    description.setIconUri(AlbumArtProvider.uri(this, row.tracks));
                     items.add(new MediaBrowser.MediaItem(description.build(), MediaBrowser.MediaItem.FLAG_PLAYABLE));
                 }
             } catch (org.json.JSONException invalid) {

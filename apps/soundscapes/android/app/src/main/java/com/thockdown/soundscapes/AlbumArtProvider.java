@@ -21,10 +21,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
-/** Only returns thumbnails for the published Artists list. Never accepts a file path from a client. */
+/** Only returns thumbnails for the published Artists and Folders lists. Never accepts a file path from a client. */
 public final class AlbumArtProvider extends ContentProvider {
     private static final int SIDE = 256;
     private static final String SPLASH = "splash";
+    // A refresh of one list must not invalidate artwork still visible in the other.
+    private static final Map<String, Map<List<String>, String>> byList = new HashMap<>();
     private static Map<List<String>, String> tokens = Collections.emptyMap();
     private static volatile Map<String, List<String>> tracks = Collections.emptyMap();
     private final LruCache<String, byte[]> thumbnails = new LruCache<>(32);
@@ -41,18 +43,23 @@ public final class AlbumArtProvider extends ContentProvider {
     }
 
     // Only the browser service main thread publishes rows and creates their URIs.
-    static void publish(List<CarLibrary.Row> rows) {
+    static void publish(String listId, List<CarLibrary.Row> rows) {
         Map<List<String>, String> next = new HashMap<>();
-        Map<String, List<String>> sources = new HashMap<>();
+
         for (CarLibrary.Row row : rows) {
             if (row.tracks.isEmpty()) continue;
-            String token = tokens.get(row.tracks);
-            if (token == null) token = UUID.randomUUID().toString();
-            next.put(row.tracks, token);
-            sources.put(token, row.tracks);
+            next.computeIfAbsent(row.tracks, files -> {
+                String token = tokens.get(files);
+                return token != null ? token : UUID.randomUUID().toString();
+            });
         }
+        byList.put(listId, next);
+        Map<List<String>, String> combined = new HashMap<>();
+        for (Map<List<String>, String> list : byList.values()) combined.putAll(list);
+        Map<String, List<String>> sources = new HashMap<>();
+        combined.forEach((files, token) -> sources.put(token, files));
         tracks = sources;
-        tokens = next;
+        tokens = combined;
     }
 
     static Uri uri(Context context, List<String> files) {
