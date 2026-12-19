@@ -1,0 +1,52 @@
+package com.thockdown.soundscapes;
+
+import org.json.JSONObject;
+import org.junit.Test;
+import java.util.ArrayList;
+import java.util.List;
+import static org.junit.Assert.*;
+
+public class CarLibraryTest {
+    private static final String CATALOG = "{sets:[{slot:11},{slot:12}],activeSetIds:[11],filter:{enabled:true,query:'old'},songs:["
+        + "{setIds:[11],artist:'A',album:'Two',filePath:'content://music/tree/id/document/primary%3AMusic%2FRock%2FA%2FTwo%2Fx.mp3'},"
+        + "{setIds:[11],artist:'A',album:'One',filePath:'Music/Rock/A/One/y.mp3'},"
+        + "{setIds:[11],artist:'B',album:'One',filePath:'Music/Jazz/B/One/z.mp3'},"
+        + "{setIds:[12],artist:'C',album:'One',filePath:'Music/Jazz/C/One/w.mp3'}]}";
+
+    private List<String> labels(List<CarLibrary.Row> rows) {
+        List<String> result = new ArrayList<>();
+        for (CarLibrary.Row row : rows) result.add(row.label);
+        return result;
+    }
+
+    @Test public void artistAndAlbumRowsRespectBaseSets() throws Exception {
+        CarLibrary library = new CarLibrary(CATALOG);
+        assertEquals("[A, A | One, A | Two, B, B | One]", labels(library.artists()).toString());
+        String album = library.select(library.artists().get(1).id);
+        JSONObject selected = new JSONObject(album);
+        assertEquals("One", selected.getJSONArray("libraryChoice").getString(2));
+        assertFalse(selected.getJSONObject("filter").getBoolean("enabled"));
+        assertEquals(5, new CarLibrary(album).artists().size());
+        String other = new CarLibrary(album).select("set:12");
+        assertFalse(new JSONObject(other).has("libraryChoice"));
+        assertEquals("[C, C | One]", labels(new CarLibrary(other).artists()).toString());
+        assertNull(new CarLibrary(other).select(library.artists().get(0).id));
+        String all = new CarLibrary(other).select("set:all");
+        assertEquals(7, new CarLibrary(all).artists().size());
+    }
+
+    @Test public void commonContainerWithLooseTracksIsStillHidden() throws Exception {
+        CarLibrary library = new CarLibrary(CATALOG.replace("Music/Jazz/B/One/z.mp3", "Music/z.mp3"));
+        assertEquals("[Rock, .../A, .../.../One, .../.../Two]", labels(library.folders()).toString());
+    }
+
+    @Test public void flattenedFoldersKeepTheirFullIdentity() throws Exception {
+        CarLibrary library = new CarLibrary(CATALOG);
+        List<CarLibrary.Row> rows = library.folders();
+        assertEquals("[Jazz, .../B, .../.../One, Rock, .../A, .../.../One, .../.../Two]", labels(rows).toString());
+        assertNotEquals(rows.get(2).id, rows.get(5).id);
+        JSONObject selected = new JSONObject(library.select(rows.get(4).id));
+        assertEquals("Music/Rock/A", selected.getJSONArray("libraryChoice").getString(1));
+        assertEquals("folder", selected.getString("playMode"));
+    }
+}

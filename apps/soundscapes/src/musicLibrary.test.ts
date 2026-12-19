@@ -215,3 +215,25 @@ describe('single files as sources', () => {
     expect(deleted.catalog.songs[0]!.filePath).toBe(viaTree);
   });
 });
+
+describe('Android Auto Library selections', () => {
+  const songs = [
+    { ...song(1, [1]), artist: 'A', album: 'One', filePath: 'Music/Rock/a.mp3' },
+    { ...song(2, [1]), artist: 'A', album: 'Two', filePath: 'content://music/tree/id/document/primary%3AMusic%2FRock%2FA%2Fb.mp3' },
+    { ...song(3, [2]), artist: 'A', album: 'One', filePath: 'Music/Rock/c.mp3' },
+    { ...song(4, [1]), artist: 'B', album: 'One', filePath: 'Music/Rock Live/d.mp3' },
+  ];
+  const ids = (libraryChoice: MusicCatalog['libraryChoice']) =>
+    poolOf(sanitizeCatalog({ ...catalog, songs, libraryChoice }), rotation).map(entry => entry.id).sort();
+
+  it('matches the whole artist or one album within the base sets', () => {
+    expect(ids(['artist', 'A'])).toEqual([1, 2]);
+    expect(ids(['artist', 'A', 'One'])).toEqual([1]);
+    expect(ids(undefined)).toEqual([1, 2, 4]);
+  });
+
+  it('includes children but excludes similar names and tracks in other sets', () => {
+    expect(ids(['folder', 'Music/Rock'])).toEqual([1, 2]);
+    expect(ids(['folder', 'Music/Rock/A'])).toEqual([2]);
+  });
+});

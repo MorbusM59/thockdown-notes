@@ -72,7 +72,10 @@ public class SoundscapePlaybackService extends MediaBrowserService {
     static final String FILTERS_ID = "filters";
     static final String CONTROLS_ID = "controls";
     /** Playable ids that are not soundscapes: a set to toggle, a filter to use ("filter:" alone switches it off), a control. */
-    private static final String SET_PREFIX = "set:";
+    private static final String SET_PREFIX = CarLibrary.SET_PREFIX;
+    private static final String LIBRARY_ID = "library";
+    private static final String ARTISTS_ID = "library:artists";
+    private static final String FOLDERS_ID = "library:folders";
     private static final String FILTER_PREFIX = "filter:";
     static final String CONTROL_PREFIX = "control:";
     // The browse content styles a car honours (Android Auto's media browse extras).
@@ -426,9 +429,24 @@ public class SoundscapePlaybackService extends MediaBrowserService {
             // Browsable nodes rather than playable items at the root: Android
             // Auto shows a root's browsable children as its tabs. All tabs use lists.
             items.add(node(CONTROLS_ID, "Presets", CONTENT_STYLE_LIST));
-            items.add(node(SOUNDSCAPES_ID, "Scenes", CONTENT_STYLE_LIST));
-            items.add(node(SETS_ID, "Sets", CONTENT_STYLE_LIST));
+            items.add(node(LIBRARY_ID, "Library", CONTENT_STYLE_LIST));
             items.add(node(FILTERS_ID, "Filters", CONTENT_STYLE_LIST));
+        } else if (LIBRARY_ID.equals(parentId)) {
+            items.add(category(SOUNDSCAPES_ID, "Soundscapes", "fa-cloud-moon-rain"));
+            items.add(category(ARTISTS_ID, "Artists", "fa-user"));
+            items.add(category(FOLDERS_ID, "Folders", "fa-folder-tree"));
+            items.add(category(SETS_ID, "Sets", "fa-layer-group"));
+        } else if (ARTISTS_ID.equals(parentId) || FOLDERS_ID.equals(parentId)) {
+            try {
+                CarLibrary library = new CarLibrary(music.catalog());
+                // Keep potentially long lists text-only to avoid sending a bitmap per album.
+                for (CarLibrary.Row row : ARTISTS_ID.equals(parentId) ? library.artists() : library.folders()) {
+                    items.add(new MediaBrowser.MediaItem(new MediaDescription.Builder()
+                        .setMediaId(row.id).setTitle(row.label).build(), MediaBrowser.MediaItem.FLAG_PLAYABLE));
+                }
+            } catch (org.json.JSONException invalid) {
+                android.util.Log.w("Soundkeeper", "Cannot read music library", invalid);
+            }
         } else if (SOUNDSCAPES_ID.equals(parentId)) {
             String selected = soundscape.currentId();
             for (SoundscapeSession.Entry entry : soundscape.entries()) {
@@ -437,6 +455,7 @@ public class SoundscapePlaybackService extends MediaBrowserService {
             }
         } else if (SETS_ID.equals(parentId)) {
             LibraryView library = LibraryView.of(music.catalog());
+            items.add(browseRow(SET_PREFIX + CarLibrary.ALL, "All pools", null, icons().action("fa-layer-group", false)));
             for (LibraryView.SetRow set : library.sets) {
                 items.add(browseRow(SET_PREFIX + set.id, set.name, null,
                     icons().assigned("sets", String.valueOf(set.id), set.icon, set.name, set.active)));
@@ -531,10 +550,17 @@ public class SoundscapePlaybackService extends MediaBrowserService {
     }
 
     private MediaBrowser.MediaItem browseRow(String id, String label, String subtitle, android.graphics.Bitmap bitmap) {
+        return listRow(id, label, subtitle, bitmap, DELETE_MENU.equals(id) ? MediaBrowser.MediaItem.FLAG_BROWSABLE : MediaBrowser.MediaItem.FLAG_PLAYABLE);
+    }
+
+    private MediaBrowser.MediaItem category(String id, String label, String icon) {
+        return listRow(id, label, null, icons().action(icon, false), MediaBrowser.MediaItem.FLAG_BROWSABLE);
+    }
+
+    private MediaBrowser.MediaItem listRow(String id, String label, String subtitle, android.graphics.Bitmap bitmap, int flags) {
         Bundle extras = new Bundle();
-        // Hosts may fall back to ordinary list rows for playable items.
         extras.putInt(CONTENT_STYLE_SINGLE_ITEM_HINT, CONTENT_STYLE_CATEGORY_LIST);
-        int flags = DELETE_MENU.equals(id) ? MediaBrowser.MediaItem.FLAG_BROWSABLE : MediaBrowser.MediaItem.FLAG_PLAYABLE;
+        extras.putInt(CONTENT_STYLE_PLAYABLE_HINT, CONTENT_STYLE_LIST);
         return new MediaBrowser.MediaItem(new MediaDescription.Builder()
             .setMediaId(id).setTitle(label).setSubtitle(subtitle).setIconBitmap(bitmap).setExtras(extras).build(), flags);
     }
@@ -607,11 +633,15 @@ public class SoundscapePlaybackService extends MediaBrowserService {
             } catch (org.json.JSONException invalid) {
                 android.util.Log.w("Soundkeeper", "Cannot apply listening preset", invalid);
             }
-        } else if (mediaId.startsWith(SET_PREFIX)) {
+        } else if (mediaId.startsWith(SET_PREFIX) || mediaId.startsWith(CarLibrary.PREFIX)) {
             try {
-                editCatalog("set", Integer.parseInt(mediaId.substring(SET_PREFIX.length())));
-            } catch (NumberFormatException ignored) {
-                // Not an id this service wrote.
+                String selected = new CarLibrary(music.catalog()).select(mediaId);
+                if (selected == null) return;
+                music.setChannel(true, false);
+                music.restoreCatalog(selected, true);
+                music.startHome(false, () -> {});
+            } catch (org.json.JSONException invalid) {
+                android.util.Log.w("Soundkeeper", "Cannot play library selection", invalid);
             }
         } else if (mediaId.startsWith(FILTER_PREFIX)) {
             editCatalog("filter", mediaId.substring(FILTER_PREFIX.length()));
@@ -685,6 +715,8 @@ public class SoundscapePlaybackService extends MediaBrowserService {
             if (service == null) return;
             service.songLibrary = null;
             service.notifyChildrenChanged(SETS_ID);
+            service.notifyChildrenChanged(ARTISTS_ID);
+            service.notifyChildrenChanged(FOLDERS_ID);
             if (service.menu.mode == PlaybackMenu.Mode.SONG || service.menu.mode == PlaybackMenu.Mode.SCENE) service.refresh();
             service.notifyChildrenChanged(FILTERS_ID);
             // The Filter off tile comes and goes with the filter.

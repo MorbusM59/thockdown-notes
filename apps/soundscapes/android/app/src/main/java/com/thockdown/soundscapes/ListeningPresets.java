@@ -33,6 +33,7 @@ final class ListeningPresets {
         return new JSONObject().put("activeSetIds", new JSONArray(sets))
             .put("filter", new JSONObject().put("query", filter.optString("query"))
                 .put("enabled", filter.optBoolean("enabled", false)))
+            .put("libraryChoice", catalog.optJSONArray("libraryChoice"))
             .put("playMode", catalog.optString("playMode", "mix"))
             .put("stage", stage).put("scene", scene)
             .put("music", music).put("ambience", ambience)
@@ -40,6 +41,7 @@ final class ListeningPresets {
     }
 
     static void applyPool(JSONObject catalog, JSONObject snapshot) throws JSONException {
+        catalog.put("libraryChoice", snapshot.optJSONArray("libraryChoice"));
         for (String key : new String[]{"activeSetIds", "filter", "playMode"}) {
             catalog.put(key, snapshot.get(key));
         }

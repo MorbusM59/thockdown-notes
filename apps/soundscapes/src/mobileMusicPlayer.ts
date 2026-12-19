@@ -347,7 +347,7 @@ const actions = {
     void playSong(id)
   },
   selectSlot(slot: PlaylistSlot, selection: Parameters<NowPlaying['selectSlot']>[1]) {
-    commit({ ...catalog, activeSetIds: getNextActiveSlotsForSelection(catalog.activeSetIds, slot, selection) })
+    commit({ ...catalog, libraryChoice: undefined, activeSetIds: getNextActiveSlotsForSelection(catalog.activeSetIds, slot, selection) })
   },
   async createMusicSet() {
     const created = createSet(catalog)

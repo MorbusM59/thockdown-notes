@@ -35,6 +35,7 @@ import {
 import {
   createPoolMatcher,
   songArtistText,
+  songAlbumText,
   songPathParts,
   isAudioFilePath,
   defaultMusicSetName,
@@ -71,6 +72,8 @@ export interface MusicCatalog {
   folders: CatalogFolder[];
   /** The sets that play: a song is in the pool when it is in one of them and passes the filter. */
   activeSetIds: number[];
+  /** Android Auto's selection within the active sets, separate from free-text search. */
+  libraryChoice?: ['artist', string, string?] | ['folder', string];
   filter: MusicPoolFilter;
   /** How the pool plays: priority, natural folder order, or artist and album. */
   playMode: PlayMode;
@@ -162,6 +165,10 @@ export function sanitizeCatalog(input: unknown): MusicCatalog {
     sets: Array.isArray(stored.sets) ? stored.sets : [],
     folders: Array.isArray(stored.folders) ? stored.folders : [],
     activeSetIds: Array.isArray(stored.activeSetIds) ? stored.activeSetIds : [],
+    ...(Array.isArray(stored.libraryChoice) && stored.libraryChoice.every(value => typeof value === 'string') &&
+      ((stored.libraryChoice[0] === 'folder' && stored.libraryChoice.length === 2) ||
+       (stored.libraryChoice[0] === 'artist' && [2, 3].includes(stored.libraryChoice.length)))
+      ? { libraryChoice: stored.libraryChoice } : {}),
     filter: sanitizePoolFilter(stored.filter),
     playMode: sanitizePlayMode(stored.playMode),
     recentFilters: Array.isArray(stored.recentFilters)
@@ -180,7 +187,7 @@ export function createSet(catalog: MusicCatalog): { catalog: MusicCatalog; slot:
   const slot = Math.max(MAX_FACTORY_PLAYLIST_SLOT, ...catalog.sets.map((set) => set.slot)) + 1;
   const set: MusicSet = { slot, name: defaultMusicSetName(catalog.sets), icon: null };
   // A new set is active at once: whatever is added to it plays (the desktop activates a set as it fills).
-  return { catalog: { ...catalog, sets: [...catalog.sets, set], activeSetIds: [...catalog.activeSetIds, slot] }, slot };
+  return { catalog: { ...catalog, libraryChoice: undefined, sets: [...catalog.sets, set], activeSetIds: [...catalog.activeSetIds, slot] }, slot };
 }
 
 /** A set renamed; refused (unchanged) when another set has the name or it is blank. */
@@ -223,7 +230,7 @@ export function purgeSet(catalog: MusicCatalog, slot: PlaylistSlot): { catalog: 
   // An emptied set cannot play: it leaves the pool (another stays when it was not the only one).
   const activeSetIds = emptied.activeSetIds.filter((id) => id !== slot);
   const songs = released.length === 0 ? emptied.songs : emptied.songs.map((song) => rehomed(song, released, [...kept]));
-  return { catalog: { ...emptied, songs, folders, activeSetIds }, released };
+  return { catalog: { ...emptied, songs, folders, libraryChoice: undefined, activeSetIds }, released };
 }
 
 /** Whether `path` was reached through the source `uri` (its tree, or the file itself). */
@@ -372,7 +379,17 @@ const poolMembers = new WeakMap<MusicCatalog, CatalogSong[]>();
 function membersOf(catalog: MusicCatalog): CatalogSong[] {
   const cached = poolMembers.get(catalog);
   if (cached) return cached;
-  const matches = catalog.songs.filter(createPoolMatcher({ slots: catalog.activeSetIds, filter: catalog.filter }));
+  const inPool = createPoolMatcher({ slots: catalog.activeSetIds, filter: catalog.filter });
+  const choice = catalog.libraryChoice;
+  const matches = catalog.songs.filter(song => {
+    if (!inPool(song)) return false;
+    if (!choice) return true;
+    if (choice[0] === 'artist') {
+      return songArtistText(song) === choice[1] && (choice[2] === undefined || songAlbumText(song) === choice[2]);
+    }
+    const folder = songPathParts(song.filePath).slice(0, -1).join('/');
+    return folder === choice[1] || folder.startsWith(choice[1] + '/');
+  });
   const members = catalog.playMode === 'folder' ? matches : oneEntryPerRecording(matches);
   poolMembers.set(catalog, members);
   return members;
