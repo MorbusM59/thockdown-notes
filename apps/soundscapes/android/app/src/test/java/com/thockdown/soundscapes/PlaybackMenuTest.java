@@ -70,16 +70,41 @@ public class PlaybackMenuTest {
 
     @Test public void sourceReflectsPlaybackOrderAndChannelInsteadOfLastMenu() {
         menu.buildMain(true, true, "artist");
-        assertEquals(R.drawable.ic_fa_user, menu.buttons.get(1).icon);
-        assertEquals(R.drawable.ic_fa_wave_square, menu.buttons.get(2).icon);
+        assertEquals(R.drawable.ic_fa_user, menu.buttons.get(3).icon);
+        assertEquals(R.drawable.ic_fa_wave_square, menu.buttons.get(4).icon);
         menu.buildMain(true, true, "folder");
-        assertEquals(R.drawable.ic_fa_folder_tree, menu.buttons.get(1).icon);
+        assertEquals(R.drawable.ic_fa_folder_tree, menu.buttons.get(3).icon);
         menu.buildMain(false, true, "folder");
         expect("AMBIENCE", "SCENE", "STAGE", "TIMER");
         assertEquals(R.drawable.ic_fa_podcast, menu.buttons.get(1).icon);
         menu.buildMain(true, true, "folder");
-        assertEquals("SONG", menu.buttons.get(1).command);
-        assertEquals(R.drawable.ic_fa_folder_tree, menu.buttons.get(1).icon);
+        assertEquals("SONG", menu.buttons.get(3).command);
+        assertEquals(R.drawable.ic_fa_folder_tree, menu.buttons.get(3).icon);
+    }
+
+    @Test public void groupedSkipsOnlyReplaceTheMainMusicTransport() {
+        menu.buildMain(true, true, "artist");
+        assertFalse(menu.useStandardSkips());
+        expect("nextSong", "nextArtist", "MUSIC", "SONG", "STAGE", "TIMER");
+        String artist = menu.buttons.get(1).id;
+        menu.buildMain(true, false, "folder");
+        assertFalse(menu.useStandardSkips());
+        assertNull(menu.command(artist, 100));
+        expect("nextSong", "nextFolder", "MUSIC", "SONG", "STAGE", "TIMER");
+        assertNotEquals(menu.buttons.get(0).icon, menu.buttons.get(1).icon);
+        String folder = menu.buttons.get(1).id;
+        menu.enter(PlaybackMenu.Mode.SONG, 0);
+        menu.sources("folder", true, false);
+        assertNull(menu.command(folder, 100));
+        assertFalse(menu.useStandardSkips());
+        expect("previousFolder", "nextFolder", "mix", "artist", "exit.folder", "SCENE");
+        menu.enter(null, 0);
+        menu.buildMain(true, true, "mix");
+        assertTrue(menu.useStandardSkips());
+        expect("MUSIC", "SONG", "STAGE", "TIMER");
+        menu.buildMain(false, true, "artist");
+        assertTrue(menu.useStandardSkips());
+        expect("AMBIENCE", "SCENE", "STAGE", "TIMER");
     }
 
     @Test public void disabledSourcesCanBeSelectedInsteadOfExiting() {

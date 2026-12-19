@@ -317,6 +317,8 @@ public class SoundscapePlaybackService extends MediaBrowserService {
                     MAIN.postDelayed(expireMenu, PlaybackMenu.TIMEOUT_MS);
                 }
             });
+        } else if (menu.mode == null && ("nextSong".equals(command) || "nextFolder".equals(command) || "nextArtist".equals(command))) {
+            Transport.request(this, Transport.Source.MEDIA, Transport.Intent.STEP_SONG, command, () -> songAction(command));
         } else if (menu.mode == null) {
             menu.enter(PlaybackMenu.Mode.valueOf(command), now);
         } else if ("SCENE".equals(command)) {
@@ -441,6 +443,7 @@ public class SoundscapePlaybackService extends MediaBrowserService {
                 if (id == null) feedback = "No current song";
                 else editSong(command, id);
                 break;
+            case "nextSong": music.skip(); break;
             case "previousFolder": music.jump(-1, "folder"); break;
             case "nextFolder": music.jump(1, "folder"); break;
             case "previousArtist": music.jump(-1, "artist"); break;
@@ -1066,7 +1069,7 @@ public class SoundscapePlaybackService extends MediaBrowserService {
         }
         session.setPlaybackState(state
             .setActions(PlaybackState.ACTION_PLAY | PlaybackState.ACTION_PAUSE | PlaybackState.ACTION_PLAY_PAUSE
-                | (menu.mode == null ? PlaybackState.ACTION_SKIP_TO_NEXT | PlaybackState.ACTION_SKIP_TO_PREVIOUS : 0)
+                | (menu.useStandardSkips() ? PlaybackState.ACTION_SKIP_TO_NEXT | PlaybackState.ACTION_SKIP_TO_PREVIOUS : 0)
                 | PlaybackState.ACTION_PLAY_FROM_MEDIA_ID | PlaybackState.ACTION_PLAY_FROM_SEARCH
                 | (withMusic ? PlaybackState.ACTION_SKIP_TO_QUEUE_ITEM | PlaybackState.ACTION_SEEK_TO : 0))
             .setActiveQueueItemId(heardSong == null ? MediaSession.QueueItem.UNKNOWN_ID : heardSong)

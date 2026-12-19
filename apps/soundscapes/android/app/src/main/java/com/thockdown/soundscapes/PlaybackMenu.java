@@ -116,9 +116,22 @@ final class PlaybackMenu {
         return Mode.SONG.icon;
     }
 
+    private boolean groupedSkips;
+
+    boolean useStandardSkips() {
+        return mode == null && !groupedSkips;
+    }
+
     void buildMain(boolean music, boolean scene, String order) {
         if (music != scene) volumeChannel = music ? Mode.MUSIC : Mode.AMBIENCE;
         buttons.clear();
+        // With standard skips omitted, the host uses the first two custom actions beside Play.
+        groupedSkips = music && ("artist".equals(order) || "folder".equals(order));
+        if (groupedSkips) {
+            add("nextSong", "Next song", R.drawable.ic_fa_forward_step);
+            if ("artist".equals(order)) add("nextArtist", "Next artist", R.drawable.ic_fa_forward_fast);
+            else add("nextFolder", "Next folder", R.drawable.ic_fa_forward_fast);
+        }
         add(volumeChannel.name(), "Volume", R.drawable.ic_fa_volume_high);
         add(music ? "SONG" : "SCENE", "Source", music ? songIcon(order) : Mode.SCENE.icon);
         add("STAGE", "Soundstages", Mode.STAGE.icon);
