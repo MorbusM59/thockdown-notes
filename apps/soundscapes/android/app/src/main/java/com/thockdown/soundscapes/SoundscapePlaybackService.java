@@ -67,6 +67,7 @@ import java.util.List;
  */
 public class SoundscapePlaybackService extends MediaBrowserService {
     private static final String ROOT_ID = "root";
+    private static final String SUGGESTED_ID = "suggested";
     static final String SOUNDSCAPES_ID = "soundscapes";
     static final String SETS_ID = "sets";
     static final String FILTERS_ID = "filters";
@@ -418,6 +419,10 @@ public class SoundscapePlaybackService extends MediaBrowserService {
         extras.putBoolean(CONTENT_STYLE_SUPPORTED, true);
         extras.putInt(CONTENT_STYLE_BROWSABLE_HINT, CONTENT_STYLE_LIST);
         extras.putInt(CONTENT_STYLE_PLAYABLE_HINT, CONTENT_STYLE_LIST);
+        if (rootHints != null && rootHints.getBoolean(BrowserRoot.EXTRA_SUGGESTED, false)) {
+            extras.putBoolean(BrowserRoot.EXTRA_SUGGESTED, true);
+            return new BrowserRoot(SUGGESTED_ID, extras);
+        }
         return new BrowserRoot(ROOT_ID, extras);
     }
 
@@ -476,9 +481,9 @@ public class SoundscapePlaybackService extends MediaBrowserService {
             } catch (org.json.JSONException invalid) {
                 android.util.Log.w("Soundkeeper", "Cannot read tags", invalid);
             }
-        } else if (CONTROLS_ID.equals(parentId) || DELETE_MENU.equals(parentId)) {
+        } else if (CONTROLS_ID.equals(parentId) || DELETE_MENU.equals(parentId) || SUGGESTED_ID.equals(parentId)) {
             try {
-                homeItems(items, DELETE_MENU.equals(parentId));
+                homeItems(items, parentId);
             } catch (org.json.JSONException invalid) {
                 android.util.Log.w("Soundkeeper", "Cannot read listening presets", invalid);
             }
@@ -533,13 +538,19 @@ public class SoundscapePlaybackService extends MediaBrowserService {
             music.channelOn(), soundscape.channelOn());
     }
 
-    private void homeItems(List<MediaBrowser.MediaItem> items, boolean deleting) throws org.json.JSONException {
-        if (!deleting) items.add(mixHeard(this)
-            ? browseRow("home:pause", "Pause playback", null, icons().action("fa-pause", false))
-            : browseRow(OPEN_PLAYER, "Resume playback", null, icons().action("fa-play", false)));
+    private void homeItems(List<MediaBrowser.MediaItem> items, String parentId) throws org.json.JSONException {
+        boolean deleting = DELETE_MENU.equals(parentId);
+        boolean suggested = SUGGESTED_ID.equals(parentId);
         ListeningPresets presets = ListeningPresets.load(this);
+        if (!deleting && (!suggested || presets.suggestResume())) {
+            // Dashboard suggestions can outlive the session. Never cache a Pause action there.
+            items.add(!suggested && mixHeard(this)
+                ? browseRow("home:pause", "Pause playback", null, icons().action("fa-pause", false))
+                : browseRow(OPEN_PLAYER, "Resume playback", null, icons().action("fa-play", false)));
+        }
         LibraryView library = LibraryView.of(music.catalog());
-        for (int i = 0; i < presets.size(); i++) {
+        int count = suggested ? presets.suggestedCount() : presets.size();
+        for (int i = 0; i < count; i++) {
             org.json.JSONObject state = presets.settings(i);
             String scene = state.getString("scene");
             for (SoundscapeSession.Entry entry : soundscape.entries()) {
@@ -552,7 +563,7 @@ public class SoundscapePlaybackService extends MediaBrowserService {
             String icon = "artist".equals(mode) ? "fa-user" : "folder".equals(mode) ? "fa-folder-tree" : "fa-shuffle";
             items.add(browseRow((deleting ? DELETE_PRESET : PRESET) + id, title, subtitle, icons().action(icon, false)));
         }
-        if (!deleting) {
+        if (!deleting && !suggested) {
             items.add(browseRow(SAVE, "Tap to save", null, icons().action("fa-floppy-disk", false)));
             items.add(browseRow(DELETE_MENU, "Delete a preset", null, icons().action("fa-trash-can", false)));
         }
@@ -612,6 +623,7 @@ public class SoundscapePlaybackService extends MediaBrowserService {
         }
         notifyChildrenChanged(CONTROLS_ID);
         notifyChildrenChanged(DELETE_MENU);
+        notifyChildrenChanged(SUGGESTED_ID);
     }
 
     // Runs inside a Transport request (TransportContractTest).
@@ -738,6 +750,7 @@ public class SoundscapePlaybackService extends MediaBrowserService {
             service.notifyChildrenChanged(FILTERS_ID);
             // The Filter off tile comes and goes with the filter.
             service.notifyChildrenChanged(CONTROLS_ID);
+            service.notifyChildrenChanged(SUGGESTED_ID);
         });
     }
 

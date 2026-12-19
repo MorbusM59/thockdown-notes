@@ -50,6 +50,11 @@ final class ListeningPresets {
     }
 
     int size() { return entries.length(); }
+
+    private static final int DASHBOARD_SLOTS = 3;
+    int suggestedCount() { return Math.min(size(), DASHBOARD_SLOTS); }
+    boolean suggestResume() { return size() < DASHBOARD_SLOTS; }
+
     String id(int index) throws JSONException { return entries.getJSONObject(index).getString("id"); }
 
     JSONObject find(String id) throws JSONException {

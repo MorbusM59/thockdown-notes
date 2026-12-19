@@ -5,6 +5,21 @@ import org.junit.Test;
 import static org.junit.Assert.*;
 
 public class ListeningPresetsTest {
+    @Test public void dashboardUsesFirstThreeAndOnlyFillsSpareSlotWithResume() throws Exception {
+        ListeningPresets list = new ListeningPresets("[]");
+        for (int count = 0; count <= 4; count++) {
+            assertEquals(count < 3, list.suggestResume());
+            assertEquals(Math.min(count, 3), list.suggestedCount());
+            if (count < 4) list.save(new JSONObject().put("music", count));
+        }
+        String fourth = list.id(3);
+        list.remove(list.id(0));
+        assertEquals(fourth, list.id(2));
+        assertFalse(list.suggestResume());
+        list.remove(fourth);
+        assertTrue(list.suggestResume());
+    }
+
     @Test public void snapshotsIgnoreRotationAndKeepStableIds() throws Exception {
         JSONObject c = new JSONObject("{activeSetIds:[2,1],filter:{query:'rain',enabled:true},playMode:'folder',songs:[]}");
         JSONObject a = ListeningPresets.snapshot(c,"neutral","sea",77,44,true,false);
