@@ -468,9 +468,12 @@ public class SoundscapePlaybackService extends MediaBrowserService {
 
     @Override
     public BrowserRoot onGetRoot(String clientPackageName, int clientUid, Bundle rootHints) {
-        if (getPackageName().endsWith(".dev")) {
+        boolean dev = getPackageName().endsWith(".dev");
+        boolean requested = rootHints != null && rootHints.getBoolean(BrowserRoot.EXTRA_SUGGESTED, false);
+        boolean suggestions = BrowseRoot.useSuggestions(dev, clientPackageName, requested);
+        if (dev) {
             android.util.Log.i("SoundkeeperBrowse", "client=" + clientPackageName
-                + " suggested=" + (rootHints != null && rootHints.getBoolean(BrowserRoot.EXTRA_SUGGESTED, false))
+                + " suggested=" + requested + " root=" + (suggestions ? SUGGESTED_ID : ROOT_ID)
                 + " hints=" + (rootHints == null ? "none" : rootHints.keySet()));
         }
         AlbumArtProvider.allowAndroidAuto(this, clientPackageName);
@@ -478,8 +481,8 @@ public class SoundscapePlaybackService extends MediaBrowserService {
         extras.putBoolean(CONTENT_STYLE_SUPPORTED, true);
         extras.putInt(CONTENT_STYLE_BROWSABLE_HINT, CONTENT_STYLE_LIST);
         extras.putInt(CONTENT_STYLE_PLAYABLE_HINT, CONTENT_STYLE_LIST);
-        if (rootHints != null && rootHints.getBoolean(BrowserRoot.EXTRA_SUGGESTED, false)) {
-            extras.putBoolean(BrowserRoot.EXTRA_SUGGESTED, true);
+        if (suggestions) {
+            if (requested) extras.putBoolean(BrowserRoot.EXTRA_SUGGESTED, true);
             return new BrowserRoot(SUGGESTED_ID, extras);
         }
         return new BrowserRoot(ROOT_ID, extras);
