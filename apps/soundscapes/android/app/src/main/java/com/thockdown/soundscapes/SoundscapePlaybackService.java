@@ -158,7 +158,10 @@ public class SoundscapePlaybackService extends MediaBrowserService {
             @Override public void onSkipToPrevious() { Transport.request(SoundscapePlaybackService.this, Transport.Source.MEDIA, Transport.Intent.STEP_SONG, "-1", () -> skip(-1)); }
             // Pause is the only way to silence (SoundscapeSession): a stop from a media controller is one.
             @Override public void onStop() { Transport.request(SoundscapePlaybackService.this, Transport.Source.MEDIA, Transport.Intent.PAUSE, "stop", () -> pause()); }
-            @Override public void onPlayFromMediaId(String mediaId, Bundle extras) { Transport.request(SoundscapePlaybackService.this, Transport.Source.MEDIA, Transport.Intent.CATALOG, mediaId, () -> playFrom(mediaId)); }
+            @Override public void onPlayFromMediaId(String mediaId, Bundle extras) {
+                if (mediaId.startsWith(PLACEHOLDER)) return;
+                Transport.request(SoundscapePlaybackService.this, Transport.Source.MEDIA, Transport.Intent.CATALOG, mediaId, () -> playFrom(mediaId));
+            }
             @Override public void onSeekTo(long positionMs) {
                 Transport.request(SoundscapePlaybackService.this, Transport.Source.MEDIA, Transport.Intent.SEEK, String.valueOf(positionMs / 1000.0), () -> {
                     touchMenu();
@@ -489,6 +492,7 @@ public class SoundscapePlaybackService extends MediaBrowserService {
 
     private static final int TILE_PX = 256;
     private static final String PRESET = "home:recall:";
+    private static final String PLACEHOLDER = "home:placeholder:";
     private static final String SAVE = "home:save";
     private static final String DELETE_MENU = "home:delete-menu";
     private static final String DELETE_PRESET = "home:delete:";
@@ -520,6 +524,14 @@ public class SoundscapePlaybackService extends MediaBrowserService {
         if (!deleting) {
             items.add(presetTile(SAVE, "Tap to save", R.drawable.ic_auto_save, MediaBrowser.MediaItem.FLAG_PLAYABLE));
             items.add(presetTile(DELETE_MENU, "Delete a preset", R.drawable.ic_auto_delete, MediaBrowser.MediaItem.FLAG_BROWSABLE));
+            if (getPackageName().endsWith(".dev")) {
+                int[] icons = { R.drawable.ic_auto_blur_circular, R.drawable.ic_auto_charger,
+                    R.drawable.ic_auto_genres, R.drawable.ic_auto_triangle_circle };
+                for (int i = 0; i < icons.length; i++) {
+                    int slot = i + 3;
+                    items.add(presetTile(PLACEHOLDER + slot, "Tile " + slot, icons[i], MediaBrowser.MediaItem.FLAG_PLAYABLE));
+                }
+            }
         }
     }
 
