@@ -258,6 +258,14 @@ scope.musicPoolReport = (): string => {
 
 scope.musicPoolSize = (): string => String(poolOf(poolCatalog(), rotation).length);
 
+// Home recall changes the starting point only. musicChoose advances the normal rotation.
+scope.musicHomePick = (current: number, randomStart: boolean): string => {
+  const pool = poolOf(poolCatalog(), rotation);
+  if (!pool.length) return 'empty';
+  if (pool.some((song) => song.id === current)) return 'keep';
+  return randomStart ? String(pool[Math.floor(Math.random() * pool.length)]!.id) : 'next';
+};
+
 scope.musicPoolHolds = (songId: number): string => {
   const pool = poolOf(poolCatalog(), rotation);
   return String(songId < 0 ? pool.length > 0 : pool.some((song) => song.id === songId));

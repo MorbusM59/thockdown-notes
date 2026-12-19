@@ -356,6 +356,17 @@ final class SoundscapeSession {
         if (announce) report();
     }
 
+    synchronized String selectedScene() {
+        return regularId == null ? DEFAULT_SOUNDSCAPE_ID : regularId;
+    }
+
+    // Runs inside a Transport request (TransportContractTest).
+    synchronized void restoreScene(String id) {
+        Entry entry = find(id);
+        if (entry != null && !id.equals(regularId)) choose(entry);
+        else controlPlay();
+    }
+
     synchronized String currentId() {
         return regular == Regular.STOPPED && scheduled != null ? scheduled.id : regularId;
     }

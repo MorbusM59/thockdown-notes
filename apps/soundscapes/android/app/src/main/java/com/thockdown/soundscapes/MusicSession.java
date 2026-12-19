@@ -237,10 +237,19 @@ final class MusicSession {
     }
 
     /** The page's catalog, whole: stored, and given to the renderer if music plays. */
+    synchronized void restoreCatalog(String catalogJson, boolean starting) {
+        setCatalog(catalogJson, !starting);
+        if (listener != null) listener.onCatalog(catalogJson);
+    }
+
     synchronized void setCatalog(String catalogJson) {
+        setCatalog(catalogJson, true);
+    }
+
+    private void setCatalog(String catalogJson, boolean follow) {
         write(CATALOG_FILE, catalogJson);
         songsById = indexSongs(catalogJson);
-        if (renderer != null) renderer.setCatalog(catalogJson);
+        if (renderer != null) renderer.setCatalog(catalogJson, follow);
         SoundscapePlaybackService.catalogChanged();
     }
 
@@ -252,6 +261,19 @@ final class MusicSession {
 
     /** Play with `stageJson` (MusicStage), starting the music if it is not playing; the soundstage otherwise. */
     synchronized void play(String stageJson) {
+        play(stageJson, false, null);
+    }
+
+    synchronized void startHome(boolean recall, Runnable empty) {
+        if (stage == null) stage = storedStage();
+        if (stage != null) play(stage, recall, empty);
+        else empty.run();
+    }
+
+    private int homeRequest;
+
+    private void play(String stageJson, boolean recall, Runnable empty) {
+        int request = ++homeRequest;
         PlaybackLog.add("music session: play (renderer " + (renderer != null) + ", paused " + (output != null && output.isPaused()) + ", channel " + channelOn() + ")");
         setStoredStage(stageJson);
         if (!channelOn()) return;
@@ -277,7 +299,16 @@ final class MusicSession {
                 renderer.setPoolSet(null, false);
                 if (!entering) output.setFade(1f, 0);
             }
-            renderer.resume();
+            if (empty == null) renderer.resume();
+        }
+        if (empty != null) {
+            MusicRenderer owner = renderer;
+            renderer.startHome(recall, () -> handler.post(() -> {
+                synchronized (MusicSession.this) {
+                    if (owner != renderer || request != homeRequest) return;
+                }
+                empty.run();
+            }));
         }
         scheduledRun = false;
         // A run the listener plays on is theirs: their volume, as their soundstage below.
@@ -367,6 +398,17 @@ final class MusicSession {
         }
     }
 
+    synchronized String stageLabel(String id) {
+        ensureCycle();
+        int i = java.util.Arrays.asList(cycleIds).indexOf(id);
+        return i < 0 ? id : cycleNames[i];
+    }
+
+    synchronized String stageId() {
+        ensureCycle();
+        return cycleActiveId == null ? "neutral" : cycleActiveId;
+    }
+
     synchronized void pickStage(String id) {
         ensureCycle();
         int at = java.util.Arrays.asList(cycleIds).indexOf(id);
@@ -410,6 +452,7 @@ final class MusicSession {
     }
 
     synchronized void pause() {
+        homeRequest++;
         dropRetiring();
         PlaybackLog.add("music session: pause");
         if (output == null) return;
@@ -476,6 +519,10 @@ final class MusicSession {
 
     /** Switch the music channel in or out of the mix (MUSIC CHANNEL above). */
     synchronized void setChannel(boolean on) {
+        setChannel(on, true);
+    }
+
+    synchronized void setChannel(boolean on, boolean warm) {
         PlaybackLog.add("music session: channel " + on + " (was " + channelOn() + ")");
         if (channelOn() == on) return;
         channel = on;
@@ -484,7 +531,7 @@ final class MusicSession {
         SoundscapePlaybackService.refreshIfRunning();
         if (on) {
             // The listener's music waits for play, as from a pause.
-            warmUp();
+            if (warm) warmUp();
             return;
         }
         // A scheduled run plays as its entry says, whatever the switch.

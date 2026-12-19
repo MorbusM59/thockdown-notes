@@ -222,10 +222,14 @@ final class MusicRenderer {
 
     /** The page's catalog (musicLibrary.ts's MusicCatalog as JSON), whenever it changes. */
     void setCatalog(String catalogJson) {
+        setCatalog(catalogJson, true);
+    }
+
+    void setCatalog(String catalogJson, boolean follow) {
         post(() -> {
             isolate.evaluateJavaScriptAsync("musicCatalog(" + JSONObject.quote(catalogJson) + ")").get();
             queued();
-            followPool();
+            if (follow) followPool();
         });
     }
 
@@ -396,7 +400,47 @@ final class MusicRenderer {
 
     private volatile boolean firstChosen = false;
 
+    private Command firstHome;
+
+    void startHome(boolean randomStart, Runnable empty) {
+        post(() -> {
+            boolean first = stage == null;
+            Command pick = () -> {
+                Integer id = first ? firstSongId : current();
+                String choice = isolate.evaluateJavaScriptAsync("musicHomePick(" + id + "," + randomStart + ")").get();
+                if ("keep".equals(choice)) {
+                    if (first) startFirst();
+                    else if (decoding == null) cutTo(resumeSong != null ? resumeSong : next(heardId), 0);
+                    return;
+                }
+                firstSongId = null;
+                if ("empty".equals(choice)) {
+                    poolEmptied();
+                    empty.run();
+                    return;
+                }
+                waitingForPool = false;
+                Song song;
+                if ("next".equals(choice)) song = next(null);
+                else {
+                    song = songFrom(isolate.evaluateJavaScriptAsync("musicChoose(" + Integer.parseInt(choice) + ", -1)").get());
+                    rotated();
+                }
+                if (first) startSong(song, 0);
+                else stepTo(song);
+            };
+            if (first) firstHome = pick;
+            else pick.run();
+        });
+    }
+
     private void startFirst() throws Exception {
+        if (firstHome != null) {
+            Command pick = firstHome;
+            firstHome = null;
+            pick.run();
+            return;
+        }
         Integer cued = firstSongId;
         firstSongId = null;
         if (cued != null && firstChosen) {

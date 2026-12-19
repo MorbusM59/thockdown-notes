@@ -80,7 +80,6 @@ public class SoundscapePlaybackService extends MediaBrowserService {
     private static final String CONTENT_STYLE_PLAYABLE_HINT = "android.media.browse.CONTENT_STYLE_PLAYABLE_HINT";
     private static final String CONTENT_STYLE_BROWSABLE_HINT = "android.media.browse.CONTENT_STYLE_BROWSABLE_HINT";
     private static final int CONTENT_STYLE_LIST = 1;
-    private static final int CONTENT_STYLE_GRID = 2;
 
     static final String ACTION_PLAY = "com.thockdown.soundscapes.PLAY";
     static final String ACTION_PAUSE = "com.thockdown.soundscapes.PAUSE";
@@ -421,9 +420,8 @@ public class SoundscapePlaybackService extends MediaBrowserService {
         List<MediaBrowser.MediaItem> items = new ArrayList<>();
         if (ROOT_ID.equals(parentId)) {
             // Browsable nodes rather than playable items at the root: Android
-            // Auto shows a root's browsable children as its tabs. Controls
-            // is drawn as a grid of large tiles, the rest as lists.
-            items.add(node(CONTROLS_ID, "Home", CONTENT_STYLE_GRID));
+            // Auto shows a root's browsable children as its tabs. All tabs use lists.
+            items.add(node(CONTROLS_ID, "Presets", CONTENT_STYLE_LIST));
             items.add(node(SOUNDSCAPES_ID, "Scenes", CONTENT_STYLE_LIST));
             items.add(node(SETS_ID, "Sets", CONTENT_STYLE_LIST));
             items.add(node(FILTERS_ID, "Filters", CONTENT_STYLE_LIST));
@@ -443,16 +441,12 @@ public class SoundscapePlaybackService extends MediaBrowserService {
             for (String query : library.recentFilters) {
                 items.add(playable(FILTER_PREFIX + query, marked(query, library.filterOn && query.equals(library.filterQuery), false), null, null));
             }
-        } else if (CONTROLS_ID.equals(parentId)) {
-            boolean musicOn = music.channelOn();
-            boolean sceneOn = soundscape.channelOn();
-            boolean playing = mixHeard(this);
-            items.add(playable(OPEN_PLAYER, playing ? "Playback" : "Play", null, tile(R.drawable.ic_auto_play_arrow_fill)));
-            items.add(playable(CONTROL_PREFIX + ACTION_MUSIC_CHANNEL, musicOn ? "Music off" : "Music on", null,
-                tile(musicOn ? R.drawable.ic_auto_genres_fill : R.drawable.ic_auto_genres)));
-            items.add(playable(CONTROL_PREFIX + ACTION_SOUNDSCAPE_CHANNEL, sceneOn ? "Scene off" : "Scene on", null,
-                tile(sceneOn ? R.drawable.ic_auto_triangle_circle_fill : R.drawable.ic_auto_triangle_circle)));
-            items.add(playable(CONTROL_PREFIX + ACTION_NEXT_SOUNDSCAPE, "Next scene", null, tile(R.drawable.ic_auto_arrow_circle_right)));
+        } else if (CONTROLS_ID.equals(parentId) || parentId.startsWith(TRASH)) {
+            try {
+                homeItems(parentId, items);
+            } catch (org.json.JSONException invalid) {
+                android.util.Log.w("Soundkeeper", "Cannot read listening presets", invalid);
+            }
         }
         result.sendResult(items);
     }
@@ -492,6 +486,100 @@ public class SoundscapePlaybackService extends MediaBrowserService {
     }
 
     private static final int TILE_PX = 256;
+    private static final String PRESET = "home:recall:";
+    private static final String TRASH = "home:trash:";
+    private static final String DELETE = "home:delete:";
+    private static final String SAVE = "home:save";
+    private String confirming;
+
+    private org.json.JSONObject snapshot() throws org.json.JSONException {
+        PlaybackOptions levels = PlaybackOptions.get(this);
+        return ListeningPresets.snapshot(new org.json.JSONObject(music.catalog()), music.stageId(),
+            soundscape.selectedScene(), levels.percent(music.listenerGain()), levels.percent(soundscape.listenerGain()),
+            music.channelOn(), soundscape.channelOn());
+    }
+
+    private void homeItems(String parent, List<MediaBrowser.MediaItem> items) throws org.json.JSONException {
+        boolean home = CONTROLS_ID.equals(parent);
+        if (home) items.add(mixHeard(this)
+            ? playable("home:pause", "Pause playback", null, null)
+            : playable(OPEN_PLAYER, "Resume playback", null, null));
+        ListeningPresets presets = ListeningPresets.load(this);
+        int active = presets.match(snapshot());
+        if (!home) {
+            if (active >= 0 && parent.equals(TRASH + presets.id(active))) {
+                confirming = presets.id(active);
+                items.add(playable(DELETE + confirming, "Delete preset " + (active + 1) + "?", "Back to cancel", tile(R.drawable.ic_auto_delete)));
+            }
+            return;
+        }
+        LibraryView library = LibraryView.of(music.catalog());
+        for (int i = 0; i < presets.size(); i++) {
+            org.json.JSONObject state = presets.settings(i);
+            String scene = state.getString("scene");
+            for (SoundscapeSession.Entry entry : soundscape.entries()) {
+                if (entry.id.equals(scene)) scene = entry.name;
+            }
+            String title = (i + 1) + ". " + ListeningPresets.modeIcon(state) + " ["
+                + music.stageLabel(state.getString("stage")) + "] | \u262e "
+                + (state.getBoolean("sceneOn") ? "(" + state.getInt("ambience") + ") " + scene : "off");
+            items.add(playable(PRESET + presets.id(i), marked(title, active == i, false),
+                ListeningPresets.musicLine(state, library), null));
+        }
+        if (active >= 0) items.add(node(TRASH + presets.id(active), "Delete preset " + (active + 1), CONTENT_STYLE_LIST));
+        items.add(playable(SAVE, "Save current settings", null, null));
+    }
+
+    // Runs inside a Transport request (TransportContractTest).
+    private void homeAction(String id) throws org.json.JSONException {
+        ListeningPresets presets = ListeningPresets.load(this);
+        if (SAVE.equals(id)) {
+            presets.save(snapshot());
+            presets.persist(this);
+        } else if (id.startsWith(DELETE)) {
+            if (!id.equals(DELETE + confirming)) return;
+            presets.remove(confirming, snapshot());
+            presets.persist(this);
+        } else if (id.startsWith(PRESET)) {
+            org.json.JSONObject settings = presets.find(id.substring(PRESET.length()));
+            if (settings == null) return;
+            org.json.JSONObject catalog = new org.json.JSONObject(music.catalog());
+            ListeningPresets.applyPool(catalog, settings);
+            boolean musicOn = settings.getBoolean("musicOn");
+            music.setChannel(musicOn, false);
+            soundscape.setChannel(settings.getBoolean("sceneOn"), true);
+            music.restoreCatalog(catalog.toString(), musicOn);
+            music.pickStage(settings.getString("stage"));
+            PlaybackOptions levels = PlaybackOptions.get(this);
+            int volume = settings.getInt("music");
+            int ambience = settings.getInt("ambience");
+            music.setVolume(levels.gains[volume]);
+            soundscape.setListenerGain(levels.gains[ambience]);
+            music.carSetting("music", volume);
+            music.carSetting("ambience", ambience);
+            soundscape.restoreScene(settings.getString("scene"));
+            if (musicOn) music.startHome(true, () -> {});
+        }
+        confirming = null;
+        notifyChildrenChanged(CONTROLS_ID);
+    }
+
+    // Runs inside a Transport request (TransportContractTest).
+    private void startHome() {
+        if (mixHeard(this)) return;
+        if (!music.channelOn() && !soundscape.channelOn()) {
+            music.setChannel(true, false);
+            soundscape.setChannel(true, true);
+        }
+        soundscape.controlPlay();
+        if (music.channelOn()) music.startHome(false, () -> {
+            if (soundscape.channelOn()) return;
+            Transport.request(this, Transport.Source.MEDIA, Transport.Intent.PLAY, "empty music pool", () -> {
+                soundscape.setChannel(true, true);
+                soundscape.controlPlay();
+            });
+        });
+    }
 
     /** A browsed item played: a set toggled, a filter used, a control pressed, else a soundscape. */
     // Runs inside a Transport request (TransportContractTest).
@@ -501,8 +589,15 @@ public class SoundscapePlaybackService extends MediaBrowserService {
             music.setChannel(true);
             music.start();
         } else if (OPEN_PLAYER.equals(mediaId)) {
-            if (!music.channelOn() && !soundscape.channelOn()) soundscape.setChannel(true, true);
-            if (!mixHeard(this)) play();
+            startHome();
+        } else if ("home:pause".equals(mediaId)) {
+            pause();
+        } else if (mediaId.startsWith("home:")) {
+            try {
+                homeAction(mediaId);
+            } catch (org.json.JSONException invalid) {
+                android.util.Log.w("Soundkeeper", "Cannot apply listening preset", invalid);
+            }
         } else if (mediaId.startsWith(SET_PREFIX)) {
             try {
                 editCatalog("set", Integer.parseInt(mediaId.substring(SET_PREFIX.length())));
@@ -732,7 +827,8 @@ public class SoundscapePlaybackService extends MediaBrowserService {
             shownScene = scene;
             notifyChildrenChanged(SOUNDSCAPES_ID);
         }
-        String now = music.channelOn() + "|" + soundscape.channelOn() + "|" + mixHeard(this);
+        String now = mixHeard(this) + "|" + music.channelOn() + "|" + soundscape.channelOn() + "|" + scene + "|"
+            + music.stageId() + "|" + music.listenerGain() + "|" + soundscape.listenerGain();
         if (now.equals(shownControls)) return;
         boolean first = shownControls == null;
         shownControls = now;
