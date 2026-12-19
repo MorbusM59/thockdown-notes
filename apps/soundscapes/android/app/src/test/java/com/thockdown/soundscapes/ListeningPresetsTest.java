@@ -12,18 +12,34 @@ public class ListeningPresetsTest {
         list.save(a);
         list.save(a);
         assertEquals(1, list.size());
-        assertEquals("\u268f", ListeningPresets.modeIcon(a));
+        assertEquals("[Thocky] | \u266b (77) | \u262e off", ListeningPresets.title(a,"Thocky","Sea"));
+        LibraryView library = LibraryView.of("{}");
+        library.sets.add(new LibraryView.SetRow(1,"SetA",true));
+        library.sets.add(new LibraryView.SetRow(2,"SetB",true));
+        assertEquals("By folder: SetA | SetB", ListeningPresets.musicLine(a,library));
         c.put("playMode","artist");
         JSONObject b = ListeningPresets.snapshot(c,"neutral","sea",77,44,true,false);
-        assertEquals("\u2687", ListeningPresets.modeIcon(b));
+        assertEquals("By artist: SetA | SetB", ListeningPresets.musicLine(b,library));
         list.save(b);
         String id = list.id(1);
-        list.remove(list.id(0), a);
+        list.remove(list.id(0));
         assertEquals(id, list.id(0));
         assertEquals(0, list.match(b));
         ListeningPresets.applyPool(c,a);
         assertEquals("folder",c.getString("playMode"));
         assertTrue(c.has("songs"));
         assertFalse(a.has("songs"));
+    }
+
+    @Test public void onlyThreeConsecutiveTapsDelete() {
+        ListeningPresets.Taps taps = new ListeningPresets.Taps();
+        assertEquals(ListeningPresets.Taps.Action.RECALL, taps.tap("a"));
+        assertEquals(ListeningPresets.Taps.Action.CONFIRM, taps.tap("a"));
+        assertTrue(taps.prompt("a"));
+        assertEquals(ListeningPresets.Taps.Action.RECALL, taps.tap("b"));
+        assertFalse(taps.prompt("a"));
+        assertEquals(ListeningPresets.Taps.Action.CONFIRM, taps.tap("b"));
+        assertEquals(ListeningPresets.Taps.Action.DELETE, taps.tap("b"));
+        assertFalse(taps.prompt("b"));
     }
 }

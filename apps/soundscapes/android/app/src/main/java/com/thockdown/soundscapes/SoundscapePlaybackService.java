@@ -441,9 +441,9 @@ public class SoundscapePlaybackService extends MediaBrowserService {
             for (String query : library.recentFilters) {
                 items.add(playable(FILTER_PREFIX + query, marked(query, library.filterOn && query.equals(library.filterQuery), false), null, null));
             }
-        } else if (CONTROLS_ID.equals(parentId) || parentId.startsWith(TRASH)) {
+        } else if (CONTROLS_ID.equals(parentId)) {
             try {
-                homeItems(parentId, items);
+                homeItems(items);
             } catch (org.json.JSONException invalid) {
                 android.util.Log.w("Soundkeeper", "Cannot read listening presets", invalid);
             }
@@ -487,10 +487,8 @@ public class SoundscapePlaybackService extends MediaBrowserService {
 
     private static final int TILE_PX = 256;
     private static final String PRESET = "home:recall:";
-    private static final String TRASH = "home:trash:";
-    private static final String DELETE = "home:delete:";
     private static final String SAVE = "home:save";
-    private String confirming;
+    private final ListeningPresets.Taps taps = new ListeningPresets.Taps();
 
     private org.json.JSONObject snapshot() throws org.json.JSONException {
         PlaybackOptions levels = PlaybackOptions.get(this);
@@ -499,20 +497,11 @@ public class SoundscapePlaybackService extends MediaBrowserService {
             music.channelOn(), soundscape.channelOn());
     }
 
-    private void homeItems(String parent, List<MediaBrowser.MediaItem> items) throws org.json.JSONException {
-        boolean home = CONTROLS_ID.equals(parent);
-        if (home) items.add(mixHeard(this)
+    private void homeItems(List<MediaBrowser.MediaItem> items) throws org.json.JSONException {
+        items.add(mixHeard(this)
             ? playable("home:pause", "Pause playback", null, null)
             : playable(OPEN_PLAYER, "Resume playback", null, null));
         ListeningPresets presets = ListeningPresets.load(this);
-        int active = presets.match(snapshot());
-        if (!home) {
-            if (active >= 0 && parent.equals(TRASH + presets.id(active))) {
-                confirming = presets.id(active);
-                items.add(playable(DELETE + confirming, "Delete preset " + (active + 1) + "?", "Back to cancel", tile(R.drawable.ic_auto_delete)));
-            }
-            return;
-        }
         LibraryView library = LibraryView.of(music.catalog());
         for (int i = 0; i < presets.size(); i++) {
             org.json.JSONObject state = presets.settings(i);
@@ -520,14 +509,13 @@ public class SoundscapePlaybackService extends MediaBrowserService {
             for (SoundscapeSession.Entry entry : soundscape.entries()) {
                 if (entry.id.equals(scene)) scene = entry.name;
             }
-            String title = (i + 1) + ". " + ListeningPresets.modeIcon(state) + " ["
-                + music.stageLabel(state.getString("stage")) + "] | \u262e "
-                + (state.getBoolean("sceneOn") ? "(" + state.getInt("ambience") + ") " + scene : "off");
-            items.add(playable(PRESET + presets.id(i), marked(title, active == i, false),
-                ListeningPresets.musicLine(state, library), null));
+            String id = presets.id(i);
+            String title = ListeningPresets.title(state, music.stageLabel(state.getString("stage")), scene);
+            items.add(playable(PRESET + id, title, taps.prompt(id)
+                ? "Delete this preset? Tap again to confirm."
+                : ListeningPresets.musicLine(state, library), null));
         }
-        if (active >= 0) items.add(node(TRASH + presets.id(active), "Delete preset " + (active + 1), CONTENT_STYLE_LIST));
-        items.add(playable(SAVE, "Save current settings", null, null));
+        items.add(playable(SAVE, "Tap to save the current settings as a new preset.", null, null));
     }
 
     // Runs inside a Transport request (TransportContractTest).
@@ -536,13 +524,19 @@ public class SoundscapePlaybackService extends MediaBrowserService {
         if (SAVE.equals(id)) {
             presets.save(snapshot());
             presets.persist(this);
-        } else if (id.startsWith(DELETE)) {
-            if (!id.equals(DELETE + confirming)) return;
-            presets.remove(confirming, snapshot());
-            presets.persist(this);
         } else if (id.startsWith(PRESET)) {
-            org.json.JSONObject settings = presets.find(id.substring(PRESET.length()));
+            String key = id.substring(PRESET.length());
+            org.json.JSONObject settings = presets.find(key);
             if (settings == null) return;
+            ListeningPresets.Taps.Action action = taps.tap(key);
+            if (action != ListeningPresets.Taps.Action.RECALL) {
+                if (action == ListeningPresets.Taps.Action.DELETE) {
+                    presets.remove(key);
+                    presets.persist(this);
+                }
+                notifyChildrenChanged(CONTROLS_ID);
+                return;
+            }
             org.json.JSONObject catalog = new org.json.JSONObject(music.catalog());
             ListeningPresets.applyPool(catalog, settings);
             boolean musicOn = settings.getBoolean("musicOn");
@@ -560,7 +554,6 @@ public class SoundscapePlaybackService extends MediaBrowserService {
             soundscape.restoreScene(settings.getString("scene"));
             if (musicOn) music.startHome(true, () -> {});
         }
-        confirming = null;
         notifyChildrenChanged(CONTROLS_ID);
     }
 
@@ -584,6 +577,7 @@ public class SoundscapePlaybackService extends MediaBrowserService {
     /** A browsed item played: a set toggled, a filter used, a control pressed, else a soundscape. */
     // Runs inside a Transport request (TransportContractTest).
     private void playFrom(String mediaId) {
+        if (!mediaId.startsWith(PRESET)) taps.clear();
         closeMenu();
         if (PLAY_MUSIC.equals(mediaId)) {
             music.setChannel(true);

@@ -53,13 +53,14 @@ final class ListeningPresets {
         return null;
     }
 
-    static String modeIcon(JSONObject state) throws JSONException {
-        String mode = state.getString("playMode");
-        return "artist".equals(mode) ? "\u2687" : "folder".equals(mode) ? "\u268f" : "\u269b";
+    static String title(JSONObject state, String stage, String scene) throws JSONException {
+        return "[" + stage + "] | \u266b " + (state.getBoolean("musicOn") ? "(" + state.getInt("music") + ")" : "off")
+            + " | \u262e " + (state.getBoolean("sceneOn") ? "(" + state.getInt("ambience") + ") " + scene : "off");
     }
 
     static String musicLine(JSONObject state, LibraryView library) throws JSONException {
-        if (!state.getBoolean("musicOn")) return "\u266b off";
+        String mode = state.getString("playMode");
+        String label = "artist".equals(mode) ? "By artist" : "folder".equals(mode) ? "By folder" : "Random";
         JSONArray ids = state.getJSONArray("activeSetIds");
         java.util.List<String> names = new java.util.ArrayList<>();
         for (int i = 0; i < ids.length(); i++) {
@@ -67,10 +68,7 @@ final class ListeningPresets {
                 if (row.id == ids.getInt(i)) names.add(row.name);
             }
         }
-        JSONObject filter = state.getJSONObject("filter");
-        String query = filter.getBoolean("enabled") ? filter.getString("query") : "";
-        return "\u266b (" + state.getInt("music") + ") " + (names.isEmpty() ? "No sets" : String.join("/", names))
-            + (query.isEmpty() ? "" : " \"" + query + "\"");
+        return label + ": " + String.join(" | ", names);
     }
 
     JSONObject settings(int index) throws JSONException {
@@ -87,8 +85,36 @@ final class ListeningPresets {
         if (match(current) < 0) entries.put(new JSONObject().put("id", UUID.randomUUID().toString()).put("settings", current));
     }
 
-    void remove(String id, JSONObject current) throws JSONException {
-        int i = match(current);
-        if (i >= 0 && id(i).equals(id)) entries.remove(i);
+    void remove(String id) throws JSONException {
+        for (int i = 0; i < size(); i++) {
+            if (id(i).equals(id)) {
+                entries.remove(i);
+                return;
+            }
+        }
+    }
+
+    static final class Taps {
+        enum Action { RECALL, CONFIRM, DELETE }
+        private String last;
+        private boolean confirming;
+
+        void clear() { last = null; confirming = false; }
+
+        boolean prompt(String id) { return confirming && id.equals(last); }
+
+        Action tap(String id) {
+            if (!id.equals(last)) {
+                last = id;
+                confirming = false;
+                return Action.RECALL;
+            }
+            if (!confirming) {
+                confirming = true;
+                return Action.CONFIRM;
+            }
+            clear();
+            return Action.DELETE;
+        }
     }
 }
