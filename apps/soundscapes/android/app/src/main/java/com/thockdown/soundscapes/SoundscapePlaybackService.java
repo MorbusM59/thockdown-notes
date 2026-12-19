@@ -479,16 +479,22 @@ public class SoundscapePlaybackService extends MediaBrowserService {
     private android.graphics.Bitmap tile(int drawable) {
         android.graphics.Bitmap cached = tiles.get(drawable);
         if (cached != null) return cached;
-        android.graphics.drawable.Drawable icon = androidx.core.content.ContextCompat.getDrawable(this, drawable);
-        android.graphics.Bitmap bitmap = android.graphics.Bitmap.createBitmap(TILE_PX, TILE_PX, android.graphics.Bitmap.Config.ARGB_8888);
-        if (icon != null) {
-            icon.setBounds(0, 0, TILE_PX, TILE_PX);
-            icon.draw(new android.graphics.Canvas(bitmap));
-        }
+        android.graphics.Bitmap bitmap = renderIcon(drawable, TILE_PX);
         tiles.put(drawable, bitmap);
         return bitmap;
     }
 
+    private android.graphics.Bitmap renderIcon(int drawable, int pixels) {
+        android.graphics.drawable.Drawable icon = androidx.core.content.ContextCompat.getDrawable(this, drawable);
+        android.graphics.Bitmap bitmap = android.graphics.Bitmap.createBitmap(pixels, pixels, android.graphics.Bitmap.Config.ARGB_8888);
+        if (icon != null) {
+            icon.setBounds(0, 0, pixels, pixels);
+            icon.draw(new android.graphics.Canvas(bitmap));
+        }
+        return bitmap;
+    }
+
+    private final java.util.Map<Integer, android.graphics.Bitmap> smallPresetIcons = new java.util.HashMap<>();
     private static final int TILE_PX = 256;
     private static final String PRESET = "home:recall:";
     private static final String SAVE = "home:save";
@@ -520,7 +526,7 @@ public class SoundscapePlaybackService extends MediaBrowserService {
             String mode = state.getString("playMode");
             int icon = "artist".equals(mode) ? R.drawable.ic_preset_person
                 : "folder".equals(mode) ? R.drawable.ic_preset_folder : R.drawable.ic_preset_shuffle;
-            items.add(presetRow((deleting ? DELETE_PRESET : PRESET) + id, title, subtitle, icon));
+            items.add(presetRow((deleting ? DELETE_PRESET : PRESET) + id, title, subtitle, icon, i == 1 ? 256 : 128));
         }
         if (!deleting) {
             items.add(presetRow(SAVE, "Tap to save", null, R.drawable.ic_preset_save));
@@ -529,13 +535,19 @@ public class SoundscapePlaybackService extends MediaBrowserService {
     }
 
     private MediaBrowser.MediaItem presetRow(String id, String label, String subtitle, int icon) {
+        return presetRow(id, label, subtitle, icon, 128);
+    }
+
+    private MediaBrowser.MediaItem presetRow(String id, String label, String subtitle, int icon, int pixels) {
         Bundle extras = new Bundle();
         // Hosts may fall back to ordinary list rows for playable items.
         extras.putInt(CONTENT_STYLE_SINGLE_ITEM_HINT, CONTENT_STYLE_CATEGORY_LIST);
         int flags = DELETE_MENU.equals(id) ? MediaBrowser.MediaItem.FLAG_BROWSABLE : MediaBrowser.MediaItem.FLAG_PLAYABLE;
-        android.net.Uri uri = android.net.Uri.parse("android.resource://" + getPackageName() + "/" + icon);
+        // Compare native raster sizes without changing the host's layout hint.
+        android.graphics.Bitmap bitmap = pixels == TILE_PX ? tile(icon) : smallPresetIcons.computeIfAbsent(
+            icon, key -> renderIcon(key, 128));
         return new MediaBrowser.MediaItem(new MediaDescription.Builder()
-            .setMediaId(id).setTitle(label).setSubtitle(subtitle).setIconUri(uri).setExtras(extras).build(), flags);
+            .setMediaId(id).setTitle(label).setSubtitle(subtitle).setIconBitmap(bitmap).setExtras(extras).build(), flags);
     }
 
     // Runs inside a Transport request (TransportContractTest).
