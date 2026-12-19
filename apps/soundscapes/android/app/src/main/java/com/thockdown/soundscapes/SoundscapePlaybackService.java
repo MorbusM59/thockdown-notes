@@ -442,7 +442,7 @@ public class SoundscapePlaybackService extends MediaBrowserService {
                 // Keep potentially long lists text-only to avoid sending a bitmap per album.
                 for (CarLibrary.Row row : ARTISTS_ID.equals(parentId) ? library.artists() : library.folders()) {
                     items.add(new MediaBrowser.MediaItem(new MediaDescription.Builder()
-                        .setMediaId(row.id).setTitle(row.label).build(), MediaBrowser.MediaItem.FLAG_PLAYABLE));
+                        .setMediaId(row.id).setTitle(row.label).setSubtitle(row.subtitle).build(), MediaBrowser.MediaItem.FLAG_PLAYABLE));
                 }
             } catch (org.json.JSONException invalid) {
                 android.util.Log.w("Soundkeeper", "Cannot read music library", invalid);

@@ -21,9 +21,10 @@ final class CarLibrary {
     private static final Comparator<String> ORDER = String.CASE_INSENSITIVE_ORDER.thenComparing(Comparator.naturalOrder());
 
     static final class Row {
-        final String label, id;
-        Row(String label, String... choice) {
+        final String label, subtitle, id;
+        Row(String label, String subtitle, String... choice) {
             this.label = label;
+            this.subtitle = subtitle;
             id = PREFIX + new JSONArray(Arrays.asList(choice));
         }
     }
@@ -66,9 +67,9 @@ final class CarLibrary {
         }
         List<Row> rows = new ArrayList<>();
         for (String artist : groups.keySet()) {
-            rows.add(new Row(artist, "artist", artist));
+            rows.add(new Row(artist, "All songs", "artist", artist));
             for (String album : groups.get(artist)) {
-                rows.add(new Row("... | " + album, "artist", artist, album));
+                rows.add(new Row(artist, album, "artist", artist, album));
             }
         }
         return rows;
@@ -99,7 +100,7 @@ final class CarLibrary {
         void append(List<Row> rows, String parent, String indent) {
             for (String name : children.keySet()) {
                 String full = parent.isEmpty() ? name : parent + "/" + name;
-                rows.add(new Row(indent + name, "folder", full));
+                rows.add(new Row(indent + name, null, "folder", full));
                 children.get(name).append(rows, full, indent + ".../");
             }
         }
