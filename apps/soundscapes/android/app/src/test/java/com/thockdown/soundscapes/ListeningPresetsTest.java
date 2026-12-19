@@ -5,19 +5,6 @@ import org.junit.Test;
 import static org.junit.Assert.*;
 
 public class ListeningPresetsTest {
-    @Test public void reloadsCannotAdvancePresetTaps() {
-        ListeningPresets.BrowseRows rows = new ListeningPresets.BrowseRows();
-        String first = rows.row("a");
-        String sibling = rows.row("b");
-        assertEquals(first, rows.row("a"));
-        assertEquals("a", rows.consume(first));
-        assertNull(rows.consume(first));
-        assertNull(rows.consume(sibling));
-        String second = rows.row("a");
-        assertNull(new ListeningPresets.BrowseRows().consume(second));
-        assertEquals("a", rows.consume(second));
-    }
-
     @Test public void snapshotsIgnoreRotationAndKeepStableIds() throws Exception {
         JSONObject c = new JSONObject("{activeSetIds:[2,1],filter:{query:'rain',enabled:true},playMode:'folder',songs:[]}");
         JSONObject a = ListeningPresets.snapshot(c,"neutral","sea",77,44,true,false);
@@ -35,24 +22,15 @@ public class ListeningPresetsTest {
         assertEquals("By artist: SetA | SetB", ListeningPresets.musicLine(b,library));
         list.save(b);
         String id = list.id(1);
-        list.remove(list.id(0));
+        String deleted = list.id(0);
+        list.remove(deleted);
+        list.remove(deleted); // A stale row cannot delete the preset now at index zero.
+        assertEquals(1, list.size());
         assertEquals(id, list.id(0));
         assertEquals(0, list.match(b));
         ListeningPresets.applyPool(c,a);
         assertEquals("folder",c.getString("playMode"));
         assertTrue(c.has("songs"));
         assertFalse(a.has("songs"));
-    }
-
-    @Test public void onlyThreeConsecutiveTapsDelete() {
-        ListeningPresets.Taps taps = new ListeningPresets.Taps();
-        assertEquals(ListeningPresets.Taps.Action.RECALL, taps.tap("a"));
-        assertEquals(ListeningPresets.Taps.Action.CONFIRM, taps.tap("a"));
-        assertTrue(taps.prompt("a"));
-        assertEquals(ListeningPresets.Taps.Action.RECALL, taps.tap("b"));
-        assertFalse(taps.prompt("a"));
-        assertEquals(ListeningPresets.Taps.Action.CONFIRM, taps.tap("b"));
-        assertEquals(ListeningPresets.Taps.Action.DELETE, taps.tap("b"));
-        assertFalse(taps.prompt("b"));
     }
 }
