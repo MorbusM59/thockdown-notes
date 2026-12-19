@@ -19,6 +19,29 @@ public class CarTagsTest {
         return ids;
     }
 
+    @Test public void tagSubmenusHaveDistinctRoutesAndAlphabeticalPoolChoices() throws Exception {
+        assertEquals("[GENRE, SUBGENRE, GROUPING, PERSONAL]", CarTags.MENUS.toString());
+        for (CarTags.Kind kind : CarTags.MENUS) {
+            assertEquals(kind, CarTags.menuKind(CarTags.menuId(kind)));
+        }
+        assertNull(CarTags.menuKind("tag:genre:rock"));
+        CarTags all = new CarTags(CATALOG);
+        List<CarTags.Row> genres = all.choices(CarTags.Kind.GENRE);
+        assertEquals(2, genres.size());
+        assertEquals("Jazz", genres.get(0).name);
+        assertEquals("Rock", genres.get(1).name);
+        assertEquals("Indie", all.choices(CarTags.Kind.SUBGENRE).get(0).name);
+        assertEquals("Live", all.choices(CarTags.Kind.GROUPING).get(0).name);
+        CarTags jazz = new CarTags(all.select(genres.get(0).id));
+        assertTrue(jazz.choices(CarTags.Kind.GENRE).isEmpty());
+        assertTrue(jazz.choices(CarTags.Kind.PERSONAL).isEmpty());
+        assertEquals("Jazz", jazz.clearLabel());
+        CarTags cleared = new CarTags(jazz.select(CarTags.CLEAR));
+        CarTags rock = new CarTags(cleared.select(genres.get(1).id));
+        CarTags road = new CarTags(rock.select(rock.choices(CarTags.Kind.PERSONAL).get(1).id));
+        assertEquals("Rock | Road", road.clearLabel());
+    }
+
     @Test public void choicesAreGroupedDeduplicatedAndNarrowed() throws Exception {
         CarTags all = new CarTags(CATALOG);
         assertEquals("[tag:genre:jazz, tag:genre:rock, tag:subgenre:indie, tag:mood:calm, tag:mood:fast, tag:grouping:live, tag:soundkeeper:calm, tag:soundkeeper:road]", ids(all).toString());

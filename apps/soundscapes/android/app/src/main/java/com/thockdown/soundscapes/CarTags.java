@@ -32,6 +32,26 @@ final class CarTags {
         }
     }
 
+    // Mood remains valid in saved filters, but isn't a browse destination.
+    static final List<Kind> MENUS = java.util.Collections.unmodifiableList(
+        java.util.Arrays.asList(Kind.GENRE, Kind.SUBGENRE, Kind.GROUPING, Kind.PERSONAL));
+
+    static String menuId(Kind kind) { return "filters:" + kind.key; }
+
+    static Kind menuKind(String id) {
+        for (Kind kind : MENUS) if (menuId(kind).equals(id)) return kind;
+        return null;
+    }
+
+    List<Row> choices(Kind kind) {
+        List<Row> choices = new ArrayList<>();
+        for (Row row : rows) if (row.kind == kind) choices.add(row);
+        java.text.Collator order = java.text.Collator.getInstance();
+        order.setStrength(java.text.Collator.SECONDARY);
+        choices.sort((a, b) -> order.compare(a.name, b.name));
+        return choices;
+    }
+
     static final class Row {
         final Kind kind;
         final String name, id;

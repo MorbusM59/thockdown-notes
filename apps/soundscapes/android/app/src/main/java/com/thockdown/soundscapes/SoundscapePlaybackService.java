@@ -428,6 +428,7 @@ public class SoundscapePlaybackService extends MediaBrowserService {
     // Only log known route names. Dynamic IDs can contain personal library data.
     private static String route(String id) {
         if (id == null) return "-";
+        if (CarTags.menuKind(id) != null) return id;
         for (String known : new String[]{ROOT_ID, SUGGESTED_ID, CONTROLS_ID, LIBRARY_ID,
                 FILTERS_ID, SOUNDSCAPES_ID, ARTISTS_ID, FOLDERS_ID, SETS_ID, DELETE_MENU,
                 OPEN_PLAYER, SoundkeeperApplication.PHONE, SAVE}) {
@@ -539,10 +540,20 @@ public class SoundscapePlaybackService extends MediaBrowserService {
                 if (clearLabel != null) {
                     items.add(browseRow(CarTags.CLEAR, clearLabel, null, icons().action("fa-filter-circle-xmark", false)));
                 }
-                for (CarTags.Row row : tags.rows()) {
-                    android.graphics.Bitmap image = row.kind == CarTags.Kind.PERSONAL
-                        ? tile(R.mipmap.ic_launcher_monochrome) : icons().action(row.kind.icon, false);
-                    items.add(listRow(row.id, row.name, null, image, MediaBrowser.MediaItem.FLAG_PLAYABLE, row.kind.heading));
+                for (CarTags.Kind kind : CarTags.MENUS) {
+                    android.graphics.Bitmap image = kind == CarTags.Kind.PERSONAL
+                        ? tile(R.mipmap.ic_launcher_monochrome) : icons().action(kind.icon, false);
+                    items.add(listRow(CarTags.menuId(kind), kind.heading, null, image, MediaBrowser.MediaItem.FLAG_BROWSABLE));
+                }
+            } catch (org.json.JSONException invalid) {
+                android.util.Log.w("Soundkeeper", "Cannot read tag categories", invalid);
+            }
+        } else if (CarTags.menuKind(parentId) != null) {
+            try {
+                for (CarTags.Row row : new CarTags(music.catalog()).choices(CarTags.menuKind(parentId))) {
+                    MediaDescription description = new MediaDescription.Builder()
+                        .setMediaId(row.id).setTitle(row.name).build();
+                    items.add(new MediaBrowser.MediaItem(description, MediaBrowser.MediaItem.FLAG_PLAYABLE));
                 }
             } catch (org.json.JSONException invalid) {
                 android.util.Log.w("Soundkeeper", "Cannot read tags", invalid);
@@ -653,13 +664,7 @@ public class SoundscapePlaybackService extends MediaBrowserService {
     }
 
     private MediaBrowser.MediaItem listRow(String id, String label, String subtitle, android.graphics.Bitmap bitmap, int flags) {
-        return listRow(id, label, subtitle, bitmap, flags, null);
-    }
-
-    private MediaBrowser.MediaItem listRow(String id, String label, String subtitle, android.graphics.Bitmap bitmap,
-                                           int flags, String group) {
         Bundle extras = new Bundle();
-        if (group != null) extras.putString("android.media.browse.CONTENT_STYLE_GROUP_TITLE_HINT", group);
         extras.putInt(CONTENT_STYLE_SINGLE_ITEM_HINT, CONTENT_STYLE_CATEGORY_LIST);
         extras.putInt(CONTENT_STYLE_PLAYABLE_HINT, CONTENT_STYLE_LIST);
         return new MediaBrowser.MediaItem(new MediaDescription.Builder()
@@ -808,7 +813,7 @@ public class SoundscapePlaybackService extends MediaBrowserService {
             service.notifyChildrenChanged(FOLDERS_ID);
             if (service.menu.mode == PlaybackMenu.Mode.SONG || service.menu.mode == PlaybackMenu.Mode.SCENE) service.refresh();
             service.notifyChildrenChanged(FILTERS_ID);
-            // The Filter off tile comes and goes with the filter.
+            for (CarTags.Kind kind : CarTags.MENUS) service.notifyChildrenChanged(CarTags.menuId(kind));
             service.notifyChildrenChanged(CONTROLS_ID);
             service.notifyChildrenChanged(SUGGESTED_ID);
         });
