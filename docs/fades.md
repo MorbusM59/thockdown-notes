@@ -35,9 +35,9 @@ side, so the two together keep the loudness even.
 
 Defined once in `packages/audio/fades.ts` (`fadeLevel`, `crossfadeIn`, and
 `fadeParam` for a Web Audio gain) and `Fades.java` (`level`, `crossfadeIn`,
-used by `LaneFade`). Not fades, and not on this curve: the glide a setting
-takes (an exponential), a pause's instant fade on the phone (an exponential
-to -80 dB over the instant fade), and a settings splice in a renderer, which
+used by `LaneFade` and the phone's pause and channel-off fades). A pause or
+channel-off runs for the full instant interval from the current gain to zero.
+Exceptions are the exponential glide for a setting and a renderer splice, which
 blends two copies of the SAME audio and so must sum to one (an S-curve).
 
 **Any fade-out to nothing is instant.** Where a rule below would fade out

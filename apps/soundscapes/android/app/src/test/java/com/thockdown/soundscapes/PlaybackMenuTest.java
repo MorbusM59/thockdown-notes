@@ -21,7 +21,7 @@ public class PlaybackMenuTest {
         }
     }
 
-    @Test public void volumeRemembersChannelAndDropsOnlyUnavailableActions() {
+    @Test public void volumeRetainsEverySlotAndRemembersChannel() {
         menu.buildMain();
         expect("MUSIC", "SONG", "STAGE", "TIMER");
         menu.enter(PlaybackMenu.Mode.AMBIENCE, 0);
@@ -29,10 +29,10 @@ public class PlaybackMenuTest {
         expect("back", "forward", "MUSIC", "musicOff", "exit.AMBIENCE", "sceneOff");
         String old = menu.buttons.get(4).id;
         menu.volume(true, false);
-        expect("back", "forward", "MUSIC", "musicOff", "AMBIENCE");
+        expect("back", "forward", "MUSIC", "musicOff", "AMBIENCE", "sceneOn");
         assertNull(menu.command(old, 100));
         menu.volume(false, false);
-        expect("back", "forward", "MUSIC", "AMBIENCE");
+        expect("back", "forward", "MUSIC", "musicOn", "AMBIENCE", "sceneOn");
         menu.enter(null, 0);
         menu.buildMain();
         expect("AMBIENCE", "SONG", "STAGE", "TIMER");
@@ -87,10 +87,10 @@ public class PlaybackMenuTest {
     @Test public void stageShortcutsAndFactorySettings() throws Exception {
         PlaybackOptions options = new PlaybackOptions(asset("playback-options"));
         menu.enter(PlaybackMenu.Mode.STAGE, 0);
-        menu.stages("custom", options.namesOf(PlaybackMenu.STAGES));
+        menu.stages(options.namesOf(PlaybackMenu.STAGES));
         expect("back", "forward", "neutral", "muted", "crisp", "thocky");
-        menu.stages("crisp", options.namesOf(PlaybackMenu.STAGES));
-        expect("back", "forward", "neutral", "muted", "exit.crisp", "thocky");
+        assertEquals(R.drawable.ic_auto_blur_circular, menu.buttons.get(3).icon);
+        assertEquals(R.drawable.ic_auto_charger, menu.buttons.get(5).icon);
         Set<String> ids = new HashSet<>();
         for (int i = 0; i < options.stages.length(); i++) ids.add(options.stages.getJSONObject(i).getString("id"));
         for (String id : PlaybackMenu.STAGES) assertTrue(id, ids.contains(id));

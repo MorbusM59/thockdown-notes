@@ -204,13 +204,21 @@ session, controls, clips or saving to files.
 
 ### Android Auto (and other media browsers)
 
-`SoundscapePlaybackService` is also a platform `MediaBrowserService`: a
-browser binds it and sees four browsable nodes, which Android Auto shows as
-tabs: CONTROLS (a grid: the music and soundscape channel switches, each
-named by what a press does, next soundstage, next soundscape, and Filter off
-while a song filter is on), SOUNDSCAPES (the session's entries, the same
-list next and previous step through; choosing one is `controlPlayFrom`),
-SETS and FILTERS (recent queries, and Filter off). **Both CHANNELS are held
+On Car App API 8 hosts that support templated media, `SoundkeeperCarService`
+connects to the same `SoundscapePlaybackService` as a browser. It registers
+the existing session token for playback. Home pairs the current song and
+scene with up to two upcoming choices per source. Each pair is a separate
+grid section. The host chooses grid width, scrolling and content limits.
+Before a queue exists Home offers Play music. A floating Play or Player
+action stays available on each tab. Only explicit player navigation opens
+the playback screen. Selecting a source, set or filter stays in the tab.
+The playback header opens the queue.
+
+Other browsers see Home (Play, music and scene switches, next scene),
+Scenes, Sets and Filters. The browser controls navigation after selecting
+a playable item on those hosts.
+
+**Both CHANNELS are held
 natively** (`MusicSession.setChannel`, `SoundscapeSession.setChannel`, whose
 output volume passes through `heard()`), never in the page, because the car
 acts with the page paused: the page's toggles follow them (`channel` events,
@@ -235,7 +243,7 @@ used for its session and notification. Test with Google's Desktop Head Unit.
 
 #### Playback modes
 
-Home has four menus beside the standard playback controls. In each menu
+The playback view has four menus beside the standard playback controls. In each menu
 two contextual actions take the unreserved skip slots. The host decides
 placement and overflow. Play/pause and hardware skips keep their normal
 meaning. The shared session also serves other surfaces such as the lock
@@ -244,17 +252,19 @@ inactivity.
 
 | Menu | Left pair | Direct choices |
 |---|---|---|
-| Volume | Adjust by five percentage points | Music, disable music, soundscape, disable soundscape |
+| Volume | Adjust by five percentage points | Music, music switch, soundscape, soundscape switch |
 | Source | Rate in Mix, jump groups in Artist or Folder, step scenes in Soundscape | Mix, Artist, Folder, Soundscape |
 | Soundstages | Cycle all factory and custom stages | Neutral, Muted, Crisp, Thocky |
 | Timer and schedule | Adjust the selected duration | Start/disable timer, save duration, restore and start, toggle schedule |
 
-Selecting a disabled channel enables it. Disable actions only appear for
-enabled channels and return home. Scene navigation preserves the music
+Selecting a disabled channel enables it. Both switches keep their slots,
+showing cancel for enabled and circle for disabled. A switch toggles its
+channel and exits. Stage shortcuts apply and exit immediately. The stage
+name remains in brackets in the recording subtitle. Scene navigation preserves the music
 order. Ratings change by one step without skipping. Group jumps wrap
 through the active queue and start the first track in the adjacent group.
 
-Timer adjustments preserve the enabled state. The title shows the live
+Timer adjustments stop the timer. The title shows the live
 countdown or, in the timer menu, the selected duration when idle. All four
 direct timer actions return home. Restore starts a fresh interval, using
 the current duration if none has been saved. Schedule uses the widget's
@@ -269,14 +279,9 @@ The volume percentages use the phone's perceptual curve. Generated
 `playback-options.json` supplies the same curve, timer durations, fades and
 factory stages even before the phone UI opens.
 
-The mode title and artwork replace song metadata for ten seconds after the
-last interaction. The subtitle lists the choices in button order, separated
-by ` | `. Action feedback takes priority.
-
-For a head-unit check, verify the default transport, overflow and the return
-button in each mode, including while Maps shares the display. Check a cold
-start, a muted channel, playback paused during an edit, the menu
-timeout, and that reopening the phone reflects car changes.
+Volume and Source use temporary titles and artwork. On the head unit
+check cold start, queue order, tab retention, channel fades, stage exits,
+timer preview, the ten-second timeout and phone synchronization.
 
 ### The home-screen widget
 

@@ -64,3 +64,6 @@ run FallbackDecodeTest
 
 # A start with the app in the background, fed less than the deep buffer, is heard (the track's start threshold is ours).
 run DeepStartTest
+
+# Exercise AndroidX host constraints on Home, browse tabs and playback.
+run CarHomeTest

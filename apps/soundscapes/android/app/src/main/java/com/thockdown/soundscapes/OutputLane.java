@@ -77,8 +77,7 @@ final class OutputLane {
     static final float HEADROOM = 2f;
     /** Below this gain a paused lane is silent enough to hold. */
     private static final float SILENT = 1e-4f;
-    /** A pause of any kind: an instant fade-out (docs/fades.md). */
-    private static final double PAUSE_FADE_SEC = Fades.timeConstantFor(Fades.INSTANT_SEC);
+    private final Fades.Silence silence;
     /** Its resume: a short fade-in. */
     static final double RESUME_SEC = Fades.SHORT_SEC;
 
@@ -122,6 +121,7 @@ final class OutputLane {
         this.listener = listener;
         sampleRate = output.sampleRate;
         fade = new LaneFade(sampleRate);
+        silence = new Fades.Silence(sampleRate);
         starveFrames = (int) Math.max(1, Math.round(Fades.INSTANT_SEC * sampleRate));
         capacity = (int) Math.ceil(CAPACITY_SEC * sampleRate);
         ring = new short[capacity * 2];
@@ -397,7 +397,7 @@ final class OutputLane {
             paused = true;
             // It must be heard now, not after what the device holds.
             output.heardNow();
-            glideTo(0f, PAUSE_FADE_SEC);
+            fadeToSilence();
             output.notifyAll();
         }
     }
@@ -428,6 +428,7 @@ final class OutputLane {
             fade.holdSilent(seconds);
             paused = false;
             // The fade holds it silent, so the volume needs no glide of its own.
+            silence.cancel();
             volume = listenerVolume;
             volumeTarget = listenerVolume;
             output.heardNow();
@@ -468,14 +469,28 @@ final class OutputLane {
         DeviceVolume.laneSilent();
     }
 
+    /** A muted scene keeps its playhead moving while a paused song holds at silence. */
+    void muteChannel() {
+        synchronized (output) {
+            listenerVolume = 0f;
+            if (!paused) fadeToSilence();
+        }
+    }
+
+    private void fadeToSilence() {
+        volumeTarget = 0f;
+        silence.start(volume);
+    }
+
     private void glideTo(float target, double timeConstantSec) {
+        silence.cancel();
         volumeStep = (float) (1 - Math.exp(-1 / (Math.max(0.001, timeConstantSec) * sampleRate)));
         volumeTarget = target;
     }
 
     /** Paused and faded out: contributes nothing and its playhead stands still. Under the output's lock. */
     boolean holding() {
-        return paused && Math.abs(volume) < SILENT;
+        return paused && (!started || (!silence.active() && Math.abs(volume) < SILENT));
     }
 
     /**
@@ -505,7 +520,7 @@ final class OutputLane {
         // and the lane rises from its next written frame (an entry, below).
         boolean dry = started && !fade.held() && end - playhead < frames + starveFrames;
         for (int index = 0; index < frames; index += 1) {
-            if (ramp) volume += (volumeTarget - volume) * volumeStep;
+            if (ramp) volume = silence.active() ? silence.next() : volume + (volumeTarget - volume) * volumeStep;
             float faded = fade.at(playhead + index, ramp);
             if (index >= available) continue;
             if (dry) faded *= Math.min(1f, (float) (end - (playhead + index)) / starveFrames);

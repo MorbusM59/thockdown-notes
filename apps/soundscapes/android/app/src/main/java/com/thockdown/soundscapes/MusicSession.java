@@ -367,11 +367,6 @@ final class MusicSession {
         }
     }
 
-    synchronized String stageId() {
-        ensureCycle();
-        return cycleActiveId;
-    }
-
     synchronized void pickStage(String id) {
         ensureCycle();
         int at = java.util.Arrays.asList(cycleIds).indexOf(id);

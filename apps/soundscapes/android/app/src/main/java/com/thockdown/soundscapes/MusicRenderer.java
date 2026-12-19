@@ -668,7 +668,7 @@ final class MusicRenderer {
     private static final int QUEUE_LIMIT = 30;
 
     private void queued() throws Exception {
-        listener.onQueue(isolate.evaluateJavaScriptAsync("musicQueueJson(" + QUEUE_LIMIT + ")").get());
+        listener.onQueue(isolate.evaluateJavaScriptAsync("musicQueueJson(" + QUEUE_LIMIT + "," + heardId + ")").get());
     }
 
     /** Called by the output as it plays. */
@@ -1007,7 +1007,9 @@ final class MusicRenderer {
                 trace("heard song " + id);
                 startTraced = true;
             }
+            boolean changedSong = !java.util.Objects.equals(id, heardId);
             heardId = id;
+            if (changedSong && id != null) queued();
             heardSecond = second;
             if (java.util.Objects.equals(id, steppedId)) steppedId = null;
             listener.onHeard(id, at == null ? 0 : (double) at.getLong("offsetFrames") / output.sampleRate, heard);

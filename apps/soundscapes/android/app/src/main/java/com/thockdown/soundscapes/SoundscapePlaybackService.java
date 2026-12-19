@@ -67,14 +67,14 @@ import java.util.List;
  */
 public class SoundscapePlaybackService extends MediaBrowserService {
     private static final String ROOT_ID = "root";
-    private static final String SOUNDSCAPES_ID = "soundscapes";
-    private static final String SETS_ID = "sets";
-    private static final String FILTERS_ID = "filters";
-    private static final String CONTROLS_ID = "controls";
+    static final String SOUNDSCAPES_ID = "soundscapes";
+    static final String SETS_ID = "sets";
+    static final String FILTERS_ID = "filters";
+    static final String CONTROLS_ID = "controls";
     /** Playable ids that are not soundscapes: a set to toggle, a filter to use ("filter:" alone switches it off), a control. */
     private static final String SET_PREFIX = "set:";
     private static final String FILTER_PREFIX = "filter:";
-    private static final String CONTROL_PREFIX = "control:";
+    static final String CONTROL_PREFIX = "control:";
     // The browse content styles a car honours (Android Auto's media browse extras).
     private static final String CONTENT_STYLE_SUPPORTED = "android.media.browse.CONTENT_STYLE_SUPPORTED";
     private static final String CONTENT_STYLE_PLAYABLE_HINT = "android.media.browse.CONTENT_STYLE_PLAYABLE_HINT";
@@ -96,9 +96,10 @@ public class SoundscapePlaybackService extends MediaBrowserService {
     /** Browse shortcuts. The playback actions are built separately by PlaybackMenu. */
     private static final String ACTION_NEXT_SOUNDSTAGE = "next_soundstage";
     private static final String ACTION_NEXT_SOUNDSCAPE = "next_soundscape";
-    /** The car's Controls: the two channels switched, and the filter switched off (each tile shows what a press will do). */
-    private static final String ACTION_MUSIC_CHANNEL = "music_channel";
-    private static final String ACTION_SOUNDSCAPE_CHANNEL = "soundscape_channel";
+    static final String PLAY_MUSIC = "control:play_music";
+    static final String OPEN_PLAYER = "control:player";
+    static final String ACTION_MUSIC_CHANNEL = "music_channel";
+    static final String ACTION_SOUNDSCAPE_CHANNEL = "soundscape_channel";
     private static final String ACTION_FILTER_OFF = "filter_off";
     /** The artwork the car and the lock screen show: the unbranded splash when a track has no cover. */
     private android.graphics.Bitmap artwork;
@@ -166,6 +167,7 @@ public class SoundscapePlaybackService extends MediaBrowserService {
             @Override public void onSkipToQueueItem(long id) {
                 Transport.request(SoundscapePlaybackService.this, Transport.Source.MEDIA, Transport.Intent.PICK_SONG, String.valueOf(id), () -> {
                     closeMenu();
+                    if (!music.channelOn()) music.setChannel(true);
                     music.choose((int) id);
                 });
             }
@@ -254,9 +256,8 @@ public class SoundscapePlaybackService extends MediaBrowserService {
                     : songLibrary.playMode + " · " + music.title();
                 break;
             case STAGE:
-                menu.stages(music.stageId(), PlaybackOptions.get(this).namesOf(PlaybackMenu.STAGES));
-                value = music.stageName();
-                break;
+                menu.stages(PlaybackOptions.get(this).namesOf(PlaybackMenu.STAGES));
+                return; // The recording subtitle already identifies the active stage.
             case TIMER:
                 menu.timer(soundscape.timerSeconds() > 0, SoundscapeSchedule.load(this).enabled);
                 return; // Keep the song title, with the live or preview duration.
@@ -312,6 +313,12 @@ public class SoundscapePlaybackService extends MediaBrowserService {
         switch (menu.mode) {
             case MUSIC:
             case AMBIENCE:
+                if ("musicOn".equals(command) || "sceneOn".equals(command)) {
+                    if ("musicOn".equals(command)) switchMusicChannel(true);
+                    else switchSoundscapeChannel(true);
+                    closeMenu();
+                    break;
+                }
                 if ("musicOff".equals(command) || "sceneOff".equals(command)) {
                     if ("musicOff".equals(command)) switchMusicChannel(false);
                     else switchSoundscapeChannel(false);
@@ -336,7 +343,10 @@ public class SoundscapePlaybackService extends MediaBrowserService {
                 break;
             case STAGE:
                 if (direction != 0) music.stepStage(direction);
-                else music.pickStage(command);
+                else {
+                    music.pickStage(command);
+                    closeMenu();
+                }
                 break;
             case SONG:
                 songAction(command);
@@ -354,7 +364,7 @@ public class SoundscapePlaybackService extends MediaBrowserService {
                 int index = options.timerIndex(selected);
                 index = Math.max(0, Math.min(options.seconds.length - 1, index + direction));
                 int seconds = options.seconds[index];
-                boolean enabled = restore || "start".equals(command) || (direction != 0 && soundscape.timerSeconds() > 0);
+                boolean enabled = restore || "start".equals(command);
                 prefs.edit().putInt("duration", seconds).apply();
                 soundscape.setTimer(enabled ? seconds : 0, options.fades[index], restore);
                 music.carSetting("timer", enabled ? seconds : -seconds);
@@ -413,8 +423,8 @@ public class SoundscapePlaybackService extends MediaBrowserService {
             // Browsable nodes rather than playable items at the root: Android
             // Auto shows a root's browsable children as its tabs. Controls
             // is drawn as a grid of large tiles, the rest as lists.
-            items.add(node(CONTROLS_ID, "Controls", CONTENT_STYLE_GRID));
-            items.add(node(SOUNDSCAPES_ID, "Soundscapes", CONTENT_STYLE_LIST));
+            items.add(node(CONTROLS_ID, "Home", CONTENT_STYLE_GRID));
+            items.add(node(SOUNDSCAPES_ID, "Scenes", CONTENT_STYLE_LIST));
             items.add(node(SETS_ID, "Sets", CONTENT_STYLE_LIST));
             items.add(node(FILTERS_ID, "Filters", CONTENT_STYLE_LIST));
         } else if (SOUNDSCAPES_ID.equals(parentId)) {
@@ -434,19 +444,15 @@ public class SoundscapePlaybackService extends MediaBrowserService {
                 items.add(playable(FILTER_PREFIX + query, marked(query, library.filterOn && query.equals(library.filterQuery), false), null, null));
             }
         } else if (CONTROLS_ID.equals(parentId)) {
-            // The channels as the dashboard's toggles, named by what a press does.
             boolean musicOn = music.channelOn();
-            boolean soundscapeOn = soundscape.channelOn();
+            boolean sceneOn = soundscape.channelOn();
+            boolean playing = mixHeard(this);
+            items.add(playable(OPEN_PLAYER, playing ? "Playback" : "Play", null, tile(R.drawable.ic_auto_play_arrow_fill)));
             items.add(playable(CONTROL_PREFIX + ACTION_MUSIC_CHANNEL, musicOn ? "Music off" : "Music on", null,
-                tile(musicOn ? R.drawable.ic_action_music_off : R.drawable.ic_action_music)));
-            items.add(playable(CONTROL_PREFIX + ACTION_SOUNDSCAPE_CHANNEL, soundscapeOn ? "Soundscape off" : "Soundscape on", null,
-                tile(soundscapeOn ? R.drawable.ic_action_soundscape_off : R.drawable.ic_action_soundscape)));
-            items.add(playable(CONTROL_PREFIX + ACTION_NEXT_SOUNDSTAGE, "Next soundstage", null, tile(R.drawable.ic_action_soundstage)));
-            items.add(playable(CONTROL_PREFIX + ACTION_NEXT_SOUNDSCAPE, "Next soundscape", null, tile(R.drawable.ic_action_soundscape)));
-            LibraryView library = LibraryView.of(music.catalog());
-            if (library.filterOn) {
-                items.add(playable(CONTROL_PREFIX + ACTION_FILTER_OFF, "Filter off", library.filterQuery, tile(R.drawable.ic_action_filter_off)));
-            }
+                tile(musicOn ? R.drawable.ic_auto_genres_fill : R.drawable.ic_auto_genres)));
+            items.add(playable(CONTROL_PREFIX + ACTION_SOUNDSCAPE_CHANNEL, sceneOn ? "Scene off" : "Scene on", null,
+                tile(sceneOn ? R.drawable.ic_auto_triangle_circle_fill : R.drawable.ic_auto_triangle_circle)));
+            items.add(playable(CONTROL_PREFIX + ACTION_NEXT_SOUNDSCAPE, "Next scene", null, tile(R.drawable.ic_auto_arrow_circle_right)));
         }
         result.sendResult(items);
     }
@@ -491,7 +497,13 @@ public class SoundscapePlaybackService extends MediaBrowserService {
     // Runs inside a Transport request (TransportContractTest).
     private void playFrom(String mediaId) {
         closeMenu();
-        if (mediaId.startsWith(SET_PREFIX)) {
+        if (PLAY_MUSIC.equals(mediaId)) {
+            music.setChannel(true);
+            music.start();
+        } else if (OPEN_PLAYER.equals(mediaId)) {
+            if (!music.channelOn() && !soundscape.channelOn()) soundscape.setChannel(true, true);
+            if (!mixHeard(this)) play();
+        } else if (mediaId.startsWith(SET_PREFIX)) {
             try {
                 editCatalog("set", Integer.parseInt(mediaId.substring(SET_PREFIX.length())));
             } catch (NumberFormatException ignored) {
@@ -720,7 +732,7 @@ public class SoundscapePlaybackService extends MediaBrowserService {
             shownScene = scene;
             notifyChildrenChanged(SOUNDSCAPES_ID);
         }
-        String now = music.channelOn() + "|" + soundscape.channelOn();
+        String now = music.channelOn() + "|" + soundscape.channelOn() + "|" + mixHeard(this);
         if (now.equals(shownControls)) return;
         boolean first = shownControls == null;
         shownControls = now;
