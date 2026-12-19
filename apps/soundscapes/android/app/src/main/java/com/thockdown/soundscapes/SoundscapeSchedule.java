@@ -15,7 +15,7 @@ import org.json.JSONObject;
 
 /**
  * The daily schedule as the native side keeps it: the EVENTS the web page
- * worked out from its entries (apps/soundscapes/src/schedule.ts, the only place the
+ * worked out from its entries (packages/visualizer/schedule/schedule.ts, the only place the
  * schedule's rules are written), at minutes of the week, the soundscapes those events name, and
  * whether the schedule is on. Kept in SharedPreferences, because it has to
  * act with the app closed and after a restart or a reboot, when no web page

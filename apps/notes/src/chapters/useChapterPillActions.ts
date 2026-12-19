@@ -7,7 +7,7 @@ import { armHold, HOLD_CONFIRM_MS } from '@thockdown/interaction/holdTiming'
 
 /** Matches the sidebar's own right-click-hold gesture (useNoteProtectionActions.ts's NOTE_RIGHT_CLICK_HOLD_MS) -- same duration, so the two gestures feel identical even though this one shows both options at once instead of escalating a single primed action. */
 // Splitting a pill is "I meant this one" -- the app's CONFIRM threshold
-// (`shared/holdTiming.ts`). Was 200ms of its own.
+// (`packages/interaction/holdTiming.ts`). Was 200ms of its own.
 const CHAPTER_PILL_SPLIT_HOLD_MS = HOLD_CONFIRM_MS
 
 export interface ChapterPillSplitArm {

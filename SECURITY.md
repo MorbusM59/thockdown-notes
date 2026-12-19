@@ -15,4 +15,4 @@ Only the latest release of each app receives security fixes.
 ## Design notes for reporters
 
 - The desktop app makes no network requests: it cancels any request a page attempts, refuses navigation away from its own document, and opens web links in the system browser (`apps/notes/electron/networkIsolation.ts`).
-- Notes are stored locally and are never uploaded. The renderer reaches the main process only through declared channels (`apps/notes/src/shared/ipcContract.ts`).
+- Notes are stored locally and are never uploaded. The renderer reaches the main process only through declared channels (`packages/visualizer/shared/ipcContract.ts`).

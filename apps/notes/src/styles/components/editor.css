@@ -1200,7 +1200,7 @@ button.escape-menu-chrome-gauge[data-hovered] .escape-menu-chrome-gauge-count {
 
 /* `[data-pressed]`, never `:active`: Chromium sets `:active` on a mousedown of
    any button and clears it only on the primary release, which leaves a control
-   looking held after a right press. See shared/pressTracking.ts -- and note
+   looking held after a right press. See packages/interaction/pressTracking.ts -- and note
    that the marker only reaches elements a `[data-pressed]` rule could match,
    read out of these stylesheets at runtime, so this rule is what makes the
    gauge markable in the first place. */

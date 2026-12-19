@@ -484,7 +484,7 @@ export function heldModifiers(save: GameSave, gameId: string, catalog: ReadonlyM
  * slot, plus every non-decaying point the run's traits and items grant.
  *
  * DERIVED, never stored whole. A piece's maximum and its decay floor are
- * properties of the item as this run rolled it (model/itemSlots.ts), so the
+ * properties of the item as this run rolled it (model/modifierSlots.ts), so the
  * only thing worth persisting is how many points are left -- and that lives on
  * the holding. `natural` is derived outright: nothing spends it, so a stored
  * copy could only ever disagree with the traits that granted it.

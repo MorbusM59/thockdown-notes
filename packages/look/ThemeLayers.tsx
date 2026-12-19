@@ -1,6 +1,6 @@
 /**
  * The layers a theme draws over the app, as computed by
- * shared/loadoutTheme.ts's themeFrame. Shared by the desktop app and the
+ * packages/look/loadoutTheme.ts's themeFrame. Shared by the desktop app and the
  * mobile soundscape app, so both stack them the same way.
  */
 import { IMAGE_CORRECTION_FILTER_ID } from './imageCorrection'

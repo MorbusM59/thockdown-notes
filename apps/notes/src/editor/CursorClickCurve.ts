@@ -161,7 +161,7 @@ export function cursorClickReleaseTailDurationSec(skew: number, durationSec: num
 
 // --- the twitch ------------------------------------------------------
 //
-// A completed HOLD gesture (see shared/holdTiming.ts) fires while the button
+// A completed HOLD gesture (see packages/interaction/holdTiming.ts) fires while the button
 // is usually still down, so the click response is sitting in SUSTAIN and the
 // orbit is parked at its held radius. The twitch is the acknowledgement: one
 // brief excursion in the OPPOSITE direction from wherever the hold put it,

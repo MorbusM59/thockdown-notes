@@ -49,7 +49,7 @@ const listeners = new Set<CursorHoldListener>()
 
 /**
  * A hold gesture just started. Paired with exactly one `endCursorHold`,
- * guaranteed by `shared/holdTiming.ts`'s `armHold` -- which is the only
+ * guaranteed by `packages/interaction/holdTiming.ts`'s `armHold` -- which is the only
  * caller, apart from the one rAF-driven hold that cannot use a timer.
  *
  * Holds NEST: the temp tab arms a left pin-hold and a right unpin-hold on the

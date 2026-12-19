@@ -2557,7 +2557,7 @@ function App() {
   // Every textured surface's image and tint (packages/look/textures/useLookTextures.ts).
   const textureVariables = useLookTextures(textureMaterials, textureEnabled)
   // Everything the visual loadout decides about the look, in one place
-  // (shared/loadoutTheme.ts), which the mobile app uses as well.
+  // (packages/look/loadoutTheme.ts), which the mobile app uses as well.
   const theme = useMemo(() => themeFrame({
     borderRadiusRegularPx,
     spacingRegularPx,

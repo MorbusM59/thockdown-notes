@@ -120,7 +120,7 @@ describe('hands full', () => {
     const road = onTheRoad(31337)
     const held = new Set(road.holdings.filter((row) => row.kind === 'item').map((row) => row.modifierId))
     // Every template rolls into something, so the only filter left is what is
-    // already carried (model/itemSlots.ts).
+    // already carried (model/modifierSlots.ts).
     const fillers = THOCKQUEST.items
       .filter((item) => !held.has(item.id))
       .slice(0, BASE_CARRY_LIMIT - held.size)

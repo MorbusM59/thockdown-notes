@@ -9,9 +9,14 @@
   },
   "dependencies": {
     "@capacitor/core": "^8.5.2",
+    "@fortawesome/fontawesome-free": "^7.2.0",
+    "@thockdown/audio": "*",
+    "@thockdown/interaction": "*",
+    "@thockdown/look": "*",
+    "@thockdown/soundscape": "*",
+    "@thockdown/visualizer": "*",
     "react": "^18.2.0",
-    "react-dom": "^18.2.0",
-    "@fortawesome/fontawesome-free": "^7.2.0"
+    "react-dom": "^18.2.0"
   },
   "devDependencies": {
     "@capacitor/android": "^8.5.2",

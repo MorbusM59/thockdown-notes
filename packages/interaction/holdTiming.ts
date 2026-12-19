@@ -128,7 +128,7 @@ export function pressTakenByHold(pointerId: number): boolean {
  * already doing, with two things folded in that were previously each site's
  * own business: the threshold comes from the two constants above, and the
  * gesture announces itself to the custom cursor
- * (`shared/cursorHoldFeedback.ts`) -- the halo swells while it runs and the
+ * (`packages/interaction/cursorHoldFeedback.ts`) -- the halo swells while it runs and the
  * orbit twitches when it lands.
  *
  * That second part is why this exists rather than a bare constant. Wiring the

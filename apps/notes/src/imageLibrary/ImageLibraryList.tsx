@@ -111,7 +111,7 @@ function useCardPress({ onClick, onLeftHold, onRightTap }: CardPress, draggable:
   }
   return {
     // One pointerdown for the card's two uses of a press: arming a drag of the
-    // image (shared/pointerDrag.ts) and timing a hold. Two props by one name
+    // image (packages/interaction/pointerDrag.ts) and timing a hold. Two props by one name
     // spread onto one element would silently keep only the second.
     onPointerDown: (event: PointerEvent<HTMLElement>) => {
       if (draggable) armPointerDrag(event)

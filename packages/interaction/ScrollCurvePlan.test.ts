@@ -40,7 +40,7 @@ describe('max speed means max speed, and nothing else', () => {
     // Which is the point, and the reason such a journey must be bridged rather
     // than played: 5,000,000px at 100,000px/s is fifty seconds of travel. Any
     // caller reaching this plan for a distance like it has a bug -- see
-    // editor/scrollJourney.ts for what is meant to happen instead.
+    // packages/interaction/scrollJourney.ts for what is meant to happen instead.
     setRenderScrollMaxSpeedPxPerSec(100000)
     expect(buildScrollPlanFromCurrentParams(5000000).totalDurationSec).toBeGreaterThan(40)
   })

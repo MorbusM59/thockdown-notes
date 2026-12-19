@@ -341,7 +341,7 @@ function EscapeMenuChromeStrip({ status }: { status: EscapeMenuModeChrome }) {
             role="listitem"
             // Nothing is behind these but an empty editor, and a right press
             // here does nothing -- declared rather than left undecided, per
-            // shared/pressTracking.ts.
+            // packages/interaction/pressTracking.ts.
             data-secondary-press="none"
             onClick={pill.onActivate}
           >
@@ -468,7 +468,7 @@ export function EscapeMenuChromeGauges({ status }: { status: EscapeMenuModeChrom
                   // FULL is marked rather than inferred: CSS cannot compare a
                   // custom property against 1, and the strain animation needs
                   // to know. An attribute rather than a class for the reason
-                  // shared/pressTracking.ts gives -- React rewrites className
+                  // packages/interaction/pressTracking.ts gives -- React rewrites className
                   // on re-render, and this element is re-rendered on every
                   // choice the player makes.
                   data-full={filled >= 1 ? 'true' : undefined}
@@ -520,7 +520,7 @@ export function EscapeMenuChromeGauges({ status }: { status: EscapeMenuModeChrom
             aria-label={action.label}
             // Nothing is behind these but an empty editor, and a right press
             // here does nothing -- declared rather than left undecided, per
-            // shared/pressTracking.ts.
+            // packages/interaction/pressTracking.ts.
             data-secondary-press="none"
             onClick={() => {
               // TAB: a screen brought up from OUTSIDE the ring.
