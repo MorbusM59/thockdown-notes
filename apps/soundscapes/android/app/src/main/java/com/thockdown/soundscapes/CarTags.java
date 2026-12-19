@@ -88,7 +88,14 @@ final class CarTags {
         }
     }
 
-    boolean hasFilters() { return filters.length() > 0; }
+    String clearLabel() throws JSONException {
+        if (filters.length() == 0) return null;
+        List<String> names = new ArrayList<>();
+        for (int i = 0; i < filters.length(); i++) {
+            names.add("#" + filters.getJSONObject(i).getString("name"));
+        }
+        return "Clear filter: " + String.join(" | ", names);
+    }
 
     List<Row> rows() { return rows; }
 

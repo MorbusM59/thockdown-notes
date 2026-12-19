@@ -535,8 +535,9 @@ public class SoundscapePlaybackService extends MediaBrowserService {
         } else if (FILTERS_ID.equals(parentId)) {
             try {
                 CarTags tags = new CarTags(music.catalog());
-                if (tags.hasFilters()) {
-                    items.add(browseRow(CarTags.CLEAR, "Remove all tag filters", null, icons().action("fa-filter-circle-xmark", false)));
+                String clearLabel = tags.clearLabel();
+                if (clearLabel != null) {
+                    items.add(browseRow(CarTags.CLEAR, clearLabel, null, icons().action("fa-filter-circle-xmark", false)));
                 }
                 for (CarTags.Row row : tags.rows()) {
                     android.graphics.Bitmap image = row.kind == CarTags.Kind.PERSONAL
