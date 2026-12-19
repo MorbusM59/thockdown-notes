@@ -209,7 +209,6 @@ public class SoundscapePlaybackService extends MediaBrowserService {
     }
 
     private final PlaybackMenu menu = new PlaybackMenu();
-    private LibraryView songLibrary;
     private String feedback = "";
     private final java.util.Map<Integer, android.graphics.Bitmap> modeArt = new java.util.HashMap<>();
 
@@ -256,7 +255,8 @@ public class SoundscapePlaybackService extends MediaBrowserService {
     /** Only override the media session. The queue, notification and widget still refer to the real track. */
     private void publishMenu(MediaMetadata.Builder metadata) {
         if (menu.mode == null) {
-            menu.buildMain(music.channelOn(), soundscape.channelOn());
+            boolean enabled = music.channelOn();
+            menu.buildMain(enabled, soundscape.channelOn(), enabled ? music.playMode() : null);
             if (!feedback.isEmpty()) metadata.putString(MediaMetadata.METADATA_KEY_ARTIST, feedback);
             return;
         }
@@ -270,10 +270,10 @@ public class SoundscapePlaybackService extends MediaBrowserService {
                 break;
             case SONG:
             case SCENE:
-                if (songLibrary == null) songLibrary = LibraryView.of(music.catalog());
-                menu.sources(songLibrary.playMode);
+                String order = music.playMode();
+                menu.sources(order);
                 value = menu.mode == PlaybackMenu.Mode.SCENE ? soundscape.name()
-                    : songLibrary.playMode + " · " + music.title();
+                    : order + " · " + music.title();
                 break;
             case STAGE:
                 menu.stages(PlaybackOptions.get(this).namesOf(PlaybackMenu.STAGES), music.stageId());
@@ -416,7 +416,7 @@ public class SoundscapePlaybackService extends MediaBrowserService {
             case "mix":
             case "artist":
             case "folder":
-                if (songLibrary == null || !command.equals(songLibrary.playMode)) editSong("order", command);
+                if (!command.equals(music.playMode())) editSong("order", command);
                 break;
             case "like":
             case "dislike":
@@ -507,7 +507,7 @@ public class SoundscapePlaybackService extends MediaBrowserService {
             items.add(node(FILTERS_ID, "Tags", CONTENT_STYLE_LIST));
         } else if (LIBRARY_ID.equals(parentId)) {
             AlbumArtProvider.prepareFolders(music);
-            items.add(category(SOUNDSCAPES_ID, "Soundscapes", "fa-cloud-moon-rain"));
+            items.add(category(SOUNDSCAPES_ID, "Soundscapes", "fa-podcast"));
             items.add(category(ARTISTS_ID, "Artists", "fa-user"));
             items.add(category(FOLDERS_ID, "Folders", "fa-folder-tree"));
             items.add(category(SETS_ID, "Sets", "fa-layer-group"));
@@ -814,11 +814,10 @@ public class SoundscapePlaybackService extends MediaBrowserService {
         MAIN.post(() -> {
             SoundscapePlaybackService service = running;
             if (service == null) return;
-            service.songLibrary = null;
             service.notifyChildrenChanged(SETS_ID);
             service.notifyChildrenChanged(ARTISTS_ID);
             service.notifyChildrenChanged(FOLDERS_ID);
-            if (service.menu.mode == PlaybackMenu.Mode.SONG || service.menu.mode == PlaybackMenu.Mode.SCENE) service.refresh();
+            if (service.menu.mode == null || service.menu.mode == PlaybackMenu.Mode.SONG || service.menu.mode == PlaybackMenu.Mode.SCENE) service.refresh();
             service.notifyChildrenChanged(FILTERS_ID);
             for (CarTags.Kind kind : CarTags.MENUS) service.notifyChildrenChanged(CarTags.menuId(kind));
             service.notifyChildrenChanged(CONTROLS_ID);
@@ -1036,7 +1035,8 @@ public class SoundscapePlaybackService extends MediaBrowserService {
             if (durationSec > 0) metadata.putLong(MediaMetadata.METADATA_KEY_DURATION, Math.round(durationSec * 1000));
         }
         publishMenu(metadata);
-        android.graphics.Bitmap display = menu.mode == null ? cover : modeArtwork(menu.mode.icon);
+        android.graphics.Bitmap display = menu.mode == null ? cover : modeArtwork(
+            menu.mode == PlaybackMenu.Mode.SONG ? PlaybackMenu.songIcon(music.playMode()) : menu.mode.icon);
         metadata.putString(MediaMetadata.METADATA_KEY_ART_URI, AlbumArtProvider.playingUri(this, display).toString());
         baseMetadata = metadata.build();
         publishCountdown();

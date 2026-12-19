@@ -95,7 +95,7 @@ public final class SoundkeeperCarService extends CarAppService {
     static final class Home extends Screen implements TabTemplate.TabCallback {
         private static final String[] IDS = { CONTROLS_ID, SOUNDSCAPES_ID, SETS_ID, FILTERS_ID };
         private static final String[] NAMES = { "Home", "Scenes", "Sets", "Tags" };
-        private static final int[] ICONS = { R.drawable.ic_fa_house, R.drawable.ic_fa_cloud_moon,
+        private static final int[] ICONS = { R.drawable.ic_fa_house, R.drawable.ic_fa_podcast,
             R.drawable.ic_fa_layer_group, R.drawable.ic_fa_filter };
         private final Map<String, List<MediaBrowser.MediaItem>> lists = new HashMap<>();
         private final MediaBrowser browser;
@@ -234,7 +234,7 @@ public final class SoundkeeperCarService extends CarAppService {
                 for (int i = 0; i < Math.min(3, entries.size()); i++) {
                     MediaBrowser.MediaItem entry = entries.get((first + i) % entries.size());
                     sounds.add(tile(entry.getDescription().getTitle(), i == 0 ? "Soundscape" : "Scene",
-                        i == 0 ? R.drawable.ic_fa_cloud_moon_active : R.drawable.ic_fa_cloud_moon,
+                        i == 0 ? R.drawable.ic_fa_podcast_active : R.drawable.ic_fa_podcast,
                         () -> pick(entry.getMediaId())));
                 }
             }
@@ -255,7 +255,7 @@ public final class SoundkeeperCarService extends CarAppService {
                     music.channelOn() ? R.drawable.ic_fa_music_active : R.drawable.ic_fa_music,
                     () -> pick(CONTROL_PREFIX + ACTION_MUSIC_CHANNEL)))
                 .addItem(tile(scenes.channelOn() ? "Scene off" : "Scene on", "",
-                    scenes.channelOn() ? R.drawable.ic_fa_cloud_moon_active : R.drawable.ic_fa_cloud_moon,
+                    scenes.channelOn() ? R.drawable.ic_fa_podcast_active : R.drawable.ic_fa_podcast,
                     () -> pick(CONTROL_PREFIX + ACTION_SOUNDSCAPE_CHANNEL)))
                 .addItem(tile("Player", "", R.drawable.ic_fa_list, this::openPlayer)).build());
         }

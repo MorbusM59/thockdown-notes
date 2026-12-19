@@ -217,10 +217,20 @@ final class MusicSession {
      */
     private java.util.Map<Integer, org.json.JSONObject> songsById = null;
 
-    private static java.util.Map<Integer, org.json.JSONObject> indexSongs(String catalogJson) {
+    // Read the order alongside the song index, not by reparsing the catalog on every menu refresh.
+    private String playMode = "mix";
+
+    synchronized String playMode() {
+        songsById();
+        return playMode;
+    }
+
+    private java.util.Map<Integer, org.json.JSONObject> indexSongs(String catalogJson) {
         java.util.Map<Integer, org.json.JSONObject> index = new java.util.HashMap<>();
         try {
-            org.json.JSONArray songs = new org.json.JSONObject(catalogJson).getJSONArray("songs");
+            org.json.JSONObject catalog = new org.json.JSONObject(catalogJson);
+            playMode = catalog.optString("playMode", "mix");
+            org.json.JSONArray songs = catalog.getJSONArray("songs");
             for (int at = 0; at < songs.length(); at += 1) {
                 org.json.JSONObject song = songs.getJSONObject(at);
                 index.put(song.getInt("id"), song);

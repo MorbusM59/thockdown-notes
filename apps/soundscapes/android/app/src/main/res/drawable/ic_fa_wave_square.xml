@@ -1,0 +1,6 @@
+<!-- Font Awesome Free by Fonticons, Inc. https://fontawesome.com/ CC BY 4.0 https://creativecommons.org/licenses/by/4.0/ | wave-square -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="668.735" android:viewportHeight="668.735">
+    <group android:translateX="78.367" android:translateY="78.367">
+        <path android:fillColor="#FFFFFFFF" android:fillType="evenOdd" android:pathData="M64 96c0-17.7 14.3-32 32-32l160 0c17.7 0 32 14.3 32 32l0 288 96 0 0-128c0-17.7 14.3-32 32-32l64 0c17.7 0 32 14.3 32 32s-14.3 32-32 32l-32 0 0 128c0 17.7-14.3 32-32 32l-160 0c-17.7 0-32-14.3-32-32l0-288-96 0 0 128c0 17.7-14.3 32-32 32l-64 0c-17.7 0-32-14.3-32-32s14.3-32 32-32l32 0 0-128z" />
+    </group>
+</vector>

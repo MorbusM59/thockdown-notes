@@ -9,10 +9,10 @@ final class PlaybackMenu {
     static final long TIMEOUT_MS = 10_000;
     enum Mode {
         MUSIC("Music volume", R.drawable.ic_fa_music),
-        AMBIENCE("Soundscape volume", R.drawable.ic_fa_cloud_moon),
-        SONG("Song", R.drawable.ic_fa_tower_broadcast),
-        SCENE("Soundscape", R.drawable.ic_fa_cloud_moon),
-        STAGE("Soundstage", R.drawable.ic_fa_sliders),
+        AMBIENCE("Soundscape volume", R.drawable.ic_fa_podcast),
+        SONG("Song", R.drawable.ic_fa_shuffle),
+        SCENE("Soundscape", R.drawable.ic_fa_podcast),
+        STAGE("Soundstage", R.drawable.ic_fa_wave_square),
         TIMER("Timer", R.drawable.ic_fa_stopwatch);
 
         final String label;
@@ -34,7 +34,6 @@ final class PlaybackMenu {
     }
 
     static final String[] STAGES = { "neutral", "muted", "crisp", "thocky" };
-    private Mode source = Mode.SONG;
     Mode mode;
     // Both volume channels share one main action. Keep their command IDs distinct.
     private Mode volumeChannel = Mode.MUSIC;
@@ -44,7 +43,6 @@ final class PlaybackMenu {
     void enter(Mode next, long now) {
         mode = next;
         if (next == Mode.MUSIC || next == Mode.AMBIENCE) volumeChannel = next;
-        if (next == Mode.SONG || next == Mode.SCENE) source = next;
         deadline = next == null ? 0 : now + TIMEOUT_MS;
     }
 
@@ -85,11 +83,17 @@ final class PlaybackMenu {
         return null;
     }
 
-    void buildMain(boolean music, boolean scene) {
+    static int songIcon(String order) {
+        if ("artist".equals(order)) return R.drawable.ic_fa_user;
+        if ("folder".equals(order)) return R.drawable.ic_fa_folder_tree;
+        return Mode.SONG.icon;
+    }
+
+    void buildMain(boolean music, boolean scene, String order) {
         if (music != scene) volumeChannel = music ? Mode.MUSIC : Mode.AMBIENCE;
         buttons.clear();
         add(volumeChannel.name(), "Volume", R.drawable.ic_fa_volume_high);
-        add(source.name(), "Source", R.drawable.ic_fa_tower_broadcast);
+        add(music ? "SONG" : "SCENE", "Source", music ? songIcon(order) : Mode.SCENE.icon);
         add("STAGE", "Soundstages", Mode.STAGE.icon);
         add("TIMER", "Timer and schedule", Mode.TIMER.icon);
     }
@@ -104,9 +108,9 @@ final class PlaybackMenu {
         adjustments();
         boolean adjustingMusic = mode == Mode.MUSIC;
         choice("MUSIC", "Music", music && adjustingMusic, R.drawable.ic_fa_music, R.drawable.ic_fa_music_active);
-        choice("AMBIENCE", "Soundscape", scene && !adjustingMusic, R.drawable.ic_fa_cloud_moon, R.drawable.ic_fa_cloud_moon_active);
+        choice("AMBIENCE", "Soundscape", scene && !adjustingMusic, R.drawable.ic_fa_podcast, R.drawable.ic_fa_podcast_active);
         add(adjustingMusic ? "musicOff" : "sceneOff", adjustingMusic ? "Disable music" : "Disable soundscape",
-            R.drawable.ic_fa_volume_xmark);
+            R.drawable.ic_fa_ban);
         add("resetVolume", "Enable both channels at 100%", R.drawable.ic_fa_rotate_left);
     }
 
@@ -128,8 +132,8 @@ final class PlaybackMenu {
         }
         choice("mix", "Mix", mix, R.drawable.ic_fa_shuffle, R.drawable.ic_fa_shuffle_active);
         choice("artist", "Artist", artist, R.drawable.ic_fa_user, R.drawable.ic_fa_user_active);
-        choice("folder", "Folder", folder, R.drawable.ic_fa_folder, R.drawable.ic_fa_folder_active);
-        choice("SCENE", "Soundscape", scene, R.drawable.ic_fa_cloud_moon, R.drawable.ic_fa_cloud_moon_active);
+        choice("folder", "Folder", folder, R.drawable.ic_fa_folder_tree, R.drawable.ic_fa_folder_tree_active);
+        choice("SCENE", "Soundscape", scene, R.drawable.ic_fa_podcast, R.drawable.ic_fa_podcast_active);
     }
 
     void stages(String[] names, String selected) {
