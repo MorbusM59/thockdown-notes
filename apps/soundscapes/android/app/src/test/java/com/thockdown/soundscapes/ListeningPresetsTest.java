@@ -5,6 +5,19 @@ import org.junit.Test;
 import static org.junit.Assert.*;
 
 public class ListeningPresetsTest {
+    @Test public void reloadsCannotAdvancePresetTaps() {
+        ListeningPresets.BrowseRows rows = new ListeningPresets.BrowseRows();
+        String first = rows.row("a");
+        String sibling = rows.row("b");
+        assertEquals(first, rows.row("a"));
+        assertEquals("a", rows.consume(first));
+        assertNull(rows.consume(first));
+        assertNull(rows.consume(sibling));
+        String second = rows.row("a");
+        assertNull(new ListeningPresets.BrowseRows().consume(second));
+        assertEquals("a", rows.consume(second));
+    }
+
     @Test public void snapshotsIgnoreRotationAndKeepStableIds() throws Exception {
         JSONObject c = new JSONObject("{activeSetIds:[2,1],filter:{query:'rain',enabled:true},playMode:'folder',songs:[]}");
         JSONObject a = ListeningPresets.snapshot(c,"neutral","sea",77,44,true,false);

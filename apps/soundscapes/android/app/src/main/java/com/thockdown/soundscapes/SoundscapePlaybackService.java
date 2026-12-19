@@ -441,7 +441,15 @@ public class SoundscapePlaybackService extends MediaBrowserService {
             for (String query : library.recentFilters) {
                 items.add(playable(FILTER_PREFIX + query, marked(query, library.filterOn && query.equals(library.filterQuery), false), null, null));
             }
-        } else if (CONTROLS_ID.equals(parentId)) {
+        } else if (CONTROLS_ID.equals(parentId) || parentId.startsWith(BROWSE_PRESET)) {
+            if (parentId.startsWith(BROWSE_PRESET)) {
+                String key = browse.consume(parentId.substring(BROWSE_PRESET.length()));
+                // A browser can reload or prefetch any node. Never delete on a load.
+                if (key != null && !taps.prompt(key)) {
+                    Transport.request(this, Transport.Source.MEDIA, Transport.Intent.CATALOG, parentId,
+                        () -> playFrom(PRESET + key));
+                }
+            }
             try {
                 homeItems(items);
             } catch (org.json.JSONException invalid) {
@@ -486,6 +494,8 @@ public class SoundscapePlaybackService extends MediaBrowserService {
     }
 
     private static final int TILE_PX = 256;
+    private static final String BROWSE_PRESET = "browse:preset:";
+    private final ListeningPresets.BrowseRows browse = new ListeningPresets.BrowseRows();
     private static final String PRESET = "home:recall:";
     private static final String SAVE = "home:save";
     private final ListeningPresets.Taps taps = new ListeningPresets.Taps();
@@ -511,9 +521,19 @@ public class SoundscapePlaybackService extends MediaBrowserService {
             }
             String id = presets.id(i);
             String title = ListeningPresets.title(state, music.stageLabel(state.getString("stage")), scene);
-            items.add(playable(PRESET + id, title, taps.prompt(id)
-                ? "Delete this preset? Tap again to confirm."
-                : ListeningPresets.musicLine(state, library), null));
+            boolean prompt = taps.prompt(id);
+            String subtitle = prompt ? "Delete this preset? Tap again to confirm."
+                : ListeningPresets.musicLine(state, library);
+            if (getPackageName().endsWith(".dev") && !prompt) {
+                Bundle extras = new Bundle();
+                extras.putInt(CONTENT_STYLE_BROWSABLE_HINT, CONTENT_STYLE_LIST);
+                extras.putInt(CONTENT_STYLE_PLAYABLE_HINT, CONTENT_STYLE_LIST);
+                items.add(new MediaBrowser.MediaItem(new MediaDescription.Builder()
+                    .setMediaId(BROWSE_PRESET + browse.row(id)).setTitle(title).setSubtitle(subtitle)
+                    .setExtras(extras).build(), MediaBrowser.MediaItem.FLAG_BROWSABLE));
+            } else {
+                items.add(playable(PRESET + id, title, subtitle, null));
+            }
         }
         items.add(playable(SAVE, "Tap to save the current settings as a new preset.", null, null));
     }
@@ -577,7 +597,10 @@ public class SoundscapePlaybackService extends MediaBrowserService {
     /** A browsed item played: a set toggled, a filter used, a control pressed, else a soundscape. */
     // Runs inside a Transport request (TransportContractTest).
     private void playFrom(String mediaId) {
-        if (!mediaId.startsWith(PRESET)) taps.clear();
+        if (!mediaId.startsWith(PRESET)) {
+            taps.clear();
+            browse.reset();
+        }
         closeMenu();
         if (PLAY_MUSIC.equals(mediaId)) {
             music.setChannel(true);

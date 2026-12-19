@@ -94,6 +94,31 @@ final class ListeningPresets {
         }
     }
 
+    /** Only the first load of a displayed generation can advance the experiment.
+     * Returning to a cached parent or reconnecting must not repeat its action. */
+    static final class BrowseRows {
+        private String generation = UUID.randomUUID().toString() + ":";
+        private final java.util.Set<String> offered = new java.util.HashSet<>();
+
+        String row(String key) {
+            offered.add(key);
+            return generation + key;
+        }
+
+        void reset() {
+            offered.clear();
+            generation = UUID.randomUUID().toString() + ":";
+        }
+
+        String consume(String row) {
+            if (!row.startsWith(generation)) return null;
+            String key = row.substring(generation.length());
+            if (!offered.contains(key)) return null;
+            reset();
+            return key;
+        }
+    }
+
     static final class Taps {
         enum Action { RECALL, CONFIRM, DELETE }
         private String last;
