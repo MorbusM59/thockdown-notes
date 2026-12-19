@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest'
 
 import { catalogFor, rolledPool, THOCKQUEST } from '../content'
-import { emptySave } from '../model/gameState'
-import { NO_ARMOR } from '../model/armor'
+import { buildContext } from '../core/director'
+import { createdRun, DEPS, NOW } from '../testing/run'
+import { NO_ARMOR, totalArmor } from '../model/armor'
+import { applyEffects, emptySave } from '../model/gameState'
 import { resolveProfile } from '../model/modifiers'
 import { createStatBlock } from '../model/stats'
 import type { StageContext } from '../core/stage'
@@ -30,6 +32,19 @@ function contextHolding(ids: readonly string[]): StageContext {
 }
 
 describe('the question when your hands are full', () => {
+  it('previews the resulting armor without applying the exchange', () => {
+    const save = createdRun()
+    const original = JSON.stringify(save)
+    const context = buildContext(save, DEPS)
+    const choice = dropChoices(context, 'item', 'iron-buckler')[0]
+    const effects = dropEffects('item', choice.id, 'iron-buckler')!
+    const after = buildContext(applyEffects(save, effects, THOCKQUEST, NOW), DEPS)
+    const all = [...choice.detail!.lines, ...choice.detail!.more!]
+    expect(all).toContain('Armor ' + totalArmor(context.armor) + ' → ' + totalArmor(after.armor))
+    expect(all).toContain('Gain Iron Buckler')
+    expect(JSON.stringify(save)).toBe(original)
+  })
+
   it('names the ACT, and the act differs by kind', () => {
     // The ring's centre shows this label and nothing else while the dial sits
     // on the cell, so a list of the things you are carrying -- on a screen

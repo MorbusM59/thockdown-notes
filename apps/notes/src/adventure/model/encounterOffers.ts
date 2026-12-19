@@ -175,6 +175,17 @@ export function trackChoicesFor(choiceCount: number, rng: RngState): { trackIds:
   return { trackIds, rng: state }
 }
 
+/** The same tally drives both the preview and the draw. Only the draw spends RNG. */
+export function trackStanding(trackedPools: readonly EncounterPoolId[]) {
+  const counts = new Map<EncounterPoolId, number>()
+  for (const pool of trackedPools) {
+    counts.set(pool, (counts.get(pool) ?? 0) + 1)
+  }
+  const highest = Math.max(0, ...counts.values())
+  const candidates = ENCOUNTER_POOL_IDS.filter((pool) => (counts.get(pool) ?? 0) === highest)
+  return { counts, highest, candidates }
+}
+
 /**
  * The pool a placed mini boss or boss is drawn from: the one tracked most
  * this level, ties broken at random, and any pool at random when nothing has
@@ -185,12 +196,7 @@ export function mostSelectedEncounterPool(
   trackedPools: readonly EncounterPoolId[] | null | undefined,
   rng: RngState,
 ): { pool: EncounterPoolId; rng: RngState } {
-  const counts = new Map<EncounterPoolId, number>()
-  for (const pool of trackedPools ?? []) {
-    counts.set(pool, (counts.get(pool) ?? 0) + 1)
-  }
-  const highest = Math.max(0, ...counts.values())
-  const candidates = ENCOUNTER_POOL_IDS.filter((pool) => (counts.get(pool) ?? 0) === highest)
+  const { candidates } = trackStanding(trackedPools ?? [])
   const draw = nextPick(rng, candidates)
   return { pool: draw.value ?? candidates[0], rng: draw.rng }
 }
