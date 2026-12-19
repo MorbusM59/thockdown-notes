@@ -432,6 +432,7 @@ public class SoundscapePlaybackService extends MediaBrowserService {
             items.add(node(LIBRARY_ID, "Library", CONTENT_STYLE_LIST));
             items.add(node(FILTERS_ID, "Filters", CONTENT_STYLE_LIST));
         } else if (LIBRARY_ID.equals(parentId)) {
+            AlbumArtProvider.prepareFolders(music);
             items.add(category(SOUNDSCAPES_ID, "Soundscapes", "fa-cloud-moon-rain"));
             items.add(category(ARTISTS_ID, "Artists", "fa-user"));
             items.add(category(FOLDERS_ID, "Folders", "fa-folder-tree"));
@@ -442,6 +443,7 @@ public class SoundscapePlaybackService extends MediaBrowserService {
                 boolean artists = ARTISTS_ID.equals(parentId);
                 List<CarLibrary.Row> rows = artists ? library.artists() : library.folders();
                 AlbumArtProvider.publish(parentId, rows);
+                if (!artists) AlbumArtProvider.folderRows(rows);
                 for (CarLibrary.Row row : rows) {
                     MediaDescription.Builder description = new MediaDescription.Builder()
                         .setMediaId(row.id).setTitle(row.label).setSubtitle(row.subtitle);
@@ -1141,6 +1143,7 @@ public class SoundscapePlaybackService extends MediaBrowserService {
 
     @Override
     public void onDestroy() {
+        AlbumArtProvider.stopWarming();
         MAIN.removeCallbacks(tick);
         MAIN.removeCallbacks(expireMenu);
         if (running == this) running = null;

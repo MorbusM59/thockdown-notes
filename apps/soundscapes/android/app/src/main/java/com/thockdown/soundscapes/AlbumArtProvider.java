@@ -9,7 +9,9 @@ import android.graphics.Bitmap;
 import android.media.MediaMetadataRetriever;
 import android.net.Uri;
 import android.os.ParcelFileDescriptor;
-import android.util.LruCache;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 
 import java.io.ByteArrayOutputStream;
 import java.io.FileNotFoundException;
@@ -29,7 +31,50 @@ public final class AlbumArtProvider extends ContentProvider {
     private static final Map<String, Map<List<String>, String>> byList = new HashMap<>();
     private static Map<List<String>, String> tokens = Collections.emptyMap();
     private static volatile Map<String, List<String>> tracks = Collections.emptyMap();
-    private final LruCache<String, byte[]> thumbnails = new LruCache<>(32);
+    private static volatile TrackArtwork artwork;
+    private static final ExecutorService worker = Executors.newSingleThreadExecutor(job -> new Thread(() -> {
+        android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND);
+        job.run();
+    }, "FolderArt"));
+    private static Future<?> pending;
+    private static List<CarLibrary.Row> folders = Collections.emptyList();
+    private static final Map<String, Integer> positions = new HashMap<>();
+    private static int page = -1;
+    private byte[] splash;
+
+    static synchronized void stopWarming() {
+        if (pending != null) pending.cancel(true);
+        pending = null;
+        page = -1;
+    }
+
+    static synchronized void prepareFolders(MusicSession music) {
+        if (artwork == null || (pending != null && !pending.isDone())) return;
+        pending = worker.submit(() -> {
+            try {
+                artwork.warm(new CarLibrary(music.catalog()).folders(), 0);
+            } catch (org.json.JSONException invalid) {
+                android.util.Log.w("Soundkeeper", "Cannot prepare folder artwork", invalid);
+            }
+        });
+    }
+
+    static synchronized void folderRows(List<CarLibrary.Row> rows) {
+        folders = rows;
+        positions.clear();
+        page = -1;
+        for (int i = 0; i < rows.size(); i++) positions.put(tokens.get(rows.get(i).tracks), i);
+    }
+
+    private static synchronized void lookAhead(String key) {
+        Integer position = positions.get(key);
+        if (position == null || position / 8 == page) return;
+        int next = position / 8;
+        stopWarming();
+        page = next;
+        List<CarLibrary.Row> rows = folders;
+        pending = worker.submit(() -> artwork.warm(rows, next * 8));
+    }
 
     private static Uri root(Context context) {
         return Uri.parse("content://" + context.getPackageName() + ".albumart/covers");
@@ -66,7 +111,10 @@ public final class AlbumArtProvider extends ContentProvider {
         return root(context).buildUpon().appendPath(files.isEmpty() ? SPLASH : tokens.get(files)).build();
     }
 
-    @Override public boolean onCreate() { return true; }
+    @Override public boolean onCreate() {
+        artwork = new TrackArtwork(this::extract);
+        return true;
+    }
     @Override public String getType(Uri uri) { return "image/png"; }
 
     @Override public ParcelFileDescriptor openFile(Uri uri, String mode) throws FileNotFoundException {
@@ -76,48 +124,42 @@ public final class AlbumArtProvider extends ContentProvider {
         }
         List<String> files = SPLASH.equals(key) ? Collections.emptyList() : tracks.get(key);
         if (files == null) throw new FileNotFoundException();
-        // Open and sample media off the main thread, only when the host requests this row.
+        lookAhead(key);
         return openPipeHelper(uri, getType(uri), null, files, (pipe, source, type, options, album) -> {
             try (OutputStream out = new ParcelFileDescriptor.AutoCloseOutputStream(pipe)) {
-                out.write(thumbnail(key, album));
+                byte[] cover = artwork.first(album);
+                out.write(cover != null ? cover : fallback());
             } catch (IOException ignored) {
                 // A scrolling host can close its end before the image is ready.
             }
         });
     }
 
-    // Serialize decoding so scrolling cannot allocate many full embedded pictures at once.
-    private synchronized byte[] thumbnail(String key, List<String> files) {
-        byte[] cached = thumbnails.get(key);
-        if (cached != null) return cached;
-        for (String file : files) {
-            MediaMetadataRetriever reader = new MediaMetadataRetriever();
-            try {
-                reader.setDataSource(getContext(), Uri.parse(file));
-                Bitmap cover = MusicRenderer.coverOf(reader.getEmbeddedPicture(), SIDE);
-                if (cover != null) return remember(key, cover);
-            } catch (RuntimeException ignored) {
-                // Missing grant, corrupt tag or unavailable song: try another track on this album.
-            } finally {
-                // close() requires API 29. release() also works on older phones.
-                try { reader.release(); } catch (IOException | RuntimeException ignored) {}
-            }
+    private byte[] extract(String file) {
+        MediaMetadataRetriever reader = new MediaMetadataRetriever();
+        try {
+            reader.setDataSource(getContext(), Uri.parse(file));
+            Bitmap cover = MusicRenderer.coverOf(reader.getEmbeddedPicture(), SIDE);
+            return cover == null ? TrackArtwork.missing() : encode(cover);
+        } catch (RuntimeException unavailable) {
+            return null;
+        } finally {
+            try { reader.release(); } catch (IOException | RuntimeException ignored) {}
         }
-        byte[] fallback = thumbnails.get(SPLASH);
-        if (fallback == null) {
-            Bitmap splash = SoundscapePlaybackService.splash(getContext().getResources(), SIDE);
-            fallback = remember(SPLASH, Bitmap.createScaledBitmap(splash, SIDE, SIDE, true));
-        }
-        thumbnails.put(key, fallback);
-        return fallback;
     }
 
-    private byte[] remember(String key, Bitmap bitmap) {
+    private synchronized byte[] fallback() {
+        if (splash == null) {
+            Bitmap image = SoundscapePlaybackService.splash(getContext().getResources(), SIDE);
+            splash = encode(Bitmap.createScaledBitmap(image, SIDE, SIDE, true));
+        }
+        return splash;
+    }
+
+    private static byte[] encode(Bitmap bitmap) {
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         bitmap.compress(Bitmap.CompressFormat.PNG, 100, bytes);
-        byte[] image = bytes.toByteArray();
-        thumbnails.put(key, image);
-        return image;
+        return bytes.toByteArray();
     }
 
     @Override public Cursor query(Uri uri, String[] columns, String where, String[] args, String order) { return null; }
