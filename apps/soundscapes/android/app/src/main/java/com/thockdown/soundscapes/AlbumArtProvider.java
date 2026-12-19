@@ -23,7 +23,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
-/** Only returns thumbnails for the published Artists and Folders lists. Never accepts a file path from a client. */
+/** Serves published browse thumbnails and playback artwork. Never accepts a file path from a client. */
 public final class AlbumArtProvider extends ContentProvider {
     private static final int SIDE = 256;
     private static final String SPLASH = "splash";
@@ -76,6 +76,20 @@ public final class AlbumArtProvider extends ContentProvider {
         pending = worker.submit(() -> artwork.warm(rows, next * 8));
     }
 
+    // Keep the previous image available for a host finishing a request across a song change.
+    private static final String NOW = "now-" + UUID.randomUUID() + "-";
+    private static final android.util.LruCache<String, Bitmap> playing = new android.util.LruCache<>(2);
+
+    static Uri playingUri(Context context, Bitmap image) {
+        if (image == null) {
+            return Uri.parse("android.resource://" + context.getPackageName() + "/" + R.drawable.launch_sphere);
+        }
+        // Reuse the same URI across timer ticks. A late cover replaces the splash with a new URI.
+        String key = NOW + image.getGenerationId();
+        playing.put(key, image);
+        return root(context).buildUpon().appendPath(key).build();
+    }
+
     private static Uri root(Context context) {
         return Uri.parse("content://" + context.getPackageName() + ".albumart/covers");
     }
@@ -121,6 +135,17 @@ public final class AlbumArtProvider extends ContentProvider {
         String key = uri.getLastPathSegment();
         if (!"r".equals(mode) || key == null || !uri.getPath().equals("/covers/" + key)) {
             throw new FileNotFoundException();
+        }
+        if (key.startsWith(NOW)) {
+            Bitmap image = playing.get(key);
+            if (image == null) throw new FileNotFoundException();
+            return openPipeHelper(uri, getType(uri), null, image, (pipe, source, type, options, cover) -> {
+                try (OutputStream out = new ParcelFileDescriptor.AutoCloseOutputStream(pipe)) {
+                    cover.compress(Bitmap.CompressFormat.PNG, 100, out);
+                } catch (IOException ignored) {
+                    // Host moved on to the next track.
+                }
+            });
         }
         List<String> files = SPLASH.equals(key) ? Collections.emptyList() : tracks.get(key);
         if (files == null) throw new FileNotFoundException();

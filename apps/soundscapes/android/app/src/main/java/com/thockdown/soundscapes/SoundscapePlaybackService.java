@@ -953,6 +953,12 @@ public class SoundscapePlaybackService extends MediaBrowserService {
             if (durationSec > 0) metadata.putLong(MediaMetadata.METADATA_KEY_DURATION, Math.round(durationSec * 1000));
         }
         publishMenu(metadata);
+        if (menu.mode == null) {
+            // Give dashboard clients a local URI as well as the lock screen bitmap.
+            String uri = AlbumArtProvider.playingUri(this, cover).toString();
+            metadata.putString(MediaMetadata.METADATA_KEY_ART_URI, uri)
+                .putString(MediaMetadata.METADATA_KEY_ALBUM_ART_URI, uri);
+        }
         baseMetadata = metadata.build();
         publishCountdown();
         Integer heardSong = withMusic ? music.heardSong() : null;
