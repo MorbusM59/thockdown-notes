@@ -1,0 +1,6 @@
+<!-- Font Awesome Free by Fonticons, Inc. https://fontawesome.com/ CC BY 4.0 https://creativecommons.org/licenses/by/4.0/ | user -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="668.735" android:viewportHeight="668.735">
+    <group android:translateX="110.367" android:translateY="78.367">
+        <path android:fillColor="#FFFFFFFF" android:fillType="evenOdd" android:pathData="M224 248a120 120 0 1 0 0-240 120 120 0 1 0 0 240zm-29.7 56C95.8 304 16 383.8 16 482.3 16 498.7 29.3 512 45.7 512l356.6 0c16.4 0 29.7-13.3 29.7-29.7 0-98.5-79.8-178.3-178.3-178.3l-59.4 0z" />
+    </group>
+</vector>

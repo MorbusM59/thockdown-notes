@@ -22,20 +22,27 @@ public class PlaybackMenuTest {
     }
 
     @Test public void volumeRetainsEverySlotAndRemembersChannel() {
-        menu.buildMain();
+        menu.buildMain(true, true);
         expect("MUSIC", "SONG", "STAGE", "TIMER");
+        menu.enter(PlaybackMenu.Mode.MUSIC, 0);
+        menu.volume(true, true);
+        expect("back", "forward", "exit.MUSIC", "AMBIENCE", "musicOff", "resetVolume");
+        assertEquals(R.drawable.ic_fa_music_active, menu.buttons.get(2).icon);
+        String oldDisable = menu.buttons.get(4).id;
         menu.enter(PlaybackMenu.Mode.AMBIENCE, 0);
         menu.volume(true, true);
-        expect("back", "forward", "MUSIC", "musicOff", "exit.AMBIENCE", "sceneOff");
-        String old = menu.buttons.get(4).id;
-        menu.volume(true, false);
-        expect("back", "forward", "MUSIC", "musicOff", "AMBIENCE", "sceneOn");
-        assertNull(menu.command(old, 100));
+        expect("back", "forward", "MUSIC", "exit.AMBIENCE", "sceneOff", "resetVolume");
+        assertNull(menu.command(oldDisable, 100));
+        assertEquals(R.drawable.ic_fa_cloud_moon_active, menu.buttons.get(3).icon);
+        String old = menu.buttons.get(3).id;
         menu.volume(false, false);
-        expect("back", "forward", "MUSIC", "musicOn", "AMBIENCE", "sceneOn");
+        expect("back", "forward", "MUSIC", "AMBIENCE", "sceneOff", "resetVolume");
+        assertNull(menu.command(old, 100));
         menu.enter(null, 0);
-        menu.buildMain();
+        menu.buildMain(true, true);
         expect("AMBIENCE", "SONG", "STAGE", "TIMER");
+        menu.buildMain(true, false);
+        expect("MUSIC", "SONG", "STAGE", "TIMER");
         assertEquals(100, PlaybackMenu.volumeStep(98, 1));
         assertEquals(0, PlaybackMenu.volumeStep(3, -1));
     }
@@ -44,6 +51,7 @@ public class PlaybackMenuTest {
         menu.enter(PlaybackMenu.Mode.SONG, 0);
         menu.sources("mix");
         expect("dislike", "like", "exit.mix", "artist", "folder", "SCENE");
+        assertEquals(R.drawable.ic_fa_shuffle_active, menu.buttons.get(2).icon);
         String like = menu.buttons.get(1).id;
         menu.sources("folder");
         expect("previousFolder", "nextFolder", "mix", "artist", "exit.folder", "SCENE");
@@ -54,7 +62,7 @@ public class PlaybackMenuTest {
         menu.sources("artist");
         expect("back", "forward", "mix", "artist", "folder", "exit.SCENE");
         menu.enter(null, 0);
-        menu.buildMain();
+        menu.buildMain(true, true);
         expect("MUSIC", "SCENE", "STAGE", "TIMER");
     }
 
@@ -65,6 +73,8 @@ public class PlaybackMenuTest {
         String start = menu.buttons.get(2).id;
         menu.timer(true, true);
         expect("back", "forward", "disable", "save", "restore", "scheduleOff");
+        assertEquals(R.drawable.ic_fa_stopwatch_active, menu.buttons.get(2).icon);
+        assertEquals(R.drawable.ic_fa_calendar_days_active, menu.buttons.get(5).icon);
         assertNull(menu.command(start, 100));
         menu.touch(200);
         assertEquals("save", menu.command(menu.buttons.get(3).id, PlaybackMenu.TIMEOUT_MS));
@@ -87,9 +97,9 @@ public class PlaybackMenuTest {
     @Test public void stageShortcutsAndFactorySettings() throws Exception {
         PlaybackOptions options = new PlaybackOptions(asset("playback-options"));
         menu.enter(PlaybackMenu.Mode.STAGE, 0);
-        menu.stages(options.namesOf(PlaybackMenu.STAGES));
+        menu.stages(options.namesOf(PlaybackMenu.STAGES), "muted");
         expect("back", "forward", "neutral", "muted", "crisp", "thocky");
-        assertEquals(R.drawable.ic_stage_muted, menu.buttons.get(3).icon);
+        assertEquals(R.drawable.ic_fa_cube_active, menu.buttons.get(3).icon);
         assertEquals(R.drawable.ic_stage_thocky, menu.buttons.get(5).icon);
         Set<String> ids = new HashSet<>();
         for (int i = 0; i < options.stages.length(); i++) ids.add(options.stages.getJSONObject(i).getString("id"));

@@ -64,7 +64,7 @@ public final class SoundkeeperCarService extends CarAppService {
 
         @Override public Template onGetTemplate() {
             Header.Builder header = new Header.Builder().setStartHeaderAction(Action.BACK).setTitle("Soundkeeper");
-            header.addEndHeaderAction(new Action.Builder().setIcon(home.icon(R.drawable.ic_auto_queue_music))
+            header.addEndHeaderAction(new Action.Builder().setIcon(home.icon(R.drawable.ic_fa_list))
                 .setTitle("Queue").setOnClickListener(() -> getScreenManager().push(new Queue(home))).build());
             return new MediaPlaybackTemplate.Builder().setHeader(header.build()).build();
         }
@@ -95,8 +95,8 @@ public final class SoundkeeperCarService extends CarAppService {
     static final class Home extends Screen implements TabTemplate.TabCallback {
         private static final String[] IDS = { CONTROLS_ID, SOUNDSCAPES_ID, SETS_ID, FILTERS_ID };
         private static final String[] NAMES = { "Home", "Scenes", "Sets", "Tags" };
-        private static final int[] ICONS = { R.drawable.ic_auto_home, R.drawable.ic_auto_triangle_circle,
-            R.drawable.ic_auto_library_music, R.drawable.ic_auto_filter_list };
+        private static final int[] ICONS = { R.drawable.ic_fa_house, R.drawable.ic_fa_cloud_moon,
+            R.drawable.ic_fa_layer_group, R.drawable.ic_fa_filter };
         private final Map<String, List<MediaBrowser.MediaItem>> lists = new HashMap<>();
         private final MediaBrowser browser;
         private MediaController controller;
@@ -211,7 +211,7 @@ public final class SoundkeeperCarService extends CarAppService {
             List<GridItem> tracks = new ArrayList<>();
             List<GridItem> sounds = new ArrayList<>();
             if (current != MediaSession.QueueItem.UNKNOWN_ID) {
-                tracks.add(tile(music.title(), "Music", R.drawable.ic_auto_genres_fill, () -> {
+                tracks.add(tile(music.title(), "Music", R.drawable.ic_fa_music_active, () -> {
                     if (controller != null && !playing) pick(PLAY_MUSIC);
                 }));
             }
@@ -220,10 +220,10 @@ public final class SoundkeeperCarService extends CarAppService {
                     if (tracks.size() == 3) break;
                     long id = song.getQueueId();
                     if (id == current) continue;
-                    tracks.add(tile(song.getDescription().getTitle(), "Song", R.drawable.ic_auto_genres, () -> chooseTrack(id)));
+                    tracks.add(tile(song.getDescription().getTitle(), "Song", R.drawable.ic_fa_music, () -> chooseTrack(id)));
                 }
             }
-            if (tracks.isEmpty()) tracks.add(tile("Play music", "", R.drawable.ic_auto_genres, () -> {
+            if (tracks.isEmpty()) tracks.add(tile("Play music", "", R.drawable.ic_fa_music, () -> {
                 pick(PLAY_MUSIC);
             }));
             if (entries != null && !entries.isEmpty()) {
@@ -234,7 +234,7 @@ public final class SoundkeeperCarService extends CarAppService {
                 for (int i = 0; i < Math.min(3, entries.size()); i++) {
                     MediaBrowser.MediaItem entry = entries.get((first + i) % entries.size());
                     sounds.add(tile(entry.getDescription().getTitle(), i == 0 ? "Soundscape" : "Scene",
-                        i == 0 ? R.drawable.ic_auto_triangle_circle_fill : R.drawable.ic_auto_triangle_circle,
+                        i == 0 ? R.drawable.ic_fa_cloud_moon_active : R.drawable.ic_fa_cloud_moon,
                         () -> pick(entry.getMediaId())));
                 }
             }
@@ -246,16 +246,18 @@ public final class SoundkeeperCarService extends CarAppService {
                 page.addSection(pair.build());
             }
             page.addSection(new GridSection.Builder()
-                .addItem(tile(playing ? "Pause" : "Play", "", playing ? R.drawable.ic_auto_pause_fill : R.drawable.ic_auto_play_arrow_fill, () -> {
+                .addItem(tile(playing ? "Pause" : "Play", "", playing ? R.drawable.ic_fa_pause : R.drawable.ic_fa_play, () -> {
                     if (controller == null) return;
                     if (playing) controller.getTransportControls().pause();
                     else start();
                 }))
-                .addItem(tile(music.channelOn() ? "Music off" : "Music on", "", R.drawable.ic_auto_genres,
+                .addItem(tile(music.channelOn() ? "Music off" : "Music on", "",
+                    music.channelOn() ? R.drawable.ic_fa_music_active : R.drawable.ic_fa_music,
                     () -> pick(CONTROL_PREFIX + ACTION_MUSIC_CHANNEL)))
-                .addItem(tile(scenes.channelOn() ? "Scene off" : "Scene on", "", R.drawable.ic_auto_triangle_circle,
+                .addItem(tile(scenes.channelOn() ? "Scene off" : "Scene on", "",
+                    scenes.channelOn() ? R.drawable.ic_fa_cloud_moon_active : R.drawable.ic_fa_cloud_moon,
                     () -> pick(CONTROL_PREFIX + ACTION_SOUNDSCAPE_CHANNEL)))
-                .addItem(tile("Player", "", R.drawable.ic_auto_queue_music, this::openPlayer)).build());
+                .addItem(tile("Player", "", R.drawable.ic_fa_list, this::openPlayer)).build());
         }
 
         @Override public Template onGetTemplate() {
@@ -279,7 +281,7 @@ public final class SoundkeeperCarService extends CarAppService {
                 }
                 page.addSection(rows.build());
             }
-            page.addAction(new Action.Builder().setIcon(icon(playing ? R.drawable.ic_auto_queue_music : R.drawable.ic_auto_play_arrow_fill))
+            page.addAction(new Action.Builder().setIcon(icon(playing ? R.drawable.ic_fa_list : R.drawable.ic_fa_play))
                 .setBackgroundColor(CarColor.PRIMARY).setOnClickListener(this::start).build());
             return tabs.setActiveTabContentId(tab).setTabContents(new TabContents.Builder(page.build()).build()).build();
         }

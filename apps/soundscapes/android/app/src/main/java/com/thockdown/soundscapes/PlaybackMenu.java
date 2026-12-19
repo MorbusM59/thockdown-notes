@@ -8,12 +8,12 @@ import java.util.List;
 final class PlaybackMenu {
     static final long TIMEOUT_MS = 10_000;
     enum Mode {
-        MUSIC("Music volume", R.drawable.ic_auto_genres_fill),
-        AMBIENCE("Soundscape volume", R.drawable.ic_auto_triangle_circle_fill),
-        SONG("Song", R.drawable.ic_auto_music_cast),
-        SCENE("Soundscape", R.drawable.ic_auto_surround_sound_fill),
-        STAGE("Soundstage", R.drawable.ic_auto_equalizer),
-        TIMER("Timer", R.drawable.ic_auto_timer);
+        MUSIC("Music volume", R.drawable.ic_fa_music),
+        AMBIENCE("Soundscape volume", R.drawable.ic_fa_cloud_moon),
+        SONG("Song", R.drawable.ic_fa_tower_broadcast),
+        SCENE("Soundscape", R.drawable.ic_fa_cloud_moon),
+        STAGE("Soundstage", R.drawable.ic_fa_sliders),
+        TIMER("Timer", R.drawable.ic_fa_stopwatch);
 
         final String label;
         final int icon;
@@ -85,28 +85,29 @@ final class PlaybackMenu {
         return null;
     }
 
-    void buildMain() {
+    void buildMain(boolean music, boolean scene) {
+        if (music != scene) volumeChannel = music ? Mode.MUSIC : Mode.AMBIENCE;
         buttons.clear();
-        add(volumeChannel.name(), "Volume", R.drawable.ic_auto_volume_up);
-        add(source.name(), "Source", R.drawable.ic_auto_music_cast);
+        add(volumeChannel.name(), "Volume", R.drawable.ic_fa_volume_high);
+        add(source.name(), "Source", R.drawable.ic_fa_tower_broadcast);
         add("STAGE", "Soundstages", Mode.STAGE.icon);
         add("TIMER", "Timer and schedule", Mode.TIMER.icon);
     }
 
     private void adjustments() {
         buttons.clear();
-        add("back", "Decrease", R.drawable.ic_auto_remove);
-        add("forward", "Increase", R.drawable.ic_auto_add);
+        add("back", "Decrease", R.drawable.ic_fa_minus);
+        add("forward", "Increase", R.drawable.ic_fa_plus);
     }
 
     void volume(boolean music, boolean scene) {
         adjustments();
-        choice("MUSIC", "Music", music && mode == Mode.MUSIC, R.drawable.ic_auto_genres, Mode.MUSIC.icon);
-        add(music ? "musicOff" : "musicOn", music ? "Disable music" : "Enable music",
-            music ? R.drawable.ic_auto_cancel : R.drawable.ic_auto_circle);
-        choice("AMBIENCE", "Soundscape", scene && mode == Mode.AMBIENCE, R.drawable.ic_auto_triangle_circle, Mode.AMBIENCE.icon);
-        add(scene ? "sceneOff" : "sceneOn", scene ? "Disable soundscape" : "Enable soundscape",
-            scene ? R.drawable.ic_auto_cancel : R.drawable.ic_auto_circle);
+        boolean adjustingMusic = mode == Mode.MUSIC;
+        choice("MUSIC", "Music", music && adjustingMusic, R.drawable.ic_fa_music, R.drawable.ic_fa_music_active);
+        choice("AMBIENCE", "Soundscape", scene && !adjustingMusic, R.drawable.ic_fa_cloud_moon, R.drawable.ic_fa_cloud_moon_active);
+        add(adjustingMusic ? "musicOff" : "sceneOff", adjustingMusic ? "Disable music" : "Disable soundscape",
+            R.drawable.ic_fa_volume_xmark);
+        add("resetVolume", "Enable both channels at 100%", R.drawable.ic_fa_rotate_left);
     }
 
     void sources(String order) {
@@ -116,38 +117,38 @@ final class PlaybackMenu {
         boolean artist = !scene && "artist".equals(order);
         boolean mix = !scene && !folder && !artist;
         if (scene) {
-            add("back", "Previous soundscape", R.drawable.ic_auto_arrow_circle_left);
-            add("forward", "Next soundscape", R.drawable.ic_auto_arrow_circle_right);
+            add("back", "Previous soundscape", R.drawable.ic_fa_arrow_left);
+            add("forward", "Next soundscape", R.drawable.ic_fa_arrow_right);
         } else if (mix) {
-            add("dislike", "Dislike song", R.drawable.ic_auto_thumb_down);
-            add("like", "Like song", R.drawable.ic_auto_thumb_up);
+            add("dislike", "Dislike song", R.drawable.ic_fa_thumbs_down);
+            add("like", "Like song", R.drawable.ic_fa_thumbs_up);
         } else {
-            add(folder ? "previousFolder" : "previousArtist", "Previous " + order, R.drawable.ic_auto_text_select_jump_to_beginning);
-            add(folder ? "nextFolder" : "nextArtist", "Next " + order, R.drawable.ic_auto_text_select_jump_to_end);
+            add(folder ? "previousFolder" : "previousArtist", "Previous " + order, R.drawable.ic_fa_backward_step);
+            add(folder ? "nextFolder" : "nextArtist", "Next " + order, R.drawable.ic_fa_forward_step);
         }
-        choice("mix", "Mix", mix, R.drawable.ic_auto_shuffle, R.drawable.ic_auto_shuffle_on);
-        choice("artist", "Artist", artist, R.drawable.ic_auto_person, R.drawable.ic_auto_person_fill);
-        choice("folder", "Folder", folder, R.drawable.ic_auto_folder, R.drawable.ic_auto_folder_fill);
-        choice("SCENE", "Soundscape", scene, R.drawable.ic_auto_surround_sound, Mode.SCENE.icon);
+        choice("mix", "Mix", mix, R.drawable.ic_fa_shuffle, R.drawable.ic_fa_shuffle_active);
+        choice("artist", "Artist", artist, R.drawable.ic_fa_user, R.drawable.ic_fa_user_active);
+        choice("folder", "Folder", folder, R.drawable.ic_fa_folder, R.drawable.ic_fa_folder_active);
+        choice("SCENE", "Soundscape", scene, R.drawable.ic_fa_cloud_moon, R.drawable.ic_fa_cloud_moon_active);
     }
 
-    void stages(String[] names) {
+    void stages(String[] names, String selected) {
         buttons.clear();
-        add("back", "Previous soundstage", R.drawable.ic_auto_arrow_back);
-        add("forward", "Next soundstage", R.drawable.ic_auto_arrow_forward);
-        add(STAGES[0], names[0], R.drawable.ic_stage_neutral);
-        add(STAGES[1], names[1], R.drawable.ic_stage_muted);
-        add(STAGES[2], names[2], R.drawable.ic_stage_crisp);
-        add(STAGES[3], names[3], R.drawable.ic_stage_thocky);
+        add("back", "Previous soundstage", R.drawable.ic_fa_arrow_left);
+        add("forward", "Next soundstage", R.drawable.ic_fa_arrow_right);
+        add(STAGES[0], names[0], STAGES[0].equals(selected) ? R.drawable.ic_fa_box_open_active : R.drawable.ic_stage_neutral);
+        add(STAGES[1], names[1], STAGES[1].equals(selected) ? R.drawable.ic_fa_cube_active : R.drawable.ic_stage_muted);
+        add(STAGES[2], names[2], STAGES[2].equals(selected) ? R.drawable.ic_fa_apple_whole_active : R.drawable.ic_stage_crisp);
+        add(STAGES[3], names[3], STAGES[3].equals(selected) ? R.drawable.ic_fa_burst_active : R.drawable.ic_stage_thocky);
     }
 
     void timer(boolean enabled, boolean scheduled) {
         adjustments();
         add(enabled ? "disable" : "start", enabled ? "Disable timer" : "Start timer",
-            enabled ? R.drawable.ic_auto_timer_off_fill : R.drawable.ic_auto_timer);
-        add("save", "Save duration", R.drawable.ic_auto_save_clock);
-        add("restore", "Restore and start", R.drawable.ic_auto_timer_arrow_up);
+            enabled ? R.drawable.ic_fa_stopwatch_active : R.drawable.ic_fa_stopwatch);
+        add("save", "Save duration", R.drawable.ic_fa_floppy_disk);
+        add("restore", "Restore and start", R.drawable.ic_fa_clock_rotate_left);
         add(scheduled ? "scheduleOff" : "scheduleOn", scheduled ? "Disable schedule" : "Enable schedule",
-            scheduled ? R.drawable.ic_auto_history_toggle_off : R.drawable.ic_auto_schedule_fill);
+            scheduled ? R.drawable.ic_fa_calendar_days_active : R.drawable.ic_fa_calendar_days);
     }
 }

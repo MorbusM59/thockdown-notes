@@ -256,7 +256,7 @@ public class SoundscapePlaybackService extends MediaBrowserService {
     /** Only override the media session. The queue, notification and widget still refer to the real track. */
     private void publishMenu(MediaMetadata.Builder metadata) {
         if (menu.mode == null) {
-            menu.buildMain();
+            menu.buildMain(music.channelOn(), soundscape.channelOn());
             if (!feedback.isEmpty()) metadata.putString(MediaMetadata.METADATA_KEY_ARTIST, feedback);
             return;
         }
@@ -276,7 +276,7 @@ public class SoundscapePlaybackService extends MediaBrowserService {
                     : songLibrary.playMode + " · " + music.title();
                 break;
             case STAGE:
-                menu.stages(PlaybackOptions.get(this).namesOf(PlaybackMenu.STAGES));
+                menu.stages(PlaybackOptions.get(this).namesOf(PlaybackMenu.STAGES), music.stageId());
                 return; // The recording subtitle already identifies the active stage.
             case TIMER:
                 menu.timer(soundscape.timerSeconds() > 0, SoundscapeSchedule.load(this).enabled);
@@ -285,6 +285,14 @@ public class SoundscapePlaybackService extends MediaBrowserService {
         }
         metadata.putString(MediaMetadata.METADATA_KEY_TITLE, menu.mode.label + ": " + value)
             .putString(MediaMetadata.METADATA_KEY_ARTIST, feedback);
+    }
+
+    // Runs inside a Transport request (TransportContractTest).
+    private void setChannelLevel(boolean isMusic, int percent) {
+        float gain = PlaybackOptions.get(this).gains[percent];
+        if (isMusic) music.setVolume(gain);
+        else soundscape.setListenerGain(gain);
+        music.carSetting(isMusic ? "music" : "ambience", percent);
     }
 
     private void handlePlaybackAction(String action) {
@@ -332,9 +340,11 @@ public class SoundscapePlaybackService extends MediaBrowserService {
         switch (menu.mode) {
             case MUSIC:
             case AMBIENCE:
-                if ("musicOn".equals(command) || "sceneOn".equals(command)) {
-                    if ("musicOn".equals(command)) switchMusicChannel(true);
-                    else switchSoundscapeChannel(true);
+                if ("resetVolume".equals(command)) {
+                    setChannelLevel(true, 100);
+                    setChannelLevel(false, 100);
+                    if (!music.channelOn()) switchMusicChannel(true);
+                    if (!soundscape.channelOn()) switchSoundscapeChannel(true);
                     closeMenu();
                     break;
                 }
@@ -352,10 +362,7 @@ public class SoundscapePlaybackService extends MediaBrowserService {
                 }
                 boolean isMusic = menu.mode == PlaybackMenu.Mode.MUSIC;
                 int percent = PlaybackMenu.volumeStep(level(), direction);
-                float gain = PlaybackOptions.get(this).gains[percent];
-                if (isMusic) music.setVolume(gain);
-                else soundscape.setListenerGain(gain);
-                music.carSetting(isMusic ? "music" : "ambience", percent);
+                setChannelLevel(isMusic, percent);
                 break;
             case SCENE:
                 soundscape.controlSkip(direction);
