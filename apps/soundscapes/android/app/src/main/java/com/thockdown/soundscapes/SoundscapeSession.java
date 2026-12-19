@@ -374,6 +374,24 @@ final class SoundscapeSession {
         else controlPlay();
     }
 
+    // Restore the selection without starting a paused player or resetting its timer.
+    synchronized void restorePhoneScene(String id) {
+        Entry entry = find(id);
+        if (entry == null || id.equals(regularId)) return;
+        regularId = entry.id;
+        regularName = entry.name;
+        if (regular == Regular.PLAYING && output != null) {
+            change(entry.configuration, Fades.INSTANT_SEC, Fades.SHORT_SEC, false);
+        } else if (regular == Regular.PAUSED) {
+            // The paused renderer still owns the car scene. Reopen on the next play.
+            setRegular(Regular.STOPPED);
+            settle(HANDOVER_FADE_SEC, Fades.INSTANT_SEC);
+        }
+        saveLibrary();
+        report();
+        HomeWidget.changed();
+    }
+
     synchronized String currentId() {
         return regular == Regular.STOPPED && scheduled != null ? scheduled.id : regularId;
     }

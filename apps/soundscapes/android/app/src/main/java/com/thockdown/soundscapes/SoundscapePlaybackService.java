@@ -430,7 +430,7 @@ public class SoundscapePlaybackService extends MediaBrowserService {
         if (id == null) return "-";
         for (String known : new String[]{ROOT_ID, SUGGESTED_ID, CONTROLS_ID, LIBRARY_ID,
                 FILTERS_ID, SOUNDSCAPES_ID, ARTISTS_ID, FOLDERS_ID, SETS_ID, DELETE_MENU,
-                OPEN_PLAYER, "home:pause", SAVE}) {
+                OPEN_PLAYER, SoundkeeperApplication.PHONE, SAVE}) {
             if (known.equals(id)) return known;
         }
         for (String prefix : new String[]{PRESET, DELETE_PRESET, SET_PREFIX, CarLibrary.PREFIX,
@@ -604,42 +604,44 @@ public class SoundscapePlaybackService extends MediaBrowserService {
     private static final String DELETE_MENU = "home:delete-menu";
     private static final String DELETE_PRESET = "home:delete:";
 
-    private org.json.JSONObject snapshot() throws org.json.JSONException {
-        PlaybackOptions levels = PlaybackOptions.get(this);
-        return ListeningPresets.snapshot(new org.json.JSONObject(music.catalog()), music.stageId(),
-            soundscape.selectedScene(), levels.percent(music.listenerGain()), levels.percent(soundscape.listenerGain()),
-            music.channelOn(), soundscape.channelOn());
+    static void phonePresetChanged() {
+        if (running != null) running.notifyChildrenChanged(CONTROLS_ID);
     }
 
     private void homeItems(List<MediaBrowser.MediaItem> items, String parentId) throws org.json.JSONException {
         boolean deleting = DELETE_MENU.equals(parentId);
         boolean suggested = SUGGESTED_ID.equals(parentId);
         ListeningPresets presets = ListeningPresets.load(this);
-        if (!deleting && (!suggested || presets.suggestResume())) {
+        if (suggested && presets.suggestResume()) {
             // Dashboard suggestions can outlive the session. Never cache a Pause action there.
-            items.add(!suggested && mixHeard(this)
-                ? browseRow("home:pause", "Pause playback", null, icons().action("fa-pause", false))
-                : browseRow(OPEN_PLAYER, "Resume playback", null, icons().action("fa-play", false)));
+            items.add(browseRow(OPEN_PLAYER, "Resume playback", null, icons().action("fa-play", false)));
         }
         LibraryView library = LibraryView.of(music.catalog());
+        if (!deleting && !suggested) {
+            org.json.JSONObject phone = SoundkeeperApplication.phonePreset(this);
+            if (phone != null) addPreset(items, library, SoundkeeperApplication.PHONE, phone);
+        }
         int count = suggested ? presets.suggestedCount() : presets.size();
         for (int i = 0; i < count; i++) {
-            org.json.JSONObject state = presets.settings(i);
-            String scene = state.getString("scene");
-            for (SoundscapeSession.Entry entry : soundscape.entries()) {
-                if (entry.id.equals(scene)) scene = entry.name;
-            }
-            String id = presets.id(i);
-            String title = ListeningPresets.title(state, music.stageLabel(state.getString("stage")), scene);
-            String subtitle = ListeningPresets.musicLine(state, library);
-            String mode = state.getString("playMode");
-            String icon = "artist".equals(mode) ? "fa-user" : "folder".equals(mode) ? "fa-folder-tree" : "fa-shuffle";
-            items.add(browseRow((deleting ? DELETE_PRESET : PRESET) + id, title, subtitle, icons().action(icon, false)));
+            addPreset(items, library, (deleting ? DELETE_PRESET : PRESET) + presets.id(i), presets.settings(i));
         }
         if (!deleting && !suggested) {
             items.add(browseRow(SAVE, "Tap to save", null, icons().action("fa-floppy-disk", false)));
-            items.add(browseRow(DELETE_MENU, "Delete a preset", null, icons().action("fa-trash-can", false)));
+            if (presets.size() > 0) items.add(browseRow(DELETE_MENU, "Delete a preset", null, icons().action("fa-trash-can", false)));
         }
+    }
+
+    private void addPreset(List<MediaBrowser.MediaItem> items, LibraryView library, String id,
+                           org.json.JSONObject state) throws org.json.JSONException {
+        String scene = state.getString("scene");
+        for (SoundscapeSession.Entry entry : soundscape.entries()) {
+            if (entry.id.equals(scene)) scene = entry.name;
+        }
+        String title = ListeningPresets.title(state, music.stageLabel(state.getString("stage")), scene);
+        String subtitle = ListeningPresets.musicLine(state, library);
+        String mode = state.getString("playMode");
+        String icon = "artist".equals(mode) ? "fa-user" : "folder".equals(mode) ? "fa-folder-tree" : "fa-shuffle";
+        items.add(browseRow(id, title, subtitle, icons().action(icon, false)));
     }
 
     private MediaBrowser.MediaItem browseRow(String id, String label, String subtitle, android.graphics.Bitmap bitmap) {
@@ -668,31 +670,16 @@ public class SoundscapePlaybackService extends MediaBrowserService {
     private void homeAction(String id) throws org.json.JSONException {
         ListeningPresets presets = ListeningPresets.load(this);
         if (SAVE.equals(id)) {
-            presets.save(snapshot());
+            presets.save(SoundkeeperApplication.snapshot(this));
             presets.persist(this);
         } else if (id.startsWith(DELETE_PRESET)) {
             presets.remove(id.substring(DELETE_PRESET.length()));
             presets.persist(this);
-        } else if (id.startsWith(PRESET)) {
-            String key = id.substring(PRESET.length());
-            org.json.JSONObject settings = presets.find(key);
+        } else if (SoundkeeperApplication.PHONE.equals(id) || id.startsWith(PRESET)) {
+            org.json.JSONObject settings = SoundkeeperApplication.PHONE.equals(id)
+                ? SoundkeeperApplication.phonePreset(this) : presets.find(id.substring(PRESET.length()));
             if (settings == null) return;
-            org.json.JSONObject catalog = new org.json.JSONObject(music.catalog());
-            ListeningPresets.applyPool(catalog, settings);
-            boolean musicOn = settings.getBoolean("musicOn");
-            music.setChannel(musicOn, false);
-            soundscape.setChannel(settings.getBoolean("sceneOn"), true);
-            music.restoreCatalog(catalog.toString(), musicOn);
-            music.pickStage(settings.getString("stage"));
-            PlaybackOptions levels = PlaybackOptions.get(this);
-            int volume = settings.getInt("music");
-            int ambience = settings.getInt("ambience");
-            music.setVolume(levels.gains[volume]);
-            soundscape.setListenerGain(levels.gains[ambience]);
-            music.carSetting("music", volume);
-            music.carSetting("ambience", ambience);
-            soundscape.restoreScene(settings.getString("scene"));
-            if (musicOn) music.startHome(true, () -> {});
+            SoundkeeperApplication.applyPreset(this, settings, true);
         }
         notifyChildrenChanged(CONTROLS_ID);
         notifyChildrenChanged(DELETE_MENU);
