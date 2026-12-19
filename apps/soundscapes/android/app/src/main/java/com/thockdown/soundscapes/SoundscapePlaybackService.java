@@ -414,6 +414,11 @@ public class SoundscapePlaybackService extends MediaBrowserService {
 
     @Override
     public BrowserRoot onGetRoot(String clientPackageName, int clientUid, Bundle rootHints) {
+        if (getPackageName().endsWith(".dev")) {
+            android.util.Log.i("SoundkeeperBrowse", "client=" + clientPackageName
+                + " suggested=" + (rootHints != null && rootHints.getBoolean(BrowserRoot.EXTRA_SUGGESTED, false))
+                + " hints=" + (rootHints == null ? "none" : rootHints.keySet()));
+        }
         AlbumArtProvider.allowAndroidAuto(this, clientPackageName);
         Bundle extras = new Bundle();
         extras.putBoolean(CONTENT_STYLE_SUPPORTED, true);
@@ -487,6 +492,9 @@ public class SoundscapePlaybackService extends MediaBrowserService {
             } catch (org.json.JSONException invalid) {
                 android.util.Log.w("Soundkeeper", "Cannot read listening presets", invalid);
             }
+        }
+        if (getPackageName().endsWith(".dev")) {
+            android.util.Log.i("SoundkeeperBrowse", "children=" + parentId + " count=" + items.size());
         }
         result.sendResult(items);
     }
