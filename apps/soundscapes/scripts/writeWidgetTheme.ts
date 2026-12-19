@@ -11,7 +11,7 @@
  * button over the base, its border and text over the button) and then taken
  * through the layout's scene to the colour the reader actually sees
  * (scene.ts's screenColorOf). The border and pressed alphas are the app's
- * button tokens (look/tokens.css: --btn-border-default 30%, --btn-border-active
+ * button tokens (packages/look/tokens.css: --btn-border-default 30%, --btn-border-active
  * 70%), scaled by the layout's border alpha as the app scales them.
  */
 import { mkdirSync, writeFileSync } from 'node:fs'

@@ -12,7 +12,7 @@ import { armHold, HOLD_COMMIT_MS } from '@thockdown/interaction/holdTiming'
 /** How long the temp tab must be held down (left mouse button) before it's promoted to a permanent pinned tab. */
 // Pinning a temp tab, and arming a pinned one for unpin, are both "I know
 // this is not undoable" -- the app's COMMIT threshold
-// (`shared/holdTiming.ts`), which also announces the completion in the
+// (`packages/interaction/holdTiming.ts`), which also announces the completion in the
 // cursor. Was 500ms of its own.
 export const TEMP_TAB_PIN_HOLD_MS = HOLD_COMMIT_MS
 

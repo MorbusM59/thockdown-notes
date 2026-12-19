@@ -41,7 +41,7 @@ export const DEFAULT_RENDER_SCROLL_MAX_SPEED_PX_PER_SEC = 80000;
 // across a large document was otherwise measured in seconds and the worst case
 // is what the reader feels.
 //
-// The bridge (editor/scrollJourney.ts) removed the need for that, and with it
+// The bridge (packages/interaction/scrollJourney.ts) removed the need for that, and with it
 // the compromise. A long journey no longer plays its whole distance at all: it
 // ramps up, cuts its middle out under a curtain, and ramps down onto the
 // target, which takes about half a second whether the distance is twelve

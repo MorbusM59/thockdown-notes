@@ -13,7 +13,7 @@ import { HOLD_COMMIT_MS } from '@thockdown/interaction/holdTiming'
 
 // Branching a snapshot into a new note, and merging two of them, are both
 // "I know this is not undoable" -- the app's COMMIT threshold
-// (`shared/holdTiming.ts`). Was 550 here and 1000 at the merge's call site.
+// (`packages/interaction/holdTiming.ts`). Was 550 here and 1000 at the merge's call site.
 const DEFAULT_HOLD_MS = HOLD_COMMIT_MS
 
 export function useHoldToBranch(onBranch: () => void, holdMs = DEFAULT_HOLD_MS) {
@@ -108,7 +108,7 @@ export function useHoldToBranch(onBranch: () => void, holdMs = DEFAULT_HOLD_MS) 
       onPointerLeave,
       onPointerCancel: onPointerLeave,
       // The whole gesture is a right press, so it must look pressed for one
-      // (see `shared/pressTracking.ts`). Declared in the bundle rather than
+      // (see `packages/interaction/pressTracking.ts`). Declared in the bundle rather than
       // at the call site because it is a property of this behaviour, and
       // because the source-level check cannot see through a `{...spread}`.
       'data-secondary-press': 'action' as const,

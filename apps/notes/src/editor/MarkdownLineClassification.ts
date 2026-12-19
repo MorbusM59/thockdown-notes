@@ -1,7 +1,5 @@
-// Pure, engine-agnostic line-by-line markdown classification -- extracted
-// from src/plugins/SyntaxHighlightPlugin.tsx so both the Lexical editor
-// (ThockdownTokenNode) and any other editing surface (e.g. a CodeMirror 6
-// adapter) can share exactly one classifier instead of drifting apart.
+// Pure, engine-agnostic line-by-line markdown classification, shared by
+// every editing surface so there is exactly one classifier.
 // Zero framework imports by design -- this must stay portable.
 
 import { isTableDividerLine, isTableLine } from './MarkdownTable';

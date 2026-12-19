@@ -20,7 +20,7 @@ import { armHold, HOLD_CONFIRM_MS } from '@thockdown/interaction/holdTiming'
 /**
  * How long the button must be held before the click becomes a snap.
  *
- * The app's one CONFIRM threshold (`shared/holdTiming.ts`) -- "I meant this
+ * The app's one CONFIRM threshold (`packages/interaction/holdTiming.ts`) -- "I meant this
  * one" rather than "I know this is not undoable" -- which is what a snap is.
  * It was this value already; it is now this value because that is what the
  * gesture is, not because 250 read well on the day.

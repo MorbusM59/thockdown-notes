@@ -76,7 +76,7 @@ export interface HoldToAdjustHandlers {
   onContextMenu: (event: ReactMouseEvent) => void
   /**
    * A right press IS a gesture here (it raises), so the control has to look
-   * pressed for one -- see `shared/pressTracking.ts`. Declared in the bundle
+   * pressed for one -- see `packages/interaction/pressTracking.ts`. Declared in the bundle
    * rather than at the call site because it is a property of this behaviour,
    * not of whoever mounts it: every consumer gets it, and the source-level
    * check cannot see through a `{...spread}` to ask for it.

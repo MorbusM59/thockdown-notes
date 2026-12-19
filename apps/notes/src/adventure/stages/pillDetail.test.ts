@@ -209,7 +209,7 @@ describe('the damage line shows the band it was drawn from', () => {
     //
     // EFFECTIVE Perception, set after the fight is reached rather than before
     // it: items are rolled per run now and can carry stat points of their own
-    // (model/itemSlots.ts), so a base of six is no longer a total of six --
+    // (model/modifierSlots.ts), so a base of six is no longer a total of six --
     // and PAST the pivot the band reopens on purpose (model/damageRoll.ts),
     // which made this read as a regression when it was the rule working.
     for (const seed of [4242, 31337, 7, 99, 1234]) {

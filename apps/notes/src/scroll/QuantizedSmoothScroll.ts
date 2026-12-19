@@ -165,7 +165,7 @@ export function scrollToQuantizedSmooth(
   };
 
   // The same three-phase journey the render view runs -- see
-  // editor/scrollJourney.ts. Nothing about the cut is specific to how the text
+  // packages/interaction/scrollJourney.ts. Nothing about the cut is specific to how the text
   // is laid out; only the grid every write lands on is.
   const journey = planScrollJourney(signedDistance);
   const bridge = journey?.kind === 'bridged' ? resolveScrollBridge(scroller) : null;

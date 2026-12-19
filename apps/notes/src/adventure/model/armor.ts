@@ -69,7 +69,7 @@ export function naturalArmorOf(amount: number): Armor {
 
 /**
  * The armor an item grants when whole, or null when it carries no armor slot.
- * Read from the ROLLED item (model/itemSlots.ts), which is why the maximum is
+ * Read from the ROLLED item (model/modifierSlots.ts), which is why the maximum is
  * never stored: it is a property of what the item is in this run.
  */
 export function pieceOf(modifier: Modifier, points?: number): ArmorPiece | null {

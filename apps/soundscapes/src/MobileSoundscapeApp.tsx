@@ -182,7 +182,7 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
   const [regular, setRegular] = useState<RegularMode>('stopped')
   const [source, setSource] = useState<SoundSource>('none')
   // The look is one of the desktop's factory visual presets, drawn through
-  // the same shared theme code the desktop uses (shared/loadoutTheme.ts).
+  // the same shared theme code the desktop uses (packages/look/loadoutTheme.ts).
   const [look, setLook] = useState<MobileLook>(loadLook)
   const loadout = PRESETS[look.mode][look.preset[look.mode]]
   const theme = useMemo(() => themeFrame(loadout, { isPreviewMode: false }), [loadout])
@@ -955,7 +955,7 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
   setFrameTurn(turn)
   const turnClass = frameTurnClass(turn)
 
-  // The desktop's frame, outermost first (see shared/loadoutTheme.ts), so the
+  // The desktop's frame, outermost first (see packages/look/loadoutTheme.ts), so the
   // shared stylesheet and theme variables land where they expect to.
   return (
     <div className="app-root" style={theme.rootVariables}>

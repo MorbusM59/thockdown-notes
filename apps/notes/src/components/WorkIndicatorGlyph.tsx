@@ -22,7 +22,7 @@ interface WorkIndicatorGlyphProps {
  * ## Why the glyph and not the button
  *
  * The button carries `is-active` and the app-wide `data-pressed` look
- * (shared/pressTracking.ts). Rotating the button would rotate those with it
+ * (packages/interaction/pressTracking.ts). Rotating the button would rotate those with it
  * and put a transform on an element whose styling is already doing work.
  * The glyph is the moving part, so the glyph is what moves.
  *

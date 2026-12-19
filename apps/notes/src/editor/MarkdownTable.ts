@@ -19,7 +19,7 @@
  * recognised: the feature acts only on text that visibly looks like a table.
  *
  * Why widths are character counts. Every character in a note occupies exactly
- * one cell of the editor's monospace grid (src/shared/singleCellText.ts), so
+ * one cell of the editor's monospace grid (packages/visualizer/shared/singleCellText.ts), so
  * a string's length IS its on-screen width, and padding with spaces aligns the
  * pipes exactly.
  *

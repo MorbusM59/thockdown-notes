@@ -156,7 +156,7 @@ export function MouseCursorOverlay({
   const clickPressRef = useRef<{ button: 0 | 2; direction: -1 | 1; startMs: number } | null>(null)
   const clickReleaseRef = useRef<{ initialAxis: number; startMs: number } | null>(null)
   const clickPendingReleaseTimeoutRef = useRef<number | null>(null)
-  // The confirmation twitch (shared/cursorTwitch.ts): a second deviation
+  // The confirmation twitch (packages/interaction/cursorHoldFeedback.ts): a second deviation
   // channel that runs ON TOP of the press axis rather than replacing it, so
   // it settles back to the held state with no bookkeeping. Its direction is
   // latched when it starts -- resolved then from which way the press is
@@ -549,7 +549,7 @@ export function MouseCursorOverlay({
     // was nothing to reverse. A window-capture listener runs before the
     // target's own handler, so the cancel cannot reach it.
     //
-    // Second time this exact substitution was needed; `shared/pressTracking.ts`
+    // Second time this exact substitution was needed; `packages/interaction/pressTracking.ts`
     // carries the same note and the measurement behind it.
     function handleWindowMouseDown(event: PointerEvent) {
       if (event.button !== 0 && event.button !== 2) return

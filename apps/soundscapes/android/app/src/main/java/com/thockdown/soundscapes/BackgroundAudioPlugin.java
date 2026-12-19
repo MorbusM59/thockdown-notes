@@ -25,7 +25,7 @@ import java.util.List;
 import org.json.JSONObject;
 
 /**
- * The Android side of mobile/src/backgroundAudioHost.ts: the web page's
+ * The Android side of apps/soundscapes/src/backgroundAudioHost.ts: the web page's
  * interface to the soundscape session (SoundscapeSession), to rendering a
  * clip (ClipRenderer), and to saving a file where the reader chooses.
  *
