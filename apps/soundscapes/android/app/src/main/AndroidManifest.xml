@@ -1,8 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <uses-permission android:name="androidx.car.app.MEDIA_TEMPLATES" />
-
     <application
         android:name=".SoundkeeperApplication"
         android:allowBackup="true"
@@ -13,14 +11,6 @@
         android:theme="@style/AppTheme">
 
         <meta-data android:name="androidx.car.app.TintableAttributionIcon" android:resource="@drawable/ic_stat_soundscape" />
-        <meta-data android:name="androidx.car.app.minCarApiLevel" android:value="8" />
-        <service android:name=".SoundkeeperCarService" android:exported="true">
-            <intent-filter>
-                <action android:name="androidx.car.app.CarAppService" />
-                <category android:name="androidx.car.app.category.MEDIA" />
-            </intent-filter>
-        </service>
-
         <activity
             android:configChanges="orientation|keyboardHidden|keyboard|screenSize|locale|smallestScreenSize|screenLayout|uiMode|navigation|density"
             android:name=".MainActivity"
