@@ -1,5 +1,12 @@
 apply plugin: 'com.android.application'
 
+// Local car UI iteration reuses the release decoder. Never produce a normal
+// APK from that input or sign the development package with the shared key.
+def local = new Properties()
+def localFile = rootProject.file("local.properties")
+if (localFile.exists()) localFile.withInputStream { local.load(it) }
+def devOnly = (findProperty("soundkeeperDev") ?: local.getProperty("soundkeeperDev", "false")).toBoolean()
+
 def soundscapesVersion = new groovy.json.JsonSlurper()
         .parse(rootProject.file('../package.json')).version as String
 def soundscapesVersionParts = soundscapesVersion.tokenize('.')*.toInteger()
@@ -65,13 +72,24 @@ android {
             }
         }
     }
-    externalNativeBuild {
-        cmake {
-            path "src/main/cpp/CMakeLists.txt"
-            version "3.22.1"
+    if (!devOnly) {
+        externalNativeBuild {
+            cmake {
+                path "src/main/cpp/CMakeLists.txt"
+                version "3.22.1"
+            }
         }
     }
     buildTypes {
+        if (devOnly) {
+            dev {
+                debuggable true
+                applicationIdSuffix ".dev"
+                versionNameSuffix "-dev"
+                signingConfig signingConfigs.debug
+                matchingFallbacks = ['debug']
+            }
+        }
         debug {
             if (System.getenv("SOUNDSCAPES_KEYSTORE")) signingConfig signingConfigs.shared
         }
@@ -79,6 +97,22 @@ android {
             if (System.getenv("PLAY_UPLOAD_KEYSTORE")) signingConfig signingConfigs.upload
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+        }
+    }
+}
+
+if (devOnly) {
+    android.sourceSets.dev.jniLibs.srcDir rootProject.file(".dev/decoder")
+    androidComponents.beforeVariants(androidComponents.selector().all()) { variant ->
+        variant.enable = variant.buildType == "dev"
+    }
+    tasks.named("preBuild").configure {
+        doLast {
+            for (abi in android.defaultConfig.ndk.abiFilters) {
+                if (!rootProject.file(".dev/decoder/$abi/libsongfallback.so").isFile()) {
+                    throw new GradleException("Missing $abi decoder. Run dev.ps1 -Prepare first.")
+                }
+            }
         }
     }
 }

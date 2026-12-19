@@ -40,6 +40,7 @@ function sandbox() {
     musicChoose(songId: number, currentId: number): string;
     musicQueueJson(limit: number, heardId?: number): string;
     musicEditCatalog(json: string): string;
+    musicHomePick(current: number, randomStart: boolean): string;
     musicPoolHolds(songId: number): string;
   };
   api.musicInit(JSON.stringify({ sampleRate: OUTPUT_RATE, spliceMarginSec: 0.15}));
@@ -182,11 +183,15 @@ describe('the car\'s view of the library', () => {
     expect(filtered.filter).toEqual({ query: 'Song 3', enabled: true });
     expect(filtered.recentFilters).toEqual(['Song 3']);
     expect(queued()).toEqual([3]);
+    expect(music.musicHomePick(3, true)).toBe('keep');
+    expect(music.musicHomePick(1, true)).toBe('3');
+    expect(music.musicHomePick(1, false)).toBe('next');
     expect([music.musicPoolHolds(3), music.musicPoolHolds(1), music.musicPoolHolds(-1)]).toEqual(['true', 'false', 'true']);
     expect(JSON.parse(music.musicEditCatalog(JSON.stringify({ filter: '' }))).filter.enabled).toBe(false);
     // Every set can be switched off: the pool is then empty and nothing plays.
     music.musicEditCatalog(JSON.stringify({ set: 2 }));
     expect(JSON.parse(music.musicEditCatalog(JSON.stringify({ set: 1 }))).activeSetIds).toEqual([]);
+    expect(music.musicHomePick(3, true)).toBe('empty');
     expect(music.musicPoolHolds(-1)).toBe('false');
   });
 });

@@ -1,11 +1,9 @@
 /**
- * Reads a song's title, artist and album from the tags in its file, for the
+ * Reads song metadata from the tags in its file, for the
  * music library of both apps (the desktop's electron/musicIndexCore.ts, the
  * phone's songFacts.ts), through an `AudioFileSource` (audioFileSource.ts).
  *
- * Written here rather than taken from a tag library because three fields are
- * all the app needs, and every format that carries them stores them in one of
- * five simple containers: ID3v2 (MP3, raw AAC, and an `id3 ` chunk in WAV),
+ * Supported metadata containers: ID3v2 (MP3, raw AAC, and an `id3 ` chunk in WAV),
  * ID3v1 (the last 128 bytes of an MP3), Vorbis comments (FLAC, Ogg Vorbis,
  * Opus), the MP4 `ilst` atom (M4A), and RIFF `LIST/INFO` (WAV). Matroska
  * (WebM) is not read: its tags sit behind EBML element walking for a format
@@ -23,7 +21,34 @@
 
 import { Bytes, type AudioFileSource } from './audioFileSource'
 
-export type AudioTags = { title: string; artist: string; album: string }
+type TextFields = { title: string; artist: string; album: string }
+export type EmbeddedTags = Partial<Record<'genre' | 'subgenre' | 'mood' | 'grouping', string[]>>
+export type AudioTags = TextFields & { embeddedTags?: EmbeddedTags }
+
+// ID3v1 numeric genres, also used in TCON and the one-based MP4 gnre field.
+const genres = ('Blues|Classic Rock|Country|Dance|Disco|Funk|Grunge|Hip-Hop|Jazz|Metal|New Age|Oldies|Other|Pop|R&B|Rap|Reggae|Rock|Techno|Industrial|Alternative|Ska|Death Metal|Pranks|Soundtrack|Euro-Techno|Ambient|Trip-Hop|Vocal|Jazz+Funk|Fusion|Trance|Classical|Instrumental|Acid|House|Game|Sound Clip|Gospel|Noise|Alternative Rock|Bass|Soul|Punk|Space|Meditative|Instrumental Pop|Instrumental Rock|Ethnic|Gothic|Darkwave|Techno-Industrial|Electronic|Pop-Folk|Eurodance|Dream|Southern Rock|Comedy|Cult|Gangsta|Top 40|Christian Rap|Pop/Funk|Jungle|Native American|Cabaret|New Wave|Psychedelic|Rave|Showtunes|Trailer|Lo-Fi|Tribal|Acid Punk|Acid Jazz|Polka|Retro|Musical|Rock & Roll|Hard Rock|Folk|Folk-Rock|National Folk|Swing|Fast Fusion|Bebop|Latin|Revival|Celtic|Bluegrass|Avantgarde|Gothic Rock|Progressive Rock|Psychedelic Rock|Symphonic Rock|Slow Rock|Big Band|Chorus|Easy Listening|Acoustic|Humour|Speech|Chanson|Opera|Chamber Music|Sonata|Symphony|Booty Bass|Primus|Porn Groove|Satire|Slow Jam|Club|Tango|Samba|Folklore|Ballad|Power Ballad|Rhythmic Soul|Freestyle|Duet|Punk Rock|Drum Solo|A Cappella|Euro-House|Dance Hall|Goa|Drum & Bass|Club-House|Hardcore|Terror|Indie|BritPop|Negerpunk|Polsk Punk|Beat|Christian Gangsta Rap|Heavy Metal|Black Metal|Crossover|Contemporary Christian|Christian Rock|Merengue|Salsa|Thrash Metal|Anime|JPop|Synthpop').split('|')
+
+function tagKind(key: string): keyof EmbeddedTags | undefined {
+  switch (key.toUpperCase().replace(/[\s_-]/g, '')) {
+    case 'TCON': case 'TCO': case 'IGNR': case '©GEN': case 'GENRE': case 'GNRE': return 'genre'
+    case 'SUBGENRE': case 'STYLE': return 'subgenre'
+    case 'TMOO': case 'MOOD': return 'mood'
+    case 'TIT1': case 'TT1': case '©GRP': case 'GRP1': case 'GROUPING': case 'CONTENTGROUP': return 'grouping'
+  }
+}
+
+function collect(tags: AudioTags, key: string, text: string) {
+  const kind = tagKind(key)
+  if (!kind) return
+  if (kind === 'genre') text = text.replace(/\((\d{1,3})\)/g, ';$1;')
+  for (const raw of text.replaceAll('\0', ';').split(';')) {
+    let value = raw.replace(/\s+/g, ' ').trim()
+    if (kind === 'genre' && /^\d{1,3}$/.test(value)) value = genres[Number(value)] ?? ''
+    if (!value) continue
+    const values = ((tags.embeddedTags ??= {})[kind] ??= [])
+    if (!values.some(item => item.toLowerCase() === value.toLowerCase())) values.push(value)
+  }
+}
 
 const EMPTY: AudioTags = { title: '', artist: '', album: '' }
 /** The largest single block read into memory. Text tags are tiny; this only stops a corrupt length. */
@@ -55,7 +80,7 @@ async function readAny(file: TagFile): Promise<AudioTags> {
   if (head.latin1(0, 3) === 'ID3') {
     // The ID3v1 tag at the file's end only fills what the v2 tag lacks: read only then, a read saved for nearly every song.
     const v2 = await readId3v2(file, 0)
-    return v2.title && v2.artist && v2.album ? v2 : merge(v2, await readId3v1(file))
+    return v2.title && v2.artist && v2.album && v2.embeddedTags?.genre ? v2 : merge(v2, await readId3v1(file))
   }
   if (magic4 === 'fLaC') return readFlac(file)
   if (magic4 === 'OggS') return readOgg(file)
@@ -66,18 +91,19 @@ async function readAny(file: TagFile): Promise<AudioTags> {
 
 /** `a`'s fields, with `b`'s filling the ones `a` lacks. */
 function merge(a: AudioTags, b: AudioTags): AudioTags {
-  return { title: a.title || b.title, artist: a.artist || b.artist, album: a.album || b.album }
+  const embeddedTags = { ...b.embeddedTags, ...a.embeddedTags }
+  return { ...(Object.keys(embeddedTags).length ? { embeddedTags } : {}), title: a.title || b.title, artist: a.artist || b.artist, album: a.album || b.album }
 }
 
 function clean(tags: AudioTags): AudioTags {
   // eslint-disable-next-line no-control-regex
   const tidy = (text: string) => text.replace(/[\u0000-\u001f]+/g, ' ').trim()
-  return { title: tidy(tags.title), artist: tidy(tags.artist), album: tidy(tags.album) }
+  return { ...tags, title: tidy(tags.title), artist: tidy(tags.artist), album: tidy(tags.album) }
 }
 
 // ---------------------------------------------------------------- ID3
 
-const ID3V2_FRAMES: Record<string, keyof AudioTags> = {
+const ID3V2_FRAMES: Record<string, keyof TextFields> = {
   TIT2: 'title', TPE1: 'artist', TALB: 'album', // v2.3 and v2.4
   TT2: 'title', TP1: 'artist', TAL: 'album', // v2.2
 }
@@ -111,15 +137,20 @@ async function readId3v2(file: TagFile, start: number): Promise<AudioTags> {
     const field = ID3V2_FRAMES[id]
     // v2.4 frames may be compressed, encrypted or unsynchronised per frame; such text is skipped.
     const unreadable = version === 4 && (frame.at(9) & 0x0f) !== 0
-    if (field && !tags[field] && !unreadable && size > 1) tags[field] = decodeId3Text(await file.read(at + headerLength, size))
-    // All three found: the frames after them (cover art above all) are not read, nor jumped past.
-    if (tags.title && tags.artist && tags.album) break
+    if (!unreadable && size > 1 && (field || tagKind(id) || id === 'TXXX' || id === 'TXX')) {
+      const text = decodeId3Text(await file.read(at + headerLength, size))
+      if (field) tags[field] ||= text.split('\u0000')[0]
+      else if (id === 'TXXX' || id === 'TXX') {
+        const [key, ...values] = text.split('\u0000')
+        collect(tags, key, values.join(';').replace(/^\uFEFF/, ''))
+      } else collect(tags, id, text)
+    }
     at += headerLength + size
   }
   return tags
 }
 
-/** An ID3v2 text frame's body: an encoding byte, then the text (several values NUL-separated; the first is taken). */
+/** An ID3v2 text frame's body: an encoding byte, then the text (several values NUL-separated). */
 function decodeId3Text(body: Bytes): string {
   const encoding = body.at(0)
   let decoded: string
@@ -127,7 +158,7 @@ function decodeId3Text(body: Bytes): string {
   else if (encoding === 2) decoded = body.utf16(false, 1)
   else if (encoding === 3) decoded = body.utf8(1)
   else decoded = body.latin1(1)
-  return decoded.split('\u0000')[0]
+  return decoded
 }
 
 /** UTF-16 after an optional byte-order mark (big-endian without one). */
@@ -143,12 +174,14 @@ async function readId3v1(file: TagFile): Promise<AudioTags> {
   const tag = await file.read(file.size - 128, 128)
   if (tag.latin1(0, 3) !== 'TAG') return { ...EMPTY }
   const field = (from: number) => tag.latin1(from, from + 30).split('\u0000')[0]
-  return { title: field(3), artist: field(33), album: field(63) }
+  const tags: AudioTags = { title: field(3), artist: field(33), album: field(63) }
+  collect(tags, 'genre', String(tag.at(127)))
+  return tags
 }
 
 // ---------------------------------------------------------------- Vorbis comments
 
-const VORBIS_FIELDS: Record<string, keyof AudioTags> = { TITLE: 'title', ARTIST: 'artist', ALBUM: 'album' }
+const VORBIS_FIELDS: Record<string, keyof TextFields> = { TITLE: 'title', ARTIST: 'artist', ALBUM: 'album' }
 
 /** A Vorbis comment block (vendor string, then `KEY=value` entries, all little-endian length-prefixed). */
 function readVorbisComments(block: Bytes): AudioTags {
@@ -166,6 +199,7 @@ function readVorbisComments(block: Bytes): AudioTags {
     const equals = entry.indexOf('=')
     const field = equals > 0 ? VORBIS_FIELDS[entry.slice(0, equals).toUpperCase()] : undefined
     if (field && !tags[field]) tags[field] = entry.slice(equals + 1)
+    else if (equals > 0) collect(tags, entry.slice(0, equals), entry.slice(equals + 1))
   }
   return tags
 }
@@ -237,7 +271,7 @@ function readOggCommentPacket(packet: Bytes): AudioTags {
 
 // ---------------------------------------------------------------- MP4
 
-const MP4_FIELDS: Record<string, keyof AudioTags> = { '©nam': 'title', '©ART': 'artist', '©alb': 'album' }
+const MP4_FIELDS: Record<string, keyof TextFields> = { '©nam': 'title', '©ART': 'artist', '©alb': 'album' }
 
 type Atom = { type: string; bodyAt: number; end: number }
 
@@ -282,17 +316,25 @@ async function readMp4(file: TagFile): Promise<AudioTags> {
   if (!ilst) return tags
   for (const item of await atoms(file, ilst.bodyAt, ilst.end)) {
     const field = MP4_FIELDS[item.type]
-    if (!field || tags[field]) continue
+    let key = item.type
+    if (key === '----') {
+      const name = await child(file, item, 'name')
+      if (name) key = (await file.read(name.bodyAt + 4, name.end - name.bodyAt - 4)).utf8()
+    }
+    if (!field && !tagKind(key)) continue
     const data = await child(file, item, 'data')
     // `data`: a type word (1 = UTF-8), a locale word, then the value.
-    if (data) tags[field] = (await file.read(data.bodyAt + 8, data.end - data.bodyAt - 8)).utf8()
+    if (!data || data.end < data.bodyAt + 8) continue
+    const bytes = await file.read(data.bodyAt + 8, data.end - data.bodyAt - 8)
+    if (field) tags[field] ||= bytes.utf8()
+    else collect(tags, key, key === 'gnre' ? String(bytes.at(0) * 256 + bytes.at(1) - 1) : bytes.utf8())
   }
   return tags
 }
 
 // ---------------------------------------------------------------- RIFF (WAV)
 
-const RIFF_INFO_FIELDS: Record<string, keyof AudioTags> = { INAM: 'title', IART: 'artist', IPRD: 'album' }
+const RIFF_INFO_FIELDS: Record<string, keyof TextFields> = { INAM: 'title', IART: 'artist', IPRD: 'album' }
 
 async function readRiff(file: TagFile): Promise<AudioTags> {
   let info: AudioTags = { ...EMPTY }
@@ -318,6 +360,7 @@ async function readRiffInfo(file: TagFile, from: number, to: number): Promise<Au
     if (header.length < 8) break
     const size = header.u32le(4)
     const field = RIFF_INFO_FIELDS[header.latin1(0, 4)]
+    if (header.latin1(0, 4) === 'IGNR') collect(tags, 'IGNR', (await file.read(at + 8, size)).utf8())
     if (field && !tags[field]) tags[field] = (await file.read(at + 8, size)).utf8().split('\u0000')[0]
     at += 8 + size + (size % 2)
   }

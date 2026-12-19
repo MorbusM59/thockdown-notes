@@ -1,0 +1,7 @@
+<resources>
+    <string name="app_name" translatable="false">Soundkeeper Dev</string>
+    <string name="title_activity_main" translatable="false">Soundkeeper Dev</string>
+    <string name="package_name" translatable="false">com.thockdown.soundscapes.dev</string>
+    <string name="custom_url_scheme" translatable="false">com.thockdown.soundscapes.dev</string>
+    <color name="dev_background">#102437</color>
+</resources>

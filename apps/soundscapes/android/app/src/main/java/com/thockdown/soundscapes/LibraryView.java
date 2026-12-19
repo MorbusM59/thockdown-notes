@@ -19,8 +19,14 @@ final class LibraryView {
         final int id;
         final String name;
         final boolean active;
+        final String icon;
 
         SetRow(int id, String name, boolean active) {
+            this(id, name, active, "");
+        }
+
+        SetRow(int id, String name, boolean active, String icon) {
+            this.icon = icon;
             this.id = id;
             this.name = name;
             this.active = active;
@@ -53,7 +59,7 @@ final class LibraryView {
                 JSONObject set = sets.getJSONObject(i);
                 int id = set.getInt("slot");
                 // An empty set cannot play, as the page's set buttons say.
-                if (held.contains(id)) view.sets.add(new SetRow(id, set.optString("name", ""), active.contains(id)));
+                if (held.contains(id)) view.sets.add(new SetRow(id, set.optString("name", ""), active.contains(id), set.optString("icon", "")));
             }
             JSONObject filter = catalog.optJSONObject("filter");
             if (filter != null) {

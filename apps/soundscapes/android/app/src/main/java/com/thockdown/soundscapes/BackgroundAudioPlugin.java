@@ -273,7 +273,7 @@ public class BackgroundAudioPlugin extends Plugin {
             List<SoundscapeSession.Entry> entries = new ArrayList<>();
             for (int index = 0; index < array.length(); index += 1) {
                 JSONObject entry = array.getJSONObject(index);
-                entries.add(new SoundscapeSession.Entry(entry.getString("id"), entry.getString("name"), entry.getString("configuration")));
+                entries.add(new SoundscapeSession.Entry(entry.getString("id"), entry.getString("name"), entry.getString("configuration"), entry.optString("icon", "")));
             }
             session.publish(entries, call.getString("currentId"), call.getString("currentName"), call.getFloat("masterVolume", 1f));
             call.resolve();

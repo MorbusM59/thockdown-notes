@@ -20,6 +20,7 @@ describe('media-control cycle', () => {
   it('steps through every factory soundscape and then the user\'s own, and an edit stays on its soundscape', () => {
     const changed = edited(onPreset(0))
     const mine = { ...changed, customPresets: [{ id: 'mine', name: 'Mine', icon: null, settings: onPreset(1).settings }] }
+    expect(sessionEntries([{ ...mine.customPresets[0]!, icon: 'fa-moon' }])[0]?.icon).toBe('fa-moon')
     expect(sessionEntries(soundscapePresets(mine)).map((entry) => entry.id))
       .toEqual([...SOUNDSCAPE_FACTORY_PRESETS.map((preset) => preset.id), 'mine'])
     expect(currentEntryId(changed)).toBe(SOUNDSCAPE_FACTORY_PRESETS[0].id)

@@ -258,6 +258,14 @@ scope.musicPoolReport = (): string => {
 
 scope.musicPoolSize = (): string => String(poolOf(poolCatalog(), rotation).length);
 
+// Home recall changes the starting point only. musicChoose advances the normal rotation.
+scope.musicHomePick = (current: number, randomStart: boolean): string => {
+  const pool = poolOf(poolCatalog(), rotation);
+  if (!pool.length) return 'empty';
+  if (pool.some((song) => song.id === current)) return 'keep';
+  return randomStart ? String(pool[Math.floor(Math.random() * pool.length)]!.id) : 'next';
+};
+
 scope.musicPoolHolds = (songId: number): string => {
   const pool = poolOf(poolCatalog(), rotation);
   return String(songId < 0 ? pool.length > 0 : pool.some((song) => song.id === songId));
@@ -275,7 +283,7 @@ scope.musicEditCatalog = (json: string): string => {
     set?: number; filter?: string; order?: 'mix' | 'artist' | 'folder'; like?: number; dislike?: number;
   };
   if (typeof edit.set === 'number') {
-    catalog = { ...catalog, activeSetIds: getNextActiveSlotsForSelection(catalog.activeSetIds, edit.set, 'toggle') };
+    catalog = { ...catalog, libraryChoice: undefined, tagFilters: undefined, activeSetIds: getNextActiveSlotsForSelection(catalog.activeSetIds, edit.set, 'toggle') };
   } else if (typeof edit.filter === 'string') {
     catalog = withPoolFilter(catalog, edit.filter === '' ? { ...catalog.filter, enabled: false } : { query: edit.filter, enabled: true });
   } else if (edit.order === 'mix' || edit.order === 'folder' || edit.order === 'artist') {
@@ -304,7 +312,7 @@ let scheduled: { from: MusicCatalog; set: number; catalog: MusicCatalog } | null
 const poolCatalog = (): MusicCatalog => {
   if (poolSet < 0) return catalog;
   if (!scheduled || scheduled.from !== catalog || scheduled.set !== poolSet) {
-    scheduled = { from: catalog, set: poolSet, catalog: { ...catalog, activeSetIds: [poolSet], filter: EMPTY_CATALOG.filter } };
+    scheduled = { from: catalog, set: poolSet, catalog: { ...catalog, libraryChoice: undefined, tagFilters: undefined, activeSetIds: [poolSet], filter: EMPTY_CATALOG.filter } };
   }
   return scheduled.catalog;
 };

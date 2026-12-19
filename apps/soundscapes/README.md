@@ -204,19 +204,16 @@ session, controls, clips or saving to files.
 
 ### Android Auto (and other media browsers)
 
-On Car App API 8 hosts that support templated media, `SoundkeeperCarService`
-connects to the same `SoundscapePlaybackService` as a browser. It registers
-the existing session token for playback. Home pairs the current song and
-scene with up to two upcoming choices per source. Each pair is a separate
-grid section. The host chooses grid width, scrolling and content limits.
-Before a queue exists Home offers Play music. A floating Play or Player
-action stays available on each tab. Only explicit player navigation opens
-the playback screen. Selecting a source, set or filter stays in the tab.
-The playback header opens the queue.
+All builds advertise the media browser. Android Auto controls navigation
+after a playable tap. The older template prototype is unregistered.
 
-Other browsers see Home (Play, music and scene switches, next scene),
-Scenes, Sets and Filters. The browser controls navigation after selecting
-a playable item on those hosts.
+- **Presets** starts with a protected snapshot of the phone settings at
+  connection. Disconnect restores those settings without issuing Play.
+  Saved presets store the mix, stage, scene, playback order, sets and
+  filters. Selecting one keeps the current song if eligible.
+- **Library** browses soundscapes, artists and albums, folders and sets.
+- **Tags** narrows the active pool by genre, subgenre, grouping and
+  Soundkeeper tags. The first row clears selected tags when present.
 
 **Both CHANNELS are held
 natively** (`MusicSession.setChannel`, `SoundscapeSession.setChannel`, whose
@@ -243,7 +240,9 @@ used for its session and notification. Test with Google's Desktop Head Unit.
 
 #### Playback modes
 
-The playback view has four menus beside the standard playback controls. In each menu
+The playback view has four menus. With music enabled, Next Song is
+paired with Like in Mix or a jump to the next artist or folder. Mix
+shows the signed rating before the title. In each menu
 two contextual actions take the unreserved skip slots. The host decides
 placement and overflow. Play/pause and hardware skips keep their normal
 meaning. The shared session also serves other surfaces such as the lock
@@ -252,14 +251,13 @@ inactivity.
 
 | Menu | Left pair | Direct choices |
 |---|---|---|
-| Volume | Adjust by five percentage points | Music, music switch, soundscape, soundscape switch |
+| Volume | Adjust by five percentage points | Music, soundscape, disable selected channel, reset both to 100% |
 | Source | Rate in Mix, jump groups in Artist or Folder, step scenes in Soundscape | Mix, Artist, Folder, Soundscape |
-| Soundstages | Cycle all factory and custom stages | Neutral, Muted, Crisp, Thocky |
+| Soundstages | Cycle all factory and custom stages | Muted, Neutral, Crisp, Thocky |
 | Timer and schedule | Adjust the selected duration | Start/disable timer, save duration, restore and start, toggle schedule |
 
-Selecting a disabled channel enables it. Both switches keep their slots,
-showing cancel for enabled and circle for disabled. A switch toggles its
-channel and exits. Stage shortcuts apply and exit immediately. The stage
+Selecting a disabled channel enables it. Disabling preserves its volume.
+Reset enables both channels. Stage shortcuts apply and exit immediately. The stage
 name remains in brackets in the recording subtitle. Scene navigation preserves the music
 order. Ratings change by one step without skipping. Group jumps wrap
 through the active queue and start the first track in the adjacent group.

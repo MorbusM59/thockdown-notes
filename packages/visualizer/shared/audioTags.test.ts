@@ -35,6 +35,7 @@ describe('readAudioTags', () => {
   const id3v1 = (title: string, artist: string, album: string) => {
     const tag = Buffer.alloc(128)
     tag.write('TAG', 0, 'latin1')
+    tag[127] = 255 // unspecified
     tag.write(title, 3, 'latin1')
     tag.write(artist, 33, 'latin1')
     tag.write(album, 63, 'latin1')
@@ -62,6 +63,33 @@ describe('readAudioTags', () => {
     const big = id3Frame('APIC', 'x'.repeat(5000))
     const bytes = id3v2([id3Frame('TPE1', 'Ärtist'), big, id3Frame('TIT2', 'Title', 1), id3Frame('TALB', 'Album', 0)])
     expect(await readAudioTags(source(bytes))).toEqual({ title: 'Title', artist: 'Ärtist', album: 'Album' })
+  })
+
+  it('reads descriptive frames after core metadata and preserves separate tag kinds', async () => {
+    const file = id3v2([
+      id3Frame('TIT2', 'Title'), id3Frame('TALB', 'Album'), id3Frame('TPE1', 'Artist'),
+      id3Frame('TCON', '(17);rock;Jazz'), id3Frame('TXXX', 'SUBGENRE\0Post-rock'),
+      id3Frame('TMOO', 'Calm\0Quiet'), id3Frame('TIT1', 'Evening'),
+    ])
+    expect((await readAudioTags(source(file))).embeddedTags).toEqual({
+      genre: ['Rock', 'Jazz'], subgenre: ['Post-rock'], mood: ['Calm', 'Quiet'], grouping: ['Evening'],
+    })
+  })
+
+  it('keeps repeated FLAC tags and ignores free text comments', async () => {
+    const comments = vorbisComments(['GENRE=Rock', 'genre=Pop', 'MOOD=Happy', 'COMMENT=Other'])
+    const block = Buffer.alloc(4)
+    block[0] = 0x84
+    block.writeUIntBE(comments.length, 1, 3)
+    const file = Buffer.concat([Buffer.from('fLaC'), block, comments])
+    expect((await readAudioTags(source(file))).embeddedTags).toEqual({ genre: ['Rock', 'Pop'], mood: ['Happy'] })
+  })
+
+  it('reads M4A genre and grouping', async () => {
+    const field = (name: string, value: string) => atom(name, atom('data', Buffer.alloc(8), Buffer.from(value)))
+    const list = atom('ilst', field('©gen', 'Jazz'), field('©grp', 'Piano'))
+    const file = Buffer.concat([atom('ftyp', Buffer.alloc(8)), atom('moov', atom('udta', atom('meta', Buffer.alloc(4), list)))])
+    expect((await readAudioTags(source(file))).embeddedTags).toEqual({ genre: ['Jazz'], grouping: ['Piano'] })
   })
 
   it('fills fields ID3v2 lacks from ID3v1', async () => {

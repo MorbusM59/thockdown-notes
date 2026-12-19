@@ -222,10 +222,14 @@ final class MusicRenderer {
 
     /** The page's catalog (musicLibrary.ts's MusicCatalog as JSON), whenever it changes. */
     void setCatalog(String catalogJson) {
+        setCatalog(catalogJson, true);
+    }
+
+    void setCatalog(String catalogJson, boolean follow) {
         post(() -> {
             isolate.evaluateJavaScriptAsync("musicCatalog(" + JSONObject.quote(catalogJson) + ")").get();
             queued();
-            followPool();
+            if (follow) followPool();
         });
     }
 
@@ -396,7 +400,47 @@ final class MusicRenderer {
 
     private volatile boolean firstChosen = false;
 
+    private Command firstHome;
+
+    void startHome(boolean randomStart, Runnable empty) {
+        post(() -> {
+            boolean first = stage == null;
+            Command pick = () -> {
+                Integer id = first ? firstSongId : current();
+                String choice = isolate.evaluateJavaScriptAsync("musicHomePick(" + id + "," + randomStart + ")").get();
+                if ("keep".equals(choice)) {
+                    if (first) startFirst();
+                    else if (decoding == null) cutTo(resumeSong != null ? resumeSong : next(heardId), 0);
+                    return;
+                }
+                firstSongId = null;
+                if ("empty".equals(choice)) {
+                    poolEmptied();
+                    empty.run();
+                    return;
+                }
+                waitingForPool = false;
+                Song song;
+                if ("next".equals(choice)) song = next(null);
+                else {
+                    song = songFrom(isolate.evaluateJavaScriptAsync("musicChoose(" + Integer.parseInt(choice) + ", -1)").get());
+                    rotated();
+                }
+                if (first) startSong(song, 0);
+                else stepTo(song);
+            };
+            if (first) firstHome = pick;
+            else pick.run();
+        });
+    }
+
     private void startFirst() throws Exception {
+        if (firstHome != null) {
+            Command pick = firstHome;
+            firstHome = null;
+            pick.run();
+            return;
+        }
         Integer cued = firstSongId;
         firstSongId = null;
         if (cued != null && firstChosen) {
@@ -830,7 +874,7 @@ final class MusicRenderer {
             } catch (NumberFormatException unreadable) {
                 // No length.
             }
-            cover[0] = coverOf(retriever.getEmbeddedPicture());
+            cover[0] = coverOf(retriever.getEmbeddedPicture(), COVER_PX);
         } catch (Exception unreadable) {
             // A file without readable tags: the session shows what the catalog has.
         } finally {
@@ -861,7 +905,7 @@ final class MusicRenderer {
      * of the way once, as RGB_565 (a cover is opaque: half the memory of ARGB). Null for none
      * or an undecodable one.
      */
-    private static android.graphics.Bitmap coverOf(byte[] picture) {
+    static android.graphics.Bitmap coverOf(byte[] picture, int maxSide) {
         if (picture == null || picture.length == 0) return null;
         try {
             android.graphics.BitmapFactory.Options bounds = new android.graphics.BitmapFactory.Options();
@@ -870,13 +914,13 @@ final class MusicRenderer {
             int longer = Math.max(bounds.outWidth, bounds.outHeight);
             if (longer <= 0) return null;
             android.graphics.BitmapFactory.Options options = new android.graphics.BitmapFactory.Options();
-            options.inSampleSize = Math.max(1, Integer.highestOneBit(longer / COVER_PX));
+            options.inSampleSize = Math.max(1, Integer.highestOneBit(longer / maxSide));
             options.inPreferredConfig = android.graphics.Bitmap.Config.RGB_565;
             android.graphics.Bitmap decoded = android.graphics.BitmapFactory.decodeByteArray(picture, 0, picture.length, options);
             if (decoded == null) return null;
             int side = Math.max(decoded.getWidth(), decoded.getHeight());
-            if (side <= COVER_PX) return decoded;
-            float scale = (float) COVER_PX / side;
+            if (side <= maxSide) return decoded;
+            float scale = (float) maxSide / side;
             android.graphics.Bitmap scaled = android.graphics.Bitmap.createScaledBitmap(decoded,
                 Math.max(1, Math.round(decoded.getWidth() * scale)), Math.max(1, Math.round(decoded.getHeight() * scale)), true);
             if (scaled != decoded) decoded.recycle();

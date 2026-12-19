@@ -67,12 +67,16 @@ import java.util.List;
  */
 public class SoundscapePlaybackService extends MediaBrowserService {
     private static final String ROOT_ID = "root";
+    private static final String SUGGESTED_ID = "suggested";
     static final String SOUNDSCAPES_ID = "soundscapes";
     static final String SETS_ID = "sets";
     static final String FILTERS_ID = "filters";
     static final String CONTROLS_ID = "controls";
     /** Playable ids that are not soundscapes: a set to toggle, a filter to use ("filter:" alone switches it off), a control. */
-    private static final String SET_PREFIX = "set:";
+    private static final String SET_PREFIX = CarLibrary.SET_PREFIX;
+    private static final String LIBRARY_ID = "library";
+    private static final String ARTISTS_ID = "library:artists";
+    private static final String FOLDERS_ID = "library:folders";
     private static final String FILTER_PREFIX = "filter:";
     static final String CONTROL_PREFIX = "control:";
     // The browse content styles a car honours (Android Auto's media browse extras).
@@ -80,7 +84,8 @@ public class SoundscapePlaybackService extends MediaBrowserService {
     private static final String CONTENT_STYLE_PLAYABLE_HINT = "android.media.browse.CONTENT_STYLE_PLAYABLE_HINT";
     private static final String CONTENT_STYLE_BROWSABLE_HINT = "android.media.browse.CONTENT_STYLE_BROWSABLE_HINT";
     private static final int CONTENT_STYLE_LIST = 1;
-    private static final int CONTENT_STYLE_GRID = 2;
+    private static final String CONTENT_STYLE_SINGLE_ITEM_HINT = "android.media.browse.CONTENT_STYLE_SINGLE_ITEM_HINT";
+    private static final int CONTENT_STYLE_CATEGORY_LIST = 3;
 
     static final String ACTION_PLAY = "com.thockdown.soundscapes.PLAY";
     static final String ACTION_PAUSE = "com.thockdown.soundscapes.PAUSE";
@@ -101,7 +106,7 @@ public class SoundscapePlaybackService extends MediaBrowserService {
     static final String ACTION_MUSIC_CHANNEL = "music_channel";
     static final String ACTION_SOUNDSCAPE_CHANNEL = "soundscape_channel";
     private static final String ACTION_FILTER_OFF = "filter_off";
-    /** The artwork the car and the lock screen show: the unbranded splash when a track has no cover. */
+    /** Notification fallback when a track has no cover. */
     private android.graphics.Bitmap artwork;
 
     private SoundscapeSession soundscape;
@@ -148,16 +153,30 @@ public class SoundscapePlaybackService extends MediaBrowserService {
         music = MusicSession.get(this);
         session = new MediaSession(this, "ThockdownSoundscape");
         session.setCallback(new MediaSession.Callback() {
-            @Override public void onPlay() { Transport.request(SoundscapePlaybackService.this, Transport.Source.MEDIA, Transport.Intent.PLAY, "", () -> play()); }
+            @Override public void onPlay() {
+                traceCommand("onPlay", null, null);
+                Transport.request(SoundscapePlaybackService.this, Transport.Source.MEDIA, Transport.Intent.PLAY, "", () -> play()); }
             @Override public void onCustomAction(String action, Bundle extras) {
+                traceCommand("onCustomAction", null, extras);
                 handlePlaybackAction(action);
             }
-            @Override public void onPause() { Transport.request(SoundscapePlaybackService.this, Transport.Source.MEDIA, Transport.Intent.PAUSE, "", () -> pause()); }
-            @Override public void onSkipToNext() { Transport.request(SoundscapePlaybackService.this, Transport.Source.MEDIA, Transport.Intent.STEP_SONG, "+1", () -> skip(1)); }
-            @Override public void onSkipToPrevious() { Transport.request(SoundscapePlaybackService.this, Transport.Source.MEDIA, Transport.Intent.STEP_SONG, "-1", () -> skip(-1)); }
+            @Override public void onPause() {
+                traceCommand("onPause", null, null);
+                Transport.request(SoundscapePlaybackService.this, Transport.Source.MEDIA, Transport.Intent.PAUSE, "", () -> pause()); }
+            @Override public void onSkipToNext() {
+                traceCommand("onSkipToNext", null, null);
+                Transport.request(SoundscapePlaybackService.this, Transport.Source.MEDIA, Transport.Intent.STEP_SONG, "+1", () -> skip(1)); }
+            @Override public void onSkipToPrevious() {
+                traceCommand("onSkipToPrevious", null, null);
+                Transport.request(SoundscapePlaybackService.this, Transport.Source.MEDIA, Transport.Intent.STEP_SONG, "-1", () -> skip(-1)); }
             // Pause is the only way to silence (SoundscapeSession): a stop from a media controller is one.
-            @Override public void onStop() { Transport.request(SoundscapePlaybackService.this, Transport.Source.MEDIA, Transport.Intent.PAUSE, "stop", () -> pause()); }
-            @Override public void onPlayFromMediaId(String mediaId, Bundle extras) { Transport.request(SoundscapePlaybackService.this, Transport.Source.MEDIA, Transport.Intent.CATALOG, mediaId, () -> playFrom(mediaId)); }
+            @Override public void onStop() {
+                traceCommand("onStop", null, null);
+                Transport.request(SoundscapePlaybackService.this, Transport.Source.MEDIA, Transport.Intent.PAUSE, "stop", () -> pause()); }
+            @Override public void onPlayFromMediaId(String mediaId, Bundle extras) {
+                traceCommand("onPlayFromMediaId", mediaId, extras);
+                Transport.request(SoundscapePlaybackService.this, Transport.Source.MEDIA, Transport.Intent.CATALOG, mediaId, () -> playFrom(mediaId));
+            }
             @Override public void onSeekTo(long positionMs) {
                 Transport.request(SoundscapePlaybackService.this, Transport.Source.MEDIA, Transport.Intent.SEEK, String.valueOf(positionMs / 1000.0), () -> {
                     touchMenu();
@@ -174,6 +193,7 @@ public class SoundscapePlaybackService extends MediaBrowserService {
             // A voice search ("play ... in Thockdown") is the pool filter; nothing said plays.
             // (Typed search needs MediaBrowserServiceCompat's onSearch, which the framework service lacks.)
             @Override public void onPlayFromSearch(String query, Bundle extras) {
+                traceCommand("onPlayFromSearch", null, extras);
                 boolean empty = query == null || query.trim().isEmpty();
                 Transport.request(SoundscapePlaybackService.this, Transport.Source.MEDIA, (empty ? Transport.Intent.PLAY : Transport.Intent.CATALOG), empty ? "search" : "search " + query.trim(), () -> {
                     touchMenu();
@@ -189,7 +209,6 @@ public class SoundscapePlaybackService extends MediaBrowserService {
     }
 
     private final PlaybackMenu menu = new PlaybackMenu();
-    private LibraryView songLibrary;
     private String feedback = "";
     private final java.util.Map<Integer, android.graphics.Bitmap> modeArt = new java.util.HashMap<>();
 
@@ -234,9 +253,12 @@ public class SoundscapePlaybackService extends MediaBrowserService {
     }
 
     /** Only override the media session. The queue, notification and widget still refer to the real track. */
-    private void publishMenu(MediaMetadata.Builder metadata) {
+    private void publishMenu(MediaMetadata.Builder metadata, Shown shown) {
         if (menu.mode == null) {
-            menu.buildMain();
+            boolean enabled = music.channelOn();
+            String order = enabled ? music.playMode() : null;
+            menu.buildMain(enabled, soundscape.channelOn(), order);
+            metadata.putString(MediaMetadata.METADATA_KEY_TITLE, PlaybackMenu.playbackTitle(order, shown.song, shown.title));
             if (!feedback.isEmpty()) metadata.putString(MediaMetadata.METADATA_KEY_ARTIST, feedback);
             return;
         }
@@ -250,13 +272,18 @@ public class SoundscapePlaybackService extends MediaBrowserService {
                 break;
             case SONG:
             case SCENE:
-                if (songLibrary == null) songLibrary = LibraryView.of(music.catalog());
-                menu.sources(songLibrary.playMode);
-                value = menu.mode == PlaybackMenu.Mode.SCENE ? soundscape.name()
-                    : songLibrary.playMode + " · " + music.title();
+                String order = music.playMode();
+                menu.sources(order, music.channelOn(), soundscape.channelOn());
+                if (menu.mode == PlaybackMenu.Mode.SONG) {
+                    PlaybackMenu.SongText text = PlaybackMenu.songText(order, shown.song, shown.title, shown.subtitle);
+                    metadata.putString(MediaMetadata.METADATA_KEY_TITLE, text.title)
+                        .putString(MediaMetadata.METADATA_KEY_ARTIST, feedback.isEmpty() ? text.subtitle : feedback);
+                    return;
+                }
+                value = soundscape.name();
                 break;
             case STAGE:
-                menu.stages(PlaybackOptions.get(this).namesOf(PlaybackMenu.STAGES));
+                menu.stages(PlaybackOptions.get(this).namesOf(PlaybackMenu.STAGES), music.stageId());
                 return; // The recording subtitle already identifies the active stage.
             case TIMER:
                 menu.timer(soundscape.timerSeconds() > 0, SoundscapeSchedule.load(this).enabled);
@@ -264,8 +291,15 @@ public class SoundscapePlaybackService extends MediaBrowserService {
             default: throw new AssertionError(menu.mode);
         }
         metadata.putString(MediaMetadata.METADATA_KEY_TITLE, menu.mode.label + ": " + value)
-            .putString(MediaMetadata.METADATA_KEY_ARTIST, feedback)
-            .putBitmap(MediaMetadata.METADATA_KEY_ART, modeArtwork(menu.mode.icon));
+            .putString(MediaMetadata.METADATA_KEY_ARTIST, feedback);
+    }
+
+    // Runs inside a Transport request (TransportContractTest).
+    private void setChannelLevel(boolean isMusic, int percent) {
+        float gain = PlaybackOptions.get(this).gains[percent];
+        if (isMusic) music.setVolume(gain);
+        else soundscape.setListenerGain(gain);
+        music.carSetting(isMusic ? "music" : "ambience", percent);
     }
 
     private void handlePlaybackAction(String action) {
@@ -285,8 +319,18 @@ public class SoundscapePlaybackService extends MediaBrowserService {
                     MAIN.postDelayed(expireMenu, PlaybackMenu.TIMEOUT_MS);
                 }
             });
-        } else if (menu.mode == null || "SCENE".equals(command)) {
+        } else if (menu.mode == null && "like".equals(command)) {
+            Transport.request(this, Transport.Source.MEDIA, Transport.Intent.CATALOG, command, () -> songAction(command));
+        } else if (menu.mode == null && ("nextSong".equals(command) || "nextFolder".equals(command) || "nextArtist".equals(command))) {
+            Transport.request(this, Transport.Source.MEDIA, Transport.Intent.STEP_SONG, command, () -> songAction(command));
+        } else if (menu.mode == null) {
             menu.enter(PlaybackMenu.Mode.valueOf(command), now);
+        } else if ("SCENE".equals(command)) {
+            menu.enter(PlaybackMenu.Mode.SCENE, now);
+            if (!soundscape.channelOn()) {
+                Transport.request(this, Transport.Source.MEDIA, Transport.Intent.CHANNEL, command,
+                    () -> switchSoundscapeChannel(true));
+            }
         } else if (command.startsWith("exit.")) {
             closeMenu();
         } else {
@@ -313,9 +357,11 @@ public class SoundscapePlaybackService extends MediaBrowserService {
         switch (menu.mode) {
             case MUSIC:
             case AMBIENCE:
-                if ("musicOn".equals(command) || "sceneOn".equals(command)) {
-                    if ("musicOn".equals(command)) switchMusicChannel(true);
-                    else switchSoundscapeChannel(true);
+                if ("resetVolume".equals(command)) {
+                    setChannelLevel(true, 100);
+                    setChannelLevel(false, 100);
+                    if (!music.channelOn()) switchMusicChannel(true);
+                    if (!soundscape.channelOn()) switchSoundscapeChannel(true);
                     closeMenu();
                     break;
                 }
@@ -333,10 +379,7 @@ public class SoundscapePlaybackService extends MediaBrowserService {
                 }
                 boolean isMusic = menu.mode == PlaybackMenu.Mode.MUSIC;
                 int percent = PlaybackMenu.volumeStep(level(), direction);
-                float gain = PlaybackOptions.get(this).gains[percent];
-                if (isMusic) music.setVolume(gain);
-                else soundscape.setListenerGain(gain);
-                music.carSetting(isMusic ? "music" : "ambience", percent);
+                setChannelLevel(isMusic, percent);
                 break;
             case SCENE:
                 soundscape.controlSkip(direction);
@@ -376,7 +419,13 @@ public class SoundscapePlaybackService extends MediaBrowserService {
     private void editSong(String key, Object value) {
         try {
             if (!music.editFromPlayback(new org.json.JSONObject().put(key, value).toString())) {
-                feedback = "Start music first";
+                if ("order".equals(key)) {
+                    // A paused, disabled channel may have released its renderer.
+                    org.json.JSONObject catalog = new org.json.JSONObject(music.catalog());
+                    music.restoreCatalog(catalog.put("playMode", value).toString(), false);
+                } else {
+                    feedback = "Start music first";
+                }
             }
         } catch (org.json.JSONException invalid) {
             feedback = "Cannot edit song";
@@ -390,13 +439,15 @@ public class SoundscapePlaybackService extends MediaBrowserService {
             case "mix":
             case "artist":
             case "folder":
-                if (songLibrary == null || !command.equals(songLibrary.playMode)) editSong("order", command);
+                if (!command.equals(music.playMode())) editSong("order", command);
+                if (!music.channelOn()) switchMusicChannel(true);
                 break;
             case "like":
             case "dislike":
                 if (id == null) feedback = "No current song";
                 else editSong(command, id);
                 break;
+            case "nextSong": music.skip(); break;
             case "previousFolder": music.jump(-1, "folder"); break;
             case "nextFolder": music.jump(1, "folder"); break;
             case "previousArtist": music.jump(-1, "artist"); break;
@@ -406,13 +457,67 @@ public class SoundscapePlaybackService extends MediaBrowserService {
 
     // --- Browsing (Android Auto) ---
 
+    // Only log known route names. Dynamic IDs can contain personal library data.
+    private static String route(String id) {
+        if (id == null) return "-";
+        if (CarTags.menuKind(id) != null) return id;
+        for (String known : new String[]{ROOT_ID, SUGGESTED_ID, CONTROLS_ID, LIBRARY_ID,
+                FILTERS_ID, SOUNDSCAPES_ID, ARTISTS_ID, FOLDERS_ID, SETS_ID, DELETE_MENU,
+                OPEN_PLAYER, SoundkeeperApplication.PHONE, SAVE}) {
+            if (known.equals(id)) return known;
+        }
+        for (String prefix : new String[]{PRESET, DELETE_PRESET, SET_PREFIX, CarLibrary.PREFIX,
+                CarTags.PREFIX, FILTER_PREFIX, CONTROL_PREFIX}) {
+            if (id.startsWith(prefix)) return prefix + "*";
+        }
+        return "scene-or-unknown";
+    }
+
+    private void traceRequest(String event, boolean controller, Bundle extras) {
+        if (!getPackageName().endsWith(".dev")) return;
+        try {
+            String caller = "unknown";
+            if (android.os.Build.VERSION.SDK_INT >= 28) {
+                caller = (controller ? session.getCurrentControllerInfo() : getCurrentBrowserInfo()).getPackageName();
+            }
+            android.util.Log.i("SoundkeeperBrowse", "client=" + caller + " " + event
+                    + " playing=" + mixHeard(this) + " keys=" + (extras == null ? "none" : extras.keySet()));
+        } catch (RuntimeException unavailable) {
+            android.util.Log.i("SoundkeeperBrowse", event + " context unavailable");
+        }
+    }
+
+    private void traceCommand(String command, String id, Bundle extras) {
+        if (getPackageName().endsWith(".dev")) {
+            traceRequest(command + " route=" + route(id), true, extras);
+        }
+    }
+
+    @Override
+    public void onLoadItem(String itemId, Result<MediaBrowser.MediaItem> result) {
+        if (getPackageName().endsWith(".dev")) traceRequest("item=" + route(itemId), false, null);
+        super.onLoadItem(itemId, result);
+    }
+
     @Override
     public BrowserRoot onGetRoot(String clientPackageName, int clientUid, Bundle rootHints) {
-        // Every browser may see the lists: they name soundscapes, sets and filters, nothing more.
+        boolean dev = getPackageName().endsWith(".dev");
+        boolean requested = rootHints != null && rootHints.getBoolean(BrowserRoot.EXTRA_SUGGESTED, false);
+        boolean suggestions = BrowseRoot.useSuggestions(dev, clientPackageName, requested);
+        if (dev) {
+            android.util.Log.i("SoundkeeperBrowse", "client=" + clientPackageName
+                + " suggested=" + requested + " root=" + (suggestions ? SUGGESTED_ID : ROOT_ID)
+                + " hints=" + (rootHints == null ? "none" : rootHints.keySet()));
+        }
+        AlbumArtProvider.allowAndroidAuto(this, clientPackageName);
         Bundle extras = new Bundle();
         extras.putBoolean(CONTENT_STYLE_SUPPORTED, true);
         extras.putInt(CONTENT_STYLE_BROWSABLE_HINT, CONTENT_STYLE_LIST);
         extras.putInt(CONTENT_STYLE_PLAYABLE_HINT, CONTENT_STYLE_LIST);
+        if (suggestions) {
+            if (requested) extras.putBoolean(BrowserRoot.EXTRA_SUGGESTED, true);
+            return new BrowserRoot(SUGGESTED_ID, extras);
+        }
         return new BrowserRoot(ROOT_ID, extras);
     }
 
@@ -421,44 +526,85 @@ public class SoundscapePlaybackService extends MediaBrowserService {
         List<MediaBrowser.MediaItem> items = new ArrayList<>();
         if (ROOT_ID.equals(parentId)) {
             // Browsable nodes rather than playable items at the root: Android
-            // Auto shows a root's browsable children as its tabs. Controls
-            // is drawn as a grid of large tiles, the rest as lists.
-            items.add(node(CONTROLS_ID, "Home", CONTENT_STYLE_GRID));
-            items.add(node(SOUNDSCAPES_ID, "Scenes", CONTENT_STYLE_LIST));
-            items.add(node(SETS_ID, "Sets", CONTENT_STYLE_LIST));
-            items.add(node(FILTERS_ID, "Filters", CONTENT_STYLE_LIST));
+            // Auto shows a root's browsable children as its tabs. All tabs use lists.
+            items.add(node(CONTROLS_ID, "Presets", CONTENT_STYLE_LIST));
+            items.add(node(LIBRARY_ID, "Library", CONTENT_STYLE_LIST));
+            items.add(node(FILTERS_ID, "Tags", CONTENT_STYLE_LIST));
+        } else if (LIBRARY_ID.equals(parentId)) {
+            AlbumArtProvider.prepareFolders(music);
+            items.add(category(SOUNDSCAPES_ID, "Soundscapes", "fa-podcast"));
+            items.add(category(ARTISTS_ID, "Artists", "fa-user"));
+            items.add(category(FOLDERS_ID, "Folders", "fa-folder-tree"));
+            items.add(category(SETS_ID, "Sets", "fa-layer-group"));
+        } else if (ARTISTS_ID.equals(parentId) || FOLDERS_ID.equals(parentId)) {
+            try {
+                CarLibrary library = new CarLibrary(music.catalog());
+                boolean artists = ARTISTS_ID.equals(parentId);
+                List<CarLibrary.Row> rows = artists ? library.artists() : library.folders();
+                AlbumArtProvider.publish(parentId, rows);
+                if (!artists) AlbumArtProvider.folderRows(rows);
+                for (CarLibrary.Row row : rows) {
+                    MediaDescription.Builder description = new MediaDescription.Builder()
+                        .setMediaId(row.id).setTitle(row.label).setSubtitle(row.subtitle);
+                    description.setIconUri(AlbumArtProvider.uri(this, row.tracks));
+                    items.add(new MediaBrowser.MediaItem(description.build(), MediaBrowser.MediaItem.FLAG_PLAYABLE));
+                }
+            } catch (org.json.JSONException invalid) {
+                android.util.Log.w("Soundkeeper", "Cannot read music library", invalid);
+            }
         } else if (SOUNDSCAPES_ID.equals(parentId)) {
             String selected = soundscape.currentId();
             for (SoundscapeSession.Entry entry : soundscape.entries()) {
-                items.add(playable(entry.id, marked(entry.name, entry.id.equals(selected), false), null, null));
+                items.add(browseRow(entry.id, entry.name, null,
+                    icons().assigned("scenes", entry.id, entry.icon, entry.name, entry.id.equals(selected))));
             }
         } else if (SETS_ID.equals(parentId)) {
             LibraryView library = LibraryView.of(music.catalog());
+            items.add(browseRow(SET_PREFIX + CarLibrary.ALL, "All pools", null, icons().action("fa-layer-group", false)));
             for (LibraryView.SetRow set : library.sets) {
-                items.add(playable(SET_PREFIX + set.id, marked(set.name, set.active, true), null, null));
+                items.add(browseRow(SET_PREFIX + set.id, set.name, null,
+                    icons().assigned("sets", String.valueOf(set.id), set.icon, set.name, set.active)));
             }
         } else if (FILTERS_ID.equals(parentId)) {
-            LibraryView library = LibraryView.of(music.catalog());
-            items.add(playable(FILTER_PREFIX, marked("Filter off", !library.filterOn, false), null, null));
-            for (String query : library.recentFilters) {
-                items.add(playable(FILTER_PREFIX + query, marked(query, library.filterOn && query.equals(library.filterQuery), false), null, null));
+            try {
+                CarTags tags = new CarTags(music.catalog());
+                String clearLabel = tags.clearLabel();
+                if (clearLabel != null) {
+                    items.add(browseRow(CarTags.CLEAR, clearLabel, null, icons().action("fa-filter-circle-xmark", false)));
+                }
+                for (CarTags.Kind kind : CarTags.MENUS) {
+                    android.graphics.Bitmap image = kind == CarTags.Kind.PERSONAL
+                        ? tile(R.mipmap.ic_launcher_monochrome) : icons().action(kind.icon, false);
+                    items.add(listRow(CarTags.menuId(kind), kind.heading, null, image, MediaBrowser.MediaItem.FLAG_BROWSABLE));
+                }
+            } catch (org.json.JSONException invalid) {
+                android.util.Log.w("Soundkeeper", "Cannot read tag categories", invalid);
             }
-        } else if (CONTROLS_ID.equals(parentId)) {
-            boolean musicOn = music.channelOn();
-            boolean sceneOn = soundscape.channelOn();
-            boolean playing = mixHeard(this);
-            items.add(playable(OPEN_PLAYER, playing ? "Playback" : "Play", null, tile(R.drawable.ic_auto_play_arrow_fill)));
-            items.add(playable(CONTROL_PREFIX + ACTION_MUSIC_CHANNEL, musicOn ? "Music off" : "Music on", null,
-                tile(musicOn ? R.drawable.ic_auto_genres_fill : R.drawable.ic_auto_genres)));
-            items.add(playable(CONTROL_PREFIX + ACTION_SOUNDSCAPE_CHANNEL, sceneOn ? "Scene off" : "Scene on", null,
-                tile(sceneOn ? R.drawable.ic_auto_triangle_circle_fill : R.drawable.ic_auto_triangle_circle)));
-            items.add(playable(CONTROL_PREFIX + ACTION_NEXT_SOUNDSCAPE, "Next scene", null, tile(R.drawable.ic_auto_arrow_circle_right)));
+        } else if (CarTags.menuKind(parentId) != null) {
+            try {
+                for (CarTags.Row row : new CarTags(music.catalog()).choices(CarTags.menuKind(parentId))) {
+                    MediaDescription description = new MediaDescription.Builder()
+                        .setMediaId(row.id).setTitle(row.name).build();
+                    items.add(new MediaBrowser.MediaItem(description, MediaBrowser.MediaItem.FLAG_PLAYABLE));
+                }
+            } catch (org.json.JSONException invalid) {
+                android.util.Log.w("Soundkeeper", "Cannot read tags", invalid);
+            }
+        } else if (CONTROLS_ID.equals(parentId) || DELETE_MENU.equals(parentId) || SUGGESTED_ID.equals(parentId)) {
+            try {
+                homeItems(items, parentId);
+            } catch (org.json.JSONException invalid) {
+                android.util.Log.w("Soundkeeper", "Cannot read listening presets", invalid);
+            }
+        }
+        if (getPackageName().endsWith(".dev")) {
+            String rows = "";
+            if (SUGGESTED_ID.equals(parentId) || CONTROLS_ID.equals(parentId)) {
+                for (MediaBrowser.MediaItem item : items) rows += " " + route(item.getMediaId());
+            }
+            traceRequest("children=" + route(parentId) + " count=" + items.size() + rows, false, null);
         }
         result.sendResult(items);
-    }
-
-    private static String marked(String name, boolean active, boolean set) {
-        return (active ? "\u26ca " : set ? "\u26c9 " : "") + name;
     }
 
     private static MediaBrowser.MediaItem node(String id, String title, int childStyle) {
@@ -468,30 +614,131 @@ public class SoundscapePlaybackService extends MediaBrowserService {
             .setMediaId(id).setTitle(title).setExtras(extras).build(), MediaBrowser.MediaItem.FLAG_BROWSABLE);
     }
 
-    private static MediaBrowser.MediaItem playable(String id, String title, String subtitle, android.graphics.Bitmap icon) {
-        MediaDescription.Builder description = new MediaDescription.Builder().setMediaId(id).setTitle(title);
-        if (subtitle != null) description.setSubtitle(subtitle);
-        if (icon != null) description.setIconBitmap(icon);
-        return new MediaBrowser.MediaItem(description.build(), MediaBrowser.MediaItem.FLAG_PLAYABLE);
-    }
-
     /** A control's tile: its vector icon drawn once into a bitmap, which every browser can show. */
     private final java.util.Map<Integer, android.graphics.Bitmap> tiles = new java.util.HashMap<>();
 
     private android.graphics.Bitmap tile(int drawable) {
         android.graphics.Bitmap cached = tiles.get(drawable);
         if (cached != null) return cached;
-        android.graphics.drawable.Drawable icon = androidx.core.content.ContextCompat.getDrawable(this, drawable);
-        android.graphics.Bitmap bitmap = android.graphics.Bitmap.createBitmap(TILE_PX, TILE_PX, android.graphics.Bitmap.Config.ARGB_8888);
-        if (icon != null) {
-            icon.setBounds(0, 0, TILE_PX, TILE_PX);
-            icon.draw(new android.graphics.Canvas(bitmap));
-        }
+        android.graphics.Bitmap bitmap = renderIcon(drawable, TILE_PX);
         tiles.put(drawable, bitmap);
         return bitmap;
     }
 
+    private android.graphics.Bitmap renderIcon(int drawable, int pixels) {
+        android.graphics.drawable.Drawable icon = androidx.core.content.ContextCompat.getDrawable(this, drawable);
+        android.graphics.Bitmap bitmap = android.graphics.Bitmap.createBitmap(pixels, pixels, android.graphics.Bitmap.Config.ARGB_8888);
+        if (icon != null) {
+            icon.setBounds(0, 0, pixels, pixels);
+            icon.draw(new android.graphics.Canvas(bitmap));
+        }
+        return bitmap;
+    }
+
+    private BrowseIcons browserIcons;
+
+    private BrowseIcons icons() {
+        if (browserIcons == null) browserIcons = new BrowseIcons(this);
+        return browserIcons;
+    }
     private static final int TILE_PX = 256;
+    private static final String PRESET = "home:recall:";
+    private static final String SAVE = "home:save";
+    private static final String DELETE_MENU = "home:delete-menu";
+    private static final String DELETE_PRESET = "home:delete:";
+
+    static void phonePresetChanged() {
+        if (running != null) running.notifyChildrenChanged(CONTROLS_ID);
+    }
+
+    private void homeItems(List<MediaBrowser.MediaItem> items, String parentId) throws org.json.JSONException {
+        boolean deleting = DELETE_MENU.equals(parentId);
+        boolean suggested = SUGGESTED_ID.equals(parentId);
+        ListeningPresets presets = ListeningPresets.load(this);
+        if (suggested && presets.suggestResume()) {
+            // Dashboard suggestions can outlive the session. Never cache a Pause action there.
+            items.add(browseRow(OPEN_PLAYER, "Resume playback", null, icons().action("fa-play", false)));
+        }
+        LibraryView library = LibraryView.of(music.catalog());
+        if (!deleting && !suggested) {
+            org.json.JSONObject phone = SoundkeeperApplication.phonePreset(this);
+            if (phone != null) addPreset(items, library, SoundkeeperApplication.PHONE, phone);
+        }
+        int count = suggested ? presets.suggestedCount() : presets.size();
+        for (int i = 0; i < count; i++) {
+            addPreset(items, library, (deleting ? DELETE_PRESET : PRESET) + presets.id(i), presets.settings(i));
+        }
+        if (!deleting && !suggested) {
+            items.add(browseRow(SAVE, "Tap to save", null, icons().action("fa-floppy-disk", false)));
+            if (presets.size() > 0) items.add(browseRow(DELETE_MENU, "Delete a preset", null, icons().action("fa-trash-can", false)));
+        }
+    }
+
+    private void addPreset(List<MediaBrowser.MediaItem> items, LibraryView library, String id,
+                           org.json.JSONObject state) throws org.json.JSONException {
+        String scene = state.getString("scene");
+        for (SoundscapeSession.Entry entry : soundscape.entries()) {
+            if (entry.id.equals(scene)) scene = entry.name;
+        }
+        String title = ListeningPresets.title(state, music.stageLabel(state.getString("stage")), scene);
+        String subtitle = ListeningPresets.musicLine(state, library);
+        String mode = state.getString("playMode");
+        String icon = "artist".equals(mode) ? "fa-user" : "folder".equals(mode) ? "fa-folder-tree" : "fa-shuffle";
+        items.add(browseRow(id, title, subtitle, icons().action(icon, false)));
+    }
+
+    private MediaBrowser.MediaItem browseRow(String id, String label, String subtitle, android.graphics.Bitmap bitmap) {
+        return listRow(id, label, subtitle, bitmap, DELETE_MENU.equals(id) ? MediaBrowser.MediaItem.FLAG_BROWSABLE : MediaBrowser.MediaItem.FLAG_PLAYABLE);
+    }
+
+    private MediaBrowser.MediaItem category(String id, String label, String icon) {
+        return listRow(id, label, null, icons().action(icon, false), MediaBrowser.MediaItem.FLAG_BROWSABLE);
+    }
+
+    private MediaBrowser.MediaItem listRow(String id, String label, String subtitle, android.graphics.Bitmap bitmap, int flags) {
+        Bundle extras = new Bundle();
+        extras.putInt(CONTENT_STYLE_SINGLE_ITEM_HINT, CONTENT_STYLE_CATEGORY_LIST);
+        extras.putInt(CONTENT_STYLE_PLAYABLE_HINT, CONTENT_STYLE_LIST);
+        return new MediaBrowser.MediaItem(new MediaDescription.Builder()
+            .setMediaId(id).setTitle(label).setSubtitle(subtitle).setIconBitmap(bitmap).setExtras(extras).build(), flags);
+    }
+
+    // Runs inside a Transport request (TransportContractTest).
+    private void homeAction(String id) throws org.json.JSONException {
+        ListeningPresets presets = ListeningPresets.load(this);
+        if (SAVE.equals(id)) {
+            presets.save(SoundkeeperApplication.snapshot(this));
+            presets.persist(this);
+        } else if (id.startsWith(DELETE_PRESET)) {
+            presets.remove(id.substring(DELETE_PRESET.length()));
+            presets.persist(this);
+        } else if (SoundkeeperApplication.PHONE.equals(id) || id.startsWith(PRESET)) {
+            org.json.JSONObject settings = SoundkeeperApplication.PHONE.equals(id)
+                ? SoundkeeperApplication.phonePreset(this) : presets.find(id.substring(PRESET.length()));
+            if (settings == null) return;
+            SoundkeeperApplication.applyPreset(this, settings, true);
+        }
+        notifyChildrenChanged(CONTROLS_ID);
+        notifyChildrenChanged(DELETE_MENU);
+        notifyChildrenChanged(SUGGESTED_ID);
+    }
+
+    // Runs inside a Transport request (TransportContractTest).
+    private void startHome() {
+        if (mixHeard(this)) return;
+        if (!music.channelOn() && !soundscape.channelOn()) {
+            music.setChannel(true, false);
+            soundscape.setChannel(true, true);
+        }
+        soundscape.controlPlay();
+        if (music.channelOn()) music.startHome(false, () -> {
+            if (soundscape.channelOn()) return;
+            Transport.request(this, Transport.Source.MEDIA, Transport.Intent.PLAY, "empty music pool", () -> {
+                soundscape.setChannel(true, true);
+                soundscape.controlPlay();
+            });
+        });
+    }
 
     /** A browsed item played: a set toggled, a filter used, a control pressed, else a soundscape. */
     // Runs inside a Transport request (TransportContractTest).
@@ -501,13 +748,26 @@ public class SoundscapePlaybackService extends MediaBrowserService {
             music.setChannel(true);
             music.start();
         } else if (OPEN_PLAYER.equals(mediaId)) {
-            if (!music.channelOn() && !soundscape.channelOn()) soundscape.setChannel(true, true);
-            if (!mixHeard(this)) play();
-        } else if (mediaId.startsWith(SET_PREFIX)) {
+            startHome();
+        } else if ("home:pause".equals(mediaId)) {
+            pause();
+        } else if (mediaId.startsWith("home:")) {
             try {
-                editCatalog("set", Integer.parseInt(mediaId.substring(SET_PREFIX.length())));
-            } catch (NumberFormatException ignored) {
-                // Not an id this service wrote.
+                homeAction(mediaId);
+            } catch (org.json.JSONException invalid) {
+                android.util.Log.w("Soundkeeper", "Cannot apply listening preset", invalid);
+            }
+        } else if (mediaId.startsWith(SET_PREFIX) || mediaId.startsWith(CarLibrary.PREFIX) || mediaId.startsWith(CarTags.PREFIX)) {
+            try {
+                String selected = mediaId.startsWith(CarTags.PREFIX)
+                    ? new CarTags(music.catalog()).select(mediaId)
+                    : new CarLibrary(music.catalog()).select(mediaId);
+                if (selected == null) return;
+                music.setChannel(true, false);
+                music.restoreCatalog(selected, true);
+                music.startHome(false, () -> {});
+            } catch (org.json.JSONException invalid) {
+                android.util.Log.w("Soundkeeper", "Cannot play library selection", invalid);
             }
         } else if (mediaId.startsWith(FILTER_PREFIX)) {
             editCatalog("filter", mediaId.substring(FILTER_PREFIX.length()));
@@ -579,12 +839,14 @@ public class SoundscapePlaybackService extends MediaBrowserService {
         MAIN.post(() -> {
             SoundscapePlaybackService service = running;
             if (service == null) return;
-            service.songLibrary = null;
             service.notifyChildrenChanged(SETS_ID);
-            if (service.menu.mode == PlaybackMenu.Mode.SONG || service.menu.mode == PlaybackMenu.Mode.SCENE) service.refresh();
+            service.notifyChildrenChanged(ARTISTS_ID);
+            service.notifyChildrenChanged(FOLDERS_ID);
+            if (service.menu.mode == null || service.menu.mode == PlaybackMenu.Mode.SONG || service.menu.mode == PlaybackMenu.Mode.SCENE) service.refresh();
             service.notifyChildrenChanged(FILTERS_ID);
-            // The Filter off tile comes and goes with the filter.
+            for (CarTags.Kind kind : CarTags.MENUS) service.notifyChildrenChanged(CarTags.menuId(kind));
             service.notifyChildrenChanged(CONTROLS_ID);
+            service.notifyChildrenChanged(SUGGESTED_ID);
         });
     }
 
@@ -610,7 +872,7 @@ public class SoundscapePlaybackService extends MediaBrowserService {
             // (ForegroundServiceDidNotStartInTimeException), so enter the
             // foreground for an instant and leave it again.
             try {
-                startForegroundWith(buildNotification(getString(R.string.app_name), "", false));
+                startForegroundWith(buildNotification(getString(R.string.app_name), "", false, null));
             } catch (RuntimeException ignored) {
                 // Not started with startForegroundService, and not allowed here: nothing was owed.
             }
@@ -732,7 +994,8 @@ public class SoundscapePlaybackService extends MediaBrowserService {
             shownScene = scene;
             notifyChildrenChanged(SOUNDSCAPES_ID);
         }
-        String now = music.channelOn() + "|" + soundscape.channelOn() + "|" + mixHeard(this);
+        String now = mixHeard(this) + "|" + music.channelOn() + "|" + soundscape.channelOn() + "|" + scene + "|"
+            + music.stageId() + "|" + music.listenerGain() + "|" + soundscape.listenerGain();
         if (now.equals(shownControls)) return;
         boolean first = shownControls == null;
         shownControls = now;
@@ -789,7 +1052,6 @@ public class SoundscapePlaybackService extends MediaBrowserService {
         android.graphics.Bitmap cover = withMusic && song != null ? music.heardCover() : null;
         MediaMetadata.Builder metadata = new MediaMetadata.Builder()
             .putString(MediaMetadata.METADATA_KEY_TITLE, title)
-            .putBitmap(MediaMetadata.METADATA_KEY_ART, cover != null ? cover : artwork())
             .putString(MediaMetadata.METADATA_KEY_ARTIST, shown.subtitle);
         if (song != null) {
             String album = song.optString("album", "").trim();
@@ -797,7 +1059,10 @@ public class SoundscapePlaybackService extends MediaBrowserService {
             double durationSec = song.optDouble("durationSec", 0);
             if (durationSec > 0) metadata.putLong(MediaMetadata.METADATA_KEY_DURATION, Math.round(durationSec * 1000));
         }
-        publishMenu(metadata);
+        publishMenu(metadata, shown);
+        android.graphics.Bitmap display = menu.mode == null ? cover : modeArtwork(
+            menu.mode == PlaybackMenu.Mode.SONG ? PlaybackMenu.songIcon(music.playMode()) : menu.mode.icon);
+        metadata.putString(MediaMetadata.METADATA_KEY_ART_URI, AlbumArtProvider.playingUri(this, display).toString());
         baseMetadata = metadata.build();
         publishCountdown();
         Integer heardSong = withMusic ? music.heardSong() : null;
@@ -808,7 +1073,7 @@ public class SoundscapePlaybackService extends MediaBrowserService {
         }
         session.setPlaybackState(state
             .setActions(PlaybackState.ACTION_PLAY | PlaybackState.ACTION_PAUSE | PlaybackState.ACTION_PLAY_PAUSE
-                | (menu.mode == null ? PlaybackState.ACTION_SKIP_TO_NEXT | PlaybackState.ACTION_SKIP_TO_PREVIOUS : 0)
+                | (menu.useStandardSkips() ? PlaybackState.ACTION_SKIP_TO_NEXT | PlaybackState.ACTION_SKIP_TO_PREVIOUS : 0)
                 | PlaybackState.ACTION_PLAY_FROM_MEDIA_ID | PlaybackState.ACTION_PLAY_FROM_SEARCH
                 | (withMusic ? PlaybackState.ACTION_SKIP_TO_QUEUE_ITEM | PlaybackState.ACTION_SEEK_TO : 0))
             .setActiveQueueItemId(heardSong == null ? MediaSession.QueueItem.UNKNOWN_ID : heardSong)
@@ -823,7 +1088,7 @@ public class SoundscapePlaybackService extends MediaBrowserService {
             holdWakeLock(false);
             return;
         }
-        startForegroundWith(buildNotification(title, status, playing));
+        startForegroundWith(buildNotification(title, status, playing, cover != null ? cover : artwork()));
         holdWakeLock(playing);
     }
 
@@ -922,20 +1187,20 @@ public class SoundscapePlaybackService extends MediaBrowserService {
         session.setQueue(queue.isEmpty() ? null : queue);
     }
 
-    /**
-     * Share the launch scene with Android Auto and the lock screen when no
-     * track cover is available. Decode once with power-of-two sampling
-     * to avoid sending the full splash bitmap through the session binder.
-     */
+    /** Decode the notification fallback once, sampled to limit its size. */
     private android.graphics.Bitmap artwork() {
-        if (artwork != null) return artwork;
+        if (artwork == null) artwork = splash(getResources(), ARTWORK_PX);
+        return artwork;
+    }
+
+    static android.graphics.Bitmap splash(android.content.res.Resources resources, int size) {
         android.graphics.BitmapFactory.Options bounds = new android.graphics.BitmapFactory.Options();
         bounds.inJustDecodeBounds = true;
-        android.graphics.BitmapFactory.decodeResource(getResources(), R.drawable.launch_sphere, bounds);
+        android.graphics.BitmapFactory.decodeResource(resources, R.drawable.launch_sphere, bounds);
         android.graphics.BitmapFactory.Options options = new android.graphics.BitmapFactory.Options();
-        options.inSampleSize = Math.max(1, Integer.highestOneBit(Math.max(bounds.outWidth, bounds.outHeight) / ARTWORK_PX));
-        artwork = android.graphics.BitmapFactory.decodeResource(getResources(), R.drawable.launch_sphere, options);
-        return artwork;
+        options.inSampleSize = Math.max(1, Integer.highestOneBit(Math.max(bounds.outWidth, bounds.outHeight) / size));
+        options.inScaled = false;
+        return android.graphics.BitmapFactory.decodeResource(resources, R.drawable.launch_sphere, options);
     }
 
     private static final int ARTWORK_PX = 512;
@@ -960,7 +1225,7 @@ public class SoundscapePlaybackService extends MediaBrowserService {
         super.onTaskRemoved(rootIntent);
     }
 
-    private Notification buildNotification(String title, String status, boolean playing) {
+    private Notification buildNotification(String title, String status, boolean playing, android.graphics.Bitmap image) {
         NotificationManager manager = getSystemService(NotificationManager.class);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && manager.getNotificationChannel(CHANNEL_ID) == null) {
             NotificationChannel channel = new NotificationChannel(CHANNEL_ID, "Soundscape playback", NotificationManager.IMPORTANCE_LOW);
@@ -976,6 +1241,7 @@ public class SoundscapePlaybackService extends MediaBrowserService {
             : new Notification.Builder(this);
         return builder
             .setSmallIcon(R.drawable.ic_stat_soundscape)
+            .setLargeIcon(image)
             .setContentTitle(title)
             .setContentText(status)
             .setContentIntent(open)
@@ -996,6 +1262,7 @@ public class SoundscapePlaybackService extends MediaBrowserService {
 
     @Override
     public void onDestroy() {
+        AlbumArtProvider.stopWarming();
         MAIN.removeCallbacks(tick);
         MAIN.removeCallbacks(expireMenu);
         if (running == this) running = null;

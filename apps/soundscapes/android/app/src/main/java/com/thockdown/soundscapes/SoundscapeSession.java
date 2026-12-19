@@ -132,7 +132,14 @@ final class SoundscapeSession {
         /** A ConfigureMessage as JSON, exactly as the engine would send it. */
         final String configuration;
 
+        final String icon;
+
         Entry(String id, String name, String configuration) {
+            this(id, name, configuration, "");
+        }
+
+        Entry(String id, String name, String configuration, String icon) {
+            this.icon = icon;
             this.id = id;
             this.name = name;
             this.configuration = configuration;
@@ -354,6 +361,35 @@ final class SoundscapeSession {
         }
         refreshService();
         if (announce) report();
+    }
+
+    synchronized String selectedScene() {
+        return regularId == null ? DEFAULT_SOUNDSCAPE_ID : regularId;
+    }
+
+    // Runs inside a Transport request (TransportContractTest).
+    synchronized void restoreScene(String id) {
+        Entry entry = find(id);
+        if (entry != null && !id.equals(regularId)) choose(entry);
+        else controlPlay();
+    }
+
+    // Restore the selection without starting a paused player or resetting its timer.
+    synchronized void restorePhoneScene(String id) {
+        Entry entry = find(id);
+        if (entry == null || id.equals(regularId)) return;
+        regularId = entry.id;
+        regularName = entry.name;
+        if (regular == Regular.PLAYING && output != null) {
+            change(entry.configuration, Fades.INSTANT_SEC, Fades.SHORT_SEC, false);
+        } else if (regular == Regular.PAUSED) {
+            // The paused renderer still owns the car scene. Reopen on the next play.
+            setRegular(Regular.STOPPED);
+            settle(HANDOVER_FADE_SEC, Fades.INSTANT_SEC);
+        }
+        saveLibrary();
+        report();
+        HomeWidget.changed();
     }
 
     synchronized String currentId() {
@@ -1092,7 +1128,7 @@ final class SoundscapeSession {
         try {
             JSONArray array = new JSONArray();
             for (Entry entry : entries) {
-                array.put(new JSONObject().put("id", entry.id).put("name", entry.name).put("configuration", entry.configuration));
+                array.put(new JSONObject().put("id", entry.id).put("name", entry.name).put("icon", entry.icon).put("configuration", entry.configuration));
             }
             JSONObject json = new JSONObject().put("entries", array).put("masterVolume", (double) masterVolume);
             if (regularId != null) json.put("currentId", regularId);
@@ -1117,7 +1153,7 @@ final class SoundscapeSession {
             List<Entry> loaded = new ArrayList<>();
             for (int index = 0; index < array.length(); index += 1) {
                 JSONObject entry = array.getJSONObject(index);
-                loaded.add(new Entry(entry.getString("id"), entry.getString("name"), entry.getString("configuration")));
+                loaded.add(new Entry(entry.getString("id"), entry.getString("name"), entry.getString("configuration"), entry.optString("icon", "")));
             }
             entries = loaded;
             regularId = json.optString("currentId", null);

@@ -35,6 +35,7 @@ import {
 import {
   createPoolMatcher,
   songArtistText,
+  songAlbumText,
   songPathParts,
   isAudioFilePath,
   defaultMusicSetName,
@@ -47,9 +48,23 @@ import {
   type PlaylistSlot,
 } from '@thockdown/visualizer/shared/audioPlayer';
 
-export type CatalogSong = Omit<MusicSongEntry, 'due'>;
+import type { EmbeddedTags } from '@thockdown/visualizer/shared/audioTags';
 
-/** A folder the reader added to a set: its tree URI, whose read grant the app holds while some set has it. */
+export type TagKind = keyof EmbeddedTags | 'soundkeeper';
+export type TagFilter = { kind: TagKind; name: string };
+export type CatalogSong = Omit<MusicSongEntry, 'due'> & {
+  fileSize?: number;
+  embeddedTags?: EmbeddedTags;
+  customTags?: string[];
+};
+
+export function matchesTags(song: CatalogSong, filters: readonly TagFilter[]): boolean {
+  return filters.every(({ kind, name }) => {
+    const values = kind === 'soundkeeper' ? song.customTags : song.embeddedTags?.[kind];
+    return values?.some(value => value.trim().toLowerCase() === name.trim().toLowerCase()) ?? false;
+  });
+}
+
 /**
  * A SOURCE a set's songs were added from, held for its read grant: a picked
  * folder's tree URI, or a single picked file's document URI (a file's grant
@@ -71,7 +86,11 @@ export interface MusicCatalog {
   folders: CatalogFolder[];
   /** The sets that play: a song is in the pool when it is in one of them and passes the filter. */
   activeSetIds: number[];
+  /** Android Auto's selection within the active sets, separate from free-text search. */
+  libraryChoice?: ['artist', string, string?] | ['folder', string];
   filter: MusicPoolFilter;
+  tagFilters?: TagFilter[];
+  tagRegistry?: Array<TagFilter & { icon?: string }>;
   /** How the pool plays: priority, natural folder order, or artist and album. */
   playMode: PlayMode;
   /**
@@ -82,6 +101,28 @@ export interface MusicCatalog {
 }
 
 export const RECENT_FILTER_LIMIT = 10;
+
+/** Rebuild the compact registry on catalog writes, preserving preferences only
+ * while at least one library song still carries the tag. No removed-song history. */
+export function withTagRegistry(catalog: MusicCatalog): MusicCatalog {
+  const keyOf = (kind: TagKind, name: string) => kind + ':' + name.trim().toLowerCase();
+  const existing = new Map((catalog.tagRegistry ?? []).map(tag => [keyOf(tag.kind, tag.name), tag]));
+  const tags = new Map<string, TagFilter & { icon?: string }>();
+  const collect = (kind: TagKind, names?: string[]) => {
+    for (const name of names ?? []) {
+      const key = keyOf(kind, name);
+      if (name.trim() && !tags.has(key)) tags.set(key, existing.get(key) ?? { kind, name: name.trim() });
+    }
+  };
+  for (const song of catalog.songs) {
+    if (song.embeddedTags) {
+      for (const kind of Object.keys(song.embeddedTags) as (keyof EmbeddedTags)[]) collect(kind, song.embeddedTags[kind]);
+    }
+    collect('soundkeeper', song.customTags);
+  }
+  const tagFilters = catalog.tagFilters?.filter(tag => tags.has(keyOf(tag.kind, tag.name)));
+  return { ...catalog, tagRegistry: [...tags.values()], tagFilters: tagFilters?.length ? tagFilters : undefined };
+}
 
 /**
  * The catalog with `filter` as its pool filter. A query switched on joins
@@ -162,7 +203,14 @@ export function sanitizeCatalog(input: unknown): MusicCatalog {
     sets: Array.isArray(stored.sets) ? stored.sets : [],
     folders: Array.isArray(stored.folders) ? stored.folders : [],
     activeSetIds: Array.isArray(stored.activeSetIds) ? stored.activeSetIds : [],
+    ...(Array.isArray(stored.libraryChoice) && stored.libraryChoice.every(value => typeof value === 'string') &&
+      ((stored.libraryChoice[0] === 'folder' && stored.libraryChoice.length === 2) ||
+       (stored.libraryChoice[0] === 'artist' && [2, 3].includes(stored.libraryChoice.length)))
+      ? { libraryChoice: stored.libraryChoice } : {}),
     filter: sanitizePoolFilter(stored.filter),
+    ...(Array.isArray(stored.tagFilters) ? { tagFilters: stored.tagFilters.filter(tag =>
+      tag && ['genre', 'subgenre', 'mood', 'grouping', 'soundkeeper'].includes(tag.kind) && typeof tag.name === 'string' && tag.name.trim()) } : {}),
+    ...(Array.isArray(stored.tagRegistry) ? { tagRegistry: stored.tagRegistry } : {}),
     playMode: sanitizePlayMode(stored.playMode),
     recentFilters: Array.isArray(stored.recentFilters)
       ? stored.recentFilters.filter((entry): entry is string => typeof entry === 'string' && entry.trim() !== '').slice(0, RECENT_FILTER_LIMIT)
@@ -180,7 +228,7 @@ export function createSet(catalog: MusicCatalog): { catalog: MusicCatalog; slot:
   const slot = Math.max(MAX_FACTORY_PLAYLIST_SLOT, ...catalog.sets.map((set) => set.slot)) + 1;
   const set: MusicSet = { slot, name: defaultMusicSetName(catalog.sets), icon: null };
   // A new set is active at once: whatever is added to it plays (the desktop activates a set as it fills).
-  return { catalog: { ...catalog, sets: [...catalog.sets, set], activeSetIds: [...catalog.activeSetIds, slot] }, slot };
+  return { catalog: { ...catalog, libraryChoice: undefined, tagFilters: undefined, sets: [...catalog.sets, set], activeSetIds: [...catalog.activeSetIds, slot] }, slot };
 }
 
 /** A set renamed; refused (unchanged) when another set has the name or it is blank. */
@@ -223,7 +271,7 @@ export function purgeSet(catalog: MusicCatalog, slot: PlaylistSlot): { catalog: 
   // An emptied set cannot play: it leaves the pool (another stays when it was not the only one).
   const activeSetIds = emptied.activeSetIds.filter((id) => id !== slot);
   const songs = released.length === 0 ? emptied.songs : emptied.songs.map((song) => rehomed(song, released, [...kept]));
-  return { catalog: { ...emptied, songs, folders, activeSetIds }, released };
+  return { catalog: { ...emptied, songs, folders, libraryChoice: undefined, tagFilters: undefined, activeSetIds }, released };
 }
 
 /** Whether `path` was reached through the source `uri` (its tree, or the file itself). */
@@ -372,7 +420,17 @@ const poolMembers = new WeakMap<MusicCatalog, CatalogSong[]>();
 function membersOf(catalog: MusicCatalog): CatalogSong[] {
   const cached = poolMembers.get(catalog);
   if (cached) return cached;
-  const matches = catalog.songs.filter(createPoolMatcher({ slots: catalog.activeSetIds, filter: catalog.filter }));
+  const inPool = createPoolMatcher({ slots: catalog.activeSetIds, filter: catalog.filter });
+  const choice = catalog.libraryChoice;
+  const matches = catalog.songs.filter(song => {
+    if (!inPool(song) || (catalog.tagFilters?.length && !matchesTags(song, catalog.tagFilters))) return false;
+    if (!choice) return true;
+    if (choice[0] === 'artist') {
+      return songArtistText(song) === choice[1] && (choice[2] === undefined || songAlbumText(song) === choice[2]);
+    }
+    const folder = songPathParts(song.filePath).slice(0, -1).join('/');
+    return folder === choice[1] || folder.startsWith(choice[1] + '/');
+  });
   const members = catalog.playMode === 'folder' ? matches : oneEntryPerRecording(matches);
   poolMembers.set(catalog, members);
   return members;
