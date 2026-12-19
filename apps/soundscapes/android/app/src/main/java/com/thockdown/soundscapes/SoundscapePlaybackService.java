@@ -153,16 +153,28 @@ public class SoundscapePlaybackService extends MediaBrowserService {
         music = MusicSession.get(this);
         session = new MediaSession(this, "ThockdownSoundscape");
         session.setCallback(new MediaSession.Callback() {
-            @Override public void onPlay() { Transport.request(SoundscapePlaybackService.this, Transport.Source.MEDIA, Transport.Intent.PLAY, "", () -> play()); }
+            @Override public void onPlay() {
+                traceCommand("onPlay", null, null);
+                Transport.request(SoundscapePlaybackService.this, Transport.Source.MEDIA, Transport.Intent.PLAY, "", () -> play()); }
             @Override public void onCustomAction(String action, Bundle extras) {
+                traceCommand("onCustomAction", null, extras);
                 handlePlaybackAction(action);
             }
-            @Override public void onPause() { Transport.request(SoundscapePlaybackService.this, Transport.Source.MEDIA, Transport.Intent.PAUSE, "", () -> pause()); }
-            @Override public void onSkipToNext() { Transport.request(SoundscapePlaybackService.this, Transport.Source.MEDIA, Transport.Intent.STEP_SONG, "+1", () -> skip(1)); }
-            @Override public void onSkipToPrevious() { Transport.request(SoundscapePlaybackService.this, Transport.Source.MEDIA, Transport.Intent.STEP_SONG, "-1", () -> skip(-1)); }
+            @Override public void onPause() {
+                traceCommand("onPause", null, null);
+                Transport.request(SoundscapePlaybackService.this, Transport.Source.MEDIA, Transport.Intent.PAUSE, "", () -> pause()); }
+            @Override public void onSkipToNext() {
+                traceCommand("onSkipToNext", null, null);
+                Transport.request(SoundscapePlaybackService.this, Transport.Source.MEDIA, Transport.Intent.STEP_SONG, "+1", () -> skip(1)); }
+            @Override public void onSkipToPrevious() {
+                traceCommand("onSkipToPrevious", null, null);
+                Transport.request(SoundscapePlaybackService.this, Transport.Source.MEDIA, Transport.Intent.STEP_SONG, "-1", () -> skip(-1)); }
             // Pause is the only way to silence (SoundscapeSession): a stop from a media controller is one.
-            @Override public void onStop() { Transport.request(SoundscapePlaybackService.this, Transport.Source.MEDIA, Transport.Intent.PAUSE, "stop", () -> pause()); }
+            @Override public void onStop() {
+                traceCommand("onStop", null, null);
+                Transport.request(SoundscapePlaybackService.this, Transport.Source.MEDIA, Transport.Intent.PAUSE, "stop", () -> pause()); }
             @Override public void onPlayFromMediaId(String mediaId, Bundle extras) {
+                traceCommand("onPlayFromMediaId", mediaId, extras);
                 Transport.request(SoundscapePlaybackService.this, Transport.Source.MEDIA, Transport.Intent.CATALOG, mediaId, () -> playFrom(mediaId));
             }
             @Override public void onSeekTo(long positionMs) {
@@ -181,6 +193,7 @@ public class SoundscapePlaybackService extends MediaBrowserService {
             // A voice search ("play ... in Thockdown") is the pool filter; nothing said plays.
             // (Typed search needs MediaBrowserServiceCompat's onSearch, which the framework service lacks.)
             @Override public void onPlayFromSearch(String query, Bundle extras) {
+                traceCommand("onPlayFromSearch", null, extras);
                 boolean empty = query == null || query.trim().isEmpty();
                 Transport.request(SoundscapePlaybackService.this, Transport.Source.MEDIA, (empty ? Transport.Intent.PLAY : Transport.Intent.CATALOG), empty ? "search" : "search " + query.trim(), () -> {
                     touchMenu();
@@ -412,6 +425,47 @@ public class SoundscapePlaybackService extends MediaBrowserService {
 
     // --- Browsing (Android Auto) ---
 
+    // Only log known route names. Dynamic IDs can contain personal library data.
+    private static String route(String id) {
+        if (id == null) return "-";
+        for (String known : new String[]{ROOT_ID, SUGGESTED_ID, CONTROLS_ID, LIBRARY_ID,
+                FILTERS_ID, SOUNDSCAPES_ID, ARTISTS_ID, FOLDERS_ID, SETS_ID, DELETE_MENU,
+                OPEN_PLAYER, "home:pause", SAVE}) {
+            if (known.equals(id)) return known;
+        }
+        for (String prefix : new String[]{PRESET, DELETE_PRESET, SET_PREFIX, CarLibrary.PREFIX,
+                CarTags.PREFIX, FILTER_PREFIX, CONTROL_PREFIX}) {
+            if (id.startsWith(prefix)) return prefix + "*";
+        }
+        return "scene-or-unknown";
+    }
+
+    private void traceRequest(String event, boolean controller, Bundle extras) {
+        if (!getPackageName().endsWith(".dev")) return;
+        try {
+            String caller = "unknown";
+            if (android.os.Build.VERSION.SDK_INT >= 28) {
+                caller = (controller ? session.getCurrentControllerInfo() : getCurrentBrowserInfo()).getPackageName();
+            }
+            android.util.Log.i("SoundkeeperBrowse", "client=" + caller + " " + event
+                    + " playing=" + mixHeard(this) + " keys=" + (extras == null ? "none" : extras.keySet()));
+        } catch (RuntimeException unavailable) {
+            android.util.Log.i("SoundkeeperBrowse", event + " context unavailable");
+        }
+    }
+
+    private void traceCommand(String command, String id, Bundle extras) {
+        if (getPackageName().endsWith(".dev")) {
+            traceRequest(command + " route=" + route(id), true, extras);
+        }
+    }
+
+    @Override
+    public void onLoadItem(String itemId, Result<MediaBrowser.MediaItem> result) {
+        if (getPackageName().endsWith(".dev")) traceRequest("item=" + route(itemId), false, null);
+        super.onLoadItem(itemId, result);
+    }
+
     @Override
     public BrowserRoot onGetRoot(String clientPackageName, int clientUid, Bundle rootHints) {
         if (getPackageName().endsWith(".dev")) {
@@ -494,7 +548,11 @@ public class SoundscapePlaybackService extends MediaBrowserService {
             }
         }
         if (getPackageName().endsWith(".dev")) {
-            android.util.Log.i("SoundkeeperBrowse", "children=" + parentId + " count=" + items.size());
+            String rows = "";
+            if (SUGGESTED_ID.equals(parentId) || CONTROLS_ID.equals(parentId)) {
+                for (MediaBrowser.MediaItem item : items) rows += " " + route(item.getMediaId());
+            }
+            traceRequest("children=" + route(parentId) + " count=" + items.size() + rows, false, null);
         }
         result.sendResult(items);
     }
