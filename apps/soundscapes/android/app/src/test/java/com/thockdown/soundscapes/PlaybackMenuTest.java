@@ -123,6 +123,16 @@ public class PlaybackMenuTest {
         expect("back", "forward", "mix", "artist", "folder", "exit.SCENE");
     }
 
+    @Test public void mainMixTitleFollowsLikesOnTheSameSong() throws Exception {
+        JSONObject song = new JSONObject().put("likes", -1);
+        assertEquals("[-1] Song", PlaybackMenu.playbackTitle("mix", song, "Song"));
+        assertEquals("[+0] Song", PlaybackMenu.playbackTitle("mix", song.put("likes", 0), "Song"));
+        assertEquals("[+1] Song", PlaybackMenu.playbackTitle("mix", song.put("likes", 1), "Song"));
+        assertEquals("Song", PlaybackMenu.playbackTitle("artist", song, "Song"));
+        assertEquals("Song", PlaybackMenu.playbackTitle("folder", song, "Song"));
+        assertEquals("Scene", PlaybackMenu.playbackTitle("mix", null, "Scene"));
+    }
+
     @Test public void sourceTextUsesTheRecordingAndItsSignedRating() throws Exception {
         JSONObject song = new JSONObject().put("artist", "Haku").put("album", "Ittle Dew OST")
             .put("filePath", "content://provider/document/primary%3AMusic%2FGame%20OST%2F01%20Boss.mp3");
@@ -173,8 +183,9 @@ public class PlaybackMenuTest {
         PlaybackOptions options = new PlaybackOptions(asset("playback-options"));
         menu.enter(PlaybackMenu.Mode.STAGE, 0);
         menu.stages(options.namesOf(PlaybackMenu.STAGES), "muted");
-        expect("back", "forward", "neutral", "muted", "crisp", "thocky");
-        assertEquals(R.drawable.ic_fa_cube_active, menu.buttons.get(3).icon);
+        expect("back", "forward", "muted", "neutral", "crisp", "thocky");
+        assertEquals(R.drawable.ic_fa_cube_active, menu.buttons.get(2).icon);
+        assertEquals(R.drawable.ic_stage_neutral, menu.buttons.get(3).icon);
         assertEquals(R.drawable.ic_stage_thocky, menu.buttons.get(5).icon);
         Set<String> ids = new HashSet<>();
         for (int i = 0; i < options.stages.length(); i++) ids.add(options.stages.getJSONObject(i).getString("id"));

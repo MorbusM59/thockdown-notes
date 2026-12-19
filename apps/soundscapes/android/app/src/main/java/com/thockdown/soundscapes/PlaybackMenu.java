@@ -33,7 +33,7 @@ final class PlaybackMenu {
         }
     }
 
-    static final String[] STAGES = { "neutral", "muted", "crisp", "thocky" };
+    static final String[] STAGES = { "muted", "neutral", "crisp", "thocky" };
     Mode mode;
     // Both volume channels share one main action. Keep their command IDs distinct.
     private Mode volumeChannel = Mode.MUSIC;
@@ -89,8 +89,13 @@ final class PlaybackMenu {
             return new SongText(last > 0 ? parts.get(last - 1) : "Unknown folder",
                 last >= 0 ? parts.get(last) : title);
         }
+        return new SongText(playbackTitle(order, song, title), subtitle);
+    }
+
+    static String playbackTitle(String order, org.json.JSONObject song, String title) {
+        if (song == null || !"mix".equals(order)) return title;
         int likes = song.optInt("likes", 0);
-        return new SongText("[" + (likes >= 0 ? "+" : "") + likes + "] " + title, subtitle);
+        return "[" + (likes >= 0 ? "+" : "") + likes + "] " + title;
     }
 
     private void add(String command, String label, int icon) {
@@ -181,8 +186,8 @@ final class PlaybackMenu {
         buttons.clear();
         add("back", "Previous soundstage", R.drawable.ic_fa_arrow_left);
         add("forward", "Next soundstage", R.drawable.ic_fa_arrow_right);
-        add(STAGES[0], names[0], STAGES[0].equals(selected) ? R.drawable.ic_fa_box_open_active : R.drawable.ic_stage_neutral);
-        add(STAGES[1], names[1], STAGES[1].equals(selected) ? R.drawable.ic_fa_cube_active : R.drawable.ic_stage_muted);
+        add(STAGES[0], names[0], STAGES[0].equals(selected) ? R.drawable.ic_fa_cube_active : R.drawable.ic_stage_muted);
+        add(STAGES[1], names[1], STAGES[1].equals(selected) ? R.drawable.ic_fa_box_open_active : R.drawable.ic_stage_neutral);
         add(STAGES[2], names[2], STAGES[2].equals(selected) ? R.drawable.ic_fa_apple_whole_active : R.drawable.ic_stage_crisp);
         add(STAGES[3], names[3], STAGES[3].equals(selected) ? R.drawable.ic_fa_burst_active : R.drawable.ic_stage_thocky);
     }

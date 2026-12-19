@@ -256,7 +256,9 @@ public class SoundscapePlaybackService extends MediaBrowserService {
     private void publishMenu(MediaMetadata.Builder metadata, Shown shown) {
         if (menu.mode == null) {
             boolean enabled = music.channelOn();
-            menu.buildMain(enabled, soundscape.channelOn(), enabled ? music.playMode() : null);
+            String order = enabled ? music.playMode() : null;
+            menu.buildMain(enabled, soundscape.channelOn(), order);
+            metadata.putString(MediaMetadata.METADATA_KEY_TITLE, PlaybackMenu.playbackTitle(order, shown.song, shown.title));
             if (!feedback.isEmpty()) metadata.putString(MediaMetadata.METADATA_KEY_ARTIST, feedback);
             return;
         }
