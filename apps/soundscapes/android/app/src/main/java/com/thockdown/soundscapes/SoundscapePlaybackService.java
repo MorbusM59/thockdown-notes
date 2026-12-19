@@ -504,8 +504,8 @@ public class SoundscapePlaybackService extends MediaBrowserService {
 
     private void homeItems(List<MediaBrowser.MediaItem> items, boolean deleting) throws org.json.JSONException {
         if (!deleting) items.add(mixHeard(this)
-            ? presetRow("home:pause", "Pause playback", null, R.drawable.ic_auto_pause_fill)
-            : presetRow(OPEN_PLAYER, "Resume playback", null, R.drawable.ic_auto_play_arrow_fill));
+            ? presetRow("home:pause", "Pause playback", null, R.drawable.ic_preset_pause_fill)
+            : presetRow(OPEN_PLAYER, "Resume playback", null, R.drawable.ic_preset_play_arrow_fill));
         ListeningPresets presets = ListeningPresets.load(this);
         LibraryView library = LibraryView.of(music.catalog());
         for (int i = 0; i < presets.size(); i++) {
@@ -518,13 +518,13 @@ public class SoundscapePlaybackService extends MediaBrowserService {
             String title = ListeningPresets.title(state, music.stageLabel(state.getString("stage")), scene);
             String subtitle = ListeningPresets.musicLine(state, library);
             String mode = state.getString("playMode");
-            int icon = "artist".equals(mode) ? R.drawable.ic_auto_person
-                : "folder".equals(mode) ? R.drawable.ic_auto_folder : R.drawable.ic_auto_shuffle;
+            int icon = "artist".equals(mode) ? R.drawable.ic_preset_person
+                : "folder".equals(mode) ? R.drawable.ic_preset_folder : R.drawable.ic_preset_shuffle;
             items.add(presetRow((deleting ? DELETE_PRESET : PRESET) + id, title, subtitle, icon));
         }
         if (!deleting) {
-            items.add(presetRow(SAVE, "Tap to save", null, R.drawable.ic_auto_save));
-            items.add(presetRow(DELETE_MENU, "Delete a preset", null, R.drawable.ic_auto_delete));
+            items.add(presetRow(SAVE, "Tap to save", null, R.drawable.ic_preset_save));
+            items.add(presetRow(DELETE_MENU, "Delete a preset", null, R.drawable.ic_preset_delete));
         }
     }
 
