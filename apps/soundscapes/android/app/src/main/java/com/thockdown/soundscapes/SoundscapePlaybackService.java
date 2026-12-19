@@ -430,7 +430,7 @@ public class SoundscapePlaybackService extends MediaBrowserService {
             // Auto shows a root's browsable children as its tabs. All tabs use lists.
             items.add(node(CONTROLS_ID, "Presets", CONTENT_STYLE_LIST));
             items.add(node(LIBRARY_ID, "Library", CONTENT_STYLE_LIST));
-            items.add(node(FILTERS_ID, "Filters", CONTENT_STYLE_LIST));
+            items.add(node(FILTERS_ID, "Tags", CONTENT_STYLE_LIST));
         } else if (LIBRARY_ID.equals(parentId)) {
             AlbumArtProvider.prepareFolders(music);
             items.add(category(SOUNDSCAPES_ID, "Soundscapes", "fa-cloud-moon-rain"));
@@ -467,11 +467,15 @@ public class SoundscapePlaybackService extends MediaBrowserService {
                     icons().assigned("sets", String.valueOf(set.id), set.icon, set.name, set.active)));
             }
         } else if (FILTERS_ID.equals(parentId)) {
-            LibraryView library = LibraryView.of(music.catalog());
-            items.add(browseRow(FILTER_PREFIX, "Filter off", null, icons().action("fa-filter-circle-xmark", !library.filterOn)));
-            for (String query : library.recentFilters) {
-                items.add(browseRow(FILTER_PREFIX + query, query, null,
-                    icons().action("fa-filter", library.filterOn && query.equals(library.filterQuery))));
+            items.add(browseRow(CarTags.CLEAR, "Remove all tag filters", null, icons().action("fa-filter-circle-xmark", false)));
+            try {
+                for (CarTags.Row row : new CarTags(music.catalog()).rows()) {
+                    android.graphics.Bitmap image = row.kind == CarTags.Kind.PERSONAL
+                        ? tile(R.mipmap.ic_launcher_monochrome) : icons().action(row.kind.icon, false);
+                    items.add(listRow(row.id, row.name, null, image, MediaBrowser.MediaItem.FLAG_PLAYABLE, row.kind.heading));
+                }
+            } catch (org.json.JSONException invalid) {
+                android.util.Log.w("Soundkeeper", "Cannot read tags", invalid);
             }
         } else if (CONTROLS_ID.equals(parentId) || DELETE_MENU.equals(parentId)) {
             try {
@@ -564,7 +568,13 @@ public class SoundscapePlaybackService extends MediaBrowserService {
     }
 
     private MediaBrowser.MediaItem listRow(String id, String label, String subtitle, android.graphics.Bitmap bitmap, int flags) {
+        return listRow(id, label, subtitle, bitmap, flags, null);
+    }
+
+    private MediaBrowser.MediaItem listRow(String id, String label, String subtitle, android.graphics.Bitmap bitmap,
+                                           int flags, String group) {
         Bundle extras = new Bundle();
+        if (group != null) extras.putString("android.media.browse.CONTENT_STYLE_GROUP_TITLE_HINT", group);
         extras.putInt(CONTENT_STYLE_SINGLE_ITEM_HINT, CONTENT_STYLE_CATEGORY_LIST);
         extras.putInt(CONTENT_STYLE_PLAYABLE_HINT, CONTENT_STYLE_LIST);
         return new MediaBrowser.MediaItem(new MediaDescription.Builder()
@@ -639,9 +649,11 @@ public class SoundscapePlaybackService extends MediaBrowserService {
             } catch (org.json.JSONException invalid) {
                 android.util.Log.w("Soundkeeper", "Cannot apply listening preset", invalid);
             }
-        } else if (mediaId.startsWith(SET_PREFIX) || mediaId.startsWith(CarLibrary.PREFIX)) {
+        } else if (mediaId.startsWith(SET_PREFIX) || mediaId.startsWith(CarLibrary.PREFIX) || mediaId.startsWith(CarTags.PREFIX)) {
             try {
-                String selected = new CarLibrary(music.catalog()).select(mediaId);
+                String selected = mediaId.startsWith(CarTags.PREFIX)
+                    ? new CarTags(music.catalog()).select(mediaId)
+                    : new CarLibrary(music.catalog()).select(mediaId);
                 if (selected == null) return;
                 music.setChannel(true, false);
                 music.restoreCatalog(selected, true);

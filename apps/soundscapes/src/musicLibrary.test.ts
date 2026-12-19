@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addScanToSet, fileKeyOf, chooseSong, createSet, deleteSet, likeSong, nextSong, poolOf, removeFromSet, sanitizeCatalog, sanitizeRotation, setCounts, withPoolFilter, RECENT_FILTER_LIMIT, settleRotation, stepBackRotation, type MusicCatalog } from './musicLibrary';
+import { withTagRegistry, addScanToSet, fileKeyOf, chooseSong, createSet, deleteSet, likeSong, nextSong, poolOf, removeFromSet, sanitizeCatalog, sanitizeRotation, setCounts, withPoolFilter, RECENT_FILTER_LIMIT, settleRotation, stepBackRotation, type MusicCatalog } from './musicLibrary';
 
 function song(id: number, setIds: number[], title = `Song ${id}`) {
   return { id, filePath: `content://music/${id}.ogg`, setIds, title, artist: '', album: '', durationSec: 0, likes: 0 };
@@ -236,4 +236,24 @@ describe('Android Auto Library selections', () => {
     expect(ids(['folder', 'Music/Rock'])).toEqual([1, 2]);
     expect(ids(['folder', 'Music/Rock/A'])).toEqual([2]);
   });
+});
+
+it('combines sequential tag choices inside the pool and forgets personal tags with the song', () => {
+  const songs = [
+    { ...song(1, [1]), embeddedTags: { genre: ['Rock'], mood: ['Calm'] }, customTags: ['Night drive'], fileSize: 123 },
+    { ...song(2, [1]), embeddedTags: { genre: ['Rock'], mood: ['Fast'] } },
+    { ...song(3, [2]), embeddedTags: { genre: ['Rock'], mood: ['Calm'] } },
+  ];
+  const tagged = sanitizeCatalog({ ...catalog, songs, tagFilters: [{ kind: 'genre', name: 'rock' }] });
+  expect(poolOf(tagged, rotation).map(s => s.id)).toEqual([1, 2]);
+  const narrowed = sanitizeCatalog({ ...tagged, tagFilters: [...tagged.tagFilters!, { kind: 'mood', name: 'Calm' }, { kind: 'soundkeeper', name: 'Night drive' }] });
+  expect(poolOf(narrowed, rotation).map(s => s.id)).toEqual([1]);
+  expect(narrowed.songs[0].fileSize).toBe(123);
+  const indexed = withTagRegistry(narrowed);
+  expect(indexed.tagRegistry?.filter(tag => tag.kind === 'genre')).toHaveLength(1);
+  expect(indexed.tagRegistry).toContainEqual({ kind: 'soundkeeper', name: 'Night drive' });
+  const removed = withTagRegistry(removeFromSet(indexed, 1, [1]));
+  expect(removed.tagRegistry?.some(tag => tag.kind === 'soundkeeper')).toBe(false);
+  expect(removed.tagFilters?.some(tag => tag.kind === 'soundkeeper')).toBe(false);
+  expect(removed.songs.some(song => song.customTags?.length)).toBe(false);
 });

@@ -56,7 +56,7 @@ final class CarLibrary {
         }
     }
 
-    private static String tag(JSONObject song, String key) {
+    static String tag(JSONObject song, String key) {
         String value = song.optString(key, "").replaceAll("[\\r\\n]+", " ").trim();
         return value.isEmpty() ? "no " + key : value;
     }
@@ -80,7 +80,7 @@ final class CarLibrary {
     }
 
     // Same path components as songPathParts in audioPlayer.ts, including SAF document IDs.
-    private static List<String> directory(String path) {
+    static List<String> pathParts(String path) {
         int at = path.startsWith("content://") ? path.lastIndexOf("/document/") : -1;
         if (at >= 0) {
             path = path.substring(at + "/document/".length());
@@ -93,6 +93,11 @@ final class CarLibrary {
         }
         List<String> parts = new ArrayList<>();
         for (String part : path.split("[/\\\\]+")) if (!part.isEmpty()) parts.add(part);
+        return parts;
+    }
+
+    static List<String> directory(String path) {
+        List<String> parts = pathParts(path);
         if (!parts.isEmpty()) parts.remove(parts.size() - 1);
         return parts;
     }
@@ -163,6 +168,7 @@ final class CarLibrary {
             catalog.put("playMode", artist ? "artist" : "folder");
         }
         if (active.isEmpty()) return null;
+        catalog.remove("tagFilters");
         catalog.put("activeSetIds", new JSONArray(active));
         JSONObject filter = catalog.optJSONObject("filter");
         if (filter != null) filter.put("enabled", false);

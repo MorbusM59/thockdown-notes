@@ -98,17 +98,18 @@ export async function describeSongs(
   plugin: SongReadsPlugin,
   paths: readonly string[],
   onSong: (song: ScannedSong, done: number) => void,
+  tagsOnly = false,
 ): Promise<ScannedSong[]> {
   const described: ScannedSong[] = new Array(paths.length)
   let done = 0
   const reads = new GatheredReads(plugin)
   // Whatever a page reloaded mid-scan left open is let go.
-  await plugin.closeSongs({})
+  if (!tagsOnly) await plugin.closeSongs({})
   let next = 0
   const worker = async (): Promise<void> => {
     while (next < paths.length) {
       const index = next++
-      described[index] = await describe(reads, paths[index])
+      described[index] = await describe(reads, paths[index], tagsOnly)
       done += 1
       onSong(described[index], done)
     }
@@ -120,13 +121,13 @@ export async function describeSongs(
 
 const UNREAD = { title: '', artist: '', album: '', durationSec: 0 }
 
-async function describe(reads: GatheredReads, path: string): Promise<ScannedSong> {
+async function describe(reads: GatheredReads, path: string, tagsOnly: boolean): Promise<ScannedSong> {
   try {
     const first = await reads.read(path, 0, READ_AHEAD_BYTES)
     const source = readAheadSource(first.size, async (offset, length) => (await reads.read(path, offset, length)).bytes, READ_AHEAD_BYTES, { offset: 0, bytes: first.bytes })
     const tags = await readAudioTags(source)
     // 0 when the file does not say (`MusicSongEntry.durationSec`), as on the desktop.
-    return { filePath: path, ...tags, durationSec: (await readAudioDuration(source)) ?? 0 }
+    return { filePath: path, fileSize: first.size, ...tags, durationSec: tagsOnly ? 0 : (await readAudioDuration(source)) ?? 0 }
   } catch {
     // A song that cannot be opened is listed with no tags, as the desktop lists one.
     return { filePath: path, ...UNREAD }

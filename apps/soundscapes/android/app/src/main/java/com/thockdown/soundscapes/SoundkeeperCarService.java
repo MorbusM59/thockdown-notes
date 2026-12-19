@@ -94,7 +94,7 @@ public final class SoundkeeperCarService extends CarAppService {
 
     static final class Home extends Screen implements TabTemplate.TabCallback {
         private static final String[] IDS = { CONTROLS_ID, SOUNDSCAPES_ID, SETS_ID, FILTERS_ID };
-        private static final String[] NAMES = { "Home", "Scenes", "Sets", "Filters" };
+        private static final String[] NAMES = { "Home", "Scenes", "Sets", "Tags" };
         private static final int[] ICONS = { R.drawable.ic_auto_home, R.drawable.ic_auto_triangle_circle,
             R.drawable.ic_auto_library_music, R.drawable.ic_auto_filter_list };
         private final Map<String, List<MediaBrowser.MediaItem>> lists = new HashMap<>();

@@ -283,7 +283,7 @@ scope.musicEditCatalog = (json: string): string => {
     set?: number; filter?: string; order?: 'mix' | 'artist' | 'folder'; like?: number; dislike?: number;
   };
   if (typeof edit.set === 'number') {
-    catalog = { ...catalog, libraryChoice: undefined, activeSetIds: getNextActiveSlotsForSelection(catalog.activeSetIds, edit.set, 'toggle') };
+    catalog = { ...catalog, libraryChoice: undefined, tagFilters: undefined, activeSetIds: getNextActiveSlotsForSelection(catalog.activeSetIds, edit.set, 'toggle') };
   } else if (typeof edit.filter === 'string') {
     catalog = withPoolFilter(catalog, edit.filter === '' ? { ...catalog.filter, enabled: false } : { query: edit.filter, enabled: true });
   } else if (edit.order === 'mix' || edit.order === 'folder' || edit.order === 'artist') {
@@ -312,7 +312,7 @@ let scheduled: { from: MusicCatalog; set: number; catalog: MusicCatalog } | null
 const poolCatalog = (): MusicCatalog => {
   if (poolSet < 0) return catalog;
   if (!scheduled || scheduled.from !== catalog || scheduled.set !== poolSet) {
-    scheduled = { from: catalog, set: poolSet, catalog: { ...catalog, libraryChoice: undefined, activeSetIds: [poolSet], filter: EMPTY_CATALOG.filter } };
+    scheduled = { from: catalog, set: poolSet, catalog: { ...catalog, libraryChoice: undefined, tagFilters: undefined, activeSetIds: [poolSet], filter: EMPTY_CATALOG.filter } };
   }
   return scheduled.catalog;
 };

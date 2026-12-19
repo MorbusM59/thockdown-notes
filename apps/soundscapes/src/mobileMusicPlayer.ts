@@ -47,6 +47,7 @@ import {
   setSetIcon,
   type MusicCatalog,
   withPoolFilter,
+  withTagRegistry,
   nextSong,
   type MusicRotation,
 } from './musicLibrary'
@@ -207,6 +208,7 @@ function commit(next: MusicCatalog): void {
 
 /** The catalog to the native side, which plays from it and stores it. */
 function writeCatalog(): void {
+  catalog = withTagRegistry(catalog)
   void plugin?.setCatalog({ catalog: JSON.stringify(catalog) })
 }
 
@@ -347,7 +349,7 @@ const actions = {
     void playSong(id)
   },
   selectSlot(slot: PlaylistSlot, selection: Parameters<NowPlaying['selectSlot']>[1]) {
-    commit({ ...catalog, libraryChoice: undefined, activeSetIds: getNextActiveSlotsForSelection(catalog.activeSetIds, slot, selection) })
+    commit({ ...catalog, libraryChoice: undefined, tagFilters: undefined, activeSetIds: getNextActiveSlotsForSelection(catalog.activeSetIds, slot, selection) })
   },
   async createMusicSet() {
     const created = createSet(catalog)
@@ -437,6 +439,26 @@ function publish(): void {
   })
 }
 
+// Older libraries predate fileSize. Read their headers once, retaining the current
+// catalog (including any changes made while these async reads were in flight).
+async function backfillSongTags(native: NativeMusicPlugin, stopped: () => boolean): Promise<void> {
+  const paths = catalog.songs.filter(song => song.fileSize === undefined).map(song => song.filePath)
+  const batchSize = 256
+  for (let at = 0; at < paths.length && !stopped(); at += batchSize) {
+    const facts = await describeSongs(native, paths.slice(at, at + batchSize), () => {}, true)
+    if (stopped()) return
+    const byPath = new Map(facts.map(song => [song.filePath, song]))
+    let changed = false
+    const songs = catalog.songs.map(song => {
+      const match = byPath.get(song.filePath)
+      if (song.fileSize !== undefined || match?.fileSize === undefined) return song
+      changed = true
+      return { ...song, fileSize: match.fileSize, embeddedTags: match.embeddedTags }
+    })
+    if (changed) commit({ ...catalog, songs })
+  }
+}
+
 /**
  * Starts the player against the native plugin: reads the library, answers
  * the shared views' reads, and follows the song heard. Returns a stop.
@@ -494,7 +516,10 @@ export async function startMobileMusicPlayer(native: NativeMusicPlugin): Promise
     if (playing && message.startsWith('Music renderer stopped')) recovery.fail(message)
     else reportFailure('music', message)
   })
+  let stopped = false
+  void backfillSongTags(native, () => stopped).catch(error => console.warn('Song metadata scan interrupted', error))
   return () => {
+    stopped = true
     recovery.cancel()
     cancelMusicRecovery = () => {}
     void handle.remove()
