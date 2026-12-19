@@ -86,6 +86,9 @@ lint/outputs/
 lint/tmp/
 # lint/reports/
 
+# Local Soundkeeper Dev decoder cache
+/.dev/
+
 # Android Profiling
 *.hprof
 

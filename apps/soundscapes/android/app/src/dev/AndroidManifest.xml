@@ -1,0 +1,7 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
+    <uses-permission android:name="androidx.car.app.MEDIA_TEMPLATES" tools:node="remove" />
+    <application android:allowBackup="false" tools:replace="android:allowBackup">
+        <service android:name=".SoundkeeperCarService" tools:node="remove" />
+        <meta-data android:name="androidx.car.app.minCarApiLevel" tools:node="remove" />
+    </application>
+</manifest>
