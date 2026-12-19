@@ -90,6 +90,9 @@ repositories {
 }
 
 dependencies {
+    implementation "androidx.car.app:app:1.8.0"
+    implementation "androidx.media:media:1.7.1"
+    implementation "androidx.car.app:app-projected:1.8.0"
     implementation fileTree(include: ['*.jar'], dir: 'libs')
     implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
     implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"
@@ -101,6 +104,7 @@ dependencies {
     testImplementation "junit:junit:$junitVersion"
     // A real org.json for unit tests (android.jar's is a stub): ScheduleConformanceTest reads the shared cases with it.
     testImplementation "org.json:json:20260814"
+    androidTestImplementation "androidx.car.app:app-testing:1.8.0"
     androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
     androidTestImplementation "androidx.test:runner:1.7.0"
     // The test libraries pull an older kotlin-stdlib-jdk7/jdk8 beside the app's kotlin-stdlib, whose classes overlap: one version for all of them.

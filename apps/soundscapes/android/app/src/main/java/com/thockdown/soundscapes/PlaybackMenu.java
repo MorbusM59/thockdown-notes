@@ -8,8 +8,8 @@ import java.util.List;
 final class PlaybackMenu {
     static final long TIMEOUT_MS = 10_000;
     enum Mode {
-        MUSIC("Music volume", R.drawable.ic_auto_music_video_fill),
-        AMBIENCE("Soundscape volume", R.drawable.ic_auto_surround_sound_fill),
+        MUSIC("Music volume", R.drawable.ic_auto_genres_fill),
+        AMBIENCE("Soundscape volume", R.drawable.ic_auto_triangle_circle_fill),
         SONG("Song", R.drawable.ic_auto_music_cast),
         SCENE("Soundscape", R.drawable.ic_auto_surround_sound_fill),
         STAGE("Soundstage", R.drawable.ic_auto_equalizer),
@@ -101,10 +101,12 @@ final class PlaybackMenu {
 
     void volume(boolean music, boolean scene) {
         adjustments();
-        choice("MUSIC", "Music", music && mode == Mode.MUSIC, R.drawable.ic_auto_music_video, Mode.MUSIC.icon);
-        if (music) add("musicOff", "Disable music", R.drawable.ic_auto_music_off);
-        choice("AMBIENCE", "Soundscape", scene && mode == Mode.AMBIENCE, R.drawable.ic_auto_surround_sound, Mode.AMBIENCE.icon);
-        if (scene) add("sceneOff", "Disable soundscape", R.drawable.ic_auto_sensors_krx_off_fill);
+        choice("MUSIC", "Music", music && mode == Mode.MUSIC, R.drawable.ic_auto_genres, Mode.MUSIC.icon);
+        add(music ? "musicOff" : "musicOn", music ? "Disable music" : "Enable music",
+            music ? R.drawable.ic_auto_cancel : R.drawable.ic_auto_circle);
+        choice("AMBIENCE", "Soundscape", scene && mode == Mode.AMBIENCE, R.drawable.ic_auto_triangle_circle, Mode.AMBIENCE.icon);
+        add(scene ? "sceneOff" : "sceneOn", scene ? "Disable soundscape" : "Enable soundscape",
+            scene ? R.drawable.ic_auto_cancel : R.drawable.ic_auto_circle);
     }
 
     void sources(String order) {
@@ -129,14 +131,14 @@ final class PlaybackMenu {
         choice("SCENE", "Soundscape", scene, R.drawable.ic_auto_surround_sound, Mode.SCENE.icon);
     }
 
-    void stages(String active, String[] names) {
+    void stages(String[] names) {
         buttons.clear();
         add("back", "Previous soundstage", R.drawable.ic_auto_arrow_back);
         add("forward", "Next soundstage", R.drawable.ic_auto_arrow_forward);
-        choice(STAGES[0], names[0], STAGES[0].equals(active), R.drawable.ic_auto_circle, R.drawable.ic_auto_circle_fill);
-        choice(STAGES[1], names[1], STAGES[1].equals(active), R.drawable.ic_auto_volume_off, R.drawable.ic_auto_volume_off_fill);
-        choice(STAGES[2], names[2], STAGES[2].equals(active), R.drawable.ic_auto_stars, R.drawable.ic_auto_stars_fill);
-        choice(STAGES[3], names[3], STAGES[3].equals(active), R.drawable.ic_auto_piano, R.drawable.ic_auto_piano_fill);
+        add(STAGES[0], names[0], R.drawable.ic_auto_circle);
+        add(STAGES[1], names[1], R.drawable.ic_auto_blur_circular);
+        add(STAGES[2], names[2], R.drawable.ic_auto_stars);
+        add(STAGES[3], names[3], R.drawable.ic_auto_charger);
     }
 
     void timer(boolean enabled, boolean scheduled) {

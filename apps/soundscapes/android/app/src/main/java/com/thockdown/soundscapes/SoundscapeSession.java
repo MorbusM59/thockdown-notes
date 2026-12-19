@@ -141,8 +141,6 @@ final class SoundscapeSession {
 
     /** A volume or setting edited: applied at once, over a short glide (docs/fades.md). */
     private static final double VOLUME_TIME_CONSTANT_SEC = Fades.timeConstantFor(Fades.SHORT_SEC);
-    /** The soundscape's channel switched out: an instant fade-out to nothing. */
-    private static final double CHANNEL_OFF_TIME_CONSTANT_SEC = Fades.timeConstantFor(Fades.INSTANT_SEC);
     /** The listener stops regular mode while schedule playback is due: it takes over over the long fade. */
     static final double HANDOVER_FADE_SEC = Fades.LONG_SEC;
     /** How long a pause holds before it becomes a stop, ending the silent session. */
@@ -349,7 +347,11 @@ final class SoundscapeSession {
         if (channelOn() == on) return;
         channel = on;
         preferences().edit().putBoolean(CHANNEL_KEY, on).apply();
-        if (output != null && isAudible()) output.setVolume(outputVolume(), on ? VOLUME_TIME_CONSTANT_SEC : CHANNEL_OFF_TIME_CONSTANT_SEC);
+        if (output != null && isAudible()) {
+            float gain = outputVolume();
+            if (!on && gain == 0f) output.muteChannel();
+            else output.setVolume(gain, VOLUME_TIME_CONSTANT_SEC);
+        }
         refreshService();
         if (announce) report();
     }
@@ -539,7 +541,9 @@ final class SoundscapeSession {
     /** A soundscape chosen by id (Android Auto's list): play it. */
     synchronized void controlPlayFrom(String id) {
         Entry entry = find(id);
-        if (entry != null) choose(entry);
+        if (entry == null) return;
+        if (!channelOn()) setChannel(true, true);
+        choose(entry);
     }
 
     /** Regular mode PLAYING `entry`, opening a session if there is none. */

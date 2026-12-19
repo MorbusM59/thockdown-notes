@@ -223,12 +223,20 @@ scope.musicRotationJson = (): string => JSON.stringify(rotation);
  * pool in queue order, from the song playing, at most `limit` songs, as
  * `[{ "id", "title", "artist" }]`, the same list the page's song list draws.
  */
-scope.musicQueueJson = (limit: number): string =>
-  JSON.stringify(poolOf(poolCatalog(), rotation).slice(0, limit).map((song) => ({
+scope.musicQueueJson = (limit: number, heardId?: number): string => {
+  const catalog = poolCatalog();
+  const pool = poolOf(catalog, rotation);
+  // Ordered libraries can exceed the car queue limit. Start at the heard song
+  // before truncating. Mix already keeps upcoming picks in due order.
+  const at = catalog.playMode === 'mix' || heardId == null ? 0 : Math.max(0, pool.findIndex(song => song.id === heardId));
+  const queue = pool.slice(at, at + limit);
+  if (queue.length < limit && at > 0) queue.push(...pool.slice(0, Math.min(at, limit - queue.length)));
+  return JSON.stringify(queue.map(song => ({
     id: song.id,
     title: songTitleText(song),
     artist: songArtistText(song),
   })));
+};
 
 /**
  * Whether the pool holds the song `songId`, or any song at all (-1):

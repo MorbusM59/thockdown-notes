@@ -38,7 +38,7 @@ function sandbox() {
     musicNext(previousId: number): string;
     musicJump(currentId: number, direction: number, grouping?: 'folder' | 'artist'): string;
     musicChoose(songId: number, currentId: number): string;
-    musicQueueJson(limit: number): string;
+    musicQueueJson(limit: number, heardId?: number): string;
     musicEditCatalog(json: string): string;
     musicPoolHolds(songId: number): string;
   };
@@ -159,6 +159,7 @@ describe('the car\'s view of the library', () => {
       filePath: `content://music/document/primary%3AMusic%2F${song.id === 3 ? 'B' : 'A'}%2F${song.id}.ogg`,
     }));
     music.musicCatalog(JSON.stringify({ songs: tagged, sets, activeSetIds: [1, 2], playMode: 'folder' }));
+    expect(JSON.parse(music.musicQueueJson(2, 3)).map((song: { id: number }) => song.id)).toEqual([3, 1]);
     expect(JSON.parse(music.musicJump(2, 1, 'folder')).id).toBe(3);
     expect(JSON.parse(music.musicJump(3, 1, 'folder')).id).toBe(1);
     expect(JSON.parse(music.musicJump(1, -1, 'folder')).id).toBe(3);

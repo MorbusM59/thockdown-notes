@@ -33,6 +33,28 @@ final class Fades {
      * started mid-fade begins at the level reached, on the same rule.
      */
 
+    /** Exact sample count, starting at the actual gain even during a settings glide. */
+    static final class Silence {
+        private final int frames;
+        private int remaining;
+        private float origin;
+
+        Silence(int sampleRate) { frames = Math.max(1, (int) Math.round(INSTANT_SEC * sampleRate)); }
+
+        void start(float gain) {
+            origin = gain;
+            remaining = frames;
+        }
+
+        boolean active() { return remaining > 0; }
+        void cancel() { remaining = 0; }
+
+        float next() {
+            remaining--;
+            return level(origin, 0f, (double) (frames - remaining) / frames);
+        }
+    }
+
     /** The gain `t` (0..1) of the way through a fade from `from` to `to`. */
     static float level(float from, float to, double t) {
         double c = Math.cbrt(from) + ((Math.cbrt(to) - Math.cbrt(from)) * t);
