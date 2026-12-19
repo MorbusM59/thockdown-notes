@@ -105,7 +105,7 @@ public class SoundscapePlaybackService extends MediaBrowserService {
     static final String ACTION_MUSIC_CHANNEL = "music_channel";
     static final String ACTION_SOUNDSCAPE_CHANNEL = "soundscape_channel";
     private static final String ACTION_FILTER_OFF = "filter_off";
-    /** The artwork the car and the lock screen show: the unbranded splash when a track has no cover. */
+    /** Notification fallback when a track has no cover. */
     private android.graphics.Bitmap artwork;
 
     private SoundscapeSession soundscape;
@@ -270,8 +270,7 @@ public class SoundscapePlaybackService extends MediaBrowserService {
             default: throw new AssertionError(menu.mode);
         }
         metadata.putString(MediaMetadata.METADATA_KEY_TITLE, menu.mode.label + ": " + value)
-            .putString(MediaMetadata.METADATA_KEY_ARTIST, feedback)
-            .putBitmap(MediaMetadata.METADATA_KEY_ART, modeArtwork(menu.mode.icon));
+            .putString(MediaMetadata.METADATA_KEY_ARTIST, feedback);
     }
 
     private void handlePlaybackAction(String action) {
@@ -764,7 +763,7 @@ public class SoundscapePlaybackService extends MediaBrowserService {
             // (ForegroundServiceDidNotStartInTimeException), so enter the
             // foreground for an instant and leave it again.
             try {
-                startForegroundWith(buildNotification(getString(R.string.app_name), "", false));
+                startForegroundWith(buildNotification(getString(R.string.app_name), "", false, null));
             } catch (RuntimeException ignored) {
                 // Not started with startForegroundService, and not allowed here: nothing was owed.
             }
@@ -944,7 +943,6 @@ public class SoundscapePlaybackService extends MediaBrowserService {
         android.graphics.Bitmap cover = withMusic && song != null ? music.heardCover() : null;
         MediaMetadata.Builder metadata = new MediaMetadata.Builder()
             .putString(MediaMetadata.METADATA_KEY_TITLE, title)
-            .putBitmap(MediaMetadata.METADATA_KEY_ART, cover != null ? cover : artwork())
             .putString(MediaMetadata.METADATA_KEY_ARTIST, shown.subtitle);
         if (song != null) {
             String album = song.optString("album", "").trim();
@@ -953,12 +951,8 @@ public class SoundscapePlaybackService extends MediaBrowserService {
             if (durationSec > 0) metadata.putLong(MediaMetadata.METADATA_KEY_DURATION, Math.round(durationSec * 1000));
         }
         publishMenu(metadata);
-        if (menu.mode == null) {
-            // Give dashboard clients a local URI as well as the lock screen bitmap.
-            String uri = AlbumArtProvider.playingUri(this, cover).toString();
-            metadata.putString(MediaMetadata.METADATA_KEY_ART_URI, uri)
-                .putString(MediaMetadata.METADATA_KEY_ALBUM_ART_URI, uri);
-        }
+        android.graphics.Bitmap display = menu.mode == null ? cover : modeArtwork(menu.mode.icon);
+        metadata.putString(MediaMetadata.METADATA_KEY_ART_URI, AlbumArtProvider.playingUri(this, display).toString());
         baseMetadata = metadata.build();
         publishCountdown();
         Integer heardSong = withMusic ? music.heardSong() : null;
@@ -984,7 +978,7 @@ public class SoundscapePlaybackService extends MediaBrowserService {
             holdWakeLock(false);
             return;
         }
-        startForegroundWith(buildNotification(title, status, playing));
+        startForegroundWith(buildNotification(title, status, playing, cover != null ? cover : artwork()));
         holdWakeLock(playing);
     }
 
@@ -1083,11 +1077,7 @@ public class SoundscapePlaybackService extends MediaBrowserService {
         session.setQueue(queue.isEmpty() ? null : queue);
     }
 
-    /**
-     * Share the launch scene with Android Auto and the lock screen when no
-     * track cover is available. Decode once with power-of-two sampling
-     * to avoid sending the full splash bitmap through the session binder.
-     */
+    /** Decode the notification fallback once, sampled to limit its size. */
     private android.graphics.Bitmap artwork() {
         if (artwork == null) artwork = splash(getResources(), ARTWORK_PX);
         return artwork;
@@ -1125,7 +1115,7 @@ public class SoundscapePlaybackService extends MediaBrowserService {
         super.onTaskRemoved(rootIntent);
     }
 
-    private Notification buildNotification(String title, String status, boolean playing) {
+    private Notification buildNotification(String title, String status, boolean playing, android.graphics.Bitmap image) {
         NotificationManager manager = getSystemService(NotificationManager.class);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && manager.getNotificationChannel(CHANNEL_ID) == null) {
             NotificationChannel channel = new NotificationChannel(CHANNEL_ID, "Soundscape playback", NotificationManager.IMPORTANCE_LOW);
@@ -1141,6 +1131,7 @@ public class SoundscapePlaybackService extends MediaBrowserService {
             : new Notification.Builder(this);
         return builder
             .setSmallIcon(R.drawable.ic_stat_soundscape)
+            .setLargeIcon(image)
             .setContentTitle(title)
             .setContentText(status)
             .setContentIntent(open)
