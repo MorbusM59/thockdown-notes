@@ -41,7 +41,7 @@ function collect(tags: AudioTags, key: string, text: string) {
   const kind = tagKind(key)
   if (!kind) return
   if (kind === 'genre') text = text.replace(/\((\d{1,3})\)/g, ';$1;')
-  for (const raw of text.split(/[;\u0000]/)) {
+  for (const raw of text.replaceAll('\0', ';').split(';')) {
     let value = raw.replace(/\s+/g, ' ').trim()
     if (kind === 'genre' && /^\d{1,3}$/.test(value)) value = genres[Number(value)] ?? ''
     if (!value) continue
