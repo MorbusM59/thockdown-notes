@@ -66,6 +66,33 @@ final class PlaybackMenu {
             + (stage.isEmpty() ? "" : "[" + stage + "] ") + "\u262e\ufe0e " + scene;
     }
 
+    static final class SongText {
+        final String title, subtitle;
+        SongText(String title, String subtitle) {
+            this.title = title;
+            this.subtitle = subtitle;
+        }
+    }
+
+    static SongText songText(String order, org.json.JSONObject song, String title, String subtitle) {
+        if (song == null) return new SongText(title, subtitle);
+        if ("artist".equals(order)) {
+            String artist = song.optString("artist", "").trim();
+            String album = song.optString("album", "").trim();
+            return new SongText(artist.isEmpty() ? "Unknown artist" : artist,
+                album.isEmpty() ? title : album + ": " + title);
+        }
+        if ("folder".equals(order)) {
+            // Folder jumps group by the immediate parent directory of the file.
+            List<String> parts = CarLibrary.pathParts(song.optString("filePath", ""));
+            int last = parts.size() - 1;
+            return new SongText(last > 0 ? parts.get(last - 1) : "Unknown folder",
+                last >= 0 ? parts.get(last) : title);
+        }
+        int likes = song.optInt("likes", 0);
+        return new SongText("[" + (likes >= 0 ? "+" : "") + likes + "] " + title, subtitle);
+    }
+
     private void add(String command, String label, int icon) {
         buttons.add(new Button(mode, command, label, icon));
     }
@@ -114,7 +141,7 @@ final class PlaybackMenu {
         add("resetVolume", "Enable both channels at 100%", R.drawable.ic_fa_rotate_left);
     }
 
-    void sources(String order) {
+    void sources(String order, boolean musicOn, boolean sceneOn) {
         buttons.clear();
         boolean scene = mode == Mode.SCENE;
         boolean folder = !scene && "folder".equals(order);
@@ -130,10 +157,10 @@ final class PlaybackMenu {
             add(folder ? "previousFolder" : "previousArtist", "Previous " + order, R.drawable.ic_fa_backward_step);
             add(folder ? "nextFolder" : "nextArtist", "Next " + order, R.drawable.ic_fa_forward_step);
         }
-        choice("mix", "Mix", mix, R.drawable.ic_fa_shuffle, R.drawable.ic_fa_shuffle_active);
-        choice("artist", "Artist", artist, R.drawable.ic_fa_user, R.drawable.ic_fa_user_active);
-        choice("folder", "Folder", folder, R.drawable.ic_fa_folder_tree, R.drawable.ic_fa_folder_tree_active);
-        choice("SCENE", "Soundscape", scene, R.drawable.ic_fa_podcast, R.drawable.ic_fa_podcast_active);
+        choice("mix", "Mix", musicOn && mix, R.drawable.ic_fa_shuffle, R.drawable.ic_fa_shuffle_active);
+        choice("artist", "Artist", musicOn && artist, R.drawable.ic_fa_user, R.drawable.ic_fa_user_active);
+        choice("folder", "Folder", musicOn && folder, R.drawable.ic_fa_folder_tree, R.drawable.ic_fa_folder_tree_active);
+        choice("SCENE", "Soundscape", sceneOn && scene, R.drawable.ic_fa_podcast, R.drawable.ic_fa_podcast_active);
     }
 
     void stages(String[] names, String selected) {

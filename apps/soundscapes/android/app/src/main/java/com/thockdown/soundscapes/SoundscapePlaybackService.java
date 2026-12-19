@@ -253,7 +253,7 @@ public class SoundscapePlaybackService extends MediaBrowserService {
     }
 
     /** Only override the media session. The queue, notification and widget still refer to the real track. */
-    private void publishMenu(MediaMetadata.Builder metadata) {
+    private void publishMenu(MediaMetadata.Builder metadata, Shown shown) {
         if (menu.mode == null) {
             boolean enabled = music.channelOn();
             menu.buildMain(enabled, soundscape.channelOn(), enabled ? music.playMode() : null);
@@ -271,9 +271,14 @@ public class SoundscapePlaybackService extends MediaBrowserService {
             case SONG:
             case SCENE:
                 String order = music.playMode();
-                menu.sources(order);
-                value = menu.mode == PlaybackMenu.Mode.SCENE ? soundscape.name()
-                    : order + " · " + music.title();
+                menu.sources(order, music.channelOn(), soundscape.channelOn());
+                if (menu.mode == PlaybackMenu.Mode.SONG) {
+                    PlaybackMenu.SongText text = PlaybackMenu.songText(order, shown.song, shown.title, shown.subtitle);
+                    metadata.putString(MediaMetadata.METADATA_KEY_TITLE, text.title)
+                        .putString(MediaMetadata.METADATA_KEY_ARTIST, feedback.isEmpty() ? text.subtitle : feedback);
+                    return;
+                }
+                value = soundscape.name();
                 break;
             case STAGE:
                 menu.stages(PlaybackOptions.get(this).namesOf(PlaybackMenu.STAGES), music.stageId());
@@ -312,8 +317,14 @@ public class SoundscapePlaybackService extends MediaBrowserService {
                     MAIN.postDelayed(expireMenu, PlaybackMenu.TIMEOUT_MS);
                 }
             });
-        } else if (menu.mode == null || "SCENE".equals(command)) {
+        } else if (menu.mode == null) {
             menu.enter(PlaybackMenu.Mode.valueOf(command), now);
+        } else if ("SCENE".equals(command)) {
+            menu.enter(PlaybackMenu.Mode.SCENE, now);
+            if (!soundscape.channelOn()) {
+                Transport.request(this, Transport.Source.MEDIA, Transport.Intent.CHANNEL, command,
+                    () -> switchSoundscapeChannel(true));
+            }
         } else if (command.startsWith("exit.")) {
             closeMenu();
         } else {
@@ -402,7 +413,13 @@ public class SoundscapePlaybackService extends MediaBrowserService {
     private void editSong(String key, Object value) {
         try {
             if (!music.editFromPlayback(new org.json.JSONObject().put(key, value).toString())) {
-                feedback = "Start music first";
+                if ("order".equals(key)) {
+                    // A paused, disabled channel may have released its renderer.
+                    org.json.JSONObject catalog = new org.json.JSONObject(music.catalog());
+                    music.restoreCatalog(catalog.put("playMode", value).toString(), false);
+                } else {
+                    feedback = "Start music first";
+                }
             }
         } catch (org.json.JSONException invalid) {
             feedback = "Cannot edit song";
@@ -417,6 +434,7 @@ public class SoundscapePlaybackService extends MediaBrowserService {
             case "artist":
             case "folder":
                 if (!command.equals(music.playMode())) editSong("order", command);
+                if (!music.channelOn()) switchMusicChannel(true);
                 break;
             case "like":
             case "dislike":
@@ -1034,7 +1052,7 @@ public class SoundscapePlaybackService extends MediaBrowserService {
             double durationSec = song.optDouble("durationSec", 0);
             if (durationSec > 0) metadata.putLong(MediaMetadata.METADATA_KEY_DURATION, Math.round(durationSec * 1000));
         }
-        publishMenu(metadata);
+        publishMenu(metadata, shown);
         android.graphics.Bitmap display = menu.mode == null ? cover : modeArtwork(
             menu.mode == PlaybackMenu.Mode.SONG ? PlaybackMenu.songIcon(music.playMode()) : menu.mode.icon);
         metadata.putString(MediaMetadata.METADATA_KEY_ART_URI, AlbumArtProvider.playingUri(this, display).toString());

@@ -50,17 +50,17 @@ public class PlaybackMenuTest {
 
     @Test public void sourceChangesTheTwoLeftActions() {
         menu.enter(PlaybackMenu.Mode.SONG, 0);
-        menu.sources("mix");
+        menu.sources("mix", true, true);
         expect("dislike", "like", "exit.mix", "artist", "folder", "SCENE");
         assertEquals(R.drawable.ic_fa_shuffle_active, menu.buttons.get(2).icon);
         String like = menu.buttons.get(1).id;
-        menu.sources("folder");
+        menu.sources("folder", true, true);
         expect("previousFolder", "nextFolder", "mix", "artist", "exit.folder", "SCENE");
         assertNull(menu.command(like, 100));
-        menu.sources("artist");
+        menu.sources("artist", true, true);
         expect("previousArtist", "nextArtist", "mix", "exit.artist", "folder", "SCENE");
         menu.enter(PlaybackMenu.Mode.SCENE, 0);
-        menu.sources("artist");
+        menu.sources("artist", true, true);
         expect("back", "forward", "mix", "artist", "folder", "exit.SCENE");
         menu.enter(null, 0);
         menu.buildMain(true, true, "mix");
@@ -80,6 +80,37 @@ public class PlaybackMenuTest {
         menu.buildMain(true, true, "folder");
         assertEquals("SONG", menu.buttons.get(1).command);
         assertEquals(R.drawable.ic_fa_folder_tree, menu.buttons.get(1).icon);
+    }
+
+    @Test public void disabledSourcesCanBeSelectedInsteadOfExiting() {
+        menu.enter(PlaybackMenu.Mode.SONG, 0);
+        for (String mode : new String[] {"mix", "artist", "folder"}) {
+            menu.sources(mode, false, false);
+            for (int i = 2; i < 6; i++) assertFalse(menu.buttons.get(i).command.startsWith("exit."));
+        }
+        menu.enter(PlaybackMenu.Mode.SCENE, 0);
+        menu.sources("mix", false, false);
+        expect("back", "forward", "mix", "artist", "folder", "SCENE");
+        menu.sources("mix", false, true);
+        expect("back", "forward", "mix", "artist", "folder", "exit.SCENE");
+    }
+
+    @Test public void sourceTextUsesTheRecordingAndItsSignedRating() throws Exception {
+        JSONObject song = new JSONObject().put("artist", "Haku").put("album", "Ittle Dew OST")
+            .put("filePath", "content://provider/document/primary%3AMusic%2FGame%20OST%2F01%20Boss.mp3");
+        PlaybackMenu.SongText mix = PlaybackMenu.songText("mix", song.put("likes", 3), "Boss Fight", "Original");
+        assertEquals("[+3] Boss Fight", mix.title);
+        assertEquals("Original", mix.subtitle);
+        assertEquals("[-2] Boss Fight", PlaybackMenu.songText("mix", song.put("likes", -2), "Boss Fight", "").title);
+        assertEquals("[+0] Boss Fight", PlaybackMenu.songText("mix", new JSONObject(), "Boss Fight", "").title);
+        PlaybackMenu.SongText artist = PlaybackMenu.songText("artist", song, "Boss Fight", "");
+        assertEquals("Haku", artist.title);
+        assertEquals("Ittle Dew OST: Boss Fight", artist.subtitle);
+        song.remove("album");
+        assertEquals("Boss Fight", PlaybackMenu.songText("artist", song, "Boss Fight", "").subtitle);
+        PlaybackMenu.SongText folder = PlaybackMenu.songText("folder", song, "Boss Fight", "");
+        assertEquals("Game OST", folder.title);
+        assertEquals("01 Boss.mp3", folder.subtitle);
     }
 
     @Test public void timerAndScheduleRejectStaleCommands() {
