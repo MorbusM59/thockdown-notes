@@ -65,3 +65,18 @@ export function remainingText(ms: number): string {
   const seconds = String(total % 60).padStart(2, '0')
   return hours > 0 ? `${hours}:${String(minutes).padStart(2, '0')}:${seconds}` : `${minutes}:${seconds}`
 }
+
+/**
+ * Time left as the play button shows it: short, and rounded DOWN so it
+ * reads as "at least this much left". Seconds below 100 s ("99s"), whole
+ * minutes below 100 min ("99m"), hours to one decimal below 10 h ("9.1h"),
+ * whole hours from there ("12h").
+ */
+export function compactRemainingText(ms: number): string {
+  const total = Math.max(0, Math.floor(ms / 1000))
+  if (total < 100) return `${total}s`
+  const minutes = Math.floor(total / M)
+  if (minutes < 100) return `${minutes}m`
+  const tenths = Math.floor(total / (H / 10))
+  return tenths < 100 ? `${Math.floor(tenths / 10)}.${tenths % 10}h` : `${Math.floor(total / H)}h`
+}
