@@ -820,11 +820,23 @@ public class SoundscapePlaybackService extends MediaBrowserService {
     }
 
     // Runs inside a Transport request (TransportContractTest).
+    // A soundscape still playing with its channel out is not heard, so the mix
+    // can be silent with it playing; switched in, it makes the mix heard, and the
+    // music, if its channel is in, starts with it, as mixTransport.ts's
+    // switchSoundscapeChannel. Without that the car's "Enable both channels"
+    // showed playing over a music channel that was in and silent
+    // (docs/failure-log.md, 2026-12-20). The rule every switch keeps: while the
+    // mix is heard, every channel switched in plays.
     static void switchSoundscapeChannel(Context context, boolean on) {
         SoundscapeSession soundscape = SoundscapeSession.get(context);
         boolean heard = mixHeard(context);
+        boolean audible = soundscape.isAudible();
         soundscape.setChannel(on, true);
-        if (on && heard && !soundscape.isAudible()) soundscape.controlPlay();
+        if (on && heard && !audible) soundscape.controlPlay();
+        if (on && !heard && audible) {
+            MusicSession music = MusicSession.get(context);
+            if (music.channelOn()) music.start();
+        }
     }
 
     /** Whether anything is heard: the transport's pause, as mixTransport.ts's mixHeard. */
