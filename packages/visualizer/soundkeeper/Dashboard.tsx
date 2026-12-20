@@ -161,10 +161,10 @@ function DesktopPlayOrder({ playMode, playOrder, setPlayMode }: { playMode: Play
  */
 /**
  * The playing song's field. Tall (row 4 is the title's), it gives its third
- * line to `sources`, how the pool was built, while anything beyond the sets (a filter, a pick, tags)
- * narrows it (shared/poolSources.ts), so a narrowed pool is named where the
- * reader looks for what plays rather than only by the filter or play order button's
- * icon, which is dimmed while nothing narrows it.
+ * line to `sources`, how the pool was built (shared/poolSources.ts): always,
+ * even when it only names the sets (Joe, 2026-12-20), so the pool is named
+ * where the reader looks for what plays. The desktop publishes no narrowing,
+ * so its field has no third line.
  */
 function SongName({ song, tall, sources, style, onOpenPool }: { song: MusicSongEntry | null; tall: boolean; sources: string | null; style: CSSProperties; onOpenPool: (songId: number | null) => void }) {
   const title = song ? songTitleText(song) : 'no song'
@@ -535,7 +535,7 @@ export function DashboardDock({ page, onOpenPool, timeLeft, timerFace, timerLabe
       >
         <span className="fa-solid fa-compact-disc" aria-hidden="true" />
       </TapHoldButton>
-      <SongName song={nowPlaying.song} tall={row4 === 'title'} sources={narrowing && (narrowed || filterOn) ? narrowing.sources : null} style={at(2, 3, 8, row4 === 'title' ? 3 : 2)} onOpenPool={onOpenPool} />
+      <SongName song={nowPlaying.song} tall={row4 === 'title'} sources={narrowing?.sources ?? null} style={at(2, 3, 8, row4 === 'title' ? 3 : 2)} onOpenPool={onOpenPool} />
       <TapHoldButton
         className="soundkeeper-dock-full"
         style={at(2, 11, 2, 2)}
