@@ -208,10 +208,9 @@ body {
 }
 
 /* Two cells are narrow for a name, so it breaks onto at most two lines,
-   then an ellipsis, centered both ways, with the time left under it. The dashboard's
-   song is drawn the same way. */
-.mobile-app-shell .preset-dock-row > .options-curve-display.options-dock-entry-name,
-.mobile-app-shell .soundkeeper-dock-song {
+   then an ellipsis, centered both ways, with the time left under it. (The
+   dashboard's song is not: its lines never wrap, soundkeeper.css.) */
+.mobile-app-shell .preset-dock-row > .options-curve-display.options-dock-entry-name {
   display:         flex;
   flex-direction:  column;
   align-items:     center;
@@ -222,8 +221,7 @@ body {
   overflow-wrap:   anywhere;
 }
 
-.mobile-app-shell .preset-dock-row .options-dock-entry-title,
-.mobile-app-shell .soundkeeper-dock-song .options-dock-entry-title {
+.mobile-app-shell .preset-dock-row .options-dock-entry-title {
   max-width:          100%;
   white-space:        normal;
   display:            -webkit-box;

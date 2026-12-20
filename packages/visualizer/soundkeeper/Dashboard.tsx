@@ -29,6 +29,7 @@ import { readAudioConnection, subscribeAudioConnection } from '@thockdown/visual
 import { readDockFolds, setDockFolds, subscribeDashboardPage, toggleDashboardPage, toggleDockBottom, type DashboardPage } from './dashboardPage'
 import { PLAY_PRESET_SLOTS, type PlayPreset, type PlayPresetList, type PlayPresetsPort } from './playPresets'
 import { DockInfoButton } from './InfoDock'
+import { jumpPlayGroup } from '@thockdown/visualizer/shared/poolQueue'
 import { AudioOutputIcon } from './OutputPicker'
 import { encodeTooltip } from '@thockdown/interaction/tooltipContent'
 
@@ -154,50 +155,61 @@ function DesktopPlayOrder({ playMode, playOrder, setPlayMode }: { playMode: Play
 }
 
 /**
- * The song that plays, across the title field: its title (two lines while the
- * field has three rows, one when the filter or the sort row takes its third),
- * then "artist (album)" on one line. Tapping it brings the playing song into
- * view in the pool list, returning to that list if another pane is open
- * (dashboardPage.ts, PoolSongList.tsx). The pool list is the dashboard's
- * default pane, so this is a way back to it rather than a toggle, and is
- * never drawn as pressed.
+ * The song that plays, in the title field: its title on one line and "artist
+ * (album)" on the next, neither wrapped, each ending in an ellipsis when it
+ * runs out of room, so the field holds at any font. Tapping it brings the
+ * playing song into view in the pool list, returning to that list if another
+ * pane is open (dashboardPage.ts, PoolSongList.tsx). The pool list is the
+ * dashboard's default pane, so this is a way back to it rather than a toggle,
+ * and is never drawn as pressed.
  */
-/**
- * The playing song's field. Tall (row 4 is the title's), it gives its third
- * line to `sources`, how the pool was built (shared/poolSources.ts): always,
- * even when it only names the sets (Joe, 2026-12-20), so the pool is named
- * where the reader looks for what plays. The desktop publishes no narrowing,
- * so its field has no third line.
- */
-function SongName({ song, tall, sources, style, onOpenPool }: { song: MusicSongEntry | null; tall: boolean; sources: string | null; style: CSSProperties; onOpenPool: (songId: number | null) => void }) {
+function SongName({ song, style, onOpenPool }: { song: MusicSongEntry | null; style: CSSProperties; onOpenPool: (songId: number | null) => void }) {
   const title = song ? songTitleText(song) : 'no song'
   const detail = song ? `${songArtistText(song)} (${songAlbumText(song)})` : null
-  const shownSources = tall ? sources : null
   return (
     <div
       role="button"
       style={style}
-      className={`options-curve-cell options-curve-display options-dock-entry-name soundkeeper-dock-song ui-btn${detail ? ' has-detail' : ''}${tall ? ' is-tall' : ''}`}
-      aria-label={[title, detail, shownSources ? `playing ${shownSources}` : null].filter(Boolean).join(', ')}
+      className={`options-curve-cell options-curve-display options-dock-entry-name soundkeeper-dock-song ui-btn${detail ? ' has-detail' : ''}`}
+      aria-label={[title, detail].filter(Boolean).join(', ')}
       onClick={() => onOpenPool(song?.id ?? null)}
     >
       <span className="options-dock-entry-title">{title}</span>
       {detail ? <span className="options-dock-entry-detail">{detail}</span> : null}
-      {shownSources ? <span className="options-dock-entry-detail soundkeeper-dock-sources">{shownSources}</span> : null}
     </div>
   )
 }
 
 /**
- * The song's position, between chips stepping to the previous and the next
- * song. It ticks as often as moves the thumb about a pixel (the song's length
- * over the track's width, between 50 ms and a second), so it glides rather
- * than jumping once a second. A drag shows where the finger is and seeks
- * once, on release; until the music reports a time near the seek, the thumb
- * stays where it was let go rather than snapping back. Keyed by the song, so
- * a new song starts with nothing held.
+ * How the pool was built (shared/poolSources.ts), on a row of its own across
+ * the dock: always, even when it only names the sets (Joe, 2026-12-20), so the
+ * pool is named where the reader looks for what plays. One line, ending in an
+ * ellipsis when it runs out of room. A tap opens the pool list, as the song's
+ * field does. The desktop publishes no narrowing and has no such row.
  */
-function SongProgress({ row, playing, jumpSong }: { row: number; playing: boolean; jumpSong: (direction: -1 | 1) => void }) {
+function PoolSources({ sources, style, onOpenPool }: { sources: string; style: CSSProperties; onOpenPool: () => void }) {
+  return (
+    <div
+      role="button"
+      style={style}
+      className="options-curve-cell options-curve-display soundkeeper-dock-sources ui-btn"
+      aria-label={`Playing ${sources}`}
+      onClick={onOpenPool}
+    >
+      <span>{sources}</span>
+    </div>
+  )
+}
+
+/**
+ * The song's position. It ticks as often as moves the thumb about a pixel
+ * (the song's length over the track's width, between 50 ms and a second), so
+ * it glides rather than jumping once a second. A drag shows where the finger
+ * is and seeks once, on release; until the music reports a time near the
+ * seek, the thumb stays where it was let go rather than snapping back. Keyed
+ * by the song, so a new song starts with nothing held.
+ */
+function SongProgress({ style, playing }: { style: CSSProperties; playing: boolean }) {
   const listening = musicListening()
   // Followed, not read once: the length becomes known after the song starts.
   const duration = useSyncExternalStore(subscribeMusicDuration, () => musicListening().currentDurationSec)
@@ -229,11 +241,8 @@ function SongProgress({ row, playing, jumpSong }: { row: number; playing: boolea
     if (duration > 0) listening.setCurrentTimeFraction(seconds / duration)
   }
   const position = held ?? heard
-  return (<>
-    <button type="button" className={CHIP} style={at(row, 1)} aria-label="Previous song" onClick={() => jumpSong(-1)}>
-      <span className="fa-solid fa-chevron-left" aria-hidden="true" />
-    </button>
-    <div ref={trackRef} className="soundkeeper-dock-slider" style={at(row, 2, 10)} role="group" aria-label="Song position">
+  return (
+    <div ref={trackRef} className="soundkeeper-dock-slider" style={style} role="group" aria-label="Song position">
       <CompactScrollbarSlider
         id="mobile-dashboard-song-position"
         value={position}
@@ -254,10 +263,29 @@ function SongProgress({ row, playing, jumpSong }: { row: number; playing: boolea
         }}
       />
     </div>
-    <button type="button" className={CHIP} style={at(row, 12)} aria-label="Next song" onClick={() => jumpSong(1)}>
-      <span className="fa-solid fa-chevron-right" aria-hidden="true" />
-    </button>
-  </>)
+  )
+}
+
+/**
+ * Previous or next, beside the play button: a tap steps one song (back
+ * through what played, or on to the queue's next); a HOLD steps one folder or
+ * artist in folder or artist order (poolQueue.ts's `jumpPlayGroup`), and one
+ * song in the mix, which has no groups.
+ */
+function SongStepButton({ direction, playMode, style }: { direction: -1 | 1; playMode: PlayMode; style: CSSProperties }) {
+  const song = direction < 0 ? 'Previous song' : 'Next song'
+  const group = playMode === 'folder' ? 'folder' : playMode === 'artist' ? 'artist' : null
+  return (
+    <TapHoldButton
+      style={style}
+      active={false}
+      label={group ? `${song}: hold for the ${direction < 0 ? 'previous' : 'next'} ${group}` : song}
+      onTap={() => readNowPlaying().jumpSong(direction)}
+      onHold={() => { void jumpPlayGroup(direction) }}
+    >
+      <span className={`fa-solid ${direction < 0 ? 'fa-backward-step' : 'fa-forward-step'}`} aria-hidden="true" />
+    </TapHoldButton>
+  )
 }
 
 /** A dock row holding only the info button, for a dock with no button row of its own (or a tab with no dock). */
@@ -270,13 +298,7 @@ export function DockInfoRow(props: { active: boolean; onToggle: () => void }) {
 }
 
 /**
- * The pool filter's field, in the title field's third row while the filter is
- * on. Typing reaches the song list at once; Enter applies the filter to
- * playback and Escape clears it, and any other way out (a press elsewhere,
- * the field closing) puts back the filter that was applied (poolFilterDraft.ts).
- */
-/**
- * The phone's filter field, open only while the filter is being written (a
+ * The phone's filter field, in the position's row open only while the filter is being written (a
  * tap on the filter button): Enter applies it switched on and closes the
  * field, Escape clears it and closes it, and leaving it any other way drops
  * the edit and closes it. The filter stays active with the field closed; the
@@ -359,19 +381,24 @@ function PlayPresetFace({ preset, stageMark, sceneMark }: { preset: PlayPreset; 
  *   1      phone: music volume (4 chips), OPTIONS (2), the AUDIO OUTPUT (2),
  *          soundscape volume (4); desktop: music volume (5), the TIMER (2),
  *          soundscape volume (5)
- *   2-3    SONG SETS (2 x 2), the title field (8 wide), SOUNDSCAPES (2 x 2)
- *   4      FILTER and SORT under them; between them the title field's third
- *          row, or the filter's field while the filter is on, or the three
- *          play orders while Sort is open
- *   5      previous, the song's position, next
- *   6-7    phone: VISUALIZER (2 x 2, starts it), schedule over
- *          layouts, the PLAY button (4 x 2), timer over soundstages, info;
- *          desktop (no `phone`): VISUALIZER (2 x 2, a toggle), SCHEDULE (2 x 2), the PLAY
- *          button (4 x 2) and the six factory soundstages as a 3 x 2 grid
- *          (4 x 2), each half a row tall and three quarters of a cell wide
+ *   2-3    SONG SETS (2 x 2), the title field (8 x 2: title, then
+ *          "artist (album)", one line each), SOUNDSCAPES (2 x 2)
+ *   4      FILTER and SORT under them (desktop: Mix and the order); between
+ *          them the song's position, or the filter's field while the filter
+ *          is being written, or the three play orders while Sort is open
+ *   5      phone only: how the pool was built, across the whole row
+ *   6-7    (desktop: 5-6) phone: VISUALIZER (2 x 2, starts it), schedule
+ *          over layouts, PREVIOUS (1 x 2), the PLAY button (2 x 2), NEXT
+ *          (1 x 2), timer over soundstages, info; desktop (no `phone`):
+ *          VISUALIZER (2 x 2, a toggle), SCHEDULE (2 x 2), previous, play,
+ *          next, and the six factory soundstages as a 3 x 2 grid (4 x 2),
+ *          each half a row tall and three quarters of a cell wide
+ *
+ * PREVIOUS and NEXT step one song on a tap, and on a hold one folder or one
+ * artist in folder or artist order (SongStepButton).
  *
  * Layouts and soundstages are toggles that give row 7 to their choices:
- * the play button shrinks to row 6, and row 7 holds the pressed toggle, as
+ * previous, play and next shrink to row 6, and row 7 holds the pressed toggle, as
  * wide as before, and six chips in the rest of the row (the other toggle's
  * place included): the layout's light/dark switch and its five looks after
  * it, or the six factory soundstages before it (dashboardPage.ts's `bottom`).
@@ -511,10 +538,12 @@ export function DashboardDock({ page, onOpenPool, timeLeftMs, timer, onTimerTogg
   const narrowing = nowPlaying.pool?.narrowing
   const narrowed = narrowing ? poolIsNarrowed(narrowing) : false
   // Row 4 between its two chips. On the phone: the open sort choices, else the
-  // filter's field while it is on, else the title's third row. The desktop
-  // filters from its search bar, so there row 4 is always the title's: its
-  // chips are Mix and the order (DesktopPlayOrder).
-  const row4 = !phone ? 'title' : sorting ? 'sort' : filtering ? 'filter' : 'title'
+  // filter's field while it is being written, else the song's position. The
+  // desktop filters from its search bar, so there row 4 is always the
+  // position: its chips are Mix and the order (DesktopPlayOrder).
+  const row4 = !phone ? 'position' : sorting ? 'sort' : filtering ? 'filter' : 'position'
+  // The bottom rows: the phone gives row 5 to how the pool was built (PoolSources).
+  const bottom = phone ? 6 : 5
   const split = phone !== undefined && folds.bottom !== 'playback'
   const bottomChoices = !phone ? [] : folds.bottom === 'layouts' ? phone.layoutChoices : folds.bottom === 'soundstages' ? stageChoices : []
   const toggleMusicChannel = () => switchMusicChannel(!musicChannel, heard)
@@ -594,7 +623,7 @@ export function DashboardDock({ page, onOpenPool, timeLeftMs, timer, onTimerTogg
       >
         <span className="fa-solid fa-compact-disc" aria-hidden="true" />
       </TapHoldButton>
-      <SongName song={nowPlaying.song} tall={row4 === 'title'} sources={narrowing?.sources ?? null} style={at(2, 3, 8, row4 === 'title' ? 3 : 2)} onOpenPool={onOpenPool} />
+      <SongName song={nowPlaying.song} style={at(2, 3, 8, 2)} onOpenPool={onOpenPool} />
       <TapHoldButton
         className="soundkeeper-dock-full"
         style={at(2, 11, 2, 2)}
@@ -662,7 +691,8 @@ export function DashboardDock({ page, onOpenPool, timeLeftMs, timer, onTimerTogg
         </>
       )}
 
-      <SongProgress key={nowPlaying.song?.id ?? 'none'} row={5} playing={musicPlaying} jumpSong={nowPlaying.jumpSong} />
+      {row4 === 'position' ? <SongProgress key={nowPlaying.song?.id ?? 'none'} style={at(4, 3, 8)} playing={musicPlaying} /> : null}
+      {phone ? <PoolSources sources={narrowing?.sources ?? ''} style={at(5, 1, 12)} onOpenPool={() => onOpenPool(nowPlaying.song?.id ?? null)} /> : null}
 
       {presetsOpen && phone ? (
         <div className="soundkeeper-dock-presets" style={{ gridArea: '6 / 1 / span 2 / span 12' }} role="group" aria-label="Play presets" onClickCapture={(event) => {
@@ -701,7 +731,7 @@ export function DashboardDock({ page, onOpenPool, timeLeftMs, timer, onTimerTogg
         <button
           type="button"
           className={`${CHIP} soundkeeper-dock-full${visualizer.active ? ' is-active' : ''}`}
-          style={at(6, 1, 2, 2)}
+          style={at(bottom, 1, 2, 2)}
           aria-pressed={phone ? undefined : visualizer.active}
           aria-label={visualizer.active ? 'Leave the visualizer' : 'Start the visualizer'}
           onClick={visualizer.onToggle}
@@ -710,7 +740,7 @@ export function DashboardDock({ page, onOpenPool, timeLeftMs, timer, onTimerTogg
         </button>
         <TapHoldButton
           className={phone ? '' : 'soundkeeper-dock-full'}
-          style={phone ? at(6, 3, 2) : at(6, 3, 2, 2)}
+          style={phone ? at(bottom, 3, 2) : at(bottom, 3, 2, 2)}
           active={scheduleHeard}
           dimmed={!schedule}
           label={scheduleHeard
@@ -721,9 +751,10 @@ export function DashboardDock({ page, onOpenPool, timeLeftMs, timer, onTimerTogg
         >
           <span className="fa-solid fa-clock" aria-hidden="true" />
         </TapHoldButton>
+        <SongStepButton direction={-1} playMode={playMode} style={at(bottom, 5, 1, split ? 1 : 2)} />
         <TapHoldButton
           className="soundkeeper-dock-transport"
-          style={at(6, 5, 4, split ? 1 : 2)}
+          style={at(bottom, 6, 2, split ? 1 : 2)}
           active={heard && !disconnected}
           label={disconnected
             ? `Disconnected: tap to resume on the output available${phone ? ', hold for the play presets' : ''}`
@@ -741,6 +772,7 @@ export function DashboardDock({ page, onOpenPool, timeLeftMs, timer, onTimerTogg
               ? <span className="soundkeeper-dock-transport-time" aria-hidden="true">{compactRemainingText(timeLeftMs)}</span>
               : <span className={`fa-solid ${heard ? 'fa-pause' : 'fa-play'}`} aria-hidden="true" />}
         </TapHoldButton>
+        <SongStepButton direction={1} playMode={playMode} style={at(bottom, 8, 1, split ? 1 : 2)} />
         {phone ? <>
         {timerButton(at(6, 9, 2))}
         {folds.bottom === 'soundstages' ? null : <button
@@ -766,7 +798,7 @@ export function DashboardDock({ page, onOpenPool, timeLeftMs, timer, onTimerTogg
         </button>}
         <DockInfoButton active={phone.info} onToggle={phone.onInfoToggle} style={at(6, 11, 2, 2)} />
         </> : (
-          <div className="soundkeeper-dock-stages" style={at(6, 9, 4, 2)} role="group" aria-label="Soundstage">
+          <div className="soundkeeper-dock-stages" style={at(bottom, 9, 4, 2)} role="group" aria-label="Soundstage">
           {stageChoices.map((choice) => <ChoiceChip key={choice.id} choice={choice} />)}
         </div>
         )}

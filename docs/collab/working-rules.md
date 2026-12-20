@@ -108,7 +108,7 @@ The full doctrine, with the incident behind each rule, is [docs/engineering-doct
 6.4 **Audio behaviour** (the linked specs are authoritative):
 - Fades: exactly four, named none, instant, short and long; which situation gets which is [docs/fades.md](../fades.md). Any fade out to silence is instant.
 - Volume: one perceptual curve everywhere (50% = −10 dB).
-- Output device: a disconnect halts playback in place, leaving the play and schedule state untouched, and a reconnect resumes it snappily. Calls halt playback; short sounds duck it. Playback resumes by itself only on reconnect or when audio focus returns. The dock's output button opens the output picker; holding play opens the play presets the car shares (Joe, 2026-12-20).
+- Output device: a disconnect halts playback in place, leaving the play and schedule state untouched, and a reconnect resumes it snappily. Calls halt playback; short sounds duck it. Playback resumes by itself only on reconnect or when audio focus returns. The dock's output button opens the output picker; holding play opens the play presets the car shares; previous and next sit beside play, and a hold on either steps one folder or one artist in folder or artist order (Joe, 2026-12-20).
 - Schedule playback: scheduled entries are prearranged compositions, unaffected by live settings, and never mixed; the highest-priority entry owns all sound.
 - Tabs: navigating in the Dashboard plays music and soundscape as their channels say; the Songs tab plays music only; the Soundscapes tab plays the soundscape only.
 
