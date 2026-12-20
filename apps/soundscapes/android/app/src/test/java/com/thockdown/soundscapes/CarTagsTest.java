@@ -69,7 +69,7 @@ public class CarTagsTest {
         JSONObject cleared = new JSONObject(new CarTags(selected.toString()).select(CarTags.CLEAR));
         assertEquals("Music/A", cleared.getJSONArray("libraryChoice").getString(1));
         assertFalse(cleared.has("tagFilters"));
-        ListeningPresets.applyPool(cleared, snapshot);
+        cleared = new JSONObject(CatalogDocument.of(cleared.toString()).select(ListeningPresets.selection(snapshot)).text());
         assertEquals("Road", cleared.getJSONArray("tagFilters").getJSONObject(0).getString("name"));
         assertFalse(new JSONObject(new CarLibrary(cleared.toString()).select("set:2")).has("tagFilters"));
     }

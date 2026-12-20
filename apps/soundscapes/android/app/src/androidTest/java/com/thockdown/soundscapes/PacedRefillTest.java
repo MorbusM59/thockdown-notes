@@ -159,13 +159,13 @@ public class PacedRefillTest {
         };
     }
 
-    private static JSONObject entry(int id, Uri uri) throws Exception {
+    static JSONObject entry(int id, Uri uri) throws Exception {
         return new JSONObject().put("id", id).put("filePath", uri.toString()).put("setIds", new JSONArray().put(100))
             .put("likes", 0).put("title", "").put("artist", "").put("album", "").put("durationSec", SONG_SEC);
     }
 
     /** A SONG_SEC stereo 16-bit WAV of a sine at `hz`, in the app's files. */
-    private static Uri song(Context context, String name, double hz) throws Exception {
+    static Uri song(Context context, String name, double hz) throws Exception {
         File file = new File(context.getFilesDir(), name);
         int frames = SOURCE_RATE * SONG_SEC;
         int dataBytes = frames * 4;
