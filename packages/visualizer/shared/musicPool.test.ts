@@ -5,6 +5,7 @@ import {
   clampLikes,
   comparePaths,
   favorabilityOf,
+  groupStep,
   MAX_LIKES,
   queueOrder,
   reinsertDue,
@@ -205,5 +206,36 @@ describe('artist and album order', () => {
     expect(advance(pool, 'artist', 3)).toEqual({ song: pool[1], changes: [] })
     expect(choose(pool, 'artist', 1, 2)).toEqual({ song: pool[1], changes: [] })
     expect(stepBack(pool, 'artist', 3, 2)).toEqual([])
+  })
+})
+
+describe('groupStep', () => {
+  const song = (id: number, filePath: string, artist = '') => ({ id, filePath, due: id, likes: 0, artist })
+  const byFolder = [song(1, '/m/A/1.mp3'), song(2, '/m/A/2.mp3'), song(3, '/m/B/1.mp3'), song(4, '/m/C/1.mp3'), song(5, '/m/C/2.mp3')]
+  const ids = (direction: -1 | 1, from: number | null) => groupStep(byFolder, 'folder', from, direction)?.id
+
+  it('goes to the first song of the next folder, wrapping at the end', () => {
+    expect(ids(1, 1)).toBe(3)
+    expect(ids(1, 2)).toBe(3)
+    expect(ids(1, 3)).toBe(4)
+    expect(ids(1, 5)).toBe(1)
+  })
+
+  it('goes to the first song of the folder before, wrapping at the start', () => {
+    expect(ids(-1, 5)).toBe(3)
+    expect(ids(-1, 3)).toBe(1)
+    expect(ids(-1, 2)).toBe(4)
+  })
+
+  it('starts at the first or the last group without a playing song', () => {
+    expect(ids(1, null)).toBe(1)
+    expect(ids(-1, null)).toBe(4)
+    expect(groupStep([], 'folder', null, 1)).toBeNull()
+  })
+
+  it('groups by artist in artist order, whatever the folders', () => {
+    const byArtist = [song(1, '/x/1.mp3', 'Ann'), song(2, '/y/2.mp3', 'ann'), song(3, '/x/3.mp3', 'Bo')]
+    expect(groupStep(byArtist, 'artist', 1, 1)?.id).toBe(3)
+    expect(groupStep(byArtist, 'artist', 3, -1)?.id).toBe(1)
   })
 })

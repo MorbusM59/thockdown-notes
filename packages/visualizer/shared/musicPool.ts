@@ -347,6 +347,42 @@ export type RecordingFacts = { title: string; artist: string; album: string; dur
 
 const twinKeys = new WeakMap<object, string | null>()
 
+/**
+ * The GROUP a song belongs to in an order that is not the mix: its folder in
+ * folder order, its artist (as the lists show it) in artist order. In either
+ * order the queue is sorted by this key first, so a group is one unbroken run.
+ */
+export function playGroupOf(song: Pick<QueuedSong, 'filePath' | 'artist'>, order: PlayOrder): string {
+  if (order === 'artist') return songArtistText({ artist: song.artist ?? '' }).toLowerCase()
+  return songPathParts(song.filePath).slice(0, -1).join('/').toLowerCase()
+}
+
+/**
+ * A HOLD of previous or next in folder or artist order: the first song of the
+ * next group, or of the group before the playing song's, in `list` (the pool
+ * in that order, `queueOrder`). Both wrap round the ends, as NEXT does. With
+ * no playing song in the list, next starts at the first group and previous at
+ * the last. Null for an empty list.
+ */
+export function groupStep<T extends QueuedSong>(list: readonly T[], order: PlayOrder, currentId: number | null, direction: -1 | 1): T | null {
+  if (list.length === 0) return null
+  const group = (index: number) => playGroupOf(list[index]!, order)
+  const startOf = (index: number) => {
+    let start = index
+    while (start > 0 && group(start - 1) === group(index)) start -= 1
+    return start
+  }
+  const at = currentId === null ? -1 : list.findIndex((song) => song.id === currentId)
+  if (direction > 0) {
+    if (at < 0) return list[0]!
+    let next = at + 1
+    while (next < list.length && group(next) === group(at)) next += 1
+    return list[next < list.length ? next : 0]!
+  }
+  const start = at < 0 ? list.length : startOf(at)
+  return list[startOf(start > 0 ? start - 1 : list.length - 1)]!
+}
+
 /** What identifies the recording a song file holds, or null when too little was read to tell. */
 export function twinKeyOf(song: RecordingFacts): string | null {
   const cached = twinKeys.get(song)
