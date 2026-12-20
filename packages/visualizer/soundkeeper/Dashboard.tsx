@@ -11,7 +11,7 @@ import { type CSSProperties, type ReactElement, type ReactNode, useEffect, useRe
 import { OptionsFixedSection } from '@thockdown/interaction/OptionsFixedSection'
 import { CompactScrollbarSlider } from '@thockdown/interaction/CompactScrollbarSlider'
 import { TapHoldButton } from '@thockdown/interaction/TapHoldButton'
-import { compactRemainingText, durationText, remainingText, type TimerSettings } from '../schedule/timer'
+import { compactRemaining, durationText, remainingText, type TimerSettings } from '../schedule/timer'
 import { SetMark } from '@thockdown/visualizer/library/MusicSetRow'
 import { pressMusicSet } from '@thockdown/visualizer/sound/setPress'
 import { readNowPlaying, subscribeNowPlaying } from '@thockdown/visualizer/sound/nowPlaying'
@@ -460,11 +460,22 @@ export interface PhoneDockRow {
   sceneMark: (id: string) => ReactNode
 }
 
+/** The play button's countdown: the number large, its unit below at 60% (compactRemaining). */
+function CountdownFace({ ms }: { ms: number }) {
+  const { value, unit } = compactRemaining(ms)
+  return (
+    <span className="soundkeeper-dock-transport-time" aria-hidden="true">
+      <span className="soundkeeper-dock-transport-value">{value}</span>
+      <span className="soundkeeper-dock-transport-unit">{unit}</span>
+    </span>
+  )
+}
+
 export function DashboardDock({ page, onOpenPool, timeLeftMs, timer, onTimerToggle, stageChoices, phone, soundscape, soundscapeHeard, onSoundscapeTransport, onPause, soundscapeChannel, onSoundscapeChannel, soundscapeVolume, onSoundscapeVolume, onSoundscapeVolumeDragging, schedule, scheduleHeard, onScheduleToggle, visualizer }: {
   /** The dashboard's page (dashboardPage.ts), which the buttons opening one show as pressed. */
   page: DashboardPage
   onOpenPool: (songId: number | null) => void
-  /** The timer's time left, in ms, or null without one (the play button shows it short, compactRemainingText). */
+  /** The timer's time left, in ms, or null without one (the play button shows it short, compactRemaining). */
   timeLeftMs: number | null
   /** The timer: a tap on its button opens the picker, a hold switches it on or off (dimmed while off). */
   timer: TimerSettings
@@ -781,7 +792,7 @@ export function DashboardDock({ page, onOpenPool, timeLeftMs, timer, onTimerTogg
           {disconnected
             ? <span className="fa-solid fa-link-slash" aria-hidden="true" />
             : heard && timeLeftMs !== null
-              ? <span className="soundkeeper-dock-transport-time" aria-hidden="true">{compactRemainingText(timeLeftMs)}</span>
+              ? <CountdownFace ms={timeLeftMs} />
               : <span className={`fa-solid ${heard ? 'fa-pause' : 'fa-play'}`} aria-hidden="true" />}
         </TapHoldButton>
         <SongStepButton direction={1} playMode={playMode} style={at(bottom, 8, 1, split ? 1 : 2)} />

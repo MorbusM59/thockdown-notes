@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { compactRemainingText, durationText, fieldValueAtDistance, MAX_TIMER_SECONDS, remainingText, activeTimerSeconds, sanitizeTimer } from './timer'
+import { compactRemaining, durationText, fieldValueAtDistance, MAX_TIMER_SECONDS, remainingText, activeTimerSeconds, sanitizeTimer } from './timer'
 
 describe('timer', () => {
   it('writes a duration with its zero parts left out', () => {
@@ -31,9 +31,9 @@ describe('timer', () => {
   })
 })
 
-describe('compactRemainingText', () => {
+describe('compactRemaining', () => {
   it('rounds down, through seconds, minutes, tenths of hours and hours', () => {
-    const at = (h: number, m: number, s: number) => compactRemainingText(((h * 60 + m) * 60 + s) * 1000)
+    const at = (h: number, m: number, s: number) => { const { value, unit } = compactRemaining(((h * 60 + m) * 60 + s) * 1000); return value + unit[0] }
     expect(at(12, 40, 0)).toBe('12h')
     expect(at(10, 2, 22)).toBe('10h')
     expect(at(9, 6, 0)).toBe('9.1h')
@@ -44,6 +44,7 @@ describe('compactRemainingText', () => {
     expect(at(0, 20, 59)).toBe('20m')
     expect(at(0, 2, 30)).toBe('2m')
     expect(at(0, 1, 39)).toBe('99s')
-    expect(compactRemainingText(500)).toBe('0s')
+    expect(compactRemaining(500)).toEqual({ value: '0', unit: 'secs' })
+    expect(compactRemaining(9.1 * 3600_000)).toEqual({ value: '9.1', unit: 'hours' })
   })
 })
