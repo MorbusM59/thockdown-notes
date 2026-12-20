@@ -40,6 +40,9 @@ run MusicReportClockTest
 # A listener's request from the app collapses a deep or draining buffer, as the lock screen's does; the schedule's does not.
 run PressCollapseTest
 
+# The output keeps its shallow depth through a route picked in the app and one the system moves by itself.
+run RouteDepthTest
+
 # A deep jump into a long constant-bitrate mp3 plays what playing from the start reaches, sample for sample.
 run Mp3DeepJumpTest
 
