@@ -72,7 +72,7 @@ import {
 import { currentEntryId, currentSoundscapeName, followSession, sessionEntries } from './sessionEntries'
 import { musicScheduleEvents, needsDeviceVolume, sanitizeSchedule, scheduleEvents, withDeviceVolume, type Schedule } from '@thockdown/visualizer/schedule/schedule'
 import { ScheduleDock, ScheduleRows } from '@thockdown/visualizer/schedule/ScheduleRows'
-import { activeTimerSeconds, durationLabel, remainingText, type TimerSettings } from '@thockdown/visualizer/schedule/timer'
+import { activeTimerSeconds, remainingText, type TimerSettings } from '@thockdown/visualizer/schedule/timer'
 import { TimerPicker } from '@thockdown/visualizer/schedule/TimerPicker'
 import { PresetMark } from '@thockdown/interaction/PresetMark'
 import { presetsOf, selectPreset } from '@thockdown/interaction/presetList'
@@ -892,8 +892,8 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
     return tab === 'dashboard' ? (
                     <DashboardDock
                       page={dashboardPage}
-                      timerFace={timer.enabled ? durationLabel(timer.seconds) : 'off'}
-                      timerLabel={`Timer ${timer.enabled ? durationLabel(timer.seconds) : 'off'}: tap to choose`}
+                      timer={timer}
+                      onTimerToggle={() => setTimer((current) => ({ ...current, enabled: !current.enabled }))}
                       stageChoices={stageChoices}
                       visualizer={{ active: false, onToggle: () => setVisualizerOpen(true) }}
                       onOpenPool={openPoolAtSong}
