@@ -16,7 +16,7 @@
  */
 import { readAudioDuration } from '@thockdown/visualizer/shared/audioDuration'
 import { readAheadSource } from '@thockdown/visualizer/shared/audioFileSource'
-import { readAudioTags } from '@thockdown/visualizer/shared/audioTags'
+import { AUDIO_TAGS_VERSION, readAudioTags } from '@thockdown/visualizer/shared/audioTags'
 import type { NativeMusicPlugin, ScannedSong } from './nativeMusic'
 
 /** Bytes fetched by a read past what a song's source holds: an ID3v2 tag's text frames, FLAC's blocks or an MP3's first frame, in one. */
@@ -127,10 +127,11 @@ async function describe(reads: GatheredReads, path: string, tagsOnly: boolean): 
     const source = readAheadSource(first.size, async (offset, length) => (await reads.read(path, offset, length)).bytes, READ_AHEAD_BYTES, { offset: 0, bytes: first.bytes })
     const tags = await readAudioTags(source)
     // 0 when the file does not say (`MusicSongEntry.durationSec`), as on the desktop.
-    return { filePath: path, fileSize: first.size, ...tags, durationSec: tagsOnly ? 0 : (await readAudioDuration(source)) ?? 0 }
+    return { filePath: path, tagsVersion: AUDIO_TAGS_VERSION, ...tags, durationSec: tagsOnly ? 0 : (await readAudioDuration(source)) ?? 0 }
   } catch {
-    // A song that cannot be opened is listed with no tags, as the desktop lists one.
-    return { filePath: path, ...UNREAD }
+    // A song that cannot be opened is listed with no tags, as the desktop lists one. It
+    // carries the version too, so the background read does not retry it on every launch.
+    return { filePath: path, tagsVersion: AUDIO_TAGS_VERSION, ...UNREAD }
   } finally {
     reads.close(path)
   }

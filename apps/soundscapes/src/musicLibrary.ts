@@ -53,7 +53,8 @@ import type { EmbeddedTags } from '@thockdown/visualizer/shared/audioTags';
 export type TagKind = keyof EmbeddedTags | 'soundkeeper';
 export type TagFilter = { kind: TagKind; name: string };
 export type CatalogSong = Omit<MusicSongEntry, 'due'> & {
-  fileSize?: number;
+  /** The `AUDIO_TAGS_VERSION` its tags were read by; absent, read before tags were versioned. */
+  tagsVersion?: number;
   embeddedTags?: EmbeddedTags;
   customTags?: string[];
 };
@@ -194,12 +195,22 @@ export function oneEntryPerFile(songs: readonly CatalogSong[]): CatalogSong[] {
   return songs.filter((song) => keep.has(song.id)).map((song) => byKey.get(fileKeyOf(song.filePath))!);
 }
 
+/**
+ * A stored song. `fileSize` was the first marker of a song whose embedded
+ * tags had been read (version 1 of the reader) and is read as that.
+ */
+function sanitizeSong(stored: CatalogSong & { fileSize?: number }): CatalogSong {
+  const { fileSize, ...song } = stored;
+  const tagsVersion = typeof song.tagsVersion === 'number' ? song.tagsVersion : fileSize !== undefined ? 1 : undefined;
+  return { ...song, likes: clampLikes(song.likes ?? 0), ...(tagsVersion === undefined ? {} : { tagsVersion }) };
+}
+
 /** A stored catalog, any field a catalog written before it existed lacks taken as empty. */
 export function sanitizeCatalog(input: unknown): MusicCatalog {
   const stored = (input && typeof input === 'object' ? input : {}) as Partial<MusicCatalog>;
   return {
     // A song of a format the phone cannot decode (added before formats were checked) is dropped.
-    songs: Array.isArray(stored.songs) ? sharedLikes(oneEntryPerFile(stored.songs.filter((song) => isAudioFilePath(song.filePath)).map((song) => ({ ...song, likes: clampLikes(song.likes ?? 0) })))) : [],
+    songs: Array.isArray(stored.songs) ? sharedLikes(oneEntryPerFile(stored.songs.filter((song) => isAudioFilePath(song.filePath)).map(sanitizeSong))) : [],
     sets: Array.isArray(stored.sets) ? stored.sets : [],
     folders: Array.isArray(stored.folders) ? stored.folders : [],
     activeSetIds: Array.isArray(stored.activeSetIds) ? stored.activeSetIds : [],

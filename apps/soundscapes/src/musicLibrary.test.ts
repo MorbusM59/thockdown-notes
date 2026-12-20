@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { withTagRegistry, addScanToSet, fileKeyOf, chooseSong, createSet, deleteSet, likeSong, nextSong, poolOf, removeFromSet, sanitizeCatalog, sanitizeRotation, setCounts, withPoolFilter, RECENT_FILTER_LIMIT, settleRotation, stepBackRotation, type MusicCatalog } from './musicLibrary';
+import { withTagRegistry, addScanToSet, fileKeyOf, chooseSong, createSet, deleteSet, likeSong, nextSong, poolOf, removeFromSet, sanitizeCatalog, sanitizeRotation, setCounts, withPoolFilter, RECENT_FILTER_LIMIT, settleRotation, stepBackRotation, type CatalogSong, type MusicCatalog } from './musicLibrary';
 
 function song(id: number, setIds: number[], title = `Song ${id}`) {
   return { id, filePath: `content://music/${id}.ogg`, setIds, title, artist: '', album: '', durationSec: 0, likes: 0 };
@@ -240,7 +240,7 @@ describe('Android Auto Library selections', () => {
 
 it('combines sequential tag choices inside the pool and forgets personal tags with the song', () => {
   const songs = [
-    { ...song(1, [1]), embeddedTags: { genre: ['Rock'], mood: ['Calm'] }, customTags: ['Night drive'], fileSize: 123 },
+    { ...song(1, [1]), embeddedTags: { genre: ['Rock'], mood: ['Calm'] }, customTags: ['Night drive'], fileSize: 123 } as CatalogSong,
     { ...song(2, [1]), embeddedTags: { genre: ['Rock'], mood: ['Fast'] } },
     { ...song(3, [2]), embeddedTags: { genre: ['Rock'], mood: ['Calm'] } },
   ];
@@ -248,7 +248,9 @@ it('combines sequential tag choices inside the pool and forgets personal tags wi
   expect(poolOf(tagged, rotation).map(s => s.id)).toEqual([1, 2]);
   const narrowed = sanitizeCatalog({ ...tagged, tagFilters: [...tagged.tagFilters!, { kind: 'mood', name: 'Calm' }, { kind: 'soundkeeper', name: 'Night drive' }] });
   expect(poolOf(narrowed, rotation).map(s => s.id)).toEqual([1]);
-  expect(narrowed.songs[0].fileSize).toBe(123);
+  // A song stored with the first marker of a tag read (fileSize) reads as version 1.
+  expect(narrowed.songs[0]).toMatchObject({ tagsVersion: 1 });
+  expect(narrowed.songs[0]).not.toHaveProperty('fileSize');
   const indexed = withTagRegistry(narrowed);
   expect(indexed.tagRegistry?.filter(tag => tag.kind === 'genre')).toHaveLength(1);
   expect(indexed.tagRegistry).toContainEqual({ kind: 'soundkeeper', name: 'Night drive' });

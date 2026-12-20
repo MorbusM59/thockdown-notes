@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { MusicIndexing } from '@thockdown/visualizer/sound/musicIndexing'
 import { LIST_BATCH, scanFolder } from './folderScan'
+import { AUDIO_TAGS_VERSION } from '@thockdown/visualizer/shared/audioTags'
 
 /** A tree of `breadth`^`depth` leaf folders, each holding `songs` songs, served as the native side would. */
 function fakeTree(breadth: number, depth: number, songs: number) {
@@ -78,7 +79,7 @@ describe('scanFolder', () => {
     expect(progress.filter((step) => step.indexing !== null).length).toBeGreaterThan(3584)
     // Read by the shared readers, many songs to a round trip, every file closed.
     expect(scan.added[100].title).toBe(scan.added[100].filePath)
-    expect(scan.added[100].fileSize).toBe(songFile(scan.added[100].filePath).length)
+    expect(scan.added[100].tagsVersion).toBe(AUDIO_TAGS_VERSION)
     expect(scan.added[100].durationSec).toBeCloseTo(1, 0)
     expect(rounds.length).toBeLessThan(3584 / 4)
     expect(open.size).toBe(0)
