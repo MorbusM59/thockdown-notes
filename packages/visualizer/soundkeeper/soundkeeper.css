@@ -39,6 +39,45 @@
   font-size: var(--soundkeeper-dock-icon-size, var(--btn-large-icon-size));
 }
 
+/* The play presets, in place of rows 6 and 7 (a hold of play): six full
+   buttons, each placed on the dock's grid by the component; the wrapper
+   only groups them (and swallows the click ending the hold), so it takes
+   no box of its own. A face is four icons two by two (PlayPresetFace),
+   filling the button but for --spacing-small at its borders, each icon
+   sized to its quarter (a container, so the icons read the face's size). */
+.soundkeeper-dock-presets {
+  display: contents;
+}
+
+.sidebar-plain-dock .soundkeeper-dashboard-dock > .soundkeeper-dock-presets > * {
+  position:     relative;
+  width:        100%;
+  height:       100%;
+  min-width:    0;
+  aspect-ratio: auto;
+  font-size:    var(--soundkeeper-dock-icon-size, var(--btn-large-icon-size));
+}
+
+.soundkeeper-preset-face {
+  position:              absolute;
+  inset:                 var(--spacing-small);
+  container-type:        size;
+  display:               grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows:    repeat(2, minmax(0, 1fr));
+  gap:                   var(--spacing-small);
+  line-height:           1;
+  place-items:           center;
+}
+
+.soundkeeper-preset-face > * {
+  font-size: calc((min(100cqw, 100cqh) - var(--spacing-small)) / 2 * 0.85);
+}
+
+.soundkeeper-preset-face > .is-dimmed {
+  opacity: var(--opacity-dimmed);
+}
+
 /* The sliders (the volumes, the song's position) one chip tall; the thumb
    follows on its own (.utility-setting-scrollbar-shell). */
 .sidebar-plain-dock .soundkeeper-dock-slider {
