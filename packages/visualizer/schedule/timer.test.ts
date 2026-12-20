@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { DURATIONS_SEC, TIMER_GRID, durationLabel, remainingText, activeTimerSeconds, sanitizeTimer } from './timer'
+import { compactRemainingText, DURATIONS_SEC, TIMER_GRID, durationLabel, remainingText, activeTimerSeconds, sanitizeTimer } from './timer'
 
 describe('timer', () => {
   it('offers four rows of six: 23 distinct durations and off', () => {
@@ -22,5 +22,22 @@ describe('timer', () => {
     expect(sanitizeTimer({ durations: [60], selected: 0 })).toEqual({ seconds: 15 * 60, enabled: false })
     expect(activeTimerSeconds(sanitizeTimer({ seconds: 3600, enabled: true }))).toBe(3600)
     expect(activeTimerSeconds(sanitizeTimer({ seconds: 3600, enabled: false }))).toBe(0)
+  })
+})
+
+describe('compactRemainingText', () => {
+  it('rounds down, through seconds, minutes, tenths of hours and hours', () => {
+    const at = (h: number, m: number, s: number) => compactRemainingText(((h * 60 + m) * 60 + s) * 1000)
+    expect(at(12, 40, 0)).toBe('12h')
+    expect(at(10, 2, 22)).toBe('10h')
+    expect(at(9, 6, 0)).toBe('9.1h')
+    expect(at(9, 5, 0)).toBe('9.0h')
+    expect(at(1, 39, 59)).toBe('99m')
+    expect(at(1, 40, 0)).toBe('1.6h')
+    expect(at(1, 0, 0)).toBe('60m')
+    expect(at(0, 20, 59)).toBe('20m')
+    expect(at(0, 2, 30)).toBe('2m')
+    expect(at(0, 1, 39)).toBe('99s')
+    expect(compactRemainingText(500)).toBe('0s')
   })
 })
