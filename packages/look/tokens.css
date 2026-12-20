@@ -383,9 +383,15 @@
      14px button stay intact as the whole scale grows or shrinks together. */
   --ui-font-family: 'Thockdown UI Geo', system-ui, sans-serif;
   --ui-font-scale:  1;
-  /* The scale inside a slider pair, capped (scrollTrackGeometry.ts's
-     MICRO_UI_FONT_SCALE_MAX); a pair sets --ui-font-scale to it. */
-  --ui-font-scale-micro: 1;
+  /* --ui-text-room (no root value): the height a container offers one line
+     of its text. Every UI font has a line box of exactly 1em (uiFontFaces.mjs
+     normalises them all to Geo's), so the largest font that fits is that
+     height itself, and text in a tight container is written
+       font-size: min(calc(Npx * var(--ui-font-scale)), var(--ui-text-room));
+     The UI font setting keeps growing text everywhere else; only the text of
+     a container that has run out of room stops, at its own limit. A rule
+     that can sit both inside and outside such a container gives the
+     fallback var(--ui-text-room, 100vh), which is no limit. */
 
   /* Tab/tag/chapter-bar pills (pillbars.css) size themselves purely from
    * their own content: this line-height (unitless, like the root's own)
