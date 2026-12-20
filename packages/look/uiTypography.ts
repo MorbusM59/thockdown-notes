@@ -27,19 +27,23 @@ export const DEFAULT_UI_FONT_KEY: UiFontKey = 'geo';
 // editor/render pickers (EditorTypography.ts/SidebarOptionsPanel.tsx's
 // VIEW_STYLE_OPTIONS) rather than shipping duplicate assets -- Alata, Geo,
 // Carter One, Ceviche One, Unica One, and Sniglet were new to the bundle.
+// Every family is the NORMALISED face (uiFontFaces.mjs): matched to Geo's
+// cap height and line box, so a container sized for one font holds all of
+// them at every UI scale. The plain families stay the editor's and the
+// visualizer's.
 export const UI_FONT_OPTIONS: Array<{ key: UiFontKey; label: string; family: string }> = [
-  { key: 'ibmplexsans', label: 'IBM Plex Sans', family: "'IBM Plex Sans', system-ui, sans-serif" },
-  { key: 'alata', label: 'Alata', family: "'Alata', system-ui, sans-serif" },
-  { key: 'geo', label: 'Geo', family: "'Geo', system-ui, sans-serif" },
-  { key: 'carterone', label: 'Carter One', family: "'Carter One', system-ui, sans-serif" },
-  { key: 'cevicheone', label: 'Ceviche One', family: "'Ceviche One', system-ui, sans-serif" },
-  { key: 'unicaone', label: 'Unica One', family: "'Unica One', system-ui, sans-serif" },
-  { key: 'sniglet', label: 'Sniglet', family: "'Sniglet', system-ui, sans-serif" },
-  { key: 'kellyslab', label: 'Kelly Slab', family: "'Kelly Slab', system-ui, sans-serif" },
-  { key: 'novamono', label: 'Nova Mono', family: "'Nova Mono', system-ui, sans-serif" },
-  { key: 'vt323', label: 'VT323', family: "'VT323', system-ui, sans-serif" },
-  { key: 'boogaloo', label: 'Boogaloo', family: "'Boogaloo', system-ui, sans-serif" },
-  { key: 'sourgummy', label: 'Sour Gummy', family: "'Sour Gummy', system-ui, sans-serif" },
+  { key: 'ibmplexsans', label: 'IBM Plex Sans', family: "'Thockdown UI IBM Plex Sans', system-ui, sans-serif" },
+  { key: 'alata', label: 'Alata', family: "'Thockdown UI Alata', system-ui, sans-serif" },
+  { key: 'geo', label: 'Geo', family: "'Thockdown UI Geo', system-ui, sans-serif" },
+  { key: 'carterone', label: 'Carter One', family: "'Thockdown UI Carter One', system-ui, sans-serif" },
+  { key: 'cevicheone', label: 'Ceviche One', family: "'Thockdown UI Ceviche One', system-ui, sans-serif" },
+  { key: 'unicaone', label: 'Unica One', family: "'Thockdown UI Unica One', system-ui, sans-serif" },
+  { key: 'sniglet', label: 'Sniglet', family: "'Thockdown UI Sniglet', system-ui, sans-serif" },
+  { key: 'kellyslab', label: 'Kelly Slab', family: "'Thockdown UI Kelly Slab', system-ui, sans-serif" },
+  { key: 'novamono', label: 'Nova Mono', family: "'Thockdown UI Nova Mono', system-ui, sans-serif" },
+  { key: 'vt323', label: 'VT323', family: "'Thockdown UI VT323', system-ui, sans-serif" },
+  { key: 'boogaloo', label: 'Boogaloo', family: "'Thockdown UI Boogaloo', system-ui, sans-serif" },
+  { key: 'sourgummy', label: 'Sour Gummy', family: "'Thockdown UI Sour Gummy', system-ui, sans-serif" },
 ];
 
 const FONT_FAMILY_BY_KEY: Record<UiFontKey, string> = {

@@ -1,4 +1,5 @@
 @import './uiFonts.css';
+@import './uiFontFaces.css';
 
 /* The interface's default font (tokens.css's --ui-font-family), carried by
    the package that sets it, so every app has it; the desktop also offers

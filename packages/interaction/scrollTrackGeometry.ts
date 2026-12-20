@@ -45,7 +45,8 @@ export function scrollTrackSizeFor(uiFontScale: number): ScrollTrackSize {
 /**
  * The largest UI font scale text inside a SLIDER PAIR is drawn at. A pair is
  * two controls stacked in one button's height, which does not grow with the
- * font (`--micro-height`), so past this their labels no longer fit.
+ * font (`--micro-height`), so past this their labels no longer fit. Tuned on Geo, and it holds for
+ * every UI font because they all share Geo's line box (look/uiFontFaces.mjs).
  */
 export const MICRO_UI_FONT_SCALE_MAX = 1.2
 
