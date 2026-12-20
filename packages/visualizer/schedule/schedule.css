@@ -37,6 +37,10 @@
 .timer-picker-grid > .timer-picker-half.timer-picker-action {
   grid-column: span 5;
 }
+.timer-picker-auto-icon {
+  margin-right: var(--spacing-regular);
+  font-size:    0.8em;
+}
 .timer-picker-label {
   display:         flex;
   align-items:     flex-end;
