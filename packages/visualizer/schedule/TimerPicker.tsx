@@ -3,7 +3,7 @@
  * Timer button is open (Dashboard.tsx), in both apps. A six-column grid
  * sitting at the bottom of the page, top to bottom:
  *
- * - on the phone, the AUTO entry first (timer.ts), then
+ * - on the phone, the AUTO entry first (timer.ts: editable, never deleted), then
  * - the QUICK ACCESS entries, two columns and half a row each. A tap sets
  *   the timer to the entry and closes the page. A hold EDITS the entry: its
  *   duration is loaded into the three fields and it shows pressed; a tap or
@@ -65,13 +65,13 @@ export function TimerPicker({ timer, onChange, onPicked, autoEntry = false, clas
   onChange: (update: (timer: TimerSettings) => TimerSettings) => void
   /** The page is done with: back to the dashboard. */
   onPicked: () => void
-  /** Lead with the AUTO entry (the phone): the timer's duration, which Android Auto shares; set, never edited or deleted. */
+  /** Lead with the AUTO entry (the phone): the timer's duration, which Android Auto shares; set and edited like any entry, never deleted. */
   autoEntry?: boolean
   className?: string
 }) {
   const [fields, setFields] = useState(ZERO)
-  /** The quick access entry being edited, by its duration (entries are unique). */
-  const [editing, setEditing] = useState<number | null>(null)
+  /** The entry being edited: a quick access entry by its duration (entries are unique), or the AUTO entry. */
+  const [editing, setEditing] = useState<number | 'auto' | null>(null)
   const total = fields.hours * 3600 + fields.minutes * 60 + fields.seconds
   const setTimerTo = (seconds: number) => {
     onChange((current) => ({ ...current, seconds, enabled: true }))
@@ -83,26 +83,29 @@ export function TimerPicker({ timer, onChange, onPicked, autoEntry = false, clas
       presets: normalizeQuick([...current.presets.filter((entry) => entry !== remove), ...(add === null ? [] : [add])]),
     }))
   }
-  const toggleEditing = (entry: number) => {
+  const toggleEditing = (entry: number | 'auto') => {
     if (editing === entry) {
       setEditing(null)
       return
     }
     setEditing(entry)
-    setFields(splitDuration(entry))
+    setFields(splitDuration(entry === 'auto' ? timer.seconds : entry))
   }
   return (
     <div className={`timer-picker ${className}`} role="group" aria-label="Timer">
       <div className="timer-picker-grid">
         {autoEntry ? (
-          <button
-            type="button"
-            className={`${BUTTON} timer-picker-half timer-picker-wide`}
-            aria-label={`${durationText(timer.seconds)}, shared with Android Auto: tap to set the timer`}
-            onClick={() => setTimerTo(timer.seconds)}
+          <TapHoldButton
+            className="timer-picker-btn timer-picker-half timer-picker-wide"
+            active={editing === 'auto'}
+            label={editing === 'auto'
+              ? `${durationText(timer.seconds)}, shared with Android Auto, being edited: tap or hold to stop editing`
+              : `${durationText(timer.seconds)}, shared with Android Auto: tap to set the timer, hold to edit`}
+            onTap={() => { if (editing === 'auto') setEditing(null); else setTimerTo(timer.seconds) }}
+            onHold={() => toggleEditing('auto')}
           >
             <span className="fa-solid fa-car timer-picker-auto-icon" aria-hidden="true" />{durationText(timer.seconds)}
-          </button>
+          </TapHoldButton>
         ) : null}
         {timer.presets.map((entry) => (
           <TapHoldButton
@@ -137,9 +140,11 @@ export function TimerPicker({ timer, onChange, onPicked, autoEntry = false, clas
         ) : (
           <button
             type="button"
-            className={`${BUTTON} timer-picker-half`}
-            aria-label={`Delete the quick access entry ${durationText(editing)}`}
+            className={`${BUTTON} timer-picker-half${editing === 'auto' ? ' is-dimmed' : ''}`}
+            aria-label={editing === 'auto' ? 'The Android Auto entry cannot be deleted' : `Delete the quick access entry ${durationText(editing)}`}
+            disabled={editing === 'auto'}
             onClick={() => {
+              if (editing === 'auto') return
               replaceQuick(editing, null)
               setEditing(null)
             }}
@@ -156,7 +161,8 @@ export function TimerPicker({ timer, onChange, onPicked, autoEntry = false, clas
               setTimerTo(total)
               return
             }
-            replaceQuick(editing, total)
+            if (editing === 'auto') onChange((current) => ({ ...current, seconds: total }))
+            else replaceQuick(editing, total)
             setEditing(null)
           }}
         >
