@@ -11,6 +11,7 @@ import { type CSSProperties, type ReactElement, type ReactNode, useEffect, useRe
 import { OptionsFixedSection } from '@thockdown/interaction/OptionsFixedSection'
 import { CompactScrollbarSlider } from '@thockdown/interaction/CompactScrollbarSlider'
 import { TapHoldButton } from '@thockdown/interaction/TapHoldButton'
+import { durationLabel, type TimerSettings } from '../schedule/timer'
 import { SetMark } from '@thockdown/visualizer/library/MusicSetRow'
 import { pressMusicSet } from '@thockdown/visualizer/sound/setPress'
 import { readNowPlaying, subscribeNowPlaying } from '@thockdown/visualizer/sound/nowPlaying'
@@ -390,15 +391,15 @@ export interface PhoneDockRow {
   onInfoToggle: () => void
 }
 
-export function DashboardDock({ page, onOpenPool, timeLeft, timerFace, timerLabel, stageChoices, phone, soundscape, soundscapeHeard, onSoundscapeTransport, onPause, soundscapeChannel, onSoundscapeChannel, soundscapeVolume, onSoundscapeVolume, onSoundscapeVolumeDragging, schedule, scheduleHeard, onScheduleToggle, visualizer }: {
+export function DashboardDock({ page, onOpenPool, timeLeft, timer, onTimerToggle, stageChoices, phone, soundscape, soundscapeHeard, onSoundscapeTransport, onPause, soundscapeChannel, onSoundscapeChannel, soundscapeVolume, onSoundscapeVolume, onSoundscapeVolumeDragging, schedule, scheduleHeard, onScheduleToggle, visualizer }: {
   /** The dashboard's page (dashboardPage.ts), which the buttons opening one show as pressed. */
   page: DashboardPage
   onOpenPool: (songId: number | null) => void
   /** The timer's time left (h:mm:ss), or null without one. */
   timeLeft: string | null
-  /** The timer button's face (its length, or off) and name. */
-  timerFace: string
-  timerLabel: string
+  /** The timer: a tap on its button opens the picker, a hold switches it on or off (dimmed while off). */
+  timer: TimerSettings
+  onTimerToggle: () => void
   /** The six factory soundstages: row 7's choices on the phone, the soundstage grid on the desktop. */
   stageChoices: readonly DockChoice[]
   /**
@@ -473,16 +474,16 @@ export function DashboardDock({ page, onOpenPool, timeLeft, timerFace, timerLabe
   const toggleMusicChannel = () => switchMusicChannel(!musicChannel, heard)
   // The timer's button: over the soundstage toggle on the phone, between the volumes on the desktop.
   const timerButton = (style: CSSProperties) => (
-    <button
-      type="button"
-      className={`${CHIP} soundkeeper-dock-text${page === 'timer' ? ' is-active' : ''}`}
+    <TapHoldButton
       style={style}
-      aria-pressed={page === 'timer'}
-      aria-label={timerLabel}
-      onClick={() => toggleDashboardPage('timer')}
+      active={page === 'timer'}
+      dimmed={!timer.enabled}
+      label={`Timer ${timer.enabled ? durationLabel(timer.seconds) : 'off'}: tap to choose, hold to switch it ${timer.enabled ? 'off' : 'on'}`}
+      onTap={() => toggleDashboardPage('timer')}
+      onHold={onTimerToggle}
     >
-      {timerFace}
-    </button>
+      <span className="fa-solid fa-stopwatch" aria-hidden="true" />
+    </TapHoldButton>
   )
   return (
     <div className="soundkeeper-dashboard-dock" role="group" aria-label="Dashboard">

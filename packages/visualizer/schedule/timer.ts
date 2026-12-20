@@ -3,9 +3,9 @@
  * plays) runs before it stops, and the one rule every end in the app fades
  * by.
  *
- * - One DURATION, picked from the fixed DURATIONS_SEC (10 seconds to 12
- *   hours, TimerPicker.tsx's TIMER_GRID), and the timer ENABLED or not:
- *   disabled plays until stopped, and keeps the duration for when it is
+ * - One DURATION, picked from the fixed DURATIONS_SEC (10 seconds to 24
+ *   hours, TimerPicker.tsx's TIMER_GRID), and the timer ENABLED or not
+ *   (a hold on the dock's timer button): disabled plays until stopped, and keeps the duration for when it is
  *   enabled again (`activeTimerSeconds`).
  * - The countdown runs in the native session (SoundscapeSession.java), which
  *   is handed the active duration and its fade: it starts when a soundscape
@@ -17,15 +17,15 @@
  */
 const H = 3600
 const M = 60
-/** The timer picker's grid (TimerPicker.tsx), four rows of six: every duration, in seconds, and 'off'. */
-export const TIMER_GRID: readonly (number | 'off')[] = [
-  90, 10 * M, 60 * M, 4 * H, 10 * H, 'off',
+/** The timer picker's grid (TimerPicker.tsx), four rows of six: every duration, in seconds. */
+export const TIMER_GRID: readonly number[] = [
+  90, 10 * M, 60 * M, 4 * H, 10 * H, 24 * H,
   30, 2 * M, 15 * M, 90 * M, 6 * H, 12 * H,
   15, 45, 3 * M, 30 * M, 2 * H, 8 * H,
   10, 20, 60, 5 * M, 45 * M, 3 * H,
 ]
 /** The durations a timer may be, in seconds. */
-export const DURATIONS_SEC: readonly number[] = TIMER_GRID.filter((cell): cell is number => cell !== 'off')
+export const DURATIONS_SEC: readonly number[] = TIMER_GRID
 
 export interface TimerSettings {
   /** The duration, in seconds: one of DURATIONS_SEC. */

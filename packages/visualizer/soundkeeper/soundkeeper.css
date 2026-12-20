@@ -123,6 +123,14 @@
   white-space:          nowrap;
 }
 
+/* A running timer's time left fills the play button: twice the dock's text. */
+.soundkeeper-dock-transport-time {
+  font-size:            calc(30px * var(--ui-font-scale));
+  font-variant-numeric: tabular-nums;
+  line-height:          1;
+  white-space:          nowrap;
+}
+
 /* The audio outputs, in place of the bottom rows: full buttons, six to a row. */
 .sidebar-plain-dock .soundkeeper-dock-outputs {
   display: grid;
