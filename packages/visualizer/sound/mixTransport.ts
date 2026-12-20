@@ -107,11 +107,22 @@ export function toggleMix(heard: boolean, setSoundscape: SoundscapeTransport, pa
   return 'play'
 }
 
-/** Switches the soundscape's channel; switched in while the mix plays, the soundscape joins it at once rather than waiting for the next play. */
+/**
+ * Switches the soundscape's channel; switched in while the mix plays, the
+ * soundscape joins it at once rather than waiting for the next play.
+ *
+ * A soundscape still playing with its channel out is not heard, so the mix
+ * can be silent with it playing; switching it in then makes the mix HEARD,
+ * and the music, if its channel is in, starts with it. Without that the
+ * transport would show playing over a music channel that is in and silent
+ * (docs/failure-log.md, 2026-12-20). The rule is the one every switch keeps:
+ * while the mix is heard, every channel switched in plays.
+ */
 export function switchSoundscapeChannel(on: boolean, heard: boolean, soundscape: RegularMode, setSoundscape: SoundscapeTransport, setChannel: (on: boolean) => void): void {
   ports.log(() => `switchSoundscapeChannel ${on} (mix heard ${heard}, soundscape ${soundscape})`)
   if (on && heard && soundscape !== 'playing') setSoundscape('playing')
   setChannel(on)
+  if (on && !heard && soundscape === 'playing') void readNowPlaying().startMusic()
 }
 
 /** Switches the music's channel; switched out, the music pauses, and switched in while the mix plays, it joins it at once. */
