@@ -718,7 +718,7 @@ export function DashboardDock({ page, onOpenPool, timeLeftMs, timer, onTimerTogg
       <PoolSources sources={narrowing?.sources ?? ''} open={page === 'tags'} style={at(5, 1, 12)} />
 
       {presetsOpen && phone ? (
-        <div className="soundkeeper-dock-presets" style={{ gridArea: '6 / 1 / span 2 / span 12' }} role="group" aria-label="Play presets" onClickCapture={(event) => {
+        <div className="soundkeeper-dock-presets" role="group" aria-label="Play presets" onClickCapture={(event) => {
           // The click that ends the hold opening this row is not a choice.
           if (!swallowClickRef.current) return
           swallowClickRef.current = false
@@ -729,7 +729,7 @@ export function DashboardDock({ page, onOpenPool, timeLeftMs, timer, onTimerTogg
             const preset = presetList.presets[index]
             if (!preset) {
               return (
-                <button key={`slot-${index}`} type="button" className={CHIP} aria-label={`Preset ${index + 1}: tap to save the current settings`} onClick={() => writePreset(index)}>
+                <button key={`slot-${index}`} type="button" className={`${CHIP} soundkeeper-dock-full`} style={at(6, 1 + 2 * index, 2, 2)} aria-label={`Preset ${index + 1}: tap to save the current settings`} onClick={() => writePreset(index)}>
                   <span className="fa-solid fa-plus" aria-hidden="true" />
                 </button>
               )
@@ -737,6 +737,8 @@ export function DashboardDock({ page, onOpenPool, timeLeftMs, timer, onTimerTogg
             return (
               <TapHoldButton
                 key={preset.id}
+                className="soundkeeper-dock-full"
+                style={at(6, 1 + 2 * index, 2, 2)}
                 active={presetList.active === index}
                 label={`Preset ${index + 1}: tap to select it, hold to save the current settings to it`}
                 onTap={() => {
