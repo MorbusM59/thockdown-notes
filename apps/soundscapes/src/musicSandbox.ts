@@ -26,6 +26,8 @@
  * - musicCatalog(json) / musicRotation(json): the library's two documents
  *   (musicLibrary.ts), the catalog whenever the page changes it, the
  *   rotation as stored;
+ * - musicSelect(json): which of the catalog's songs play and in what order,
+ *   changed away from the page (a listening preset), without the songs;
  * - musicPoolSet(setId): the song set the schedule plays, the pool while
  *   it is set (-1 for none: the catalog's own sets);
  * - musicNext(previousId): NEXT, the song to play after `previousId` (-1 at
@@ -64,7 +66,7 @@ import { RenderAheadEngine, runRenderTasks, type RenderedChunk } from '@thockdow
 import { StreamResampler } from '@thockdown/audio/resampler';
 import { getNextActiveSlotsForSelection, songArtistText, songTitleText } from '@thockdown/visualizer/shared/audioPlayer';
 import { EQ_BAND_FREQUENCIES_HZ, EQ_BAND_Q } from '@thockdown/visualizer/shared/musicEqCurve';
-import { adjacentGroup, chooseSong, likeSong, EMPTY_CATALOG, nextSong, poolOf, poolSourcesOf, sanitizeCatalog, withPoolFilter, sanitizeRotation, settleRotation, stepBackRotation, type MusicCatalog, type MusicRotation, type RotationMove } from './musicLibrary';
+import { adjacentGroup, chooseSong, likeSong, EMPTY_CATALOG, nextSong, poolOf, poolSourcesOf, sanitizeCatalog, withPoolFilter, withSelection, sanitizeRotation, settleRotation, stepBackRotation, type MusicCatalog, type MusicRotation, type RotationMove } from './musicLibrary';
 import { currentHistorySongId, emptyPlayHistory, forgetSong, pushPlayed, stepBack as stepBackHistory } from '@thockdown/visualizer/shared/musicPlayHistory';
 import { decodeFullScaleStereo, encodeHalfScaleStereo, toBase64 } from '@thockdown/soundscape/halfScalePcm';
 import { SpectrumFrames } from '@thockdown/visualizer/visualizer/spectrumFrames';
@@ -208,6 +210,12 @@ scope.musicSpectrum = (bands: number): string => {
 
 scope.musicCatalog = (json: string): string => {
   catalog = sanitizeCatalog(JSON.parse(json));
+  return 'ok';
+};
+
+/** Only which songs play, the catalog's songs as they are (musicLibrary.ts's withSelection). */
+scope.musicSelect = (json: string): string => {
+  catalog = withSelection(catalog, JSON.parse(json));
   return 'ok';
 };
 

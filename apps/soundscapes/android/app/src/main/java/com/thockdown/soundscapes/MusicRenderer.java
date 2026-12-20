@@ -222,15 +222,48 @@ final class MusicRenderer {
 
     /** The page's catalog (musicLibrary.ts's MusicCatalog as JSON), whenever it changes. */
     void setCatalog(String catalogJson) {
-        setCatalog(catalogJson, true);
-    }
-
-    void setCatalog(String catalogJson, boolean follow) {
         post(() -> {
             isolate.evaluateJavaScriptAsync("musicCatalog(" + JSONObject.quote(catalogJson) + ")").get();
             queued();
-            if (follow) followPool();
+            followPool();
         });
+    }
+
+    /**
+     * Which songs play (musicSandbox.ts's musicSelect, null to leave them)
+     * and the soundstage (null to leave it), changed away from the page AS ONE
+     * CHANGE: a song the new pool does not hold is left for its next pick,
+     * which is heard in the new stage, in one splice; only when the song stays
+     * is the stage spliced by itself. Without `follow`, startHome is the next
+     * command and does the same with its own pick.
+     */
+    void recall(String selectionJson, String stageJson, boolean follow) {
+        long askedNanos = System.nanoTime();
+        post(() -> {
+            if (selectionJson != null) {
+                isolate.evaluateJavaScriptAsync("musicSelect(" + JSONObject.quote(selectionJson) + ")").get();
+                queued();
+            }
+            if (stage != null && stageJson != null && !stageJson.equals(stage)) {
+                stage = stageJson;
+                stageUnheard = true;
+            }
+            if (follow) {
+                if (selectionJson != null) followPool();
+                hearStage();
+            }
+            PlaybackLog.add("recall: " + ((System.nanoTime() - askedNanos) / 1_000_000) + " ms, songs " + (selectionJson != null) + ", stage " + (stageJson != null));
+        });
+    }
+
+    /** `stage` was replaced by a recall and no configuration has carried it yet (hearStage). */
+    private boolean stageUnheard = false;
+
+    /** Splice in a recalled stage, unless a cut has carried it already. */
+    private void hearStage() throws Exception {
+        if (!stageUnheard) return;
+        settle();
+        configure(false);
     }
 
     /**
@@ -430,7 +463,10 @@ final class MusicRenderer {
                 else stepTo(song);
             };
             if (first) firstHome = pick;
-            else pick.run();
+            else {
+                pick.run();
+                hearStage();
+            }
         });
     }
 
@@ -484,6 +520,8 @@ final class MusicRenderer {
     void reEnter() {
         post(() -> {
             if (stage == null) return;
+            // Entering renders afresh: in the stage a recall just before it chose.
+            hearStage();
             settle();
             isolate.evaluateJavaScriptAsync("musicEnter()").get();
             output.armEntry();
@@ -747,6 +785,7 @@ final class MusicRenderer {
     }
 
     private void configure(boolean cut) throws Exception {
+        stageUnheard = false;
         String settings = "{\"stage\":" + stage + (cut ? ",\"cut\":true}" : "}");
         isolate.evaluateJavaScriptAsync("musicConfigure(" + JSONObject.quote(settings) + ")").get();
     }

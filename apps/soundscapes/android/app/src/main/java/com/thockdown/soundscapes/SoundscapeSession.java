@@ -433,6 +433,15 @@ final class SoundscapeSession {
         refreshService();
     }
 
+    /**
+     * The configuration last given to the output, whoever chose it, or null
+     * with none: the same one again is no change. Every change of soundscape
+     * made away from the page comes back from it once as the page's own
+     * (its engine follows the session), and taken for a new pick it faded the
+     * soundscape out and in a second time and restarted the timer.
+     */
+    private String inForce = null;
+
     /** Regular mode PLAYING (the engine opened its playback): its first configuration, which follows, enters it (awaitingEntry). */
     synchronized void play() {
         PlaybackLog.add("soundscape session: play (regular " + regular + ", channel " + channelOn() + ")");
@@ -470,6 +479,10 @@ final class SoundscapeSession {
             return;
         }
         if (renderer == null) return;
+        // The page following a change made here (a preset, next from the car)
+        // sends the soundscape it finds: the one in force already.
+        if (configuration.equals(inForce)) return;
+        inForce = configuration;
         // A change of soundscape is a new play: the timer counts from it.
         if (transitionSec > 0) startCountdown();
         // A change of soundscape: instant out, short in (docs/fades.md).
@@ -800,6 +813,7 @@ final class SoundscapeSession {
                 if (regular != Regular.PLAYING || output == null || renderer == null) return;
                 Entry next = SoundscapeSchedule.load(context).playingAt(System.currentTimeMillis() + left);
                 if (next != null) {
+                    inForce = next.configuration;
                     renderer.transition(next.configuration, fadeSec);
                     timerHandover = next;
                 } else {
@@ -844,7 +858,10 @@ final class SoundscapeSession {
             timerHandover = null;
             // The crossfade into the schedule is turned back to what plays.
             Entry own = find(regularId);
-            if (renderer != null && own != null) renderer.transition(own.configuration, Fades.SHORT_SEC);
+            if (renderer != null && own != null) {
+                inForce = own.configuration;
+                renderer.transition(own.configuration, Fades.SHORT_SEC);
+            }
         }
         if (timerFade != null) main.removeCallbacks(timerFade);
         if (timerEnd != null) main.removeCallbacks(timerEnd);
@@ -945,6 +962,7 @@ final class SoundscapeSession {
             // gain moving from the old entry's to the new one's over the same
             // span. The old entry's gain is first brought to what it is at the
             // phone's volume now, as the phone steps up under it.
+            inForce = scheduled.configuration;
             renderer.transition(scheduled.configuration, fadeSec);
             output.setVolume(beforeGain, 0);
             output.setVolume(outputVolume(), fadeSec / 3);
@@ -990,6 +1008,7 @@ final class SoundscapeSession {
      * never moves under audio that is heard.
      */
     private void change(String configuration, double outSec, double inSec, boolean fromSilence) {
+        inForce = configuration;
         Runnable enter = () -> {
             DeviceVolume.atSilence();
             output.setVolume(outputVolume(), 0);
@@ -1094,6 +1113,7 @@ final class SoundscapeSession {
         final SoundscapeRenderer[] self = new SoundscapeRenderer[1];
         renderer = self[0] = new SoundscapeRenderer(context, output, message -> failed(self[0], message));
         if (spectrumBands > 0 || signals) renderer.setVisuals(spectrumBands, signals, this::visuals);
+        inForce = entry == null ? null : entry.configuration;
         if (entry != null) renderer.configure(entry.configuration);
     }
 
@@ -1110,6 +1130,7 @@ final class SoundscapeSession {
 
     /** Close the output and the renderer and stop the service. */
     private void close() {
+        inForce = null;
         if (renderer != null) {
             renderer.close();
             renderer = null;
@@ -1123,8 +1144,44 @@ final class SoundscapeSession {
         SoundscapePlaybackService.sourceChanged(context, false);
     }
 
-    /** Store the list and the soundscape last chosen, for a client that asks before the page has run. */
-    private void saveLibrary() {
+    private static final java.util.concurrent.ExecutorService WRITER = java.util.concurrent.Executors.newSingleThreadExecutor(runnable -> {
+        Thread thread = new Thread(runnable, "soundscape-state-writer");
+        thread.setDaemon(true);
+        thread.setPriority(Thread.MIN_PRIORITY);
+        return thread;
+    });
+    /** A save is queued on WRITER and has not read the state yet: it will store this change too. */
+    private boolean saveQueued = false;
+
+    /**
+     * Store the list and the soundscape last chosen, for a client that asks
+     * before the page has run. Behind whatever changed, and once for changes
+     * made together: the list holds every soundscape's whole configuration,
+     * and building its text took longer than the change it followed.
+     */
+    private synchronized void saveLibrary() {
+        if (saveQueued) return;
+        saveQueued = true;
+        WRITER.execute(this::storeLibrary);
+    }
+
+    private void storeLibrary() {
+        List<Entry> entries;
+        String regularId;
+        String regularName;
+        float masterVolume;
+        double timerSec;
+        double timerFadeSec;
+        // The list is replaced, never changed in place, so the text is built outside the lock.
+        synchronized (this) {
+            saveQueued = false;
+            entries = this.entries;
+            regularId = this.regularId;
+            regularName = this.regularName;
+            masterVolume = this.masterVolume;
+            timerSec = this.timerSec;
+            timerFadeSec = this.timerFadeSec;
+        }
         try {
             JSONArray array = new JSONArray();
             for (Entry entry : entries) {

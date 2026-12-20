@@ -55,6 +55,9 @@ final class MusicSession {
         /** The catalog changed away from the page (`editCatalog`): the page reloads it. */
         void onCatalog(String catalogJson);
 
+        /** Only which songs play changed (`recall`): ListeningPresets.selection as JSON, for the page's copy of the catalog. */
+        void onSelection(String selectionJson);
+
         /** The music channel was switched (the page's own switch included): the page's toggle follows. */
         void onChannel(boolean on);
 
@@ -182,9 +185,39 @@ final class MusicSession {
         if (listener == null) setSpectrum(0);
     }
 
-    /** The catalog as stored (an empty one before the page has written any). */
-    synchronized String catalog() {
-        return read(CATALOG_FILE, EMPTY_CATALOG);
+    /** The catalog as text (an empty one before the page has written any). */
+    String catalog() {
+        return document().text();
+    }
+
+    /** Which songs play and in what order, the caller's own copy (ListeningPresets.selection). */
+    org.json.JSONObject selection() throws org.json.JSONException {
+        return document().selection();
+    }
+
+    /**
+     * THE CATALOG in force, the one copy everything reads: loaded from its
+     * file once, then replaced by every change, the file written behind it on
+     * WRITER. Its songs by id are what the notification, the lock screen and
+     * the widget look the song heard up in (heardEntry), on the main thread,
+     * which draws the WebView's frames: each such read used to load and parse
+     * the whole file, 150-250 ms on a phone with a large library, and the
+     * visualizer stalled for that long on every song change (the Frames log,
+     * 2026-12-06). So it is parsed where it arrives, off the main thread.
+     */
+    private volatile CatalogDocument catalog = null;
+
+    private synchronized CatalogDocument document() {
+        if (catalog == null) catalog = CatalogDocument.of(read(CATALOG_FILE, EMPTY_CATALOG));
+        return catalog;
+    }
+
+    private void keep(CatalogDocument next) {
+        catalog = next;
+        // One superseded before its turn is not written: the next write holds it.
+        WRITER.execute(() -> {
+            if (catalog == next) write(CATALOG_FILE, next.text());
+        });
     }
 
     /** The rotation as stored, for the page to show the pool's order. */
@@ -202,65 +235,49 @@ final class MusicSession {
     private static final java.util.concurrent.ExecutorService WRITER = java.util.concurrent.Executors.newSingleThreadExecutor(runnable -> {
         Thread thread = new Thread(runnable, "music-state-writer");
         thread.setDaemon(true);
+        thread.setPriority(Thread.MIN_PRIORITY);
         return thread;
     });
 
-    /**
-     * THE CATALOG'S SONGS BY ID, kept beside the stored catalog so that what
-     * the notification, the lock screen and the widget read of the song heard
-     * (heardEntry) is a lookup. Those run on the main thread, which draws the
-     * WebView's frames, and read the song two or three times per refresh: each
-     * read used to load and parse the whole catalog file, 150-250 ms on a
-     * phone with a large library, and the visualizer stalled for that long on
-     * every song change (the Frames log, 2026-12-06). Built where the catalog
-     * is written (off the main thread), or once from the file on first use.
-     */
-    private java.util.Map<Integer, org.json.JSONObject> songsById = null;
-
-    // Read the order alongside the song index, not by reparsing the catalog on every menu refresh.
-    private String playMode = "mix";
-
-    synchronized String playMode() {
-        songsById();
-        return playMode;
+    String playMode() {
+        return document().json().optString("playMode", "mix");
     }
 
-    private java.util.Map<Integer, org.json.JSONObject> indexSongs(String catalogJson) {
-        java.util.Map<Integer, org.json.JSONObject> index = new java.util.HashMap<>();
-        try {
-            org.json.JSONObject catalog = new org.json.JSONObject(catalogJson);
-            playMode = catalog.optString("playMode", "mix");
-            org.json.JSONArray songs = catalog.getJSONArray("songs");
-            for (int at = 0; at < songs.length(); at += 1) {
-                org.json.JSONObject song = songs.getJSONObject(at);
-                index.put(song.getInt("id"), song);
-            }
-        } catch (org.json.JSONException unreadable) {
-            // An unreadable catalog names nothing.
+    /** The page's catalog, whole: kept, and given to the renderer if music plays. */
+    void setCatalog(String catalogJson) {
+        CatalogDocument next = CatalogDocument.of(catalogJson);
+        // Parsed here, on the page's plugin thread, not under the session's lock.
+        next.songs();
+        synchronized (this) {
+            keep(next);
+            if (renderer != null) renderer.setCatalog(catalogJson);
         }
-        return index;
-    }
-
-    private synchronized java.util.Map<Integer, org.json.JSONObject> songsById() {
-        if (songsById == null) songsById = indexSongs(catalog());
-        return songsById;
-    }
-
-    /** The page's catalog, whole: stored, and given to the renderer if music plays. */
-    synchronized void restoreCatalog(String catalogJson, boolean starting) {
-        setCatalog(catalogJson, !starting);
-        if (listener != null) listener.onCatalog(catalogJson);
-    }
-
-    synchronized void setCatalog(String catalogJson) {
-        setCatalog(catalogJson, true);
-    }
-
-    private void setCatalog(String catalogJson, boolean follow) {
-        write(CATALOG_FILE, catalogJson);
-        songsById = indexSongs(catalogJson);
-        if (renderer != null) renderer.setCatalog(catalogJson, follow);
         SoundscapePlaybackService.catalogChanged();
+    }
+
+    /**
+     * WHICH SONGS PLAY AND HOW, changed away from the page (a listening
+     * preset, the car's library): `selection` (ListeningPresets.selection)
+     * and the soundstage `stageId` (null to leave it) reach the renderer as
+     * one change, without the songs, which it has. `starting` when startHome
+     * follows, which picks the song. Returns what tells the page, for the
+     * caller to run once every part of its change has been asked for.
+     */
+    synchronized Runnable recall(org.json.JSONObject selection, String stageId, boolean starting) throws org.json.JSONException {
+        CatalogDocument next = document().select(selection);
+        boolean songs = next != catalog;
+        if (songs) keep(next);
+        ensureCycle();
+        int at = stageId == null ? -1 : java.util.Arrays.asList(cycleIds).indexOf(stageId);
+        if (at >= 0) keepStage(at);
+        if (renderer != null) renderer.recall(songs ? selection.toString() : null, at < 0 || scheduledRun ? null : cycleStages[at], !starting);
+        return () -> {
+            synchronized (MusicSession.this) {
+                if (songs && listener != null) listener.onSelection(selection.toString());
+                if (at >= 0) tellStage();
+            }
+            if (songs) SoundscapePlaybackService.catalogChanged();
+        };
     }
 
     /** Start or resume the music with the soundstage last played (the car's play, as the page's startMusic); nothing with its channel switched out. */
@@ -422,7 +439,10 @@ final class MusicSession {
     synchronized void pickStage(String id) {
         ensureCycle();
         int at = java.util.Arrays.asList(cycleIds).indexOf(id);
-        if (at >= 0) selectStage(at);
+        if (at < 0) return;
+        keepStage(at);
+        if (renderer != null && !scheduledRun) renderer.setStage(cycleStages[at]);
+        tellStage();
     }
 
     /** The selected soundstage, including a cycle restored before the page opens. */
@@ -441,15 +461,18 @@ final class MusicSession {
         ensureCycle();
         if (cycleIds.length == 0) return;
         int at = java.util.Arrays.asList(cycleIds).indexOf(cycleActiveId);
-        int next = Math.floorMod(at + direction, cycleIds.length);
-        selectStage(next);
+        pickStage(cycleIds[Math.floorMod(at + direction, cycleIds.length)]);
     }
 
-    private void selectStage(int next) {
-        cycleActiveId = cycleIds[next];
+    /** The cycle's stage `at` becomes the active one; the caller gives it to the renderer and then tells the page. */
+    private void keepStage(int at) {
+        cycleActiveId = cycleIds[at];
         carPreferences().edit().putString("activeStage", cycleActiveId).apply();
-        activeStageName = cycleNames[next];
-        setStage(cycleStages[next]);
+        activeStageName = cycleNames[at];
+        setStoredStage(cycleStages[at]);
+    }
+
+    private void tellStage() {
         if (listener != null) listener.onStage(cycleActiveId);
         else carPreferences().edit().putString("stage", cycleActiveId).apply();
         SoundscapePlaybackService.refreshIfRunning();
@@ -536,7 +559,7 @@ final class MusicSession {
         PlaybackLog.add("music session: channel " + on + " (was " + channelOn() + ")");
         if (channelOn() == on) return;
         channel = on;
-        write(CHANNEL_FILE, on ? "on" : "off");
+        WRITER.execute(() -> write(CHANNEL_FILE, on ? "on" : "off"));
         if (listener != null) listener.onChannel(on);
         SoundscapePlaybackService.refreshIfRunning();
         if (on) {
@@ -949,7 +972,8 @@ final class MusicSession {
     private void setStoredStage(String stageJson) {
         if (stageJson.equals(stage)) return;
         stage = stageJson;
-        write(STAGE_FILE, stageJson);
+        // Behind the change: a write waits for the disk, and the sound would wait with it.
+        WRITER.execute(() -> write(STAGE_FILE, stageJson));
     }
 
     /** Whether there is music, playing or paused, in the mix (the service and its controls follow it). */
@@ -970,7 +994,7 @@ final class MusicSession {
     /** The heard song's catalog entry (musicLibrary.ts's CatalogSong: title, artist, album, durationSec), or null. */
     synchronized org.json.JSONObject heardEntry() {
         if (heardId == null) return null;
-        org.json.JSONObject song = songsById().get(heardId);
+        org.json.JSONObject song = document().songs().get(heardId);
         if (song == null) return null;
         // What the catalog lacks (a song whose tags the page has not read yet), from the file itself.
         org.json.JSONObject tags = fileTags.get(heardId);
@@ -1161,7 +1185,7 @@ final class MusicSession {
                     boolean sameSong = java.util.Objects.equals(songId, heardId);
                     double expected = heardSeconds + (double) (frame - heardFrame) / output.sampleRate;
                     // Indexed here, off the main thread, before the refresh reads it.
-                    if (!sameSong) songsById();
+                    if (!sameSong) document().songs();
                     if (!sameSong || Math.abs(seconds - expected) > SEEK_NOTICED_SEC) SoundscapePlaybackService.refreshIfRunning();
                     heardId = songId;
                     heardSeconds = seconds;
@@ -1248,10 +1272,11 @@ final class MusicSession {
             @Override
             public void onCatalogEdited(String catalogJson) {
                 Listener current;
+                CatalogDocument next = CatalogDocument.of(catalogJson);
+                next.songs();
                 synchronized (MusicSession.this) {
                     if (renderer != self[0]) return;
-                    write(CATALOG_FILE, catalogJson);
-                    songsById = indexSongs(catalogJson);
+                    keep(next);
                     current = listener;
                 }
                 SoundscapePlaybackService.refreshIfRunning();

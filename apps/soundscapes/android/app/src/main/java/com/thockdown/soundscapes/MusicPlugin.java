@@ -153,6 +153,14 @@ public class MusicPlugin extends Plugin {
         }
 
         @Override
+        public void onSelection(String selectionJson) {
+            JSObject data = new JSObject();
+            data.put("selection", selectionJson);
+            // The catalog's own event, so the two kinds of change reach the page in the order they were made.
+            notifyListeners("catalog", data, true);
+        }
+
+        @Override
         public void onChannel(boolean on) {
             JSObject data = new JSObject();
             data.put("on", on);
