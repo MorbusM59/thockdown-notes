@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { poolOf, poolSourcesOf, withLibraryChoice, type MusicCatalog } from './musicLibrary';
+import { poolOf, poolSourcesOf, withDrawableLibraryChoice, withLibraryChoice, type MusicCatalog } from './musicLibrary';
 import { poolFromPlaying } from '@thockdown/visualizer/shared/poolQueue';
 import {
   poolListGroups, poolSectionChoice, poolSectionText, poolSubsectionChoice, poolSubsectionText, SLICE_ALBUM_START, SLICE_ARTIST_START,
@@ -65,6 +65,20 @@ describe('narrowing the pool from its dividers', () => {
       visit(whole, 0);
     });
   }
+
+  it('drops a narrowing no divider could draw, so it can always be tapped back', () => {
+    const house = withLibraryChoice(catalog, ['folder', 'Music/House']);
+    expect(withDrawableLibraryChoice(house)).toBe(house);
+    // Another play order groups by artist: no folder divider is drawn.
+    expect(withDrawableLibraryChoice({ ...house, playMode: 'mix' }).libraryChoice).toBeUndefined();
+    const moby = withLibraryChoice({ ...catalog, playMode: 'artist' }, ['artist', 'Moby']);
+    expect(withDrawableLibraryChoice(moby)).toBe(moby);
+    expect(withDrawableLibraryChoice({ ...moby, playMode: 'folder' }).libraryChoice).toBeUndefined();
+    // Nothing in the active sets is under it any more.
+    expect(withDrawableLibraryChoice({ ...moby, activeSetIds: [2] }).libraryChoice).toBeUndefined();
+    // The text filter does not count: the pool rule plays out an emptied pool, and the filter is shown.
+    expect(withDrawableLibraryChoice({ ...moby, filter: { query: 'nothing matches', enabled: true } })).toEqual({ ...moby, filter: { query: 'nothing matches', enabled: true } });
+  });
 
   it('names how the pool was built', () => {
     expect(poolSourcesOf(withLibraryChoice({ ...catalog, tagFilters: [{ kind: 'genre', name: 'DnB' }] }, ['folder', 'Music/House'])))

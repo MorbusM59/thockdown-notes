@@ -43,21 +43,6 @@
   pointer-events: none;
 }
 
-/* A section heading narrowing the pool dashes its container's frame
-   instead (PoolSongList.tsx's groupNarrowing). */
-.pool-list-entry .sidebar-options-section-heading.is-narrowing::before {
-  content: none;
-}
-
-.pool-list-slice.is-narrowing-group {
-  border-left-style:  dashed;
-  border-right-style: dashed;
-  border-color:       var(--color-text-80);
-}
-
-.pool-list-slice.is-narrowing-group.is-start { border-top-style:    dashed; }
-.pool-list-slice.is-narrowing-group.is-end   { border-bottom-style: dashed; }
-
 /* A song is one cell: its title, cut with an ellipsis, and its duration at
    the cell's end, which its remove action replaces on hover. */
 /* One class more than the centred display cell's rule further down, which it must beat. */
@@ -234,21 +219,6 @@
   visibility:     hidden;
   pointer-events: none;
 }
-
-/* A section heading narrowing the pool dashes its container's frame
-   instead (PoolSongList.tsx's groupNarrowing). */
-.pool-list-entry .sidebar-options-section-heading.is-narrowing::before {
-  content: none;
-}
-
-.pool-list-slice.is-narrowing-group {
-  border-left-style:  dashed;
-  border-right-style: dashed;
-  border-color:       var(--color-text-80);
-}
-
-.pool-list-slice.is-narrowing-group.is-start { border-top-style:    dashed; }
-.pool-list-slice.is-narrowing-group.is-end   { border-bottom-style: dashed; }
 
 
 /* A divider narrows the pool to its songs on a tap (PoolSongList.tsx's

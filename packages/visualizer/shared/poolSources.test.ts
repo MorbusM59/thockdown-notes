@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { libraryChoiceText, poolIsNarrowed, poolSourcesText, sameLibraryChoice } from './poolSources'
+import { libraryChoiceText, poolIsNarrowed, poolSourcesText, sameLibraryChoice, type PoolSourceFacts } from './poolSources'
+import cases from './poolSourcesCases.json'
 
 const sets = [{ slot: 11, name: 'Set A' }, { slot: 12, name: 'Set B' }]
 
@@ -31,5 +32,13 @@ describe('library choices', () => {
     expect(sameLibraryChoice(null, undefined)).toBe(true)
     expect(poolIsNarrowed({ choice: null, tags: [] })).toBe(false)
     expect(poolIsNarrowed({ choice: null, tags: ['DnB'] })).toBe(true)
+  })
+})
+
+describe('the shared cases (poolSourcesCases.json, also run by PoolSourcesTest.java)', () => {
+  it('names every case as the file says', () => {
+    for (const { facts, text } of cases.cases) {
+      expect(poolSourcesText({ sets: cases.sets, ...(facts as Omit<PoolSourceFacts, 'sets'>) })).toBe(text)
+    }
   })
 })

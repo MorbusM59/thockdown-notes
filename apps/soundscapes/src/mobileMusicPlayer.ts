@@ -54,6 +54,7 @@ import {
   type MusicRotation,
   poolSourcesOf,
   withLibraryChoice,
+  withDrawableLibraryChoice,
 } from './musicLibrary'
 import { loadMusicLibrary, type NativeMusicPlugin, type ScannedSong } from './nativeMusic'
 import { scanFolder } from './folderScan'
@@ -204,6 +205,7 @@ async function playSong(songId: number): Promise<void> {
 }
 
 function commit(next: MusicCatalog): void {
+  next = withDrawableLibraryChoice(next)
   if (next === catalog) return
   catalog = next
   writeCatalog()
