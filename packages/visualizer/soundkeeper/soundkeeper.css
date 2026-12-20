@@ -194,3 +194,39 @@
 .soundkeeper-info-description {
   font-style: italic;
 }
+
+/* The audio outputs (OutputPicker.tsx), the dashboard's page: six columns
+   of the panel's cells, the outputs' rows placed by the component; the
+   name is a text button whose name wraps onto a second line before it is
+   cut. */
+.soundkeeper-outputs {
+  container-type: inline-size;
+  width:          100%;
+}
+.soundkeeper-outputs-grid {
+  --outputs-cell:        calc((100cqw - 5 * var(--toolbar-options-gap)) / 6);
+  display:               grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-auto-rows:        var(--outputs-cell);
+  gap:                   var(--toolbar-options-gap);
+}
+.soundkeeper-outputs-grid > * {
+  width:      100%;
+  height:     100%;
+  min-width:  0;
+  font-size:  var(--btn-large-icon-size);
+}
+.soundkeeper-outputs-grid > .soundkeeper-outputs-name {
+  aspect-ratio: auto;
+  padding:      0 var(--spacing-regular);
+  font-size:    calc(var(--outputs-cell) * 0.22);
+  line-height:  1.15;
+}
+.soundkeeper-outputs-name-text {
+  display:            -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow:           hidden;
+  overflow-wrap:      anywhere;
+  text-align:         center;
+}
