@@ -1009,6 +1009,14 @@ final class MusicSession {
         }
     };
 
+    /**
+     * Whether the song heard can be shown whole: one is heard and its file was read for tags and cover
+     * (onFileTags, which answers for every song started, with nothing found as much as with a cover).
+     */
+    synchronized boolean heardComplete() {
+        return heardId != null && fileTags.containsKey(heardId);
+    }
+
     /** The heard song's embedded cover, or null (none, not read yet, or nothing heard): the lock screen shows the logo. */
     synchronized android.graphics.Bitmap heardCover() {
         return heardId == null ? null : covers.get(heardId);
