@@ -23,7 +23,7 @@ export type NowPlaying = {
    * write to it: a song finishing, being skipped or (un)favourited always
    * hands over a new `song`.
    */
-  pool: { slots: readonly PlaylistSlot[]; active: readonly PlaylistSlot[]; counts: PlaylistCountsResult; filter: MusicPoolFilter; playMode: PlayMode; playOrder: PlayOrder
+  pool: { active: readonly PlaylistSlot[]; counts: PlaylistCountsResult; filter: MusicPoolFilter; playMode: PlayMode; playOrder: PlayOrder
     /**
      * What narrows the pool beyond its sets and filter, where the app has
      * such narrowing (the phone): the library choice (an artist, an album or

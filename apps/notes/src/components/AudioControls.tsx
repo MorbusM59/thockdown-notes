@@ -967,7 +967,7 @@ export const AudioControls = memo(function AudioControls({
     filterRef.current = filter
     onPoolFilterChange(filter)
   }, [onPoolFilterChange])
-  const publishedPool = useMemo(() => ({ slots: poolSlots, active: activeSlots, counts, filter: poolFilter, playMode, playOrder }), [poolSlots, activeSlots, counts, poolFilter, playMode, playOrder])
+  const publishedPool = useMemo(() => ({ active: activeSlots, counts, filter: poolFilter, playMode, playOrder }), [activeSlots, counts, poolFilter, playMode, playOrder])
   const publishedLevels = useMemo(() => ({ volume, reverb: reverbAmount, room: reverbRoom }), [volume, reverbAmount, reverbRoom])
   const publishedSetLevel = useCallback((level: keyof SoundLevels, fraction: number) => { mediaActionsRef.current.setLevel(level, fraction) }, [])
   useEffect(() => {

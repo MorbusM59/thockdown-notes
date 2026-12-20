@@ -435,11 +435,10 @@ function shownSongEntry(): MusicSongEntry | null {
 }
 
 function publish(): void {
-  const slots = catalog.sets.map((set) => set.slot)
   publishNowPlaying({
     ...actions,
     song: shownSongEntry(),
-    pool: { slots, active: catalog.activeSetIds, counts: setCounts(catalog), filter: catalog.filter, playMode: catalog.playMode, playOrder: playOrderOf(catalog.playMode),
+    pool: { active: catalog.activeSetIds, counts: setCounts(catalog), filter: catalog.filter, playMode: catalog.playMode, playOrder: playOrderOf(catalog.playMode),
       narrowing: { choice: catalog.libraryChoice ?? null, tags: catalog.tagFilters?.map((tag) => tag.name) ?? [], sources: poolSourcesOf(catalog) } },
     musicSets: catalog.sets,
     levels,
