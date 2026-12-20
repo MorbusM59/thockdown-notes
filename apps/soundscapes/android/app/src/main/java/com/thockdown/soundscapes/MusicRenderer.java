@@ -239,10 +239,13 @@ final class MusicRenderer {
      */
     void recall(String selectionJson, String stageJson, boolean follow) {
         long askedNanos = System.nanoTime();
+        if (selectionJson != null) traceStep("preset");
         post(() -> {
             if (selectionJson != null) {
+                trace("command runs");
                 isolate.evaluateJavaScriptAsync("musicSelect(" + JSONObject.quote(selectionJson) + ")").get();
                 queued();
+                trace("songs selected");
             }
             if (stage != null && stageJson != null && !stageJson.equals(stage)) {
                 stage = stageJson;
@@ -646,6 +649,7 @@ final class MusicRenderer {
         stepsTraced = 0;
         settle();
         configure(true);
+        trace("cut");
         // A lane held silent for this change (LaneFade.holdSilent) rises from its first frame.
         output.armEntry();
         if (decoder != null) handOver(first);
@@ -664,7 +668,6 @@ final class MusicRenderer {
             PlaybackLog.add("music renderer: picked nothing: " + isolate.evaluateJavaScriptAsync("musicPoolReport()").get());
         }
         rotated();
-        trace("rotation reported");
         return song;
     }
 
@@ -674,10 +677,89 @@ final class MusicRenderer {
         return new Song(song.getInt("id"), Uri.parse(song.getString("uri")));
     }
 
-    private void rotated() throws Exception {
-        listener.onRotation(isolate.evaluateJavaScriptAsync("musicRotationJson()").get());
-        queued();
-        prepareNext();
+    /** The rotation moved: the session is told, and the next song opened ahead, once the sound is safe (settleOwed). */
+    private void rotated() {
+        rotationOwed = true;
+        queueOwed = true;
+        openOwed = true;
+    }
+
+    /** The queue, or the song it starts from, changed: the media session is told once the sound is safe (settleOwed). */
+    private void queued() {
+        queueOwed = true;
+    }
+
+    private boolean rotationOwed = false;
+    private boolean queueOwed = false;
+    /** The song after the one being decoded may be another: to be opened ahead (prepareNext). */
+    private boolean openOwed = false;
+    /** The song being decoded, and the one opened ahead, have their tags and frame index to read. */
+    private boolean readsOwed = false;
+
+    /**
+     * THE SOUND FIRST, THE BOOKKEEPING AFTER. A change of song owes the
+     * session the rotation (stored, and sent to the page) and the queue, and
+     * the song after the new one its file opened ahead. None of it is heard,
+     * and on a phone it took about 300 ms, all of it before the new song's
+     * file was opened; worse, the file opened ahead was then the one after
+     * the song being LEFT, so it was read and thrown away while the song
+     * asked for waited on the same storage and decoders. So every mover only
+     * notes what it owes, and the loop pays it once the change's first chunks
+     * are out, ONE DEBT A PASS, each a round trip or two to the sandbox and
+     * less than the decoded batch a pass takes anyway: the file opened ahead
+     * first (a second press of next may follow at once, and waits for that
+     * file otherwise), then the rotation and the queue, which the screen
+     * shows. The files' tags and index, which take the processor for longer,
+     * wait until the lane holds PACE_FLOOR_SEC more than the device's buffer.
+     * Several changes in a row owe it once.
+     *
+     * @return whether a debt was paid: there may be another.
+     */
+    private boolean settleOwed(boolean idle) throws Exception {
+        if (openOwed) {
+            openOwed = false;
+            readsOwed = true;
+            prepareNext();
+            return true;
+        }
+        if (rotationOwed) {
+            rotationOwed = false;
+            listener.onRotation(isolate.evaluateJavaScriptAsync("musicRotationJson()").get());
+            return true;
+        }
+        if (queueOwed) {
+            queueOwed = false;
+            listener.onQueue(isolate.evaluateJavaScriptAsync("musicQueueJson(" + QUEUE_LIMIT + "," + heardId + ")").get());
+            return true;
+        }
+        if (readsOwed && (idle || laneHolds(PACE_FLOOR_SEC))) {
+            readFiles();
+            return true;
+        }
+        return false;
+    }
+
+    private void readFiles() {
+        readsOwed = false;
+        Song ahead;
+        synchronized (preparedLock) {
+            ahead = preparedSong;
+        }
+        readFile(decoding);
+        // The next song's too, so the lock screen has its tags and cover when it starts rather than after.
+        readFile(ahead);
+    }
+
+    /** The tags and cover of `song`, and a VBR mp3's frame index, so a jump in it lands on the exact frame: each on its own low-priority thread. */
+    private void readFile(Song song) {
+        if (song == null) return;
+        readTags(song);
+        Mp3FrameIndex.prepare(context, song.uri);
+    }
+
+    /** Whether the lane holds `sec` more than the device's own buffer. */
+    private boolean laneHolds(double sec) {
+        return output.queuedFrames() > Math.round((output.committedSec() + sec) * output.sampleRate);
     }
 
     /**
@@ -698,10 +780,6 @@ final class MusicRenderer {
             if (want == null || !running) return;
             preparedSong = want;
         }
-        // Its tags and cover too, so the lock screen has them when the song starts rather than after; and a VBR mp3's
-        // frame index, so a jump in it lands on the exact frame.
-        readTags(want);
-        Mp3FrameIndex.prepare(context, want.uri);
         Song target = want;
         PREPARE.execute(() -> {
             SongStream opened;
@@ -748,10 +826,6 @@ final class MusicRenderer {
 
     /** How many songs of the queue a media session is shown (Android Auto's Up next). */
     private static final int QUEUE_LIMIT = 30;
-
-    private void queued() throws Exception {
-        listener.onQueue(isolate.evaluateJavaScriptAsync("musicQueueJson(" + QUEUE_LIMIT + "," + heardId + ")").get());
-    }
 
     /** Called by the output as it plays. */
     void wake() {
@@ -809,15 +883,7 @@ final class MusicRenderer {
         ended = false;
         Exception unplayable = null;
         int passedOver = 0;
-        // Every song of the pool may be tried once: a run of unplayable files
-        // (a whole album in a format that cannot be decoded) longer than a
-        // fixed count stopped the music while playable songs were left.
         int tries = MAX_UNPLAYABLE;
-        try {
-            tries = Math.max(tries, Integer.parseInt(isolate.evaluateJavaScriptAsync("musicPoolSize()").get()));
-        } catch (NumberFormatException unread) {
-            // The fixed count.
-        }
         for (; song != null && passedOver < tries; passedOver += 1) {
             decoding = song;
             uris.put(song.id, song.uri);
@@ -830,16 +896,16 @@ final class MusicRenderer {
                     decoder = SongStream.open(context, song.uri, (long) (seconds * 1_000_000));
                     trace("decoder open");
                 }
-                // Off the playback path: opening the file for its tags must never delay a start or a skip.
-                // A song prepareNext already queued the read for is not read twice.
-                readTags(song);
-                Mp3FrameIndex.prepare(context, song.uri);
                 cueOffsetFrames = Math.round(seconds * output.sampleRate);
-                prepareNext();
+                openOwed = true;
                 return;
             } catch (Exception error) {
                 // A song that cannot be decoded is passed over, as if it had played.
                 closeDecoder();
+                // Every song of the pool may be tried once: a run of unplayable files
+                // (a whole album in a format that cannot be decoded) longer than a
+                // fixed count stopped the music while playable songs were left.
+                if (unplayable == null) tries = Math.max(tries, poolSize());
                 unplayable = error;
                 song = next(song.id);
                 seconds = 0;
@@ -860,6 +926,14 @@ final class MusicRenderer {
         // clock of the last song heard running on past its end (a playing
         // lane, a peak of 0), so the music stops, saying why.
         throw new NothingToPlay("Nothing to play: " + passedOver + " songs in a row could not be opened, the last with " + unplayable);
+    }
+
+    private int poolSize() throws Exception {
+        try {
+            return Integer.parseInt(isolate.evaluateJavaScriptAsync("musicPoolSize()").get());
+        } catch (NumberFormatException unread) {
+            return 0;
+        }
     }
 
     /** The music has nothing it can play; the renderer stops and the session reports it (MusicSession's onFailure). */
@@ -1121,7 +1195,7 @@ final class MusicRenderer {
                 Command command;
                 while ((command = pending.poll()) != null) command.run();
                 if (stage == null) {
-                    waitForWork();
+                    if (!settleOwed(true)) waitForWork();
                     continue;
                 }
                 long passStart = System.nanoTime();
@@ -1147,7 +1221,9 @@ final class MusicRenderer {
                 boolean renderable = step[0] >= MAX_CHUNKS_PER_STEP || step[2] != 0;
                 boolean wantsInput = !renderable && step[1] < decodeAheadFrames && !ended;
                 if (wantsInput) decodeSlice();
-                if (step[0] > 0 || wantsInput) {
+                boolean working = step[0] > 0 || wantsInput;
+                if (pending.isEmpty() && step[2] == 0 && settleOwed(!working)) continue;
+                if (working) {
                     pace(System.nanoTime() - passStart);
                     continue;
                 }
@@ -1173,8 +1249,7 @@ final class MusicRenderer {
     /** Waits out the paced refill's share of a pass that took `busyNanos` (PACE_DUTY), cut short by a new command. */
     private void pace(long busyNanos) throws InterruptedException {
         if (!output.isResponsive()) return;
-        long floor = Math.round((output.committedSec() + PACE_FLOOR_SEC) * output.sampleRate);
-        if (output.queuedFrames() <= floor) return;
+        if (!laneHolds(PACE_FLOOR_SEC)) return;
         long restNanos = Math.round(busyNanos * (1 - PACE_DUTY) / PACE_DUTY);
         long deadline = System.nanoTime() + restNanos;
         synchronized (signal) {
