@@ -10,8 +10,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 /** Tag choices within the current pool, in display order. Never writes to audio files. */
 final class CarTags {
@@ -73,38 +71,77 @@ final class CarTags {
     CarTags(String json) throws JSONException {
         catalog = new JSONObject(json);
         filters = catalog.has("tagFilters") ? catalog.getJSONArray("tagFilters") : new JSONArray();
-        Set<String> selected = new HashSet<>();
-        for (int i = 0; i < filters.length(); i++) {
-            JSONObject filter = filters.getJSONObject(i);
-            selected.add(key(filter.getString("kind"), filter.getString("name")));
-        }
-        Set<Integer> slots = new HashSet<>();
-        JSONArray active = catalog.getJSONArray("activeSetIds");
-        for (int i = 0; i < active.length(); i++) slots.add(active.getInt(i));
-        JSONArray choice = catalog.optJSONArray("libraryChoice");
-        Search search = new Search(catalog.optJSONObject("filter"));
+        Pool pool = new Pool(catalog);
         Map<String, Row> available = new TreeMap<>();
         JSONArray songs = catalog.getJSONArray("songs");
         for (int i = 0; i < songs.length(); i++) {
             JSONObject song = songs.getJSONObject(i);
-            if (!inPool(song, slots, choice) || !search.matches(song)) continue;
-            Map<String, Row> labels = new java.util.HashMap<>();
-            JSONObject embedded = song.optJSONObject("embeddedTags");
-            for (Kind kind : Kind.values()) {
-                JSONArray values = kind == Kind.PERSONAL ? song.optJSONArray("customTags")
-                    : embedded == null ? null : embedded.optJSONArray(kind.key);
-                for (int j = 0; values != null && j < values.length(); j++) {
-                    String name = values.optString(j).trim();
-                    if (name.isEmpty()) continue;
-                    Row row = new Row(kind, name);
-                    labels.putIfAbsent(row.id, row);
-                }
-            }
-            if (!labels.keySet().containsAll(selected)) continue;
-            for (Row row : labels.values()) if (!selected.contains(row.id)) available.putIfAbsent(row.id, row);
+            if (!pool.admits(song)) continue;
+            for (Row row : labels(song).values()) if (!pool.tags.contains(row.id)) available.putIfAbsent(row.id, row);
         }
         for (Kind kind : Kind.values()) {
             for (Row row : available.values()) if (row.kind == kind) rows.add(row);
+        }
+    }
+
+    /**
+     * The ids of the songs the pool admits: the rule musicLibrary.ts's
+     * membersOf applies (sets, library choice, text filter, tag filters),
+     * before one-entry-per-recording. The car lists only tags these songs
+     * carry, so a tag it offers never leads to an empty pool. Held equal to
+     * membersOf by the shared cases in apps/soundscapes/src/poolCases.json
+     * (PoolConformanceTest.java, poolCases.test.ts).
+     */
+    static List<Integer> members(String json) throws JSONException {
+        JSONObject catalog = new JSONObject(json);
+        Pool pool = new Pool(catalog);
+        List<Integer> ids = new ArrayList<>();
+        JSONArray songs = catalog.getJSONArray("songs");
+        for (int i = 0; i < songs.length(); i++) {
+            JSONObject song = songs.getJSONObject(i);
+            if (pool.admits(song)) ids.add(song.getInt("id"));
+        }
+        return ids;
+    }
+
+    /** A song's tags, every kind, keyed as a row's id is. */
+    private static Map<String, Row> labels(JSONObject song) {
+        Map<String, Row> labels = new java.util.HashMap<>();
+        JSONObject embedded = song.optJSONObject("embeddedTags");
+        for (Kind kind : Kind.values()) {
+            JSONArray values = kind == Kind.PERSONAL ? song.optJSONArray("customTags")
+                : embedded == null ? null : embedded.optJSONArray(kind.key);
+            for (int j = 0; values != null && j < values.length(); j++) {
+                String name = values.optString(j).trim();
+                if (name.isEmpty()) continue;
+                Row row = new Row(kind, name);
+                labels.putIfAbsent(row.id, row);
+            }
+        }
+        return labels;
+    }
+
+    /** What a catalog admits to its pool, read once per catalog. */
+    private static final class Pool {
+        final Set<Integer> slots = new HashSet<>();
+        final JSONArray choice;
+        final Search search;
+        final Set<String> tags = new HashSet<>();
+
+        Pool(JSONObject catalog) throws JSONException {
+            JSONArray active = catalog.getJSONArray("activeSetIds");
+            for (int i = 0; i < active.length(); i++) slots.add(active.getInt(i));
+            choice = catalog.optJSONArray("libraryChoice");
+            search = new Search(catalog.optJSONObject("filter"));
+            JSONArray filters = catalog.optJSONArray("tagFilters");
+            for (int i = 0; filters != null && i < filters.length(); i++) {
+                JSONObject filter = filters.getJSONObject(i);
+                tags.add(key(filter.getString("kind"), filter.getString("name")));
+            }
+        }
+
+        boolean admits(JSONObject song) throws JSONException {
+            return inPool(song, slots, choice) && search.matches(song) && labels(song).keySet().containsAll(tags);
         }
     }
 
@@ -146,36 +183,72 @@ final class CarTags {
         return folder.equals(selected) || folder.startsWith(selected + "/");
     }
 
-    // Mirror the mobile text search for browsing while the phone UI is closed.
+    /**
+     * audioPlayer.ts's pool filter (poolSearchFor, createPoolFilterMatcher),
+     * read the same way: a leading $, § or # narrows it to one tag, a quoted
+     * phrase is one term (\" and \\ escaped, an unclosed quote running to
+     * the end, an empty one dropped), every term must appear.
+     */
     private static final class Search {
-        private static final Pattern TERMS = Pattern.compile("\"((?:\\\\.|[^\"\\\\])*)\"|\\S+");
         final List<String> terms = new ArrayList<>();
         char field;
         Search(JSONObject filter) {
             if (filter == null || !filter.optBoolean("enabled")) return;
-            String query = filter.optString("query").toLowerCase(Locale.ROOT);
+            String query = filter.optString("query");
             if (!query.isEmpty() && "$§#".indexOf(query.charAt(0)) >= 0) {
                 field = query.charAt(0);
                 query = query.substring(1);
             }
-            Matcher matcher = TERMS.matcher(query);
-            while (matcher.find()) terms.add(matcher.group(1) == null ? matcher.group()
-                : matcher.group(1).replace("\\\"", "\"").replace("\\\\", "\\"));
+            int index = 0;
+            while (index < query.length()) {
+                while (index < query.length() && isSpace(query.charAt(index))) index++;
+                if (index >= query.length()) break;
+                if (query.charAt(index) == '"') {
+                    index++;
+                    StringBuilder phrase = new StringBuilder();
+                    while (index < query.length() && query.charAt(index) != '"') {
+                        if (query.charAt(index) == '\\' && index + 1 < query.length()
+                            && (query.charAt(index + 1) == '"' || query.charAt(index + 1) == '\\')) index++;
+                        phrase.append(query.charAt(index));
+                        index++;
+                    }
+                    if (index < query.length()) index++;
+                    if (phrase.length() > 0) terms.add(phrase.toString().toLowerCase(Locale.ROOT));
+                } else {
+                    int start = index;
+                    while (index < query.length() && !isSpace(query.charAt(index))) index++;
+                    terms.add(query.substring(start, index).toLowerCase(Locale.ROOT));
+                }
+            }
+        }
+
+        /** JavaScript's \s: Unicode white space and the byte-order mark. */
+        private static boolean isSpace(char c) {
+            return Character.isWhitespace(c) || Character.isSpaceChar(c) || c == '\uFEFF';
+        }
+
+        /** audioPlayer.ts's songTagText for a tag read from storage: one line, trimmed. */
+        private static String text(String value) {
+            return value.replaceAll("[\\r\\n]+", " ").trim();
         }
 
         boolean matches(JSONObject song) {
             if (terms.isEmpty()) return true;
             String path = song.optString("filePath");
-            String title = song.optString("title").trim();
+            String title = text(song.optString("title"));
             if (title.isEmpty()) {
                 List<String> parts = CarLibrary.pathParts(path);
-                if (!parts.isEmpty()) title = parts.get(parts.size() - 1).replaceFirst("\\.[^.]+$", "");
+                if (!parts.isEmpty()) title = text(parts.get(parts.size() - 1).replaceFirst("\\.[^.]+$", ""));
             }
-            String artist = song.optString("artist"), album = song.optString("album");
-            String text = field == '$' ? artist : field == '§' ? album : field == '#' ? title
-                : String.join("\n", artist, album, title, path);
-            text = text.toLowerCase(Locale.ROOT);
-            for (String term : terms) if (!text.contains(term)) return false;
+            String artist = text(song.optString("artist")), album = text(song.optString("album"));
+            String[] fields = field == '$' ? new String[]{artist} : field == '§' ? new String[]{album}
+                : field == '#' ? new String[]{title} : new String[]{artist, album, title, path};
+            for (int i = 0; i < fields.length; i++) fields[i] = fields[i].toLowerCase(Locale.ROOT);
+            for (String term : terms) {
+                boolean found = false;
+                for (String text : fields) if (text.contains(term)) { found = true; break; }
+                if (!found) return false;
+            }
             return true;
         }
     }

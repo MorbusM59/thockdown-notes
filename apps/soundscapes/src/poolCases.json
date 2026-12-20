@@ -1,0 +1,42 @@
+{
+  "songs": [
+    { "id": 1, "setIds": [1], "filePath": "/music/Electronic/DnB/Calibre - Even If.mp3", "title": "Even If", "artist": "Calibre", "album": "Even If", "embeddedTags": { "genre": ["DnB"], "mood": ["Calm"] }, "customTags": ["Night"] },
+    { "id": 2, "setIds": [1, 2], "filePath": "/music/Electronic/House/Track Two.flac", "title": "", "artist": "", "album": "", "embeddedTags": { "genre": ["House"] } },
+    { "id": 3, "setIds": [2], "filePath": "/music/Pop/Michael Jackson/Bad/Bad.mp3", "title": "Bad", "artist": "Michael Jackson", "album": "Bad", "embeddedTags": { "genre": ["Pop"], "grouping": ["80s"] }, "customTags": [" night "] },
+    { "id": 4, "setIds": [2], "filePath": "/music/Pop/Michael Jackson/Thriller/Beat It.mp3", "title": "Beat It", "artist": "Michael Jackson", "album": "Thriller", "embeddedTags": { "genre": ["pop"] } },
+    { "id": 5, "setIds": [3], "filePath": "content://com.android.externalstorage.documents/tree/primary%3AMusic/document/primary%3AMusic%2FElectronic%2FDnB%2FNoisia - Shellshock.mp3", "title": "Shellshock", "artist": "Noisia\nfeat. Foreign Beggars", "album": "Split the Atom", "embeddedTags": { "genre": ["DnB", "Neurofunk"] } },
+    { "id": 6, "setIds": [1], "filePath": "/music/Electronic/DnB Extra/Phrase \"Quoted\".mp3", "title": "Phrase \"Quoted\" Song", "artist": "Back\\Slash", "album": "", "embeddedTags": {} }
+  ],
+  "cases": [
+    { "name": "one set", "catalog": { "activeSetIds": [1] }, "members": [1, 2, 6] },
+    { "name": "two sets, a song in both counted once", "catalog": { "activeSetIds": [1, 2] }, "members": [1, 2, 3, 4, 6] },
+    { "name": "no active set", "catalog": { "activeSetIds": [] }, "members": [] },
+    { "name": "artist, every album", "catalog": { "activeSetIds": [1, 2, 3], "libraryChoice": ["artist", "Michael Jackson"] }, "members": [3, 4] },
+    { "name": "artist and album", "catalog": { "activeSetIds": [1, 2, 3], "libraryChoice": ["artist", "Michael Jackson", "Bad"] }, "members": [3] },
+    { "name": "a song with no artist is 'no artist'", "catalog": { "activeSetIds": [1, 2, 3], "libraryChoice": ["artist", "no artist", "no album"] }, "members": [2] },
+    { "name": "artist outside the active sets", "catalog": { "activeSetIds": [1], "libraryChoice": ["artist", "Michael Jackson"] }, "members": [] },
+    { "name": "folder takes its subfolders, not a sibling sharing its prefix", "catalog": { "activeSetIds": [1, 2, 3], "libraryChoice": ["folder", "music/Electronic/DnB"] }, "members": [1] },
+    { "name": "folder above several", "catalog": { "activeSetIds": [1, 2, 3], "libraryChoice": ["folder", "music/Electronic"] }, "members": [1, 2, 6] },
+    { "name": "folder of a content URI song", "catalog": { "activeSetIds": [3], "libraryChoice": ["folder", "Music/Electronic/DnB"] }, "members": [5] },
+    { "name": "tag, case and spaces ignored", "catalog": { "activeSetIds": [1, 2, 3], "tagFilters": [{ "kind": "genre", "name": "POP" }] }, "members": [3, 4] },
+    { "name": "two tags must both hold", "catalog": { "activeSetIds": [1, 2, 3], "tagFilters": [{ "kind": "genre", "name": "DnB" }, { "kind": "genre", "name": "Neurofunk" }] }, "members": [5] },
+    { "name": "personal tag", "catalog": { "activeSetIds": [1, 2, 3], "tagFilters": [{ "kind": "soundkeeper", "name": "Night" }] }, "members": [1, 3] },
+    { "name": "tag of another kind does not count", "catalog": { "activeSetIds": [1, 2, 3], "tagFilters": [{ "kind": "mood", "name": "DnB" }] }, "members": [] },
+    { "name": "tag and library choice together", "catalog": { "activeSetIds": [1, 2, 3], "libraryChoice": ["artist", "Michael Jackson"], "tagFilters": [{ "kind": "grouping", "name": "80s" }] }, "members": [3] },
+    { "name": "text filter off is ignored", "catalog": { "activeSetIds": [1, 2, 3], "filter": { "query": "Calibre", "enabled": false } }, "members": [1, 2, 3, 4, 5, 6] },
+    { "name": "text filter, any field", "catalog": { "activeSetIds": [1, 2, 3], "filter": { "query": "bad", "enabled": true } }, "members": [3] },
+    { "name": "text filter matches the path", "catalog": { "activeSetIds": [1, 2, 3], "filter": { "query": "house", "enabled": true } }, "members": [2] },
+    { "name": "every term must appear", "catalog": { "activeSetIds": [1, 2, 3], "filter": { "query": "michael thriller", "enabled": true } }, "members": [4] },
+    { "name": "artist prefix", "catalog": { "activeSetIds": [1, 2, 3], "filter": { "query": "$bad", "enabled": true } }, "members": [] },
+    { "name": "album prefix", "catalog": { "activeSetIds": [1, 2, 3], "filter": { "query": "§bad", "enabled": true } }, "members": [3] },
+    { "name": "title prefix falls back to the file name, terms apart", "catalog": { "activeSetIds": [1, 2, 3], "filter": { "query": "#track two", "enabled": true } }, "members": [2] },
+    { "name": "title prefix, phrase on the file name", "catalog": { "activeSetIds": [1, 2, 3], "filter": { "query": "#\"track two\"", "enabled": true } }, "members": [2] },
+    { "name": "a tag split over lines is one line", "catalog": { "activeSetIds": [1, 2, 3], "filter": { "query": "\"noisia feat\"", "enabled": true } }, "members": [5] },
+    { "name": "escaped quote inside a phrase", "catalog": { "activeSetIds": [1, 2, 3], "filter": { "query": "#\"phrase \\\"quoted\\\" song\"", "enabled": true } }, "members": [6] },
+    { "name": "escaped backslash", "catalog": { "activeSetIds": [1, 2, 3], "filter": { "query": "$\"back\\\\slash\"", "enabled": true } }, "members": [6] },
+    { "name": "unclosed quote runs to the end", "catalog": { "activeSetIds": [1, 2, 3], "filter": { "query": "\"beat it", "enabled": true } }, "members": [4] },
+    { "name": "empty phrase filters nothing", "catalog": { "activeSetIds": [1], "filter": { "query": "\"\"", "enabled": true } }, "members": [1, 2, 6] },
+    { "name": "terms across fields never join", "catalog": { "activeSetIds": [1, 2, 3], "filter": { "query": "\"calibre even\"", "enabled": true } }, "members": [] },
+    { "name": "everything together", "catalog": { "activeSetIds": [1, 2, 3], "libraryChoice": ["folder", "music/Pop"], "tagFilters": [{ "kind": "genre", "name": "pop" }], "filter": { "query": "§thriller", "enabled": true } }, "members": [4] }
+  ]
+}
