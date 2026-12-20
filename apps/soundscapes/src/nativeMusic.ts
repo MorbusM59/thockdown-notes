@@ -96,7 +96,8 @@ export interface NativeMusicPlugin {
 }
 
 export interface ScannedSong {
-  fileSize?: number
+  /** The `AUDIO_TAGS_VERSION` that read its tags (audioTags.ts). */
+  tagsVersion?: number
   embeddedTags?: import('@thockdown/visualizer/shared/audioTags').EmbeddedTags
   filePath: string
   title: string
