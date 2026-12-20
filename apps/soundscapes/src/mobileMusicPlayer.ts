@@ -24,7 +24,7 @@ import {
 } from '@thockdown/visualizer/shared/audioPlayer'
 import type { LibraryChoice } from '@thockdown/visualizer/shared/poolSources'
 import { setMusicLibraryReads } from '@thockdown/visualizer/shared/musicLibraryReads'
-import { publishNowPlaying, type MusicAddSource, type NowPlaying, type SoundLevels } from '@thockdown/visualizer/sound/nowPlaying'
+import { publishNowPlaying, type MusicAddSource, type NowPlaying, type SongTags, type SoundLevels } from '@thockdown/visualizer/sound/nowPlaying'
 import { setMusicListening } from '@thockdown/visualizer/sound/musicListening'
 import { publishMusicIndexing } from '@thockdown/visualizer/sound/musicIndexing'
 import { createNativeMusicListening } from './nativeMusicListening'
@@ -56,7 +56,12 @@ import {
   poolSourcesOf,
   withLibraryChoice,
   withDrawableLibraryChoice,
+  poolTagsOf,
+  withPoolTag,
+  withoutPoolTags,
+  withSongTags,
 } from './musicLibrary'
+import { tagsIn } from '@thockdown/visualizer/shared/songTags'
 import { loadMusicLibrary, type NativeMusicPlugin, type ScannedSong } from './nativeMusic'
 import { scanFolder } from './folderScan'
 import { describeSongs } from './songFacts'
@@ -364,6 +369,12 @@ const actions = {
   clearPoolNarrowing() {
     commit({ ...catalog, libraryChoice: undefined, tagFilters: undefined })
   },
+  addPoolTag(name: string) {
+    commit(withPoolTag(catalog, name))
+  },
+  clearPoolTags() {
+    commit(withoutPoolTags(catalog))
+  },
   async createMusicSet() {
     const created = createSet(catalog)
     commit(created.catalog)
@@ -435,11 +446,28 @@ function shownSongEntry(): MusicSongEntry | null {
   return id !== null ? entryOf(id) : nextSong(catalog, rotation, null).song
 }
 
+/** Give song `id` exactly `tags` (its Thockdown Tags, musicLibrary.ts's withSongTags). */
+function setSongTags(id: number, tags: readonly string[]): void {
+  commit(withSongTags(catalog, id, tags))
+}
+
+/** NowPlaying's songTags for the catalog's songs, made again only when they change. */
+let songTagsFor: { songs: MusicCatalog['songs']; tags: SongTags } | null = null
+function songTagsOf(): SongTags {
+  if (songTagsFor?.songs === catalog.songs) return songTagsFor.tags
+  const bySong = new Map<number, readonly string[]>()
+  for (const song of catalog.songs) if (song.customTags?.length) bySong.set(song.id, song.customTags)
+  const tags: SongTags = { bySong, library: tagsIn(bySong.values()), setTags: setSongTags }
+  songTagsFor = { songs: catalog.songs, tags }
+  return tags
+}
+
 function publish(): void {
   publishNowPlaying({
     ...actions,
+    songTags: songTagsOf(),
     song: shownSongEntry(),
-    pool: { active: catalog.activeSetIds, counts: setCounts(catalog), filter: catalog.filter, playMode: catalog.playMode, playOrder: playOrderOf(catalog.playMode),
+    pool: { active: catalog.activeSetIds, counts: setCounts(catalog), filter: catalog.filter, playMode: catalog.playMode, playOrder: playOrderOf(catalog.playMode), tags: poolTagsOf(catalog),
       narrowing: { choice: catalog.libraryChoice ?? null, tags: catalog.tagFilters?.map((tag) => tag.name) ?? [], sources: poolSourcesOf(catalog) } },
     musicSets: catalog.sets,
     levels,

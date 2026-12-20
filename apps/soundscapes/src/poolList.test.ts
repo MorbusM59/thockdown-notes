@@ -26,7 +26,7 @@ describe('the pool list', () => {
     });
     publishNowPlaying({
       ...readNowPlaying(),
-      pool: { active: catalog.activeSetIds, counts: {} as never, filter: catalog.filter, playMode: catalog.playMode, playOrder: 'folder' },
+      pool: { active: catalog.activeSetIds, counts: {} as never, filter: catalog.filter, playMode: catalog.playMode, playOrder: 'folder', tags: [] },
     });
     const unsubscribe = subscribePoolQueue(() => {});
     await new Promise((resolve) => setTimeout(resolve, 0));

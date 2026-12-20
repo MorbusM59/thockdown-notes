@@ -1,4 +1,5 @@
 import { playFrom } from '@thockdown/visualizer/sound/mixTransport'
+import { songCardHoldProps } from './songTagsEdit'
 import { memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from 'react'
 import { TextButton } from '@thockdown/interaction/TextButton'
 import { AccordionCount, AccordionDivider, AccordionGroup, AccordionSection } from '@thockdown/interaction/AccordionSection'
@@ -291,8 +292,8 @@ function MusicLibrarySet({ scrollerRef, set, grouping, filter, editsOnTap, showL
 const PROBE_SONG: MusicSongEntry = { id: -1, filePath: '', setIds: [], due: 0, likes: 1, title: 'Probe', artist: '', album: '', durationSec: 1 }
 
 /**
- * One song's card: a click plays the song, and on hover its remove action
- * takes the end of the row. One cell, as an image's card is one. Memoized,
+ * One song's card: a click plays the song, a hold shows its Thockdown Tags
+ * (songTagsEdit.ts), and on hover its remove action takes the end of the row. One cell, as an image's card is one. Memoized,
  * with its actions taking the song: a reused card (windowedRows.tsx) renders
  * again only when the song it shows changed.
  */
@@ -314,6 +315,7 @@ const SongCard = memo(function SongCard({ song, setName, showLikes, onPlay, onRe
         data-hover-host=""
         data-tooltip={song.filePath}
         onClick={onPlay ? () => onPlay(song) : undefined}
+        {...(onPlay ? songCardHoldProps(song.id) : {})}
       >
         <span className="options-music-song-title">{title}</span>
         {showLikes ? (

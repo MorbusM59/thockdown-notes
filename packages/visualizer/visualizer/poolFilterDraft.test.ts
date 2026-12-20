@@ -9,7 +9,7 @@ function installPlayback() {
   let handed: MusicPoolFilter | null = null
   const publish = () => publishNowPlaying({
     ...readNowPlaying(),
-    pool: { active: [], counts: {} as never, filter, playMode: 'mix', playOrder: 'folder' },
+    pool: { active: [], counts: {} as never, filter, playMode: 'mix', playOrder: 'folder', tags: [] },
     setPoolFilter: (next) => { handed = next },
   })
   publish()

@@ -28,6 +28,10 @@ import {
   type MusicSet,
 } from '@thockdown/visualizer/shared/audioPlayer'
 import { readPanelsShown, setPanelsShown } from '@thockdown/visualizer/visualizer/panelsShown'
+import { sanitizeTags } from '@thockdown/visualizer/shared/songTags'
+
+/** No Thockdown Tag narrows the pool; one array, so a render without tags hands AudioControls the same value. */
+const NO_POOL_TAGS: string[] = []
 import { applyPoolFilterDraft, clearPoolFilter, endPoolFilterEdit, readPoolFilterFields, readShownPoolFilter, setPoolFilterQuery, subscribePoolFilterDraft } from '@thockdown/visualizer/visualizer/poolFilterDraft'
 import { FLAT_EQ_CURVE, sanitizeEqCurve, type EqPoint } from '@thockdown/visualizer/shared/musicEqCurve'
 import { DEFAULT_KEYSTROKE_SOUND_PREFERENCES, KEYSTROKE_CHANNEL_IDS, KEYSTROKE_SOUND_KIND, NEUTRAL_KEYSTROKE_SOUND, sanitizeKeystrokeSoundPreferences, type KeystrokeSoundPreferences, type KeystrokeSoundSettings } from './shared/keystrokeSounds'
@@ -195,6 +199,8 @@ import { DEFAULT_MUSIC_SET_LIST_GROUPING, sanitizeMusicSetListGrouping, type Mus
 import { addDroppedFilesToMusicLibrary, readMusicLibrarySlot, registerMusicLibraryPresenter, selectMusicLibrarySet, subscribeMusicLibrarySlot } from '@thockdown/visualizer/library/musicLibraryView'
 import { MusicLibraryDock, MusicLibraryPanel, MusicSetIconPicker } from '@thockdown/visualizer/library/MusicLibraryPanel'
 import { PoolSongList } from '@thockdown/visualizer/library/PoolSongList'
+import { PoolTagPicker, SongTagEditor } from '@thockdown/visualizer/library/SongTagsPage'
+import { closeSongTags, readSongTagsEdit, subscribeSongTagsEdit } from '@thockdown/visualizer/library/songTagsEdit'
 import { SOUNDKEEPER_SECTION_ENTRIES } from './sidebar/soundkeeperSections'
 import { DictionaryDock, DictionaryIconPicker, DictionaryPanel } from './sidebar/DictionaryPanel'
 import { closeDictionary, readOpenDictionary, registerDictionaryPresenter, subscribeOpenDictionary } from './sidebar/dictionaryView'
@@ -2445,6 +2451,10 @@ function App() {
   // The dashboard's page (the phone's store, dashboardPage.ts): the pool's
   // songs, or what one of the dock's buttons opened in their place.
   const dashboardPage = useSyncExternalStore(subscribeDashboardPage, readDashboardPage)
+  // A song's Thockdown Tags (songTagsEdit.ts: a hold on its card), shown in the
+  // view it was held in and left with it.
+  const songTagsId = useSyncExternalStore(subscribeSongTagsEdit, readSongTagsEdit)
+  useEffect(() => { closeSongTags() }, [sidebarMode])
   // A press on the dock's song name scrolls the pool's list to that song.
   const [poolSongFocusRequest, setPoolSongFocusRequest] = useState<{ sequence: number; songId: number | null } | null>(null)
   const poolSongFocusSequence = useRef(0)
@@ -2466,6 +2476,8 @@ function App() {
     FACTORY_MUSIC_SETS.map((set) => ({ ...set })),
   )
   const [musicPoolFilter, setMusicPoolFilter] = useState<MusicPoolFilter>(EMPTY_POOL_FILTER)
+  // The Thockdown Tags narrowing the music pool (shared/songTags.ts), picked from the dashboard's pool line.
+  const [musicPoolTags, setMusicPoolTags] = useState<string[]>(NO_POOL_TAGS)
   const [musicPlayMode, setMusicPlayModeState] = useState<PlayMode>('mix')
   // The order kept while the mix plays (musicPool.ts's PlayOrder): choosing an
   // order records it, so switching the mix off returns to it.
@@ -3480,6 +3492,7 @@ function App() {
       soundscapes: soundscapePreferences,
       musicActiveSlots,
       musicPoolFilter,
+      musicPoolTags,
       musicPlayMode,
       musicPlayOrder,
       musicChannel,
@@ -3632,6 +3645,7 @@ function App() {
     soundscapePreferences,
     musicActiveSlots,
     musicPoolFilter,
+    musicPoolTags,
     musicPlayMode,
     musicPlayOrder,
     musicChannel,
@@ -5441,6 +5455,7 @@ ${markdownHtml}
               setMusicActiveSlots((appState.menu.musicActiveSlots as number[]).filter((slot) => existingSlots.has(slot)))
             }
             if (appState.menu.musicPoolFilter) setMusicPoolFilter(sanitizePoolFilter(appState.menu.musicPoolFilter))
+            if (appState.menu.musicPoolTags) setMusicPoolTags(sanitizeTags(appState.menu.musicPoolTags))
             if (appState.menu.musicPlayMode) setMusicPlayModeState(sanitizePlayMode(appState.menu.musicPlayMode))
             setMusicPlayOrder(sanitizePlayOrder(appState.menu.musicPlayOrder ?? appState.menu.musicPlayMode))
             setMusicChannel(appState.menu.musicChannel ?? true)
@@ -9131,10 +9146,15 @@ ${markdownHtml}
                           </div>
                         ) : null}
                       </div>
+                    ) : songTagsId !== null && (sidebarMode === 'songs' || (sidebarMode === 'dashboard' && dashboardPage !== 'options')) ? (
+                      // A song's Thockdown Tags (a hold on its card), in place of the list it was held in.
+                      <div className="options-content sidebar-options-content" aria-label="Song tags">
+                        <SongTagEditor key={songTagsId} songId={songTagsId} />
+                      </div>
                     ) : sidebarMode === 'dashboard' && dashboardPage !== 'options' ? (
                       // The panel is ONE element, the content box's second child (sidebarFrame.css).
                       <div className="options-content sidebar-options-content" aria-label="Dashboard">
-                        {dashboardPage === 'timer' ? (
+                        {dashboardPage === 'tags' ? <PoolTagPicker /> : dashboardPage === 'timer' ? (
                           <TimerPicker className="timer-grid" timer={timer} onChange={setTimer} onPicked={() => showDashboardPage('songs')} />
                         ) : dashboardPage === 'sets' ? <DashboardSets />
                           : dashboardPage === 'soundscapes' ? <DashboardSoundscapes preferences={soundscapePreferences} onPick={pickDashboardSoundscape} />
@@ -9446,6 +9466,9 @@ ${markdownHtml}
                 onMusicSetsChange={setMusicSets}
                 poolFilter={musicPoolFilter}
                 onPoolFilterChange={setMusicPoolFilter}
+                // A scheduled run plays its own composition, which no live tag narrows.
+                poolTags={runEntry !== null ? NO_POOL_TAGS : musicPoolTags}
+                onPoolTagsChange={setMusicPoolTags}
                 playMode={musicPlayMode}
                 onPlayModeChange={setMusicPlayMode}
                 playOrder={musicPlayOrder}
