@@ -27,7 +27,7 @@ export function DashboardHelp({ layoutFace, stageFace, playMode }: {
       ['fa-compact-disc', 'Song sets', '***Tap:*** Adds a set to the songs that play, or takes it out.\n***Hold:*** Makes it the only set.'],
       ['fa-podcast', 'Soundscapes button', '***Tap:*** Shows the soundscapes in place of the song list.\n***Hold:*** Switches the soundscape in or out of the mix. A dashed frame shows it is in. Schedule playback ignores this switch.'],
       ['fa-podcast', 'Soundscapes', '***Tap:*** Chooses one. A playing soundscape fades into it.'],
-      ['fa-music', 'Song', 'The title of the playing song, then its artist and album.\n***Tap:*** Finds the song in the song list.'],
+      ['fa-music', 'Song', 'The title of the playing song, then its artist and album. While an artist, album, folder or tags narrow the songs that play, a third line names what plays: the sets, then the artist (album) or /folder, the <tags> and the "filter".\n***Tap:*** Finds the song in the song list.'],
       ['fa-filter', 'Filter button', '***Tap:*** Switches the filter on or off. While it is on, its field shows under the song.'],
       ['fa-filter', 'Filter field', 'Only songs whose title, artist, album or folder contain every word you type are picked. Start with $ for artists, § for albums, # for titles.\n***Enter:*** Applies the filter. A playing song it leaves out moves on to the next song that matches.'],
       [sortFace, 'Sort button', 'Shows the play order. A dashed frame shows that an artist, album, folder or tags narrow the songs that play.\n***Tap:*** Shows the three orders under the song, and while the songs are narrowed, a button that plays all of them again.'],

@@ -67,24 +67,13 @@ final class ListeningPresets {
             + " | \u262e " + (state.getBoolean("sceneOn") ? "(" + state.getInt("ambience") + ") " + scene : "off");
     }
 
+    /** A preset's subtitle: its play order, then how its pool is built (PoolSources, the queue title's rule). */
     static String musicLine(JSONObject state, LibraryView library) throws JSONException {
         String mode = state.getString("playMode");
         String label = "artist".equals(mode) ? "By artist" : "folder".equals(mode) ? "By folder" : "Random";
-        JSONArray ids = state.getJSONArray("activeSetIds");
-        java.util.List<String> names = new java.util.ArrayList<>();
-        for (int i = 0; i < ids.length(); i++) {
-            for (LibraryView.SetRow row : library.sets) {
-                if (row.id == ids.getInt(i)) names.add(row.name);
-            }
-        }
-        String sets = !names.isEmpty() && names.size() == library.sets.size()
-            ? "All sets" : String.join(" | ", names);
-        JSONArray filters = state.optJSONArray("tagFilters");
-        java.util.List<String> tags = new java.util.ArrayList<>();
-        for (int i = 0; filters != null && i < filters.length(); i++) {
-            tags.add(filters.getJSONObject(i).getString("name"));
-        }
-        return label + ": " + sets + (tags.isEmpty() ? "" : " <" + String.join("|", tags) + ">");
+        java.util.List<PoolSources.SetName> sets = new java.util.ArrayList<>();
+        for (LibraryView.SetRow row : library.sets) sets.add(new PoolSources.SetName(row.id, row.name));
+        return label + ": " + PoolSources.text(sets, state);
     }
 
     JSONObject settings(int index) throws JSONException {

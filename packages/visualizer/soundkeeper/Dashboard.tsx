@@ -159,19 +159,28 @@ function DesktopPlayOrder({ playMode, playOrder, setPlayMode }: { playMode: Play
  * default pane, so this is a way back to it rather than a toggle, and is
  * never drawn as pressed.
  */
-function SongName({ song, tall, style, onOpenPool }: { song: MusicSongEntry | null; tall: boolean; style: CSSProperties; onOpenPool: (songId: number | null) => void }) {
+/**
+ * The playing song's field. Tall (row 4 is the title's), it gives its third
+ * line to `sources`, how the pool was built, while anything beyond the sets
+ * narrows it (shared/poolSources.ts), so a narrowed pool is named where the
+ * reader looks for what plays rather than only by the play order button's
+ * dashed frame.
+ */
+function SongName({ song, tall, sources, style, onOpenPool }: { song: MusicSongEntry | null; tall: boolean; sources: string | null; style: CSSProperties; onOpenPool: (songId: number | null) => void }) {
   const title = song ? songTitleText(song) : 'no song'
   const detail = song ? `${songArtistText(song)} (${songAlbumText(song)})` : null
+  const shownSources = tall ? sources : null
   return (
     <div
       role="button"
       style={style}
       className={`options-curve-cell options-curve-display options-dock-entry-name soundkeeper-dock-song ui-btn${detail ? ' has-detail' : ''}${tall ? ' is-tall' : ''}`}
-      aria-label={detail ? `${title}, ${detail}` : title}
+      aria-label={[title, detail, shownSources ? `playing ${shownSources}` : null].filter(Boolean).join(', ')}
       onClick={() => onOpenPool(song?.id ?? null)}
     >
       <span className="options-dock-entry-title">{title}</span>
       {detail ? <span className="options-dock-entry-detail">{detail}</span> : null}
+      {shownSources ? <span className="options-dock-entry-detail soundkeeper-dock-sources">{shownSources}</span> : null}
     </div>
   )
 }
@@ -500,7 +509,7 @@ export function DashboardDock({ page, onOpenPool, timeLeft, timerFace, timerLabe
       >
         <span className="fa-solid fa-compact-disc" aria-hidden="true" />
       </TapHoldButton>
-      <SongName song={nowPlaying.song} tall={row4 === 'title'} style={at(2, 3, 8, row4 === 'title' ? 3 : 2)} onOpenPool={onOpenPool} />
+      <SongName song={nowPlaying.song} tall={row4 === 'title'} sources={narrowed ? narrowing!.sources : null} style={at(2, 3, 8, row4 === 'title' ? 3 : 2)} onOpenPool={onOpenPool} />
       <TapHoldButton
         className="soundkeeper-dock-full"
         style={at(2, 11, 2, 2)}
