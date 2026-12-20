@@ -220,3 +220,24 @@
   pointer-events: none;
 }
 
+
+/* A divider narrows the pool to its songs on a tap (PoolSongList.tsx's
+   dividerProps); the one narrowing it wears the dashed frame the play order
+   button wears while the pool is narrowed, and a tap on it widens it back.
+   Drawn as ::before: a section heading's ::after is its count slot. */
+.pool-list-entry .is-narrowable {
+  cursor: pointer;
+}
+
+.pool-list-entry .is-narrowing {
+  position:      relative;
+}
+
+.pool-list-entry .is-narrowing::before {
+  content:        '';
+  position:       absolute;
+  inset:          -2px;
+  border:         2px dashed var(--color-text-80);
+  border-radius:  inherit;
+  pointer-events: none;
+}

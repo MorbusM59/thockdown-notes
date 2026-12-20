@@ -19,6 +19,7 @@ import { orderedSoundscapePresets, type SoundscapePreferences, type SoundscapePr
 import { applyPoolFilterDraft, clearPoolFilter, endPoolFilterEdit, readShownPoolFilter, setPoolFilterQuery, subscribePoolFilterDraft, togglePoolFilter } from '@thockdown/visualizer/visualizer/poolFilterDraft'
 import { useLeaveFieldOnPressOutside } from '@thockdown/visualizer/visualizer/useLeaveFieldOnPressOutside'
 import { songAlbumText, songArtistText, songTitleText, type MusicSongEntry } from '@thockdown/visualizer/shared/audioPlayer'
+import { poolIsNarrowed } from '@thockdown/visualizer/shared/poolSources'
 import { PLAY_MODE_CHOICES, playModeOf, type PlayMode, type PlayOrder } from '@thockdown/visualizer/shared/musicPool'
 import { musicListening, subscribeMusicDuration } from '@thockdown/visualizer/sound/musicListening'
 import { mixHeard, switchMusicChannel, switchSoundscapeChannel, toggleMix } from '@thockdown/visualizer/sound/mixTransport'
@@ -422,6 +423,11 @@ export function DashboardDock({ page, onOpenPool, timeLeft, timerFace, timerLabe
   const disconnected = !connection.connected
   const playMode = nowPlaying.pool?.playMode ?? 'mix'
   const currentPlayMode = PLAY_MODES.find((entry) => entry.mode === playMode) ?? PLAY_MODES[0]!
+  // Whether an artist, album, folder or tags narrow the pool beyond its sets
+  // (shared/poolSources.ts): the play order button wears a dashed frame, says
+  // how the pool was built, and its choices offer to play the whole pool again.
+  const narrowing = nowPlaying.pool?.narrowing
+  const narrowed = narrowing ? poolIsNarrowed(narrowing) : false
   // Row 4 between its two chips. On the phone: the open sort choices, else the
   // filter's field while it is on, else the title's third row. The desktop
   // filters from its search bar, so there row 4 is always the title's: its
@@ -539,13 +545,26 @@ export function DashboardDock({ page, onOpenPool, timeLeft, timerFace, timerLabe
                   <span className={`fa-solid ${icon}`} aria-hidden="true" />
                 </button>
               ))}
+              {narrowed && nowPlaying.clearPoolNarrowing ? (
+                <button
+                  type="button"
+                  className={`${CHIP} is-narrowed`}
+                  aria-label={`Playing ${narrowing!.sources}: tap to play the whole pool again`}
+                  onClick={() => {
+                    nowPlaying.clearPoolNarrowing?.()
+                    setSorting(false)
+                  }}
+                >
+                  <span className="fa-solid fa-filter-circle-xmark" aria-hidden="true" />
+                </button>
+              ) : null}
             </div>
           ) : null}
           <button
             type="button"
-            className={`${CHIP}${sorting ? ' is-active' : ''}`}
+            className={`${CHIP}${sorting ? ' is-active' : ''}${narrowed ? ' is-narrowed' : ''}`}
             style={at(4, 11, 2)}
-            aria-label={sorting ? 'Close play order choices' : `Choose play order: ${currentPlayMode.label}`}
+            aria-label={(sorting ? 'Close play order choices' : `Choose play order: ${currentPlayMode.label}`) + (narrowed ? `. Playing ${narrowing!.sources}` : '')}
             aria-pressed={sorting}
             aria-expanded={sorting}
             onClick={() => setSorting((open) => !open)}
