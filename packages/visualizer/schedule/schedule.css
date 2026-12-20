@@ -54,7 +54,10 @@
   line-height:     1;
   color:           var(--color-text-70);
 }
-.timer-picker-field {
+/* A field shows its bare number (the label above names the unit), as large
+   as the cell allows: 1em is the line box. */
+.timer-picker-grid > .timer-picker-field {
+  font-size:    calc(var(--timer-cell) * 0.8);
   touch-action: none;
   font-variant-numeric: tabular-nums;
 }
