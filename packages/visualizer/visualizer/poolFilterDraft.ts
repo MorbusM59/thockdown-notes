@@ -64,6 +64,16 @@ export function applyPoolFilterDraft(): void {
   if (draft) apply(draft)
 }
 
+/**
+ * Apply what the field shows, switched ON (the phone's Enter, which closes
+ * its field): a filter is active while it is applied, field open or not. An
+ * empty query switches it off, as nothing would be filtered.
+ */
+export function applyPoolFilterOn(): void {
+  const shown = readShownPoolFilter()
+  apply({ ...shown, enabled: shown.query.trim() !== '' })
+}
+
 /** Remove the filter: the query emptied and switched off (Escape, a clear button). */
 export function clearPoolFilter(): void {
   apply(EMPTY_POOL_FILTER)

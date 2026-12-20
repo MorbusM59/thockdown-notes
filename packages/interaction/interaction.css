@@ -918,16 +918,15 @@
 /* A dashed inner frame marks the mobile app's schedule button while what
    is heard is the schedule's. A frame rather than an outline: a long press
    also focuses the button, and `.app-shell button:focus` clears the outline
-   -- the mark was invisible until focus moved elsewhere. The same frame
-   marks the play order button while something beyond the sets narrows the
-   pool (an artist, album, folder or tags: shared/poolSources.ts). */
-.options-loadout-btn.is-heard,
-.options-loadout-btn.is-narrowed {
+   -- the mark was invisible until focus moved elsewhere. The phone's dock
+   uses the same frame for an ACTIVE filter and an active pick: the filter
+   button while a filter is applied, the play order button while an artist,
+   album, folder or tags narrow the pool (TapHoldButton's `heard`). */
+.options-loadout-btn.is-heard {
   position: relative;
 }
 
-.options-loadout-btn.is-heard::after,
-.options-loadout-btn.is-narrowed::after {
+.options-loadout-btn.is-heard::after {
   content: '';
   position: absolute;
   inset: 3px;
