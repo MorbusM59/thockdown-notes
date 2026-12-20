@@ -170,8 +170,9 @@ function clipName(preferences: SoundscapePreferences, minutes: number): string {
   return `${activeSoundscape(preferences).name} - ${minutes} min`.replace(/[^\w .-]+/g, '')
 }
 
-function carTimer(seconds: number): TimerSettings {
-  return { seconds: Math.abs(seconds), enabled: seconds > 0 }
+/** Android Auto's timer setting (seconds, negative while off) over the stored timer. */
+function carTimer(timer: TimerSettings, seconds: number): TimerSettings {
+  return { ...timer, seconds: Math.abs(seconds) || timer.seconds, enabled: seconds > 0 }
 }
 
 export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
@@ -533,13 +534,13 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
 
   // The timer (timer.ts): its active duration and fade go to the session,
   // which counts down; what it reports back is shown under the dock's name.
-  const [timer, setTimer] = useState<TimerSettings>(() => car.timer === undefined ? loadTimer() : carTimer(car.timer))
+  const [timer, setTimer] = useState<TimerSettings>(() => car.timer === undefined ? loadTimer() : carTimer(loadTimer(), car.timer))
   useEffect(() => {
     if (!nativeMusic) return
     const handle = nativeMusic.addListener('carSetting', ({ music, ambience, timer }) => {
       if (music !== undefined) followCarVolume(music)
       if (ambience !== undefined) setPreferences(current => ({ ...current, masterVolume: ambience / 100 }))
-      if (timer !== undefined) setTimer(carTimer(timer))
+      if (timer !== undefined) setTimer(current => carTimer(current, timer))
     })
     return () => { void handle.then(listener => listener.remove()) }
   }, [])
@@ -996,9 +997,7 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
                   />
                 ) : null}
                 {tab === 'dashboard' && !infoOpen && dashboardPage === 'timer' ? (
-                  <div className="options-loadout-grid mobile-dashboard-picker" role="group" aria-label="Timer">
-                    <TimerPicker timer={timer} onChange={setTimer} onPicked={() => showDashboardPage('songs')} />
-                  </div>
+                  <TimerPicker className="mobile-dashboard-picker" timer={timer} onChange={setTimer} onPicked={() => showDashboardPage('songs')} />
                 ) : null}
                 {tab === 'dashboard' && !infoOpen && dashboardPage === 'options' ? <DashboardOptions uiFont={uiFontControls} importExport={importExportCells} /> : null}
                 {tab === 'dashboard' && !infoOpen && dashboardPage === 'sets' ? <DashboardSets /> : null}

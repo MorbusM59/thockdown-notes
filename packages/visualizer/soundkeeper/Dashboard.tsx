@@ -11,7 +11,7 @@ import { type CSSProperties, type ReactElement, type ReactNode, useEffect, useRe
 import { OptionsFixedSection } from '@thockdown/interaction/OptionsFixedSection'
 import { CompactScrollbarSlider } from '@thockdown/interaction/CompactScrollbarSlider'
 import { TapHoldButton } from '@thockdown/interaction/TapHoldButton'
-import { compactRemainingText, durationLabel, remainingText, type TimerSettings } from '../schedule/timer'
+import { compactRemainingText, durationText, remainingText, type TimerSettings } from '../schedule/timer'
 import { SetMark } from '@thockdown/visualizer/library/MusicSetRow'
 import { pressMusicSet } from '@thockdown/visualizer/sound/setPress'
 import { readNowPlaying, subscribeNowPlaying } from '@thockdown/visualizer/sound/nowPlaying'
@@ -478,7 +478,7 @@ export function DashboardDock({ page, onOpenPool, timeLeftMs, timer, onTimerTogg
       style={style}
       active={page === 'timer'}
       dimmed={!timer.enabled}
-      label={`Timer ${timer.enabled ? durationLabel(timer.seconds) : 'off'}: tap to choose, hold to switch it ${timer.enabled ? 'off' : 'on'}`}
+      label={`Timer ${timer.enabled ? durationText(timer.seconds) : 'off'}: tap to choose, hold to switch it ${timer.enabled ? 'off' : 'on'}`}
       onTap={() => toggleDashboardPage('timer')}
       onHold={onTimerToggle}
     >

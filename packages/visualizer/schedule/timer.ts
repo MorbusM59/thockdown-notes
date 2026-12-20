@@ -3,10 +3,13 @@
  * plays) runs before it stops, and the one rule every end in the app fades
  * by.
  *
- * - One DURATION, picked from the fixed DURATIONS_SEC (10 seconds to 24
- *   hours, TimerPicker.tsx's TIMER_GRID), and the timer ENABLED or not
- *   (a hold on the dock's timer button): disabled plays until stopped, and keeps the duration for when it is
- *   enabled again (`activeTimerSeconds`).
+ * - One DURATION, any whole number of seconds up to MAX_TIMER_SECONDS, set
+ *   in the picker (TimerPicker.tsx: hours, minutes and seconds dragged out,
+ *   or a QUICK ACCESS entry), and the timer ENABLED or not (a hold on the
+ *   dock's timer button): disabled plays until stopped, and keeps the
+ *   duration for when it is enabled again (`activeTimerSeconds`).
+ * - The QUICK ACCESS entries are the listener's own list of durations,
+ *   stored with the timer, starting as FACTORY_DURATIONS_SEC.
  * - The countdown runs in the native session (SoundscapeSession.java), which
  *   is handed the active duration and its fade: it starts when a soundscape
  *   is started or switched to, stops while paused, and ends in a STOP, which
@@ -17,44 +20,73 @@
  */
 const H = 3600
 const M = 60
-/** The timer picker's grid (TimerPicker.tsx), four rows of six: every duration, in seconds. */
-export const TIMER_GRID: readonly number[] = [
-  90, 10 * M, 60 * M, 4 * H, 10 * H, 24 * H,
-  30, 2 * M, 15 * M, 90 * M, 6 * H, 12 * H,
-  15, 45, 3 * M, 30 * M, 2 * H, 8 * H,
-  10, 20, 60, 5 * M, 45 * M, 3 * H,
+
+/** What each of the picker's three fields accepts at most (Joe, 2026-12-20). */
+export const TIMER_PART_MAX = { hours: 99, minutes: 60, seconds: 60 } as const
+export const MAX_TIMER_SECONDS = TIMER_PART_MAX.hours * H + TIMER_PART_MAX.minutes * M + TIMER_PART_MAX.seconds
+
+/** The factory durations: the first quick access entries, and Android Auto's list (writeFactoryLibrary.ts). */
+export const FACTORY_DURATIONS_SEC: readonly number[] = [
+  10, 15, 20, 30, 45, 60, 90, 2 * M, 3 * M, 5 * M, 10 * M, 15 * M,
+  30 * M, 45 * M, 60 * M, 90 * M, 2 * H, 3 * H, 4 * H, 6 * H, 8 * H, 10 * H, 12 * H, 24 * H,
 ]
-/** The durations a timer may be, in seconds. */
-export const DURATIONS_SEC: readonly number[] = TIMER_GRID
 
 export interface TimerSettings {
-  /** The duration, in seconds: one of DURATIONS_SEC. */
+  /** The duration, in seconds: 1 to MAX_TIMER_SECONDS. */
   seconds: number
   /** The timer runs; off, a soundscape plays until stopped. */
   enabled: boolean
+  /** The quick access durations, in seconds, shortest first, no repeats. */
+  quick: number[]
 }
 
-export const DEFAULT_TIMER: TimerSettings = { seconds: 15 * M, enabled: false }
+export const DEFAULT_TIMER: TimerSettings = { seconds: 15 * M, enabled: false, quick: [...FACTORY_DURATIONS_SEC] }
 
 /** How long the timer runs, in seconds, or 0 when it is off. */
 export function activeTimerSeconds(timer: TimerSettings): number {
   return timer.enabled ? timer.seconds : 0
 }
 
-/** A stored duration made safe: the nearest of DURATIONS_SEC. */
-function snapDuration(value: unknown, fallback: number): number {
-  if (typeof value !== 'number' || !Number.isFinite(value)) return fallback
-  return DURATIONS_SEC.reduce((best, candidate) => (Math.abs(candidate - value) < Math.abs(best - value) ? candidate : best))
+function validDuration(value: unknown): value is number {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= MAX_TIMER_SECONDS
+}
+
+/** A list of durations made safe: valid ones only, shortest first, each once. */
+export function normalizeQuick(list: readonly number[]): number[] {
+  return [...new Set(list.filter(validDuration))].sort((a, b) => a - b)
 }
 
 export function sanitizeTimer(input: unknown): TimerSettings {
-  const record = (input ?? {}) as { seconds?: unknown; enabled?: unknown }
-  return { seconds: snapDuration(record.seconds, DEFAULT_TIMER.seconds), enabled: record.enabled === true }
+  const record = (input ?? {}) as { seconds?: unknown; enabled?: unknown; quick?: unknown }
+  return {
+    seconds: validDuration(record.seconds) ? record.seconds : DEFAULT_TIMER.seconds,
+    enabled: record.enabled === true,
+    quick: Array.isArray(record.quick) ? normalizeQuick(record.quick) : [...FACTORY_DURATIONS_SEC],
+  }
 }
 
-/** A duration as its button shows it: seconds up to 90, minutes up to 90, hours from 2. */
-export function durationLabel(sec: number): string {
-  return sec <= 90 ? `${sec} s` : sec < 2 * H ? `${Math.round(sec / M)} m` : `${Math.round(sec / H)} h`
+/** Seconds split into the picker's three fields. */
+export function splitDuration(sec: number): { hours: number; minutes: number; seconds: number } {
+  return { hours: Math.floor(sec / H), minutes: Math.floor((sec % H) / M), seconds: sec % M }
+}
+
+/** A duration as text: "2h 25m 21s", a part that is zero left out ("2h 2s"). */
+export function durationText(sec: number): string {
+  const { hours, minutes, seconds } = splitDuration(sec)
+  const parts = [hours ? `${hours}h` : '', minutes ? `${minutes}m` : '', seconds ? `${seconds}s` : ''].filter(Boolean)
+  return parts.length > 0 ? parts.join(' ') : '0s'
+}
+
+/**
+ * A field's value from how far the finger is from where the press began:
+ * 0 inside the first FIELD_FIRST_STEP_PX, then one more every FIELD_STEP_PX,
+ * up to the field's maximum.
+ */
+export const FIELD_FIRST_STEP_PX = 15
+export const FIELD_STEP_PX = 5
+export function fieldValueAtDistance(distancePx: number, max: number): number {
+  if (distancePx < FIELD_FIRST_STEP_PX) return 0
+  return Math.min(max, 1 + Math.floor((distancePx - FIELD_FIRST_STEP_PX) / FIELD_STEP_PX))
 }
 
 /** Time left as h:mm:ss with no leading zeros: 1:05:09, 5:09, 0:09. */
