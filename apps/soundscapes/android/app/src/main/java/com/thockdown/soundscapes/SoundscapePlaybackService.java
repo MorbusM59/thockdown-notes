@@ -135,8 +135,25 @@ public class SoundscapePlaybackService extends MediaBrowserService {
         HomeWidget.changed();
         SoundscapePlaybackService service = running;
         if (service == null) return false;
-        MAIN.post(service::refresh);
+        service.requestRefresh();
         return service.started;
+    }
+
+    /** Whether a redraw is already posted: every change before it runs is drawn by that one. */
+    private final java.util.concurrent.atomic.AtomicBoolean refreshPosted = new java.util.concurrent.atomic.AtomicBoolean();
+
+    /**
+     * Redraw once the main thread is free, from any thread. One start changes
+     * many things in a row (a channel, the catalog, a stage, a soundscape, the
+     * music), each of which asks for a redraw; they are drawn as ONE publish
+     * of the state they leave, not one publish per change, so the car and the
+     * lock screen never see the steps in between.
+     */
+    private void requestRefresh() {
+        if (refreshPosted.compareAndSet(false, true)) MAIN.post(() -> {
+            refreshPosted.set(false);
+            refresh();
+        });
     }
 
     /** The published soundscapes changed: browsers re-read the list. */
@@ -682,13 +699,18 @@ public class SoundscapePlaybackService extends MediaBrowserService {
         }
     }
 
-    private void addPreset(List<MediaBrowser.MediaItem> items, LibraryView library, String id,
-                           org.json.JSONObject state) throws org.json.JSONException {
+    /** A preset's title as its row shows it: the soundstage and the soundscape by name. */
+    private String presetTitle(org.json.JSONObject state) throws org.json.JSONException {
         String scene = state.getString("scene");
         for (SoundscapeSession.Entry entry : soundscape.entries()) {
             if (entry.id.equals(scene)) scene = entry.name;
         }
-        String title = ListeningPresets.title(state, music.stageLabel(state.getString("stage")), scene);
+        return ListeningPresets.title(state, music.stageLabel(state.getString("stage")), scene);
+    }
+
+    private void addPreset(List<MediaBrowser.MediaItem> items, LibraryView library, String id,
+                           org.json.JSONObject state) throws org.json.JSONException {
+        String title = presetTitle(state);
         String subtitle = ListeningPresets.musicLine(state, library);
         String mode = state.getString("playMode");
         String icon = "artist".equals(mode) ? "fa-user" : "folder".equals(mode) ? "fa-folder-tree" : "fa-shuffle";
@@ -724,6 +746,12 @@ public class SoundscapePlaybackService extends MediaBrowserService {
             org.json.JSONObject settings = SoundkeeperApplication.PHONE.equals(id)
                 ? SoundkeeperApplication.phonePreset(this) : presets.find(id.substring(PRESET.length()));
             if (settings == null) return;
+            // Music started from silence shows nothing of its own until its first song is heard with its tags:
+            // until then the car is told the preset it is starting, as its row named it (startingTitle).
+            if (settings.getBoolean("musicOn") && !(music.isPlaying() && music.heardComplete())) {
+                startingTitle = presetTitle(settings);
+                startingSubtitle = ListeningPresets.musicLine(settings, LibraryView.of(music.catalog()));
+            }
             SoundkeeperApplication.applyPreset(this, settings, true);
         }
         notifyChildrenChanged(CONTROLS_ID);
@@ -862,7 +890,7 @@ public class SoundscapePlaybackService extends MediaBrowserService {
             service.notifyChildrenChanged(SETS_ID);
             service.notifyChildrenChanged(ARTISTS_ID);
             service.notifyChildrenChanged(FOLDERS_ID);
-            if (service.menu.mode == null || service.menu.mode == PlaybackMenu.Mode.SONG || service.menu.mode == PlaybackMenu.Mode.SCENE) service.refresh();
+            if (service.menu.mode == null || service.menu.mode == PlaybackMenu.Mode.SONG || service.menu.mode == PlaybackMenu.Mode.SCENE) service.requestRefresh();
             service.notifyChildrenChanged(FILTERS_ID);
             for (CarTags.Kind kind : CarTags.MENUS) service.notifyChildrenChanged(CarTags.menuId(kind));
             service.notifyChildrenChanged(CONTROLS_ID);
@@ -1024,6 +1052,26 @@ public class SoundscapePlaybackService extends MediaBrowserService {
 
     // Only the title changes each second. Avoid rebuilding artwork, queue, controls and notifications.
     private MediaMetadata baseMetadata;
+
+    /**
+     * ONE COHERENT STATE PER CHANGE. A song is shown once it is heard AND
+     * its tags and cover are read (MusicSession.heardComplete), never in parts:
+     * otherwise the car drew "Music" with no queue, then the song with the
+     * logo, then swapped in its cover (and, for a song the catalog has no tags
+     * for yet, its title), each a full redraw. While music plays without that
+     * (a start, or a song begun before its read-ahead finished) the session
+     * says BUFFERING and keeps what it last showed whole: the last complete
+     * state, or, for a preset starting music from silence, the preset as its
+     * row named it (startingTitle). Nothing waits on a clock: the read always
+     * answers (MusicRenderer.readTags), and the next redraw after it commits.
+     */
+    private MediaMetadata committedMetadata;
+    private long committedQueueItem = MediaSession.QueueItem.UNKNOWN_ID;
+    /** The preset being started from silence, shown until its music is complete; null otherwise. */
+    private String startingTitle;
+    private String startingSubtitle;
+    /** The last publish written to the playback log, so an identical redraw adds no line. */
+    private String loggedPublish = "";
     private final Runnable tick = this::publishCountdown;
 
     private void publishCountdown() {
@@ -1051,6 +1099,11 @@ public class SoundscapePlaybackService extends MediaBrowserService {
             // Bound by a browser with no session: nothing plays, and the
             // controls a browser offers are choosing a soundscape and play.
             baseMetadata = null;
+            committedMetadata = null;
+            committedQueueItem = MediaSession.QueueItem.UNKNOWN_ID;
+            startingTitle = null;
+            startingSubtitle = null;
+            logPublish("stopped", null, 0);
             session.setMetadata(null);
             session.setPlaybackState(new PlaybackState.Builder()
                 .setActions(PlaybackState.ACTION_PLAY | PlaybackState.ACTION_PLAY_PAUSE | PlaybackState.ACTION_PLAY_FROM_MEDIA_ID
@@ -1083,10 +1136,31 @@ public class SoundscapePlaybackService extends MediaBrowserService {
         android.graphics.Bitmap display = menu.mode == null ? cover : modeArtwork(
             menu.mode == PlaybackMenu.Mode.SONG ? PlaybackMenu.songIcon(music.playMode()) : menu.mode.icon);
         metadata.putString(MediaMetadata.METADATA_KEY_ART_URI, AlbumArtProvider.playingUri(this, display).toString());
-        baseMetadata = metadata.build();
-        publishCountdown();
+        // An open menu is the listener's own doing and is drawn as it stands.
+        boolean incomplete = withMusic && menu.mode == null && music.isPlaying() && !music.heardComplete();
         Integer heardSong = withMusic ? music.heardSong() : null;
-        showQueue(withMusic ? music.queue() : "{}");
+        long queueItem = heardSong == null ? MediaSession.QueueItem.UNKNOWN_ID : heardSong;
+        if (!incomplete) {
+            baseMetadata = metadata.build();
+            committedMetadata = baseMetadata;
+            committedQueueItem = queueItem;
+            startingTitle = null;
+            startingSubtitle = null;
+            showQueue(withMusic ? music.queue() : "{}");
+        } else {
+            if (startingTitle != null) {
+                baseMetadata = new MediaMetadata.Builder()
+                    .putString(MediaMetadata.METADATA_KEY_TITLE, startingTitle)
+                    .putString(MediaMetadata.METADATA_KEY_ARTIST, startingSubtitle)
+                    .putString(MediaMetadata.METADATA_KEY_ART_URI, AlbumArtProvider.playingUri(this, null).toString())
+                    .build();
+            } else {
+                baseMetadata = committedMetadata != null ? committedMetadata : metadata.build();
+            }
+            queueItem = committedQueueItem;
+        }
+        publishCountdown();
+        logPublish(incomplete ? "buffering" : playing ? "playing" : "paused", baseMetadata, queueItem);
         PlaybackState.Builder state = new PlaybackState.Builder();
         for (PlaybackMenu.Button button : menu.buttons) {
             state.addCustomAction(new PlaybackState.CustomAction.Builder(button.id, button.label, button.icon).build());
@@ -1096,10 +1170,10 @@ public class SoundscapePlaybackService extends MediaBrowserService {
                 | (menu.useStandardSkips() ? PlaybackState.ACTION_SKIP_TO_NEXT | PlaybackState.ACTION_SKIP_TO_PREVIOUS : 0)
                 | PlaybackState.ACTION_PLAY_FROM_MEDIA_ID | PlaybackState.ACTION_PLAY_FROM_SEARCH
                 | (withMusic ? PlaybackState.ACTION_SKIP_TO_QUEUE_ITEM | PlaybackState.ACTION_SEEK_TO : 0))
-            .setActiveQueueItemId(heardSong == null ? MediaSession.QueueItem.UNKNOWN_ID : heardSong)
-            .setState(playing ? PlaybackState.STATE_PLAYING : PlaybackState.STATE_PAUSED,
-                song != null ? Math.round(music.heardPosition() * 1000) : PlaybackState.PLAYBACK_POSITION_UNKNOWN,
-                playing ? 1f : 0f, android.os.SystemClock.elapsedRealtime())
+            .setActiveQueueItemId(queueItem)
+            .setState(incomplete ? PlaybackState.STATE_BUFFERING : playing ? PlaybackState.STATE_PLAYING : PlaybackState.STATE_PAUSED,
+                song != null && !incomplete ? Math.round(music.heardPosition() * 1000) : PlaybackState.PLAYBACK_POSITION_UNKNOWN,
+                playing && !incomplete ? 1f : 0f, android.os.SystemClock.elapsedRealtime())
             .build());
         if (!started) {
             // Bound but not started (paused, or the warm renderer stocked):
@@ -1110,6 +1184,22 @@ public class SoundscapePlaybackService extends MediaBrowserService {
         }
         startForegroundWith(buildNotification(title, status, playing, cover != null ? cover : artwork()));
         holdWakeLock(playing);
+    }
+
+    /** One playback-log line per publish that differs from the last: what the car and the lock screen were told. */
+    private void logPublish(String state, MediaMetadata metadata, long queueItem) {
+        if (!PlaybackLog.isOn()) return;
+        String line = state;
+        if (metadata != null) {
+            String art = metadata.getString(MediaMetadata.METADATA_KEY_ART_URI);
+            line += " | " + metadata.getString(MediaMetadata.METADATA_KEY_TITLE)
+                + " | " + metadata.getString(MediaMetadata.METADATA_KEY_ARTIST)
+                + " | " + (art != null && art.startsWith("content:") ? "cover" : "logo")
+                + " | song " + queueItem;
+        }
+        if (line.equals(loggedPublish)) return;
+        loggedPublish = line;
+        PlaybackLog.add("media session: " + line);
     }
 
     /**
