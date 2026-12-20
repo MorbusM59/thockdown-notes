@@ -1,10 +1,15 @@
 /* The timer's picker (TimerPicker.tsx), both apps: six columns over the
    page's whole width, a cell being a sixth of it less the gaps (the picker
-   is the size container its grid measures). Quick access entries, labels
+   is the size container its grids measure). Two grids: the quick access
+   entries, and the fields with their labels and buttons, so the entries'
+   last row never takes cells of the rows below. Quick access entries, labels
    and the bottom row are half a cell tall, the three fields a whole cell. */
 .timer-picker {
   container-type: inline-size;
   width:          100%;
+  display:        flex;
+  flex-direction: column;
+  gap:            var(--toolbar-options-gap);
 }
 .timer-picker-grid {
   --timer-cell:          calc((100cqw - 5 * var(--toolbar-options-gap)) / 6);
