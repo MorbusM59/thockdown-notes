@@ -87,7 +87,7 @@ import { useInfoTarget } from '@thockdown/visualizer/soundkeeper/infoTarget'
 import { DashboardDock, type DockChoice, DashboardSets, DashboardSoundscapes, DockInfoRow, CountdownDock } from '@thockdown/visualizer/soundkeeper/Dashboard'
 import { PresetDock, PresetGrid, PresetIconPicker } from '@thockdown/interaction/PresetListControls'
 import { FACTORY_SOUNDSTAGE_IDS, isFactorySoundstageId, NEUTRAL_SOUNDSTAGE, SOUNDSTAGE_KIND, withActiveSoundstage } from '@thockdown/visualizer/shared/soundstages'
-import { SoundscapeControls } from '@thockdown/soundscape/SoundscapeOptions'
+import { SoundscapeControls, SoundscapeMark } from '@thockdown/soundscape/SoundscapeOptions'
 import { SoundscapeDock } from '@thockdown/soundscape/SoundscapeDock'
 import { IconPickerGrid } from '@thockdown/interaction/iconPicker/IconPicker'
 import { PageScrollbar } from './PageScrollbar'
@@ -138,7 +138,8 @@ import { LOOP_03 } from '@thockdown/visualizer/beat/beatLoops'
 import { createNativeBeatLoopPlayer } from './nativeBeatLoop'
 import { useSelectorReorder } from '@thockdown/interaction/useSelectorReorder'
 import { PoolSongList } from '@thockdown/visualizer/library/PoolSongList'
-import { readDashboardPage, showDashboardPage, subscribeDashboardPage } from '@thockdown/visualizer/soundkeeper/dashboardPage'
+import { readDashboardPage, readDockFolds, setDockFolds, showDashboardPage, subscribeDashboardPage } from '@thockdown/visualizer/soundkeeper/dashboardPage'
+import { phonePlayPresets } from './playPresets'
 import { OutputPicker } from '@thockdown/visualizer/soundkeeper/OutputPicker'
 
 installSoundscapeFiles()
@@ -246,6 +247,8 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
   const infoTarget = useInfoTarget(pageScrollerRef, infoOpen)
   // The dashboard page (dashboardPage.ts): the pool list by default.
   const dashboardPage = useSyncExternalStore(subscribeDashboardPage, readDashboardPage)
+  // The play presets a hold of play puts in place of the dock's bottom rows (Dashboard.tsx).
+  const dockPresetsOpen = useSyncExternalStore(subscribeDashboardPage, () => readDockFolds().presets)
   const [poolSongFocusRequest, setPoolSongFocusRequest] = useState<{ sequence: number; songId: number | null } | null>(null)
   const poolSongFocusSequence = useRef(0)
   const openPoolAtSong = useCallback((songId: number | null) => {
@@ -369,6 +372,7 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
     ? null
     : infoOpen ? () => setInfoOpen(false)
     : pickingIcon ? closeIconPick
+    : dockPresetsOpen && tab === 'dashboard' ? () => setDockFolds({ presets: false })
     : dashboardPage !== 'songs' && tab === 'dashboard' ? () => showDashboardPage('songs')
     : tab !== 'dashboard' ? () => selectTab('dashboard')
     : null
@@ -920,6 +924,15 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
                         stageLabel: `Soundstage ${activeStagePreset.name}: tap to choose`,
                         info: infoOpen,
                         onInfoToggle: toggleInfo,
+                        playPresets: phonePlayPresets,
+                        stageMark: (id) => {
+                          const stage = stagePresets.find((entry) => entry.id === id)
+                          return stage ? <PresetMark preset={stage} /> : <span className="fa-solid fa-sliders" />
+                        },
+                        sceneMark: (id) => {
+                          const scene = soundscapePresets(preferences).find((entry) => entry.id === id)
+                          return scene ? <SoundscapeMark preset={scene} /> : <span className="fa-solid fa-podcast" />
+                        },
                       }}
                     />
                   )

@@ -69,4 +69,17 @@ public class ListeningPresetsTest {
         assertTrue(c.has("songs"));
         assertFalse(a.has("songs"));
     }
+
+    @Test public void writeReplacesInPlaceKeepingItsIdAndAppendsPastTheEnd() throws Exception {
+        ListeningPresets list = new ListeningPresets("[]");
+        list.save(new JSONObject().put("music", 1));
+        String id = list.id(0);
+        list.write(0, new JSONObject().put("music", 2));
+        assertEquals(1, list.size());
+        assertEquals(id, list.id(0));
+        assertEquals(2, list.settings(0).getInt("music"));
+        list.write(5, new JSONObject().put("music", 2));
+        assertEquals(2, list.size());
+        assertNotEquals(id, list.id(1));
+    }
 }

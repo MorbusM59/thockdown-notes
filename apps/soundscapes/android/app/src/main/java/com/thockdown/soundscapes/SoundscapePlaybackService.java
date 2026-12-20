@@ -647,6 +647,14 @@ public class SoundscapePlaybackService extends MediaBrowserService {
     private static final String DELETE_MENU = "home:delete-menu";
     private static final String DELETE_PRESET = "home:delete:";
 
+    /** The phone's dock recalled or wrote a listening preset: the car's preset rows follow. */
+    static void listeningPresetsChanged() {
+        if (running == null) return;
+        running.notifyChildrenChanged(CONTROLS_ID);
+        running.notifyChildrenChanged(DELETE_MENU);
+        running.notifyChildrenChanged(SUGGESTED_ID);
+    }
+
     static void phonePresetChanged() {
         if (running != null) running.notifyChildrenChanged(CONTROLS_ID);
     }

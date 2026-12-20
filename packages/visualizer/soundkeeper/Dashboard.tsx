@@ -25,8 +25,9 @@ import { PLAY_MODE_CHOICES, playModeOf, type PlayMode, type PlayOrder } from '@t
 import { musicListening, subscribeMusicDuration } from '@thockdown/visualizer/sound/musicListening'
 import { mixHeard, switchMusicChannel, switchSoundscapeChannel, toggleMix } from '@thockdown/visualizer/sound/mixTransport'
 import type { RegularMode } from '@thockdown/visualizer/sound/mixTransport'
-import { readAudioConnection, resumeAudioConnection, subscribeAudioConnection } from '@thockdown/visualizer/sound/audioConnection'
-import { readDockFolds, subscribeDashboardPage, toggleDashboardPage, toggleDockBottom, type DashboardPage } from './dashboardPage'
+import { readAudioConnection, subscribeAudioConnection } from '@thockdown/visualizer/sound/audioConnection'
+import { readDockFolds, setDockFolds, subscribeDashboardPage, toggleDashboardPage, toggleDockBottom, type DashboardPage } from './dashboardPage'
+import { PLAY_PRESET_SLOTS, type PlayPreset, type PlayPresetList, type PlayPresetsPort } from './playPresets'
 import { DockInfoButton } from './InfoDock'
 import { AudioOutputIcon } from './OutputPicker'
 import { encodeTooltip } from '@thockdown/interaction/tooltipContent'
@@ -338,6 +339,19 @@ function ChoiceChip({ choice, style }: { choice: DockChoice; style?: CSSProperti
   )
 }
 
+/** A play preset's face (DashboardDock's preset row): the soundstage, the play order, the music and the soundscape, two by two. */
+function PlayPresetFace({ preset, stageMark, sceneMark }: { preset: PlayPreset; stageMark: (id: string) => ReactNode; sceneMark: (id: string) => ReactNode }) {
+  const order = PLAY_MODE_CHOICES.find((choice) => choice.mode === preset.playMode) ?? PLAY_MODE_CHOICES[0]!
+  return (
+    <span className="soundkeeper-preset-face" aria-hidden="true">
+      <span>{stageMark(preset.stage)}</span>
+      <span><span className={`fa-solid ${order.icon}`} /></span>
+      <span className={preset.musicOn ? '' : 'is-dimmed'}><span className="fa-solid fa-compact-disc" /></span>
+      <span className={preset.sceneOn ? '' : 'is-dimmed'}>{sceneMark(preset.scene)}</span>
+    </span>
+  )
+}
+
 /**
  * The dashboard's dock, on one grid of twelve chip columns (`at`), rows top
  * to bottom:
@@ -376,14 +390,20 @@ function ChoiceChip({ choice, style }: { choice: DockChoice; style?: CSSProperti
  * It also carries the AUDIO DEVICE CONNECTION (audioRoute.ts): while the
  * output it was heard on is disconnected, everything heard is halted,
  * whatever plays, and the button shows a broken link; a tap resumes on the
- * output available, and changes nothing else. A HOLD replaces rows 6 and 7
- * with the outputs present (the speaker, a cable, Bluetooth, HDMI, a hearing
- * aid), the active one lit, and a way back; a tap on one plays through it
- * (resuming, if disconnected). Past five outputs they wrap onto more rows.
+ * output available, and changes nothing else.
+ *
+ * On the phone a HOLD of play replaces rows 6 and 7 with the PLAY PRESETS
+ * the car saves and recalls (playPresets.ts), six full buttons: a tap on a
+ * preset selects it (what plays changes, nothing starts) and returns the
+ * rows, a hold writes the current settings to it; a slot past the last
+ * preset is a "+", written by a tap. A preset whose settings are the current
+ * ones shows pressed. Its face is four icons, two by two: the soundstage,
+ * the play order, the music (dimmed while out of the mix) and the
+ * soundscape (dimmed while out of the mix). The back gesture returns the rows.
  *
  * The phone's AUDIO OUTPUT button shows the output media plays through
  * (its icon dimmed while disconnected), and a tap opens the outputs, named,
- * as the dashboard's page (OutputPicker.tsx).
+ * as the dashboard's page (OutputPicker.tsx): the one output picker.
  */
 /** What only the phone's dock has below the play button (DashboardDock's `phone`). */
 export interface PhoneDockRow {
@@ -395,6 +415,10 @@ export interface PhoneDockRow {
   stageLabel: string
   info: boolean
   onInfoToggle: () => void
+  /** The play presets a hold of play shows, and the marks of a preset's soundstage and soundscape by id. */
+  playPresets: PlayPresetsPort
+  stageMark: (id: string) => ReactNode
+  sceneMark: (id: string) => ReactNode
 }
 
 export function DashboardDock({ page, onOpenPool, timeLeftMs, timer, onTimerToggle, stageChoices, phone, soundscape, soundscapeHeard, onSoundscapeTransport, onPause, soundscapeChannel, onSoundscapeChannel, soundscapeVolume, onSoundscapeVolume, onSoundscapeVolumeDragging, schedule, scheduleHeard, onScheduleToggle, visualizer }: {
@@ -443,7 +467,7 @@ export function DashboardDock({ page, onOpenPool, timeLeftMs, timer, onTimerTogg
   const filter = useSyncExternalStore(subscribePoolFilterDraft, readShownPoolFilter)
   const connection = useSyncExternalStore(subscribeAudioConnection, readAudioConnection)
   const folds = useSyncExternalStore(subscribeDashboardPage, readDockFolds)
-  const [picking, setPicking] = useState(false)
+  const [presetList, setPresetList] = useState<PlayPresetList | null>(null)
   const [sorting, setSorting] = useState(false)
   // The phone's filter field is open while the filter is being written, not while it is on.
   const [filtering, setFiltering] = useState(false)
@@ -461,6 +485,20 @@ export function DashboardDock({ page, onOpenPool, timeLeftMs, timer, onTimerTogg
   }, [])
   const filterOn = useSyncExternalStore(subscribeNowPlaying, () => readNowPlaying().pool?.filter.enabled ?? false)
   const swallowClickRef = useRef(false)
+  const presetsOpen = phone !== undefined && folds.presets
+  const playPresets = phone?.playPresets
+  // The presets are read each time the row opens: the car saves and deletes them with the page away.
+  useEffect(() => {
+    if (!presetsOpen || !playPresets) return undefined
+    let current = true
+    setPresetList(null)
+    void playPresets.read().then((list) => { if (current) setPresetList(list) }, () => {})
+    return () => { current = false }
+  }, [presetsOpen, playPresets])
+  const writePreset = (index: number) => {
+    if (!playPresets) return
+    void playPresets.write(index).then(setPresetList, () => {})
+  }
   const heard = mixHeard(musicPlaying, soundscapeHeard)
   const disconnected = !connection.connected
   // The output the dock's output button shows: the one media plays through (dimmed while disconnected).
@@ -626,32 +664,38 @@ export function DashboardDock({ page, onOpenPool, timeLeftMs, timer, onTimerTogg
 
       <SongProgress key={nowPlaying.song?.id ?? 'none'} row={5} playing={musicPlaying} jumpSong={nowPlaying.jumpSong} />
 
-      {picking ? (
-        <div className="soundkeeper-dock-outputs" style={{ gridArea: '6 / 1 / auto / span 12' }} role="group" aria-label="Audio output" onClickCapture={(event) => {
+      {presetsOpen && phone ? (
+        <div className="soundkeeper-dock-presets" style={{ gridArea: '6 / 1 / span 2 / span 12' }} role="group" aria-label="Play presets" onClickCapture={(event) => {
           // The click that ends the hold opening this row is not a choice.
           if (!swallowClickRef.current) return
           swallowClickRef.current = false
           event.preventDefault()
           event.stopPropagation()
         }} onPointerDownCapture={() => { swallowClickRef.current = false }}>
-          {connection.outputs.map((output) => (
-            <button
-              key={output.id}
-              type="button"
-              className={`${CHIP}${output.active && !disconnected ? ' is-active' : ''}`}
-              aria-pressed={output.active && !disconnected}
-              aria-label={output.name}
-              onClick={() => {
-                resumeAudioConnection(output.id)
-                setPicking(false)
-              }}
-            >
-              <AudioOutputIcon kind={output.kind} />
-            </button>
-          ))}
-          <button type="button" className={CHIP} aria-label="Back" onClick={() => setPicking(false)}>
-            <span className="fa-solid fa-circle-arrow-left" aria-hidden="true" />
-          </button>
+          {presetList ? Array.from({ length: PLAY_PRESET_SLOTS }, (_, index) => {
+            const preset = presetList.presets[index]
+            if (!preset) {
+              return (
+                <button key={`slot-${index}`} type="button" className={CHIP} aria-label={`Preset ${index + 1}: tap to save the current settings`} onClick={() => writePreset(index)}>
+                  <span className="fa-solid fa-plus" aria-hidden="true" />
+                </button>
+              )
+            }
+            return (
+              <TapHoldButton
+                key={preset.id}
+                active={presetList.active === index}
+                label={`Preset ${index + 1}: tap to select it, hold to save the current settings to it`}
+                onTap={() => {
+                  phone.playPresets.recall(preset.id)
+                  setDockFolds({ presets: false })
+                }}
+                onHold={() => writePreset(index)}
+              >
+                <PlayPresetFace preset={preset} stageMark={phone.stageMark} sceneMark={phone.sceneMark} />
+              </TapHoldButton>
+            )
+          }) : null}
         </div>
       ) : (<>
         <button
@@ -682,12 +726,13 @@ export function DashboardDock({ page, onOpenPool, timeLeftMs, timer, onTimerTogg
           style={at(6, 5, 4, split ? 1 : 2)}
           active={heard && !disconnected}
           label={disconnected
-            ? 'Disconnected: tap to resume on the output available, hold to pick one'
-            : heard ? `Pause${timeLeftMs !== null ? `, ${remainingText(timeLeftMs)} left` : ''}` : 'Play'}
+            ? `Disconnected: tap to resume on the output available${phone ? ', hold for the play presets' : ''}`
+            : `${heard ? `Pause${timeLeftMs !== null ? `, ${remainingText(timeLeftMs)} left` : ''}` : 'Play'}${phone ? ': hold for the play presets' : ''}`}
           onTap={() => { toggleMix(heard, onSoundscapeTransport, onPause) }}
           onHold={() => {
+            if (!phone) return
             swallowClickRef.current = true
-            setPicking(true)
+            setDockFolds({ presets: true })
           }}
         >
           {disconnected
