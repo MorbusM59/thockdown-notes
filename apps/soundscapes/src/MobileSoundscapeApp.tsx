@@ -897,7 +897,7 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
                       stageChoices={stageChoices}
                       visualizer={{ active: false, onToggle: () => setVisualizerOpen(true) }}
                       onOpenPool={openPoolAtSong}
-                      timeLeft={timeLeftMs >= 0 ? remainingText(timeLeftMs) : null}
+                      timeLeftMs={timeLeftMs >= 0 ? timeLeftMs : null}
                       soundscape={regular}
                       soundscapeHeard={soundscapeHeard}
                       onSoundscapeTransport={setRegularMode}

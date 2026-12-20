@@ -11,7 +11,7 @@ import { type CSSProperties, type ReactElement, type ReactNode, useEffect, useRe
 import { OptionsFixedSection } from '@thockdown/interaction/OptionsFixedSection'
 import { CompactScrollbarSlider } from '@thockdown/interaction/CompactScrollbarSlider'
 import { TapHoldButton } from '@thockdown/interaction/TapHoldButton'
-import { durationLabel, type TimerSettings } from '../schedule/timer'
+import { compactRemainingText, durationLabel, remainingText, type TimerSettings } from '../schedule/timer'
 import { SetMark } from '@thockdown/visualizer/library/MusicSetRow'
 import { pressMusicSet } from '@thockdown/visualizer/sound/setPress'
 import { readNowPlaying, subscribeNowPlaying } from '@thockdown/visualizer/sound/nowPlaying'
@@ -391,12 +391,12 @@ export interface PhoneDockRow {
   onInfoToggle: () => void
 }
 
-export function DashboardDock({ page, onOpenPool, timeLeft, timer, onTimerToggle, stageChoices, phone, soundscape, soundscapeHeard, onSoundscapeTransport, onPause, soundscapeChannel, onSoundscapeChannel, soundscapeVolume, onSoundscapeVolume, onSoundscapeVolumeDragging, schedule, scheduleHeard, onScheduleToggle, visualizer }: {
+export function DashboardDock({ page, onOpenPool, timeLeftMs, timer, onTimerToggle, stageChoices, phone, soundscape, soundscapeHeard, onSoundscapeTransport, onPause, soundscapeChannel, onSoundscapeChannel, soundscapeVolume, onSoundscapeVolume, onSoundscapeVolumeDragging, schedule, scheduleHeard, onScheduleToggle, visualizer }: {
   /** The dashboard's page (dashboardPage.ts), which the buttons opening one show as pressed. */
   page: DashboardPage
   onOpenPool: (songId: number | null) => void
-  /** The timer's time left (h:mm:ss), or null without one. */
-  timeLeft: string | null
+  /** The timer's time left, in ms, or null without one (the play button shows it short, compactRemainingText). */
+  timeLeftMs: number | null
   /** The timer: a tap on its button opens the picker, a hold switches it on or off (dimmed while off). */
   timer: TimerSettings
   onTimerToggle: () => void
@@ -665,7 +665,7 @@ export function DashboardDock({ page, onOpenPool, timeLeft, timer, onTimerToggle
           active={heard && !disconnected}
           label={disconnected
             ? 'Disconnected: tap to resume on the output available, hold to pick one'
-            : heard ? `Pause${timeLeft ? `, ${timeLeft} left` : ''}` : 'Play'}
+            : heard ? `Pause${timeLeftMs !== null ? `, ${remainingText(timeLeftMs)} left` : ''}` : 'Play'}
           onTap={() => { toggleMix(heard, onSoundscapeTransport, onPause) }}
           onHold={() => {
             swallowClickRef.current = true
@@ -674,8 +674,8 @@ export function DashboardDock({ page, onOpenPool, timeLeft, timer, onTimerToggle
         >
           {disconnected
             ? <span className="fa-solid fa-link-slash" aria-hidden="true" />
-            : heard && timeLeft
-              ? <span className="soundkeeper-dock-transport-time" aria-hidden="true">{timeLeft}</span>
+            : heard && timeLeftMs !== null
+              ? <span className="soundkeeper-dock-transport-time" aria-hidden="true">{compactRemainingText(timeLeftMs)}</span>
               : <span className={`fa-solid ${heard ? 'fa-pause' : 'fa-play'}`} aria-hidden="true" />}
         </TapHoldButton>
         {phone ? <>

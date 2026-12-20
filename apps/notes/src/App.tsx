@@ -41,7 +41,7 @@ import { readDashboardPage, showDashboardPage, subscribeDashboardPage } from '@t
 import { FADE_INSTANT_SEC, FADE_LONG_SEC, timerEndFadeSec } from '@thockdown/audio/fades'
 import { publishSoundstageControls, soundstageControlsFor } from '@thockdown/visualizer/sound/soundstageControls'
 import { readNowPlaying, subscribeNowPlaying } from '@thockdown/visualizer/sound/nowPlaying'
-import { activeTimerSeconds, DEFAULT_TIMER, remainingText, sanitizeTimer, type TimerSettings } from '@thockdown/visualizer/schedule/timer'
+import { activeTimerSeconds, DEFAULT_TIMER, sanitizeTimer, type TimerSettings } from '@thockdown/visualizer/schedule/timer'
 import { TimerPicker } from '@thockdown/visualizer/schedule/TimerPicker'
 import { ScheduleRows } from '@thockdown/visualizer/schedule/ScheduleRows'
 import { musicScheduleEvents, sanitizeSchedule, scheduleEvents, type Schedule, type ScheduleEntry } from '@thockdown/visualizer/schedule/schedule'
@@ -8870,7 +8870,7 @@ ${markdownHtml}
                             stageChoices={dashboardStageChoices}
                             visualizer={{ active: isVisualizerMode, onToggle: toggleVisualizerMode }}
                             onOpenPool={openPoolAtSong}
-                            timeLeft={timeLeftMs >= 0 ? remainingText(timeLeftMs) : null}
+                            timeLeftMs={timeLeftMs >= 0 ? timeLeftMs : null}
                             soundscape={soundscapePreferences.enabled ? 'playing' : 'stopped'}
                             soundscapeHeard={desktopSoundscapeHeard}
                             onSoundscapeTransport={(mode) => setSoundscapePreferences((current) => ({ ...current, enabled: mode === 'playing' }))}

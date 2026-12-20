@@ -113,19 +113,25 @@
   text-align: left;
 }
 
-/* Text faces (the timer's length, the time left on the play button) at the
+/* Text faces in the dock (the info dock's values) at the
    size of the soundscape's name in the dock, never wrapped. */
-.sidebar-plain-dock .soundkeeper-dashboard-dock > .soundkeeper-dock-text,
-.soundkeeper-dock-transport-time {
+.sidebar-plain-dock .soundkeeper-dashboard-dock > .soundkeeper-dock-text {
   font-size:            calc(15px * var(--ui-font-scale));
   font-variant-numeric: tabular-nums;
   line-height:          1;
   white-space:          nowrap;
 }
 
-/* A running timer's time left fills the play button: twice the dock's text. */
+/* A running timer's time left (at most four characters, compactRemainingText)
+   fills the play button whatever the UI font size: sized from the button's
+   own box (a size container) less --spacing-large on every side, by its
+   height (1em is the line box) or by its width (four characters taken as
+   2.6em), whichever is smaller. */
+.sidebar-plain-dock .soundkeeper-dashboard-dock > .soundkeeper-dock-transport {
+  container-type: size;
+}
 .soundkeeper-dock-transport-time {
-  font-size:            calc(30px * var(--ui-font-scale));
+  font-size:            min(100cqh - 2 * var(--spacing-large), (100cqw - 2 * var(--spacing-large)) / 2.6);
   font-variant-numeric: tabular-nums;
   line-height:          1;
   white-space:          nowrap;
