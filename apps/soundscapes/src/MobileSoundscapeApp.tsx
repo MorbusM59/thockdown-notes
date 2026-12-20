@@ -997,7 +997,7 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
                   />
                 ) : null}
                 {tab === 'dashboard' && !infoOpen && dashboardPage === 'timer' ? (
-                  <TimerPicker className="mobile-dashboard-picker" timer={timer} onChange={setTimer} onPicked={() => showDashboardPage('songs')} />
+                  <TimerPicker autoEntry className="mobile-dashboard-picker" timer={timer} onChange={setTimer} onPicked={() => showDashboardPage('songs')} />
                 ) : null}
                 {tab === 'dashboard' && !infoOpen && dashboardPage === 'options' ? <DashboardOptions uiFont={uiFontControls} importExport={importExportCells} /> : null}
                 {tab === 'dashboard' && !infoOpen && dashboardPage === 'sets' ? <DashboardSets /> : null}

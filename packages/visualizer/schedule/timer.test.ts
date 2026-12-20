@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { compactRemainingText, durationText, fieldValueAtDistance, FACTORY_DURATIONS_SEC, MAX_TIMER_SECONDS, remainingText, activeTimerSeconds, sanitizeTimer } from './timer'
+import { compactRemainingText, durationText, fieldValueAtDistance, MAX_TIMER_SECONDS, remainingText, activeTimerSeconds, sanitizeTimer } from './timer'
 
 describe('timer', () => {
   it('writes a duration with its zero parts left out', () => {
@@ -21,9 +21,9 @@ describe('timer', () => {
     expect(remainingText(3_909_000)).toBe('1:05:09')
     expect(remainingText(309_000)).toBe('5:09')
     expect(remainingText(8_400)).toBe('0:09')
-    expect(sanitizeTimer({ seconds: 7, enabled: 'yes' })).toEqual({ seconds: 7, enabled: false, quick: [...FACTORY_DURATIONS_SEC] })
+    expect(sanitizeTimer({ seconds: 7, enabled: 'yes' })).toEqual({ seconds: 7, enabled: false, presets: [] })
     expect(sanitizeTimer({ seconds: MAX_TIMER_SECONDS + 1 }).seconds).toBe(15 * 60)
-    expect(sanitizeTimer({ quick: [60, 'x', 30, 60, 0] }).quick).toEqual([30, 60])
+    expect(sanitizeTimer({ presets: [60, 'x', 30, 60, 0] }).presets).toEqual([30, 60])
     expect(activeTimerSeconds(sanitizeTimer({ seconds: 3600, enabled: true }))).toBe(3600)
     expect(activeTimerSeconds(sanitizeTimer({ seconds: 3600, enabled: false }))).toBe(0)
   })

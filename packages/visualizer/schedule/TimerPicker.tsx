@@ -3,6 +3,7 @@
  * Timer button is open (Dashboard.tsx), in both apps. A six-column grid
  * sitting at the bottom of the page, top to bottom:
  *
+ * - on the phone, the AUTO entry first (timer.ts), then
  * - the QUICK ACCESS entries, two columns and half a row each. A tap sets
  *   the timer to the entry and closes the page. A hold EDITS the entry: its
  *   duration is loaded into the three fields and it shows pressed; a tap or
@@ -59,11 +60,13 @@ function DragField({ part, label, unit, value, onValue }: { part: Part; label: s
   )
 }
 
-export function TimerPicker({ timer, onChange, onPicked, className = '' }: {
+export function TimerPicker({ timer, onChange, onPicked, autoEntry = false, className = '' }: {
   timer: TimerSettings
   onChange: (update: (timer: TimerSettings) => TimerSettings) => void
   /** The page is done with: back to the dashboard. */
   onPicked: () => void
+  /** Lead with the AUTO entry (the phone): the timer's duration, which Android Auto shares; set, never edited or deleted. */
+  autoEntry?: boolean
   className?: string
 }) {
   const [fields, setFields] = useState(ZERO)
@@ -77,7 +80,7 @@ export function TimerPicker({ timer, onChange, onPicked, className = '' }: {
   const replaceQuick = (remove: number | null, add: number | null) => {
     onChange((current) => ({
       ...current,
-      quick: normalizeQuick([...current.quick.filter((entry) => entry !== remove), ...(add === null ? [] : [add])]),
+      presets: normalizeQuick([...current.presets.filter((entry) => entry !== remove), ...(add === null ? [] : [add])]),
     }))
   }
   const toggleEditing = (entry: number) => {
@@ -91,7 +94,17 @@ export function TimerPicker({ timer, onChange, onPicked, className = '' }: {
   return (
     <div className={`timer-picker ${className}`} role="group" aria-label="Timer">
       <div className="timer-picker-grid">
-        {timer.quick.map((entry) => (
+        {autoEntry ? (
+          <button
+            type="button"
+            className={`${BUTTON} timer-picker-half timer-picker-wide`}
+            aria-label={`${durationText(timer.seconds)}, shared with Android Auto: tap to set the timer`}
+            onClick={() => setTimerTo(timer.seconds)}
+          >
+            <span className="fa-solid fa-car timer-picker-auto-icon" aria-hidden="true" />{durationText(timer.seconds)}
+          </button>
+        ) : null}
+        {timer.presets.map((entry) => (
           <TapHoldButton
             key={entry}
             className="timer-picker-btn timer-picker-half timer-picker-wide"
