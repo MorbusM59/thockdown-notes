@@ -137,17 +137,32 @@
   white-space:          nowrap;
 }
 
-/* The audio outputs, in place of the bottom rows: full buttons, six to a row. */
-.sidebar-plain-dock .soundkeeper-dock-outputs {
+/* The play presets, in place of the bottom rows (a hold of play): six full
+   buttons, each face four icons two by two (Dashboard.tsx's PlayPresetFace). */
+.sidebar-plain-dock .soundkeeper-dock-presets {
   display: grid;
   grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: var(--toolbar-options-gap);
   height: auto;
 }
 
-.sidebar-plain-dock .soundkeeper-dock-outputs > * {
+.sidebar-plain-dock .soundkeeper-dock-presets > * {
   aspect-ratio: 1;
   font-size:    var(--soundkeeper-dock-icon-size, var(--btn-large-icon-size));
+}
+
+.soundkeeper-preset-face {
+  display:               grid;
+  grid-template-columns: repeat(2, 1fr);
+  grid-template-rows:    repeat(2, 1fr);
+  gap:                   0.2em;
+  font-size:             0.5em;
+  line-height:           1;
+  place-items:           center;
+}
+
+.soundkeeper-preset-face > .is-dimmed {
+  opacity: var(--opacity-dimmed);
 }
 
 

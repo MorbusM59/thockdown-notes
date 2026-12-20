@@ -33,6 +33,12 @@ export interface NativeMusicPlugin {
   readSongRanges(options: { reads: Array<{ path: string; offset: number; length: number }>; close: string[] }): Promise<{ results: Array<{ size: number; data?: string }> }>
   /** Close the songs at `paths`, or every song held when there are none. */
   closeSongs(options: { paths?: string[] }): Promise<void>
+  /** The car's listening presets (ListeningPresets.java), each `{ id, settings }`, and the index of the current one or -1 (playPresets.ts). */
+  listeningPresets(): Promise<{ presets: unknown[]; active: number }>
+  /** Selects a listening preset: what plays changes, nothing starts. */
+  recallListeningPreset(options: { id: string }): Promise<void>
+  /** Writes the current settings to the preset at `index` (past the last: a new one); answers as `listeningPresets`. */
+  writeListeningPreset(options: { index: number }): Promise<{ presets: unknown[]; active: number }>
   getLibrary(): Promise<{ catalog: string; rotation: string }>
   setCatalog(options: { catalog: string }): Promise<void>
   play(options: { stage: string }): Promise<void>
