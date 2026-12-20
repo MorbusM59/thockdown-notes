@@ -48,6 +48,15 @@ import java.util.List;
  * that was actually heard, so nothing is skipped and nothing waits behind
  * a second of audio already handed over.
  *
+ * THE DEPTH BELONGS TO THE NATIVE TRACK, and the platform replaces that
+ * track by itself: choosing a device (setPreferredDevice) and any route
+ * change of the system's recreate it behind the same AudioTrack, at its full
+ * capacity and with its default start threshold. So the route is applied
+ * before the depth (`resync`), and the writer reads the depth back before
+ * every block (`readBackDepth`): a track found deeper than it was set is
+ * drained like any other deep buffer, before more than a block has been
+ * written into it.
+ *
  * A write the AudioTrack refuses (a negative result: ERROR_DEAD_OBJECT when
  * the audio system has invalidated the track, for instance on a route
  * change or a restart of the audio server) is not the end of playback: the
@@ -253,15 +262,34 @@ final class AudioOutput {
         // The capacity is the deep depth; the depth in use is set here. An
         // offloaded track's buffer is the platform's to size.
         depthFrames = offloaded ? built.getBufferSizeInFrames() : built.setBufferSizeInFrames(wantedFrames);
-        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
-            try {
-                // THE START IS OURS (see play): sound begins once the shallow depth is queued.
-                built.setStartThresholdInFrames(Math.max(1, Math.min(shallowFrames, depthFrames)));
-            } catch (RuntimeException refused) {
-                // A sink that sets its own threshold: play() still starts it shallow.
-            }
-        }
+        setStartThreshold(built);
         return built;
+    }
+
+    /** THE START IS OURS (see play): sound begins once the shallow depth is queued. */
+    private void setStartThreshold(AudioTrack target) {
+        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.S) return;
+        try {
+            target.setStartThresholdInFrames(Math.max(1, Math.min(shallowFrames, depthFrames)));
+        } catch (RuntimeException refused) {
+            // A sink that sets its own threshold: play() still starts it shallow.
+        }
+    }
+
+    /**
+     * Take the depth the device really has (see THE DEPTH BELONGS TO THE
+     * NATIVE TRACK). A difference means the platform recreated the native
+     * track: its start threshold is set again, and the writer's own rules
+     * then bring the depth to the one wanted. Called by the writer with this
+     * locked, before every block.
+     */
+    private void readBackDepth() {
+        int actual = track.getBufferSizeInFrames();
+        if (actual == depthFrames) return;
+        Log.i(LOG, "the platform recreated the track: depth " + depthFrames + " is " + actual);
+        PlaybackLog.add("output: the platform recreated the track, depth " + depthFrames + " is " + actual);
+        depthFrames = actual;
+        setStartThreshold(track);
     }
 
     /**
@@ -559,16 +587,18 @@ final class AudioOutput {
         }
         // A flush starts the head from zero.
         trackBase = mixedFrames;
+        boolean route = routeChangeWanted;
+        routeChangeWanted = false;
         if (offloaded != (deep() && offloadSupported)) {
             track.release();
             track = buildTrack();
-        } else if (!offloaded) {
-            depthFrames = track.setBufferSizeInFrames(wantedFrames);
-        }
-        boolean route = routeChangeWanted;
-        if (route) {
-            routeChangeWanted = false;
-            track.setPreferredDevice(preferred);
+        } else {
+            // Before the depth: it recreates the native track (see THE DEPTH BELONGS TO THE NATIVE TRACK).
+            if (route) track.setPreferredDevice(preferred);
+            if (!offloaded) {
+                depthFrames = track.setBufferSizeInFrames(wantedFrames);
+                if (route) setStartThreshold(track);
+            }
         }
         // Whatever follows the flush opens from silence; a halt's opens when it is lifted.
         if (play || route) openSeam(route ? ROUTE_SETTLE_SEC : 0);
@@ -870,6 +900,7 @@ final class AudioOutput {
                         wantedFrames = Integer.MAX_VALUE;
                     }
                 }
+                readBackDepth();
                 if (resyncWanted) {
                     resync();
                 } else if (needsHandover() || (!deep() && depthFrames > shallowFrames)) {
