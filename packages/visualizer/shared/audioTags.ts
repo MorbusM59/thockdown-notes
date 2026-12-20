@@ -29,9 +29,10 @@ export type AudioTags = TextFields & { embeddedTags?: EmbeddedTags }
  * What this reader knows how to read, as a number a stored song carries
  * (the phone's `CatalogSong.tagsVersion`): a song read by an older reader is
  * read again in the background. Raise it when the reader learns a tag an
- * existing library should pick up (1: genre, subgenre, mood and grouping).
+ * existing library should pick up, or stops reading one it should not have
+ * (1: genre, subgenre, mood and grouping; 2: ID3v1 genre byte 0 ignored).
  */
-export const AUDIO_TAGS_VERSION = 1
+export const AUDIO_TAGS_VERSION = 2
 
 // ID3v1 numeric genres, also used in TCON and the one-based MP4 gnre field.
 const genres = ('Blues|Classic Rock|Country|Dance|Disco|Funk|Grunge|Hip-Hop|Jazz|Metal|New Age|Oldies|Other|Pop|R&B|Rap|Reggae|Rock|Techno|Industrial|Alternative|Ska|Death Metal|Pranks|Soundtrack|Euro-Techno|Ambient|Trip-Hop|Vocal|Jazz+Funk|Fusion|Trance|Classical|Instrumental|Acid|House|Game|Sound Clip|Gospel|Noise|Alternative Rock|Bass|Soul|Punk|Space|Meditative|Instrumental Pop|Instrumental Rock|Ethnic|Gothic|Darkwave|Techno-Industrial|Electronic|Pop-Folk|Eurodance|Dream|Southern Rock|Comedy|Cult|Gangsta|Top 40|Christian Rap|Pop/Funk|Jungle|Native American|Cabaret|New Wave|Psychedelic|Rave|Showtunes|Trailer|Lo-Fi|Tribal|Acid Punk|Acid Jazz|Polka|Retro|Musical|Rock & Roll|Hard Rock|Folk|Folk-Rock|National Folk|Swing|Fast Fusion|Bebop|Latin|Revival|Celtic|Bluegrass|Avantgarde|Gothic Rock|Progressive Rock|Psychedelic Rock|Symphonic Rock|Slow Rock|Big Band|Chorus|Easy Listening|Acoustic|Humour|Speech|Chanson|Opera|Chamber Music|Sonata|Symphony|Booty Bass|Primus|Porn Groove|Satire|Slow Jam|Club|Tango|Samba|Folklore|Ballad|Power Ballad|Rhythmic Soul|Freestyle|Duet|Punk Rock|Drum Solo|A Cappella|Euro-House|Dance Hall|Goa|Drum & Bass|Club-House|Hardcore|Terror|Indie|BritPop|Negerpunk|Polsk Punk|Beat|Christian Gangsta Rap|Heavy Metal|Black Metal|Crossover|Contemporary Christian|Christian Rock|Merengue|Salsa|Thrash Metal|Anime|JPop|Synthpop').split('|')
@@ -88,7 +89,8 @@ async function readAny(file: TagFile): Promise<AudioTags> {
   if (head.latin1(0, 3) === 'ID3') {
     // The ID3v1 tag at the file's end only fills what the v2 tag lacks: read only then, a read saved for nearly every song.
     const v2 = await readId3v2(file, 0)
-    return v2.title && v2.artist && v2.album && v2.embeddedTags?.genre ? v2 : merge(v2, await readId3v1(file))
+    // ID3v1 is read only for the text it lacks: its one genre byte is too unreliable to be worth a read of its own.
+    return v2.title && v2.artist && v2.album ? v2 : merge(v2, await readId3v1(file))
   }
   if (magic4 === 'fLaC') return readFlac(file)
   if (magic4 === 'OggS') return readOgg(file)
@@ -183,7 +185,10 @@ async function readId3v1(file: TagFile): Promise<AudioTags> {
   if (tag.latin1(0, 3) !== 'TAG') return { ...EMPTY }
   const field = (from: number) => tag.latin1(from, from + 30).split('\u0000')[0]
   const tags: AudioTags = { title: field(3), artist: field(33), album: field(63) }
-  collect(tags, 'genre', String(tag.at(127)))
+  // The genre byte: 255 is "none", and 0 (Blues) is what a writer that zero-fills the tag leaves
+  // unset, so it says nothing: a library of untagged MP3s would otherwise all list as Blues.
+  const genre = tag.at(127)
+  if (genre !== 0) collect(tags, 'genre', String(genre))
   return tags
 }
 
