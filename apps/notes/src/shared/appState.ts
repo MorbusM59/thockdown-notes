@@ -234,6 +234,8 @@ export interface PersistedMenuState {
   musicActiveSlots?: number[];
   /** The pool's search (`audioPlayer.ts`'s `MusicPoolFilter`), set in the visualizer. */
   musicPoolFilter?: MusicPoolFilter;
+  /** The Thockdown Tags narrowing the pool (`shared/songTags.ts`), picked from the dashboard's pool line. */
+  musicPoolTags?: string[];
   /** The order the pool plays in (`musicPool.ts`'s `PlayMode`). */
   musicPlayMode?: PlayMode;
   /** The order kept while the mix plays (`musicPool.ts`'s `PlayOrder`). */

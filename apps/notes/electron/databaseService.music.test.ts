@@ -22,6 +22,26 @@ describe('DatabaseService music sets', () => {
     rmSync(dataRoot, { recursive: true, force: true })
   })
 
+  it('keeps Thockdown Tags per song, across a restart, and narrows the pool by them', async () => {
+    db = new DatabaseService(dataRoot)
+    await db.initialize()
+    const slot = FACTORY_MUSIC_SETS[0].slot
+    const [a, b, c] = db.addMusicSongs(slot, ['/m/a.mp3', '/m/b.mp3', '/m/c.mp3'].map(indexedFile)).sort((x, y) => x.id - y.id)
+    db.setMusicSongTags(a.id, ['Calm', 'calm', ' Night '])
+    expect(db.setMusicSongTags(b.id, ['Calm'])).toEqual([[a.id, ['Calm', 'Night']], [b.id, ['Calm']]])
+    const pool = (tags: string[]) => db.getMusicPool({ slots: [slot], filter: EMPTY_POOL_FILTER, tags }).map((song) => song.id).sort()
+    expect(pool([])).toEqual([a.id, b.id, c.id])
+    expect(pool(['calm'])).toEqual([a.id, b.id])
+    expect(pool(['Calm', 'Night'])).toEqual([a.id])
+    expect(db.getMusicSongById(a.id)?.customTags).toEqual(['Calm', 'Night'])
+    expect(db.getMusicSongById(c.id)).not.toHaveProperty('customTags')
+    db.close()
+    db = new DatabaseService(dataRoot)
+    await db.initialize()
+    expect(db.getMusicSongTags()).toEqual([[a.id, ['Calm', 'Night']], [b.id, ['Calm']]])
+    expect(db.setMusicSongTags(b.id, [])).toEqual([[a.id, ['Calm', 'Night']]])
+  })
+
   it('creates the factory sets and appends user-created sets', async () => {
     db = new DatabaseService(dataRoot)
     await db.initialize()

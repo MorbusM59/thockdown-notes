@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { withTagRegistry, addScanToSet, fileKeyOf, chooseSong, createSet, deleteSet, likeSong, nextSong, poolOf, removeFromSet, sanitizeCatalog, sanitizeRotation, setCounts, withPoolFilter, RECENT_FILTER_LIMIT, settleRotation, stepBackRotation, type CatalogSong, type MusicCatalog } from './musicLibrary';
+import { withTagRegistry, addScanToSet, fileKeyOf, chooseSong, createSet, deleteSet, likeSong, nextSong, poolOf, removeFromSet, sanitizeCatalog, sanitizeRotation, setCounts, withPoolFilter, withPoolTag, withoutPoolTags, withSongTags, poolTagsOf, RECENT_FILTER_LIMIT, settleRotation, stepBackRotation, type CatalogSong, type MusicCatalog } from './musicLibrary';
 
 function song(id: number, setIds: number[], title = `Song ${id}`) {
   return { id, filePath: `content://music/${id}.ogg`, setIds, title, artist: '', album: '', durationSec: 0, likes: 0 };
@@ -259,3 +259,21 @@ it('combines sequential tag choices inside the pool and forgets personal tags wi
   expect(removed.tagFilters?.some(tag => tag.kind === 'soundkeeper')).toBe(false);
   expect(removed.songs.some(song => song.customTags?.length)).toBe(false);
 });
+
+describe('Thockdown Tags on the phone', () => {
+  it('are a song\'s customTags and narrow the pool as the car\'s soundkeeper kind', () => {
+    const base = sanitizeCatalog({ ...catalog, songs: [song(1, [1]), song(2, [1]), song(3, [1])], activeSetIds: [1] })
+    let tagged = withSongTags(withSongTags(base, 1, ['Calm', 'calm', ' Night ']), 2, ['CALM'])
+    expect(tagged.songs.find((entry) => entry.id === 1)?.customTags).toEqual(['Calm', 'Night'])
+    tagged = withPoolTag(tagged, 'calm')
+    expect(tagged.tagFilters).toEqual([{ kind: 'soundkeeper', name: 'Calm' }])
+    expect(poolTagsOf(tagged)).toEqual(['Calm'])
+    expect(poolOf(tagged, []).map((entry) => entry.id).sort()).toEqual([1, 2])
+    expect(withPoolTag(tagged, 'CALM')).toBe(tagged)
+    const genre = { ...tagged, tagFilters: [...tagged.tagFilters!, { kind: 'genre' as const, name: 'Rock' }] }
+    const cleared = withoutPoolTags({ ...genre, libraryChoice: ['folder', 'x'] })
+    expect(cleared.tagFilters).toBeUndefined()
+    expect(cleared.libraryChoice).toEqual(['folder', 'x'])
+    expect(withSongTags(tagged, 1, []).songs.find((entry) => entry.id === 1)).not.toHaveProperty('customTags')
+  })
+})

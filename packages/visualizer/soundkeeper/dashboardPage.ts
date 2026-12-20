@@ -2,7 +2,9 @@
  * Which page the dashboard shows: the POOL'S SONG LIST (PoolSongList.tsx) by
  * default, the song sets or the soundscapes to pick from, its OPTIONS
  * (DashboardOptions in MobileTabs.tsx), the TIMER's lengths
- * (TimerPicker.tsx), or the AUDIO OUTPUTS (OutputPicker.tsx), each opened by its button in the dock (Dashboard.tsx).
+ * (TimerPicker.tsx), the AUDIO OUTPUTS (OutputPicker.tsx), or the TAGS the
+ * pool can be narrowed by (SongTagsPage.tsx's PoolTagPicker, opened by the
+ * pool line), each opened by its button in the dock (Dashboard.tsx).
  * One page at a time, so opening one closes the other. A store rather than
  * component state, because a launch (the home-screen widget's album art) can
  * ask for the song list before the dashboard has drawn. What closes it
@@ -13,7 +15,9 @@
  * soundstages in place of the full-height play button, and the PLAY PRESETS
  * that a hold of play puts in place of both bottom rows (playPresets.ts).
  */
-export type DashboardPage = 'songs' | 'sets' | 'soundscapes' | 'options' | 'timer' | 'outputs'
+import { closeSongTags } from '../library/songTagsEdit'
+
+export type DashboardPage = 'songs' | 'sets' | 'soundscapes' | 'options' | 'timer' | 'outputs' | 'tags'
 
 /** What the half row under the play button holds: nothing (the play button is two rows tall), or a preset row. */
 export type DockBottom = 'playback' | 'layouts' | 'soundstages'
@@ -31,6 +35,8 @@ let folds: DockFolds = { bottom: 'playback', presets: false }
 const notify = () => { for (const listener of listeners) listener() }
 
 export function showDashboardPage(next: DashboardPage): void {
+  // Opening any page, the pool list included, leaves a song's tags (songTagsEdit.ts).
+  closeSongTags()
   if (next === page) return
   page = next
   notify()

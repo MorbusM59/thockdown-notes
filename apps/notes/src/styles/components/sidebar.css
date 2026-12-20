@@ -664,9 +664,10 @@
 
 /* The content box holding them is as tall as the sidebar's scroll box at
    least (it is positioned there, sidebarFrame.css, so the percentage is of
-   that box), and the timer's picker (TimerPicker.tsx) sits at its bottom, just above
-   the dock's timer button. */
-.sidebar-options-content:has(> .timer-grid) {
+   that box), and the timer's picker (TimerPicker.tsx) and the Thockdown Tags
+   (SongTagsPage.tsx) sit at its bottom, just above the dock. */
+.sidebar-options-content:has(> .timer-grid),
+.sidebar-options-content:has(> .song-tags) {
   box-sizing:      border-box;
   min-height:      100%;
   display:         flex;

@@ -1,6 +1,7 @@
 import type { InvokeChannels } from './ipcContract';
 import { sanitizeDocumentText } from './textSanitization';
 import type { PlayMode } from './musicPool';
+import { carriesTags } from './songTags';
 // Shared types and IPC channel names for the music player feature.
 
 export const AUDIO_PLAYER_CHANNELS = {
@@ -26,6 +27,8 @@ export const AUDIO_PLAYER_CHANNELS = {
   moveMusicSet:         'audio-player:move-music-set',
   deleteMusicSet:       'audio-player:delete-music-set',
   setMusicSetIcon:      'audio-player:set-music-set-icon',
+  getSongTags:          'audio-player:get-song-tags',
+  setSongTags:          'audio-player:set-song-tags',
 } as const satisfies InvokeChannels<AudioPlayerApi>;
 
 /** A persisted music set's numeric id; factory ids retain their historical slot values. */
@@ -112,6 +115,8 @@ export type MusicSongEntry = {
   album: string;
   /** Total duration in seconds (0 when unknown, filled lazily by renderer). */
   durationSec: number;
+  /** Its THOCKDOWN TAGS (shared/songTags.ts): names the reader gave it, kept by the app, never in the file. */
+  customTags?: string[];
 };
 
 export type IndexedMusicFile = Pick<MusicSongEntry, 'filePath' | 'title' | 'artist' | 'album' | 'durationSec'>;
@@ -170,6 +175,10 @@ export type AudioPlayerApi = {
   stepBackTo(query: MusicPoolQuery, currentId: number | null, previousId: number): Promise<void>;
   /** Permanently delete a song from the database. */
   purgeSong(id: number): Promise<void>;
+  /** Every song's Thockdown Tags (shared/songTags.ts), as [song id, tags] for each song that has any. */
+  getSongTags(): Promise<Array<[number, string[]]>>;
+  /** Give a song exactly `tags` (cleaned by `sanitizeTags`); returns every song's tags, as `getSongTags`. */
+  setSongTags(id: number, tags: string[]): Promise<Array<[number, string[]]>>;
   /** Return the total song count for each set id. */
   getPlaylistCounts(): Promise<PlaylistCountsResult>;
   /** Look up a single song by its DB id (used to restore the last-played song across sessions). */
@@ -350,8 +359,13 @@ export type MusicPoolFilter = { query: string; enabled: boolean };
 
 export const EMPTY_POOL_FILTER: MusicPoolFilter = { query: '', enabled: false };
 
-/** Which songs are in the pool: those belonging to any active set in `slots` that pass `filter`; `mode` is the order they play in (musicPool.ts's PlayMode, the mix when absent). */
-export type MusicPoolQuery = { slots: PlaylistSlot[]; filter: MusicPoolFilter; mode?: PlayMode };
+/**
+ * Which songs are in the pool: those belonging to any active set in `slots`
+ * that pass `filter` and carry every one of `tags` (Thockdown Tags,
+ * songTags.ts); `mode` is the order they play in (musicPool.ts's PlayMode,
+ * the mix when absent).
+ */
+export type MusicPoolQuery = { slots: PlaylistSlot[]; filter: MusicPoolFilter; tags?: readonly string[]; mode?: PlayMode };
 
 /** Whether the filter lets every song through: switched off, or with nothing to match. */
 export function poolFilterPassesAll(filter: MusicPoolFilter): boolean {
@@ -364,10 +378,11 @@ export function poolFilterPassesAll(filter: MusicPoolFilter): boolean {
  * phone's pool and by both players' rule that the pool is what plays
  * (a song that leaves it while playing is left for the next pick).
  */
-export function createPoolMatcher(query: MusicPoolQuery): (song: Pick<MusicSongEntry, 'setIds' | 'title' | 'artist' | 'album' | 'filePath'>) => boolean {
+export function createPoolMatcher(query: MusicPoolQuery): (song: Pick<MusicSongEntry, 'setIds' | 'title' | 'artist' | 'album' | 'filePath' | 'customTags'>) => boolean {
   const slots = new Set(query.slots);
   const passes = createPoolFilterMatcher(query.filter);
-  return (song) => song.setIds.some((id) => slots.has(id)) && passes(song);
+  const tags = query.tags ?? [];
+  return (song) => song.setIds.some((id) => slots.has(id)) && passes(song) && carriesTags(song.customTags, tags);
 }
 
 export function samePoolFilter(a: MusicPoolFilter, b: MusicPoolFilter): boolean {
