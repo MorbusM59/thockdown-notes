@@ -25,9 +25,10 @@ import { PLAY_MODE_CHOICES, playModeOf, type PlayMode, type PlayOrder } from '@t
 import { musicListening, subscribeMusicDuration } from '@thockdown/visualizer/sound/musicListening'
 import { mixHeard, switchMusicChannel, switchSoundscapeChannel, toggleMix } from '@thockdown/visualizer/sound/mixTransport'
 import type { RegularMode } from '@thockdown/visualizer/sound/mixTransport'
-import { audioOutputIcon, BLUETOOTH_B_PATH, readAudioConnection, resumeAudioConnection, subscribeAudioConnection } from '@thockdown/visualizer/sound/audioConnection'
+import { readAudioConnection, resumeAudioConnection, subscribeAudioConnection } from '@thockdown/visualizer/sound/audioConnection'
 import { readDockFolds, subscribeDashboardPage, toggleDashboardPage, toggleDockBottom, type DashboardPage } from './dashboardPage'
 import { DockInfoButton } from './InfoDock'
+import { AudioOutputIcon } from './OutputPicker'
 import { encodeTooltip } from '@thockdown/interaction/tooltipContent'
 
 const PLAY_MODES = PLAY_MODE_CHOICES
@@ -341,7 +342,8 @@ function ChoiceChip({ choice, style }: { choice: DockChoice; style?: CSSProperti
  * The dashboard's dock, on one grid of twelve chip columns (`at`), rows top
  * to bottom:
  *
- *   1      music volume (5 chips), options (2; the TIMER on the desktop),
+ *   1      phone: music volume (4 chips), OPTIONS (2), the AUDIO OUTPUT (2),
+ *          soundscape volume (4); desktop: music volume (5), the TIMER (2),
  *          soundscape volume (5)
  *   2-3    SONG SETS (2 x 2), the title field (8 wide), SOUNDSCAPES (2 x 2)
  *   4      FILTER and SORT under them; between them the title field's third
@@ -378,6 +380,10 @@ function ChoiceChip({ choice, style }: { choice: DockChoice; style?: CSSProperti
  * with the outputs present (the speaker, a cable, Bluetooth, HDMI, a hearing
  * aid), the active one lit, and a way back; a tap on one plays through it
  * (resuming, if disconnected). Past five outputs they wrap onto more rows.
+ *
+ * The phone's AUDIO OUTPUT button shows the output media plays through
+ * (its icon dimmed while disconnected), and a tap opens the outputs, named,
+ * as the dashboard's page (OutputPicker.tsx).
  */
 /** What only the phone's dock has below the play button (DashboardDock's `phone`). */
 export interface PhoneDockRow {
@@ -457,6 +463,8 @@ export function DashboardDock({ page, onOpenPool, timeLeftMs, timer, onTimerTogg
   const swallowClickRef = useRef(false)
   const heard = mixHeard(musicPlaying, soundscapeHeard)
   const disconnected = !connection.connected
+  // The output the dock's output button shows: the one media plays through (dimmed while disconnected).
+  const activeOutput = connection.outputs.find((output) => output.active)
   const playMode = nowPlaying.pool?.playMode ?? 'mix'
   const currentPlayMode = PLAY_MODES.find((entry) => entry.mode === playMode) ?? PLAY_MODES[0]!
   // Whether an artist, album, folder or tags narrow the pool beyond its sets
@@ -487,7 +495,7 @@ export function DashboardDock({ page, onOpenPool, timeLeftMs, timer, onTimerTogg
   )
   return (
     <div className="soundkeeper-dashboard-dock" role="group" aria-label="Dashboard">
-      <div className="soundkeeper-dock-slider" style={at(1, 1, 5)}>
+      <div className="soundkeeper-dock-slider" style={phone ? at(1, 1, 4) : at(1, 1, 5)}>
         <CompactScrollbarSlider
           id="mobile-dashboard-music-volume"
           value={Math.round((nowPlaying.levels?.volume ?? 1) * 100)}
@@ -503,14 +511,26 @@ export function DashboardDock({ page, onOpenPool, timeLeftMs, timer, onTimerTogg
       {phone ? <button
         type="button"
         className={`${CHIP}${page === 'options' ? ' is-active' : ''}`}
-        style={at(1, 6, 2)}
+        style={at(1, 5, 2)}
         aria-pressed={page === 'options'}
         aria-label={page === 'options' ? 'Close the options' : 'Options'}
         onClick={() => toggleDashboardPage('options')}
       >
         <span className="fa-solid fa-gear" aria-hidden="true" />
       </button> : timerButton(at(1, 6, 2))}
-      <div className="soundkeeper-dock-slider" style={at(1, 8, 5)}>
+      {phone ? <button
+        type="button"
+        className={`${CHIP}${page === 'outputs' ? ' is-active' : ''}${disconnected ? ' is-dimmed' : ''}`}
+        style={at(1, 7, 2)}
+        aria-pressed={page === 'outputs'}
+        aria-label={page === 'outputs'
+          ? 'Close the audio outputs'
+          : `Audio output: ${disconnected ? 'disconnected' : activeOutput?.name ?? 'the system\'s'}. Tap to choose one`}
+        onClick={() => toggleDashboardPage('outputs')}
+      >
+        {activeOutput ? <AudioOutputIcon kind={activeOutput.kind} /> : <span className="fa-solid fa-volume-high" aria-hidden="true" />}
+      </button> : null}
+      <div className="soundkeeper-dock-slider" style={phone ? at(1, 9, 4) : at(1, 8, 5)}>
         <CompactScrollbarSlider
           id="mobile-dashboard-soundscape-volume"
           value={Math.round(soundscapeVolume * 100)}
@@ -626,9 +646,7 @@ export function DashboardDock({ page, onOpenPool, timeLeftMs, timer, onTimerTogg
                 setPicking(false)
               }}
             >
-              {output.kind === 'bluetooth'
-                ? <svg className="svg-inline--fa" viewBox="0 0 256 512" width="0.5em" height="1em" fill="currentColor" aria-hidden="true"><path d={BLUETOOTH_B_PATH} /></svg>
-                : <span className={`fa-solid ${audioOutputIcon(output.kind)}`} aria-hidden="true" />}
+              <AudioOutputIcon kind={output.kind} />
             </button>
           ))}
           <button type="button" className={CHIP} aria-label="Back" onClick={() => setPicking(false)}>

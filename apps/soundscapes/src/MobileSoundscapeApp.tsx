@@ -139,6 +139,7 @@ import { createNativeBeatLoopPlayer } from './nativeBeatLoop'
 import { useSelectorReorder } from '@thockdown/interaction/useSelectorReorder'
 import { PoolSongList } from '@thockdown/visualizer/library/PoolSongList'
 import { readDashboardPage, showDashboardPage, subscribeDashboardPage } from '@thockdown/visualizer/soundkeeper/dashboardPage'
+import { OutputPicker } from '@thockdown/visualizer/soundkeeper/OutputPicker'
 
 installSoundscapeFiles()
 
@@ -999,6 +1000,7 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
                 {tab === 'dashboard' && !infoOpen && dashboardPage === 'timer' ? (
                   <TimerPicker autoEntry className="mobile-dashboard-picker" timer={timer} onChange={setTimer} onPicked={() => showDashboardPage('songs')} />
                 ) : null}
+                {tab === 'dashboard' && !infoOpen && dashboardPage === 'outputs' ? <OutputPicker className="mobile-dashboard-picker" onPicked={() => showDashboardPage('songs')} /> : null}
                 {tab === 'dashboard' && !infoOpen && dashboardPage === 'options' ? <DashboardOptions uiFont={uiFontControls} importExport={importExportCells} /> : null}
                 {tab === 'dashboard' && !infoOpen && dashboardPage === 'sets' ? <DashboardSets /> : null}
                 {tab === 'dashboard' && !infoOpen && dashboardPage === 'soundscapes' ? <DashboardSoundscapes preferences={preferences} onPick={pickSoundscape} /> : null}
