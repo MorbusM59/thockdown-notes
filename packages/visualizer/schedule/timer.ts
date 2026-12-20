@@ -11,8 +11,8 @@
  * - The QUICK ACCESS entries are the listener's own list of durations,
  *   stored with the timer (`presets`), starting empty. On the phone the
  *   picker leads with the AUTO entry, the duration the timer shares with
- *   Android Auto, which cycles through FACTORY_DURATIONS_SEC; it can be set
- *   but not edited or deleted.
+ *   Android Auto, which cycles through FACTORY_DURATIONS_SEC; it is set and
+ *   edited like any entry but cannot be deleted.
  * - The countdown runs in the native session (SoundscapeSession.java), which
  *   is handed the active duration and its fade: it starts when a soundscape
  *   is started or switched to, stops while paused, and ends in a STOP, which
