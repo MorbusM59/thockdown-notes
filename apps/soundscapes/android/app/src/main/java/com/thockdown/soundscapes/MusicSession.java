@@ -1270,8 +1270,8 @@ final class MusicSession {
         if (spectrumBands > 0) renderer.setSpectrum(spectrumBands);
     }
 
-    /** The pool in queue order while a renderer plays (musicSandbox.ts's musicQueueJson), "[]" otherwise. */
-    private String queueJson = "[]";
+    /** The queue while a renderer plays (musicSandbox.ts's musicQueueJson: `{ title, songs }`), "{}" otherwise. */
+    private String queueJson = "{}";
 
     /** The song heard, or null. */
     synchronized Integer heardSong() {
@@ -1300,7 +1300,7 @@ final class MusicSession {
     }
 
     private void close() {
-        queueJson = "[]";
+        queueJson = "{}";
         handoverFrom = null;
         for (Retiring old : retiring) closeLater(old.renderer, old.lane);
         retiring.clear();

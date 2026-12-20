@@ -155,6 +155,9 @@ final class CarLibrary {
                 if (!slots.contains(slot)) return null;
                 active.add(slot);
             }
+            // The play order stays as it is: an artist or folder pick set it to that grouping, and
+            // the order is the reader's own control (the playback menu's Source button shows and
+            // switches it), so a set picked afterwards plays in whatever order is showing.
             catalog.remove("libraryChoice");
         } else {
             JSONArray choice = new JSONArray(id.substring(PREFIX.length()));

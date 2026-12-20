@@ -1066,7 +1066,7 @@ public class SoundscapePlaybackService extends MediaBrowserService {
         baseMetadata = metadata.build();
         publishCountdown();
         Integer heardSong = withMusic ? music.heardSong() : null;
-        showQueue(withMusic ? music.queue() : "[]");
+        showQueue(withMusic ? music.queue() : "{}");
         PlaybackState.Builder state = new PlaybackState.Builder();
         for (PlaybackMenu.Button button : menu.buttons) {
             state.addCustomAction(new PlaybackState.CustomAction.Builder(button.id, button.label, button.icon).build());
@@ -1166,14 +1166,21 @@ public class SoundscapePlaybackService extends MediaBrowserService {
     /** The queue last given to the session, so a refresh with the same one sends nothing. */
     private String shownQueue = null;
 
-    /** The music's queue (musicSandbox.ts's musicQueueJson) as the session's: Android Auto's Up next. */
+    /**
+     * The music's queue (musicSandbox.ts's musicQueueJson: `{ title, songs }`) as the session's:
+     * Android Auto's Up next, titled with how the pool was built (poolSources.ts), so the queue
+     * says why it holds these songs.
+     */
     private void showQueue(String queueJson) {
         if (queueJson.equals(shownQueue)) return;
         shownQueue = queueJson;
         List<MediaSession.QueueItem> queue = new ArrayList<>();
+        String title = null;
         try {
-            org.json.JSONArray songs = new org.json.JSONArray(queueJson);
-            for (int i = 0; i < songs.length(); i++) {
+            org.json.JSONObject shown = new org.json.JSONObject(queueJson);
+            title = shown.optString("title", "").trim();
+            org.json.JSONArray songs = shown.optJSONArray("songs");
+            for (int i = 0; songs != null && i < songs.length(); i++) {
                 org.json.JSONObject song = songs.getJSONObject(i);
                 queue.add(new MediaSession.QueueItem(new MediaDescription.Builder()
                     .setMediaId(Integer.toString(song.getInt("id")))
@@ -1185,6 +1192,7 @@ public class SoundscapePlaybackService extends MediaBrowserService {
             // The renderer wrote it; an unreadable one shows no queue.
         }
         session.setQueue(queue.isEmpty() ? null : queue);
+        session.setQueueTitle(queue.isEmpty() || title == null || title.isEmpty() ? null : title);
     }
 
     /** Decode the notification fallback once, sampled to limit its size. */

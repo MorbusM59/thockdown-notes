@@ -13,6 +13,7 @@
 import { logPlayback } from './playbackLog'
 import { createRecovery, reportFailure } from '@thockdown/audio/healthLog'
 import { volumeGain } from '@thockdown/audio/volumeLaw'
+import { AUDIO_TAGS_VERSION } from '@thockdown/visualizer/shared/audioTags'
 import { frameEvent } from './frameLog'
 import {
   getNextActiveSlotsForSelection,
@@ -21,6 +22,7 @@ import {
   type MusicSongEntry,
   type PlaylistSlot,
 } from '@thockdown/visualizer/shared/audioPlayer'
+import type { LibraryChoice } from '@thockdown/visualizer/shared/poolSources'
 import { setMusicLibraryReads } from '@thockdown/visualizer/shared/musicLibraryReads'
 import { publishNowPlaying, type MusicAddSource, type NowPlaying, type SoundLevels } from '@thockdown/visualizer/sound/nowPlaying'
 import { setMusicListening } from '@thockdown/visualizer/sound/musicListening'
@@ -50,6 +52,9 @@ import {
   withTagRegistry,
   nextSong,
   type MusicRotation,
+  poolSourcesOf,
+  withLibraryChoice,
+  withDrawableLibraryChoice,
 } from './musicLibrary'
 import { loadMusicLibrary, type NativeMusicPlugin, type ScannedSong } from './nativeMusic'
 import { scanFolder } from './folderScan'
@@ -200,6 +205,7 @@ async function playSong(songId: number): Promise<void> {
 }
 
 function commit(next: MusicCatalog): void {
+  next = withDrawableLibraryChoice(next)
   if (next === catalog) return
   catalog = next
   writeCatalog()
@@ -351,6 +357,12 @@ const actions = {
   selectSlot(slot: PlaylistSlot, selection: Parameters<NowPlaying['selectSlot']>[1]) {
     commit({ ...catalog, libraryChoice: undefined, tagFilters: undefined, activeSetIds: getNextActiveSlotsForSelection(catalog.activeSetIds, slot, selection) })
   },
+  narrowPool(choice: LibraryChoice | null) {
+    commit(withLibraryChoice(catalog, choice))
+  },
+  clearPoolNarrowing() {
+    commit({ ...catalog, libraryChoice: undefined, tagFilters: undefined })
+  },
   async createMusicSet() {
     const created = createSet(catalog)
     commit(created.catalog)
@@ -423,11 +435,11 @@ function shownSongEntry(): MusicSongEntry | null {
 }
 
 function publish(): void {
-  const slots = catalog.sets.map((set) => set.slot)
   publishNowPlaying({
     ...actions,
     song: shownSongEntry(),
-    pool: { slots, active: catalog.activeSetIds, counts: setCounts(catalog), filter: catalog.filter, playMode: catalog.playMode, playOrder: playOrderOf(catalog.playMode) },
+    pool: { active: catalog.activeSetIds, counts: setCounts(catalog), filter: catalog.filter, playMode: catalog.playMode, playOrder: playOrderOf(catalog.playMode),
+      narrowing: { choice: catalog.libraryChoice ?? null, tags: catalog.tagFilters?.map((tag) => tag.name) ?? [], sources: poolSourcesOf(catalog) } },
     musicSets: catalog.sets,
     levels,
     setPlayMode,
@@ -439,10 +451,10 @@ function publish(): void {
   })
 }
 
-// Older libraries predate fileSize. Read their headers once, retaining the current
-// catalog (including any changes made while these async reads were in flight).
+// Songs read by an older tag reader (AUDIO_TAGS_VERSION) are read again once, keeping
+// the current catalog (including any changes made while these async reads were in flight).
 async function backfillSongTags(native: NativeMusicPlugin, stopped: () => boolean): Promise<void> {
-  const paths = catalog.songs.filter(song => song.fileSize === undefined).map(song => song.filePath)
+  const paths = catalog.songs.filter(song => (song.tagsVersion ?? 0) < AUDIO_TAGS_VERSION).map(song => song.filePath)
   const batchSize = 256
   for (let at = 0; at < paths.length && !stopped(); at += batchSize) {
     const facts = await describeSongs(native, paths.slice(at, at + batchSize), () => {}, true)
@@ -451,9 +463,9 @@ async function backfillSongTags(native: NativeMusicPlugin, stopped: () => boolea
     let changed = false
     const songs = catalog.songs.map(song => {
       const match = byPath.get(song.filePath)
-      if (song.fileSize !== undefined || match?.fileSize === undefined) return song
+      if ((song.tagsVersion ?? 0) >= AUDIO_TAGS_VERSION || !match) return song
       changed = true
-      return { ...song, fileSize: match.fileSize, embeddedTags: match.embeddedTags }
+      return { ...song, tagsVersion: match.tagsVersion, embeddedTags: match.embeddedTags }
     })
     if (changed) commit({ ...catalog, songs })
   }

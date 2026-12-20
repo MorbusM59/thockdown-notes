@@ -14,7 +14,7 @@
 }
 
 .notes-action-button:disabled {
-  opacity: 0.45;
+  opacity: var(--opacity-dimmed);
 }
 
 /* Search box */
@@ -289,7 +289,7 @@
 }
 
 .notes-mini-action[data-hovered]    { background: var(--color-toggle-hover); }
-.notes-mini-action:disabled { opacity: 0.45;}
+.notes-mini-action:disabled { opacity: var(--opacity-dimmed);}
 
 /* Notes mode button */
 .notes-mode-button {

@@ -442,6 +442,11 @@
   --border-radius-regular: 6px;
   --border-radius-small:   3px;
 
+  /* A control that is off or has nothing to do shows dimmed: a disabled
+     action button, a reserved cell, and a phone dock button whose switch is
+     off (its icon only). One value, so "off" reads the same everywhere. */
+  --opacity-dimmed: 0.45;
+
   /* ---------------------------------------------------------------------------
      1f. Texture System
      All texture slots default to none / transparent.
