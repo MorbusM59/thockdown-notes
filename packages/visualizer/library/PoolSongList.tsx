@@ -107,7 +107,12 @@ export const PoolSlice = memo(function PoolSlice({ song, playing, kind, afterGro
   const end = (kind & SLICE_ARTIST_END) !== 0
   const section = start ? poolSectionText(song, mode, folderDepth) : ''
   const subsection = kind & SLICE_ALBUM_START ? poolSubsectionText(song, mode, folderDepth) : ''
-  const { className: sectionClass, ...sectionDivider } = dividerProps(start ? poolSectionChoice(song, mode, folderDepth) : null, onNarrow, narrowing, section)
+  const sectionChoice = poolSectionChoice(song, mode, folderDepth)
+  const { className: sectionClass, ...sectionDivider } = dividerProps(start ? sectionChoice : null, onNarrow, narrowing, section)
+  // The section narrowing the pool is marked on its whole container (every
+  // slice's part of the frame dashed), not on the heading, whose icon and
+  // count reach its edges.
+  const groupNarrowing = Boolean(onNarrow) && sameLibraryChoice(sectionChoice, narrowing)
   const { className: subsectionClass, ...subsectionDivider } = dividerProps(subsection ? poolSubsectionChoice(song, mode, folderDepth) : null, onNarrow, narrowing, subsection)
   return (
     <section
@@ -116,7 +121,7 @@ export const PoolSlice = memo(function PoolSlice({ song, playing, kind, afterGro
       data-pool-kind={kind}
       onClick={onPlay ? () => onPlay(song) : undefined}
     >
-      <div className={`sidebar-options-accordion pool-list-slice${start ? ' is-start' : ''}${end ? ' is-end' : ''}`}>
+      <div className={`sidebar-options-accordion pool-list-slice${start ? ' is-start' : ''}${end ? ' is-end' : ''}${groupNarrowing ? ' is-narrowing-group' : ''}`}>
         {start ? (
           <div className={`sidebar-options-section-heading has-count${sectionClass}`} {...sectionDivider}>
             <span className={`fa-solid ${mode === 'folder' ? 'fa-folder' : 'fa-user'}`} aria-hidden="true" />
