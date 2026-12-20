@@ -67,6 +67,19 @@ describe('the mix transport', () => {
     expect(setChannel).toHaveBeenCalledWith(true)
   })
 
+  it('starts the music with a soundscape that, switched in, makes a silent mix heard', () => {
+    const setSoundscape = vi.fn()
+    const setChannel = vi.fn()
+    switchSoundscapeChannel(true, false, 'playing', setSoundscape, setChannel)
+    expect(music.startMusic).toHaveBeenCalledTimes(1)
+    music.startMusic.mockClear()
+    for (const [heard, soundscape] of [[true, 'playing'], [false, 'paused'], [true, 'paused']] as const) {
+      switchSoundscapeChannel(true, heard, soundscape, setSoundscape, setChannel)
+    }
+    switchSoundscapeChannel(false, false, 'playing', setSoundscape, setChannel)
+    expect(music.startMusic).not.toHaveBeenCalled()
+  })
+
   it('plays a dashboard pick as regular playback: from silence the soundscape starts with it (N1)', () => {
     const set = vi.fn()
     const setChannel = vi.fn()
