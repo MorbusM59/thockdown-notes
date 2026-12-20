@@ -1,8 +1,8 @@
 /**
  * Which page the dashboard shows: the POOL'S SONG LIST (PoolSongList.tsx) by
  * default, the song sets or the soundscapes to pick from, its OPTIONS
- * (DashboardOptions in MobileTabs.tsx), or the TIMER's lengths
- * (TimerPicker.tsx), each opened by its button in the dock (Dashboard.tsx).
+ * (DashboardOptions in MobileTabs.tsx), the TIMER's lengths
+ * (TimerPicker.tsx), or the AUDIO OUTPUTS (OutputPicker.tsx), each opened by its button in the dock (Dashboard.tsx).
  * One page at a time, so opening one closes the other. A store rather than
  * component state, because a launch (the home-screen widget's album art) can
  * ask for the song list before the dashboard has drawn. What closes it
@@ -12,7 +12,7 @@
  * and outlives a visit to another tab: the row given to the layouts or the
  * soundstages in place of the full-height play button.
  */
-export type DashboardPage = 'songs' | 'sets' | 'soundscapes' | 'options' | 'timer'
+export type DashboardPage = 'songs' | 'sets' | 'soundscapes' | 'options' | 'timer' | 'outputs'
 
 /** What the half row under the play button holds: nothing (the play button is two rows tall), or a preset row. */
 export type DockBottom = 'playback' | 'layouts' | 'soundstages'

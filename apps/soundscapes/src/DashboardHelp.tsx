@@ -23,6 +23,7 @@ export function DashboardHelp({ layoutFace, stageFace, playMode }: {
       ['fa-volume-high', 'Volumes', 'The music volume on the left, the soundscape volume on the right. Schedule playback uses its own.\n***Drag:*** Sets the volume.'],
       ['fa-sliders', 'Sliders', '***Hold:*** Resets a slider to its default.'],
       ['fa-gear', 'Options', '***Tap:*** Opens the options in place of the song list.'],
+      ['fa-volume-high', 'Audio output button', 'Shows the audio output playback goes to. Its icon is dimmed while the output is disconnected.\n***Tap:*** Shows the audio outputs in place of the song list, the one playing pressed. Tap one to play through it.'],
       ['fa-compact-disc', 'Song sets button', '***Tap:*** Shows the song sets in place of the song list.\n***Hold:*** Switches the music in or out of the mix. Its icon is dimmed while it is out. Schedule playback ignores this switch.'],
       ['fa-compact-disc', 'Song sets', '***Tap:*** Adds a set to the songs that play, or takes it out.\n***Hold:*** Makes it the only set.'],
       ['fa-podcast', 'Soundscapes button', '***Tap:*** Shows the soundscapes in place of the song list.\n***Hold:*** Switches the soundscape in or out of the mix. Its icon is dimmed while it is out. Schedule playback ignores this switch.'],

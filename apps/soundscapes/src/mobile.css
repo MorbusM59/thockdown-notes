@@ -247,7 +247,7 @@ body {
 }
 
 
-/* The timer's picker (TimerPicker.tsx), as the dashboard's page, sit at the bottom, by the dock's timer button. */
+/* The timer's picker (TimerPicker.tsx) and the audio outputs (OutputPicker.tsx), as the dashboard's page, sit at the bottom, by the dock's buttons that open them. */
 .mobile-app-shell .mobile-tab-content:has(> .mobile-dashboard-picker) {
   min-height: 100%;
   display: flex;
