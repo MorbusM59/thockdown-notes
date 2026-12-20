@@ -220,3 +220,25 @@
   pointer-events: none;
 }
 
+
+/* A divider narrows the pool to its songs on a tap (PoolSongList.tsx's
+   dividerProps), and a tap on the one narrowing it widens it back. That one
+   is drawn with its own border dashed: an album label's, or for a section
+   heading its whole container's (PoolSongList.tsx's groupNarrowing). */
+.pool-list-entry .is-narrowable {
+  cursor: pointer;
+}
+
+.pool-list-entry .options-subsection-label.is-narrowing {
+  border-style: dashed;
+  border-color: var(--color-text-80);
+}
+
+.pool-list-slice.is-narrowing-group {
+  border-left-style:  dashed;
+  border-right-style: dashed;
+  border-color:       var(--color-text-80);
+}
+
+.pool-list-slice.is-narrowing-group.is-start { border-top-style:    dashed; }
+.pool-list-slice.is-narrowing-group.is-end   { border-bottom-style: dashed; }

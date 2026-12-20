@@ -32,10 +32,10 @@ describe('readAudioTags', () => {
     header.set([(n >> 21) & 0x7f, (n >> 14) & 0x7f, (n >> 7) & 0x7f, n & 0x7f], 6)
     return Buffer.concat([header, body, Buffer.alloc(64)])
   }
-  const id3v1 = (title: string, artist: string, album: string) => {
+  const id3v1 = (title: string, artist: string, album: string, genre = 255 /* unspecified */) => {
     const tag = Buffer.alloc(128)
     tag.write('TAG', 0, 'latin1')
-    tag[127] = 255 // unspecified
+    tag[127] = genre
     tag.write(title, 3, 'latin1')
     tag.write(artist, 33, 'latin1')
     tag.write(album, 63, 'latin1')
@@ -95,6 +95,18 @@ describe('readAudioTags', () => {
   it('fills fields ID3v2 lacks from ID3v1', async () => {
     const bytes = Buffer.concat([id3v2([id3Frame('TIT2', 'Title')]), id3v1('Old', 'Old Artist', '')])
     expect(await readAudioTags(source(bytes))).toEqual({ title: 'Title', artist: 'Old Artist', album: '' })
+  })
+
+  it('reads an ID3v1 genre byte, but not 0, which a zero-filled tag leaves behind', async () => {
+    const mp3 = (genre: number) => Buffer.concat([Buffer.alloc(256), id3v1('T', 'A', 'B', genre)])
+    expect((await readAudioTags(source(mp3(17)))).embeddedTags).toEqual({ genre: ['Rock'] })
+    expect((await readAudioTags(source(mp3(0)))).embeddedTags).toBeUndefined()
+    expect((await readAudioTags(source(mp3(255)))).embeddedTags).toBeUndefined()
+  })
+
+  it('reads ID3v1 only for text ID3v2 lacks, not for its genre', async () => {
+    const full = id3v2([id3Frame('TIT2', 'Title'), id3Frame('TPE1', 'Artist'), id3Frame('TALB', 'Album')])
+    expect(await readAudioTags(source(Buffer.concat([full, id3v1('Old', 'Old', 'Old', 17)])))).toEqual({ title: 'Title', artist: 'Artist', album: 'Album' })
   })
 
   it('reads FLAC and Ogg Vorbis comments', async () => {

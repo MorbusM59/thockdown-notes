@@ -4,11 +4,14 @@
  * mouse need not wait out the hold; a finger always holds. The same meaning
  * under both gestures, which is the mapping a later universal gesture table
  * will state for every control rather than this one.
+ *
+ * `active` is the pressed look (a menu open, the schedule playing); `dimmed`
+ * fades the icon (a switch that is off, a log with no lines not yet shown).
  */
 import { type CSSProperties, type ReactNode, useEffect, useRef } from 'react'
 import { armHold, HOLD_CONFIRM_MS } from './holdTiming'
 
-export function TapHoldButton({ label, active, heard = false, className = '', style, onTap, onHold, children }: { label: string; active: boolean; heard?: boolean; className?: string; style?: CSSProperties; onTap: () => void; onHold: () => void; children: ReactNode }) {
+export function TapHoldButton({ label, active, dimmed = false, className = '', style, onTap, onHold, children }: { label: string; active: boolean; dimmed?: boolean; className?: string; style?: CSSProperties; onTap: () => void; onHold: () => void; children: ReactNode }) {
   const holdRef = useRef<(() => void) | null>(null)
   const swallowRef = useRef(false)
   useEffect(() => () => holdRef.current?.(), [])
@@ -19,7 +22,7 @@ export function TapHoldButton({ label, active, heard = false, className = '', st
   return (
     <button
       type="button"
-      className={`btn-icon options-chip options-loadout-btn${className ? ` ${className}` : ''}${active ? ' is-active' : ''}${heard ? ' is-heard' : ''}`}
+      className={`btn-icon options-chip options-loadout-btn${className ? ` ${className}` : ''}${active ? ' is-active' : ''}${dimmed ? ' is-dimmed' : ''}`}
       style={style}
       aria-label={label}
       aria-pressed={active}

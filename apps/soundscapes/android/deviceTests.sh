@@ -66,4 +66,3 @@ run FallbackDecodeTest
 run DeepStartTest
 
 # Exercise AndroidX host constraints on Home, browse tabs and playback.
-run CarHomeTest

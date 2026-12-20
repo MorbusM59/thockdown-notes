@@ -2,9 +2,9 @@
  * THE DEBUGGING SECTION'S LOGS, drawn the same in both apps: ONE SPLIT BUTTON
  * PER REGISTERED LOG (debugLogs.ts). The top half's tap switches the log on or
  * off and its hold (or a right click) clears it; the bottom half's tap shows
- * the log below and its hold (or a right click) copies it. A bottom half
- * carries the dashed mark (`is-heard`) while the log holds lines written
- * since it was last shown. Nothing polls: a log is read when it is shown,
+ * the log below and its hold (or a right click) copies it. A bottom half's
+ * icon is dimmed (TapHoldButton's `dimmed`) unless the log holds lines
+ * written since it was last shown. Nothing polls: a log is read when it is shown,
  * copied, or tells us (its `subscribe`) that a line was added while shown.
  *
  * `build` heads every copied log, so a pasted log says which build wrote it;
@@ -60,7 +60,7 @@ export function DebugLogPanel({ build, copyText }: { build: string; copyText: (t
             <TapHoldButton
               label={`${log.label}: show; hold to copy`}
               active={shown === log.id}
-              heard={hasUnseenLines(log.id)}
+              dimmed={!hasUnseenLines(log.id)}
               className="debug-log-bottom"
               onTap={() => { setShownText(''); setShown(shown === log.id ? null : log.id) }}
               onHold={() => { void readLog(log).then((text) => copyText(`${build}\n${log.label}\n${text}`)) }}

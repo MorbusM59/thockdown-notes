@@ -1,0 +1,15 @@
+{
+  "about": "Shared cases for the pool-sources line (poolSources.ts, PoolSources.java): both tests read this file, so the car and the phone name one pool one way.",
+  "sets": [{ "slot": 11, "name": "Set A" }, { "slot": 12, "name": "Set B" }, { "slot": 13, "name": " " }],
+  "cases": [
+    { "facts": { "activeSetIds": [11, 12, 13] }, "text": "All sets" },
+    { "facts": { "activeSetIds": [13, 11] }, "text": "Set A, Untitled" },
+    { "facts": { "activeSetIds": [] }, "text": "All sets" },
+    { "facts": { "activeSetIds": [11, 12, 13], "choice": ["artist", "Michael Jackson", "Bad"] }, "text": "All sets | Michael Jackson (Bad)" },
+    { "facts": { "activeSetIds": [11], "choice": ["artist", "no artist"] }, "text": "Set A | no artist" },
+    { "facts": { "activeSetIds": [11], "choice": ["folder", "Music/electronic"], "tags": ["DnB"] }, "text": "Set A | /electronic | <DnB>" },
+    { "facts": { "activeSetIds": [12], "tags": [" DnB ", "", "Night"], "filter": { "enabled": true, "query": " night drive " } }, "text": "Set B | <DnB> <Night> | \"night drive\"" },
+    { "facts": { "activeSetIds": [12], "filter": { "enabled": false, "query": "x" } }, "text": "Set B" },
+    { "facts": { "activeSetIds": [12], "filter": { "enabled": true, "query": "  " } }, "text": "Set B" }
+  ]
+}

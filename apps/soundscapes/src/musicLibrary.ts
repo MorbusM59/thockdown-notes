@@ -18,6 +18,7 @@
  * A song the rotation does not know yet has no due: the renderer places it
  * (`settleRotation`), and until it has, the page shows it last.
  */
+import { poolSourcesText, type LibraryChoice } from '@thockdown/visualizer/shared/poolSources';
 import {
   advance,
   choose,
@@ -53,7 +54,8 @@ import type { EmbeddedTags } from '@thockdown/visualizer/shared/audioTags';
 export type TagKind = keyof EmbeddedTags | 'soundkeeper';
 export type TagFilter = { kind: TagKind; name: string };
 export type CatalogSong = Omit<MusicSongEntry, 'due'> & {
-  fileSize?: number;
+  /** The `AUDIO_TAGS_VERSION` its tags were read by; absent, read before tags were versioned. */
+  tagsVersion?: number;
   embeddedTags?: EmbeddedTags;
   customTags?: string[];
 };
@@ -87,7 +89,7 @@ export interface MusicCatalog {
   /** The sets that play: a song is in the pool when it is in one of them and passes the filter. */
   activeSetIds: number[];
   /** Android Auto's selection within the active sets, separate from free-text search. */
-  libraryChoice?: ['artist', string, string?] | ['folder', string];
+  libraryChoice?: LibraryChoice;
   filter: MusicPoolFilter;
   tagFilters?: TagFilter[];
   tagRegistry?: Array<TagFilter & { icon?: string }>;
@@ -101,6 +103,52 @@ export interface MusicCatalog {
 }
 
 export const RECENT_FILTER_LIMIT = 10;
+
+/** How the catalog's pool was built, in one line (poolSources.ts): the car's queue title and the phone's play order button. */
+export function poolSourcesOf(catalog: MusicCatalog): string {
+  return poolSourcesText({
+    sets: catalog.sets,
+    activeSetIds: catalog.activeSetIds,
+    choice: catalog.libraryChoice,
+    tags: catalog.tagFilters?.map(tag => tag.name),
+    filter: catalog.filter,
+  });
+}
+
+/**
+ * The catalog without a library choice the pool list could not draw a
+ * divider for, so a narrowing can always be seen and tapped back on the
+ * phone (PoolSongList.tsx): a folder choice outside folder order, an artist
+ * choice in folder order, and a choice no song of the active sets holds any
+ * more (its songs removed, or a set change). Dropping one only widens the
+ * pool, so it never takes away the song playing. Applied on every catalog
+ * the phone writes (mobileMusicPlayer.ts's commit).
+ */
+export function withDrawableLibraryChoice(catalog: MusicCatalog): MusicCatalog {
+  const choice = catalog.libraryChoice;
+  if (!choice) return catalog;
+  const fits = (choice[0] === 'folder') === (catalog.playMode === 'folder');
+  if (fits) {
+    const inSets = createPoolMatcher({ slots: catalog.activeSetIds, filter: EMPTY_POOL_FILTER });
+    if (catalog.songs.some(song => inSets(song) && matchesLibraryChoice(song, choice))) return catalog;
+  }
+  return { ...catalog, libraryChoice: undefined };
+}
+
+/** Whether `song` is under `choice`: its artist (and album), or at or below its folder. */
+export function matchesLibraryChoice(song: CatalogSong, choice: LibraryChoice): boolean {
+  if (choice[0] === 'artist') {
+    return songArtistText(song) === choice[1] && (choice[2] === undefined || songAlbumText(song) === choice[2]);
+  }
+  const folder = songPathParts(song.filePath).slice(0, -1).join('/');
+  return folder === choice[1] || folder.startsWith(choice[1] + '/');
+}
+
+/** The catalog narrowed to `choice`, or widened back with null; the play mode, sets, tags and filter stay. */
+export function withLibraryChoice(catalog: MusicCatalog, choice: LibraryChoice | null): MusicCatalog {
+  return { ...catalog, libraryChoice: choice ?? undefined };
+}
+
 
 /** Rebuild the compact registry on catalog writes, preserving preferences only
  * while at least one library song still carries the tag. No removed-song history. */
@@ -194,12 +242,22 @@ export function oneEntryPerFile(songs: readonly CatalogSong[]): CatalogSong[] {
   return songs.filter((song) => keep.has(song.id)).map((song) => byKey.get(fileKeyOf(song.filePath))!);
 }
 
+/**
+ * A stored song. `fileSize` was the first marker of a song whose embedded
+ * tags had been read (version 1 of the reader) and is read as that.
+ */
+function sanitizeSong(stored: CatalogSong & { fileSize?: number }): CatalogSong {
+  const { fileSize, ...song } = stored;
+  const tagsVersion = typeof song.tagsVersion === 'number' ? song.tagsVersion : fileSize !== undefined ? 1 : undefined;
+  return { ...song, likes: clampLikes(song.likes ?? 0), ...(tagsVersion === undefined ? {} : { tagsVersion }) };
+}
+
 /** A stored catalog, any field a catalog written before it existed lacks taken as empty. */
 export function sanitizeCatalog(input: unknown): MusicCatalog {
   const stored = (input && typeof input === 'object' ? input : {}) as Partial<MusicCatalog>;
   return {
     // A song of a format the phone cannot decode (added before formats were checked) is dropped.
-    songs: Array.isArray(stored.songs) ? sharedLikes(oneEntryPerFile(stored.songs.filter((song) => isAudioFilePath(song.filePath)).map((song) => ({ ...song, likes: clampLikes(song.likes ?? 0) })))) : [],
+    songs: Array.isArray(stored.songs) ? sharedLikes(oneEntryPerFile(stored.songs.filter((song) => isAudioFilePath(song.filePath)).map(sanitizeSong))) : [],
     sets: Array.isArray(stored.sets) ? stored.sets : [],
     folders: Array.isArray(stored.folders) ? stored.folders : [],
     activeSetIds: Array.isArray(stored.activeSetIds) ? stored.activeSetIds : [],
@@ -424,12 +482,7 @@ function membersOf(catalog: MusicCatalog): CatalogSong[] {
   const choice = catalog.libraryChoice;
   const matches = catalog.songs.filter(song => {
     if (!inPool(song) || (catalog.tagFilters?.length && !matchesTags(song, catalog.tagFilters))) return false;
-    if (!choice) return true;
-    if (choice[0] === 'artist') {
-      return songArtistText(song) === choice[1] && (choice[2] === undefined || songAlbumText(song) === choice[2]);
-    }
-    const folder = songPathParts(song.filePath).slice(0, -1).join('/');
-    return folder === choice[1] || folder.startsWith(choice[1] + '/');
+    return !choice || matchesLibraryChoice(song, choice);
   });
   const members = catalog.playMode === 'folder' ? matches : oneEntryPerRecording(matches);
   poolMembers.set(catalog, members);

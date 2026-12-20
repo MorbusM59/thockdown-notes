@@ -39,7 +39,7 @@
  *   played (musicPlayHistory.ts, the desktop's), null when there is none.
  *   With a grouping, jump to the adjacent folder or artist in queue order;
  * - musicQueueJson(limit), musicPoolHolds(songId), musicEditCatalog(json):
- *   the queue, whether the pool holds a song, and the car's edits (below);
+ *   the queue (`{ title, songs }`, the title naming how the pool was built), whether the pool holds a song, and the car's edits (below);
  * - musicRotationJson(): the rotation, for the service to store after a
  *   musicNext, musicJump or musicChoose;
  * - musicStep(playedFrame, maxChunks, spliceMarginSec?, heardFrame?): report
@@ -64,7 +64,7 @@ import { RenderAheadEngine, runRenderTasks, type RenderedChunk } from '@thockdow
 import { StreamResampler } from '@thockdown/audio/resampler';
 import { getNextActiveSlotsForSelection, songArtistText, songTitleText } from '@thockdown/visualizer/shared/audioPlayer';
 import { EQ_BAND_FREQUENCIES_HZ, EQ_BAND_Q } from '@thockdown/visualizer/shared/musicEqCurve';
-import { adjacentGroup, chooseSong, likeSong, EMPTY_CATALOG, nextSong, poolOf, sanitizeCatalog, withPoolFilter, sanitizeRotation, settleRotation, stepBackRotation, type MusicCatalog, type MusicRotation, type RotationMove } from './musicLibrary';
+import { adjacentGroup, chooseSong, likeSong, EMPTY_CATALOG, nextSong, poolOf, poolSourcesOf, sanitizeCatalog, withPoolFilter, sanitizeRotation, settleRotation, stepBackRotation, type MusicCatalog, type MusicRotation, type RotationMove } from './musicLibrary';
 import { currentHistorySongId, emptyPlayHistory, forgetSong, pushPlayed, stepBack as stepBackHistory } from '@thockdown/visualizer/shared/musicPlayHistory';
 import { decodeFullScaleStereo, encodeHalfScaleStereo, toBase64 } from '@thockdown/soundscape/halfScalePcm';
 import { SpectrumFrames } from '@thockdown/visualizer/visualizer/spectrumFrames';
@@ -231,11 +231,16 @@ scope.musicQueueJson = (limit: number, heardId?: number): string => {
   const at = catalog.playMode === 'mix' || heardId == null ? 0 : Math.max(0, pool.findIndex(song => song.id === heardId));
   const queue = pool.slice(at, at + limit);
   if (queue.length < limit && at > 0) queue.push(...pool.slice(0, Math.min(at, limit - queue.length)));
-  return JSON.stringify(queue.map(song => ({
-    id: song.id,
-    title: songTitleText(song),
-    artist: songArtistText(song),
-  })));
+  // The title names how the pool was built (poolSources.ts), so the car's
+  // queue says why these songs and no others.
+  return JSON.stringify({
+    title: poolSourcesOf(catalog),
+    songs: queue.map(song => ({
+      id: song.id,
+      title: songTitleText(song),
+      artist: songArtistText(song),
+    })),
+  });
 };
 
 /**

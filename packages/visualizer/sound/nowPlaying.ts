@@ -9,6 +9,7 @@
 
 import type { MusicPoolFilter, MusicSet, MusicSongEntry, PlaylistCountsResult, PlaylistSlot, SetSelection } from '../shared/audioPlayer'
 import type { PlayMode, PlayOrder } from '../shared/musicPool'
+import type { LibraryChoice } from '../shared/poolSources'
 
 export type NowPlaying = {
   song: MusicSongEntry | null
@@ -22,7 +23,21 @@ export type NowPlaying = {
    * write to it: a song finishing, being skipped or (un)favourited always
    * hands over a new `song`.
    */
-  pool: { slots: readonly PlaylistSlot[]; active: readonly PlaylistSlot[]; counts: PlaylistCountsResult; filter: MusicPoolFilter; playMode: PlayMode; playOrder: PlayOrder } | null
+  pool: { active: readonly PlaylistSlot[]; counts: PlaylistCountsResult; filter: MusicPoolFilter; playMode: PlayMode; playOrder: PlayOrder
+    /**
+     * What narrows the pool beyond its sets and filter, where the app has
+     * such narrowing (the phone): the library choice (an artist, an album or
+     * a folder) and the tags, with the whole pool named in one line
+     * (`shared/poolSources.ts`'s `poolSourcesText`). Absent on the desktop.
+     */
+    narrowing?: { choice: LibraryChoice | null; tags: readonly string[]; sources: string } } | null
+  /**
+   * Narrow the pool to a library choice (a pool list divider's tap), or
+   * widen it back with null; `clearPoolNarrowing` also drops the tags. Absent
+   * where the app has no narrowing (the desktop), and the dividers stay inert.
+   */
+  narrowPool?: (choice: LibraryChoice | null) => void
+  clearPoolNarrowing?: () => void
   /** The user's ordered sets; the first five are quick access in the player. */
   musicSets: readonly MusicSet[]
   /** Play a song of the pool now: it goes to the queue's head, the other songs keeping their places (`shared/musicPool.ts`'s `choose`). */
@@ -135,6 +150,8 @@ export function publishNowPlaying(next: NowPlaying): void {
     && next.setPoolFilter === current.setPoolFilter
     && next.likeSong === current.likeSong
     && next.setPlayMode === current.setPlayMode
+    && next.narrowPool === current.narrowPool
+    && next.clearPoolNarrowing === current.clearPoolNarrowing
     && next.musicChannel === current.musicChannel
     && next.musicPlaying === current.musicPlaying
     && next.setMusicChannel === current.setMusicChannel

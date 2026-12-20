@@ -262,6 +262,18 @@ name remains in brackets in the recording subtitle. Scene navigation preserves t
 order. Ratings change by one step without skipping. Group jumps wrap
 through the active queue and start the first track in the adjacent group.
 
+The queue's title names how the pool was built
+(`packages/visualizer/shared/poolSources.ts`): the sets, then the artist
+(album) or folder, the tags and the text filter where they narrow it, as in
+`Set A | /electronic | <DnB>`, and the car's preset subtitles use the same rule
+(`PoolSources.java`, held to the same cases). The phone names a narrowed pool
+under the playing song, and the play order button's icon is dimmed unless
+something narrows it. A
+tap on a pool list divider makes the same artist, album or folder choice the
+car's Artists and Folders menus make; a choice no divider could draw (another
+play order, or no song of the active sets under it) is dropped on the phone's
+next catalog write.
+
 Timer adjustments stop the timer. The title shows the live
 countdown or, in the timer menu, the selected duration when idle. All four
 direct timer actions return home. Restore starts a fresh interval, using
