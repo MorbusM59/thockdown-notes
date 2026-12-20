@@ -18,7 +18,7 @@ import { playFrom } from '../sound/mixTransport'
 import { applyPoolFilterDraft, readShownPoolFilter, subscribePoolFilterDraft } from '../visualizer/poolFilterDraft'
 import { musicLibraryReads } from './musicLibraryReads'
 import type { MusicSongEntry } from './audioPlayer'
-import type { PlayMode } from './musicPool'
+import { groupStep, type PlayMode } from './musicPool'
 
 export type PoolQueue = {
   /** The pool in queue order (the head plays next), or null before the first read answered. */
@@ -101,4 +101,25 @@ export function playFromPoolList(song: MusicSongEntry): void {
   applyPoolFilterDraft()
   playFrom('dashboard')
   readNowPlaying().playFromPool(song.id)
+}
+
+/**
+ * A HOLD of previous or next: in folder or artist order, the first song of
+ * the folder or artist after (or before) the playing one plays now
+ * (`musicPool.ts`'s `groupStep`), read from the pool playback plays (the
+ * APPLIED filter, not the field as typed). In the mix there are no groups,
+ * so a hold steps one song, as a tap does.
+ */
+export async function jumpPlayGroup(direction: -1 | 1): Promise<void> {
+  const { pool, song, jumpSong } = readNowPlaying()
+  if (!pool || pool.playMode === 'mix') {
+    jumpSong(direction)
+    return
+  }
+  const order = pool.playMode
+  const songs = await musicLibraryReads()?.getPool({ slots: [...pool.active], filter: pool.filter, mode: order }) ?? []
+  const target = groupStep(songs, order, song?.id ?? null, direction)
+  if (!target) return
+  playFrom('dashboard')
+  readNowPlaying().playFromPool(target.id, target)
 }
