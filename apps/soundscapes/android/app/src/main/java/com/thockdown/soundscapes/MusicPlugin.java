@@ -43,6 +43,64 @@ public class MusicPlugin extends Plugin {
         }
     }
 
+    /**
+     * The listening presets the car saves and recalls (ListeningPresets), for
+     * the phone dock's preset row (Dashboard.tsx): resolves `{ presets }`, each
+     * `{ id, settings }` in their stored order, and `active`, the index of the
+     * one whose settings are the current ones, or -1.
+     */
+    @PluginMethod
+    public void listeningPresets(PluginCall call) {
+        try {
+            call.resolve(listeningPresetsResult());
+        } catch (org.json.JSONException error) {
+            call.reject("Cannot read the listening presets", error);
+        }
+    }
+
+    private JSObject listeningPresetsResult() throws org.json.JSONException {
+        ListeningPresets presets = ListeningPresets.load(getContext());
+        JSArray list = new JSArray();
+        for (int i = 0; i < presets.size(); i++) {
+            list.put(new JSONObject().put("id", presets.id(i)).put("settings", presets.settings(i)));
+        }
+        JSObject result = new JSObject();
+        result.put("presets", list);
+        result.put("active", presets.match(SoundkeeperApplication.snapshot(getContext())));
+        return result;
+    }
+
+    /** Selects the preset `id` as the phone does on the car's return: what plays changes, nothing starts. */
+    @PluginMethod
+    public void recallListeningPreset(PluginCall call) {
+        String id = call.getString("id", "");
+        Transport.request(getContext(), Transport.Source.APP, Transport.Intent.RESTORE, "listening preset", () -> {
+            try {
+                JSONObject settings = ListeningPresets.load(getContext()).find(id);
+                if (settings != null) SoundkeeperApplication.applyPreset(getContext(), settings, false);
+            } catch (org.json.JSONException invalid) {
+                android.util.Log.w("Soundkeeper", "Cannot apply listening preset", invalid);
+            }
+        });
+        SoundscapePlaybackService.listeningPresetsChanged();
+        call.resolve();
+    }
+
+    /** Writes the current settings to the preset at `index` (past the last: a new one); resolves as `listeningPresets`. */
+    @PluginMethod
+    public void writeListeningPreset(PluginCall call) {
+        int index = call.getInt("index", -1);
+        try {
+            ListeningPresets presets = ListeningPresets.load(getContext());
+            presets.write(index, SoundkeeperApplication.snapshot(getContext()));
+            presets.persist(getContext());
+            SoundscapePlaybackService.listeningPresetsChanged();
+            call.resolve(listeningPresetsResult());
+        } catch (org.json.JSONException error) {
+            call.reject("Cannot write the listening preset", error);
+        }
+    }
+
     private final MusicSession.Listener listener = new MusicSession.Listener() {
         @Override public void onCarSetting(String key, int value) {
             JSObject data = new JSObject();
