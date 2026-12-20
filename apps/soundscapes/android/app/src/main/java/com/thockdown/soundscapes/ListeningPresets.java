@@ -24,29 +24,32 @@ final class ListeningPresets {
         context.getSharedPreferences("listening", 0).edit().putString("presets", entries.toString()).apply();
     }
 
-    static JSONObject snapshot(JSONObject catalog, String stage, String scene, int music, int ambience,
-                               boolean musicOn, boolean sceneOn) throws JSONException {
+    /** The fields of a catalog that say which songs play and in what order: what a preset holds of it. */
+    static final String[] SELECTION = { "activeSetIds", "filter", "tagFilters", "libraryChoice", "playMode" };
+
+    /**
+     * Which songs `from` (a catalog, or a preset) plays and in what order, in
+     * one form whoever wrote it: the sets sorted, a field that says nothing
+     * left out, so two selections of the same songs read the same.
+     */
+    static JSONObject selection(JSONObject from) throws JSONException {
         TreeSet<Integer> sets = new TreeSet<>();
-        JSONArray ids = catalog.getJSONArray("activeSetIds");
+        JSONArray ids = from.getJSONArray("activeSetIds");
         for (int i = 0; i < ids.length(); i++) sets.add(ids.getInt(i));
-        JSONObject filter = catalog.getJSONObject("filter");
+        JSONObject filter = from.getJSONObject("filter");
         return new JSONObject().put("activeSetIds", new JSONArray(sets))
             .put("filter", new JSONObject().put("query", filter.optString("query"))
                 .put("enabled", filter.optBoolean("enabled", false)))
-            .put("tagFilters", catalog.optJSONArray("tagFilters"))
-            .put("libraryChoice", catalog.optJSONArray("libraryChoice"))
-            .put("playMode", catalog.optString("playMode", "mix"))
-            .put("stage", stage).put("scene", scene)
-            .put("music", music).put("ambience", ambience)
-            .put("musicOn", musicOn).put("sceneOn", sceneOn);
+            .put("tagFilters", from.optJSONArray("tagFilters"))
+            .put("libraryChoice", from.optJSONArray("libraryChoice"))
+            .put("playMode", from.optString("playMode", "mix"));
     }
 
-    static void applyPool(JSONObject catalog, JSONObject snapshot) throws JSONException {
-        catalog.put("tagFilters", snapshot.optJSONArray("tagFilters"));
-        catalog.put("libraryChoice", snapshot.optJSONArray("libraryChoice"));
-        for (String key : new String[]{"activeSetIds", "filter", "playMode"}) {
-            catalog.put(key, snapshot.get(key));
-        }
+    static JSONObject snapshot(JSONObject catalog, String stage, String scene, int music, int ambience,
+                               boolean musicOn, boolean sceneOn) throws JSONException {
+        return selection(catalog).put("stage", stage).put("scene", scene)
+            .put("music", music).put("ambience", ambience)
+            .put("musicOn", musicOn).put("sceneOn", sceneOn);
     }
 
     int size() { return entries.length(); }

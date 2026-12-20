@@ -438,8 +438,7 @@ public class SoundscapePlaybackService extends MediaBrowserService {
             if (!music.editFromPlayback(new org.json.JSONObject().put(key, value).toString())) {
                 if ("order".equals(key)) {
                     // A paused, disabled channel may have released its renderer.
-                    org.json.JSONObject catalog = new org.json.JSONObject(music.catalog());
-                    music.restoreCatalog(catalog.put("playMode", value).toString(), false);
+                    music.recall(music.selection().put("playMode", value), null, false).run();
                 } else {
                     feedback = "Start music first";
                 }
@@ -800,8 +799,9 @@ public class SoundscapePlaybackService extends MediaBrowserService {
                     : new CarLibrary(music.catalog()).select(mediaId);
                 if (selected == null) return;
                 music.setChannel(true, false);
-                music.restoreCatalog(selected, true);
+                Runnable tellPage = music.recall(ListeningPresets.selection(new org.json.JSONObject(selected)), null, true);
                 music.startHome(false, () -> {});
+                tellPage.run();
             } catch (org.json.JSONException invalid) {
                 android.util.Log.w("Soundkeeper", "Cannot play library selection", invalid);
             }

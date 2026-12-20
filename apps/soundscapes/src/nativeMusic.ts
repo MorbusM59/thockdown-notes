@@ -92,8 +92,12 @@ export interface NativeMusicPlugin {
   /** Spectrum frames (spectrumFrames.ts's batches, as JSON text; nativeMusicListening.ts reads them). */
   addListener(event: 'spectrum', listener: (data: { batches: string }) => void): Promise<PluginListenerHandle>
   /** The car's "next soundstage" chose `id` (setStageCycle). */
-  /** The catalog changed away from the page (Android Auto chose a set or a filter), by the page's own rules: reload it. */
-  addListener(event: 'catalog', listener: (data: { catalog: string }) => void): Promise<PluginListenerHandle>;
+  /**
+   * The catalog changed away from the page: whole (`catalog`, an edit by the
+   * page's own rules in the renderer), or only which songs play (`selection`,
+   * a listening preset or the car's library; musicLibrary.ts's withSelection).
+   */
+  addListener(event: 'catalog', listener: (data: { catalog: string } | { selection: string }) => void): Promise<PluginListenerHandle>;
   /** The music channel was switched (MusicSession.setChannel), the car's switch included. */
   addListener(event: 'rotation', listener: (data: { rotation: string }) => void): Promise<PluginListenerHandle>;
   addListener(event: 'channel', listener: (data: { on: boolean }) => void): Promise<PluginListenerHandle>;

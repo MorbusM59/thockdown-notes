@@ -210,7 +210,9 @@ after a playable tap. The older template prototype is unregistered.
 - **Presets** starts with a protected snapshot of the phone settings at
   connection. Disconnect restores those settings without issuing Play.
   Saved presets store the mix, stage, scene, playback order, sets and
-  filters. Selecting one keeps the current song if eligible.
+  filters. Selecting one keeps the current song if eligible. Its songs and
+  soundstage reach the renderer as one change (`MusicSession.recall`), as a
+  selection rather than the whole library; the page and the files follow.
 - **Library** browses soundscapes, artists and albums, folders and sets.
 - **Tags** narrows the active pool by genre, subgenre, grouping and
   Soundkeeper tags. The first row clears selected tags when present.

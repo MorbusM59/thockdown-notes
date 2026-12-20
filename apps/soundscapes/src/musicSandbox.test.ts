@@ -33,6 +33,7 @@ function sandbox() {
     musicEnd(): string;
     musicStep(playedFrame: number, maxChunks: number): string;
     musicCatalog(json: string): string;
+    musicSelect(json: string): string;
     musicRotation(json: string): string;
     musicRotationJson(): string;
     musicNext(previousId: number): string;
@@ -170,6 +171,19 @@ describe('the car\'s view of the library', () => {
     expect(JSON.parse(music.musicJump(1, 1, 'artist')).id).toBe(2);
     music.musicEditCatalog(JSON.stringify({ filter: 'Bo' }));
     expect(music.musicJump(2, 1, 'artist')).toBe('null');
+  });
+
+  it('takes only which songs play as the whole catalog with that selection', () => {
+    const base = { songs, sets, folders: [], activeSetIds: [1], filter: { query: '', enabled: false }, tagFilters: [{ kind: 'mood', name: 'Calm' }], playMode: 'mix' };
+    const selected = { activeSetIds: [1, 2], filter: { query: 'Song 3', enabled: true }, playMode: 'folder' };
+    const whole = sandbox();
+    whole.musicCatalog(JSON.stringify({ ...base, tagFilters: undefined, ...selected }));
+    const music = sandbox();
+    music.musicCatalog(JSON.stringify(base));
+    expect(JSON.parse(music.musicQueueJson(30)).songs).toEqual([]);
+    music.musicSelect(JSON.stringify(selected));
+    expect(music.musicQueueJson(30)).toBe(whole.musicQueueJson(30));
+    expect(JSON.parse(music.musicQueueJson(30)).songs.map((song: { id: number }) => song.id)).toEqual([3]);
   });
 
   it('queues the pool and edits the sets and the filter by the page\'s rules', () => {

@@ -49,6 +49,7 @@ import {
   setSetIcon,
   type MusicCatalog,
   withPoolFilter,
+  withSelection,
   withTagRegistry,
   nextSong,
   type MusicRotation,
@@ -517,9 +518,9 @@ export async function startMobileMusicPlayer(native: NativeMusicPlugin): Promise
     await startMusic()
   })
   cancelMusicRecovery = () => recovery.cancel()
-  // The car changed the sets or the filter: its catalog replaces this page's copy, and is not written back.
-  const edited = await native.addListener('catalog', ({ catalog: json }) => {
-    catalog = sanitizeCatalog(JSON.parse(json))
+  // The car or a preset changed what plays: followed in this page's copy, and not written back.
+  const edited = await native.addListener('catalog', (change) => {
+    catalog = 'selection' in change ? withSelection(catalog, JSON.parse(change.selection)) : sanitizeCatalog(JSON.parse(change.catalog))
     publish()
   })
   const switched = await native.addListener('channel', ({ on }) => followChannel(on))

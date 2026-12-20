@@ -58,34 +58,38 @@ public final class SoundkeeperApplication extends Application {
         MusicSession music = MusicSession.get(context);
         SoundscapeSession soundscape = SoundscapeSession.get(context);
         PlaybackOptions levels = PlaybackOptions.get(context);
-        return ListeningPresets.snapshot(new JSONObject(music.catalog()), music.stageId(),
+        return ListeningPresets.snapshot(music.selection(), music.stageId(),
             soundscape.selectedScene(), levels.percent(music.listenerGain()), levels.percent(soundscape.listenerGain()),
             music.channelOn(), soundscape.channelOn());
     }
 
+    /**
+     * A preset recalled, as ONE CHANGE: the channels, then the songs and the
+     * soundstage together (MusicSession.recall), the volumes and the
+     * soundscape, and only then the page is told. Telling it first, with the
+     * whole library as text, kept the sound waiting for most of a second.
+     */
     // Runs inside a Transport request (TransportContractTest).
     static void applyPreset(Context context, JSONObject settings, boolean play) throws JSONException {
         MusicSession music = MusicSession.get(context);
         SoundscapeSession soundscape = SoundscapeSession.get(context);
-        JSONObject catalog = new JSONObject(music.catalog());
-        ListeningPresets.applyPool(catalog, settings);
         boolean musicOn = settings.getBoolean("musicOn");
         music.setChannel(musicOn, false);
         soundscape.setChannel(settings.getBoolean("sceneOn"), true);
-        music.restoreCatalog(catalog.toString(), play && musicOn);
-        music.pickStage(settings.getString("stage"));
+        Runnable tellPage = music.recall(ListeningPresets.selection(settings), settings.getString("stage"), play && musicOn);
         PlaybackOptions levels = PlaybackOptions.get(context);
         int volume = settings.getInt("music");
         int ambience = settings.getInt("ambience");
         music.setVolume(levels.gains[volume]);
         soundscape.setListenerGain(levels.gains[ambience]);
-        music.carSetting("music", volume);
-        music.carSetting("ambience", ambience);
         if (play) {
             soundscape.restoreScene(settings.getString("scene"));
             if (musicOn) music.startHome(true, () -> {});
         } else {
             soundscape.restorePhoneScene(settings.getString("scene"));
         }
+        tellPage.run();
+        music.carSetting("music", volume);
+        music.carSetting("ambience", ambience);
     }
 }
