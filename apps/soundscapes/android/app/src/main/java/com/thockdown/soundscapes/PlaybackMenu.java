@@ -92,10 +92,16 @@ final class PlaybackMenu {
         return new SongText(playbackTitle(order, song, title), subtitle);
     }
 
+    /**
+     * In Mix order the title carries the song's favorability ("[+2] ", "[-1] "), because
+     * Mix is the one order it steers. A neutral song (0 likes) carries nothing, as on the
+     * phone's song card: only a deviation is worth reading while driving.
+     */
     static String playbackTitle(String order, org.json.JSONObject song, String title) {
         if (song == null || !"mix".equals(order)) return title;
         int likes = song.optInt("likes", 0);
-        return "[" + (likes >= 0 ? "+" : "") + likes + "] " + title;
+        if (likes == 0) return title;
+        return "[" + (likes > 0 ? "+" : "") + likes + "] " + title;
     }
 
     private void add(String command, String label, int icon) {
