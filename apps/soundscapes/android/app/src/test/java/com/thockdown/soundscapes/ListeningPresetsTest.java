@@ -28,7 +28,7 @@ public class ListeningPresetsTest {
         JSONObject saved = new JSONObject(presets.settings(0).toString());
         catalog.remove("tagFilters");
         JSONObject unfiltered = ListeningPresets.snapshot(catalog,"neutral","sea",77,44,true,false);
-        ListeningPresets.applyPool(catalog, saved);
+        catalog = recalled(catalog, saved);
         assertEquals("genre", catalog.getJSONArray("tagFilters").getJSONObject(0).getString("kind"));
         assertEquals("Calm", catalog.getJSONArray("tagFilters").getJSONObject(1).getString("name"));
         LibraryView library = LibraryView.of("{}");
@@ -37,7 +37,7 @@ public class ListeningPresetsTest {
         assertEquals("Random: All sets | <Rock> <Calm>", ListeningPresets.musicLine(saved,library));
         library.sets.add(new LibraryView.SetRow(3,"Set C",false));
         assertEquals("Random: Set A, Set B | <Rock> <Calm>", ListeningPresets.musicLine(saved,library));
-        ListeningPresets.applyPool(catalog, unfiltered);
+        catalog = recalled(catalog, unfiltered);
         assertFalse(catalog.has("tagFilters"));
     }
 
@@ -64,10 +64,14 @@ public class ListeningPresetsTest {
         assertEquals(1, list.size());
         assertEquals(id, list.id(0));
         assertEquals(0, list.match(b));
-        ListeningPresets.applyPool(c,a);
+        c = recalled(c, a);
         assertEquals("folder",c.getString("playMode"));
         assertTrue(c.has("songs"));
         assertFalse(a.has("songs"));
+    }
+
+    private static JSONObject recalled(JSONObject catalog, JSONObject preset) throws Exception {
+        return new JSONObject(CatalogDocument.of(catalog.toString()).select(ListeningPresets.selection(preset)).text());
     }
 
     @Test public void writeReplacesInPlaceKeepingItsIdAndAppendsPastTheEnd() throws Exception {

@@ -185,6 +185,25 @@ export function withPoolFilter(catalog: MusicCatalog, filter: MusicPoolFilter): 
   return { ...catalog, filter, recentFilters };
 }
 
+/**
+ * The catalog with WHICH SONGS PLAY, AND IN WHAT ORDER, replaced by
+ * `selection` (ListeningPresets.java's `selection`): what a listening preset
+ * or the car's library changes. A field it lacks is cleared; the songs are
+ * not sent again and stay the same objects. No filter is added to the recent
+ * ones: nothing was typed.
+ */
+export function withSelection(catalog: MusicCatalog, selection: unknown): MusicCatalog {
+  const chosen = sanitizeCatalog(selection);
+  return {
+    ...catalog,
+    activeSetIds: chosen.activeSetIds,
+    filter: chosen.filter,
+    tagFilters: chosen.tagFilters,
+    libraryChoice: chosen.libraryChoice,
+    playMode: chosen.playMode,
+  };
+}
+
 /** Each song's place in the mix. */
 export type MusicRotation = Array<{ id: number; due: number }>;
 

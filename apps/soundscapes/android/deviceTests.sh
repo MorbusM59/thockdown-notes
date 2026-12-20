@@ -59,6 +59,10 @@ run SilentChangeTest
 # A song changed while the visualizer reads the music is heard as soon as a flat-out one, and the paced refill never runs dry.
 run PacedRefillTest
 
+# A preset's songs and soundstage land as one change, and the page following a soundscape chosen outside it starts nothing again.
+run PresetRecallTest
+run SceneFollowTest
+
 # Songs chained with no fade decode to exactly their own frames (encoder delay and padding trimmed).
 run GaplessDecodeTest
 
