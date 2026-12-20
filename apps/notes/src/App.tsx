@@ -9135,9 +9135,7 @@ ${markdownHtml}
                       // The panel is ONE element, the content box's second child (sidebarFrame.css).
                       <div className="options-content sidebar-options-content" aria-label="Dashboard">
                         {dashboardPage === 'timer' ? (
-                          <div className="options-loadout-grid timer-grid" role="group" aria-label="Timer">
-                            <TimerPicker timer={timer} onChange={setTimer} onPicked={() => showDashboardPage('songs')} />
-                          </div>
+                          <TimerPicker className="timer-grid" timer={timer} onChange={setTimer} onPicked={() => showDashboardPage('songs')} />
                         ) : dashboardPage === 'sets' ? <DashboardSets />
                           : dashboardPage === 'soundscapes' ? <DashboardSoundscapes preferences={soundscapePreferences} onPick={pickDashboardSoundscape} />
                           : <PoolSongList scrollerRef={sidebarContentRef} focusRequest={poolSongFocusRequest} onFocusRequestHandled={finishPoolSongFocus} />}
