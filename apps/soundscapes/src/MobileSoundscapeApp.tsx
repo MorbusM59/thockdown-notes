@@ -141,6 +141,8 @@ import { PoolSongList } from '@thockdown/visualizer/library/PoolSongList'
 import { readDashboardPage, readDockFolds, setDockFolds, showDashboardPage, subscribeDashboardPage } from '@thockdown/visualizer/soundkeeper/dashboardPage'
 import { phonePlayPresets } from './playPresets'
 import { OutputPicker } from '@thockdown/visualizer/soundkeeper/OutputPicker'
+import { PoolTagPicker, SongTagEditor } from '@thockdown/visualizer/library/SongTagsPage'
+import { closeSongTags, readSongTagsEdit, subscribeSongTagsEdit } from '@thockdown/visualizer/library/songTagsEdit'
 
 installSoundscapeFiles()
 
@@ -247,6 +249,9 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
   const infoTarget = useInfoTarget(pageScrollerRef, infoOpen)
   // The dashboard page (dashboardPage.ts): the pool list by default.
   const dashboardPage = useSyncExternalStore(subscribeDashboardPage, readDashboardPage)
+  // A song's Thockdown Tags (songTagsEdit.ts: a hold on its card), in place of the
+  // dashboard's page or the Songs tab's list, where the cards are.
+  const songTagsId = useSyncExternalStore(subscribeSongTagsEdit, readSongTagsEdit)
   // The play presets a hold of play puts in place of the dock's bottom rows (Dashboard.tsx).
   const dockPresetsOpen = useSyncExternalStore(subscribeDashboardPage, () => readDockFolds().presets)
   const [poolSongFocusRequest, setPoolSongFocusRequest] = useState<{ sequence: number; songId: number | null } | null>(null)
@@ -265,6 +270,7 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
   // The tab shown (MobileTabs.tsx), remembered across launches.
   const [tab, setTab] = useState<MobileTab>(loadTab)
   const selectTab = useCallback((next: MobileTab) => {
+    // Also leaves a song's tags (songTagsEdit.ts).
     showDashboardPage('songs')
     setTab(next)
     saveTab(next)
@@ -367,11 +373,13 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
   // then any other tab returns to the dashboard. The visualizer, over it
   // all, takes the gesture itself. One effect decides it, so the gesture is
   // taken or released once per change of what it would do.
+  const editingTags = songTagsId !== null && !infoOpen && (tab === 'dashboard' || tab === 'songs')
   const pickingIcon = iconPick !== null
   const backStep: (() => void) | null = visualizerOpen
     ? null
     : infoOpen ? () => setInfoOpen(false)
     : pickingIcon ? closeIconPick
+    : editingTags ? closeSongTags
     : dockPresetsOpen && tab === 'dashboard' ? () => setDockFolds({ presets: false })
     : dashboardPage !== 'songs' && tab === 'dashboard' ? () => showDashboardPage('songs')
     : tab !== 'dashboard' ? () => selectTab('dashboard')
@@ -1003,23 +1011,25 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
               >
               <div className="options-content sidebar-options-content mobile-tab-content">
                 {tab === 'dashboard' && infoOpen ? <DashboardHelp layoutFace={layoutFace} stageFace={stageFace} playMode={pool?.playMode ?? 'mix'} /> : null}
-                {tab === 'dashboard' && !infoOpen && dashboardPage === 'songs' ? (
+                {tab === 'dashboard' && !infoOpen && !editingTags && dashboardPage === 'songs' ? (
                   <PoolSongList
                     scrollerRef={pageScrollerRef}
                     focusRequest={poolSongFocusRequest}
                     onFocusRequestHandled={finishPoolSongFocus}
                   />
                 ) : null}
-                {tab === 'dashboard' && !infoOpen && dashboardPage === 'timer' ? (
+                {tab === 'dashboard' && !infoOpen && !editingTags && dashboardPage === 'timer' ? (
                   <TimerPicker autoEntry className="mobile-dashboard-picker" timer={timer} onChange={setTimer} onPicked={() => showDashboardPage('songs')} />
                 ) : null}
-                {tab === 'dashboard' && !infoOpen && dashboardPage === 'outputs' ? <OutputPicker className="mobile-dashboard-picker" onPicked={() => showDashboardPage('songs')} /> : null}
-                {tab === 'dashboard' && !infoOpen && dashboardPage === 'options' ? <DashboardOptions uiFont={uiFontControls} importExport={importExportCells} /> : null}
-                {tab === 'dashboard' && !infoOpen && dashboardPage === 'sets' ? <DashboardSets /> : null}
-                {tab === 'dashboard' && !infoOpen && dashboardPage === 'soundscapes' ? <DashboardSoundscapes preferences={preferences} onPick={pickSoundscape} /> : null}
+                {tab === 'dashboard' && !infoOpen && !editingTags && dashboardPage === 'outputs' ? <OutputPicker className="mobile-dashboard-picker" onPicked={() => showDashboardPage('songs')} /> : null}
+                {tab === 'dashboard' && !infoOpen && !editingTags && dashboardPage === 'options' ? <DashboardOptions uiFont={uiFontControls} importExport={importExportCells} /> : null}
+                {tab === 'dashboard' && !infoOpen && !editingTags && dashboardPage === 'sets' ? <DashboardSets /> : null}
+                {tab === 'dashboard' && !infoOpen && !editingTags && dashboardPage === 'soundscapes' ? <DashboardSoundscapes preferences={preferences} onPick={pickSoundscape} /> : null}
                 {/* Picking an icon (a dock's mark) replaces the page with
                     the picker and its filter, as on the desktop. */}
-                {tab === 'songs' ? (iconPick?.target.kind === 'musicSet' ? (<>
+                {editingTags ? <SongTagEditor key={songTagsId} songId={songTagsId!} className="mobile-dashboard-picker" /> : null}
+                {tab === 'dashboard' && !infoOpen && !editingTags && dashboardPage === 'tags' ? <PoolTagPicker className="mobile-dashboard-picker" /> : null}
+                {tab === 'songs' && !editingTags ? (iconPick?.target.kind === 'musicSet' ? (<>
                   <IconFilter query={iconPick.query} />
                   <MusicSetIconPicker query={iconPick.query} />
                 </>) : <MusicLibraryPanel scrollerRef={pageScrollerRef} grouping={songsGrouping} filter="" editsOnTap showLikes selectorHeading={{ heading: 'Song Sets', iconClass: 'fa-compact-disc' }} />) : null}

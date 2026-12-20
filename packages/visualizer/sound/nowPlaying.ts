@@ -11,6 +11,16 @@ import type { MusicPoolFilter, MusicSet, MusicSongEntry, PlaylistCountsResult, P
 import type { PlayMode, PlayOrder } from '../shared/musicPool'
 import type { LibraryChoice } from '../shared/poolSources'
 
+/** The library's Thockdown Tags (`shared/songTags.ts`): a new object whenever any song's tags change. */
+export type SongTags = {
+  /** Each tagged song's tags, by song id; a song with none is absent. */
+  bySong: ReadonlyMap<number, readonly string[]>
+  /** Every tag in the library, once each, alphabetical (`tagsIn`). */
+  library: readonly string[]
+  /** Give a song exactly `tags`. */
+  setTags: (songId: number, tags: readonly string[]) => void
+}
+
 export type NowPlaying = {
   song: MusicSongEntry | null
   /** Back through the history of what played, or forward to the queue's next song (`shared/musicPool.ts`). */
@@ -25,19 +35,31 @@ export type NowPlaying = {
    */
   pool: { active: readonly PlaylistSlot[]; counts: PlaylistCountsResult; filter: MusicPoolFilter; playMode: PlayMode; playOrder: PlayOrder
     /**
-     * What narrows the pool beyond its sets and filter, where the app has
-     * such narrowing (the phone): the library choice (an artist, an album or
-     * a folder) and the tags, with the whole pool named in one line
-     * (`shared/poolSources.ts`'s `poolSourcesText`). Absent on the desktop.
+     * The Thockdown Tags every song in the pool carries (`shared/songTags.ts`),
+     * picked from the pool line (SongTagsPage.tsx's PoolTagPicker), and
+     * passed with every read of the pool (`MusicPoolQuery.tags`).
+     */
+    tags: readonly string[]
+    /**
+     * What narrows the pool beyond its sets and filter: the library choice
+     * (an artist, an album or a folder; the phone only) and the tags of
+     * every kind (on the phone the car's genres too), with the whole pool
+     * named in one line (`shared/poolSources.ts`'s `poolSourcesText`).
      */
     narrowing?: { choice: LibraryChoice | null; tags: readonly string[]; sources: string } } | null
   /**
    * Narrow the pool to a library choice (a pool list divider's tap), or
    * widen it back with null; `clearPoolNarrowing` also drops the tags. Absent
-   * where the app has no narrowing (the desktop), and the dividers stay inert.
+   * where the app has no library choice (the desktop), and the dividers stay inert.
    */
   narrowPool?: (choice: LibraryChoice | null) => void
   clearPoolNarrowing?: () => void
+  /** Narrow the pool to the songs that also carry the Thockdown Tag `name`. Never starts playback. */
+  addPoolTag: (name: string) => void
+  /** Drop every tag narrowing the pool, of every kind; the sets, library choice and filter stay. Never changes what plays. */
+  clearPoolTags: () => void
+  /** Every song's Thockdown Tags and how to change them; null until the library has been read. */
+  songTags: SongTags | null
   /** The user's ordered sets; the first five are quick access in the player. */
   musicSets: readonly MusicSet[]
   /** Play a song of the pool now: it goes to the queue's head, the other songs keeping their places (`shared/musicPool.ts`'s `choose`). */
@@ -125,6 +147,9 @@ let current: NowPlaying = {
   pauseMusic: () => {},
   levels: { volume: 0, reverb: 0, room: 0 },
   setLevel: () => {},
+  addPoolTag: () => {},
+  clearPoolTags: () => {},
+  songTags: null,
 }
 const listeners = new Set<() => void>()
 
@@ -152,6 +177,9 @@ export function publishNowPlaying(next: NowPlaying): void {
     && next.setPlayMode === current.setPlayMode
     && next.narrowPool === current.narrowPool
     && next.clearPoolNarrowing === current.clearPoolNarrowing
+    && next.addPoolTag === current.addPoolTag
+    && next.clearPoolTags === current.clearPoolTags
+    && next.songTags === current.songTags
     && next.musicChannel === current.musicChannel
     && next.musicPlaying === current.musicPlaying
     && next.setMusicChannel === current.setMusicChannel

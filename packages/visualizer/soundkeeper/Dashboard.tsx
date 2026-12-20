@@ -32,6 +32,7 @@ import { DockInfoButton } from './InfoDock'
 import { jumpPlayGroup } from '@thockdown/visualizer/shared/poolQueue'
 import { AudioOutputIcon } from './OutputPicker'
 import { encodeTooltip } from '@thockdown/interaction/tooltipContent'
+import { armPressHold, holdOnSecondaryPress } from '@thockdown/interaction/pressHold'
 
 const PLAY_MODES = PLAY_MODE_CHOICES
 
@@ -184,17 +185,27 @@ function SongName({ song, style, onOpenPool }: { song: MusicSongEntry | null; st
  * How the pool was built (shared/poolSources.ts), on a row of its own across
  * the dock: always, even when it only names the sets (Joe, 2026-12-20), so the
  * pool is named where the reader looks for what plays. One line, ending in an
- * ellipsis when it runs out of room. A tap opens the pool list, as the song's
- * field does. The desktop publishes no narrowing and has no such row.
+ * ellipsis when it runs out of room.
+ *
+ * A TAP opens the pool's Thockdown Tags as the dashboard's page
+ * (SongTagsPage.tsx's PoolTagPicker), a tap on one narrowing the pool to the
+ * songs carrying it; a tap on the line again closes them, and it shows
+ * pressed while they are open. A HOLD drops every tag narrowing the pool (the
+ * car's genres too), leaving its sets, library choice and filter as they are;
+ * neither starts or changes what plays (NowPlaying's `clearPoolTags`).
  */
-function PoolSources({ sources, style, onOpenPool }: { sources: string; style: CSSProperties; onOpenPool: () => void }) {
+function PoolSources({ sources, open, style }: { sources: string; open: boolean; style: CSSProperties }) {
   return (
     <div
       role="button"
       style={style}
-      className="options-curve-cell options-curve-display soundkeeper-dock-sources ui-btn"
-      aria-label={`Playing ${sources}`}
-      onClick={onOpenPool}
+      className={`options-curve-cell options-curve-display soundkeeper-dock-sources ui-btn${open ? ' is-active' : ''}`}
+      aria-pressed={open}
+      aria-label={`Playing ${sources}: tap to ${open ? 'close the tags' : 'narrow it by tag'}, hold to drop every tag`}
+      data-secondary-press="action"
+      onClick={() => toggleDashboardPage('tags')}
+      onPointerDown={(event) => armPressHold(event.nativeEvent, () => readNowPlaying().clearPoolTags())}
+      onContextMenu={(event) => holdOnSecondaryPress(event, () => readNowPlaying().clearPoolTags())}
     >
       <span>{sources}</span>
     </div>
@@ -386,8 +397,9 @@ function PlayPresetFace({ preset, stageMark, sceneMark }: { preset: PlayPreset; 
  *   4      FILTER and SORT under them (desktop: Mix and the order); between
  *          them the song's position, or the filter's field while the filter
  *          is being written, or the three play orders while Sort is open
- *   5      phone only: how the pool was built, across the whole row
- *   6-7    (desktop: 5-6) phone: VISUALIZER (2 x 2, starts it), schedule
+ *   5      how the pool was built, across the whole row (PoolSources: a
+ *          tap opens the tags to narrow it by, a hold drops them)
+ *   6-7    phone: VISUALIZER (2 x 2, starts it), schedule
  *          over layouts, PREVIOUS (1 x 2), the PLAY button (2 x 2), NEXT
  *          (1 x 2), timer over soundstages, info; desktop (no `phone`):
  *          VISUALIZER (2 x 2, a toggle), SCHEDULE (2 x 2), previous, play,
@@ -542,8 +554,8 @@ export function DashboardDock({ page, onOpenPool, timeLeftMs, timer, onTimerTogg
   // desktop filters from its search bar, so there row 4 is always the
   // position: its chips are Mix and the order (DesktopPlayOrder).
   const row4 = !phone ? 'position' : sorting ? 'sort' : filtering ? 'filter' : 'position'
-  // The bottom rows: the phone gives row 5 to how the pool was built (PoolSources).
-  const bottom = phone ? 6 : 5
+  // The bottom rows, below how the pool was built (PoolSources, row 5).
+  const bottom = 6
   const split = phone !== undefined && folds.bottom !== 'playback'
   const bottomChoices = !phone ? [] : folds.bottom === 'layouts' ? phone.layoutChoices : folds.bottom === 'soundstages' ? stageChoices : []
   const toggleMusicChannel = () => switchMusicChannel(!musicChannel, heard)
@@ -692,7 +704,7 @@ export function DashboardDock({ page, onOpenPool, timeLeftMs, timer, onTimerTogg
       )}
 
       {row4 === 'position' ? <SongProgress key={nowPlaying.song?.id ?? 'none'} style={at(4, 3, 8)} playing={musicPlaying} /> : null}
-      {phone ? <PoolSources sources={narrowing?.sources ?? ''} style={at(5, 1, 12)} onOpenPool={() => onOpenPool(nowPlaying.song?.id ?? null)} /> : null}
+      <PoolSources sources={narrowing?.sources ?? ''} open={page === 'tags'} style={at(5, 1, 12)} />
 
       {presetsOpen && phone ? (
         <div className="soundkeeper-dock-presets" style={{ gridArea: '6 / 1 / span 2 / span 12' }} role="group" aria-label="Play presets" onClickCapture={(event) => {

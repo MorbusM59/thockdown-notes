@@ -50,6 +50,7 @@ import {
 } from '@thockdown/visualizer/shared/audioPlayer';
 
 import type { EmbeddedTags } from '@thockdown/visualizer/shared/audioTags';
+import { sameTag, sanitizeTags, tagsIn, withTag } from '@thockdown/visualizer/shared/songTags';
 
 export type TagKind = keyof EmbeddedTags | 'soundkeeper';
 export type TagFilter = { kind: TagKind; name: string };
@@ -57,13 +58,12 @@ export type CatalogSong = Omit<MusicSongEntry, 'due'> & {
   /** The `AUDIO_TAGS_VERSION` its tags were read by; absent, read before tags were versioned. */
   tagsVersion?: number;
   embeddedTags?: EmbeddedTags;
-  customTags?: string[];
 };
 
 export function matchesTags(song: CatalogSong, filters: readonly TagFilter[]): boolean {
   return filters.every(({ kind, name }) => {
     const values = kind === 'soundkeeper' ? song.customTags : song.embeddedTags?.[kind];
-    return values?.some(value => value.trim().toLowerCase() === name.trim().toLowerCase()) ?? false;
+    return values?.some(value => sameTag(value, name)) ?? false;
   });
 }
 
@@ -172,6 +172,41 @@ export function withTagRegistry(catalog: MusicCatalog): MusicCatalog {
   return { ...catalog, tagRegistry: [...tags.values()], tagFilters: tagFilters?.length ? tagFilters : undefined };
 }
 
+/** The Thockdown Tags narrowing the pool: its tag filters of kind `soundkeeper` (songTags.ts). */
+export function poolTagsOf(catalog: MusicCatalog): string[] {
+  return (catalog.tagFilters ?? []).filter(tag => tag.kind === 'soundkeeper').map(tag => tag.name);
+}
+
+/**
+ * The pool narrowed to the songs that also carry the Thockdown Tag `name`,
+ * spelled as the library spells it. A tag already narrowing it changes nothing.
+ */
+export function withPoolTag(catalog: MusicCatalog, name: string): MusicCatalog {
+  const picked = poolTagsOf(catalog);
+  const added = withTag(picked, name, tagsIn(catalog.songs.map(song => song.customTags)));
+  if (added.length === picked.length) return catalog;
+  return { ...catalog, tagFilters: [...(catalog.tagFilters ?? []), { kind: 'soundkeeper', name: added[added.length - 1]! }] };
+}
+
+/** The pool without any tag narrowing it, of any kind (the car's genres too); the sets, the library choice and the filter stay. */
+export function withoutPoolTags(catalog: MusicCatalog): MusicCatalog {
+  return catalog.tagFilters ? { ...catalog, tagFilters: undefined } : catalog;
+}
+
+/** The catalog with song `id` carrying exactly `tags` (cleaned, `sanitizeTags`). */
+export function withSongTags(catalog: MusicCatalog, id: number, tags: readonly string[]): MusicCatalog {
+  const customTags = sanitizeTags(tags);
+  let changed = false;
+  const songs = catalog.songs.map(song => {
+    if (song.id !== id) return song;
+    const { customTags: before, ...rest } = song;
+    if ((before ?? []).join('\n') === customTags.join('\n')) return song;
+    changed = true;
+    return customTags.length ? { ...rest, customTags } : rest;
+  });
+  return changed ? { ...catalog, songs } : catalog;
+}
+
 /**
  * The catalog with `filter` as its pool filter. A query switched on joins
  * the recent filters (moved to the front if it is there already), so every
@@ -268,7 +303,9 @@ export function oneEntryPerFile(songs: readonly CatalogSong[]): CatalogSong[] {
 function sanitizeSong(stored: CatalogSong & { fileSize?: number }): CatalogSong {
   const { fileSize, ...song } = stored;
   const tagsVersion = typeof song.tagsVersion === 'number' ? song.tagsVersion : fileSize !== undefined ? 1 : undefined;
-  return { ...song, likes: clampLikes(song.likes ?? 0), ...(tagsVersion === undefined ? {} : { tagsVersion }) };
+  const { customTags: storedTags, ...rest } = song;
+  const customTags = sanitizeTags(storedTags);
+  return { ...rest, likes: clampLikes(song.likes ?? 0), ...(tagsVersion === undefined ? {} : { tagsVersion }), ...(customTags.length ? { customTags } : {}) };
 }
 
 /** A stored catalog, any field a catalog written before it existed lacks taken as empty. */

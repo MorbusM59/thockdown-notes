@@ -67,6 +67,12 @@ describe('StateService app-state field round-trip', () => {
     expect(loaded.menu?.visualizerFont).toEqual({ style: 'vt323', sizePx: 20.5, boxSize: 1.4 })
   })
 
+  it('persists the Thockdown Tags narrowing the music pool across a restart, cleaned', async () => {
+    const menu = { sidebarMode: 'date' as const, selectedMonths: [], selectedYears: [], searchQuery: '' }
+    await new StateService(dataRoot).saveAppState({ selectedNoteId: null, menu: { ...menu, musicPoolTags: ['Calm', ' calm', 'Night '] } })
+    expect((await new StateService(dataRoot).loadAppState()).menu?.musicPoolTags).toEqual(['Calm', 'Night'])
+  })
+
   it('persists the spell checker\'s active dictionaries and spell-check colour across a restart', async () => {
     const menu = { sidebarMode: 'date' as const, selectedMonths: [], selectedYears: [], searchQuery: '' }
     await new StateService(dataRoot).saveAppState({ selectedNoteId: null, menu })

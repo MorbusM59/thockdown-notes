@@ -3,10 +3,10 @@
  * as the visualizer's (shared/poolQueue.ts: queue order, rotated to the
  * playing song only in Priority mode), grouped by artist/album or by the first divergent folder
  * levels (poolListGroups.ts), without changing the selected natural order.
- * Nothing folds and nothing is edited here (a song leaves the pool through
- * its sets). A tap anywhere on a song's part of a
- * container, heading and label included, plays that song, as a tap in the
- * visualizer's list does.
+ * Nothing folds here (a song leaves the pool through its sets). A tap
+ * anywhere on a song's part of a container, heading and label included,
+ * plays that song, as a tap in the visualizer's list does; a hold on its card
+ * shows its Thockdown Tags (songTagsEdit.ts).
  *
  * WINDOWED, on the page's own scroller. A container is not one element: each
  * song is a SLICE of it, drawing its own part of the frame (the top cap and
@@ -39,6 +39,7 @@ import { readNowPlaying, subscribeNowPlaying } from '@thockdown/visualizer/sound
 import { playFromPoolList, poolFromPlaying, readPoolQueue, subscribePoolQueue } from '@thockdown/visualizer/shared/poolQueue'
 import { songListTitleText, type MusicSongEntry } from '@thockdown/visualizer/shared/audioPlayer'
 import { SongLikes } from '@thockdown/visualizer/library/MusicLibraryPanel'
+import { songCardHoldProps } from './songTagsEdit'
 import { formatSongDuration } from '@thockdown/visualizer/library/songDuration'
 import { poolListEntryAt, poolListSlotWindow, poolListWindow } from './poolListWindow'
 import { flushSync } from 'react-dom'
@@ -139,7 +140,7 @@ export const PoolSlice = memo(function PoolSlice({ song, playing, kind, afterGro
             ) : null}
             <div className="options-curve-rows">
               <div className="options-curve-row options-music-song-row is-two-row">
-                <div role="button" className={`options-curve-cell options-curve-display options-music-set-name ui-btn${playing ? ' is-active' : ''}`}>
+                <div role="button" className={`options-curve-cell options-curve-display options-music-set-name ui-btn${playing ? ' is-active' : ''}`} {...songCardHoldProps(song.id)}>
                   <span className="options-music-song-title">{title}</span>
                   <span className="options-music-song-facts">
                     <SongLikes likes={song.likes} />

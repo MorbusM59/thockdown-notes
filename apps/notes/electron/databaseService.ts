@@ -79,6 +79,16 @@ import type {
 } from '@thockdown/visualizer/shared/audioPlayer';
 import { buildNextAutoImageId, IMAGE_REFERENCE_SCANNER_VERSION, normalizeImageId, imageReferencesIn, MAX_STORED_IMAGE_BYTES, type ImageImportRequest, type ImageImportResult, type ImageRenameResult, type StoredImageSummary, renameImageReferences } from '../src/shared/images';
 import { sniffImage } from './imageSniff';
+import { carriesTags, sanitizeTags } from '@thockdown/visualizer/shared/songTags';
+
+/** A stored `customTags` column as the song entry's field: absent when the song has none. */
+function songTagsOf(stored: unknown): { customTags?: string[] } {
+  if (typeof stored !== 'string' || stored === '[]' || stored === '') return {};
+  let parsed: unknown = null;
+  try { parsed = JSON.parse(stored); } catch { /* an unreadable list reads as none */ }
+  const customTags = sanitizeTags(parsed);
+  return customTags.length ? { customTags } : {};
+}
 import type { ReviewFlagEntry, ReviewFlagWrite, ReviewFlagRemap } from '../src/shared/reviewFlags';
 import {
   advance,
@@ -3564,6 +3574,7 @@ export class DatabaseService {
       artist:       row['artist'] as string,
       album:        (row['album'] as string | undefined) ?? '',
       durationSec:  row['durationSec'] as number,
+      ...songTagsOf(row['customTags']),
     };
   }
 
@@ -3586,6 +3597,21 @@ export class DatabaseService {
     const db = this.requireDb();
     const update = db.prepare('UPDATE music_songs SET title = ?, artist = ?, album = ?, durationSec = ?, tagsRead = ? WHERE filePath = ?');
     db.transaction(() => { for (const file of files) update.run(file.title, file.artist, file.album, file.durationSec, MUSIC_FILE_FACTS_VERSION, file.filePath); })();
+  }
+
+  /** Every song's Thockdown Tags, for each song that has any (`AudioPlayerApi.getSongTags`). */
+  getMusicSongTags(): Array<[number, string[]]> {
+    const rows = this.requireDb().prepare("SELECT id, customTags FROM music_songs WHERE customTags != '[]'").all() as Array<{ id: number; customTags: string }>;
+    return rows.flatMap(({ id, customTags }) => {
+      const tags = songTagsOf(customTags).customTags;
+      return tags ? [[id, tags] as [number, string[]]] : [];
+    });
+  }
+
+  /** Gives a song exactly `tags`, cleaned (`sanitizeTags`). */
+  setMusicSongTags(id: number, tags: unknown): Array<[number, string[]]> {
+    this.requireDb().prepare('UPDATE music_songs SET customTags = ? WHERE id = ?').run(JSON.stringify(sanitizeTags(tags)), id);
+    return this.getMusicSongTags();
   }
 
   getMusicSets(): MusicSet[] {
@@ -3737,7 +3763,8 @@ export class DatabaseService {
 
   /**
    * THE POOL, in queue order (`shared/musicPool.ts`), as rows with their
-   * entries: the songs of the active slots that pass the filter. The ONE
+   * entries: the songs of the active slots that pass the filter and carry
+   * every Thockdown Tag the query names (`shared/songTags.ts`). The ONE
    * definition of which songs are in it: the next song, the list the
    * visualizer draws and a chosen song all read it. It searches title,
    * artist and album tags, so the filter is applied here rather than in SQL;
@@ -3759,8 +3786,11 @@ export class DatabaseService {
     ).all(...slots) as Record<string, unknown>[];
     const songs = rows.map((row) => this.rowToSongEntry(row));
     const matches = poolFilterPassesAll(filter) ? null : createPoolFilterMatcher(filter);
+    const tags = sanitizeTags(query.tags);
     const mode = sanitizePlayMode(query.mode);
-    const admitted = matches ? songs.filter((song) => matches(song)) : songs;
+    const admitted = matches || tags.length
+      ? songs.filter((song) => (!matches || matches(song)) && carriesTags(song.customTags, tags))
+      : songs;
     // One entry per recording, as on the phone; folder order plays every file where it lies.
     return queueOrder(mode === 'folder' ? admitted : oneEntryPerRecording(admitted), mode);
   }
@@ -3978,7 +4008,8 @@ export class DatabaseService {
         artist      TEXT    NOT NULL DEFAULT '',
         durationSec REAL    NOT NULL DEFAULT 0,
         album       TEXT    NOT NULL DEFAULT '',
-        tagsRead    INTEGER NOT NULL DEFAULT 0
+        tagsRead    INTEGER NOT NULL DEFAULT 0,
+        customTags  TEXT    NOT NULL DEFAULT '[]'
       );
 
       CREATE TABLE IF NOT EXISTS music_sets (
@@ -4251,6 +4282,8 @@ export class DatabaseService {
     // Older databases may not yet have these tag columns.
     this.ensureMusicSongsColumn('album', "TEXT NOT NULL DEFAULT ''");
     this.ensureMusicSongsColumn('tagsRead', 'INTEGER NOT NULL DEFAULT 0');
+    // Thockdown Tags (shared/songTags.ts), a JSON list of names.
+    this.ensureMusicSongsColumn('customTags', "TEXT NOT NULL DEFAULT '[]'");
     // The queue (`shared/musicPool.ts`) replaced the priority rotation: a song's
     // place is its due and its liking is likes, and the rotation's two columns
     // go, so nothing can start believing them again.

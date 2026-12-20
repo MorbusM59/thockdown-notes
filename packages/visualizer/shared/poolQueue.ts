@@ -33,7 +33,7 @@ let stopWatch: (() => void) | null = null
 async function refresh(): Promise<void> {
   const ticket = ++request
   const pool = readNowPlaying().pool
-  const songs = pool ? await musicLibraryReads()?.getPool({ slots: [...pool.active], filter: readShownPoolFilter(), mode: pool.playMode }) ?? [] : []
+  const songs = pool ? await musicLibraryReads()?.getPool({ slots: [...pool.active], filter: readShownPoolFilter(), tags: pool.tags, mode: pool.playMode }) ?? [] : []
   if (ticket !== request) return
   state = { songs }
   for (const listener of listeners) listener()
@@ -117,7 +117,7 @@ export async function jumpPlayGroup(direction: -1 | 1): Promise<void> {
     return
   }
   const order = pool.playMode
-  const songs = await musicLibraryReads()?.getPool({ slots: [...pool.active], filter: pool.filter, mode: order }) ?? []
+  const songs = await musicLibraryReads()?.getPool({ slots: [...pool.active], filter: pool.filter, tags: pool.tags, mode: order }) ?? []
   const target = groupStep(songs, order, song?.id ?? null, direction)
   if (!target) return
   playFrom('dashboard')

@@ -1398,6 +1398,8 @@ function registerIpcHandlers() {
       const indexedFiles = await indexMusicPaths(filePaths)
       return databaseService!.addMusicSongs(slot, indexedFiles)
     },
+    getSongTags: async () => databaseService!.getMusicSongTags(),
+    setSongTags: async (_event, id: number, tags: string[]) => databaseService!.setMusicSongTags(id, tags),
     removeFromSet: async (_event, slot: PlaylistSlot, songIds: number[]) => {
       databaseService!.removeSongsFromMusicSet(slot, songIds);
     },
