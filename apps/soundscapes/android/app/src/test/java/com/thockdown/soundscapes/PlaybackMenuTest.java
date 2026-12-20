@@ -126,7 +126,7 @@ public class PlaybackMenuTest {
     @Test public void mainMixTitleFollowsLikesOnTheSameSong() throws Exception {
         JSONObject song = new JSONObject().put("likes", -1);
         assertEquals("[-1] Song", PlaybackMenu.playbackTitle("mix", song, "Song"));
-        assertEquals("[+0] Song", PlaybackMenu.playbackTitle("mix", song.put("likes", 0), "Song"));
+        assertEquals("Song", PlaybackMenu.playbackTitle("mix", song.put("likes", 0), "Song"));
         assertEquals("[+1] Song", PlaybackMenu.playbackTitle("mix", song.put("likes", 1), "Song"));
         assertEquals("Song", PlaybackMenu.playbackTitle("artist", song, "Song"));
         assertEquals("Song", PlaybackMenu.playbackTitle("folder", song, "Song"));
@@ -140,7 +140,7 @@ public class PlaybackMenuTest {
         assertEquals("[+3] Boss Fight", mix.title);
         assertEquals("Original", mix.subtitle);
         assertEquals("[-2] Boss Fight", PlaybackMenu.songText("mix", song.put("likes", -2), "Boss Fight", "").title);
-        assertEquals("[+0] Boss Fight", PlaybackMenu.songText("mix", new JSONObject(), "Boss Fight", "").title);
+        assertEquals("Boss Fight", PlaybackMenu.songText("mix", new JSONObject(), "Boss Fight", "").title);
         PlaybackMenu.SongText artist = PlaybackMenu.songText("artist", song, "Boss Fight", "");
         assertEquals("Haku", artist.title);
         assertEquals("Ittle Dew OST: Boss Fight", artist.subtitle);
