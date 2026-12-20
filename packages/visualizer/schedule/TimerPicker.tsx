@@ -25,17 +25,17 @@ import { TapHoldButton } from '@thockdown/interaction/TapHoldButton'
 import { durationText, fieldValueAtDistance, normalizeQuick, splitDuration, TIMER_PART_MAX, type TimerSettings } from './timer'
 
 type Part = keyof typeof TIMER_PART_MAX
-const PARTS: readonly { part: Part; label: string; unit: string }[] = [
-  { part: 'hours', label: 'hours', unit: 'h' },
-  { part: 'minutes', label: 'minutes', unit: 'm' },
-  { part: 'seconds', label: 'seconds', unit: 's' },
+const PARTS: readonly { part: Part; label: string }[] = [
+  { part: 'hours', label: 'hours' },
+  { part: 'minutes', label: 'minutes' },
+  { part: 'seconds', label: 'seconds' },
 ]
 const BUTTON = 'btn-icon options-chip options-loadout-btn timer-picker-btn'
 /** How many FIELD_STEP_PX one step of a field takes: hours step at half the rate (Joe, 2026-12-20). */
 const FIELD_STEP_SCALE: Record<Part, number> = { hours: 2, minutes: 1, seconds: 1 }
 const ZERO = { hours: 0, minutes: 0, seconds: 0 }
 
-function DragField({ part, label, unit, value, onValue }: { part: Part; label: string; unit: string; value: number; onValue: (value: number) => void }) {
+function DragField({ part, label, value, onValue }: { part: Part; label: string; value: number; onValue: (value: number) => void }) {
   const startRef = useRef<{ pointerId: number; x: number; y: number } | null>(null)
   const fromPress = (event: PointerEvent<HTMLButtonElement>) => {
     const start = startRef.current
@@ -57,7 +57,7 @@ function DragField({ part, label, unit, value, onValue }: { part: Part; label: s
       onPointerUp={(event) => { fromPress(event); startRef.current = null }}
       onPointerCancel={() => { startRef.current = null }}
     >
-      {value}{unit}
+      {value}
     </button>
   )
 }
@@ -128,8 +128,8 @@ export function TimerPicker({ timer, onChange, onPicked, autoEntry = false, clas
         {PARTS.map(({ part, label }) => (
           <span key={part} className="timer-picker-label timer-picker-half timer-picker-wide" aria-hidden="true">{label}</span>
         ))}
-        {PARTS.map(({ part, label, unit }) => (
-          <DragField key={part} part={part} label={label} unit={unit} value={fields[part]} onValue={(value) => setFields((current) => ({ ...current, [part]: value }))} />
+        {PARTS.map(({ part, label }) => (
+          <DragField key={part} part={part} label={label} value={fields[part]} onValue={(value) => setFields((current) => ({ ...current, [part]: value }))} />
         ))}
         {editing === null ? (
           <button
