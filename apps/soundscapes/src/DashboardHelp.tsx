@@ -40,7 +40,7 @@ export function DashboardHelp({ layoutFace, stageFace, playMode }: {
       [layoutFace, 'Layouts button', 'Shows the layout.\n***Tap:*** Shows the layouts in the bottom row. Tap again to hide them.'],
       [layoutFace, 'Layouts', '***Tap the sun or moon:*** Switches between light and dark layouts.\n***Tap a layout:*** Uses it.'],
       ['fa-play', 'Play button', 'Shows what a tap does, or the time left while a timer runs.\n***Tap:*** Plays, or pauses the music and the soundscape together.\n***Hold:*** Chooses the audio output.'],
-      ['fa-stopwatch', 'Timer button', 'Dimmed while the timer is off.\n***Tap:*** Shows the lengths in place of the song list; picking one switches the timer on.\n***Hold:*** Switches the timer on or off.'],
+      ['fa-stopwatch', 'Timer button', 'Dimmed while the timer is off.\n***Tap:*** Opens the timer page in place of the song list: drag away from hours, minutes or seconds to set them, then Set timer! (switches it on). The quick access lengths above set it with a tap; hold one to edit or delete it, and the save button adds the lengths you dragged.\n***Hold:*** Switches the timer on or off.'],
       [stageFace, 'Soundstages button', 'Shows the soundstage.\n***Tap:*** Shows the soundstages in the bottom row. Tap again to hide them.'],
       [stageFace, 'Soundstages', '***Tap:*** Uses one. Edit them on the Soundstages tab.'],
       ['fa-clock', 'Manual and scheduled', 'Playing yourself overrides the schedule. Pausing during schedule playback switches the schedule off. When the timer ends, the schedule takes over.'],
