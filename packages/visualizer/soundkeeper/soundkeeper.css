@@ -148,18 +148,28 @@
 }
 
 .sidebar-plain-dock .soundkeeper-dock-presets > * {
+  position:     relative;
   aspect-ratio: 1;
   font-size:    var(--soundkeeper-dock-icon-size, var(--btn-large-icon-size));
 }
 
+/* The face fills the button but for --spacing-small at each border; each
+   icon is sized to its quarter of it (a container, so the icons read its
+   size whatever the button's). */
 .soundkeeper-preset-face {
+  position:              absolute;
+  inset:                 var(--spacing-small);
+  container-type:        size;
   display:               grid;
-  grid-template-columns: repeat(2, 1fr);
-  grid-template-rows:    repeat(2, 1fr);
-  gap:                   0.2em;
-  font-size:             0.5em;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows:    repeat(2, minmax(0, 1fr));
+  gap:                   var(--spacing-small);
   line-height:           1;
   place-items:           center;
+}
+
+.soundkeeper-preset-face > * {
+  font-size: calc((min(100cqw, 100cqh) - var(--spacing-small)) / 2 * 0.85);
 }
 
 .soundkeeper-preset-face > .is-dimmed {
