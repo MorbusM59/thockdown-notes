@@ -9,7 +9,10 @@
  *   dock's timer button): disabled plays until stopped, and keeps the
  *   duration for when it is enabled again (`activeTimerSeconds`).
  * - The QUICK ACCESS entries are the listener's own list of durations,
- *   stored with the timer, starting as FACTORY_DURATIONS_SEC.
+ *   stored with the timer (`presets`), starting empty. On the phone the
+ *   picker leads with the AUTO entry, the duration the timer shares with
+ *   Android Auto, which cycles through FACTORY_DURATIONS_SEC; it can be set
+ *   but not edited or deleted.
  * - The countdown runs in the native session (SoundscapeSession.java), which
  *   is handed the active duration and its fade: it starts when a soundscape
  *   is started or switched to, stops while paused, and ends in a STOP, which
@@ -22,10 +25,10 @@ const H = 3600
 const M = 60
 
 /** What each of the picker's three fields accepts at most (Joe, 2026-12-20). */
-export const TIMER_PART_MAX = { hours: 99, minutes: 60, seconds: 60 } as const
+export const TIMER_PART_MAX = { hours: 99, minutes: 59, seconds: 59 } as const
 export const MAX_TIMER_SECONDS = TIMER_PART_MAX.hours * H + TIMER_PART_MAX.minutes * M + TIMER_PART_MAX.seconds
 
-/** The factory durations: the first quick access entries, and Android Auto's list (writeFactoryLibrary.ts). */
+/** The factory durations: Android Auto's list (writeFactoryLibrary.ts). */
 export const FACTORY_DURATIONS_SEC: readonly number[] = [
   10, 15, 20, 30, 45, 60, 90, 2 * M, 3 * M, 5 * M, 10 * M, 15 * M,
   30 * M, 45 * M, 60 * M, 90 * M, 2 * H, 3 * H, 4 * H, 6 * H, 8 * H, 10 * H, 12 * H, 24 * H,
@@ -37,10 +40,10 @@ export interface TimerSettings {
   /** The timer runs; off, a soundscape plays until stopped. */
   enabled: boolean
   /** The quick access durations, in seconds, shortest first, no repeats. */
-  quick: number[]
+  presets: number[]
 }
 
-export const DEFAULT_TIMER: TimerSettings = { seconds: 15 * M, enabled: false, quick: [...FACTORY_DURATIONS_SEC] }
+export const DEFAULT_TIMER: TimerSettings = { seconds: 15 * M, enabled: false, presets: [] }
 
 /** How long the timer runs, in seconds, or 0 when it is off. */
 export function activeTimerSeconds(timer: TimerSettings): number {
@@ -57,11 +60,11 @@ export function normalizeQuick(list: readonly number[]): number[] {
 }
 
 export function sanitizeTimer(input: unknown): TimerSettings {
-  const record = (input ?? {}) as { seconds?: unknown; enabled?: unknown; quick?: unknown }
+  const record = (input ?? {}) as { seconds?: unknown; enabled?: unknown; presets?: unknown }
   return {
     seconds: validDuration(record.seconds) ? record.seconds : DEFAULT_TIMER.seconds,
     enabled: record.enabled === true,
-    quick: Array.isArray(record.quick) ? normalizeQuick(record.quick) : [...FACTORY_DURATIONS_SEC],
+    presets: Array.isArray(record.presets) ? normalizeQuick(record.presets) : [],
   }
 }
 
