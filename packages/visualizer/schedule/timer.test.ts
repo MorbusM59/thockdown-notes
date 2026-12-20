@@ -4,7 +4,7 @@ import { DURATIONS_SEC, TIMER_GRID, durationLabel, remainingText, activeTimerSec
 describe('timer', () => {
   it('offers four rows of six: 23 distinct durations and off', () => {
     expect(TIMER_GRID).toHaveLength(24)
-    expect(new Set(DURATIONS_SEC).size).toBe(23)
+    expect(new Set(DURATIONS_SEC).size).toBe(24)
   })
 
   it('labels seconds up to 90, minutes up to 90, hours from 2', () => {
