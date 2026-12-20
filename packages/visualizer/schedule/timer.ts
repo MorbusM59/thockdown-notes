@@ -103,16 +103,16 @@ export function remainingText(ms: number): string {
 }
 
 /**
- * Time left as the play button shows it: short, and rounded DOWN so it
- * reads as "at least this much left". Seconds below 100 s ("99s"), whole
- * minutes below 100 min ("99m"), hours to one decimal below 10 h ("9.1h"),
- * whole hours from there ("12h").
+ * Time left as the play button shows it: a number over its unit, rounded
+ * DOWN so it reads as "at least this much left". Seconds below 100 s
+ * ("99" secs), whole minutes below 100 min ("99" mins), hours to one
+ * decimal below 10 h ("9.1" hours), whole hours from there ("12" hours).
  */
-export function compactRemainingText(ms: number): string {
+export function compactRemaining(ms: number): { value: string; unit: 'hours' | 'mins' | 'secs' } {
   const total = Math.max(0, Math.floor(ms / 1000))
-  if (total < 100) return `${total}s`
+  if (total < 100) return { value: `${total}`, unit: 'secs' }
   const minutes = Math.floor(total / M)
-  if (minutes < 100) return `${minutes}m`
+  if (minutes < 100) return { value: `${minutes}`, unit: 'mins' }
   const tenths = Math.floor(total / (H / 10))
-  return tenths < 100 ? `${Math.floor(tenths / 10)}.${tenths % 10}h` : `${Math.floor(total / H)}h`
+  return { value: tenths < 100 ? `${Math.floor(tenths / 10)}.${tenths % 10}` : `${Math.floor(total / H)}`, unit: 'hours' }
 }

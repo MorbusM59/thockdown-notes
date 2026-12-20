@@ -121,104 +121,28 @@
   white-space:          nowrap;
 }
 
-/* A running timer's time left (at most four characters, compactRemainingText)
-   fills the play button whatever the UI font size: sized from the button's
-   own box (a size container) less --spacing-large on every side, by its
-   height (1em is the line box) or by its width, whichever is smaller. The
-   widest four-character text in the widest UI font is 1.89em ("9.1h" in
-   Carter One, measured 2026-12-20), so the width is divided by 1.9: the
-   largest size that keeps the margin in every font. */
+/* A running timer's time left (compactRemaining): the number over its unit
+   ("hours", "mins", "secs") at 60%, filling the play button whatever the UI
+   font size, sized from the button's own box (a size container) less
+   --spacing-large on every side. 1em is the line box, so the two lines take
+   1.6em of height. Across every UI font (measured 2026-12-20) the widest
+   number is 1.28em (Nova Mono) and the widest unit 2.28em x 0.6 = 1.37em
+   ("hours" in Geo), so the width is divided by 1.4: the largest size that
+   keeps the margin in every font. */
 .sidebar-plain-dock .soundkeeper-dashboard-dock > .soundkeeper-dock-transport {
   container-type: size;
 }
 .soundkeeper-dock-transport-time {
-  font-size:            min(100cqh - 2 * var(--spacing-large), (100cqw - 2 * var(--spacing-large)) / 1.9);
+  display:              flex;
+  flex-direction:       column;
+  align-items:          center;
+  font-size:            min((100cqh - 2 * var(--spacing-large)) / 1.6, (100cqw - 2 * var(--spacing-large)) / 1.4);
   font-variant-numeric: tabular-nums;
   line-height:          1;
   white-space:          nowrap;
 }
-
-/* The play presets, in place of the bottom rows (a hold of play): six full
-   buttons, each face four icons two by two (Dashboard.tsx's PlayPresetFace). */
-.sidebar-plain-dock .soundkeeper-dock-presets {
-  display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
-  gap: var(--toolbar-options-gap);
-  height: auto;
-}
-
-.sidebar-plain-dock .soundkeeper-dock-presets > * {
-  position:     relative;
-  aspect-ratio: 1;
-  font-size:    var(--soundkeeper-dock-icon-size, var(--btn-large-icon-size));
-}
-
-/* The face fills the button but for --spacing-small at each border; each
-   icon is sized to its quarter of it (a container, so the icons read its
-   size whatever the button's). */
-.soundkeeper-preset-face {
-  position:              absolute;
-  inset:                 var(--spacing-small);
-  container-type:        size;
-  display:               grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  grid-template-rows:    repeat(2, minmax(0, 1fr));
-  gap:                   var(--spacing-small);
-  line-height:           1;
-  place-items:           center;
-}
-
-.soundkeeper-preset-face > * {
-  font-size: calc((min(100cqw, 100cqh) - var(--spacing-small)) / 2 * 0.85);
-}
-
-.soundkeeper-preset-face > .is-dimmed {
-  opacity: var(--opacity-dimmed);
-}
-
-
-/* The desktop's soundstage grid: the six factory soundstages, three to a half row. */
-.soundkeeper-dock-stages {
-  display:               grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  grid-template-rows:    repeat(2, minmax(0, 1fr));
-  gap:                   var(--toolbar-options-gap);
-  /* Its chips are half a dock row tall, so their faces are sized from the
-     grid's own height rather than a chip's fixed 18px glyph. */
-  container-type:        size;
-}
-
-.sidebar-plain-dock .soundkeeper-dock-stages > * {
-  font-size:    min(18px, 28cqh);
-  width:        100%;
-  height:       100%;
-  min-width:    0;
-  aspect-ratio: auto;
-}
-
-/* The info dock (InfoDock.tsx): the touched control's name and description
-   over four chip rows, then a half-height row of minus, plus, the value and
-   the close button. The text area keeps its height whatever it holds, so the
-   content pane does not move between one control and the next. */
-.sidebar-plain-dock .soundkeeper-info-text {
-  display:         flex;
-  flex-direction:  column;
-  gap:             var(--spacing-small, 4px);
-  padding:         var(--spacing-regular) var(--spacing-large);
-  overflow:        hidden;
-  font-size:       calc(13px * var(--ui-font-scale));
-  line-height:     1.35;
-  color:           var(--color-text-80);
-}
-
-.soundkeeper-info-title {
-  font-size:   calc(15px * var(--ui-font-scale));
-  font-weight: 600;
-  color:       var(--color-text);
-}
-
-.soundkeeper-info-description {
-  font-style: italic;
+.soundkeeper-dock-transport-unit {
+  font-size: 0.6em;
 }
 
 /* The audio outputs (OutputPicker.tsx), the dashboard's page: six columns
