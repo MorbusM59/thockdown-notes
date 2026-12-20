@@ -90,6 +90,17 @@ final class ListeningPresets {
         if (match(current) < 0) entries.put(new JSONObject().put("id", UUID.randomUUID().toString()).put("settings", current));
     }
 
+    /**
+     * The phone's dock writes a preset in place (Dashboard.tsx, a hold of
+     * play): `current` replaces the settings at `index`, keeping its id, or
+     * past the last preset is added after it. Unlike `save` it writes even
+     * when another preset holds the same settings: the listener chose the slot.
+     */
+    void write(int index, JSONObject current) throws JSONException {
+        if (index >= 0 && index < size()) entries.getJSONObject(index).put("settings", current);
+        else entries.put(new JSONObject().put("id", UUID.randomUUID().toString()).put("settings", current));
+    }
+
     void remove(String id) throws JSONException {
         for (int i = 0; i < size(); i++) {
             if (id(i).equals(id)) {

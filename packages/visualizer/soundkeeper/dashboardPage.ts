@@ -8,9 +8,10 @@
  * ask for the song list before the dashboard has drawn. What closes it
  * (Back, another tab, help) is decided in MobileSoundscapeApp.tsx.
  *
- * Beside it, the dock's FOLD, which changes what the dock's bottom row holds
- * and outlives a visit to another tab: the row given to the layouts or the
- * soundstages in place of the full-height play button.
+ * Beside it, the dock's FOLDS, which change what the dock's bottom rows hold
+ * and outlive a visit to another tab: the row given to the layouts or the
+ * soundstages in place of the full-height play button, and the PLAY PRESETS
+ * that a hold of play puts in place of both bottom rows (playPresets.ts).
  */
 export type DashboardPage = 'songs' | 'sets' | 'soundscapes' | 'options' | 'timer' | 'outputs'
 
@@ -19,11 +20,13 @@ export type DockBottom = 'playback' | 'layouts' | 'soundstages'
 
 export interface DockFolds {
   bottom: DockBottom
+  /** The play presets replace the bottom rows; a pick, or the back gesture, returns them. */
+  presets: boolean
 }
 
 const listeners = new Set<() => void>()
 let page: DashboardPage = 'songs'
-let folds: DockFolds = { bottom: 'playback' }
+let folds: DockFolds = { bottom: 'playback', presets: false }
 
 const notify = () => { for (const listener of listeners) listener() }
 
@@ -41,7 +44,7 @@ export const readDockFolds = (): DockFolds => folds
 
 export function setDockFolds(change: Partial<DockFolds>): void {
   const next = { ...folds, ...change }
-  if (next.bottom === folds.bottom) return
+  if (next.bottom === folds.bottom && next.presets === folds.presets) return
   folds = next
   notify()
 }
