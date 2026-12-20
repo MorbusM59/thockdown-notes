@@ -236,8 +236,8 @@
 .pool-list-entry .is-narrowing::before {
   content:        '';
   position:       absolute;
-  inset:          -2px;
-  border:         2px dashed var(--color-text-80);
+  inset:          -1px;
+  border:         1px dashed var(--color-text-80);
   border-radius:  inherit;
   pointer-events: none;
 }
