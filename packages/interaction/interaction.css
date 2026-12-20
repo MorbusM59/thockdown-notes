@@ -916,12 +916,11 @@
 }
 
 /* A dashed inner frame marks the mobile app's schedule button while what
-   is heard is the schedule's. A frame rather than an outline: a long press
-   also focuses the button, and `.app-shell button:focus` clears the outline
-   -- the mark was invisible until focus moved elsewhere. The phone's dock
-   uses the same frame for an ACTIVE filter and an active pick: the filter
-   button while a filter is applied, the play order button while an artist,
-   album, folder or tags narrow the pool (TapHoldButton's `heard`). */
+   is heard is the schedule's, and a debug log's show button while it holds
+   lines not yet shown (TapHoldButton's `heard`). A frame rather than an
+   outline: a long press also focuses the button, and `.app-shell
+   button:focus` clears the outline -- the mark was invisible until focus
+   moved elsewhere. */
 .options-loadout-btn.is-heard {
   position: relative;
 }
@@ -933,6 +932,16 @@
   border: 2px dashed var(--color-text-80);
   border-radius: inherit;
   pointer-events: none;
+}
+
+/* A switch that is OFF (TapHoldButton's `dimmed`): the phone dock's music
+   and soundscape buttons while their channel is out of the mix, the filter
+   button while no filter is applied, the play order button while no
+   artist, album, folder or tag narrows the pool. Only the icon dims, so the
+   button's own frame and its pressed look (`is-active`, a menu open) stay as
+   they are; the dimmed value is the app's one (`--opacity-dimmed`). */
+.options-loadout-btn.is-dimmed > * {
+  opacity: var(--opacity-dimmed);
 }
 
 /* OPTIONS SEARCH (optionsSearch.ts): what a search term filters out is not
@@ -1395,7 +1404,7 @@
    to submit or clear, so the field's icon (magnifying glass, funnel) shows
    dimmed, focused or not. Disabled is that state exactly. */
 .field-action-button:disabled {
-  opacity: 0.45;
+  opacity: var(--opacity-dimmed);
 }
 
 /* A button group (ButtonGroup.tsx): its buttons at the small gap, square

@@ -164,7 +164,7 @@ function DesktopPlayOrder({ playMode, playOrder, setPlayMode }: { playMode: Play
  * line to `sources`, how the pool was built, while anything beyond the sets (a filter, a pick, tags)
  * narrows it (shared/poolSources.ts), so a narrowed pool is named where the
  * reader looks for what plays rather than only by the filter or play order button's
- * dashed frame.
+ * icon, which is dimmed while nothing narrows it.
  */
 function SongName({ song, tall, sources, style, onOpenPool }: { song: MusicSongEntry | null; tall: boolean; sources: string | null; style: CSSProperties; onOpenPool: (songId: number | null) => void }) {
   const title = song ? songTitleText(song) : 'no song'
@@ -277,7 +277,7 @@ export function DockInfoRow(props: { active: boolean; onToggle: () => void }) {
  * tap on the filter button): Enter applies it switched on and closes the
  * field, Escape clears it and closes it, and leaving it any other way drops
  * the edit and closes it. The filter stays active with the field closed; the
- * button's dashed frame says so.
+ * button's icon, dimmed while no filter is applied, says so.
  */
 function DashboardFilter({ style, onClose }: { style: CSSProperties; onClose: () => void }) {
   const filter = useSyncExternalStore(subscribePoolFilterDraft, readShownPoolFilter)
@@ -459,7 +459,7 @@ export function DashboardDock({ page, onOpenPool, timeLeft, timerFace, timerLabe
   const playMode = nowPlaying.pool?.playMode ?? 'mix'
   const currentPlayMode = PLAY_MODES.find((entry) => entry.mode === playMode) ?? PLAY_MODES[0]!
   // Whether an artist, album, folder or tags narrow the pool beyond its sets
-  // (shared/poolSources.ts): the play order button wears a dashed frame, says
+  // (shared/poolSources.ts): the play order button's icon is full (dimmed otherwise), says
   // how the pool was built, and a hold on it plays the whole pool again.
   const narrowing = nowPlaying.pool?.narrowing
   const narrowed = narrowing ? poolIsNarrowed(narrowing) : false
@@ -528,7 +528,7 @@ export function DashboardDock({ page, onOpenPool, timeLeft, timerFace, timerLabe
         className="soundkeeper-dock-full"
         style={at(2, 1, 2, 2)}
         active={page === 'sets'}
-        heard={musicChannel}
+        dimmed={!musicChannel}
         label={`Song sets: tap to choose them, hold to switch the music ${musicChannel ? 'out of' : 'into'} the mix`}
         onTap={() => toggleDashboardPage('sets')}
         onHold={toggleMusicChannel}
@@ -540,7 +540,7 @@ export function DashboardDock({ page, onOpenPool, timeLeft, timerFace, timerLabe
         className="soundkeeper-dock-full"
         style={at(2, 11, 2, 2)}
         active={page === 'soundscapes'}
-        heard={soundscapeChannel}
+        dimmed={!soundscapeChannel}
         label={`Soundscapes: tap to choose one, hold to switch the soundscape ${soundscapeChannel ? 'out of' : 'into'} the mix`}
         onTap={() => toggleDashboardPage('soundscapes')}
         onHold={() => switchSoundscapeChannel(!soundscapeChannel, heard, soundscape, onSoundscapeTransport, onSoundscapeChannel)}
@@ -552,7 +552,7 @@ export function DashboardDock({ page, onOpenPool, timeLeft, timerFace, timerLabe
           <TapHoldButton
             style={at(4, 1, 2)}
             active={filtering}
-            heard={filterOn}
+            dimmed={!filterOn}
             label={`Filter${filterOn ? ' on' : filter.query.trim() ? ' off' : ''}: tap to write it, hold to switch it ${filterOn ? 'off' : 'on'}`}
             onTap={() => {
               setSorting(false)
@@ -588,7 +588,7 @@ export function DashboardDock({ page, onOpenPool, timeLeft, timerFace, timerLabe
           <TapHoldButton
             style={at(4, 11, 2)}
             active={sorting}
-            heard={narrowed}
+            dimmed={!narrowed}
             label={(sorting ? 'Close play order choices' : `Choose play order: ${currentPlayMode.label}`) + (narrowed ? `. Playing ${narrowing!.sources}: hold to play the whole pool` : '')}
             onTap={() => {
               setFiltering(false)
