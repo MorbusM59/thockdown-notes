@@ -151,6 +151,6 @@ The full doctrine, with the incident behind each rule, is [docs/engineering-doct
 
 9.1 **Paste-ready commands.** Whenever Joe has to run something, give him the exact command to paste.
 
-9.2 **Phone diagnostics.** Joe is often on his phone only, with no adb. Diagnostic logs go to the in-app Debugging section (one split button per log: tap the top half to switch it on or off, hold it to clear; tap the bottom half to show the log, hold it to copy; a dashed bottom half means new lines). When asking for one, name it as the section labels it. Details: CLAUDE.md, "Diagnostic traces".
+9.2 **Phone diagnostics.** Joe is often on his phone only, with no adb. Diagnostic logs go to the in-app Debugging section (one split button per log: tap the top half to switch it on or off, hold it to clear; tap the bottom half to show the log, hold it to copy; a bottom half whose icon is not dimmed has new lines). When asking for one, name it as the section labels it. Details: CLAUDE.md, "Diagnostic traces".
 
 9.3 **Get the state difference first.** For a defect that happens only sometimes, the fastest question to Joe is "what is the smallest difference between a run that works and one that doesn't?". Then compare the two, take the one measurement that splits the hypotheses, and only then change code. Details: CLAUDE.md, "Diagnosing a live defect".

@@ -645,16 +645,19 @@ export function DashboardDock({ page, onOpenPool, timeLeft, timerFace, timerLabe
         >
           <span className="fa-solid fa-eye" aria-hidden="true" />
         </button>
-        <button
-          type="button"
-          className={`${CHIP}${phone ? '' : ' soundkeeper-dock-full'}${schedule ? ' is-active' : ''}${scheduleHeard ? ' is-heard' : ''}`}
+        <TapHoldButton
+          className={phone ? '' : 'soundkeeper-dock-full'}
           style={phone ? at(6, 3, 2) : at(6, 3, 2, 2)}
-          aria-pressed={schedule}
-          aria-label={`Schedule ${schedule ? 'on' : 'off'}${scheduleHeard ? ', playing now' : ''}`}
-          onClick={onScheduleToggle}
+          active={scheduleHeard}
+          dimmed={!schedule}
+          label={scheduleHeard
+            ? 'Schedule playing: tap or hold to switch it off'
+            : `Schedule ${schedule ? 'on' : 'off'}: hold to switch it ${schedule ? 'off' : 'on'}`}
+          onTap={() => { if (scheduleHeard) onScheduleToggle() }}
+          onHold={onScheduleToggle}
         >
           <span className="fa-solid fa-clock" aria-hidden="true" />
-        </button>
+        </TapHoldButton>
         <TapHoldButton
           className="soundkeeper-dock-transport"
           style={at(6, 5, 4, split ? 1 : 2)}

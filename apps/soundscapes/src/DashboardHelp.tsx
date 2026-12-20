@@ -36,7 +36,7 @@ export function DashboardHelp({ layoutFace, stageFace, playMode }: {
       ['fa-sliders', 'Position', 'How far into the song playback is, and its length.\n***Tap or drag:*** Moves through the song.'],
       ['fa-chevron-left', 'Arrows', '***Tap:*** Plays the previous or the next song.'],
       ['fa-eye', 'Visualizer button', '***Tap:*** Starts the visualizer. The back gesture closes it.'],
-      ['fa-clock', 'Schedule button', 'A dashed frame shows the schedule is playing.\n***Tap:*** Switches the schedule on or off.'],
+      ['fa-clock', 'Schedule button', 'Its icon is dimmed while the schedule is off, and it shows pressed while the schedule plays.\n***Hold:*** Switches the schedule on or off.\n***Tap while it plays:*** Switches the schedule off.'],
       [layoutFace, 'Layouts button', 'Shows the layout.\n***Tap:*** Shows the layouts in the bottom row. Tap again to hide them.'],
       [layoutFace, 'Layouts', '***Tap the sun or moon:*** Switches between light and dark layouts.\n***Tap a layout:*** Uses it.'],
       ['fa-play', 'Play button', 'Shows what a tap does, or the time left while a timer runs.\n***Tap:*** Plays, or pauses the music and the soundscape together.\n***Hold:*** Chooses the audio output.'],
