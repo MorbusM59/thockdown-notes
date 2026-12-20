@@ -124,13 +124,15 @@
 /* A running timer's time left (at most four characters, compactRemainingText)
    fills the play button whatever the UI font size: sized from the button's
    own box (a size container) less --spacing-large on every side, by its
-   height (1em is the line box) or by its width (four characters taken as
-   2.6em), whichever is smaller. */
+   height (1em is the line box) or by its width, whichever is smaller. The
+   widest four-character text in the widest UI font is 1.89em ("9.1h" in
+   Carter One, measured 2026-12-20), so the width is divided by 1.9: the
+   largest size that keeps the margin in every font. */
 .sidebar-plain-dock .soundkeeper-dashboard-dock > .soundkeeper-dock-transport {
   container-type: size;
 }
 .soundkeeper-dock-transport-time {
-  font-size:            min(100cqh - 2 * var(--spacing-large), (100cqw - 2 * var(--spacing-large)) / 2.6);
+  font-size:            min(100cqh - 2 * var(--spacing-large), (100cqw - 2 * var(--spacing-large)) / 1.9);
   font-variant-numeric: tabular-nums;
   line-height:          1;
   white-space:          nowrap;
