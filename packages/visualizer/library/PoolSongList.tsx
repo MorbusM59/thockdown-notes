@@ -46,7 +46,8 @@ import { scrollToNonQuantizedSmooth } from '@thockdown/interaction/NonQuantizedS
 import { followScroll } from '@thockdown/interaction/scrollWrites'
 import { useSongListCurtain } from './useSongListCurtain'
 import { readPoolListCurtainRows } from './songListCurtainRows'
-import { poolListGroups, poolSectionText, poolSubsectionText, sliceOffsets, SLICE_ALBUM_START, SLICE_ARTIST_END, SLICE_ARTIST_START, SLICE_KINDS } from './poolListGroups'
+import { sameLibraryChoice, type LibraryChoice } from '@thockdown/visualizer/shared/poolSources'
+import { poolListGroups, poolSectionChoice, poolSectionText, poolSubsectionChoice, poolSubsectionText, sliceOffsets, SLICE_ALBUM_START, SLICE_ARTIST_END, SLICE_ARTIST_START, SLICE_KINDS } from './poolListGroups'
 
 /** Slices mounted beyond each edge of the viewport, so a fling meets built slices. */
 const OVERSCAN = 6
@@ -63,6 +64,36 @@ interface SliceProps {
   folderDepth: number
   /** Module-level (stable), so a slice whose song is unchanged is not re-rendered (`memo`). */
   onPlay?: (song: MusicSongEntry) => void
+  /** Narrows the pool to a divider's choice, or widens it back (NowPlaying's `narrowPool`); absent where the app has none. */
+  onNarrow?: (choice: LibraryChoice) => void
+  /** The library choice narrowing the pool, if any: its divider is drawn dashed. */
+  narrowing?: LibraryChoice | null
+}
+
+/**
+ * A divider's tap: narrows the pool to that divider's songs, or, on the
+ * divider already narrowing it, widens it back to the whole pool. Module-level
+ * so the slices' `memo` holds.
+ */
+function narrowFromPoolList(choice: LibraryChoice): void {
+  const { narrowPool, pool } = readNowPlaying()
+  narrowPool?.(sameLibraryChoice(choice, pool?.narrowing?.choice) ? null : choice)
+}
+
+/** A divider's props: a tap narrows the pool to it (or widens it back) instead of playing the song. */
+function dividerProps(choice: LibraryChoice | null, onNarrow: SliceProps['onNarrow'], narrowing: LibraryChoice | null | undefined, label: string) {
+  if (!choice || !onNarrow) return { className: '' }
+  const active = sameLibraryChoice(choice, narrowing)
+  return {
+    className: ` is-narrowable${active ? ' is-narrowing' : ''}`,
+    role: 'button',
+    'aria-pressed': active,
+    'aria-label': active ? `Playing only ${label}: tap to stop narrowing to it` : `Play only ${label}`,
+    onClick: (event: { stopPropagation: () => void }) => {
+      event.stopPropagation()
+      onNarrow(choice)
+    },
+  }
 }
 
 /**
@@ -70,10 +101,19 @@ interface SliceProps {
  * top cap and the heading when it opens the run, the album label when it
  * opens an album, its bottom cap when it closes the run (mobile.css).
  */
-export const PoolSlice = memo(function PoolSlice({ song, playing, kind, afterGroup, artistCount, albumCount, mode, folderDepth, onPlay }: SliceProps) {
+export const PoolSlice = memo(function PoolSlice({ song, playing, kind, afterGroup, artistCount, albumCount, mode, folderDepth, onPlay, onNarrow, narrowing }: SliceProps) {
   const title = songListTitleText(song)
   const start = (kind & SLICE_ARTIST_START) !== 0
   const end = (kind & SLICE_ARTIST_END) !== 0
+  const section = start ? poolSectionText(song, mode, folderDepth) : ''
+  const subsection = kind & SLICE_ALBUM_START ? poolSubsectionText(song, mode, folderDepth) : ''
+  const sectionChoice = poolSectionChoice(song, mode, folderDepth)
+  const { className: sectionClass, ...sectionDivider } = dividerProps(start ? sectionChoice : null, onNarrow, narrowing, section)
+  // The section narrowing the pool is marked on its whole container (every
+  // slice's part of the frame dashed), not on the heading, whose icon and
+  // count reach its edges.
+  const groupNarrowing = Boolean(onNarrow) && sameLibraryChoice(sectionChoice, narrowing)
+  const { className: subsectionClass, ...subsectionDivider } = dividerProps(subsection ? poolSubsectionChoice(song, mode, folderDepth) : null, onNarrow, narrowing, subsection)
   return (
     <section
       className={`options-section sidebar-options-section pool-list-entry${afterGroup ? ' is-after-group' : ''}`}
@@ -81,20 +121,20 @@ export const PoolSlice = memo(function PoolSlice({ song, playing, kind, afterGro
       data-pool-kind={kind}
       onClick={onPlay ? () => onPlay(song) : undefined}
     >
-      <div className={`sidebar-options-accordion pool-list-slice${start ? ' is-start' : ''}${end ? ' is-end' : ''}`}>
+      <div className={`sidebar-options-accordion pool-list-slice${start ? ' is-start' : ''}${end ? ' is-end' : ''}${groupNarrowing ? ' is-narrowing-group' : ''}`}>
         {start ? (
-          <div className="sidebar-options-section-heading has-count">
+          <div className={`sidebar-options-section-heading has-count${sectionClass}`} {...sectionDivider}>
             <span className={`fa-solid ${mode === 'folder' ? 'fa-folder' : 'fa-user'}`} aria-hidden="true" />
-            <span className="options-music-song-heading">{poolSectionText(song, mode, folderDepth)}</span>
+            <span className="options-music-song-heading">{section}</span>
             <span className="options-divider-count">({artistCount})</span>
           </div>
         ) : null}
         <div className="sidebar-options-accordion-body">
           <div className="options-divider">
             {kind & SLICE_ALBUM_START ? (
-              <div className="options-subsection-label options-divider-label pool-list-album">
+              <div className={`options-subsection-label options-divider-label pool-list-album${subsectionClass}`} {...subsectionDivider}>
                 <span className="options-divider-count">({albumCount})</span>
-                <span className="pool-list-album-name">{poolSubsectionText(song, mode, folderDepth)}</span>
+                <span className="pool-list-album-name">{subsection}</span>
               </div>
             ) : null}
             <div className="options-curve-rows">
@@ -138,7 +178,9 @@ export function PoolSongList({ scrollerRef, focusRequest, onFocusRequestHandled 
   const mode = useSyncExternalStore(subscribeNowPlaying, () => readNowPlaying().pool?.playMode ?? 'mix')
   const songs = useMemo(() => queue.songs ? poolFromPlaying(queue.songs, playingId, mode) : [], [queue.songs, playingId, mode])
   // The groups change only with the list; the offsets only with it or a measurement.
-  const groups = useMemo(() => poolListGroups(songs, mode), [songs, mode])
+  const narrowing = useSyncExternalStore(subscribeNowPlaying, () => readNowPlaying().pool?.narrowing?.choice ?? null)
+  const narrowable = useSyncExternalStore(subscribeNowPlaying, () => readNowPlaying().narrowPool !== undefined)
+  const groups = useMemo(() => poolListGroups(songs, mode, narrowing), [songs, mode, narrowing])
   const [measured, setMeasured] = useState(UNMEASURED)
   /**
    * How many slices are mounted, always (poolListSlotWindow): a screen of the
@@ -352,6 +394,8 @@ export function PoolSongList({ scrollerRef, focusRequest, onFocusRequestHandled 
           mode={mode}
           folderDepth={groups.folderDepth}
           onPlay={playFromPoolList}
+          onNarrow={narrowable ? narrowFromPoolList : undefined}
+          narrowing={narrowing}
         />
       </div>
     )

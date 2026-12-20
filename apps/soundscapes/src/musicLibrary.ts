@@ -18,6 +18,7 @@
  * A song the rotation does not know yet has no due: the renderer places it
  * (`settleRotation`), and until it has, the page shows it last.
  */
+import { poolSourcesText, type LibraryChoice } from '@thockdown/visualizer/shared/poolSources';
 import {
   advance,
   choose,
@@ -88,7 +89,7 @@ export interface MusicCatalog {
   /** The sets that play: a song is in the pool when it is in one of them and passes the filter. */
   activeSetIds: number[];
   /** Android Auto's selection within the active sets, separate from free-text search. */
-  libraryChoice?: ['artist', string, string?] | ['folder', string];
+  libraryChoice?: LibraryChoice;
   filter: MusicPoolFilter;
   tagFilters?: TagFilter[];
   tagRegistry?: Array<TagFilter & { icon?: string }>;
@@ -102,6 +103,23 @@ export interface MusicCatalog {
 }
 
 export const RECENT_FILTER_LIMIT = 10;
+
+/** How the catalog's pool was built, in one line (poolSources.ts): the car's queue title and the phone's play order button. */
+export function poolSourcesOf(catalog: MusicCatalog): string {
+  return poolSourcesText({
+    sets: catalog.sets,
+    activeSetIds: catalog.activeSetIds,
+    choice: catalog.libraryChoice,
+    tags: catalog.tagFilters?.map(tag => tag.name),
+    filter: catalog.filter,
+  });
+}
+
+/** The catalog narrowed to `choice`, or widened back with null; the play mode, sets, tags and filter stay. */
+export function withLibraryChoice(catalog: MusicCatalog, choice: LibraryChoice | null): MusicCatalog {
+  return { ...catalog, libraryChoice: choice ?? undefined };
+}
+
 
 /** Rebuild the compact registry on catalog writes, preserving preferences only
  * while at least one library song still carries the tag. No removed-song history. */

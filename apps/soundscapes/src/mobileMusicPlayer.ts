@@ -22,6 +22,7 @@ import {
   type MusicSongEntry,
   type PlaylistSlot,
 } from '@thockdown/visualizer/shared/audioPlayer'
+import type { LibraryChoice } from '@thockdown/visualizer/shared/poolSources'
 import { setMusicLibraryReads } from '@thockdown/visualizer/shared/musicLibraryReads'
 import { publishNowPlaying, type MusicAddSource, type NowPlaying, type SoundLevels } from '@thockdown/visualizer/sound/nowPlaying'
 import { setMusicListening } from '@thockdown/visualizer/sound/musicListening'
@@ -51,6 +52,8 @@ import {
   withTagRegistry,
   nextSong,
   type MusicRotation,
+  poolSourcesOf,
+  withLibraryChoice,
 } from './musicLibrary'
 import { loadMusicLibrary, type NativeMusicPlugin, type ScannedSong } from './nativeMusic'
 import { scanFolder } from './folderScan'
@@ -352,6 +355,12 @@ const actions = {
   selectSlot(slot: PlaylistSlot, selection: Parameters<NowPlaying['selectSlot']>[1]) {
     commit({ ...catalog, libraryChoice: undefined, tagFilters: undefined, activeSetIds: getNextActiveSlotsForSelection(catalog.activeSetIds, slot, selection) })
   },
+  narrowPool(choice: LibraryChoice | null) {
+    commit(withLibraryChoice(catalog, choice))
+  },
+  clearPoolNarrowing() {
+    commit({ ...catalog, libraryChoice: undefined, tagFilters: undefined })
+  },
   async createMusicSet() {
     const created = createSet(catalog)
     commit(created.catalog)
@@ -428,7 +437,8 @@ function publish(): void {
   publishNowPlaying({
     ...actions,
     song: shownSongEntry(),
-    pool: { slots, active: catalog.activeSetIds, counts: setCounts(catalog), filter: catalog.filter, playMode: catalog.playMode, playOrder: playOrderOf(catalog.playMode) },
+    pool: { slots, active: catalog.activeSetIds, counts: setCounts(catalog), filter: catalog.filter, playMode: catalog.playMode, playOrder: playOrderOf(catalog.playMode),
+      narrowing: { choice: catalog.libraryChoice ?? null, tags: catalog.tagFilters?.map((tag) => tag.name) ?? [], sources: poolSourcesOf(catalog) } },
     musicSets: catalog.sets,
     levels,
     setPlayMode,

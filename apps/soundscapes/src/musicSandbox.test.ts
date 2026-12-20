@@ -160,7 +160,7 @@ describe('the car\'s view of the library', () => {
       filePath: `content://music/document/primary%3AMusic%2F${song.id === 3 ? 'B' : 'A'}%2F${song.id}.ogg`,
     }));
     music.musicCatalog(JSON.stringify({ songs: tagged, sets, activeSetIds: [1, 2], playMode: 'folder' }));
-    expect(JSON.parse(music.musicQueueJson(2, 3)).map((song: { id: number }) => song.id)).toEqual([3, 1]);
+    expect(JSON.parse(music.musicQueueJson(2, 3)).songs.map((song: { id: number }) => song.id)).toEqual([3, 1]);
     expect(JSON.parse(music.musicJump(2, 1, 'folder')).id).toBe(3);
     expect(JSON.parse(music.musicJump(3, 1, 'folder')).id).toBe(1);
     expect(JSON.parse(music.musicJump(1, -1, 'folder')).id).toBe(3);
@@ -175,7 +175,7 @@ describe('the car\'s view of the library', () => {
   it('queues the pool and edits the sets and the filter by the page\'s rules', () => {
     const music = sandbox();
     music.musicCatalog(JSON.stringify({ songs, sets, folders: [], activeSetIds: [1], filter: { query: '', enabled: false }, playMode: 'mix' }));
-    const queued = () => (JSON.parse(music.musicQueueJson(30)) as Array<{ id: number }>).map((song) => song.id).sort();
+    const queued = () => (JSON.parse(music.musicQueueJson(30)).songs as Array<{ id: number }>).map((song) => song.id).sort();
     expect(queued()).toEqual([1, 2]);
     expect(JSON.parse(music.musicEditCatalog(JSON.stringify({ set: 2 }))).activeSetIds).toEqual([1, 2]);
     expect(queued()).toEqual([1, 2, 3]);
