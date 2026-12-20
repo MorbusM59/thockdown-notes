@@ -31,6 +31,8 @@ const PARTS: readonly { part: Part; label: string; unit: string }[] = [
   { part: 'seconds', label: 'seconds', unit: 's' },
 ]
 const BUTTON = 'btn-icon options-chip options-loadout-btn timer-picker-btn'
+/** How many FIELD_STEP_PX one step of a field takes: hours step at half the rate (Joe, 2026-12-20). */
+const FIELD_STEP_SCALE: Record<Part, number> = { hours: 2, minutes: 1, seconds: 1 }
 const ZERO = { hours: 0, minutes: 0, seconds: 0 }
 
 function DragField({ part, label, unit, value, onValue }: { part: Part; label: string; unit: string; value: number; onValue: (value: number) => void }) {
@@ -38,7 +40,7 @@ function DragField({ part, label, unit, value, onValue }: { part: Part; label: s
   const fromPress = (event: PointerEvent<HTMLButtonElement>) => {
     const start = startRef.current
     if (!start || start.pointerId !== event.pointerId) return
-    onValue(fieldValueAtDistance(Math.hypot(event.clientX - start.x, event.clientY - start.y), TIMER_PART_MAX[part]))
+    onValue(fieldValueAtDistance(Math.hypot(event.clientX - start.x, event.clientY - start.y), TIMER_PART_MAX[part], FIELD_STEP_SCALE[part]))
   }
   return (
     <button
@@ -121,6 +123,8 @@ export function TimerPicker({ timer, onChange, onPicked, autoEntry = false, clas
             {durationText(entry)}
           </TapHoldButton>
         ))}
+      </div>
+      <div className="timer-picker-grid">
         {PARTS.map(({ part, label }) => (
           <span key={part} className="timer-picker-label timer-picker-half timer-picker-wide" aria-hidden="true">{label}</span>
         ))}

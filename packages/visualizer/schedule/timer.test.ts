@@ -9,11 +9,13 @@ describe('timer', () => {
     expect(durationText(0)).toBe('0s')
   })
 
-  it('reads a field from distance: nothing for 15px, then one every 5px, capped', () => {
-    expect(fieldValueAtDistance(14.9, 60)).toBe(0)
-    expect(fieldValueAtDistance(15, 60)).toBe(1)
-    expect(fieldValueAtDistance(19.9, 60)).toBe(1)
-    expect(fieldValueAtDistance(20, 60)).toBe(2)
+  it('reads a field from distance: nothing for 25px, then one every 5px (10px for hours), capped', () => {
+    expect(fieldValueAtDistance(24.9, 59)).toBe(0)
+    expect(fieldValueAtDistance(25, 59)).toBe(1)
+    expect(fieldValueAtDistance(29.9, 59)).toBe(1)
+    expect(fieldValueAtDistance(30, 59)).toBe(2)
+    expect(fieldValueAtDistance(34.9, 99, 2)).toBe(1)
+    expect(fieldValueAtDistance(35, 99, 2)).toBe(2)
     expect(fieldValueAtDistance(10_000, 99)).toBe(99)
   })
 
