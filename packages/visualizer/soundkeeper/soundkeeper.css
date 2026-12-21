@@ -43,7 +43,8 @@
    buttons, each placed on the dock's grid by the component; the wrapper
    only groups them (and swallows the click ending the hold), so it takes
    no box of its own. A face is four icons two by two (PlayPresetFace),
-   filling the button but for --spacing-small at its borders, each icon
+   filling the button but for --spacing-regular at its borders and
+   --spacing-small between its icons, each icon
    sized to its quarter (a container, so the icons read the face's size). */
 .soundkeeper-dock-presets {
   display: contents;
@@ -60,7 +61,7 @@
 
 .soundkeeper-preset-face {
   position:              absolute;
-  inset:                 var(--spacing-small);
+  inset:                 var(--spacing-regular);
   container-type:        size;
   display:               grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
