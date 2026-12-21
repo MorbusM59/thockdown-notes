@@ -118,8 +118,10 @@ jobs:
           # classpath) then reach the Gradle cache from every build on main,
           # instead of being fetched from Maven Central by the rare build that
           # runs the emulator, where a 429 from it failed main twice
-          # (docs/failure-log.md).
-          SOUNDSCAPES_KEYSTORE="$RUNNER_TEMP/soundscapes.p12" ./gradlew assembleDebug assembleDebugAndroidTest testDebugUnitTest --no-daemon
+          # (docs/failure-log.md). Only :app's, the one deviceTests.sh
+          # installs: a Capacitor plugin module's own test classpath does not
+          # build (two Kotlin standard libraries).
+          SOUNDSCAPES_KEYSTORE="$RUNNER_TEMP/soundscapes.p12" ./gradlew assembleDebug :app:assembleDebugAndroidTest testDebugUnitTest --no-daemon
           # Kept aside: the device tests below rebuild app-debug.apk with the
           # runner's own debug key (their test APK must match it), and that
           # copy, published, made every build refuse to install over the last.
