@@ -239,6 +239,8 @@ export interface PersistedMenuState {
   musicPoolTags?: string[];
   /** The library choice narrowing the pool (`shared/poolSources.ts`'s `LibraryChoice`), null for none. */
   musicLibraryChoice?: LibraryChoice | null;
+  /** The audio output picked on the dashboard: a media device id, '' for the system's default. */
+  audioOutputDeviceId?: string;
   /** The order the pool plays in (`musicPool.ts`'s `PlayMode`). */
   musicPlayMode?: PlayMode;
   /** The order kept while the mix plays (`musicPool.ts`'s `PlayOrder`). */

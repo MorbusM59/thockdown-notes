@@ -48,6 +48,8 @@ import { publishSoundstageControls, soundstageControlsFor } from '@thockdown/vis
 import { readNowPlaying, subscribeNowPlaying } from '@thockdown/visualizer/sound/nowPlaying'
 import { activeTimerSeconds, DEFAULT_TIMER, sanitizeTimer, type TimerSettings } from '@thockdown/visualizer/schedule/timer'
 import { TimerPicker } from '@thockdown/visualizer/schedule/TimerPicker'
+import { OutputPicker } from '@thockdown/visualizer/soundkeeper/OutputPicker'
+import { installDesktopAudioConnection, setRememberedOutput } from './sound/desktopAudioConnection'
 import { ScheduleRows } from '@thockdown/visualizer/schedule/ScheduleRows'
 import { musicScheduleEvents, sanitizeSchedule, scheduleEvents, type Schedule, type ScheduleEntry } from '@thockdown/visualizer/schedule/schedule'
 import { eventBegins, holdingAt, SECONDS_PER_WEEK } from '@thockdown/visualizer/schedule/scheduleClock'
@@ -2481,6 +2483,10 @@ function App() {
   const [musicPoolTags, setMusicPoolTags] = useState<string[]>(NO_POOL_TAGS)
   // The library choice narrowing the music pool (an artist, album or folder), from a pool list divider.
   const [musicLibraryChoice, setMusicLibraryChoice] = useState<LibraryChoice | null>(null)
+  // The audio output picked on the dashboard (a media device id; '' for the system's default).
+  const [audioOutputDeviceId, setAudioOutputDeviceId] = useState('')
+  useEffect(() => { installDesktopAudioConnection(setAudioOutputDeviceId) }, [])
+  useEffect(() => { setRememberedOutput(audioOutputDeviceId) }, [audioOutputDeviceId])
   const [musicPlayMode, setMusicPlayModeState] = useState<PlayMode>('mix')
   // The order kept while the mix plays (musicPool.ts's PlayOrder): choosing an
   // order records it, so switching the mix off returns to it.
@@ -3497,6 +3503,7 @@ function App() {
       musicPoolFilter,
       musicPoolTags,
       musicLibraryChoice,
+      audioOutputDeviceId,
       musicPlayMode,
       musicPlayOrder,
       musicChannel,
@@ -3651,6 +3658,7 @@ function App() {
     musicPoolFilter,
     musicPoolTags,
     musicLibraryChoice,
+    audioOutputDeviceId,
     musicPlayMode,
     musicPlayOrder,
     musicChannel,
@@ -5462,6 +5470,7 @@ ${markdownHtml}
             if (appState.menu.musicPoolFilter) setMusicPoolFilter(sanitizePoolFilter(appState.menu.musicPoolFilter))
             if (appState.menu.musicPoolTags) setMusicPoolTags(sanitizeTags(appState.menu.musicPoolTags))
             setMusicLibraryChoice(sanitizeLibraryChoice(appState.menu.musicLibraryChoice))
+            if (typeof appState.menu.audioOutputDeviceId === 'string') setAudioOutputDeviceId(appState.menu.audioOutputDeviceId)
             if (appState.menu.musicPlayMode) setMusicPlayModeState(sanitizePlayMode(appState.menu.musicPlayMode))
             setMusicPlayOrder(sanitizePlayOrder(appState.menu.musicPlayOrder ?? appState.menu.musicPlayMode))
             setMusicChannel(appState.menu.musicChannel ?? true)
@@ -9160,7 +9169,9 @@ ${markdownHtml}
                     ) : sidebarMode === 'dashboard' && dashboardPage !== 'options' ? (
                       // The panel is ONE element, the content box's second child (sidebarFrame.css).
                       <div className="options-content sidebar-options-content" aria-label="Dashboard">
-                        {dashboardPage === 'tags' ? <PoolTagPicker /> : dashboardPage === 'timer' ? (
+                        {dashboardPage === 'tags' ? <PoolTagPicker /> : dashboardPage === 'outputs' ? (
+                          <OutputPicker onPicked={() => showDashboardPage('songs')} />
+                        ) : dashboardPage === 'timer' ? (
                           <TimerPicker className="timer-grid" timer={timer} onChange={setTimer} onPicked={() => showDashboardPage('songs')} />
                         ) : dashboardPage === 'sets' ? <DashboardSets />
                           : dashboardPage === 'soundscapes' ? <DashboardSoundscapes preferences={soundscapePreferences} onPick={pickDashboardSoundscape} />

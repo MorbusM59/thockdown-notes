@@ -693,8 +693,30 @@ export class MusicPlayerService {
         });
     });
 
+    // A song started while the output is halted waits, cued, for the resume.
+    if (this.halted) el.pause();
     this.setPlaying(true);
   }
+
+  /**
+   * The song stops where it is while the output is halted (a disconnected
+   * output, `audioOutputBus.ts`'s `haltOutput`), still counted as playing,
+   * and `unhalt` carries on: a halt changes nothing about what plays.
+   */
+  halt(): void {
+    if (this.halted) return;
+    this.halted = true;
+    this.cutOutgoing();
+    if (this.element && this._isPlaying) this.element.pause();
+  }
+
+  unhalt(): void {
+    if (!this.halted) return;
+    this.halted = false;
+    if (this.element && this._isPlaying) void this.element.play().catch(() => {});
+  }
+
+  private halted = false;
 
   pause(): void {
     this.cancelRecovery();

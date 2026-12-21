@@ -440,7 +440,8 @@ function PlayPresetFace({ preset, stageMark, sceneMark }: { preset: PlayPreset; 
  * the play order, the music (dimmed while out of the mix) and the
  * soundscape (dimmed while out of the mix). The back gesture returns the rows.
  *
- * The phone's AUDIO OUTPUT button shows the output media plays through
+ * The AUDIO OUTPUT button (both apps; the desktop's is
+ * desktopAudioConnection.ts) shows the output media plays through
  * (its icon dimmed while disconnected), and a tap opens the outputs, named,
  * as the dashboard's page (OutputPicker.tsx): the one output picker.
  */
@@ -588,7 +589,7 @@ export function DashboardDock({ page, onOpenPool, timeLeftMs, timer, onTimerTogg
   )
   return (
     <div className="soundkeeper-dashboard-dock" role="group" aria-label="Dashboard">
-      <div className="soundkeeper-dock-slider" style={phone ? at(1, 1, 4) : at(1, 1, 5)}>
+      <div className="soundkeeper-dock-slider" style={at(1, 1, 4)}>
         <CompactScrollbarSlider
           id="mobile-dashboard-music-volume"
           value={Math.round((nowPlaying.levels?.volume ?? 1) * 100)}
@@ -610,8 +611,8 @@ export function DashboardDock({ page, onOpenPool, timeLeftMs, timer, onTimerTogg
         onClick={() => toggleDashboardPage('options')}
       >
         <span className="fa-solid fa-gear" aria-hidden="true" />
-      </button> : timerButton(at(1, 6, 2))}
-      {phone ? <button
+      </button> : timerButton(at(1, 5, 2))}
+      <button
         type="button"
         className={`${CHIP}${page === 'outputs' ? ' is-active' : ''}${disconnected ? ' is-dimmed' : ''}`}
         style={at(1, 7, 2)}
@@ -622,8 +623,8 @@ export function DashboardDock({ page, onOpenPool, timeLeftMs, timer, onTimerTogg
         onClick={() => toggleDashboardPage('outputs')}
       >
         {activeOutput ? <AudioOutputIcon kind={activeOutput.kind} /> : <span className="fa-solid fa-volume-high" aria-hidden="true" />}
-      </button> : null}
-      <div className="soundkeeper-dock-slider" style={phone ? at(1, 9, 4) : at(1, 8, 5)}>
+      </button>
+      <div className="soundkeeper-dock-slider" style={at(1, 9, 4)}>
         <CompactScrollbarSlider
           id="mobile-dashboard-soundscape-volume"
           value={Math.round(soundscapeVolume * 100)}

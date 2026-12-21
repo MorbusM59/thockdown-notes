@@ -81,6 +81,12 @@ describe('StateService app-state field round-trip', () => {
     expect((await new StateService(dataRoot).loadAppState()).menu?.musicLibraryChoice).toBeNull()
   })
 
+  it('persists the picked audio output across a restart', async () => {
+    const menu = { sidebarMode: 'date' as const, selectedMonths: [], selectedYears: [], searchQuery: '' }
+    await new StateService(dataRoot).saveAppState({ selectedNoteId: null, menu: { ...menu, audioOutputDeviceId: 'abc123' } })
+    expect((await new StateService(dataRoot).loadAppState()).menu?.audioOutputDeviceId).toBe('abc123')
+  })
+
   it('persists the spell checker\'s active dictionaries and spell-check colour across a restart', async () => {
     const menu = { sidebarMode: 'date' as const, selectedMonths: [], selectedYears: [], searchQuery: '' }
     await new StateService(dataRoot).saveAppState({ selectedNoteId: null, menu })

@@ -601,6 +601,7 @@ function sanitizeMenu(input: Partial<PersistedMenuState> | undefined): Persisted
     musicPoolFilter: input?.musicPoolFilter === undefined ? undefined : sanitizePoolFilter(input.musicPoolFilter),
     musicPoolTags: input?.musicPoolTags === undefined ? undefined : sanitizeTags(input.musicPoolTags),
     musicLibraryChoice: input?.musicLibraryChoice === undefined ? undefined : sanitizeLibraryChoice(input.musicLibraryChoice),
+    audioOutputDeviceId: typeof input?.audioOutputDeviceId === 'string' ? input.audioOutputDeviceId.slice(0, 512) : undefined,
     musicPlayMode: input?.musicPlayMode === undefined ? undefined : sanitizePlayMode(input.musicPlayMode),
     musicPlayOrder: input?.musicPlayOrder === undefined ? undefined : sanitizePlayOrder(input.musicPlayOrder),
     musicChannel: sanitizeOptionalBoolean(input?.musicChannel),
