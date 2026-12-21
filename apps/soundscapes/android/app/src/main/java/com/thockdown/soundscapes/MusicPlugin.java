@@ -45,9 +45,9 @@ public class MusicPlugin extends Plugin {
 
     /**
      * The listening presets the car saves and recalls (ListeningPresets), for
-     * the phone dock's preset row (Dashboard.tsx): resolves `{ presets }`, each
-     * `{ id, settings }` in their stored order, and `active`, the index of the
-     * one whose settings are the current ones, or -1.
+     * the phone dock's preset row (Dashboard.tsx): resolves `{ presets }`, one
+     * per slot, each `{ id, settings }` or null for an empty slot, and
+     * `active`, the slot whose settings are the current ones, or -1.
      */
     @PluginMethod
     public void listeningPresets(PluginCall call) {
@@ -61,8 +61,8 @@ public class MusicPlugin extends Plugin {
     private JSObject listeningPresetsResult() throws org.json.JSONException {
         ListeningPresets presets = ListeningPresets.load(getContext());
         JSArray list = new JSArray();
-        for (int i = 0; i < presets.size(); i++) {
-            list.put(new JSONObject().put("id", presets.id(i)).put("settings", presets.settings(i)));
+        for (int i = 0; i < ListeningPresets.SLOTS; i++) {
+            list.put(presets.filled(i) ? new JSONObject().put("id", presets.id(i)).put("settings", presets.settings(i)) : JSONObject.NULL);
         }
         JSObject result = new JSObject();
         result.put("presets", list);
@@ -86,7 +86,7 @@ public class MusicPlugin extends Plugin {
         call.resolve();
     }
 
-    /** Writes the current settings to the preset at `index` (past the last: a new one); resolves as `listeningPresets`. */
+    /** Writes the current settings to slot `index`; resolves as `listeningPresets`. */
     @PluginMethod
     public void writeListeningPreset(PluginCall call) {
         int index = call.getInt("index", -1);
