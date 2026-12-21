@@ -1,8 +1,8 @@
 # Fades (Thockdown Soundkeeper, Android)
 
 The rules every change of what is heard follows on the phone. Specified by
-Joe on 2026-12-05. The desktop app follows it for schedule playback and the
-timer (see "On desktop" at the end). Code and help text
+Joe on 2026-12-05. The desktop app follows the same table (Joe, 2026-12-21;
+see "On desktop" at the end). Code and help text
 name fades by the names below and by nothing else.
 
 ## The four fades
@@ -132,6 +132,17 @@ and trimmed at decode time, so two tracks of one album play straight
 through.
 
 ## On desktop
+
+The listener's own changes follow the table: the music player
+(`MusicPlayerService.play`) crosses a song changed while one is heard over
+the INSTANT fade on two lanes, starts a song from silence by the INSTANT fade
+and resumes by the SHORT one; a song that ended runs into the next with none
+(not gapless: the element's own padding stays). A pause, a stop and a seek
+fade out by the INSTANT fade. The soundscape's live playback
+(`soundscapeLivePlayback.ts`) stops by the INSTANT fade, starts by the SHORT
+one, and takes a listener's change of soundscape as INSTANT out, then SHORT
+in. Not yet the table's: a pool change under the playing song is a pick
+(instant in, not short), and the channel switches keep their own glides.
 
 The desktop draws the whole-output fades on one master gain after the duck
 (`packages/soundscape/audioOutputBus.ts`'s `setOutputMaster`, which ramps from

@@ -33,8 +33,8 @@
  */
 import { buildNoiseLoops, noiseLoopGains, type NoiseLoops } from './soundscapeNoiseLoops';
 import { LiveRoom } from '@thockdown/audio/liveRoom';
-import { fadeParam } from '@thockdown/audio/fades';
-import type { SoundscapePlayback, SoundscapePlaybackHandlers } from './SoundscapeEngine';
+import { FADE_INSTANT_SEC, FADE_LONG_SEC, FADE_SHORT_SEC, fadeParam } from '@thockdown/audio/fades';
+import { VOLUME_TIME_CONSTANT_SEC, type SoundscapePlayback, type SoundscapePlaybackHandlers } from './SoundscapeEngine';
 import { connectToOutput, resumedOutputContext } from './audioOutputBus';
 import { clearSoundscapeHeardGain, publishSoundscapeSignals, setSoundscapeHeardGain, soundscapeTapNode, type GeneratorSignal } from './soundscapeTap';
 import { BRILLIANCE_GLIDE_SEC, LiveBrilliance } from '@thockdown/audio/liveBrilliance';
@@ -126,10 +126,10 @@ class Voice {
    * holding made the gain snap back to the curve's start (full) for the
    * render quantum before the new curve began.
    */
-  fade(rising: boolean, seconds: number, from = this.gain.gain.value): void {
-    const now = this.context.currentTime;
+  fade(rising: boolean, seconds: number, from = this.gain.gain.value, options: { delaySec?: number, crossfade?: boolean } = {}): void {
+    const now = this.context.currentTime + (options.delaySec ?? 0);
     const param = this.gain.gain;
-    fadeParam(param, rising ? 1 : 0, seconds, now, { from, crossfade: rising });
+    fadeParam(param, rising ? 1 : 0, seconds, now, { from, crossfade: rising && (options.crossfade ?? true) });
   }
 
   /** Stop the generator and take the voice down. `stop` is what lets the audio thread drop the processor. */
@@ -196,15 +196,27 @@ export async function createLivePlayback(handlers: SoundscapePlaybackHandlers): 
       const old = voice;
       voice = new Voice(context, mixGain, fail);
       voice.configure(configuration);
-      voice.fade(true, transitionSec, 0);
-      old.fade(false, transitionSec);
+      // docs/fades.md: a schedule's change of soundscape is a LONG crossfade;
+      // the listener's is instant out, then short in, from the new voice's start.
+      const scheduled = transitionSec >= FADE_LONG_SEC;
+      const outSec = scheduled ? transitionSec : FADE_INSTANT_SEC;
+      if (scheduled) voice.fade(true, transitionSec, 0);
+      else voice.fade(true, FADE_SHORT_SEC, 0, { delaySec: FADE_INSTANT_SEC, crossfade: false });
+      old.fade(false, outSec);
       leaving.set(old, window.setTimeout(() => {
         leaving.delete(old);
         old.close();
-      }, (transitionSec * 1000) + 100));
+      }, (outSec * 1000) + 100));
     },
     setVolume(target, timeConstantSec) {
       const now = context.currentTime;
+      // docs/fades.md: a stop is a fade-out to nothing, so INSTANT; a start
+      // rises from silence by the SHORT fade (or the slower one a restored
+      // session asks for, four time constants); any other change of volume
+      // is a glide.
+      const from = volume.gain.value;
+      if (target <= 0) { fadeParam(volume.gain, 0, FADE_INSTANT_SEC, now); return; }
+      if (from <= 0) { fadeParam(volume.gain, target, timeConstantSec > VOLUME_TIME_CONSTANT_SEC ? timeConstantSec * 4 : FADE_SHORT_SEC, now, { from: 0 }); return; }
       volume.gain.cancelAndHoldAtTime(now);
       volume.gain.setTargetAtTime(target, now, timeConstantSec);
     },

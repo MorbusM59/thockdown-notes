@@ -76,12 +76,14 @@ export function soundscapeConfiguration(settings: SoundscapeSettings): Configure
 }
 
 /** The fade on a volume change, and the faster one on the way out. */
-const VOLUME_TIME_CONSTANT_SEC = 0.08;
+export const VOLUME_TIME_CONSTANT_SEC = 0.08;
 const FADE_OUT_TIME_CONSTANT_SEC = 0.025;
 /**
- * A change of SOUNDSCAPE (another one chosen) crossfades at least this
- * long, where a settings change within one is a splice of a few
- * milliseconds. Longer fades (the mobile app's schedule) are the session's.
+ * A change of SOUNDSCAPE (another one chosen) by the listener, as against a
+ * settings change within one (0, a splice of a few milliseconds). The
+ * playback fades it by docs/fades.md (instant out, short in: the desktop's
+ * live playback, the phone's session); only a LONG value (a schedule's) is
+ * taken as a crossfade of that length.
  */
 export const SOUNDSCAPE_SWITCH_SEC = 0.5;
 

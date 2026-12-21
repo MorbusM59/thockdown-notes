@@ -1,4 +1,4 @@
-import { FADE_INSTANT_SEC, fadeParam } from '@thockdown/audio/fades';
+import { FADE_INSTANT_SEC, FADE_SHORT_SEC, fadeParam } from '@thockdown/audio/fades';
 import { volumeGain } from '@thockdown/audio/volumeLaw';
 import { createRecovery } from '@thockdown/audio/healthLog';
 import { LiveRoom } from '@thockdown/audio/liveRoom';
@@ -91,8 +91,12 @@ export class MissingFileError extends Error {
  * code paths at once.
  */
 export const SEEK_TAIL_GUARD_SEC = 0.05;
-export const SEEK_FADE_OUT_SEC = 0.3;
-export const SEEK_FADE_IN_SEC = 0.05;
+/** A position changed within a song: instant out, instant in (docs/fades.md). */
+export const SEEK_FADE_OUT_SEC = FADE_INSTANT_SEC;
+export const SEEK_FADE_IN_SEC = FADE_INSTANT_SEC;
+/** A pause, a stop: any fade-out to nothing is instant (docs/fades.md); the element pauses once it is silent. */
+const PAUSE_FADE_SEC = FADE_INSTANT_SEC;
+const PAUSE_SETTLE_MS = (PAUSE_FADE_SEC * 1000) + 20;
 
 /**
  * How long after a song starts a rewind press means "the previous song"
@@ -580,8 +584,17 @@ export class MusicPlayerService {
   async play(filePath: string, crossfadeSec = 0): Promise<void> {
     this.cancelSeekFade()
     if (this.resumeAfterFailure && this.resumeAfterFailure.filePath !== filePath) this.resumeAfterFailure = null
-    const crossfading = crossfadeSec > 0 && this.element !== null && this._isPlaying && this.currentFilePath !== filePath
-    if (crossfading) this.handOutgoing(crossfadeSec);
+    // docs/fades.md: a song changed while one is heard crosses over by the
+    // INSTANT fade (a schedule's LONG one when `crossfadeSec` says so); a
+    // resume rises by the SHORT fade; a song started from silence by the
+    // INSTANT one.
+    const audible = this.element !== null && this._isPlaying
+    const crossfading = audible && this.currentFilePath !== filePath
+    const fadeInSec = crossfading ? Math.max(crossfadeSec, FADE_INSTANT_SEC) : 0
+    const resuming = !audible && this.element !== null && this.currentFilePath === filePath && !this.element.ended
+    // A song that ended into the next is chained with no fade (NONE).
+    const chained = !audible && this.element !== null && this.element.ended
+    if (crossfading) this.handOutgoing(fadeInSec);
     else this.cutOutgoing();
     if (this.element && (this.currentFilePath !== filePath || this.element.ended)) {
       this.teardownSource();
@@ -626,7 +639,7 @@ export class MusicPlayerService {
       this.sourceNode = ctx.createMediaElementSource(el);
       this.laneGain = ctx.createGain();
       if (crossfading) {
-        fadeParam(this.laneGain.gain, 1, crossfadeSec, ctx.currentTime, { from: 0, crossfade: true });
+        fadeParam(this.laneGain.gain, 1, fadeInSec, ctx.currentTime, { from: 0, crossfade: true });
       }
       this.sourceNode.connect(this.laneGain);
       this.laneGain.connect(this.eqBands[0]);
@@ -651,11 +664,18 @@ export class MusicPlayerService {
       };
       el.addEventListener('error', onError, { once: true });
 
-      // Restore gain to target volume in case it was faded out by pause/stop/fadeOut.
+      // Back to the volume after a pause, a stop or a fade-out: at once while
+      // a song was heard (the lanes cross over), else from silence by the
+      // resume's SHORT fade or a fresh start's INSTANT one.
       if (this.gainNode && this.audioCtx) {
         const g = this.gainNode.gain;
-        g.cancelScheduledValues(this.audioCtx.currentTime);
-        g.setValueAtTime(this.volumeGain(), this.audioCtx.currentTime);
+        const now = this.audioCtx.currentTime;
+        if (audible || chained) {
+          g.cancelScheduledValues(now);
+          g.setValueAtTime(this.volumeGain(), now);
+        } else {
+          fadeParam(g, this.volumeGain(), resuming ? FADE_SHORT_SEC : FADE_INSTANT_SEC, now, { from: 0 });
+        }
       }
 
       el.play()
@@ -685,8 +705,8 @@ export class MusicPlayerService {
     const el = this.element;
     if (this.gainNode && this.audioCtx) {
       const now = this.audioCtx.currentTime;
-      fadeParam(this.gainNode.gain, 0, 0.1, now);
-      setTimeout(() => { if (el === this.element) el.pause(); }, 110);
+      fadeParam(this.gainNode.gain, 0, PAUSE_FADE_SEC, now);
+      setTimeout(() => { if (el === this.element) el.pause(); }, PAUSE_SETTLE_MS);
     } else {
       el.pause();
     }
@@ -701,15 +721,15 @@ export class MusicPlayerService {
     const el = this.element;
     if (this.gainNode && this.audioCtx) {
       const now = this.audioCtx.currentTime;
-      fadeParam(this.gainNode.gain, 0, 0.1, now);
-      setTimeout(() => { if (el === this.element) { el.pause(); el.currentTime = 0; } }, 110);
+      fadeParam(this.gainNode.gain, 0, PAUSE_FADE_SEC, now);
+      setTimeout(() => { if (el === this.element) { el.pause(); el.currentTime = 0; } }, PAUSE_SETTLE_MS);
     } else {
       el.pause();
       el.currentTime = 0;
     }
   }
 
-  /** Fade to silence over 100 ms then pause.  Resolves when the fade completes. */
+  /** Fade to silence by the INSTANT fade, then pause. Resolves when the fade completes. */
   fadeOut(): Promise<void> {
     this.cancelRecovery();
     this.cutOutgoing();
@@ -720,8 +740,8 @@ export class MusicPlayerService {
       const el = this.element;
       if (this.gainNode && this.audioCtx) {
         const now = this.audioCtx.currentTime;
-        fadeParam(this.gainNode.gain, 0, 0.1, now);
-        setTimeout(() => { if (el === this.element) el.pause(); resolve(); }, 110);
+        fadeParam(this.gainNode.gain, 0, PAUSE_FADE_SEC, now);
+        setTimeout(() => { if (el === this.element) el.pause(); resolve(); }, PAUSE_SETTLE_MS);
       } else {
         el.pause();
         resolve();
