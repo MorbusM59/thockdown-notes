@@ -1,13 +1,13 @@
 # Failure log
 
-Every regression this project has had, grouped by the KIND of failure, so that work touching an area with a known history can be checked against it quickly. The rule that governs this file is [working-rules.md](collab/working-rules.md) 2.2:
+Every regression this project has had, grouped by the KIND of failure, so that work touching an area with a known history can be checked against it quickly. The rule that governs this file is [working-rules.md](working-rules.md) 2.2:
 
 - **Before working**, search this file for the areas and paths you will touch. A hit means research before building: read the details, name in your plan which past failure the change could repeat, and say what would catch it.
 - **After a regression**, add an entry under its kind (or a new kind): date, symptom, cause, the commit that **introduced** it, the commit that **fixed** it, the paths, and the lesson. Find the introducing commit with `git log -S`, `git blame` or a bisect; "not traced" means it was looked for and could not be found, and is a gap a later session may close.
 
 Entries are one paragraph each. An area with a long history keeps its full narrative in its own document (beat sync: [beat-sync-history.md](beat-sync-history.md), which also has the checklist for that area) and is indexed here.
 
-Seeded 2026-12-15 from beat-sync-history.md and the incidents recorded in CLAUDE.md. Most of those were recorded without the introducing commit, so their "introduced" field says "not traced".
+Seeded 2026-12-15 from beat-sync-history.md and the incidents recorded in CLAUDE.md; the engineering doctrine's incidents joined it on 2026-12-21, when the doctrine was folded into the working rules. Most of those were recorded without the introducing commit, so their "introduced" field says "not traced".
 
 ## Two clocks or timelines disagree
 A number is read on one timeline (decoded media time, the player element's time, the frame handed to the output, the frame actually heard) and used on another.
@@ -39,6 +39,14 @@ A number is read on one timeline (decoded media time, the player element's time,
 - **2026-12-18 · A timer's long fade-out ended in an audible cut.** Two causes. The fade was timed in the MIX, which is heard the output's lead later, so at the timer's end the pause dropped the device buffer with the fade's last stretch still in it; and the fade was linear in gain, falling from -20 dB to nothing in its last tenth. Introduced: the timer's fade timed by wall clock against the mix (not traced past the named fades, PRs 235/236). Fixed by starting and ending the timer's fade one output lead early (`SoundscapeSession.runCountdown`) and by ONE fade curve for every fade, linear in the gain's cube root (`fades.ts`, `Fades.java`, `LaneFade`). Paths: `SoundscapeSession`, `LaneFade`, `MusicPlayerService`, `audioOutputBus.ts`, `renderAhead.ts`. Lesson: a fade that must be silent at a moment is placed by when it is HEARD, and a fade's end is judged in dB, not in gain.
 - Introducing commits for this group are not traced; the details are in beat-sync-history.md under the same dates.
 - **2026-12-20 · Presets took 5 to 6 s and soundstage changes 3 to 4 s after the sound output changed.** Choosing a device (or the system moving media) makes the platform recreate the native track behind the AudioTrack at its full capacity, the 4 s of the deep background buffer. `resync` set the shallow depth BEFORE applying the device, and `depthFrames` kept the value it had asked for, so the output filled 4 s while every splice margin, the press rule (`collapsible`) and the Output log said 0.1 s: changes were heard seconds late, and some landed behind the playhead as gaps. Pause and play hid it, because that resync applied the depth again. Introduced 6d089f01 (the output picker, its device applied after the depth). Fixed by applying the device first and by the writer reading the depth back from the track before every block (`readBackDepth`). Test: `RouteDepthTest` (emulator). Paths: `AudioOutput.java`. Lesson: a value the platform owns and can change is read from it, never remembered; the app's own log repeated the belief, and only the audio service's dump (`dumpsys media.audio_flinger`) showed the fault.
+
+## A rule applied on one branch and not its sibling
+A rule stated correctly in one place is not followed by a second branch, path or mode added later (working rules 4.3, "a rule stated once must hold everywhere it applies").
+- **The reader restored one paragraph too high on every note switch.** `usePreviewWindow` stated "a landing overrides a carry" and applied it on the re-anchor path only, not on the fast path. Three fixes were attempted first, in ascending layers (the anchor resolver's gap direction, the restore's retry, a discarded return value), each made from a trace of the symptom without reading `moveWindow` and `anchorWindowOn`. Introduced: not traced. Paths: `usePreviewWindow.tsx`. Lesson: read the code that produces the symptom before patching where it shows.
+- **The reader's block window flipped between 16 and 24 blocks forever.** The planner's trim aimed at the target depth and its grow aimed at the threshold, for no stated reason; every single decision was correct, so twenty-five tests passed. The first fix clamped the step. Fixed by one rule for both directions: a target depth and a band it tolerates, acting only outside the band and always aiming at the target. Introduced: not traced. Paths: `usePreviewWindow.tsx`. Lesson: a cumulative defect needs a test that runs the steps back to back and checks the fixed point.
+
+## A result approximated and then corrected
+- **The reader's restore re-aimed for up to ninety frames.** It scrolled to an estimate, looked for its target and corrected. Replaced by one landing per rendering mode, computed from information already in hand, which also removed the frame budget, its cleanup registry and a subscription channel on the settle gate. Introduced: not traced. Paths: the reader's restore and settle gate. Lesson: wait for the information, then land once.
 
 ## Requests take different routes and drift apart
 - **2026-12-20 · A soundscape chosen outside the page started twice.** The page follows the session by making the soundscape its active one, and its engine then sends that as a pick of its own, so a preset, or next from the car or a widget, faded the soundscape out and in a second time and restarted the timer. Introduced: not traced. Fixed in the session, which knows the configuration in force and takes the same one again as no change (`SoundscapeSession.configure`, `inForce`). Paths: `SoundscapeSession.configure`, `sessionEntries.ts` (`followSession`), `SoundscapeEngine.update`.
@@ -82,6 +90,7 @@ A number is read on one timeline (decoded media time, the player element's time,
 
 ## State believed after the thing it describes is gone
 - **The User Guide control lit and dead after its slot closed.** Occupancy entries from unmounted slots were believed. Fixed by filtering to live slots at the read. Paths: `slotOverlay.ts`.
+- **Work planned on an architecture that no longer existed.** `large-document-performance-handover.md` recorded "Fixed by virtualizing the preview pane" as an achievement; after virtualization was removed (-1,729 lines), later sessions still read it as a description of the present. Paths: `docs/large-document-performance-handover.md`. Lesson: when behaviour changes, change the docs that describe it in the same commit, and mark what is superseded.
 - **A superseded design doc read as current produced two false "code contradicts design" findings.** Paths: `docs/adventure-game-design.md`. Lesson: check which version of a document you hold.
 
 ## A layout change paints in more than one frame

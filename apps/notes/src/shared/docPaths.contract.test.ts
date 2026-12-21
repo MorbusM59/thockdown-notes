@@ -10,7 +10,7 @@ import { dirname, join, normalize } from 'node:path'
  * CLAUDE.md is the document every session reads first, and it names files by
  * path hundreds of times; `apps/soundscapes/README.md` does the same for the Android
  * app. A path that no longer exists is a description that is believed and
- * wrong (engineering doctrine, rule 9), and a file move -- the Family
+ * wrong (working rules 4.3, "a document that describes the code is part of the code"), and a file move -- the Family
  * workspace migration moves most of the tree -- would otherwise leave every
  * such reference stale without anything saying so.
  *
