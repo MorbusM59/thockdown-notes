@@ -5,7 +5,7 @@ import { LiveRoom } from '@thockdown/audio/liveRoom';
 import { foliageNearCutoffHz, type RoomShape } from '@thockdown/audio/room';
 import { StereoWidth } from '@thockdown/audio/stereoWidth';
 import { connectToOutput, outputContext } from '@thockdown/soundscape/audioOutputBus';
-
+import { errorLabel, tracePool } from './poolTrace';
 import { EQ_BAND_COUNT, EQ_BAND_FREQUENCIES_HZ, EQ_BAND_Q, fitEqBandGains, type EqCurve } from '../shared/musicEqCurve';
 
 /**
@@ -90,9 +90,13 @@ function supersededError(): DOMException {
   return new DOMException('The song was replaced before it started', 'AbortError');
 }
 
+function fileName(filePath: string): string {
+  return filePath.split(/[\\/]/).pop() ?? filePath;
+}
+
 export class MissingFileError extends Error {
   constructor(public readonly filePath: string, cause?: unknown) {
-    super(`Music file not found or unreadable: ${filePath}`)
+    super(`Music file not found or unreadable: ${filePath}`, { cause })
     this.name = 'MissingFileError'
     if (cause instanceof Error) this.stack = cause.stack
   }
@@ -595,6 +599,16 @@ export class MusicPlayerService {
    * falls to silence on its own lane while the new one rises on its own.
    */
   async play(filePath: string, crossfadeSec = 0): Promise<void> {
+    try {
+      await this.start(filePath, crossfadeSec)
+      tracePool(() => `play ok ${fileName(filePath)}`)
+    } catch (error) {
+      tracePool(() => `play FAIL ${fileName(filePath)}: ${errorLabel(error)}`)
+      throw error
+    }
+  }
+
+  private async start(filePath: string, crossfadeSec: number): Promise<void> {
     this.cancelSeekFade()
     if (this.resumeAfterFailure && this.resumeAfterFailure.filePath !== filePath) this.resumeAfterFailure = null
     // docs/fades.md: a song changed while one is heard crosses over by the
@@ -607,6 +621,7 @@ export class MusicPlayerService {
     const resuming = !audible && this.element !== null && this.currentFilePath === filePath && !this.element.ended
     // A song that ended into the next is chained with no fade (NONE).
     const chained = !audible && this.element !== null && this.element.ended
+    tracePool(() => `play ${fileName(filePath)} (audible ${audible}, crossfading ${crossfading}, resuming ${resuming}, chained ${chained}, halted ${this.halted}, outgoing ${this.outgoing !== null})`)
     if (crossfading) this.handOutgoing(fadeInSec);
     else this.cutOutgoing();
     if (this.element && (this.currentFilePath !== filePath || this.element.ended)) {
@@ -626,6 +641,7 @@ export class MusicPlayerService {
       el.src = toMusicUrl(filePath);
 
       el.addEventListener('ended', () => {
+        tracePool(() => `ended ${fileName(filePath)}${el === this.element ? '' : ' (not the current element: ignored)'}`);
         if (el !== this.element) return;
         this.setPlaying(false);
         this.onEndedHandler?.();
@@ -640,6 +656,7 @@ export class MusicPlayerService {
       // broke, once (`healthLog.ts`). A failure to START is play()'s own
       // listener's, which is why this one waits for playing to be true.
       el.addEventListener('error', () => {
+        tracePool(() => `element error ${fileName(filePath)}: code ${el.error?.code ?? '?'} ${el.error?.message ?? ''} (current ${el === this.element}, playing ${this._isPlaying}, released ${released.has(el)})`);
         if (el !== this.element || !this._isPlaying) return;
         const at = el.currentTime;
         const reason = el.error ? `media error ${el.error.code}${el.error.message ? `: ${el.error.message}` : ''}` : 'unknown media error';

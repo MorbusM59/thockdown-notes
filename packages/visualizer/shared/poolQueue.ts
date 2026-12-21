@@ -20,6 +20,7 @@ import { applyPoolFilterDraft, readShownPoolFilter, subscribePoolFilterDraft } f
 import { musicLibraryReads } from './musicLibraryReads'
 import type { MusicSongEntry } from './audioPlayer'
 import { groupStep, type PlayMode } from './musicPool'
+import { songLabel, tracePool } from '../sound/poolTrace'
 
 export type PoolQueue = {
   /** The pool in queue order (the head plays next), or null before the first read answered. */
@@ -36,6 +37,7 @@ async function refresh(): Promise<void> {
   const pool = readNowPlaying().pool
   const songs = pool ? await musicLibraryReads()?.getPool({ slots: [...pool.active], filter: readShownPoolFilter(), tags: pool.tags, mode: pool.playMode, choice: pool.narrowing?.choice ?? null }) ?? [] : []
   if (ticket !== request) return
+  tracePool(() => `pool list read: ${songs.length} songs (playing ${songLabel(readNowPlaying().song)})`)
   state = { songs }
   for (const listener of listeners) listener()
 }

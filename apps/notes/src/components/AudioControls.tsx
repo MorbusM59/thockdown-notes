@@ -44,6 +44,7 @@ import { RESTORE_FADE_IN_SEC } from '@thockdown/soundscape/audioOutputBus'
 import { armHold, HOLD_CONFIRM_MS } from '@thockdown/interaction/holdTiming'
 import { isTextEntryElement } from '@thockdown/interaction/focusOwnership'
 import { beginBackgroundWork } from '../shared/backgroundWork'
+import { songLabel as traceSong, tracePool } from '@thockdown/visualizer/sound/poolTrace'
 
 /** Two routes (the media session's action, the window's keydown) answering one media-key press within this window are one press. */
 const MEDIA_KEY_DEDUPE_MS = 400
@@ -260,6 +261,8 @@ export const AudioControls = memo(function AudioControls({
   }, [songTagPairs, setSongTags])
   const playModeRef = useRef(playMode)
   playModeRef.current = playMode
+  // The pool's query as the Pool log names it (poolTrace.ts).
+  const poolQueryText = () => `sets ${JSON.stringify(poolSlotsRef.current)}, order ${playModeRef.current}, choice ${JSON.stringify(choiceRef.current)}, filter ${filterRef.current.enabled ? JSON.stringify(filterRef.current.query) : 'off'}, tags ${JSON.stringify(tagsRef.current)}`
 
   const currentSongRef = useRef<MusicSongEntry | null>(null)
 
@@ -332,6 +335,7 @@ export const AudioControls = memo(function AudioControls({
   // Register "song ended" → auto-advance (the song ended goes back into the queue there).
   useEffect(() => {
     musicPlayerService.onEnded(() => {
+      tracePool(() => `next asked by: song ended (${traceSong(currentSongRef.current)})`)
       void advanceToNextSong()
     })
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -380,6 +384,7 @@ export const AudioControls = memo(function AudioControls({
    */
   const purgeMissingSong = useCallback(async (songId: number): Promise<boolean> => {
     const purged = await window.thockdownAudioPlayer?.purgeSong(songId) ?? false
+    tracePool(() => `purge #${songId}: ${purged ? 'REMOVED (file gone)' : 'kept (file there)'}`)
     if (!purged) {
       reportFailure('music', `song ${songId} could not be played; its file is there, so it was kept`)
       return false
@@ -415,6 +420,7 @@ export const AudioControls = memo(function AudioControls({
     let leftId = currentSongRef.current?.id ?? null
     for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
       const next = await window.thockdownAudioPlayer?.nextSong({ slots, filter: filterRef.current, tags: tagsRef.current, mode: playModeRef.current, choice: choiceRef.current }, leftId)
+      tracePool(() => `next (attempt ${attempt}, left #${leftId ?? '-'}, ${poolQueryText()}): ${traceSong(next)}`)
       leftId = null
       if (!next) {
         // An empty pool (a filter nothing matches) pauses with the song kept,
@@ -613,7 +619,10 @@ export const AudioControls = memo(function AudioControls({
     if (isCrossingSongRef.current) return
     isCrossingSongRef.current = true
     try {
-      if (direction > 0) await advanceToNextSong()
+      if (direction > 0) {
+        tracePool(() => 'next asked by: next pressed')
+        await advanceToNextSong()
+      }
       else await playPreviousSong()
     } finally {
       isCrossingSongRef.current = false
@@ -634,6 +643,7 @@ export const AudioControls = memo(function AudioControls({
     isCrossingSongRef.current = true
     try {
       const song = await window.thockdownAudioPlayer?.chooseSong({ slots: poolSlotsRef.current, filter: filterRef.current, tags: tagsRef.current, mode: playModeRef.current, choice: choiceRef.current }, currentSongRef.current?.id ?? null, id) ?? entry
+      tracePool(() => `pick #${id} (playing ${traceSong(currentSongRef.current)}, ${poolQueryText()}): ${traceSong(song)}`)
       if (!song) return
       try {
         await playSong(song)
@@ -641,6 +651,7 @@ export const AudioControls = memo(function AudioControls({
         if (!(err instanceof MissingFileError)) throw err
         await purgeMissingSong(song.id)
         musicPlayerService.stop()
+        tracePool(() => `next asked by: a picked song failed (${traceSong(song)})`)
         await advanceToNextSong()
       }
     } finally {
@@ -755,7 +766,9 @@ export const AudioControls = memo(function AudioControls({
     const playing = isPlaying
     void (async () => {
       const pool = await window.thockdownAudioPlayer?.getPool({ ...query, mode: playModeRef.current }) ?? []
-      if (pool.length === 0 || currentSongRef.current?.id !== song.id) return
+      const stillPlaying = currentSongRef.current?.id === song.id
+      tracePool(() => `follow: ${traceSong(song)} (artist ${JSON.stringify(song.artist)}, album ${JSON.stringify(song.album)}) is outside the pool (${poolQueryText()}); pool ${pool.length}, ${pool.length === 0 ? 'empty: nothing done' : !stillPlaying ? 'song changed meanwhile: nothing done' : playing ? 'moving on' : 'letting it go (paused)'}`)
+      if (pool.length === 0 || !stillPlaying) return
       if (playing) {
         await advanceToNextSong(undefined, 0, scheduleEntryId !== null && scheduleEntryId !== previousEntryId ? FADE_LONG_SEC : 0)
         return
@@ -1032,6 +1045,7 @@ export const AudioControls = memo(function AudioControls({
   // THE LIBRARY CHOICE (a pool list divider's tap), as on the phone: it
   // narrows the pool, and is a new pool for the pool-following effect.
   const narrowPool = useCallback((choice: LibraryChoice | null) => {
+    tracePool(() => `choice ${choice === null ? 'cleared' : JSON.stringify(choice)}`)
     choiceRef.current = choice
     onLibraryChoiceChange(choice)
   }, [onLibraryChoiceChange])
@@ -1044,10 +1058,17 @@ export const AudioControls = memo(function AudioControls({
   useEffect(() => {
     const choice = libraryChoice
     if (!choice) return
-    if (!libraryChoiceFitsPlayMode(choice, playMode)) { narrowPool(null); return }
+    if (!libraryChoiceFitsPlayMode(choice, playMode)) {
+      tracePool(() => `choice ${JSON.stringify(choice)} dropped: it does not fit the play order ${playMode}`)
+      narrowPool(null)
+      return
+    }
     let current = true
     void window.thockdownAudioPlayer?.getPool({ slots: activeSlots, filter: { query: '', enabled: false }, mode: playMode, choice }).then((pool) => {
-      if (current && pool.length === 0 && choiceRef.current === choice) narrowPool(null)
+      if (current && pool.length === 0 && choiceRef.current === choice) {
+        tracePool(() => `choice ${JSON.stringify(choice)} dropped: no song of the active sets under it`)
+        narrowPool(null)
+      }
     })
     return () => { current = false }
   }, [libraryChoice, playMode, activeSlots, counts, narrowPool])
