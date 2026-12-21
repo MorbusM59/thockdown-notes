@@ -185,6 +185,50 @@
   font-size: 0.6em;
 }
 
+/* The desktop's soundstage grid: the six factory soundstages, three to a half row. */
+.soundkeeper-dock-stages {
+  display:               grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-rows:    repeat(2, minmax(0, 1fr));
+  gap:                   var(--toolbar-options-gap);
+  /* Its chips are half a dock row tall, so their faces are sized from the
+     grid's own height rather than a chip's fixed 18px glyph. */
+  container-type:        size;
+}
+
+.sidebar-plain-dock .soundkeeper-dock-stages > * {
+  font-size:    min(18px, 28cqh);
+  width:        100%;
+  height:       100%;
+  min-width:    0;
+  aspect-ratio: auto;
+}
+
+/* The info dock (InfoDock.tsx): the touched control's name and description
+   over four chip rows, then a half-height row of minus, plus, the value and
+   the close button. The text area keeps its height whatever it holds, so the
+   content pane does not move between one control and the next. */
+.sidebar-plain-dock .soundkeeper-info-text {
+  display:         flex;
+  flex-direction:  column;
+  gap:             var(--spacing-small, 4px);
+  padding:         var(--spacing-regular) var(--spacing-large);
+  overflow:        hidden;
+  font-size:       calc(13px * var(--ui-font-scale));
+  line-height:     1.35;
+  color:           var(--color-text-80);
+}
+
+.soundkeeper-info-title {
+  font-size:   calc(15px * var(--ui-font-scale));
+  font-weight: 600;
+  color:       var(--color-text);
+}
+
+.soundkeeper-info-description {
+  font-style: italic;
+}
+
 /* The audio outputs (OutputPicker.tsx), the dashboard's page: six columns
    of the panel's cells, the outputs' rows placed by the component; the
    name is a text button whose name wraps onto a second line before it is
