@@ -54,7 +54,7 @@ import { ScheduleRows } from '@thockdown/visualizer/schedule/ScheduleRows'
 import { musicScheduleEvents, sanitizeSchedule, scheduleEvents, type Schedule, type ScheduleEntry } from '@thockdown/visualizer/schedule/schedule'
 import { eventBegins, holdingAt, SECONDS_PER_WEEK } from '@thockdown/visualizer/schedule/scheduleClock'
 import { setOutputMaster } from '@thockdown/soundscape/audioOutputBus'
-import { advance, INITIAL_SESSION, nextDeadline, pause as pauseSession, play as playSession, setScheduleEnabled, sourceOf } from './sound/soundkeeperSession'
+import { advance, INITIAL_SESSION, nextDeadline, pause as pauseSession, play as playSession, setScheduleEnabled, soundscapeChanged, sourceOf } from './sound/soundkeeperSession'
 import { isTextEntryElement, keepFocusOnPress, mayHoldKeyboard } from '@thockdown/interaction/focusOwnership'
 import { focusEscapeHoldRing } from './editorSection/escapeHoldRingFocus'
 import {
@@ -2350,7 +2350,10 @@ function App() {
     })
     return () => installMixSoundscape(null)
   }, [desktopSoundscapeHeard])
-  const regularHeard = !scheduleRunHeard && ((musicHeard && !musicIsScheduled) || (soundscapePreferences.enabled && soundscapeChannel))
+  // Regular play is what the listener PLAYS, not what is heard (S3): a
+  // soundscape whose channel is switched out plays silent and the session
+  // keeps playing, its timer counting, as on the phone.
+  const regularHeard = !scheduleRunHeard && ((musicHeard && !musicIsScheduled) || soundscapePreferences.enabled)
   const publishSession = useCallback(() => {
     const session = sessionRef.current
     setScheduleRunHeard(sourceOf(session) === 'schedule')
@@ -2361,14 +2364,29 @@ function App() {
     sessionRef.current = advance(setScheduleEnabled(sessionRef.current, schedule.enabled), Date.now(), runEntryId)
     publishSession()
   }, [schedule.enabled, runEntryId, publishSession])
+  // Keyed on the timer's DURATION, not its record (T6): setting the duration
+  // it already has, or editing its quick-access presets, is no change.
+  const timerSeconds = activeTimerSeconds(timer)
   useEffect(() => {
     const now = Date.now()
     const session = sessionRef.current
-    const seconds = activeTimerSeconds(timer)
-    if (regularHeard) sessionRef.current = playSession(session, now, seconds > 0 ? seconds : null)
+    if (regularHeard) sessionRef.current = playSession(session, now, timerSeconds > 0 ? timerSeconds : null)
     else if (session.regular === 'playing') sessionRef.current = pauseSession(session, now)
     publishSession()
-  }, [regularHeard, timer, publishSession])
+  }, [regularHeard, timerSeconds, publishSession])
+  // T2: a change of soundscape while playing counts the whole timer again;
+  // the soundscape already in force, chosen again, is no change (P7).
+  const activeSoundscapeId = soundscapePreferences.activePresetId
+  const timerSecondsRef = useRef(timerSeconds)
+  timerSecondsRef.current = timerSeconds
+  const previousSoundscapeIdRef = useRef(activeSoundscapeId)
+  useEffect(() => {
+    if (previousSoundscapeIdRef.current === activeSoundscapeId) return
+    previousSoundscapeIdRef.current = activeSoundscapeId
+    const seconds = timerSecondsRef.current
+    sessionRef.current = soundscapeChanged(sessionRef.current, Date.now(), seconds > 0 ? seconds : null)
+    publishSession()
+  }, [activeSoundscapeId, publishSession])
   useEffect(() => {
     if (sessionDeadline === null) return
     // A timer with a run waiting behind it hands over by a LONG crossfade

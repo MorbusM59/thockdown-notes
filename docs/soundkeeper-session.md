@@ -80,15 +80,6 @@ called by both apps; `mixTransport.test.ts`).
 - **R5** Opening an entry in the dock auditions it (short fade); closing restores what played.
 
 ## Where the desktop differs (2026-12-21)
-Each is a desktop change of behaviour and waits for Joe (working rules 2.1).
-- **S3** On the desktop regular play is derived from what is HEARD (`App.tsx`'s `regularHeard`), so
-  switching the soundscape channel out while no music plays pauses regular mode and ends the
-  timer's countdown; on the phone a channel switched out plays silent and the session keeps
-  PLAYING.
-- **T2** A change of soundscape while playing does not restart the desktop's countdown
-  (`soundscapeChanged` exists and is tested but nothing calls it).
-- **T6** Any new timer value restarts the desktop's countdown, the same values included.
-- **P7** The desktop's change of soundscape is not yet instant out, short in (step 5 of the desktop
-  integration plan adopts the phone's fade table).
+The desktop follows S3, T2, T6 and P7 since 2026-12-21 (Joe chose the phone's rules for all three).
 - **P8, N4, L1, L2** Do not apply: the desktop always has a soundscape selected, has no car, and has
   no play presets yet.
