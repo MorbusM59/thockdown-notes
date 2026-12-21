@@ -84,6 +84,9 @@ A number is read on one timeline (decoded media time, the player element's time,
 - **The User Guide control lit and dead after its slot closed.** Occupancy entries from unmounted slots were believed. Fixed by filtering to live slots at the read. Paths: `slotOverlay.ts`.
 - **A superseded design doc read as current produced two false "code contradicts design" findings.** Paths: `docs/adventure-game-design.md`. Lesson: check which version of a document you hold.
 
+## A layout change paints in more than one frame
+- **2026-12-21 · Holding play showed a frame or more of a shorter dock before the presets.** The row emptied its list on opening and waited for the native read, so the dock painted without rows 6 and 7 (166 px instead of 234 in a browser with a 120 ms read) until the list arrived. Introduced: 5a1f684 (PR 298). Fixed: the list is read when the dock mounts and kept; opening shows the last list at once and a fresh read only repaints the faces; before any read the six slots are inert chips in their cells. Paths: `packages/visualizer/soundkeeper/Dashboard.tsx`. Lesson: what a layout waits on is read ahead or kept; working-rules 8.6.
+
 ## A concurrent change deletes another's work in a shared file
 - **2026-12-20 · The phone's play preset buttons fell off the dock's grid** (full-width rows instead of six 2 x 2 buttons). The preset row's and preset face's rules in `soundkeeper.css` were dropped by a parallel thread's commit to the same file. Introduced 0b17fe1 (play button countdown). Fixed 9f42b6c: each preset button is placed on the dock grid by `at()` like every other dock piece, so its position no longer depends on a stylesheet rule, and the face's rules were restored. Paths: `packages/visualizer/soundkeeper/soundkeeper.css`, `Dashboard.tsx`. Lesson: lay out with the mechanism the rest of the component uses (here `at()`), and before committing, read `git diff` for deletions you did not mean to make.
 

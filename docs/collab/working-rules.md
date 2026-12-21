@@ -147,6 +147,8 @@ The full doctrine, with the incident behind each rule, is [docs/engineering-doct
 
 8.5 **User-facing text** includes only what changes what the user does: the controls, what each does, and the rules that decide what they see or hear. Leave out housekeeping (timeouts, fallbacks, recovery), however true. The User Guide is concise and uses on-screen names; a line about an interaction starts with the gesture in bold italics and a colon (***Tap:***). ThockQuest is an undocumented easter egg.
 
+8.6 **A layout change lands in one frame (Joe, 2026-12-21).** Whatever changes the layout (a row folding open or shut, a page or panel swapped, chips replaced) is committed whole in a single frame: never the new part before the old one is gone, never an empty or half-built state while something loads. Anything the new layout waits on (a native read, a worker, a measurement) is read ahead or kept from the last time, and what arrives later may only repaint inside the geometry already on screen. This is a quality gate: check it with the frame timeline method (4.7) before handing over.
+
 ## 9. Working with Joe
 
 9.1 **Paste-ready commands.** Whenever Joe has to run something, give him the exact command to paste.
