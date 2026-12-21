@@ -537,11 +537,14 @@ export function DashboardDock({ page, onOpenPool, timeLeftMs, timer, onTimerTogg
   const swallowClickRef = useRef(false)
   const presetsOpen = phone !== undefined && folds.presets
   const playPresets = phone?.playPresets
-  // The presets are read each time the row opens: the car saves and deletes them with the page away.
+  // The presets are read when the dock mounts and again each time the row
+  // opens (the car saves and deletes them with the page away). The row opens
+  // on the list last read rather than waiting for the read: a layout change
+  // lands in one frame (working-rules 8.6), and the six slots take the same
+  // cells whatever they hold, so a fresher list only repaints their faces.
   useEffect(() => {
-    if (!presetsOpen || !playPresets) return undefined
+    if (!playPresets) return undefined
     let current = true
-    setPresetList(null)
     void playPresets.read().then((list) => { if (current) setPresetList(list) }, () => {})
     return () => { current = false }
   }, [presetsOpen, playPresets])
@@ -725,7 +728,12 @@ export function DashboardDock({ page, onOpenPool, timeLeftMs, timer, onTimerTogg
           event.preventDefault()
           event.stopPropagation()
         }} onPointerDownCapture={() => { swallowClickRef.current = false }}>
-          {presetList ? Array.from({ length: PLAY_PRESET_SLOTS }, (_, index) => {
+          {Array.from({ length: PLAY_PRESET_SLOTS }, (_, index) => {
+            // Before the first read has answered, a slot is an inert chip in
+            // its cell, so the row's geometry never waits on the read.
+            if (!presetList) {
+              return <button key={`slot-${index}`} type="button" className={`${CHIP} soundkeeper-dock-full`} style={at(6, 1 + 2 * index, 2, 2)} aria-label={`Preset ${index + 1}`} disabled />
+            }
             const preset = presetList.presets[index]
             if (!preset) {
               return (
@@ -750,7 +758,7 @@ export function DashboardDock({ page, onOpenPool, timeLeftMs, timer, onTimerTogg
                 <PlayPresetFace preset={preset} stageMark={phone.stageMark} sceneMark={phone.sceneMark} />
               </TapHoldButton>
             )
-          }) : null}
+          })}
         </div>
       ) : (<>
         <button
