@@ -84,7 +84,7 @@ export function InfoDock({ target, onClose }: { target: Element | null; onClose:
   }, [target])
 
   return (
-    <div className="soundkeeper-dashboard-dock soundkeeper-info-dock" role="group" aria-label="Info">
+    <div className="soundkeeper-dashboard-dock" role="group" aria-label="Info">
       <div className="soundkeeper-info-text" style={{ gridArea: '1 / 1 / span 4 / span 12' }} aria-live="polite">
         {snapshot ? (<>
           <strong className="soundkeeper-info-title">{snapshot.title}</strong>
@@ -93,7 +93,7 @@ export function InfoDock({ target, onClose }: { target: Element | null; onClose:
       </div>
       <StepButton target={target} direction={-1} />
       <StepButton target={target} direction={1} />
-      <div className={`${CHIP} soundkeeper-dock-text soundkeeper-info-value`} style={{ gridArea: '5 / 5 / span 1 / span 6' }}>
+      <div className={`${CHIP} soundkeeper-dock-text`} style={{ gridArea: '5 / 5 / span 1 / span 6' }}>
         {snapshot?.value ?? ''}
       </div>
       <DockInfoButton active onToggle={onClose} style={{ gridArea: '5 / 11 / span 1 / span 2' }} />

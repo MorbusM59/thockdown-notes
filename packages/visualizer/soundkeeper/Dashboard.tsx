@@ -465,7 +465,7 @@ function CountdownFace({ ms }: { ms: number }) {
   const { value, unit } = compactRemaining(ms)
   return (
     <span className="soundkeeper-dock-transport-time" aria-hidden="true">
-      <span className="soundkeeper-dock-transport-value">{value}</span>
+      <span>{value}</span>
       <span className="soundkeeper-dock-transport-unit">{unit}</span>
     </span>
   )
