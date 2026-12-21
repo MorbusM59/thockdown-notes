@@ -432,10 +432,10 @@ function PlayPresetFace({ preset, stageMark, sceneMark }: { preset: PlayPreset; 
  * output available, and changes nothing else.
  *
  * On the phone a HOLD of play replaces rows 6 and 7 with the PLAY PRESETS
- * the car saves and recalls (playPresets.ts), six full buttons: a tap on a
- * preset selects it (what plays changes, nothing starts) and returns the
- * rows, a hold writes the current settings to it; a slot past the last
- * preset is a "+", written by a tap. A preset whose settings are the current
+ * the car saves and recalls (playPresets.ts), six full buttons, one per
+ * numbered slot: a tap on a preset selects it (what plays changes, nothing
+ * starts) and returns the rows, a hold writes the current settings to it;
+ * an empty slot is a "+", which a tap writes. A preset whose settings are the current
  * ones shows pressed. Its face is four icons, two by two: the soundstage,
  * the play order, the music (dimmed while out of the mix) and the
  * soundscape (dimmed while out of the mix). The back gesture returns the rows.
@@ -729,7 +729,7 @@ export function DashboardDock({ page, onOpenPool, timeLeftMs, timer, onTimerTogg
             const preset = presetList.presets[index]
             if (!preset) {
               return (
-                <button key={`slot-${index}`} type="button" className={`${CHIP} soundkeeper-dock-full`} style={at(6, 1 + 2 * index, 2, 2)} aria-label={`Preset ${index + 1}: tap to save the current settings`} onClick={() => writePreset(index)}>
+                <button key={`slot-${index}`} type="button" className={`${CHIP} soundkeeper-dock-full`} style={at(6, 1 + 2 * index, 2, 2)} aria-label={`Preset ${index + 1}, empty: tap to save the current settings here`} onClick={() => writePreset(index)}>
                   <span className="fa-solid fa-plus" aria-hidden="true" />
                 </button>
               )
