@@ -373,12 +373,21 @@ export const AudioControls = memo(function AudioControls({
     setIsPlaying(true)
   }, [])
 
-  /** Drop a song that no longer exists from both the database and the tally. */
-  const purgeMissingSong = useCallback(async (songId: number) => {
-    reportFailure('music', `song ${songId} could not be played and was removed from the library`)
-    await window.thockdownAudioPlayer?.purgeSong(songId)
+  /**
+   * A song that failed to start: dropped from the database and the tally
+   * only if its file is gone (the main process checks); a song whose file is
+   * there stays, and only this attempt is skipped. True when it was dropped.
+   */
+  const purgeMissingSong = useCallback(async (songId: number): Promise<boolean> => {
+    const purged = await window.thockdownAudioPlayer?.purgeSong(songId) ?? false
+    if (!purged) {
+      reportFailure('music', `song ${songId} could not be played; its file is there, so it was kept`)
+      return false
+    }
+    reportFailure('music', `song ${songId} could not be played and was removed from the library: its file is gone`)
     historyRef.current = forgetSong(historyRef.current, songId)
     await refreshCountsRef.current()
+    return true
   }, [])
 
   /**
@@ -401,7 +410,8 @@ export const AudioControls = memo(function AudioControls({
     // Safety limit: avoid an infinite loop if every song in the pool is missing.
     const MAX_ATTEMPTS = 50
     // Only the first request leaves the song playing; after a missing file is
-    // purged the head is simply read again.
+    // purged the head is simply read again, and a song that failed but is
+    // still there is left, so the queue moves past it.
     let leftId = currentSongRef.current?.id ?? null
     for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
       const next = await window.thockdownAudioPlayer?.nextSong({ slots, filter: filterRef.current, tags: tagsRef.current, mode: playModeRef.current, choice: choiceRef.current }, leftId)
@@ -421,7 +431,7 @@ export const AudioControls = memo(function AudioControls({
       } catch (err) {
         if (err instanceof MissingFileError) {
           // Silently purge the bad entry and try the next song.
-          await purgeMissingSong(next.id)
+          if (!(await purgeMissingSong(next.id))) leftId = next.id
           musicPlayerService.stop()
           continue
         }

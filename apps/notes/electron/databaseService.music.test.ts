@@ -1,6 +1,6 @@
 // verify: reads-temp (scripts/verify.mjs, "what a test reads from disk")
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { DatabaseService } from './databaseService'
@@ -40,6 +40,19 @@ describe('DatabaseService music sets', () => {
     await db.initialize()
     expect(db.getMusicSongTags()).toEqual([[a.id, ['Calm', 'Night']], [b.id, ['Calm']]])
     expect(db.setMusicSongTags(b.id, [])).toEqual([[a.id, ['Calm', 'Night']]])
+  })
+
+  it('purges a song only when its file is gone', async () => {
+    db = new DatabaseService(dataRoot)
+    await db.initialize()
+    const slot = FACTORY_MUSIC_SETS[0].slot
+    const there = path.join(dataRoot, 'there.mp3')
+    writeFileSync(there, '')
+    const [kept, gone] = db.addMusicSongs(slot, [there, path.join(dataRoot, 'gone.mp3')].map(indexedFile)).sort((x, y) => x.id - y.id)
+    expect(await db.purgeMissingMusicSong(kept.id)).toBe(false)
+    expect(await db.purgeMissingMusicSong(gone.id)).toBe(true)
+    expect(db.getMusicSongById(kept.id)).not.toBeNull()
+    expect(db.getMusicSongById(gone.id)).toBeNull()
   })
 
   it('narrows the pool to a library choice that fits the play order', async () => {

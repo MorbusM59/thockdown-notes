@@ -77,6 +77,19 @@ function toMusicUrl(filePath: string): string {
  * Thrown by play() when a file cannot be loaded.
  * Callers should purge the entry and pick the next song.
  */
+/**
+ * Elements this service let go of itself (a song changed, a crossfade's
+ * outgoing side closed). Emptying an element's `src` makes it report a media
+ * error, and a start still pending on it must not read that as the FILE
+ * failing: that read purged song after song from the library (2026-12-21).
+ */
+const released = new WeakSet<HTMLMediaElement>();
+
+/** A start abandoned because the service moved on, as the browser's own AbortError. */
+function supersededError(): DOMException {
+  return new DOMException('The song was replaced before it started', 'AbortError');
+}
+
 export class MissingFileError extends Error {
   constructor(public readonly filePath: string, cause?: unknown) {
     super(`Music file not found or unreadable: ${filePath}`)
@@ -657,6 +670,7 @@ export class MusicPlayerService {
 
     await new Promise<void>((resolve, reject) => {
       const onError = () => {
+        if (released.has(el)) { reject(supersededError()); return; }
         const msg = el.error
           ? `MEDIA_ERR code ${el.error.code}: ${el.error.message}`
           : 'unknown media error';
@@ -685,8 +699,8 @@ export class MusicPlayerService {
         })
         .catch((err: unknown) => {
           el.removeEventListener('error', onError);
-          if (err instanceof DOMException && err.name === 'AbortError') {
-            reject(err);
+          if ((err instanceof DOMException && err.name === 'AbortError') || released.has(el)) {
+            reject(err instanceof DOMException && err.name === 'AbortError' ? err : supersededError());
           } else {
             reject(new MissingFileError(filePath, err instanceof Error ? err : undefined));
           }
@@ -879,6 +893,7 @@ export class MusicPlayerService {
       outgoing.source.disconnect();
       outgoing.lane.disconnect();
       outgoing.element.pause();
+      released.add(outgoing.element);
       outgoing.element.src = '';
     };
     const context = outgoing.lane.context;
@@ -900,6 +915,7 @@ export class MusicPlayerService {
     }
     if (this.element) {
       this.element.pause();
+      released.add(this.element);
       this.element.src = '';
       this.element = null;
     }

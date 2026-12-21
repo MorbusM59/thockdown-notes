@@ -174,8 +174,12 @@ export type AudioPlayerApi = {
    * `previousId`, the song gone back to, in front of it.
    */
   stepBackTo(query: MusicPoolQuery, currentId: number | null, previousId: number): Promise<void>;
-  /** Permanently delete a song from the database. */
-  purgeSong(id: number): Promise<void>;
+  /**
+   * Delete a song whose FILE IS GONE from the database, and say whether it
+   * was: a song whose file is still there is kept (a failure to play it is
+   * not evidence it is missing, and a purge cannot be undone).
+   */
+  purgeSong(id: number): Promise<boolean>;
   /** Every song's Thockdown Tags (shared/songTags.ts), as [song id, tags] for each song that has any. */
   getSongTags(): Promise<Array<[number, string[]]>>;
   /** Give a song exactly `tags` (cleaned by `sanitizeTags`); returns every song's tags, as `getSongTags`. */

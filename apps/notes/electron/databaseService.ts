@@ -3760,8 +3760,17 @@ export class DatabaseService {
     db.prepare('DELETE FROM music_songs WHERE id = ?').run(id);
   }
 
-  purgeMusicSong(id: number): void {
-    this.removeMusicSong(id);
+  /** Removes the song only if its file is gone (`AudioPlayerApi.purgeSong`); true when it was removed. */
+  async purgeMissingMusicSong(id: number): Promise<boolean> {
+    const song = this.getMusicSongById(id);
+    if (!song) return false;
+    try {
+      await fs.access(song.filePath);
+      return false;
+    } catch {
+      this.removeMusicSong(id);
+      return true;
+    }
   }
 
   /**
