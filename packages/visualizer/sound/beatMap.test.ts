@@ -65,7 +65,10 @@ function match(expected: number[], shown: number[], from: number, to: number, to
   return { want: want.length, missed: missed.length, extra: extra.length }
 }
 
-describe('the rolling beat map', () => {
+// Each case plays up to two minutes of audio through the tracker in real arithmetic: 1.4-3.7 s on a quiet machine,
+// past vitest's default 5 s on a loaded CI runner (main went red on 5d0defd that way). The budget fits the work; no
+// assertion here is about time.
+describe('the rolling beat map', { timeout: 20_000 }, () => {
   it('keeps its beats while the look-ahead ends in a break, and resumes right after the break', () => {
     // Kicks, then fifteen seconds with no pulse, then kicks again: while the frontier lies in the break, the beats
     // before it are still beats; once the kicks return, so do the beats.
