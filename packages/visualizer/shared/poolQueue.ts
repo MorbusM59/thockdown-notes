@@ -120,7 +120,7 @@ export async function jumpPlayGroup(direction: -1 | 1): Promise<void> {
     return
   }
   const order = pool.playMode
-  const songs = await musicLibraryReads()?.getPool({ slots: [...pool.active], filter: pool.filter, tags: pool.tags, mode: order }) ?? []
+  const songs = await musicLibraryReads()?.getPool({ slots: [...pool.active], filter: pool.filter, tags: pool.tags, mode: order, choice: pool.narrowing?.choice ?? null }) ?? []
   const target = groupStep(songs, order, song?.id ?? null, direction)
   if (!target) return
   playFrom('dashboard')
