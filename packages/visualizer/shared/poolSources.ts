@@ -22,6 +22,15 @@ import type { MusicPoolFilter, MusicSet, PlaylistSlot } from './audioPlayer'
 
 export type LibraryChoice = ['artist', string, string?] | ['folder', string]
 
+/** A library choice read from storage or IPC, or null when it is not one. */
+export function sanitizeLibraryChoice(input: unknown): LibraryChoice | null {
+  if (!Array.isArray(input) || typeof input[1] !== 'string' || !input[1]) return null
+  if (input[0] === 'folder' && input.length === 2) return ['folder', input[1]]
+  if (input[0] === 'artist' && input.length === 2) return ['artist', input[1]]
+  if (input[0] === 'artist' && input.length === 3 && typeof input[2] === 'string') return ['artist', input[1], input[2]]
+  return null
+}
+
 export const POOL_SOURCE_SEPARATOR = ' | '
 
 export interface PoolSourceFacts {

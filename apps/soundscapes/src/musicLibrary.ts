@@ -35,8 +35,9 @@ import {
 } from '@thockdown/visualizer/shared/musicPool';
 import {
   createPoolMatcher,
+  libraryChoiceFitsPlayMode,
+  matchesLibraryChoice,
   songArtistText,
-  songAlbumText,
   songPathParts,
   isAudioFilePath,
   defaultMusicSetName,
@@ -127,7 +128,7 @@ export function poolSourcesOf(catalog: MusicCatalog): string {
 export function withDrawableLibraryChoice(catalog: MusicCatalog): MusicCatalog {
   const choice = catalog.libraryChoice;
   if (!choice) return catalog;
-  const fits = (choice[0] === 'folder') === (catalog.playMode === 'folder');
+  const fits = libraryChoiceFitsPlayMode(choice, catalog.playMode);
   if (fits) {
     const inSets = createPoolMatcher({ slots: catalog.activeSetIds, filter: EMPTY_POOL_FILTER });
     if (catalog.songs.some(song => inSets(song) && matchesLibraryChoice(song, choice))) return catalog;
@@ -135,14 +136,6 @@ export function withDrawableLibraryChoice(catalog: MusicCatalog): MusicCatalog {
   return { ...catalog, libraryChoice: undefined };
 }
 
-/** Whether `song` is under `choice`: its artist (and album), or at or below its folder. */
-export function matchesLibraryChoice(song: CatalogSong, choice: LibraryChoice): boolean {
-  if (choice[0] === 'artist') {
-    return songArtistText(song) === choice[1] && (choice[2] === undefined || songAlbumText(song) === choice[2]);
-  }
-  const folder = songPathParts(song.filePath).slice(0, -1).join('/');
-  return folder === choice[1] || folder.startsWith(choice[1] + '/');
-}
 
 /** The catalog narrowed to `choice`, or widened back with null; the play mode, sets, tags and filter stay. */
 export function withLibraryChoice(catalog: MusicCatalog, choice: LibraryChoice | null): MusicCatalog {

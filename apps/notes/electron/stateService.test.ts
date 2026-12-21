@@ -73,6 +73,14 @@ describe('StateService app-state field round-trip', () => {
     expect((await new StateService(dataRoot).loadAppState()).menu?.musicPoolTags).toEqual(['Calm', 'Night'])
   })
 
+  it('persists the library choice narrowing the music pool across a restart, and drops a malformed one', async () => {
+    const menu = { sidebarMode: 'date' as const, selectedMonths: [], selectedYears: [], searchQuery: '' }
+    await new StateService(dataRoot).saveAppState({ selectedNoteId: null, menu: { ...menu, musicLibraryChoice: ['artist', 'Ann', 'First'] } })
+    expect((await new StateService(dataRoot).loadAppState()).menu?.musicLibraryChoice).toEqual(['artist', 'Ann', 'First'])
+    await new StateService(dataRoot).saveAppState({ selectedNoteId: null, menu: { ...menu, musicLibraryChoice: ['folder'] as never } })
+    expect((await new StateService(dataRoot).loadAppState()).menu?.musicLibraryChoice).toBeNull()
+  })
+
   it('persists the spell checker\'s active dictionaries and spell-check colour across a restart', async () => {
     const menu = { sidebarMode: 'date' as const, selectedMonths: [], selectedYears: [], searchQuery: '' }
     await new StateService(dataRoot).saveAppState({ selectedNoteId: null, menu })

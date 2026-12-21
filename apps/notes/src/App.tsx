@@ -29,6 +29,7 @@ import {
 } from '@thockdown/visualizer/shared/audioPlayer'
 import { readPanelsShown, setPanelsShown } from '@thockdown/visualizer/visualizer/panelsShown'
 import { sanitizeTags } from '@thockdown/visualizer/shared/songTags'
+import { sanitizeLibraryChoice, type LibraryChoice } from '@thockdown/visualizer/shared/poolSources'
 
 /** No Thockdown Tag narrows the pool; one array, so a render without tags hands AudioControls the same value. */
 const NO_POOL_TAGS: string[] = []
@@ -2478,6 +2479,8 @@ function App() {
   const [musicPoolFilter, setMusicPoolFilter] = useState<MusicPoolFilter>(EMPTY_POOL_FILTER)
   // The Thockdown Tags narrowing the music pool (shared/songTags.ts), picked from the dashboard's pool line.
   const [musicPoolTags, setMusicPoolTags] = useState<string[]>(NO_POOL_TAGS)
+  // The library choice narrowing the music pool (an artist, album or folder), from a pool list divider.
+  const [musicLibraryChoice, setMusicLibraryChoice] = useState<LibraryChoice | null>(null)
   const [musicPlayMode, setMusicPlayModeState] = useState<PlayMode>('mix')
   // The order kept while the mix plays (musicPool.ts's PlayOrder): choosing an
   // order records it, so switching the mix off returns to it.
@@ -3493,6 +3496,7 @@ function App() {
       musicActiveSlots,
       musicPoolFilter,
       musicPoolTags,
+      musicLibraryChoice,
       musicPlayMode,
       musicPlayOrder,
       musicChannel,
@@ -3646,6 +3650,7 @@ function App() {
     musicActiveSlots,
     musicPoolFilter,
     musicPoolTags,
+    musicLibraryChoice,
     musicPlayMode,
     musicPlayOrder,
     musicChannel,
@@ -5456,6 +5461,7 @@ ${markdownHtml}
             }
             if (appState.menu.musicPoolFilter) setMusicPoolFilter(sanitizePoolFilter(appState.menu.musicPoolFilter))
             if (appState.menu.musicPoolTags) setMusicPoolTags(sanitizeTags(appState.menu.musicPoolTags))
+            setMusicLibraryChoice(sanitizeLibraryChoice(appState.menu.musicLibraryChoice))
             if (appState.menu.musicPlayMode) setMusicPlayModeState(sanitizePlayMode(appState.menu.musicPlayMode))
             setMusicPlayOrder(sanitizePlayOrder(appState.menu.musicPlayOrder ?? appState.menu.musicPlayMode))
             setMusicChannel(appState.menu.musicChannel ?? true)
@@ -9469,6 +9475,8 @@ ${markdownHtml}
                 // A scheduled run plays its own composition, which no live tag narrows.
                 poolTags={runEntry !== null ? NO_POOL_TAGS : musicPoolTags}
                 onPoolTagsChange={setMusicPoolTags}
+                libraryChoice={runEntry !== null ? null : musicLibraryChoice}
+                onLibraryChoiceChange={setMusicLibraryChoice}
                 playMode={musicPlayMode}
                 onPlayModeChange={setMusicPlayMode}
                 playOrder={musicPlayOrder}

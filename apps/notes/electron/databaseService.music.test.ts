@@ -42,6 +42,26 @@ describe('DatabaseService music sets', () => {
     expect(db.setMusicSongTags(b.id, [])).toEqual([[a.id, ['Calm', 'Night']]])
   })
 
+  it('narrows the pool to a library choice that fits the play order', async () => {
+    db = new DatabaseService(dataRoot)
+    await db.initialize()
+    const slot = FACTORY_MUSIC_SETS[0].slot
+    const file = (filePath: string, artist: string, album: string) => ({ filePath, title: filePath, artist, album, durationSec: 0 })
+    const [a, b, c] = db.addMusicSongs(slot, [
+      file('/m/one/a.mp3', 'Ann', 'First'),
+      file('/m/one/deep/b.mp3', 'Ann', 'Second'),
+      file('/m/two/c.mp3', 'Bob', 'First'),
+    ]).sort((x, y) => x.id - y.id)
+    const pool = (choice: unknown, mode: 'artist' | 'folder' = 'artist') => db.getMusicPool({ slots: [slot], filter: EMPTY_POOL_FILTER, mode, choice: choice as never }).map((song) => song.id).sort()
+    expect(pool(['artist', 'Ann'])).toEqual([a.id, b.id])
+    expect(pool(['artist', 'Ann', 'Second'])).toEqual([b.id])
+    expect(pool(['folder', 'm/one'], 'folder')).toEqual([a.id, b.id])
+    expect(pool(['folder', 'm/on'], 'folder')).toEqual([])
+    // A choice the play order cannot draw does not narrow, nor does a malformed one.
+    expect(pool(['folder', 'm/one'], 'artist')).toEqual([a.id, b.id, c.id])
+    expect(pool(['artist'])).toEqual([a.id, b.id, c.id])
+  })
+
   it('creates the factory sets and appends user-created sets', async () => {
     db = new DatabaseService(dataRoot)
     await db.initialize()

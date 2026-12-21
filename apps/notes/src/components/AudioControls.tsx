@@ -7,7 +7,7 @@ import { mixHeard, switchMusicChannel, switchSoundscapeChannel } from '@thockdow
 
 import type { MusicPoolFilter, MusicSet, MusicSongEntry, PlaylistSlot, PlaylistCountsResult } from '@thockdown/visualizer/shared/audioPlayer'
 import type { PlayMode, PlayOrder } from '@thockdown/visualizer/shared/musicPool'
-import { createPoolMatcher, samePoolFilter, songAlbumText, songArtistText, songTitleText } from '@thockdown/visualizer/shared/audioPlayer'
+import { createPoolMatcher, libraryChoiceFitsPlayMode, samePoolFilter, songAlbumText, songArtistText, songTitleText } from '@thockdown/visualizer/shared/audioPlayer'
 import {
   AUDIO_GRID_COLUMNS,
   emptyPlaylistCounts,
@@ -37,7 +37,7 @@ import { reportFailure } from '@thockdown/audio/healthLog'
 import { musicPlayerService, MissingFileError, resolveSeekPress } from '@thockdown/visualizer/sound/MusicPlayerService'
 import { publishNowPlaying, type MusicAddSource, type SongTags, type SoundLevels } from '@thockdown/visualizer/sound/nowPlaying'
 import { sameTag, tagsIn, withTag } from '@thockdown/visualizer/shared/songTags'
-import { poolSourcesText } from '@thockdown/visualizer/shared/poolSources'
+import { poolSourcesText, type LibraryChoice } from '@thockdown/visualizer/shared/poolSources'
 // Playback resumed from the previous session (the initialWasPlaying restore
 // below) starts at silence behind a closed low-pass and ramps up over this span.
 import { RESTORE_FADE_IN_SEC } from '@thockdown/soundscape/audioOutputBus'
@@ -120,6 +120,9 @@ export interface AudioControlsProps {
   /** The Thockdown Tags every song in the pool carries (shared/songTags.ts). */
   poolTags: readonly string[]
   onPoolTagsChange: (tags: string[]) => void
+  /** The library choice narrowing the pool (a pool list divider's artist, album or folder), or null. */
+  libraryChoice: LibraryChoice | null
+  onLibraryChoiceChange: (choice: LibraryChoice | null) => void
   /** The order the pool plays in (musicPool.ts's PlayMode). */
   playMode: PlayMode
   onPlayModeChange: (mode: PlayMode, order?: PlayOrder) => void
@@ -189,6 +192,8 @@ export const AudioControls = memo(function AudioControls({
   onPoolFilterChange,
   poolTags,
   onPoolTagsChange,
+  libraryChoice,
+  onLibraryChoiceChange,
   playMode,
   onPlayModeChange,
   playOrder,
@@ -236,6 +241,8 @@ export const AudioControls = memo(function AudioControls({
   filterRef.current = poolFilter
   const tagsRef = useRef(poolTags)
   tagsRef.current = poolTags
+  const choiceRef = useRef(libraryChoice)
+  choiceRef.current = libraryChoice
   // EVERY SONG'S THOCKDOWN TAGS (shared/songTags.ts), read from the library at
   // start and after every change to them or to the songs (`counts`), and
   // published as NowPlaying's songTags.
@@ -397,7 +404,7 @@ export const AudioControls = memo(function AudioControls({
     // purged the head is simply read again.
     let leftId = currentSongRef.current?.id ?? null
     for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
-      const next = await window.thockdownAudioPlayer?.nextSong({ slots, filter: filterRef.current, tags: tagsRef.current, mode: playModeRef.current }, leftId)
+      const next = await window.thockdownAudioPlayer?.nextSong({ slots, filter: filterRef.current, tags: tagsRef.current, mode: playModeRef.current, choice: choiceRef.current }, leftId)
       leftId = null
       if (!next) {
         // An empty pool (a filter nothing matches) pauses with the song kept,
@@ -450,7 +457,7 @@ export const AudioControls = memo(function AudioControls({
 
       // The interrupted song goes to the queue's head and the one gone back
       // to in front of it, so NEXT returns to the interrupted song.
-      await window.thockdownAudioPlayer?.stepBackTo({ slots: poolSlotsRef.current, filter: filterRef.current, tags: tagsRef.current, mode: playModeRef.current }, currentSongRef.current?.id ?? null, song.id)
+      await window.thockdownAudioPlayer?.stepBackTo({ slots: poolSlotsRef.current, filter: filterRef.current, tags: tagsRef.current, mode: playModeRef.current, choice: choiceRef.current }, currentSongRef.current?.id ?? null, song.id)
       // Commit the cursor move before playing, so playSong does not re-record
       // (and thereby truncate) the entries being walked.
       historyRef.current = step.history
@@ -616,7 +623,7 @@ export const AudioControls = memo(function AudioControls({
     if (isCrossingSongRef.current || currentSongRef.current?.id === id) return
     isCrossingSongRef.current = true
     try {
-      const song = await window.thockdownAudioPlayer?.chooseSong({ slots: poolSlotsRef.current, filter: filterRef.current, tags: tagsRef.current, mode: playModeRef.current }, currentSongRef.current?.id ?? null, id) ?? entry
+      const song = await window.thockdownAudioPlayer?.chooseSong({ slots: poolSlotsRef.current, filter: filterRef.current, tags: tagsRef.current, mode: playModeRef.current, choice: choiceRef.current }, currentSongRef.current?.id ?? null, id) ?? entry
       if (!song) return
       try {
         await playSong(song)
@@ -731,7 +738,7 @@ export const AudioControls = memo(function AudioControls({
     // song: a song chosen from outside the pool plays until the pool next changes.
     const song = currentSongRef.current
     if (!song) return
-    const query = { slots: activeSlots, filter: poolFilter, tags: poolTags }
+    const query = { slots: activeSlots, filter: poolFilter, tags: poolTags, choice: libraryChoice }
     // The song's tags as they are now: the entry playing was read before any edit since.
     const customTags = songTags ? [...songTags.bySong.get(song.id) ?? []] : song.customTags
     if (createPoolMatcher(query)({ ...song, customTags })) return
@@ -747,7 +754,7 @@ export const AudioControls = memo(function AudioControls({
       setCurrentSong(null)
     })()
     // eslint-disable-next-line react-hooks/exhaustive-deps -- isPlaying and the song are read, not watched (above)
-  }, [activeSlots, poolFilter, poolTags, songTags, currentSongSetIds, counts, advanceToNextSong, scheduleEntryId])
+  }, [activeSlots, poolFilter, poolTags, libraryChoice, songTags, currentSongSetIds, counts, advanceToNextSong, scheduleEntryId])
 
   const addPathsToMusicSet = useCallback(async (slot: PlaylistSlot, paths: string[]): Promise<boolean> => {
     if (paths.length === 0) return false
@@ -1012,12 +1019,34 @@ export const AudioControls = memo(function AudioControls({
   }, [onPoolTagsChange])
   const songTagsLibraryRef = useRef<readonly string[]>([])
   songTagsLibraryRef.current = songTags?.library ?? []
-  // The desktop narrows by tags alone (no library choice), named as the phone names its pool.
+  // THE LIBRARY CHOICE (a pool list divider's tap), as on the phone: it
+  // narrows the pool, and is a new pool for the pool-following effect.
+  const narrowPool = useCallback((choice: LibraryChoice | null) => {
+    choiceRef.current = choice
+    onLibraryChoiceChange(choice)
+  }, [onLibraryChoiceChange])
+  const clearPoolNarrowing = useCallback(() => {
+    narrowPool(null)
+    clearPoolTags()
+  }, [narrowPool, clearPoolTags])
+  // A choice no divider can draw is dropped, as the phone's withDrawableLibraryChoice does on
+  // every commit: the wrong kind for the play order, or no song of the active sets under it.
+  useEffect(() => {
+    const choice = libraryChoice
+    if (!choice) return
+    if (!libraryChoiceFitsPlayMode(choice, playMode)) { narrowPool(null); return }
+    let current = true
+    void window.thockdownAudioPlayer?.getPool({ slots: activeSlots, filter: { query: '', enabled: false }, mode: playMode, choice }).then((pool) => {
+      if (current && pool.length === 0 && choiceRef.current === choice) narrowPool(null)
+    })
+    return () => { current = false }
+  }, [libraryChoice, playMode, activeSlots, counts, narrowPool])
+  // Named as the phone names its pool.
   const publishedPool = useMemo(() => ({
     active: activeSlots, counts, filter: poolFilter, playMode, playOrder, tags: poolTags,
-    narrowing: { choice: null, tags: poolTags, sources: poolSourcesText({ sets: musicSets, activeSetIds: activeSlots, tags: poolTags, filter: poolFilter }) },
+    narrowing: { choice: libraryChoice, tags: poolTags, sources: poolSourcesText({ sets: musicSets, activeSetIds: activeSlots, choice: libraryChoice, tags: poolTags, filter: poolFilter }) },
     // eslint-disable-next-line react-hooks/exhaustive-deps -- songTags: a new pool when any song's tags change, so the lists re-read it and its songs carry their tags
-  }), [activeSlots, counts, poolFilter, playMode, playOrder, poolTags, musicSets, songTags])
+  }), [activeSlots, counts, poolFilter, playMode, playOrder, poolTags, libraryChoice, musicSets, songTags])
   const publishedLevels = useMemo(() => ({ volume, reverb: reverbAmount, room: reverbRoom }), [volume, reverbAmount, reverbRoom])
   const publishedSetLevel = useCallback((level: keyof SoundLevels, fraction: number) => { mediaActionsRef.current.setLevel(level, fraction) }, [])
   useEffect(() => {
@@ -1041,7 +1070,8 @@ export const AudioControls = memo(function AudioControls({
       setPoolFilter,
       addPoolTag,
       clearPoolTags,
-      clearPoolNarrowing: clearPoolTags,
+      narrowPool,
+      clearPoolNarrowing,
       songTags,
       // The desktop's way to like a song is still to be designed.
       likeSong: null,
@@ -1079,6 +1109,8 @@ export const AudioControls = memo(function AudioControls({
     setPoolFilter,
     addPoolTag,
     clearPoolTags,
+    narrowPool,
+    clearPoolNarrowing,
     songTags,
     publishedLevels,
     publishedSetLevel,

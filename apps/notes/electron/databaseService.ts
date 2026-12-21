@@ -111,8 +111,11 @@ import {
   poolFilterPassesAll,
   MUSIC_SET_ICON_PATTERN,
   createPoolFilterMatcher,
+  libraryChoiceFitsPlayMode,
+  matchesLibraryChoice,
   sanitizePoolFilter,
 } from '@thockdown/visualizer/shared/audioPlayer';
+import { sanitizeLibraryChoice } from '@thockdown/visualizer/shared/poolSources';
 
 const require = createRequire(import.meta.url);
 let BetterSqlite3: typeof import('better-sqlite3');
@@ -3764,7 +3767,8 @@ export class DatabaseService {
   /**
    * THE POOL, in queue order (`shared/musicPool.ts`), as rows with their
    * entries: the songs of the active slots that pass the filter and carry
-   * every Thockdown Tag the query names (`shared/songTags.ts`). The ONE
+   * every Thockdown Tag the query names (`shared/songTags.ts`), under the
+   * library choice it names when that fits the play order. The ONE
    * definition of which songs are in it: the next song, the list the
    * visualizer draws and a chosen song all read it. It searches title,
    * artist and album tags, so the filter is applied here rather than in SQL;
@@ -3788,8 +3792,10 @@ export class DatabaseService {
     const matches = poolFilterPassesAll(filter) ? null : createPoolFilterMatcher(filter);
     const tags = sanitizeTags(query.tags);
     const mode = sanitizePlayMode(query.mode);
-    const admitted = matches || tags.length
-      ? songs.filter((song) => (!matches || matches(song)) && carriesTags(song.customTags, tags))
+    const named = sanitizeLibraryChoice(query.choice);
+    const choice = named && libraryChoiceFitsPlayMode(named, mode) ? named : null;
+    const admitted = matches || tags.length || choice
+      ? songs.filter((song) => (!matches || matches(song)) && carriesTags(song.customTags, tags) && (!choice || matchesLibraryChoice(song, choice)))
       : songs;
     // One entry per recording, as on the phone; folder order plays every file where it lies.
     return queueOrder(mode === 'folder' ? admitted : oneEntryPerRecording(admitted), mode);

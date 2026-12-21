@@ -2,6 +2,7 @@ import type { InvokeChannels } from './ipcContract';
 import { sanitizeDocumentText } from './textSanitization';
 import type { PlayMode } from './musicPool';
 import { carriesTags } from './songTags';
+import type { LibraryChoice } from './poolSources';
 // Shared types and IPC channel names for the music player feature.
 
 export const AUDIO_PLAYER_CHANNELS = {
@@ -365,7 +366,8 @@ export const EMPTY_POOL_FILTER: MusicPoolFilter = { query: '', enabled: false };
  * songTags.ts); `mode` is the order they play in (musicPool.ts's PlayMode,
  * the mix when absent).
  */
-export type MusicPoolQuery = { slots: PlaylistSlot[]; filter: MusicPoolFilter; tags?: readonly string[]; mode?: PlayMode };
+/** What decides the pool: its sets, filter and tags, and the library choice narrowing it (an artist, album or folder; none when absent). */
+export type MusicPoolQuery = { slots: PlaylistSlot[]; filter: MusicPoolFilter; tags?: readonly string[]; mode?: PlayMode; choice?: LibraryChoice | null };
 
 /** Whether the filter lets every song through: switched off, or with nothing to match. */
 export function poolFilterPassesAll(filter: MusicPoolFilter): boolean {
@@ -382,7 +384,23 @@ export function createPoolMatcher(query: MusicPoolQuery): (song: Pick<MusicSongE
   const slots = new Set(query.slots);
   const passes = createPoolFilterMatcher(query.filter);
   const tags = query.tags ?? [];
-  return (song) => song.setIds.some((id) => slots.has(id)) && passes(song) && carriesTags(song.customTags, tags);
+  const choice = query.choice ?? null;
+  return (song) => song.setIds.some((id) => slots.has(id)) && passes(song) && carriesTags(song.customTags, tags)
+    && (choice === null || matchesLibraryChoice(song, choice));
+}
+
+/** Whether `song` is under `choice`: its artist (and album), or at or below its folder. */
+export function matchesLibraryChoice(song: Pick<MusicSongEntry, 'artist' | 'album' | 'filePath'>, choice: LibraryChoice): boolean {
+  if (choice[0] === 'artist') {
+    return songArtistText(song) === choice[1] && (choice[2] === undefined || songAlbumText(song) === choice[2]);
+  }
+  const folder = songPathParts(song.filePath).slice(0, -1).join('/');
+  return folder === choice[1] || folder.startsWith(choice[1] + '/');
+}
+
+/** Whether a library choice can be drawn in `mode`: a folder only in folder order, an artist or album only in the others. */
+export function libraryChoiceFitsPlayMode(choice: LibraryChoice, mode: PlayMode): boolean {
+  return (choice[0] === 'folder') === (mode === 'folder');
 }
 
 export function samePoolFilter(a: MusicPoolFilter, b: MusicPoolFilter): boolean {

@@ -42,7 +42,7 @@ export type NowPlaying = {
     tags: readonly string[]
     /**
      * What narrows the pool beyond its sets and filter: the library choice
-     * (an artist, an album or a folder; the phone only) and the tags of
+     * (an artist, an album or a folder) and the tags of
      * every kind (on the phone the car's genres too), with the whole pool
      * named in one line (`shared/poolSources.ts`'s `poolSourcesText`).
      */
@@ -50,7 +50,7 @@ export type NowPlaying = {
   /**
    * Narrow the pool to a library choice (a pool list divider's tap), or
    * widen it back with null; `clearPoolNarrowing` also drops the tags. Absent
-   * where the app has no library choice (the desktop), and the dividers stay inert.
+   * where an app has no library choice, and the dividers stay inert.
    */
   narrowPool?: (choice: LibraryChoice | null) => void
   clearPoolNarrowing?: () => void
