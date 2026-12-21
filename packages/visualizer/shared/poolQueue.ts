@@ -11,7 +11,8 @@
  * filter. A read that a later one overtakes is dropped.
  *
  * Nothing is read while nobody listens: the first subscriber starts the
- * watch and the last one ends it, so a closed list costs nothing.
+ * watch and the last one ends it, so a closed list costs nothing. The last
+ * answer is kept across that, so a list opened again starts from it.
  */
 import { readNowPlaying, subscribeNowPlaying } from '../sound/nowPlaying'
 import { playFrom } from '../sound/mixTransport'
@@ -61,7 +62,9 @@ function startWatch(): () => void {
     request += 1
     unsubscribe()
     unsubscribeFilter()
-    state = { songs: null }
+    // The last answer is KEPT, so a list opened again draws whole in its first
+    // frame from it while the fresh read runs (rule 8.6): clearing it drew one
+    // frame of an empty pool list before the read answered.
   }
 }
 
