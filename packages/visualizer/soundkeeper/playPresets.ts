@@ -1,7 +1,8 @@
 /**
  * THE PLAY PRESETS: the listening snapshots the car saves and recalls
- * (ListeningPresets.java), kept natively in their stored order, and shown on
- * the phone's dock by a hold of play (Dashboard.tsx). Each app that has them
+ * (ListeningPresets.java), kept natively in PLAY_PRESET_SLOTS numbered slots
+ * that the phone's dock (a hold of play, Dashboard.tsx) and the car number
+ * alike; a slot is empty or holds a preset. Each app that has them
  * supplies the port; the desktop has none.
  *
  * A preset's dock face reads four of its settings: the soundstage, the play
@@ -10,7 +11,7 @@
  */
 import type { PlayMode } from '@thockdown/visualizer/shared/musicPool'
 
-/** How many presets the dock's row shows; the slots past the last preset show as "+". */
+/** How many slots there are (ListeningPresets.SLOTS); an empty one shows as "+" on the dock. */
 export const PLAY_PRESET_SLOTS = 6
 
 export interface PlayPreset {
@@ -23,7 +24,8 @@ export interface PlayPreset {
 }
 
 export interface PlayPresetList {
-  presets: readonly PlayPreset[]
+  /** One per slot, PLAY_PRESET_SLOTS long; null for an empty slot. */
+  presets: readonly (PlayPreset | null)[]
   /** The index of the preset whose settings are the current ones, or -1. */
   active: number
 }
@@ -32,7 +34,7 @@ export interface PlayPresetsPort {
   read(): Promise<PlayPresetList>
   /** Selects the preset: what plays changes as it says, nothing starts. */
   recall(id: string): void
-  /** Writes the current settings to the preset at `index`, or past the last one a new preset. */
+  /** Writes the current settings to slot `index`, filled or empty. */
   write(index: number): Promise<PlayPresetList>
 }
 
@@ -55,9 +57,10 @@ export function playPresetOf(raw: unknown): PlayPreset | null {
   }
 }
 
-/** The native answer (`{ presets, active }`) as a list, dropping what is not a preset. */
+/** The native answer (`{ presets, active }`) as one entry per slot, anything that is not a preset an empty slot. */
 export function playPresetListOf(raw: { presets?: unknown; active?: unknown }): PlayPresetList {
-  const presets = (Array.isArray(raw.presets) ? raw.presets : []).map(playPresetOf).filter((preset): preset is PlayPreset => preset !== null)
-  const active = typeof raw.active === 'number' && raw.active < presets.length ? raw.active : -1
+  const stored = Array.isArray(raw.presets) ? raw.presets : []
+  const presets = Array.from({ length: PLAY_PRESET_SLOTS }, (_, slot) => playPresetOf(stored[slot]))
+  const active = typeof raw.active === 'number' && presets[raw.active] ? raw.active : -1
   return { presets, active }
 }

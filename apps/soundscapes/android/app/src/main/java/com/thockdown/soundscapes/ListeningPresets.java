@@ -7,13 +7,23 @@ import org.json.JSONObject;
 import java.util.TreeSet;
 import java.util.UUID;
 
-/** Shared listening snapshots. Storage order determines the displayed number.
- * No active pointer, song, position, timer or rotation belongs to a snapshot. */
+/**
+ * Shared listening snapshots in SLOTS fixed slots, numbered 1..SLOTS the
+ * same on the phone's dock and in the car; a slot is empty (null) or holds
+ * `{ id, settings }`. A list stored before the slots (no holes, any length)
+ * reads as its first SLOTS entries in slots 1..N.
+ * No active pointer, song, position, timer or rotation belongs to a snapshot.
+ */
 final class ListeningPresets {
-    private final JSONArray entries;
+    static final int SLOTS = 6;
+    private final JSONArray entries = new JSONArray();
 
     ListeningPresets(String json) throws JSONException {
-        entries = new JSONArray(json);
+        JSONArray stored = new JSONArray(json);
+        for (int i = 0; i < SLOTS; i++) {
+            JSONObject entry = i < stored.length() ? stored.optJSONObject(i) : null;
+            entries.put(entry != null && entry.has("id") && entry.has("settings") ? entry : JSONObject.NULL);
+        }
     }
 
     static ListeningPresets load(Context context) throws JSONException {
@@ -52,16 +62,28 @@ final class ListeningPresets {
             .put("musicOn", musicOn).put("sceneOn", sceneOn);
     }
 
-    int size() { return entries.length(); }
+    /** Whether slot `index` (0-based) holds a preset. */
+    boolean filled(int index) { return index >= 0 && index < SLOTS && !entries.isNull(index); }
+
+    /** The filled slots, in slot order. */
+    java.util.List<Integer> filledSlots() {
+        java.util.List<Integer> slots = new java.util.ArrayList<>();
+        for (int i = 0; i < SLOTS; i++) if (filled(i)) slots.add(i);
+        return slots;
+    }
 
     private static final int DASHBOARD_SLOTS = 3;
-    int suggestedCount() { return Math.min(size(), DASHBOARD_SLOTS); }
-    boolean suggestResume() { return size() < DASHBOARD_SLOTS; }
+    /** The car's dashboard suggestions: the first DASHBOARD_SLOTS filled slots. */
+    java.util.List<Integer> suggested() {
+        java.util.List<Integer> slots = filledSlots();
+        return slots.subList(0, Math.min(slots.size(), DASHBOARD_SLOTS));
+    }
+    boolean suggestResume() { return filledSlots().size() < DASHBOARD_SLOTS; }
 
     String id(int index) throws JSONException { return entries.getJSONObject(index).getString("id"); }
 
     JSONObject find(String id) throws JSONException {
-        for (int i = 0; i < size(); i++) if (id(i).equals(id)) return settings(i);
+        for (int i : filledSlots()) if (id(i).equals(id)) return settings(i);
         return null;
     }
 
@@ -83,31 +105,29 @@ final class ListeningPresets {
         return entries.getJSONObject(index).getJSONObject("settings");
     }
 
+    /** The slot whose settings are `current`, or -1. */
     int match(JSONObject current) throws JSONException {
         String key = current.toString();
-        for (int i = 0; i < size(); i++) if (settings(i).toString().equals(key)) return i;
+        for (int i : filledSlots()) if (settings(i).toString().equals(key)) return i;
         return -1;
     }
 
-    void save(JSONObject current) throws JSONException {
-        if (match(current) < 0) entries.put(new JSONObject().put("id", UUID.randomUUID().toString()).put("settings", current));
-    }
-
     /**
-     * The phone's dock writes a preset in place (Dashboard.tsx, a hold of
-     * play): `current` replaces the settings at `index`, keeping its id, or
-     * past the last preset is added after it. Unlike `save` it writes even
-     * when another preset holds the same settings: the listener chose the slot.
+     * Saves `current` to slot `index`, the listener's choice (the phone's dock,
+     * the car's "Save to a slot"): a filled slot keeps its id, an empty one gets
+     * a new one. It writes even when another slot holds the same settings.
      */
     void write(int index, JSONObject current) throws JSONException {
-        if (index >= 0 && index < size()) entries.getJSONObject(index).put("settings", current);
-        else entries.put(new JSONObject().put("id", UUID.randomUUID().toString()).put("settings", current));
+        if (index < 0 || index >= SLOTS) return;
+        if (filled(index)) entries.getJSONObject(index).put("settings", current);
+        else entries.put(index, new JSONObject().put("id", UUID.randomUUID().toString()).put("settings", current));
     }
 
+    /** Empties the slot holding the preset `id`; the other slots keep their numbers. */
     void remove(String id) throws JSONException {
-        for (int i = 0; i < size(); i++) {
+        for (int i : filledSlots()) {
             if (id(i).equals(id)) {
-                entries.remove(i);
+                entries.put(i, JSONObject.NULL);
                 return;
             }
         }

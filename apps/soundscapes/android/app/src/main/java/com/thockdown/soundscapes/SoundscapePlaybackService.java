@@ -478,11 +478,11 @@ public class SoundscapePlaybackService extends MediaBrowserService {
         if (id == null) return "-";
         if (CarTags.menuKind(id) != null) return id;
         for (String known : new String[]{ROOT_ID, SUGGESTED_ID, CONTROLS_ID, LIBRARY_ID,
-                FILTERS_ID, SOUNDSCAPES_ID, ARTISTS_ID, FOLDERS_ID, SETS_ID, DELETE_MENU,
-                OPEN_PLAYER, SoundkeeperApplication.PHONE, SAVE}) {
+                FILTERS_ID, SOUNDSCAPES_ID, ARTISTS_ID, FOLDERS_ID, SETS_ID, DELETE_MENU, SAVE_MENU,
+                OPEN_PLAYER, SoundkeeperApplication.PHONE}) {
             if (known.equals(id)) return known;
         }
-        for (String prefix : new String[]{PRESET, DELETE_PRESET, SET_PREFIX, CarLibrary.PREFIX,
+        for (String prefix : new String[]{PRESET, DELETE_PRESET, SAVE_SLOT, SET_PREFIX, CarLibrary.PREFIX,
                 CarTags.PREFIX, FILTER_PREFIX, CONTROL_PREFIX}) {
             if (id.startsWith(prefix)) return prefix + "*";
         }
@@ -606,7 +606,7 @@ public class SoundscapePlaybackService extends MediaBrowserService {
             } catch (org.json.JSONException invalid) {
                 android.util.Log.w("Soundkeeper", "Cannot read tags", invalid);
             }
-        } else if (CONTROLS_ID.equals(parentId) || DELETE_MENU.equals(parentId) || SUGGESTED_ID.equals(parentId)) {
+        } else if (CONTROLS_ID.equals(parentId) || DELETE_MENU.equals(parentId) || SAVE_MENU.equals(parentId) || SUGGESTED_ID.equals(parentId)) {
             try {
                 homeItems(items, parentId);
             } catch (org.json.JSONException invalid) {
@@ -659,7 +659,8 @@ public class SoundscapePlaybackService extends MediaBrowserService {
     }
     private static final int TILE_PX = 256;
     private static final String PRESET = "home:recall:";
-    private static final String SAVE = "home:save";
+    private static final String SAVE_MENU = "home:save-menu";
+    private static final String SAVE_SLOT = "home:save:";
     private static final String DELETE_MENU = "home:delete-menu";
     private static final String DELETE_PRESET = "home:delete:";
 
@@ -668,6 +669,7 @@ public class SoundscapePlaybackService extends MediaBrowserService {
         if (running == null) return;
         running.notifyChildrenChanged(CONTROLS_ID);
         running.notifyChildrenChanged(DELETE_MENU);
+        running.notifyChildrenChanged(SAVE_MENU);
         running.notifyChildrenChanged(SUGGESTED_ID);
     }
 
@@ -675,8 +677,18 @@ public class SoundscapePlaybackService extends MediaBrowserService {
         if (running != null) running.notifyChildrenChanged(CONTROLS_ID);
     }
 
+    /**
+     * The car's presets (ListeningPresets: six numbered slots, shared with the
+     * phone's dock). The Presets list shows the phone's own settings (while
+     * projected), then every filled slot by its number, then "Save to a slot"
+     * and "Delete a preset", each a menu: saving lists all six slots, a filled
+     * one overwritten and an empty one filled by a tap; deleting lists the
+     * filled ones and leaves an empty slot. The dashboard suggests the first
+     * three filled slots, and Resume while fewer than three are filled.
+     */
     private void homeItems(List<MediaBrowser.MediaItem> items, String parentId) throws org.json.JSONException {
         boolean deleting = DELETE_MENU.equals(parentId);
+        boolean saving = SAVE_MENU.equals(parentId);
         boolean suggested = SUGGESTED_ID.equals(parentId);
         ListeningPresets presets = ListeningPresets.load(this);
         if (suggested && presets.suggestResume()) {
@@ -684,17 +696,23 @@ public class SoundscapePlaybackService extends MediaBrowserService {
             items.add(browseRow(OPEN_PLAYER, "Resume playback", null, icons().action("fa-play", false)));
         }
         LibraryView library = LibraryView.of(music.catalog());
+        if (saving) {
+            for (int i = 0; i < ListeningPresets.SLOTS; i++) {
+                if (presets.filled(i)) addPreset(items, library, SAVE_SLOT + i, presets.settings(i), i);
+                else items.add(browseRow(SAVE_SLOT + i, (i + 1) + " \u00b7 Empty: tap to save here", null, icons().action("fa-plus", false)));
+            }
+            return;
+        }
         if (!deleting && !suggested) {
             org.json.JSONObject phone = SoundkeeperApplication.phonePreset(this);
-            if (phone != null) addPreset(items, library, SoundkeeperApplication.PHONE, phone);
+            if (phone != null) addPreset(items, library, SoundkeeperApplication.PHONE, phone, -1);
         }
-        int count = suggested ? presets.suggestedCount() : presets.size();
-        for (int i = 0; i < count; i++) {
-            addPreset(items, library, (deleting ? DELETE_PRESET : PRESET) + presets.id(i), presets.settings(i));
+        for (int i : suggested ? presets.suggested() : presets.filledSlots()) {
+            addPreset(items, library, (deleting ? DELETE_PRESET : PRESET) + presets.id(i), presets.settings(i), i);
         }
         if (!deleting && !suggested) {
-            items.add(browseRow(SAVE, "Tap to save", null, icons().action("fa-floppy-disk", false)));
-            if (presets.size() > 0) items.add(browseRow(DELETE_MENU, "Delete a preset", null, icons().action("fa-trash-can", false)));
+            items.add(browseRow(SAVE_MENU, "Save to a slot", null, icons().action("fa-floppy-disk", false)));
+            if (!presets.filledSlots().isEmpty()) items.add(browseRow(DELETE_MENU, "Delete a preset", null, icons().action("fa-trash-can", false)));
         }
     }
 
@@ -707,9 +725,10 @@ public class SoundscapePlaybackService extends MediaBrowserService {
         return ListeningPresets.title(state, music.stageLabel(state.getString("stage")), scene);
     }
 
+    /** A preset's row; `slot` (0-based) numbers its title, -1 for the phone's own settings. */
     private void addPreset(List<MediaBrowser.MediaItem> items, LibraryView library, String id,
-                           org.json.JSONObject state) throws org.json.JSONException {
-        String title = presetTitle(state);
+                           org.json.JSONObject state, int slot) throws org.json.JSONException {
+        String title = (slot >= 0 ? (slot + 1) + " \u00b7 " : "") + presetTitle(state);
         String subtitle = ListeningPresets.musicLine(state, library);
         String mode = state.getString("playMode");
         String icon = "artist".equals(mode) ? "fa-user" : "folder".equals(mode) ? "fa-folder-tree" : "fa-shuffle";
@@ -717,7 +736,8 @@ public class SoundscapePlaybackService extends MediaBrowserService {
     }
 
     private MediaBrowser.MediaItem browseRow(String id, String label, String subtitle, android.graphics.Bitmap bitmap) {
-        return listRow(id, label, subtitle, bitmap, DELETE_MENU.equals(id) ? MediaBrowser.MediaItem.FLAG_BROWSABLE : MediaBrowser.MediaItem.FLAG_PLAYABLE);
+        boolean menu = DELETE_MENU.equals(id) || SAVE_MENU.equals(id);
+        return listRow(id, label, subtitle, bitmap, menu ? MediaBrowser.MediaItem.FLAG_BROWSABLE : MediaBrowser.MediaItem.FLAG_PLAYABLE);
     }
 
     private MediaBrowser.MediaItem category(String id, String label, String icon) {
@@ -735,8 +755,14 @@ public class SoundscapePlaybackService extends MediaBrowserService {
     // Runs inside a Transport request (TransportContractTest).
     private void homeAction(String id) throws org.json.JSONException {
         ListeningPresets presets = ListeningPresets.load(this);
-        if (SAVE.equals(id)) {
-            presets.save(SoundkeeperApplication.snapshot(this));
+        if (id.startsWith(SAVE_SLOT)) {
+            int slot;
+            try {
+                slot = Integer.parseInt(id.substring(SAVE_SLOT.length()));
+            } catch (NumberFormatException invalid) {
+                return;
+            }
+            presets.write(slot, SoundkeeperApplication.snapshot(this));
             presets.persist(this);
         } else if (id.startsWith(DELETE_PRESET)) {
             presets.remove(id.substring(DELETE_PRESET.length()));
@@ -755,6 +781,7 @@ public class SoundscapePlaybackService extends MediaBrowserService {
         }
         notifyChildrenChanged(CONTROLS_ID);
         notifyChildrenChanged(DELETE_MENU);
+        notifyChildrenChanged(SAVE_MENU);
         notifyChildrenChanged(SUGGESTED_ID);
     }
 
