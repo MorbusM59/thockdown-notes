@@ -42,11 +42,12 @@ export interface PoolSourceFacts {
   filter?: Pick<MusicPoolFilter, 'enabled' | 'query'> | null
 }
 
-/** The sets part: `All sets` when every set plays, else their names in display order. */
+/** The sets part: `All sets` when every set plays, `No sets` when none does (the pool is empty), else their names in display order. */
 export function poolSetsText(sets: PoolSourceFacts['sets'], activeSetIds: readonly PlaylistSlot[]): string {
   const active = new Set(activeSetIds)
   const named = sets.filter((set) => active.has(set.slot))
-  if (named.length === 0 || named.length === sets.length) return 'All sets'
+  if (named.length === 0) return 'No sets'
+  if (named.length === sets.length) return 'All sets'
   return named.map((set) => set.name.trim() || 'Untitled').join(', ')
 }
 
