@@ -8367,7 +8367,7 @@ ${markdownHtml}
    * effect in CM6Editor that publishes the adapter). Before that, calling
    * this at boot would have started an unbounded `requestAnimationFrame`
    * retry -- which is how the same feature would have been built by reflex,
-   * and is the thing the doctrine's third rule is about.
+   * and is the thing the working rules' "never converge by retrying" is about.
    */
   useEffect(() => {
     const reconcile = (onActivation = false) => {

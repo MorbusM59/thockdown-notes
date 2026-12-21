@@ -1596,7 +1596,7 @@ placed at 5, 9 and 10 and the level advancing after ten.
     "+10% hit chance per point" added points to the chance while every other
     boost took a share of the remainder, so a prepared attack at Perception 6
     beside two accuracy items was a certainty. It is a keep factor now, like
-    everything else. This is rule 4 of the doctrine in its usual shape: the
+    everything else. This is "a rule stated once must hold everywhere it applies" (working rules 4.3) in its usual shape: the
     rule was right at one caller and not at its sibling.
 
 84. **TRAITS ARE TEMPLATES TOO**, and the change was almost entirely
