@@ -254,6 +254,8 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
   const songTagsId = useSyncExternalStore(subscribeSongTagsEdit, readSongTagsEdit)
   // The play presets a hold of play puts in place of the dock's bottom rows (Dashboard.tsx).
   const dockPresetsOpen = useSyncExternalStore(subscribeDashboardPage, () => readDockFolds().presets)
+  // The layouts or soundstages a toggle gave the dock's bottom row, which the back gesture returns.
+  const dockBottomOpen = useSyncExternalStore(subscribeDashboardPage, () => readDockFolds().bottom !== 'playback')
   const [poolSongFocusRequest, setPoolSongFocusRequest] = useState<{ sequence: number; songId: number | null } | null>(null)
   const poolSongFocusSequence = useRef(0)
   const openPoolAtSong = useCallback((songId: number | null) => {
@@ -370,7 +372,9 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
   }, [])
   // The system's back gesture steps back through what is up, and leaves the
   // app only from the dashboard: the info dock closes first, then an icon picker,
-  // then any other tab returns to the dashboard. The visualizer, over it
+  // then the dock's play presets, then its layout or soundstage row, then a
+  // dashboard page other than the song list, then any other tab returns to
+  // the dashboard. The visualizer, over it
   // all, takes the gesture itself. One effect decides it, so the gesture is
   // taken or released once per change of what it would do.
   const editingTags = songTagsId !== null && !infoOpen && (tab === 'dashboard' || tab === 'songs')
@@ -381,6 +385,7 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
     : pickingIcon ? closeIconPick
     : editingTags ? closeSongTags
     : dockPresetsOpen && tab === 'dashboard' ? () => setDockFolds({ presets: false })
+    : dockBottomOpen && tab === 'dashboard' ? () => setDockFolds({ bottom: 'playback' })
     : dashboardPage !== 'songs' && tab === 'dashboard' ? () => showDashboardPage('songs')
     : tab !== 'dashboard' ? () => selectTab('dashboard')
     : null
