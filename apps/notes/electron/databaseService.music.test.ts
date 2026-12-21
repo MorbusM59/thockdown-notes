@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { DatabaseService } from './databaseService'
 import { EMPTY_POOL_FILTER, FACTORY_MUSIC_SETS } from '@thockdown/visualizer/shared/audioPlayer'
+import type { PoolTag } from '@thockdown/visualizer/shared/songTags'
 
 const indexedFile = (filePath: string) => ({ filePath, title: '', artist: '', album: '', durationSec: 0 })
 
@@ -29,7 +30,7 @@ describe('DatabaseService music sets', () => {
     const [a, b, c] = db.addMusicSongs(slot, ['/m/a.mp3', '/m/b.mp3', '/m/c.mp3'].map(indexedFile)).sort((x, y) => x.id - y.id)
     db.setMusicSongTags(a.id, ['Calm', 'calm', ' Night '])
     expect(db.setMusicSongTags(b.id, ['Calm'])).toEqual([[a.id, ['Calm', 'Night']], [b.id, ['Calm']]])
-    const pool = (tags: string[]) => db.getMusicPool({ slots: [slot], filter: EMPTY_POOL_FILTER, tags }).map((song) => song.id).sort()
+    const pool = (names: string[]) => db.getMusicPool({ slots: [slot], filter: EMPTY_POOL_FILTER, tags: names.map((name) => ({ kind: 'soundkeeper' as const, name })) }).map((song) => song.id).sort()
     expect(pool([])).toEqual([a.id, b.id, c.id])
     expect(pool(['calm'])).toEqual([a.id, b.id])
     expect(pool(['Calm', 'Night'])).toEqual([a.id])
@@ -40,6 +41,30 @@ describe('DatabaseService music sets', () => {
     await db.initialize()
     expect(db.getMusicSongTags()).toEqual([[a.id, ['Calm', 'Night']], [b.id, ['Calm']]])
     expect(db.setMusicSongTags(b.id, [])).toEqual([[a.id, ['Calm', 'Night']]])
+  })
+
+  it("keeps the file's own tags, re-reads them for older rows, and narrows the pool by kind", async () => {
+    db = new DatabaseService(dataRoot)
+    await db.initialize()
+    const slot = FACTORY_MUSIC_SETS[0].slot
+    const [a, b] = db.addMusicSongs(slot, [
+      { ...indexedFile('/m/a.mp3'), embeddedTags: { genre: ['Jazz', 'jazz'], mood: ['Calm'] } },
+      indexedFile('/m/b.mp3'),
+    ]).sort((x, y) => x.id - y.id)
+    expect(db.getMusicSongById(a.id)?.embeddedTags).toEqual({ genre: ['Jazz'], mood: ['Calm'] })
+    expect(db.getMusicSongById(b.id)).not.toHaveProperty('embeddedTags')
+    db.storeReadTags([{ ...indexedFile('/m/b.mp3'), embeddedTags: { genre: ['Rock'] } }])
+    expect(db.getMusicSongById(b.id)?.embeddedTags).toEqual({ genre: ['Rock'] })
+    const pool = (tags: PoolTag[]) => db.getMusicPool({ slots: [slot], filter: EMPTY_POOL_FILTER, tags }).map((song) => song.id).sort()
+    expect(pool([{ kind: 'genre', name: 'jazz' }])).toEqual([a.id])
+    // A kind is its own: the mood Calm is not the genre Calm, nor a Thockdown Tag.
+    expect(pool([{ kind: 'genre', name: 'Calm' }])).toEqual([])
+    expect(pool([{ kind: 'soundkeeper', name: 'Calm' }])).toEqual([])
+    expect(pool([{ kind: 'mood', name: 'Calm' }])).toEqual([a.id])
+    db.close()
+    db = new DatabaseService(dataRoot)
+    await db.initialize()
+    expect(db.getMusicSongById(a.id)?.embeddedTags).toEqual({ genre: ['Jazz'], mood: ['Calm'] })
   })
 
   it('purges a song only when its file is gone', async () => {

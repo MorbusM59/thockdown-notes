@@ -1,7 +1,8 @@
 import type { InvokeChannels } from './ipcContract';
 import { sanitizeDocumentText } from './textSanitization';
 import type { PlayMode } from './musicPool';
-import { carriesTags } from './songTags';
+import { carriesPoolTags, type PoolTag } from './songTags';
+import type { EmbeddedTags } from './audioTags';
 import type { LibraryChoice } from './poolSources';
 // Shared types and IPC channel names for the music player feature.
 
@@ -118,9 +119,11 @@ export type MusicSongEntry = {
   durationSec: number;
   /** Its THOCKDOWN TAGS (shared/songTags.ts): names the reader gave it, kept by the app, never in the file. */
   customTags?: string[];
+  /** The file's own genre, subgenre, mood and grouping tags (shared/audioTags.ts), read-only; absent when it has none. */
+  embeddedTags?: EmbeddedTags;
 };
 
-export type IndexedMusicFile = Pick<MusicSongEntry, 'filePath' | 'title' | 'artist' | 'album' | 'durationSec'>;
+export type IndexedMusicFile = Pick<MusicSongEntry, 'filePath' | 'title' | 'artist' | 'album' | 'durationSec' | 'embeddedTags'>;
 
 export type PlaylistCountsResult = Record<number, number>;
 
@@ -371,7 +374,8 @@ export const EMPTY_POOL_FILTER: MusicPoolFilter = { query: '', enabled: false };
  * the mix when absent).
  */
 /** What decides the pool: its sets, filter and tags, and the library choice narrowing it (an artist, album or folder; none when absent). */
-export type MusicPoolQuery = { slots: PlaylistSlot[]; filter: MusicPoolFilter; tags?: readonly string[]; mode?: PlayMode; choice?: LibraryChoice | null };
+/** The pool: the sets, the filter, the tags every song must carry (each of its kind, `songTags.ts`), the play order and the library choice. */
+export type MusicPoolQuery = { slots: PlaylistSlot[]; filter: MusicPoolFilter; tags?: readonly PoolTag[]; mode?: PlayMode; choice?: LibraryChoice | null };
 
 /** Whether the filter lets every song through: switched off, or with nothing to match. */
 export function poolFilterPassesAll(filter: MusicPoolFilter): boolean {
@@ -384,12 +388,12 @@ export function poolFilterPassesAll(filter: MusicPoolFilter): boolean {
  * phone's pool and by both players' rule that the pool is what plays
  * (a song that leaves it while playing is left for the next pick).
  */
-export function createPoolMatcher(query: MusicPoolQuery): (song: Pick<MusicSongEntry, 'setIds' | 'title' | 'artist' | 'album' | 'filePath' | 'customTags'>) => boolean {
+export function createPoolMatcher(query: MusicPoolQuery): (song: Pick<MusicSongEntry, 'setIds' | 'title' | 'artist' | 'album' | 'filePath' | 'customTags' | 'embeddedTags'>) => boolean {
   const slots = new Set(query.slots);
   const passes = createPoolFilterMatcher(query.filter);
   const tags = query.tags ?? [];
   const choice = query.choice ?? null;
-  return (song) => song.setIds.some((id) => slots.has(id)) && passes(song) && carriesTags(song.customTags, tags)
+  return (song) => song.setIds.some((id) => slots.has(id)) && passes(song) && carriesPoolTags(song, tags)
     && (choice === null || matchesLibraryChoice(song, choice));
 }
 

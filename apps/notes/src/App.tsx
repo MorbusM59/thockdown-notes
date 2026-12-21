@@ -28,11 +28,11 @@ import {
   type MusicSet,
 } from '@thockdown/visualizer/shared/audioPlayer'
 import { readPanelsShown, setPanelsShown } from '@thockdown/visualizer/visualizer/panelsShown'
-import { sanitizeTags } from '@thockdown/visualizer/shared/songTags'
+import { sanitizePoolTags, type PoolTag } from '@thockdown/visualizer/shared/songTags'
 import { sanitizeLibraryChoice, type LibraryChoice } from '@thockdown/visualizer/shared/poolSources'
 
 /** No Thockdown Tag narrows the pool; one array, so a render without tags hands AudioControls the same value. */
-const NO_POOL_TAGS: string[] = []
+const NO_POOL_TAGS: PoolTag[] = []
 import { applyPoolFilterDraft, clearPoolFilter, endPoolFilterEdit, readPoolFilterFields, readShownPoolFilter, setPoolFilterQuery, subscribePoolFilterDraft } from '@thockdown/visualizer/visualizer/poolFilterDraft'
 import { FLAT_EQ_CURVE, sanitizeEqCurve, type EqPoint } from '@thockdown/visualizer/shared/musicEqCurve'
 import { DEFAULT_KEYSTROKE_SOUND_PREFERENCES, KEYSTROKE_CHANNEL_IDS, KEYSTROKE_SOUND_KIND, NEUTRAL_KEYSTROKE_SOUND, sanitizeKeystrokeSoundPreferences, type KeystrokeSoundPreferences, type KeystrokeSoundSettings } from './shared/keystrokeSounds'
@@ -2498,7 +2498,7 @@ function App() {
   )
   const [musicPoolFilter, setMusicPoolFilter] = useState<MusicPoolFilter>(EMPTY_POOL_FILTER)
   // The Thockdown Tags narrowing the music pool (shared/songTags.ts), picked from the dashboard's pool line.
-  const [musicPoolTags, setMusicPoolTags] = useState<string[]>(NO_POOL_TAGS)
+  const [musicPoolTags, setMusicPoolTags] = useState<PoolTag[]>(NO_POOL_TAGS)
   // The library choice narrowing the music pool (an artist, album or folder), from a pool list divider.
   const [musicLibraryChoice, setMusicLibraryChoice] = useState<LibraryChoice | null>(null)
   // The audio output picked on the dashboard (a media device id; '' for the system's default).
@@ -5486,7 +5486,7 @@ ${markdownHtml}
               setMusicActiveSlots((appState.menu.musicActiveSlots as number[]).filter((slot) => existingSlots.has(slot)))
             }
             if (appState.menu.musicPoolFilter) setMusicPoolFilter(sanitizePoolFilter(appState.menu.musicPoolFilter))
-            if (appState.menu.musicPoolTags) setMusicPoolTags(sanitizeTags(appState.menu.musicPoolTags))
+            if (appState.menu.musicPoolTags) setMusicPoolTags(sanitizePoolTags(appState.menu.musicPoolTags))
             setMusicLibraryChoice(sanitizeLibraryChoice(appState.menu.musicLibraryChoice))
             if (typeof appState.menu.audioOutputDeviceId === 'string') setAudioOutputDeviceId(appState.menu.audioOutputDeviceId)
             if (appState.menu.musicPlayMode) setMusicPlayModeState(sanitizePlayMode(appState.menu.musicPlayMode))

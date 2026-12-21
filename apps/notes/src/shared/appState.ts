@@ -8,6 +8,7 @@ import type { SoundstagePreferences } from '@thockdown/visualizer/shared/soundst
 import type { TimerSettings } from '@thockdown/visualizer/schedule/timer';
 import type { Schedule } from '@thockdown/visualizer/schedule/schedule';
 import type { MusicPoolFilter } from '@thockdown/visualizer/shared/audioPlayer';
+import type { PoolTag } from '@thockdown/visualizer/shared/songTags';
 import type { LibraryChoice } from '@thockdown/visualizer/shared/poolSources';
 import type { FeatureToggles } from './features';
 import type { TypingTrailSettings } from './typingTrailSettings';
@@ -235,8 +236,8 @@ export interface PersistedMenuState {
   musicActiveSlots?: number[];
   /** The pool's search (`audioPlayer.ts`'s `MusicPoolFilter`), set in the visualizer. */
   musicPoolFilter?: MusicPoolFilter;
-  /** The Thockdown Tags narrowing the pool (`shared/songTags.ts`), picked from the dashboard's pool line. */
-  musicPoolTags?: string[];
+  /** The tags narrowing the pool (`shared/songTags.ts`), Thockdown Tags and the file's own, picked from the dashboard's pool line. A bare string (before 2026-12-21) reads as a Thockdown Tag. */
+  musicPoolTags?: PoolTag[];
   /** The library choice narrowing the pool (`shared/poolSources.ts`'s `LibraryChoice`), null for none. */
   musicLibraryChoice?: LibraryChoice | null;
   /** The audio output picked on the dashboard: a media device id, '' for the system's default. */

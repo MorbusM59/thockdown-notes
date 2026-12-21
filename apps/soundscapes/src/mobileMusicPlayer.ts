@@ -61,7 +61,7 @@ import {
   withoutPoolTags,
   withSongTags,
 } from './musicLibrary'
-import { tagsIn } from '@thockdown/visualizer/shared/songTags'
+import { tagsIn, type PoolTag } from '@thockdown/visualizer/shared/songTags'
 import { loadMusicLibrary, type NativeMusicPlugin, type ScannedSong } from './nativeMusic'
 import { scanFolder } from './folderScan'
 import { describeSongs } from './songFacts'
@@ -369,8 +369,8 @@ const actions = {
   clearPoolNarrowing() {
     commit({ ...catalog, libraryChoice: undefined, tagFilters: undefined })
   },
-  addPoolTag(name: string) {
-    commit(withPoolTag(catalog, name))
+  addPoolTag(tag: PoolTag) {
+    commit(withPoolTag(catalog, tag))
   },
   clearPoolTags() {
     commit(withoutPoolTags(catalog))
@@ -468,7 +468,7 @@ function publish(): void {
     songTags: songTagsOf(),
     song: shownSongEntry(),
     pool: { active: catalog.activeSetIds, counts: setCounts(catalog), filter: catalog.filter, playMode: catalog.playMode, playOrder: playOrderOf(catalog.playMode), tags: poolTagsOf(catalog),
-      narrowing: { choice: catalog.libraryChoice ?? null, tags: catalog.tagFilters?.map((tag) => tag.name) ?? [], sources: poolSourcesOf(catalog) } },
+      narrowing: { choice: catalog.libraryChoice ?? null, tags: poolTagsOf(catalog), sources: poolSourcesOf(catalog) } },
     musicSets: catalog.sets,
     levels,
     setPlayMode,

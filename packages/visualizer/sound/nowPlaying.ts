@@ -10,6 +10,7 @@
 import type { MusicPoolFilter, MusicSet, MusicSongEntry, PlaylistCountsResult, PlaylistSlot, SetSelection } from '../shared/audioPlayer'
 import type { PlayMode, PlayOrder } from '../shared/musicPool'
 import type { LibraryChoice } from '../shared/poolSources'
+import type { PoolTag } from '../shared/songTags'
 
 /** The library's Thockdown Tags (`shared/songTags.ts`): a new object whenever any song's tags change. */
 export type SongTags = {
@@ -35,18 +36,20 @@ export type NowPlaying = {
    */
   pool: { active: readonly PlaylistSlot[]; counts: PlaylistCountsResult; filter: MusicPoolFilter; playMode: PlayMode; playOrder: PlayOrder
     /**
-     * The Thockdown Tags every song in the pool carries (`shared/songTags.ts`),
-     * picked from the pool line (SongTagsPage.tsx's PoolTagPicker), and
-     * passed with every read of the pool (`MusicPoolQuery.tags`).
+     * The tags every song in the pool carries, each of its kind (the reader's
+     * Thockdown Tags and the file's genre, subgenre, mood and grouping,
+     * `shared/songTags.ts`), picked from the pool line (SongTagsPage.tsx's
+     * PoolTagPicker) or the car, and passed with every read of the pool
+     * (`MusicPoolQuery.tags`).
      */
-    tags: readonly string[]
+    tags: readonly PoolTag[]
     /**
      * What narrows the pool beyond its sets and filter: the library choice
      * (an artist, an album or a folder) and the tags of
-     * every kind (on the phone the car's genres too), with the whole pool
-     * named in one line (`shared/poolSources.ts`'s `poolSourcesText`).
+     * every kind, with the whole pool named in one line
+     * (`shared/poolSources.ts`'s `poolSourcesText`).
      */
-    narrowing?: { choice: LibraryChoice | null; tags: readonly string[]; sources: string } } | null
+    narrowing?: { choice: LibraryChoice | null; tags: readonly PoolTag[]; sources: string } } | null
   /**
    * Narrow the pool to a library choice (a pool list divider's tap), or
    * widen it back with null; `clearPoolNarrowing` also drops the tags. Absent
@@ -54,8 +57,8 @@ export type NowPlaying = {
    */
   narrowPool?: (choice: LibraryChoice | null) => void
   clearPoolNarrowing?: () => void
-  /** Narrow the pool to the songs that also carry the Thockdown Tag `name`. Never starts playback. */
-  addPoolTag: (name: string) => void
+  /** Narrow the pool to the songs that also carry `tag` (of its kind). Never starts playback. */
+  addPoolTag: (tag: PoolTag) => void
   /** Drop every tag narrowing the pool, of every kind; the sets, library choice and filter stay. Never changes what plays. */
   clearPoolTags: () => void
   /** Every song's Thockdown Tags and how to change them; null until the library has been read. */

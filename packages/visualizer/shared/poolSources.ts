@@ -68,7 +68,7 @@ export function poolSourcesText(facts: PoolSourceFacts): string {
 }
 
 /** Whether anything beyond the sets narrows the pool: what the play order button marks. */
-export function poolIsNarrowed(facts: Pick<PoolSourceFacts, 'choice' | 'tags'>): boolean {
+export function poolIsNarrowed(facts: { choice?: LibraryChoice | null; tags?: readonly unknown[] }): boolean {
   return Boolean(facts.choice) || (facts.tags?.length ?? 0) > 0
 }
 

@@ -36,7 +36,7 @@ import { CompactScrollbarSlider } from '@thockdown/interaction/CompactScrollbarS
 import { reportFailure } from '@thockdown/audio/healthLog'
 import { musicPlayerService, MissingFileError, resolveSeekPress } from '@thockdown/visualizer/sound/MusicPlayerService'
 import { publishNowPlaying, type MusicAddSource, type SongTags, type SoundLevels } from '@thockdown/visualizer/sound/nowPlaying'
-import { sameTag, tagsIn, withTag } from '@thockdown/visualizer/shared/songTags'
+import { poolTagNames, sameTag, tagsIn, withPoolTag, type PoolTag } from '@thockdown/visualizer/shared/songTags'
 import { poolSourcesText, type LibraryChoice } from '@thockdown/visualizer/shared/poolSources'
 // Playback resumed from the previous session (the initialWasPlaying restore
 // below) starts at silence behind a closed low-pass and ramps up over this span.
@@ -118,9 +118,9 @@ export interface AudioControlsProps {
   /** The pool's filter (the visualizer's fields): which songs of the active slots are picked. */
   poolFilter: MusicPoolFilter
   onPoolFilterChange: (filter: MusicPoolFilter) => void
-  /** The Thockdown Tags every song in the pool carries (shared/songTags.ts). */
-  poolTags: readonly string[]
-  onPoolTagsChange: (tags: string[]) => void
+  /** The tags every song in the pool carries, Thockdown Tags and the file's own (shared/songTags.ts). */
+  poolTags: readonly PoolTag[]
+  onPoolTagsChange: (tags: PoolTag[]) => void
   /** The library choice narrowing the pool (a pool list divider's artist, album or folder), or null. */
   libraryChoice: LibraryChoice | null
   onLibraryChoiceChange: (choice: LibraryChoice | null) => void
@@ -1026,11 +1026,14 @@ export const AudioControls = memo(function AudioControls({
   // A tag narrowing the pool that no song carries any more narrows to nothing: it is dropped, as on the phone (withTagRegistry).
   useEffect(() => {
     if (!songTags || poolTags.length === 0) return
-    const kept = poolTags.filter((tag) => songTags.library.some((name) => sameTag(name, tag)))
+    // Only a Thockdown Tag can stop existing under the pool; the file's own come and go with the songs.
+    const kept = poolTags.filter((tag) => tag.kind !== 'soundkeeper' || songTags.library.some((name) => sameTag(name, tag.name)))
     if (kept.length !== poolTags.length) onPoolTagsChange(kept)
   }, [songTags, poolTags, onPoolTagsChange])
-  const addPoolTag = useCallback((name: string) => {
-    const next = withTag(tagsRef.current, name, songTagsLibraryRef.current)
+  const addPoolTag = useCallback((tag: PoolTag) => {
+    // A Thockdown Tag takes the library's spelling.
+    const name = tag.kind === 'soundkeeper' ? songTagsLibraryRef.current.find((each) => sameTag(each, tag.name)) ?? tag.name : tag.name
+    const next = withPoolTag(tagsRef.current, { kind: tag.kind, name })
     if (next.length === tagsRef.current.length) return
     tagsRef.current = next
     onPoolTagsChange(next)
@@ -1075,7 +1078,7 @@ export const AudioControls = memo(function AudioControls({
   // Named as the phone names its pool.
   const publishedPool = useMemo(() => ({
     active: activeSlots, counts, filter: poolFilter, playMode, playOrder, tags: poolTags,
-    narrowing: { choice: libraryChoice, tags: poolTags, sources: poolSourcesText({ sets: musicSets, activeSetIds: activeSlots, choice: libraryChoice, tags: poolTags, filter: poolFilter }) },
+    narrowing: { choice: libraryChoice, tags: poolTags, sources: poolSourcesText({ sets: musicSets, activeSetIds: activeSlots, choice: libraryChoice, tags: poolTagNames(poolTags), filter: poolFilter }) },
     // eslint-disable-next-line react-hooks/exhaustive-deps -- songTags: a new pool when any song's tags change, so the lists re-read it and its songs carry their tags
   }), [activeSlots, counts, poolFilter, playMode, playOrder, poolTags, libraryChoice, musicSets, songTags])
   const publishedLevels = useMemo(() => ({ volume, reverb: reverbAmount, room: reverbRoom }), [volume, reverbAmount, reverbRoom])
