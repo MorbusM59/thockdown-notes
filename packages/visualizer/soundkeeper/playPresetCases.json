@@ -1,0 +1,60 @@
+{
+  "about": "Shared cases for the play preset slots (playPresetSlots.ts, ListeningPresets.java): both tests read this file, so the desktop and the phone read, snapshot, match and write the six slots one way. A facts entry is a catalog's selection fields plus stage, scene, music and ambience (whole percents), musicOn and sceneOn.",
+  "read": [
+    { "stored": [], "ids": [null, null, null, null, null, null] },
+    {
+      "stored": [{ "id": "a", "settings": {} }, { "id": "b", "settings": {} }, { "id": "c", "settings": {} }, { "id": "d", "settings": {} }, { "id": "e", "settings": {} }, { "id": "f", "settings": {} }, { "id": "g", "settings": {} }],
+      "ids": ["a", "b", "c", "d", "e", "f"]
+    },
+    {
+      "stored": [null, { "id": "b" }, { "settings": {} }, { "id": "d", "settings": {} }],
+      "ids": [null, null, null, "d", null, null]
+    }
+  ],
+  "snapshot": [
+    {
+      "facts": { "activeSetIds": [3, 1, 2, 1], "filter": { "query": "rain", "enabled": true, "draft": "x" }, "playMode": "folder", "stage": "thocky", "scene": "sea", "music": 77, "ambience": 44, "musicOn": true, "sceneOn": false },
+      "settings": { "activeSetIds": [1, 2, 3], "filter": { "query": "rain", "enabled": true }, "playMode": "folder", "stage": "thocky", "scene": "sea", "music": 77, "ambience": 44, "musicOn": true, "sceneOn": false }
+    },
+    {
+      "facts": { "activeSetIds": [], "filter": {}, "tagFilters": [], "libraryChoice": [], "stage": "neutral", "scene": "", "music": 0, "ambience": 100, "musicOn": false, "sceneOn": true },
+      "settings": { "activeSetIds": [], "filter": { "query": "", "enabled": false }, "playMode": "mix", "stage": "neutral", "scene": "", "music": 0, "ambience": 100, "musicOn": false, "sceneOn": true }
+    },
+    {
+      "facts": { "activeSetIds": [5], "filter": { "query": "", "enabled": false }, "tagFilters": [{ "kind": "mood", "name": "Calm" }, { "kind": "genre", "name": "Rock" }], "libraryChoice": ["artist", "Michael Jackson", "Bad"], "playMode": "artist", "stage": "wide", "scene": "forest", "music": 50, "ambience": 50, "musicOn": true, "sceneOn": true },
+      "settings": { "activeSetIds": [5], "filter": { "query": "", "enabled": false }, "tagFilters": [{ "kind": "mood", "name": "Calm" }, { "kind": "genre", "name": "Rock" }], "libraryChoice": ["artist", "Michael Jackson", "Bad"], "playMode": "artist", "stage": "wide", "scene": "forest", "music": 50, "ambience": 50, "musicOn": true, "sceneOn": true }
+    }
+  ],
+  "match": [
+    {
+      "about": "the same songs reached in another set order, with a filter field that says nothing, match the slot saved from them",
+      "slots": [null, { "activeSetIds": [1, 2], "filter": { "query": "", "enabled": false }, "stage": "neutral", "scene": "sea", "music": 70, "ambience": 40, "musicOn": true, "sceneOn": true }],
+      "current": { "activeSetIds": [2, 1], "filter": { "query": "", "enabled": false }, "tagFilters": [], "stage": "neutral", "scene": "sea", "music": 70, "ambience": 40, "musicOn": true, "sceneOn": true },
+      "active": 1
+    },
+    {
+      "about": "a changed volume or channel is another preset",
+      "slots": [{ "activeSetIds": [1], "filter": { "query": "", "enabled": false }, "stage": "neutral", "scene": "sea", "music": 70, "ambience": 40, "musicOn": true, "sceneOn": true }],
+      "current": { "activeSetIds": [1], "filter": { "query": "", "enabled": false }, "stage": "neutral", "scene": "sea", "music": 71, "ambience": 40, "musicOn": true, "sceneOn": true },
+      "active": -1
+    },
+    {
+      "about": "of two slots with the same settings, the first is the one in force",
+      "slots": [null, null, { "activeSetIds": [1], "filter": { "query": "", "enabled": false }, "stage": "neutral", "scene": "sea", "music": 70, "ambience": 40, "musicOn": true, "sceneOn": false }, null, { "activeSetIds": [1], "filter": { "query": "", "enabled": false }, "stage": "neutral", "scene": "sea", "music": 70, "ambience": 40, "musicOn": true, "sceneOn": false }],
+      "current": { "activeSetIds": [1], "filter": { "query": "", "enabled": false }, "stage": "neutral", "scene": "sea", "music": 70, "ambience": 40, "musicOn": true, "sceneOn": false },
+      "active": 2
+    },
+    {
+      "about": "tags are an ordered part of the selection",
+      "slots": [{ "activeSetIds": [1], "filter": { "query": "", "enabled": false }, "tagFilters": [{ "kind": "genre", "name": "Rock" }, { "kind": "mood", "name": "Calm" }], "stage": "neutral", "scene": "sea", "music": 70, "ambience": 40, "musicOn": true, "sceneOn": true }],
+      "current": { "activeSetIds": [1], "filter": { "query": "", "enabled": false }, "tagFilters": [{ "kind": "mood", "name": "Calm" }, { "kind": "genre", "name": "Rock" }], "stage": "neutral", "scene": "sea", "music": 70, "ambience": 40, "musicOn": true, "sceneOn": true },
+      "active": -1
+    }
+  ],
+  "write": [
+    { "stored": [{ "id": "a", "settings": { "music": 1 } }], "index": 0, "ids": ["a", null, null, null, null, null] },
+    { "stored": [{ "id": "a", "settings": { "music": 1 } }], "index": 4, "ids": ["a", null, null, null, "new", null] },
+    { "stored": [{ "id": "a", "settings": { "music": 1 } }], "index": 6, "ids": ["a", null, null, null, null, null] },
+    { "stored": [{ "id": "a", "settings": { "music": 1 } }], "index": -1, "ids": ["a", null, null, null, null, null] }
+  ]
+}

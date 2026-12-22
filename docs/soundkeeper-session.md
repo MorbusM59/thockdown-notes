@@ -44,7 +44,7 @@ called by both apps; `mixTransport.test.ts`).
 - **N4** A soundscape picked from Android Auto's list switches the soundscape channel in and plays
   it as regular playback (P7).
 
-## Play presets (phone and car; not on the desktop yet)
+## Play presets (phone, car and desktop)
 - **L1** A preset applied WITHOUT play (a tap on the phone) sets the channels, volumes, soundstage,
   library and soundscape together. A different soundscape while PLAYING is changed as in P7; while
   PAUSED, regular mode becomes STOPPED (handing back to the schedule, P5) and the next play opens
@@ -81,5 +81,9 @@ called by both apps; `mixTransport.test.ts`).
 
 ## Where the desktop differs (2026-12-21)
 The desktop follows S3, T2, T6 and P7 since 2026-12-21 (Joe chose the phone's rules for all three).
-- **P8, N4, L1, L2** Do not apply: the desktop always has a soundscape selected, has no car, and has
-  no play presets yet.
+- **P8, N4, L2** Do not apply: the desktop always has a soundscape selected and has no car.
+- **L1** holds; the desktop keeps its own six slots (`playPresetSlots.ts`, the same rules and shared
+  cases as `ListeningPresets.java`). With no regular STOPPED on the desktop, a different soundscape
+  while paused is simply selected, and the next play opens it. A recall also unmutes the music
+  (the phone has no mute). During a scheduled run it changes the listener's own settings, heard
+  once the run ends (R2).

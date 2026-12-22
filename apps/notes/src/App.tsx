@@ -23,13 +23,14 @@ import { RESTORE_FADE_IN_SEC } from '@thockdown/soundscape/audioOutputBus'
 import {
   EMPTY_POOL_FILTER,
   FACTORY_MUSIC_SETS,
+  samePoolFilter,
   sanitizePoolFilter,
   type MusicPoolFilter,
   type MusicSet,
 } from '@thockdown/visualizer/shared/audioPlayer'
 import { readPanelsShown, setPanelsShown } from '@thockdown/visualizer/visualizer/panelsShown'
 import { sanitizePoolTags, type PoolTag } from '@thockdown/visualizer/shared/songTags'
-import { sanitizeLibraryChoice, type LibraryChoice } from '@thockdown/visualizer/shared/poolSources'
+import { sameLibraryChoice, sanitizeLibraryChoice, type LibraryChoice } from '@thockdown/visualizer/shared/poolSources'
 
 /** No Thockdown Tag narrows the pool; one array, so a render without tags hands AudioControls the same value. */
 const NO_POOL_TAGS: PoolTag[] = []
@@ -37,11 +38,13 @@ import { applyPoolFilterDraft, clearPoolFilter, endPoolFilterEdit, readPoolFilte
 import { FLAT_EQ_CURVE, sanitizeEqCurve, type EqPoint } from '@thockdown/visualizer/shared/musicEqCurve'
 import { DEFAULT_KEYSTROKE_SOUND_PREFERENCES, KEYSTROKE_CHANNEL_IDS, KEYSTROKE_SOUND_KIND, NEUTRAL_KEYSTROKE_SOUND, sanitizeKeystrokeSoundPreferences, type KeystrokeSoundPreferences, type KeystrokeSoundSettings } from './shared/keystrokeSounds'
 import { activeSoundstage, DEFAULT_SOUNDSTAGE_PREFERENCES, isFactorySoundstageId, NEUTRAL_SOUNDSTAGE, sameSoundstage, sanitizeSoundstagePreferences, SOUNDSTAGE_KIND, withActiveSoundstage, type SoundstagePreferences, type SoundstageSettings } from '@thockdown/visualizer/shared/soundstages'
-import { activePreset, editActivePreset, presetsOf, selectPreset, type PresetList } from '@thockdown/interaction/presetList'
+import { activePreset, editActivePreset, newPresetId, presetsOf, selectPreset, type PresetList } from '@thockdown/interaction/presetList'
 import { PresetMark } from '@thockdown/interaction/PresetMark'
 import { SoundstagesDock } from '@thockdown/visualizer/soundstage/SoundstagesTab'
 import { ScheduleDock } from '@thockdown/visualizer/schedule/ScheduleRows'
-import { CountdownDock, DashboardDock, DashboardSets, DashboardSoundscapes, type DockChoice } from '@thockdown/visualizer/soundkeeper/Dashboard'
+import { CountdownDock, DashboardDock, DashboardSets, DashboardSoundscapes, type DockChoice, type PlayPresetRow } from '@thockdown/visualizer/soundkeeper/Dashboard'
+import { slotsOf, snapshotOf, type PlayPresetSettings, type PlayPresetSlot } from '@thockdown/visualizer/soundkeeper/playPresetSlots'
+import { desktopPlayPresets } from './sound/desktopPlayPresets'
 import { readDashboardPage, showDashboardPage, subscribeDashboardPage } from '@thockdown/visualizer/soundkeeper/dashboardPage'
 import { FADE_INSTANT_SEC, FADE_LONG_SEC, timerEndFadeSec } from '@thockdown/audio/fades'
 import { publishSoundstageControls, soundstageControlsFor } from '@thockdown/visualizer/sound/soundstageControls'
@@ -2501,6 +2504,8 @@ function App() {
   const [musicPoolTags, setMusicPoolTags] = useState<PoolTag[]>(NO_POOL_TAGS)
   // The library choice narrowing the music pool (an artist, album or folder), from a pool list divider.
   const [musicLibraryChoice, setMusicLibraryChoice] = useState<LibraryChoice | null>(null)
+  // The dashboard dock's six play preset slots (playPresetSlots.ts), saved as `soundkeeperPlayPresets`.
+  const [playPresetSlots, setPlayPresetSlots] = useState<(PlayPresetSlot | null)[]>(() => slotsOf([]))
   // The audio output picked on the dashboard (a media device id; '' for the system's default).
   const [audioOutputDeviceId, setAudioOutputDeviceId] = useState('')
   useEffect(() => { installDesktopAudioConnection(setAudioOutputDeviceId) }, [])
@@ -3521,6 +3526,7 @@ function App() {
       musicPoolFilter,
       musicPoolTags,
       musicLibraryChoice,
+      soundkeeperPlayPresets: playPresetSlots,
       audioOutputDeviceId,
       musicPlayMode,
       musicPlayOrder,
@@ -3676,6 +3682,7 @@ function App() {
     musicPoolFilter,
     musicPoolTags,
     musicLibraryChoice,
+    playPresetSlots,
     audioOutputDeviceId,
     musicPlayMode,
     musicPlayOrder,
@@ -5488,6 +5495,7 @@ ${markdownHtml}
             if (appState.menu.musicPoolFilter) setMusicPoolFilter(sanitizePoolFilter(appState.menu.musicPoolFilter))
             if (appState.menu.musicPoolTags) setMusicPoolTags(sanitizePoolTags(appState.menu.musicPoolTags))
             setMusicLibraryChoice(sanitizeLibraryChoice(appState.menu.musicLibraryChoice))
+            setPlayPresetSlots(slotsOf(appState.menu.soundkeeperPlayPresets))
             if (typeof appState.menu.audioOutputDeviceId === 'string') setAudioOutputDeviceId(appState.menu.audioOutputDeviceId)
             if (appState.menu.musicPlayMode) setMusicPlayModeState(sanitizePlayMode(appState.menu.musicPlayMode))
             setMusicPlayOrder(sanitizePlayOrder(appState.menu.musicPlayOrder ?? appState.menu.musicPlayMode))
@@ -6719,6 +6727,91 @@ ${markdownHtml}
       face: <PresetMark preset={stage} />,
       onPick: () => changeSoundstages({ ...soundstagePreferencesRef.current, ...selectPreset(SOUNDSTAGE_KIND, soundstagePreferencesRef.current, stage.id) }),
     })), [soundstagePreferences, changeSoundstages])
+
+  // The dashboard dock's PLAY PRESETS (desktopPlayPresets.ts): six slots in
+  // the app state, matched against the listener's own settings (never a
+  // scheduled run's, which owns the sound without changing them).
+  const currentPlayPresetSettings = useCallback((): PlayPresetSettings => snapshotOf({
+    activeSetIds: musicActiveSlots,
+    filter: musicPoolFilter,
+    tagFilters: musicPoolTags,
+    libraryChoice: musicLibraryChoice,
+    playMode: musicPlayMode,
+    stage: soundstagePreferences.activeId,
+    scene: soundscapePreferences.activePresetId,
+    musicVolume,
+    soundscapeVolume: soundscapePreferences.masterVolume,
+    musicOn: musicChannel,
+    sceneOn: soundscapeChannel,
+  }), [musicActiveSlots, musicPoolFilter, musicPoolTags, musicLibraryChoice, musicPlayMode, soundstagePreferences.activeId, soundscapePreferences.activePresetId, musicVolume, soundscapePreferences.masterVolume, musicChannel, soundscapeChannel])
+  const currentPlayPresetSettingsRef = useRef(currentPlayPresetSettings)
+  currentPlayPresetSettingsRef.current = currentPlayPresetSettings
+  const playPresetSlotsRef = useRef(playPresetSlots)
+  playPresetSlotsRef.current = playPresetSlots
+  const musicSetsRef = useRef(musicSets)
+  musicSetsRef.current = musicSets
+  /**
+   * A preset recalled, as ONE CHANGE (SoundkeeperApplication.applyPreset on
+   * the phone): every setting is set in this one synchronous handler, so
+   * React renders them together and the pool is asked for once, with the
+   * whole selection. The selection is set as a whole, as the phone's
+   * CatalogDocument.select does, so no per-control rule (a set choice
+   * clearing the tags) runs on the way. The soundstage goes through the
+   * selection path, never as an edit of the active stage; the soundscape
+   * through the dashboard's pick, which takes the one in force as no change.
+   * A set, soundstage or soundscape that no longer exists is left out, and
+   * the current one kept. Nothing starts: a paused mix stays paused.
+   */
+  const applyPlayPreset = useCallback((settings: PlayPresetSettings) => {
+    const sets = new Set(musicSetsRef.current.map((set) => set.slot))
+    const percent = (value: unknown, fallback: number) => (typeof value === 'number' && Number.isFinite(value) ? Math.min(1, Math.max(0, value / 100)) : fallback)
+    // The music's channel through the player's own switch, which pauses the
+    // music when it goes out (the App state alone would leave it playing);
+    // switching it in starts nothing. It calls back synchronously, so it is
+    // part of this batch.
+    readNowPlaying().setMusicChannel(settings.musicOn !== false)
+    setSoundscapeChannel(settings.sceneOn !== false)
+    // What the preset leaves as it is keeps its identity, so nothing that
+    // follows these values re-runs for a change that did not happen.
+    const slots = (Array.isArray(settings.activeSetIds) ? settings.activeSetIds : []).filter((slot) => sets.has(slot))
+    setMusicActiveSlots((current) => (current.length === slots.length && current.every((slot) => slots.includes(slot)) ? current : slots))
+    const filter = sanitizePoolFilter(settings.filter)
+    setMusicPoolFilter((current) => (samePoolFilter(current, filter) ? current : filter))
+    const tags = sanitizePoolTags(settings.tagFilters ?? [])
+    setMusicPoolTags((current) => (current.length === tags.length && current.every((tag, index) => tag.kind === tags[index]!.kind && tag.name === tags[index]!.name) ? current : tags))
+    const choice = sanitizeLibraryChoice(settings.libraryChoice ?? null)
+    setMusicLibraryChoice((current) => (sameLibraryChoice(current, choice) ? current : choice))
+    setMusicPlayMode(sanitizePlayMode(settings.playMode))
+    const stages = soundstagePreferencesRef.current
+    if (presetsOf(SOUNDSTAGE_KIND, stages).some((stage) => stage.id === settings.stage)) {
+      changeSoundstages({ ...stages, ...selectPreset(SOUNDSTAGE_KIND, stages, settings.stage) })
+    }
+    setSoundscapePreferences((current) => {
+      const scene = soundscapePresets(current).find((preset) => preset.id === settings.scene)
+      const picked = scene && scene.id !== current.activePresetId ? applySoundscapePreset(current, scene, current.enabled) : current
+      return { ...picked, masterVolume: percent(settings.ambience, current.masterVolume) }
+    })
+    // A preset is heard as it was saved: recalling one unmutes the music, as setting its volume does.
+    setMusicVolume((current) => percent(settings.music, current))
+    setMusicMuted(false)
+  }, [changeSoundstages, setMusicPlayMode])
+  const applyPlayPresetRef = useRef(applyPlayPreset)
+  applyPlayPresetRef.current = applyPlayPreset
+  const dashboardPlayPresets = useMemo(() => desktopPlayPresets({
+    readSlots: () => playPresetSlotsRef.current,
+    writeSlots: (slots) => {
+      playPresetSlotsRef.current = slots
+      setPlayPresetSlots(slots)
+    },
+    current: () => currentPlayPresetSettingsRef.current(),
+    apply: (settings) => applyPlayPresetRef.current(settings),
+    newId: () => newPresetId('play-preset'),
+  }), [])
+  const dashboardPlayPresetRow = useMemo((): PlayPresetRow => ({
+    port: dashboardPlayPresets,
+    stages: presetsOf(SOUNDSTAGE_KIND, soundstagePreferences),
+    soundscapes: soundscapePresets(soundscapePreferences),
+  }), [dashboardPlayPresets, soundstagePreferences, soundscapePreferences])
 
 
   const handleExportPdf = useCallback(async (scope: ExportScope) => {
@@ -8916,6 +9009,7 @@ ${markdownHtml}
                             timer={timer}
                             onTimerToggle={() => setTimer((current) => ({ ...current, enabled: !current.enabled }))}
                             stageChoices={dashboardStageChoices}
+                            playPresets={dashboardPlayPresetRow}
                             visualizer={{ active: isVisualizerMode, onToggle: toggleVisualizerMode }}
                             onOpenPool={openPoolAtSong}
                             timeLeftMs={timeLeftMs >= 0 ? timeLeftMs : null}

@@ -17,8 +17,8 @@ import { fileURLToPath } from 'node:url'
  * checks two properties no legitimate layout change can break:
  *
  * - every control lies inside its dock and no two controls overlap, in every
- *   state the dock can be in (the phone's layout and soundstage folds, its
- *   play presets, its info dock);
+ *   state the dock can be in (the phone's layout and soundstage folds, both
+ *   apps' play presets, the phone's info dock);
  * - every `soundkeeper-*` class on a drawn element is matched by some rule in
  *   the page's stylesheets, so a rule deleted from under its markup fails here
  *   by name. A class no rule styles is dead and is deleted with its rule.
@@ -142,6 +142,21 @@ describe('the dashboard dock as drawn', () => {
     await page.locator('[aria-label*="Soundkeeper"]').first().click()
     await page.locator(DOCK).waitFor()
     await expectSound(page, 'desktop dashboard')
+
+    // A right press of play opens the presets in place of the bottom rows;
+    // a "+" saves into its slot, which then shows a face and is the one in
+    // force; a press outside the row returns the rows.
+    const dock = page.locator(DOCK).first()
+    await dock.locator('button[aria-label*="play presets"]').click({ button: 'right' })
+    const row = page.locator('.soundkeeper-dock-presets')
+    await row.waitFor()
+    await expectSound(page, 'desktop play presets')
+    await row.locator('button[aria-label^="Preset 2, empty"]').click()
+    await row.locator('button[aria-label^="Preset 2:"][aria-pressed="true"] .soundkeeper-preset-face').waitFor()
+    await expectSound(page, 'desktop play presets with one saved')
+    await page.mouse.click(5, 5)
+    await row.waitFor({ state: 'detached' })
+    await dock.locator('button[aria-label*="play presets"]').waitFor()
   }, 120_000)
 
   it('phone: the dashboard, its folds and its play presets', async () => {

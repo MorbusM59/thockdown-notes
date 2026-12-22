@@ -1,9 +1,10 @@
 /**
- * THE PLAY PRESETS: the listening snapshots the car saves and recalls
- * (ListeningPresets.java), kept natively in PLAY_PRESET_SLOTS numbered slots
- * that the phone's dock (a hold of play, Dashboard.tsx) and the car number
- * alike; a slot is empty or holds a preset. Each app that has them
- * supplies the port; the desktop has none.
+ * THE PLAY PRESETS: listening snapshots in PLAY_PRESET_SLOTS numbered slots,
+ * opened by a hold of play on the dashboard's dock (Dashboard.tsx); a slot is
+ * empty or holds a preset. Each app supplies the port: the phone's are the
+ * ones the car saves and recalls too, kept natively (ListeningPresets.java),
+ * and the desktop keeps its own in its app state by the same rules
+ * (playPresetSlots.ts, apps/notes/src/sound/desktopPlayPresets.ts).
  *
  * A preset's dock face reads four of its settings: the soundstage, the play
  * order, whether the music is in the mix and the soundscape (in the mix or

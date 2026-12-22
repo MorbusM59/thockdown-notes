@@ -18,6 +18,7 @@ import {
   DEFAULT_VISUALIZER_PRESET_PREFERENCES,
   sanitizeVisualizerPresetPreferences,
 } from '@thockdown/visualizer/shared/visualizerPresets'
+import { slotsOf } from '@thockdown/visualizer/soundkeeper/playPresetSlots'
 import type { PersistedMenuState } from './appState'
 
 export function resetMenuWithPreservedPresets(
@@ -73,5 +74,7 @@ export function resetMenuWithPreservedPresets(
       ...defaultFlashingPreferences,
       custom: currentFlashingPreferences.custom,
     },
+    // The play presets are all the reader's own: every slot is kept.
+    soundkeeperPlayPresets: slotsOf(current?.soundkeeperPlayPresets),
   }
 }

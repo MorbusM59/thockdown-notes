@@ -567,6 +567,25 @@ describe('StateService app-state field round-trip', () => {
     expect(loaded.menu?.musicActiveSlots).toEqual([1, 6, 7])
   })
 
+  it('persists the play preset slots, empty slots and their numbers included', async () => {
+    const settings = { activeSetIds: [1], filter: { query: '', enabled: false }, playMode: 'mix', stage: 'neutral', scene: 'sea', music: 70, ambience: 40, musicOn: true, sceneOn: false }
+    const writer = new StateService(dataRoot)
+    await writer.saveAppState({
+      selectedNoteId: null,
+      menu: {
+        sidebarMode: 'date',
+        selectedMonths: [],
+        selectedYears: [],
+        searchQuery: '',
+        // Anything a preset does not hold is dropped on the way.
+        soundkeeperPlayPresets: [null, { id: 'p2', settings: { ...settings, junk: 'x'.repeat(100) } }, null, { id: 'p4', settings }] as never,
+      },
+    })
+
+    const loaded = await new StateService(dataRoot).loadAppState()
+    expect(loaded.menu?.soundkeeperPlayPresets).toEqual([null, { id: 'p2', settings }, null, { id: 'p4', settings }, null, null])
+  })
+
   it('clearAppState restores factory preferences while preserving user-created presets', async () => {
     const writer = new StateService(dataRoot)
     const savedSoundscape = {
@@ -657,11 +676,13 @@ describe('StateService app-state field round-trip', () => {
           settings: cloneSettings(SOUNDSCAPE_FACTORY_PRESETS[0].settings),
         }],
       },
+      soundkeeperPlayPresets: [null, { id: 'kept', settings: { activeSetIds: [1], filter: { query: '', enabled: false }, playMode: 'mix', stage: 'neutral', scene: 'sea', music: 70, ambience: 40, musicOn: true, sceneOn: true } }],
     })
 
     const loaded = await new StateService(dataRoot).loadAppState()
     expect(loaded.menu?.soundscapes?.enabled).toBe(false)
     expect(loaded.menu?.soundscapes?.customPresets.map((preset) => preset.id)).toEqual(['unsaved-to-disk'])
+    expect(loaded.menu?.soundkeeperPlayPresets?.map((slot) => slot?.id ?? null)).toEqual([null, 'kept', null, null, null, null])
   })
 })
 
