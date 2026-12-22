@@ -12,13 +12,15 @@
  *
  * PoolTagPicker, while the pool line is open (Dashboard.tsx): the tags the
  * pool's songs carry, three columns each, a tap narrowing the pool to the
- * songs that also carry it. A tag picked is left out (every song left carries
+ * songs that also carry it and returning to the pool list; opened again, a
+ * tag picked is left out (every song left carries
  * it), so what remains is what can narrow it further.
  */
+import { showDashboardPage } from '../soundkeeper/dashboardPage'
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { readNowPlaying, subscribeNowPlaying } from '../sound/nowPlaying'
 import { readPoolQueue, subscribePoolQueue } from '../shared/poolQueue'
-import { remainingPoolTags, sameTag, tagName, withoutTag, withTag, MAX_TAG_LENGTH } from '../shared/songTags'
+import { remainingPoolTagsByKind, sameTag, TAG_KIND_LABELS, tagName, withoutTag, withTag, MAX_TAG_LENGTH } from '../shared/songTags'
 import { songTitleText } from '../shared/audioPlayer'
 
 const BUTTON = 'btn-icon options-chip options-loadout-btn song-tags-btn'
@@ -112,24 +114,35 @@ export function PoolTagPicker({ className = '' }: { className?: string }) {
   const queue = useSyncExternalStore(subscribePoolQueue, readPoolQueue)
   const picked = nowPlaying.pool?.tags
   const bySong = nowPlaying.songTags?.bySong
+  // Every kind a song in the pool carries: the reader's own Thockdown Tags (as edited now, where the
+  // app keeps them apart from the entry) and the file's own, read-only, each under its kind's name.
   const remaining = useMemo(
-    () => (queue.songs && bySong ? remainingPoolTags(queue.songs.map((song) => bySong.get(song.id)), picked ?? []) : []),
+    () => (queue.songs
+      ? remainingPoolTagsByKind(queue.songs.map((song) => ({ customTags: bySong?.get(song.id) ?? song.customTags, embeddedTags: song.embeddedTags })), picked ?? [])
+      : []),
     [queue.songs, bySong, picked],
   )
   return (
     <div className={`song-tags ${className}`} role="group" aria-label="Narrow the pool by tag">
       <div className="song-tags-grid">
-        {remaining.map((tag) => (
-          <button
-            key={tag}
-            type="button"
-            className={`${BUTTON} song-tags-choice`}
-            aria-label={`Play only songs tagged ${tag}`}
-            onClick={() => nowPlaying.addPoolTag(tag)}
-          >
-            <span className="song-tags-text">{tag}</span>
-          </button>
-        ))}
+        {remaining.flatMap(({ kind, tags }) => [
+          <div key={`kind-${kind}`} className="song-tags-kind">{TAG_KIND_LABELS[kind]}</div>,
+          ...tags.map((tag) => (
+            <button
+              key={`${kind}-${tag}`}
+              type="button"
+              className={`${BUTTON} song-tags-choice`}
+              aria-label={`Play only songs with the ${TAG_KIND_LABELS[kind]} ${tag}`}
+              onClick={() => {
+                nowPlaying.addPoolTag({ kind, name: tag })
+                // Picked: back to the pool list, which now shows the narrowed pool.
+                showDashboardPage('songs')
+              }}
+            >
+              <span className="song-tags-text">{tag}</span>
+            </button>
+          )),
+        ])}
       </div>
     </div>
   )

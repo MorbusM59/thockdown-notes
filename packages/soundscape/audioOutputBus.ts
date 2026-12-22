@@ -24,7 +24,7 @@
  * silence, so the app does not open at full volume: the music player's
  * restored song and the soundscape both use it.
  */
-import { fadeParam } from '@thockdown/audio/fades';
+import { FADE_INSTANT_SEC, FADE_SHORT_SEC, fadeParam } from '@thockdown/audio/fades';
 
 export const RESTORE_FADE_IN_SEC = 10;
 
@@ -42,6 +42,9 @@ let limiter: DynamicsCompressorNode | null = null;
 let duck: GainNode | null = null;
 /** The app-wide master gain (a desktop schedule entry's master volume), between the sources and the limiter. */
 let master: GainNode | null = null;
+/** Silent while the output is halted (`haltOutput`), between the master and the limiter. */
+let halt: GainNode | null = null;
+let halted = false;
 let duckHolders = 0;
 
 /**
@@ -51,10 +54,51 @@ let duckHolders = 0;
  */
 const DUCK_FADE_SEC = 0.1;
 
+/**
+ * THE OUTPUT DEVICE everything the app plays goes to (`setOutputSink`): a
+ * media device id, '' for the system's default. The shared context takes it
+ * when it is built and whenever it changes; another context of the app's own
+ * (the keystroke sounds') follows it through `subscribeOutputSink`.
+ */
+let sinkId = '';
+const sinkListeners = new Set<(sinkId: string) => void>();
+
+type SinkContext = AudioContext & { setSinkId?: (id: string) => Promise<void> };
+
+/** Points `target` at the output device; a platform without `setSinkId` keeps the default. */
+export async function applyOutputSink(target: AudioContext, id = sinkId): Promise<void> {
+  const sinkable = target as SinkContext;
+  if (typeof sinkable.setSinkId !== 'function') return;
+  try {
+    await sinkable.setSinkId(id);
+  } catch {
+    // A device gone between the pick and the call: the context stays where it was.
+  }
+}
+
+/** Plays everything through the output device `id` ('' for the system's default). */
+export async function setOutputSink(id: string): Promise<void> {
+  if (id === sinkId) return;
+  sinkId = id;
+  for (const listener of sinkListeners) listener(id);
+  if (context && context.state !== 'closed') await applyOutputSink(context, id);
+}
+
+export function readOutputSink(): string {
+  return sinkId;
+}
+
+/** Calls `listener` with every new output device; returns the unsubscribe. */
+export function subscribeOutputSink(listener: (sinkId: string) => void): () => void {
+  sinkListeners.add(listener);
+  return () => sinkListeners.delete(listener);
+}
+
 /** The shared context, built on first use and rebuilt if it was closed. */
 export function outputContext(): AudioContext {
   if (!context || context.state === 'closed') {
     context = new AudioContext({ latencyHint: OUTPUT_BUFFER_SEC });
+    if (sinkId) void applyOutputSink(context, sinkId);
     limiter = context.createDynamicsCompressor();
     limiter.threshold.value = -1;
     limiter.knee.value = 0;
@@ -62,8 +106,11 @@ export function outputContext(): AudioContext {
     limiter.attack.value = 0.003;
     limiter.release.value = 0.08;
     limiter.connect(context.destination);
+    halt = context.createGain();
+    halt.gain.value = halted ? 0 : 1;
+    halt.connect(limiter);
     master = context.createGain();
-    master.connect(limiter);
+    master.connect(halt);
     duck = context.createGain();
     duck.connect(master);
     duckHolders = 0;
@@ -90,6 +137,34 @@ export function connectToOutput(source: AudioNode, alone = false): void {
     throw new Error('Audio output input must use the shared output audio context.');
   }
   source.connect(alone ? limiter : duck);
+}
+
+/**
+ * HALT everything heard (an output disconnected, desktopAudioConnection.ts):
+ * out by the INSTANT fade, then the context suspended, so the soundscape stops
+ * where it is; what plays is not changed. `resumeOutput` carries on, in by
+ * the SHORT fade (docs/fades.md: a pause and its resume of any kind).
+ */
+export function haltOutput(): void {
+  if (halted) return;
+  halted = true;
+  if (!context || !halt || context.state === 'closed') return;
+  const ctx = context;
+  fadeParam(halt.gain, 0, FADE_INSTANT_SEC, ctx.currentTime);
+  window.setTimeout(() => { if (halted && ctx.state === 'running') void ctx.suspend(); }, (FADE_INSTANT_SEC * 1000) + 20);
+}
+
+export async function resumeOutput(): Promise<void> {
+  if (!halted) return;
+  halted = false;
+  if (!context || !halt || context.state === 'closed') return;
+  if (context.state === 'suspended') await context.resume();
+  if (halted) return;
+  fadeParam(halt.gain, 1, FADE_SHORT_SEC, context.currentTime, { from: 0 });
+}
+
+export function isOutputHalted(): boolean {
+  return halted;
 }
 
 /** Fade the app-wide master gain to `gain` (0..1) over `seconds`, on the fade curve (`fadeParam`). */

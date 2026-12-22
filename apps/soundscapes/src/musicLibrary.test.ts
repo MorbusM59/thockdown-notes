@@ -265,15 +265,26 @@ describe('Thockdown Tags on the phone', () => {
     const base = sanitizeCatalog({ ...catalog, songs: [song(1, [1]), song(2, [1]), song(3, [1])], activeSetIds: [1] })
     let tagged = withSongTags(withSongTags(base, 1, ['Calm', 'calm', ' Night ']), 2, ['CALM'])
     expect(tagged.songs.find((entry) => entry.id === 1)?.customTags).toEqual(['Calm', 'Night'])
-    tagged = withPoolTag(tagged, 'calm')
+    tagged = withPoolTag(tagged, { kind: 'soundkeeper', name: 'calm' })
     expect(tagged.tagFilters).toEqual([{ kind: 'soundkeeper', name: 'Calm' }])
-    expect(poolTagsOf(tagged)).toEqual(['Calm'])
+    expect(poolTagsOf(tagged)).toEqual([{ kind: 'soundkeeper', name: 'Calm' }])
     expect(poolOf(tagged, []).map((entry) => entry.id).sort()).toEqual([1, 2])
-    expect(withPoolTag(tagged, 'CALM')).toBe(tagged)
-    const genre = { ...tagged, tagFilters: [...tagged.tagFilters!, { kind: 'genre' as const, name: 'Rock' }] }
+    expect(withPoolTag(tagged, { kind: 'soundkeeper', name: 'CALM' })).toBe(tagged)
+    const genre = withPoolTag(tagged, { kind: 'genre', name: 'Rock' })
+    expect(poolTagsOf(genre)).toEqual([{ kind: 'soundkeeper', name: 'Calm' }, { kind: 'genre', name: 'Rock' }])
     const cleared = withoutPoolTags({ ...genre, libraryChoice: ['folder', 'x'] })
     expect(cleared.tagFilters).toBeUndefined()
     expect(cleared.libraryChoice).toEqual(['folder', 'x'])
     expect(withSongTags(tagged, 1, []).songs.find((entry) => entry.id === 1)).not.toHaveProperty('customTags')
+  })
+})
+
+describe("the file's own tags on the phone dashboard", () => {
+  it('narrow the pool by kind, beside the Thockdown Tags', () => {
+    const jazz = { ...song(1, [1]), embeddedTags: { genre: ['Jazz'], mood: ['Calm'] } }
+    const base = sanitizeCatalog({ ...catalog, songs: [jazz, song(2, [1])], activeSetIds: [1] })
+    const byGenre = withPoolTag(base, { kind: 'genre', name: 'jazz' })
+    expect(poolOf(byGenre, []).map((entry) => entry.id)).toEqual([1])
+    expect(poolOf(withPoolTag(base, { kind: 'genre', name: 'Calm' }), [])).toEqual([])
   })
 })

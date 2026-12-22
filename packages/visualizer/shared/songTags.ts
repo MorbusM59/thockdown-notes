@@ -94,3 +94,112 @@ export function carriesTags(tags: readonly string[] | undefined, required: reado
 export function remainingPoolTags(poolSongTags: Iterable<readonly string[] | undefined>, picked: readonly string[]): string[] {
   return tagsIn(poolSongTags).filter((tag) => !picked.some((chosen) => sameTag(chosen, tag)))
 }
+
+/*
+ * THE POOL'S TAGS, OF EVERY KIND (Joe, 2026-12-21: the file's own tags in the
+ * pool tag picker too). A tag that narrows the pool names its KIND beside its
+ * name: the reader's own Thockdown Tags are kind `soundkeeper` (the car's
+ * word, CarTags.java), and the file's genre, subgenre, mood and grouping
+ * (`audioTags.ts`'s EmbeddedTags) are read-only kinds of their own. Two
+ * tags of different kinds are different tags even when they are spelled
+ * alike (a genre "Calm" and a Thockdown Tag "Calm"). This is the model the
+ * phone's catalog has always stored (`tagFilters`) and the car reads.
+ */
+
+/** The file's own tag kinds, in the order they are offered. */
+export const FILE_TAG_KINDS = ['genre', 'subgenre', 'mood', 'grouping'] as const
+export type FileTagKind = typeof FILE_TAG_KINDS[number]
+export type TagKind = 'soundkeeper' | FileTagKind
+/** Every kind, the reader's own first. */
+export const TAG_KINDS: readonly TagKind[] = ['soundkeeper', ...FILE_TAG_KINDS]
+
+/** A tag narrowing the pool. */
+export type PoolTag = { kind: TagKind; name: string }
+
+/** What a song holds of every kind: its Thockdown Tags and the file's own. */
+export type TaggedSong = {
+  customTags?: readonly string[]
+  embeddedTags?: Partial<Record<FileTagKind, readonly string[]>>
+}
+
+/** How a kind is named where tags are offered. */
+export const TAG_KIND_LABELS: Record<TagKind, string> = {
+  soundkeeper: 'Thockdown Tags',
+  genre: 'Genre',
+  subgenre: 'Subgenre',
+  mood: 'Mood',
+  grouping: 'Grouping',
+}
+
+export function isTagKind(value: unknown): value is TagKind {
+  return typeof value === 'string' && (TAG_KINDS as readonly string[]).includes(value)
+}
+
+/** A song's tags of `kind`. */
+export function songTagsOfKind(song: TaggedSong, kind: TagKind): readonly string[] {
+  return (kind === 'soundkeeper' ? song.customTags : song.embeddedTags?.[kind]) ?? []
+}
+
+export function samePoolTag(a: PoolTag, b: PoolTag): boolean {
+  return a.kind === b.kind && sameTag(a.name, b.name)
+}
+
+/** Whether `song` carries every one of `required`, each of its own kind. */
+export function carriesPoolTags(song: TaggedSong, required: readonly PoolTag[]): boolean {
+  return required.every((tag) => songTagsOfKind(song, tag.kind).some((name) => sameTag(name, tag.name)))
+}
+
+/** `picked` with `tag` added at the end, unless it is there already. */
+export function withPoolTag(picked: readonly PoolTag[], tag: PoolTag): PoolTag[] {
+  const name = tagName(tag.name)
+  if (!name || picked.some((each) => samePoolTag(each, { kind: tag.kind, name }))) return [...picked]
+  return [...picked, { kind: tag.kind, name }]
+}
+
+/**
+ * A stored list made sound: each entry a known kind and a cleaned name,
+ * repeats dropped. A bare string is a Thockdown Tag, as every list was before
+ * tags had kinds (the desktop's `musicPoolTags` up to 2026-12-21).
+ */
+export function sanitizePoolTags(input: unknown): PoolTag[] {
+  if (!Array.isArray(input)) return []
+  let tags: PoolTag[] = []
+  for (const value of input) {
+    if (typeof value === 'string') tags = withPoolTag(tags, { kind: 'soundkeeper', name: value })
+    else if (value && typeof value === 'object' && isTagKind((value as PoolTag).kind) && typeof (value as PoolTag).name === 'string') {
+      tags = withPoolTag(tags, { kind: (value as PoolTag).kind, name: (value as PoolTag).name })
+    }
+  }
+  return tags
+}
+
+/** The names of `tags`, as the pool line shows them. */
+export function poolTagNames(tags: readonly PoolTag[] | undefined): string[] {
+  return (tags ?? []).map((tag) => tag.name)
+}
+
+/**
+ * What is left to narrow the pool by, kind by kind in `TAG_KINDS` order: the
+ * tags its songs carry, alphabetical, minus those already picked. A kind
+ * with nothing left is left out. A tag offered always leaves at least one
+ * song, the one that carries it.
+ */
+export function remainingPoolTagsByKind(songs: Iterable<TaggedSong>, picked: readonly PoolTag[]): Array<{ kind: TagKind; tags: string[] }> {
+  const list = [...songs]
+  return TAG_KINDS.flatMap((kind) => {
+    const tags = tagsIn(list.map((song) => songTagsOfKind(song, kind)))
+      .filter((name) => !picked.some((tag) => samePoolTag(tag, { kind, name })))
+    return tags.length ? [{ kind, tags }] : []
+  })
+}
+
+/** A song's file tags as stored: each kind's names cleaned (`sanitizeTags`), empty kinds left out; undefined when none. */
+export function sanitizeFileTags(input: unknown): Partial<Record<FileTagKind, string[]>> | undefined {
+  if (!input || typeof input !== 'object') return undefined
+  const tags: Partial<Record<FileTagKind, string[]>> = {}
+  for (const kind of FILE_TAG_KINDS) {
+    const names = sanitizeTags((input as Record<string, unknown>)[kind])
+    if (names.length) tags[kind] = names
+  }
+  return Object.keys(tags).length ? tags : undefined
+}

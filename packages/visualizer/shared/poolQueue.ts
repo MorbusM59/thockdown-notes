@@ -11,7 +11,8 @@
  * filter. A read that a later one overtakes is dropped.
  *
  * Nothing is read while nobody listens: the first subscriber starts the
- * watch and the last one ends it, so a closed list costs nothing.
+ * watch and the last one ends it, so a closed list costs nothing. The last
+ * answer is kept across that, so a list opened again starts from it.
  */
 import { readNowPlaying, subscribeNowPlaying } from '../sound/nowPlaying'
 import { playFrom } from '../sound/mixTransport'
@@ -19,6 +20,7 @@ import { applyPoolFilterDraft, readShownPoolFilter, subscribePoolFilterDraft } f
 import { musicLibraryReads } from './musicLibraryReads'
 import type { MusicSongEntry } from './audioPlayer'
 import { groupStep, type PlayMode } from './musicPool'
+import { songLabel, tracePool } from '../sound/poolTrace'
 
 export type PoolQueue = {
   /** The pool in queue order (the head plays next), or null before the first read answered. */
@@ -33,8 +35,9 @@ let stopWatch: (() => void) | null = null
 async function refresh(): Promise<void> {
   const ticket = ++request
   const pool = readNowPlaying().pool
-  const songs = pool ? await musicLibraryReads()?.getPool({ slots: [...pool.active], filter: readShownPoolFilter(), tags: pool.tags, mode: pool.playMode }) ?? [] : []
+  const songs = pool ? await musicLibraryReads()?.getPool({ slots: [...pool.active], filter: readShownPoolFilter(), tags: pool.tags, mode: pool.playMode, choice: pool.narrowing?.choice ?? null }) ?? [] : []
   if (ticket !== request) return
+  tracePool(() => `pool list read: ${songs.length} songs (playing ${songLabel(readNowPlaying().song)})`)
   state = { songs }
   for (const listener of listeners) listener()
 }
@@ -61,7 +64,9 @@ function startWatch(): () => void {
     request += 1
     unsubscribe()
     unsubscribeFilter()
-    state = { songs: null }
+    // The last answer is KEPT, so a list opened again draws whole in its first
+    // frame from it while the fresh read runs (rule 8.6): clearing it drew one
+    // frame of an empty pool list before the read answered.
   }
 }
 
@@ -117,7 +122,7 @@ export async function jumpPlayGroup(direction: -1 | 1): Promise<void> {
     return
   }
   const order = pool.playMode
-  const songs = await musicLibraryReads()?.getPool({ slots: [...pool.active], filter: pool.filter, tags: pool.tags, mode: order }) ?? []
+  const songs = await musicLibraryReads()?.getPool({ slots: [...pool.active], filter: pool.filter, tags: pool.tags, mode: order, choice: pool.narrowing?.choice ?? null }) ?? []
   const target = groupStep(songs, order, song?.id ?? null, direction)
   if (!target) return
   playFrom('dashboard')

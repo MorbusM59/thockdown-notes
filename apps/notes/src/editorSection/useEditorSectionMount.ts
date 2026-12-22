@@ -798,7 +798,7 @@ export function useEditorSectionMount(options: UseEditorSectionMountOptions): Us
    *
    * This is the ready signal that replaced a RETRY. `scheduleFocusEditorInEditMode`
    * used to re-ask on `requestAnimationFrame`, unboundedly, until the adapter
-   * and the editor root existed -- the doctrine's "never converge by retrying"
+   * and the editor root existed -- the working rules' "never converge by retrying"
    * in its purest form, and a loop that simply spins forever in the cases
    * where the surface never appears at all. The information it was waiting for
    * has an owner and a moment; now it waits for them.

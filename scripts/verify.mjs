@@ -29,6 +29,9 @@
 //     stylesheet): runs when anything in that directory changed.
 //   `// verify: reads-temp` -- nothing committed (files a test wrote, the
 //     user's data): the import graph alone decides.
+// A module that reads the repository some other way (a test that serves the
+// apps through Vite and draws them in a browser) declares it the same way,
+// and the declaration alone selects it.
 // A selected module that is not a test is handed to `vitest related` as one
 // more root, so the tests importing it run.
 // A change touching anything outside apps/ and packages/ (root configuration,
@@ -64,10 +67,9 @@ function diskReaders() {
   const undeclared = []
   for (const file of trackedModules()) {
     const text = readFileSync(file, 'utf8')
-    if (!IMPORTS_FS.test(text)) continue
     const kind = DECLARATION.exec(text)?.[1]
     if (kind) readers.push({ file, kind })
-    else undeclared.push(file)
+    else if (IMPORTS_FS.test(text)) undeclared.push(file)
   }
   if (undeclared.length) {
     console.error('verify: these modules import fs without declaring what they read (see scripts/verify.mjs):')

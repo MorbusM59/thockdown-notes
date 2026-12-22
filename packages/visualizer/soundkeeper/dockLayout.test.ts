@@ -1,0 +1,179 @@
+// verify: reads-repository (serves both apps' sources and stylesheets through Vite and draws them in Chromium)
+// @vitest-environment node
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { createServer, type ViteDevServer } from 'vite'
+import { chromium, type Browser, type Page } from 'playwright'
+import { fileURLToPath } from 'node:url'
+
+/**
+ * THE DASHBOARD DOCK AS DRAWN, on both apps. The desktop renders the phone's
+ * `Dashboard.tsx` without its `phone` prop, so a phone commit to the dock's
+ * markup or to `soundkeeper.css` reaches the desktop unseen; 0b17fe1 deleted
+ * the desktop's soundstage grid and the info dock's text rules that way, and
+ * the repair restored only the part its author was looking at (failure log,
+ * "a concurrent change deletes another's work in a shared file"). Types and
+ * jsdom cannot see a lost rule, so this draws each app's real page, desktop
+ * in its browser mode (the mock bridges) and phone at a phone's viewport, and
+ * checks two properties no legitimate layout change can break:
+ *
+ * - every control lies inside its dock and no two controls overlap, in every
+ *   state the dock can be in (the phone's layout and soundstage folds, its
+ *   play presets, its info dock);
+ * - every `soundkeeper-*` class on a drawn element is matched by some rule in
+ *   the page's stylesheets, so a rule deleted from under its markup fails here
+ *   by name. A class no rule styles is dead and is deleted with its rule.
+ */
+
+const ROOT = fileURLToPath(new URL('../../..', import.meta.url))
+const DOCK = '.soundkeeper-dashboard-dock'
+/** The dock's controls: what is pressed or dragged, and the text cells between them. */
+const CONTROLS = `${DOCK} button, ${DOCK} .soundkeeper-dock-slider, ${DOCK} .options-curve-cell, ${DOCK} .soundkeeper-info-text`
+
+interface Box { name: string, x: number, y: number, w: number, h: number }
+
+let browser: Browser
+const servers: ViteDevServer[] = []
+
+async function serve(app: 'notes' | 'soundscapes', mode: string): Promise<string> {
+  const server = await createServer({
+    configFile: `${ROOT}apps/${app}/vite.config.ts`,
+    mode,
+    logLevel: 'silent',
+    server: { port: 0, strictPort: false },
+  })
+  await server.listen()
+  servers.push(server)
+  const url = server.resolvedUrls?.local[0]
+  if (!url) throw new Error(`no URL for ${app}`)
+  return url
+}
+
+async function open(url: string, viewport: { width: number, height: number }, mobile: boolean): Promise<Page> {
+  const page = await browser.newPage({ viewport, hasTouch: mobile, isMobile: mobile })
+  const errors: string[] = []
+  page.on('pageerror', (error) => errors.push(String(error)))
+  await page.goto(url, { waitUntil: 'networkidle' })
+  await page.locator(DOCK).first().or(page.locator('[aria-label*="Soundkeeper"]').first()).waitFor()
+  expect(errors).toEqual([])
+  return page
+}
+
+/** Every control's box, and the dock's, each named for a failure message. */
+async function boxes(page: Page): Promise<{ dock: Box, controls: Box[] }> {
+  return page.evaluate(({ dockSelector, controlSelector }) => {
+    const box = (element: Element): Box => {
+      const r = element.getBoundingClientRect()
+      const name = `${element.tagName.toLowerCase()}.${[...element.classList].join('.')}[${element.getAttribute('aria-label') ?? ''}]`
+      return { name, x: r.x, y: r.y, w: r.width, h: r.height }
+    }
+    const dock = document.querySelector(dockSelector)
+    if (!dock) throw new Error('no dock')
+    const controls = [...document.querySelectorAll(controlSelector)]
+      // Outermost controls only: a chip inside a text cell belongs to it.
+      .filter((element, _index, all) => !all.some((other) => other !== element && other.contains(element)))
+      .filter((element) => element.getBoundingClientRect().width > 0)
+      .map(box)
+    return { dock: box(dock), controls }
+  }, { dockSelector: DOCK, controlSelector: CONTROLS })
+}
+
+function layoutFaults({ dock, controls }: { dock: Box, controls: Box[] }): string[] {
+  const faults: string[] = []
+  const EPSILON = 0.5
+  for (const c of controls) {
+    if (c.x < dock.x - EPSILON || c.y < dock.y - EPSILON || c.x + c.w > dock.x + dock.w + EPSILON || c.y + c.h > dock.y + dock.h + EPSILON) {
+      faults.push(`outside the dock: ${c.name}`)
+    }
+  }
+  for (let i = 0; i < controls.length; i++) {
+    for (let j = i + 1; j < controls.length; j++) {
+      const a = controls[i]!
+      const b = controls[j]!
+      const w = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)
+      const h = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y)
+      if (w > EPSILON && h > EPSILON) faults.push(`overlap: ${a.name} / ${b.name}`)
+    }
+  }
+  return faults
+}
+
+/** The `soundkeeper-*` classes drawn in the dock that no stylesheet rule matches. */
+async function unstyledClasses(page: Page): Promise<string[]> {
+  return page.evaluate((dockSelector) => {
+    const selectors: string[] = []
+    const collect = (rules: CSSRuleList) => {
+      for (const rule of rules) {
+        if (rule instanceof CSSStyleRule) selectors.push(rule.selectorText)
+        if ('cssRules' in rule && (rule as CSSGroupingRule).cssRules) collect((rule as CSSGroupingRule).cssRules)
+      }
+    }
+    for (const sheet of document.styleSheets) collect(sheet.cssRules)
+    const missing = new Set<string>()
+    for (const dock of document.querySelectorAll(dockSelector)) {
+      for (const element of [dock, ...dock.querySelectorAll('*')]) {
+        for (const name of element.classList) {
+          if (!name.startsWith('soundkeeper-')) continue
+          const pattern = new RegExp(`\\.${name}(?![\\w-])`)
+          if (!selectors.some((selector) => pattern.test(selector))) missing.add(name)
+        }
+      }
+    }
+    return [...missing].sort()
+  }, DOCK)
+}
+
+async function expectSound(page: Page, state: string): Promise<void> {
+  expect({ state, faults: layoutFaults(await boxes(page)) }).toEqual({ state, faults: [] })
+  expect({ state, unstyled: await unstyledClasses(page) }).toEqual({ state, unstyled: [] })
+}
+
+beforeAll(async () => {
+  browser = await chromium.launch()
+}, 60_000)
+
+afterAll(async () => {
+  await browser?.close()
+  await Promise.all(servers.map((server) => server.close()))
+})
+
+describe('the dashboard dock as drawn', () => {
+  it('desktop: the Soundkeeper dashboard', async () => {
+    const page = await open(await serve('notes', 'browser'), { width: 1600, height: 1000 }, false)
+    await page.locator('[aria-label*="Soundkeeper"]').first().click()
+    await page.locator(DOCK).waitFor()
+    await expectSound(page, 'desktop dashboard')
+  }, 120_000)
+
+  it('phone: the dashboard, its folds and its play presets', async () => {
+    const page = await open(await serve('soundscapes', 'development'), { width: 412, height: 915 }, true)
+    const dock = page.locator(DOCK).first()
+    await expectSound(page, 'phone dashboard')
+
+    for (const fold of ['Layout', 'Soundstage']) {
+      const toggle = dock.locator(`button[aria-label^="${fold}"]`)
+      await toggle.click()
+      await expectSound(page, `phone ${fold.toLowerCase()} row open`)
+      await toggle.click()
+    }
+
+    // A hold of play opens the presets in place of the bottom rows.
+    const play = dock.locator('button[aria-label*="play presets"]')
+    const target = await play.boundingBox()
+    if (!target) throw new Error('no play button')
+    await page.mouse.move(target.x + target.width / 2, target.y + target.height / 2)
+    await page.mouse.down()
+    await page.locator('.soundkeeper-dock-presets').waitFor()
+    await page.mouse.up()
+    await expectSound(page, 'phone play presets')
+  }, 120_000)
+
+  it('phone: the info dock', async () => {
+    const page = await open(await serve('soundscapes', 'development'), { width: 412, height: 915 }, true)
+    // The info dock replaces another tab's dock while it is open (the
+    // dashboard's own info button shows its help in the content instead).
+    await page.locator('.mobile-tab-selector button[aria-label="Soundstages"]').click()
+    await page.locator('button.soundkeeper-dock-info').click()
+    await page.locator('.soundkeeper-info-text').waitFor()
+    await expectSound(page, 'phone info dock')
+  }, 120_000)
+})

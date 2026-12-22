@@ -99,17 +99,25 @@ function SetSelector({ slot, editsOnTap }: { slot: PlaylistSlot | null; editsOnT
   )
 }
 
+/** Each set's songs as last read, kept while the panel is closed so it reopens whole. */
+const lastSetSongs = new Map<PlaylistSlot, { slot: PlaylistSlot; songs: MusicSongEntry[] }>()
+
 /**
  * The songs of the set the library is open on, read from the database, and read
  * again whenever that set's count changes (a song added or removed, here or
  * anywhere else).
  */
 function useSetSongs(slot: PlaylistSlot, count: number | undefined): { slot: PlaylistSlot; songs: MusicSongEntry[] } | null {
-  const [songs, setSongs] = useState<{ slot: PlaylistSlot; songs: MusicSongEntry[] } | null>(null)
+  // Opened again, the panel starts from the list it last showed for this set
+  // (rule 8.6): starting from nothing drew one frame of an empty set before
+  // the read answered, and the sidebar's layout jumped twice.
+  const [songs, setSongs] = useState<{ slot: PlaylistSlot; songs: MusicSongEntry[] } | null>(() => lastSetSongs.get(slot) ?? null)
   useEffect(() => {
     let current = true
     void musicLibraryReads()?.getPlaylist(slot).then((loaded) => {
-      if (current) setSongs({ slot, songs: loaded })
+      const answer = { slot, songs: loaded }
+      lastSetSongs.set(slot, answer)
+      if (current) setSongs(answer)
     })
     return () => { current = false }
   }, [slot, count])

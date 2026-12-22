@@ -8,6 +8,7 @@ import { registerDebugLogs } from '@thockdown/interaction/debugLogs'
 import { failuresDebugLog } from '@thockdown/interaction/failuresDebugLog'
 import { scrollTraceLog } from '@thockdown/interaction/scrollTrace'
 import { beatTraceLog } from '@thockdown/visualizer/sound/beatTrace'
+import { poolTraceLog } from '@thockdown/visualizer/sound/poolTrace'
 import { cageTraceLog } from '../editor/cageTrace'
 import { inputLagLog } from '../shared/inputLagTrace'
 import { backgroundWorkTraceLog } from '../shared/backgroundWork'
@@ -22,6 +23,7 @@ import { cursorTraceLog } from './cursorTrace'
 export function installDebugLogs(): void {
   registerDebugLogs([
     failuresDebugLog,
+    poolTraceLog,
     inputLagLog,
     cageTraceLog,
     wheelTraceLog,

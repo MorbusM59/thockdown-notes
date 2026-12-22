@@ -53,7 +53,8 @@ final class PoolSources {
             String name = set.name == null ? "" : set.name.trim();
             named.add(name.isEmpty() ? "Untitled" : name);
         }
-        if (named.isEmpty() || named.size() == sets.size()) return "All sets";
+        if (named.isEmpty()) return "No sets";
+        if (named.size() == sets.size()) return "All sets";
         return String.join(", ", named);
     }
 

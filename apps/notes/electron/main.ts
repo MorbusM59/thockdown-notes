@@ -1421,9 +1421,7 @@ function registerIpcHandlers() {
     stepBackTo: async (_event, query: MusicPoolQuery, currentId: number | null, previousId: number) => {
       databaseService!.stepBackMusicQueue(query, currentId, previousId);
     },
-    purgeSong: async (_event, id: number) => {
-      databaseService!.purgeMusicSong(id);
-    },
+    purgeSong: async (_event, id: number) => databaseService!.purgeMissingMusicSong(id),
     getPlaylistCounts: async () => {
       return databaseService!.getMusicPlaylistCounts();
     },

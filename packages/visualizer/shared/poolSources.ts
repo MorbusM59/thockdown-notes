@@ -22,6 +22,15 @@ import type { MusicPoolFilter, MusicSet, PlaylistSlot } from './audioPlayer'
 
 export type LibraryChoice = ['artist', string, string?] | ['folder', string]
 
+/** A library choice read from storage or IPC, or null when it is not one. */
+export function sanitizeLibraryChoice(input: unknown): LibraryChoice | null {
+  if (!Array.isArray(input) || typeof input[1] !== 'string' || !input[1]) return null
+  if (input[0] === 'folder' && input.length === 2) return ['folder', input[1]]
+  if (input[0] === 'artist' && input.length === 2) return ['artist', input[1]]
+  if (input[0] === 'artist' && input.length === 3 && typeof input[2] === 'string') return ['artist', input[1], input[2]]
+  return null
+}
+
 export const POOL_SOURCE_SEPARATOR = ' | '
 
 export interface PoolSourceFacts {
@@ -33,11 +42,12 @@ export interface PoolSourceFacts {
   filter?: Pick<MusicPoolFilter, 'enabled' | 'query'> | null
 }
 
-/** The sets part: `All sets` when every set plays, else their names in display order. */
+/** The sets part: `All sets` when every set plays, `No sets` when none does (the pool is empty), else their names in display order. */
 export function poolSetsText(sets: PoolSourceFacts['sets'], activeSetIds: readonly PlaylistSlot[]): string {
   const active = new Set(activeSetIds)
   const named = sets.filter((set) => active.has(set.slot))
-  if (named.length === 0 || named.length === sets.length) return 'All sets'
+  if (named.length === 0) return 'No sets'
+  if (named.length === sets.length) return 'All sets'
   return named.map((set) => set.name.trim() || 'Untitled').join(', ')
 }
 
@@ -59,7 +69,7 @@ export function poolSourcesText(facts: PoolSourceFacts): string {
 }
 
 /** Whether anything beyond the sets narrows the pool: what the play order button marks. */
-export function poolIsNarrowed(facts: Pick<PoolSourceFacts, 'choice' | 'tags'>): boolean {
+export function poolIsNarrowed(facts: { choice?: LibraryChoice | null; tags?: readonly unknown[] }): boolean {
   return Boolean(facts.choice) || (facts.tags?.length ?? 0) > 0
 }
 
