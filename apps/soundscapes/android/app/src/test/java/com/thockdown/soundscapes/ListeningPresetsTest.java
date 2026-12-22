@@ -23,6 +23,30 @@ public class ListeningPresetsTest {
             facts.getInt("music"), facts.getInt("ambience"), facts.getBoolean("musicOn"), facts.getBoolean("sceneOn"));
     }
 
+    /**
+     * Whether two JSON values are equal, key order aside. Not JSONObject.similar:
+     * the unit tests compile against android.jar's org.json, which lacks it.
+     */
+    private static boolean same(Object a, Object b) throws Exception {
+        if (a instanceof JSONObject && b instanceof JSONObject) {
+            JSONObject x = (JSONObject) a, y = (JSONObject) b;
+            if (x.length() != y.length()) return false;
+            for (java.util.Iterator<String> keys = x.keys(); keys.hasNext(); ) {
+                String key = keys.next();
+                if (!y.has(key) || !same(x.get(key), y.get(key))) return false;
+            }
+            return true;
+        }
+        if (a instanceof org.json.JSONArray && b instanceof org.json.JSONArray) {
+            org.json.JSONArray x = (org.json.JSONArray) a, y = (org.json.JSONArray) b;
+            if (x.length() != y.length()) return false;
+            for (int i = 0; i < x.length(); i++) if (!same(x.get(i), y.get(i))) return false;
+            return true;
+        }
+        if (a instanceof Number && b instanceof Number) return ((Number) a).doubleValue() == ((Number) b).doubleValue();
+        return a.equals(b);
+    }
+
     private static Object idAt(ListeningPresets list, int slot) throws Exception {
         return list.filled(slot) ? list.id(slot) : JSONObject.NULL;
     }
@@ -41,7 +65,7 @@ public class ListeningPresetsTest {
         for (int i = 0; i < snapshots.length(); i++) {
             JSONObject c = snapshots.getJSONObject(i);
             JSONObject taken = snapshotOf(c.getJSONObject("facts"));
-            assertTrue("snapshot " + i + ": " + taken, taken.similar(c.getJSONObject("settings")));
+            assertTrue("snapshot " + i + ": " + taken, same(taken, c.getJSONObject("settings")));
         }
         org.json.JSONArray matches = file.getJSONArray("match");
         for (int i = 0; i < matches.length(); i++) {
