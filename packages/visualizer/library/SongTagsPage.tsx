@@ -12,9 +12,11 @@
  *
  * PoolTagPicker, while the pool line is open (Dashboard.tsx): the tags the
  * pool's songs carry, three columns each, a tap narrowing the pool to the
- * songs that also carry it. A tag picked is left out (every song left carries
+ * songs that also carry it and returning to the pool list; opened again, a
+ * tag picked is left out (every song left carries
  * it), so what remains is what can narrow it further.
  */
+import { showDashboardPage } from '../soundkeeper/dashboardPage'
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { readNowPlaying, subscribeNowPlaying } from '../sound/nowPlaying'
 import { readPoolQueue, subscribePoolQueue } from '../shared/poolQueue'
@@ -131,7 +133,11 @@ export function PoolTagPicker({ className = '' }: { className?: string }) {
               type="button"
               className={`${BUTTON} song-tags-choice`}
               aria-label={`Play only songs with the ${TAG_KIND_LABELS[kind]} ${tag}`}
-              onClick={() => nowPlaying.addPoolTag({ kind, name: tag })}
+              onClick={() => {
+                nowPlaying.addPoolTag({ kind, name: tag })
+                // Picked: back to the pool list, which now shows the narrowed pool.
+                showDashboardPage('songs')
+              }}
             >
               <span className="song-tags-text">{tag}</span>
             </button>
