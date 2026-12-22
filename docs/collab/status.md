@@ -5,7 +5,6 @@ Claim an area here before touching it (see [README.md](README.md)). One line per
 ## Claimed
 | Area | Owner | Since | Branch | Note |
 |---|---|---|---|---|
-| Mobile ThockQuest dashboard | Codex | 2026-12-22 | codex/thockquest-mobile | Phone controls and shared adventure integration. |
 | `docs/collab/` setup | Claude | 2026-12-13 | main | This channel. |
 
 ## Ongoing (owned by Claude unless reassigned)
