@@ -1,7 +1,9 @@
 import type { InvokeChannels } from './ipcContract';
 import { sanitizeDocumentText } from './textSanitization';
 import type { PlayMode } from './musicPool';
-import { carriesTags } from './songTags';
+import { carriesPoolTags, type PoolTag } from './songTags';
+import type { EmbeddedTags } from './audioTags';
+import type { LibraryChoice } from './poolSources';
 // Shared types and IPC channel names for the music player feature.
 
 export const AUDIO_PLAYER_CHANNELS = {
@@ -117,9 +119,11 @@ export type MusicSongEntry = {
   durationSec: number;
   /** Its THOCKDOWN TAGS (shared/songTags.ts): names the reader gave it, kept by the app, never in the file. */
   customTags?: string[];
+  /** The file's own genre, subgenre, mood and grouping tags (shared/audioTags.ts), read-only; absent when it has none. */
+  embeddedTags?: EmbeddedTags;
 };
 
-export type IndexedMusicFile = Pick<MusicSongEntry, 'filePath' | 'title' | 'artist' | 'album' | 'durationSec'>;
+export type IndexedMusicFile = Pick<MusicSongEntry, 'filePath' | 'title' | 'artist' | 'album' | 'durationSec' | 'embeddedTags'>;
 
 export type PlaylistCountsResult = Record<number, number>;
 
@@ -173,8 +177,12 @@ export type AudioPlayerApi = {
    * `previousId`, the song gone back to, in front of it.
    */
   stepBackTo(query: MusicPoolQuery, currentId: number | null, previousId: number): Promise<void>;
-  /** Permanently delete a song from the database. */
-  purgeSong(id: number): Promise<void>;
+  /**
+   * Delete a song whose FILE IS GONE from the database, and say whether it
+   * was: a song whose file is still there is kept (a failure to play it is
+   * not evidence it is missing, and a purge cannot be undone).
+   */
+  purgeSong(id: number): Promise<boolean>;
   /** Every song's Thockdown Tags (shared/songTags.ts), as [song id, tags] for each song that has any. */
   getSongTags(): Promise<Array<[number, string[]]>>;
   /** Give a song exactly `tags` (cleaned by `sanitizeTags`); returns every song's tags, as `getSongTags`. */
@@ -365,7 +373,9 @@ export const EMPTY_POOL_FILTER: MusicPoolFilter = { query: '', enabled: false };
  * songTags.ts); `mode` is the order they play in (musicPool.ts's PlayMode,
  * the mix when absent).
  */
-export type MusicPoolQuery = { slots: PlaylistSlot[]; filter: MusicPoolFilter; tags?: readonly string[]; mode?: PlayMode };
+/** What decides the pool: its sets, filter and tags, and the library choice narrowing it (an artist, album or folder; none when absent). */
+/** The pool: the sets, the filter, the tags every song must carry (each of its kind, `songTags.ts`), the play order and the library choice. */
+export type MusicPoolQuery = { slots: PlaylistSlot[]; filter: MusicPoolFilter; tags?: readonly PoolTag[]; mode?: PlayMode; choice?: LibraryChoice | null };
 
 /** Whether the filter lets every song through: switched off, or with nothing to match. */
 export function poolFilterPassesAll(filter: MusicPoolFilter): boolean {
@@ -378,11 +388,27 @@ export function poolFilterPassesAll(filter: MusicPoolFilter): boolean {
  * phone's pool and by both players' rule that the pool is what plays
  * (a song that leaves it while playing is left for the next pick).
  */
-export function createPoolMatcher(query: MusicPoolQuery): (song: Pick<MusicSongEntry, 'setIds' | 'title' | 'artist' | 'album' | 'filePath' | 'customTags'>) => boolean {
+export function createPoolMatcher(query: MusicPoolQuery): (song: Pick<MusicSongEntry, 'setIds' | 'title' | 'artist' | 'album' | 'filePath' | 'customTags' | 'embeddedTags'>) => boolean {
   const slots = new Set(query.slots);
   const passes = createPoolFilterMatcher(query.filter);
   const tags = query.tags ?? [];
-  return (song) => song.setIds.some((id) => slots.has(id)) && passes(song) && carriesTags(song.customTags, tags);
+  const choice = query.choice ?? null;
+  return (song) => song.setIds.some((id) => slots.has(id)) && passes(song) && carriesPoolTags(song, tags)
+    && (choice === null || matchesLibraryChoice(song, choice));
+}
+
+/** Whether `song` is under `choice`: its artist (and album), or at or below its folder. */
+export function matchesLibraryChoice(song: Pick<MusicSongEntry, 'artist' | 'album' | 'filePath'>, choice: LibraryChoice): boolean {
+  if (choice[0] === 'artist') {
+    return songArtistText(song) === choice[1] && (choice[2] === undefined || songAlbumText(song) === choice[2]);
+  }
+  const folder = songPathParts(song.filePath).slice(0, -1).join('/');
+  return folder === choice[1] || folder.startsWith(choice[1] + '/');
+}
+
+/** Whether a library choice can be drawn in `mode`: a folder only in folder order, an artist or album only in the others. */
+export function libraryChoiceFitsPlayMode(choice: LibraryChoice, mode: PlayMode): boolean {
+  return (choice[0] === 'folder') === (mode === 'folder');
 }
 
 export function samePoolFilter(a: MusicPoolFilter, b: MusicPoolFilter): boolean {

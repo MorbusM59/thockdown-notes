@@ -1,5 +1,6 @@
 // verify: reads-temp (scripts/verify.mjs, "what a module reads from disk")
-import { sanitizeTags } from '@thockdown/visualizer/shared/songTags';
+import { sanitizePoolTags } from '@thockdown/visualizer/shared/songTags';
+import { sanitizeLibraryChoice } from '@thockdown/visualizer/shared/poolSources';
 import { writeFileDurably } from './durableWrite';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
@@ -598,7 +599,9 @@ function sanitizeMenu(input: Partial<PersistedMenuState> | undefined): Persisted
     soundkeeperSchedule: input?.soundkeeperSchedule === undefined ? undefined : sanitizeSchedule(input.soundkeeperSchedule, soundscapePresets(sanitizeSoundscapePreferences(input?.soundscapes))),
     musicActiveSlots: sanitizeMusicActiveSlots(input?.musicActiveSlots),
     musicPoolFilter: input?.musicPoolFilter === undefined ? undefined : sanitizePoolFilter(input.musicPoolFilter),
-    musicPoolTags: input?.musicPoolTags === undefined ? undefined : sanitizeTags(input.musicPoolTags),
+    musicPoolTags: input?.musicPoolTags === undefined ? undefined : sanitizePoolTags(input.musicPoolTags),
+    musicLibraryChoice: input?.musicLibraryChoice === undefined ? undefined : sanitizeLibraryChoice(input.musicLibraryChoice),
+    audioOutputDeviceId: typeof input?.audioOutputDeviceId === 'string' ? input.audioOutputDeviceId.slice(0, 512) : undefined,
     musicPlayMode: input?.musicPlayMode === undefined ? undefined : sanitizePlayMode(input.musicPlayMode),
     musicPlayOrder: input?.musicPlayOrder === undefined ? undefined : sanitizePlayOrder(input.musicPlayOrder),
     musicChannel: sanitizeOptionalBoolean(input?.musicChannel),

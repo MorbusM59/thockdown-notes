@@ -28,10 +28,11 @@ import {
   type MusicSet,
 } from '@thockdown/visualizer/shared/audioPlayer'
 import { readPanelsShown, setPanelsShown } from '@thockdown/visualizer/visualizer/panelsShown'
-import { sanitizeTags } from '@thockdown/visualizer/shared/songTags'
+import { sanitizePoolTags, type PoolTag } from '@thockdown/visualizer/shared/songTags'
+import { sanitizeLibraryChoice, type LibraryChoice } from '@thockdown/visualizer/shared/poolSources'
 
 /** No Thockdown Tag narrows the pool; one array, so a render without tags hands AudioControls the same value. */
-const NO_POOL_TAGS: string[] = []
+const NO_POOL_TAGS: PoolTag[] = []
 import { applyPoolFilterDraft, clearPoolFilter, endPoolFilterEdit, readPoolFilterFields, readShownPoolFilter, setPoolFilterQuery, subscribePoolFilterDraft } from '@thockdown/visualizer/visualizer/poolFilterDraft'
 import { FLAT_EQ_CURVE, sanitizeEqCurve, type EqPoint } from '@thockdown/visualizer/shared/musicEqCurve'
 import { DEFAULT_KEYSTROKE_SOUND_PREFERENCES, KEYSTROKE_CHANNEL_IDS, KEYSTROKE_SOUND_KIND, NEUTRAL_KEYSTROKE_SOUND, sanitizeKeystrokeSoundPreferences, type KeystrokeSoundPreferences, type KeystrokeSoundSettings } from './shared/keystrokeSounds'
@@ -47,11 +48,13 @@ import { publishSoundstageControls, soundstageControlsFor } from '@thockdown/vis
 import { readNowPlaying, subscribeNowPlaying } from '@thockdown/visualizer/sound/nowPlaying'
 import { activeTimerSeconds, DEFAULT_TIMER, sanitizeTimer, type TimerSettings } from '@thockdown/visualizer/schedule/timer'
 import { TimerPicker } from '@thockdown/visualizer/schedule/TimerPicker'
+import { OutputPicker } from '@thockdown/visualizer/soundkeeper/OutputPicker'
+import { installDesktopAudioConnection, setRememberedOutput } from './sound/desktopAudioConnection'
 import { ScheduleRows } from '@thockdown/visualizer/schedule/ScheduleRows'
 import { musicScheduleEvents, sanitizeSchedule, scheduleEvents, type Schedule, type ScheduleEntry } from '@thockdown/visualizer/schedule/schedule'
 import { eventBegins, holdingAt, SECONDS_PER_WEEK } from '@thockdown/visualizer/schedule/scheduleClock'
 import { setOutputMaster } from '@thockdown/soundscape/audioOutputBus'
-import { advance, INITIAL_SESSION, nextDeadline, pause as pauseSession, play as playSession, setScheduleEnabled, sourceOf } from './sound/soundkeeperSession'
+import { advance, INITIAL_SESSION, nextDeadline, pause as pauseSession, play as playSession, setScheduleEnabled, soundscapeChanged, sourceOf } from './sound/soundkeeperSession'
 import { isTextEntryElement, keepFocusOnPress, mayHoldKeyboard } from '@thockdown/interaction/focusOwnership'
 import { focusEscapeHoldRing } from './editorSection/escapeHoldRingFocus'
 import {
@@ -2347,7 +2350,10 @@ function App() {
     })
     return () => installMixSoundscape(null)
   }, [desktopSoundscapeHeard])
-  const regularHeard = !scheduleRunHeard && ((musicHeard && !musicIsScheduled) || (soundscapePreferences.enabled && soundscapeChannel))
+  // Regular play is what the listener PLAYS, not what is heard (S3): a
+  // soundscape whose channel is switched out plays silent and the session
+  // keeps playing, its timer counting, as on the phone.
+  const regularHeard = !scheduleRunHeard && ((musicHeard && !musicIsScheduled) || soundscapePreferences.enabled)
   const publishSession = useCallback(() => {
     const session = sessionRef.current
     setScheduleRunHeard(sourceOf(session) === 'schedule')
@@ -2358,14 +2364,29 @@ function App() {
     sessionRef.current = advance(setScheduleEnabled(sessionRef.current, schedule.enabled), Date.now(), runEntryId)
     publishSession()
   }, [schedule.enabled, runEntryId, publishSession])
+  // Keyed on the timer's DURATION, not its record (T6): setting the duration
+  // it already has, or editing its quick-access presets, is no change.
+  const timerSeconds = activeTimerSeconds(timer)
   useEffect(() => {
     const now = Date.now()
     const session = sessionRef.current
-    const seconds = activeTimerSeconds(timer)
-    if (regularHeard) sessionRef.current = playSession(session, now, seconds > 0 ? seconds : null)
+    if (regularHeard) sessionRef.current = playSession(session, now, timerSeconds > 0 ? timerSeconds : null)
     else if (session.regular === 'playing') sessionRef.current = pauseSession(session, now)
     publishSession()
-  }, [regularHeard, timer, publishSession])
+  }, [regularHeard, timerSeconds, publishSession])
+  // T2: a change of soundscape while playing counts the whole timer again;
+  // the soundscape already in force, chosen again, is no change (P7).
+  const activeSoundscapeId = soundscapePreferences.activePresetId
+  const timerSecondsRef = useRef(timerSeconds)
+  timerSecondsRef.current = timerSeconds
+  const previousSoundscapeIdRef = useRef(activeSoundscapeId)
+  useEffect(() => {
+    if (previousSoundscapeIdRef.current === activeSoundscapeId) return
+    previousSoundscapeIdRef.current = activeSoundscapeId
+    const seconds = timerSecondsRef.current
+    sessionRef.current = soundscapeChanged(sessionRef.current, Date.now(), seconds > 0 ? seconds : null)
+    publishSession()
+  }, [activeSoundscapeId, publishSession])
   useEffect(() => {
     if (sessionDeadline === null) return
     // A timer with a run waiting behind it hands over by a LONG crossfade
@@ -2477,7 +2498,13 @@ function App() {
   )
   const [musicPoolFilter, setMusicPoolFilter] = useState<MusicPoolFilter>(EMPTY_POOL_FILTER)
   // The Thockdown Tags narrowing the music pool (shared/songTags.ts), picked from the dashboard's pool line.
-  const [musicPoolTags, setMusicPoolTags] = useState<string[]>(NO_POOL_TAGS)
+  const [musicPoolTags, setMusicPoolTags] = useState<PoolTag[]>(NO_POOL_TAGS)
+  // The library choice narrowing the music pool (an artist, album or folder), from a pool list divider.
+  const [musicLibraryChoice, setMusicLibraryChoice] = useState<LibraryChoice | null>(null)
+  // The audio output picked on the dashboard (a media device id; '' for the system's default).
+  const [audioOutputDeviceId, setAudioOutputDeviceId] = useState('')
+  useEffect(() => { installDesktopAudioConnection(setAudioOutputDeviceId) }, [])
+  useEffect(() => { setRememberedOutput(audioOutputDeviceId) }, [audioOutputDeviceId])
   const [musicPlayMode, setMusicPlayModeState] = useState<PlayMode>('mix')
   // The order kept while the mix plays (musicPool.ts's PlayOrder): choosing an
   // order records it, so switching the mix off returns to it.
@@ -3493,6 +3520,8 @@ function App() {
       musicActiveSlots,
       musicPoolFilter,
       musicPoolTags,
+      musicLibraryChoice,
+      audioOutputDeviceId,
       musicPlayMode,
       musicPlayOrder,
       musicChannel,
@@ -3646,6 +3675,8 @@ function App() {
     musicActiveSlots,
     musicPoolFilter,
     musicPoolTags,
+    musicLibraryChoice,
+    audioOutputDeviceId,
     musicPlayMode,
     musicPlayOrder,
     musicChannel,
@@ -5455,7 +5486,9 @@ ${markdownHtml}
               setMusicActiveSlots((appState.menu.musicActiveSlots as number[]).filter((slot) => existingSlots.has(slot)))
             }
             if (appState.menu.musicPoolFilter) setMusicPoolFilter(sanitizePoolFilter(appState.menu.musicPoolFilter))
-            if (appState.menu.musicPoolTags) setMusicPoolTags(sanitizeTags(appState.menu.musicPoolTags))
+            if (appState.menu.musicPoolTags) setMusicPoolTags(sanitizePoolTags(appState.menu.musicPoolTags))
+            setMusicLibraryChoice(sanitizeLibraryChoice(appState.menu.musicLibraryChoice))
+            if (typeof appState.menu.audioOutputDeviceId === 'string') setAudioOutputDeviceId(appState.menu.audioOutputDeviceId)
             if (appState.menu.musicPlayMode) setMusicPlayModeState(sanitizePlayMode(appState.menu.musicPlayMode))
             setMusicPlayOrder(sanitizePlayOrder(appState.menu.musicPlayOrder ?? appState.menu.musicPlayMode))
             setMusicChannel(appState.menu.musicChannel ?? true)
@@ -8367,7 +8400,7 @@ ${markdownHtml}
    * effect in CM6Editor that publishes the adapter). Before that, calling
    * this at boot would have started an unbounded `requestAnimationFrame`
    * retry -- which is how the same feature would have been built by reflex,
-   * and is the thing the doctrine's third rule is about.
+   * and is the thing the working rules' "never converge by retrying" is about.
    */
   useEffect(() => {
     const reconcile = (onActivation = false) => {
@@ -9154,7 +9187,9 @@ ${markdownHtml}
                     ) : sidebarMode === 'dashboard' && dashboardPage !== 'options' ? (
                       // The panel is ONE element, the content box's second child (sidebarFrame.css).
                       <div className="options-content sidebar-options-content" aria-label="Dashboard">
-                        {dashboardPage === 'tags' ? <PoolTagPicker /> : dashboardPage === 'timer' ? (
+                        {dashboardPage === 'tags' ? <PoolTagPicker /> : dashboardPage === 'outputs' ? (
+                          <OutputPicker onPicked={() => showDashboardPage('songs')} />
+                        ) : dashboardPage === 'timer' ? (
                           <TimerPicker className="timer-grid" timer={timer} onChange={setTimer} onPicked={() => showDashboardPage('songs')} />
                         ) : dashboardPage === 'sets' ? <DashboardSets />
                           : dashboardPage === 'soundscapes' ? <DashboardSoundscapes preferences={soundscapePreferences} onPick={pickDashboardSoundscape} />
@@ -9469,6 +9504,8 @@ ${markdownHtml}
                 // A scheduled run plays its own composition, which no live tag narrows.
                 poolTags={runEntry !== null ? NO_POOL_TAGS : musicPoolTags}
                 onPoolTagsChange={setMusicPoolTags}
+                libraryChoice={runEntry !== null ? null : musicLibraryChoice}
+                onLibraryChoiceChange={setMusicLibraryChoice}
                 playMode={musicPlayMode}
                 onPlayModeChange={setMusicPlayMode}
                 playOrder={musicPlayOrder}

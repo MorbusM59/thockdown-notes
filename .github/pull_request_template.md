@@ -4,7 +4,7 @@
 -
 
 ## Verification tier
-<!-- Pick one, per CLAUDE.md's "Verification rigor: match the size of the change". -->
+<!-- Pick one, per docs/working-rules.md 4.7, "Verification matches the size of the change". -->
 - [ ] **Substantial/structural** — new features, architecture/contract changes, cross-cutting refactors, anything touching editor/scroll/performance-critical code.
 - [ ] **Small, well-understood** — isolated bug fixes, cosmetic tweaks, small additions with an obvious blast radius.
 

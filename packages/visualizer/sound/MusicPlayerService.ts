@@ -1,11 +1,11 @@
-import { FADE_INSTANT_SEC, fadeParam } from '@thockdown/audio/fades';
+import { FADE_INSTANT_SEC, FADE_SHORT_SEC, fadeParam } from '@thockdown/audio/fades';
 import { volumeGain } from '@thockdown/audio/volumeLaw';
 import { createRecovery } from '@thockdown/audio/healthLog';
 import { LiveRoom } from '@thockdown/audio/liveRoom';
 import { foliageNearCutoffHz, type RoomShape } from '@thockdown/audio/room';
 import { StereoWidth } from '@thockdown/audio/stereoWidth';
 import { connectToOutput, outputContext } from '@thockdown/soundscape/audioOutputBus';
-
+import { errorLabel, tracePool } from './poolTrace';
 import { EQ_BAND_COUNT, EQ_BAND_FREQUENCIES_HZ, EQ_BAND_Q, fitEqBandGains, type EqCurve } from '../shared/musicEqCurve';
 
 /**
@@ -77,9 +77,26 @@ function toMusicUrl(filePath: string): string {
  * Thrown by play() when a file cannot be loaded.
  * Callers should purge the entry and pick the next song.
  */
+/**
+ * Elements this service let go of itself (a song changed, a crossfade's
+ * outgoing side closed). Emptying an element's `src` makes it report a media
+ * error, and a start still pending on it must not read that as the FILE
+ * failing: that read purged song after song from the library (2026-12-21).
+ */
+const released = new WeakSet<HTMLMediaElement>();
+
+/** A start abandoned because the service moved on, as the browser's own AbortError. */
+function supersededError(): DOMException {
+  return new DOMException('The song was replaced before it started', 'AbortError');
+}
+
+function fileName(filePath: string): string {
+  return filePath.split(/[\\/]/).pop() ?? filePath;
+}
+
 export class MissingFileError extends Error {
   constructor(public readonly filePath: string, cause?: unknown) {
-    super(`Music file not found or unreadable: ${filePath}`)
+    super(`Music file not found or unreadable: ${filePath}`, { cause })
     this.name = 'MissingFileError'
     if (cause instanceof Error) this.stack = cause.stack
   }
@@ -91,8 +108,12 @@ export class MissingFileError extends Error {
  * code paths at once.
  */
 export const SEEK_TAIL_GUARD_SEC = 0.05;
-export const SEEK_FADE_OUT_SEC = 0.3;
-export const SEEK_FADE_IN_SEC = 0.05;
+/** A position changed within a song: instant out, instant in (docs/fades.md). */
+export const SEEK_FADE_OUT_SEC = FADE_INSTANT_SEC;
+export const SEEK_FADE_IN_SEC = FADE_INSTANT_SEC;
+/** A pause, a stop: any fade-out to nothing is instant (docs/fades.md); the element pauses once it is silent. */
+const PAUSE_FADE_SEC = FADE_INSTANT_SEC;
+const PAUSE_SETTLE_MS = (PAUSE_FADE_SEC * 1000) + 20;
 
 /**
  * How long after a song starts a rewind press means "the previous song"
@@ -578,10 +599,30 @@ export class MusicPlayerService {
    * falls to silence on its own lane while the new one rises on its own.
    */
   async play(filePath: string, crossfadeSec = 0): Promise<void> {
+    try {
+      await this.start(filePath, crossfadeSec)
+      tracePool(() => `play ok ${fileName(filePath)}`)
+    } catch (error) {
+      tracePool(() => `play FAIL ${fileName(filePath)}: ${errorLabel(error)}`)
+      throw error
+    }
+  }
+
+  private async start(filePath: string, crossfadeSec: number): Promise<void> {
     this.cancelSeekFade()
     if (this.resumeAfterFailure && this.resumeAfterFailure.filePath !== filePath) this.resumeAfterFailure = null
-    const crossfading = crossfadeSec > 0 && this.element !== null && this._isPlaying && this.currentFilePath !== filePath
-    if (crossfading) this.handOutgoing(crossfadeSec);
+    // docs/fades.md: a song changed while one is heard crosses over by the
+    // INSTANT fade (a schedule's LONG one when `crossfadeSec` says so); a
+    // resume rises by the SHORT fade; a song started from silence by the
+    // INSTANT one.
+    const audible = this.element !== null && this._isPlaying
+    const crossfading = audible && this.currentFilePath !== filePath
+    const fadeInSec = crossfading ? Math.max(crossfadeSec, FADE_INSTANT_SEC) : 0
+    const resuming = !audible && this.element !== null && this.currentFilePath === filePath && !this.element.ended
+    // A song that ended into the next is chained with no fade (NONE).
+    const chained = !audible && this.element !== null && this.element.ended
+    tracePool(() => `play ${fileName(filePath)} (audible ${audible}, crossfading ${crossfading}, resuming ${resuming}, chained ${chained}, halted ${this.halted}, outgoing ${this.outgoing !== null})`)
+    if (crossfading) this.handOutgoing(fadeInSec);
     else this.cutOutgoing();
     if (this.element && (this.currentFilePath !== filePath || this.element.ended)) {
       this.teardownSource();
@@ -600,6 +641,7 @@ export class MusicPlayerService {
       el.src = toMusicUrl(filePath);
 
       el.addEventListener('ended', () => {
+        tracePool(() => `ended ${fileName(filePath)}${el === this.element ? '' : ' (not the current element: ignored)'}`);
         if (el !== this.element) return;
         this.setPlaying(false);
         this.onEndedHandler?.();
@@ -614,6 +656,7 @@ export class MusicPlayerService {
       // broke, once (`healthLog.ts`). A failure to START is play()'s own
       // listener's, which is why this one waits for playing to be true.
       el.addEventListener('error', () => {
+        tracePool(() => `element error ${fileName(filePath)}: code ${el.error?.code ?? '?'} ${el.error?.message ?? ''} (current ${el === this.element}, playing ${this._isPlaying}, released ${released.has(el)})`);
         if (el !== this.element || !this._isPlaying) return;
         const at = el.currentTime;
         const reason = el.error ? `media error ${el.error.code}${el.error.message ? `: ${el.error.message}` : ''}` : 'unknown media error';
@@ -626,7 +669,7 @@ export class MusicPlayerService {
       this.sourceNode = ctx.createMediaElementSource(el);
       this.laneGain = ctx.createGain();
       if (crossfading) {
-        fadeParam(this.laneGain.gain, 1, crossfadeSec, ctx.currentTime, { from: 0, crossfade: true });
+        fadeParam(this.laneGain.gain, 1, fadeInSec, ctx.currentTime, { from: 0, crossfade: true });
       }
       this.sourceNode.connect(this.laneGain);
       this.laneGain.connect(this.eqBands[0]);
@@ -644,6 +687,7 @@ export class MusicPlayerService {
 
     await new Promise<void>((resolve, reject) => {
       const onError = () => {
+        if (released.has(el)) { reject(supersededError()); return; }
         const msg = el.error
           ? `MEDIA_ERR code ${el.error.code}: ${el.error.message}`
           : 'unknown media error';
@@ -651,11 +695,18 @@ export class MusicPlayerService {
       };
       el.addEventListener('error', onError, { once: true });
 
-      // Restore gain to target volume in case it was faded out by pause/stop/fadeOut.
+      // Back to the volume after a pause, a stop or a fade-out: at once while
+      // a song was heard (the lanes cross over), else from silence by the
+      // resume's SHORT fade or a fresh start's INSTANT one.
       if (this.gainNode && this.audioCtx) {
         const g = this.gainNode.gain;
-        g.cancelScheduledValues(this.audioCtx.currentTime);
-        g.setValueAtTime(this.volumeGain(), this.audioCtx.currentTime);
+        const now = this.audioCtx.currentTime;
+        if (audible || chained) {
+          g.cancelScheduledValues(now);
+          g.setValueAtTime(this.volumeGain(), now);
+        } else {
+          fadeParam(g, this.volumeGain(), resuming ? FADE_SHORT_SEC : FADE_INSTANT_SEC, now, { from: 0 });
+        }
       }
 
       el.play()
@@ -665,16 +716,38 @@ export class MusicPlayerService {
         })
         .catch((err: unknown) => {
           el.removeEventListener('error', onError);
-          if (err instanceof DOMException && err.name === 'AbortError') {
-            reject(err);
+          if ((err instanceof DOMException && err.name === 'AbortError') || released.has(el)) {
+            reject(err instanceof DOMException && err.name === 'AbortError' ? err : supersededError());
           } else {
             reject(new MissingFileError(filePath, err instanceof Error ? err : undefined));
           }
         });
     });
 
+    // A song started while the output is halted waits, cued, for the resume.
+    if (this.halted) el.pause();
     this.setPlaying(true);
   }
+
+  /**
+   * The song stops where it is while the output is halted (a disconnected
+   * output, `audioOutputBus.ts`'s `haltOutput`), still counted as playing,
+   * and `unhalt` carries on: a halt changes nothing about what plays.
+   */
+  halt(): void {
+    if (this.halted) return;
+    this.halted = true;
+    this.cutOutgoing();
+    if (this.element && this._isPlaying) this.element.pause();
+  }
+
+  unhalt(): void {
+    if (!this.halted) return;
+    this.halted = false;
+    if (this.element && this._isPlaying) void this.element.play().catch(() => {});
+  }
+
+  private halted = false;
 
   pause(): void {
     this.cancelRecovery();
@@ -685,8 +758,8 @@ export class MusicPlayerService {
     const el = this.element;
     if (this.gainNode && this.audioCtx) {
       const now = this.audioCtx.currentTime;
-      fadeParam(this.gainNode.gain, 0, 0.1, now);
-      setTimeout(() => { if (el === this.element) el.pause(); }, 110);
+      fadeParam(this.gainNode.gain, 0, PAUSE_FADE_SEC, now);
+      setTimeout(() => { if (el === this.element) el.pause(); }, PAUSE_SETTLE_MS);
     } else {
       el.pause();
     }
@@ -701,15 +774,15 @@ export class MusicPlayerService {
     const el = this.element;
     if (this.gainNode && this.audioCtx) {
       const now = this.audioCtx.currentTime;
-      fadeParam(this.gainNode.gain, 0, 0.1, now);
-      setTimeout(() => { if (el === this.element) { el.pause(); el.currentTime = 0; } }, 110);
+      fadeParam(this.gainNode.gain, 0, PAUSE_FADE_SEC, now);
+      setTimeout(() => { if (el === this.element) { el.pause(); el.currentTime = 0; } }, PAUSE_SETTLE_MS);
     } else {
       el.pause();
       el.currentTime = 0;
     }
   }
 
-  /** Fade to silence over 100 ms then pause.  Resolves when the fade completes. */
+  /** Fade to silence by the INSTANT fade, then pause. Resolves when the fade completes. */
   fadeOut(): Promise<void> {
     this.cancelRecovery();
     this.cutOutgoing();
@@ -720,8 +793,8 @@ export class MusicPlayerService {
       const el = this.element;
       if (this.gainNode && this.audioCtx) {
         const now = this.audioCtx.currentTime;
-        fadeParam(this.gainNode.gain, 0, 0.1, now);
-        setTimeout(() => { if (el === this.element) el.pause(); resolve(); }, 110);
+        fadeParam(this.gainNode.gain, 0, PAUSE_FADE_SEC, now);
+        setTimeout(() => { if (el === this.element) el.pause(); resolve(); }, PAUSE_SETTLE_MS);
       } else {
         el.pause();
         resolve();
@@ -837,6 +910,7 @@ export class MusicPlayerService {
       outgoing.source.disconnect();
       outgoing.lane.disconnect();
       outgoing.element.pause();
+      released.add(outgoing.element);
       outgoing.element.src = '';
     };
     const context = outgoing.lane.context;
@@ -858,6 +932,7 @@ export class MusicPlayerService {
     }
     if (this.element) {
       this.element.pause();
+      released.add(this.element);
       this.element.src = '';
       this.element = null;
     }

@@ -94,7 +94,7 @@ describe('resolvePreviewLandingScrollTop', () => {
 })
 
 /**
- * The property, not the step (doctrine rule 6).
+ * The property, not the step (working rules 4.3).
  *
  * A restore is one half of a round trip: the reader's position is captured as
  * a block, and landing on that block must put the reader back where the

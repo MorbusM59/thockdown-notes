@@ -145,6 +145,16 @@ export function useCanonicalScroller({
     thumbEl.style.top = `${topPx}px`
     thumbEl.style.height = `${Math.max(0, heightPx)}px`
   }, [])
+  /**
+   * Whether the thumb is drawn active, written to the element at once as well
+   * as kept as state: a sync from an observer runs before the frame paints,
+   * and the state alone would reach the class only when React renders next,
+   * a frame after the thumb moved.
+   */
+  const markThumbActive = useCallback((active: boolean) => {
+    scrollbarThumbRef.current?.classList.toggle('is-inactive', !active)
+    setIsThumbActive(active)
+  }, [])
 
   // The loop is @thockdown/interaction/scrollThumbRubberBand.ts's, shared with the editor.
   // It is made once; the sync it hands the thumb back to is read through a
@@ -169,7 +179,7 @@ export function useCanonicalScroller({
 
     if (!isEnabled) {
       paintThumb(0, 0)
-      setIsThumbActive(false)
+      markThumbActive(false)
       return
     }
 
@@ -198,13 +208,13 @@ export function useCanonicalScroller({
     const usableTrackHeight = Math.max(0, trackHeight - (SCROLL_TRACK_EDGE_GAP_PX * 2))
     if (viewportHeight <= 0 || contentHeight <= 0 || trackHeight <= 0) {
       paintThumb(0, 0)
-      setIsThumbActive(false)
+      markThumbActive(false)
       return
     }
 
     if (contentHeight <= viewportHeight) {
       paintThumb(SCROLL_TRACK_EDGE_GAP_PX, usableTrackHeight)
-      setIsThumbActive(false)
+      markThumbActive(false)
       return
     }
 
@@ -247,8 +257,8 @@ export function useCanonicalScroller({
     const nextThumbTop = SCROLL_TRACK_EDGE_GAP_PX + Math.round(maxThumbTop * scrollRatio)
 
     paintThumb(nextThumbTop, nextThumbHeight)
-    setIsThumbActive(true)
-  }, [paintThumb, isDraggingThumb, isEnabled, scrollerRef, documentPositionRef, textureLayerRef, layoutKey, rubberBand])
+    markThumbActive(true)
+  }, [paintThumb, markThumbActive, isDraggingThumb, isEnabled, scrollerRef, documentPositionRef, textureLayerRef, layoutKey, rubberBand])
 
   useEffect(() => { syncScrollbarRef.current = syncScrollbar }, [syncScrollbar])
 
@@ -453,7 +463,11 @@ export function useCanonicalScroller({
     // What grows and shrinks inside the scroller is its children: the
     // reader's content, a sidebar panel, a list's cards. Each is watched for
     // size, and the set is refreshed when the scroller's own children change.
-    const resizeObserver = new ResizeObserver(() => scheduleSync())
+    // Drawn IN the observer, not a frame later (rule 8.6): it runs after the
+    // frame's layout and before its paint, so the thumb lands with the content
+    // that resized; scheduled for the next frame, a list that changed length
+    // showed one frame of the old thumb.
+    const resizeObserver = new ResizeObserver(() => syncScrollbar())
     resizeObserver.observe(scroller)
     const observed = new Set<Element>()
     const observeChildren = () => {

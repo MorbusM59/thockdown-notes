@@ -67,10 +67,27 @@ describe('StateService app-state field round-trip', () => {
     expect(loaded.menu?.visualizerFont).toEqual({ style: 'vt323', sizePx: 20.5, boxSize: 1.4 })
   })
 
-  it('persists the Thockdown Tags narrowing the music pool across a restart, cleaned', async () => {
+  it('persists the tags narrowing the music pool across a restart, cleaned, reading a bare name as a Thockdown Tag', async () => {
     const menu = { sidebarMode: 'date' as const, selectedMonths: [], selectedYears: [], searchQuery: '' }
-    await new StateService(dataRoot).saveAppState({ selectedNoteId: null, menu: { ...menu, musicPoolTags: ['Calm', ' calm', 'Night '] } })
-    expect((await new StateService(dataRoot).loadAppState()).menu?.musicPoolTags).toEqual(['Calm', 'Night'])
+    const stored = ['Calm', ' calm', { kind: 'genre', name: 'Calm' }, { kind: 'mood', name: 'Night ' }, { kind: 'bogus', name: 'X' }]
+    await new StateService(dataRoot).saveAppState({ selectedNoteId: null, menu: { ...menu, musicPoolTags: stored as never } })
+    expect((await new StateService(dataRoot).loadAppState()).menu?.musicPoolTags).toEqual([
+      { kind: 'soundkeeper', name: 'Calm' }, { kind: 'genre', name: 'Calm' }, { kind: 'mood', name: 'Night' },
+    ])
+  })
+
+  it('persists the library choice narrowing the music pool across a restart, and drops a malformed one', async () => {
+    const menu = { sidebarMode: 'date' as const, selectedMonths: [], selectedYears: [], searchQuery: '' }
+    await new StateService(dataRoot).saveAppState({ selectedNoteId: null, menu: { ...menu, musicLibraryChoice: ['artist', 'Ann', 'First'] } })
+    expect((await new StateService(dataRoot).loadAppState()).menu?.musicLibraryChoice).toEqual(['artist', 'Ann', 'First'])
+    await new StateService(dataRoot).saveAppState({ selectedNoteId: null, menu: { ...menu, musicLibraryChoice: ['folder'] as never } })
+    expect((await new StateService(dataRoot).loadAppState()).menu?.musicLibraryChoice).toBeNull()
+  })
+
+  it('persists the picked audio output across a restart', async () => {
+    const menu = { sidebarMode: 'date' as const, selectedMonths: [], selectedYears: [], searchQuery: '' }
+    await new StateService(dataRoot).saveAppState({ selectedNoteId: null, menu: { ...menu, audioOutputDeviceId: 'abc123' } })
+    expect((await new StateService(dataRoot).loadAppState()).menu?.audioOutputDeviceId).toBe('abc123')
   })
 
   it('persists the spell checker\'s active dictionaries and spell-check colour across a restart', async () => {

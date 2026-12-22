@@ -1,6 +1,7 @@
 import { volumeGain } from '@thockdown/audio/volumeLaw'
 import { KEYSTROKE_CHANNEL_IDS, type KeystrokeChannelId, type KeystrokeChannelSettings } from '../shared/keystrokeSounds'
 import { KEYSTROKE_CHANNEL_ASSETS } from './typingSounds'
+import { applyOutputSink, readOutputSink, subscribeOutputSink } from '@thockdown/soundscape/audioOutputBus'
 
 // Physical left-to-right position (-1 leftmost .. 1 rightmost) of every key
 // in the standard alphanumeric block, for the spatial slider's mode A
@@ -507,8 +508,14 @@ export class TypingSoundManager {
     if (this.audioContext) return this.audioContext
     const AudioContextConstructor =
       window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext
-    return new AudioContextConstructor()
+    const context = new AudioContextConstructor()
+    // The keystroke sounds go where the rest of the app's sound goes (the dashboard's output picker).
+    if (readOutputSink()) void applyOutputSink(context)
+    this.unsubscribeSink?.()
+    this.unsubscribeSink = subscribeOutputSink((id) => { if (this.audioContext === context) void applyOutputSink(context, id) })
+    return context
   }
+  private unsubscribeSink: (() => void) | null = null
 
   private updateReverbImpulseResponse(): void {
     if (!this.audioContext || !this.reverbNode) return

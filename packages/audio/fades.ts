@@ -67,6 +67,7 @@ export function fadeCurve(from: number, to: number, crossfade = false): Float32A
 interface FadeableParam {
   value: number
   cancelAndHoldAtTime(time: number): unknown
+  cancelScheduledValues(time: number): unknown
   setValueAtTime(value: number, time: number): unknown
   setValueCurveAtTime(values: Float32Array, time: number, duration: number): unknown
 }
@@ -81,9 +82,17 @@ export function fadeParam(param: FadeableParam, to: number, seconds: number, now
   const from = options.from ?? param.value
   // Held rather than cancelled: cancelling a curve under way snaps the gain back to an earlier event for a render quantum.
   param.cancelAndHoldAtTime(now)
-  if (!(seconds > 0)) {
-    param.setValueAtTime(to, now)
-    return
+  const schedule = seconds > 0
+    ? () => { param.setValueCurveAtTime(fadeCurve(from, to, options.crossfade), now, seconds) }
+    : () => { param.setValueAtTime(to, now) }
+  try {
+    schedule()
+  } catch {
+    // A fade over a fade Chromium's hold did not clear (seen in the real app:
+    // two fades in one render quantum): an event may not fall inside a curve,
+    // and the throw left a song half started. The old automation is dropped
+    // whole; the new fade starts at the level reached (`from`), so nothing jumps.
+    param.cancelScheduledValues(0)
+    schedule()
   }
-  param.setValueCurveAtTime(fadeCurve(from, to, options.crossfade), now, seconds)
 }
