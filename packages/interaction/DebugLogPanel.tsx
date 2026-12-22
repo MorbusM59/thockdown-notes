@@ -49,6 +49,7 @@ export function DebugLogPanel({ build, copyText }: { build: string; copyText: (t
         return (
           <div key={log.id} className="debug-log-split">
             <TapHoldButton
+              hold="confirm"
               label={`${log.label}: ${on === null ? 'always kept' : on ? 'on' : 'off'}; hold to clear`}
               active={on !== false}
               className="debug-log-top"
@@ -58,6 +59,7 @@ export function DebugLogPanel({ build, copyText }: { build: string; copyText: (t
               <span className={`fa-solid ${log.icon}`} aria-hidden="true" />
             </TapHoldButton>
             <TapHoldButton
+              hold="confirm"
               label={`${log.label}: show; hold to copy`}
               active={shown === log.id}
               dimmed={!hasUnseenLines(log.id)}

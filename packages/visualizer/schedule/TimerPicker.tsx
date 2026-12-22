@@ -98,6 +98,7 @@ export function TimerPicker({ timer, onChange, onPicked, autoEntry = false, clas
       <div className="timer-picker-grid">
         {autoEntry ? (
           <TapHoldButton
+            hold="confirm"
             className="timer-picker-btn timer-picker-half timer-picker-wide"
             active={editing === 'auto'}
             label={editing === 'auto'
@@ -111,6 +112,7 @@ export function TimerPicker({ timer, onChange, onPicked, autoEntry = false, clas
         ) : null}
         {timer.presets.map((entry) => (
           <TapHoldButton
+            hold="confirm"
             key={entry}
             className="timer-picker-btn timer-picker-half timer-picker-wide"
             active={editing === entry}

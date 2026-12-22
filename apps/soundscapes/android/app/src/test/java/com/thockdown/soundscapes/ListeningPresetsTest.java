@@ -5,6 +5,74 @@ import org.junit.Test;
 import static org.junit.Assert.*;
 
 public class ListeningPresetsTest {
+    /** The cases playPresetSlots.test.ts runs the desktop's slots on, found above the Gradle project. */
+    private static JSONObject sharedCases() throws Exception {
+        java.nio.file.Path dir = java.nio.file.Paths.get("").toAbsolutePath();
+        while (dir != null) {
+            java.nio.file.Path file = dir.resolve("packages/visualizer/soundkeeper/playPresetCases.json");
+            if (java.nio.file.Files.exists(file)) {
+                return new JSONObject(new String(java.nio.file.Files.readAllBytes(file), java.nio.charset.StandardCharsets.UTF_8));
+            }
+            dir = dir.getParent();
+        }
+        throw new IllegalStateException("playPresetCases.json not found above " + java.nio.file.Paths.get("").toAbsolutePath());
+    }
+
+    private static JSONObject snapshotOf(JSONObject facts) throws Exception {
+        return ListeningPresets.snapshot(facts, facts.getString("stage"), facts.getString("scene"),
+            facts.getInt("music"), facts.getInt("ambience"), facts.getBoolean("musicOn"), facts.getBoolean("sceneOn"));
+    }
+
+    private static Object idAt(ListeningPresets list, int slot) throws Exception {
+        return list.filled(slot) ? list.id(slot) : JSONObject.NULL;
+    }
+
+    @Test public void theSharedCasesReadSnapshotMatchAndWriteAsTheDesktopDoes() throws Exception {
+        JSONObject file = sharedCases();
+        org.json.JSONArray read = file.getJSONArray("read");
+        for (int i = 0; i < read.length(); i++) {
+            JSONObject c = read.getJSONObject(i);
+            ListeningPresets list = new ListeningPresets(c.getJSONArray("stored").toString());
+            for (int slot = 0; slot < ListeningPresets.SLOTS; slot++) {
+                assertEquals("read " + i + " slot " + slot, c.getJSONArray("ids").get(slot), idAt(list, slot));
+            }
+        }
+        org.json.JSONArray snapshots = file.getJSONArray("snapshot");
+        for (int i = 0; i < snapshots.length(); i++) {
+            JSONObject c = snapshots.getJSONObject(i);
+            JSONObject taken = snapshotOf(c.getJSONObject("facts"));
+            assertTrue("snapshot " + i + ": " + taken, taken.similar(c.getJSONObject("settings")));
+        }
+        org.json.JSONArray matches = file.getJSONArray("match");
+        for (int i = 0; i < matches.length(); i++) {
+            JSONObject c = matches.getJSONObject(i);
+            ListeningPresets list = new ListeningPresets("[]");
+            org.json.JSONArray slots = c.getJSONArray("slots");
+            for (int slot = 0; slot < slots.length(); slot++) {
+                if (!slots.isNull(slot)) list.write(slot, snapshotOf(slots.getJSONObject(slot)));
+            }
+            assertEquals(c.getString("about"), c.getInt("active"), list.match(snapshotOf(c.getJSONObject("current"))));
+        }
+        org.json.JSONArray writes = file.getJSONArray("write");
+        for (int i = 0; i < writes.length(); i++) {
+            JSONObject c = writes.getJSONObject(i);
+            ListeningPresets list = new ListeningPresets(c.getJSONArray("stored").toString());
+            int index = c.getInt("index");
+            list.write(index, new JSONObject().put("music", 9));
+            for (int slot = 0; slot < ListeningPresets.SLOTS; slot++) {
+                Object expected = c.getJSONArray("ids").get(slot);
+                // "new" stands for an id the write made up: present, and not one the list held before.
+                if ("new".equals(expected)) {
+                    assertTrue("write " + i + " slot " + slot, list.filled(slot));
+                    assertNotEquals("write " + i, "a", list.id(slot));
+                } else {
+                    assertEquals("write " + i + " slot " + slot, expected, idAt(list, slot));
+                }
+            }
+            if (index >= 0 && index < ListeningPresets.SLOTS) assertEquals(9, list.settings(index).getInt("music"));
+        }
+    }
+
     @Test public void dashboardSuggestsTheFirstThreeFilledSlotsAndResumeUntilThreeAreFilled() throws Exception {
         ListeningPresets list = new ListeningPresets("[]");
         assertTrue(list.suggestResume());

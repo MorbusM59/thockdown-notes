@@ -10,6 +10,7 @@ import type { Schedule } from '@thockdown/visualizer/schedule/schedule';
 import type { MusicPoolFilter } from '@thockdown/visualizer/shared/audioPlayer';
 import type { PoolTag } from '@thockdown/visualizer/shared/songTags';
 import type { LibraryChoice } from '@thockdown/visualizer/shared/poolSources';
+import type { PlayPresetSlot } from '@thockdown/visualizer/soundkeeper/playPresetSlots';
 import type { FeatureToggles } from './features';
 import type { TypingTrailSettings } from './typingTrailSettings';
 import type { VisualizerFont } from '@thockdown/visualizer/shared/visualizerFont';
@@ -240,6 +241,8 @@ export interface PersistedMenuState {
   musicPoolTags?: PoolTag[];
   /** The library choice narrowing the pool (`shared/poolSources.ts`'s `LibraryChoice`), null for none. */
   musicLibraryChoice?: LibraryChoice | null;
+  /** The dashboard dock's six play preset slots (`playPresetSlots.ts`), each a preset or null for an empty slot. */
+  soundkeeperPlayPresets?: (PlayPresetSlot | null)[];
   /** The audio output picked on the dashboard: a media device id, '' for the system's default. */
   audioOutputDeviceId?: string;
   /** The order the pool plays in (`musicPool.ts`'s `PlayMode`). */

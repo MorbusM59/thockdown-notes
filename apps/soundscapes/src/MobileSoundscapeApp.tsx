@@ -84,10 +84,10 @@ import { lookTextureRequests, useLookTextures } from '@thockdown/look/textures/u
 import { InfoDock, DockInfoButton } from '@thockdown/visualizer/soundkeeper/InfoDock'
 import { DashboardHelp } from './DashboardHelp'
 import { useInfoTarget } from '@thockdown/visualizer/soundkeeper/infoTarget'
-import { DashboardDock, type DockChoice, DashboardSets, DashboardSoundscapes, DockInfoRow, CountdownDock } from '@thockdown/visualizer/soundkeeper/Dashboard'
+import { DashboardDock, type DockChoice, type PlayPresetRow, DashboardSets, DashboardSoundscapes, DockInfoRow, CountdownDock } from '@thockdown/visualizer/soundkeeper/Dashboard'
 import { PresetDock, PresetGrid, PresetIconPicker } from '@thockdown/interaction/PresetListControls'
 import { FACTORY_SOUNDSTAGE_IDS, isFactorySoundstageId, NEUTRAL_SOUNDSTAGE, SOUNDSTAGE_KIND, withActiveSoundstage } from '@thockdown/visualizer/shared/soundstages'
-import { SoundscapeControls, SoundscapeMark } from '@thockdown/soundscape/SoundscapeOptions'
+import { SoundscapeControls } from '@thockdown/soundscape/SoundscapeOptions'
 import { SoundscapeDock } from '@thockdown/soundscape/SoundscapeDock'
 import { IconPickerGrid } from '@thockdown/interaction/iconPicker/IconPicker'
 import { PageScrollbar } from './PageScrollbar'
@@ -807,6 +807,8 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
       onPick: () => switchLook({ mode: look.mode, preset: { ...look.preset, [look.mode]: index } }),
     })),
   ]
+  // The dock's play preset row (Dashboard.tsx): the car's presets, and what their faces name.
+  const playPresetRow: PlayPresetRow = { port: phonePlayPresets, stages: stagePresets, soundscapes: soundscapePresets(preferences) }
   const stageChoices: DockChoice[] = stagePresets
     .filter((stage) => isFactorySoundstageId(stage.id))
     .map((stage) => ({
@@ -937,16 +939,8 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
                         stageLabel: `Soundstage ${activeStagePreset.name}: tap to choose`,
                         info: infoOpen,
                         onInfoToggle: toggleInfo,
-                        playPresets: phonePlayPresets,
-                        stageMark: (id) => {
-                          const stage = stagePresets.find((entry) => entry.id === id)
-                          return stage ? <PresetMark preset={stage} /> : <span className="fa-solid fa-sliders" />
-                        },
-                        sceneMark: (id) => {
-                          const scene = soundscapePresets(preferences).find((entry) => entry.id === id)
-                          return scene ? <SoundscapeMark preset={scene} /> : <span className="fa-solid fa-podcast" />
-                        },
                       }}
+                      playPresets={playPresetRow}
                     />
                   )
                   : tab === 'songs' ? (
