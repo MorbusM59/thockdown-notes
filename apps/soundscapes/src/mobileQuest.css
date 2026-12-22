@@ -1,0 +1,37 @@
+.quest-content {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-regular);
+  overflow-wrap: anywhere;
+}
+.quest-content > * { flex: none; }
+.quest-content section, .quest-content button {
+  padding: var(--spacing-regular);
+  border-radius: var(--spacing-regular);
+  background: color-mix(in srgb, currentColor 6%, transparent);
+}
+.quest-content button {
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  min-height: 44px;
+  border: 1px solid transparent;
+}
+.quest-content button[aria-pressed=true] {
+  border-color: currentColor;
+  font-weight: bold;
+}
+.quest-dock > * {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--spacing-regular);
+  overflow: hidden;
+}
+.quest-dock progress { width: 58%; height: 0.6em; accent-color: currentColor; }
+.quest-dock span, .quest-dock small {
+  display: block;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}

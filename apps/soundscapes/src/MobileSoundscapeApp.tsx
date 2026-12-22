@@ -101,6 +101,7 @@ import '@thockdown/visualizer/visualizer/visualizer.css'
 // The visualizer's scene is not parsed at launch: it is fetched once the app
 // has drawn and gone idle, so opening it later finds it already loaded.
 const loadVisualizerPage = () => import('./VisualizerPage')
+const MobileQuest = lazy(() => import('./MobileQuest'))
 const VisualizerPage = lazy(() => loadVisualizerPage().then((module) => ({ default: module.VisualizerPage })))
 const idle = window.requestIdleCallback ?? ((run: () => void) => window.setTimeout(run, 1000))
 idle(() => { void loadVisualizerPage() })
@@ -245,6 +246,7 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
   // THE INFO DOCK (InfoDock.tsx): in place of the tab's dock while open, it
   // explains the content-pane control the reader last touched. The system's
   // back gesture closes it (takeBack, below).
+  const [questOpen, setQuestOpen] = useState(false)
   const [infoOpen, setInfoOpen] = useState(false)
   const infoTarget = useInfoTarget(pageScrollerRef, infoOpen)
   // The dashboard page (dashboardPage.ts): the pool list by default.
@@ -381,6 +383,7 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
   const pickingIcon = iconPick !== null
   const backStep: (() => void) | null = visualizerOpen
     ? null
+    : questOpen ? () => setQuestOpen(false)
     : infoOpen ? () => setInfoOpen(false)
     : pickingIcon ? closeIconPick
     : editingTags ? closeSongTags
@@ -939,6 +942,7 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
                         stageLabel: `Soundstage ${activeStagePreset.name}: tap to choose`,
                         info: infoOpen,
                         onInfoToggle: toggleInfo,
+                        onInfoHold: () => setQuestOpen(true),
                       }}
                       playPresets={playPresetRow}
                     />
@@ -993,7 +997,10 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
           <div className={`app-shell mobile-app-shell${theme.shadowFlip ? ' shadow-flip' : ''}`} style={shellStyle}>
             {display.visualizer ? <Suspense fallback={null}><VisualizerPage onExit={closeVisualizer} colors={loadout.visualizerColors} mode={look.mode} visualizer={visualizer} beatSettings={beatSettings} font={visualizerFont} scale={display.scale} orbGestures={orbGestures} twoFingers={twoFingers} /></Suspense> : null}
             <div className="mobile-page">
-            <div className="mobile-soundscape-shell notes-sidebar">
+            {questOpen && <Suspense fallback={<button onClick={() => setQuestOpen(false)}>Close ThockQuest</button>}>
+              <MobileQuest onLeave={() => setQuestOpen(false)} />
+            </Suspense>}
+            <div className="mobile-soundscape-shell notes-sidebar" style={questOpen ? { display: 'none' } : undefined}>
               <MobileTabSelector tab={tab} onChange={selectTab} />
               <SidebarFrame
                 panelMode

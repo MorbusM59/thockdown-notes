@@ -478,6 +478,7 @@ export interface PhoneDockRow {
   stageLabel: string
   info: boolean
   onInfoToggle: () => void
+  onInfoHold?: () => void
 }
 
 /** The play button's countdown: the number large, its unit below at 60% (compactRemaining). */
@@ -879,7 +880,13 @@ export function DashboardDock({ page, onOpenPool, timeLeftMs, timer, onTimerTogg
         >
           {phone.stageFace}
         </button>}
-        <DockInfoButton active={phone.info} onToggle={phone.onInfoToggle} style={at(6, 11, 2, 2)} />
+        {phone.onInfoHold ? (
+          <TapHoldButton className="soundkeeper-dock-info" style={at(6, 11, 2, 2)} active={phone.info}
+            label={phone.info ? 'Close help. Hold for ThockQuest' : 'Help. Hold for ThockQuest'}
+            hold="confirm" onTap={phone.onInfoToggle} onHold={phone.onInfoHold}>
+            <span className="fa-solid fa-circle-info" aria-hidden="true" />
+          </TapHoldButton>
+        ) : <DockInfoButton active={phone.info} onToggle={phone.onInfoToggle} style={at(6, 11, 2, 2)} />}
         </> : (
           <div className="soundkeeper-dock-stages" style={at(bottom, 9, 4, 2)} role="group" aria-label="Soundstage">
           {stageChoices.map((choice) => <ChoiceChip key={choice.id} choice={choice} />)}

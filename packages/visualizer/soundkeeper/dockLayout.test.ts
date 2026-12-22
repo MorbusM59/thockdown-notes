@@ -182,6 +182,35 @@ describe('the dashboard dock as drawn', () => {
     await expectSound(page, 'phone play presets')
   }, 120_000)
 
+  it('phone: Help opens on tap, ThockQuest takes the dashboard on hold and restores it on exit', async () => {
+    const page = await open(await serve('soundscapes', 'development'), { width: 360, height: 740 }, true)
+    const help = page.locator('button.soundkeeper-dock-info')
+    await help.tap()
+    expect(await help.getAttribute('aria-pressed')).toBe('true')
+    await help.tap()
+    const enter = async () => {
+      await help.hover()
+      await page.mouse.down()
+      await page.locator('.quest-dock').waitFor()
+      await page.mouse.up()
+    }
+    await enter()
+    const confirm = page.getByLabel('Confirm choice')
+    await confirm.tap()
+    await expectSound(page, 'phone adventure')
+    const choices = page.locator('.quest-content button')
+    const offered = await choices.allTextContents()
+    expect(offered.length).toBeGreaterThan(0)
+    await page.getByLabel('Leave ThockQuest').tap()
+    await help.waitFor()
+    expect(await help.getAttribute('aria-pressed')).toBe('false')
+    await page.reload()
+    await enter()
+    await page.getByRole('button', { name: 'Continue previous adventure' }).tap()
+    await confirm.tap()
+    expect(await choices.allTextContents()).toEqual(offered)
+  }, 120_000)
+
   it('phone: the info dock', async () => {
     const page = await open(await serve('soundscapes', 'development'), { width: 412, height: 915 }, true)
     // The info dock replaces another tab's dock while it is open (the
