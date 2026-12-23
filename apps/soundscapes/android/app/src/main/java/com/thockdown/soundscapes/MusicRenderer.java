@@ -1186,7 +1186,7 @@ final class MusicRenderer {
             Song after = next(decoding.id);
             // Nothing follows (the pool is empty): this song RUNS OUT, its tail playing to its end (ranOutPlayed).
             if (after == null) ranOut = decoding;
-            startSong(after, 0, false);
+            startSong(after, 0, false, false);
         }
     }
 
