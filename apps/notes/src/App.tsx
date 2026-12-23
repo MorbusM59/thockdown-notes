@@ -220,7 +220,7 @@ import { useFieldDraft } from './shared/useFieldDraft'
 import { MAX_FIND_HITS } from './editor/FindReplaceEngine'
 import { DEFAULT_VISUALIZER, defaultVisualizerColors, sanitizeVisualizerColors, type VisualizerColors, type VisualizerSettings } from '@thockdown/look/visualizer'
 import { EditorSection } from './editorSection/EditorSection'
-import type { EscapeMenuContribution } from './escapeMenu/escapeMenuContract'
+import type { EscapeMenuContribution } from '@thockdown/interaction/escapeMenu/escapeMenuContract'
 import { EditorToolbar } from './toolbar/EditorToolbar'
 import { DEFAULT_EDITOR_SECTION_ID, type EditorSectionEntry } from './shared/sections'
 import { computeSlotWidthsForCloseFlexAware, computeSlotWidthsForNewSlotFlexAware, computeSlotWidthsPx, type SlotWidthPx } from './shared/slotWidths'
@@ -281,11 +281,11 @@ import type { ExportScope } from './editorSection/EscapeHoldPanel'
 import { sanitizeDocumentText, truncateTitle } from '@thockdown/visualizer/shared/textSanitization'
 import { deriveNoteTitleFromText } from './shared/noteTitle'
 import { isNoteSearchQueryActive, matchesNoteSearchQuery } from './shared/noteSearch'
-import { useAdventureEscapeMenu } from './adventure/useAdventureEscapeMenu'
-import { sanitizeGameSave } from './adventure/save'
-import { activeGame, emptySave, withTrueMode, withTuning, type GameSave } from './adventure/model/gameState'
-import { createSeed } from './adventure/core/rng'
-import { DEFAULT_SETTINGS } from './adventure/model/gameState'
+import { useAdventureEscapeMenu } from '@thockdown/adventure/useAdventureEscapeMenu'
+import { sanitizeGameSave } from '@thockdown/adventure/save'
+import { activeGame, emptySave, withTrueMode, withTuning, type GameSave } from '@thockdown/adventure/model/gameState'
+import { createSeed } from '@thockdown/adventure/core/rng'
+import { DEFAULT_SETTINGS } from '@thockdown/adventure/model/gameState'
 import { ESCAPE_HOLD_MS } from './shared/escapeHold'
 import { matchShortcut, type ShortcutId } from './shared/keyboardShortcuts'
 import { useHelpKey } from './shared/useHelpKey'
@@ -1926,7 +1926,7 @@ function App() {
     { id: DEFAULT_EDITOR_SECTION_ID, name: null, position: 0, widthFraction: null, fixedWidthPx: null, lastActiveNoteId: null, noteSlotInitialized: false },
   ])
   /**
-   * The saved adventure run, if any (src/adventure). Lives here rather than
+   * The saved adventure run, if any (packages/adventure). Lives here rather than
    * inside the game module because it is persisted app state like
    * everything else around it, and a run has exactly one home; see
    * useAdventureEscapeMenu.ts's module comment.
@@ -4691,7 +4691,7 @@ ${markdownHtml}
   /**
    * The escape-hold ring's takeover by the adventure game, plus the status
    * the tab bar and chapter bar show around the empty editor -- see
-   * src/escapeMenu/escapeMenuContract.ts. App.tsx supplies the saved game
+   * packages/interaction/escapeMenu/escapeMenuContract.ts. App.tsx supplies the saved game
    * and the two acts the game cannot perform for itself (persisting a save,
    * handing the slot back); everything else is the module's own.
    */

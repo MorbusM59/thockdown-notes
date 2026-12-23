@@ -12,7 +12,7 @@ import type {
   SidebarMode,
   WindowState,
 } from '../src/shared/appState';
-import { sanitizeGameSave } from '../src/adventure/save';
+import { sanitizeGameSave } from '@thockdown/adventure/save';
 import { VIEW_LETTER_SPACING_MAX_EM, VIEW_LETTER_SPACING_MIN_EM, roundViewLetterSpacingEm } from '../src/editor/EditorTypography';
 import { sanitizeTimer } from '@thockdown/visualizer/schedule/timer';
 import { slotsOf } from '@thockdown/visualizer/soundkeeper/playPresetSlots';
@@ -642,7 +642,7 @@ function sanitizeMenu(input: Partial<PersistedMenuState> | undefined): Persisted
     // Content-blind on purpose: this side of the bridge can only check that
     // a saved game is structurally a game. Whether the items and regions it
     // names still EXIST is decided in the renderer, where content lives --
-    // see src/adventure/save.ts's module comment.
+    // see packages/adventure/save.ts's module comment.
     adventure: sanitizeGameSave(input?.adventure),
     slotOverlay: sanitizeSlotOverlay(input?.slotOverlay),
     // Was missing entirely until this line -- sanitizeMenu (routed through

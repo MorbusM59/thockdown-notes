@@ -2,16 +2,16 @@
 
 The game reached by right-clicking the User Guide window control. This
 document is the source of truth for HOW THE GAME IS BUILT;
-`apps/notes/src/escapeMenu/escapeMenuContract.ts` is the source of truth for how it
+`packages/interaction/escapeMenu/escapeMenuContract.ts` is the source of truth for how it
 reaches the screen. Read both before changing either.
 
 Two things are deliberately separated here, and conflating them is what went
 wrong with the first attempt:
 
-- The **platform** (`apps/notes/src/adventure/`) is a director and a set of stages. It
+- The **platform** (`packages/adventure/`) is a director and a set of stages. It
   knows about screens, choices, stacks, saves and effects. It contains no
   rules.
-- The **game** is Thockquest (`apps/notes/src/adventure/content/thockquest.ts`), which
+- The **game** is Thockquest (`packages/adventure/content/thockquest.ts`), which
   is data. A second game would be a second content file, not a second
   engine.
 
@@ -183,7 +183,10 @@ belongs to.
 
 ## The phone's host
 
-The phone app (`apps/soundscapes`) plays the SAME game: `MobileQuest.tsx`
+The game is a package (`@thockdown/adventure`) that imports from no app; what
+it speaks to a host in, the menu-mode contract and its text markup, is
+`packages/interaction/escapeMenu/`. The phone app (`apps/soundscapes`) plays
+the SAME game as the desktop: `MobileQuest.tsx`
 draws the `EscapeMenuMode` that `useAdventureEscapeMenu` returns, which is
 what the desktop's ring draws, and knows no rule of its own. A hold of the
 dashboard's help button opens it.
@@ -196,7 +199,7 @@ dashboard's help button opens it.
   drawn as a disabled button with the reserved icon (`fa-ban`), so what is
   free is visible. The placements are provisional: the author revises them.
 - **The scrollbar's place shows the level** (`QuestTrack.tsx`), from
-  `apps/notes/src/adventure/levelTrack.ts`: the road, the outpost and ten
+  `packages/adventure/levelTrack.ts`: the road, the outpost and ten
   encounters, the thumb under the current one.
 - **The save is the phone's own** (`localStorage`, `thockdown:mobile-thockquest`),
   through the same `sanitizeGameSave`; one it cannot read is a fresh start,
@@ -327,7 +330,7 @@ the purity test.)
 
 ## The ring is the game, so it cannot outlive it
 
-A mode may declare `onDismiss` (`apps/notes/src/escapeMenu/escapeMenuContract.ts`). The
+A mode may declare `onDismiss` (`packages/interaction/escapeMenu/escapeMenuContract.ts`). The
 adventure wires it to leaving, because lowering the ring — Escape, or a cell
 that does not keep the menu open — otherwise left the slot occupied by an
 empty editor with the window control still lit: a view whose effects the
@@ -630,8 +633,7 @@ that pool alone. The level's mini bosses and boss come from the pool tracked
 MOST, ties broken at random — so what a player hunts decides what they
 face. `validateContent` fails on a monster with no pool and on a pool with
 no monster, since either is a track that leads nowhere. Exploring left the
-hub with it; `stages/underConstruction.ts` is unregistered and parked in
-`docs/pending-review-and-removal.md`.
+hub with it.
 
 **Not built, on purpose**: charisma actions, special attacks and
 spells. (Special encounters were on this list and are now REMOVED rather than
@@ -862,7 +864,7 @@ The third was real, and is answered:
     strip is 492 CSS px, about sixty characters. Checked in CONCISE style
     (verbose explains every effect and is accepted to scroll). Stats are
     named by icon in concise style and the detail separator is narrow, per the
-    director. `adventure/choiceWidth.contract.test.ts` checks the CONTENT
+    director. `escapeMenu/choiceWidth.contract.test.ts` checks the CONTENT
     directly (every build, playable species and class, region, and every
     item/trait template rolled under fixed seeds) rather than played runs, so
     a change to which monsters or rewards appear cannot move it. No class
@@ -2120,7 +2122,7 @@ placed at 5, 9 and 10 and the level advancing after ten.
 96. **"--" IS GONE FROM EVERYTHING A READER SEES**, and
     `shared/userFacingText.contract.test.ts` keeps it that way. It asks
     whether a string is reader-facing from its POSITION — anything in
-    `apps/notes/src/adventure/`, anything in `apps/notes/electron/help/`, or a string landing in a
+    `packages/adventure/`, anything in `apps/notes/electron/help/`, or a string landing in a
     `data-tooltip`/`aria-label`/`title`/`placeholder` — rather than from a
     list of files somebody has to keep joining, the same argument as
     `focusOwnership.ts`'s predicate replacing its allowlist. Parsed with the

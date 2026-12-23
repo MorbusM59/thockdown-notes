@@ -1,10 +1,10 @@
 import { usePillStripScroll } from '../shared/usePillStripScroll'
 import { typingSoundManager } from '../sound/TypingSoundManager'
 import { TAB_KEY_VOICE } from '../sound/keyVoices'
-import { NarrationSpans } from './NarrationSpans'
-import { DETAIL_SEPARATOR, narrationText, parseNarration, splitNarration } from './narrationMarkup'
+import { NarrationSpans } from '@thockdown/interaction/escapeMenu/NarrationSpans'
+import { DETAIL_SEPARATOR, narrationText, parseNarration, splitNarration } from '@thockdown/interaction/escapeMenu/narrationMarkup'
 import type { EscapeMenuCellDetail, EscapeMenuChromeMeter, EscapeMenuChromePill,
-  EscapeMenuChromeToggle, EscapeMenuModeChrome, EscapeMenuReadout } from './escapeMenuContract'
+  EscapeMenuChromeToggle, EscapeMenuModeChrome, EscapeMenuReadout } from '@thockdown/interaction/escapeMenu/escapeMenuContract'
 
 /**
  * A mode's two output channels, and WHICH BAR each one lands on.

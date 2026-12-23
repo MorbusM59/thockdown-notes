@@ -6,7 +6,7 @@ import { isArchivedNote, isDeletedNote } from '../shared/noteLifecycle'
 import { resolveIdentityLabel } from '../shared/tabLabels'
 import { InlinePillOrInput } from '../shared/InlinePillOrInput'
 import { TEMP_TAB_PIN_HOLD_MS, type UseSectionTabsResult } from './useSectionTabs'
-import type { EscapeMenuModeChrome } from '../escapeMenu/escapeMenuContract'
+import type { EscapeMenuModeChrome } from '@thockdown/interaction/escapeMenu/escapeMenuContract'
 import { EscapeMenuReadouts } from '../escapeMenu/EscapeMenuStatus'
 import { armPointerDrag } from '@thockdown/interaction/pointerDrag'
 

@@ -48,15 +48,15 @@
 // EscapeMenuStatus.tsx's structure; this test cannot see either.
 
 import { describe, expect, it } from 'vitest'
-import { CHAPTER_BAR_METRICS, stripWidth } from '../escapeMenu/chapterBarWidth'
-import { THOCKQUEST, catalogFor } from './content'
-import { describeModifier } from './model/modifiers'
-import { describeBuild, MONSTER_TYPE_WORD } from './model/vectors'
-import { CREATION_NARRATION, moveNameLines, speciesPreview } from './stages/characterCreation'
-import { REGION_SELECT_NARRATION } from './stages/regionSelect'
-import { omenLeadIn, restLines } from './stages/encounterSelect'
-import { moreToSearch } from './stages/loot'
-import { omenHealAmount } from './model/specialEvents'
+import { CHAPTER_BAR_METRICS, stripWidth } from './chapterBarWidth'
+import { THOCKQUEST, catalogFor } from '@thockdown/adventure/content'
+import { describeModifier } from '@thockdown/adventure/model/modifiers'
+import { describeBuild, MONSTER_TYPE_WORD } from '@thockdown/adventure/model/vectors'
+import { CREATION_NARRATION, moveNameLines, speciesPreview } from '@thockdown/adventure/stages/characterCreation'
+import { REGION_SELECT_NARRATION } from '@thockdown/adventure/stages/regionSelect'
+import { omenLeadIn, restLines } from '@thockdown/adventure/stages/encounterSelect'
+import { moreToSearch } from '@thockdown/adventure/stages/loot'
+import { omenHealAmount } from '@thockdown/adventure/model/specialEvents'
 
 const STYLE = 'concise' as const
 const STRIP = CHAPTER_BAR_METRICS.stripPx

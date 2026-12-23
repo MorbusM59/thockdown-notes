@@ -36,8 +36,8 @@
 // is the walk the tests use, kept because it is the worst case and the one
 // that finds stalls.
 
-import { THOCKQUEST } from '../../src/adventure/content'
-import { PROGRESSION_MAX, PROGRESSION_MIN, clampProgression } from '../../src/adventure/model/difficulty'
+import { THOCKQUEST } from '@thockdown/adventure/content'
+import { PROGRESSION_MAX, PROGRESSION_MIN, clampProgression } from '@thockdown/adventure/model/difficulty'
 import { POLICIES, playRun, type PinRef, type Policy, type PolicyName, type RunResult, type VectorPin } from './runner'
 
 /**

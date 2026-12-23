@@ -10,6 +10,7 @@
   "dependencies": {
     "@capacitor/core": "^8.5.2",
     "@fortawesome/fontawesome-free": "^7.2.0",
+    "@thockdown/adventure": "*",
     "@thockdown/audio": "*",
     "@thockdown/interaction": "*",
     "@thockdown/look": "*",

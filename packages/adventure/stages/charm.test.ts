@@ -4,7 +4,7 @@ import { THOCKQUEST } from '../content'
 import { choose, currentScreen, enterEntryScreen, type DirectorDeps } from '../core/director'
 import { activeGame, applyEffects, emptySave, profileOf, type GameSave } from '../model/gameState'
 import { ROOT_STAGE_ID, STAGES } from '.'
-import { parseNarration } from '../../escapeMenu/narrationMarkup'
+import { parseNarration } from '@thockdown/interaction/escapeMenu/narrationMarkup'
 import { CHARM_ICON } from '../model/charm'
 import { GAME_EXIT_CHOICE } from '../testing/run'
 

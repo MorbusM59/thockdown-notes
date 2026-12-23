@@ -28,7 +28,7 @@ import { MOVE_TERMS, describeMove } from './moves'
 import { DERIVED_LABELS, STAT_LABELS } from './stats'
 import { TACTIC_LABELS } from './tactics'
 import { describeBuild } from './vectors'
-import { narrationText, parseNarration } from '../../escapeMenu/narrationMarkup'
+import { narrationText, parseNarration } from '@thockdown/interaction/escapeMenu/narrationMarkup'
 
 const STYLES: readonly DescriptionStyle[] = ['verbose', 'concise']
 /**

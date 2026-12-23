@@ -24,11 +24,11 @@ import { CompactScrollbarSlider } from '@thockdown/interaction/CompactScrollbarS
 import { TapHoldButton } from '@thockdown/interaction/TapHoldButton'
 import { DOCK, DOCK_FOLD_SLOTS, foldChoice, holdChoice, stepsAndPlay } from '@thockdown/visualizer/soundkeeper/dockGrid'
 import { CHIP, ChoiceChip, type DockChoice, DockHoldRow, DockTitle } from '@thockdown/visualizer/soundkeeper/dockPieces'
-import { AUTO_ADVANCE_LABELS, AUTO_ADVANCE_SCOPES, type AutoAdvanceScope } from '../../notes/src/adventure/model/autoAdvance'
-import { STAT_ICONS, STAT_KEYS, STAT_LABELS } from '../../notes/src/adventure/model/stats'
-import type { EscapeMenuCell, EscapeMenuModeChrome } from '../../notes/src/escapeMenu/escapeMenuContract'
-import { NarrationSpans } from '../../notes/src/escapeMenu/NarrationSpans'
-import { DETAIL_SEPARATOR } from '../../notes/src/escapeMenu/narrationMarkup'
+import { AUTO_ADVANCE_LABELS, AUTO_ADVANCE_SCOPES, type AutoAdvanceScope } from '@thockdown/adventure/model/autoAdvance'
+import { STAT_ICONS, STAT_KEYS, STAT_LABELS } from '@thockdown/adventure/model/stats'
+import type { EscapeMenuCell, EscapeMenuModeChrome } from '@thockdown/interaction/escapeMenu/escapeMenuContract'
+import { NarrationSpans } from '@thockdown/interaction/escapeMenu/NarrationSpans'
+import { DETAIL_SEPARATOR } from '@thockdown/interaction/escapeMenu/narrationMarkup'
 
 export type QuestPage = 'adventure' | 'items' | 'traits' | 'character' | 'progress' | 'help'
 

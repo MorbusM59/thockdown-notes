@@ -240,14 +240,14 @@ import {
   WHEEL_STEP_ROWS_MIN,
   WHEEL_STEP_ROWS_STEP,
 } from '@thockdown/visualizer/scroll/wheelStep'
-import type { GameSettings } from '../adventure/model/gameState'
+import type { GameSettings } from '@thockdown/adventure/model/gameState'
 import {
   DEFAULT_PROGRESSION, PROGRESSION_MAX, PROGRESSION_MIN, PROGRESSION_STEP,
-} from '../adventure/model/difficulty'
+} from '@thockdown/adventure/model/difficulty'
 import {
   AUTO_ADVANCE_LABELS, AUTO_ADVANCE_MAX_MS, AUTO_ADVANCE_MIN_MS, AUTO_ADVANCE_SCOPES, AUTO_ADVANCE_STEP_MS,
   DEFAULT_AUTO_ADVANCE_MS, DEFAULT_AUTO_ADVANCE_SCOPE, indexOfScope, scopeAtIndex,
-} from '../adventure/model/autoAdvance'
+} from '@thockdown/adventure/model/autoAdvance'
 import { armHold, HOLD_COMMIT_MS } from '@thockdown/interaction/holdTiming'
 import { clamp } from '@thockdown/interaction/clamp'
 import {

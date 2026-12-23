@@ -1485,3 +1485,17 @@
   right:             0;
   background-repeat: repeat-y;
 }
+
+/* A menu mode's text markup (escapeMenu/NarrationSpans.tsx): what its runs
+   are. What colour they take is the app's, from the surface they sit on. */
+.escape-menu-narration-text {
+  white-space: pre-wrap;
+}
+
+.escape-menu-narration-strong {
+  font-weight: 600;
+}
+
+.escape-menu-narration-em {
+  font-style: italic;
+}

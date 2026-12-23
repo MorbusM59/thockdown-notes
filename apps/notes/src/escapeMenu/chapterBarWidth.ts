@@ -19,7 +19,7 @@
 // other than the one it was calibrated with. The reference font is the one the
 // calibration machine resolves `system-ui` to; the metrics file names it.
 
-import { DETAIL_SEPARATOR, parseNarration, splitNarration, type NarrationSpan } from './narrationMarkup'
+import { DETAIL_SEPARATOR, parseNarration, splitNarration, type NarrationSpan } from '@thockdown/interaction/escapeMenu/narrationMarkup'
 import metrics from './chapterBarMetrics.json'
 
 export interface ChapterBarMetrics {

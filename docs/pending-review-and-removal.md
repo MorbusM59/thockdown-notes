@@ -466,31 +466,6 @@ go.
 turned out to be why a freshly-mounted section splits its first note even in
 edit mode.
 
-### The under-construction stage has no route in
-
-**What.** `apps/notes/src/adventure/stages/underConstruction.ts` and
-`UNDER_CONSTRUCTION_STAGE_ID` in `stages/ids.ts`. The stage shows a wall that
-says, in the game, that a feature is not built yet. Its only caller was the
-hub's "Go Exploring" cell; tracking replaced both hub cells (commit
-`bf946fa`), and the stage was taken out of `stages/index.ts`'s registry at the
-same time, leaving the module and its id behind.
-
-**Why it is suspect.** Nothing can reach it: an unregistered stage cannot be
-entered, so the file is dead code today. But it is also the mechanism
-`docs/adventure-platform.md` names for how the platform treats unbuilt rules
-("routes them to a stage that says so *in the game* rather than stubbing
-them"), so deleting it deletes a policy's vehicle, not just a file.
-
-**What would have to be true to remove it.** A decision that the next unbuilt
-feature will not be surfaced as a reachable cell at all (so the wall has no
-use), plus the doc's "Not built, on purpose" paragraph and its open-questions
-entries that mention the wall updated in the same change. If the opposite is
-decided, the stage goes back into the registry when its next caller arrives,
-and this entry is deleted.
-
-**Noticed.** Documenting tracking during the week-of-24-September quality
-review.
-
 ### Playlist slot 1 has songs but no button
 
 **What.** `PLAYLIST_BUTTON_SLOTS` in `packages/visualizer/shared/audioPlayer.ts` omits slot 1
