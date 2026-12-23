@@ -10,7 +10,7 @@ import { Readable } from 'node:stream'
 import { moveLegacyDevData } from './legacyDevDataMove'
 import { NoteLifecycleService } from './noteLifecycleService'
 import { ExternalFileWatcher } from './externalFileWatcher'
-import { writeFileDurably } from './durableWrite'
+import { readTextFile, saveTextFile } from './textFile'
 import { createQuitRoutine, createRequestTracker, within } from './quitRoutine'
 import { FILE_SYNC_CHANNELS, type FileSyncApi } from '../src/shared/fileSync'
 import { BACKUP_MANIFEST_NAME } from '../src/shared/notesBackup'
@@ -531,7 +531,7 @@ async function readExternalFileSnapshot(normalizedPath: string): Promise<{ conte
     // describes a file at least as new as the bytes returned, so the
     // mismatch is detectable. The other order can report an mtime older
     // than the content, which reads as "unchanged" and is not.
-    const content = await fsPromises.readFile(normalizedPath, 'utf8');
+    const content = await readTextFile(normalizedPath);
     const stat = await fsPromises.stat(normalizedPath);
     return { content, modifiedAtMs: stat.mtimeMs };
   } catch {
@@ -573,7 +573,7 @@ async function importNotesFromPaths(filePaths: string[]): Promise<{ imported: nu
   for (const filePath of filePaths) {
     try {
       const normalizedPath = normalizeExternalFilePath(filePath)
-      const content = await fsPromises.readFile(normalizedPath, 'utf8')
+      const content = await readTextFile(normalizedPath)
       const note = await noteLifecycleService.createNote({ initialText: content, initialTags: ['import'] })
       createdNoteIds.push(note.id)
     } catch (error) {
@@ -1083,15 +1083,6 @@ function registerIpcHandlers() {
       pendingExternalFilePaths = [];
       return paths;
     },
-    readFileContent: async (_event, filePath: unknown) => {
-      if (typeof filePath !== 'string' || !isOpenableExternalFile(filePath)) return null;
-      const normalizedPath = normalizeExternalFilePath(filePath);
-      try {
-        return await fsPromises.readFile(normalizedPath, 'utf8');
-      } catch {
-        return null;
-      }
-    },
     readFileSnapshot: async (_event, filePath: unknown) => {
       if (typeof filePath !== 'string' || !isOpenableExternalFile(filePath)) return null;
       return readExternalFileSnapshot(normalizeExternalFilePath(filePath));
@@ -1107,8 +1098,7 @@ function registerIpcHandlers() {
       if (!isOpenableExternalFile(filePath)) return false;
       const normalizedPath = normalizeExternalFilePath(filePath);
       try {
-        await writeFileDurably(normalizedPath, content);
-        return true;
+        return await saveTextFile(normalizedPath, content);
       } catch {
         return false;
       }

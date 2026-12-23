@@ -1,8 +1,7 @@
 // verify: reads-temp (scripts/verify.mjs, "what a module reads from disk")
 import { createHash, randomBytes } from 'node:crypto';
-import { promises as fs } from 'node:fs';
 import path from 'node:path';
-import { writeFileDurably } from './durableWrite';
+import { readTextFile, saveTextFile } from './textFile';
 import type {
   AddTagInput,
   BranchNoteFromSnapshotInput,
@@ -193,7 +192,7 @@ export class NoteLifecycleService {
     // A note opened from a file whose stored copy was never written: the
     // file is the only place its text is.
     if (rawText === null && record.isTemp && record.externalPath) {
-      rawText = await fs.readFile(record.externalPath, 'utf8');
+      rawText = await readTextFile(record.externalPath);
     }
     rawText ??= '';
 
@@ -1168,11 +1167,7 @@ export class NoteLifecycleService {
     }
 
     try {
-      await writeFileDurably(record.externalPath, input.content);
-      const verification = await fs.readFile(record.externalPath, 'utf8');
-      if (verification !== input.content) {
-        return false;
-      }
+      if (!(await saveTextFile(record.externalPath, input.content))) return false;
       this.databaseService.markExternalNoteSynced(input.id);
       return true;
     } catch {
