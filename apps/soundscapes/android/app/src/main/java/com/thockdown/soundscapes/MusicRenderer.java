@@ -661,7 +661,7 @@ final class MusicRenderer {
     /** The pool's pick after `previousId` (null at the start), counting it as played. */
     private Song next(Integer previousId) throws Exception {
         Song song = songFrom(isolate.evaluateJavaScriptAsync("musicNext(" + (previousId == null ? -1 : previousId) + ")").get());
-        trace("picked " + (song == null ? "nothing" : "song " + song.id));
+        if (song == null || tracesFailures()) trace("picked " + (song == null ? "nothing" : "song " + song.id));
         // A pick that finds nothing is a silent decline: say why, once per renderer.
         if (song == null && !poolReported) {
             poolReported = true;
@@ -884,11 +884,12 @@ final class MusicRenderer {
         Exception unplayable = null;
         int passedOver = 0;
         int tries = MAX_UNPLAYABLE;
+        failuresInRow = 0;
         for (; song != null && passedOver < tries; passedOver += 1) {
             decoding = song;
             uris.put(song.id, song.uri);
             try {
-                trace("opening " + song.uri);
+                if (tracesFailures()) trace("opening " + song.uri);
                 decoder = seconds == 0 ? takePrepared(song) : null;
                 if (decoder != null) {
                     trace("decoder open (opened ahead)");
@@ -898,8 +899,12 @@ final class MusicRenderer {
                 }
                 cueOffsetFrames = Math.round(seconds * output.sampleRate);
                 openOwed = true;
+                endFailures(unplayable);
                 return;
             } catch (Exception error) {
+                if (failuresInRow == 0) PlaybackLog.add("music renderer: " + heldGrants());
+                if (tracesFailures()) trace("could not open song " + song.id + ": " + error);
+                failuresInRow += 1;
                 // A song that cannot be decoded is passed over, as if it had played.
                 closeDecoder();
                 // Every song of the pool may be tried once: a run of unplayable files
@@ -912,6 +917,7 @@ final class MusicRenderer {
             }
         }
         decoding = null;
+        endFailures(unplayable);
         if (!asked) return;
         if (unplayable == null) {
             // The POOL is empty (no active set, a filter nothing matches, a
@@ -925,7 +931,36 @@ final class MusicRenderer {
         // Songs in a row could not be opened. Rendering on would play silence with the
         // clock of the last song heard running on past its end (a playing
         // lane, a peak of 0), so the music stops, saying why.
-        throw new NothingToPlay("Nothing to play: " + passedOver + " songs in a row could not be opened, the last with " + unplayable);
+        throw new NothingToPlay("Nothing to play: " + passedOver + " songs in a row could not be opened (" + heldGrants() + "), the last with " + unplayable);
+    }
+
+    /** Songs in a row startSong could not open, while it looks for one that opens; 0 otherwise. */
+    private int failuresInRow = 0;
+
+    /**
+     * How many failures in a row are traced song by song. A run can be the
+     * whole library, and traced in full it pushed what came before it, its
+     * cause included, out of the Playback log; the rest is one line (endFailures).
+     */
+    private static final int FAILURES_TRACED = 5;
+
+    private boolean tracesFailures() {
+        return failuresInRow < FAILURES_TRACED;
+    }
+
+    /** A run of failures is over, by a song that opened or by giving up: how long it was, if not already traced in full. */
+    private void endFailures(Exception last) {
+        if (!tracesFailures()) trace("passed over " + failuresInRow + " songs in a row, the last with " + last);
+        failuresInRow = 0;
+    }
+
+    /** How many folders and files the system still lets the app read: none, with songs in the library, is a lost permission. */
+    private String heldGrants() {
+        int held = 0;
+        for (android.content.UriPermission grant : context.getContentResolver().getPersistedUriPermissions()) {
+            if (grant.isReadPermission()) held += 1;
+        }
+        return held + " read grants held";
     }
 
     private int poolSize() throws Exception {
@@ -998,13 +1033,15 @@ final class MusicRenderer {
             }
         }
         // A format the platform cannot read has no length from its retriever: the fallback decoder's container states it.
-        if (!tags.has("durationSec") && !SongFormats.platformDecodes(context, uri)) {
-            try (FallbackSongDecoder fallback = new FallbackSongDecoder(context, uri, 0)) {
-                double sec = fallback.frames() / (double) fallback.sampleRate();
-                if (sec > 0 && sec < 86400) tags.put("durationSec", sec);
-            } catch (Exception unreadable) {
-                // No length.
+        try {
+            if (!tags.has("durationSec") && !SongFormats.platformDecodes(context, uri)) {
+                try (FallbackSongDecoder fallback = new FallbackSongDecoder(context, uri, 0)) {
+                    double sec = fallback.frames() / (double) fallback.sampleRate();
+                    if (sec > 0 && sec < 86400) tags.put("durationSec", sec);
+                }
             }
+        } catch (Exception unreadable) {
+            // No length.
         }
         return tags;
     }
