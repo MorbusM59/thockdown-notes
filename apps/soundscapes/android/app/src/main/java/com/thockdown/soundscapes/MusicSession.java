@@ -46,7 +46,8 @@ final class MusicSession {
         /** Spectrum frames for the visualizer (MusicRenderer.Listener.onSpectrum). */
         void onSpectrum(String batchesJson);
 
-        void onFailure(String message);
+        /** The music stopped, saying why; `unopenedSong` as MusicRenderer.Listener's. */
+        void onFailure(String message, Integer unopenedSong);
 
         /** The car's "next soundstage" chose the stage `id` (`nextStage`). */
         void onStage(String id);
@@ -313,7 +314,7 @@ final class MusicSession {
             android.util.Log.i("ThockdownMusicStart", "play from stopped: opening a renderer");
             open();
             cueReleased();
-            if (cueOnOpen != null) renderer.cueChosen(cueOnOpen);
+            if (cueOnOpen != null) renderer.cueChosen(cueOnOpen, pickedOnOpen);
         } else {
             if (heardId == null && output.isPaused()) android.util.Log.i("ThockdownMusicStart", "play from the warm renderer");
             // From a pause: entered from silence (OutputLane.enter), whose fade
@@ -349,7 +350,7 @@ final class MusicSession {
             if (resuming != null) released = resuming;
             report();
             lastFailure = "Music could not start in the background";
-            if (listener != null) listener.onFailure(lastFailure);
+            if (listener != null) listener.onFailure(lastFailure, null);
         }
     }
 
@@ -513,8 +514,13 @@ final class MusicSession {
      * music was doing: stopped, it opens with the last soundstage (the page
      * sends play first, but the native side must not depend on that order);
      * paused, it resumes.
+     *
+     * `picked`: the listener asked for this very song, so the music stops,
+     * naming it, if it cannot be opened; false for a song that is only the
+     * next in turn (the page's NEXT before anything was heard), which is
+     * passed over like any other.
      */
-    synchronized void choose(int songId) {
+    synchronized void choose(int songId, boolean picked) {
         PlaybackLog.add("music session: choose " + songId + " (renderer " + (renderer != null) + ", channel " + channelOn() + ")");
         if (!channelOn()) return;
         dropRetiring();
@@ -528,13 +534,14 @@ final class MusicSession {
             if (stage == null) stage = storedStage();
             if (stage == null) return;
             cueOnOpen = songId;
+            pickedOnOpen = picked;
             play(stage);
             cueOnOpen = null;
             return;
         }
         boolean starting = output.isPaused();
         // From a pause the chosen song enters from silence; playing, the renderer's cut crosses to it.
-        change(() -> renderer.choose(songId), starting);
+        change(() -> renderer.choose(songId, picked), starting);
     }
 
     synchronized void seek(double seconds) {
@@ -1139,6 +1146,8 @@ final class MusicSession {
 
     /** A song chosen with no renderer open: the renderer play() opens starts with it (choose). */
     private Integer cueOnOpen = null;
+    /** Whether `cueOnOpen` is the listener's own pick (`choose`). */
+    private boolean pickedOnOpen = false;
 
     /** The song a long pause released, cued as the first song of the renderer just opened (before its stage is sent). */
     private void cueReleased() {
@@ -1285,11 +1294,17 @@ final class MusicSession {
             }
 
             @Override
-            public void onFailure(String message) {
+            public void onFailure(String message, Integer unopenedSong) {
                 Listener current;
                 synchronized (MusicSession.this) {
                     if (renderer != self[0]) return;
                     lastFailure = message;
+                    PlaybackLog.add("music session: " + message);
+                    if (unopenedSong != null) {
+                        // The song it was picked over may still be heard: faded out, not cut off.
+                        if (output.audibleNow()) retire(volume, Fades.INSTANT_SEC);
+                        heardId = null;
+                    }
                     close();
                     // The page hears that nothing plays: its play button
                     // follows the reports, and was left showing pause.
@@ -1297,7 +1312,7 @@ final class MusicSession {
                     current = listener;
                 }
                 SoundscapePlaybackService.sourceChanged(context, false);
-                if (current != null) current.onFailure(message);
+                if (current != null) current.onFailure(message, unopenedSong);
             }
         });
         if (spectrumBands > 0) renderer.setSpectrum(spectrumBands);

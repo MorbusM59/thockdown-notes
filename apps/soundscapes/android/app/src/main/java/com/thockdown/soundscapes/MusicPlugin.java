@@ -130,9 +130,10 @@ public class MusicPlugin extends Plugin {
         }
 
         @Override
-        public void onFailure(String message) {
+        public void onFailure(String message, Integer unopenedSong) {
             JSObject data = new JSObject();
             data.put("message", message);
+            if (unopenedSong != null) data.put("unopenedSong", unopenedSong.intValue());
             notifyListeners("failure", data);
         }
 
@@ -422,11 +423,12 @@ public class MusicPlugin extends Plugin {
         call.resolve();
     }
 
-    /** `{ songId }`: play this song now, chosen from the list. */
+    /** `{ songId, picked }`: play this song now, chosen from the list; `picked` as MusicSession.choose. */
     @PluginMethod
     public void choose(PluginCall call) {
         int songId = call.getInt("songId", -1);
-        Transport.request(getContext(), Transport.Source.APP, Transport.Intent.PICK_SONG, String.valueOf(songId), () -> session.choose(songId));
+        boolean picked = call.getBoolean("picked", true);
+        Transport.request(getContext(), Transport.Source.APP, Transport.Intent.PICK_SONG, String.valueOf(songId), () -> session.choose(songId, picked));
         call.resolve();
     }
 

@@ -56,7 +56,7 @@ export interface NativeMusicPlugin {
   skip(): Promise<void>
   /** The previous (-1) or next (1) song of the pool's ring from the song playing, picked where the music plays. */
   jump(options: { direction: -1 | 1 }): Promise<void>
-  choose(options: { songId: number }): Promise<void>
+  choose(options: { songId: number; picked: boolean }): Promise<void>
   seek(options: { seconds: number }): Promise<void>
   /** The music channel in or out of the mix: out, the music pauses and nothing starts it until it is switched in. */
   setChannel(options: { on: boolean }): Promise<void>
@@ -102,7 +102,7 @@ export interface NativeMusicPlugin {
   addListener(event: 'rotation', listener: (data: { rotation: string }) => void): Promise<PluginListenerHandle>;
   addListener(event: 'channel', listener: (data: { on: boolean }) => void): Promise<PluginListenerHandle>;
   addListener(event: 'stage', listener: (data: { id: string }) => void): Promise<PluginListenerHandle>
-  addListener(event: 'failure', listener: (data: { message: string }) => void): Promise<PluginListenerHandle>
+  addListener(event: 'failure', listener: (data: { message: string; unopenedSong?: number }) => void): Promise<PluginListenerHandle>
 }
 
 export interface ScannedSong {

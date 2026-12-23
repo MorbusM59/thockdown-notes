@@ -79,6 +79,20 @@ let heardSongId: number | null = null
  * the beat map follow the song heard (createNativeMusicListening).
  */
 let steppedSongId: number | null = null
+/**
+ * The song the listener picked that could not be opened: the music stopped
+ * for it, and it stays shown, said to be unopened, until something plays or
+ * is asked to.
+ */
+let unopenedSongId: number | null = null
+
+/** Something is asked to play, or does: the unopened song is no longer what is shown. */
+function forgetUnopened(): void {
+  if (unopenedSongId === null) return
+  unopenedSongId = null
+  steppedSongId = null
+  publish()
+}
 
 /** The song shown as playing: a step's target until the next song is heard, else the song heard. */
 function shownSongId(): number | null {
@@ -152,6 +166,7 @@ export function setMusicStage(stage: string): void {
 export async function startMusic(): Promise<void> {
   logPlayback(() => `startMusic (playing ${playing}, channel ${channelOn}, stage ${stageJson !== null})`)
   if (!plugin || playing || !channelOn || stageJson === null) return
+  forgetUnopened()
   setPlaying(true)
   await plugin.play({ stage: stageJson })
 }
@@ -195,19 +210,22 @@ function setPlaying(next: boolean): void {
  * toggles then show. `play` is sent whatever this page last heard, since the
  * native side may have paused or stopped meanwhile (the notification, the
  * schedule) and it is a no-op on music already playing; it resolves once a
- * renderer exists, so the `choose` after it lands.
+ * renderer exists, so the `choose` after it lands. `picked`: the listener
+ * asked for this very song, so the music stops rather than play another if it
+ * cannot be opened; false for the next in turn.
  */
-async function playSong(songId: number): Promise<void> {
+async function playSong(songId: number, picked: boolean): Promise<void> {
   logPlayback(() => `playSong ${songId}`)
   frameEvent(() => `PRESS song ${songId}`, true)
   if (!plugin || stageJson === null) return
+  forgetUnopened()
   setMusicChannel(true)
   setPlaying(true)
   showStep(songId)
   // choose alone starts playback natively (MusicSession.choose), silent until
   // the chosen song is heard: a play first would let the paused song be heard.
   await plugin.setStage({ stage: stageJson })
-  await plugin.choose({ songId })
+  await plugin.choose({ songId, picked })
 }
 
 function commit(next: MusicCatalog): void {
@@ -342,7 +360,7 @@ const actions = {
       const shown = shownSongEntry()
       const after = shown ? nextSong(catalog, rotation, shown.id).song : null
       if (after) {
-        void playSong(after.id)
+        void playSong(after.id, false)
         return
       }
     }
@@ -358,7 +376,7 @@ const actions = {
     void plugin.jump({ direction })
   },
   playFromPool(id: number) {
-    void playSong(id)
+    void playSong(id, true)
   },
   selectSlot(slot: PlaylistSlot, selection: Parameters<NowPlaying['selectSlot']>[1]) {
     commit({ ...catalog, libraryChoice: undefined, tagFilters: undefined, activeSetIds: getNextActiveSlotsForSelection(catalog.activeSetIds, slot, selection) })
@@ -467,6 +485,7 @@ function publish(): void {
     ...actions,
     songTags: songTagsOf(),
     song: shownSongEntry(),
+    songUnopened: unopenedSongId !== null && shownSongId() === unopenedSongId,
     pool: { active: catalog.activeSetIds, counts: setCounts(catalog), filter: catalog.filter, playMode: catalog.playMode, playOrder: playOrderOf(catalog.playMode), tags: poolTagsOf(catalog),
       narrowing: { choice: catalog.libraryChoice ?? null, tags: poolTagsOf(catalog), sources: poolSourcesOf(catalog) } },
     musicSets: catalog.sets,
@@ -525,10 +544,12 @@ export async function startMobileMusicPlayer(native: NativeMusicPlugin): Promise
   publish()
   const handle = await native.addListener('heard', (heard) => {
     if (heard.playing !== playing) logPlayback(() => `heard: playing ${heard.playing}`)
+    if (heard.playing) forgetUnopened()
     setPlaying(heard.playing)
     if (heard.songId === heardSongId) return
     logPlayback(() => `heard: song ${heard.songId}`)
     heardSongId = heard.songId
+    unopenedSongId = null
     steppedSongId = null
     publish()
   })
@@ -552,7 +573,13 @@ export async function startMobileMusicPlayer(native: NativeMusicPlugin): Promise
     publish()
   })
   const switched = await native.addListener('channel', ({ on }) => followChannel(on))
-  const failure = await native.addListener('failure', ({ message }) => {
+  const failure = await native.addListener('failure', ({ message, unopenedSong }) => {
+    if (unopenedSong !== undefined) {
+      unopenedSongId = unopenedSong
+      steppedSongId = unopenedSong
+      setPlaying(false)
+      publish()
+    }
     // Restarted only if it was heard playing: a renderer that died while paused stays paused.
     if (playing && message.startsWith('Music renderer stopped')) recovery.fail(message)
     else reportFailure('music', message)
