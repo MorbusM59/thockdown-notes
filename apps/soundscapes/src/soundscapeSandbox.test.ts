@@ -48,7 +48,9 @@ const configure = (settings = DEFAULT_SOUNDSCAPE_SETTINGS) => JSON.stringify({
   space: settings.space,
 });
 
-describe('soundscape renderer bundle', () => {
+// Each case renders many seconds of audio in the bundle, 1 to 2 s alone and
+// past vitest's default 5 s on a loaded CI runner.
+describe('soundscape renderer bundle', { timeout: 30_000 }, () => {
   it('encodes base64 exactly as the platform does', () => {
     for (const length of [0, 1, 2, 3, 4, 5, 3000]) {
       const bytes = Uint8Array.from({ length }, (_, index) => (index * 37) & 0xff);
