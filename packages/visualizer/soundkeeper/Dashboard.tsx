@@ -153,11 +153,12 @@ function DesktopPlayOrder({ playMode, playOrder, setPlayMode }: { playMode: Play
  * playing song into view in the pool list, returning to that list if another
  * pane is open (dashboardPage.ts, PoolSongList.tsx). The pool list is the
  * dashboard's default pane, so this is a way back to it rather than a toggle,
- * and is never drawn as pressed.
+ * and is never drawn as pressed. A song picked that could not be opened says so
+ * in place of its artist and album (`NowPlaying.songUnopened`).
  */
-function SongName({ song, style, onOpenPool }: { song: MusicSongEntry | null; style: CSSProperties; onOpenPool: (songId: number | null) => void }) {
+function SongName({ song, unopened, style, onOpenPool }: { song: MusicSongEntry | null; unopened: boolean; style: CSSProperties; onOpenPool: (songId: number | null) => void }) {
   const title = song ? songTitleText(song) : 'no song'
-  const detail = song ? `${songArtistText(song)} (${songAlbumText(song)})` : null
+  const detail = !song ? null : unopened ? 'could not be opened' : `${songArtistText(song)} (${songAlbumText(song)})`
   return <DockTitle title={title} detail={detail} style={style} onTap={() => onOpenPool(song?.id ?? null)} />
 }
 
@@ -626,7 +627,7 @@ export function DashboardDock({ page, onOpenPool, timeLeftMs, timer, onTimerTogg
       >
         <span className="fa-solid fa-compact-disc" aria-hidden="true" />
       </TapHoldButton>
-      <SongName song={nowPlaying.song} style={DOCK.title} onOpenPool={onOpenPool} />
+      <SongName song={nowPlaying.song} unopened={nowPlaying.songUnopened ?? false} style={DOCK.title} onOpenPool={onOpenPool} />
       <TapHoldButton
         hold="confirm"
         className="soundkeeper-dock-full"
