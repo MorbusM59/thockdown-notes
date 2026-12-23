@@ -162,14 +162,52 @@ public class SoundscapePlaybackService extends MediaBrowserService {
         if (service != null) MAIN.post(() -> service.notifyChildrenChanged(SOUNDSCAPES_ID));
     }
 
+    /**
+     * The session's callback with every hardware key read by MediaKeys and
+     * answered by the same methods the on-screen controls call. Each key is
+     * a line in the Playback log, named, whether or not the app uses it:
+     * what a car's button sends is known only by pressing it.
+     */
+    abstract static class KeyCallback extends MediaSession.Callback {
+        private final MediaKeys keys;
+
+        KeyCallback(Handler handler, java.util.function.BooleanSupplier heard) {
+            keys = new MediaKeys(new MediaKeys.Actions() {
+                @Override public void next() { onSkipToNext(); }
+                @Override public void previous() { onSkipToPrevious(); }
+                @Override public void playPause() {
+                    if (heard.getAsBoolean()) onPause();
+                    else onPlay();
+                }
+            }, new MediaKeys.Timer() {
+                @Override public void start(Runnable task) {
+                    handler.postDelayed(task, android.view.ViewConfiguration.getDoubleTapTimeout());
+                }
+                @Override public void cancel(Runnable task) { handler.removeCallbacks(task); }
+            });
+        }
+
+        @Override public boolean onMediaButtonEvent(Intent intent) {
+            android.view.KeyEvent key = intent.getParcelableExtra(Intent.EXTRA_KEY_EVENT);
+            if (key == null) return super.onMediaButtonEvent(intent);
+            boolean down = key.getAction() == android.view.KeyEvent.ACTION_DOWN;
+            if (down && key.getRepeatCount() == 0) {
+                PlaybackLog.add("media key: " + android.view.KeyEvent.keyCodeToString(key.getKeyCode()));
+            }
+            return keys.press(key.getKeyCode(), down, key.getRepeatCount()) || super.onMediaButtonEvent(intent);
+        }
+    }
+
     @Override
     public void onCreate() {
         super.onCreate();
         running = this;
+        // The car can start this process without the page, whose switch the log follows.
+        PlaybackLog.restore(this);
         soundscape = SoundscapeSession.get(this);
         music = MusicSession.get(this);
         session = new MediaSession(this, "ThockdownSoundscape");
-        session.setCallback(new MediaSession.Callback() {
+        session.setCallback(new KeyCallback(MAIN, () -> mixHeard(this)) {
             @Override public void onPlay() {
                 traceCommand("onPlay", null, null);
                 Transport.request(SoundscapePlaybackService.this, Transport.Source.MEDIA, Transport.Intent.PLAY, "", () -> play()); }

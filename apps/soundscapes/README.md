@@ -247,7 +247,10 @@ paired with Like in Mix or a jump to the next artist or folder. Mix
 shows the signed rating before the title. In each menu
 two contextual actions take the unreserved skip slots. The host decides
 placement and overflow. Play/pause and hardware skips keep their normal
-meaning. The shared session also serves other surfaces such as the lock
+meaning: the skip actions are left out of the published state so the host
+draws ours, and the platform drops the skip keys of a session without them,
+so `MediaKeys.java` reads the keys itself. Every key that arrives is a
+`media key:` line in the Playback log. The shared session also serves other surfaces such as the lock
 screen. Repeating an active choice returns home, as does ten seconds of
 inactivity.
 
