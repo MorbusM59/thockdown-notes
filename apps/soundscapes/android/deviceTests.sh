@@ -43,6 +43,9 @@ run PressCollapseTest
 # The output keeps its shallow depth through a route picked in the app and one the system moves by itself.
 run RouteDepthTest
 
+# A car's skip keys work while the published state leaves the skip actions out, which the platform's own handling drops.
+run MediaKeySessionTest
+
 # A deep jump into a long constant-bitrate mp3 plays what playing from the start reaches, sample for sample.
 run Mp3DeepJumpTest
 
