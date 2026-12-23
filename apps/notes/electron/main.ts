@@ -571,6 +571,11 @@ async function importNotesFromPaths(filePaths: string[]): Promise<{ imported: nu
   for (const filePath of filePaths) {
     try {
       const normalizedPath = normalizeExternalFilePath(filePath)
+      // The dialog offers .json for a backup's manifest, and only that one is read.
+      if (!OPENABLE_EXTENSIONS.has(path.extname(normalizedPath).toLowerCase())) {
+        errors.push(`${path.basename(normalizedPath)} is neither a note nor a backup's ${BACKUP_MANIFEST_NAME}`)
+        continue
+      }
       const content = await readTextFile(normalizedPath)
       const note = await noteLifecycleService.createNote({ initialText: content, initialTags: ['import'] })
       createdNoteIds.push(note.id)
@@ -580,24 +585,6 @@ async function importNotesFromPaths(filePaths: string[]): Promise<{ imported: nu
   }
 
   return { imported: createdNoteIds.length, createdNoteIds, errors }
-}
-
-async function importNotesFromFolder(folderPath: string): Promise<{ imported: number; createdNoteIds: string[]; errors: string[] }> {
-  try {
-    const entries = await fsPromises.readdir(folderPath, { withFileTypes: true })
-    const filePaths = entries
-      .filter((entry) => entry.isFile())
-      .map((entry) => path.join(folderPath, entry.name))
-      .filter((candidate) => ['.md', '.txt'].includes(path.extname(candidate).toLowerCase()))
-
-    return importNotesFromPaths(filePaths)
-  } catch (error) {
-    return {
-      imported: 0,
-      createdNoteIds: [],
-      errors: [String(error instanceof Error ? error.message : error)],
-    }
-  }
 }
 
 function resolveDataRoot(): string {
@@ -754,30 +741,7 @@ function registerIpcHandlers() {
           }, databaseService!, noteLifecycleService!)
         }
 
-        let imported = 0
-        const createdNoteIds: string[] = []
-        const errors: string[] = []
-
-        for (const selectedPath of result.filePaths) {
-          try {
-            const stats = await fsPromises.stat(selectedPath)
-            if (stats.isDirectory()) {
-              const folderResult = await importNotesFromFolder(selectedPath)
-              imported += folderResult.imported
-              createdNoteIds.push(...folderResult.createdNoteIds)
-              if (folderResult.errors) errors.push(...folderResult.errors)
-            } else if (stats.isFile()) {
-              const fileResult = await importNotesFromPaths([selectedPath])
-              imported += fileResult.imported
-              createdNoteIds.push(...fileResult.createdNoteIds)
-              if (fileResult.errors) errors.push(...fileResult.errors)
-            }
-          } catch (error) {
-            errors.push(String(error instanceof Error ? error.message : error))
-          }
-        }
-
-        return { imported, createdNoteIds, errors }
+        return await importNotesFromPaths(result.filePaths)
       } catch (error) {
         return { imported: 0, createdNoteIds: [], errors: [String(error instanceof Error ? error.message : error)] }
       }
