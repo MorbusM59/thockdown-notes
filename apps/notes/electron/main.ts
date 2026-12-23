@@ -10,6 +10,9 @@ import { Readable } from 'node:stream'
 import { moveLegacyDevData } from './legacyDevDataMove'
 import { NoteLifecycleService } from './noteLifecycleService'
 import { ExternalFileWatcher } from './externalFileWatcher'
+import { freeFilePath } from './freeFilePath'
+import { httpByteRange } from './httpByteRange'
+import { OpenFileQueue } from './openFileQueue'
 import { readTextFile } from './textFile'
 import { createQuitRoutine, createRequestTracker, within } from './quitRoutine'
 import { FILE_SYNC_CHANNELS, type FileSyncApi } from '../src/shared/fileSync'
@@ -79,8 +82,7 @@ function onMixHeard(heard: boolean) {
   mediaKeysHeld = true
   for (const [accelerator, key] of MEDIA_KEYS) {
     globalShortcut.register(accelerator, () => {
-      const target = BrowserWindow.getAllWindows()[0]
-      if (target && !target.isDestroyed()) emitWindowEvent(target.webContents, 'mediaKey', key)
+      if (win && !win.isDestroyed()) emitWindowEvent(win.webContents, 'mediaKey', key)
     })
   }
 }
@@ -219,7 +221,7 @@ const quitRoutine = createQuitRoutine({
 const externalFileWatcher = new ExternalFileWatcher((noteId) => {
   if (win && !win.isDestroyed()) emitExternalFileEvent(win.webContents, 'noteFileChanged', noteId);
 });
-let pendingExternalFilePaths: string[] = [];
+const openFileQueue = new OpenFileQueue();
 let windowIsUtilityCollapsed = false;
 let utilityCollapseRestoreState: WindowState | null = null;
 // The ordinary window's state from just before immersive mode took it full
@@ -490,7 +492,10 @@ if (app.isPackaged && !isPortableBuild) {
 
 const gotSingleInstanceLock = app.requestSingleInstanceLock();
 if (!gotSingleInstanceLock) {
-  app.quit();
+  // The instance that holds the lock has been handed this one's command line.
+  // Exits here and now: `app.quit()` lets start-up carry on beside it, which
+  // opened, backed up and migrated the database the other one is using.
+  app.exit(0);
 }
 
 // Register the thockdown-music:// protocol BEFORE app.ready so Electron treats it
@@ -516,13 +521,16 @@ protocol.registerSchemesAsPrivileged([
   { scheme: 'thockdown-music', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true, bypassCSP: true, corsEnabled: true } },
 ]);
 
-function normalizeExternalFilePath(value: string): string {
-  const trimmed = value.trim().replace(/^"|"$/g, '');
-  const normalized = path.normalize(trimmed);
-  if (path.isAbsolute(normalized)) {
-    return normalized;
+function normalizeExternalFilePath(value: string, workingDirectory = process.cwd()): string {
+  // What a Linux file manager passes for a file it opens.
+  if (/^file:/i.test(value)) {
+    try {
+      return fileURLToPath(value);
+    } catch {
+      return '';
+    }
   }
-  return path.resolve(process.cwd(), normalized);
+  return path.resolve(workingDirectory, value.trim().replace(/^"|"$/g, ''));
 }
 
 async function readExternalFileSnapshot(normalizedPath: string): Promise<{ content: string; modifiedAtMs: number } | null> {
@@ -545,21 +553,11 @@ function isOpenableExternalFile(filePath: string): boolean {
   return OPENABLE_EXTENSIONS.has(ext) && existsSync(normalizedPath);
 }
 
-function extractOpenablePaths(argv: string[]): string[] {
+/** The openable files a command line names, relative ones against the folder it was typed in. */
+function extractOpenablePaths(argv: string[], workingDirectory: string): string[] {
   return argv
-    .map((value) => normalizeExternalFilePath(value))
-    .filter((value) => value.length > 0)
-    .filter((value) => path.isAbsolute(value))
+    .map((value) => normalizeExternalFilePath(value, workingDirectory))
     .filter((value) => isOpenableExternalFile(value));
-}
-
-function enqueueExternalFilePaths(filePaths: string[]): void {
-  const seen = new Set(pendingExternalFilePaths);
-  for (const filePath of filePaths) {
-    if (seen.has(filePath)) continue;
-    seen.add(filePath);
-    pendingExternalFilePaths.push(filePath);
-  }
 }
 
 async function importNotesFromPaths(filePaths: string[]): Promise<{ imported: number; createdNoteIds: string[]; errors: string[] }> {
@@ -602,17 +600,6 @@ async function importNotesFromFolder(folderPath: string): Promise<{ imported: nu
   }
 }
 
-function flushPendingExternalPathsToRenderer(): void {
-  if (!win || win.isDestroyed()) return;
-  if (pendingExternalFilePaths.length === 0) return;
-
-  const paths = [...pendingExternalFilePaths];
-  pendingExternalFilePaths = [];
-  for (const filePath of paths) {
-    emitExternalFileEvent(win.webContents, 'opened', filePath);
-  }
-}
-
 function resolveDataRoot(): string {
   // A harness that launches the app for a measurement or a playthrough names
   // a throwaway folder here, so it never reads, moves or deletes anybody's
@@ -648,7 +635,9 @@ function devDataRoot(): string {
   return dataDir
 }
 
-async function createHiddenExportWindow(htmlContent: string): Promise<BrowserWindow> {
+/** A hidden window showing `htmlContent`, its fonts loaded, for `work`; gone, with its temporary file, however that ends. */
+async function withExportWindow<T>(htmlContent: string, work: (exportWindow: BrowserWindow) => Promise<T>): Promise<T> {
+  const tempFolder = await fsPromises.mkdtemp(path.join(app.getPath('temp'), 'thockdown-notes-export-'))
   const exportWindow = new BrowserWindow({
     show: false,
     autoHideMenuBar: true,
@@ -658,46 +647,21 @@ async function createHiddenExportWindow(htmlContent: string): Promise<BrowserWin
       backgroundThrottling: false,
     },
   })
-
-  const tempHtmlPath = path.join(app.getPath('temp'), `thockdown-notes-export-${Date.now()}.html`)
-  await fsPromises.writeFile(tempHtmlPath, htmlContent, 'utf8')
-
-  await new Promise<void>((resolve, reject) => {
-    const timeout = setTimeout(() => {
-      reject(new Error('Export page load timeout'))
-    }, 15000)
-
-    const cleanup = () => {
-      clearTimeout(timeout)
-      exportWindow.webContents.removeAllListeners('did-finish-load')
-      exportWindow.webContents.removeAllListeners('did-fail-load')
-    }
-
-    exportWindow.webContents.once('did-finish-load', async () => {
-      cleanup()
-      try {
-        await exportWindow!.webContents.executeJavaScript('document.fonts.ready')
-      } catch {
-        // Continue even if fonts.ready is unavailable or fails.
-      }
-      resolve()
+  try {
+    const htmlPath = path.join(tempFolder, 'export.html')
+    await fsPromises.writeFile(htmlPath, htmlContent, 'utf8')
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const timeout = new Promise<never>((_resolve, reject) => {
+      timer = setTimeout(() => reject(new Error('Export page load timeout')), 15_000)
     })
-    exportWindow.webContents.once('did-fail-load', (_event, errorCode, errorDescription) => {
-      cleanup()
-      reject(new Error(`Export page failed to load: ${errorCode} ${errorDescription}`))
-    })
-
-    exportWindow.loadFile(tempHtmlPath).catch((error) => {
-      cleanup()
-      reject(error)
-    })
-  })
-
-  exportWindow.once('closed', () => {
-    fsPromises.unlink(tempHtmlPath).catch(() => {})
-  })
-
-  return exportWindow
+    await Promise.race([exportWindow.loadFile(htmlPath), timeout]).finally(() => clearTimeout(timer))
+    // Continue even if fonts.ready is unavailable or fails.
+    await exportWindow.webContents.executeJavaScript('document.fonts.ready.then(() => true)').catch(() => {})
+    return await work(exportWindow)
+  } finally {
+    if (!exportWindow.isDestroyed()) exportWindow.destroy()
+    await fsPromises.rm(tempFolder, { recursive: true, force: true }).catch(() => {})
+  }
 }
 
 function registerIpcHandlers() {
@@ -1078,11 +1042,10 @@ function registerIpcHandlers() {
   }, handleTracked)
 
   registerInvokeHandlers<ExternalFilesApi, IpcMainInvokeEvent>(EXTERNAL_FILE_CHANNELS, {
-    getPendingFilePaths: async () => {
-      const paths = [...pendingExternalFilePaths];
-      pendingExternalFilePaths = [];
-      return paths;
-    },
+    // Asked once the page is listening for the ones that follow.
+    getPendingFilePaths: async (event) => openFileQueue.attach((filePath) => {
+      if (!event.sender.isDestroyed()) emitExternalFileEvent(event.sender, 'opened', filePath);
+    }),
     readFileSnapshot: async (_event, filePath: unknown) => {
       if (typeof filePath !== 'string' || !isOpenableExternalFile(filePath)) return null;
       return readExternalFileSnapshot(normalizeExternalFilePath(filePath));
@@ -1134,52 +1097,25 @@ function registerIpcHandlers() {
       }
     },
     exportPdf: async (_event, folderPath: string, fileName: string, htmlContent?: string) => {
-      let exportWindow: BrowserWindow | null = null
       try {
         if (!folderPath || !fileName || typeof htmlContent !== 'string') {
           return { ok: false, error: 'Invalid export arguments' }
         }
         await fsPromises.mkdir(folderPath, { recursive: true })
 
-        const base = sanitizeExportFileName(fileName)
-        let outPath = path.join(folderPath, base)
-        const exists = await fsPromises.stat(outPath).then(() => true).catch(() => false)
-        if (exists) {
-          const now = new Date()
-          const hh = String(now.getHours()).padStart(2, '0')
-          const mm = String(now.getMinutes()).padStart(2, '0')
-          const timeSuffix = ` (${hh}-${mm})`
-          const ext = path.extname(base)
-          const nameOnly = base.substring(0, base.length - ext.length)
-          let candidate = `${nameOnly}${timeSuffix}${ext}`
-          let candidatePath = path.join(folderPath, candidate)
-          let counter = 1
-          while (await fsPromises.stat(candidatePath).then(() => true).catch(() => false)) {
-            counter += 1
-            candidate = `${nameOnly}${timeSuffix} v${counter}${ext}`
-            candidatePath = path.join(folderPath, candidate)
-          }
-          outPath = candidatePath
-        }
-
-        exportWindow = await createHiddenExportWindow(htmlContent)
+        const outPath = await freeFilePath(folderPath, sanitizeExportFileName(fileName))
 
         const pdfOpts: PrintToPDFOptions = {
           printBackground: true,
           pageSize: 'A4',
         }
-
-        const data = await exportWindow.webContents.printToPDF(pdfOpts)
-        await fsPromises.writeFile(outPath, data)
+        const data = await withExportWindow(htmlContent, (exportWindow) => exportWindow.webContents.printToPDF(pdfOpts))
+        await fsPromises.writeFile(outPath, data, { flag: 'wx' })
 
         return { ok: true, path: outPath }
       } catch (error) {
         console.warn('[main] export-pdf failed', error)
         return { ok: false, error: error instanceof Error ? error.message : String(error) }
-      } finally {
-        if (exportWindow && !exportWindow.isDestroyed()) {
-          exportWindow.destroy()
-        }
       }
     },
     // The Markdown backup (src/shared/notesBackup.ts, electron/notesBackupIo.ts).
@@ -1212,8 +1148,8 @@ function registerIpcHandlers() {
           return { ok: false, error: 'Invalid export arguments' }
         }
         await fsPromises.mkdir(folderPath, { recursive: true })
-        const outPath = path.join(folderPath, sanitizeExportFileName(fileName))
-        await fsPromises.writeFile(outPath, markdownText, 'utf8')
+        const outPath = await freeFilePath(folderPath, sanitizeExportFileName(fileName))
+        await fsPromises.writeFile(outPath, markdownText, { encoding: 'utf8', flag: 'wx' })
         return { ok: true, path: outPath }
       } catch (error) {
         console.warn('[main] export-md failed', error)
@@ -1491,8 +1427,8 @@ function registerIpcHandlers() {
     regenerateAllOpenItems: async (_event, parentNoteId: string) => {
       return noteLifecycleService!.regenerateAllOpenItems(parentNoteId);
     },
-    toggleOpenItem: async (_event, openItemsChapterNoteId: string, openItemsLineIndex: number) => {
-      return noteLifecycleService!.toggleOpenItemCheckedState(openItemsChapterNoteId, openItemsLineIndex);
+    toggleOpenItem: async (_event, item) => {
+      return noteLifecycleService!.toggleOpenItem(item);
     },
   }, handleTracked);
 
@@ -1876,6 +1812,7 @@ async function createWindow() {
   screen.on('display-removed', reconcileOnDisplayChange);
   win.on('moved', reconcileOnDisplayChange);
   win.on('closed', () => {
+    openFileQueue.detach()
     screen.off('display-metrics-changed', reconcileOnDisplayChange);
     screen.off('display-added', reconcileOnDisplayChange);
     screen.off('display-removed', reconcileOnDisplayChange);
@@ -1909,6 +1846,7 @@ async function createWindow() {
   const crashTimes: number[] = []
   win.webContents.on('render-process-gone', (_event, details) => {
     console.error('[main] the window\'s page stopped', details)
+    openFileQueue.detach()
     if (details.reason === 'clean-exit' || quitRoutine.isQuitting()) return
     const now = Date.now()
     while (crashTimes.length > 0 && now - crashTimes[0] > 60_000) crashTimes.shift()
@@ -1947,6 +1885,8 @@ async function createWindow() {
   // it, and the setZoomFactor call writes the value back into Chromium's store,
   // which therefore cannot disagree with the setting again.
   win.webContents.on('did-navigate', () => {
+    // A new page, which is not listening for files to open yet.
+    openFileQueue.detach()
     win?.webContents.setZoomFactor(currentDoubleSizeMode ? 2 : 1)
   })
 
@@ -1958,24 +1898,21 @@ async function createWindow() {
   }
 }
 
-app.on('second-instance', (_event, argv) => {
-  const paths = extractOpenablePaths(argv);
-  enqueueExternalFilePaths(paths);
+app.on('second-instance', (_event, argv, workingDirectory) => {
+  openFileQueue.open(extractOpenablePaths(argv, workingDirectory));
 
   if (win && !win.isDestroyed()) {
     if (win.isMinimized()) {
       win.restore();
     }
     win.focus();
-    flushPendingExternalPathsToRenderer();
   }
 });
 
 app.on('open-file', (event, filePath) => {
   event.preventDefault();
   if (!isOpenableExternalFile(filePath)) return;
-  enqueueExternalFilePaths([filePath]);
-  flushPendingExternalPathsToRenderer();
+  openFileQueue.open([filePath]);
 });
 
 // Quit when all windows are closed, except on macOS. There, it's common
@@ -1998,7 +1935,7 @@ app.on('activate', () => {
 
 app.whenReady().then(async () => {
   installNetworkIsolation(VITE_DEV_SERVER_URL)
-  enqueueExternalFilePaths(extractOpenablePaths(process.argv));
+  openFileQueue.open(extractOpenablePaths(process.argv, process.cwd()));
   if (!databaseService) {
     databaseService = new DatabaseService(resolveDataRoot())
   }
@@ -2055,29 +1992,26 @@ app.whenReady().then(async () => {
       const stat = await fsPromises.stat(nativePath);
       const totalSize = stat.size;
 
-      const rangeHeader = request.headers.get('Range');
-      if (rangeHeader) {
-        // Parse "bytes=start-end" (end may be omitted)
-        const match = rangeHeader.match(/bytes=(\d*)-(\d*)/);
-        if (match) {
-          const start = match[1] ? parseInt(match[1], 10) : 0;
-          const end   = Math.min(match[2] ? parseInt(match[2], 10) : totalSize - 1, totalSize - 1);
-          const chunkSize = end - start + 1;
-          // Streamed, never read whole: Chromium asks for an open range
-          // ("bytes=0-") on every load and seek, which for an hour-long mix
-          // is the whole file held in memory per request.
-          const body = Readable.toWeb(createReadStream(nativePath, { start, end })) as ReadableStream;
-          return new Response(body, {
-            status: 206,
-            headers: {
-              'Content-Type': mime,
-              'Content-Range': `bytes ${start}-${end}/${totalSize}`,
-              'Content-Length': String(chunkSize),
-              'Accept-Ranges': 'bytes',
-              ...CORS_HEADERS,
-            },
-          });
-        }
+      const range = httpByteRange(request.headers.get('Range'), totalSize);
+      if (range === 'unsatisfiable') {
+        return new Response(null, { status: 416, headers: { 'Content-Range': `bytes */${totalSize}`, ...CORS_HEADERS } });
+      }
+      if (range) {
+        const { start, end } = range;
+        // Streamed, never read whole: Chromium asks for an open range
+        // ("bytes=0-") on every load and seek, which for an hour-long mix
+        // is the whole file held in memory per request.
+        const body = Readable.toWeb(createReadStream(nativePath, { start, end })) as ReadableStream;
+        return new Response(body, {
+          status: 206,
+          headers: {
+            'Content-Type': mime,
+            'Content-Range': `bytes ${start}-${end}/${totalSize}`,
+            'Content-Length': String(end - start + 1),
+            'Accept-Ranges': 'bytes',
+            ...CORS_HEADERS,
+          },
+        });
       }
 
       // Full-file response (initial load or no Range header).
@@ -2148,9 +2082,14 @@ app.on('before-quit', (event) => {
 app.whenReady().then(() => {
   app.on('will-quit', releaseMediaKeys)
   // Linux and macOS: the system is shutting down.
-  powerMonitor.on('shutdown', () => {
+  const onSystemShutdown = (event: { preventDefault: () => void }) => {
+    // Asks the system to wait for the app to finish; without it the routine
+    // is cut off wherever it has got to.
+    event.preventDefault()
     void quitRoutine.quit('the system is shutting down')
-  })
+  }
+  // Electron documents the event and passes it; its types leave it out.
+  powerMonitor.on('shutdown', onSystemShutdown as () => void)
 })
 
 // A second signal while quitting means "now": no waiting on the routine.

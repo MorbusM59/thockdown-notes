@@ -14,6 +14,8 @@ const FILES: Array<[string, Buffer]> = [
   ['UTF-8', Buffer.from('caf\u00E9\n\u201Cquoted\u201D \u20AC5\n', 'utf8')],
   ['UTF-8 with a byte order mark and CRLF', Buffer.from('\uFEFFcaf\u00E9\r\n\u201Cquoted\u201D \u20AC5\r\n', 'utf8')],
   ['UTF-16 LE with CRLF', Buffer.from('\uFEFFcaf\u00E9\r\n\u201Cquoted\u201D \u20AC5\r\n', 'utf16le')],
+  ['UTF-16 LE without a mark', Buffer.from('caf\u00E9\r\n\u201Cquoted\u201D \u20AC5\r\n', 'utf16le')],
+  ['UTF-16 BE without a mark', utf16be('caf\u00E9\n\u201Cquoted\u201D \u20AC5\n')],
   ['UTF-16 BE', utf16be('\uFEFFcaf\u00E9\n\u201Cquoted\u201D \u20AC5\n')],
   ['Windows-1252 with CRLF', Buffer.from('caf\xE9\r\n\x93quoted\x94 \x805\r\n', 'latin1')],
   ['Windows-1252 with CR', Buffer.from('caf\xE9\r\x93quoted\x94 \x805\r', 'latin1')],
@@ -40,6 +42,35 @@ describe('a text file keeps its form', () => {
     expect(form.encoding).toBe('windows-1252')
     expect(new Set(text).size).toBe(256)
     expect(encodeTextFile(text, { ...form, lineEnding: '\n' }).equals(every)).toBe(true)
+  })
+
+  it.each([
+    ['a stray byte', [0xFF]],
+    ['a character cut off at the end', [0xE2, 0x80]],
+  ])('keeps the rest of a UTF-8 file holding %s through a note and back', async (_name, bad) => {
+    const good = 'd\u00E9j\u00E0 vu \u201Cici\u201D, aqu\u00ED\n'
+    const file = path.join(directory, 'a.txt')
+    const db = new DatabaseService(path.join(directory, 'data'))
+    await db.initialize()
+    try {
+      for (const mark of ['', '\uFEFF']) {
+        writeFileSync(file, Buffer.concat([Buffer.from(mark + good, 'utf8'), Buffer.from(bad)]))
+        const lifecycle = new NoteLifecycleService(db)
+        const note = await lifecycle.createNote({ initialText: await readTextFile(file), externalPath: file })
+        const { text } = await lifecycle.loadNote({ id: note.id })
+        expect(text.startsWith(good)).toBe(true)
+        expect(await lifecycle.syncExternalNoteToFile({ id: note.id, content: `${text}!` })).toBe(true)
+        expect(readFileSync(file, 'utf8').startsWith(mark + good)).toBe(true)
+      }
+    } finally {
+      db.close()
+    }
+  })
+
+  it('marks UTF-16 that could not be told without a mark any more', () => {
+    const { form } = decodeTextFile(Buffer.from('Latin', 'utf16le'))
+    const bytes = encodeTextFile('\u4F60\u597D', form)
+    expect(decodeTextFile(bytes)).toMatchObject({ text: '\u4F60\u597D', form: { encoding: 'utf-16le', byteOrderMark: true } })
   })
 
   it('goes to UTF-8 when the note gained a character the file\'s encoding has no byte for', async () => {
@@ -73,7 +104,7 @@ describe('a text file keeps its form', () => {
     try {
       const lifecycle = new NoteLifecycleService(db)
       const file = path.join(directory, 'letter.txt')
-      const bytes = FILES[4][1]
+      const bytes = FILES.find(([name]) => name === 'Windows-1252 with CRLF')![1]
       writeFileSync(file, bytes)
       const note = await lifecycle.createNote({ initialText: await readTextFile(file), externalPath: file })
       const { text } = await lifecycle.loadNote({ id: note.id })

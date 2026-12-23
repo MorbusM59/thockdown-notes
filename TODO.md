@@ -53,25 +53,31 @@
 
 Found by reading the code; each is checked against a failing test before it is fixed, and its line is deleted when the fix lands.
 
-**A reader's text or file can be lost**
-- [ ] Markdown export overwrites a file of the same name; PDF export does not. (`main.ts`, `exportMarkdown`)
-- [ ] An `app-state.json` that cannot be read (locked, damaged) loads as the defaults, and the next save writes them over it. The same for the spell checker's word lists. (`stateService.ts`, `spellCheckDictionaries.ts`)
-- [ ] Ticking an Open Items box writes the source note behind an open document's back, so that note's next save undoes the tick or loses typing. (`noteLifecycleService.ts`, `performOpenItemToggle`)
-- [ ] A full disk at the launch backup stops the app from starting, and launching with a damaged database rotates the good backups away. (`databaseService.ts`, `keepLaunchBackup`)
+**A reader's text, image or file can be lost**
+- [ ] A new image takes the id an older image was renamed from (its alias), so a frozen note or an old snapshot shows the wrong picture, and the renamed image counts as unused and can be purged. A purged image's id is given out again too. (`databaseService.ts`, `importImage`; `notesBackupIo.ts`)
+- [ ] A Markdown backup import can stop halfway (a chapter of a frozen note) and leave a chapter without a parent. (`notesBackupIo.ts`)
+- [ ] Archived chapters come back from a backup as notes of their own, and are added again by every further import. (`notesBackup.ts`, `planBackup`)
+- [ ] External notes come back from a backup tagged EXTERNAL without a file, and then refuse every other tag. (`notesBackupIo.ts`)
+- [ ] Backup import can give a note without an id the `$n` that another imported note has, so links to it open the wrong note. (`notesBackupIo.ts`)
+- [ ] Songs on a drive that is not connected are deleted from the library, up to 50 per press of next. (`databaseService.ts`, `purgeMissingMusicSong`)
+- [ ] A song file that is locked while its tags are read again loses the stored ones. (`musicIndexCore.ts`)
 
 **Wrong state**
-- [ ] A second instance starts opening the same database before it exits. (`main.ts`)
-- [ ] Files opened while the window is still loading are lost (three files opened at once from Explorer: only the first appears). (`main.ts`, `flushPendingExternalPathsToRenderer`)
-- [ ] Renaming a tag to `deleted`, `archived` or `external` moves its notes to the trash, the archive or out of the library. (`databaseService.ts`, `renameTag`)
-- [ ] Deleting a note for good does not announce its detached chapters, so a slot showing one keeps a dead note; deleting an external note leaves its detached chapters behind. (`noteLifecycleService.ts`, `deleteNote`)
-- [ ] Restoring a chapter can give two chapters one id. (`databaseService.ts`, `restoreDetachedChapter`)
-- [ ] Copying a note in as a chapter uses up a NOTE-n id and does not adjust its headings, though its comment says it does. (`cloneNoteAsChapter`)
-- [ ] A note's row and its text are written in two transactions. (`databaseService.ts`, `upsertNoteContent`)
-- [ ] The words of a dictionary that is not UTF-8 are listed garbled. (`spellCheckDictionaries.ts`, `listWords`)
+- [ ] On Windows, a note naming an image or file on another computer (`\\host\share`, `file://host/`) makes Windows contact it, with remote images off. (`main.ts`, `serveLocalImage`; `networkIsolation.ts`)
+- [ ] Renaming an image leaves a closed external note marked saved although its text now differs from its file. (`databaseService.ts`, `renameImage`)
+- [ ] An exported layout is imported with other colors where it only names some of a group. (`databaseService.ts`, the `.tdl` import)
+- [ ] Pasting an image that is in the trash inserts it as trashed. (`databaseService.ts`, `importImage`)
+- [ ] An EQ point dragged right up to its neighbour is gone after a restart. (`packages/visualizer/shared/drawnCurve.ts`)
+- [ ] Changing the soundscape on desktop starts with 50 ms at full volume. (`soundscapeLivePlayback.ts`)
+- [ ] Two changes of room within 350 ms click. (`packages/audio/liveRoom.ts`)
+- [ ] Next and previous soundscape ignore the reader's own order. (`packages/soundscape/soundscape.ts`)
+- [ ] The desktop's schedule and sleep timer run late after the clock changes or the computer slept. (`App.tsx`)
 
 **Smaller**
-- [ ] A failed PDF export leaves its hidden window and temporary file behind. (`main.ts`)
-- [ ] A Linux or macOS shutdown is not asked to wait for the quit routine. (`main.ts`, `powerMonitor`)
-- [ ] The music scheme answers a suffix range (`bytes=-500`) with the start of the file and a range past the end with 404 instead of 416. (`main.ts`)
-- [ ] `createTempNote` and `cloneSnapshotsUpTo` have no caller. (`databaseService.ts`)
+- [ ] Ogg and Opus songs with a cover over about 800 KB show no title, artist or album. (`audioTags.ts`)
+- [ ] An unfinished WAV recording is read 8 bytes at a time by the library scan. (`audioTags.ts`, `readRiff`)
+- [ ] A new music set can land before existing ones. (`databaseService.ts`, `createMusicSet`)
+- [ ] Pausing and playing again within 70 ms can leave the music silent. (`MusicPlayerService.ts`)
+- [ ] A drag whose release happens outside the window stays live. (`pointerDrag.ts`)
 - [ ] `npm audit` reports 31 advisories, Vite's dev server among them (a lockfile change, so it goes through a PR).
+

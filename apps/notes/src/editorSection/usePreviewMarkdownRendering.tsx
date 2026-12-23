@@ -41,6 +41,8 @@ import {
   resolveContinuousRatios,
   type DocumentPosition,
 } from '../editor/documentPosition'
+import type { NoteDocumentStore } from './noteDocumentStore'
+import { createOpenItemToggle } from './openItemToggle'
 import { noteFrameCostScroll } from './previewFrameCostTrace'
 import { usePreviewWindow, type PreviewWindowApi } from './usePreviewWindow'
 import {
@@ -193,6 +195,7 @@ export type PreviewScrollToSourceLineFn = (
 
 export interface UsePreviewMarkdownRenderingOptions {
   notes: NoteSummary[]
+  noteDocuments: NoteDocumentStore
   activeNoteId: string | null
   /** The section's live text, read when needed (see useDisplayedNoteText.ts for why it is never a string here). */
   readEditorText: () => string
@@ -378,6 +381,7 @@ const PreviewMarkdownBlock = memo(function PreviewMarkdownBlock({
  */
 export function usePreviewMarkdownRendering({
   notes,
+  noteDocuments,
   activeNoteId,
   readEditorText,
   readNoteContent,
@@ -414,7 +418,7 @@ export function usePreviewMarkdownRendering({
   }, [notes])
 
   // Which of the Open Items chapter's own checkboxes (keyed by their own
-  // line within its CURRENT text -- see toggleOpenItemCheckedState) have
+  // line within its CURRENT text -- see openItemToggle.ts) have
   // been toggled this viewing session. An external store (subscribe/
   // getSnapshot, consumed via useSyncExternalStore in OpenItemCheckbox),
   // not React state: a plain useState<Set<number>> here would mean every
@@ -454,20 +458,18 @@ export function usePreviewMarkdownRendering({
     openItemsToggleStoreRef.current?.reset()
   }, [activeNoteId, displayedTextKey])
 
-  // Fires the actual checkbox-click side effect -- see
-  // noteLifecycleService.ts's toggleOpenItemCheckedState for what this does
-  // and why it never touches what's currently on screen. Awaited (not a
-  // bare `void` fire-and-forget) so a stale click -- the backend resolving
-  // `false` because the matching item text no longer exists, or the IPC
-  // call rejecting outright -- rolls the optimistic store flip back instead
-  // of leaving the checkbox looking checked for something that was never
-  // actually written.
+  const [toggleOpenItem] = useState(() => createOpenItemToggle(
+    noteDocuments,
+    async (item) => await window.thockdownChapters?.toggleOpenItem(item) ?? null,
+  ))
+  // Awaited, so that a click whose item is no longer there (or a failed
+  // call) puts the checkbox back rather than leaving it looking checked for
+  // something that was never written.
   const handleToggleOpenItem = useCallback((sourceLine: number) => {
-    if (!activeNoteId || !window.thockdownChapters) return
     const store = openItemsToggleStoreRef.current
     if (!store) return
     store.toggle(sourceLine)
-    void window.thockdownChapters.toggleOpenItem(activeNoteId, sourceLine)
+    void toggleOpenItem(readDisplayedText(), sourceLine)
       .then((succeeded) => {
         if (!succeeded) store.toggle(sourceLine)
       })
@@ -475,7 +477,7 @@ export function usePreviewMarkdownRendering({
         console.error('[open-items] failed to toggle checklist item', error)
         store.toggle(sourceLine)
       })
-  }, [activeNoteId])
+  }, [readDisplayedText, toggleOpenItem])
 
   // The regular-preview counterpart of handleToggleOpenItem above: writes
   // straight to the active note's own live text via applyProgrammaticEditorText

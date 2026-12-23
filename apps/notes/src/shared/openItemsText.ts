@@ -196,6 +196,20 @@ export function assembleOpenItemsText(groups: OpenItemsGroup[]): string | null {
 }
 
 /**
+ * One checklist item of note `noteId`, told apart from others with the same
+ * wording by its place among them: the `occurrenceIndex`-th that is not
+ * checked (`open`), which is what a line of the Open Items chapter knows, or
+ * the `occurrenceIndex`-th of all of them (`all`), which `toggleChecklistItem`
+ * hands back so that the same item can be found again once it is checked.
+ */
+export interface OpenItemSource {
+  noteId: string
+  itemText: string
+  occurrenceIndex: number
+  among: 'open' | 'all'
+}
+
+/**
  * Given the auto-Open-Items chapter's own current text and a 0-indexed line
  * within it (PreviewMarkdown.tsx's OpenItemCheckbox reads this off the
  * clicked checkbox's own `data-source-line`), resolves which family
@@ -206,14 +220,10 @@ export function assembleOpenItemsText(groups: OpenItemsGroup[]): string | null {
  * stale click after the chapter's shape changed under it, or one that
  * landed on a marker/heading-link line instead).
  *
- * `occurrenceIndex` disambiguates two items in the same source note that
- * happen to share identical wording (e.g. "Review" under two different
- * headings) -- it's this line's 0-indexed position among every checklist
- * line with the SAME itemText within this same group, so
- * toggleChecklistItemByText can flip the one actually clicked instead of
- * always the first match.
+ * `isTicked` says which lines have been ticked off since the chapter was
+ * written: it lists what was open then, so those are not open any more.
  */
-export function findOpenItemSourceAtLine(openItemsText: string, lineIndex: number): { noteId: string; itemText: string; occurrenceIndex: number } | null {
+export function findOpenItemSourceAtLine(openItemsText: string, lineIndex: number, isTicked: (line: number) => boolean = () => false): OpenItemSource | null {
   const lines = normalizeInternalText(openItemsText).split('\n')
   if (lineIndex < 0 || lineIndex >= lines.length) return null
 
@@ -235,10 +245,10 @@ export function findOpenItemSourceAtLine(openItemsText: string, lineIndex: numbe
   let occurrenceIndex = 0
   for (let index = groupStartIndex; index < lineIndex; index += 1) {
     const earlierMatch = CHECKLIST_LINE_RE.exec(lines[index])
-    if (earlierMatch && earlierMatch[2].trim() === itemText) occurrenceIndex += 1
+    if (earlierMatch && earlierMatch[2].trim() === itemText && !isTicked(index)) occurrenceIndex += 1
   }
 
-  return { noteId: currentGroupNoteId, itemText, occurrenceIndex }
+  return { noteId: currentGroupNoteId, itemText, occurrenceIndex, among: 'open' }
 }
 
 // Same shape as CHECKLIST_LINE_RE but with the marker split into its own
@@ -258,39 +268,28 @@ export function toggleChecklistLineMark(line: string): string | null {
 }
 
 /**
- * Finds the `occurrenceIndex`-th checklist line in `sourceText` whose own
- * item text matches `itemText` verbatim (regardless of its current checked
- * state -- a second click, unchecking what the first one just checked,
- * needs to match the very same line even though its marker has since
- * flipped) and flips its `[ ]`/`[x]` marker. `occurrenceIndex` is
- * findOpenItemSourceAtLine's own disambiguator, needed because a group only
- * remembers its item's text (and how many same-text siblings came before
- * it), never a line number in its source note -- without it, two items
- * sharing identical wording would be indistinguishable and the wrong one
- * could get toggled. Returns null if fewer than `occurrenceIndex + 1`
- * matching lines exist -- the item was edited/removed since the Open Items
- * chapter was last generated, or a same-text sibling was; a silent no-op at
- * the call site, the same staleness tolerance the rest of this feature
- * already has (see regenerateOpenItemsGroup's own "best-effort" callers).
+ * Flips the marker of `item` in its note's text. `index` is its place among
+ * all the items with its wording, checked or not. Null when the text holds
+ * no such item: it was edited or removed since the Open Items chapter was
+ * written.
  */
-export function toggleChecklistItemByText(sourceText: string, itemText: string, occurrenceIndex: number): string | null {
+export function toggleChecklistItem(sourceText: string, item: Omit<OpenItemSource, 'noteId'>): { text: string; index: number } | null {
   const lines = normalizeInternalText(sourceText).split('\n')
-  let seen = 0
-  let targetIndex = -1
-  for (let index = 0; index < lines.length; index += 1) {
-    const match = CHECKLIST_LINE_RE.exec(lines[index])
-    if (!match || match[2].trim() !== itemText) continue
-    if (seen === occurrenceIndex) {
-      targetIndex = index
-      break
+  let remaining = item.occurrenceIndex
+  let index = -1
+  for (let line = 0; line < lines.length; line += 1) {
+    const match = CHECKLIST_LINE_RE.exec(lines[line])
+    if (!match || match[2].trim() !== item.itemText) continue
+    index += 1
+    if (item.among === 'open' && match[1].toLowerCase() === 'x') continue
+    if (remaining > 0) {
+      remaining -= 1
+      continue
     }
-    seen += 1
+    const flipped = toggleChecklistLineMark(lines[line])
+    if (flipped === null) return null
+    lines[line] = flipped
+    return { text: lines.join('\n'), index }
   }
-  if (targetIndex === -1) return null
-
-  const flippedLine = toggleChecklistLineMark(lines[targetIndex])
-  if (flippedLine === null) return null
-
-  lines[targetIndex] = flippedLine
-  return lines.join('\n')
+  return null
 }

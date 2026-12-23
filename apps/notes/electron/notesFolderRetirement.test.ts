@@ -1,5 +1,5 @@
 // verify: reads-temp (scripts/verify.mjs, "what a test reads from disk")
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
@@ -98,6 +98,37 @@ describe('the notes folder is retired', () => {
     await restart()
     const backups = readdirSync(path.join(dataRoot, 'backups')).filter((name) => name.endsWith('.db')).sort()
     expect(backups).toEqual(['launch-1.db', 'launch-2.db', 'launch-3.db'])
+  })
+
+  it('keeps the backups of a database that opened when it no longer does, however often it is launched', async () => {
+    const note = await lifecycle.createNote({ initialText: '# Safe' })
+    await restart()
+    db.close()
+    writeFileSync(path.join(dataRoot, 'thockdown-notes.db'), 'not a database '.repeat(1000))
+    for (let i = 0; i < 4; i += 1) {
+      const broken = new DatabaseService(dataRoot)
+      await expect(broken.initialize()).rejects.toThrow()
+      broken.close()
+    }
+    const handle = new Sqlite(path.join(dataRoot, 'backups', 'launch-1.db'), { readonly: true })
+    const row = handle.prepare('SELECT content FROM note_content WHERE noteId = ?').get(note.id) as { content: string }
+    handle.close()
+    expect(row.content).toBe('# Safe')
+    // afterEach closes the last instance that opened.
+    rmSync(path.join(dataRoot, 'thockdown-notes.db'))
+    await launch()
+  })
+
+  it('starts without a backup when none can be made', async () => {
+    const note = await lifecycle.createNote({ initialText: '# Still here' })
+    db.close()
+    rmSync(path.join(dataRoot, 'backups'), { recursive: true, force: true })
+    writeFileSync(path.join(dataRoot, 'backups'), 'a file where the folder should be')
+    const reported = vi.spyOn(console, 'error').mockImplementation(() => {})
+    await launch()
+    expect(reported).toHaveBeenCalled()
+    reported.mockRestore()
+    expect((await lifecycle.loadNote({ id: note.id })).text).toBe('# Still here')
   })
 
   it('backs up on demand to a file that opens as a database holding the notes', async () => {

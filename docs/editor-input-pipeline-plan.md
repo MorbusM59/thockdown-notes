@@ -328,7 +328,7 @@ the wrong line and returns an edit at the wrong place — and the whole-document
 *correct* in precisely the case where it is a *no-op*.
 
 Ingress is in fact canonical by construction: paste goes through
-`sanitizeDocumentText`/`sanitizeDocumentTextExtended`, whose
+`sanitizeDocumentText`/`sanitizeForeignTextExtended`, whose
 `normalizeLineSeparators` + tab expansion are a superset of
 `normalizeInternalText`; Tab keypresses are intercepted and inserted as spaces;
 ordinary typing cannot produce `\r`. The one ingress worth checking before

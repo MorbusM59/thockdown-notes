@@ -3484,8 +3484,8 @@ export function CM6Editor({
 
     // Paste sanitization -- ported from PasteSanitizationPlugin.tsx's own
     // PASTE_COMMAND/KEY_DOWN_COMMAND handlers. Strips rich clipboard content
-    // down to sanitized plain text (control/invisible chars, emoji, raw HTML
-    // tags; the "extended" path additionally reconstructs wrapped-paragraph
+    // down to sanitized plain text (control/invisible chars, emoji; the
+    // "extended" path additionally strips raw HTML tags, reconstructs wrapped-paragraph
     // line breaks and normalizes bullet markers -- see textSanitization.ts).
     // A plain paste gets only the plain sanitization; Ctrl+Shift+V requests
     // the extended ("smart") one. Reversed from the original, whose smart

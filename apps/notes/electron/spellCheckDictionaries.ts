@@ -39,6 +39,7 @@ import {
   type SpellCheckDictionary, type SpellCheckDictionaryFiles,
 } from '../src/shared/spellCheck'
 import { writeFileDurably } from './durableWrite'
+import { readJsonObject } from './jsonFile'
 
 const requireFromHere = createRequire(import.meta.url)
 
@@ -80,6 +81,18 @@ export function pairsInArchive(archivePath: string, data: Uint8Array): Pair[] {
   return pairs
 }
 
+/** Decodes a dictionary's files: in the encoding the `SET` line of its `.aff` names, ISO 8859-1 without one (Hunspell's own rule). */
+function dictionaryDecoder(aff: Uint8Array | null): TextDecoder {
+  const named = /^SET[ \t]+(\S+)/m.exec(new TextDecoder('latin1').decode(aff ?? new Uint8Array()))?.[1] ?? 'ISO-8859-1'
+  // Hunspell writes `ISO8859-1` and `microsoft-cp1251` for what the web names `iso-8859-1` and `windows-1251`.
+  const label = named.replace(/^ISO-?8859/i, 'iso-8859').replace(/^(?:microsoft-)?cp-?125/i, 'windows-125')
+  try {
+    return new TextDecoder(label)
+  } catch {
+    return new TextDecoder()
+  }
+}
+
 function bundledFolder(id: string): string | null {
   if (!isBundled(id)) return null
   try {
@@ -98,14 +111,6 @@ function cleanWords(words: unknown): string[] {
   if (!Array.isArray(words)) return []
   return [...new Set(words.filter((word): word is string => typeof word === 'string' && word.length > 0
     && word.length <= MAX_WORD_LENGTH && !/\s/u.test(word)))]
-}
-
-async function readJson(file: string): Promise<unknown> {
-  try {
-    return JSON.parse(await fs.readFile(file, 'utf8'))
-  } catch {
-    return null
-  }
 }
 
 function stringRecord(value: unknown): Record<string, string> {
@@ -148,14 +153,14 @@ export class SpellCheckDictionaries {
     await writeFileDurably(file, JSON.stringify(value, null, 2))
   }
 
-  private readNames = async () => stringRecord(await readJson(path.join(this.installedRoot, NAMES_FILE)))
+  private readNames = async () => stringRecord(await readJsonObject(path.join(this.installedRoot, NAMES_FILE)))
   private writeNames = (names: Record<string, string>) => this.writeJson(path.join(this.installedRoot, NAMES_FILE), names)
-  private readIcons = async () => stringRecord(await readJson(path.join(this.installedRoot, ICONS_FILE)))
+  private readIcons = async () => stringRecord(await readJsonObject(path.join(this.installedRoot, ICONS_FILE)))
   private writeIcons = (icons: Record<string, string>) => this.writeJson(path.join(this.installedRoot, ICONS_FILE), icons)
   private editsFile = (id: string) => path.join(this.installedRoot, WORDS_FOLDER, `${id}.json`)
 
   private async readEdits(id: string): Promise<Edits> {
-    const value = await readJson(this.editsFile(id)) as Partial<Edits> | null
+    const value = await readJsonObject(this.editsFile(id)) as Partial<Edits> | null
     return { added: cleanWords(value?.added), removed: cleanWords(value?.removed) }
   }
 
@@ -214,7 +219,7 @@ export class SpellCheckDictionaries {
     const files = await this.read(id)
     if (!files) return []
     const removed = new Set(files.removed)
-    const words = new Set(files.dic ? stemsOfDic(new TextDecoder().decode(files.dic)).filter((word) => !removed.has(word)) : [])
+    const words = new Set(files.dic ? stemsOfDic(dictionaryDecoder(files.aff).decode(files.dic)).filter((word) => !removed.has(word)) : [])
     for (const word of files.added) words.add(word)
     return [...words]
   }

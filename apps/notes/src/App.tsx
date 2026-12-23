@@ -4322,7 +4322,7 @@ function App() {
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>${title}</title>
+${renderToStaticMarkup(<title>{title}</title>)}
 <base href="${document.location.href}">
 <style>${exportCss}</style>
 </head>

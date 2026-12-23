@@ -218,6 +218,19 @@ describe('DatabaseService chapters', () => {
       expect(db.getChapterParent('chapter-2')).toBe('parent-a')
     })
 
+    it.each([[null, '§3'], ['INTRO', 'INTRO-2']])('restores a chapter whose id (%s) another has meanwhile taken under a free one', (chosen, expected) => {
+      for (const id of ['parent-a', 'chapter-1', 'chapter-2', 'chapter-3']) seedNote(db, id)
+      db.addChapter('parent-a', 'chapter-1')
+      db.addChapter('parent-a', 'chapter-2')
+      if (chosen) db.setChapterId('parent-a', 'chapter-2', chosen)
+      db.detachChapter('parent-a', 'chapter-2')
+      db.addChapter('parent-a', 'chapter-3')
+      if (chosen) db.setChapterId('parent-a', 'chapter-3', chosen)
+      const restored = db.restoreDetachedChapter('chapter-2')!
+      expect(restored.chapters.find((c) => c.chapterNoteId === 'chapter-2')?.chapterId).toBe(expected)
+      expect(new Set(restored.chapters.map((c) => c.chapterId)).size).toBe(3)
+    })
+
     it('preserves an assigned chapterId across a detach/restore round trip', () => {
       seedNote(db, 'parent-a')
       seedNote(db, 'chapter-1')

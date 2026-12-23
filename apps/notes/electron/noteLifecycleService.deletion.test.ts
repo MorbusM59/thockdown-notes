@@ -38,6 +38,16 @@ describe('NoteLifecycleService deletion', () => {
     expect([...deleted].sort()).toEqual([note.id, ...chapterIds].sort())
   })
 
+  it.each([undefined, '/somewhere/file.md'])('takes a chapter in the trash along with its note, and announces it (external path: %s)', async (externalPath) => {
+    const note = await lifecycle.createNote({ initialText: 'gone soon', externalPath })
+    const chapter = await lifecycle.createChapterNote(note.id)
+    await lifecycle.detachChapter(note.id, chapter.id)
+    await lifecycle.deleteNote({ id: note.id })
+    expect(db.getNoteRecord(chapter.id)).toBeNull()
+    expect(deleted).toContain(chapter.id)
+    expect(new Set(deleted).size).toBe(deleted.length)
+  })
+
   it('announces an id it is asked to load and does not have, so a stale reference is let go of', async () => {
     await expect(lifecycle.loadNote({ id: 'never-existed' })).rejects.toThrow('does not exist')
     expect(deleted).toEqual(['never-existed'])

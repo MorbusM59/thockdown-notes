@@ -49,7 +49,7 @@ import {
   HELP_GUIDE_ROOT_ID,
 } from '../shared/helpGuide'
 import { buildNextAutoAssignedId, normalizeAssignedIdInput } from '../shared/assignedIds'
-import { assembleOpenItemsText, buildOpenItemsGroupMarkdown, checklistStateChanged, findOpenItemSourceAtLine, parseOpenItemsGroups, toggleChecklistItemByText } from '../shared/openItemsText'
+import { assembleOpenItemsText, buildOpenItemsGroupMarkdown, checklistStateChanged, type OpenItemSource, parseOpenItemsGroups, toggleChecklistItem } from '../shared/openItemsText'
 import { stableStringify } from '../shared/stableStringify'
 import { resetMenuWithPreservedPresets } from '../shared/appStateReset'
 
@@ -1875,29 +1875,23 @@ function buildChaptersBridge(storeRef: { current: BrowserMockStore }): ChaptersA
       })
     },
 
-    async toggleOpenItem(openItemsChapterNoteId: string, openItemsLineIndex: number): Promise<boolean> {
+    async toggleOpenItem(item: OpenItemSource): Promise<number | null> {
       return mutate((store) => {
-        const openItemsNote = store.notes.find((note) => note.id === openItemsChapterNoteId)
-        if (!openItemsNote) return false
+        const sourceNote = store.notes.find((note) => note.id === item.noteId)
+        if (!sourceNote) return null
 
-        const resolved = findOpenItemSourceAtLine(openItemsNote.text, openItemsLineIndex)
-        if (!resolved) return false
-
-        const sourceNote = store.notes.find((note) => note.id === resolved.noteId)
-        if (!sourceNote) return false
-
-        const nextText = toggleChecklistItemByText(sourceNote.text, resolved.itemText, resolved.occurrenceIndex)
-        if (nextText === null) return false
+        const toggled = toggleChecklistItem(sourceNote.text, item)
+        if (toggled === null) return null
 
         // Deliberately skip regenerateOpenItemsGroupInStore -- same
         // skipAutoChapterHooks behavior as the real backend, so the Open
         // Items chapter currently on screen doesn't change out from under
         // the click.
-        sourceNote.text = nextText
+        sourceNote.text = toggled.text
         sourceNote.updatedAtMs = Date.now()
-        sourceNote.sizeBytes = nextText.length
-        sourceNote.title = deriveTitle(nextText)
-        return true
+        sourceNote.sizeBytes = toggled.text.length
+        sourceNote.title = deriveTitle(toggled.text)
+        return toggled.index
       })
     },
   }

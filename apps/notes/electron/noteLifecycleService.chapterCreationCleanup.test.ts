@@ -54,6 +54,18 @@ describe('NoteLifecycleService chapter-creation cleanup on a missing parent', ()
     expect(db.listNoteRecords().length).toBe(before)
   })
 
+  it('copies a note in as a chapter: headings under the chapter title, no note id used up', async () => {
+    const parent = await lifecycle.createNote({ initialText: '# Parent' })
+    const source = await lifecycle.createNote({ initialText: '# Source\n\nBody.\n\n## Part' })
+    const { created } = await lifecycle.cloneNoteAsChapter(parent.id, source.id)
+    expect(created.text).toBe('## Source\n\nBody.\n\n### Part')
+    expect((await lifecycle.loadNote({ id: source.id })).text).toBe('# Source\n\nBody.\n\n## Part')
+    const next = await lifecycle.createNote({ initialText: '# Next' })
+    const idOf = (id: string) => db.listNoteRecords().find((record) => record.id === id)?.assignedId
+    expect(idOf(created.id) ?? null).toBeNull()
+    expect(Number(idOf(next.id)?.match(/\d+/)?.[0])).toBe(Number(idOf(source.id)?.match(/\d+/)?.[0]) + 1)
+  })
+
   // The fourth call site sharing this exact shape -- the lazy auto-Open-Items
   // chapter creation inside the private regenerateOpenItemsGroup -- isn't
   // separately exercised here: it's only reachable through saveNote's own

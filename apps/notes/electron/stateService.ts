@@ -2,6 +2,7 @@
 import { sanitizePoolTags } from '@thockdown/visualizer/shared/songTags';
 import { sanitizeLibraryChoice } from '@thockdown/visualizer/shared/poolSources';
 import { writeFileDurably } from './durableWrite';
+import { readJsonObject } from './jsonFile';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import type {
@@ -664,15 +665,6 @@ function sanitizeMenu(input: Partial<PersistedMenuState> | undefined): Persisted
   };
 }
 
-async function fileExists(filePath: string): Promise<boolean> {
-  try {
-    await fs.access(filePath);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 /** The typing flow's fade and shape, the only parts of its record the typing trail inherits. */
 function legacyTrailFade(flow: unknown): unknown {
   if (!flow || typeof flow !== 'object') return undefined
@@ -717,21 +709,13 @@ export class StateService {
 
   async loadAppState(): Promise<AppState> {
     await this.ensureDataRoot();
-    if (!(await fileExists(this.appStatePath))) {
-      return DEFAULT_APP_STATE;
-    }
-
-    try {
-      const raw = await fs.readFile(this.appStatePath, 'utf8');
-      const parsed = JSON.parse(raw) as Partial<AppState>;
-      return {
-        selectedNoteId: typeof parsed.selectedNoteId === 'string' ? parsed.selectedNoteId : null,
-        viewport: sanitizeViewport(parsed.viewport),
-        menu: sanitizeMenu(parsed.menu),
-      };
-    } catch {
-      return DEFAULT_APP_STATE;
-    }
+    const saved = await readJsonObject(this.appStatePath) as Partial<AppState> | null;
+    if (!saved) return DEFAULT_APP_STATE;
+    return {
+      selectedNoteId: typeof saved.selectedNoteId === 'string' ? saved.selectedNoteId : null,
+      viewport: sanitizeViewport(saved.viewport),
+      menu: sanitizeMenu(saved.menu),
+    };
   }
 
   async saveAppState(state: AppState): Promise<void> {
@@ -756,23 +740,15 @@ export class StateService {
 
   async loadWindowState(): Promise<WindowState> {
     await this.ensureDataRoot();
-    if (!(await fileExists(this.windowStatePath))) {
-      return DEFAULT_WINDOW_STATE;
-    }
-
-    try {
-      const raw = await fs.readFile(this.windowStatePath, 'utf8');
-      const parsed = JSON.parse(raw) as Partial<WindowState>;
-      return {
-        x: typeof parsed.x === 'number' ? parsed.x : undefined,
-        y: typeof parsed.y === 'number' ? parsed.y : undefined,
-        width: typeof parsed.width === 'number' ? parsed.width : DEFAULT_WINDOW_STATE.width,
-        height: typeof parsed.height === 'number' ? parsed.height : DEFAULT_WINDOW_STATE.height,
-        isMaximized: Boolean(parsed.isMaximized),
-      };
-    } catch {
-      return DEFAULT_WINDOW_STATE;
-    }
+    const saved = await readJsonObject(this.windowStatePath) as Partial<WindowState> | null;
+    if (!saved) return DEFAULT_WINDOW_STATE;
+    return {
+      x: typeof saved.x === 'number' ? saved.x : undefined,
+      y: typeof saved.y === 'number' ? saved.y : undefined,
+      width: typeof saved.width === 'number' ? saved.width : DEFAULT_WINDOW_STATE.width,
+      height: typeof saved.height === 'number' ? saved.height : DEFAULT_WINDOW_STATE.height,
+      isMaximized: Boolean(saved.isMaximized),
+    };
   }
 
   async saveWindowState(state: WindowState): Promise<void> {

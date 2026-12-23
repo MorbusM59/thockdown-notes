@@ -1525,6 +1525,7 @@ export function EditorSection(rawProps: EditorSectionProps) {
 
   const { previewMarkdownElement, previewBlockCount, readWordsBelowView } = usePreviewMarkdownRendering({
     notes,
+    noteDocuments,
     activeNoteId,
     readEditorText,
     readNoteContent,

@@ -731,7 +731,7 @@ export class DatabaseService {
 
   async initialize(): Promise<void> {
     await fs.mkdir(this.dataRoot, { recursive: true });
-    await this.keepLaunchBackup();
+    const hasLaunchCopy = await this.copyForLaunchBackup();
 
     const db = new BetterSqlite3(this.dbPath);
     db.pragma('journal_mode = WAL');
@@ -751,6 +751,7 @@ export class DatabaseService {
     // Before seeding, which rewrites every row through the normalizer and so drops it.
     this.legacyVisualizerByMode = this.readActiveLegacyVisualizers();
     this.ensureLoadoutsSeeded();
+    if (hasLaunchCopy) await this.keepLaunchBackup();
   }
 
   private async resetIncompatibleTables(): Promise<boolean> {
@@ -781,34 +782,60 @@ export class DatabaseService {
   /**
    * The database is the only store of every note, so it is the thing backed
    * up. Before it is opened on each launch -- and so before any migration
-   * that launch runs -- the file is copied into `backups/`, keeping the last
-   * LAUNCH_BACKUP_COUNT launches (`launch-1.db` the newest). Copying the
-   * closed file is consistent: the last close checkpointed the write-ahead
-   * log, and a log left by a crash is copied beside it, which is how SQLite
-   * itself recovers one.
+   * that launch runs -- the file is copied into `backups/`, and once it has
+   * opened the copy joins the last LAUNCH_BACKUP_COUNT launches kept there
+   * (`launch-1.db` the newest, `keepLaunchBackup`). Only then: a database
+   * that no longer opens must not push out the copies of one that did, a
+   * launch at a time.
+   *
+   * Copying the closed file is consistent: the last close checkpointed the
+   * write-ahead log, and a log left by a crash is copied beside it, which is
+   * how SQLite itself recovers one.
+   *
+   * False when there is no copy. That one could not be made (a full disk) is
+   * no reason to keep the reader from their notes.
    */
+  private async copyForLaunchBackup(): Promise<boolean> {
+    if (!(await fs.stat(this.dbPath).then(() => true, () => false))) return false;
+    const copy = this.launchBackupPath('pending');
+    try {
+      await fs.mkdir(path.dirname(copy), { recursive: true });
+      await fs.rm(`${copy}-wal`, { force: true });
+      await fs.copyFile(this.dbPath, copy);
+      const wal = `${this.dbPath}-wal`;
+      if (await fs.stat(wal).then((stat) => stat.size > 0, () => false)) {
+        await fs.copyFile(wal, `${copy}-wal`);
+      }
+      return true;
+    } catch (error) {
+      console.error('[db] could not back up the database before opening it', error);
+      await fs.rm(copy, { force: true }).catch(() => undefined);
+      await fs.rm(`${copy}-wal`, { force: true }).catch(() => undefined);
+      return false;
+    }
+  }
+
+  private launchBackupPath(which: number | 'pending'): string {
+    return path.join(this.dataRoot, BACKUPS_DIR_NAME, `launch-${which}.db`);
+  }
+
   private async keepLaunchBackup(): Promise<void> {
-    if (!(await fs.stat(this.dbPath).then(() => true, () => false))) return;
-    const backupsDir = path.join(this.dataRoot, BACKUPS_DIR_NAME);
-    await fs.mkdir(backupsDir, { recursive: true });
-    const launchBackup = (n: number) => path.join(backupsDir, `launch-${n}.db`);
     const moveIfPresent = async (from: string, to: string) => {
       await fs.rename(from, to).catch((error: unknown) => {
         if ((error as NodeJS.ErrnoException | null)?.code !== 'ENOENT') throw error;
       });
     };
-    for (let n = LAUNCH_BACKUP_COUNT - 1; n >= 1; n -= 1) {
-      // A log belongs to the copy it was taken with: one left beside the
-      // older copy being replaced would be replayed into the wrong database.
-      await fs.rm(`${launchBackup(n + 1)}-wal`, { force: true });
-      await moveIfPresent(launchBackup(n), launchBackup(n + 1));
-      await moveIfPresent(`${launchBackup(n)}-wal`, `${launchBackup(n + 1)}-wal`);
-    }
-    await fs.rm(`${launchBackup(1)}-wal`, { force: true });
-    await fs.copyFile(this.dbPath, launchBackup(1));
-    const wal = `${this.dbPath}-wal`;
-    if (await fs.stat(wal).then((stat) => stat.size > 0, () => false)) {
-      await fs.copyFile(wal, `${launchBackup(1)}-wal`);
+    try {
+      for (let n = LAUNCH_BACKUP_COUNT; n >= 1; n -= 1) {
+        const from = this.launchBackupPath(n > 1 ? n - 1 : 'pending');
+        // A log belongs to the copy it was taken with: one left beside the
+        // older copy being replaced would be replayed into the wrong database.
+        await fs.rm(`${this.launchBackupPath(n)}-wal`, { force: true });
+        await moveIfPresent(from, this.launchBackupPath(n));
+        await moveIfPresent(`${from}-wal`, `${this.launchBackupPath(n)}-wal`);
+      }
+    } catch (error) {
+      console.error('[db] could not keep the launch backup', error);
     }
   }
 
@@ -1213,50 +1240,53 @@ export class DatabaseService {
     const syncMode = input.syncMode ? 1 : 0;
     const cursorPos = Number.isFinite(input.cursorPos) ? Math.max(0, Math.round(input.cursorPos as number)) : null;
 
-    db.prepare(`
-      INSERT INTO notes (
-        id,
-        title,
-        createdAt,
-        updatedAt,
-        lastEdited,
+    // The row carries the text's checksum and dates: both or neither.
+    db.transaction(() => {
+      db.prepare(`
+        INSERT INTO notes (
+          id,
+          title,
+          createdAt,
+          updatedAt,
+          lastEdited,
+          contentChecksum,
+          isTemp,
+          externalPath,
+          hasUnsavedChanges,
+          syncMode,
+          cursorPos,
+          previewBlockCache
+        )
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(id) DO UPDATE SET
+          title = excluded.title,
+          createdAt = excluded.createdAt,
+          updatedAt = excluded.updatedAt,
+          lastEdited = excluded.lastEdited,
+          contentChecksum = excluded.contentChecksum,
+          isTemp = excluded.isTemp,
+          externalPath = excluded.externalPath,
+          hasUnsavedChanges = excluded.hasUnsavedChanges,
+          syncMode = excluded.syncMode,
+          cursorPos = COALESCE(excluded.cursorPos, notes.cursorPos),
+          previewBlockCache = COALESCE(excluded.previewBlockCache, notes.previewBlockCache)
+      `).run(
+        input.id,
+        input.title,
+        createdAtIso,
+        updatedAtIso,
+        updatedAtIso,
         contentChecksum,
         isTemp,
-        externalPath,
+        input.externalPath ?? null,
         hasUnsavedChanges,
         syncMode,
         cursorPos,
-        previewBlockCache
-      )
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-      ON CONFLICT(id) DO UPDATE SET
-        title = excluded.title,
-        createdAt = excluded.createdAt,
-        updatedAt = excluded.updatedAt,
-        lastEdited = excluded.lastEdited,
-        contentChecksum = excluded.contentChecksum,
-        isTemp = excluded.isTemp,
-        externalPath = excluded.externalPath,
-        hasUnsavedChanges = excluded.hasUnsavedChanges,
-        syncMode = excluded.syncMode,
-        cursorPos = COALESCE(excluded.cursorPos, notes.cursorPos),
-        previewBlockCache = COALESCE(excluded.previewBlockCache, notes.previewBlockCache)
-    `).run(
-      input.id,
-      input.title,
-      createdAtIso,
-      updatedAtIso,
-      updatedAtIso,
-      contentChecksum,
-      isTemp,
-      input.externalPath ?? null,
-      hasUnsavedChanges,
-      syncMode,
-      cursorPos,
-      input.previewBlockCache ?? null,
-    );
+        input.previewBlockCache ?? null,
+      );
 
-    this.writeStoredContent(input.id, input.title, normalizedText);
+      this.writeStoredContent(input.id, input.title, normalizedText);
+    })();
   }
 
   listNoteRecords(): NoteRecord[] {
@@ -2066,8 +2096,17 @@ export class DatabaseService {
       const { maxPosition } = db.prepare('SELECT MAX(position) AS maxPosition FROM chapters WHERE parentNoteId = ?').get(parentNoteId) as { maxPosition: number | null };
       const insertPosition = Math.min(note.detachedChapterPosition!, (maxPosition ?? -1) + 1);
 
+      // Its id may have been given to another chapter while it was away. A
+      // provisional one is then the next free one, as at birth; one the
+      // reader chose is told apart as any other collision is.
+      const remembered = note.detachedChapterChapterId;
+      const used = this.listUsedChapterIds(parentNoteId);
+      const chapterId = remembered !== null && used.has(remembered)
+        ? (isAutoAssignedChapterId(remembered) ? buildNextAutoChapterId(used) : this.resolveUniqueChapterId(parentNoteId, remembered))
+        : remembered;
+
       db.prepare('UPDATE chapters SET position = position + 1 WHERE parentNoteId = ? AND position >= ?').run(parentNoteId, insertPosition);
-      db.prepare('INSERT INTO chapters (parentNoteId, position, chapterNoteId, chapterId) VALUES (?, ?, ?, ?)').run(parentNoteId, insertPosition, chapterNoteId, note.detachedChapterChapterId);
+      db.prepare('INSERT INTO chapters (parentNoteId, position, chapterNoteId, chapterId) VALUES (?, ?, ?, ?)').run(parentNoteId, insertPosition, chapterNoteId, chapterId);
       db.prepare('UPDATE notes SET detachedChapterParentId = NULL, detachedChapterPosition = NULL, detachedChapterChapterId = NULL, detachedChapterSequence = NULL WHERE id = ?').run(chapterNoteId);
 
       return this.listChaptersForNote(parentNoteId);
@@ -2249,8 +2288,9 @@ export class DatabaseService {
    * removes the `chapters` join row, not the chapter's own `notes` row, and
    * has no bearing on `detachedChapterParentId` at all (a plain column, not
    * a foreign key). One level only -- chapters can't have sub-chapters.
+   * Returns the id of every note deleted.
    */
-  deleteNote(id: string): void {
+  deleteNote(id: string): string[] {
     this.assertNotTimeless(id);
     const db = this.requireDb();
     const attachedChapterNoteIds = (db.prepare('SELECT chapterNoteId FROM chapters WHERE parentNoteId = ?').all(id) as Array<{ chapterNoteId: string }>)
@@ -2259,15 +2299,12 @@ export class DatabaseService {
       .map((row) => row.id);
     const chapterNoteIds = [...new Set([...attachedChapterNoteIds, ...detachedChapterNoteIds])];
 
-    const tx = db.transaction(() => {
-      for (const chapterNoteId of chapterNoteIds) {
-        db.prepare('DELETE FROM notes WHERE id = ?').run(chapterNoteId);
-        this.removeStoredContent(chapterNoteId);
-      }
-      db.prepare('DELETE FROM notes WHERE id = ?').run(id);
-      this.removeStoredContent(id);
-    });
-    tx();
+    return db.transaction(() => (
+      [...chapterNoteIds, id].filter((noteId) => {
+        this.removeStoredContent(noteId);
+        return db.prepare('DELETE FROM notes WHERE id = ?').run(noteId).changes > 0;
+      })
+    ))();
   }
 
   getNoteTags(noteId: string): string[] {
@@ -2354,7 +2391,11 @@ export class DatabaseService {
       return { updatedNoteIds: [] };
     }
 
-    if (PROTECTED_TAGS.includes(fromName as typeof PROTECTED_TAGS[number])) {
+    // Neither from nor TO one: archived, deleted and external are states with
+    // their own ways in and out, and renaming a tag to one put every note
+    // carrying the tag in the trash at once.
+    const isProtected = (name: string) => PROTECTED_TAGS.includes(name as typeof PROTECTED_TAGS[number]);
+    if (isProtected(fromName) || isProtected(toName)) {
       throw new Error('This tag is protected and cannot be renamed');
     }
 
@@ -2747,81 +2788,6 @@ export class DatabaseService {
     };
   }
 
-  // Copies every snapshot of `sourceNoteId` at or before `cutoffTimestamp` onto
-  // `newNoteId`, preserving original timestamps and manual/automatic flags.
-  // Used when branching a new note off an existing note's timeline: the branch
-  // should open with the shared history intact up to the point it diverged.
-  cloneSnapshotsUpTo(sourceNoteId: string, newNoteId: string, cutoffTimestamp: string): void {
-    const db = this.requireDb();
-    const rows = db.prepare(`
-      SELECT content, timestamp, isManual, isFromDisk
-      FROM note_snapshots
-      WHERE noteId = ? AND datetime(timestamp) <= datetime(?)
-      ORDER BY datetime(timestamp) ASC
-    `).all(sourceNoteId, cutoffTimestamp) as Array<{
-      content: string;
-      timestamp: string;
-      isManual: number;
-      isFromDisk: number;
-    }>;
-
-    if (rows.length === 0) return;
-
-    // isFromDisk travels with the row like isManual does: a branch inherits the
-    // history it diverged from, and a from-disk marker that silently became an
-    // ordinary snapshot would leave the branch unable to say which of its
-    // inherited rows came from the file.
-    const insertStmt = db.prepare(`
-      INSERT INTO note_snapshots (noteId, content, timestamp, isManual, isFromDisk)
-      VALUES (?, ?, ?, ?, ?)
-    `);
-
-    const tx = db.transaction((items: typeof rows) => {
-      for (const row of items) {
-        insertStmt.run(newNoteId, row.content, row.timestamp, row.isManual, row.isFromDisk);
-      }
-    });
-
-    tx(rows);
-  }
-
-
-  createTempNote(input: { title: string; externalPath: string; originalEncoding?: string }): string {
-    const db = this.requireDb();
-    const id = `temp_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
-    const now = new Date().toISOString();
-
-    db.prepare(`
-      INSERT INTO notes (
-        id,
-        title,
-        createdAt,
-        updatedAt,
-        lastEdited,
-        contentChecksum,
-        isTemp,
-        externalPath,
-        hasUnsavedChanges,
-        syncMode,
-        originalEncoding
-      )
-      VALUES (?, ?, ?, ?, ?, ?, 1, ?, 0, 0, ?)
-    `).run(
-      id,
-      input.title,
-      now,
-      now,
-      now,
-      null,
-      input.externalPath,
-      input.originalEncoding ?? null,
-    );
-
-    const tempTagId = this.getOrCreateTagId(EXTERNAL_TAG);
-    this.writeTagRelations(id, [tempTagId]);
-
-    return id;
-  }
 
   updateTempNoteState(noteId: string, hasUnsavedChanges: boolean, syncMode: boolean): void {
     const db = this.requireDb();
@@ -2863,12 +2829,6 @@ export class DatabaseService {
     `).run(new Date().toISOString(), noteId);
   }
 
-  getTempNoteIds(): string[] {
-    const db = this.requireDb();
-    const rows = db.prepare('SELECT id FROM notes WHERE isTemp = 1 ORDER BY datetime(lastEdited) DESC').all() as Array<{ id: string }>;
-    return rows.map((row) => row.id);
-  }
-
   getTempNoteIdByExternalPath(externalPath: string): string | null {
     const db = this.requireDb();
     const row = db.prepare(`
@@ -2880,17 +2840,6 @@ export class DatabaseService {
     `).get(externalPath) as { id: string } | undefined;
 
     return row?.id ?? null;
-  }
-
-  deleteTempNote(noteId: string): void {
-    this.assertNotTimeless(noteId);
-    const db = this.requireDb();
-    const tx = db.transaction(() => {
-      db.prepare('DELETE FROM note_snapshots WHERE noteId = ?').run(noteId);
-      db.prepare('DELETE FROM notes WHERE id = ?').run(noteId);
-      this.removeStoredContent(noteId);
-    });
-    tx();
   }
 
   getTextureCache(request: TextureCacheRequest): TextureCacheHit | null {

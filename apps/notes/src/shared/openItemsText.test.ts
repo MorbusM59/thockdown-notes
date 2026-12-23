@@ -7,7 +7,7 @@ import {
   extractChecklistCheckedStates,
   findOpenItemSourceAtLine,
   parseOpenItemsGroups,
-  toggleChecklistItemByText,
+  toggleChecklistItem,
   toggleChecklistLineMark,
 } from './openItemsText'
 
@@ -189,12 +189,12 @@ describe('findOpenItemSourceAtLine', () => {
 
   it("resolves a headless item's line to its own group noteId, item text, and a zero occurrenceIndex (the only match)", () => {
     const lineIndex = lines.indexOf('  - [ ] intro task')
-    expect(findOpenItemSourceAtLine(text, lineIndex)).toEqual({ noteId: 'parent-1', itemText: 'intro task', occurrenceIndex: 0 })
+    expect(findOpenItemSourceAtLine(text, lineIndex)).toEqual({ noteId: 'parent-1', itemText: 'intro task', occurrenceIndex: 0, among: 'open' })
   })
 
   it("resolves a deeper headed item's line to its own group noteId (a later group in the same document), not an earlier one", () => {
     const lineIndex = lines.indexOf('    - [ ] world-building task')
-    expect(findOpenItemSourceAtLine(text, lineIndex)).toEqual({ noteId: 'chapter-1', itemText: 'world-building task', occurrenceIndex: 0 })
+    expect(findOpenItemSourceAtLine(text, lineIndex)).toEqual({ noteId: 'chapter-1', itemText: 'world-building task', occurrenceIndex: 0, among: 'open' })
   })
 
   it('counts occurrenceIndex among same-text siblings within the SAME group only, not across the whole document', () => {
@@ -203,8 +203,8 @@ describe('findOpenItemSourceAtLine', () => {
     const dupeLines = dupeText.split('\n')
     const firstIndex = dupeLines.indexOf('    - [ ] Review')
     const secondIndex = dupeLines.indexOf('    - [ ] Review', firstIndex + 1)
-    expect(findOpenItemSourceAtLine(dupeText, firstIndex)).toEqual({ noteId: 'dupes-1', itemText: 'Review', occurrenceIndex: 0 })
-    expect(findOpenItemSourceAtLine(dupeText, secondIndex)).toEqual({ noteId: 'dupes-1', itemText: 'Review', occurrenceIndex: 1 })
+    expect(findOpenItemSourceAtLine(dupeText, firstIndex)).toEqual({ noteId: 'dupes-1', itemText: 'Review', occurrenceIndex: 0, among: 'open' })
+    expect(findOpenItemSourceAtLine(dupeText, secondIndex)).toEqual({ noteId: 'dupes-1', itemText: 'Review', occurrenceIndex: 1, among: 'open' })
   })
 
   it('returns null for a non-checklist line (the marker or a heading-link line)', () => {
@@ -236,28 +236,27 @@ describe('toggleChecklistLineMark', () => {
   })
 })
 
-describe('toggleChecklistItemByText', () => {
-  it("flips the checklist line at occurrenceIndex whose own item text matches, regardless of its current checked state", () => {
+describe('toggleChecklistItem', () => {
+  const flip = (text: string, itemText: string, occurrenceIndex: number, among: 'open' | 'all' = 'open') => (
+    toggleChecklistItem(text, { itemText, occurrenceIndex, among })
+  )
+
+  it('checks the item, and finds it again by the place it hands back', () => {
     const source = '# Chapter One\n\n- [ ] buy milk\n- [ ] buy eggs'
-    expect(toggleChecklistItemByText(source, 'buy eggs', 0)).toBe('# Chapter One\n\n- [ ] buy milk\n- [x] buy eggs')
+    const checked = flip(source, 'buy eggs', 0)!
+    expect(checked).toEqual({ text: '# Chapter One\n\n- [ ] buy milk\n- [x] buy eggs', index: 0 })
+    expect(flip(checked.text, 'buy eggs', checked.index, 'all')?.text).toBe(source)
   })
 
-  it('round-trips: toggling the same item text and occurrenceIndex twice restores the original line', () => {
-    const source = '- [ ] buy milk'
-    const once = toggleChecklistItemByText(source, 'buy milk', 0)!
-    expect(toggleChecklistItemByText(once, 'buy milk', 0)).toBe(source)
+  it('counts only open items of the same wording, as the Open Items chapter does', () => {
+    const source = '## A\n- [x] Review\n## B\n- [ ] Review\n## C\n- [ ] Review'
+    expect(flip(source, 'Review', 0)).toEqual({ text: '## A\n- [x] Review\n## B\n- [x] Review\n## C\n- [ ] Review', index: 1 })
+    expect(flip(source, 'Review', 1)).toEqual({ text: '## A\n- [x] Review\n## B\n- [ ] Review\n## C\n- [x] Review', index: 2 })
   })
 
-  it('returns null when no checklist line matches the given item text', () => {
-    expect(toggleChecklistItemByText('- [ ] buy milk', 'buy eggs', 0)).toBeNull()
-  })
-
-  it('flips the SECOND occurrence of duplicate item text, leaving the first untouched, when occurrenceIndex is 1', () => {
-    const source = '## A\n- [ ] Review\n## B\n- [ ] Review'
-    expect(toggleChecklistItemByText(source, 'Review', 1)).toBe('## A\n- [ ] Review\n## B\n- [x] Review')
-  })
-
-  it('returns null when occurrenceIndex is beyond how many matching lines actually exist', () => {
-    expect(toggleChecklistItemByText('- [ ] buy milk', 'buy milk', 1)).toBeNull()
+  it('returns null when the item is not there', () => {
+    expect(flip('- [ ] buy milk', 'buy eggs', 0)).toBeNull()
+    expect(flip('- [ ] buy milk', 'buy milk', 1)).toBeNull()
+    expect(flip('- [x] buy milk', 'buy milk', 0)).toBeNull()
   })
 })

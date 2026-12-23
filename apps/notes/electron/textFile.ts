@@ -65,27 +65,65 @@ function lineEndingOf(text: string): TextFileForm['lineEnding'] {
   return cr > lf ? '\r' : '\n';
 }
 
-/**
- * A byte order mark decides; without one, bytes that are valid UTF-8 are
- * UTF-8 (text in another encoding practically never is), and anything else
- * is Windows-1252, the one encoding every byte sequence is readable in.
- */
-export function decodeTextFile(bytes: Buffer): { text: string; form: TextFileForm } {
-  let encoding: TextFileForm['encoding'];
-  let decoded: string;
-  if (bytes.length >= 2 && bytes[0] === 0xFF && bytes[1] === 0xFE) {
-    encoding = 'utf-16le';
-    decoded = bytes.toString('utf16le');
-  } else if (bytes.length >= 2 && bytes[0] === 0xFE && bytes[1] === 0xFF) {
-    encoding = 'utf-16be';
-    decoded = Buffer.from(bytes.subarray(0, bytes.length - (bytes.length % 2))).swap16().toString('utf16le');
-  } else if (isUtf8(bytes)) {
-    encoding = 'utf-8';
-    decoded = bytes.toString('utf8');
-  } else {
-    encoding = 'windows-1252';
-    decoded = decodeWindows1252(bytes);
+/** UTF-16 without a mark: Latin text in it is zero at every other byte, which no text file in another encoding has at all. */
+function unmarkedUtf16(bytes: Buffer): 'utf-16le' | 'utf-16be' | null {
+  if (bytes.length % 2 !== 0) return null;
+  let evenZeros = 0;
+  let oddZeros = 0;
+  for (let index = 0; index < bytes.length; index += 1) {
+    if (bytes[index] !== 0) continue;
+    if (index % 2 === 0) evenZeros += 1;
+    else oddZeros += 1;
   }
+  const many = bytes.length / 8;
+  if (oddZeros > many && evenZeros === 0) return 'utf-16le';
+  return evenZeros > many && oddZeros === 0 ? 'utf-16be' : null;
+}
+
+/**
+ * UTF-8 with bytes in it that are not: a file cut off inside a character, or
+ * joined with one in another encoding. Told from Windows-1252 by its valid
+ * multi-byte characters, which that hardly ever forms by accident. Read as
+ * Windows-1252 instead, every accented letter in such a file is two wrong
+ * characters, some of which a note cannot hold, so that saving it destroyed
+ * them all rather than the bad byte alone.
+ */
+function isMostlyUtf8(decoded: string): boolean {
+  let valid = 0;
+  let invalid = 0;
+  for (const [character] of decoded.matchAll(/[^\0-\x7F]/gu)) {
+    if (character === '\uFFFD') invalid += 1;
+    else valid += 1;
+  }
+  return valid > 0 && valid >= invalid;
+}
+
+/**
+ * A byte order mark decides. Without one, bytes that are valid UTF-8 are
+ * UTF-8 (text in another encoding practically never is), and so are those
+ * that nearly are; anything else is Windows-1252, the one encoding every
+ * byte sequence is readable in.
+ */
+function encodingOf(bytes: Buffer): TextFileForm['encoding'] {
+  if (bytes[0] === 0xFF && bytes[1] === 0xFE) return 'utf-16le';
+  if (bytes[0] === 0xFE && bytes[1] === 0xFF) return 'utf-16be';
+  if (bytes[0] === 0xEF && bytes[1] === 0xBB && bytes[2] === 0xBF) return 'utf-8';
+  return unmarkedUtf16(bytes)
+    ?? (isUtf8(bytes) || isMostlyUtf8(bytes.toString('utf8')) ? 'utf-8' : 'windows-1252');
+}
+
+function decodeAs(bytes: Buffer, encoding: TextFileForm['encoding']): string {
+  switch (encoding) {
+    case 'utf-8': return bytes.toString('utf8');
+    case 'windows-1252': return decodeWindows1252(bytes);
+    case 'utf-16le': return bytes.toString('utf16le');
+    case 'utf-16be': return Buffer.from(bytes.subarray(0, bytes.length - (bytes.length % 2))).swap16().toString('utf16le');
+  }
+}
+
+export function decodeTextFile(bytes: Buffer): { text: string; form: TextFileForm } {
+  const encoding = encodingOf(bytes);
+  const decoded = decodeAs(bytes, encoding);
   const byteOrderMark = decoded.startsWith(BYTE_ORDER_MARK);
   const text = byteOrderMark ? decoded.slice(1) : decoded;
   return { text, form: { encoding, byteOrderMark, lineEnding: lineEndingOf(text) } };
@@ -100,10 +138,13 @@ export function encodeTextFile(text: string, form: TextFileForm): Buffer {
     if (bytes && decodeTextFile(bytes).text === lines) return bytes;
     return Buffer.from(lines, 'utf8');
   }
-  const marked = form.byteOrderMark ? BYTE_ORDER_MARK + lines : lines;
-  if (form.encoding === 'utf-8') return Buffer.from(marked, 'utf8');
-  const bytes = Buffer.from(marked, 'utf16le');
-  return form.encoding === 'utf-16be' ? bytes.swap16() : bytes;
+  const inForm = (marked: boolean) => {
+    const bytes = Buffer.from(marked ? BYTE_ORDER_MARK + lines : lines, form.encoding === 'utf-8' ? 'utf8' : 'utf16le');
+    return form.encoding === 'utf-16be' ? bytes.swap16() : bytes;
+  };
+  const bytes = inForm(form.byteOrderMark);
+  // UTF-16 that would no longer be recognized without a mark gets one.
+  return form.encoding === 'utf-8' || decodeTextFile(bytes).text === lines ? bytes : inForm(true);
 }
 
 export async function readTextFile(filePath: string): Promise<string> {

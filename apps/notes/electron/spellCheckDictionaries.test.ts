@@ -123,3 +123,12 @@ describe('SpellCheckDictionaries', () => {
     expect((await service.list())[0].id).toBe('user')
   })
 })
+
+it('lists the words of a dictionary in the encoding its .aff names', async () => {
+  const picked = mkdtempSync(path.join(tmpdir(), 'dicts-picked-'))
+  writeFileSync(path.join(picked, 'latin.aff'), '# \u00e9\r\nSET ISO8859-1\r\n', 'latin1')
+  writeFileSync(path.join(picked, 'latin.dic'), '2\ncaf\u00e9/S\nna\u00efve\n', 'latin1')
+  const service = new SpellCheckDictionaries(mkdtempSync(path.join(tmpdir(), 'dicts-')))
+  const [{ id }] = await service.install([path.join(picked, 'latin.dic')])
+  expect(await service.listWords(id)).toEqual(['café', 'naïve'])
+})

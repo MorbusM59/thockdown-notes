@@ -53,7 +53,9 @@ async function replaceFile(filePath: string, data: string | Uint8Array): Promise
   try {
     // One left behind by a crash may carry the permissions of a read-only original.
     await fs.rm(tempPath, { force: true });
-    sibling = await fs.open(tempPath, 'w');
+    // With the original's permissions from the start, so that what others may
+    // not read is not readable beside it either.
+    sibling = await fs.open(tempPath, 'w', mode);
   } catch (error) {
     if (!NO_SIBLING_CODES.has((error as NodeJS.ErrnoException).code ?? '')) throw error;
     await writeInPlace(filePath, data);
@@ -77,8 +79,7 @@ async function writeInPlace(filePath: string, data: string | Uint8Array): Promis
 async function writeAndFlush(handle: FileHandle, data: string | Uint8Array, mode: number | undefined): Promise<void> {
   try {
     await handle.writeFile(data);
-    // Set rather than passed to `open`, which takes the process's umask off
-    // it. Some file systems (FAT, network shares) have no permissions to set.
+    // Set again, since `open` takes the process's umask off it. Some file systems (FAT, network shares) have no permissions to set.
     if (mode !== undefined) await handle.chmod(mode).catch(() => undefined);
     await handle.sync();
   } finally {

@@ -23,7 +23,8 @@ import type {
 import { leadLineOf } from '../src/shared/tabLabels';
 import { sanitizeDocumentText, sanitizedFirstLine, truncateTitle } from '@thockdown/visualizer/shared/textSanitization';
 import { computeHeadingAnchors, formatHeadingAnchorFragment, formatOutlineEntryLine, formatOutlineRootTitleLine, headingsChanged, parseMarkdownHeading, stripMarkdownInlineFormatting } from '../src/shared/tableOfContentsText';
-import { assembleOpenItemsText, buildOpenItemsGroupMarkdown, checklistStateChanged, findOpenItemSourceAtLine, parseOpenItemsGroups, toggleChecklistItemByText } from '../src/shared/openItemsText';
+import { normalizeChapterHeadings } from '../src/shared/markdownHeadings';
+import { assembleOpenItemsText, buildOpenItemsGroupMarkdown, checklistStateChanged, parseOpenItemsGroups, toggleChecklistItem, type OpenItemSource } from '../src/shared/openItemsText';
 import { resolveIdentityLabel } from '../src/shared/tabLabels';
 import { isSealedNoteId } from '../src/shared/helpGuide';
 import { formatInternalNoteLink } from '../src/shared/internalNoteLinks';
@@ -694,61 +695,35 @@ export class NoteLifecycleService {
     }
   }
 
-  // Flips one checklist item's real checked state, addressed indirectly via
-  // a click on its own (always-unchecked) rendering inside the auto-Open-
-  // Items chapter -- `openItemsLineIndex` is that checkbox's own line
-  // within the chapter's CURRENT text (PreviewMarkdown.tsx's
-  // OpenItemCheckbox reads it off `data-source-line`). Resolves which
-  // family member and item that line stands for (findOpenItemSourceAtLine),
-  // then writes the flip straight to that source note with
-  // skipAutoChapterHooks -- deliberately bypassing the usual checklist-diff
-  // hook (regenerateOpenItemsGroup) so the Open Items chapter itself is
-  // untouched by this. That's the whole point: checking an item off here
-  // doesn't make it vanish out from under the person looking at the list,
-  // and clicking it again un-checks the very same source line right back.
-  // Only a real refresh -- the manual-save button's regenerateAllOpenItems
-  // -- actually drops a checked-off item from the list. Best-effort: a
-  // stale click (the chapter's shape changed, or the matching item text no
-  // longer exists in its source note) just silently no-ops.
+  // Flips the checklist item a click in the auto-Open-Items chapter stands
+  // for, in its own source note, when that note is not open in any slot (an
+  // open one is changed through the renderer's document store instead,
+  // src/editorSection/openItemToggle.ts). Written with skipAutoChapterHooks:
+  // the Open Items chapter keeps listing the item, so checking it off does
+  // not make it vanish out from under the reader. Only a real refresh
+  // (regenerateAllOpenItems) drops it from the list. Resolves to the item's
+  // place among all of its wording (OpenItemSource), or null when the source
+  // no longer holds it.
   //
-  // Serialized per (openItemsChapterNoteId, openItemsLineIndex) via
-  // openItemToggleQueues: without this, two toggles issued close together
-  // on the same checkbox (a rapid double-click, or check-then-immediately-
-  // uncheck) would both load the same pre-toggle source text and both write
-  // the same resulting state, silently losing whichever click happened
-  // second. Chaining onto the previous call for the same key (rather than a
-  // single hold-open lock) means an unrelated checkbox's own toggle is
-  // never blocked waiting on this one.
-  private readonly openItemToggleQueues = new Map<string, Promise<boolean>>();
+  // One at a time per source note: two toggles close together would both read
+  // the text from before either, and the second write would undo the first.
+  private readonly openItemToggleQueues = new Map<string, Promise<number | null>>();
 
-  async toggleOpenItemCheckedState(openItemsChapterNoteId: string, openItemsLineIndex: number): Promise<boolean> {
-    const queueKey = `${openItemsChapterNoteId}:${openItemsLineIndex}`;
-    const previous = this.openItemToggleQueues.get(queueKey) ?? Promise.resolve(false);
-    const run = previous.catch(() => false).then(() => (
-      this.performOpenItemToggle(openItemsChapterNoteId, openItemsLineIndex)
-    ));
-    this.openItemToggleQueues.set(queueKey, run);
-
+  async toggleOpenItem(item: OpenItemSource): Promise<number | null> {
+    const previous = this.openItemToggleQueues.get(item.noteId) ?? Promise.resolve(null);
+    const run = previous.catch(() => null).then(async () => {
+      const source = await this.loadNote({ id: item.noteId });
+      const toggled = toggleChecklistItem(source.text, item);
+      if (toggled === null) return null;
+      await this.saveNote({ id: item.noteId, text: toggled.text }, { skipAutoChapterHooks: true });
+      return toggled.index;
+    });
+    this.openItemToggleQueues.set(item.noteId, run);
     try {
       return await run;
     } finally {
-      if (this.openItemToggleQueues.get(queueKey) === run) {
-        this.openItemToggleQueues.delete(queueKey);
-      }
+      if (this.openItemToggleQueues.get(item.noteId) === run) this.openItemToggleQueues.delete(item.noteId);
     }
-  }
-
-  private async performOpenItemToggle(openItemsChapterNoteId: string, openItemsLineIndex: number): Promise<boolean> {
-    const openItemsDoc = await this.loadNote({ id: openItemsChapterNoteId });
-    const resolved = findOpenItemSourceAtLine(openItemsDoc.text, openItemsLineIndex);
-    if (!resolved) return false;
-
-    const sourceDoc = await this.loadNote({ id: resolved.noteId });
-    const nextText = toggleChecklistItemByText(sourceDoc.text, resolved.itemText, resolved.occurrenceIndex);
-    if (nextText === null) return false;
-
-    await this.saveNote({ id: resolved.noteId, text: nextText }, { skipAutoChapterHooks: true });
-    return true;
   }
 
   // Re-sorts the auto-Open-Items chapter's already-correct groups to match a
@@ -849,7 +824,7 @@ export class NoteLifecycleService {
     }
 
     const source = await this.loadNote({ id: sourceNoteId });
-    const created = await this.createNote({ initialText: source.text, title: source.title }, { skipAutoToc: true });
+    const created = await this.createNote({ initialText: normalizeChapterHeadings(source.text), title: source.title }, { skipAutoToc: true, skipProvisionalId: true });
     this.databaseService.setNoteChapterOnly(created.id, true);
     const chapters = await this.linkChapterOrCleanUp(parentNoteId, created.id, () => this.databaseService.addChapter(parentNoteId, created.id));
     const createdDocument = await this.loadNote({ id: created.id });
@@ -857,9 +832,8 @@ export class NoteLifecycleService {
   }
 
   // Clones a past snapshot of an existing note into a brand-new, independent
-  // note: same content as of that moment, same tags, and the shared snapshot
-  // history up to (and including) the branch point. The two notes diverge
-  // from here on -- the branch has no further connection to the source note.
+  // note: same content as of that moment and same tags. Its history starts
+  // there; it has no further connection to the source note.
   async branchNoteFromSnapshot(input: BranchNoteFromSnapshotInput): Promise<NoteDocument> {
     const snapshot = this.databaseService.getSnapshotById(input.snapshotId);
     if (!snapshot || snapshot.noteId !== input.sourceNoteId) {
@@ -1050,25 +1024,11 @@ export class NoteLifecycleService {
     return withoutContent(summary);
   }
 
-  // Chapters have no life outside their parent -- deleting a parent note
-  // deletes its chapters too. Recurses one level (chapters can't have
-  // sub-chapters, so listChaptersForNote on a chapter is always empty) before
-  // deleting the note's own row.
+  // Chapters have no life outside their parent, so its deletion takes them
+  // too, the ones in the trash or the archive included. Every note that went
+  // is announced.
   async deleteNote(input: DeleteNoteInput): Promise<void> {
-    const chapterEntries = this.databaseService.listChaptersForNote(input.id);
-    for (const chapter of chapterEntries) {
-      await this.deleteNote({ id: chapter.chapterNoteId });
-    }
-
-    const record = this.databaseService.getNoteRecord(input.id);
-
-    if (record?.isTemp) {
-      this.databaseService.deleteTempNote(input.id);
-    } else {
-      this.databaseService.deleteNote(input.id);
-    }
-    if (!record) return;
-    this.announceDeleted(input.id);
+    for (const id of this.databaseService.deleteNote(input.id)) this.announceDeleted(id);
   }
 
   private announceDeleted(id: string): void {
@@ -1129,7 +1089,7 @@ export class NoteLifecycleService {
   }): Promise<number> {
     // A from-disk snapshot is what saveNote judges a note clean against, so
     // it is stored in the form a note's own text is stored in: a file
-    // holding anything the note text cannot (an HTML tag, a tab) otherwise
+    // holding anything the note text cannot (an emoji, a tab) otherwise
     // never equals the note it was loaded into, and reads as edited forever.
     const content = input.isFromDisk ? normalizeText(input.content) : input.content;
     return this.databaseService.saveNoteSnapshot(input.id, content, Boolean(input.isManual), {
