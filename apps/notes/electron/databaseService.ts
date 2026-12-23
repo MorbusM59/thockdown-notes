@@ -2040,9 +2040,11 @@ export class DatabaseService {
    * (handleCollapseChapterIntoPrevious and friends still call plain
    * removeChapter, immediately followed by deleteNote). A no-op, returning
    * the unchanged chapter list, if `chapterNoteId` isn't currently attached
-   * to `parentNoteId`.
+   * to `parentNoteId`. `rememberedId` is the id to remember instead of the one
+   * it has: a backup's archived chapter may share its id with a live chapter,
+   * which a chapter still in the list cannot.
    */
-  detachChapter(parentNoteId: string, chapterNoteId: string): ChapterEntry[] {
+  detachChapter(parentNoteId: string, chapterNoteId: string, rememberedId?: string): ChapterEntry[] {
     this.assertNotTimeless(parentNoteId);
     const db = this.requireDb();
     const tx = db.transaction(() => {
@@ -2056,7 +2058,7 @@ export class DatabaseService {
       // sort a parent's own archived chapters back into chronological
       // (most-recently-detached-first) order for its reverse-replay merge.
       const { nextSequence } = db.prepare('SELECT COALESCE(MAX(detachedChapterSequence), 0) + 1 AS nextSequence FROM notes').get() as { nextSequence: number };
-      db.prepare('UPDATE notes SET detachedChapterParentId = ?, detachedChapterPosition = ?, detachedChapterChapterId = ?, detachedChapterSequence = ? WHERE id = ?').run(parentNoteId, removed.position, removed.chapterId, nextSequence, chapterNoteId);
+      db.prepare('UPDATE notes SET detachedChapterParentId = ?, detachedChapterPosition = ?, detachedChapterChapterId = ?, detachedChapterSequence = ? WHERE id = ?').run(parentNoteId, removed.position, rememberedId ?? removed.chapterId, nextSequence, chapterNoteId);
     });
     tx();
     return this.listChaptersForNote(parentNoteId);

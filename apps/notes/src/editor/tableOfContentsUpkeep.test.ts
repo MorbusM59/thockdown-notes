@@ -1,7 +1,7 @@
 import { history, undo, redo } from '@codemirror/commands'
-import { EditorState, type StateCommand } from '@codemirror/state'
+import { EditorState, Transaction, type StateCommand } from '@codemirror/state'
 import { describe, expect, it } from 'vitest'
-import { insertTableOfContentsBlock, noteHasTableOfContents, refreshTableOfContents, removeTableOfContents } from './noteTableOfContents'
+import { findTableOfContents, insertTableOfContentsBlock, removeTableOfContents } from './noteTableOfContents'
 import { createTableOfContentsUpkeep } from './tableOfContentsUpkeep'
 
 const LEVELS = { titleLevel: 1, tocLevel: 2 }
@@ -17,6 +17,12 @@ function editorOn(doc: string, isOwnEdit = true) {
     type: (after: string, typed: string) => {
       const at = state.doc.toString().indexOf(after) + after.length
       state = state.update({ selection: { anchor: at } }).state
+      for (const char of typed) state = state.update({ ...state.replaceSelection(char), userEvent: 'input.type' }).state
+    },
+    /** Selects `target` and types over it. */
+    typeOver: (target: string, typed: string) => {
+      const at = state.doc.toString().indexOf(target)
+      state = state.update({ selection: { anchor: at, head: at + target.length } }).state
       for (const char of typed) state = state.update({ ...state.replaceSelection(char), userEvent: 'input.type' }).state
     },
     replace: (from: number, to: number, insert: string) => { state = state.update({ changes: { from, to, insert } }).state },
@@ -100,12 +106,78 @@ describe('the table of contents of a note being edited', () => {
         const insert = pieces[random(pieces.length)]
         editor.replace(from, to, insert)
         const text = editor.text()
-        if (!noteHasTableOfContents(text, 1, 2)) break
-        expect(refreshTableOfContents(text, 1, 2, Number.MAX_SAFE_INTEGER).startsWith(text.slice(0, text.indexOf('- passport')).trimEnd())).toBe(true)
+        expect(findTableOfContents(text.split('\n'), LEVELS)?.entryCount).not.toBeNull()
+        const fresh = insertTableOfContentsBlock(removeTableOfContents(text, 1, 2), 1, 2)
+        expect(text.slice(0, text.indexOf('- passport')).trimEnd()).toBe(fresh.slice(0, fresh.indexOf('- passport')).trimEnd())
         const edited = before.slice(0, from) + insert + before.slice(to)
         expect(text.slice(text.indexOf('- passport'))).toBe(edited.slice(edited.indexOf('- passport')))
       }
     }
+  })
+})
+
+describe('an edit above it or beside it', () => {
+  it('leaves the block where it is while the title is written anew', () => {
+    const editor = editorOn(withToc)
+    editor.typeOver('# Trip', '# New')
+    expect(editor.shown()).toBe(withToc.replace('# Trip', '# New|'))
+  })
+
+  it('leaves the block where it is under a heading written above it, and goes on following', () => {
+    const editor = editorOn(withToc)
+    editor.replace(8, 8, '\n\n')
+    editor.type('# Trip\n\n', '## Intro')
+    expect(editor.shown()).toBe('# Trip\n\n## Intro|\n\n## Table of Contents\n\n- Intro\n- Day\n\n- passport\n- tickets\n\n## Day\n\nWalk.')
+    editor.type('\n## Day', 's')
+    expect(editor.text()).toContain('- Intro\n- Days\n\n- passport')
+  })
+
+  it('does not lose track of its list while the title is another level', () => {
+    const editor = editorOn(insertTableOfContentsBlock('# Trip\n\n## Day\n\n## Night\n', 1, 2))
+    editor.replace(0, 0, '#')
+    editor.typeOver('\n## Night', '\n## Evening')
+    editor.replace(0, 1, '')
+    expect(editor.text()).toBe(insertTableOfContentsBlock('# Trip\n\n## Day\n\n## Evening\n', 1, 2))
+  })
+
+  it('takes in nothing typed on the lines around the heading being edited', () => {
+    const editor = editorOn(withToc.replace('- passport\n- tickets\n\n', ''))
+    const at = editor.text().indexOf('## Day')
+    editor.replace(at, at, '\n')
+    expect(editor.text()).toContain('- Day\n\n\n## Day')
+  })
+
+  it('takes a list that fell behind whole, an entry whose heading is gone included', () => {
+    const stale = insertTableOfContentsBlock('# Trip\n\n## Day\n\n## Noon\n\n## Night', 1, 2).replace('## Noon\n\n', '')
+    const editor = editorOn(stale)
+    editor.type('\n## Night', 's')
+    expect(editor.text()).toBe('# Trip\n\n## Table of Contents\n\n- Day\n- Nights\n\n## Day\n\n## Nights')
+  })
+
+  it('leaves a list of links the reader wrote under that heading alone', () => {
+    const readme = '# Tool\n\n## Table of Contents\n\n- [Install](#install)\n- [Use](#use)\n\n## Install\n\n## Use'
+    const editor = editorOn(readme)
+    editor.type('\n## Install', 'ing')
+    expect(editor.text()).toBe(readme.replace('## Install', '## Installing'))
+  })
+
+  it('leaves the caret and undo of another view of the note where they were', () => {
+    const doc = insertTableOfContentsBlock('# Trip\n\n## Day\n\nWalk far.\n\n## Night', 1, 2)
+    let other = EditorState.create({ doc, extensions: [history()] })
+    const far = doc.indexOf(' far')
+    const deletion = other.update({ changes: { from: far, to: far + 4 }, selection: { anchor: far }, userEvent: 'delete' })
+    other = deletion.state
+    const mine = EditorState.create({ doc: other.doc, extensions: [createTableOfContentsUpkeep(() => LEVELS, () => true)] })
+    const typed = mine.update({ changes: { from: mine.doc.length, insert: 's' } })
+    // What CM6Editor.tsx's readTextEdits hands to the other views.
+    const edits: Array<{ from: number; to: number; insert: string }> = []
+    typed.changes.iterChanges((from, to, _fromB, _toB, inserted) => edits.push({ from, to, insert: inserted.toString() }))
+    expect(edits).toHaveLength(2)
+    other = other.update({ changes: edits, annotations: Transaction.addToHistory.of(false) }).state
+    expect(other.doc.toString()).toBe(typed.state.doc.toString())
+    expect(other.sliceDoc(0, other.selection.main.head).endsWith('\nWalk')).toBe(true)
+    undo({ state: other, dispatch: (tr) => { other = tr.state } })
+    expect(other.doc.toString()).toContain('\nWalk far.\n\n## Nights')
   })
 })
 

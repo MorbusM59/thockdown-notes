@@ -482,7 +482,7 @@ export function EditorSection(rawProps: EditorSectionProps) {
   /** See useEditorSectionMount's UseEditorSectionMountOptions doc comment -- written below, once useNoteSnapshotTimeline resolves the previewed snapshot's content. */
   const previewedSnapshotContentRef = useRef<string | null>(null)
 
-  const publishText = useCallback((noteId: string, text: string, from?: { previousText: string; edit: EditorTextEdit | null }) => {
+  const publishText = useCallback((noteId: string, text: string, from?: { previousText: string; edits: readonly EditorTextEdit[] | null }) => {
     noteDocuments.publish(sectionId, noteId, text, from)
   }, [noteDocuments, sectionId])
 

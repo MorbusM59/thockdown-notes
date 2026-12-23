@@ -145,6 +145,61 @@ describe('the Markdown backup', () => {
     expect(into.db.listNoteRecords()).toHaveLength(count)
   })
 
+  it('tells an archived chapter from the live one that took its id, in either order', async () => {
+    const { db, lifecycle } = source
+    const add = async (parentId: string, text: string) => {
+      const chapter = await lifecycle.createChapterNote(parentId)
+      db.upsertNoteContent({ id: chapter.id, title: text, text: `## ${text}`, createdAtMs: 1, updatedAtMs: 2 })
+      return chapter.id
+    }
+    const archive = (parentId: string, id: string) => {
+      db.addTagToNote(id, 'archived', 0)
+      db.detachChapter(parentId, id)
+    }
+    // Archived first, then live, both §1; and a live one before the archived one it shares its id with.
+    const book = byAssignedId(db, 'BOOK').id
+    archive(book, await add(book, 'Old'))
+    await add(book, 'New')
+    const other = byAssignedId(db, 'OTHER').id
+    await add(other, 'First')
+    const second = await add(other, 'Second')
+    db.setChapterId(other, second, 'KEEP')
+    archive(other, second)
+    db.setChapterId(other, db.listChaptersForNote(other).find((entry) => db.readStoredNoteContent(entry.chapterNoteId) === '## First')!.chapterNoteId, 'KEEP')
+    const shown = (from: DatabaseService, assignedId: string) => {
+      const parent = byAssignedId(from, assignedId).id
+      const live = new Set(from.listChaptersForNote(parent).map((entry) => entry.chapterNoteId))
+      return from.listChaptersIncludingArchived(parent)
+        .map((entry) => [entry.chapterId, from.readStoredNoteContent(entry.chapterNoteId), live.has(entry.chapterNoteId)])
+        .filter(([, text]) => /^## (Old|New|One|First|Second)/.test(String(text)))
+    }
+    const backup = temp('out')
+    await writeBackup(backup, db)
+
+    const into = await target()
+    for (let time = 0; time < 2; time += 1) {
+      expect((await read(into, backup)).errors).toEqual([])
+      for (const id of ['BOOK', 'OTHER']) expect(shown(into.db, id)).toEqual(shown(db, id))
+    }
+    expect(shown(db, 'OTHER')).toEqual([['KEEP', '## First', true], ['KEEP', '## Second', false]])
+  })
+
+  it('reads a chapter back once beside the one that has its id now, however often', async () => {
+    const { db } = source
+    const backup = temp('out')
+    await writeBackup(backup, db)
+    const into = await target()
+    await read(into, backup)
+    const book = byAssignedId(into.db, 'BOOK').id
+    const one = into.db.listChaptersForNote(book).find((entry) => entry.chapterId === 'ONE')!
+    into.db.upsertNoteContent({ id: one.chapterNoteId, title: 'One', text: '## One, rewritten', createdAtMs: 1, updatedAtMs: 3 })
+    await read(into, backup)
+    const count = into.db.listNoteRecords().length
+    await read(into, backup)
+    expect(into.db.listNoteRecords()).toHaveLength(count)
+    expect(into.db.listChaptersForNote(book).map((entry) => entry.chapterId)).toEqual(expect.arrayContaining(['ONE', 'ONE-2']))
+  })
+
   it('writes a note the reader froze, reads it back frozen, and goes on past one that is frozen here', async () => {
     const { db } = source
     const book = byAssignedId(db, 'BOOK').id

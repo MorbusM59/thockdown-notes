@@ -83,7 +83,10 @@ function unmarkedUtf16(bytes: Buffer): 'utf-16le' | 'utf-16be' | null {
 /**
  * UTF-8 with bytes in it that are not: a file cut off inside a character, or
  * joined with one in another encoding. Told from Windows-1252 by its valid
- * multi-byte characters, which that hardly ever forms by accident. Read as
+ * multi-byte characters: a capital or sharp s before a closing quotation mark
+ * is one there too („Viel Spaß“), but beside it stand the text's other
+ * accented letters and quotation marks, each a bad byte. So the valid ones
+ * must outnumber the bad, not merely match them. Read as
  * Windows-1252 instead, every accented letter in such a file is two wrong
  * characters, some of which a note cannot hold, so that saving it destroyed
  * them all rather than the bad byte alone.
@@ -95,7 +98,7 @@ function isMostlyUtf8(decoded: string): boolean {
     if (character === '\uFFFD') invalid += 1;
     else valid += 1;
   }
-  return valid > 0 && valid >= invalid;
+  return valid > invalid;
 }
 
 /**

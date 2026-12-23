@@ -33,11 +33,12 @@ export const SAVE_DEBOUNCE_MS = 350
  *
  * 1. Every view of a note shows the document's text. A change made in one
  *    view is `publish`ed and handed, synchronously, to every other view of
- *    the same note as a `change` event carrying the edit that produced it,
- *    so a view applies it in O(edit) instead of rediscovering it by diffing
- *    two whole documents. `edit` is null when the change was not one
- *    contiguous range or did not follow on from the text the views were last
- *    handed; a view then reconciles from `text` alone.
+ *    the same note as a `change` event carrying the edits that produced it,
+ *    so a view applies them in O(edit) instead of rediscovering them by
+ *    diffing two whole documents, and its caret and undo history map through
+ *    what really changed (one range over two far-apart edits moved both).
+ *    `edits` is null when the change did not follow on from the text the
+ *    views were last handed; a view then reconciles from `text` alone.
  *
  * 2. A save writes the document's text AS IT IS WHEN THE WRITE STARTS, never
  *    a text captured when the save was queued. Writes to one note are
@@ -73,8 +74,8 @@ export interface NoteDocumentChange {
   /** The text before the change, exactly as views were last handed it. */
   previousText: string
   text: string
-  /** The one contiguous edit from `previousText` to `text`, or null: reconcile from `text`. */
-  edit: EditorTextEdit | null
+  /** The edits from `previousText` to `text`, all in `previousText`'s coordinates, or null: reconcile from `text`. */
+  edits: readonly EditorTextEdit[] | null
 }
 
 export type NoteDocumentEvent =
@@ -131,7 +132,7 @@ export interface NoteDocumentStore {
   subscribeOpenNotes: (listener: () => void) => () => void
   /**
    * The view changed note `noteId`'s text to `text`. `from` is what the view
-   * changed it from and the edit that did it, when it knows them.
+   * changed it from and the edits that did it, when it knows them.
    *
    * `noteId` is the note the view was SHOWING when the change was made, and
    * a change is dropped when the view is bound to another note by then: a
@@ -139,7 +140,7 @@ export interface NoteDocumentStore {
    * so in between, an edit to the old note's text would otherwise be taken
    * as the new note's whole text and handed to every view of it.
    */
-  publish: (viewId: string, noteId: string, text: string, from?: { previousText: string; edit: EditorTextEdit | null }) => void
+  publish: (viewId: string, noteId: string, text: string, from?: { previousText: string; edits: readonly EditorTextEdit[] | null }) => void
   /** Debounces a write of the view's note, made by `writer` when it fires (rule 2). */
   scheduleSave: (viewId: string, writer: NoteDocumentWriter) => void
   /** Starts any debounced or failed write of the note now, and resolves once every write of it so far has finished. */
@@ -392,7 +393,7 @@ export function createNoteDocumentStore(options: NoteDocumentStoreOptions = {}):
           entry.text = loadedText
           entry.sentText = loadedText
           entry.observedAt = load.startedAt
-          notify(entry, { kind: 'change', change: { previousText, text: loadedText, edit: null } }, viewId)
+          notify(entry, { kind: 'change', change: { previousText, text: loadedText, edits: null } }, viewId)
         }
       }
       entry.views.set(viewId, listener)
@@ -431,10 +432,10 @@ export function createNoteDocumentStore(options: NoteDocumentStoreOptions = {}):
       const entry = entryOfView(viewId)
       if (!entry || entry.text === text) return
       const previousText = entry.text
-      // An edit is only meaningful against the text the other views hold.
-      const edit = from && from.previousText === previousText ? from.edit : null
+      // Edits are only meaningful against the text the other views hold.
+      const edits = from && from.previousText === previousText ? from.edits : null
       entry.text = text
-      notify(entry, { kind: 'change', change: { previousText, text, edit } }, viewId)
+      notify(entry, { kind: 'change', change: { previousText, text, edits } }, viewId)
     },
 
     scheduleSave(viewId, write) {
@@ -469,7 +470,7 @@ export function createNoteDocumentStore(options: NoteDocumentStoreOptions = {}):
       const text = transform(previousText)
       if (text === previousText) return true
       entry.text = text
-      notify(entry, { kind: 'change', change: { previousText, text, edit: null } }, null)
+      notify(entry, { kind: 'change', change: { previousText, text, edits: null } }, null)
       if (persist) {
         // Not the debounce: a change from outside is one step, and its caller
         // usually flushes straight after. A view's own writer queued for the

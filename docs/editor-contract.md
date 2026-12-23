@@ -82,7 +82,8 @@ A note open in more than one slot is ONE document shown in several views
 (`apps/notes/src/editorSection/noteDocumentStore.ts`). The store holds the
 note's live text; a slot owns only what is about how it is looking at it.
 - **Text**: every view shows the store's text. An edit in one view is
-  published as the edit that made it and applied to the others with
+  published as the edits that made it (a heading and its entry in the table
+  of contents are two) and applied to the others with
   `EditorAdapter.applyExternalChange` (reported as `source = remote`), so it
   costs what it changed. A view showing a Time Machine snapshot of the note
   is not showing the live text and takes nothing until it returns to it.

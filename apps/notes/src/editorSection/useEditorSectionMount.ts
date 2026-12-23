@@ -149,7 +149,7 @@ export interface UseEditorSectionMountOptions {
    * view of a note on the same text.
    */
   /** `noteId` is the note the editor is showing (see NoteDocumentStore's `publish`). */
-  publishText: (noteId: string, text: string, from?: { previousText: string; edit: EditorTextEdit | null }) => void
+  publishText: (noteId: string, text: string, from?: { previousText: string; edits: readonly EditorTextEdit[] | null }) => void
   queueAppStateSave: (selectedNoteId: string | null) => void
   updateActiveNoteTitlePreview: (nextText: string) => void
 
@@ -1489,10 +1489,11 @@ export function useEditorSectionMount(options: UseEditorSectionMountOptions): Us
    * costs O(edit) to keep current instead of the O(document) line-diff it
    * would otherwise do on each read. The selection passed here is irrelevant
    * to the cache itself (only the returned context uses it), so the caret
-   * offset is not worth threading -- 0 is as good as any.
+   * offset is not worth threading -- 0 is as good as any. A change of several
+   * ranges falls back to the line-diff.
    */
-  const advanceMarkdownInlineCache = useCallback((text: string, previousText: string, edit: EditorTextEdit | null) => {
-    markdownEditRef.current = edit ? { previousText, edit } : null
+  const advanceMarkdownInlineCache = useCallback((text: string, previousText: string, edits: readonly EditorTextEdit[] | null) => {
+    markdownEditRef.current = edits?.length === 1 ? { previousText, edit: edits[0] } : null
     markdownInlineCacheRef.current = resolveMarkdownSelectionContextIncremental(
       text,
       { anchor: 0, focus: 0, start: 0, end: 0, isCollapsed: true },
@@ -1514,7 +1515,7 @@ export function useEditorSectionMount(options: UseEditorSectionMountOptions): Us
     if (adapterRef.current?.applyExternalChange(noteId, change)) return
     const previousText = latestEditorTextRef.current
     latestEditorTextRef.current = change.text
-    advanceMarkdownInlineCache(change.text, previousText, previousText === change.previousText ? change.edit : null)
+    advanceMarkdownInlineCache(change.text, previousText, previousText === change.previousText ? change.edits : null)
     sectionRequiresScrollUpdateRef.current = true
     commitEditorText()
   }, [advanceMarkdownInlineCache, commitEditorText, latestEditorTextRef])
@@ -1624,7 +1625,7 @@ export function useEditorSectionMount(options: UseEditorSectionMountOptions): Us
       // producers already canonicalize it) -- re-normalizing here is a
       // redundant O(document length) pass on already-canonical text.
       const canonicalText = event.text
-      advanceMarkdownInlineCache(canonicalText, event.previousText, event.edit)
+      advanceMarkdownInlineCache(canonicalText, event.previousText, event.edits)
 
       if (previewedSnapshotId !== null) {
         // While previewing history, the editor is showing something other than
@@ -1660,7 +1661,7 @@ export function useEditorSectionMount(options: UseEditorSectionMountOptions): Us
         // The note on screen, which the editor's change was made to: the
         // ref follows the committed render, not the slot's binding.
         const shownNoteId = activeNoteIdRef.current
-        if (shownNoteId) publishText(shownNoteId, canonicalText, { previousText: event.previousText, edit: event.edit })
+        if (shownNoteId) publishText(shownNoteId, canonicalText, { previousText: event.previousText, edits: event.edits })
       }
 
       // Text and selection are committed together, in one batch: every

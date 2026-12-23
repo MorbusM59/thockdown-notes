@@ -235,12 +235,18 @@ export async function readBackup(
       restore(created.id, note.entry.tags, text, note.entry.createdAt, note.entry.updatedAt);
       parentId = created.id;
     }
-    const existingChapters = existing ? db.listChaptersIncludingArchived(parentId) : [];
-    const archived: string[] = [];
+    const existingTexts = existing
+      ? db.listChaptersIncludingArchived(parentId).map((entry) => ({ id: entry.chapterId, text: normalize(db.readStoredNoteContent(entry.chapterNoteId) ?? '') }))
+      : [];
     for (const chapter of note.chapters) {
       const chapterText = renameReferences(chapter.text, noteRenames, imageRenames);
-      const same = existingChapters.find((entry) => entry.chapterId === chapter.entry.chapterId);
-      if (same && normalize(db.readStoredNoteContent(same.chapterNoteId) ?? '') === chapterText) continue;
+      const chapterId = chapter.entry.chapterId;
+      // Its id alone does not say which chapter it is: an archived one can
+      // share it with a live one, and one read back beside a chapter that took
+      // its id since stands here as `<id>-2`.
+      const isHere = existingTexts.some((entry) => entry.text === chapterText
+        && (entry.id === chapterId || (chapterId && entry.id?.startsWith(`${chapterId}-`) && /^\d+$/.test(entry.id.slice(chapterId.length + 1)))));
+      if (isHere) continue;
       if (existing?.isTimeless) {
         errors.push(`${chapter.entry.file}: its note is frozen here and takes no new chapter`);
         continue;
@@ -249,12 +255,13 @@ export async function readBackup(
       createdNoteIds.push(created.id);
       db.setNoteChapterOnly(created.id, true);
       db.addChapter(parentId, created.id);
-      if (chapter.entry.chapterId) db.setChapterId(parentId, created.id, chapter.entry.chapterId);
       restore(created.id, chapter.entry.tags, chapterText, chapter.entry.createdAt, chapter.entry.updatedAt);
-      if (chapter.entry.archived) archived.push(created.id);
+      // An archived chapter waits outside its note's chapter list, remembering
+      // its place in it, before the next is added: a live chapter may have
+      // taken its id, and neither may lose that id to the other.
+      if (chapter.entry.archived) db.detachChapter(parentId, created.id, chapterId ?? undefined);
+      else if (chapterId) db.setChapterId(parentId, created.id, chapterId);
     }
-    // An archived chapter waits outside its note's chapter list, remembering its place in it.
-    for (const id of archived) db.detachChapter(parentId, id);
     if (note.entry.frozen && !existing) db.freezeNoteFamily(parentId);
   };
   // A note without an id is recognised by its text alone.

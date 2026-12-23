@@ -5,7 +5,9 @@
 //     undo step, keeps the caret where it was in the text, and never takes
 //     text the reader wrote;
 //   - a note that loads slowly does not take the slot from the note opened
-//     after it, nor the typing in it.
+//     after it, nor the typing in it;
+//   - an edit of a note in one slot leaves the caret and the undo of the same
+//     note in another slot where they were in the text.
 import { chromium } from 'playwright'
 import { startDevServer, waitForAppReady, ensureEditMode, EDITABLE_SELECTOR } from './perfHarness.mjs'
 
@@ -131,6 +133,35 @@ try {
   check('the note on screen kept the slot', await page.locator(EDITABLE_SELECTOR).innerText(), '## Fastone typed while the first one loads')
 
   check('and its caret', await page.locator('.thockdown-block-caret').count() > 0, true)
+  // One note in two slots: a heading typed in one, whose entry in the table of
+  // contents makes the edit two ranges, around the caret in the other.
+  await page.evaluate(() => { window.isSlow = false })
+  const twoSlots = '# Trip\n\n## Table of Contents\n\n- Day\n- Night\n\n## Day\n\nWalk\n\n## Night'
+  await open(twoSlots)
+  await page.evaluate(async (id) => {
+    const second = (await window.thockdownSections.createSection()).find((section) => section.id !== 'default')
+    await window.thockdownSections.setActiveNote(second.id, id)
+  }, noteId)
+  await page.reload()
+  await page.waitForFunction((selector) => document.querySelectorAll(selector).length === 2, EDITABLE_SELECTOR)
+  await page.waitForTimeout(600)
+  const lineIn = (slot, text) => page.locator('.editor-section-slot[data-section-id]').nth(slot).locator(`${EDITABLE_SELECTOR} .cm-line`).filter({ hasText: text }).last()
+  await lineIn(0, 'Walk').click()
+  await page.keyboard.press('End')
+  await page.keyboard.type(' far')
+  await page.waitForTimeout(100)
+  await lineIn(1, '## Night').click()
+  await page.keyboard.press('End')
+  await page.keyboard.type('s')
+  await page.waitForTimeout(100)
+  await page.locator('.editor-section-slot[data-section-id]').nth(0).locator(EDITABLE_SELECTOR).focus()
+  await page.keyboard.type('!')
+  const typedInBoth = twoSlots.replaceAll('Night', 'Nights').replace('Walk', 'Walk far!')
+  check('the caret in the other slot stayed in its line', await stored(), typedInBoth)
+  await undo()
+  await undo()
+  check('and undo there takes back only what was typed there', await stored(), typedInBoth.replace(' far!', ''))
+
   check('no page errors', errors.join('\n'), '')
 } finally {
   await browser?.close()

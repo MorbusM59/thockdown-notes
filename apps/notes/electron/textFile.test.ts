@@ -44,6 +44,10 @@ describe('a text file keeps its form', () => {
     expect(encodeTextFile(text, { ...form, lineEnding: '\n' }).equals(every)).toBe(true)
   })
 
+  it.each(['\u201EViel Spa\u00DF\u201C', '\u201CCAF\u00C9\u201D and \u201CTH\u00C9\u201D'])('reads a short Windows-1252 text with a letter before a closing quotation mark: %s', (text) => {
+    expect(decodeTextFile(encodeTextFile(text, { encoding: 'windows-1252', byteOrderMark: false, lineEnding: '\n' }))).toMatchObject({ text, form: { encoding: 'windows-1252' } })
+  })
+
   it.each([
     ['a stray byte', [0xFF]],
     ['a character cut off at the end', [0xE2, 0x80]],

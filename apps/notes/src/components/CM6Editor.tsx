@@ -384,28 +384,16 @@ const REWRITE_USER_EVENT = 'input.rewrite';
 const ExternalChangeAnnotation = Annotation.define<true>();
 
 /**
- * The one contiguous `{from, to, insert}` a transaction made, or null when it
- * made more than one.
- *
- * Every keystroke, paste, Enter, Tab and formatting shortcut in this editor
- * produces exactly one range -- the multi-range case is real (a multi-cursor
- * edit, an undo that reverts several) but rare, and null is the honest answer
- * there rather than a lossy summary. Consumers fall back to a full recompute,
- * which is what they did unconditionally before.
- *
- * Reading it costs O(ranges), not O(document): iterChanges walks the
- * ChangeSet's own range list, and `inserted` is materialized only for the
- * single range that survives.
+ * The `{from, to, insert}` ranges a transaction made, in the coordinates of
+ * the text before it. Costs O(what was edited): iterChanges walks the
+ * ChangeSet's own range list, not the document.
  */
-function readSingleRangeEdit(changes: ChangeSet): EditorTextEdit | null {
-  let found: EditorTextEdit | null = null;
-  let rangeCount = 0;
+function readTextEdits(changes: ChangeSet): EditorTextEdit[] {
+  const edits: EditorTextEdit[] = [];
   changes.iterChanges((fromA, toA, _fromB, _toB, inserted) => {
-    rangeCount += 1;
-    if (rangeCount > 1) return;
-    found = { from: fromA, to: toA, insert: inserted.toString() };
+    edits.push({ from: fromA, to: toA, insert: inserted.toString() });
   });
-  return rangeCount === 1 ? found : null;
+  return edits;
 }
 
 /**
@@ -4363,7 +4351,7 @@ export function CM6Editor({
             previousText,
             selection: nextSelection,
             physicalKeyCode,
-            edit: readSingleRangeEdit(update.changes),
+            edits: readTextEdits(update.changes),
             isRewrite: update.transactions.some((tr) => tr.isUserEvent(REWRITE_USER_EVENT)),
           };
           debugCheckpoint('before bindings.onTextChange');
@@ -4525,7 +4513,7 @@ export function CM6Editor({
       text: initialText,
       previousText: '',
       selection: initialSelection,
-      edit: null,
+      edits: null,
     });
     bindingsRef.current?.onSelectionChange?.({ source: 'initial-load', selection: initialSelection });
     bindingsRef.current?.onViewportChange?.({
@@ -5880,12 +5868,12 @@ export function CM6Editor({
         if (!view || activeHistoryKeyRef.current !== changeNoteId || lastHydratedNoteIdRef.current !== changeNoteId) return false;
         const currentText = previousTextRef.current;
         if (currentText === change.text) return false;
-        // The edit is in the coordinates of the text the views were handed.
-        // An editor still holding that string can take it as it is; one that
+        // The edits are in the coordinates of the text the views were handed.
+        // An editor still holding that string can take them as they are; one that
         // does not (its own hydration has not caught up yet) is brought to
         // the new text by the smallest change that gets there.
-        const changes = change.edit && currentText === change.previousText
-          ? change.edit
+        const changes = change.edits && currentText === change.previousText
+          ? [...change.edits]
           : computeMinimalTextReplacement(currentText, change.text);
         pendingExternalTextRef.current = change.text;
         view.dispatch({

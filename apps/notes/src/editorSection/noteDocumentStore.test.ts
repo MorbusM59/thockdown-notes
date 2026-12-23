@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { createNoteDocumentStore, type NoteDocumentEvent, type NoteDocumentStore } from './noteDocumentStore'
+import { applyNonOverlappingChanges, createNoteDocumentStore, type NoteDocumentEvent, type NoteDocumentStore } from './noteDocumentStore'
 import type { EditorTextEdit } from '../editor/EditorContract'
 
 /**
@@ -93,11 +93,11 @@ function attachView(view: View) {
   return (event: NoteDocumentEvent) => {
     view.events.push(event)
     if (event.kind === 'change') {
-      const { previousText, text, edit } = event.change
-      if (edit) {
+      const { previousText, text, edits } = event.change
+      if (edits) {
         // A view applies an edit to what it holds; it must hold what the edit is against.
         expect(view.text).toBe(previousText)
-        view.text = applyEdit(view.text, edit)
+        view.text = applyNonOverlappingChanges(view.text, edits)
         expect(view.text).toBe(text)
       } else {
         view.text = text
@@ -122,7 +122,7 @@ function type(world: ReturnType<typeof createWorld>, view: View, insert: string,
   const edit = { from: position, to: position, insert }
   const previousText = view.text
   view.text = applyEdit(previousText, edit)
-  world.store.publish(view.id, view.noteId!, view.text, { previousText, edit })
+  world.store.publish(view.id, view.noteId!, view.text, { previousText, edits: [edit] })
   world.store.scheduleSave(view.id, world.write(view.noteId!))
 }
 
@@ -164,7 +164,7 @@ describe('noteDocumentStore', () => {
 
     type(world, a, '!', 5)
     expect(a.events).toEqual([])
-    expect(b.events).toEqual([{ kind: 'change', change: { previousText: 'hello', text: 'hello!', edit: { from: 5, to: 5, insert: '!' } } }])
+    expect(b.events).toEqual([{ kind: 'change', change: { previousText: 'hello', text: 'hello!', edits: [{ from: 5, to: 5, insert: '!' }] } }])
   })
 
   it('drops an edit that does not follow on from what the views hold', () => {
@@ -174,8 +174,8 @@ describe('noteDocumentStore', () => {
     a.text = bound(world.store, 'a', world.store.beginLoad('n'), 'one', attachView(a))
     b.text = bound(world.store, 'b', world.store.beginLoad('n'), 'one', attachView(b))
     // A view that claims to have edited a text nobody else holds.
-    world.store.publish('a', 'n', 'two!', { previousText: 'two', edit: { from: 3, to: 3, insert: '!' } })
-    expect(b.events.at(-1)).toEqual({ kind: 'change', change: { previousText: 'one', text: 'two!', edit: null } })
+    world.store.publish('a', 'n', 'two!', { previousText: 'two', edits: [{ from: 3, to: 3, insert: '!' }] })
+    expect(b.events.at(-1)).toEqual({ kind: 'change', change: { previousText: 'one', text: 'two!', edits: null } })
     expect(b.text).toBe('two!')
   })
 
@@ -352,7 +352,7 @@ describe('noteDocumentStore', () => {
     b.text = bound(world.store, 'b', world.store.beginLoad('m'), 'beta', attachView(b))
     bound(world.store, 'a', world.store.beginLoad('m'), 'beta', attachView(a))
     b.events.length = 0
-    world.store.publish('a', 'n', 'alphaX', { previousText: 'alpha', edit: { from: 5, to: 5, insert: 'X' } })
+    world.store.publish('a', 'n', 'alphaX', { previousText: 'alpha', edits: [{ from: 5, to: 5, insert: 'X' }] })
     expect(world.store.read('m')).toBe('beta')
     expect(b.events).toEqual([])
   })

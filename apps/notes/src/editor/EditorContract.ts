@@ -135,10 +135,11 @@ export interface EditorTextChangeEvent {
   // layout (e.g. QWERTY vs QWERTZ).
   physicalKeyCode?: string;
   /**
-   * The single contiguous edit that produced `text` from `previousText`, in
-   * `previousText` coordinates -- or null when this change was not a single
-   * range (a multi-range transaction, an undo of one) or has no meaningful
-   * predecessor (initial load).
+   * The edits that produced `text` from `previousText`, in order, none
+   * overlapping, all in `previousText` coordinates -- or null when the change
+   * has no meaningful predecessor (initial load). Nearly always one; a heading
+   * typed in a note with a table of contents makes two (the heading and its
+   * entry), and an undo or a replace of many as many.
    *
    * Null means "recompute from scratch", never "nothing changed". Consumers
    * that maintain incremental state off this MUST treat it as the
@@ -150,7 +151,7 @@ export interface EditorTextChangeEvent {
    * into lines, or by a prefix/suffix diff -- on every keystroke, to do a
    * few characters' worth of work with the answer.
    */
-  edit: EditorTextEdit | null;
+  edits: readonly EditorTextEdit[] | null;
   /** The edit was a control's (EditorAdapter.applyEdit), not typing: it makes no key sound. */
   isRewrite?: boolean;
 }
@@ -313,7 +314,7 @@ export interface EditorAdapter {
   /**
    * Applies a change another view of note `noteId` made (the note's document,
    * editorSection/noteDocumentStore.ts), outside this editor's undo history
-   * and reported with `source: 'remote'`. Uses `change.edit` when the editor
+   * and reported with `source: 'remote'`. Uses `change.edits` when the editor
    * holds exactly `change.previousText`, and otherwise the smallest change
    * that reaches `change.text`. True exactly when it dispatched, so the
    * editor's change report carries the new text to the section. False, and
@@ -322,7 +323,7 @@ export interface EditorAdapter {
    * it has not been switched to yet; the caller then records the text itself,
    * and hydration brings the editor up to date when it shows the note.
    */
-  applyExternalChange(noteId: string, change: { previousText: string; text: string; edit: EditorTextEdit | null }): boolean;
+  applyExternalChange(noteId: string, change: { previousText: string; text: string; edits: readonly EditorTextEdit[] | null }): boolean;
   // Calls `listener` whenever the visible range may have moved -- today, on
   // every scroll. Returns its own unsubscribe.
   //
