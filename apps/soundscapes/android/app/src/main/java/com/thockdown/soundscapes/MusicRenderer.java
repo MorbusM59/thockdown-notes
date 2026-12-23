@@ -55,7 +55,8 @@ final class MusicRenderer {
         /** A catalog edit made here (`editCatalog`) produced this catalog: store it and tell the page. */
         void onCatalogEdited(String catalogJson);
 
-        void onFailure(String message);
+        /** The renderer stopped, saying why. `unopenedSong`: the song the listener picked, when that is what could not be opened; null otherwise. */
+        void onFailure(String message, Integer unopenedSong);
 
         /**
          * The pool has no song left: the renderer has purged the song and
@@ -427,14 +428,16 @@ final class MusicRenderer {
         firstSongId = songId;
     }
 
-    /** Start with `songId`, chosen from a list, from its start: played as a choice is (`choose`), pooled or not. */
-    void cueChosen(int songId) {
+    /** Start with `songId`, chosen from a list, from its start: played as a choice is (`choose`, with its `picked`), pooled or not. */
+    void cueChosen(int songId, boolean picked) {
         firstChosen = true;
+        firstPicked = picked;
         firstSeconds = 0;
         firstSongId = songId;
     }
 
     private volatile boolean firstChosen = false;
+    private volatile boolean firstPicked = false;
 
     private Command firstHome;
 
@@ -486,7 +489,7 @@ final class MusicRenderer {
             Song song = songFrom(isolate.evaluateJavaScriptAsync("musicChoose(" + cued + ", -1)").get());
             rotated();
             if (song != null) {
-                startSong(song, 0);
+                startSong(song, 0, true, firstPicked);
                 return;
             }
         }
@@ -569,8 +572,11 @@ final class MusicRenderer {
         });
     }
 
-    /** Play `songId`, chosen from the list, now: it goes to the queue's head and the song left back in (musicPool.ts's choose). */
-    void choose(int songId) {
+    /**
+     * Play `songId`, chosen from the list, now: it goes to the queue's head and the song left back in (musicPool.ts's choose).
+     * `picked`: the listener asked for this very song, so no other stands in for it (startSong).
+     */
+    void choose(int songId, boolean picked) {
         traceStep("choose " + songId);
         stepsWaiting.incrementAndGet();
         post(() -> {
@@ -578,7 +584,7 @@ final class MusicRenderer {
             if (stage == null) return;
             trace("command runs");
             Integer from = current();
-            stepTo(songFrom(isolate.evaluateJavaScriptAsync("musicChoose(" + songId + ", " + (from == null ? -1 : from) + ")").get()));
+            cutTo(songFrom(isolate.evaluateJavaScriptAsync("musicChoose(" + songId + ", " + (from == null ? -1 : from) + ")").get()), 0, picked);
             rotated();
         });
     }
@@ -632,10 +638,14 @@ final class MusicRenderer {
      * slice of the new song could reach the output ahead of that resume.
      */
     private void cutTo(Song song, double seconds) throws Exception {
+        cutTo(song, seconds, false);
+    }
+
+    private void cutTo(Song song, double seconds, boolean picked) throws Exception {
         // Any start ends a song's running out (handOver) and the pause after it (ranOutPlayed).
         ranOut = null;
         resumeSong = null;
-        startSong(song, seconds);
+        startSong(song, seconds, true, picked);
         steppedId = decoding == null ? null : decoding.id;
         short[] first = decoder == null ? new short[0] : decodeBatch();
         trace("first batch decoded before the cut");
@@ -872,12 +882,16 @@ final class MusicRenderer {
      * When nothing is left: a start that was ASKED for (play, a step, a seek)
      * stops the music, saying why; a song's natural end leaves the stream to
      * end (`musicEnd`), so the tail already rendered still plays out.
+     *
+     * A song the listener PICKED (`picked`: tapped in a list, or in the car's
+     * queue) is never replaced by another: when it cannot be opened the music
+     * stops and names it (Joe, 2026-12-23).
      */
     private void startSong(Song song, double seconds) throws Exception {
-        startSong(song, seconds, true);
+        startSong(song, seconds, true, false);
     }
 
-    private void startSong(Song song, double seconds, boolean asked) throws Exception {
+    private void startSong(Song song, double seconds, boolean asked, boolean picked) throws Exception {
         closeDecoder();
         cued = false;
         ended = false;
@@ -907,6 +921,7 @@ final class MusicRenderer {
                 failuresInRow += 1;
                 // A song that cannot be decoded is passed over, as if it had played.
                 closeDecoder();
+                if (picked) throw new PickNotOpened(song.id, "Song " + song.id + " was picked and could not be opened (" + heldGrants() + "): " + error);
                 // Every song of the pool may be tried once: a run of unplayable files
                 // (a whole album in a format that cannot be decoded) longer than a
                 // fixed count stopped the music while playable songs were left.
@@ -975,6 +990,16 @@ final class MusicRenderer {
     private static final class NothingToPlay extends Exception {
         NothingToPlay(String message) {
             super(message);
+        }
+    }
+
+    /** The song the listener picked could not be opened; the renderer stops and the session names it (MusicSession's onFailure). */
+    private static final class PickNotOpened extends Exception {
+        final int songId;
+
+        PickNotOpened(int songId, String message) {
+            super(message);
+            this.songId = songId;
         }
     }
 
@@ -1271,9 +1296,10 @@ final class MusicRenderer {
         } catch (Exception error) {
             // Where it was thrown, so a failure read off the Debugging section names its line.
             StackTraceElement[] trace = error.getStackTrace();
-            if (running) listener.onFailure(error instanceof NothingToPlay
+            if (running) listener.onFailure(error instanceof NothingToPlay || error instanceof PickNotOpened
                 ? error.getMessage()
-                : "Music renderer stopped: " + error + (trace.length > 0 ? " at " + trace[0] : ""));
+                : "Music renderer stopped: " + error + (trace.length > 0 ? " at " + trace[0] : ""),
+                error instanceof PickNotOpened ? ((PickNotOpened) error).songId : null);
         } finally {
             closeDecoder();
             synchronized (preparedLock) {

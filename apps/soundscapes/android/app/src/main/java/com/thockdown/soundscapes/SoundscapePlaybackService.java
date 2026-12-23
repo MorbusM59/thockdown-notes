@@ -242,7 +242,7 @@ public class SoundscapePlaybackService extends MediaBrowserService {
                 Transport.request(SoundscapePlaybackService.this, Transport.Source.MEDIA, Transport.Intent.PICK_SONG, String.valueOf(id), () -> {
                     closeMenu();
                     if (!music.channelOn()) music.setChannel(true);
-                    music.choose((int) id);
+                    music.choose((int) id, true);
                 });
             }
             // A voice search ("play ... in Thockdown") is the pool filter; nothing said plays.

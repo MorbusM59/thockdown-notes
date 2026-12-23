@@ -24,6 +24,8 @@ export type SongTags = {
 
 export type NowPlaying = {
   song: MusicSongEntry | null
+  /** Whether `song` was picked and could not be opened, so the music stopped for it. Absent where a song is never left unopened. */
+  songUnopened?: boolean
   /** Back through the history of what played, or forward to the queue's next song (`shared/musicPool.ts`). */
   jumpSong: (direction: -1 | 1) => void
   /**
@@ -160,6 +162,7 @@ const listeners = new Set<() => void>()
 export function publishNowPlaying(next: NowPlaying): void {
   if (
     next.song === current.song
+    && next.songUnopened === current.songUnopened
     && next.jumpSong === current.jumpSong
     && next.pool === current.pool
     && next.musicSets === current.musicSets
