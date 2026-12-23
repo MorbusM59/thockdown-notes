@@ -1,6 +1,7 @@
 import { usePillStripScroll } from '../shared/usePillStripScroll'
 import { typingSoundManager } from '../sound/TypingSoundManager'
 import { TAB_KEY_VOICE } from '../sound/keyVoices'
+import { NarrationSpans } from './NarrationSpans'
 import { DETAIL_SEPARATOR, narrationText, parseNarration, splitNarration } from './narrationMarkup'
 import type { EscapeMenuCellDetail, EscapeMenuChromeMeter, EscapeMenuChromePill,
   EscapeMenuChromeToggle, EscapeMenuModeChrome, EscapeMenuReadout } from './escapeMenuContract'
@@ -99,8 +100,7 @@ function EscapeMenuNarrationPill({ entry }: { entry: string }) {
   // The pill shows the LINE; anything behind it is the arithmetic, and lands
   // in the tooltip under the words (narrationMarkup.ts's `splitNarration`).
   const { line, detail } = splitNarration(entry)
-  const spans = parseNarration(line)
-  const words = narrationText(spans)
+  const words = narrationOf(line)
   return (
     // The words, on the pill itself: the spans below are glyphs and figures,
     // and a pill reading "8" to a screen reader is a pill saying nothing.
@@ -116,24 +116,7 @@ function EscapeMenuNarrationPill({ entry }: { entry: string }) {
       aria-label={words}
       data-tooltip={[words, ...detail].join('\n')}
     >
-      {/* ONE flex item, not one per span. `.tag-pill` is inline-flex, so a
-          span per run makes every run a flex ITEM -- and a flex item whose
-          whole content is a space collapses to nothing, which ate the gap
-          between the bold action and the italic outcome. Inside a single
-          inline child they are ordinary inline runs and the spaces between
-          them are text. */}
-      <span className="escape-menu-narration-text" aria-hidden="true">
-        {spans.map((span, index) => (span.kind === 'icon' ? (
-          <span key={`${index}:${span.icon}`} className={`${span.icon} escape-menu-narration-icon`} aria-hidden="true" />
-        ) : (
-          <span
-            key={`${index}:${span.text}`}
-            className={`${span.bold ? 'escape-menu-narration-strong' : ''}${span.italic ? ' escape-menu-narration-em' : ''}`.trim() || undefined}
-          >
-            {span.text}
-          </span>
-        )))}
-      </span>
+      <NarrationSpans line={line} hidden />
     </span>
   )
 }
@@ -216,25 +199,7 @@ export function EscapeMenuChromeBarRow({ status, detail }: {
                   {detailLines.map((line, index) => (
                     <span key={line} className="escape-menu-choice-detail-line">
                       {index > 0 ? <span className="escape-menu-choice-detail-sep" aria-hidden="true">{DETAIL_SEPARATOR}</span> : null}
-                      {/* A detail line is the same small vocabulary a
-                          narration entry is, so it is rendered by the same
-                          parser -- and in ONE inline box, for the reason the
-                          narration pill gives: a span per run made every run
-                          a flex item of this inline-flex line, which trimmed
-                          each run's edge spaces and put the line's gap where
-                          a space was written. */}
-                      <span className="escape-menu-narration-text">
-                        {parseNarration(line).map((span, at) => (span.kind === 'icon' ? (
-                          <span key={`${at}:${span.icon}`} className={`${span.icon} escape-menu-narration-icon`} aria-hidden="true" />
-                        ) : (
-                          <span
-                            key={`${at}:${span.text}`}
-                            className={`${span.bold ? 'escape-menu-narration-strong' : ''}${span.italic ? ' escape-menu-narration-em' : ''}`.trim() || undefined}
-                          >
-                            {span.text}
-                          </span>
-                        )))}
-                      </span>
+                      <NarrationSpans line={line} />
                     </span>
                   ))}
                 </span>

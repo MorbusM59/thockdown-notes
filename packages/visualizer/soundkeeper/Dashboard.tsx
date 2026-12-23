@@ -30,6 +30,8 @@ import type { RegularMode } from '@thockdown/visualizer/sound/mixTransport'
 import { readAudioConnection, subscribeAudioConnection } from '@thockdown/visualizer/sound/audioConnection'
 import { readDockFolds, setDockFolds, subscribeDashboardPage, toggleDashboardPage, toggleDockBottom, type DashboardPage } from './dashboardPage'
 import { PLAY_PRESET_SLOTS, type PlayPreset, type PlayPresetList, type PlayPresetsPort } from './playPresets'
+import { at, DOCK, foldChoice, holdChoice, stepsAndPlay } from './dockGrid'
+import { CHIP, ChoiceChip, type DockChoice, DockHoldRow, DockTitle } from './dockPieces'
 import { DockInfoButton } from './InfoDock'
 import { jumpPlayGroup } from '@thockdown/visualizer/shared/poolQueue'
 import { AudioOutputIcon } from './OutputPicker'
@@ -109,19 +111,6 @@ function clockText(seconds: number): string {
 }
 
 /**
- * THE DOCK'S GRID: twelve columns of square CHIPS a toolbar gap apart, so two
- * chips and the gap between them are exactly one cell of the six-column
- * grid every other dock and pane uses. A full button is 2 x 2 chips. Every
- * piece of the dock is placed on it by `at`, so the whole layout is the
- * table of placements in DashboardDock and nothing else.
- */
-const at = (row: number, column: number, width = 1, height = 1): CSSProperties => ({
-  gridArea: `${row} / ${column} / span ${height} / span ${width}`,
-})
-
-const CHIP = 'btn-icon options-chip options-loadout-btn'
-
-/**
  * The desktop's play order, as two settings on row 4's chips: MIX, on or off,
  * and the ORDER, artist or folder, which a tap switches and which shows the
  * order it is in; it is never drawn as pressed, being a choice rather than a
@@ -137,7 +126,7 @@ function DesktopPlayOrder({ playMode, playOrder, setPlayMode }: { playMode: Play
       <button
         type="button"
         className={`${CHIP}${mix ? ' is-active' : ''}`}
-        style={at(4, 1, 2)}
+        style={DOCK.leadChip}
         aria-pressed={mix}
         aria-label={mix ? 'Mix on: tap to play in order' : 'Mix off: tap to mix'}
         onClick={() => setPlayMode(playModeOf(!mix, playOrder))}
@@ -147,7 +136,7 @@ function DesktopPlayOrder({ playMode, playOrder, setPlayMode }: { playMode: Play
       <button
         type="button"
         className={CHIP}
-        style={at(4, 11, 2)}
+        style={DOCK.trailChip}
         aria-label={`${choice(playOrder).label}: tap for ${choice(other).label.toLowerCase()}`}
         onClick={() => setPlayMode(playModeOf(mix, other), other)}
       >
@@ -169,18 +158,7 @@ function DesktopPlayOrder({ playMode, playOrder, setPlayMode }: { playMode: Play
 function SongName({ song, style, onOpenPool }: { song: MusicSongEntry | null; style: CSSProperties; onOpenPool: (songId: number | null) => void }) {
   const title = song ? songTitleText(song) : 'no song'
   const detail = song ? `${songArtistText(song)} (${songAlbumText(song)})` : null
-  return (
-    <div
-      role="button"
-      style={style}
-      className={`options-curve-cell options-curve-display options-dock-entry-name soundkeeper-dock-song ui-btn${detail ? ' has-detail' : ''}`}
-      aria-label={[title, detail].filter(Boolean).join(', ')}
-      onClick={() => onOpenPool(song?.id ?? null)}
-    >
-      <span className="options-dock-entry-title">{title}</span>
-      {detail ? <span className="options-dock-entry-detail">{detail}</span> : null}
-    </div>
-  )
+  return <DockTitle title={title} detail={detail} style={style} onTap={() => onOpenPool(song?.id ?? null)} />
 }
 
 /**
@@ -351,30 +329,6 @@ function DashboardFilter({ style, onClose }: { style: CSSProperties; onClose: ()
   )
 }
 
-/** A dock chip that is one cell of a fold's row: pressed while it is the active choice. */
-export interface DockChoice {
-  id: string
-  label: string
-  active: boolean
-  face: ReactNode
-  onPick: () => void
-}
-
-function ChoiceChip({ choice, style }: { choice: DockChoice; style?: CSSProperties }) {
-  return (
-    <button
-      type="button"
-      className={`${CHIP}${choice.active ? ' is-active' : ''}`}
-      style={style}
-      aria-label={choice.label}
-      aria-pressed={choice.active}
-      onClick={choice.onPick}
-    >
-      {choice.face}
-    </button>
-  )
-}
-
 /**
  * What the dock's play preset row needs, from either app: the app's port
  * (playPresets.ts) and the soundstages and soundscapes a preset's face
@@ -406,8 +360,8 @@ function PlayPresetFace({ preset, row }: { preset: PlayPreset; row: PlayPresetRo
 }
 
 /**
- * The dashboard's dock, on one grid of twelve chip columns (`at`), rows top
- * to bottom:
+ * The dashboard's dock, on one grid of twelve chip columns, each piece at its
+ * place in dockGrid.ts's `DOCK`, rows top to bottom:
  *
  *   1      phone: music volume (4 chips), OPTIONS (2), the AUDIO OUTPUT (2),
  *          soundscape volume (4); desktop: music volume (5), the TIMER (2),
@@ -557,7 +511,6 @@ export function DashboardDock({ page, onOpenPool, timeLeftMs, timer, onTimerTogg
     return () => window.removeEventListener('pointerdown', onPress, true)
   }, [])
   const filterOn = useSyncExternalStore(subscribeNowPlaying, () => readNowPlaying().pool?.filter.enabled ?? false)
-  const swallowClickRef = useRef(false)
   const presetsOpen = folds.presets
   const presetPort = playPresets.port
   // The presets are read when the dock mounts and again each time the row
@@ -573,19 +526,8 @@ export function DashboardDock({ page, onOpenPool, timeLeftMs, timer, onTimerTogg
   const writePreset = (index: number) => {
     void presetPort.write(index).then(setPresetList, () => {})
   }
-  // While the row is open, a press anywhere outside it returns the rows (the
-  // press still does what it does), and so does the dock going away: the
-  // row is a fold of this dock, never a state to come back to.
-  const presetRowRef = useRef<HTMLDivElement | null>(null)
-  useEffect(() => {
-    if (!presetsOpen) return undefined
-    const onPress = (event: PointerEvent) => {
-      if (event.target instanceof Node && presetRowRef.current?.contains(event.target)) return
-      setDockFolds({ presets: false })
-    }
-    window.addEventListener('pointerdown', onPress, true)
-    return () => window.removeEventListener('pointerdown', onPress, true)
-  }, [presetsOpen])
+  // The dock going away closes the row too (a press outside it does, DockHoldRow):
+  // it is a fold of this dock, never a state to come back to.
   useEffect(() => () => { if (readDockFolds().presets) setDockFolds({ presets: false }) }, [])
   const heard = mixHeard(musicPlaying, soundscapeHeard)
   const disconnected = !connection.connected
@@ -603,9 +545,7 @@ export function DashboardDock({ page, onOpenPool, timeLeftMs, timer, onTimerTogg
   // desktop filters from its search bar, so there row 4 is always the
   // position: its chips are Mix and the order (DesktopPlayOrder).
   const row4 = !phone ? 'position' : sorting ? 'sort' : filtering ? 'filter' : 'position'
-  // The bottom rows, below how the pool was built (PoolSources, row 5).
-  const bottom = 6
-  const split = phone !== undefined && folds.bottom !== 'playback'
+  const steps = stepsAndPlay(phone !== undefined && folds.bottom !== 'playback')
   const bottomChoices = !phone ? [] : folds.bottom === 'layouts' ? phone.layoutChoices : folds.bottom === 'soundstages' ? stageChoices : []
   const toggleMusicChannel = () => switchMusicChannel(!musicChannel, heard)
   // The timer's button: over the soundstage toggle on the phone, between the volumes on the desktop.
@@ -624,7 +564,7 @@ export function DashboardDock({ page, onOpenPool, timeLeftMs, timer, onTimerTogg
   )
   return (
     <div className="soundkeeper-dashboard-dock" role="group" aria-label="Dashboard">
-      <div className="soundkeeper-dock-slider" style={at(1, 1, 4)}>
+      <div className="soundkeeper-dock-slider" style={DOCK.leadSlider}>
         <CompactScrollbarSlider
           id="mobile-dashboard-music-volume"
           value={Math.round((nowPlaying.levels?.volume ?? 1) * 100)}
@@ -640,17 +580,17 @@ export function DashboardDock({ page, onOpenPool, timeLeftMs, timer, onTimerTogg
       {phone ? <button
         type="button"
         className={`${CHIP}${page === 'options' ? ' is-active' : ''}`}
-        style={at(1, 5, 2)}
+        style={DOCK.leadTop}
         aria-pressed={page === 'options'}
         aria-label={page === 'options' ? 'Close the options' : 'Options'}
         onClick={() => toggleDashboardPage('options')}
       >
         <span className="fa-solid fa-gear" aria-hidden="true" />
-      </button> : timerButton(at(1, 5, 2))}
+      </button> : timerButton(DOCK.leadTop)}
       <button
         type="button"
         className={`${CHIP}${page === 'outputs' ? ' is-active' : ''}${disconnected ? ' is-dimmed' : ''}`}
-        style={at(1, 7, 2)}
+        style={DOCK.trailTop}
         aria-pressed={page === 'outputs'}
         aria-label={page === 'outputs'
           ? 'Close the audio outputs'
@@ -659,7 +599,7 @@ export function DashboardDock({ page, onOpenPool, timeLeftMs, timer, onTimerTogg
       >
         {activeOutput ? <AudioOutputIcon kind={activeOutput.kind} /> : <span className="fa-solid fa-volume-high" aria-hidden="true" />}
       </button>
-      <div className="soundkeeper-dock-slider" style={at(1, 9, 4)}>
+      <div className="soundkeeper-dock-slider" style={DOCK.trailSlider}>
         <CompactScrollbarSlider
           id="mobile-dashboard-soundscape-volume"
           value={Math.round(soundscapeVolume * 100)}
@@ -677,7 +617,7 @@ export function DashboardDock({ page, onOpenPool, timeLeftMs, timer, onTimerTogg
       <TapHoldButton
         hold="confirm"
         className="soundkeeper-dock-full"
-        style={at(2, 1, 2, 2)}
+        style={DOCK.leadFull}
         active={page === 'sets'}
         dimmed={!musicChannel}
         label={`Song sets: tap to choose them, hold to switch the music ${musicChannel ? 'out of' : 'into'} the mix`}
@@ -686,11 +626,11 @@ export function DashboardDock({ page, onOpenPool, timeLeftMs, timer, onTimerTogg
       >
         <span className="fa-solid fa-compact-disc" aria-hidden="true" />
       </TapHoldButton>
-      <SongName song={nowPlaying.song} style={at(2, 3, 8, 2)} onOpenPool={onOpenPool} />
+      <SongName song={nowPlaying.song} style={DOCK.title} onOpenPool={onOpenPool} />
       <TapHoldButton
         hold="confirm"
         className="soundkeeper-dock-full"
-        style={at(2, 11, 2, 2)}
+        style={DOCK.trailFull}
         active={page === 'soundscapes'}
         dimmed={!soundscapeChannel}
         label={`Soundscapes: tap to choose one, hold to switch the soundscape ${soundscapeChannel ? 'out of' : 'into'} the mix`}
@@ -703,7 +643,7 @@ export function DashboardDock({ page, onOpenPool, timeLeftMs, timer, onTimerTogg
         <>
           <TapHoldButton
             hold="confirm"
-            style={at(4, 1, 2)}
+            style={DOCK.leadChip}
             active={filtering}
             dimmed={!filterOn}
             label={`Filter${filterOn ? ' on' : filter.query.trim() ? ' off' : ''}: tap to write it, hold to switch it ${filterOn ? 'off' : 'on'}`}
@@ -718,9 +658,9 @@ export function DashboardDock({ page, onOpenPool, timeLeftMs, timer, onTimerTogg
           >
             <span className="fa-solid fa-filter" aria-hidden="true" />
           </TapHoldButton>
-          {row4 === 'filter' ? <DashboardFilter style={at(4, 3, 8)} onClose={() => setFiltering(false)} /> : null}
+          {row4 === 'filter' ? <DashboardFilter style={DOCK.middle} onClose={() => setFiltering(false)} /> : null}
           {row4 === 'sort' ? (
-            <div className="soundkeeper-dock-sort" style={at(4, 3, 8)} role="group" aria-label="Play order">
+            <div className="soundkeeper-dock-sort" style={DOCK.middle} role="group" aria-label="Play order">
               {PLAY_MODES.map(({ mode, label, icon }) => (
                 <button
                   key={mode}
@@ -740,7 +680,7 @@ export function DashboardDock({ page, onOpenPool, timeLeftMs, timer, onTimerTogg
           ) : null}
           <TapHoldButton
             hold="confirm"
-            style={at(4, 11, 2)}
+            style={DOCK.trailChip}
             active={sorting}
             dimmed={!narrowed}
             label={(sorting ? 'Close play order choices' : `Choose play order: ${currentPlayMode.label}`) + (narrowed ? `. Playing ${narrowing!.sources}: hold to play the whole pool` : '')}
@@ -757,22 +697,16 @@ export function DashboardDock({ page, onOpenPool, timeLeftMs, timer, onTimerTogg
         </>
       )}
 
-      {row4 === 'position' ? <SongProgress key={nowPlaying.song?.id ?? 'none'} style={at(4, 3, 8)} playing={musicPlaying} /> : null}
-      <PoolSources sources={narrowing?.sources ?? ''} open={page === 'tags'} style={at(5, 1, 12)} />
+      {row4 === 'position' ? <SongProgress key={nowPlaying.song?.id ?? 'none'} style={DOCK.middle} playing={musicPlaying} /> : null}
+      <PoolSources sources={narrowing?.sources ?? ''} open={page === 'tags'} style={DOCK.line} />
 
       {presetsOpen ? (
-        <div ref={presetRowRef} className="soundkeeper-dock-presets" role="group" aria-label="Play presets" onClickCapture={(event) => {
-          // The click that ends the hold opening this row is not a choice.
-          if (!swallowClickRef.current) return
-          swallowClickRef.current = false
-          event.preventDefault()
-          event.stopPropagation()
-        }} onPointerDownCapture={() => { swallowClickRef.current = false }}>
+        <DockHoldRow label="Play presets" onClose={() => setDockFolds({ presets: false })}>
           {Array.from({ length: PLAY_PRESET_SLOTS }, (_, index) => {
             // Before the first read has answered, a slot is an inert chip in
             // its cell, so the row's geometry never waits on the read.
             if (!presetList) {
-              return <button key={`slot-${index}`} type="button" className={`${CHIP} soundkeeper-dock-full`} style={at(6, 1 + 2 * index, 2, 2)} aria-label={`Preset ${index + 1}`} disabled />
+              return <button key={`slot-${index}`} type="button" className={`${CHIP} soundkeeper-dock-full`} style={holdChoice(index)} aria-label={`Preset ${index + 1}`} disabled />
             }
             const preset = presetList.presets[index]
             if (!preset) {
@@ -781,7 +715,7 @@ export function DashboardDock({ page, onOpenPool, timeLeftMs, timer, onTimerTogg
                   hold="confirm"
                   key={`slot-${index}`}
                   className="soundkeeper-dock-full"
-                  style={at(6, 1 + 2 * index, 2, 2)}
+                  style={holdChoice(index)}
                   active={false}
                   label={`Preset ${index + 1}, empty: tap to save the current settings here`}
                   onTap={() => writePreset(index)}
@@ -796,7 +730,7 @@ export function DashboardDock({ page, onOpenPool, timeLeftMs, timer, onTimerTogg
                 hold="commit"
                 key={preset.id}
                 className="soundkeeper-dock-full"
-                style={at(6, 1 + 2 * index, 2, 2)}
+                style={holdChoice(index)}
                 active={presetList.active === index}
                 label={`Preset ${index + 1}: tap to select it, hold to save the current settings to it`}
                 onTap={() => {
@@ -809,12 +743,12 @@ export function DashboardDock({ page, onOpenPool, timeLeftMs, timer, onTimerTogg
               </TapHoldButton>
             )
           })}
-        </div>
+        </DockHoldRow>
       ) : (<>
         <button
           type="button"
           className={`${CHIP} soundkeeper-dock-full${visualizer.active ? ' is-active' : ''}`}
-          style={at(bottom, 1, 2, 2)}
+          style={DOCK.leadCorner}
           aria-pressed={phone ? undefined : visualizer.active}
           aria-label={visualizer.active ? 'Leave the visualizer' : 'Start the visualizer'}
           onClick={visualizer.onToggle}
@@ -824,7 +758,7 @@ export function DashboardDock({ page, onOpenPool, timeLeftMs, timer, onTimerTogg
         <TapHoldButton
           hold="confirm"
           className={phone ? '' : 'soundkeeper-dock-full'}
-          style={phone ? at(bottom, 3, 2) : at(bottom, 3, 2, 2)}
+          style={phone ? DOCK.leadUpper : at(6, 3, 2, 2)}
           active={scheduleHeard}
           dimmed={!schedule}
           label={scheduleHeard
@@ -835,20 +769,17 @@ export function DashboardDock({ page, onOpenPool, timeLeftMs, timer, onTimerTogg
         >
           <span className="fa-solid fa-clock" aria-hidden="true" />
         </TapHoldButton>
-        <SongStepButton direction={-1} playMode={playMode} style={at(bottom, 5, 1, split ? 1 : 2)} />
+        <SongStepButton direction={-1} playMode={playMode} style={steps.previous} />
         <TapHoldButton
           hold="confirm"
           className="soundkeeper-dock-transport"
-          style={at(bottom, 6, 2, split ? 1 : 2)}
+          style={steps.play}
           active={heard && !disconnected}
           label={disconnected
             ? 'Disconnected: tap to resume on the output available, hold for the play presets'
             : `${heard ? `Pause${timeLeftMs !== null ? `, ${remainingText(timeLeftMs)} left` : ''}` : 'Play'}: hold for the play presets`}
           onTap={() => { toggleMix(heard, onSoundscapeTransport, onPause) }}
-          onHold={() => {
-            swallowClickRef.current = true
-            setDockFolds({ presets: true })
-          }}
+          onHold={() => setDockFolds({ presets: true })}
         >
           {disconnected
             ? <span className="fa-solid fa-link-slash" aria-hidden="true" />
@@ -856,24 +787,24 @@ export function DashboardDock({ page, onOpenPool, timeLeftMs, timer, onTimerTogg
               ? <CountdownFace ms={timeLeftMs} />
               : <span className={`fa-solid ${heard ? 'fa-pause' : 'fa-play'}`} aria-hidden="true" />}
         </TapHoldButton>
-        <SongStepButton direction={1} playMode={playMode} style={at(bottom, 8, 1, split ? 1 : 2)} />
+        <SongStepButton direction={1} playMode={playMode} style={steps.next} />
         {phone ? <>
-        {timerButton(at(6, 9, 2))}
+        {timerButton(DOCK.trailUpper)}
         {folds.bottom === 'soundstages' ? null : <button
           type="button"
           className={`${CHIP}${folds.bottom === 'layouts' ? ' is-active' : ''}`}
-          style={at(7, 3, 2)}
+          style={DOCK.leadLower}
           aria-pressed={folds.bottom === 'layouts'}
           aria-label={phone.layoutLabel}
           onClick={() => toggleDockBottom('layouts')}
         >
           {phone.layoutFace}
         </button>}
-        {bottomChoices.map((choice, index) => <ChoiceChip key={choice.id} choice={choice} style={at(7, (folds.bottom === 'layouts' ? 5 : 3) + index)} />)}
+        {bottomChoices.map((choice, index) => <ChoiceChip key={choice.id} choice={choice} style={foldChoice(folds.bottom === 'layouts' ? 'leadLower' : 'trailLower', index)} />)}
         {folds.bottom === 'layouts' ? null : <button
           type="button"
           className={`${CHIP}${folds.bottom === 'soundstages' ? ' is-active' : ''}`}
-          style={at(7, 9, 2)}
+          style={DOCK.trailLower}
           aria-pressed={folds.bottom === 'soundstages'}
           aria-label={phone.stageLabel}
           onClick={() => toggleDockBottom('soundstages')}
@@ -881,14 +812,14 @@ export function DashboardDock({ page, onOpenPool, timeLeftMs, timer, onTimerTogg
           {phone.stageFace}
         </button>}
         {phone.onInfoHold ? (
-          <TapHoldButton className="soundkeeper-dock-info" style={at(6, 11, 2, 2)} active={phone.info}
-            label={phone.info ? 'Close help. Hold for ThockQuest' : 'Help. Hold for ThockQuest'}
+          <TapHoldButton className="soundkeeper-dock-info" style={DOCK.trailCorner} active={phone.info}
+            label={phone.info ? 'Close help' : 'Help'}
             hold="confirm" onTap={phone.onInfoToggle} onHold={phone.onInfoHold}>
             <span className="fa-solid fa-circle-info" aria-hidden="true" />
           </TapHoldButton>
-        ) : <DockInfoButton active={phone.info} onToggle={phone.onInfoToggle} style={at(6, 11, 2, 2)} />}
+        ) : <DockInfoButton active={phone.info} onToggle={phone.onInfoToggle} style={DOCK.trailCorner} />}
         </> : (
-          <div className="soundkeeper-dock-stages" style={at(bottom, 9, 4, 2)} role="group" aria-label="Soundstage">
+          <div className="soundkeeper-dock-stages" style={at(6, 9, 4, 2)} role="group" aria-label="Soundstage">
           {stageChoices.map((choice) => <ChoiceChip key={choice.id} choice={choice} />)}
         </div>
         )}

@@ -84,7 +84,8 @@ import { lookTextureRequests, useLookTextures } from '@thockdown/look/textures/u
 import { InfoDock, DockInfoButton } from '@thockdown/visualizer/soundkeeper/InfoDock'
 import { DashboardHelp } from './DashboardHelp'
 import { useInfoTarget } from '@thockdown/visualizer/soundkeeper/infoTarget'
-import { DashboardDock, type DockChoice, type PlayPresetRow, DashboardSets, DashboardSoundscapes, DockInfoRow, CountdownDock } from '@thockdown/visualizer/soundkeeper/Dashboard'
+import { DashboardDock, type PlayPresetRow, DashboardSets, DashboardSoundscapes, DockInfoRow, CountdownDock } from '@thockdown/visualizer/soundkeeper/Dashboard'
+import type { DockChoice } from '@thockdown/visualizer/soundkeeper/dockPieces'
 import { PresetDock, PresetGrid, PresetIconPicker } from '@thockdown/interaction/PresetListControls'
 import { FACTORY_SOUNDSTAGE_IDS, isFactorySoundstageId, NEUTRAL_SOUNDSTAGE, SOUNDSTAGE_KIND, withActiveSoundstage } from '@thockdown/visualizer/shared/soundstages'
 import { SoundscapeControls } from '@thockdown/soundscape/SoundscapeOptions'
@@ -247,6 +248,8 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
   // explains the content-pane control the reader last touched. The system's
   // back gesture closes it (takeBack, below).
   const [questOpen, setQuestOpen] = useState(false)
+  const leaveQuest = useCallback(() => setQuestOpen(false), [])
+  const questBackRef = useRef<(() => boolean) | null>(null)
   const [infoOpen, setInfoOpen] = useState(false)
   const infoTarget = useInfoTarget(pageScrollerRef, infoOpen)
   // The dashboard page (dashboardPage.ts): the pool list by default.
@@ -288,6 +291,7 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
       return
     }
     setVisualizerOpen(false)
+    setQuestOpen(false)
     setInfoOpen(false)
     selectTab('dashboard')
     if (target === 'pool') showDashboardPage('songs')
@@ -373,7 +377,8 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
     return () => { cancelled = true; stop?.() }
   }, [])
   // The system's back gesture steps back through what is up, and leaves the
-  // app only from the dashboard: the info dock closes first, then an icon picker,
+  // app only from the dashboard: ThockQuest steps back through its own folds and
+  // pages and then closes (MobileQuest.tsx); otherwise the info dock closes first, then an icon picker,
   // then the dock's play presets, then its layout or soundstage row, then a
   // dashboard page other than the song list, then any other tab returns to
   // the dashboard. The visualizer, over it
@@ -383,7 +388,7 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
   const pickingIcon = iconPick !== null
   const backStep: (() => void) | null = visualizerOpen
     ? null
-    : questOpen ? () => setQuestOpen(false)
+    : questOpen ? () => { if (!questBackRef.current?.()) leaveQuest() }
     : infoOpen ? () => setInfoOpen(false)
     : pickingIcon ? closeIconPick
     : editingTags ? closeSongTags
@@ -997,8 +1002,8 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
           <div className={`app-shell mobile-app-shell${theme.shadowFlip ? ' shadow-flip' : ''}`} style={shellStyle}>
             {display.visualizer ? <Suspense fallback={null}><VisualizerPage onExit={closeVisualizer} colors={loadout.visualizerColors} mode={look.mode} visualizer={visualizer} beatSettings={beatSettings} font={visualizerFont} scale={display.scale} orbGestures={orbGestures} twoFingers={twoFingers} /></Suspense> : null}
             <div className="mobile-page">
-            {questOpen && <Suspense fallback={<button onClick={() => setQuestOpen(false)}>Close ThockQuest</button>}>
-              <MobileQuest onLeave={() => setQuestOpen(false)} />
+            {questOpen && <Suspense fallback={null}>
+              <MobileQuest onLeave={leaveQuest} backRef={questBackRef} />
             </Suspense>}
             <div className="mobile-soundscape-shell notes-sidebar" style={questOpen ? { display: 'none' } : undefined}>
               <MobileTabSelector tab={tab} onChange={selectTab} />

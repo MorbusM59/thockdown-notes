@@ -21,17 +21,71 @@
   border-color: currentColor;
   font-weight: bold;
 }
-.quest-dock > * {
+/* The arithmetic behind a line of the fight's log: the desktop's tooltip. */
+.quest-working {
+  font-size: 0.85em;
+  opacity: 0.7;
+}
+/* The game's text markup (NarrationSpans.tsx), as the desktop's bars draw it. */
+.escape-menu-narration-text { white-space: pre-wrap; }
+.escape-menu-narration-strong { font-weight: 600; }
+.escape-menu-narration-em { font-style: italic; }
+
+/* The dock (QuestDock.tsx) is the dashboard's in every measure
+   (soundkeeper.css); all it adds is an icon with its figure. Beside each
+   other in a chip, one over the other in a square place. Sized from the
+   chip, so a figure of the usual length fits whatever the UI font. */
+.quest-dock-figure {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: var(--spacing-regular);
-  overflow: hidden;
-}
-.quest-dock progress { width: 58%; height: 0.6em; accent-color: currentColor; }
-.quest-dock span, .quest-dock small {
-  display: block;
+  gap: var(--spacing-small);
+  font-size: calc(var(--dock-chip) * 0.45);
+  line-height: 1;
   white-space: nowrap;
-  text-overflow: ellipsis;
-  overflow: hidden;
+  font-variant-numeric: tabular-nums;
 }
+.quest-dock-figure.is-stacked {
+  flex-direction: column;
+}
+.soundkeeper-dock-full > .quest-dock-figure {
+  font-size: calc(var(--dock-chip) * 0.6);
+}
+/* A single square chip (a stat) holds both lines and the gap between them. */
+.soundkeeper-dashboard-dock > :not(.soundkeeper-dock-full) > .quest-dock-figure.is-stacked {
+  gap: 1px;
+  font-size: calc(var(--dock-chip) * 0.36);
+}
+
+/* Health is read, not set: its figure is as large as the chips' beside it
+   and stays over the thumb, which passes through it at half health. */
+.quest-dock .utility-setting-scrollbar-track-label {
+  z-index: 2;
+  font-size: calc(var(--dock-chip) * 0.45);
+  color: var(--color-text);
+}
+
+/* What a choice does is one line, cut where the row ends. */
+.quest-dock .escape-menu-narration-text { white-space: pre; }
+
+/* The level on the scrollbar's track (QuestTrack.tsx): a cell per stop
+   between the track's end gaps, the thumb filling the current one's height
+   at its own inset from the track's sides, the icon over it. */
+.quest-track {
+  display: flex;
+  flex-direction: column;
+  padding: var(--canonical-scroll-track-edge-gap) 0;
+}
+.quest-track-stop {
+  position: relative;
+  flex: 1 1 0;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--color-text);
+  font-size: calc(var(--canonical-scroll-thickness) * 0.5);
+}
+.quest-track-stop > .thockdown-scroll-thumb { top: 0; bottom: 0; }
+.quest-track-stop > .fa-solid { position: relative; }
+.quest-track-stop.is-ahead > .fa-solid { opacity: var(--opacity-dimmed); }

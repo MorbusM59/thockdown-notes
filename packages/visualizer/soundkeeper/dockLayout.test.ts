@@ -182,33 +182,111 @@ describe('the dashboard dock as drawn', () => {
     await expectSound(page, 'phone play presets')
   }, 120_000)
 
-  it('phone: Help opens on tap, ThockQuest takes the dashboard on hold and restores it on exit', async () => {
+  it('phone: Help opens on tap, ThockQuest takes the dashboard on hold, and its dock is the dashboard\'s in every state', async () => {
     const page = await open(await serve('soundscapes', 'development'), { width: 360, height: 740 }, true)
-    const help = page.locator('button.soundkeeper-dock-info')
+    const help = page.locator('button[aria-label="Help"]')
     await help.tap()
-    expect(await help.getAttribute('aria-pressed')).toBe('true')
-    await help.tap()
-    const enter = async () => {
-      await help.hover()
+    await page.locator('button[aria-label="Close help"]').tap()
+
+    /** Where every control stands, whatever it is: the geometry alone. */
+    const geometry = async () => {
+      const { controls } = await boxes(page)
+      return controls.map(({ x, y, w, h }) => [x, y, w, h].map(Math.round).join(' ')).sort()
+    }
+    /** Holds a control until `shown` is up, with the finger down past the threshold as a reader's is. */
+    const hold = async (target: string, shown: string) => {
+      await page.locator(target).hover()
       await page.mouse.down()
-      await page.locator('.quest-dock').waitFor()
+      await page.locator(shown).waitFor()
       await page.mouse.up()
     }
+    /** The dock's states, each reached by the control that opens it and left by the one that closes it. */
+    const statesOf = async (dock: string, names: { lead: string, trail: string, lower: string, upper: string, play: string }) => {
+      const states: Record<string, string[]> = {}
+      const record = async (state: string) => {
+        states[state] = await geometry()
+        await expectSound(page, `${dock}: ${state}`)
+      }
+      const toggle = (name: string) => page.locator(`${dock} button[aria-label^="${name}"]`).tap()
+      await record('at rest')
+      await toggle(names.lead)
+      await record('middle: one field')
+      await toggle(names.lead)
+      await toggle(names.trail)
+      await record('middle: three choices')
+      await page.locator(`${dock} button.is-active`).last().tap()
+      await toggle(names.lower)
+      await record('row 7 from the left toggle')
+      await toggle(names.lower)
+      await toggle(names.upper)
+      await record('row 7 from the right toggle')
+      await toggle(names.upper)
+      await hold(`${dock} button[aria-label${names.play}]`, `${dock} .soundkeeper-dock-presets`)
+      await record('play held')
+      await page.mouse.click(180, 300)
+      await page.locator(`${dock} .soundkeeper-dock-presets`).waitFor({ state: 'detached' })
+      return states
+    }
+    const dashboard = await statesOf(DOCK, { lead: 'Filter', trail: 'Choose play order', lower: 'Layout', upper: 'Soundstage', play: '*="play presets"' })
+
+    const enter = () => hold('button[aria-label="Help"]', '.quest-dock')
     await enter()
     const confirm = page.getByLabel('Confirm choice')
     await confirm.tap()
-    await expectSound(page, 'phone adventure')
+    const quest = await statesOf('.quest-dock', { lead: 'Armor', trail: 'Tier', lower: 'Stats', upper: 'Auto play limit', play: '^="Confirm choice"' })
+    expect(quest).toEqual(dashboard)
+
+    // Leaving gives the dashboard back; the game comes back where it was.
     const choices = page.locator('.quest-content button')
     const offered = await choices.allTextContents()
     expect(offered.length).toBeGreaterThan(0)
     await page.getByLabel('Leave ThockQuest').tap()
     await help.waitFor()
-    expect(await help.getAttribute('aria-pressed')).toBe('false')
     await page.reload()
     await enter()
     await page.getByRole('button', { name: 'Continue previous adventure' }).tap()
     await confirm.tap()
     expect(await choices.allTextContents()).toEqual(offered)
+  }, 120_000)
+
+  it('phone: ThockQuest starts afresh on a save it cannot read, marks the run on the scrollbar, and auto play ends with the finger', async () => {
+    const page = await open(await serve('soundscapes', 'development'), { width: 360, height: 740 }, true)
+    const KEY = 'thockdown:mobile-thockquest'
+    await page.evaluate((key) => localStorage.setItem(key, JSON.stringify({ version: -1 })), KEY)
+    await page.locator('button[aria-label="Help"]').hover()
+    await page.mouse.down()
+    const confirm = page.getByLabel('Confirm choice')
+    await confirm.waitFor()
+    await page.mouse.up()
+    const thumb = page.locator('.quest-track .thockdown-scroll-thumb')
+    expect(await page.locator('.quest-track-stop').count()).toBe(12)
+    expect(await thumb.count()).toBe(0)
+
+    const stage = () => page.evaluate((key) => JSON.parse(localStorage.getItem(key)!).director.stack.at(-1).stageId as string, KEY)
+    for (let press = 0; press < 40 && await stage() !== 'encounterSelect'; press++) await confirm.tap()
+    expect(await stage()).toBe('encounterSelect')
+    // The thumb lies under the first encounter's icon: the third stop.
+    const stop = (await page.locator('.quest-track-stop').nth(2).boundingBox())!
+    const mark = (await thumb.boundingBox())!
+    expect(Math.abs(mark.y - stop.y)).toBeLessThan(1)
+    expect(Math.abs(mark.height - stop.height)).toBeLessThan(1)
+
+    await page.locator('.quest-dock button[aria-label^="Auto play limit"]').tap()
+    await page.locator('.quest-dock button[aria-label="Auto play: choices until the end of the level"]').tap()
+    const saved = () => page.evaluate((key) => localStorage.getItem(key), KEY)
+    const before = await saved()
+    const auto = page.locator('.quest-dock button[aria-label^="Auto play, "]')
+    await auto.hover()
+    await page.mouse.down()
+    await expect.poll(saved, { timeout: 5000 }).not.toBe(before)
+    const first = await saved()
+    // It plays on by itself while held.
+    await expect.poll(saved, { timeout: 5000 }).not.toBe(first)
+    await page.mouse.up()
+    await expect.poll(() => auto.getAttribute('aria-pressed')).toBe('false')
+    const released = await saved()
+    await page.waitForTimeout(1000)
+    expect(await saved()).toBe(released)
   }, 120_000)
 
   it('phone: the info dock', async () => {

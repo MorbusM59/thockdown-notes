@@ -181,6 +181,30 @@ layout convenience: a reader's eye goes up for "how am I doing" and down for
 `apps/notes/src/escapeMenu/EscapeMenuStatus.tsx` renders each half into the bar it
 belongs to.
 
+## The phone's host
+
+The phone app (`apps/soundscapes`) plays the SAME game: `MobileQuest.tsx`
+draws the `EscapeMenuMode` that `useAdventureEscapeMenu` returns, which is
+what the desktop's ring draws, and knows no rule of its own. A hold of the
+dashboard's help button opens it.
+
+- **The dock is the dashboard's dock.** Every control of `QuestDock.tsx` is
+  placed by `packages/visualizer/soundkeeper/dockGrid.ts`, the one table the
+  dashboard's dock is placed by, and drawn with its pieces
+  (`dockPieces.tsx`), fold-outs included. `dockLayout.test.ts` compares the
+  two docks' boxes in every state. A place the game has no use for yet is
+  drawn as a disabled button with the reserved icon (`fa-ban`), so what is
+  free is visible. The placements are provisional: the author revises them.
+- **The scrollbar's place shows the level** (`QuestTrack.tsx`), from
+  `apps/notes/src/adventure/levelTrack.ts`: the road, the outpost and ten
+  encounters, the thumb under the current one.
+- **The save is the phone's own** (`localStorage`, `thockdown:mobile-thockquest`),
+  through the same `sanitizeGameSave`; one it cannot read is a fresh start,
+  as on the desktop.
+- **Not on the phone**: the settings of the desktop's ThockQuest section
+  other than the auto play limit (difficulty, luckiness, auto play speed,
+  true mode, verbose descriptions).
+
 ## Director and stages
 
 ```
