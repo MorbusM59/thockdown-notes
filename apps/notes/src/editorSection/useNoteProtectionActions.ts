@@ -1,11 +1,10 @@
-import { withExternalFileTurn } from './externalFileSync'
+import { saveExternalNote } from './externalFileSync'
 import { useCallback, useEffect, useRef } from 'react'
 import type { MutableRefObject, PointerEvent } from 'react'
 import type { NoteSummary } from '../shared/noteLifecycle'
 import { isArchivedNote, isChapterOnlyNote, isDeletedNote, isExternalNote } from '../shared/noteLifecycle'
 import { withSavedNote } from '../shared/noteContentStore'
 import { applyProtectedTagDestination } from '../shared/protectedTagActions'
-import { sanitizeDocumentText } from '@thockdown/visualizer/shared/textSanitization'
 import { armHold, HOLD_CONFIRM_MS } from '@thockdown/interaction/holdTiming'
 import type { NoteDocumentStore } from './noteDocumentStore'
 
@@ -14,19 +13,15 @@ type ProtectedQuickReleaseAction = 'remove-archived' | 'remove-deleted'
 export interface UseNoteProtectionActionsOptions {
   notes: NoteSummary[]
   activeNoteId: string | null
-  /** The displayed note's text, read when needed -- see useDisplayedNoteText.ts. */
-  readEditorText: () => string
   setNotes: (updater: (previous: NoteSummary[]) => NoteSummary[]) => void
   setActiveNoteId: (noteId: string | null) => void
   /** useDisplayedNoteText's writer. */
   commitEditorText: (text?: string) => void
   activateNote: (noteId: string, overrideCursorPos?: number) => Promise<void>
   flushPendingSaveNow: () => Promise<void>
-  cancelPendingSave: () => void
   persistenceReady: boolean
   refreshNotes: (preferredId?: string | null) => Promise<string | null>
   noteTransitionLockRef: MutableRefObject<boolean>
-  activeNoteExternalPathRef: MutableRefObject<string | null>
   externalNoteOriginalTextByIdRef: MutableRefObject<Map<string, string>>
   /** The open notes' live documents (noteDocumentStore.ts). */
   noteDocuments: NoteDocumentStore
@@ -47,17 +42,14 @@ export interface UseNoteProtectionActionsOptions {
 export function useNoteProtectionActions({
   notes,
   activeNoteId,
-  readEditorText,
   setNotes,
   setActiveNoteId,
   commitEditorText,
   activateNote,
   flushPendingSaveNow,
-  cancelPendingSave,
   persistenceReady,
   refreshNotes,
   noteTransitionLockRef,
-  activeNoteExternalPathRef,
   externalNoteOriginalTextByIdRef,
   noteDocuments,
   onNotePermanentlyDeleted,
@@ -99,279 +91,6 @@ export function useNoteProtectionActions({
       }
     }
   }, [notes, menuIdentityNoteId, refreshChapters])
-
-  // In the note's turn with the file (externalFileSync.ts): the watcher
-  // reports this save's own write, and reconciling it before the save has
-  // recorded the new baseline would take the reader's save for a conflict.
-  const saveExternalNoteToFile = useCallback((noteId: string) => withExternalFileTurn(noteId, async () => {
-    if (!window.thockdownNotes || !window.thockdownExternalFiles) return
-
-    const summary = notes.find((note) => note.id === noteId)
-    let externalPath = summary?.externalPath ?? activeNoteExternalPathRef.current ?? null
-    if (!externalPath) {
-      console.warn('[external-note] saveExternalNoteToFile missing externalPath on summary, attempting loadNote fallback', { noteId, summary })
-      try {
-        const loadedNote = await window.thockdownNotes.loadNote({ id: noteId })
-        externalPath = loadedNote.externalPath ?? null
-        console.debug('[external-note] saveExternalNoteToFile loaded note path fallback', { noteId, loadedExternalPath: externalPath, loadedNote })
-        if (externalPath) {
-          activeNoteExternalPathRef.current = externalPath
-        }
-        if (externalPath && summary) {
-          setNotes((previous) => {
-            const index = previous.findIndex((note) => note.id === noteId)
-            if (index < 0) return previous
-            const next = [...previous]
-            next[index] = { ...next[index], externalPath }
-            return next
-          })
-        }
-      } catch (error) {
-        console.error('[external-note] saveExternalNoteToFile fallback loadNote failed', { noteId, error })
-      }
-    }
-
-    if (!externalPath) {
-      console.error('[external-note] saveExternalNoteToFile missing externalPath', { noteId, noteSummary: summary })
-      return
-    }
-
-    const currentText = readEditorText()
-
-    /**
-     * Whether the reader has typed since this save took its snapshot above.
-     *
-     * `currentText` is a photograph of the document taken before a long chain
-     * of awaits: a SHA-256 of the whole note, a file write with a read-back
-     * verification, an IPC round trip, and a database save. On a large note
-     * that chain runs for hundreds of milliseconds or more, and the reader is
-     * still typing through all of it.
-     *
-     * Every write-back below used to publish that photograph unconditionally
-     * -- into the section's text store, and so, by way of
-     * CM6Editor's hydration effect, into the LIVE DOCUMENT. Anything typed
-     * during the save was deleted by it. That is the reported bug: hold Enter
-     * on a large external note and the blank lines are taken back off you, in
-     * one case 54 of them at once, sometimes permanently.
-     *
-     * So the rule is: this save may report what it WROTE, but it may never
-     * roll the editor back to it. The bytes on disk are still correct -- they
-     * are `currentText` -- the note simply has unsaved changes again the
-     * instant the reader types during a save, which is exactly true.
-     */
-    const hasLiveTextMovedOn = (): boolean => (
-      readEditorText() !== currentText
-    )
-
-    console.debug('[external-note] explicit save path starting', {
-      noteId,
-      externalPath,
-      textLength: currentText.length,
-      activeNoteId,
-    })
-
-    // ---- Reconcile with the file BEFORE overwriting it -------------------
-    //
-    // The note's baseline is the last recorded state of the file. If what is
-    // on disk now differs from it, somebody else edited the file since this
-    // app last looked, and the write below is about to destroy that. So it
-    // goes onto the timeline first, stamped with the FILE's own modified time
-    // and marked as coming from disk -- a heavier mark the reader can find and
-    // restore from. Preserving it costs one read; not preserving it costs
-    // somebody else's work.
-    //
-    // Deliberately before the write and not after: a check that runs after the
-    // overwrite can only ever confirm its own handiwork.
-    const baselineText = externalNoteOriginalTextByIdRef.current.get(noteId)
-    try {
-      const diskBefore = await window.thockdownExternalFiles.readFileSnapshot(externalPath)
-      if (diskBefore) {
-        const diskBeforeNormalized = sanitizeDocumentText(diskBefore.content)
-        if (baselineText !== undefined && diskBeforeNormalized !== baselineText) {
-          await window.thockdownNotes.saveNoteSnapshot({
-            id: noteId,
-            content: diskBeforeNormalized,
-            isManual: true,
-            isFromDisk: true,
-            timestamp: new Date(diskBefore.modifiedAtMs).toISOString(),
-          })
-          console.warn('[external-note] file changed on disk since this note last saw it -- preserved on the timeline before overwriting', {
-            noteId,
-            externalPath,
-            diskLength: diskBeforeNormalized.length,
-            baselineLength: baselineText.length,
-            modifiedAtMs: diskBefore.modifiedAtMs,
-          })
-        }
-      }
-    } catch (error) {
-      // A failed reconciliation must not block the save -- the reader's own
-      // content is the thing that must not be lost here.
-      console.error('[external-note] pre-write disk reconciliation failed', { noteId, externalPath, error })
-    }
-
-    let diskSanityText: string | null = null
-    // The file's own modified time as of the post-write read, so the baseline
-    // snapshot recorded below is stamped with when the FILE changed rather
-    // than when this code happened to run.
-    let diskSanityModifiedAtMs: number | null = null
-    let writeSucceeded = false
-    let writeAttemptedViaNoteApi = false
-    let writeAttemptedViaExternalApi = false
-
-    let syncedSummary: NoteSummary | null = null
-    try {
-      writeAttemptedViaNoteApi = true
-      writeSucceeded = await window.thockdownNotes.syncExternalNoteToFile({ id: noteId, content: currentText })
-      console.debug('[external-note] syncExternalNoteToFile result', { noteId, externalPath, writeSucceeded })
-      if (writeSucceeded) {
-        syncedSummary = await window.thockdownNotes.updateExternalNoteState({ id: noteId, hasUnsavedChanges: false, syncMode: true })
-      }
-    } catch (error) {
-      console.error('[external-note] syncExternalNoteToFile exception', { noteId, externalPath, error })
-    }
-
-    if (!writeSucceeded) {
-      try {
-        writeAttemptedViaExternalApi = true
-        writeSucceeded = await window.thockdownExternalFiles.writeFileContent(externalPath, currentText)
-        console.debug('[external-note] writeFileContent fallback result', { noteId, externalPath, writeSucceeded })
-        if (writeSucceeded) {
-          syncedSummary = await window.thockdownNotes.updateExternalNoteState({ id: noteId, hasUnsavedChanges: false, syncMode: true })
-        }
-      } catch (error) {
-        console.error('[external-note] writeFileContent fallback exception', { noteId, externalPath, error })
-      }
-    }
-
-    if (!writeSucceeded) {
-      console.error('[external-note] external save failed, no write method succeeded', {
-        noteId,
-        externalPath,
-        writeAttemptedViaNoteApi,
-        writeAttemptedViaExternalApi,
-      })
-    }
-
-    // Persisted into the database only AFTER the new baseline is recorded
-    // below: the main process's saveNote decides whether an external note
-    // is clean by comparing against its latest from-disk snapshot, so run
-    // before that snapshot it compares against the file as it was BEFORE
-    // this save and stores the note as unsaved -- which is what every
-    // restart then showed, for a file the disk already matched.
-    const persistSavedText = async () => {
-      if (!writeSucceeded || !window.thockdownNotes) return
-      // Nothing is written back into the editor's text, here or below. Only
-      // two cases exist: nothing was typed since the snapshot, and the text
-      // already IS `currentText`; or something was, and writing it would walk
-      // the text BACKWARDS, taking the editor (through its hydration path)
-      // with it. The first write is a no-op and the second is the bug above.
-      try {
-        // An open note is written through its document, with the text it
-        // holds NOW: `currentText` was read before the file write, and a
-        // debounced save of newer typing may have landed since -- writing
-        // `currentText` here would roll the database back under it.
-        const resaving = noteDocuments.resave(noteId)
-        if (resaving) {
-          await resaving
-          return
-        }
-        const savedSummary = await window.thockdownNotes.saveNote({ id: noteId, text: currentText })
-        console.debug('[external-note] saveExternalNoteToFile persisted temp note text into DB', { noteId, externalPath, savedSummary })
-
-        const nextSummary = syncedSummary ?? savedSummary
-        // Typing during the save means the note genuinely HAS unsaved changes
-        // again -- what went to disk is already one edit behind.
-        const normalizedNextSummary = {
-          ...nextSummary,
-          hasUnsavedChanges: hasLiveTextMovedOn(),
-        }
-
-        setNotes((previous) => withSavedNote(previous, normalizedNextSummary, currentText))
-
-      } catch (error) {
-        console.error('[external-note] saveExternalNoteToFile failed to persist temp note in DB', { noteId, externalPath, error })
-      }
-    }
-
-    try {
-      const diskAfter = await window.thockdownExternalFiles.readFileSnapshot(externalPath)
-      console.debug('[external-note] read file after save', { noteId, externalPath, diskContentLength: diskAfter?.content.length ?? null, diskIsNull: diskAfter === null })
-      if (diskAfter !== null) {
-        diskSanityText = diskAfter.content
-        diskSanityModifiedAtMs = diskAfter.modifiedAtMs
-      } else {
-        console.error('[external-note] failed to read disk content for sanity snapshot', { noteId, externalPath })
-      }
-    } catch (error) {
-      console.error('[external-note] failed to read disk content for sanity snapshot', { noteId, externalPath, error })
-    }
-
-    if (diskSanityText === null) {
-      await persistSavedText()
-      return
-    }
-
-    const diskSanityNormalized = sanitizeDocumentText(diskSanityText)
-    const isDiskEqual = currentText === diskSanityNormalized
-
-    try {
-      if (isDiskEqual) {
-        // The file now holds exactly what was written, so THIS is the note's
-        // new baseline -- recorded as a from-disk snapshot carrying the file's
-        // own modified time, which is what every later "has it changed since
-        // it came off disk" question is answered against.
-        await window.thockdownNotes.saveNoteSnapshot({
-          id: noteId,
-          content: currentText,
-          isManual: true,
-          isFromDisk: true,
-          timestamp: diskSanityModifiedAtMs !== null
-            ? new Date(diskSanityModifiedAtMs).toISOString()
-            : undefined,
-        })
-        externalNoteOriginalTextByIdRef.current.set(noteId, currentText)
-        setNotes((previous) => {
-          const index = previous.findIndex((note) => note.id === noteId)
-          if (index < 0) return previous
-
-          const next = [...previous]
-          next[index] = {
-            ...next[index],
-            updatedAtMs: Date.now(),
-          }
-          return next
-        })
-      } else {
-        // The write did not land what was asked of it -- the file holds
-        // something else entirely. Record what is actually there as the
-        // baseline, because that is the truth the next save must reconcile
-        // against, and say so loudly.
-        await window.thockdownNotes.saveNoteSnapshot({
-          id: noteId,
-          content: diskSanityNormalized,
-          isManual: true,
-          isFromDisk: true,
-          timestamp: diskSanityModifiedAtMs !== null
-            ? new Date(diskSanityModifiedAtMs).toISOString()
-            : undefined,
-        })
-        externalNoteOriginalTextByIdRef.current.set(noteId, diskSanityNormalized)
-        console.error('[external-note] disk sanity mismatch after save', { noteId, writeSucceeded })
-      }
-    } catch (error) {
-      console.error('[external-note] failed to persist external note snapshots', { noteId, error })
-    }
-    await persistSavedText()
-  }), [
-    noteDocuments,
-    activeNoteId,
-    notes,
-    activeNoteExternalPathRef,
-    externalNoteOriginalTextByIdRef,
-    readEditorText,
-    setNotes,
-  ])
 
   /** Out of the Trash or the Archive, back where it was (a chapter into its parent's family). */
   const restoreNote = useCallback(async (noteId: string) => {
@@ -415,7 +134,8 @@ export function useNoteProtectionActions({
   const closeExternalNoteWithoutSaving = useCallback(async (noteId: string) => {
     if (!window.thockdownNotes) return
 
-    cancelPendingSave()
+    // Before the deletion, and of THIS note: the active one may be another.
+    noteDocuments.cancelSave(noteId)
 
     externalNoteOriginalTextByIdRef.current.delete(noteId)
 
@@ -431,19 +151,29 @@ export function useNoteProtectionActions({
     } catch (error) {
       console.error('Failed to delete external temp note', error)
     }
-  }, [activeNoteId, cancelPendingSave, externalNoteOriginalTextByIdRef, setNotes, setActiveNoteId, commitEditorText, onNotePermanentlyDeleted])
+  }, [activeNoteId, noteDocuments, externalNoteOriginalTextByIdRef, setNotes, setActiveNoteId, commitEditorText, onNotePermanentlyDeleted])
 
   const handleSaveButtonClick = useCallback(async (noteId: string) => {
-    if (!isExternalNote(notes.find((note) => note.id === noteId)!)) {
-      return
-    }
+    const summary = notes.find((note) => note.id === noteId)
+    if (!summary || !isExternalNote(summary)) return
+    if (!window.thockdownNotes || !window.thockdownExternalFiles) return
 
     if (activeNoteId !== noteId) {
       await activateNote(noteId)
     }
 
-    await saveExternalNoteToFile(noteId)
-  }, [activateNote, activeNoteId, notes, saveExternalNoteToFile])
+    try {
+      await saveExternalNote(noteId, {
+        noteDocuments,
+        externalFiles: window.thockdownExternalFiles,
+        notes: window.thockdownNotes,
+        onBaseline: (id, text) => externalNoteOriginalTextByIdRef.current.set(id, text),
+        onSaved: (saved, text) => setNotes((previous) => withSavedNote(previous, saved, text)),
+      })
+    } catch (error) {
+      console.error('Failed to save external note', error)
+    }
+  }, [activateNote, activeNoteId, externalNoteOriginalTextByIdRef, noteDocuments, notes, setNotes])
 
   const handleCloseButtonClick = useCallback((noteId: string) => {
     void closeExternalNoteWithoutSaving(noteId)

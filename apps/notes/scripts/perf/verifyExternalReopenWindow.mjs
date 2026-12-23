@@ -62,8 +62,6 @@ try {
       window.thockdownExternalFiles = {
         getFileBasename: async () => 'big.md',
         readFileSnapshot: async () => ({ content: big, modifiedAtMs: 1_700_000_000_000 }),
-        readFileContent: async () => big,
-        writeFileContent: async () => true,
         getPendingFilePaths: async () => [],
         onOpenFile: () => () => {},
       }

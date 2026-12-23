@@ -139,7 +139,6 @@ export interface EditorSectionProps extends Omit<SectionEditorAreaProps,
   reportSectionHandle: (sectionId: string, handle: SectionHandle) => void
 
   externalNoteOriginalTextByIdRef: MutableRefObject<Map<string, string>>
-  activeNoteExternalPathRef: MutableRefObject<string | null>
 
   queueAppStateSaveStable: (selectedNoteId: string | null) => void
   updateActiveNoteTitlePreviewStable: (nextText: string) => void
@@ -244,7 +243,6 @@ export function EditorSection(rawProps: EditorSectionProps) {
   registerSectionHandle,
   reportSectionHandle,
   externalNoteOriginalTextByIdRef,
-  activeNoteExternalPathRef,
   queueAppStateSaveStable,
   updateActiveNoteTitlePreviewStable,
   saveSelectedNoteState,
@@ -834,7 +832,6 @@ export function EditorSection(rawProps: EditorSectionProps) {
       const originalText = baselineRow ? sanitizeDocumentText(baselineRow.content) : hydratedText
 
       externalNoteOriginalTextByIdRef.current.set(loaded.id, originalText)
-      activeNoteExternalPathRef.current = loaded.externalPath ?? null
     }
     logStep('external note setup', externalStart)
 
@@ -885,7 +882,6 @@ export function EditorSection(rawProps: EditorSectionProps) {
     saveSelectedNoteState,
     sectionId,
     updateEditModeSnapshotCache,
-    activeNoteExternalPathRef,
     commitEditorText,
     editModeSnapshotByNoteIdRef,
     externalNoteOriginalTextByIdRef,
@@ -1227,17 +1223,14 @@ export function EditorSection(rawProps: EditorSectionProps) {
   } = useNoteProtectionActions({
     notes,
     activeNoteId,
-    readEditorText,
     setNotes,
     setActiveNoteId,
     commitEditorText,
     activateNote,
     flushPendingSaveNow,
-    cancelPendingSave,
     persistenceReady,
     refreshNotes,
     noteTransitionLockRef,
-    activeNoteExternalPathRef,
     externalNoteOriginalTextByIdRef,
     noteDocuments,
     onNotePermanentlyDeleted: evictPermanentlyDeletedNoteCaches,

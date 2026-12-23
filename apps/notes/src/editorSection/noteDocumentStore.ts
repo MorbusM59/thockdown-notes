@@ -142,7 +142,7 @@ export interface NoteDocumentStore {
   publish: (viewId: string, noteId: string, text: string, from?: { previousText: string; edit: EditorTextEdit | null }) => void
   /** Debounces a write of the view's note, made by `writer` when it fires (rule 2). */
   scheduleSave: (viewId: string, writer: NoteDocumentWriter) => void
-  /** Starts any debounced write of the note now, and resolves once every write of it so far has finished. */
+  /** Starts any debounced or failed write of the note now, and resolves once every write of it so far has finished. */
   flushSave: (noteId: string) => Promise<void>
   /** Drops a debounced write of the note that has not started. */
   cancelSave: (noteId: string) => void
@@ -232,6 +232,11 @@ export function createNoteDocumentStore(options: NoteDocumentStoreOptions = {}):
     }
   }
 
+  /** The store's own way to write a note, for when no view asked or the one that did is gone. */
+  const storeWriter = (entry: DocumentEntry): DocumentEntry['writer'] => (
+    persist ? { viewId: null, write: (current) => persist(entry.noteId, current) } : null
+  )
+
   const notify = (entry: DocumentEntry, event: NoteDocumentEvent, exceptViewId: string | null) => {
     // A copy: a listener may unbind (a removed note) while this runs.
     for (const [viewId, listener] of [...entry.views]) {
@@ -282,7 +287,7 @@ export function createNoteDocumentStore(options: NoteDocumentStoreOptions = {}):
     // it is gone (its caches, its callbacks); the store's own writer writes
     // the same text.
     if (entry.writer?.viewId === viewId && persist) {
-      entry.writer = { viewId: null, write: (current) => persist(noteId, current) }
+      entry.writer = storeWriter(entry)
     }
     dropIfUnneeded(entry)
   }
@@ -311,8 +316,10 @@ export function createNoteDocumentStore(options: NoteDocumentStoreOptions = {}):
         if (entry.sentText === text) entry.sentText = null
         // Kept for the next write rather than retried on a timer: a write
         // that failed once will fail again until something changes, and the
-        // next edit, flush or `flushAll` is that something.
-        entry.writer ??= writer
+        // next edit, flush or `flushAll` is that something. Not the writer
+        // of a view that left meanwhile (see `unbind`).
+        const requesterLeft = writer.viewId !== null && !entry.views.has(writer.viewId)
+        entry.writer ??= (requesterLeft ? storeWriter(entry) : null) ?? writer
         console.error('[note-documents] failed to write a note', { noteId: entry.noteId, error })
         return
       }
@@ -325,6 +332,13 @@ export function createNoteDocumentStore(options: NoteDocumentStoreOptions = {}):
       entry.writesInFlight -= 1
       dropIfUnneeded(entry)
     })
+  }
+
+  /** Starts a write now if one is debouncing or the last one failed. */
+  const writeUnsaved = (entry: DocumentEntry) => {
+    if (entry.saveTimer !== null) clearTimer(entry.saveTimer)
+    if (entry.text !== entry.sentText) entry.writer ??= storeWriter(entry)
+    startWrite(entry)
   }
 
   return {
@@ -434,10 +448,8 @@ export function createNoteDocumentStore(options: NoteDocumentStoreOptions = {}):
     flushSave(noteId) {
       const entry = documents.get(noteId)
       if (!entry) return Promise.resolve()
-      if (entry.saveTimer !== null) {
-        clearTimer(entry.saveTimer)
-        startWrite(entry)
-      }
+      // A write under way already carries the text; it is waited for, not doubled.
+      if (entry.saveTimer !== null || entry.writesInFlight === 0) writeUnsaved(entry)
       return entry.writes
     },
 
@@ -462,7 +474,7 @@ export function createNoteDocumentStore(options: NoteDocumentStoreOptions = {}):
         // Not the debounce: a change from outside is one step, and its caller
         // usually flushes straight after. A view's own writer queued for the
         // same note is kept -- it writes the same document.
-        entry.writer ??= { viewId: null, write: (current) => persist(noteId, current) }
+        entry.writer ??= storeWriter(entry)
         if (entry.saveTimer !== null) clearTimer(entry.saveTimer)
         startWrite(entry)
       }
@@ -473,20 +485,14 @@ export function createNoteDocumentStore(options: NoteDocumentStoreOptions = {}):
       const entry = documents.get(noteId)
       if (!entry || !persist) return null
       entry.sentText = null
-      entry.writer ??= { viewId: null, write: (current) => persist(noteId, current) }
+      entry.writer ??= storeWriter(entry)
       if (entry.saveTimer !== null) clearTimer(entry.saveTimer)
       startWrite(entry)
       return entry.writes
     },
 
     flushAll() {
-      for (const entry of [...documents.values()]) {
-        if (entry.saveTimer !== null) clearTimer(entry.saveTimer)
-        if (entry.text !== entry.sentText) {
-          entry.writer ??= persist ? { viewId: null, write: (current) => persist(entry.noteId, current) } : null
-        }
-        startWrite(entry)
-      }
+      for (const entry of [...documents.values()]) writeUnsaved(entry)
       // A failed write has already been reported and keeps its entry; what
       // the caller waits for is that nothing is still under way.
       return Promise.all([...documents.values()].map((entry) => entry.writes.then(() => {}, () => {}))).then(() => {})

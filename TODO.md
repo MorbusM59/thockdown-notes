@@ -54,11 +54,9 @@
 Found by reading the code; each is checked against a failing test before it is fixed, and its line is deleted when the fix lands.
 
 **A reader's text or file can be lost**
-- [ ] Saving an external note writes the text the SLOT shows once the note was activated, not the note's own: a second switch in between puts another note's text into the file. (`useNoteProtectionActions.ts`)
 - [ ] Markdown export overwrites a file of the same name; PDF export does not. (`main.ts`, `exportMarkdown`)
 - [ ] An `app-state.json` that cannot be read (locked, damaged) loads as the defaults, and the next save writes them over it. The same for the spell checker's word lists. (`stateService.ts`, `spellCheckDictionaries.ts`)
 - [ ] Ticking an Open Items box writes the source note behind an open document's back, so that note's next save undoes the tick or loses typing. (`noteLifecycleService.ts`, `performOpenItemToggle`)
-- [ ] Closing one external note cancels the ACTIVE note's pending save; `flushSave` does not retry a failed write though it says it does; a failed write can run a departed slot's writer. (`useNoteProtectionActions.ts`, `noteDocumentStore.ts`)
 - [ ] A full disk at the launch backup stops the app from starting, and launching with a damaged database rotates the good backups away. (`databaseService.ts`, `keepLaunchBackup`)
 
 **Wrong state**

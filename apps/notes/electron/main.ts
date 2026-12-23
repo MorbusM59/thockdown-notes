@@ -10,7 +10,7 @@ import { Readable } from 'node:stream'
 import { moveLegacyDevData } from './legacyDevDataMove'
 import { NoteLifecycleService } from './noteLifecycleService'
 import { ExternalFileWatcher } from './externalFileWatcher'
-import { readTextFile, saveTextFile } from './textFile'
+import { readTextFile } from './textFile'
 import { createQuitRoutine, createRequestTracker, within } from './quitRoutine'
 import { FILE_SYNC_CHANNELS, type FileSyncApi } from '../src/shared/fileSync'
 import { BACKUP_MANIFEST_NAME } from '../src/shared/notesBackup'
@@ -1092,16 +1092,6 @@ function registerIpcHandlers() {
       const record = databaseService.getNoteRecord(noteId);
       if (!record?.isTemp || !record.externalPath || !isOpenableExternalFile(record.externalPath)) return null;
       return readExternalFileSnapshot(normalizeExternalFilePath(record.externalPath));
-    },
-    writeFileContent: async (_event, filePath: unknown, content: unknown) => {
-      if (typeof filePath !== 'string' || typeof content !== 'string') return false;
-      if (!isOpenableExternalFile(filePath)) return false;
-      const normalizedPath = normalizeExternalFilePath(filePath);
-      try {
-        return await saveTextFile(normalizedPath, content);
-      } catch {
-        return false;
-      }
     },
     watchNoteFiles: async (_event, noteIds: unknown) => {
       if (!Array.isArray(noteIds) || !databaseService) return;

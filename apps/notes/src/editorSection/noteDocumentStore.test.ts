@@ -665,4 +665,34 @@ describe('noteDocumentStore', () => {
     expect(world.store.resave('closed')).toBeNull()
   })
 
+  it('flushSave writes text whose write failed, with the store\'s writer once its view is gone', async () => {
+    const storeWrites: string[] = []
+    const store = createNoteDocumentStore({
+      setTimer: () => 0,
+      clearTimer: () => {},
+      persist: async (_noteId, text) => { storeWrites.push(text) },
+    })
+    const a = newView('a')
+    const b = newView('b')
+    bound(store, 'a', store.beginLoad('n'), 'one', attachView(a))
+    bound(store, 'b', store.beginLoad('n'), 'one', attachView(b))
+    let refuse: () => void = () => {}
+    let viewWrites = 0
+    store.publish('a', 'n', 'one two')
+    store.scheduleSave('a', () => new Promise((_resolve, reject) => {
+      viewWrites += 1
+      refuse = () => reject(new Error('disk full'))
+    }))
+    const failing = store.flushSave('n')
+    await Promise.resolve()
+    store.unbind('a')
+    refuse()
+    await failing
+    expect(storeWrites).toEqual([])
+    await store.flushSave('n')
+    expect(storeWrites).toEqual(['one two'])
+    expect(viewWrites).toBe(1)
+    await store.flushSave('n')
+    expect(storeWrites).toEqual(['one two'])
+  })
 })

@@ -1,7 +1,7 @@
 import { sanitizeDocumentText } from '@thockdown/visualizer/shared/textSanitization'
 import { reconcileExternalFile } from '../shared/externalFileReconcile'
 import type { ExternalFilesApi } from '../shared/externalFiles'
-import type { NoteLifecycleApi, NoteSummaryWithContent } from '../shared/noteLifecycle'
+import type { NoteLifecycleApi, NoteSummary, NoteSummaryWithContent } from '../shared/noteLifecycle'
 import type { NoteDocumentStore } from './noteDocumentStore'
 
 const turns = new Map<string, Promise<unknown>>()
@@ -130,4 +130,88 @@ export function installExternalFileSync(options: ExternalFileSyncOptions): () =>
     unsubscribeChanged()
     void externalFiles.watchNoteFiles([]).catch(() => {})
   }
+}
+
+export interface ExternalNoteSaveOptions {
+  noteDocuments: Pick<NoteDocumentStore, 'read' | 'resave'>
+  externalFiles: Pick<ExternalFilesApi, 'readNoteFile'>
+  notes: Pick<NoteLifecycleApi, 'loadNote' | 'getFromDiskBaseline' | 'saveNoteSnapshot' | 'syncExternalNoteToFile' | 'saveNote'>
+  /** The note's file was recorded as holding `text` -- its new baseline. */
+  onBaseline: (noteId: string, text: string) => void
+  /** A note no slot shows was written to the database (an open one's write is the document store's to report). */
+  onSaved: (summary: NoteSummary, text: string) => void
+}
+
+/**
+ * Writes an external note into its file, at the reader's request. False when
+ * the file could not be written; the note then stays unsaved.
+ *
+ * Everything is looked up by the note's id: the text from its document, or
+ * the database when no slot shows it, and the file by the main process. A
+ * slot's own text is not the note's (it may have moved on to another note by
+ * the time this runs, and saving that put one note's text in another's file).
+ *
+ * Nothing is written back into the document. The save takes many awaits and
+ * the reader types through all of them; what it wrote is the text it read at
+ * the start, and a note typed into since is unsaved again, which `resave`
+ * finds by judging the live text against the new baseline.
+ */
+export function saveExternalNote(noteId: string, options: ExternalNoteSaveOptions): Promise<boolean> {
+  const { noteDocuments, externalFiles, notes, onBaseline, onSaved } = options
+  // In the note's turn with the file: the watcher reports this save's own
+  // write, and reconciling it before the new baseline is recorded would take
+  // the reader's save for a conflict.
+  return withExternalFileTurn(noteId, async () => {
+    const text = noteDocuments.read(noteId) ?? (await notes.loadNote({ id: noteId })).text
+
+    const recordFile = async (file: { content: string; modifiedAtMs: number }): Promise<string> => {
+      const content = sanitizeDocumentText(file.content)
+      await notes.saveNoteSnapshot({
+        id: noteId,
+        content,
+        isManual: true,
+        isFromDisk: true,
+        timestamp: new Date(file.modifiedAtMs).toISOString(),
+      })
+      onBaseline(noteId, content)
+      return content
+    }
+
+    // A version of the file this app has not seen goes on the timeline
+    // before it is overwritten. Failing at that must not stop the save: the
+    // reader's own text is what must not be lost here.
+    let fileHoldsText = false
+    try {
+      const before = await externalFiles.readNoteFile(noteId)
+      if (before) {
+        const held = sanitizeDocumentText(before.content)
+        const baseline = await notes.getFromDiskBaseline({ id: noteId })
+        if (!baseline || sanitizeDocumentText(baseline.content) !== held) await recordFile(before)
+        fileHoldsText = held === text
+      }
+    } catch (error) {
+      console.error('[external-files] could not record the file before saving over it', { noteId, error })
+    }
+
+    // A file that already says what the note says is left alone: writing it
+    // could only take out what a note cannot hold (a tab, an emoji).
+    if (!fileHoldsText) {
+      if (!(await notes.syncExternalNoteToFile({ id: noteId, content: text }))) {
+        console.error('[external-files] could not write a note into its file', { noteId })
+        return false
+      }
+      const after = await externalFiles.readNoteFile(noteId)
+      if (after && await recordFile(after) !== text) {
+        console.error('[external-files] the file holds something else after the save', { noteId })
+      }
+    }
+
+    // Last, because main's saveNote calls the note clean by comparing it
+    // with the newest from-disk snapshot: before that one was recorded it
+    // would store the note as unsaved.
+    const resaving = noteDocuments.resave(noteId)
+    if (resaving) await resaving
+    else onSaved(await notes.saveNote({ id: noteId, text }), text)
+    return true
+  })
 }

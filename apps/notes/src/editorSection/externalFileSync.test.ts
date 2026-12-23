@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { installExternalFileSync } from './externalFileSync'
+import { installExternalFileSync, saveExternalNote } from './externalFileSync'
 import { createNoteDocumentStore, type NoteDocumentEvent } from './noteDocumentStore'
-import type { NoteSummaryWithContent } from '../shared/noteLifecycle'
+import type { NoteDocument, NoteSummary, NoteSummaryWithContent } from '../shared/noteLifecycle'
 
 /**
  * A note database and a file system in memory, around a real document store.
@@ -82,7 +82,42 @@ function createWorld() {
     save(noteId, text)
   }
 
+  /** The reader's save of an external note; `writing` runs as the file is written. */
+  const saveToFile = (noteId: string, writing: { fails?: boolean; during?: () => void } = {}) => saveExternalNote(noteId, {
+    noteDocuments,
+    externalFiles: {
+      readNoteFile: async (id) => (files.has(id) ? { content: files.get(id)!, modifiedAtMs: 1_000 } : null),
+    },
+    notes: {
+      loadNote: async ({ id }) => ({ id, text: db.get(id)!.text }) as NoteDocument,
+      getFromDiskBaseline: async ({ id }) => {
+        const content = db.get(id)?.fromDisk.at(-1)
+        return content === undefined ? null : { content, timestamp: '' }
+      },
+      saveNoteSnapshot: async ({ id, content, isFromDisk }) => {
+        if (isFromDisk) db.get(id)!.fromDisk.push(content)
+        return 1
+      },
+      syncExternalNoteToFile: async ({ id, content }) => {
+        writing.during?.()
+        if (writing.fails) return false
+        fileWrites.push(id)
+        files.set(id, content)
+        for (const listener of fileListeners) listener(id)
+        return true
+      },
+      saveNote: async ({ id, text }) => {
+        save(id, text)
+        return { id } as NoteSummary
+      },
+    },
+    onBaseline: (id, text) => baselines.set(id, text),
+    onSaved: (summary, text) => summaries.push({ id: summary.id, text }),
+  })
+  const fileWrites: string[] = []
+
   return {
+    saveToFile, fileWrites,
     noteDocuments, files, db, watched, baselines, conflicts, summaries, events, stop,
     open, settle, fileChanged, external, type,
     holdSnapshot: (callback: (() => void) | null) => { beforeSnapshotLands = callback },
@@ -195,5 +230,79 @@ describe('installExternalFileSync', () => {
     world.fileChanged('n', 'edited elsewhere')
     await world.settle()
     expect(world.noteDocuments.read('n')).toBe('from file')
+  })
+})
+
+describe('saveExternalNote', () => {
+  it('writes the note\'s own text and leaves it clean, with no conflict from its own write', async () => {
+    const world = createWorld()
+    world.external('n', 'from file')
+    world.open('n')
+    await world.settle()
+    world.type('n', 'a', 'mine')
+    expect(await world.saveToFile('n')).toBe(true)
+    await world.settle()
+    expect(world.files.get('n')).toBe('mine')
+    expect(world.db.get('n')).toMatchObject({ text: 'mine', fromDisk: ['from file', 'mine'], unsaved: false })
+    expect(world.conflicts.size).toBe(0)
+  })
+
+  it('saves a note no slot shows from the database, whatever the slot shows instead', async () => {
+    const world = createWorld()
+    world.external('n', 'from file')
+    world.external('other', 'another note')
+    world.db.get('n')!.text = 'edited, then closed'
+    world.open('other')
+    await world.settle()
+    await world.saveToFile('n')
+    expect(world.files.get('n')).toBe('edited, then closed')
+    expect(world.files.get('other')).toBe('another note')
+    expect(world.db.get('n')!.unsaved).toBe(false)
+    expect(world.summaries).toEqual([{ id: 'n', text: 'edited, then closed' }])
+  })
+
+  it('puts a version of the file it had not seen on the timeline before writing over it', async () => {
+    const world = createWorld()
+    world.external('n', 'from file')
+    world.db.get('n')!.text = 'mine'
+    world.files.set('n', 'edited elsewhere')
+    await world.saveToFile('n')
+    expect(world.db.get('n')!.fromDisk).toEqual(['from file', 'edited elsewhere', 'mine'])
+  })
+
+  it('keeps what is typed while the file is being written, as an unsaved edit', async () => {
+    const world = createWorld()
+    world.external('n', 'from file')
+    world.open('n')
+    await world.settle()
+    world.type('n', 'a', 'mine')
+    await world.saveToFile('n', { during: () => world.type('n', 'a', 'mine and more') })
+    await world.settle()
+    expect(world.files.get('n')).toBe('mine')
+    expect(world.noteDocuments.read('n')).toBe('mine and more')
+    expect(world.db.get('n')).toMatchObject({ text: 'mine and more', unsaved: true })
+  })
+
+  it('leaves the note unsaved when the file cannot be written', async () => {
+    const world = createWorld()
+    world.external('n', 'from file')
+    world.open('n')
+    await world.settle()
+    world.type('n', 'a', 'mine')
+    expect(await world.saveToFile('n', { fails: true })).toBe(false)
+    expect(world.db.get('n')).toMatchObject({ text: 'mine', fromDisk: ['from file'], unsaved: true })
+  })
+
+  it('does not write a file that already says what the note says', async () => {
+    const world = createWorld()
+    // A tab is something a note cannot hold: writing the note back would take it out.
+    world.external('n', 'a   b')
+    world.files.set('n', 'a\tb')
+    world.open('n')
+    await world.settle()
+    expect(await world.saveToFile('n')).toBe(true)
+    expect(world.fileWrites).toEqual([])
+    expect(world.files.get('n')).toBe('a\tb')
+    expect(world.db.get('n')!.unsaved).toBe(false)
   })
 })

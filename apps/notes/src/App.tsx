@@ -1751,7 +1751,6 @@ function App() {
   // app looking "half broken" (no active note, so word count/timeline/tag
   // input all stayed empty) with no indication anything was wrong.
   const [bootstrapError, setBootstrapError] = useState<string | null>(null)
-  const activeNoteExternalPathRef = useRef<string | null>(null)
   const [persistenceReady, setPersistenceReady] = useState(false)
   // Seeded at the shell's own minimum; the real width lands on the first
   // ResizeObserver callback (see appShellMinWidthPx).
@@ -9820,7 +9819,6 @@ ${markdownHtml}
                   registerSectionHandle={registerSectionHandle}
                   reportSectionHandle={reportSectionHandle}
                   externalNoteOriginalTextByIdRef={externalNoteOriginalTextByIdRef}
-                  activeNoteExternalPathRef={activeNoteExternalPathRef}
                   queueAppStateSaveStable={queueAppStateSaveStable}
                   updateActiveNoteTitlePreviewStable={updateActiveNoteTitlePreviewStable}
                   saveSelectedNoteState={saveSelectedNoteState}
