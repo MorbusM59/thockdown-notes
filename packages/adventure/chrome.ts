@@ -25,7 +25,7 @@
 // progress toward it is not. Showing a number computed from an unresolved
 // rule would make the rule look decided.
 
-import type { EscapeMenuChromeGauge, EscapeMenuChromePill, EscapeMenuModeChrome, EscapeMenuReadout } from '../escapeMenu/escapeMenuContract'
+import type { EscapeMenuChromeGauge, EscapeMenuChromePill, EscapeMenuModeChrome, EscapeMenuReadout } from '@thockdown/interaction/escapeMenu/escapeMenuContract'
 import { moteBalance, statPointProgress, statPointsAvailable, statPointStanding } from './model/motes'
 import { famePointProgress, famePointsAvailable, famePointStanding, goldBalance } from './model/gold'
 import { displayEncounter } from './stages/levelProgress'

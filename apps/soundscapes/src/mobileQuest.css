@@ -26,10 +26,6 @@
   font-size: 0.85em;
   opacity: 0.7;
 }
-/* The game's text markup (NarrationSpans.tsx), as the desktop's bars draw it. */
-.escape-menu-narration-text { white-space: pre-wrap; }
-.escape-menu-narration-strong { font-weight: 600; }
-.escape-menu-narration-em { font-style: italic; }
 
 /* The dock (QuestDock.tsx) is the dashboard's in every measure
    (soundkeeper.css); all it adds is an icon with its figure. Beside each

@@ -2,20 +2,20 @@
  * THOCKQUEST ON THE PHONE, in the Soundkeeper's own frame: the tab selector,
  * the page, the scrollbar (the level's progress, QuestTrack.tsx) and the dock
  * (QuestDock.tsx). The game itself is the desktop's, unchanged
- * (apps/notes/src/adventure, reached through useAdventureEscapeMenu.ts): this
+ * (packages/adventure, reached through useAdventureEscapeMenu.ts): this
  * file draws the mode the desktop's ring draws.
  */
 import { type MutableRefObject, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { SidebarFrame } from '@thockdown/interaction/SidebarFrame'
 import { installTouchScroll } from '@thockdown/interaction/touchScroll'
-import { THOCKQUEST } from '../../notes/src/adventure/content'
-import { levelTrack } from '../../notes/src/adventure/levelTrack'
-import { activeGame, profileOf, withTuning, type GameSave } from '../../notes/src/adventure/model/gameState'
-import { sanitizeGameSave } from '../../notes/src/adventure/save'
-import { useAdventureEscapeMenu } from '../../notes/src/adventure/useAdventureEscapeMenu'
-import type { EscapeMenuMode } from '../../notes/src/escapeMenu/escapeMenuContract'
-import { narrationText, parseNarration, splitNarration } from '../../notes/src/escapeMenu/narrationMarkup'
-import { NarrationSpans } from '../../notes/src/escapeMenu/NarrationSpans'
+import { THOCKQUEST } from '@thockdown/adventure/content'
+import { levelTrack } from '@thockdown/adventure/levelTrack'
+import { activeGame, profileOf, withTuning, type GameSave } from '@thockdown/adventure/model/gameState'
+import { sanitizeGameSave } from '@thockdown/adventure/save'
+import { useAdventureEscapeMenu } from '@thockdown/adventure/useAdventureEscapeMenu'
+import type { EscapeMenuMode } from '@thockdown/interaction/escapeMenu/escapeMenuContract'
+import { narrationText, parseNarration, splitNarration } from '@thockdown/interaction/escapeMenu/narrationMarkup'
+import { NarrationSpans } from '@thockdown/interaction/escapeMenu/NarrationSpans'
 import { QuestDock, type QuestFold, type QuestPage } from './QuestDock'
 import { QuestTrack } from './QuestTrack'
 import './mobileQuest.css'

@@ -11,7 +11,7 @@ import { describe, expect, it } from 'vitest'
 
 import { THOCKQUEST } from '../content'
 import { moveLines } from './characterCreation'
-import { DETAIL_SEPARATOR, narrationText, parseNarration } from '../../escapeMenu/narrationMarkup'
+import { DETAIL_SEPARATOR, narrationText, parseNarration } from '@thockdown/interaction/escapeMenu/narrationMarkup'
 
 const CLASSES = THOCKQUEST.combatClasses
 

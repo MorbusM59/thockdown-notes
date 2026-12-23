@@ -1,4 +1,4 @@
-import type { LevelTrack } from '../../notes/src/adventure/levelTrack'
+import type { LevelTrack } from '@thockdown/adventure/levelTrack'
 
 /**
  * THE GAME'S PROGRESS, in the page scrollbar's slot (PageScrollbar.tsx): the

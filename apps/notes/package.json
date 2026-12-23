@@ -24,6 +24,7 @@
     "@codemirror/state": "6.7.6",
     "@codemirror/view": "^6.43.7",
     "@fortawesome/fontawesome-free": "^7.2.0",
+    "@thockdown/adventure": "*",
     "@thockdown/audio": "*",
     "@thockdown/interaction": "*",
     "@thockdown/look": "*",

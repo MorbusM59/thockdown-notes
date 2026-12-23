@@ -21,7 +21,7 @@ import type { BeatSettings } from '@thockdown/visualizer/shared/beatSettings';
 import type { FlashShapePreferences } from '@thockdown/visualizer/shared/flashing';
 import type { TooltipSettings } from './tooltipSettings';
 import type { InvokeChannels } from '@thockdown/visualizer/shared/ipcContract';
-import type { GameSave } from '../adventure/model/gameState';
+import type { GameSave } from '@thockdown/adventure/model/gameState';
 import type { SlotOverlay } from './slotOverlay';
 import type { TextureMaterialsBySurface, TextureSurfaceKey } from '@thockdown/look/textureTypes';
 import type { GlazeSettings } from '@thockdown/look/glaze';
@@ -321,7 +321,7 @@ export interface PersistedMenuState {
    */
   emptySceneStepBySection?: Record<string, number>;
   /**
-   * The saved adventure game (src/adventure), or null when there is none.
+   * The saved adventure game (packages/adventure), or null when there is none.
    * Structurally sanitized on both sides of the bridge -- sanitizeMenu in
    * electron/stateService.ts for the real app, and again in App.tsx's
    * restore, since the browser-mode mock never calls sanitizeMenu at all.

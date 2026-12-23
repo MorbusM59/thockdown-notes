@@ -19,7 +19,7 @@ import {
 } from '../escapeMenu/menuSounds'
 import { useNonPassiveWheel } from '@thockdown/interaction/useNonPassiveWheel'
 import type { EscapeHoldRingParams } from './escapeHoldRingLayout'
-import type { EscapeMenuContribution } from '../escapeMenu/escapeMenuContract'
+import type { EscapeMenuContribution } from '@thockdown/interaction/escapeMenu/escapeMenuContract'
 import { directionFromKey } from './escapeHoldDirection'
 import { angleAbout, offsetDeltaForAngle, offsetVelocity, swipeLanding } from './escapeHoldSwipe'
 import { installTouchSwipe, VELOCITY_WINDOW_MS, type SwipeSample } from '@thockdown/interaction/touchScroll'

@@ -78,7 +78,7 @@ try {
   await page.waitForSelector('.chapter-bar-display .escape-menu-choice-detail, .chapter-bar-display .escape-menu-narration')
   await page.waitForTimeout(500)
 
-  const icons = [...iconsUnder(path.join(APP_ROOT, 'src/adventure'))].sort()
+  const icons = [...iconsUnder(path.join(APP_ROOT, '../../packages/adventure'))].sort()
   const measured = await page.evaluate(({ icons }) => {
     const strip = document.querySelector('.chapter-bar-display') as HTMLElement
     const probe = (html: string) => {

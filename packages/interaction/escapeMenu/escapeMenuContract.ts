@@ -5,7 +5,7 @@
 // The ring already had one job: show whichever of a fixed set of note
 // actions are currently available, run one, and close. That model has no
 // room for a feature that takes the ring over for a while and keeps taking
-// input -- the adventure game (src/adventure) is the first, but nothing in
+// input -- the adventure game (packages/adventure) is the first, but nothing in
 // this file knows about it, and nothing about it is game-shaped. A future
 // note-picker, a confirm/cancel prompt, or a multi-step wizard would all
 // use the same two hooks below without the panel gaining a second special

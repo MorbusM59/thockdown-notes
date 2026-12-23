@@ -21,7 +21,7 @@ import {
   type EscapeMenuCell,
   type EscapeMenuContribution,
   type EscapeMenuMode,
-} from '../escapeMenu/escapeMenuContract'
+} from '@thockdown/interaction/escapeMenu/escapeMenuContract'
 import { catalogFor, THOCKQUEST } from './content'
 import { choose, currentScreen, enterEntryScreen, enterInterlude, type DirectorDeps } from './core/director'
 import { activeGame, emptySave, withKeepMark, type GameSave } from './model/gameState'
