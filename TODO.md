@@ -54,13 +54,8 @@
 Found by reading the code; each is checked against a failing test before it is fixed, and its line is deleted when the fix lands.
 
 **Wrong state**
-- [ ] On Windows, a note naming an image or file on another computer (`\\host\share`, `file://host/`) makes Windows contact it, with remote images off. (`main.ts`, `serveLocalImage`; `networkIsolation.ts`)
-- [ ] The desktop's schedule and sleep timer run late after the clock changes or the computer slept. (`App.tsx`)
+- [ ] Needs Joe's decision (images on a network share are shown on purpose today). On Windows, a note naming an image or file on another computer (`\\host\share`, `file://host/`) makes Windows contact it, with remote images off. (`main.ts`, `serveLocalImage`; `networkIsolation.ts`)
 
 **Smaller**
-- [ ] A default layout row retired on start can leave no layout active. (`databaseService.ts`, `retireDefaultCustomRows`)
-- [ ] A layout change made under 400 ms before switching layouts is dropped. (`App.tsx`, `selectLoadoutPreset`)
-- [ ] A file opened from the system while a note is being switched is ignored. (`App.tsx`, the external-file import)
-- [ ] Two snapshots or edits in the same second are not ordered. (`databaseService.ts`, `datetime(...)`)
 - [ ] `npm audit` reports 31 advisories, Vite's dev server among them (a lockfile change, so it goes through a PR).
 

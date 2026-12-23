@@ -128,8 +128,8 @@ export type UiLayoutLoadout = {
 //   sign(id)      -> mode: positive = light, negative = dark
 //   abs(id) 1-5   -> factory presets, rewritten from presets.ts every launch
 //                    unless the reader edited them (`edited`)
-//   abs(id) 6, 7  -> unused (were the old Custom button's default layout and
-//                    the unsaved changes)
+//   abs(id) 6, 7  -> unused (older versions' default custom layout and
+//                    unsaved changes, removed on the next launch)
 //   abs(id) >= 8  -> the reader's own layouts, numbered contiguously
 //
 // Each mode is a PRESET LIST (@thockdown/interaction/presetList.ts, the rule
@@ -144,8 +144,6 @@ export type UiLayoutLoadout = {
 export const FALLBACK_SPELL_CHECK_COLOR = 'rgba(255, 60, 120, 0.85)';
 
 export const LOADOUT_FACTORY_PRESET_COUNT = 5;
-/** The row the unsaved changes were kept in, retired on the next launch. */
-export const LOADOUT_RETIRED_PENDING_ID_ABS = 7;
 export const LOADOUT_FIRST_CUSTOM_ID_ABS = 8;
 // Not a design limit, only a bound on a list nobody should reach.
 export const LOADOUT_MAX_CUSTOM_SLOTS = 100;

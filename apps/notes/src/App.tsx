@@ -114,6 +114,8 @@ import { applyNonOverlappingChanges, createNoteDocumentStore } from './editorSec
 import { DEFAULT_MUSIC_PLAYER_CONFIG, musicPlayerService } from '@thockdown/visualizer/sound/MusicPlayerService'
 import { sanitizeStereoWidth } from '@thockdown/audio/stereoWidth'
 import { registerQuitParticipant, settleForQuit } from './shared/quitParticipants'
+import { createTransitionLock } from './shared/transitionLock'
+import { CLOCK_CHECK_MS, setWallClockTimeout } from './shared/wallClockTimeout'
 import { installExternalFileSync } from './editorSection/externalFileSync'
 import { getNoteListMetaKind } from './shared/noteListMeta'
 import { DEFAULT_CONTINUOUS_DOCUMENT_MAX_BLOCKS } from './editor/documentPosition'
@@ -2326,7 +2328,8 @@ function App() {
       setRunEndsAt(lane.owner !== null && lane.endsInSec !== null ? Date.now() + lane.endsInSec * 1000 - (Date.now() % 1000) : null)
       if (wakes.length === 0) return
       const wait = Math.min(...wakes.map((at) => ((at - second - 1 + SECONDS_PER_WEEK) % SECONDS_PER_WEEK) + 1))
-      handle = window.setTimeout(follow, wait * 1000 - (Date.now() % 1000))
+      // Never one long timeout: it would come late by as long as the computer slept (wallClockTimeout.ts).
+      handle = window.setTimeout(follow, Math.min(wait * 1000 - (Date.now() % 1000), CLOCK_CHECK_MS))
     }
     follow()
     return () => window.clearTimeout(handle)
@@ -2397,7 +2400,7 @@ function App() {
     // LONG early, as at the timer's end.
     const handsOver = sessionRef.current.timerEndsAt === sessionDeadline && sessionRef.current.scheduledId !== null
     const at = handsOver ? sessionDeadline - FADE_LONG_SEC * 1000 : sessionDeadline
-    const handle = window.setTimeout(() => {
+    return setWallClockTimeout(() => {
       const before = sessionRef.current
       sessionRef.current = advance(before, handsOver ? sessionDeadline : Date.now(), before.scheduledId)
       // A run waiting behind the timer takes over by crossfading (AudioControls'
@@ -2408,8 +2411,7 @@ function App() {
         setSoundscapePreferences((current) => (current.enabled ? { ...current, enabled: false } : current))
       }
       publishSession()
-    }, Math.max(0, at - Date.now()))
-    return () => window.clearTimeout(handle)
+    }, at)
   }, [sessionDeadline, runEntryId, publishSession])
   // What the run plays (R2): its entry's soundscape, song set and volumes,
   // whatever the live switches and volumes say; its soundstage is playedSoundstage below.
@@ -2454,8 +2456,7 @@ function App() {
       : timerEndsAt !== null && timerEndFadeSec(activeTimerSeconds(timer)) === FADE_LONG_SEC && !(schedule.enabled && runEntryId !== null) ? timerEndsAt
       : null
     if (endsAt === null) return
-    const handle = window.setTimeout(() => setFadingOut(true), Math.max(0, endsAt - FADE_LONG_SEC * 1000 - Date.now()))
-    return () => window.clearTimeout(handle)
+    return setWallClockTimeout(() => setFadingOut(true), endsAt - FADE_LONG_SEC * 1000)
   }, [runEntry, runEndsAt, timerEndsAt, timer, schedule.enabled, runEntryId])
   const runSetId = runEntry?.setId ?? null
   const runKey = runEntry === null ? null : `${runEntry.id}:${runSetId}`
@@ -2537,7 +2538,7 @@ function App() {
   const layoutEditDebounceRef = useRef<number | null>(null)
   const appStateSaveTimerRef = useRef<number | null>(null)
   const resettingAppStateRef = useRef(false)
-  const noteTransitionLockRef = useRef(false)
+  const [noteTransitionLockRef] = useState(createTransitionLock)
   // Mirrors useSectionTabs' chapterBarMode so buildMenuStateSnapshot (defined
   // earlier than the hook call, since it depends on things the hook itself
   // depends on) can read the latest value without a definition-order cycle.
@@ -3146,12 +3147,17 @@ function App() {
    * `alongside` runs with the later commit rather than being lost.
    */
   const lookSwitchTicketRef = useRef(0)
+  /** The switch last put on screen; another than the ticket means one is still preparing. */
+  const lookSwitchShownRef = useRef(0)
   const lookSwitchAlongsideRef = useRef<Array<() => void>>([])
   const applyEntryToLiveState = useCallback((entry: UiLoadoutEntry, alongside?: () => void) => {
     const ticket = ++lookSwitchTicketRef.current
     if (alongside) lookSwitchAlongsideRef.current.push(alongside)
     const materials = normalizeUiLoadoutForSignature(entry.payload).textureMaterials
-    void prepareLookTextures(lookTextureRequests(materials), textureEnabled).then(() => {
+    void prepareLookTextures(lookTextureRequests(materials), textureEnabled).catch((error) => {
+      // A texture that could not be made is no reason to leave the old look up.
+      console.error('Failed to prepare a layout\'s textures', error)
+    }).then(() => {
       if (ticket !== lookSwitchTicketRef.current) return
       // The controls ease their colours, borders and shadows for hover and
       // press. A layout switch is not one of those: left on, ~80 controls
@@ -3165,6 +3171,7 @@ function App() {
       root.dataset.lookSwitch = ''
       const pendingAlongside = lookSwitchAlongsideRef.current
       lookSwitchAlongsideRef.current = []
+      lookSwitchShownRef.current = ticket
       flushSync(() => {
         for (const run of pendingAlongside) run()
         applyUiLayoutLoadout(entry.payload)
@@ -3174,23 +3181,11 @@ function App() {
     })
   }, [applyUiLayoutLoadout, textureEnabled])
 
-  const selectLoadoutPreset = useCallback(async (id: number) => {
-    if (!window.thockdownLoadouts) return
-    try {
-      const result = await window.thockdownLoadouts.setActive(id)
-      const sign = modeSign(idMode(id))
-      const active = result.entries.find((entry) => entry.id * sign > 0 && entry.isActive)
-      if (active) applyEntryToLiveState(active, () => setUiLoadoutEntries(result.entries))
-      else setUiLoadoutEntries(result.entries)
-    } catch (error) {
-      console.error('Failed to select UI loadout preset', error)
-    }
-  }, [applyEntryToLiveState])
-
   /**
    * The live settings not yet written into the active layout (the debounce
    * below) are written now, so what a create copies, or an action reads, is
-   * what is on screen.
+   * what is on screen, and what the reader changed is in the layout they
+   * changed before another is chosen, or the app quits.
    */
   const flushLayoutEdit = useCallback(async () => {
     if (layoutEditDebounceRef.current === null || !window.thockdownLoadouts) return
@@ -3199,6 +3194,20 @@ function App() {
     const result = await window.thockdownLoadouts.editActive(uiMode, capturedUiLayoutLoadout)
     setUiLoadoutEntries(result.entries)
   }, [uiMode, capturedUiLayoutLoadout])
+
+  const selectLoadoutPreset = useCallback(async (id: number) => {
+    if (!window.thockdownLoadouts) return
+    try {
+      await flushLayoutEdit()
+      const result = await window.thockdownLoadouts.setActive(id)
+      const sign = modeSign(idMode(id))
+      const active = result.entries.find((entry) => entry.id * sign > 0 && entry.isActive)
+      if (active) applyEntryToLiveState(active, () => setUiLoadoutEntries(result.entries))
+      else setUiLoadoutEntries(result.entries)
+    } catch (error) {
+      console.error('Failed to select UI loadout preset', error)
+    }
+  }, [applyEntryToLiveState, flushLayoutEdit])
 
   /**
    * Every layout action goes through here: the rows change, and when the
@@ -3239,10 +3248,10 @@ function App() {
     cancelCustomLoadoutExportHold()
     const cancel = armHold(() => {
       customLoadoutExportHoldRef.current = null
-      void window.thockdownLoadouts?.exportTdlEntry(entryId).catch((error) => console.error('Failed to export custom UI loadout', error))
+      void flushLayoutEdit().then(() => window.thockdownLoadouts?.exportTdlEntry(entryId)).catch((error) => console.error('Failed to export custom UI loadout', error))
     }, HOLD_COMMIT_MS)
     customLoadoutExportHoldRef.current = { pointerId: event.pointerId, cancel }
-  }, [cancelCustomLoadoutExportHold])
+  }, [cancelCustomLoadoutExportHold, flushLayoutEdit])
 
   // The right press is the button's own gesture; no menu ever follows it.
   const handleCustomLoadoutSlotContextMenu = useCallback((event: MouseEvent<HTMLButtonElement>) => {
@@ -3255,11 +3264,12 @@ function App() {
   const exportLayoutsTdl = useCallback(async () => {
     if (!window.thockdownLoadouts) return
     try {
+      await flushLayoutEdit()
       await window.thockdownLoadouts.exportTdl()
     } catch (error) {
       console.error('Failed to export layouts', error)
     }
-  }, [])
+  }, [flushLayoutEdit])
 
   const importLayoutsTdl = useCallback(async () => {
     if (!window.thockdownLoadouts) return
@@ -3283,6 +3293,7 @@ function App() {
     const from = uiModeTargetRef.current ?? uiMode
     const nextMode: UiLoadoutMode = from === 'light' ? 'dark' : 'light'
     uiModeTargetRef.current = nextMode
+    void flushLayoutEdit().catch((error) => console.error('Failed to edit the active UI layout', error))
     const sign = modeSign(nextMode)
     const active = uiLoadoutEntries.find((entry) => entry.id * sign > 0 && entry.isActive)
     const commitMode = () => {
@@ -3291,7 +3302,7 @@ function App() {
     }
     if (active) applyEntryToLiveState(active, commitMode)
     else commitMode()
-  }, [uiMode, uiLoadoutEntries, applyEntryToLiveState])
+  }, [uiMode, uiLoadoutEntries, applyEntryToLiveState, flushLayoutEdit])
 
   /**
    * Steps the current mode's layout to the next (+1) or previous (-1) preset,
@@ -3361,6 +3372,10 @@ function App() {
 
     layoutEditDebounceRef.current = window.setTimeout(() => {
       layoutEditDebounceRef.current = null
+      // The database's active layout is already the one being switched to,
+      // while the settings are still the old one's: writing them would put
+      // the old look into the new layout.
+      if (lookSwitchTicketRef.current !== lookSwitchShownRef.current) return
       void window.thockdownLoadouts?.editActive(uiMode, capturedUiLayoutLoadout)
         .then((result) => setUiLoadoutEntries(result.entries))
         .catch((error) => console.error('Failed to edit the active UI layout', error))
@@ -4433,6 +4448,7 @@ ${markdownHtml}
     }
   }, [
     getActiveSection,
+    noteTransitionLockRef,
     persistenceReady,
   ])
 
@@ -4963,7 +4979,7 @@ ${markdownHtml}
     } finally {
       noteTransitionLockRef.current = false
     }
-  }, [activeSectionId, getActiveSection, persistenceReady, persistMenuStateNow, refreshNotes])
+  }, [activeSectionId, getActiveSection, noteTransitionLockRef, persistenceReady, persistMenuStateNow, refreshNotes])
 
   const createNoteFromClipboardTitle = useCallback(async () => {
     let title: string
@@ -4984,10 +5000,8 @@ ${markdownHtml}
     if (!externalApi || !notesApi) return
     if (!persistenceReady) return
 
-    if (noteTransitionLockRef.current) {
-      return
-    }
-
+    // Asked for by the system or a drop, not aimed at what is on screen: it waits its turn.
+    await noteTransitionLockRef.whenFree()
     noteTransitionLockRef.current = true
     try {
       // Falls back to the active section when the caller has no specific
@@ -5057,7 +5071,7 @@ ${markdownHtml}
     } finally {
       noteTransitionLockRef.current = false
     }
-  }, [getActiveSection, markSectionActive, persistenceReady, refreshNotes])
+  }, [getActiveSection, markSectionActive, noteTransitionLockRef, persistenceReady, refreshNotes])
 
   const enqueueExternalFileImport = useCallback((filePath: string, targetSectionId?: string) => {
     const normalizedPath = filePath.trim()
@@ -8618,6 +8632,7 @@ ${markdownHtml}
     // caret and scroll position.
     [...sectionRegistryRef.current.values()].map((section) => section.persistActiveNoteEditModeStateNow()),
   )), [])
+  useEffect(() => registerQuitParticipant('layout edit', () => (resettingAppStateRef.current ? undefined : flushLayoutEdit())), [flushLayoutEdit])
   useEffect(() => registerQuitParticipant('app state', () => {
     if (resettingAppStateRef.current) return
     // The debounced save is superseded by this one, which carries the same

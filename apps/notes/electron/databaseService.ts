@@ -25,7 +25,6 @@ import {
   idMode,
   modeSign,
   LOADOUT_FACTORY_PRESET_COUNT,
-  LOADOUT_RETIRED_PENDING_ID_ABS,
   LOADOUT_FIRST_CUSTOM_ID_ABS,
   LOADOUT_MAX_CUSTOM_SLOTS,
   FALLBACK_SPELL_CHECK_COLOR,
@@ -1298,7 +1297,7 @@ export class DatabaseService {
       SELECT n.id, n.title, n.createdAt, n.updatedAt, n.contentChecksum, n.isTemp, n.externalPath, n.hasUnsavedChanges, n.syncMode, n.assignedId, n.previewBlockCache, n.chapterOnly, n.isAutoToc, n.isAutoOpenItems, n.isTimeless, c.parentNoteId AS chapterParentId, c.chapterId AS chapterId, n.detachedChapterParentId AS detachedChapterParentId
       FROM notes n
       LEFT JOIN chapters c ON c.chapterNoteId = n.id
-      ORDER BY datetime(n.updatedAt) DESC
+      ORDER BY julianday(n.updatedAt) DESC
     `).all() as NoteRecordRow[];
 
     return rows.map((row) => ({
@@ -2255,7 +2254,7 @@ export class DatabaseService {
       SELECT content
       FROM note_snapshots
       WHERE noteId = ?
-      ORDER BY datetime(timestamp) DESC
+      ORDER BY julianday(timestamp) DESC, id DESC
       LIMIT 1
     `).get(noteId) as { content: string } | undefined;
 
@@ -2457,7 +2456,7 @@ export class DatabaseService {
       SELECT id
       FROM notes
       WHERE lastEdited IS NOT NULL
-      ORDER BY datetime(lastEdited) DESC
+      ORDER BY julianday(lastEdited) DESC
       LIMIT 1
     `).get() as { id: string } | undefined;
     return row?.id ?? null;
@@ -2471,7 +2470,7 @@ export class DatabaseService {
       JOIN note_tags nt ON n.id = nt.noteId
       JOIN tags t ON nt.tagId = t.id
       WHERE LOWER(t.name) = 'deleted'
-      ORDER BY datetime(n.lastEdited) DESC, datetime(n.updatedAt) DESC
+      ORDER BY julianday(n.lastEdited) DESC, julianday(n.updatedAt) DESC
     `).all() as Array<{ id: string }>;
     return rows.map((row) => row.id);
   }
@@ -2487,7 +2486,7 @@ export class DatabaseService {
       JOIN note_tags nt ON n.id = nt.noteId
       JOIN tags t ON nt.tagId = t.id
       WHERE LOWER(t.name) LIKE ?
-      ORDER BY datetime(n.updatedAt) DESC
+      ORDER BY julianday(n.updatedAt) DESC
     `).all(`%${normalized}%`) as Array<{ id: string }>;
 
     return rows.map((row) => row.id);
@@ -2599,7 +2598,7 @@ export class DatabaseService {
         const latest = db.prepare(`
           SELECT id, content, isManual FROM note_snapshots
           WHERE noteId = ? AND isFromDisk = 0
-          ORDER BY datetime(timestamp) DESC, id DESC
+          ORDER BY julianday(timestamp) DESC, id DESC
           LIMIT 1
         `).get(noteId) as { id: number; content: string; isManual: number } | undefined;
 
@@ -2661,7 +2660,7 @@ export class DatabaseService {
       SELECT id, noteId, content, timestamp, isManual, isFromDisk
       FROM note_snapshots
       WHERE noteId = ?
-      ORDER BY datetime(timestamp) DESC
+      ORDER BY julianday(timestamp) DESC, id DESC
     `).all(noteId) as Array<{
       id: number;
       noteId: string;
@@ -2840,7 +2839,7 @@ export class DatabaseService {
       SELECT id
       FROM notes
       WHERE isTemp = 1 AND externalPath = ?
-      ORDER BY datetime(updatedAt) DESC
+      ORDER BY julianday(updatedAt) DESC
       LIMIT 1
     `).get(externalPath) as { id: string } | undefined;
 
@@ -3085,7 +3084,7 @@ export class DatabaseService {
     });
 
     upsert();
-    this.retireDefaultCustomRows();
+    this.ensureOneActiveLoadout();
   }
 
   /** The first free custom id of a mode, or null when the list is full. */
@@ -3112,33 +3111,35 @@ export class DatabaseService {
   }
 
   /**
-   * Rows +/-6 held the read-only "default custom" layout the old Custom
-   * button fell back to; that button is gone. A database that still has
-   * them loses them here, an active one handing its look to the unsaved
-   * row so the screen does not change.
+   * Exactly one row of each mode is active, whatever the database held: with
+   * none, no layout would be shown as chosen and no edit would be kept.
+   *
+   * Rows +/-6 and +/-7 are older versions' "default custom" layout and unsaved
+   * changes, which the list has no place for. An active one becomes a layout
+   * of the reader's own, so the screen does not change.
    */
-  private retireDefaultCustomRows(): void {
+  private ensureOneActiveLoadout(): void {
     const db = this.requireDb();
-    const retired = db.prepare(`SELECT id, isActive, payloadJson FROM ui_loadout_entries WHERE ABS(id) = 6`)
-      .all() as Array<{ id: number; isActive: number; payloadJson: string }>;
-    if (retired.length === 0) return;
-    const tx = db.transaction(() => {
-      for (const row of retired) {
-        if (row.isActive === 1) {
-          const sign = row.id > 0 ? 1 : -1;
-          let normalized: UiLayoutLoadout;
-          try {
-            normalized = normalizeUiLayoutLoadout(JSON.parse(row.payloadJson)) ?? DEFAULT_UI_LAYOUT_LOADOUT;
-          } catch {
-            normalized = DEFAULT_UI_LAYOUT_LOADOUT;
-          }
-          db.prepare(`UPDATE ui_loadout_entries SET isActive = 1, signature = ?, payloadJson = ? WHERE id = ?`)
-            .run(stableStringify(normalized), JSON.stringify(normalized), LOADOUT_RETIRED_PENDING_ID_ABS * sign);
+    const outside = `ABS(id) > ${LOADOUT_FACTORY_PRESET_COUNT} AND ABS(id) < ${LOADOUT_FIRST_CUSTOM_ID_ABS}`;
+    db.transaction(() => {
+      const shown = db.prepare(`SELECT id, signature, payloadJson FROM ui_loadout_entries WHERE isActive = 1 AND ${outside}`)
+        .all() as Array<{ id: number; signature: string; payloadJson: string }>;
+      for (const row of shown) {
+        const sign = modeSign(idMode(row.id));
+        const id = this.nextCustomLoadoutId(sign);
+        if (id !== null) {
+          db.prepare(`INSERT INTO ui_loadout_entries (id, isActive, signature, payloadJson, updatedAt, name) VALUES (?, 1, ?, ?, ?, ?)`)
+            .run(id, row.signature, row.payloadJson, Date.now(), this.defaultLoadoutName(sign));
         }
-        db.prepare(`DELETE FROM ui_loadout_entries WHERE id = ?`).run(row.id);
       }
-    });
-    tx();
+      db.prepare(`DELETE FROM ui_loadout_entries WHERE ${outside}`).run();
+      for (const sign of [1, -1]) {
+        db.prepare(`
+          UPDATE ui_loadout_entries SET isActive = 1
+          WHERE id = ? AND NOT EXISTS (SELECT 1 FROM ui_loadout_entries WHERE isActive = 1 AND id * ? > 0)
+        `).run(sign, sign);
+      }
+    })();
   }
 
   private normalizeStoredLoadoutRows(): void {

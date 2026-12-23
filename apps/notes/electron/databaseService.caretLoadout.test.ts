@@ -57,6 +57,24 @@ describe('DatabaseService caret loadout fields', () => {
     rmSync(dataRoot, { recursive: true, force: true })
   })
 
+  it.each([6, 7])('keeps the look of an older version\'s active row %i as a layout of the reader\'s own', (id) => {
+    db.listUiLoadouts()
+    const raw = (db as unknown as { requireDb(): import('better-sqlite3').Database }).requireDb()
+    raw.prepare('UPDATE ui_loadout_entries SET isActive = 0 WHERE id > 0').run()
+    raw.prepare("INSERT INTO ui_loadout_entries (id, isActive, signature, payloadJson, updatedAt) VALUES (?, 1, '', ?, 0)")
+      .run(id, JSON.stringify(pendingLightPayload()))
+    const light = db.listUiLoadouts().entries.filter((entry) => entry.id > 0)
+    expect(light.filter((entry) => entry.isActive).map((entry) => [entry.id, entry.name])).toEqual([[8, 'Layout A']])
+    expect(activeLightLoadout(db)).toMatchObject(caretOverrides)
+    expect(light.some((entry) => entry.id === id)).toBe(false)
+  })
+
+  it('has one layout active in each mode when the database had none', () => {
+    db.listUiLoadouts()
+    ;(db as unknown as { requireDb(): import('better-sqlite3').Database }).requireDb().prepare('UPDATE ui_loadout_entries SET isActive = 0').run()
+    expect(db.listUiLoadouts().entries.filter((entry) => entry.isActive).map((entry) => entry.id).sort()).toEqual([-1, 1])
+  })
+
   it('keeps an edit in the layout it was made in when another is selected', () => {
     db.editActiveUiLoadout('light', pendingLightPayload())
     db.setActiveUiLoadout(2)

@@ -52,6 +52,25 @@ describe('from-disk snapshots', () => {
     expect(db.getLatestFromDiskSnapshot('n1')?.content).toBe('second disk state')
   })
 
+  it('puts snapshots of one second in the order they were made', () => {
+    seedNote(db, 'n1', 'x')
+    for (const [content, at] of [['second', '.500'], ['third', '.900'], ['first', '.100']]) {
+      db.saveNoteSnapshot('n1', content, true, { isFromDisk: true, timestamp: `2026-01-01T00:00:00${at}Z` })
+    }
+    db.saveNoteSnapshot('n1', 'fourth', true, { isFromDisk: true, timestamp: '2026-01-01T00:00:00.900Z' })
+    expect(db.getNoteSnapshots('n1').map((row) => row.content)).toEqual(['fourth', 'third', 'second', 'first'])
+  })
+
+  it('tells the note edited last within a second', () => {
+    // Later than the welcome note.
+    const at = Date.parse('2030-01-01T00:00:00.000Z')
+    for (const [id, ms] of [['a', 100], ['b', 900], ['c', 500]] as const) {
+      db.upsertNoteContent({ id, title: id, text: id, createdAtMs: at, updatedAtMs: at + ms })
+    }
+    expect(db.getLastEditedNoteId()).toBe('b')
+    expect(db.listNoteRecords().map((record) => record.id).slice(0, 3)).toEqual(['b', 'c', 'a'])
+  })
+
   it('records the file timestamp it was given, even when older than rows already stored', () => {
     seedNote(db, 'n1', 'x')
     db.saveNoteSnapshot('n1', 'recent edit')
