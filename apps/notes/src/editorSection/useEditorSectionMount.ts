@@ -26,6 +26,7 @@ import {
   ZERO_PERSISTED_VIEWPORT,
 } from '../editor/EditRestoreMath'
 import { normalizeInternalText } from '../editor/TextPolicy'
+import { computeMinimalTextReplacement } from '../editor/MinimalTextDiff'
 import { buildTransformResult } from '../editor/TransformResult'
 import { readPreviewEdgePaddingPx, readPreviewLineHeightPx } from './previewBlockGeometry'
 import {
@@ -1414,14 +1415,14 @@ export function useEditorSectionMount(options: UseEditorSectionMountOptions): Us
   const userScrollInterruptTokenRef = useRef(0)
 
   const shouldPlayTypingSound = useCallback((event: EditorTextChangeEvent) => {
-    if (event.source !== 'user-input') return false
+    if (event.source !== 'user-input' || event.isRewrite) return false
     if (shouldSuppressPlainTypingSoundForInsertion(event)) return false
     const delta = event.text.length - event.previousText.length
     return delta > 0 && delta <= 8
   }, [])
 
   const shouldPlayReverseTypingSound = useCallback((event: EditorTextChangeEvent) => {
-    if (event.source !== 'user-input') return false
+    if (event.source !== 'user-input' || event.isRewrite) return false
     const delta = event.text.length - event.previousText.length
     if (delta >= 0) return false
     // latestEditorSelectionRef still holds the pre-edit selection here --
@@ -3062,12 +3063,31 @@ export function useEditorSectionMount(options: UseEditorSectionMountOptions): Us
   }, [getPreviewBlocksForText, activeNoteId, applyEditRestoreSnapshot, previewedSnapshotId, previewedSnapshotContentRef, latestEditViewportRef, latestViewportRef])
   const applyProgrammaticEditorText = useCallback((nextText: string, selectionStart?: number, selectionEnd?: number) => {
     const canonicalText = normalizeInternalText(nextText)
+    const hasSelection = typeof selectionStart === 'number' && typeof selectionEnd === 'number'
+    const currentText = readEditorText()
+
+    // As an edit in the editor whenever it shows this text (it is mounted in
+    // the render view too): one undo step, the smallest change, the caret kept
+    // in place in the text, and reported, published and saved like any other
+    // edit (onTextChange above). Below is for an editor that holds something
+    // else, a Time Machine snapshot or a note it has not been switched to yet.
+    if (canonicalText !== currentText && adapterRef.current?.applyEdit(
+      [computeMinimalTextReplacement(currentText, canonicalText)],
+      currentText,
+      hasSelection
+        ? {
+            anchor: Math.max(0, Math.min(selectionStart, canonicalText.length)),
+            focus: Math.max(0, Math.min(selectionEnd, canonicalText.length)),
+          }
+        : undefined,
+    )) return
+
     commitEditorText(canonicalText)
     const shownNoteId = activeNoteIdRef.current
     if (shownNoteId) publishText(shownNoteId, canonicalText)
     updateActiveNoteTitlePreview(canonicalText)
 
-    if (typeof selectionStart === 'number' && typeof selectionEnd === 'number') {
+    if (hasSelection) {
       const safeSelectionStart = Math.max(0, Math.min(selectionStart, canonicalText.length))
       const safeSelectionEnd = Math.max(0, Math.min(selectionEnd, canonicalText.length))
       const nextSelection: EditorSelectionState = {
@@ -3100,6 +3120,7 @@ export function useEditorSectionMount(options: UseEditorSectionMountOptions): Us
     updateActiveNoteTitlePreview,
     latestEditorSelectionRef,
     commitEditorText,
+    readEditorText,
     setEditorSelection,
   ])
 

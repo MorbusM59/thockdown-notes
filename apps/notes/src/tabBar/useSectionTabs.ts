@@ -34,6 +34,8 @@ export interface UseSectionTabsOptions {
   persistenceReady: boolean
   /** Switches which note this section is showing. Will become section-scoped itself once sections can diverge; passed straight through for now. */
   activateNote: (noteId: string) => Promise<void>
+  /** Whether the slot is still to show that note (slotNoteRequests.ts), for what follows a wait. */
+  wantsNote: (noteId: string) => boolean
   /** Unloads this section's active note back to its blank, no-note-loaded state -- used whenever the active note's tab closes, instead of auto-selecting a neighboring tab. */
   clearActiveNote: () => Promise<void>
   flushPendingSaveNow: () => Promise<void>
@@ -146,6 +148,7 @@ export function useSectionTabs(options: UseSectionTabsOptions): UseSectionTabsRe
     notes,
     persistenceReady,
     activateNote,
+    wantsNote,
     clearActiveNote,
     flushPendingSaveNow,
     refreshNotes,
@@ -219,14 +222,14 @@ export function useSectionTabs(options: UseSectionTabsOptions): UseSectionTabsRe
       await flushPendingSaveNow()
       await mutate(tabIdentityNoteId)
       await refreshNotes(activeNoteId)
-      await activateNote(activeNoteId)
+      if (wantsNote(activeNoteId)) await activateNote(activeNoteId)
     } catch (error) {
       console.error('Failed to mutate active note tags', error)
     } finally {
       setIsTagMutationPending(false)
       noteTransitionLockRef.current = false
     }
-  }, [activeNoteId, tabIdentityNoteId, activateNote, flushPendingSaveNow, noteTransitionLockRef, persistenceReady, refreshNotes])
+  }, [activeNoteId, tabIdentityNoteId, activateNote, flushPendingSaveNow, noteTransitionLockRef, persistenceReady, refreshNotes, wantsNote])
 
   const handleAddSuggestedTag = useCallback((tagName: string) => {
     if (activeNoteIsExternal || activeNoteIsTimeless) return
@@ -420,14 +423,14 @@ export function useSectionTabs(options: UseSectionTabsOptions): UseSectionTabsRe
       await flushPendingSaveNow()
       await window.thockdownNotes.renameTag({ fromName: normalizedFrom, toName })
       await refreshNotes(activeNoteId)
-      await activateNote(activeNoteId)
+      if (wantsNote(activeNoteId)) await activateNote(activeNoteId)
     } catch (error) {
       console.error('Failed to rename tag', error)
     } finally {
       setIsTagMutationPending(false)
       noteTransitionLockRef.current = false
     }
-  }, [activeNoteId, activeNoteIsTimeless, activateNote, flushPendingSaveNow, noteTransitionLockRef, refreshNotes])
+  }, [activeNoteId, activeNoteIsTimeless, activateNote, flushPendingSaveNow, noteTransitionLockRef, refreshNotes, wantsNote])
 
   const tagRenameKeyExists = useCallback((tagName: string) => (
     orderedActiveTags.includes(tagName)
@@ -504,10 +507,10 @@ export function useSectionTabs(options: UseSectionTabsOptions): UseSectionTabsRe
       const unchanged = next.length === previous.length && next.every((tab, index) => tab === previous[index])
       return unchanged ? previous : next
     })
-    if (tabIdentityNoteId && !noteIds.has(tabIdentityNoteId)) {
+    if (tabIdentityNoteId && !noteIds.has(tabIdentityNoteId) && activeNoteId && wantsNote(activeNoteId)) {
       void clearActiveNote()
     }
-  }, [persistenceReady, notes, tabIdentityNoteId, clearActiveNote])
+  }, [persistenceReady, notes, tabIdentityNoteId, activeNoteId, clearActiveNote, wantsNote])
 
   const toggleChapterBarMode = useCallback(() => {
     setChapterBarMode((previous) => (previous === 'tags' ? 'tabs' : 'tags'))
@@ -629,10 +632,10 @@ export function useSectionTabs(options: UseSectionTabsOptions): UseSectionTabsRe
     if (!allUpdatedTabs) return
     setPinnedTabs(allUpdatedTabs.filter((tab) => tab.sectionId === sectionId))
 
-    if (wasActiveTab) {
+    if (wasActiveTab && activeNoteId && wantsNote(activeNoteId)) {
       await clearActiveNote()
     }
-  }, [tabIdentityNoteId, sectionId, clearActiveNote])
+  }, [tabIdentityNoteId, activeNoteId, sectionId, clearActiveNote, wantsNote])
 
   // Activates the next note directly rather than blanking first, so the slot
   // goes from the closed note to its successor without an empty frame.
@@ -646,6 +649,7 @@ export function useSectionTabs(options: UseSectionTabsOptions): UseSectionTabsRe
       remaining = allUpdatedTabs.filter((tab) => tab.sectionId === sectionId)
       setPinnedTabs(remaining)
     }
+    if (activeNoteId && !wantsNote(activeNoteId)) return
     const next = remaining.at(-1)
     if (!next) {
       await clearActiveNote()
@@ -656,7 +660,7 @@ export function useSectionTabs(options: UseSectionTabsOptions): UseSectionTabsRe
       ? next.lastActiveChapterNoteId
       : next.noteId
     await activateNote(targetNoteId)
-  }, [tabIdentityNoteId, pinnedTabs, activeNoteIsPinned, sectionId, clearActiveNote, notes, activateNote])
+  }, [tabIdentityNoteId, activeNoteId, pinnedTabs, activeNoteIsPinned, sectionId, clearActiveNote, notes, activateNote, wantsNote])
 
   // Pins `noteId` to this section if it isn't already, then moves it to the
   // rightmost slot -- idempotent either way, so it's safe to call whether
@@ -796,7 +800,7 @@ export function useSectionTabs(options: UseSectionTabsOptions): UseSectionTabsRe
     // A second click on the tab that's already selected does nothing: it
     // neither reloads the note nor moves the sidebar, which never follows
     // the active note.
-    if (noteId === activeNoteId) {
+    if (noteId === activeNoteId && wantsNote(noteId)) {
       return
     }
 
@@ -810,7 +814,7 @@ export function useSectionTabs(options: UseSectionTabsOptions): UseSectionTabsRe
       ? tab.lastActiveChapterNoteId
       : noteId
     void activateNote(targetNoteId)
-  }, [unpinPrimedTabNoteId, pinnedTabs, unpinNoteTab, dismissTempTab, activeNoteId, activateNote, notes])
+  }, [unpinPrimedTabNoteId, pinnedTabs, unpinNoteTab, dismissTempTab, activeNoteId, activateNote, notes, wantsNote])
 
   // Holding the left mouse button on the temp tab for TEMP_TAB_PIN_HOLD_MS
   // promotes it to a real, permanent pinned tab.

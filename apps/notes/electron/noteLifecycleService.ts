@@ -489,7 +489,7 @@ export class NoteLifecycleService {
 
     const lines = ['# Table of Contents', '', formatOutlineRootTitleLine(parentRecord.title || 'Untitled', parentHref)];
     // Nested by level relative to the shallowest heading present, same
-    // formula buildTableOfContentsInsertion (useMarkdownFormattingToolbar.ts)
+    // formula outlineLines (src/editor/noteTableOfContents.ts)
     // already uses for its own single-note TOC -- a flat depth-0 list here
     // regardless of a heading's own level (### under ##, #### under ###, ...)
     // was the bug: every heading rendered flush no matter how deeply nested

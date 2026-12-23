@@ -62,6 +62,10 @@ Found by reading the code; each is checked against a failing test before it is f
 - [ ] Songs on a drive that is not connected are deleted from the library, up to 50 per press of next. (`databaseService.ts`, `purgeMissingMusicSong`)
 - [ ] A song file that is locked while its tags are read again loses the stored ones. (`musicIndexCore.ts`)
 
+**Editing**
+- [ ] One stray backtick, or a one-line ``` ```code``` ```, makes list and table keys treat the rest of the note as code, and the inside of a code block as text. (`src/editor/MarkdownContext.ts`)
+- [ ] Enter before "1990." in "- Born in 1990. He left" deletes "1990. ". (`MarkdownContext.ts`, `stripListContinuationArtifacts`)
+
 **Wrong state**
 - [ ] On Windows, a note naming an image or file on another computer (`\\host\share`, `file://host/`) makes Windows contact it, with remote images off. (`main.ts`, `serveLocalImage`; `networkIsolation.ts`)
 - [ ] Renaming an image leaves a closed external note marked saved although its text now differs from its file. (`databaseService.ts`, `renameImage`)

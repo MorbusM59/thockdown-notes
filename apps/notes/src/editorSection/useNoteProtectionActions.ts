@@ -18,6 +18,8 @@ export interface UseNoteProtectionActionsOptions {
   /** useDisplayedNoteText's writer. */
   commitEditorText: (text?: string) => void
   activateNote: (noteId: string, overrideCursorPos?: number) => Promise<void>
+  /** Whether the slot is still to show that note (slotNoteRequests.ts), for what follows a wait. */
+  wantsNote: (noteId: string) => boolean
   flushPendingSaveNow: () => Promise<void>
   persistenceReady: boolean
   refreshNotes: (preferredId?: string | null) => Promise<string | null>
@@ -46,6 +48,7 @@ export function useNoteProtectionActions({
   setActiveNoteId,
   commitEditorText,
   activateNote,
+  wantsNote,
   flushPendingSaveNow,
   persistenceReady,
   refreshNotes,
@@ -121,7 +124,7 @@ export function useNoteProtectionActions({
       }
 
       await refreshNotes(activeNoteId ?? noteId)
-      if (activeNoteId === noteId) {
+      if (wantsNote(noteId)) {
         await activateNote(noteId)
       }
     } catch (error) {
@@ -129,7 +132,7 @@ export function useNoteProtectionActions({
     } finally {
       noteTransitionLockRef.current = false
     }
-  }, [activateNote, activeNoteId, flushPendingSaveNow, persistenceReady, refreshNotes, noteTransitionLockRef, notes, menuIdentityNoteId, refreshChapters])
+  }, [activateNote, activeNoteId, flushPendingSaveNow, persistenceReady, refreshNotes, noteTransitionLockRef, notes, menuIdentityNoteId, refreshChapters, wantsNote])
 
   const closeExternalNoteWithoutSaving = useCallback(async (noteId: string) => {
     if (!window.thockdownNotes) return
@@ -144,14 +147,14 @@ export function useNoteProtectionActions({
       onNotePermanentlyDeleted?.(noteId)
       setNotes((previous) => previous.filter((note) => note.id !== noteId))
 
-      if (activeNoteId === noteId) {
+      if (wantsNote(noteId)) {
         setActiveNoteId(null)
         commitEditorText('')
       }
     } catch (error) {
       console.error('Failed to delete external temp note', error)
     }
-  }, [activeNoteId, noteDocuments, externalNoteOriginalTextByIdRef, setNotes, setActiveNoteId, commitEditorText, onNotePermanentlyDeleted])
+  }, [noteDocuments, externalNoteOriginalTextByIdRef, setNotes, setActiveNoteId, commitEditorText, onNotePermanentlyDeleted, wantsNote])
 
   const handleSaveButtonClick = useCallback(async (noteId: string) => {
     const summary = notes.find((note) => note.id === noteId)
@@ -188,7 +191,7 @@ export function useNoteProtectionActions({
       await flushPendingSaveNow()
       await applyProtectedNoteDestination(noteId, 'archived')
       await refreshNotes(activeNoteId ?? noteId)
-      if (activeNoteId === noteId) {
+      if (wantsNote(noteId)) {
         setActiveNoteId(null)
         commitEditorText('')
       }
@@ -197,7 +200,7 @@ export function useNoteProtectionActions({
     } finally {
       noteTransitionLockRef.current = false
     }
-  }, [activeNoteId, applyProtectedNoteDestination, flushPendingSaveNow, persistenceReady, refreshNotes, noteTransitionLockRef, setActiveNoteId, commitEditorText])
+  }, [activeNoteId, applyProtectedNoteDestination, flushPendingSaveNow, persistenceReady, refreshNotes, noteTransitionLockRef, setActiveNoteId, commitEditorText, wantsNote])
 
   const handleTrashClick = useCallback(async (noteId: string) => {
     if (!window.thockdownNotes || !persistenceReady) return
@@ -218,7 +221,7 @@ export function useNoteProtectionActions({
       }
 
       await refreshNotes(activeNoteId ?? noteId)
-      if (activeNoteId === noteId) {
+      if (wantsNote(noteId)) {
         setActiveNoteId(null)
         commitEditorText('')
       }
@@ -227,7 +230,7 @@ export function useNoteProtectionActions({
     } finally {
       noteTransitionLockRef.current = false
     }
-  }, [activeNoteId, applyProtectedNoteDestination, flushPendingSaveNow, notes, persistenceReady, refreshNotes, noteTransitionLockRef, setActiveNoteId, commitEditorText, onNotePermanentlyDeleted])
+  }, [activeNoteId, applyProtectedNoteDestination, flushPendingSaveNow, notes, persistenceReady, refreshNotes, noteTransitionLockRef, setActiveNoteId, commitEditorText, onNotePermanentlyDeleted, wantsNote])
 
   const purgeDeletedNotesPermanently = useCallback(async () => {
     if (!window.thockdownNotes) return
@@ -251,7 +254,7 @@ export function useNoteProtectionActions({
         onNotePermanentlyDeleted?.(noteId)
       }
 
-      const activeDeleted = activeNoteId ? deletedNoteIds.includes(activeNoteId) : false
+      const activeDeleted = deletedNoteIds.some(wantsNote)
       await refreshNotes(activeDeleted ? null : activeNoteId)
 
       if (activeDeleted) {
@@ -263,7 +266,7 @@ export function useNoteProtectionActions({
     } finally {
       noteTransitionLockRef.current = false
     }
-  }, [activeNoteId, flushPendingSaveNow, notes, persistenceReady, refreshNotes, noteTransitionLockRef, setActiveNoteId, commitEditorText, onNotePermanentlyDeleted])
+  }, [activeNoteId, flushPendingSaveNow, notes, persistenceReady, refreshNotes, noteTransitionLockRef, setActiveNoteId, commitEditorText, onNotePermanentlyDeleted, wantsNote])
 
   /** The Trash section button: a held left press empties the trash. */
   const handleTrashViewButtonPointerDown = useCallback((event: PointerEvent<HTMLButtonElement>) => {

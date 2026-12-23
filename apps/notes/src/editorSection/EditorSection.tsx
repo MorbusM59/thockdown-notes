@@ -10,6 +10,7 @@ import type { NoteSummary, NoteUiStatePayload } from '../shared/noteLifecycle'
 import { isExternalNote } from '../shared/noteLifecycle'
 import { NOTE_DRAG_MIME_TYPE, parseNoteDragPayload } from '../shared/noteDrag'
 import { normalizeInternalText } from '../editor/TextPolicy'
+import { tableOfContentsLevelsOf } from '../editor/noteTableOfContents'
 import { CHAPTER_HEADLINE_LEVEL_RULE, NOTE_HEADLINE_LEVEL_RULE } from '../shared/markdownHeadings'
 import { countWords, trackWordCount } from '../editor/WordCount'
 import { buildEditRestoreSnapshotFromUiState } from '../editor/EditRestoreMath'
@@ -31,7 +32,8 @@ import { usePreviewedSnapshot } from './usePreviewedSnapshot'
 import { useDisplayedNoteSelection } from './useDisplayedNoteSelection'
 import { useNoteSaveQueue } from './useNoteSaveQueue'
 import { useEditorSectionMount } from './useEditorSectionMount'
-import type { NoteDocumentEvent, NoteDocumentListener, NoteDocumentStore } from './noteDocumentStore'
+import { createSlotNoteRequests } from './slotNoteRequests'
+import type { NoteDocumentEvent, NoteDocumentListener, NoteDocumentLoad, NoteDocumentStore } from './noteDocumentStore'
 import { useSectionTabs } from '../tabBar/useSectionTabs'
 import { useNoteChapters } from '../chapters/useNoteChapters'
 import { useChapterPillActions } from '../chapters/useChapterPillActions'
@@ -68,7 +70,7 @@ type ViewStyleKey =
   | 'bubblerone'
 export interface EditorSectionProps extends Omit<SectionEditorAreaProps,
   'sectionId' | 'isSectionActive' | 'activeNoteId' | 'isPreviewMode' | 'previewedSnapshotId' | 'bindings' | 'adapterRef' | 'sectionContainerRef'
-  | 'onEditorSurfaceReady' | 'readEstablishedSelection'
+  | 'onEditorSurfaceReady' | 'tableOfContentsLevels' | 'readEstablishedSelection'
   | 'readDisplayedText' | 'displayedTextKey' | 'isPreviewingSnapshot' | 'isCaretSuspended' | 'previewTextureRef' | 'previewBridgeHostRef'
   | 'previewScrollRef' | 'handlePreviewScroll' | 'previewMarkdownElement'
   | 'previewScrollbarTrackRef' | 'handlePreviewTrackPointerDown' | 'handlePreviewTrackContextMenu' | 'previewScrollbarThumbRef' | 'isDraggingPreviewScrollThumb'
@@ -395,14 +397,18 @@ export function EditorSection(rawProps: EditorSectionProps) {
   const isPreviewModeRef = useRef(isPreviewMode)
   isPreviewModeRef.current = isPreviewMode
   const { activeNoteId, setActiveNoteId: setActiveNoteIdState } = useActiveNoteId(sectionId)
+  const [slotRequests] = useState(createSlotNoteRequests)
   // Leaving a note and ceasing to be a view of it are one step, so a section
   // that has let go of its note is never handed that note's next change.
   // Only activateNote sets a note, and it binds first; everything else
   // clears it, through here.
   const setActiveNoteId = useCallback<Dispatch<SetStateAction<string | null>>>((next) => {
-    if (next === null) noteDocuments.unbind(sectionId)
+    if (next === null) {
+      slotRequests.begin(null).complete()
+      noteDocuments.unbind(sectionId)
+    }
     setActiveNoteIdState(next)
-  }, [noteDocuments, sectionId, setActiveNoteIdState])
+  }, [noteDocuments, sectionId, setActiveNoteIdState, slotRequests])
   useEffect(() => () => noteDocuments.unbind(sectionId), [noteDocuments, sectionId])
   const {
     readEditorText,
@@ -572,6 +578,19 @@ export function EditorSection(rawProps: EditorSectionProps) {
     const activateStart = performance.now()
 
     const previousNoteId = activeNoteId
+    // The reader may have gone on to another note by the end of any wait
+    // below (slotNoteRequests.ts), so each is followed by a look, and nothing
+    // the slot shows is changed before the last of them.
+    const wasSwitching = slotRequests.isPending()
+    const request = slotRequests.begin(noteId)
+    const endSwitchCover = () => {
+      setIsCaretSuspended(false)
+      editorSectionMountRest.previewSettleGateRef.current?.forceReveal('switch-abandoned')
+    }
+    // Back to the note on screen while another was on its way: nothing will
+    // be restored, so nothing else would end what that switch began.
+    if (wasSwitching && previousNoteId === noteId) endSwitchCover()
+
     // Only an actual note switch needs the caret suspended -- the
     // note-activation effect (useEditorSectionMount.ts) deliberately skips
     // re-restoring when noteId hasn't changed ("Avoid re-restoring on plain
@@ -605,6 +624,8 @@ export function EditorSection(rawProps: EditorSectionProps) {
     if (willOpenSettle) {
       editorSectionMountRest.previewSettleGateRef.current?.beginFadeOut()
     }
+    let documentLoad: NoteDocumentLoad | null = null
+    try {
     const persistOutStart = performance.now()
     if (persistenceReady && previousNoteId && previousNoteId !== noteId) {
       const anchorBlockIndex = await captureCurrentAnchorBlockIndex()
@@ -634,13 +655,13 @@ export function EditorSection(rawProps: EditorSectionProps) {
       }
     }
     logStep('persist outgoing UI state', persistOutStart)
+    if (!request.isCurrent()) return
 
     // Begun immediately before the request, so the store's clock orders this
     // load against the note's writes the way the main process will
     // (noteDocumentStore.ts, rule 3), and held until the bind below so the
     // note's document cannot be dropped in between (rule 4).
-    const documentLoad = noteDocuments.beginLoad(noteId)
-    try {
+    documentLoad = noteDocuments.beginLoad(noteId)
     const loadStart = performance.now()
     const [loadedInitial, nextUiState] = await Promise.all([
       window.thockdownNotes.loadNote({ id: noteId }),
@@ -648,6 +669,7 @@ export function EditorSection(rawProps: EditorSectionProps) {
     ])
     let loaded = loadedInitial
     logStep('load note + UI state', loadStart)
+    if (!request.isCurrent()) return
 
     // Refreshes the auto-TOC chapter's own content the instant it's about to
     // be shown -- see noteLifecycleService.ts's regenerateAutoTocChapter doc
@@ -669,6 +691,7 @@ export function EditorSection(rawProps: EditorSectionProps) {
     // find nothing and skip regeneration entirely right after creation.
     // `loaded`/`chapterParentId` carry no such staleness --
     // they're both real DB reads.
+    let isForcedPreview = false
     if (loaded.isAutoToc && loaded.chapterParentId && window.thockdownChapters) {
       await window.thockdownChapters.regenerateAutoTocChapter(loaded.chapterParentId)
       loaded = await window.thockdownNotes.loadNote({ id: noteId })
@@ -680,7 +703,7 @@ export function EditorSection(rawProps: EditorSectionProps) {
       // so force preview mode on entry. Not restored on the way back out --
       // same as every other view-mode change, it's just where you land, not
       // a special saved/restored state.
-      setIsForcedPreviewNote(true)
+      isForcedPreview = true
     } else if (loaded.isAutoOpenItems && loaded.chapterParentId && window.thockdownChapters) {
       // Same "its own links look broken as raw bracket syntax in edit mode"
       // reasoning as the auto-TOC branch above, but Open Items also needs a
@@ -689,16 +712,15 @@ export function EditorSection(rawProps: EditorSectionProps) {
       // before the editor paints any stale version.
       await window.thockdownChapters.regenerateAllOpenItems(loaded.chapterParentId)
       loaded = await window.thockdownNotes.loadNote({ id: noteId })
-      setIsForcedPreviewNote(true)
+      isForcedPreview = true
     } else if (loaded.isTimeless) {
       // A timeless note is permanently frozen (databaseService.ts's
       // assertNotTimeless) -- edit mode has nothing to offer it, so it's
       // always shown in render/preview, exactly like the two auto-chapter
       // kinds above. Not restored on the way out, same as those.
-      setIsForcedPreviewNote(true)
-    } else {
-      setIsForcedPreviewNote(false)
+      isForcedPreview = true
     }
+    if (!request.isCurrent()) return
 
     const cacheRestoreStart = performance.now()
     // The note's live text when it is already open in another slot -- the
@@ -706,10 +728,9 @@ export function EditorSection(rawProps: EditorSectionProps) {
     // loaded otherwise (noteDocumentStore.ts's `bind`).
     const hydratedText = noteDocuments.textToShow(documentLoad, normalizeInternalText(loaded.text))
     const restored = await restorePersistedBlockMap(nextUiState?.previewBlockCache, hydratedText)
-    if (restored.cache) {
-      previewBlockSplitCacheRef.current = restored.cache
-      previewBlocksCacheRef.current = { text: hydratedText, blocks: restored.cache.blocks }
-    } else if (previewBlockSplitCacheRef.current?.text !== hydratedText) {
+    let blockSplit: PreviewBlockSplitCache | null = restored.cache
+      ?? (previewBlockSplitCacheRef.current?.text === hydratedText ? previewBlockSplitCacheRef.current : null)
+    if (!blockSplit) {
       // Nothing usable: no persisted record, and what is in memory is for
       // DIFFERENT text. (Only then -- nulling regardless is what made the
       // background prewarm pointless, since a note is activated more than
@@ -745,29 +766,21 @@ export function EditorSection(rawProps: EditorSectionProps) {
       // for it.
       const storedAnchor = nextUiState?.anchorBlockIndex
       const needsBlockMap = typeof storedAnchor === 'number' && storedAnchor > 0
-      if (needsBlockMap) {
-        const parsed = await requestFullBlockSplit(hydratedText)
-        previewBlockSplitCacheRef.current = parsed
-        previewBlocksCacheRef.current = { text: hydratedText, blocks: parsed.blocks }
-      } else {
-        previewBlockSplitCacheRef.current = null
-        previewBlocksCacheRef.current = null
-      }
+      if (needsBlockMap) blockSplit = await requestFullBlockSplit(hydratedText)
     }
+    if (!request.isCurrent()) return
     if (inputLagLog.isOn()) {
       traceInputLag('[preview-block-cache] activation', {
         noteId,
         persisted: restored.reason,
         memoryMatches: previewBlockSplitCacheRef.current?.text === hydratedText,
+        hasBlocks: blockSplit !== null,
       })
     }
     logStep('block map: restore, or parse when there is none', cacheRestoreStart)
 
     const fallbackViewport = latestEditViewportRef.current ?? latestViewportRef.current
     const restoreSnapshotStart = performance.now()
-    const cachedBlocks = previewBlocksCacheRef.current?.text === hydratedText
-      ? previewBlocksCacheRef.current.blocks
-      : undefined
     const preloadedSnapshot = buildEditRestoreSnapshotFromUiState({
       noteId,
       text: hydratedText,
@@ -775,20 +788,10 @@ export function EditorSection(rawProps: EditorSectionProps) {
       fallbackViewport,
       overrideCursorPos,
       overrideSourceAnchorLine,
-      previewBlocks: cachedBlocks ?? [],
+      previewBlocks: blockSplit?.blocks ?? [],
     })
     logStep('build edit restore snapshot', restoreSnapshotStart)
     updateEditModeSnapshotCache(preloadedSnapshot)
-
-    // The render pane restores through its own channel, not the edit
-    // snapshot -- so an anchored activation has to hand it the same landing
-    // line, or preview would still restore to the stored position and have
-    // to be scrolled off it afterwards.
-    if (typeof overrideSourceAnchorLine === 'number' && Number.isFinite(overrideSourceAnchorLine)) {
-      pendingRenderViewSourceAnchorRef.current = {
-        sourceAnchorLine: Math.max(0, Math.round(overrideSourceAnchorLine)),
-      }
-    }
 
     const externalStart = performance.now()
 
@@ -834,6 +837,7 @@ export function EditorSection(rawProps: EditorSectionProps) {
       externalNoteOriginalTextByIdRef.current.set(loaded.id, originalText)
     }
     logStep('external note setup', externalStart)
+    if (!request.isCurrent()) return
 
     const stateUpdateStart = performance.now()
     // Binding and showing the text happen in one synchronous step, so no
@@ -844,13 +848,33 @@ export function EditorSection(rawProps: EditorSectionProps) {
     const shownText = noteDocuments.bind(sectionId, documentLoad, hydratedText, documentListener(documentEventHandlerRef, loaded.id))
     // Deleted while it was loading: what was read is a note that no longer
     // exists, and the slot keeps what it had.
-    if (shownText === null) return
+    if (shownText === null) {
+      request.abandon()
+      endSwitchCover()
+      return
+    }
+    request.complete()
+    if (previewBlockSplitCacheRef.current?.text !== shownText) {
+      previewBlockSplitCacheRef.current = blockSplit
+      previewBlocksCacheRef.current = blockSplit ? { text: hydratedText, blocks: blockSplit.blocks } : null
+    }
+    // The render pane restores through its own channel, not the edit
+    // snapshot -- so an anchored activation has to hand it the same landing
+    // line, or preview would still restore to the stored position and have
+    // to be scrolled off it afterwards.
+    if (typeof overrideSourceAnchorLine === 'number' && Number.isFinite(overrideSourceAnchorLine)) {
+      pendingRenderViewSourceAnchorRef.current = {
+        sourceAnchorLine: Math.max(0, Math.round(overrideSourceAnchorLine)),
+      }
+    }
+    setIsForcedPreviewNote(isForcedPreview)
     commitEditorText(shownText)
     pendingEditRestoreSnapshotRef.current = preloadedSnapshot
     setActiveNoteId(loaded.id)
     await saveSelectedNoteState(loaded.id)
     logStep('state updates + save selected note', stateUpdateStart)
     logStep('total activateNote', activateStart)
+    if (!request.isCurrent()) return
     void window.thockdownSections?.setActiveNote(sectionId, loaded.id)
     // Every note activation (not just tab clicks) records itself as this
     // tab's last-shown chapter -- a chapter records itself against its
@@ -870,11 +894,20 @@ export function EditorSection(rawProps: EditorSectionProps) {
     void window.thockdownTabs?.setLastActiveChapter(sectionId, chapterTabNoteId, chapterNoteIdForTab).then((updatedTabs) => {
       applyPinnedTabsUpdateRef.current(updatedTabs)
     })
+    } catch (error) {
+      // It could not be read. The slot keeps its note, caret and all, unless
+      // the reader has moved on, when the newer request decides.
+      if (request.isCurrent()) {
+        request.abandon()
+        endSwitchCover()
+      }
+      throw error
     } finally {
-      documentLoad.release()
+      documentLoad?.release()
     }
   }, [
     noteDocuments,
+    slotRequests,
     activeNoteId,
     captureCurrentAnchorBlockIndex,
     editorSectionMountRest.previewSettleGateRef,
@@ -901,7 +934,11 @@ export function EditorSection(rawProps: EditorSectionProps) {
   // note's edit-ui state the same way activateNote does when switching notes.
   const clearActiveNote = useCallback(async () => {
     const previousNoteId = activeNoteId
-    if (!previousNoteId) return
+    const request = slotRequests.begin(null)
+    if (!previousNoteId) {
+      request.complete()
+      return
+    }
 
     setIsCaretSuspended(true)
     await flushPendingSaveNow()
@@ -917,6 +954,7 @@ export function EditorSection(rawProps: EditorSectionProps) {
         })
       }
     }
+    if (!request.isCurrent()) return
 
     commitEditorText('')
     pendingEditRestoreSnapshotRef.current = null
@@ -924,6 +962,7 @@ export function EditorSection(rawProps: EditorSectionProps) {
     await saveSelectedNoteState(null)
     void window.thockdownSections?.setActiveNote(sectionId, null)
   }, [
+    slotRequests,
     activeNoteId,
     captureCurrentAnchorBlockIndex,
     flushPendingSaveNow,
@@ -1037,6 +1076,7 @@ export function EditorSection(rawProps: EditorSectionProps) {
     notes,
     persistenceReady,
     activateNote,
+    wantsNote: slotRequests.wants,
     clearActiveNote,
     flushPendingSaveNow,
     refreshNotes,
@@ -1091,6 +1131,7 @@ export function EditorSection(rawProps: EditorSectionProps) {
     notes,
     persistenceReady,
     activateNote,
+    wantsNote: slotRequests.wants,
     refreshNotes,
     readEditorText,
     isPreviewMode,
@@ -1118,6 +1159,7 @@ export function EditorSection(rawProps: EditorSectionProps) {
     menuIdentityNoteId,
     activeNoteId,
     activateNote,
+    wantsNote: slotRequests.wants,
     refreshNotes,
     refreshChapters,
     flushPendingSaveNow,
@@ -1135,9 +1177,9 @@ export function EditorSection(rawProps: EditorSectionProps) {
   // own "second click doesn't reload" rule, though there's no reveal-in-menu
   // equivalent to fall back to here).
   const handleParentTabClick = useCallback(() => {
-    if (!menuIdentityNoteId || menuIdentityNoteId === activeNoteId) return
+    if (!menuIdentityNoteId || (menuIdentityNoteId === activeNoteId && slotRequests.wants(menuIdentityNoteId))) return
     void activateNote(menuIdentityNoteId)
-  }, [menuIdentityNoteId, activeNoteId, activateNote])
+  }, [menuIdentityNoteId, activeNoteId, activateNote, slotRequests])
 
   // Fires whenever useMarkdownFormattingToolbar's applyAnchor sets a new
   // anchor -- records which note/chapter it lives in (as `$id`/`chapterId`
@@ -1227,6 +1269,7 @@ export function EditorSection(rawProps: EditorSectionProps) {
     setActiveNoteId,
     commitEditorText,
     activateNote,
+    wantsNote: slotRequests.wants,
     flushPendingSaveNow,
     persistenceReady,
     refreshNotes,
@@ -1400,13 +1443,13 @@ export function EditorSection(rawProps: EditorSectionProps) {
       await flushPendingSaveNow()
       await window.thockdownNotes.setNoteTimeless({ id: activeNoteId, value: !isViewingTimelessNote })
       await refreshNotes(activeNoteId)
-      await activateNote(activeNoteId)
+      if (slotRequests.wants(activeNoteId)) await activateNote(activeNoteId)
     } catch (error) {
       console.error('Failed to toggle timeless state', error)
     } finally {
       noteTransitionLockRef.current = false
     }
-  }, [activeNoteId, isViewingTimelessNote, activateNote, flushPendingSaveNow, noteTransitionLockRef, persistenceReady, refreshNotes])
+  }, [activeNoteId, isViewingTimelessNote, activateNote, flushPendingSaveNow, noteTransitionLockRef, persistenceReady, refreshNotes, slotRequests])
 
   // Word count is now "establish once, track the delta" (WordCount.ts):
   // countWords is the full O(document length) scan, run only when there's
@@ -1639,15 +1682,14 @@ export function EditorSection(rawProps: EditorSectionProps) {
     focusEditorInEditMode: editorSectionMountRest.focusEditorInEditMode,
   })
 
-  // The heading levels the app writes into this note (see
-  // UseMarkdownFormattingToolbarOptions' headlineRule doc comment). None for
-  // an external note, whose structure isn't this app's to assume, or for the
-  // auto-TOC/auto-Open-Items synthetic chapters, generated read-only output
-  // this toolbar never actually reaches.
-  const activeHeadlineRule = useMemo(() => {
-    if (!activeNoteSummary) return null
-    if (activeNoteSummary.isAutoToc || activeNoteSummary.isAutoOpenItems || isExternalNote(activeNoteSummary)) return null
-    return activeNoteSummary.chapterOnly ? CHAPTER_HEADLINE_LEVEL_RULE : NOTE_HEADLINE_LEVEL_RULE
+  // The heading levels the app writes this note's table of contents at. An
+  // external note's structure isn't this app's to assume, and the auto-TOC and
+  // Open Items chapters are generated output nobody edits.
+  const tableOfContentsLevels = useMemo(() => {
+    if (!activeNoteSummary || activeNoteSummary.isAutoToc || activeNoteSummary.isAutoOpenItems || isExternalNote(activeNoteSummary)) {
+      return tableOfContentsLevelsOf(null)
+    }
+    return tableOfContentsLevelsOf(activeNoteSummary.chapterOnly ? CHAPTER_HEADLINE_LEVEL_RULE : NOTE_HEADLINE_LEVEL_RULE)
   }, [activeNoteSummary])
 
   const {
@@ -1675,7 +1717,6 @@ export function EditorSection(rawProps: EditorSectionProps) {
     applyCodeBlock,
     insertHorizontalRule,
     applyTable,
-    insertTableOfContents,
     toggleTableOfContents,
   } = useMarkdownFormattingToolbar({
     activeNoteId,
@@ -1692,7 +1733,7 @@ export function EditorSection(rawProps: EditorSectionProps) {
     buildToggleNumberedListTransformRef,
     getLinkTargetPrefill,
     onAnchorCreated: handleAnchorCreated,
-    headlineRule: activeHeadlineRule,
+    tableOfContentsLevels,
   })
 
 
@@ -1863,6 +1904,7 @@ export function EditorSection(rawProps: EditorSectionProps) {
     setIsPreviewMode,
     isForcedPreviewNote,
     activateNote,
+    wantsNote: slotRequests.wants,
     clearActiveNote,
     activeDecorationFormats,
     activeHeadingLevel,
@@ -1888,7 +1930,6 @@ export function EditorSection(rawProps: EditorSectionProps) {
     applyCodeBlock,
     insertHorizontalRule,
     applyTable,
-    insertTableOfContents,
     toggleTableOfContents,
     clearTrashButtonHold,
     consumeTrashViewHoldClick,
@@ -2269,6 +2310,7 @@ export function EditorSection(rawProps: EditorSectionProps) {
         borderRadiusRegularPx={borderRadiusRegularPx}
         spacingRegularPx={spacingRegularPx}
         spellCheckEnabled={spellCheckEnabled}
+        tableOfContentsLevels={tableOfContentsLevels}
         previewTextureRef={previewTextureRef}
         previewBridgeHostRef={previewBridgeHostRef}
         previewScrollRef={previewScrollRef}

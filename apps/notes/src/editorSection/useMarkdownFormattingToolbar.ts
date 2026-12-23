@@ -3,275 +3,17 @@ import type { MutableRefObject } from 'react'
 import { isOffsetInFencedCodeBlock, resolveLineBounds, resolveMarkdownSelectionContext, resolveMarkdownSelectionContextIncremental, type InlineStateLineCache } from '../editor/MarkdownContext'
 import { isTableLine } from '../editor/MarkdownTable'
 import { resolveTableToolbarTransform } from '../editor/MarkdownTableTransforms'
-import { normalizeInternalText } from '../editor/TextPolicy'
 import type { EditorSelectionState, EditorTextEdit, EditorTransformResult } from '../editor/EditorContract'
 import { buildTransformResult, collapsedSelectionAt } from '../editor/TransformResult'
-import { parseMarkdownHeading, slugifyAnchorId, stripMarkdownInlineFormatting } from '../shared/tableOfContentsText'
-import { editCouldChangeTableOfContents } from '../shared/tableOfContentsEditGuard'
-import { NOTE_HEADLINE_LEVEL_RULE, type HeadlineLevelRule } from '../shared/markdownHeadings'
+import { slugifyAnchorId } from '../shared/tableOfContentsText'
+import { insertTableOfContentsBlock, noteHasTableOfContents, removeTableOfContents, type TableOfContentsLevels } from '../editor/noteTableOfContents'
 
 export type TextDecorationFormat = 'bold' | 'italic' | 'strikethrough'
-
-// This feature's own notion of "the note's title line" is deliberately
-// separate from tableOfContentsText.ts's findTitleLineIndex: that one is
-// hardcoded to level 1 because it means "the parent's own title, excluded
-// from the auto-generated cross-chapter TOC" -- a concept that only ever
-// applies to a parent note, never a chapter (a chapter has no title concept
-// at all, see markdownHeadings.ts's CHAPTER_HEADLINE_LEVEL_RULE). This
-// single-note toggle runs on ANY note, chapter or not, so "the title" here
-// means whatever `titleLevel` the caller resolved for the active note's own
-// HeadlineLevelRule (see resolveHeadlineLevelDetails below) -- level 1 for a
-// regular note, level 2 for a chapter. `titleLevel: null` (an external note,
-// a file this app does not own and whose structure it cannot assume) falls
-// back to the first heading of ANY level.
-function findOwnTitleLineIndex(lines: readonly string[], titleLevel: number | null): number {
-  let inFence = false
-  for (let index = 0; index < lines.length; index += 1) {
-    const line = lines[index]
-    if (/^\s{0,3}(?:`{3,}|~{3,})/.test(line)) {
-      inFence = !inFence
-      continue
-    }
-    if (inFence) continue
-
-    const heading = parseMarkdownHeading(line)
-    if (!heading) continue
-    if (titleLevel === null || heading.level === titleLevel) return index
-  }
-  return -1
-}
-
-// Matches this feature's own generated heading -- plain text, no link
-// (see buildTableOfContentsInsertion's own doc comment for why it's plain).
-// The old `[Table of Contents](#toc)` linked form is also matched here so a
-// note written before that changed still gets recognized, cleaned up, and
-// regenerated in the new plain form the next time it's touched (toggling
-// off, or the live auto-refresh effect) -- not a format anyone has to
-// migrate by hand. `tocLevel` is the level one under the active note's own
-// title (see resolveHeadlineLevelDetails): 2 for a regular note, 3 for a
-// chapter, whose title is written at level 2 -- so the generated block sits
-// under the title rather than beside it.
-function isTableOfContentsHeadingLine(line: string, tocLevel: number): boolean {
-  const heading = parseMarkdownHeading(line)
-  if (!heading || heading.level !== tocLevel) return false
-  return heading.text === 'Table of Contents' || heading.text === '[Table of Contents](#toc)'
-}
-
-/**
- * Both heading forms this recognizes -- `Table of Contents` and
- * `[Table of Contents](#toc)` -- contain this literal, so a note without it
- * cannot have a table of contents. A necessary condition, not a heuristic:
- * when it fails the answer is exactly `false`, and when it passes the full
- * scan below still decides.
- */
-const TABLE_OF_CONTENTS_LABEL = 'Table of Contents'
-
-function noteHasTableOfContents(
-  sourceText: string,
-  titleLevel: number | null,
-  tocLevel: number,
-  /**
-   * The document already split into lines, when the caller has it. The
-   * section's shared inline-state cache maintains exactly this array in
-   * O(edit) (DocumentLineIndex), so a note that DOES have a table of contents
-   * -- where the cheap substring guard below cannot short-circuit -- no longer
-   * splits the whole document again to answer this on every keystroke.
-   */
-  cachedLines?: readonly string[] | null,
-): boolean {
-  // isTableOfContentsActive re-runs this on EVERY keystroke to decide
-  // whether one toolbar button draws as active. Splitting the whole
-  // document to answer that cost ~30k substring allocations per keypress on
-  // a large note; a single native substring scan with no allocation rules
-  // out every note that has no TOC at all, which is almost all of them.
-  if (!sourceText.includes(TABLE_OF_CONTENTS_LABEL)) return false
-
-  // Canonical by construction (CanonicalTextFilter.ts's document invariant),
-  // so no normalization pass over the document is needed here either.
-  const lines = cachedLines ?? sourceText.split('\n')
-  const titleIndex = findOwnTitleLineIndex(lines, titleLevel)
-  let inFence = false
-
-  for (let index = titleIndex >= 0 ? titleIndex + 1 : 0; index < lines.length; index += 1) {
-    const line = lines[index]
-    if (/^\s{0,3}(?:`{3,}|~{3,})/.test(line)) {
-      inFence = !inFence
-      continue
-    }
-    if (inFence) continue
-
-    const heading = parseMarkdownHeading(line)
-    if (heading && heading.level === tocLevel) {
-      return isTableOfContentsHeadingLine(line, tocLevel)
-    }
-  }
-
-  return false
-}
-
-function trimTrailingBlankLines(lines: string[]): string[] {
-  let end = lines.length
-  while (end > 0 && lines[end - 1] === '') {
-    end -= 1
-  }
-  return lines.slice(0, end)
-}
-
-function trimLeadingBlankLines(lines: string[]): string[] {
-  let start = 0
-  while (start < lines.length && lines[start] === '') {
-    start += 1
-  }
-  return lines.slice(start)
-}
-
-// Matches a line the generated list can contain -- a plain `- Label` (the
-// current format) or, for a note written before that changed, the old
-// `- [Label]($#anchor-id)` linked form. Either way, any bullet line directly
-// under the TOC heading belongs to it and gets swallowed on removal.
-function isTableOfContentsListLine(line: string): boolean {
-  return /^\s*-\s+\S/.test(line)
-}
-
-/**
- * Unwraps a heading previously anchor-linked by this feature's old
- * `[Label](#anchor-id)` format back to plain text, or returns null if the
- * heading was never wrapped in the first place -- lets the caller leave an
- * untouched heading (and whatever bold/italic/code formatting is actually
- * its own) completely alone, rather than reprocessing every heading in the
- * note through a generic formatting-stripper regardless of whether it had
- * anything to unwrap.
- */
-function unwrapLegacyAnchorHeading(text: string): string | null {
-  const match = /^\[([^\]]+)\]\(#[^)]*\)$/.exec(text.trim())
-  return match ? match[1] : null
-}
-
-/**
- * Removes the generated TOC block (current plain-list form or an older
- * linked one) and un-wraps any heading the old format anchor-linked --
- * leaves every other heading, and the rest of the note, untouched. The
- * single cleanup/migration path for a note written before this feature
- * stopped linking anything: toggling the TOC off, or the live auto-refresh
- * effect while it's on, both route through this. `tocLevel` defaults to a
- * regular note's level (2) so existing callers/tests written before chapters
- * got their own level (3) keep working unchanged.
- */
-export function removeTableOfContentsAndAnchors(sourceText: string, tocLevel: number = NOTE_HEADLINE_LEVEL_RULE.minOtherLevel): string {
-  const lines = normalizeInternalText(sourceText).split('\n')
-  const nextLines: string[] = []
-
-  for (let index = 0; index < lines.length; index += 1) {
-    const line = lines[index]
-
-    if (isTableOfContentsHeadingLine(line, tocLevel)) {
-      index += 1
-      while (index < lines.length && (lines[index] === '' || isTableOfContentsListLine(lines[index]))) {
-        index += 1
-      }
-      index -= 1
-      continue
-    }
-
-    const heading = parseMarkdownHeading(line)
-    const unwrapped = heading ? unwrapLegacyAnchorHeading(heading.text) : null
-    if (heading && unwrapped !== null) {
-      nextLines.push(`${'#'.repeat(heading.level)} ${unwrapped}`)
-      continue
-    }
-
-    nextLines.push(line)
-  }
-
-  return nextLines.join('\n')
-}
 
 const TEXT_DECORATION_MARKERS: Record<TextDecorationFormat, { open: string; close: string }> = {
   bold: { open: '**', close: '**' },
   italic: { open: '*', close: '*' },
   strikethrough: { open: '~~', close: '~~' },
-}
-
-/**
- * Inserts a plain-text outline of every heading right after the note's own
- * title -- no links, in either direction: the list doesn't link to the
- * headings, and the headings themselves are never rewritten. This is meant
- * for a `.md` file exported and read outside the app (GitHub, a text
- * editor, ...), where this app's in-app-only `$#anchor-id` link syntax
- * wouldn't mean anything anyway -- a plain nested list reads correctly
- * everywhere. In-app cross-note/cross-chapter navigation is a separate,
- * unrelated mechanism (the "Set anchor" toolbar button, and the
- * auto-generated cross-chapter Table of Contents chapter) that this
- * single-note toggle has no bearing on.
- *
- * `titleLevel`/`tocLevel` default to a regular note's own levels (1/2) so
- * existing callers/tests keep working unchanged; a chapter passes
- * CHAPTER_HEADLINE_LEVEL_RULE's own levels (2/3) instead -- see
- * resolveHeadlineLevelDetails below: the block belongs one level under the
- * note's own title, which is not always level 1.
- */
-export function buildTableOfContentsInsertion(
-  sourceText: string,
-  selection: EditorSelectionState,
-  titleLevel: number | null = NOTE_HEADLINE_LEVEL_RULE.firstLineLevel,
-  tocLevel: number = NOTE_HEADLINE_LEVEL_RULE.minOtherLevel,
-): { text: string; selection: EditorSelectionState } {
-  const normalizedText = normalizeInternalText(sourceText)
-  const lines = normalizedText.split('\n')
-  const titleIndex = findOwnTitleLineIndex(lines, titleLevel)
-
-  let inFence = false
-  const headings: Array<{ level: number; label: string }> = []
-
-  for (let index = 0; index < lines.length; index += 1) {
-    const line = lines[index]
-    if (/^\s{0,3}(?:`{3,}|~{3,})/.test(line)) {
-      inFence = !inFence
-      continue
-    }
-    if (inFence) continue
-    if (index === titleIndex) continue
-
-    const heading = parseMarkdownHeading(line)
-    if (!heading) continue
-
-    const label = stripMarkdownInlineFormatting(heading.text)
-    if (!label || label.trim().toLowerCase() === 'table of contents') continue
-    headings.push({ level: heading.level, label })
-  }
-
-  const insertionIndex = titleIndex === null ? 0 : titleIndex + 1
-  const beforeLines = trimTrailingBlankLines(lines.slice(0, insertionIndex))
-  const afterLines = trimLeadingBlankLines(lines.slice(insertionIndex))
-
-  const rootLevel = headings.length > 0 ? Math.min(...headings.map((heading) => heading.level)) : 2
-  const listLines = headings.map(({ level, label }) => {
-    const depth = Math.max(0, level - rootLevel)
-    return `${'  '.repeat(depth)}- ${label}`
-  })
-
-  const insertedBlock = [
-    `${'#'.repeat(tocLevel)} Table of Contents`,
-    '',
-    ...listLines,
-  ]
-
-  const nextLines = [...beforeLines, '', ...insertedBlock, '', ...afterLines]
-  const nextText = nextLines.join('\n')
-
-  const insertedPrefixLength = beforeLines.join('\n').length + (beforeLines.length > 0 ? 1 : 0)
-  const nextSelection = {
-    anchor: Math.min(nextText.length, selection.anchor + insertedPrefixLength),
-    focus: Math.min(nextText.length, selection.focus + insertedPrefixLength),
-    start: Math.min(nextText.length, selection.start + insertedPrefixLength),
-    end: Math.min(nextText.length, selection.end + insertedPrefixLength),
-    isCollapsed: selection.isCollapsed,
-  }
-
-  return {
-    text: nextText,
-    selection: nextSelection,
-  }
 }
 
 export interface UseMarkdownFormattingToolbarOptions {
@@ -294,18 +36,8 @@ export interface UseMarkdownFormattingToolbarOptions {
   getLinkTargetPrefill?: () => string
   /** Fired with the freshly-generated anchor id whenever applyAnchor sets one, so the caller can remember where it lives for later link prefills. */
   onAnchorCreated?: (anchorId: string) => void
-  /**
-   * The active note's own HeadlineLevelRule -- CHAPTER_HEADLINE_LEVEL_RULE
-   * for a chapter, NOTE_HEADLINE_LEVEL_RULE for a regular note, or `null`
-   * for a note with no rule of its own (an external note, or the
-   * auto-TOC/auto-Open-Items synthetic chapters, which never reach this
-   * toolbar anyway). The single-note TOC block's own heading level and title
-   * detection track this: it's inserted right after the note's title and
-   * belongs one level under it -- a chapter's title is level 2, so a
-   * hardcoded `## Table of Contents` would sit beside it instead. `null` falls back to the pre-chapters behavior:
-   * title is the first heading of any level, TOC block is always `##`.
-   */
-  headlineRule: HeadlineLevelRule | null
+  /** The active note's title level and the level its table of contents is headed at (editor/noteTableOfContents.ts). */
+  tableOfContentsLevels: TableOfContentsLevels
 }
 
 export interface UseMarkdownFormattingToolbarResult {
@@ -336,7 +68,6 @@ export interface UseMarkdownFormattingToolbarResult {
   insertHorizontalRule: () => void
   /** Starts a table, or tidies the one the caret is in (MarkdownTableTransforms.ts's resolveTableToolbarTransform). */
   applyTable: () => void
-  insertTableOfContents: () => void
   toggleTableOfContents: () => void
 }
 
@@ -364,11 +95,9 @@ export function useMarkdownFormattingToolbar({
   buildToggleNumberedListTransformRef,
   getLinkTargetPrefill,
   onAnchorCreated,
-  headlineRule,
+  tableOfContentsLevels: { titleLevel: tocTitleLevel, tocLevel },
 }: UseMarkdownFormattingToolbarOptions): UseMarkdownFormattingToolbarResult {
   const lastHeadlineLevelRef = useRef<1 | 2 | 3 | 4 | 5 | 6>(1)
-  const tocTitleLevel = headlineRule?.firstLineLevel ?? null
-  const tocLevel = headlineRule?.minOtherLevel ?? NOTE_HEADLINE_LEVEL_RULE.minOtherLevel
 
   const isSelectionWrappedBy = useCallback((text: string, selection: EditorSelectionState, open: string, close: string) => {
     const start = Math.max(0, Math.min(selection.start, text.length))
@@ -1130,11 +859,9 @@ export function useMarkdownFormattingToolbar({
 
   // NOT debounced, and not a candidate for it. This looks like a passive
   // display -- it draws the is-active class on one toolbar button -- but it
-  // also decides whether insertTableOfContents inserts or removes, and gates
-  // the layout effect below that regenerates the table of contents as the
-  // note changes. A stale value makes the button do the wrong thing on a
-  // click and delays regeneration; verifyChapterTocButtonFix catches exactly
-  // that, and did.
+  // also tells the reader whether a click inserts or removes, and a stale
+  // value makes the button do the opposite of what it shows;
+  // verifyChapterTocButtonFix catches exactly that, and did.
   //
   // Its cost is instead bounded by the necessary-condition guard inside
   // noteHasTableOfContents: a note with no table of contents at all -- almost
@@ -1165,73 +892,12 @@ export function useMarkdownFormattingToolbar({
 
     const sourceText = readEditorText()
     if (noteHasTableOfContents(sourceText, tocTitleLevel, tocLevel)) {
-      const nextText = removeTableOfContentsAndAnchors(sourceText, tocLevel)
-      const nextSelection = latestEditorSelectionRef.current
-      applyProgrammaticEditorText(nextText, nextSelection.anchor, nextSelection.focus)
+      applyProgrammaticEditorText(removeTableOfContents(sourceText, tocTitleLevel, tocLevel))
       return
     }
 
-    const next = buildTableOfContentsInsertion(sourceText, latestEditorSelectionRef.current, tocTitleLevel, tocLevel)
-    applyProgrammaticEditorText(next.text, next.selection.anchor, next.selection.focus)
-  }, [activeNoteId, applyProgrammaticEditorText, readEditorText, latestEditorSelectionRef, tocTitleLevel, tocLevel])
-
-  const insertTableOfContents = useCallback(() => {
-    if (!activeNoteId) return
-
-    if (isTableOfContentsActive) {
-      toggleTableOfContents()
-      return
-    }
-
-    const next = buildTableOfContentsInsertion(readEditorText(), latestEditorSelectionRef.current, tocTitleLevel, tocLevel)
-    applyProgrammaticEditorText(next.text, next.selection.anchor, next.selection.focus)
-  }, [activeNoteId, applyProgrammaticEditorText, readEditorText, isTableOfContentsActive, latestEditorSelectionRef, toggleTableOfContents, tocTitleLevel, tocLevel])
-
-  /**
-   * The text this effect last brought the table of contents in line with.
-   *
-   * Held so the skip below can be *verified* rather than assumed: the edit is
-   * only trusted to describe the change when it starts from exactly the text
-   * this effect last saw. Anything else -- a note switch, a programmatic
-   * rewrite, a multi-range edit, a render this effect did not run for -- falls
-   * through to the full regeneration, which is what ran unconditionally
-   * before.
-   */
-  const lastTocSyncedTextRef = useRef<string | null>(null)
-
-  useLayoutEffect(() => {
-    if (!activeNoteId || !isTableOfContentsActive) {
-      lastTocSyncedTextRef.current = null
-      return
-    }
-
-    // Three full-document passes follow (strip, rebuild, compare), and on a
-    // note with a table of contents this effect runs on every keystroke.
-    // Almost every keystroke edits prose, and prose cannot change a table of
-    // contents -- so establish that first, from the edit, in O(edited lines).
-    const currentText = readEditorText()
-    const change = markdownEditRef.current
-    if (
-      change !== null
-      && lastTocSyncedTextRef.current === change.previousText
-      && !editCouldChangeTableOfContents(change.previousText, currentText, change.edit)
-    ) {
-      lastTocSyncedTextRef.current = currentText
-      return
-    }
-
-    const stripped = removeTableOfContentsAndAnchors(currentText, tocLevel)
-    const canonical = buildTableOfContentsInsertion(stripped, latestEditorSelectionRef.current, tocTitleLevel, tocLevel)
-    const nextText = canonical.text
-
-    lastTocSyncedTextRef.current = nextText
-
-    if (nextText !== currentText) {
-      applyProgrammaticEditorText(nextText, latestEditorSelectionRef.current.anchor, latestEditorSelectionRef.current.focus)
-    }
-    // editorTextVersion is not read: every new text is a chance the table of
-    // contents fell out of line with it.
-  }, [activeNoteId, applyProgrammaticEditorText, readEditorText, editorTextVersion, isTableOfContentsActive, latestEditorSelectionRef, markdownEditRef, tocTitleLevel, tocLevel])
+    applyProgrammaticEditorText(insertTableOfContentsBlock(sourceText, tocTitleLevel, tocLevel))
+  }, [activeNoteId, applyProgrammaticEditorText, readEditorText, tocTitleLevel, tocLevel])
 
   return {
     activeDecorationFormats,
@@ -1258,7 +924,6 @@ export function useMarkdownFormattingToolbar({
     applyCodeBlock,
     insertHorizontalRule,
     applyTable,
-    insertTableOfContents,
     toggleTableOfContents,
   }
 }

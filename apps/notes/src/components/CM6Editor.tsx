@@ -48,6 +48,8 @@ import { sanitizeDocumentText, sanitizeForeignTextExtended } from '@thockdown/vi
 import { gridCellGuard } from '../editor/gridCellGuard';
 import { resolveScopeRange, isSameRange, type SelectionScope } from '../editor/ContractBridgeRangeUtils';
 import { computeMinimalTextReplacement } from '../editor/MinimalTextDiff';
+import { createTableOfContentsUpkeep } from '../editor/tableOfContentsUpkeep';
+import type { TableOfContentsLevels } from '../editor/noteTableOfContents';
 import { createCanonicalTextFilter } from '../editor/CanonicalTextFilter';
 import type { EditorClickOutcome, EditorTextEdit, EditorTransformResult } from '../editor/EditorContract';
 import { ScrollTransitionController } from '../editor/ScrollTransitionController';
@@ -320,6 +322,8 @@ export interface CM6EditorProps {
   cellWidthPx?: number;
   editorReadOnly?: boolean;
   spellCheckEnabled?: boolean;
+  /** The heading levels of the note shown, for keeping its table of contents (editor/tableOfContentsUpkeep.ts); omitted, it is left alone. */
+  tableOfContentsLevels?: TableOfContentsLevels | null;
   // True once the editor font has loaded and glyph metrics (cellWidthPx,
   // glyphWidthPx) have been measured against the real font face -- same
   // semantics as Editor.tsx's own fontReady prop. Gated content waits for
@@ -369,6 +373,8 @@ function toSelectionState(range: { anchor: number; head: number; from: number; t
 // updatedAt-sorted "latest" view just from being opened, never mind actually
 // edited.
 const ProgrammaticHydrationAnnotation = Annotation.define<true>();
+// An edit made to the note by a control rather than by typing (`applyEdit`).
+const REWRITE_USER_EVENT = 'input.rewrite';
 
 // Tags a change another view of the same note made, applied here through
 // `applyExternalChange` (editorSection/noteDocumentStore.ts). Reported as
@@ -988,6 +994,7 @@ export function CM6Editor({
   cellWidthPx = 0,
   editorReadOnly = false,
   spellCheckEnabled = false,
+  tableOfContentsLevels = null,
   fontReady = true,
   caretSuspended = false,
   caretSizeDeviationPx = 0,
@@ -1010,6 +1017,8 @@ export function CM6Editor({
   const undoHistoryScopeRef = useRef(createUndoHistoryScope());
   const activeHistoryKeyRef = useRef<string | null>(null);
   const spellCheckCompartmentRef = useRef(new Compartment());
+  const tableOfContentsLevelsRef = useRef(tableOfContentsLevels);
+  tableOfContentsLevelsRef.current = tableOfContentsLevels;
   // The spell-check outlines' element, inside the typing trail's scroll-following layer.
   const spellOutlinesRef = useRef<HTMLDivElement | null>(null);
   // One extension per editor, reused by every reconfigure: a compartment
@@ -3569,6 +3578,12 @@ export function CM6Editor({
     };
 
     const extensions: Extension[] = [
+      // Filters run last to first, so the table of contents reads an edit the
+      // canonical filter has already been through.
+      createTableOfContentsUpkeep(
+        () => tableOfContentsLevelsRef.current,
+        (tr) => !tr.annotation(ProgrammaticHydrationAnnotation) && !tr.annotation(ExternalChangeAnnotation),
+      ),
       createCanonicalTextFilter(ProgrammaticHydrationAnnotation),
       undoHistoryExtension(undoHistoryScopeRef.current),
       keymap.of([...CM6_DEFAULT_KEYMAP_WITHOUT_ALT_ARROW, ...historyKeymap]),
@@ -4349,6 +4364,7 @@ export function CM6Editor({
             selection: nextSelection,
             physicalKeyCode,
             edit: readSingleRangeEdit(update.changes),
+            isRewrite: update.transactions.some((tr) => tr.isUserEvent(REWRITE_USER_EVENT)),
           };
           debugCheckpoint('before bindings.onTextChange');
           bindingsRef.current?.onTextChange?.(event);
@@ -5878,13 +5894,14 @@ export function CM6Editor({
         });
         return true;
       },
-      applyEdit(changes, expectedText) {
+      applyEdit(changes, expectedText, selection) {
         const view = viewRef.current;
         if (!view || view.state.readOnly) return false;
         if (view.state.doc.length !== expectedText.length || view.state.doc.toString() !== expectedText) return false;
         view.dispatch({
           changes: [...changes],
-          userEvent: 'input.rewrite',
+          ...(selection ? { selection: EditorSelection.single(selection.anchor, selection.focus) } : {}),
+          userEvent: REWRITE_USER_EVENT,
           annotations: isolateHistory.of('full'),
         });
         return true;

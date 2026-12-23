@@ -140,7 +140,6 @@ export function EditorToolbar({
   applyCodeBlock,
   insertHorizontalRule,
   applyTable,
-  insertTableOfContents,
   toggleTableOfContents,
 }: EditorToolbarProps) {
   const formattingToolbarRef = useRef<HTMLDivElement | null>(null)
@@ -303,13 +302,7 @@ export function EditorToolbar({
               data-tooltip={isTableOfContentsActive ? 'Remove table of contents' : 'Insert table of contents'}
               aria-label={isTableOfContentsActive ? 'Remove table of contents' : 'Insert table of contents'}
               disabled={formattingDisabled}
-              onClick={inEditMode(() => {
-                if (isTableOfContentsActive) {
-                  toggleTableOfContents()
-                } else {
-                  insertTableOfContents()
-                }
-              })}
+              onClick={inEditMode(toggleTableOfContents)}
             >
               <span className="fa-solid fa-bars-staggered" aria-hidden="true" />
             </button>

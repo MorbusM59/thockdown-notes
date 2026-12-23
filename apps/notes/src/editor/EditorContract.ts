@@ -151,6 +151,8 @@ export interface EditorTextChangeEvent {
    * few characters' worth of work with the answer.
    */
   edit: EditorTextEdit | null;
+  /** The edit was a control's (EditorAdapter.applyEdit), not typing: it makes no key sound. */
+  isRewrite?: boolean;
 }
 
 export interface EditorSelectionChangeEvent {
@@ -296,11 +298,18 @@ export interface EditorAdapter {
    * Applies `changes` (each `from`..`to` replaced by `insert`, all in the
    * coordinates of the current text, none overlapping) as one undo step of
    * its own, the way an edit made in the editor would be (it is
-   * saved and reported like typing). For a change the reader asked for
-   * outside the text -- the image button's rewrite. False when there is no
-   * editor to apply it to, or `expectedText` is no longer what it holds.
+   * saved and reported like typing, with `isRewrite` set). For a change the
+   * reader asked for outside the text: a toolbar button, a replace, the image
+   * button's rewrite. `selection` is in the coordinates of the text the
+   * changes lead to; without it the selection keeps its place in the text.
+   * False when there is no editor to apply it to, or `expectedText` is no
+   * longer what it holds.
    */
-  applyEdit(changes: readonly { from: number; to: number; insert: string }[], expectedText: string): boolean;
+  applyEdit(
+    changes: readonly { from: number; to: number; insert: string }[],
+    expectedText: string,
+    selection?: { anchor: number; focus: number },
+  ): boolean;
   /**
    * Applies a change another view of note `noteId` made (the note's document,
    * editorSection/noteDocumentStore.ts), outside this editor's undo history

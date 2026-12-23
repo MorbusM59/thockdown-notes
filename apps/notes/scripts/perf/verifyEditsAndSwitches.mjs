@@ -1,0 +1,139 @@
+#!/usr/bin/env node
+// Live-browser check of two things no unit test reaches, because both are
+// wiring between the slot, the editor and the database:
+//   - an edit a control makes (toolbar, replace all, table of contents) is one
+//     undo step, keeps the caret where it was in the text, and never takes
+//     text the reader wrote;
+//   - a note that loads slowly does not take the slot from the note opened
+//     after it, nor the typing in it.
+import { chromium } from 'playwright'
+import { startDevServer, waitForAppReady, ensureEditMode, EDITABLE_SELECTOR } from './perfHarness.mjs'
+
+const port = 5189
+let failures = 0
+function check(name, actual, expected) {
+  const ok = actual === expected
+  if (!ok) failures += 1
+  console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${ok ? '' : `\n  got      ${JSON.stringify(actual)}\n  expected ${JSON.stringify(expected)}`}`)
+}
+
+const server = await startDevServer(port)
+let browser
+try {
+  browser = await chromium.launch()
+  const page = await browser.newPage({ viewport: { width: 1500, height: 900 } })
+  page.setDefaultTimeout(6000)
+  const errors = []
+  page.on('pageerror', (error) => errors.push(String(error)))
+  await page.goto(`http://localhost:${port}/`)
+  await waitForAppReady(page)
+
+  let noteId = null
+  const open = async (text) => {
+    noteId = await page.evaluate(async (initialText) => {
+      const note = await window.thockdownNotes.createNote({ initialText })
+      await window.thockdownSections.setActiveNote('default', note.id)
+      return note.id
+    }, text)
+    await page.reload()
+    await ensureEditMode(page)
+    await page.waitForTimeout(400)
+  }
+  const stored = async (id = noteId) => {
+    await page.waitForTimeout(700)
+    return page.evaluate(async (wanted) => (await window.thockdownNotes.loadNote({ id: wanted })).text, id)
+  }
+  const clickEndOfLine = async (line) => {
+    await page.locator(`${EDITABLE_SELECTOR} .cm-line`).filter({ hasText: line }).last().click()
+    await page.keyboard.press('End')
+  }
+  const press = (label) => page.locator(`button.btn-icon[data-tooltip*="${label}"]`).first().click()
+  const undo = () => page.keyboard.press('Control+z')
+
+  await open('# Title\n\nsome words')
+  await clickEndOfLine('some words')
+  await page.keyboard.type(' typed')
+  await page.waitForTimeout(700)
+  await page.keyboard.press('Shift+Home')
+  await press('Bold')
+  check('bold wraps the selection', await stored(), '# Title\n\n**some words typed**')
+  await undo()
+  check('undo takes back the bold and nothing else', await stored(), '# Title\n\nsome words typed')
+  await page.keyboard.press('End')
+  await press('ulleted list')
+  check('the list button makes an item', await stored(), '# Title\n\n- some words typed')
+  await undo()
+  check('undo takes back the item', await stored(), '# Title\n\nsome words typed')
+
+  const trip = '# Trip\n\n- passport\n- tickets\n\n## Day\n\nWalk.'
+  await open(trip)
+  await clickEndOfLine('Walk.')
+  await press('table of contents')
+  const withToc = '# Trip\n\n## Table of Contents\n\n- Day\n\n- passport\n- tickets\n\n## Day\n\nWalk.'
+  check('the table of contents goes above the reader\'s list', await stored(), withToc)
+  await page.keyboard.type(' Far.')
+  check('the caret stayed at the end of its line', await stored(), `${withToc} Far.`)
+  await clickEndOfLine('## Day')
+  await page.keyboard.type(' one two')
+  check('a heading typed in reads as typed, and its entry follows', await stored(), `${withToc.replaceAll('Day', 'Day one two')} Far.`)
+  await press('table of contents')
+  check('removing it leaves the list', await stored(), `${trip.replace('Day', 'Day one two')} Far.`)
+  await undo()
+  check('undo brings it back', await stored(), `${withToc.replaceAll('Day', 'Day one two')} Far.`)
+
+  // A chapter opened slowly, then another at once, and typing in that one.
+  const ids = await page.evaluate(async () => {
+    const parent = await window.thockdownNotes.createNote({ initialText: '# Parent' })
+    const chapter = async (text) => {
+      const { created } = await window.thockdownChapters.createChapter(parent.id)
+      await window.thockdownNotes.saveNote({ id: created.id, text })
+      return created.id
+    }
+    const slow = await chapter('## Slowone')
+    const fast = await chapter('## Fastone')
+    await window.thockdownSections.setActiveNote('default', parent.id)
+    return { parent: parent.id, slow, fast }
+  })
+  await page.reload()
+  await ensureEditMode(page)
+  await page.waitForTimeout(600)
+  await page.evaluate((slow) => {
+    const load = window.thockdownNotes.loadNote.bind(window.thockdownNotes)
+    window.thockdownNotes.loadNote = async (input) => {
+      const loaded = await load(input)
+      if (input.id === slow && window.isSlow) await new Promise((resolve) => setTimeout(resolve, 1500))
+      return loaded
+    }
+    window.isSlow = true
+  }, ids.slow)
+  await page.locator('button[aria-label="Show chapters"]').click()
+  // The chapters' pills, in the order they were made; a pill's label is a shortened heading.
+  const pills = page.locator('.chapter-pill:has(.tag-pill-label)')
+  const slowPill = pills.nth(0)
+  const fastPill = pills.nth(1)
+  await slowPill.click()
+  await page.waitForTimeout(100)
+  await fastPill.click()
+  await page.waitForTimeout(400)
+  await clickEndOfLine('Fastone')
+  await page.keyboard.type(' typed while the first one loads', { delay: 60 })
+  await page.evaluate(() => { window.isSlow = false })
+  check('typing stays in the note opened last', await stored(ids.fast), '## Fastone typed while the first one loads')
+  check('and out of the slow one', await stored(ids.slow), '## Slowone')
+
+  // Back to the note on screen while another loads: its caret must come back.
+  await page.evaluate(() => { window.isSlow = true })
+  await page.locator('button[aria-label="Show chapters"]').click()
+  await slowPill.click()
+  await page.waitForTimeout(100)
+  await fastPill.click()
+  await page.waitForTimeout(2000)
+  check('the note on screen kept the slot', await page.locator(EDITABLE_SELECTOR).innerText(), '## Fastone typed while the first one loads')
+
+  check('and its caret', await page.locator('.thockdown-block-caret').count() > 0, true)
+  check('no page errors', errors.join('\n'), '')
+} finally {
+  await browser?.close()
+  await server.stop()
+}
+process.exitCode = failures > 0 ? 1 : 0

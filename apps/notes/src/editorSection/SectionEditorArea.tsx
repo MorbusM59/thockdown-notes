@@ -3,6 +3,7 @@ import { WordCountOrPace } from './WordCountOrPace'
 import { useBeatGridMirror } from '@thockdown/visualizer/beat/useBeatGridMirror'
 import { liveStyleTarget } from '@thockdown/visualizer/shared/liveStyle'
 import type { ClipboardEvent, CSSProperties, DragEvent, MouseEvent, MutableRefObject, ReactNode, RefObject } from 'react'
+import type { TableOfContentsLevels } from '../editor/noteTableOfContents'
 import { CM6Editor } from '../components/CM6Editor'
 import { SnapshotTimelineSlider } from '../editor/SnapshotTimelineSlider'
 import { PresentStateCircle } from '../editor/PresentStateCircle'
@@ -77,6 +78,7 @@ export interface SectionEditorAreaProps {
   spacingRegularPx: number
   /** The spell checker's switch (Options' feature bar); it runs only in the active slot's editor. */
   spellCheckEnabled: boolean
+  tableOfContentsLevels: TableOfContentsLevels
   previewTextureRef: RefObject<HTMLDivElement>
   /** Where the long-journey bridge draws -- see scroll/scrollBridge.ts. */
   previewBridgeHostRef: RefObject<HTMLDivElement>
@@ -228,6 +230,7 @@ export function SectionEditorArea({
   borderRadiusRegularPx,
   spacingRegularPx,
   spellCheckEnabled,
+  tableOfContentsLevels,
   previewTextureRef,
   previewBridgeHostRef,
   previewScrollRef,
@@ -501,6 +504,7 @@ export function SectionEditorArea({
                   cellWidthPx={editorRuntimeMetrics.cellWidthPx}
                   editorReadOnly={isReadingEditView || isPreviewingSnapshot || isViewingAutoTocChapter || isViewingAutoOpenItemsChapter || isViewingTimelessNote}
                   spellCheckEnabled={editorSpellCheckEnabled}
+                  tableOfContentsLevels={tableOfContentsLevels}
                   fontReady={editorFontLoadVersion > 0}
                   caretSuspended={isCaretSuspended}
                   caretSizeDeviationPx={caretSizeDeviationPx}

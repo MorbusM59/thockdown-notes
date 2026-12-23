@@ -41,6 +41,8 @@ export interface UseNoteChaptersOptions {
   persistenceReady: boolean
   /** EditorSection.tsx's own `activateNote`. Which parent a chapter belongs to is a DB fact now (a chapter has exactly one parent, ever), not navigation state, so this no longer takes a parent-context param. */
   activateNote: (noteId: string, overrideCursorPos?: number) => Promise<void>
+  /** Whether the slot is still to show that note (slotNoteRequests.ts), for what follows a wait. */
+  wantsNote: (noteId: string) => boolean
   refreshNotes: (preferredId?: string | null) => Promise<string | null>
   /** Whatever's actually loaded in the editor right now (parent or a chapter), read when an action runs -- never passed as a string (see editorSection/useDisplayedNoteText.ts). */
   readEditorText: () => string
@@ -149,6 +151,7 @@ export function useNoteChapters(options: UseNoteChaptersOptions): UseNoteChapter
     notes,
     persistenceReady,
     activateNote,
+    wantsNote,
     refreshNotes,
     readEditorText,
     isPreviewMode,
@@ -436,9 +439,10 @@ export function useNoteChapters(options: UseNoteChaptersOptions): UseNoteChapter
   ])
 
   const handleChapterClick = useCallback((chapterNoteId: string) => {
-    if (chapterNoteId === activeNoteId) return
+    // Shown already -- unless another note is on its way in, which this click takes back.
+    if (chapterNoteId === activeNoteId && wantsNote(chapterNoteId)) return
     void activateNote(chapterNoteId)
-  }, [activeNoteId, activateNote])
+  }, [activeNoteId, activateNote, wantsNote])
 
   const handleCloneNoteAsChapter = useCallback(async (sourceNoteId: string, insertBeforeChapterNoteId?: string) => {
     if (!window.thockdownChapters || !menuIdentityNoteId) return
@@ -507,13 +511,6 @@ export function useNoteChapters(options: UseNoteChaptersOptions): UseNoteChapter
     // would otherwise leave both stacked behind it.
     const { text: remainingText, seamPos } = collapseSurgerySite(before, after)
 
-    // Cut from whatever's currently displayed first, and flush it to disk
-    // before creating/populating the new chapter -- so a crash between the
-    // two steps can't leave the text duplicated in both notes (or lost from
-    // both) instead of cleanly moved.
-    applyProgrammaticEditorText(remainingText, seamPos, seamPos)
-    await flushPendingSaveNow()
-
     applyCreateChapterModeTransition({
       isPreviewMode,
       isForcedPreviewNote,
@@ -523,6 +520,14 @@ export function useNoteChapters(options: UseNoteChaptersOptions): UseNoteChapter
     const { chapters: createdChapters, created } = await window.thockdownChapters.createChapter(menuIdentityNoteId)
     const initialText = extractedText ? `## \n\n${extractedText}` : '## '
     await window.thockdownNotes.saveNote({ id: created.id, text: initialText })
+
+    // Cut only once the text stands in the new chapter: a failure in between
+    // leaves it in both notes, never in neither. A note changed in the
+    // meantime is left as it is, its positions being another text's.
+    if (readEditorText() === liveText) {
+      applyProgrammaticEditorText(remainingText, seamPos, seamPos)
+      await flushPendingSaveNow()
+    }
 
     // createChapter appends the new chapter as the last one -- move it to
     // sit directly behind whichever chapter (or the parent, if there's no
@@ -539,7 +544,7 @@ export function useNoteChapters(options: UseNoteChaptersOptions): UseNoteChapter
     setChapters(updatedChapters)
     await refreshNotes(created.id)
     // Caret at the end of the pasted text -- "waiting for input behind" it.
-    await activateNote(created.id, extractedText.length)
+    await activateNote(created.id, initialText.length)
   }, [
     isPreviewMode,
     isForcedPreviewNote,

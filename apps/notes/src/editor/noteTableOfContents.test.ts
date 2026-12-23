@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { buildTableOfContentsInsertion, removeTableOfContentsAndAnchors } from './useMarkdownFormattingToolbar'
+import { insertTableOfContentsBlock, removeTableOfContents } from './noteTableOfContents'
 import { CHAPTER_HEADLINE_LEVEL_RULE } from '../shared/markdownHeadings'
 
-describe('buildTableOfContentsInsertion', () => {
+describe('insertTableOfContentsBlock', () => {
   it('inserts a plain-text outline directly after the title, excluding the title and TOC heading from the list', () => {
     const input = [
       '# Travel Notes',
@@ -18,15 +18,9 @@ describe('buildTableOfContentsInsertion', () => {
       '',
     ].join('\n')
 
-    const result = buildTableOfContentsInsertion(input, {
-      anchor: 0,
-      focus: 0,
-      start: 0,
-      end: 0,
-      isCollapsed: true,
-    })
+    const result = insertTableOfContentsBlock(input)
 
-    expect(result.text).toBe([
+    expect(result).toBe([
       '# Travel Notes',
       '',
       '## Table of Contents',
@@ -59,31 +53,23 @@ describe('buildTableOfContentsInsertion', () => {
       '',
     ].join('\n')
 
-    const result = buildTableOfContentsInsertion(input, {
-      anchor: 0,
-      focus: 0,
-      start: 0,
-      end: 0,
-      isCollapsed: true,
-    })
+    const result = insertTableOfContentsBlock(input)
 
-    expect(result.text).not.toContain('](')
-    expect((result.text.match(/^- Planning$/gm) ?? []).length).toBe(2)
-    expect(result.text).toContain('## Planning\nNeed flights.')
-    expect(result.text).toContain('## Planning\nMore details.')
+    expect(result).not.toContain('](')
+    expect((result.match(/^- Planning$/gm) ?? []).length).toBe(2)
+    expect(result).toContain('## Planning\nNeed flights.')
+    expect(result).toContain('## Planning\nMore details.')
   })
 
   it('excludes a heading literally titled "Table of Contents" from the generated list', () => {
     const input = '# Travel Notes\n\n## Table of Contents\n\nStray heading.\n\n## Planning\nBody.'
-    const result = buildTableOfContentsInsertion(input, {
-      anchor: 0, focus: 0, start: 0, end: 0, isCollapsed: true,
-    })
-    expect((result.text.match(/Table of Contents/g) ?? []).length).toBe(2) // the inserted heading, and the stray one -- neither ever listed
-    expect(result.text).not.toContain('- Table of Contents')
+    const result = insertTableOfContentsBlock(input)
+    expect((result.match(/Table of Contents/g) ?? []).length).toBe(2) // the inserted heading, and the stray one -- neither ever listed
+    expect(result).not.toContain('- Table of Contents')
   })
 })
 
-describe('removeTableOfContentsAndAnchors', () => {
+describe('removeTableOfContents', () => {
   it('removes the current plain-list TOC block, leaving every heading and the rest of the note untouched', () => {
     const input = [
       '# Travel Notes',
@@ -105,7 +91,7 @@ describe('removeTableOfContentsAndAnchors', () => {
       '',
     ].join('\n')
 
-    const result = removeTableOfContentsAndAnchors(input)
+    const result = removeTableOfContents(input)
 
     expect(result).toBe([
       '# Travel Notes',
@@ -143,7 +129,7 @@ describe('removeTableOfContentsAndAnchors', () => {
       '',
     ].join('\n')
 
-    const result = removeTableOfContentsAndAnchors(input)
+    const result = removeTableOfContents(input)
 
     expect(result).toBe([
       '# Travel Notes',
@@ -173,7 +159,7 @@ describe('removeTableOfContentsAndAnchors', () => {
       '',
     ].join('\n')
 
-    const result = removeTableOfContentsAndAnchors(input)
+    const result = removeTableOfContents(input)
 
     expect(result).toBe([
       '# Travel Notes',
@@ -186,7 +172,7 @@ describe('removeTableOfContentsAndAnchors', () => {
 
   it('is a no-op when the note never had a TOC at all', () => {
     const input = '# Travel Notes\n\n## Planning\nBody.'
-    expect(removeTableOfContentsAndAnchors(input)).toBe(input)
+    expect(removeTableOfContents(input)).toBe(input)
   })
 })
 
@@ -197,7 +183,7 @@ describe('removeTableOfContentsAndAnchors', () => {
 // hardcoded `##`. If it built one level and looked for another, the button
 // would never recognize its own output as active, so it could never be
 // toggled off, and every click would insert yet another block.
-describe('buildTableOfContentsInsertion / removeTableOfContentsAndAnchors on a chapter (CHAPTER_HEADLINE_LEVEL_RULE)', () => {
+describe('insertTableOfContentsBlock / removeTableOfContents on a chapter (CHAPTER_HEADLINE_LEVEL_RULE)', () => {
   const { firstLineLevel: titleLevel, minOtherLevel: tocLevel } = CHAPTER_HEADLINE_LEVEL_RULE
 
   it('inserts a level-3 TOC block right after the chapter\'s own level-2 title, matching the guard\'s own invariant', () => {
@@ -212,11 +198,9 @@ describe('buildTableOfContentsInsertion / removeTableOfContentsAndAnchors on a c
       '',
     ].join('\n')
 
-    const result = buildTableOfContentsInsertion(input, {
-      anchor: 0, focus: 0, start: 0, end: 0, isCollapsed: true,
-    }, titleLevel, tocLevel)
+    const result = insertTableOfContentsBlock(input, titleLevel, tocLevel)
 
-    expect(result.text).toBe([
+    expect(result).toBe([
       '## Arrival',
       '',
       '### Table of Contents',
@@ -235,13 +219,11 @@ describe('buildTableOfContentsInsertion / removeTableOfContentsAndAnchors on a c
 
   it('does not mistake the chapter\'s own level-2 title for a stray TOC heading (title detection is level-aware, not "first heading of any level")', () => {
     const input = '## Table of Contents\n\nThis chapter is actually just named that.\n\n### Real Heading\nBody.'
-    const result = buildTableOfContentsInsertion(input, {
-      anchor: 0, focus: 0, start: 0, end: 0, isCollapsed: true,
-    }, titleLevel, tocLevel)
+    const result = insertTableOfContentsBlock(input, titleLevel, tocLevel)
 
     // The chapter's own title (level 2) is never listed or duplicated --
     // only the inserted level-3 block and the one real level-3 heading below it.
-    expect(result.text).toBe([
+    expect(result).toBe([
       '## Table of Contents',
       '',
       '### Table of Contents',
@@ -268,7 +250,7 @@ describe('buildTableOfContentsInsertion / removeTableOfContentsAndAnchors on a c
       '',
     ].join('\n')
 
-    const result = removeTableOfContentsAndAnchors(input, tocLevel)
+    const result = removeTableOfContents(input, titleLevel, tocLevel)
 
     expect(result).toBe([
       '## Arrival',
@@ -285,6 +267,6 @@ describe('buildTableOfContentsInsertion / removeTableOfContentsAndAnchors on a c
     // requires level 3 -- so it must NOT be recognized as this feature's
     // own block (it's indistinguishable from a heading the user happened
     // to title "Table of Contents" at the wrong level).
-    expect(removeTableOfContentsAndAnchors(chapterText, tocLevel)).toBe(chapterText)
+    expect(removeTableOfContents(chapterText, titleLevel, tocLevel)).toBe(chapterText)
   })
 })

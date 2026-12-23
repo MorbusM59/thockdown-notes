@@ -2794,7 +2794,7 @@ option (computed in `EditorSection.tsx` as `activeHeadlineRule`, mirroring
 `useHeadlineLevelGuard.ts`'s own `chapterOnly ? CHAPTER_HEADLINE_LEVEL_RULE :
 NOTE_HEADLINE_LEVEL_RULE` exemption logic verbatim so the two can't drift). Both title detection
 (`findOwnTitleLineIndex`, new) and TOC-block level (`noteHasTableOfContents`,
-`buildTableOfContentsInsertion`, `removeTableOfContentsAndAnchors`) now key off that rule's
+`buildTableOfContentsInsertion`, `removeTableOfContentsAndAnchors`; since moved to `editor/noteTableOfContents.ts`) now key off that rule's
 `firstLineLevel`/`minOtherLevel` instead of hardcoded 1/2 -- `null` (external notes, and the
 auto-TOC/auto-Open-Items synthetic chapters, which never reach this toolbar) falls back to the
 exact pre-fix behavior (title = first heading of any level, block always `##`), so regular notes

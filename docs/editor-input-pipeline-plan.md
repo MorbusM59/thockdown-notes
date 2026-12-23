@@ -545,7 +545,10 @@ The largest single per-keystroke cost found in this whole effort was invisible
 to every measurement in it, for a reason worth stating plainly: **every
 performance fixture in this repo was a note without a table of contents.**
 
-`useMarkdownFormattingToolbar`'s regeneration layout effect keeps a note's
+(Since 2026-12-23 the upkeep is part of the edit that changes a heading,
+`editor/tableOfContentsUpkeep.ts`, and the effect described here is gone.)
+
+`useMarkdownFormattingToolbar`'s regeneration layout effect kept a note's
 table of contents in step with its headings. It is keyed on the note text, so
 in a note that has one it ran on every keystroke and did three full-document
 passes -- strip, rebuild, compare -- before almost always deciding to do

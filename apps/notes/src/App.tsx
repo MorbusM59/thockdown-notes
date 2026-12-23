@@ -4416,7 +4416,7 @@ ${markdownHtml}
     if (!persistenceReady) return
     const section = getActiveSection()
     const activeNoteId = section?.activeNoteId ?? null
-    if (noteId === activeNoteId && !options?.forceReload) return
+    if (noteId === activeNoteId && section?.wantsNote(noteId) && !options?.forceReload) return
     if (noteTransitionLockRef.current) return
 
     noteTransitionLockRef.current = true
@@ -4878,8 +4878,8 @@ ${markdownHtml}
       && (persisted.text ?? '').trim() === template
       && (liveText === null || liveText.trim() === template)
 
-    await handle?.activateNote(pending.previousNoteId ?? '')
-      .catch(() => undefined)
+    if (pending.previousNoteId) await handle?.activateNote(pending.previousNoteId).catch(() => undefined)
+    else await handle?.clearActiveNote().catch(() => undefined)
 
     if (isUntouched) {
       await window.thockdownNotes?.deleteNote({ id: pending.noteId }).catch((error) => {
@@ -9749,7 +9749,6 @@ ${markdownHtml}
               applyCodeBlock={activeSection?.applyCodeBlock ?? noop}
               insertHorizontalRule={activeSection?.insertHorizontalRule ?? noop}
               applyTable={activeSection?.applyTable ?? noop}
-              insertTableOfContents={activeSection?.insertTableOfContents ?? noop}
               toggleTableOfContents={activeSection?.toggleTableOfContents ?? noop}
             />
 
