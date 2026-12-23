@@ -77,7 +77,7 @@ import type {
   PlaylistSlot,
   PlaylistCountsResult,
 } from '@thockdown/visualizer/shared/audioPlayer';
-import { buildNextAutoImageId, IMAGE_REFERENCE_SCANNER_VERSION, normalizeImageId, imageReferencesIn, MAX_STORED_IMAGE_BYTES, type ImageImportRequest, type ImageImportResult, type ImageRenameResult, type StoredImageSummary, renameImageReferences } from '../src/shared/images';
+import { autoImageNumber, buildNextAutoImageId, IMAGE_REFERENCE_SCANNER_VERSION, normalizeImageId, imageReferencesIn, MAX_STORED_IMAGE_BYTES, type ImageImportRequest, type ImageImportResult, type ImageRenameResult, type StoredImageSummary, renameImageReferences } from '../src/shared/images';
 import { sniffImage } from './imageSniff';
 import { carriesPoolTags, sanitizeFileTags, sanitizePoolTags, sanitizeTags } from '@thockdown/visualizer/shared/songTags';
 
@@ -150,6 +150,8 @@ const DB_FILE_NAME = 'thockdown-notes.db';
 // retireNotesFolder; it is read once more, then never again.
 const LEGACY_NOTES_DIR_NAME = 'notes';
 const IMAGE_REFS_SCANNER_KEY = 'imageRefsScannerVersion';
+// The highest `&n` a deleted image had, so its number is never given again.
+const LAST_RETIRED_IMAGE_NUMBER_KEY = 'lastRetiredImageNumber';
 
 // How many notes use the image in the enclosing query's `images` row, by its
 // name or by any name it used to have: a frozen note keeps an old name for
@@ -4556,7 +4558,8 @@ export class DatabaseService {
   /**
    * Stores an image and names it. The same bytes from the same origin keep
    * the id they already have, so dropping one file twice makes one image;
-   * anything else is a new id, `&n` (bytes already stored are shared).
+   * anything else is a new id, `&n` (bytes already stored are shared). An
+   * image stored again is wanted again, so it comes back out of the trash.
    */
   importImage(request: ImageImportRequest): ImageImportResult {
     const bytes = request.bytes;
@@ -4568,13 +4571,17 @@ export class DatabaseService {
     return db.transaction((): ImageImportResult => {
       const requested = request.requestedId ? normalizeImageId(request.requestedId) : null;
       const blobOf = (id: string) => (db.prepare('SELECT blobHash FROM images WHERE id = ?').get(id) as { blobHash: string } | undefined)?.blobHash;
+      const stored = (id: string): ImageImportResult => {
+        this.setImageTrashed(id, false);
+        return { ok: true, id };
+      };
       if (requested) {
         // The name already means these bytes: nothing to store.
-        if (blobOf(requested) === hash) return { ok: true, id: requested };
+        if (blobOf(requested) === hash) return stored(requested);
       } else {
         const existing = db.prepare('SELECT id FROM images WHERE blobHash = ? AND origin IS ? ORDER BY createdAt LIMIT 1')
           .get(hash, request.origin) as { id: string } | undefined;
-        if (existing) return { ok: true, id: existing.id };
+        if (existing) return stored(existing.id);
       }
       db.prepare(`
         INSERT OR IGNORE INTO image_blobs (hash, mime, width, height, byteLength, data) VALUES (?, ?, ?, ?, ?, ?)
@@ -4585,10 +4592,9 @@ export class DatabaseService {
         // name these bytes from an earlier store.
         id = requested;
         for (let n = 2; blobOf(id) !== undefined && blobOf(id) !== hash; n += 1) id = `${requested}-${n}`;
-        if (blobOf(id) === hash) return { ok: true, id };
+        if (blobOf(id) === hash) return stored(id);
       } else {
-        const ids = (db.prepare('SELECT id FROM images').all() as Array<{ id: string }>).map((row) => row.id);
-        id = buildNextAutoImageId(ids);
+        id = buildNextAutoImageId([...this.listImageNames().keys()], this.lastRetiredImageNumber());
       }
       db.prepare('INSERT INTO images (id, blobHash, origin, createdAt) VALUES (?, ?, ?, ?)')
         .run(id, hash, request.origin, new Date().toISOString());
@@ -4713,6 +4719,8 @@ export class DatabaseService {
       // until the reader has taken it out of them.
       if ((db.prepare(`SELECT (${IMAGE_USE_COUNT}) AS uses FROM images WHERE id = ?`).get(imageId) as { uses: number }).uses > 0) return false;
       const hash = (db.prepare('SELECT blobHash FROM images WHERE id = ?').get(imageId) as { blobHash: string } | undefined)?.blobHash;
+      const names = [imageId, ...(this.listImageAliases().get(imageId) ?? [])];
+      this.setAppMeta(LAST_RETIRED_IMAGE_NUMBER_KEY, String(Math.max(this.lastRetiredImageNumber(), ...names.map(autoImageNumber))));
       db.prepare('DELETE FROM images WHERE id = ?').run(imageId);
       if (hash && !db.prepare('SELECT 1 FROM images WHERE blobHash = ?').get(hash)) {
         db.prepare('DELETE FROM image_blobs WHERE hash = ?').run(hash);
@@ -4758,10 +4766,26 @@ export class DatabaseService {
         const next = renameImageReferences(user.content, from, to);
         if (next === null) continue;
         this.writeStoredContent(user.noteId, user.title, next);
+        // An external note's file still says the old name.
+        db.prepare('UPDATE notes SET hasUnsavedChanges = 1 WHERE id = ? AND isTemp = 1').run(user.noteId);
         rewritten.push(user.noteId);
       }
       return { ok: true, id: to, rewrittenNoteIds: rewritten };
     })();
+  }
+
+  /** Every name that finds an image, in use or former, and the image it finds. */
+  listImageNames(): Map<string, string> {
+    const db = this.requireDb();
+    const names = new Map((db.prepare('SELECT oldId, imageId FROM image_aliases').all() as Array<{ oldId: string; imageId: string }>)
+      .map((row) => [row.oldId, row.imageId]));
+    for (const { id } of db.prepare('SELECT id FROM images').all() as Array<{ id: string }>) names.set(id, id);
+    return names;
+  }
+
+  /** The highest `&n` a deleted image had, 0 when none was deleted. */
+  lastRetiredImageNumber(): number {
+    return Number(this.getAppMeta(LAST_RETIRED_IMAGE_NUMBER_KEY) ?? 0) || 0;
   }
 
   /** Every image's former names (image_aliases), by the image they now lead to. */

@@ -35,15 +35,18 @@ const TILDE = 126
 export interface FenceToken {
   char: '`' | '~'
   length: number
+  /** Offset just past the run. */
+  end: number
+  /** Whether nothing follows the run on its line, as a closing fence requires. */
+  isBare: boolean
 }
 
 /**
- * The code-fence opener on the line `[lineStart, lineEnd)`, or null.
- *
- * Equivalent to `/^\s*(```+|~~~+)/` on that line's own text -- leading
- * whitespace, then a run of at least three backticks or three tildes,
- * reported at its full length because a closing fence must be at least as
- * long as the one it closes.
+ * The code fence on the line `[lineStart, lineEnd)`, or null: leading
+ * whitespace, then a run of at least three backticks or three tildes, reported
+ * at its full length because a closing fence must be at least as long as the
+ * one it closes. A backtick run with another backtick after it on the line is
+ * not a fence but inline code (```` ```like this``` ````).
  */
 export function readFenceTokenAt(text: string, lineStart: number, lineEnd: number): FenceToken | null {
   let index = lineStart
@@ -53,9 +56,22 @@ export function readFenceTokenAt(text: string, lineStart: number, lineEnd: numbe
   const code = text.charCodeAt(index)
   if (code !== BACKTICK && code !== TILDE) return null
 
-  let length = 0
-  while (index + length < lineEnd && text.charCodeAt(index + length) === code) length += 1
-  if (length < 3) return null
+  let end = index
+  while (end < lineEnd && text.charCodeAt(end) === code) end += 1
+  if (end - index < 3) return null
 
-  return { char: code === BACKTICK ? '`' : '~', length }
+  let isBare = true
+  for (let rest = end; rest < lineEnd; rest += 1) {
+    if (code === BACKTICK && text.charCodeAt(rest) === BACKTICK) return null
+    if (isBare && !isWhitespaceAt(text, rest)) isBare = false
+  }
+
+  return { char: code === BACKTICK ? '`' : '~', length: end - index, end, isBare }
+}
+
+/** Whether the line `[lineStart, lineEnd)` holds nothing but whitespace. */
+export function isBlankLineAt(text: string, lineStart: number, lineEnd: number): boolean {
+  let index = lineStart
+  while (index < lineEnd && isWhitespaceAt(text, index)) index += 1
+  return index >= lineEnd
 }

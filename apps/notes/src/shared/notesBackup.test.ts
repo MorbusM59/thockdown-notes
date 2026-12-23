@@ -5,7 +5,7 @@ import {
 } from './notesBackup'
 
 const note = (id: string, assignedId: string | null, tags: string[] = [], extra: Partial<BackupNoteSource> = {}): BackupNoteSource => (
-  { id, assignedId, tags, createdAtMs: 0, updatedAtMs: 1000, isTimeless: false, isGenerated: false, ...extra }
+  { id, assignedId, tags, createdAtMs: 0, updatedAtMs: 1000, isTimeless: false, isGuide: false, isGenerated: false, ...extra }
 )
 const image = (id: string, tags: string[] = [], mime = 'image/png'): BackupImageSource => (
   { id, mime, tags, origin: null, createdAt: '2026-01-01T00:00:00.000Z', aliases: [] }
@@ -36,9 +36,9 @@ describe('planBackup', () => {
       note('c2', null),
       note('toc', null, [], { isGenerated: true }),
     ], [
-      { parentNoteId: 'p', chapterNoteId: 'c1', position: 2, chapterId: 'END' },
-      { parentNoteId: 'p', chapterNoteId: 'c2', position: 1, chapterId: '§1' },
-      { parentNoteId: 'p', chapterNoteId: 'toc', position: 0, chapterId: null },
+      { parentNoteId: 'p', chapterNoteId: 'c1', position: 2, chapterId: 'END', isArchived: false },
+      { parentNoteId: 'p', chapterNoteId: 'c2', position: 1, chapterId: '§1', isArchived: false },
+      { parentNoteId: 'p', chapterNoteId: 'toc', position: 0, chapterId: null, isArchived: false },
     ])
     expect(result.noteFiles.map((f) => f.file)).toEqual([
       'notes/writing/General/$BOOK/$BOOK.md',
@@ -48,9 +48,14 @@ describe('planBackup', () => {
     expect(result.manifest.notes[0].chapters.map((c) => c.chapterId)).toEqual(['§1', 'END'])
   })
 
+  it('writes a note the reader froze, and says it was', () => {
+    const { manifest } = plan([note('a', 'A', [], { isTimeless: true }), note('b', 'B')])
+    expect(manifest.notes.map(({ id, frozen }) => [id, frozen])).toEqual([['A', true], ['B', false]])
+  })
+
   it('leaves out trashed notes, the guide, and trashed images no note uses', () => {
     const result = plan(
-      [note('a', 'A', ['deleted']), note('g', 'G', [], { isTimeless: true })],
+      [note('a', 'A', ['deleted']), note('g', 'G', [], { isTimeless: true, isGuide: true })],
       [],
       [image('&1', ['cats']), image('&2', ['deleted']), image('&3', ['deleted'], 'image/jpeg')],
       ['&3'],
@@ -82,9 +87,10 @@ describe('renameReferences', () => {
 })
 
 describe('resolveImportIds', () => {
-  const resolve = (ids: string[], existing: string[], mode: 'rename-incoming' | 'rename-existing', identical: string[] = []) => resolveImportIds({
+  const resolve = (ids: string[], existing: string[], mode: 'rename-incoming' | 'rename-existing', identical: string[] = [], fixed: string[] = []) => resolveImportIds({
     incoming: ids.map((id, index) => ({ key: `k${index}`, id })),
     existing: new Set(existing),
+    fixed: new Set(fixed),
     mode,
     namespace: NOTE_IDS,
     isIdentical: (key) => identical.includes(key),
@@ -105,6 +111,12 @@ describe('resolveImportIds', () => {
     expect([...result.existingRenames]).toEqual([['FOO', 'FOO-OLD'], ['$3', '$2']])
   })
 
+  it('renames the incoming one where the existing one cannot be, whatever was asked', () => {
+    const result = resolve(['FROZEN', 'FOO'], ['FROZEN', 'FOO'], 'rename-existing', [], ['FROZEN'])
+    expect([...result.incoming.values()].map((v) => v.id)).toEqual(['FROZEN-NEW', 'FOO'])
+    expect([...result.existingRenames]).toEqual([['FOO', 'FOO-OLD']])
+  })
+
   it('numbers every holder of an id the backup holds twice, and gives a provisional id the next free number', () => {
     const result = resolve(['DUP', 'DUP', 'DUP-1', '$5', '$5'], ['DUP-2'], 'rename-incoming')
     expect([...result.incoming.values()].map((v) => v.id)).toEqual(['DUP-2-NEW', 'DUP-3', 'DUP-1', '$1', '$2'])
@@ -115,6 +127,7 @@ describe('resolveImportIds', () => {
     const result = resolveImportIds({
       incoming: [{ key: 'a', id: '&1' }, { key: 'b', id: '&LOGO' }],
       existing: new Set(['&1', '&LOGO']),
+      fixed: new Set(),
       mode: 'rename-incoming',
       namespace: IMAGE_IDS,
       isIdentical: (key) => key === 'b',

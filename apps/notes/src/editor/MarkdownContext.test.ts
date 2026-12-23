@@ -62,6 +62,23 @@ describe('resolveMarkdownSelectionContext', () => {
     expect(context.inline.inFencedCodeBlock).toBe(true)
   })
 
+  it.each([
+    ['a stray backtick ends with its paragraph', 'a ` b\n\n- item|', { inInlineCode: false, inFencedCodeBlock: false }],
+    ['a stray backtick does not hide a fence', 'a ` b\n```\ncode|', { inInlineCode: false, inFencedCodeBlock: true }],
+    ['a stray star ends with its paragraph', 'a *b\n\nc|', { inItalic: false }],
+    ['code on one line is not a fence', '```code```\n\ntext|', { inFencedCodeBlock: false, inInlineCode: false }],
+    ['a longer run does not close inline code', '`a `` b|', { inInlineCode: true }],
+    ['a backslash does not escape the closing backtick', '`a\\` b|', { inInlineCode: false }],
+    ['a fence with a language does not close one', '```\n```js\ncode|', { inFencedCodeBlock: true }],
+    ['a caret before a line of text keeps the paragraph', 'a **b\n|c** d', { inBold: true }],
+    ['a caret before an opening fence is outside', 'a\n|```\ncode', { inFencedCodeBlock: false }],
+    ['a caret after an opening fence is inside', '```js|\ncode', { inFencedCodeBlock: true }],
+  ])('%s', (_name, marked, expected) => {
+    const offset = marked.indexOf('|')
+    const context = resolveMarkdownSelectionContext(marked.replace('|', ''), collapsedSelection(offset))
+    expect(context.inline).toMatchObject(expected)
+  })
+
   it('extracts line-level heading/list/blockquote metadata', () => {
     const text = '   > > ## heading'
     const caret = text.indexOf('heading') + 1
@@ -159,6 +176,9 @@ describe('resolveMarkdownSelectionContextIncremental', () => {
       () => 'line with **bold** and *italic* and ~~strike~~ and `code`',
       () => '```',
       () => '~~~',
+      () => '',
+      () => '```js',
+      () => '```inline```',
       () => 'a line with an unmatched ` backtick',
       () => 'a line with an unmatched * star',
       () => '   indented line',

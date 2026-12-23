@@ -54,23 +54,12 @@
 Found by reading the code; each is checked against a failing test before it is fixed, and its line is deleted when the fix lands.
 
 **A reader's text, image or file can be lost**
-- [ ] A new image takes the id an older image was renamed from (its alias), so a frozen note or an old snapshot shows the wrong picture, and the renamed image counts as unused and can be purged. A purged image's id is given out again too. (`databaseService.ts`, `importImage`; `notesBackupIo.ts`)
-- [ ] A Markdown backup import can stop halfway (a chapter of a frozen note) and leave a chapter without a parent. (`notesBackupIo.ts`)
-- [ ] Archived chapters come back from a backup as notes of their own, and are added again by every further import. (`notesBackup.ts`, `planBackup`)
-- [ ] External notes come back from a backup tagged EXTERNAL without a file, and then refuse every other tag. (`notesBackupIo.ts`)
-- [ ] Backup import can give a note without an id the `$n` that another imported note has, so links to it open the wrong note. (`notesBackupIo.ts`)
 - [ ] Songs on a drive that is not connected are deleted from the library, up to 50 per press of next. (`databaseService.ts`, `purgeMissingMusicSong`)
 - [ ] A song file that is locked while its tags are read again loses the stored ones. (`musicIndexCore.ts`)
 
-**Editing**
-- [ ] One stray backtick, or a one-line ``` ```code``` ```, makes list and table keys treat the rest of the note as code, and the inside of a code block as text. (`src/editor/MarkdownContext.ts`)
-- [ ] Enter before "1990." in "- Born in 1990. He left" deletes "1990. ". (`MarkdownContext.ts`, `stripListContinuationArtifacts`)
-
 **Wrong state**
 - [ ] On Windows, a note naming an image or file on another computer (`\\host\share`, `file://host/`) makes Windows contact it, with remote images off. (`main.ts`, `serveLocalImage`; `networkIsolation.ts`)
-- [ ] Renaming an image leaves a closed external note marked saved although its text now differs from its file. (`databaseService.ts`, `renameImage`)
 - [ ] An exported layout is imported with other colors where it only names some of a group. (`databaseService.ts`, the `.tdl` import)
-- [ ] Pasting an image that is in the trash inserts it as trashed. (`databaseService.ts`, `importImage`)
 - [ ] An EQ point dragged right up to its neighbour is gone after a restart. (`packages/visualizer/shared/drawnCurve.ts`)
 - [ ] Changing the soundscape on desktop starts with 50 ms at full volume. (`soundscapeLivePlayback.ts`)
 - [ ] Two changes of room within 350 ms click. (`packages/audio/liveRoom.ts`)
@@ -78,6 +67,10 @@ Found by reading the code; each is checked against a failing test before it is f
 - [ ] The desktop's schedule and sleep timer run late after the clock changes or the computer slept. (`App.tsx`)
 
 **Smaller**
+- [ ] A default layout row retired on start can leave no layout active. (`databaseService.ts`, `retireDefaultCustomRows`)
+- [ ] A layout change made under 400 ms before switching layouts is dropped. (`App.tsx`, `selectLoadoutPreset`)
+- [ ] A file opened from the system while a note is being switched is ignored. (`App.tsx`, the external-file import)
+- [ ] Two snapshots or edits in the same second are not ordered. (`databaseService.ts`, `datetime(...)`)
 - [ ] Ogg and Opus songs with a cover over about 800 KB show no title, artist or album. (`audioTags.ts`)
 - [ ] An unfinished WAV recording is read 8 bytes at a time by the library scan. (`audioTags.ts`, `readRiff`)
 - [ ] A new music set can land before existing ones. (`databaseService.ts`, `createMusicSet`)

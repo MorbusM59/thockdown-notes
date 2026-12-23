@@ -21,7 +21,7 @@ import { hierarchyFromTags } from './tagHierarchy'
  * back turns them into `&ID` again. Note links (`$ID§CH#anchor`) are written
  * as they are: they only mean something inside the app.
  *
- * Left out: trashed notes, the User Guide (timeless notes), the generated
+ * Left out: trashed notes, the User Guide, the generated
  * chapters (contents and open items, which the app rebuilds), snapshots, and
  * trashed images no exported note uses.
  *
@@ -30,6 +30,9 @@ import { hierarchyFromTags } from './tagHierarchy'
  * to the one already under its id is skipped, any other collision renames
  * either the incoming item (`-NEW`) or the existing one (`-OLD`), and an id
  * the backup itself holds twice is numbered on every holder (`-1`, `-2`).
+ * An existing name that cannot be renamed (a frozen note's, an image's former
+ * name) always has the incoming item renamed. A note with no id is skipped
+ * when a note with the same text is already there.
  * A provisional id (`$12`, `&12`) carries no meaning anybody chose, so a
  * collision gives it the next free number instead of a suffix. Every link to
  * a renamed id is rewritten with it.
@@ -52,7 +55,10 @@ export interface BackupNoteSource {
   tags: readonly string[]
   createdAtMs: number
   updatedAtMs: number
+  /** Frozen by the reader: written like any note, and frozen again when read back. */
   isTimeless: boolean
+  /** A note of the User Guide, which the app brings itself. */
+  isGuide: boolean
   isGenerated: boolean
 }
 
@@ -61,6 +67,8 @@ export interface BackupChapterSource {
   chapterNoteId: string
   position: number
   chapterId: string | null
+  /** Archived on its own: kept outside its note's chapter list until it is restored. */
+  isArchived: boolean
 }
 
 export interface BackupImageSource {
@@ -74,6 +82,7 @@ export interface BackupImageSource {
 
 export interface ManifestChapter {
   chapterId: string | null
+  archived: boolean
   file: string
   tags: string[]
   createdAt: string
@@ -86,7 +95,8 @@ export interface ManifestNote {
   tags: string[]
   createdAt: string
   updatedAt: string
-  /** In the chapter bar's order. */
+  frozen: boolean
+  /** In the chapter bar's order, an archived one where it was. */
   chapters: ManifestChapter[]
 }
 
@@ -164,7 +174,7 @@ export function planBackup(input: {
 }): BackupPlan {
   const byId = new Map(input.notes.map((note) => [note.id, note]))
   const included = (note: BackupNoteSource | undefined): note is BackupNoteSource => (
-    note !== undefined && !note.isTimeless && !note.isGenerated && !isTrashed(note.tags)
+    note !== undefined && !note.isGuide && !note.isGenerated && !isTrashed(note.tags)
   )
 
   const chaptersOf = new Map<string, BackupChapterSource[]>()
@@ -221,6 +231,7 @@ export function planBackup(input: {
       noteFiles.push({ noteId: chapterNote.id, file: chapterFile })
       return {
         chapterId: chapter.chapterId,
+        archived: chapter.isArchived,
         file: chapterFile,
         tags: [...chapterNote.tags],
         createdAt: iso(chapterNote.createdAtMs),
@@ -233,6 +244,7 @@ export function planBackup(input: {
       tags: [...note.tags],
       createdAt: iso(note.createdAtMs),
       updatedAt: iso(note.updatedAtMs),
+      frozen: note.isTimeless,
       chapters,
     })
   }
@@ -407,13 +419,15 @@ export interface ImportIdResolution {
 
 /**
  * Settles the id every incoming item is stored under. `incoming` is in the
- * backup's order with normalized ids; `existing` holds the ids in use;
+ * backup's order with normalized ids; `existing` holds the ids in use, and
+ * `fixed` those of them that cannot be renamed;
  * `isIdentical(key, id)` says whether the item already under `id` is the same
  * as incoming `key` (same bytes, same text).
  */
 export function resolveImportIds(input: {
   incoming: ReadonlyArray<{ key: string; id: string }>
   existing: ReadonlySet<string>
+  fixed: ReadonlySet<string>
   mode: ImportConflictMode
   namespace: IdNamespace
   isIdentical: (key: string, id: string) => boolean
@@ -457,7 +471,7 @@ export function resolveImportIds(input: {
         result.incoming.set(item.key, { id, skip: true })
         continue
       }
-      if (input.mode === 'rename-incoming') {
+      if (input.mode === 'rename-incoming' || input.fixed.has(id)) {
         id = fresh(id, 'NEW')
       } else {
         result.existingRenames.set(id, fresh(id, 'OLD'))
@@ -492,12 +506,14 @@ export function parseBackupManifest(raw: unknown, now: string): BackupManifest |
       tags: strings(note.tags),
       createdAt,
       updatedAt: isoOr(note.updatedAt, createdAt),
+      frozen: note.frozen === true,
       chapters: (Array.isArray(note.chapters) ? note.chapters : []).flatMap((item) => {
         const chapter = record(item)
         if (!chapter || !isString(chapter.file)) return []
         const chapterCreatedAt = isoOr(chapter.createdAt, now)
         return [{
           chapterId: isString(chapter.chapterId) && chapter.chapterId.trim() ? chapter.chapterId.trim() : null,
+          archived: chapter.archived === true,
           file: chapter.file,
           tags: strings(chapter.tags),
           createdAt: chapterCreatedAt,

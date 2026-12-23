@@ -8,7 +8,9 @@ import {
   BACKUP_MANIFEST_NAME, exportNoteText, IMAGE_IDS, importNoteText, NOTE_IDS, parseBackupManifest, planBackup,
   renameReferences, resolveImportIds, usedImagesIn, type ImportConflictMode, type ManifestChapter,
 } from '../src/shared/notesBackup';
+import { buildNextAutoImageId } from '../src/shared/images';
 import type { BackupImportResult } from '../src/shared/fileSync';
+import { isSealedNoteId } from '../src/shared/helpGuide';
 
 /**
  * Writes and reads the Markdown backup laid out by src/shared/notesBackup.ts:
@@ -29,14 +31,21 @@ export async function writeBackup(root: string, db: DatabaseService): Promise<vo
     createdAtMs: record.createdAtMs,
     updatedAtMs: record.updatedAtMs,
     isTimeless: record.isTimeless,
+    isGuide: isSealedNoteId(record.id),
     isGenerated: record.isAutoToc || record.isAutoOpenItems,
   }));
-  const chapters = [...new Set(records.map((record) => record.chapterParentId).filter((id): id is string => Boolean(id)))]
-    .flatMap((parentId) => db.listChaptersForNote(parentId));
+  // An archived chapter has left its note's chapter list, but it is still its
+  // chapter; without its note it is written as a note of its own.
+  const parentOf = (record: (typeof records)[number]) => record.chapterParentId ?? record.detachedChapterParentId;
+  const chapters = [...new Set(records.map(parentOf).filter((id): id is string => Boolean(id)))]
+    .flatMap((parentId) => {
+      const attached = new Set(db.listChaptersForNote(parentId).map((chapter) => chapter.chapterNoteId));
+      return db.listChaptersIncludingArchived(parentId).map((chapter) => ({ ...chapter, isArchived: !attached.has(chapter.chapterNoteId) }));
+    });
   const texts = new Map(records.map((record) => [record.id, db.readStoredNoteContent(record.id) ?? '']));
   const usedImageIds = new Set<string>();
   for (const record of records) {
-    if (record.isTimeless || tagsOf.get(record.id)!.includes('deleted')) continue;
+    if (isSealedNoteId(record.id) || tagsOf.get(record.id)!.includes('deleted')) continue;
     for (const id of usedImagesIn(texts.get(record.id)!)) usedImageIds.add(id);
   }
   const aliases = db.listImageAliases();
@@ -123,13 +132,18 @@ export async function readBackup(
 
   // Ids.
   const storedImages = db.listImages();
-  const imageHash = new Map(storedImages.map((image) => [image.id, image.hash]));
+  // By every name that finds an image, its former ones included: old text goes
+  // on using those, so they are not free for another image either.
+  const imageNames = db.listImageNames();
+  const hashOfImage = new Map(storedImages.map((image) => [image.id, image.hash]));
+  const imageHash = new Map([...imageNames].map(([name, id]) => [name, hashOfImage.get(id)]));
   const incomingHash = new Map(images.map((image) => [image.entry.file, image.hash]));
   const imageResolution = resolveImportIds({
     incoming: images.map(({ entry }) => ({ key: entry.file, id: entry.id })),
-    existing: new Set(imageHash.keys()),
+    existing: new Set(imageNames.keys()),
+    fixed: new Set([...imageNames].filter(([name, id]) => name !== id).map(([name]) => name)),
     mode: options.mode,
-    namespace: IMAGE_IDS,
+    namespace: { ...IMAGE_IDS, nextAuto: (taken) => buildNextAutoImageId(taken, db.lastRetiredImageNumber()) },
     isIdentical: (file, id) => imageHash.get(id) === incomingHash.get(file),
   });
   const records = db.listNoteRecords();
@@ -139,6 +153,7 @@ export async function readBackup(
   const noteResolution = resolveImportIds({
     incoming: withIds.map((note) => ({ key: note.entry.file, id: note.entry.id! })),
     existing: new Set(recordByAssignedId.keys()),
+    fixed: new Set([...recordByAssignedId].filter(([, record]) => record.isTimeless).map(([id]) => id)),
     mode: options.mode,
     namespace: NOTE_IDS,
     isIdentical: (file, id) => {
@@ -159,12 +174,7 @@ export async function readBackup(
   }
   const renamedNotes: Array<[string, string]> = [];
   for (const [from, to] of noteResolution.existingRenames) {
-    const record = recordByAssignedId.get(from)!;
-    if (record.isTimeless) {
-      errors.push(`${from}: belongs to the User Guide and keeps its id`);
-      continue;
-    }
-    renamedNotes.push([from, db.setNoteAssignedId(record.id, to)]);
+    renamedNotes.push([from, db.setNoteAssignedId(recordByAssignedId.get(from)!.id, to)]);
   }
   if (renamedNotes.length > 0) {
     const renames = new Map(renamedNotes);
@@ -179,6 +189,7 @@ export async function readBackup(
 
   // The incoming images.
   let importedImages = 0;
+  const imageRenames = new Map(imageResolution.incomingRenames);
   for (const { entry, bytes } of images) {
     const resolved = imageResolution.incoming.get(entry.file);
     if (!resolved || resolved.skip) continue;
@@ -190,44 +201,73 @@ export async function readBackup(
     db.setImageTags(stored.id, entry.tags);
     if (entry.tags.includes('deleted')) db.setImageTrashed(stored.id, true);
     db.addImageAliases(stored.id, entry.aliases);
+    // A former name that finds another image here cannot find this one too, so
+    // the incoming text that uses it is given the image's own name.
+    for (const alias of entry.aliases) {
+      const found = imageNames.get(alias);
+      if (found !== undefined && found !== stored.id && !imageRenames.has(alias)) imageRenames.set(alias, stored.id);
+    }
     importedImages += 1;
   }
 
   // The incoming notes, their references following every incoming rename.
   const noteRenames = noteResolution.incomingRenames;
-  const imageRenames = imageResolution.incomingRenames;
   const createdNoteIds: string[] = [];
   let skipped = 0;
   const restore = (id: string, tags: readonly string[], text: string, createdAt: string, updatedAt: string) => {
-    tags.filter((tag) => tag !== 'external').forEach((tag, index) => db.addTagToNote(id, tag, index));
+    // Its file is not part of the backup: it comes back as a note of the app's own.
+    tags.filter((tag) => tag.toLowerCase() !== 'external').forEach((tag, index) => db.addTagToNote(id, tag, index));
     const record = db.getNoteRecord(id)!;
     db.upsertNoteContent({ id, title: record.title, text, createdAtMs: Date.parse(createdAt), updatedAtMs: Date.parse(updatedAt) });
   };
-  for (const note of notes) {
+  const importNote = async (note: (typeof notes)[number]) => {
     const resolved = note.entry.id === null ? null : noteResolution.incoming.get(note.entry.file)!;
+    const text = renameReferences(note.text, noteRenames, imageRenames);
+    const existing = resolved === null ? recordWithText(text) : resolved.skip ? recordByAssignedId.get(resolved.id)! : null;
     let parentId: string;
-    if (resolved?.skip) {
-      parentId = recordByAssignedId.get(resolved.id)!.id;
+    if (existing) {
+      parentId = existing.id;
       skipped += 1;
     } else {
-      const text = renameReferences(note.text, noteRenames, imageRenames);
       const created = await lifecycle.createNote({ initialText: text });
+      createdNoteIds.push(created.id);
       if (resolved) db.setNoteAssignedId(created.id, resolved.id);
       restore(created.id, note.entry.tags, text, note.entry.createdAt, note.entry.updatedAt);
-      createdNoteIds.push(created.id);
       parentId = created.id;
     }
-    const existingChapters = resolved?.skip ? db.listChaptersForNote(parentId) : [];
+    const existingChapters = existing ? db.listChaptersIncludingArchived(parentId) : [];
+    const archived: string[] = [];
     for (const chapter of note.chapters) {
-      const text = renameReferences(chapter.text, noteRenames, imageRenames);
+      const chapterText = renameReferences(chapter.text, noteRenames, imageRenames);
       const same = existingChapters.find((entry) => entry.chapterId === chapter.entry.chapterId);
-      if (same && normalize(db.readStoredNoteContent(same.chapterNoteId) ?? '') === text) continue;
-      const created = await lifecycle.createNote({ initialText: text }, { skipAutoToc: true, skipProvisionalId: true });
+      if (same && normalize(db.readStoredNoteContent(same.chapterNoteId) ?? '') === chapterText) continue;
+      if (existing?.isTimeless) {
+        errors.push(`${chapter.entry.file}: its note is frozen here and takes no new chapter`);
+        continue;
+      }
+      const created = await lifecycle.createNote({ initialText: chapterText }, { skipAutoToc: true, skipProvisionalId: true });
+      createdNoteIds.push(created.id);
       db.setNoteChapterOnly(created.id, true);
       db.addChapter(parentId, created.id);
       if (chapter.entry.chapterId) db.setChapterId(parentId, created.id, chapter.entry.chapterId);
-      restore(created.id, chapter.entry.tags, text, chapter.entry.createdAt, chapter.entry.updatedAt);
-      createdNoteIds.push(created.id);
+      restore(created.id, chapter.entry.tags, chapterText, chapter.entry.createdAt, chapter.entry.updatedAt);
+      if (chapter.entry.archived) archived.push(created.id);
+    }
+    // An archived chapter waits outside its note's chapter list, remembering its place in it.
+    for (const id of archived) db.detachChapter(parentId, id);
+    if (note.entry.frozen && !existing) db.freezeNoteFamily(parentId);
+  };
+  // A note without an id is recognised by its text alone.
+  const recordWithText = (text: string) => records.find((record) => (
+    !record.chapterOnly && !db.getNoteTags(record.id).includes('deleted') && normalize(db.readStoredNoteContent(record.id) ?? '') === text
+  )) ?? null;
+  // Notes with an id first: one without is given the lowest free number, which
+  // must not be one that a later note of the backup brings with it.
+  for (const note of [...notes.filter((entry) => entry.entry.id !== null), ...notes.filter((entry) => entry.entry.id === null)]) {
+    try {
+      await importNote(note);
+    } catch (error) {
+      errors.push(`${note.entry.file}: ${error instanceof Error ? error.message : String(error)}`);
     }
   }
 

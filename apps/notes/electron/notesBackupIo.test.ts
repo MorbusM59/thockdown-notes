@@ -1,6 +1,6 @@
 // verify: reads-temp (scripts/verify.mjs, "what a test reads from disk")
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { DatabaseService } from './databaseService'
@@ -111,5 +111,94 @@ describe('the Markdown backup', () => {
     expect(result.renamedNotes).toEqual([])
     expect(db.readStoredNoteContent(byAssignedId(db, 'OTHER-NEW').id)).toBe('# Other\n\nback to [book]($BOOK§ONE)')
     expect(db.readStoredNoteContent(byAssignedId(db, 'OTHER').id)).toBe('# Other, edited')
+  })
+
+  const read = async (into: { db: DatabaseService; lifecycle: NoteLifecycleService }, backup: string, mode: 'rename-incoming' | 'rename-existing' = 'rename-incoming') => (
+    readBackup(path.join(backup, 'thockdown.json'), { mode, openNoteIds: [] }, into.db, into.lifecycle)
+  )
+  const target = async () => {
+    const opened = await open()
+    dbs.push(opened.db)
+    return opened
+  }
+
+  it('keeps an archived chapter with its note, in its place, however often it is read back', async () => {
+    const { db, lifecycle } = source
+    const book = byAssignedId(db, 'BOOK')
+    const second = await lifecycle.createChapterNote(book.id)
+    db.upsertNoteContent({ id: second.id, title: 'Two', text: '## Two', createdAtMs: 1, updatedAtMs: 2 })
+    db.setChapterId(book.id, second.id, 'TWO')
+    const one = db.listChaptersForNote(book.id).find((entry) => entry.chapterId === 'ONE')!
+    db.addTagToNote(one.chapterNoteId, 'archived', 0)
+    db.detachChapter(book.id, one.chapterNoteId)
+    const backup = temp('out')
+    await writeBackup(backup, db)
+
+    const into = await target()
+    expect((await read(into, backup)).errors).toEqual([])
+    const restored = byAssignedId(into.db, 'BOOK').id
+    const ids = (entries: Array<{ chapterId: string | null }>) => entries.map((entry) => entry.chapterId).filter((id) => id === 'ONE' || id === 'TWO')
+    expect(ids(into.db.listChaptersForNote(restored))).toEqual(['TWO'])
+    expect(ids(into.db.listChaptersIncludingArchived(restored))).toEqual(['ONE', 'TWO'])
+    const count = into.db.listNoteRecords().length
+    await read(into, backup)
+    expect(into.db.listNoteRecords()).toHaveLength(count)
+  })
+
+  it('writes a note the reader froze, reads it back frozen, and goes on past one that is frozen here', async () => {
+    const { db } = source
+    const book = byAssignedId(db, 'BOOK').id
+    const backup = temp('out')
+    await writeBackup(backup, db)
+    db.freezeNoteFamily(book)
+    const frozen = temp('frozen')
+    await writeBackup(frozen, db)
+
+    const into = await target()
+    expect((await read(into, frozen)).errors).toEqual([])
+    expect(byAssignedId(into.db, 'BOOK').isTimeless).toBe(true)
+
+    // The chapter differs here, and the frozen note can neither take it nor be renamed.
+    const one = db.listChaptersForNote(book).find((entry) => entry.chapterId === 'ONE')!.chapterNoteId
+    db.unfreezeNoteFamily(book)
+    db.upsertNoteContent({ id: one, title: 'One', text: '## One, edited', createdAtMs: 1, updatedAtMs: 2 })
+    db.freezeNoteFamily(book)
+    db.upsertNoteContent({ ...byAssignedId(db, 'OTHER'), text: '# Other, edited', externalPath: null })
+    const result = await read(source, backup)
+    expect(result.errors).toHaveLength(1)
+    expect(result.errors?.[0]).toContain('§ONE.md')
+    expect(db.readStoredNoteContent(byAssignedId(db, 'OTHER-NEW').id)).toContain('back to')
+  })
+
+  it('leaves the numbers its own notes need alone, and drops the file tag of an external note', async () => {
+    const { db } = source
+    db.setNoteAssignedId(byAssignedId(db, 'OTHER').id, '$1')
+    const backup = temp('out')
+    await writeBackup(backup, db)
+    const file = path.join(backup, 'thockdown.json')
+    const manifest = JSON.parse(readFileSync(file, 'utf8')) as { notes: Array<{ id: string | null; tags: string[] }> }
+    manifest.notes.sort((a) => (a.id === 'BOOK' ? -1 : 1))
+    manifest.notes[0].id = null
+    manifest.notes[0].tags = ['EXTERNAL', 'writing']
+    writeFileSync(file, JSON.stringify(manifest))
+
+    const into = await target()
+    expect((await read(into, backup)).errors).toEqual([])
+    expect(into.db.readStoredNoteContent(byAssignedId(into.db, '$1').id)).toContain('back to')
+    const book = into.db.listNoteRecords().find((record) => record.title === 'Book')!
+    expect(into.db.getNoteTags(book.id)).toEqual(['writing'])
+    expect((await read(into, backup)).imported).toBe(0)
+  })
+
+  it("does not take a former name of an image already here", async () => {
+    const backup = temp('out')
+    await writeBackup(backup, source.db)
+    const into = await target()
+    into.db.importImage({ bytes: OTHER_GIF, origin: null, requestedId: '&CAT' })
+    into.db.renameImage({ id: '&CAT', newId: '&DOG', openNoteIds: [] })
+    await read(into, backup, 'rename-existing')
+    const hashOf = (id: string) => into.db.resolveImages([id])[id]?.hash
+    expect(hashOf('&CAT')).toBe(hashOf('&DOG'))
+    expect(into.db.readStoredNoteContent(byAssignedId(into.db, 'BOOK').id)).toContain('![a cat](&CAT-NEW)')
   })
 })

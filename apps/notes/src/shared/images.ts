@@ -170,15 +170,25 @@ export function normalizeImageId(raw: string): string | null {
   return match ? `&${match[1].toUpperCase()}` : null
 }
 
-const AUTO_IMAGE_ID = /^&(\d+)$/
+// Nine digits: a longer number is a name the reader chose, past what counts safely.
+const AUTO_IMAGE_ID = /^&(\d{1,9})$/
 
-/** Lowest free `&n` (n from 1) among the ids in use, the same rule as a note's `$n`. */
-export function buildNextAutoImageId(existingIds: Iterable<string>): string {
-  const taken = new Set<string>()
-  for (const id of existingIds) if (AUTO_IMAGE_ID.test(id)) taken.add(id)
-  let candidate = 1
-  while (taken.has(`&${candidate}`)) candidate += 1
-  return `&${candidate}`
+/** The number of an `&n` id, 0 for any other. */
+export function autoImageNumber(id: string): number {
+  const match = AUTO_IMAGE_ID.exec(id)
+  return match ? Number(match[1]) : 0
+}
+
+/**
+ * The next `&n`: one past every number in use and every number ever given
+ * (`lastRetired`). Unlike a note's `$n` a number is never given again, because
+ * snapshots and frozen notes keep the ids they were written with, and a reused
+ * one would show them another image.
+ */
+export function buildNextAutoImageId(existingIds: Iterable<string>, lastRetired = 0): string {
+  let last = lastRetired
+  for (const id of existingIds) last = Math.max(last, autoImageNumber(id))
+  return `&${last + 1}`
 }
 
 // An image whose destination is a stored id: `![alt](&ID` or `![alt](<&ID>`.

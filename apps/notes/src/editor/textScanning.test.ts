@@ -2,9 +2,9 @@ import { describe, expect, it } from 'vitest'
 import { isWhitespaceAt, readFenceTokenAt } from './textScanning'
 
 /**
- * These replaced two regexes that were correct. The only thing worth testing
- * is that they still answer identically -- so each case runs the regex it
- * replaced as the oracle, rather than restating an expected value by hand.
+ * These stand in for two regexes. What is worth testing is that they answer as
+ * the regexes do -- so each case runs the regex as the oracle, rather than
+ * restating an expected value by hand.
  */
 describe('isWhitespaceAt', () => {
   it('agrees with /\\s/u at every index of a string covering every relevant class', () => {
@@ -18,9 +18,16 @@ describe('isWhitespaceAt', () => {
 
 describe('readFenceTokenAt', () => {
   const oracle = (line: string) => {
-    const match = line.match(/^\s*(```+|~~~+)/)
+    const match = line.match(/^\s*(?:(```+)[^`]*|(~~~+).*)$/)
     if (!match) return null
-    return { char: match[1].charCodeAt(0) === 96 ? '`' : '~', length: match[1].length }
+    const run = match[1] ?? match[2]
+    const end = line.indexOf(run) + run.length
+    return {
+      char: match[1] ? '`' : '~',
+      length: run.length,
+      end: 'before\n'.length + end,
+      isBare: line.slice(end).trim().length === 0,
+    }
   }
 
   const expectAgrees = (line: string) => {
@@ -36,7 +43,7 @@ describe('readFenceTokenAt', () => {
     for (const line of [
       '', '`', '``', '```', '````', '`````js', '~~~', '~~', '~~~~yaml',
       '   ```', '\t```', '  ~~~~', '```  ', 'text ```', '`` `', '~~~```',
-      ' ```', 'a```', '```~~~',
+      ' ```', 'a```', '```~~~', '```code```', '```a`', '~~~a`~',
     ]) expectAgrees(line)
   })
 

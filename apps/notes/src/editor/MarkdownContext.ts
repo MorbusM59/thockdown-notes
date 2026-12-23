@@ -1,4 +1,4 @@
-import { readFenceTokenAt } from './textScanning'
+import { isBlankLineAt, readFenceTokenAt } from './textScanning'
 import type { EditorSelectionState, EditorTextEdit, EditorTransformResult } from './EditorContract'
 import { applyEditToDocumentLineIndex, buildDocumentLineIndex, lineIndexAtOffset, type DocumentLineIndex } from './DocumentLineIndex'
 import { buildTransformResult, collapsedSelectionAt } from './TransformResult'
@@ -118,14 +118,20 @@ function resolveListMeta(lineText: string): {
   }
 }
 
-const LIST_CONTINUATION_ARTIFACT_PATTERN = /^[ \t]*(?:[-*+]|\d+[.)])[ \t]+(?:\[[ xX]\][ \t]+)?/
-
-function stripListContinuationArtifacts(remainder: string): string {
-  let result = remainder
-  while (LIST_CONTINUATION_ARTIFACT_PATTERN.test(result)) {
-    result = result.replace(LIST_CONTINUATION_ARTIFACT_PATTERN, '')
-  }
-  return result.replace(/^[ \t]+/, '')
+/**
+ * What follows the caret when Enter splits a list item, without the marker of
+ * the new item where the text already holds it: items joined onto one line
+ * ("- one - two") are split one by one this way. Only the very marker being
+ * inserted counts -- any other dash or number is the reader's text ("in 1990.
+ * He left").
+ */
+function stripRepeatedListMarker(remainder: string, insertedMarker: string, isChecklistItem: boolean): string {
+  const rest = remainder.replace(/^[ \t]+/, '')
+  if (!rest.startsWith(insertedMarker)) return rest
+  const afterMarker = rest.slice(insertedMarker.length)
+  if (!/^[ \t]/.test(afterMarker)) return rest
+  const content = afterMarker.replace(/^[ \t]+/, '')
+  return isChecklistItem ? content.replace(/^\[[ xX]\][ \t]+/, '') : content
 }
 
 function readDelimiterRun(text: string, from: number, charCode: number): number {
@@ -187,6 +193,13 @@ function toMarkdownInlineState(state: InlineScanState): MarkdownInlineState {
  * initialState supplied by the cache, so the fast and slow paths can never
  * silently drift apart -- one implementation, two starting points, per this
  * codebase's own established fast-path/slow-path pattern.
+ *
+ * A line is classified by its whole text even when `offset` lies inside it,
+ * so a caret in front of a line's text does not read it as blank. Inline state
+ * never outlives its paragraph: a blank line or a fence ends it, as it ends the
+ * paragraph in markdown, so one stray backtick cannot turn the rest of the note
+ * into code. Within the paragraph an unmatched run counts as open up to the
+ * paragraph's end, which this forward scan cannot know in advance.
  */
 function scanInlineStateFrom(text: string, startCursor: number, initialState: InlineScanState, offset: number): InlineScanState {
   const safeOffset = clamp(offset, 0, text.length)
@@ -198,36 +211,45 @@ function scanInlineStateFrom(text: string, startCursor: number, initialState: In
   let activeInlineCodeLen = initialState.activeInlineCodeLen
 
   let cursor = startCursor
-  while (cursor < safeOffset) {
+  // The line `offset` is on is always read, even at its first column: a caret
+  // on an empty line is past the paragraph before it.
+  while (cursor <= safeOffset) {
     const lineStart = cursor
-    let lineEnd = text.indexOf('\n', lineStart)
-    if (lineEnd === -1 || lineEnd > safeOffset) lineEnd = safeOffset
+    let fullLineEnd = text.indexOf('\n', lineStart)
+    if (fullLineEnd === -1) fullLineEnd = text.length
+    const lineEnd = Math.min(fullLineEnd, safeOffset)
 
     // Read in place rather than slicing the line out to run a regex over it:
     // the slice was the only allocation in this loop, paid once per line for
     // a question about the line's first few characters. See
     // textScanning.ts's own note on why that mattered.
-    const fenceToken = activeInlineCodeLen ? null : readFenceTokenAt(text, lineStart, lineEnd)
-    if (fenceToken) {
-      const fenceChar = fenceToken.char
-      const fenceLen = fenceToken.length
-
-      if (!activeCodeFence) {
-        activeCodeFence = fenceChar
-        activeCodeFenceLen = fenceLen
-        cursor = lineEnd + 1
-        continue
-      }
-
-      if (activeCodeFence === fenceChar && fenceLen >= activeCodeFenceLen) {
+    const fenceToken = readFenceTokenAt(text, lineStart, fullLineEnd)
+    if (activeCodeFence) {
+      if (
+        fenceToken &&
+        fenceToken.isBare &&
+        fenceToken.char === activeCodeFence &&
+        fenceToken.length >= activeCodeFenceLen &&
+        fenceToken.end <= safeOffset
+      ) {
         activeCodeFence = null
         activeCodeFenceLen = 0
-        cursor = lineEnd + 1
-        continue
       }
+      cursor = lineEnd + 1
+      continue
     }
 
-    if (activeCodeFence) {
+    if (fenceToken || isBlankLineAt(text, lineStart, fullLineEnd)) {
+      inBold = false
+      inItalic = false
+      inStrikethrough = false
+      activeInlineCodeLen = 0
+      // Reached only once the offset is past the run: a caret in front of an
+      // opening fence is not in the block.
+      if (fenceToken && fenceToken.end <= safeOffset) {
+        activeCodeFence = fenceToken.char
+        activeCodeFenceLen = fenceToken.length
+      }
       cursor = lineEnd + 1
       continue
     }
@@ -236,14 +258,15 @@ function scanInlineStateFrom(text: string, startCursor: number, initialState: In
     while (index < lineEnd) {
       const charCode = text.charCodeAt(index)
 
-      if (charCode === 96 && !isEscaped(text, index)) {
+      // A backslash escapes a backtick in text, but not inside inline code.
+      if (charCode === 96 && (activeInlineCodeLen > 0 || !isEscaped(text, index))) {
         const runLen = readDelimiterRun(text, index, 96)
         if (activeInlineCodeLen === 0) {
           activeInlineCodeLen = runLen
           index += runLen
           continue
         }
-        if (runLen >= activeInlineCodeLen) {
+        if (runLen === activeInlineCodeLen) {
           activeInlineCodeLen = 0
         }
         index += runLen
@@ -911,20 +934,20 @@ export function applyMarkdownEnter(
   }
 
   let inserted = '\n'
-  let isListContinuation = false
+  let insertedMarker: string | null = null
 
   if (lineStructure.listKind === 'unordered') {
     const marker = lineStructure.unorderedMarker ?? '-'
     const checklistPrefix = lineStructure.checklistPrefix !== null ? '[ ] ' : ''
     inserted = `\n${basePrefix}${marker} ${checklistPrefix}`
-    isListContinuation = true
+    insertedMarker = marker
   } else if (
     lineStructure.listKind === 'ordered' &&
     lineStructure.listNumber !== null &&
     lineStructure.listDelimiter !== null
   ) {
-    inserted = `\n${basePrefix}${lineStructure.listNumber + 1}${lineStructure.listDelimiter} `
-    isListContinuation = true
+    insertedMarker = `${lineStructure.listNumber + 1}${lineStructure.listDelimiter}`
+    inserted = `\n${basePrefix}${insertedMarker} `
   } else if (lineStructure.quotePrefix.length > 0) {
     inserted = `\n${basePrefix}`
   } else if (lineStructure.leadingSpaces.length > 0) {
@@ -946,7 +969,9 @@ export function applyMarkdownEnter(
   // line with the caret on it instead of keeping the caret on the content line.
 
   const restOfLine = sourceText.slice(caretOffset, context.line.lineEndExclusive)
-  const sanitizedRestOfLine = isListContinuation ? stripListContinuationArtifacts(restOfLine) : restOfLine
+  const sanitizedRestOfLine = insertedMarker !== null
+    ? stripRepeatedListMarker(restOfLine, insertedMarker, lineStructure.checklistPrefix !== null)
+    : restOfLine
 
   return buildTransformResult(
     sourceText,

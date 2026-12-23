@@ -107,6 +107,17 @@ describe('resolveMarkdownEnterTransform', () => {
     expect(result?.text).toBe('1. list item\n2. list item')
   })
 
+  it.each([
+    ['- Born in 1990. He left', '- Born in', '- Born in\n- 1990. He left'],
+    ['1. Born in 1990. He left', '1. Born in', '1. Born in\n2. 1990. He left'],
+    ['- 5 * 3 is 15', '- 5', '- 5\n- * 3 is 15'],
+    ['- one - [ ] two', '- one', '- one\n- [ ] two'],
+    ['- [ ] one - [ ] two', '- [ ] one', '- [ ] one\n- [ ] two'],
+    ['- one -two', '- one', '- one\n- -two'],
+  ])('splitting %j takes only a repeat of the marker it inserts', (text, before, expected) => {
+    expect(resolveMarkdownEnterTransform(buildEvent(text, collapsedSelection(before.length)))?.text).toBe(expected)
+  })
+
   it('continues leading indentation on plain indented lines', () => {
     const text = '   indented line'
     const selection = collapsedSelection(text.length)
