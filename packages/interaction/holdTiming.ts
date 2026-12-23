@@ -54,6 +54,13 @@ export const HOLD_GRACE_TOUCH_PX = 10
  */
 export const DRAG_STEP_PX = 15
 
+/**
+ * How far a finger leaves its press before a drag AWAY FROM a button takes
+ * its first step (the timer's fields, stepDrag.ts): clear of the button's
+ * own wobble, so a tap never steps.
+ */
+export const DRAG_FIRST_STEP_PX = 25
+
 /** Where a press landed: what `hasLeftHoldGrace` measures from. */
 export interface PressOrigin {
   readonly pointerType: string

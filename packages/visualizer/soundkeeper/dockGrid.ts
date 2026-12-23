@@ -58,6 +58,9 @@ export function stepsAndPlay(folded: boolean): { previous: CSSProperties; play: 
   return { previous: at(6, 5, 1, height), play: at(6, 6, 2, height), next: at(6, 8, 1, height) }
 }
 
+/** Play alone, over previous's and next's places too: a dock that steps by other means (ThockQuest's). */
+export const widePlay = (folded: boolean): CSSProperties => at(6, 5, 4, folded ? 1 : 2)
+
 /** How many chips a bottom fold gives row 7, and how many full buttons a hold of play shows. */
 export const DOCK_FOLD_SLOTS = 6
 

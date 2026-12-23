@@ -182,7 +182,7 @@ describe('the dashboard dock as drawn', () => {
     await expectSound(page, 'phone play presets')
   }, 120_000)
 
-  it('phone: Help opens on tap, ThockQuest takes the dashboard on hold, and its dock is the dashboard\'s in every state', async () => {
+  it('phone: Help opens on tap, ThockQuest takes the dashboard on hold, and its dock is the dashboard\'s but for play, in every state', async () => {
     const page = await open(await serve('soundscapes', 'development'), { width: 360, height: 740 }, true)
     const help = page.locator('button[aria-label="Help"]')
     await help.tap()
@@ -201,7 +201,7 @@ describe('the dashboard dock as drawn', () => {
       await page.mouse.up()
     }
     /** The dock's states, each reached by the control that opens it and left by the one that closes it. */
-    const statesOf = async (dock: string, names: { lead: string, trail: string, lower: string, upper: string, play: string }) => {
+    const statesOf = async (dock: string, names: { lead: string, trail: string, lower: string, upper: string }) => {
       const states: Record<string, string[]> = {}
       const record = async (state: string) => {
         states[state] = await geometry()
@@ -221,23 +221,59 @@ describe('the dashboard dock as drawn', () => {
       await toggle(names.upper)
       await record('row 7 from the right toggle')
       await toggle(names.upper)
-      await hold(`${dock} button[aria-label${names.play}]`, `${dock} .soundkeeper-dock-presets`)
-      await record('play held')
-      await page.mouse.click(180, 300)
-      await page.locator(`${dock} .soundkeeper-dock-presets`).waitFor({ state: 'detached' })
       return states
     }
-    const dashboard = await statesOf(DOCK, { lead: 'Filter', trail: 'Choose play order', lower: 'Layout', upper: 'Soundstage', play: '*="play presets"' })
+    const dashboard = await statesOf(DOCK, { lead: 'Filter', trail: 'Choose play order', lower: 'Layout', upper: 'Soundstage' })
 
     const enter = () => hold('button[aria-label="Help"]', '.quest-dock')
     await enter()
     const confirm = page.getByLabel('Confirm choice')
     await confirm.tap()
-    const quest = await statesOf('.quest-dock', { lead: 'Armor', trail: 'Tier', lower: 'Stats', upper: 'Auto play limit', play: '^="Confirm choice"' })
-    expect(quest).toEqual(dashboard)
+    const quest = await statesOf('.quest-dock', { lead: 'Armor', trail: 'Tier', lower: 'Stats', upper: 'Auto play limit' })
+    // The one difference: ThockQuest's play fills previous's, play's and next's places.
+    expect(Object.keys(quest)).toEqual(Object.keys(dashboard))
+    for (const [state, own] of Object.entries(quest)) {
+      const theirs = dashboard[state]!
+      const steps = theirs.filter((box) => !own.includes(box)).map((box) => box.split(' ').map(Number)).sort((a, b) => a[0]! - b[0]!)
+      const play = own.filter((box) => !theirs.includes(box)).map((box) => box.split(' ').map(Number))
+      expect({ state, steps: steps.length, play: play.length }).toEqual({ state, steps: 3, play: 1 })
+      const [x, y, w, h] = play[0]!
+      const [previous, , next] = steps
+      expect([x, y, h]).toEqual([previous![0], previous![1], previous![3]])
+      expect(Math.abs(x! + w! - next![0]! - next![2]!)).toBeLessThanOrEqual(1)
+    }
+
+    // Drag away from the left corner to step through the choices, back to
+    // return to the first; lifting takes nothing, a tap takes the one shown.
+    const options = page.locator('.quest-choices button')
+    const chosen = () => options.evaluateAll((all) => all.findIndex((one) => one.classList.contains('is-active')))
+    const names = await options.allTextContents()
+    expect(names.length).toBeGreaterThan(3)
+    const corner = page.locator('.quest-dock button[aria-label^="Choose"]')
+    const from = (await corner.boundingBox())!
+    const x = from.x + from.width / 2
+    const y = from.y + from.height / 2
+    await page.mouse.move(x, y)
+    await page.mouse.down()
+    const seen: number[] = []
+    for (const distance of [20, 26, 41, 56, 40, 0]) {
+      await page.mouse.move(x, y - distance)
+      seen.push(await chosen())
+    }
+    expect(seen).toEqual([0, 1, 2, 3, 2, 0])
+    await page.mouse.move(x, y - 26)
+    await page.mouse.up()
+    expect(await options.allTextContents()).toEqual(names)
+    // The choices are the last thing on the page, and in view.
+    const pane = (await page.locator('.sidebar-content:has(.quest-content)').boundingBox())!
+    const last = (await options.last().boundingBox())!
+    expect(last.y + last.height).toBeLessThanOrEqual(pane.y + pane.height)
+    expect(pane.y + pane.height - last.y - last.height).toBeLessThan(40)
+    await corner.tap()
+    expect(await options.allTextContents()).not.toEqual(names)
 
     // Leaving gives the dashboard back; the game comes back where it was.
-    const choices = page.locator('.quest-content button')
+    const choices = page.locator('.quest-choices button')
     const offered = await choices.allTextContents()
     expect(offered.length).toBeGreaterThan(0)
     await page.getByLabel('Leave ThockQuest').tap()
@@ -265,25 +301,30 @@ describe('the dashboard dock as drawn', () => {
     const stage = () => page.evaluate((key) => JSON.parse(localStorage.getItem(key)!).director.stack.at(-1).stageId as string, KEY)
     for (let press = 0; press < 40 && await stage() !== 'encounterSelect'; press++) await confirm.tap()
     expect(await stage()).toBe('encounterSelect')
-    // The thumb lies under the first encounter's icon: the third stop.
-    const stop = (await page.locator('.quest-track-stop').nth(2).boundingBox())!
+    // The thumb lies under the first encounter's icon: the third stop from the bottom, the boss being at the top.
+    const stops = page.locator('.quest-track-stop')
+    expect((await stops.last().boundingBox())!.y).toBeLessThan((await stops.first().boundingBox())!.y)
+    const stop = (await stops.nth(2).boundingBox())!
     const mark = (await thumb.boundingBox())!
     expect(Math.abs(mark.y - stop.y)).toBeLessThan(1)
     expect(Math.abs(mark.height - stop.height)).toBeLessThan(1)
 
-    await page.locator('.quest-dock button[aria-label^="Auto play limit"]').tap()
+    // While the limit lets nothing play on, a hold of play shows the limits instead.
+    await confirm.hover()
+    await page.mouse.down()
+    await page.locator('.quest-dock button[aria-label="Auto play: nothing"]').waitFor()
+    await page.mouse.up()
     await page.locator('.quest-dock button[aria-label="Auto play: choices until the end of the level"]').tap()
     const saved = () => page.evaluate((key) => localStorage.getItem(key), KEY)
     const before = await saved()
-    const auto = page.locator('.quest-dock button[aria-label^="Auto play, "]')
-    await auto.hover()
+    await confirm.hover()
     await page.mouse.down()
     await expect.poll(saved, { timeout: 5000 }).not.toBe(before)
     const first = await saved()
     // It plays on by itself while held.
     await expect.poll(saved, { timeout: 5000 }).not.toBe(first)
     await page.mouse.up()
-    await expect.poll(() => auto.getAttribute('aria-pressed')).toBe('false')
+    await expect.poll(() => confirm.getAttribute('aria-pressed')).toBe('false')
     const released = await saved()
     await page.waitForTimeout(1000)
     expect(await saved()).toBe(released)

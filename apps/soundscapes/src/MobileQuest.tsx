@@ -5,7 +5,8 @@
  * (packages/adventure, reached through useAdventureEscapeMenu.ts): this
  * file draws the mode the desktop's ring draws.
  */
-import { type MutableRefObject, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { type MutableRefObject, type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { OptionsFixedSection } from '@thockdown/interaction/OptionsFixedSection'
 import { SidebarFrame } from '@thockdown/interaction/SidebarFrame'
 import { installTouchScroll } from '@thockdown/interaction/touchScroll'
 import { THOCKQUEST } from '@thockdown/adventure/content'
@@ -16,6 +17,8 @@ import { useAdventureEscapeMenu } from '@thockdown/adventure/useAdventureEscapeM
 import type { EscapeMenuMode } from '@thockdown/interaction/escapeMenu/escapeMenuContract'
 import { narrationText, parseNarration, splitNarration } from '@thockdown/interaction/escapeMenu/narrationMarkup'
 import { NarrationSpans } from '@thockdown/interaction/escapeMenu/NarrationSpans'
+import { CHIP } from '@thockdown/visualizer/soundkeeper/dockPieces'
+import { DividerEntry } from './DividerEntry'
 import { QuestDock, type QuestFold, type QuestPage } from './QuestDock'
 import { QuestTrack } from './QuestTrack'
 import './mobileQuest.css'
@@ -28,6 +31,17 @@ const TABS: readonly { page: QuestPage; label: string; icon: string }[] = [
   { page: 'traits', label: 'Traits', icon: 'feather' },
   { page: 'character', label: 'Character', icon: 'user' },
   { page: 'progress', label: 'Progress', icon: 'chart-line' },
+]
+
+/** The dock's icon for each gauge. */
+const GAUGE_ICONS: Readonly<Record<string, string>> = { fame: 'fa-solid fa-crown', statPoint: 'fa-solid fa-star' }
+
+const HELP: readonly (readonly [icon: string, title: string, lines: readonly string[]])[] = [
+  ['fa-circle-dot', 'Choose', ['**Drag away:** Steps through the choices. Drag back towards the button to return, all the way to the first.', '**Tap:** Takes the choice shown.']],
+  ['fa-play', 'Play', ['It shows the icon of the choice.', '**Tap:** Takes the choice shown.', '**Hold:** Plays on until you let go or the limit is reached.']],
+  ['fa-hand', 'Auto play limit', ['**Tap:** Shows how far a hold of play may carry.']],
+  ['fa-crown', 'Fame and stat points', ['The crown and the star open where they are spent. They are dimmed while there is nothing to spend.']],
+  ['fa-dragon', 'The level', ['The bar on the right, climbed from the bottom: the road, the outpost and ten encounters, with mini bosses at five and nine and the boss at the top. The handle marks where you are.']],
 ]
 
 /**
@@ -87,9 +101,19 @@ function QuestDashboard({ mode, save, commit, failed, onLeave, backRef }: {
   const current = cells[index]
   const status = mode.status!
   const { strip, gauges, readouts } = status
+  const tab = TABS.find((candidate) => candidate.page === page)
+  // The game tells it newest first, for a bar read from its head; a page read down to the choices tells it in order.
+  const story = status.narration.map(splitNarration).reverse()
   const holdings = page === 'items' ? strip?.leading : strip?.trailing
   useEffect(() => scroll.current ? installTouchScroll(scroll.current) : undefined, [])
-  useEffect(() => { scroll.current?.scrollTo({ top: 0 }) }, [page, stepKey])
+  // The adventure is read from its end, where the choices are; every other
+  // page from its top. A choice further up than one pane is brought into it.
+  useLayoutEffect(() => {
+    const pane = scroll.current
+    if (!pane) return
+    pane.scrollTop = page === 'adventure' ? pane.scrollHeight : 0
+    if (page === 'adventure') pane.querySelector('.quest-choices > .is-active')?.scrollIntoView({ block: 'nearest' })
+  }, [page, stepKey, index])
 
   const track = useMemo(() => levelTrack(save), [save])
   const health = useMemo(() => {
@@ -143,9 +167,9 @@ function QuestDashboard({ mode, save, commit, failed, onLeave, backRef }: {
     }
   }, [autoHeld])
 
-  const browse = (next: number) => {
+  const choose = (next: number) => {
     setPage('adventure')
-    if (cells.length > 0) select({ step: stepKey, index: (next + cells.length) % cells.length })
+    select({ step: stepKey, index: next })
   }
 
   const dock = (
@@ -153,21 +177,25 @@ function QuestDashboard({ mode, save, commit, failed, onLeave, backRef }: {
       <QuestDock
         status={status}
         current={current}
-        position={current ? `${index + 1}/${cells.length}` : ''}
         page={page}
         onPage={setPage}
         fold={fold}
         onFold={setFold}
-        onStep={(direction) => browse(index + direction)}
+        index={index}
+        count={cells.length}
+        onChoose={choose}
         onConfirm={() => {
           if (page !== 'adventure') setPage('adventure')
           else void current?.onSelect()
         }}
         auto={{
-          ready: boundaryKey !== null,
           running: autoRunning,
           onHold: () => {
-            if (boundaryKey === null || !current) return
+            // The limit lets nothing play on from here: show the limits.
+            if (boundaryKey === null || !current) {
+              setFold('limits')
+              return
+            }
             setPage('adventure')
             setAutoFrom(boundaryKey)
             void current.onSelect()
@@ -193,48 +221,68 @@ function QuestDashboard({ mode, save, commit, failed, onLeave, backRef }: {
     <SidebarFrame panelMode contentRef={scroll} dock={dock} scrollbar={<QuestTrack track={track} />}>
       <div className="options-content sidebar-options-content mobile-tab-content quest-content">
         {failed && <strong role="alert">Could not save. Your last action was cancelled.</strong>}
-        <strong>{page === 'help' ? 'ThockQuest help' : page === 'adventure' ? status.identity || status.title : TABS.find((tab) => tab.page === page)?.label}</strong>
         {page === 'adventure' && <>
-          {current && <section aria-live="polite">
-            <b>{current.label}</b>
-            {[...(current.detail?.lines ?? []), ...(current.detail?.more ?? [])].map((line, i) => <Line key={i} line={line} />)}
-          </section>}
-          {cells.map((cell, i) => <button key={cell.id} type="button" aria-pressed={i === index} onClick={() => browse(i)}>
-            <span className={cell.icon} aria-hidden="true" /> {cell.label}
-          </button>)}
-          {status.narration.map((entry, i) => {
-            const { line, detail } = splitNarration(entry)
-            return <section key={i}>
-              <Line line={line} />
-              {detail.map((row, at) => <div key={at} className="quest-working">{row}</div>)}
-            </section>
-          })}
+          {story.length > 0 && <OptionsFixedSection className="quest-story" heading={status.identity || status.title} iconClass="fa-scroll">
+            {story.length === 1 && story[0].detail.length === 0 ? <Lines lines={[story[0].line]} />
+              : story.map(({ line, detail }, i) => <DividerEntry key={i} title={<Line line={line} />}>
+                {detail.length > 0 && <div className="quest-lines quest-working">{detail.map((row, at) => <div key={at}>{row}</div>)}</div>}
+              </DividerEntry>)}
+          </OptionsFixedSection>}
+          {current && <OptionsFixedSection heading="Choices" iconClass="fa-circle-dot">
+            <div aria-live="polite">
+              <DividerEntry icon={current.icon} title={current.label}>
+                <Lines lines={[...(current.detail?.lines ?? []), ...(current.detail?.more ?? [])]} />
+              </DividerEntry>
+            </div>
+            <div className="quest-choices" role="group" aria-label="Choices">
+              {cells.map((cell, i) => <TextButton key={cell.id} pressed={i === index} onPress={() => choose(i)}>
+                <span className={cell.icon} aria-hidden="true" />{cell.label}
+              </TextButton>)}
+            </div>
+          </OptionsFixedSection>}
         </>}
-        {(page === 'items' || page === 'traits') && (holdings?.length ? holdings.map((pill) => <section key={pill.key}>
-          <b><span className={pill.icon} aria-hidden="true" /> {pill.label}</b>
-          {pill.detail?.map((line, i) => <Line key={i} line={line} />)}
-          {pill.onActivate && <button type="button" aria-pressed={pill.isActive} onClick={pill.onActivate}>{pill.isActive ? 'Kept' : 'Keep'}</button>}
-        </section>) : <div>None held</div>)}
-        {page === 'character' && readouts.map((readout) => <section key={readout.key}>
-          <b><span className={readout.icon} aria-hidden="true" /> {readout.label} {readout.value}</b>
-          {readout.detail?.map((line, i) => <Line key={i} line={line} />)}
-        </section>)}
-        {page === 'progress' && <>
-          <div>Games started {save.profile.gamesStarted} · Best fame {save.profile.bestFame}</div>
-          {gauges?.map((gauge) => <section key={gauge.key}>{gauge.label} {gauge.count}
-            {gauge.detail?.map((line, i) => <Line key={i} line={line} />)}
-            {gauge.action && <button type="button" onClick={() => { setPage('adventure'); gauge.action?.onActivate() }}>{gauge.action.label}</button>}
-          </section>)}
-        </>}
-        {page === 'help' && <>
-          <section>Tap a choice, or step through them with previous and next. The large button between them takes the one shown.</section>
-          <section>The bar on the right is the level: the road, the outpost and ten encounters, with mini bosses at five and nine and the boss at ten. The handle marks where you are.</section>
-          <section>Hold the fast forward button to play on. Tap it to choose how far a hold carries.</section>
-          <section>The crown and the star open where fame and stat points are spent. They are dimmed while there is nothing to spend.</section>
-        </>}
+        {(page === 'items' || page === 'traits') && <OptionsFixedSection heading={tab!.label} iconClass={`fa-${tab!.icon}`}>
+          {holdings?.length ? holdings.map((pill) => <DividerEntry key={pill.key} icon={pill.icon} title={pill.label}>
+            <Lines lines={pill.detail} />
+            {pill.onActivate && <TextButton pressed={pill.isActive === true} onPress={pill.onActivate}>
+              <span className="fa-solid fa-thumbtack" aria-hidden="true" />{pill.isActive ? 'Kept' : 'Keep'}
+            </TextButton>}
+          </DividerEntry>) : <div className="quest-lines">None held</div>}
+        </OptionsFixedSection>}
+        {page === 'character' && <OptionsFixedSection heading={tab!.label} iconClass={`fa-${tab!.icon}`}>
+          {readouts.map((readout) => <DividerEntry key={readout.key} icon={readout.icon} title={[readout.label, readout.value].filter(Boolean).join(' ')}>
+            <Lines lines={readout.detail} />
+          </DividerEntry>)}
+        </OptionsFixedSection>}
+        {page === 'progress' && <OptionsFixedSection heading={tab!.label} iconClass={`fa-${tab!.icon}`}>
+          {gauges?.map((gauge) => <DividerEntry key={gauge.key} icon={GAUGE_ICONS[gauge.key] ?? 'fa-solid fa-gauge'} title={[gauge.label, gauge.count].filter(Boolean).join(' ')}>
+            <Lines lines={gauge.detail} />
+            {gauge.action && <TextButton pressed={false} onPress={() => { setPage('adventure'); gauge.action?.onActivate() }}>
+              <span className="fa-solid fa-arrow-right" aria-hidden="true" />{gauge.action.label}
+            </TextButton>}
+          </DividerEntry>)}
+          <DividerEntry icon="fa-solid fa-trophy" title="All games">
+            <Lines lines={[`Games started ${save.profile.gamesStarted}`, `Best fame ${save.profile.bestFame}`]} />
+          </DividerEntry>
+        </OptionsFixedSection>}
+        {page === 'help' && <OptionsFixedSection heading="ThockQuest" iconClass="fa-circle-question">
+          {HELP.map(([icon, title, lines]) => <DividerEntry key={title} icon={`fa-solid ${icon}`} title={title}>
+            <Lines lines={lines} />
+          </DividerEntry>)}
+        </OptionsFixedSection>}
       </div>
     </SidebarFrame>
   </div>
+}
+
+/** The lines under an entry's divider; none leaves the divider alone. */
+function Lines({ lines }: { lines: readonly string[] | undefined }) {
+  return lines?.length ? <div className="quest-lines">{lines.map((line, i) => <Line key={i} line={line} />)}</div> : null
+}
+
+/** A button that says what it does: the app's own chip, as wide as its text needs. */
+function TextButton({ pressed, onPress, children }: { pressed: boolean; onPress: () => void; children: ReactNode }) {
+  return <button type="button" className={`${CHIP} quest-text-button${pressed ? ' is-active' : ''}`} aria-pressed={pressed} onClick={onPress}>{children}</button>
 }
 
 /** One line of the game's text, its icons drawn and, for a screen reader, spelled out. */

@@ -21,6 +21,8 @@
  *   timerEndFadeSec): silent when it runs out, instantly for a timer of ten
  *   minutes or less, over the long fade for a longer one.
  */
+import { DRAG_FIRST_STEP_PX } from '@thockdown/interaction/holdTiming'
+
 const H = 3600
 const M = 60
 
@@ -82,15 +84,14 @@ export function durationText(sec: number): string {
 
 /**
  * A field's value from how far the finger is from where the press began:
- * 0 inside the first FIELD_FIRST_STEP_PX, then one more every FIELD_STEP_PX
+ * 0 inside the first DRAG_FIRST_STEP_PX, then one more every FIELD_STEP_PX
  * (times `stepScale`: the hours field takes twice the distance),
  * up to the field's maximum.
  */
-export const FIELD_FIRST_STEP_PX = 25
 export const FIELD_STEP_PX = 5
 export function fieldValueAtDistance(distancePx: number, max: number, stepScale = 1): number {
-  if (distancePx < FIELD_FIRST_STEP_PX) return 0
-  return Math.min(max, 1 + Math.floor((distancePx - FIELD_FIRST_STEP_PX) / (FIELD_STEP_PX * stepScale)))
+  if (distancePx < DRAG_FIRST_STEP_PX) return 0
+  return Math.min(max, 1 + Math.floor((distancePx - DRAG_FIRST_STEP_PX) / (FIELD_STEP_PX * stepScale)))
 }
 
 /** Time left as h:mm:ss with no leading zeros: 1:05:09, 5:09, 0:09. */

@@ -4,7 +4,9 @@
  * where dockGrid.ts puts it and wears the dashboard's own classes, and the
  * same three folds replace the same cells; dockLayout.test.ts holds every
  * state of the two docks to the same boxes. A place the game does not use
- * yet holds a `FreePlace`, so what is still available can be seen.
+ * yet holds a `FreePlace`, so what is still available can be seen. Two
+ * places differ from the dashboard's: play is as wide as previous, play and
+ * next together, and it has no presets behind it.
  *
  *   1    the FAME bar, the button to where fame is spent, the one to where
  *        stat points are spent, the STAT POINT bar; a button is dimmed while
@@ -14,16 +16,19 @@
  *   4    ARMOR, HEALTH, TIER. Armor's fold is free; tier's puts the build,
  *        the species and the class in health's place
  *   5    what the choice would do
- *   6-7  AUTO PLAY (a hold plays on until it is let go or its limit is
- *        reached), a free place over the STATS toggle, previous, CONFIRM (it
- *        shows the choice it takes; its hold opens six free places), next, a
- *        free place over the auto play LIMIT toggle, help
+ *   6-7  CHOOSE (drag away from it to step through the choices, back towards
+ *        it to return; a tap takes the one shown), a free place over the STATS
+ *        toggle, CONFIRM (it shows the choice it takes; a hold plays on until
+ *        it is let go or its limit is reached), a free place over the auto
+ *        play LIMIT toggle, help
  */
-import { type CSSProperties, type ReactNode, useState } from 'react'
+import { type CSSProperties, type PointerEvent, type ReactNode, useRef, useState } from 'react'
 import { CompactScrollbarSlider } from '@thockdown/interaction/CompactScrollbarSlider'
+import { HOLD_GRACE_TOUCH_PX } from '@thockdown/interaction/holdTiming'
+import { beginStepDrag, type StepDrag, stepDragTo } from '@thockdown/interaction/stepDrag'
 import { TapHoldButton } from '@thockdown/interaction/TapHoldButton'
-import { DOCK, DOCK_FOLD_SLOTS, foldChoice, holdChoice, stepsAndPlay } from '@thockdown/visualizer/soundkeeper/dockGrid'
-import { CHIP, ChoiceChip, type DockChoice, DockHoldRow, DockTitle } from '@thockdown/visualizer/soundkeeper/dockPieces'
+import { DOCK, DOCK_FOLD_SLOTS, foldChoice, widePlay } from '@thockdown/visualizer/soundkeeper/dockGrid'
+import { CHIP, ChoiceChip, type DockChoice, DockTitle } from '@thockdown/visualizer/soundkeeper/dockPieces'
 import { AUTO_ADVANCE_LABELS, AUTO_ADVANCE_SCOPES, type AutoAdvanceScope } from '@thockdown/adventure/model/autoAdvance'
 import { STAT_ICONS, STAT_KEYS, STAT_LABELS } from '@thockdown/adventure/model/stats'
 import type { EscapeMenuCell, EscapeMenuModeChrome } from '@thockdown/interaction/escapeMenu/escapeMenuContract'
@@ -32,8 +37,8 @@ import { DETAIL_SEPARATOR } from '@thockdown/interaction/escapeMenu/narrationMar
 
 export type QuestPage = 'adventure' | 'items' | 'traits' | 'character' | 'progress' | 'help'
 
-/** What the dock's bottom rows hold (the dashboard's DockFolds): a row of chips under play, or six full buttons in place of both rows. */
-export type QuestFold = 'none' | 'stats' | 'limits' | 'held'
+/** The row of chips under play, as the dashboard's DockFolds. */
+export type QuestFold = 'none' | 'stats' | 'limits'
 
 const LIMIT_ICONS: Readonly<Record<AutoAdvanceScope, string>> = {
   nothing: 'fa-hand',
@@ -49,6 +54,67 @@ const VECTORS = [
   { key: 'species', label: 'Species' },
   { key: 'class', label: 'Class' },
 ] as const
+
+/**
+ * THE CHOICES UNDER ONE FINGER: a drag away from the button steps through
+ * them from the one being weighed, a drag back returns (stepDrag.ts), and
+ * lifting leaves the one shown. A tap takes it. A press that wandered
+ * further than a tap does without reaching the first step does nothing.
+ */
+function ChooseButton({ index, count, label, onChoose, onTake }: {
+  index: number
+  count: number
+  label: string
+  onChoose: (index: number) => void
+  onTake: () => void
+}) {
+  const pressRef = useRef<{ pointerId: number; x: number; y: number; drag: StepDrag } | null>(null)
+  const swallowRef = useRef(false)
+  const [dragging, setDragging] = useState(false)
+  const follow = (event: PointerEvent<HTMLButtonElement>) => {
+    const press = pressRef.current
+    if (!press || press.pointerId !== event.pointerId) return
+    const distance = Math.hypot(event.clientX - press.x, event.clientY - press.y)
+    if (distance > HOLD_GRACE_TOUCH_PX) swallowRef.current = true
+    const next = stepDragTo(press.drag, distance, count)
+    if (next === press.drag) return
+    if (!press.drag.started) setDragging(true)
+    if (!press.drag.started || next.index !== press.drag.index) onChoose(next.index)
+    press.drag = next
+  }
+  const end = () => {
+    pressRef.current = null
+    setDragging(false)
+  }
+  return (
+    <button
+      type="button"
+      className={`${CHIP} soundkeeper-dock-full${dragging ? ' is-active' : ''}`}
+      style={DOCK.leadCorner}
+      aria-label={label}
+      disabled={count === 0}
+      data-touch-handle=""
+      onPointerDown={(event) => {
+        swallowRef.current = false
+        if (event.button !== 0) return
+        event.currentTarget.setPointerCapture(event.pointerId)
+        pressRef.current = { pointerId: event.pointerId, x: event.clientX, y: event.clientY, drag: beginStepDrag(index) }
+      }}
+      onPointerMove={follow}
+      onPointerUp={(event) => { follow(event); end() }}
+      onPointerCancel={end}
+      onClick={() => {
+        if (swallowRef.current) {
+          swallowRef.current = false
+          return
+        }
+        onTake()
+      }}
+    >
+      <span className="fa-solid fa-circle-dot" aria-hidden="true" />
+    </button>
+  )
+}
 
 /** A place of the dock with no control yet: the app's sign for a reserved position, inert. */
 function FreePlace({ style, full = false }: { style?: CSSProperties; full?: boolean }) {
@@ -69,19 +135,22 @@ function Figure({ icon, value, stacked = false }: { icon: string; value: string 
   )
 }
 
-export function QuestDock({ status, current, position, page, onPage, fold, onFold, onStep, onConfirm, auto, limit, onLimit, health }: {
+export function QuestDock({ status, current, page, onPage, fold, onFold, index, count, onChoose, onConfirm, auto, limit, onLimit, health }: {
   status: EscapeMenuModeChrome
-  /** The choice being weighed, and its place among the choices ("2/6"). */
+  /** The choice being weighed. */
   current: EscapeMenuCell | undefined
-  position: string
   page: QuestPage
   onPage: (page: QuestPage) => void
   fold: QuestFold
   onFold: (fold: QuestFold) => void
-  onStep: (direction: -1 | 1) => void
+  /** The weighed choice's place among `count`, and weighing another. */
+  index: number
+  count: number
+  onChoose: (index: number) => void
+  /** Takes the choice being weighed, or returns to the choices from another page. */
   onConfirm: () => void
-  /** Auto play: whether its limit lets it start here, whether it runs, and what a hold does. */
-  auto: { ready: boolean; running: boolean; onHold: () => void }
+  /** Auto play: whether it runs, and what a hold of play does. */
+  auto: { running: boolean; onHold: () => void }
   limit: AutoAdvanceScope
   onLimit: (limit: AutoAdvanceScope) => void
   /** Null before there is a run. */
@@ -92,7 +161,6 @@ export function QuestDock({ status, current, position, page, onPage, fold, onFol
   const toggleFold = (next: 'stats' | 'limits') => onFold(fold === next ? 'none' : next)
   const togglePage = (next: QuestPage) => onPage(page === next ? 'adventure' : next)
   const readout = (key: string) => status.readouts.find((entry) => entry.key === key)
-  const steps = stepsAndPlay(fold === 'stats' || fold === 'limits')
 
   const bar = (key: 'fame' | 'statPoint', trackLabel: string, style: CSSProperties) => {
     const gauge = status.gauges?.find((entry) => entry.key === key)
@@ -204,7 +272,7 @@ export function QuestDock({ status, current, position, page, onPage, fold, onFol
       {purse('leading', 'fa-coins', 'items', DOCK.leadFull)}
       <DockTitle
         title={current?.label ?? status.title}
-        detail={[status.identity, position].filter(Boolean).join('  ')}
+        detail={[status.identity, current ? `${index + 1}/${count}` : ''].filter(Boolean).join('  ')}
         style={DOCK.title}
         onTap={() => onPage('adventure')}
       />
@@ -248,66 +316,49 @@ export function QuestDock({ status, current, position, page, onPage, fold, onFol
 
       <div className="options-curve-cell options-curve-display soundkeeper-dock-sources" style={DOCK.line}>
         <span>
-          {current?.detail?.lines.map((line, index) => (
-            <span key={index}>{index > 0 ? DETAIL_SEPARATOR : null}<NarrationSpans line={line} /></span>
+          {current?.detail?.lines.map((line, at) => (
+            <span key={at}>{at > 0 ? DETAIL_SEPARATOR : null}<NarrationSpans line={line} /></span>
           ))}
         </span>
       </div>
 
-      {fold === 'held' ? (
-        <DockHoldRow label="Free places" onClose={() => onFold('none')}>
-          {Array.from({ length: DOCK_FOLD_SLOTS }, (_, index) => <FreePlace key={index} style={holdChoice(index)} full />)}
-        </DockHoldRow>
-      ) : (<>
-        <TapHoldButton
-          hold="confirm"
-          className="soundkeeper-dock-full"
-          style={DOCK.leadCorner}
-          active={auto.running}
-          dimmed={!auto.ready}
-          label={`Auto play, ${AUTO_ADVANCE_LABELS[limit]}: hold to play on, tap to choose how far`}
-          onTap={() => toggleFold('limits')}
-          onHold={auto.onHold}
-        >
-          <span className="fa-solid fa-forward" aria-hidden="true" />
-        </TapHoldButton>
-        <FreePlace style={DOCK.leadUpper} />
-        {fold === 'limits' ? null : bottomToggle('stats', 'Stats', <span className="fa-solid fa-chart-simple" aria-hidden="true" />, DOCK.leadLower)}
-        <button type="button" className={CHIP} style={steps.previous} aria-label="Previous choice" disabled={!current} onClick={() => onStep(-1)}>
-          <span className="fa-solid fa-backward-step" aria-hidden="true" />
-        </button>
-        <TapHoldButton
-          hold="confirm"
-          className="soundkeeper-dock-transport"
-          style={steps.play}
-          active={false}
-          label={page === 'adventure' ? `Confirm choice: ${current?.label ?? ''}` : 'Return to the choices'}
-          onTap={onConfirm}
-          onHold={() => onFold('held')}
-        >
-          <span className={page === 'adventure' ? current?.icon ?? 'fa-solid fa-play' : 'fa-solid fa-dice-d20'} aria-hidden="true" />
-        </TapHoldButton>
-        <button type="button" className={CHIP} style={steps.next} aria-label="Next choice" disabled={!current} onClick={() => onStep(1)}>
-          <span className="fa-solid fa-forward-step" aria-hidden="true" />
-        </button>
-        <FreePlace style={DOCK.trailUpper} />
-        {fold === 'stats' ? null : bottomToggle('limits', `Auto play limit: ${AUTO_ADVANCE_LABELS[limit]}`, <span className={`fa-solid ${LIMIT_ICONS[limit]}`} aria-hidden="true" />, DOCK.trailLower)}
-        {fold === 'stats' || fold === 'limits' ? Array.from({ length: DOCK_FOLD_SLOTS }, (_, index) => {
-          const choice = openChoices[index]
-          const style = foldChoice(openToggle, index)
-          return choice ? <ChoiceChip key={choice.id} choice={choice} style={style} /> : <FreePlace key={`free-${index}`} style={style} />
-        }) : null}
-        <button
-          type="button"
-          className={`${CHIP} soundkeeper-dock-info${page === 'help' ? ' is-active' : ''}`}
-          style={DOCK.trailCorner}
-          aria-pressed={page === 'help'}
-          aria-label={page === 'help' ? 'Close help' : 'Help'}
-          onClick={() => togglePage('help')}
-        >
-          <span className="fa-solid fa-circle-info" aria-hidden="true" />
-        </button>
-      </>)}
+      <ChooseButton
+        index={index}
+        count={count}
+        label={page === 'adventure' ? `Choose: drag away to step through the choices, tap to take ${current?.label ?? 'one'}` : 'Choose: drag away to step through the choices, tap to return to them'}
+        onChoose={onChoose}
+        onTake={onConfirm}
+      />
+      <FreePlace style={DOCK.leadUpper} />
+      {fold === 'limits' ? null : bottomToggle('stats', 'Stats', <span className="fa-solid fa-chart-simple" aria-hidden="true" />, DOCK.leadLower)}
+      <TapHoldButton
+        hold="confirm"
+        className="soundkeeper-dock-transport"
+        style={widePlay(fold !== 'none')}
+        active={auto.running}
+        label={page === 'adventure' ? `Confirm choice: ${current?.label ?? ''}. Hold to play on` : 'Return to the choices'}
+        onTap={onConfirm}
+        onHold={auto.onHold}
+      >
+        <span className={page === 'adventure' ? current?.icon ?? 'fa-solid fa-play' : 'fa-solid fa-dice-d20'} aria-hidden="true" />
+      </TapHoldButton>
+      <FreePlace style={DOCK.trailUpper} />
+      {fold === 'stats' ? null : bottomToggle('limits', `Auto play limit: ${AUTO_ADVANCE_LABELS[limit]}`, <span className={`fa-solid ${LIMIT_ICONS[limit]}`} aria-hidden="true" />, DOCK.trailLower)}
+      {fold !== 'none' ? Array.from({ length: DOCK_FOLD_SLOTS }, (_, slot) => {
+        const choice = openChoices[slot]
+        const style = foldChoice(openToggle, slot)
+        return choice ? <ChoiceChip key={choice.id} choice={choice} style={style} /> : <FreePlace key={`free-${slot}`} style={style} />
+      }) : null}
+      <button
+        type="button"
+        className={`${CHIP} soundkeeper-dock-info${page === 'help' ? ' is-active' : ''}`}
+        style={DOCK.trailCorner}
+        aria-pressed={page === 'help'}
+        aria-label={page === 'help' ? 'Close help' : 'Help'}
+        onClick={() => togglePage('help')}
+      >
+        <span className="fa-solid fa-circle-info" aria-hidden="true" />
+      </button>
     </div>
   )
 }

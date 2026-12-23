@@ -493,12 +493,12 @@ html[data-beat-pane] .visualizer-page > .editor-beat-pane.has-grid {
 .mobile-app-shell .visualizer-orientation-arrow:is(.is-up, .is-down) { width: 0.6em; height: 0.35em; }
 .mobile-app-shell .visualizer-orientation-arrow:is(.is-left, .is-right) { width: 0.35em; height: 0.6em; }
 
-.dashboard-help-entry {
+.divider-entry {
   font-size: calc(13px * var(--ui-font-scale));
   color: var(--color-text-80);
 }
 
-.dashboard-help-entry h3 {
+.divider-entry h3 {
   margin-bottom: 0;
   font-size: 1em;
   font-weight: normal;
@@ -506,7 +506,7 @@ html[data-beat-pane] .visualizer-page > .editor-beat-pane.has-grid {
   overflow-wrap: anywhere;
 }
 
-.dashboard-help-icon {
+.divider-entry-icon {
   flex: none;
   margin-right: auto;
   font-size: 1.25em;
@@ -514,12 +514,12 @@ html[data-beat-pane] .visualizer-page > .editor-beat-pane.has-grid {
   letter-spacing: normal;
 }
 
-.dashboard-help-entry p {
+.divider-entry p {
   margin: var(--spacing-regular) var(--spacing-regular) 0;
   line-height: 1.45;
 }
 
-.dashboard-help-entry strong {
+.divider-entry strong {
   font-weight: 600;
   color: var(--color-text);
 }

@@ -1,6 +1,7 @@
 import type { ReactElement } from 'react'
 import { PLAY_MODE_CHOICES, type PlayMode } from '@thockdown/visualizer/shared/musicPool'
 import { OptionsFixedSection } from '@thockdown/interaction/OptionsFixedSection'
+import { DividerEntry } from './DividerEntry'
 
 /**
  * The dashboard's help, in its content area while the dashboard's info button
@@ -63,15 +64,9 @@ export function DashboardHelp({ layoutFace, stageFace, playMode }: {
     {(['Dashboard', 'Options'] as const).map((heading) => (
       <OptionsFixedSection key={heading} heading={heading} iconClass="fa-circle-question">
         {entries[heading].map(([icon, title, body]) => (
-          <div className="dashboard-help-entry" key={title}>
-            <h3 className="options-subsection-label options-divider-label">
-              <span className="dashboard-help-icon" aria-hidden="true">
-                {typeof icon === 'string' ? <span className={`fa-solid ${icon}`} /> : icon}
-              </span>
-              {title}
-            </h3>
+          <DividerEntry key={title} icon={typeof icon === 'string' ? `fa-solid ${icon}` : icon} title={title}>
             <p>{helpBody(body)}</p>
-          </div>
+          </DividerEntry>
         ))}
       </OptionsFixedSection>
     ))}

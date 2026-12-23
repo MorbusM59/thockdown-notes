@@ -1,30 +1,56 @@
+/* The page is the standard sections (OptionsFixedSection), and it stands on
+   the bottom of the pane whatever its length: the choices, last, are always
+   by the dock that takes them. */
 .quest-content {
-  display: flex;
-  flex-direction: column;
-  gap: var(--spacing-regular);
+  min-height: 100%;
+  justify-content: flex-end;
+}
+.quest-content .sidebar-options-accordion-body {
+  font-size: calc(13px * var(--ui-font-scale));
+  line-height: 1.45;
+  color: var(--color-text-80);
   overflow-wrap: anywhere;
 }
-.quest-content > * { flex: none; }
-.quest-content section, .quest-content button {
-  padding: var(--spacing-regular);
-  border-radius: var(--spacing-regular);
-  background: color-mix(in srgb, currentColor 6%, transparent);
+.quest-lines {
+  padding: 0 var(--spacing-regular);
 }
-.quest-content button {
-  color: inherit;
-  font: inherit;
+.quest-content .divider-entry > * + * { margin-top: var(--spacing-regular); }
+/* A log's entries are their own dividers (a blow is a row of icons and
+   figures), written as the game writes them, not as a label's capitals. */
+.quest-story .options-divider-label {
   text-align: left;
-  min-height: 44px;
-  border: 1px solid transparent;
-}
-.quest-content button[aria-pressed=true] {
-  border-color: currentColor;
-  font-weight: bold;
+  text-transform: none;
+  letter-spacing: normal;
 }
 /* The arithmetic behind a line of the fight's log: the desktop's tooltip. */
 .quest-working {
   font-size: 0.85em;
   opacity: 0.7;
+}
+
+/* The choices, two to a row, each its icon and its name. */
+.quest-choices {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--toolbar-options-gap);
+}
+.quest-content .quest-text-button {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-regular);
+  width: 100%;
+  height: auto;
+  min-height: 44px;
+  aspect-ratio: auto;
+  padding: var(--spacing-small) var(--spacing-regular);
+  font-size: calc(13px * var(--ui-font-scale));
+  line-height: 1.2;
+  text-align: left;
+}
+.quest-text-button > .fa-solid {
+  flex: none;
+  width: 1.25em;
+  text-align: center;
 }
 
 /* The dock (QuestDock.tsx) is the dashboard's in every measure
@@ -64,12 +90,12 @@
 /* What a choice does is one line, cut where the row ends. */
 .quest-dock .escape-menu-narration-text { white-space: pre; }
 
-/* The level on the scrollbar's track (QuestTrack.tsx): a cell per stop
-   between the track's end gaps, the thumb filling the current one's height
+/* The level on the scrollbar's track (QuestTrack.tsx), climbed from the
+   bottom: a cell per stop between the track's end gaps, the thumb filling the current one's height
    at its own inset from the track's sides, the icon over it. */
 .quest-track {
   display: flex;
-  flex-direction: column;
+  flex-direction: column-reverse;
   padding: var(--canonical-scroll-track-edge-gap) 0;
 }
 .quest-track-stop {

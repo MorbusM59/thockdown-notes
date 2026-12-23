@@ -195,12 +195,23 @@ dashboard's help button opens it.
   placed by `packages/visualizer/soundkeeper/dockGrid.ts`, the one table the
   dashboard's dock is placed by, and drawn with its pieces
   (`dockPieces.tsx`), fold-outs included. `dockLayout.test.ts` compares the
-  two docks' boxes in every state. A place the game has no use for yet is
+  two docks' boxes in every state. Play is the one difference: it is as wide
+  as the dashboard's previous, play and next together. A place the game has no use for yet is
   drawn as a disabled button with the reserved icon (`fa-ban`), so what is
   free is visible. The placements are provisional: the author revises them.
+- **Two controls take a choice.** The left corner button weighs them: a drag
+  away from it steps through the choices from the one being weighed, a drag
+  back returns, always as far as the first (`packages/interaction/stepDrag.ts`,
+  the timer fields' first step and the app's one step distance), and a tap
+  takes the one shown. Play takes it on a tap and PLAYS ON while held, to the
+  auto play limit; where the limit lets nothing play on, the hold shows the
+  limits instead.
+- **The page is the app's standard sections**, standing on the bottom of the
+  pane: the narration first, told in order (the ring's bar reads it newest
+  first), a fight's log one divider an entry; the choices last, by the dock.
 - **The scrollbar's place shows the level** (`QuestTrack.tsx`), from
-  `packages/adventure/levelTrack.ts`: the road, the outpost and ten
-  encounters, the thumb under the current one.
+  `packages/adventure/levelTrack.ts`: the road at the bottom, the outpost and
+  ten encounters, the boss at the top, the thumb under the current one.
 - **The save is the phone's own** (`localStorage`, `thockdown:mobile-thockquest`),
   through the same `sanitizeGameSave`; one it cannot read is a fresh start,
   as on the desktop.
