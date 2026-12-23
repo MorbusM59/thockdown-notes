@@ -57,6 +57,17 @@ function finite(value: unknown, fallback: number): number {
   return typeof value === 'number' && Number.isFinite(value) ? value : fallback
 }
 
+/**
+ * How far under `minGap` two points may stand and still count as that far
+ * apart: a point placed exactly at the gap comes back a rounding error short
+ * once its x has been through the owner's units (the EQ stores hertz).
+ */
+const GAP_TOLERANCE = 0.0005
+
+function tooClose(plane: CurvePlane, from: number, to: number): boolean {
+  return to - from < plane.minGap - GAP_TOLERANCE
+}
+
 /** A straight line at `y` across the plane. */
 export function flatCurve(plane: CurvePlane, y: number): CurvePoint[] {
   return [{ x: 0, y, handle: 0 }, { x: plane.xMax, y, handle: 0 }]
@@ -95,7 +106,7 @@ export function sanitizeCurve(plane: CurvePlane, value: unknown, fallback: Drawn
   for (const entry of value.slice(1, -1)) {
     if (middle.length >= plane.maxPoints - 2) break
     const x = finite((entry as Record<string, unknown> | null)?.x, NaN)
-    if (!Number.isFinite(x) || x < previous + plane.minGap || x > plane.xMax - plane.minGap) continue
+    if (!Number.isFinite(x) || tooClose(plane, previous, x) || tooClose(plane, x, plane.xMax)) continue
     middle.push(point(entry, x))
     previous = x
   }
@@ -266,8 +277,7 @@ export function insertCurvePoint(plane: CurvePlane, curve: DrawnCurve, x: number
   if (curve.length >= plane.maxPoints) return null
   const index = curve.findIndex((point) => point.x > x)
   if (index <= 0) return null
-  if (x - curve[index - 1].x < plane.minGap) return null
-  if (curve[index].x - x < plane.minGap) return null
+  if (tooClose(plane, curve[index - 1].x, x) || tooClose(plane, x, curve[index].x)) return null
   const next = curve.map((point) => ({ ...point }))
   next.splice(index, 0, { x, y: clamp(y, plane.yMin, plane.yMax), handle: clamp(handle, 0, plane.handleMax) })
   return { curve: next, index }

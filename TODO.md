@@ -53,17 +53,8 @@
 
 Found by reading the code; each is checked against a failing test before it is fixed, and its line is deleted when the fix lands.
 
-**A reader's text, image or file can be lost**
-- [ ] Songs on a drive that is not connected are deleted from the library, up to 50 per press of next. (`databaseService.ts`, `purgeMissingMusicSong`)
-- [ ] A song file that is locked while its tags are read again loses the stored ones. (`musicIndexCore.ts`)
-
 **Wrong state**
 - [ ] On Windows, a note naming an image or file on another computer (`\\host\share`, `file://host/`) makes Windows contact it, with remote images off. (`main.ts`, `serveLocalImage`; `networkIsolation.ts`)
-- [ ] An exported layout is imported with other colors where it only names some of a group. (`databaseService.ts`, the `.tdl` import)
-- [ ] An EQ point dragged right up to its neighbour is gone after a restart. (`packages/visualizer/shared/drawnCurve.ts`)
-- [ ] Changing the soundscape on desktop starts with 50 ms at full volume. (`soundscapeLivePlayback.ts`)
-- [ ] Two changes of room within 350 ms click. (`packages/audio/liveRoom.ts`)
-- [ ] Next and previous soundscape ignore the reader's own order. (`packages/soundscape/soundscape.ts`)
 - [ ] The desktop's schedule and sleep timer run late after the clock changes or the computer slept. (`App.tsx`)
 
 **Smaller**
@@ -71,10 +62,5 @@ Found by reading the code; each is checked against a failing test before it is f
 - [ ] A layout change made under 400 ms before switching layouts is dropped. (`App.tsx`, `selectLoadoutPreset`)
 - [ ] A file opened from the system while a note is being switched is ignored. (`App.tsx`, the external-file import)
 - [ ] Two snapshots or edits in the same second are not ordered. (`databaseService.ts`, `datetime(...)`)
-- [ ] Ogg and Opus songs with a cover over about 800 KB show no title, artist or album. (`audioTags.ts`)
-- [ ] An unfinished WAV recording is read 8 bytes at a time by the library scan. (`audioTags.ts`, `readRiff`)
-- [ ] A new music set can land before existing ones. (`databaseService.ts`, `createMusicSet`)
-- [ ] Pausing and playing again within 70 ms can leave the music silent. (`MusicPlayerService.ts`)
-- [ ] A drag whose release happens outside the window stays live. (`pointerDrag.ts`)
 - [ ] `npm audit` reports 31 advisories, Vite's dev server among them (a lockfile change, so it goes through a PR).
 

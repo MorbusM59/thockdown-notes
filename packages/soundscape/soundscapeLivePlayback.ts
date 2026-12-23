@@ -69,7 +69,8 @@ class Voice {
   private readonly room: LiveRoom;
   private returnTarget = -1;
 
-  constructor(private readonly context: AudioContext, destination: AudioNode, onFailure: (message: string) => void) {
+  /** `silent`: at gain 0 until a fade brings it in, which may start later than the voice does. */
+  constructor(private readonly context: AudioContext, destination: AudioNode, onFailure: (message: string) => void, silent = false) {
     const noise = noiseLoopsFor(context.sampleRate);
     this.generator = new AudioWorkletNode(context, 'soundscape-generator', {
       numberOfInputs: 0,
@@ -88,6 +89,7 @@ class Voice {
     };
     this.generator.onprocessorerror = () => onFailure('Soundscape generator stopped unexpectedly');
     this.gain = context.createGain();
+    if (silent) this.gain.gain.value = 0;
     this.gain.connect(destination);
     this.directGain = context.createGain();
     this.generator.connect(this.directGain, 0);
@@ -194,7 +196,7 @@ export async function createLivePlayback(handlers: SoundscapePlaybackHandlers): 
         return;
       }
       const old = voice;
-      voice = new Voice(context, mixGain, fail);
+      voice = new Voice(context, mixGain, fail, true);
       voice.configure(configuration);
       // docs/fades.md: a schedule's change of soundscape is a LONG crossfade;
       // the listener's is instant out, then short in, from the new voice's start.

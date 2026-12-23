@@ -384,9 +384,9 @@ export const AudioControls = memo(function AudioControls({
    */
   const purgeMissingSong = useCallback(async (songId: number): Promise<boolean> => {
     const purged = await window.thockdownAudioPlayer?.purgeSong(songId) ?? false
-    tracePool(() => `purge #${songId}: ${purged ? 'REMOVED (file gone)' : 'kept (file there)'}`)
+    tracePool(() => `purge #${songId}: ${purged ? 'REMOVED (file gone)' : 'kept (file there or out of reach)'}`)
     if (!purged) {
-      reportFailure('music', `song ${songId} could not be played; its file is there, so it was kept`)
+      reportFailure('music', `song ${songId} could not be played; its file is there or out of reach (a drive that is not connected), so it was kept`)
       return false
     }
     reportFailure('music', `song ${songId} could not be played and was removed from the library: its file is gone`)

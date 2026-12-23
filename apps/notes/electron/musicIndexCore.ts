@@ -33,14 +33,14 @@ export async function indexMusicRequest(request: MusicIndexRequest): Promise<Ind
   return indexed
 }
 
-/** A file's tags and length (shared/audioTags.ts, shared/audioDuration.ts); a file that cannot be opened has neither. */
+/** A file's tags and length (shared/audioTags.ts, shared/audioDuration.ts); one that cannot be read has neither and says so (`unread`). */
 async function indexFile(filePath: string): Promise<IndexedMusicFile> {
   const facts = await withFileAudioSource(filePath, async (source) => ({
     ...await readAudioTags(source),
     // 0 when the file does not say (`MusicSongEntry.durationSec`).
     durationSec: await readAudioDuration(source) ?? 0,
   }))
-  return { filePath, ...(facts ?? { title: '', artist: '', album: '', durationSec: 0 }) }
+  return { filePath, ...(facts ?? { title: '', artist: '', album: '', durationSec: 0, unread: true }) }
 }
 
 async function audioFilesIn(folderPath: string): Promise<string[]> {

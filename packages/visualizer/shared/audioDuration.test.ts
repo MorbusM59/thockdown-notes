@@ -13,6 +13,9 @@ describe('readAudioDuration', () => {
     const data = Buffer.alloc(8 + 44100 * 4 * 2); data.write('data', 0, 'latin1'); data.writeUInt32LE(44100 * 4 * 2, 4)
     const riff = Buffer.alloc(12); riff.write('RIFF', 0, 'latin1'); riff.writeUInt32LE(4 + fmt.length + data.length, 4); riff.write('WAVE', 8, 'latin1')
     expect(await readAudioDuration(source(Buffer.concat([riff, fmt, data])))).toBeCloseTo(2, 5)
+    // A recording cut off before its header was completed still says 0.
+    data.writeUInt32LE(0, 4)
+    expect(await readAudioDuration(source(Buffer.concat([riff, fmt, data])))).toBeCloseTo(2, 5)
   })
 
   it('reads a FLAC from STREAMINFO', async () => {

@@ -54,6 +54,25 @@ describe('music indexing', () => {
     expect(indexed.map(({ filePath }) => filePath)).toEqual([inFolder, loose])
   })
 
+  it('marks a file it can see but not read, so its tags are not taken to be empty', async () => {
+    directory = mkdtempSync(path.join(tmpdir(), 'thockdown-music-index-'))
+    const locked = path.join(directory, 'locked.mp3')
+    const failing = path.join(directory, 'failing.mp3')
+    writeFileSync(locked, 'x')
+    writeFileSync(failing, 'x')
+    const open = fsPromises.open.bind(fsPromises)
+    vi.spyOn(fsPromises, 'open').mockImplementation((async (target: string, flags: string) => {
+      if (target === locked) throw Object.assign(new Error('EBUSY'), { code: 'EBUSY' })
+      const handle = await open(target, flags)
+      vi.spyOn(handle, 'read').mockRejectedValue(Object.assign(new Error('EIO'), { code: 'EIO' }))
+      return handle
+    }) as typeof fsPromises.open)
+
+    const indexed = await indexMusicRequest({ paths: [locked, failing] })
+
+    expect(indexed).toEqual([locked, failing].map((filePath) => ({ filePath, title: '', artist: '', album: '', durationSec: 0, unread: true })))
+  })
+
   it('skips a folder it cannot read and keeps the rest of the tree', async () => {
     directory = mkdtempSync(path.join(tmpdir(), 'thockdown-music-index-'))
     const locked = path.join(directory, 'locked')

@@ -123,7 +123,10 @@ export type MusicSongEntry = {
   embeddedTags?: EmbeddedTags;
 };
 
-export type IndexedMusicFile = Pick<MusicSongEntry, 'filePath' | 'title' | 'artist' | 'album' | 'durationSec' | 'embeddedTags'>;
+export type IndexedMusicFile = Pick<MusicSongEntry, 'filePath' | 'title' | 'artist' | 'album' | 'durationSec' | 'embeddedTags'> & {
+  /** The file is there but could not be read (locked by another program, a failing drive): its facts are unknown, not empty. */
+  unread?: true;
+};
 
 export type PlaylistCountsResult = Record<number, number>;
 
@@ -179,8 +182,9 @@ export type AudioPlayerApi = {
   stepBackTo(query: MusicPoolQuery, currentId: number | null, previousId: number): Promise<void>;
   /**
    * Delete a song whose FILE IS GONE from the database, and say whether it
-   * was: a song whose file is still there is kept (a failure to play it is
-   * not evidence it is missing, and a purge cannot be undone).
+   * was. A song is kept while its file is there (a failure to play it is not
+   * evidence it is missing) and while it may only be out of reach (an
+   * unplugged drive, a share that is offline): a purge cannot be undone.
    */
   purgeSong(id: number): Promise<boolean>;
   /** Every song's Thockdown Tags (shared/songTags.ts), as [song id, tags] for each song that has any. */

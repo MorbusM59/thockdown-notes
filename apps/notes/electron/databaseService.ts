@@ -1,5 +1,5 @@
 // verify: reads-temp (scripts/verify.mjs, "what a module reads from disk")
-import { buildObjectDiff, formatPresetLine, formatPresetScalar, parsePresetLines, stableStringify } from '@thockdown/soundscape/presetFile';
+import { applyObjectDiff, buildObjectDiff, formatPresetLine, formatPresetScalar, parsePresetLines, stableStringify } from '@thockdown/soundscape/presetFile';
 import { createHash, randomUUID } from 'node:crypto';
 import { promises as fs } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -11,6 +11,7 @@ import { DEFAULT_EDITOR_SECTION_ID, type EditorSectionEntry } from '../src/share
 import type { NoteTabEntry } from '../src/shared/tabs';
 import type { ChapterEntry } from '../src/shared/chapters';
 import { ensureHelpNote } from './help/helpNote';
+import { isFileGone } from './fileGone';
 import { shouldVacuumForBloat } from './databaseSanitationPolicy';
 import type { TextureCacheHit, TextureCachePurgeRequest, TextureCacheRequest } from '../src/shared/textures';
 import type {
@@ -3483,8 +3484,8 @@ export class DatabaseService {
         const mode: UiLoadoutMode = originalId > 0 ? 'light' : 'dark';
         const sign = modeSign(mode);
 
-        // Merge overrides onto NEUTRAL_BASE and normalize
-        const fullPayload = { ...NEUTRAL_LOADOUT, ...overrides };
+        // The line holds only what differs from the base, nested objects included.
+        const fullPayload = applyObjectDiff(NEUTRAL_LOADOUT, overrides);
         const normalized = normalizeUiLayoutLoadout(fullPayload);
         if (!normalized) continue;
 
@@ -3562,11 +3563,19 @@ export class DatabaseService {
       .map(({ filePath }) => filePath);
   }
 
-  /** Stores tags read off the main process (`musicIndexing.ts`) for songs already in the library. */
+  /**
+   * Stores tags read off the main process (`musicIndexing.ts`) for songs
+   * already in the library. A file that could not be read is left as it was:
+   * the song keeps the tags it has and is read again on the next start.
+   */
   storeReadTags(files: IndexedMusicFile[]): void {
     const db = this.requireDb();
     const update = db.prepare('UPDATE music_songs SET title = ?, artist = ?, album = ?, durationSec = ?, embeddedTags = ?, tagsRead = ? WHERE filePath = ?');
-    db.transaction(() => { for (const file of files) update.run(file.title, file.artist, file.album, file.durationSec, storedFileTags(file.embeddedTags), MUSIC_FILE_FACTS_VERSION, file.filePath); })();
+    db.transaction(() => {
+      for (const file of files) {
+        if (!file.unread) update.run(file.title, file.artist, file.album, file.durationSec, storedFileTags(file.embeddedTags), MUSIC_FILE_FACTS_VERSION, file.filePath);
+      }
+    })();
   }
 
   /** Every song's Thockdown Tags, for each song that has any (`AudioPlayerApi.getSongTags`). */
@@ -3600,9 +3609,8 @@ export class DatabaseService {
 
   createMusicSet(): MusicSet[] {
     const db = this.requireDb();
-    const sets = this.getMusicSets();
-    const position = sets.length;
-    db.prepare('INSERT INTO music_sets (name, position) VALUES (?, ?)').run(defaultMusicSetName(sets), position);
+    // Past the highest position, not the count: a deleted set leaves a gap, and the count would then tie with the last set.
+    db.prepare('INSERT INTO music_sets (name, position) SELECT ?, COALESCE(MAX(position), -1) + 1 FROM music_sets').run(defaultMusicSetName(this.getMusicSets()));
     return this.getMusicSets();
   }
 
@@ -3674,7 +3682,7 @@ export class DatabaseService {
     );
     const insertSong = db.prepare(`
       INSERT INTO music_songs (filePath, title, artist, album, durationSec, embeddedTags, tagsRead)
-      VALUES (?, ?, ?, ?, ?, ?, ${MUSIC_FILE_FACTS_VERSION})
+      VALUES (?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(filePath) DO NOTHING
     `);
     const findSong = db.prepare('SELECT id FROM music_songs WHERE filePath = ?');
@@ -3683,7 +3691,7 @@ export class DatabaseService {
     );
     const tx = db.transaction(() => {
       for (const song of songs) {
-        insertSong.run(song.filePath, song.title, song.artist, song.album, song.durationSec, storedFileTags(song.embeddedTags));
+        insertSong.run(song.filePath, song.title, song.artist, song.album, song.durationSec, storedFileTags(song.embeddedTags), song.unread ? 0 : MUSIC_FILE_FACTS_VERSION);
         const row = findSong.get(song.filePath) as { id: number } | undefined;
         if (!row) throw new Error(`Music song insert did not produce a row for ${song.filePath}`);
         addMembership.run(slot, row.id);
@@ -3727,17 +3735,16 @@ export class DatabaseService {
     db.prepare('DELETE FROM music_songs WHERE id = ?').run(id);
   }
 
-  /** Removes the song only if its file is gone (`AudioPlayerApi.purgeSong`); true when it was removed. */
+  /**
+   * Removes the song only if its file is gone rather than out of reach
+   * (`AudioPlayerApi.purgeSong`, `fileGone.ts`); true when it was removed.
+   */
   async purgeMissingMusicSong(id: number): Promise<boolean> {
     const song = this.getMusicSongById(id);
     if (!song) return false;
-    try {
-      await fs.access(song.filePath);
-      return false;
-    } catch {
-      this.removeMusicSong(id);
-      return true;
-    }
+    if (!await isFileGone(song.filePath)) return false;
+    this.removeMusicSong(id);
+    return true;
   }
 
   /**

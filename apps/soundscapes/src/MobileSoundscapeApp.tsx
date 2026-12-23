@@ -27,6 +27,7 @@ import {
   activeSoundscape,
   moveSoundscapePreset,
   setSoundscapeIcon,
+  orderedSoundscapePresets,
   soundscapePresets,
   type SoundscapePreferences,
   type SoundscapePreset,
@@ -212,9 +213,9 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
     })
   }, [])
 
-  // Every soundscape, factory (as the listener left it) and their own.
-  const { customPresets, factoryEdits } = preferences
-  const presets = useMemo(() => soundscapePresets({ customPresets, factoryEdits }), [customPresets, factoryEdits])
+  // Every soundscape, factory (as the listener left it) and their own, in the listener's order.
+  const { customPresets, factoryEdits, presetOrder } = preferences
+  const presets = useMemo(() => orderedSoundscapePresets({ customPresets, factoryEdits, presetOrder }), [customPresets, factoryEdits, presetOrder])
   // Whether the native session plays (playbackMode.ts); the engine is not
   // started before that is settled, or its first start would open the web
   // playback instead.
@@ -816,7 +817,7 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
     })),
   ]
   // The dock's play preset row (Dashboard.tsx): the car's presets, and what their faces name.
-  const playPresetRow: PlayPresetRow = { port: phonePlayPresets, stages: stagePresets, soundscapes: soundscapePresets(preferences) }
+  const playPresetRow: PlayPresetRow = { port: phonePlayPresets, stages: stagePresets, soundscapes: presets }
   const stageChoices: DockChoice[] = stagePresets
     .filter((stage) => isFactorySoundstageId(stage.id))
     .map((stage) => ({

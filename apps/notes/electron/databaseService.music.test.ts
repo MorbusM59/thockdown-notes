@@ -1,6 +1,6 @@
 // verify: reads-temp (scripts/verify.mjs, "what a test reads from disk")
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { DatabaseService } from './databaseService'
@@ -78,6 +78,47 @@ describe('DatabaseService music sets', () => {
     expect(await db.purgeMissingMusicSong(gone.id)).toBe(true)
     expect(db.getMusicSongById(kept.id)).not.toBeNull()
     expect(db.getMusicSongById(gone.id)).toBeNull()
+  })
+
+  it('keeps a song that is only out of reach: a drive that is unplugged, or its empty mount point', async () => {
+    db = new DatabaseService(dataRoot)
+    await db.initialize()
+    const slot = FACTORY_MUSIC_SETS[0].slot
+    const mountPoint = path.join(dataRoot, 'mounted')
+    mkdirSync(mountPoint)
+    const songs = db.addMusicSongs(slot, ['/no-such-drive-here/album/a.mp3', path.join(mountPoint, 'b.mp3')].map(indexedFile))
+    expect(songs).toHaveLength(2)
+    for (const song of songs) {
+      expect(await db.purgeMissingMusicSong(song.id)).toBe(false)
+      expect(db.getMusicSongById(song.id)).not.toBeNull()
+    }
+  })
+
+  it('keeps the tags it has when a song file cannot be read, and reads it again next time', async () => {
+    db = new DatabaseService(dataRoot)
+    await db.initialize()
+    const slot = FACTORY_MUSIC_SETS[0].slot
+    const [known, locked] = db.addMusicSongs(slot, [
+      { ...indexedFile('/m/known.mp3'), title: 'Known' },
+      { ...indexedFile('/m/locked.mp3'), unread: true },
+    ]).sort((x, y) => x.id - y.id)
+    expect(db.songsWithUnreadTags()).toEqual(['/m/locked.mp3'])
+    db.storeReadTags([{ ...indexedFile('/m/known.mp3'), unread: true }, { ...indexedFile('/m/locked.mp3'), title: 'Locked' }])
+    expect(db.getMusicSongById(known.id)?.title).toBe('Known')
+    expect(db.getMusicSongById(locked.id)?.title).toBe('Locked')
+    expect(db.songsWithUnreadTags()).toEqual([])
+  })
+
+  it('puts a new set last after one before it was deleted', async () => {
+    db = new DatabaseService(dataRoot)
+    await db.initialize()
+    const first = db.createMusicSet()[5]
+    const second = db.createMusicSet()[6]
+    db.deleteMusicSet(first.slot)
+    expect(db.createMusicSet().slice(-2)[0].slot).toBe(second.slot)
+    const position = (db as unknown as { requireDb(): import('better-sqlite3').Database }).requireDb()
+      .prepare('SELECT COUNT(DISTINCT position) AS distinctPositions, COUNT(*) AS sets FROM music_sets').get() as { distinctPositions: number; sets: number }
+    expect(position.distinctPositions).toBe(position.sets)
   })
 
   it('narrows the pool to a library choice that fits the play order', async () => {

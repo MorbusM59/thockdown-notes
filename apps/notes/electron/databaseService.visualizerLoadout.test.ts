@@ -78,6 +78,31 @@ describe('DatabaseService visualizer loadout', () => {
     }
   })
 
+  it('brings a layout back whole when only parts of its groups differ from the neutral one', async () => {
+    const base = structuredClone(NEUTRAL_BASE) as UiLayoutLoadout
+    const edited: UiLayoutLoadout = {
+      ...base,
+      highlightColors: { ...base.highlightColors, caret: 'rgba(9, 8, 7, 0.5)', flowTrail: 'rgba(1, 2, 3, 0.8)' },
+      editorTextColors: { ...base.editorTextColors, editorEditText: 'rgba(200, 10, 20, 1)' },
+      textureMaterials: { ...base.textureMaterials, appGrid: { ...base.textureMaterials.appGrid, seed: base.textureMaterials.appGrid.seed + 5 } },
+      visualizerColors: { ...base.visualizerColors, wave: 'rgba(10, 200, 90, 0.3)' },
+    }
+    db.createUiLoadout('light')
+    db.editActiveUiLoadout('light', edited)
+    const exported = activeLight(db)
+    const tdl = db.buildTdlContent()
+    const freshRoot = mkdtempSync(path.join(tmpdir(), 'thockdown-partial-tdl-test-'))
+    const fresh = new DatabaseService(freshRoot)
+    await fresh.initialize()
+    try {
+      fresh.importTdlLoadouts(tdl)
+      expect(fresh.listUiLoadouts().entries.map((row) => row.payload)).toContainEqual(exported)
+    } finally {
+      fresh.close()
+      rmSync(freshRoot, { recursive: true, force: true })
+    }
+  })
+
   it('makes the active layout\'s visualizer the global one, once, and keeps its colours and switch on the layout', async () => {
     // A layout saved while the visualizer was part of it.
     const legacy = {

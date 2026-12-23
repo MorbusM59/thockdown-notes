@@ -15,7 +15,9 @@
  * rested for ROOM_REBUILD_DELAY_MS: a drag or a run of wheel notches would
  * otherwise build dozens. The FIRST room is built at once, because nothing
  * is heard until it is there. A room whose key (roomKey) has not changed is
- * not rebuilt at all.
+ * not rebuilt at all. A room asked for while the last crossfade still runs
+ * waits for its end (`fadeEnd`), because until then BOTH convolvers are heard
+ * and neither can take a new buffer.
  *
  * Costs: two ConvolverNodes, of which only one carries signal outside a
  * crossfade (a convolver fed silence by a zero gain still runs, but its
@@ -37,6 +39,10 @@ export class LiveRoom {
   private liveRoom = 0;
   private builtKey: string | null = null;
   private pendingTimer: ReturnType<typeof setTimeout> | null = null;
+  /** A silent source that stops when the running crossfade does, so its end is the audio clock's own signal; null between crossfades. */
+  private fadeEnd: ConstantSourceNode | null = null;
+  /** The room to build once the running crossfade has ended. */
+  private waiting: { shape: RoomShape; key: string } | null = null;
 
   constructor(private readonly context: BaseAudioContext) {
     this.input = context.createGain();
@@ -61,6 +67,7 @@ export class LiveRoom {
     const key = roomKey(shape);
     if (this.pendingTimer !== null) clearTimeout(this.pendingTimer);
     this.pendingTimer = null;
+    this.waiting = null;
     if (key === this.builtKey) return;
     if (this.builtKey === null) {
       this.install(shape, key);
@@ -69,8 +76,26 @@ export class LiveRoom {
     const target = { ...shape };
     this.pendingTimer = setTimeout(() => {
       this.pendingTimer = null;
-      this.install(target, key);
+      if (this.fadeEnd !== null) this.waiting = { shape: target, key };
+      else this.install(target, key);
     }, ROOM_REBUILD_DELAY_MS);
+  }
+
+  private watchFadeEnd(at: number): void {
+    const source = this.context.createConstantSource();
+    // Connected so that every browser runs it; its value is silence.
+    source.offset.value = 0;
+    source.connect(this.output);
+    source.onended = () => {
+      source.disconnect();
+      this.fadeEnd = null;
+      const next = this.waiting;
+      this.waiting = null;
+      if (next) this.install(next.shape, next.key);
+    };
+    source.start();
+    source.stop(at);
+    this.fadeEnd = source;
   }
 
   private install(shape: RoomShape, key: string): void {
@@ -93,6 +118,7 @@ export class LiveRoom {
         room.gain.gain.linearRampToValueAtTime(target, now + ROOM_CROSSFADE_SEC);
       }
     }
+    if (!first) this.watchFadeEnd(now + ROOM_CROSSFADE_SEC);
     this.liveRoom = incoming;
     this.builtKey = key;
   }
@@ -101,6 +127,12 @@ export class LiveRoom {
   dispose(): void {
     if (this.pendingTimer !== null) clearTimeout(this.pendingTimer);
     this.pendingTimer = null;
+    this.waiting = null;
+    if (this.fadeEnd !== null) {
+      this.fadeEnd.onended = null;
+      this.fadeEnd.disconnect();
+      this.fadeEnd = null;
+    }
     this.input.disconnect();
     for (const room of this.rooms) {
       room.convolver.disconnect();

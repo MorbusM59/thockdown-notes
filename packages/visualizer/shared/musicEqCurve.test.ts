@@ -44,6 +44,16 @@ describe('musicEqCurve', () => {
     expect(Array.from(fitEqBandGains(FLAT_EQ_CURVE)).every((gain) => gain === 0)).toBe(true)
   })
 
+  it('keeps points placed exactly at the smallest gap when stored and read back', () => {
+    for (let semitones = 1; semitones < 60; semitones += 1) {
+      const first = insertEqPoint(FLAT_EQ_CURVE, semitones, 3, 0.5)!
+      const both = insertEqPoint(first.curve, semitones + 1, -3, 0.5)!
+      const stored = JSON.parse(JSON.stringify(both.curve))
+      expect(sanitizeEqCurve(stored)).toHaveLength(4)
+      expect(sanitizeEqCurve(sanitizeEqCurve(stored))).toEqual(sanitizeEqCurve(stored))
+    }
+  })
+
   it('passes through every point', () => {
     for (const points of SAMPLES) {
       for (const point of points) expect(eqCurveDbAt(points, semitonesOf(point.hz))).toBeCloseTo(point.db, 6)

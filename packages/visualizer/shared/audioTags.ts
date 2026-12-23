@@ -196,19 +196,45 @@ async function readId3v1(file: TagFile): Promise<AudioTags> {
 
 const VORBIS_FIELDS: Record<string, keyof TextFields> = { TITLE: 'title', ARTIST: 'artist', ALBUM: 'album' }
 
+/** Entries longer than this are stepped over: cover art (`METADATA_BLOCK_PICTURE`) and lyrics, never a name. */
+const MAX_COMMENT_BYTES = 1 << 16
+/** How much of a comment block is read at a time, so its many short entries do not cost a read each. */
+const COMMENT_WINDOW_BYTES = 4096
+/** More entries than any tagger writes; a corrupt count stops here. */
+const MAX_COMMENTS = 4096
+
+/** Up to `length` bytes at `offset` of a block: fewer at its end, none past it. */
+type ReadBlock = (offset: number, length: number) => Promise<Bytes>
+
 /** A Vorbis comment block (vendor string, then `KEY=value` entries, all little-endian length-prefixed). */
-function readVorbisComments(block: Bytes): AudioTags {
+async function readVorbisComments(readBlock: ReadBlock): Promise<AudioTags> {
+  let windowAt = 0
+  let window = new Bytes(new Uint8Array(0))
+  const read: ReadBlock = async (offset, length) => {
+    if (offset < windowAt || offset + length > windowAt + window.length) {
+      window = await readBlock(offset, Math.max(length, COMMENT_WINDOW_BYTES))
+      windowAt = offset
+    }
+    return window.sub(offset - windowAt, offset - windowAt + length)
+  }
   const tags: AudioTags = { ...EMPTY }
-  if (block.length < 8) return tags
-  let at = 4 + block.u32le(0)
-  if (at + 4 > block.length) return tags
-  const count = block.u32le(at)
+  const vendorLength = await read(0, 4)
+  if (vendorLength.length < 4) return tags
+  let at = 4 + vendorLength.u32le(0)
+  const countField = await read(at, 4)
+  if (countField.length < 4) return tags
+  const count = Math.min(countField.u32le(0), MAX_COMMENTS)
   at += 4
-  for (let i = 0; i < count && at + 4 <= block.length; i += 1) {
-    const length = block.u32le(at)
-    at += 4
-    const entry = block.utf8(at, Math.min(block.length, at + length))
-    at += length
+  for (let i = 0; i < count; i += 1) {
+    const lengthField = await read(at, 4)
+    if (lengthField.length < 4) break
+    const length = lengthField.u32le(0)
+    const entryAt = at + 4
+    at = entryAt + length
+    if (length > MAX_COMMENT_BYTES) continue
+    const body = await read(entryAt, length)
+    if (body.length < length) break
+    const entry = body.utf8()
     const equals = entry.indexOf('=')
     const field = equals > 0 ? VORBIS_FIELDS[entry.slice(0, equals).toUpperCase()] : undefined
     if (field && !tags[field]) tags[field] = entry.slice(equals + 1)
@@ -225,61 +251,97 @@ async function readFlac(file: TagFile): Promise<AudioTags> {
     const last = (header.at(0) & 0x80) !== 0
     const type = header.at(0) & 0x7f
     const length = header.u24be(1)
-    if (type === 4) return readVorbisComments(await file.read(at + 4, length))
+    if (type === 4) {
+      const blockAt = at + 4
+      return readVorbisComments((offset, wanted) => file.read(blockAt + offset, Math.min(wanted, length - offset)))
+    }
     if (last) return { ...EMPTY }
     at += 4 + length
   }
 }
 
+/** A corrupt chain of pages stops here; a comment header of 16 MB in 4 KB pages still fits. */
+const MAX_OGG_PAGES = 4096
+
 /**
  * The comment header of an Ogg stream: the second packet of the first
- * logical stream (Vorbis `\x03vorbis`, Opus `OpusTags`), reassembled from
- * page segments, since a comment header longer than a page continues on the
- * next one.
+ * logical stream (Vorbis `\x03vorbis`, Opus `OpusTags`). It continues over
+ * as many pages as it needs (cover art is written into it), so it is not
+ * reassembled: `OggPacket` maps an offset in the packet to the pages it lies
+ * on, reading page headers only as far as asked, and the cover is stepped over.
  */
 async function readOgg(file: TagFile): Promise<AudioTags> {
-  let at = 0
-  let packetIndex = 0
-  const parts: Uint8Array[] = []
-  let total = 0
-  for (let pages = 0; pages < 64; pages += 1) {
-    const header = await file.read(at, 27)
-    if (header.length < 27 || header.latin1(0, 4) !== 'OggS') return { ...EMPTY }
+  const packet = new OggPacket(file, 1)
+  const magic = await packet.read(0, 8)
+  const start = magic.at(0) === 3 && magic.latin1(1, 7) === 'vorbis' ? 7 : magic.latin1(0, 8) === 'OpusTags' ? 8 : 0
+  return start > 0 ? readVorbisComments((offset, length) => packet.read(start + offset, length)) : { ...EMPTY }
+}
+
+/** Packet `wanted` (0 the first) of an Ogg file's first pages, read by its own offsets. */
+class OggPacket {
+  /** Where the packet's bytes lie in the file, one run per page, in order. */
+  private readonly runs: Array<{ from: number; at: number; length: number }> = []
+  private mapped = 0
+  private pageAt = 0
+  private pages = 0
+  private packetIndex = 0
+  private complete = false
+
+  constructor(private readonly file: TagFile, private readonly wanted: number) {}
+
+  async read(offset: number, length: number): Promise<Bytes> {
+    while (!this.complete && this.mapped < offset + length) await this.mapNextPage()
+    const parts: Uint8Array[] = []
+    let total = 0
+    for (const run of this.runs) {
+      const from = Math.max(offset, run.from)
+      const to = Math.min(offset + length, run.from + run.length)
+      if (from >= to) continue
+      const part = (await this.file.read(run.at + from - run.from, to - from)).data
+      parts.push(part)
+      total += part.length
+    }
+    return concat(parts, total)
+  }
+
+  private async mapNextPage(): Promise<void> {
+    const header = await this.file.read(this.pageAt, 27)
+    if (this.pages >= MAX_OGG_PAGES || header.length < 27 || header.latin1(0, 4) !== 'OggS') {
+      this.complete = true
+      return
+    }
+    this.pages += 1
     const segmentCount = header.at(26)
-    const lacing = await file.read(at + 27, segmentCount)
-    let bodyAt = at + 27 + segmentCount
-    for (let i = 0; i < lacing.length; i += 1) {
+    const lacing = await this.file.read(this.pageAt + 27, segmentCount)
+    let at = this.pageAt + 27 + segmentCount
+    let runAt = -1
+    for (let i = 0; i < lacing.length && !this.complete; i += 1) {
       const segment = lacing.at(i)
-      if (packetIndex === 1) {
-        parts.push((await file.read(bodyAt, segment)).data)
-        total += segment
-        if (total > MAX_BLOCK_BYTES) return { ...EMPTY }
-      }
-      bodyAt += segment
+      if (this.packetIndex === this.wanted && runAt < 0) runAt = at
+      at += segment
+      // A segment shorter than 255 bytes ends its packet.
       if (segment < 255) {
-        if (packetIndex === 1) return readOggCommentPacket(concat(parts, total))
-        packetIndex += 1
+        this.complete = this.packetIndex === this.wanted
+        this.packetIndex += 1
       }
     }
-    at = bodyAt
+    if (runAt >= 0) {
+      this.runs.push({ from: this.mapped, at: runAt, length: at - runAt })
+      this.mapped += at - runAt
+    }
+    this.pageAt = at
   }
-  return { ...EMPTY }
 }
 
 function concat(parts: Uint8Array[], total: number): Bytes {
+  if (parts.length === 1) return new Bytes(parts[0])
   const joined = new Uint8Array(total)
   let at = 0
   for (const part of parts) {
-    joined.set(part.subarray(0, total - at), at)
+    joined.set(part, at)
     at += part.length
   }
   return new Bytes(joined)
-}
-
-function readOggCommentPacket(packet: Bytes): AudioTags {
-  if (packet.latin1(1, 7) === 'vorbis' && packet.at(0) === 3) return readVorbisComments(packet.sub(7))
-  if (packet.latin1(0, 8) === 'OpusTags') return readVorbisComments(packet.sub(8))
-  return { ...EMPTY }
 }
 
 // ---------------------------------------------------------------- MP4
@@ -360,6 +422,8 @@ async function readRiff(file: TagFile): Promise<AudioTags> {
     const size = header.u32le(4)
     if (id === 'LIST' && header.latin1(8, 12) === 'INFO') info = await readRiffInfo(file, at + 12, at + 8 + size)
     else if (id === 'id3 ' || id === 'ID3 ') id3 = await readId3v2(file, at + 8)
+    // A recording cut off before its header was completed: the audio runs to the end of the file.
+    else if (id === 'data' && size === 0) break
     at += 8 + size + (size % 2)
   }
   return merge(id3, info)

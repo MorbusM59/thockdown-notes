@@ -609,6 +609,7 @@ export class MusicPlayerService {
   }
 
   private async start(filePath: string, crossfadeSec: number): Promise<void> {
+    this.finishSettling()
     this.cancelSeekFade()
     if (this.resumeAfterFailure && this.resumeAfterFailure.filePath !== filePath) this.resumeAfterFailure = null
     // docs/fades.md: a song changed while one is heard crosses over by the
@@ -749,6 +750,26 @@ export class MusicPlayerService {
 
   private halted = false;
 
+  /** The element's stop at the end of a fade-out under way (`settleAfterFade`), or null. */
+  private settling: { timer: ReturnType<typeof setTimeout>; settle: () => void } | null = null;
+
+  /** Fades the output to silence, then runs `settle` on the element: pausing it at once would cut the fade off. */
+  private settleAfterFade(settle: () => void): void {
+    this.finishSettling();
+    if (!this.gainNode || !this.audioCtx) { settle(); return; }
+    fadeParam(this.gainNode.gain, 0, PAUSE_FADE_SEC, this.audioCtx.currentTime);
+    this.settling = { settle, timer: setTimeout(() => this.finishSettling(), PAUSE_SETTLE_MS) };
+  }
+
+  /** Takes the stop now instead of at its time: a play that follows it within PAUSE_SETTLE_MS would otherwise be paused by it. */
+  private finishSettling(): void {
+    const settling = this.settling;
+    if (!settling) return;
+    this.settling = null;
+    clearTimeout(settling.timer);
+    settling.settle();
+  }
+
   pause(): void {
     this.cancelRecovery();
     this.cutOutgoing();
@@ -756,13 +777,7 @@ export class MusicPlayerService {
     this.cancelSeekFade()
     this.setPlaying(false);
     const el = this.element;
-    if (this.gainNode && this.audioCtx) {
-      const now = this.audioCtx.currentTime;
-      fadeParam(this.gainNode.gain, 0, PAUSE_FADE_SEC, now);
-      setTimeout(() => { if (el === this.element) el.pause(); }, PAUSE_SETTLE_MS);
-    } else {
-      el.pause();
-    }
+    this.settleAfterFade(() => { if (el === this.element) el.pause(); });
   }
 
   stop(): void {
@@ -772,14 +787,7 @@ export class MusicPlayerService {
     this.cancelSeekFade()
     this.setPlaying(false);
     const el = this.element;
-    if (this.gainNode && this.audioCtx) {
-      const now = this.audioCtx.currentTime;
-      fadeParam(this.gainNode.gain, 0, PAUSE_FADE_SEC, now);
-      setTimeout(() => { if (el === this.element) { el.pause(); el.currentTime = 0; } }, PAUSE_SETTLE_MS);
-    } else {
-      el.pause();
-      el.currentTime = 0;
-    }
+    this.settleAfterFade(() => { if (el === this.element) { el.pause(); el.currentTime = 0; } });
   }
 
   /** Fade to silence by the INSTANT fade, then pause. Resolves when the fade completes. */
@@ -791,14 +799,7 @@ export class MusicPlayerService {
       if (!this.element) { resolve(); return; }
       this.setPlaying(false);
       const el = this.element;
-      if (this.gainNode && this.audioCtx) {
-        const now = this.audioCtx.currentTime;
-        fadeParam(this.gainNode.gain, 0, PAUSE_FADE_SEC, now);
-        setTimeout(() => { if (el === this.element) el.pause(); resolve(); }, PAUSE_SETTLE_MS);
-      } else {
-        el.pause();
-        resolve();
-      }
+      this.settleAfterFade(() => { if (el === this.element) el.pause(); resolve(); });
     });
   }
 

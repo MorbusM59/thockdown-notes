@@ -174,9 +174,9 @@ The page drives regular mode while it runs: the engine's playback
 closing; a stop is its own call, made first, so the engine's closing pause
 that follows is ignored (and so is its fade-out to silence, which would
 otherwise silence the schedule taking over). The page also PUBLISHES what
-next and previous step through (`sessionEntries.ts`): the desktop's own
-cycle (`soundscapeCycle`; there are no unsaved changes, an edit is written to
-the soundscape that plays), each with the
+next and previous step through (`sessionEntries.ts`): every soundscape in the
+listener's own order, as on the desktop (`orderedSoundscapePresets`; there are
+no unsaved changes, an edit is written to the soundscape that plays), each with the
 configuration the engine would send, so the session can switch with the
 page paused. Changes the session makes itself (media controls, the
 schedule, closing the app) are reported (`sessionChanged`), and the page asks

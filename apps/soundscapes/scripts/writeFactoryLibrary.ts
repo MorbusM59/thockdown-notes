@@ -20,7 +20,7 @@ import { PLAYLIST_SLOT_ICONS } from '@thockdown/visualizer/shared/audioPlayer'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { DEFAULT_FACTORY_SOUNDSTAGE, FACTORY_SOUNDSTAGES } from '@thockdown/visualizer/shared/soundstages'
-import { soundscapeCycle, DEFAULT_SOUNDSCAPE_PREFERENCES } from '@thockdown/soundscape/soundscape'
+import { orderedSoundscapePresets, DEFAULT_SOUNDSCAPE_PREFERENCES } from '@thockdown/soundscape/soundscape'
 import { FACTORY_DURATIONS_SEC } from '@thockdown/visualizer/schedule/timer'
 import { timerEndFadeSec } from '@thockdown/audio/fades'
 import { volumeGain } from '@thockdown/audio/volumeLaw'
@@ -30,7 +30,7 @@ import { sessionEntries } from '../src/sessionEntries'
 const assets = path.resolve(__dirname, '../android/app/src/main/assets')
 const target = path.resolve(__dirname, '../android/app/src/main/assets/factory-soundscapes.json')
 mkdirSync(path.dirname(target), { recursive: true })
-writeFileSync(target, JSON.stringify({ entries: sessionEntries(soundscapeCycle(DEFAULT_SOUNDSCAPE_PREFERENCES)) }))
+writeFileSync(target, JSON.stringify({ entries: sessionEntries(orderedSoundscapePresets(DEFAULT_SOUNDSCAPE_PREFERENCES)) }))
 
 const stage = FACTORY_SOUNDSTAGES.find((entry) => entry.id === DEFAULT_FACTORY_SOUNDSTAGE)!
 writeFileSync(path.join(assets, 'factory-music-stage.json'), JSON.stringify(musicStageOf(stage.settings)))
@@ -38,7 +38,7 @@ writeFileSync(path.join(assets, 'factory-music-stage.json'), JSON.stringify(musi
 // Native controls must agree with the phone even before the first WebView opens.
 writeFileSync(path.join(assets, 'playback-options.json'), JSON.stringify({
   stages: FACTORY_SOUNDSTAGES.map(({ id, name, settings }) => ({ id, name, stage: musicStageOf(settings) })),
-  scenes: soundscapeCycle(DEFAULT_SOUNDSCAPE_PREFERENCES).map(({ id, name }) => ({ id, name })),
+  scenes: orderedSoundscapePresets(DEFAULT_SOUNDSCAPE_PREFERENCES).map(({ id, name }) => ({ id, name })),
   timers: FACTORY_DURATIONS_SEC.map(seconds => ({ seconds, fade: timerEndFadeSec(seconds) })),
   gains: Array.from({ length: 101 }, (_, percent) => volumeGain(percent / 100)),
 }))
