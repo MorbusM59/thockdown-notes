@@ -6,6 +6,8 @@
 import { EMPTY_IMAGE_LAYOUT, imageLayoutStyles, parseImageTitle } from '../shared/imageLayout'
 import { useCallback, useState, useSyncExternalStore, type ReactNode } from 'react'
 import type { Root } from 'hast'
+import type { Root as MdastRoot } from 'mdast'
+import { isFlowParent, type MdastAstNode } from './mdastShape'
 import { visit } from 'unist-util-visit'
 import remarkGfm from 'remark-gfm'
 import { defaultUrlTransform } from 'react-markdown'
@@ -249,9 +251,32 @@ export function findAnchorDefinitionLine(contentText: string, anchorId: string):
   return line
 }
 
+/**
+ * Raw HTML in a note is shown as the text it is. react-markdown does that on
+ * its own, but as a bare text node outside every element, so an HTML block
+ * had no source line (scroll restore, find jumps) and find could not mark a
+ * hit in one. Here it becomes the text, or for a block the paragraph, it is
+ * drawn as. PreviewVisibleText.ts counts it as visible for the same reason.
+ */
+function remarkHtmlAsText() {
+  const convert = (node: MdastAstNode, inFlow: boolean): void => {
+    if (node.type === 'html') {
+      const text: MdastAstNode = { type: 'text', value: node.value ?? '', position: node.position }
+      node.type = inFlow ? 'paragraph' : 'text'
+      if (inFlow) {
+        node.children = [text]
+        delete node.value
+      }
+      return
+    }
+    for (const child of node.children ?? []) convert(child, isFlowParent(node.type))
+  }
+  return (tree: MdastRoot) => { convert(tree as MdastAstNode, true) }
+}
+
 // Stable references for ReactMarkdown so per-frame App re-renders (e.g. from
 // scroll-driven thumb state updates) don't force a full markdown reconciliation.
-export const PREVIEW_MARKDOWN_REMARK_PLUGINS = [remarkGfm]
+export const PREVIEW_MARKDOWN_REMARK_PLUGINS = [remarkGfm, remarkHtmlAsText]
 
 // The PDF-export render path (renderToStaticMarkup) never dispatches click
 // events, so it gets a no-op navigator instead of threading live app state
@@ -269,11 +294,9 @@ function extractPlainText(node: ReactNode): string {
 // The Open Items chapter (openItemsText.ts's assembleOpenItemsText) writes a
 // `[open-items-group:noteId]` marker line ahead of each note's own group, so
 // parseOpenItemsGroups can patch/reorder one note's group without
-// re-deriving every other note's. It has to be real document text (not an
-// HTML comment) to survive textSanitization.ts's sanitizeDocumentText -- see
-// openItemsText.ts's own comment on GROUP_MARKER_PREFIX for why -- but it's
-// never meant for a reader to see, so it's rendered as nothing here rather
-// than as a stray "[open-items-group:...]" line under every heading.
+// re-deriving every other note's. It is never meant for a reader to see, so
+// it's rendered as nothing here rather than as a stray
+// "[open-items-group:...]" line under every heading.
 function isOpenItemsGroupMarkerText(text: string): boolean {
   const trimmed = text.trim()
   return trimmed.startsWith(GROUP_MARKER_PREFIX) && trimmed.endsWith(GROUP_MARKER_SUFFIX)

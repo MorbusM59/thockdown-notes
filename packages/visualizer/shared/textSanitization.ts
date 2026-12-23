@@ -95,17 +95,25 @@ function normalizeBulletMarkers(input: string): string {
 }
 
 /**
- * Line separators to \n, tabs to spaces, then the single-cell rule
- * (shared/singleCellText.ts) -- the same rule the editor's input filter and
- * note loading apply, so what is saved is exactly what the editor shows.
+ * A note's text in the app's canonical form: line separators to \n, tabs to
+ * spaces, then the single-cell rule (shared/singleCellText.ts). The same
+ * rule the editor's input filter applies (TextPolicy.ts), so what is saved
+ * is exactly what the editor shows. It must never remove anything else: this
+ * runs on every save and load, where the reader does not see it happen.
  */
-export function sanitizeTextFragment(input: string): string {
+export function sanitizeDocumentText(input: string): string {
   return singleCellText(normalizeLineSeparators(input)
     .replace(TAB_CHARACTERS, SANITIZED_TAB_SPACES));
 }
 
-export function sanitizeDocumentText(input: string): string {
-  return sanitizeTextFragment(input).replace(HTML_TAGS, '');
+/**
+ * Text cleaned of markup it was copied with (smart paste, a music file's
+ * tags, a set's name): the canonical form with anything between `<` and `>`
+ * on one line removed as an HTML tag. Never for a note's own text or a plain
+ * paste, where `Vec<T>` and `a < b and c > d` are what the reader wrote.
+ */
+export function sanitizeForeignText(input: string): string {
+  return sanitizeDocumentText(input).replace(HTML_TAGS, '');
 }
 
 /**
@@ -113,10 +121,9 @@ export function sanitizeDocumentText(input: string): string {
  * rest of the document.
  *
  * Exact, not an approximation: nothing in sanitizeDocumentText works across
- * a line break (line separators are normalised to \n first, and the HTML tag
- * pattern cannot contain one), so the first line's sanitised form depends on
- * the first line alone -- cut at the same separators normalizeLineSeparators
- * turns into \n. Titles are read on every save; sanitising a multi-megabyte
+ * a line break (line separators are normalised to \n first), so the first
+ * line's sanitised form depends on the first line alone -- cut at the same
+ * separators normalizeLineSeparators turns into \n. Titles are read on every save; sanitising a multi-megabyte
  * note to read its first line cost tens of milliseconds each time.
  */
 export function sanitizedFirstLine(input: string): string {
@@ -124,11 +131,12 @@ export function sanitizedFirstLine(input: string): string {
   return sanitizeDocumentText(end === -1 ? input : input.slice(0, end))
 }
 
-export function sanitizeDocumentTextExtended(input: string): string {
+/** Smart paste: `sanitizeForeignText`, then the line breaks and bullets of copied running text put right. */
+export function sanitizeForeignTextExtended(input: string): string {
   return normalizeBulletMarkers(
     reconstructParagraphs(
       removeSoftHyphenation(
-        sanitizeDocumentText(input),
+        sanitizeForeignText(input),
       ),
     ),
   );

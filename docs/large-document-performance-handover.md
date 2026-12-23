@@ -3961,7 +3961,8 @@ every large note. Now 1.6s once, then ~8ms forever.
   cache-invalidation surface. Not worth it.
 - **Reusing the notes table's `contentChecksum` instead of hashing in the
   renderer.** They are not the same digest: `contentChecksum` hashes
-  `sanitizeDocumentText` (HTML tags stripped), `textHash` hashes
+  `sanitizeDocumentText` (which stripped HTML tags at the time; the two
+  forms are the same since 2026-12-23), `textHash` hashes
   `normalizeInternalText` (CRLF→LF, tabs→3 spaces, BOM). Substituting one
   would silently invalidate every record.
 

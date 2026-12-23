@@ -44,7 +44,7 @@ import { createTrackRightHold } from '../scroll/trackRightHold';
 import { boxMouseSelection, resolveBoxAtCoords } from '../editor/boxPointer';
 import { computeRightEdgeReservePx, quantizeThumbHeightToRows, resolveScrollColumnLeftPx, snapThumbSpanToRows } from '../scroll/immersiveScrollColumn';
 import { createCommittedThumbHeight } from '../scroll/scrollThumbMetrics';
-import { sanitizeDocumentText, sanitizeDocumentTextExtended } from '@thockdown/visualizer/shared/textSanitization';
+import { sanitizeDocumentText, sanitizeForeignTextExtended } from '@thockdown/visualizer/shared/textSanitization';
 import { gridCellGuard } from '../editor/gridCellGuard';
 import { resolveScopeRange, isSameRange, type SelectionScope } from '../editor/ContractBridgeRangeUtils';
 import { computeMinimalTextReplacement } from '../editor/MinimalTextDiff';
@@ -4209,7 +4209,7 @@ export function CM6Editor({
           smartPasteRequested = false;
 
           const sanitized = useSmartSanitization
-            ? sanitizeDocumentTextExtended(plainText)
+            ? sanitizeForeignTextExtended(plainText)
             : sanitizeDocumentText(plainText);
 
           const selection = view.state.selection.main;

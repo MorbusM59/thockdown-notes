@@ -8,7 +8,7 @@ import { NoteLifecycleService } from './noteLifecycleService'
 
 // An external note is clean exactly when its text equals the newest record of
 // its file. The note's text is stored sanitized, so the record must be too,
-// or a file holding something the note cannot (an HTML tag, a tab) would read
+// or a file holding something the note cannot (a tab, a CRLF) would read
 // as edited from the moment it was opened.
 describe('NoteLifecycleService external baseline', () => {
   let dataRoot: string
@@ -35,5 +35,28 @@ describe('NoteLifecycleService external baseline', () => {
     expect((await lifecycle.getFromDiskBaseline({ id: note.id }))?.content).toBe(loaded.text)
     const saved = await lifecycle.saveNote({ id: note.id, text: loaded.text })
     expect(saved.hasUnsavedChanges).toBe(false)
+  })
+  it('gives back every character between < and > after a save and a load', async () => {
+    const text = [
+      '# Vec<T> and <b>',
+      'if a < b and c > d then e',
+      '<https://example.org>',
+      '```', 'let v: Vec<String> = <Foo as Bar>::new();', '```',
+      '<!-- a comment -->',
+    ].join('\n')
+    const note = await lifecycle.createNote({ initialText: text })
+    await lifecycle.saveNote({ id: note.id, text: `${text}\n<edited>` })
+    const loaded = await lifecycle.loadNote({ id: note.id })
+    expect(loaded.text).toBe(`${text}\n<edited>`)
+    expect(loaded.title).toBe('Vec<T> and <b>')
+
+    const fromFile = await lifecycle.createNote({ initialText: text, externalPath: path.join(dataRoot, 'code.md') })
+    expect((await lifecycle.loadNote({ id: fromFile.id })).text).toBe(text)
+  })
+
+  it('shows a note whose first line is an old metadata header as the note it is', async () => {
+    const text = '<!-- thockdown-meta: {"tags":[]} -->\nbody'
+    const note = await lifecycle.createNote({ initialText: text })
+    expect((await lifecycle.loadNote({ id: note.id })).text).toBe(text)
   })
 })

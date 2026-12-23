@@ -130,12 +130,9 @@ export function buildOpenItemsGroupMarkdown(sourceText: string, linkPrefix: stri
   return lines.join('\n')
 }
 
-// Deliberately NOT an HTML comment (`<!-- ... -->`): every save round-trips
-// through textSanitization.ts's sanitizeDocumentText, which strips anything
-// matching `<[^>\n]*>` to scrub pasted HTML -- an HTML-comment-style marker
-// would be silently deleted on the very next save, losing every other
-// note's already-correct group the moment a second one was written. This
-// bracket form contains no `<`/`>` at all, so it survives untouched.
+// Ordinary text rather than an HTML comment (`<!-- ... -->`): the Reader
+// shows raw HTML as text, and this form is a paragraph of its own that
+// PreviewMarkdown.tsx's `p` recognizes and renders as nothing.
 // Exported so PreviewMarkdown.tsx can recognize and hide these marker lines
 // when rendering the Open Items chapter, without duplicating the literal.
 export const GROUP_MARKER_PREFIX = '[open-items-group:'

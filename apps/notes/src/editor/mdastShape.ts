@@ -22,3 +22,14 @@ export interface MdastAstNode {
   }
   children?: MdastAstNode[]
 }
+
+const FLOW_PARENT_TYPES = new Set(['root', 'blockquote', 'listItem', 'footnoteDefinition'])
+
+/**
+ * Whether this node's children are blocks rather than inline content. The
+ * only thing that tells a block of raw HTML from an inline tag: both are
+ * `html` nodes.
+ */
+export function isFlowParent(type: string): boolean {
+  return FLOW_PARENT_TYPES.has(type)
+}

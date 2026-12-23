@@ -1,3 +1,6 @@
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import ReactMarkdown from 'react-markdown'
 import { describe, it, expect } from 'vitest'
 import { splitPreviewBlockRangesProgressively } from './PreviewBlockSplit'
 import {
@@ -8,7 +11,9 @@ import {
 } from './PreviewVisibleText'
 import { buildPreviewVisibleTextProjection, mapVisibleOffsetToSourceOffset } from './PreviewVisibleText'
 import { buildDocumentFindHits, buildPreviewVisibleDocumentFindHits, MAX_FIND_HITS } from './FindReplaceEngine'
-import { createPreviewSearchHighlightRehypePlugin, type RehypeAstNode } from './PreviewMarkdown'
+import {
+  createPreviewSearchHighlightRehypePlugin, createPreviewSourceAnchorRehypePlugin, PREVIEW_MARKDOWN_REMARK_PLUGINS, type RehypeAstNode,
+} from './PreviewMarkdown'
 
 describe('buildPreviewVisibleTextProjection', () => {
   it('drops a link target while keeping its label', () => {
@@ -49,6 +54,37 @@ describe('buildPreviewVisibleTextProjection', () => {
     const source = 'Look: ![alt](https://example.com/anchor.png)\n'
     const { visibleText } = buildPreviewVisibleTextProjection(source)
     expect(visibleText).not.toContain('anchor')
+  })
+})
+
+describe('raw HTML', () => {
+  const render = (source: string) => renderToStaticMarkup(createElement(ReactMarkdown, {
+    remarkPlugins: PREVIEW_MARKDOWN_REMARK_PLUGINS,
+    rehypePlugins: [createPreviewSourceAnchorRehypePlugin(0)],
+    children: source,
+  }))
+  const shownText = (markup: string) => markup.replace(/<[^>]*>/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>')
+
+  it.each([
+    'a Vec<T> and <b>bold</b> end',
+    '<div>\nhello\n</div>',
+    'x\n\n<!-- a comment -->\n\ny',
+    '- <i>one</i>\n- two',
+    '> <p>\n> quoted',
+  ])('is searchable exactly as the Reader shows it: %j', (source) => {
+    const words = (text: string) => text.split(/\s+/).filter(Boolean)
+    expect(words(buildPreviewVisibleTextProjection(source).visibleText)).toEqual(words(shownText(render(source))))
+  })
+
+  it('gives an HTML block a source line', () => {
+    expect(render('x\n\n<div>\nhello\n</div>')).toContain('<p data-source-line="2" data-source-line-start="2" data-source-line-end="4">&lt;div&gt;')
+  })
+
+  it('maps a hit inside a tag back onto the source', () => {
+    const source = 'some *text* and Vec<String> here'
+    const projection = buildPreviewVisibleTextProjection(source)
+    const sourceIndex = mapVisibleOffsetToSourceOffset(projection, projection.visibleText.indexOf('String'))
+    expect(source.slice(sourceIndex, sourceIndex + 6)).toBe('String')
   })
 })
 

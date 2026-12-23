@@ -1,5 +1,5 @@
 import type { InvokeChannels } from './ipcContract';
-import { sanitizeDocumentText } from './textSanitization';
+import { sanitizeForeignText } from './textSanitization';
 import type { PlayMode } from './musicPool';
 import { carriesPoolTags, type PoolTag } from './songTags';
 import type { EmbeddedTags } from './audioTags';
@@ -299,14 +299,14 @@ export function defaultMusicSetName(sets: readonly MusicSet[]): string {
 export const SONG_PATH_SEPARATOR = ' | ';
 
 /**
- * A tag as it is shown: the editor's own text rule (`sanitizeDocumentText`:
+ * A tag as it is shown: the rule for text from outside (`sanitizeForeignText`:
  * line separators, tabs, HTML tags and the single-cell rule), with what is
  * left of any line break as a space, since every place a tag is shown is one
  * row. Applied here, at the one way a tag reaches the screen, so the stored
  * tag stays what the file said.
  */
 function songTagText(tag: string): string {
-  return sanitizeDocumentText(tag).replace(/\n+/g, ' ').trim();
+  return sanitizeForeignText(tag).replace(/\n+/g, ' ').trim();
 }
 
 /**

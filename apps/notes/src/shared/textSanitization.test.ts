@@ -1,14 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { sanitizeDocumentText, sanitizedFirstLine, sanitizeTextFragment } from '@thockdown/visualizer/shared/textSanitization';
+import { sanitizeDocumentText, sanitizedFirstLine, sanitizeForeignText, sanitizeForeignTextExtended } from '@thockdown/visualizer/shared/textSanitization';
 import { normalizeInternalText } from '../editor/TextPolicy';
 
 describe('tab normalization protocol', () => {
-  it('normalizes tab characters to three spaces in sanitizeTextFragment', () => {
-    expect(sanitizeTextFragment('\ta\tb')).toBe('   a   b');
-  });
-
   it('normalizes tab characters to three spaces in sanitizeDocumentText', () => {
-    expect(sanitizeDocumentText('<b>\talpha\t</b>')).toBe('   alpha   ');
+    expect(sanitizeDocumentText('\ta\tb')).toBe('   a   b');
   });
 
   it('normalizes tab characters to three spaces in normalizeInternalText', () => {
@@ -16,14 +12,22 @@ describe('tab normalization protocol', () => {
   });
 });
 
-describe('sanitizeTextFragment already satisfies normalizeInternalText', () => {
-  // NoteTextHydrationPlugin.tsx used to call normalizeInternalText(sanitizeTextFragment(text))
-  // on every keystroke -- a provable no-op, since sanitizeTextFragment's own
-  // normalizeLineSeparators + tab-replace already cover everything
-  // normalizeInternalText checks for (BOM, \r/\r\n/U+2028/U+2029, tabs).
-  // Removed the redundant wrapper there; this locks in the equivalence so a
-  // future change to either function can't silently reintroduce a real
-  // difference between the two without this test catching it.
+describe('what stands between < and >', () => {
+  it.each(['if a < b and c > d', 'const v: Vec<T> = x', '<https://example.org>', '<!-- a comment -->', '<b>alpha</b>'])(
+    'stays in a note: %s',
+    (text) => { expect(sanitizeDocumentText(text)).toBe(text); },
+  );
+
+  it('is removed as a tag from text cleaned of its markup', () => {
+    expect(sanitizeForeignText('<b>\talpha\t</b>')).toBe('   alpha   ');
+    expect(sanitizeForeignTextExtended('<b>one\ntwo</b>')).toBe('one two');
+  });
+});
+
+describe('sanitizeDocumentText equals normalizeInternalText', () => {
+  // What a save stores is what the editor's input filter lets in: a
+  // difference between the two is text the reader sees typed and finds
+  // changed when the note is next loaded.
   it.each([
     'plain text',
     '﻿leading bom',
@@ -33,9 +37,8 @@ describe('sanitizeTextFragment already satisfies normalizeInternalText', () => {
     'tabs\there\tand\tthere',
     'mixed\r\n\ttabs and separators\r',
     '',
-  ])('normalizeInternalText(sanitizeTextFragment(x)) === sanitizeTextFragment(x) for %j', (input) => {
-    const sanitized = sanitizeTextFragment(input);
-    expect(normalizeInternalText(sanitized)).toBe(sanitized);
+  ])('for %j', (input) => {
+    expect(sanitizeDocumentText(input)).toBe(normalizeInternalText(input));
   });
 });
 

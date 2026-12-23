@@ -1,7 +1,7 @@
 import { unified } from 'unified'
 import remarkParse from 'remark-parse'
 import remarkGfm from 'remark-gfm'
-import type { MdastAstNode } from './mdastShape'
+import { isFlowParent, type MdastAstNode } from './mdastShape'
 
 
 
@@ -14,18 +14,18 @@ const visibleTextProcessor = unified().use(remarkParse).use(remarkGfm).freeze()
  * Node types whose own `value` is what the reader actually sees. `text` is
  * the ordinary case; `inlineCode`/`code` carry their content as a value with
  * the backticks/fences already stripped by remark -- which is precisely the
- * distinction this module exists to capture.
+ * distinction this module exists to capture. Raw `html` is drawn as the text
+ * it is (PreviewMarkdown.tsx's remarkHtmlAsText).
  */
-const VISIBLE_VALUE_NODE_TYPES = new Set(['text', 'inlineCode', 'code'])
+const VISIBLE_VALUE_NODE_TYPES = new Set(['text', 'inlineCode', 'code', 'html'])
 
 /**
  * Never reaches the screen in the preview pane: link/footnote *definitions*
- * are pure addressing, raw `html` is dropped entirely (no rehype-raw in the
- * preview pipeline), `yaml` is front matter, and an image renders as an
+ * are pure addressing, `yaml` is front matter, and an image renders as an
  * `<img>` -- its alt text is an attribute, not text the reader can search
  * for by eye.
  */
-const INVISIBLE_NODE_TYPES = new Set(['definition', 'html', 'yaml', 'image', 'imageReference'])
+const INVISIBLE_NODE_TYPES = new Set(['definition', 'yaml', 'image', 'imageReference'])
 
 /**
  * Nodes rendered as their own block-level box. A separator is emitted at
@@ -125,11 +125,11 @@ export function appendProjectionNodes(
     append('\n')
   }
 
-  const walk = (node: MdastAstNode) => {
+  const walk = (node: MdastAstNode, inFlow: boolean) => {
     if (!node || typeof node !== 'object') return
     if (INVISIBLE_NODE_TYPES.has(node.type)) return
 
-    const isBlock = BLOCK_NODE_TYPES.has(node.type)
+    const isBlock = BLOCK_NODE_TYPES.has(node.type) || (node.type === 'html' && inFlow)
     if (isBlock) appendBlockSeparator()
 
     if (VISIBLE_VALUE_NODE_TYPES.has(node.type) && typeof node.value === 'string') {
@@ -155,12 +155,12 @@ export function appendProjectionNodes(
       return
     }
 
-    node.children?.forEach(walk)
+    for (const child of node.children ?? []) walk(child, isFlowParent(node.type))
 
     if (isBlock) appendBlockSeparator()
   }
 
-  nodes.forEach(walk)
+  for (const node of nodes) walk(node, true)
 }
 
 /**

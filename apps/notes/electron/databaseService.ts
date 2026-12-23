@@ -4,7 +4,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { promises as fs } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
-import { sanitizeDocumentText, sanitizedFirstLine, truncateTitle } from '@thockdown/visualizer/shared/textSanitization';
+import { sanitizeDocumentText, sanitizedFirstLine, sanitizeForeignText, truncateTitle } from '@thockdown/visualizer/shared/textSanitization';
 import { buildNextAutoAssignedId, buildNextAutoChapterId, isAutoAssignedChapterId, isAutoAssignedId, isValidUserAssignedId, normalizeAssignedIdInput } from '../src/shared/assignedIds';
 import { SEALED_ROOT_NOTE_IDS } from '../src/shared/helpGuide';
 import { DEFAULT_EDITOR_SECTION_ID, type EditorSectionEntry } from '../src/shared/sections';
@@ -3656,7 +3656,7 @@ export class DatabaseService {
   }
 
   renameMusicSet(slot: PlaylistSlot, name: string): MusicSet[] {
-    const nextName = sanitizeDocumentText(name).trim().slice(0, 64);
+    const nextName = sanitizeForeignText(name).trim().slice(0, 64);
     if (!nextName) return this.getMusicSets();
     const db = this.requireDb();
     const conflict = db.prepare('SELECT 1 FROM music_sets WHERE name = ? AND id != ?').get(nextName, slot);

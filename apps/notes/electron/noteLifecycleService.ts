@@ -31,13 +31,7 @@ import { formatInternalNoteLink } from '../src/shared/internalNoteLinks';
 import type { DatabaseService, NoteRecord } from './databaseService';
 import type { ChapterEntry } from '../src/shared/chapters';
 
-const META_PREFIX = '<!-- thockdown-meta:';
-const META_SUFFIX = '-->';
 const EXTERNAL_TAG = 'EXTERNAL';
-
-type ParsedNoteMetadata = {
-  bodyText: string;
-};
 
 /**
  * A summary without the note's content. A save's caller is the renderer, which
@@ -54,14 +48,6 @@ function normalizeText(text: string): string {
   return sanitizeDocumentText(text);
 }
 
-function normalizeLineEndingsOnly(text: string): string {
-  return text
-    .replace(/^\uFEFF/, '')
-    .replace(/\r\n/g, '\n')
-    .replace(/\r/g, '\n')
-    .replace(/[\u2028\u2029]/g, '\n');
-}
-
 function checksumText(text: string): string {
   return createHash('sha256').update(text, 'utf8').digest('hex');
 }
@@ -73,28 +59,6 @@ function titleFromText(text: string): string {
   }
 
   return 'Missing title';
-}
-
-function parseNoteMetadata(rawText: string, sanitize: boolean): ParsedNoteMetadata {
-  const normalized = sanitize ? normalizeText(rawText) : normalizeLineEndingsOnly(rawText);
-  const lines = normalized.split('\n');
-  const firstLine = lines[0]?.trim() ?? '';
-
-  if (!firstLine.startsWith(META_PREFIX) || !firstLine.endsWith(META_SUFFIX)) {
-    return { bodyText: normalized };
-  }
-
-  const jsonPayload = firstLine.slice(META_PREFIX.length, firstLine.length - META_SUFFIX.length).trim();
-
-  try {
-    JSON.parse(jsonPayload);
-
-    return {
-      bodyText: lines.slice(1).join('\n'),
-    };
-  } catch {
-    return { bodyText: normalized };
-  }
 }
 
 function isExternalTag(tagName: string): boolean {
@@ -175,16 +139,16 @@ export class NoteLifecycleService {
    */
   private summaryFrom(text: string, record: NoteRecord): NoteSummaryWithContent | null {
     try {
-      const parsed = parseNoteMetadata(text, true);
+      const contentText = normalizeText(text);
 
       const tags = this.databaseService.getNoteTags(record.id);
       return {
         id: record.id,
         fileName: this.fileNameOf(record),
-        title: titleFromText(parsed.bodyText),
-        leadLine: leadLineOf(parsed.bodyText),
+        title: titleFromText(contentText),
+        leadLine: leadLineOf(contentText),
         tags,
-        contentText: parsed.bodyText,
+        contentText,
         createdAtMs: record.createdAtMs,
         updatedAtMs: record.updatedAtMs,
         sizeBytes: Buffer.byteLength(text, 'utf8'),
@@ -289,21 +253,19 @@ export class NoteLifecycleService {
       }
     }
 
-    const parsed = parseNoteMetadata(text, shouldSanitize);
-
     const tags = this.databaseService.getNoteTags(input.id);
 
     return {
       id: input.id,
       fileName,
-      title: titleFromText(parsed.bodyText),
-      leadLine: leadLineOf(parsed.bodyText),
+      title: titleFromText(text),
+      leadLine: leadLineOf(text),
       tags,
-      contentText: parsed.bodyText,
+      contentText: text,
       createdAtMs: record.createdAtMs,
       updatedAtMs: record.updatedAtMs,
       sizeBytes: Buffer.byteLength(text, 'utf8'),
-      text: parsed.bodyText,
+      text,
       isExternal: tags.includes(EXTERNAL_TAG),
       externalPath: record.externalPath,
       hasUnsavedChanges: record.hasUnsavedChanges,
