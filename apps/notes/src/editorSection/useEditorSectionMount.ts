@@ -57,6 +57,7 @@ import {
   resolveTableTabTransform,
 } from '../editor/MarkdownTableTransforms'
 import { resolveImageArrowTransform, resolveImageClearLayoutTransform } from '../editor/MarkdownImageTransforms'
+import { toggleLineHeading, toggleList, toggleTextDecoration } from '../editor/ToolbarTransforms'
 import { importImageFilesAsMarkdown } from '../shared/storedImages'
 import {
   shouldSuppressPlainTypingSoundForInsertion,
@@ -154,23 +155,11 @@ export interface UseEditorSectionMountOptions {
   queueAppStateSave: (selectedNoteId: string | null) => void
   updateActiveNoteTitlePreview: (nextText: string) => void
 
-  /** Markdown formatting commands -- shared with toolbar buttons, so they stay owned in App.tsx and get called from here, not moved in. */
-  /**
-   * Markdown formatting commands -- shared with toolbar buttons, so they
-   * stay owned/defined in App.tsx, not moved in here. Passed as refs rather
-   * than direct values: in App.tsx these are themselves defined later than
-   * this hook is called (they in turn depend on several other formatting
-   * helpers), so App.tsx keeps a ref pointed at the latest version instead
-   * of restructuring declaration order across a much wider swath of the
-   * file just to satisfy this one call site.
-   */
   /** See EditorSection.tsx, which owns these -- one inline-state cache per section, plus the edit that produced the current text so the cache can advance in O(edit). This hook is the writer; the toolbar and the Enter transform are the readers. */
   markdownInlineCacheRef: MutableRefObject<InlineStateLineCache | null>
   markdownEditRef: MutableRefObject<{ previousText: string; edit: EditorTextEdit } | null>
-  buildTextDecorationTransformRef: MutableRefObject<(text: string, selection: EditorSelectionState, format: 'bold' | 'italic' | 'strikethrough') => EditorTransformResult | null>
-  buildToggleCurrentLineHeadingTransformRef: MutableRefObject<(text: string, selection: EditorSelectionState) => EditorTransformResult | null>
-  buildToggleBulletedListTransformRef: MutableRefObject<(text: string, selection: EditorSelectionState) => EditorTransformResult | null>
-  buildToggleNumberedListTransformRef: MutableRefObject<(text: string, selection: EditorSelectionState) => EditorTransformResult | null>
+  /** See useMarkdownFormattingToolbar, which keeps it. */
+  lastHeadlineLevelRef: MutableRefObject<number>
   /** Scopes the editor/scrollbar DOM lookups below to this section's own stage -- other sections render the same class names, so an unscoped document.querySelector would grab whichever section's stage happens to be first in the DOM. */
   sectionContainerRef: MutableRefObject<HTMLDivElement | null>
   /**
@@ -319,12 +308,9 @@ export function useEditorSectionMount(options: UseEditorSectionMountOptions): Us
     publishText,
     queueAppStateSave,
     updateActiveNoteTitlePreview,
-    buildTextDecorationTransformRef,
     markdownInlineCacheRef,
     markdownEditRef,
-    buildToggleCurrentLineHeadingTransformRef,
-    buildToggleBulletedListTransformRef,
-    buildToggleNumberedListTransformRef,
+    lastHeadlineLevelRef,
     sectionContainerRef,
     previewedSnapshotRef,
     previewBlockSplitCacheRef,
@@ -1840,13 +1826,13 @@ export function useEditorSectionMount(options: UseEditorSectionMountOptions): Us
       let next: EditorTransformResult | null = null
 
       if (shortcut === 'bold' || shortcut === 'italic' || shortcut === 'strikethrough') {
-        next = buildTextDecorationTransformRef.current(sourceText, selection, shortcut)
+        next = toggleTextDecoration(sourceText, selection, shortcut)
       } else if (shortcut === 'heading-toggle') {
-        next = buildToggleCurrentLineHeadingTransformRef.current(sourceText, selection)
+        next = toggleLineHeading(sourceText, selection, lastHeadlineLevelRef.current)
       } else if (shortcut === 'unordered-list') {
-        next = buildToggleBulletedListTransformRef.current(sourceText, selection)
+        next = toggleList(sourceText, selection, 'bulleted')
       } else if (shortcut === 'ordered-list') {
-        next = buildToggleNumberedListTransformRef.current(sourceText, selection)
+        next = toggleList(sourceText, selection, 'numbered')
       }
 
       if (!next) return null
@@ -2061,10 +2047,7 @@ export function useEditorSectionMount(options: UseEditorSectionMountOptions): Us
     applyEditRestoreSnapshot,
     updateActiveNoteTitlePreview,
     updateEditModeSnapshotCache,
-    buildTextDecorationTransformRef,
-    buildToggleBulletedListTransformRef,
-    buildToggleCurrentLineHeadingTransformRef,
-    buildToggleNumberedListTransformRef,
+    lastHeadlineLevelRef,
     commitEditorText,
     setEditorSelection,
     deriveTypingSoundKeyId,

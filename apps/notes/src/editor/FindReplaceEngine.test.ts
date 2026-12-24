@@ -40,6 +40,20 @@ describe('buildDocumentFindHits', () => {
   });
 });
 
+describe('letters whose lower case is longer, or has two forms', () => {
+  const ignoringCase = { caseSensitive: false, wholeWord: false };
+  const found = (text: string, query: string) => buildDocumentFindHits(text, query, ignoringCase).map((hit) => text.slice(hit.index, hit.index + hit.matchLength));
+
+  it('keeps every hit after one of them in its place', () => {
+    expect(found('İstanbul, İzmir: Foo and foo', 'foo')).toEqual(['Foo', 'foo']);
+    expect(found('istanbul İSTANBUL', 'istanbul')).toEqual(['istanbul', 'İSTANBUL']);
+  });
+
+  it('finds a word whatever its sigma', () => {
+    expect(found('ΟΔΟΣ οδοσ οδος', 'οδος')).toEqual(['ΟΔΟΣ', 'οδοσ', 'οδος']);
+  });
+});
+
 describe('the hit bound', () => {
   it('stops one past MAX_FIND_HITS in both views, so more matches than the list holds can be told apart', () => {
     const text = 'a '.repeat(MAX_FIND_HITS + 50);

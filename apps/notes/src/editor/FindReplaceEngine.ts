@@ -69,15 +69,29 @@ export function isWholeWordMatch(text: string, index: number, needle: string): b
 }
 
 /**
+ * Lower case at the SAME LENGTH, so that an offset in the folded text is one
+ * in the text itself: every hit and every replacement is cut by it. Plain
+ * lower-casing does not promise that (`İ` becomes two characters outside
+ * Turkish), so a character that would grow keeps its first one only. The two
+ * lower-case sigmas are one letter, written by its place in the word.
+ */
+function foldCase(value: string): string {
+  const lower = value.toLocaleLowerCase();
+  const folded = lower.length === value.length
+    ? lower
+    : Array.from(value, (character) => character.toLocaleLowerCase().slice(0, character.length)).join('');
+  return folded.replaceAll('ς', 'σ');
+}
+
+/**
  * THE ONE SCANNER every find path uses. `fold` puts a text into the form the
  * needle is compared in (lower case unless the find is case sensitive), and
  * `next` returns the first match at or after `from` in a text and its folded
  * form, or -1. Folding is left to the caller because the callers fold once
- * and scan many times. Lower-casing is assumed to keep a text's length, as
- * every offset in the find code already does.
+ * and scan many times.
  */
 export function createFindScanner(needle: string, matching: FindMatching) {
-  const fold = (value: string) => (matching.caseSensitive ? value : value.toLocaleLowerCase());
+  const fold = (value: string) => (matching.caseSensitive ? value : foldCase(value));
   const foldedNeedle = fold(needle);
   return {
     length: needle.length,

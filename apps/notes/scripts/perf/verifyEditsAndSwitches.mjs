@@ -9,7 +9,7 @@
 //   - an edit of a note in one slot leaves the caret and the undo of the same
 //     note in another slot where they were in the text.
 import { chromium } from 'playwright'
-import { startDevServer, waitForAppReady, ensureEditMode, EDITABLE_SELECTOR } from './perfHarness.mjs'
+import { startDevServer, waitForAppReady, ensureEditMode, ensurePreviewMode, EDITABLE_SELECTOR } from './perfHarness.mjs'
 
 const port = 5189
 let failures = 0
@@ -66,6 +66,33 @@ try {
   check('the list button makes an item', await stored(), '# Title\n\n- some words typed')
   await undo()
   check('undo takes back the item', await stored(), '# Title\n\nsome words typed')
+
+  // Replace in both views, over text whose lower case is longer than it is.
+  const places = '# İzmir\n\nİstanbul Foo one\n\nfoo two\n\nfoo three\n\nfoo four'
+  const pressFind = (label) => page.locator(`button[aria-label="${label}"]`).first().click()
+  const searchFor = async (find, replaceWith) => {
+    await page.keyboard.press('Control+h')
+    const keepCase = page.locator('button[aria-label="Keep case"]')
+    if (await keepCase.getAttribute('aria-pressed') === 'false') await keepCase.click()
+    await page.locator('.search-input-field').first().fill(find)
+    await page.locator('input[placeholder="Replace..."]').fill(replaceWith)
+    await page.waitForTimeout(700)
+  }
+  await open(places)
+  await searchFor('foo', 'bar')
+  await pressFind('Replace all')
+  check('replace all replaces each match and nothing beside it', await stored(), places.replaceAll('foo', 'bar').replace('Foo', 'Bar'))
+  await open(places)
+  await ensurePreviewMode(page)
+  await searchFor('foo', 'bar')
+  await page.locator('.find-hit-item').nth(1).click()
+  await pressFind('Replace')
+  // The match replaced is gone from the list: the press after it marks the next one, the one after that replaces it.
+  await page.waitForTimeout(500)
+  await pressFind('Replace')
+  await page.waitForTimeout(200)
+  await pressFind('Replace')
+  check('replace in the reader goes on from the match replaced', await stored(), places.replace('foo two', 'bar two').replace('foo three', 'bar three'))
 
   const trip = '# Trip\n\n- passport\n- tickets\n\n## Day\n\nWalk.'
   await open(trip)

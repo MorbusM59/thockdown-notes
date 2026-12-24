@@ -563,7 +563,8 @@ export function useDocumentFindNavigation({
 
   // The hit last marked by a card, Enter or Replace. The reader view marks a
   // hit in its pane and never in the editor's selection, so this is what its
-  // Replace button replaces.
+  // Replace button replaces. After a replacement it is the empty place behind
+  // the new text, which is where the reader view goes on from.
   const markedHitRef = useRef<DocumentFindHit | null>(null)
   // Bumped whenever a hit is marked, so the position below is re-derived.
   const [markedHitVersion, setMarkedHitVersion] = useState(0)
@@ -585,7 +586,7 @@ export function useDocumentFindNavigation({
       if (documentFindHits[middle].index < marked.index) low = middle + 1
       else high = middle
     }
-    return documentFindHits[low]?.index === marked.index ? low : null
+    return marked.matchLength > 0 && documentFindHits[low]?.index === marked.index ? low : null
     // markedHitVersion stands for markedHitRef, which a memo cannot watch.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [documentFindHits, markedHitVersion])
@@ -672,6 +673,7 @@ export function useDocumentFindNavigation({
     const replacementText = preserveCase ? applyPreserveCase(selectedText, directive.replaceText) : directive.replaceText
     const nextText = `${sourceText.slice(0, hit.index)}${replacementText}${sourceText.slice(hit.index + hit.matchLength)}`
     const replacementEnd = hit.index + replacementText.length
+    markedHitRef.current = { ...hit, index: replacementEnd, matchLength: 0 }
     applyProgrammaticEditorText(nextText, hit.index, replacementEnd)
   }, [applyProgrammaticEditorText, documentFindQuery, documentReplaceQuery, findMatching, handleJumpToDocumentFindHit, isDocumentReplaceMode, preserveCase, readEditorText])
 
@@ -724,7 +726,6 @@ export function useDocumentFindNavigation({
       ? documentFindHits.find((hit) => hit.index === selection.start && hit.index + hit.matchLength === selection.end)
       : undefined
     if (selected) {
-      markedHitRef.current = null
       replaceDocumentFindHit(selected)
       return null
     }

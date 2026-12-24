@@ -53,6 +53,30 @@ test('a run followed by one without music', `{ slots: [1], songs: ${twoSets} }`,
   await act('controls.setRun(null)', 300)
   await expect('and the run\'s end cuts that fade short', { playing: false, sounding: 0 })
 })
+test('a pause during the long fade', `{ slots: [2], songs: ${twoSets} }`, async ({ act, expect }) => {
+  await act(`controls.setRun({ id: 'a', setId: 2 })`, 500)
+  await act(`controls.setRun({ id: 'b', setId: null })`, 500)
+  await act('music().pauseMusic()', 300)
+  await expect('silences the music at once', { playing: false, sounding: 0 })
+})
+test('a seek during the long fade', `{ slots: [2], songs: ${twoSets} }`, async ({ act, expect }) => {
+  await act(`controls.setRun({ id: 'a', setId: 2 })`, 500)
+  await act(`controls.setRun({ id: 'b', setId: null })`, 6000)
+  const before = await act('seekFaded(60)', 500)
+  await expect('does not bring the music back up', { playing: false, gain: (gain) => gain < before.gain })
+})
+test('a song ending during the long fade', `{ slots: [2], songs: ${twoSets} }`, async ({ act, expect }) => {
+  await act(`controls.setRun({ id: 'a', setId: 2 })`, 500)
+  await act(`controls.setRun({ id: 'b', setId: null })`, 300)
+  await act('seek(599.7)', 0)
+  await act('controls.setRun(null)', 900)
+  await expect('starts no other', { song: 3, playing: false, sounding: 0 })
+})
+test('favourites on a drive that is not connected', `{ slots: [1], songs: [song(1,[1]), song(2,[1],'unreachable',10), song(3,[1],'unreachable-too',5), song(4,[1]), song(5,[1]), song(6,[1])] }`, async ({ act, expect }) => {
+  await act('music().startMusic()')
+  await act('music().jumpSong(1)', 1000)
+  await expect('are passed over until a song plays', { song: 4, playing: true, sounding: 1, library: [1, 2, 3, 4, 5, 6] })
+})
 test('sets changed during a run', `{ slots: [1, 3], songs: [song(1,[1]), song(2,[3]), song(3,[2]), song(4,[2])] }`, async ({ act, expect }) => {
   await act(`controls.setRun({ id: 'a', setId: 2 })`, 500)
   await act(`music().selectSlot(1, 'toggle')`)
@@ -123,7 +147,12 @@ async function play({ name, setup, run }) {
     if (!fs.existsSync(file)) return route.fulfill({ status: 404, body: '' })
     return route.fulfill({ contentType: file.endsWith('.js') ? 'text/javascript' : 'text/html', body: fs.readFileSync(file) })
   })
-  const act = async (code, waitMs = 300) => { await tab.evaluate(`void (${code})`); await tab.waitForTimeout(waitMs) }
+  /** Does something, waits, and answers with how things stood before it. */
+  const act = async (code, waitMs = 300) => {
+    const before = await tab.evaluate(`{ const before = state(); void (${code}); before }`)
+    await tab.waitForTimeout(waitMs)
+    return before
+  }
   const expect = async (text, wanted) => {
     const state = await tab.evaluate('state()')
     const wrong = Object.entries(wanted).filter(([key, value]) => {

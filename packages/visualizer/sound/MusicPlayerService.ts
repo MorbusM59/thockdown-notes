@@ -339,7 +339,7 @@ export class MusicPlayerService {
     const element = this.element
     const context = this.audioCtx
     const gain = this.gainNode
-    if (!element || !context || !gain) {
+    if (!element || !context || !gain || this.settling) {
       this.setCurrentTime(seconds)
       return
     }
@@ -645,7 +645,8 @@ export class MusicPlayerService {
 
       el.addEventListener('ended', () => {
         tracePool(() => `ended ${fileName(filePath)}${el === this.element ? '' : ' (not the current element: ignored)'}`);
-        if (el !== this.element) return;
+        // A song that runs out under its own fade-out was already paused or stopped: nothing follows it.
+        if (el !== this.element || !this._isPlaying) return;
         this.setPlaying(false);
         this.onEndedHandler?.();
       });
@@ -760,6 +761,9 @@ export class MusicPlayerService {
   /** The element's stop at the end of a fade-out under way (`settleAfterFade`), or null. */
   private settling: { timer: ReturnType<typeof setTimeout>; endsAt: number; settle: () => void } | null = null;
 
+  /** Whether a pause or stop is still fading out: no longer playing, and still heard. */
+  get isFadingOut(): boolean { return this.settling !== null; }
+
   /**
    * Fades the output to silence, then runs `settle` on the element: pausing it
    * at once would cut the fade off. A stop asked for while the output is
@@ -823,7 +827,7 @@ export class MusicPlayerService {
 
   /** Call when continuous scrubbing begins — dims to 20 % so seeks are quiet. */
   beginScrub(): void {
-    if (!this.gainNode || !this.audioCtx) return;
+    if (!this.gainNode || !this.audioCtx || this.settling) return;
     const now = this.audioCtx.currentTime;
     this.gainNode.gain.cancelScheduledValues(now);
     this.gainNode.gain.setValueAtTime(this.volumeGain() * 0.2, now);
@@ -831,7 +835,7 @@ export class MusicPlayerService {
 
   /** Restore full volume when scrubbing ends. */
   endScrub(): void {
-    if (!this.gainNode || !this.audioCtx) return;
+    if (!this.gainNode || !this.audioCtx || this.settling) return;
     const now = this.audioCtx.currentTime;
     this.gainNode.gain.cancelScheduledValues(now);
     this.gainNode.gain.setValueAtTime(this.volumeGain(), now);

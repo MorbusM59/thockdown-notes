@@ -2,7 +2,8 @@
  * The page verifyMusicTransport.mjs drives: the real AudioControls and the
  * real MusicPlayerService over a music library held in memory, with a parent
  * that starts and ends a scheduled run's music as App.tsx does. Every song is
- * the same quiet tone; a file whose name holds "missing" fails to load.
+ * the same quiet tone; a file whose name holds "missing" is gone, and one whose
+ * name holds "unreachable" fails to load though it may still exist.
  */
 import { useEffect, useRef, useState, type ComponentProps } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -34,7 +35,7 @@ Object.defineProperty(HTMLMediaElement.prototype, 'src', {
   get() { return source.get!.call(this) as string },
   set(this: HTMLMediaElement, url: string) {
     if (!elements.includes(this)) elements.push(this)
-    source.set!.call(this, url === '' ? '' : url.includes('missing') ? '/missing.mp3' : tone)
+    source.set!.call(this, url === '' ? '' : /missing|unreachable/.test(url) ? '/missing.mp3' : tone)
   },
 })
 
@@ -109,8 +110,8 @@ function Parent({ setup }: { setup: Setup }) {
 }
 
 Object.assign(window, {
-  song: (id: number, setIds: number[], name = 'song') => ({
-    id, filePath: `/m/${String(id).padStart(2, '0')}-${name}.mp3`, title: `t${id}`, artist: '', album: '', setIds, due: id, likes: 0,
+  song: (id: number, setIds: number[], name = 'song', likes = 0) => ({
+    id, filePath: `/m/${String(id).padStart(2, '0')}-${name}.mp3`, title: `t${id}`, artist: '', album: '', setIds, due: id, likes,
     durationSec: SONG_SEC, customTags: [], embeddedTags: [],
   }),
   start: (setup: Setup) => { songs = setup.songs; createRoot(document.getElementById('root')!).render(<Parent setup={setup} />) },
@@ -118,12 +119,14 @@ Object.assign(window, {
   controls,
   lose: (id: number) => { songs = songs.map((song) => (song.id === id ? { ...song, filePath: '/m/missing.mp3' } : song)) },
   seek: (seconds: number) => musicPlayerService.setCurrentTime(seconds),
+  seekFaded: (seconds: number) => musicPlayerService.seekWithFade(seconds),
   state: () => ({
     song: readNowPlaying().song?.id ?? null,
     playing: readNowPlaying().musicPlaying,
     sounding: elements.filter((element) => !element.paused && !element.error && element.currentTime > 0).length,
     file: musicPlayerService.filePath,
     at: musicPlayerService.currentTime,
+    gain: (musicPlayerService as unknown as { gainNode: GainNode | null }).gainNode?.gain.value ?? 0,
     saved: { ...playback.current },
     slots: controls.slots,
     library: songs.map((song) => song.id),

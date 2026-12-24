@@ -260,7 +260,7 @@ import {
   type UiFontKey,
 } from '@thockdown/look/uiTypography'
 import { getActiveSectionHandle, type SectionHandle } from './editorSection/sectionRegistry'
-import { type TextDecorationFormat } from './editorSection/useMarkdownFormattingToolbar'
+import type { TextDecorationFormat } from './editor/ToolbarTransforms'
 import {
   createPreviewMarkdownComponents,
   PREVIEW_MARKDOWN_REMARK_PLUGINS,
@@ -3142,6 +3142,11 @@ function App() {
   shownLayoutsRef.current = { entries: uiLoadoutEntries, mode: uiMode }
   const liveLayoutSignatureRef = useRef(currentUiLoadoutSignature)
   liveLayoutSignatureRef.current = currentUiLoadoutSignature
+  /** New rows under the same look. Readable at once: the next action may start before the render that shows them. */
+  const setShownLayoutEntries = useCallback((entries: UiLoadoutEntry[]) => {
+    shownLayoutsRef.current = { ...shownLayoutsRef.current, entries }
+    setUiLoadoutEntries(entries)
+  }, [])
   const layoutTarget = useCallback(() => layoutTargetRef.current ?? shownLayoutsRef.current, [])
   const lookSwitchTicketRef = useRef(0)
   /**
@@ -3158,11 +3163,11 @@ function App() {
     try {
       const { entries } = await window.thockdownLoadouts.edit(pending.id, pending.payload)
       if (layoutTargetRef.current) layoutTargetRef.current = { ...layoutTargetRef.current, entries }
-      else setUiLoadoutEntries(entries)
+      else setShownLayoutEntries(entries)
     } catch (error) {
       console.error('Failed to edit a UI layout', error)
     }
-  }, [])
+  }, [setShownLayoutEntries])
 
   const showLayouts = useCallback((change: Partial<LayoutTarget>) => {
     const target = { ...layoutTarget(), ...change }
@@ -3222,7 +3227,7 @@ function App() {
         if (!result) return
         const { entries } = result
         const active = activeLayoutOf({ ...layoutTarget(), entries })
-        if (!layoutTargetRef.current && active?.signature === liveLayoutSignatureRef.current) setUiLoadoutEntries(entries)
+        if (!layoutTargetRef.current && active?.signature === liveLayoutSignatureRef.current) setShownLayoutEntries(entries)
         else showLayouts({ entries })
       } catch (error) {
         console.error('Failed to change UI layouts', error)
@@ -3230,7 +3235,7 @@ function App() {
     }
     layoutActionsRef.current = layoutActionsRef.current.then(run)
     return layoutActionsRef.current
-  }, [flushLayoutEdit, layoutTarget, showLayouts])
+  }, [flushLayoutEdit, layoutTarget, showLayouts, setShownLayoutEntries])
 
   const selectLoadoutPreset = useCallback((id: number) => changeLoadouts((api) => api.setActive(id)), [changeLoadouts])
   const createLoadout = useCallback(() => changeLoadouts((api, { mode }) => api.create(mode)), [changeLoadouts])

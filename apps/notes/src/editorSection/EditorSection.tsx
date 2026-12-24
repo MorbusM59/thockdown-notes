@@ -462,10 +462,8 @@ export function EditorSection(rawProps: EditorSectionProps) {
    */
   const markdownInlineCacheRef = useRef<InlineStateLineCache | null>(null)
   const markdownEditRef = useRef<{ previousText: string; edit: EditorTextEdit } | null>(null)
-  const buildTextDecorationTransformRef = useRef<(text: string, selection: import('../editor/EditorContract').EditorSelectionState, format: 'bold' | 'italic' | 'strikethrough') => import('../editor/EditorContract').EditorTransformResult | null>(() => null)
-  const buildToggleCurrentLineHeadingTransformRef = useRef<(text: string, selection: import('../editor/EditorContract').EditorSelectionState) => import('../editor/EditorContract').EditorTransformResult | null>(() => null)
-  const buildToggleBulletedListTransformRef = useRef<(text: string, selection: import('../editor/EditorContract').EditorSelectionState) => import('../editor/EditorContract').EditorTransformResult | null>(() => null)
-  const buildToggleNumberedListTransformRef = useRef<(text: string, selection: import('../editor/EditorContract').EditorSelectionState) => import('../editor/EditorContract').EditorTransformResult | null>(() => null)
+  /** The level a heading gets where none stands above it (ToolbarTransforms.ts's toggleLineHeading). */
+  const lastHeadlineLevelRef = useRef(1)
   const sectionContainerRef = useRef<HTMLDivElement | null>(null)
   const tabbarGridRef = useRef<HTMLElement | null>(null)
   /** See useEditorSectionMount's UseEditorSectionMountOptions doc comment -- written below, once useNoteSnapshotTimeline resolves the previewed snapshot's content. */
@@ -516,10 +514,7 @@ export function EditorSection(rawProps: EditorSectionProps) {
     publishText,
     queueAppStateSave: queueAppStateSaveStable,
     updateActiveNoteTitlePreview: updateActiveNoteTitlePreviewStable,
-    buildTextDecorationTransformRef,
-    buildToggleCurrentLineHeadingTransformRef,
-    buildToggleBulletedListTransformRef,
-    buildToggleNumberedListTransformRef,
+    lastHeadlineLevelRef,
     sectionContainerRef,
     previewedSnapshotRef,
     previewBlockSplitCacheRef,
@@ -1708,10 +1703,7 @@ export function EditorSection(rawProps: EditorSectionProps) {
     markdownEditRef,
     latestEditorSelectionRef,
     applyProgrammaticEditorText,
-    buildTextDecorationTransformRef,
-    buildToggleCurrentLineHeadingTransformRef,
-    buildToggleBulletedListTransformRef,
-    buildToggleNumberedListTransformRef,
+    lastHeadlineLevelRef,
     getLinkTargetPrefill,
     onAnchorCreated: handleAnchorCreated,
     tableOfContentsLevels,

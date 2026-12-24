@@ -433,25 +433,31 @@ export const AudioControls = memo(function AudioControls({
     const failedIds = new Set<number>()
     let failedId = failed?.id ?? null
     let leftId = failedId ?? currentSongRef.current?.id ?? null
+    const goneIds = new Set<number>()
     for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
       const next = await window.thockdownAudioPlayer?.nextSong(playedPool(), leftId) ?? null
       tracePool(() => `next (attempt ${attempt}, left #${leftId ?? '-'}, ${poolQueryText()}): ${traceSong(next)}`)
       if (failedId !== null) {
         failedIds.add(failedId)
-        await purgeMissingSong(failedId)
+        if (await purgeMissingSong(failedId)) goneIds.add(failedId)
         failedId = null
       }
       if (!next) {
         // An empty pool (no active set, a filter nothing matches) pauses with the song
         // kept, from its beginning: the next play starts it again (Joe, 2026-12-17).
-        const kept = currentSongRef.current
+        // A song just dropped from the library is not kept.
+        const kept = currentSongRef.current && !goneIds.has(currentSongRef.current.id) ? currentSongRef.current : null
+        setCurrentSong(kept)
         cueRef.current = kept ? { songId: kept.id, positionSec: 0 } : null
         musicPlayerService.pause()
         markPlaying(false)
         return
       }
-      // Every song the pool has left to offer has failed.
-      if (failedIds.has(next.id)) break
+      // It failed a moment ago, but a favoured song returns to the queue ahead of others not tried yet.
+      if (failedIds.has(next.id)) {
+        leftId = next.id
+        continue
+      }
       if (next.id === currentSongRef.current?.id && next.filePath === musicPlayerService.filePath) {
         // A pool of one: next is this song from its start again.
         if (musicPlayerService.isPlaying) {
@@ -582,7 +588,8 @@ export const AudioControls = memo(function AudioControls({
   // ---------------------------------------------------------------- play / stop
 
   const pauseMusic = useCallback((fadeSec?: number) => {
-    if (!isPlayingRef.current) return
+    // Music on its way out over a long fade is no longer playing, but a pause still silences it now.
+    if (!isPlayingRef.current && !musicPlayerService.isFadingOut) return
     musicPlayerService.pause(fadeSec)
     markPlaying(false)
   }, [markPlaying])

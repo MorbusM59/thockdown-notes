@@ -1,20 +1,23 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import type { MutableRefObject } from 'react'
-import { isOffsetInFencedCodeBlock, resolveLineBounds, resolveMarkdownSelectionContext, resolveMarkdownSelectionContextIncremental, type InlineStateLineCache } from '../editor/MarkdownContext'
+import { isOffsetInFencedCodeBlock, resolveMarkdownSelectionContextIncremental, type InlineStateLineCache } from '../editor/MarkdownContext'
 import { isTableLine } from '../editor/MarkdownTable'
 import { resolveTableToolbarTransform } from '../editor/MarkdownTableTransforms'
 import type { EditorSelectionState, EditorTextEdit, EditorTransformResult } from '../editor/EditorContract'
-import { buildTransformResult, collapsedSelectionAt } from '../editor/TransformResult'
+import {
+  applyHeadingLevel,
+  insertHorizontalRule as horizontalRuleTransform,
+  toggleBlockquoteLines,
+  toggleCodeBlock,
+  toggleLineHeading,
+  toggleList,
+  toggleTextDecoration,
+  toggleWrappedMarker,
+  type ListKind,
+  type TextDecorationFormat,
+} from '../editor/ToolbarTransforms'
 import { slugifyAnchorId } from '../shared/tableOfContentsText'
 import { insertTableOfContentsBlock, noteHasTableOfContents, removeTableOfContents, type TableOfContentsLevels } from '../editor/noteTableOfContents'
-
-export type TextDecorationFormat = 'bold' | 'italic' | 'strikethrough'
-
-const TEXT_DECORATION_MARKERS: Record<TextDecorationFormat, { open: string; close: string }> = {
-  bold: { open: '**', close: '**' },
-  italic: { open: '*', close: '*' },
-  strikethrough: { open: '~~', close: '~~' },
-}
 
 export interface UseMarkdownFormattingToolbarOptions {
   activeNoteId: string | null
@@ -24,14 +27,11 @@ export interface UseMarkdownFormattingToolbarOptions {
   editorSelection: EditorSelectionState
   latestEditorSelectionRef: MutableRefObject<EditorSelectionState>
   applyProgrammaticEditorText: (nextText: string, selectionStart?: number, selectionEnd?: number) => void
-  /** Consumed by useEditorSectionMount, which is called earlier than these builders are defined -- see the handover doc's Gotcha #2. This hook keeps the refs current via a plain assignment, same as before the relocation. */
   /** The section's shared markdown inline-state cache and the edit that produced the current text -- see EditorSection.tsx, which owns them, and useEditorSectionMount, which writes them. */
   markdownInlineCacheRef: MutableRefObject<InlineStateLineCache | null>
   markdownEditRef: MutableRefObject<{ previousText: string; edit: EditorTextEdit } | null>
-  buildTextDecorationTransformRef: MutableRefObject<(text: string, selection: EditorSelectionState, format: TextDecorationFormat) => EditorTransformResult | null>
-  buildToggleCurrentLineHeadingTransformRef: MutableRefObject<(text: string, selection: EditorSelectionState) => EditorTransformResult | null>
-  buildToggleBulletedListTransformRef: MutableRefObject<(text: string, selection: EditorSelectionState) => EditorTransformResult | null>
-  buildToggleNumberedListTransformRef: MutableRefObject<(text: string, selection: EditorSelectionState) => EditorTransformResult | null>
+  /** The level a heading gets where none stands above it: the last one the caret was in or a button applied. Shared with the heading shortcut (useEditorSectionMount). */
+  lastHeadlineLevelRef: MutableRefObject<number>
   /** Builds "Insert Link"'s prefilled target, read fresh on every call -- see App.tsx's `getLinkTargetPrefill` doc comment. Optional so this hook stays usable without it (falls back to the old literal `url` placeholder). */
   getLinkTargetPrefill?: () => string
   /** Fired with the freshly-generated anchor id whenever applyAnchor sets one, so the caller can remember where it lives for later link prefills. */
@@ -73,12 +73,9 @@ export interface UseMarkdownFormattingToolbarResult {
 
 /**
  * The markdown formatting toolbar's logic (bold/italic/strikethrough,
- * headings, lists, checklist, blockquote, code, link, horizontal rule) --
- * extracted verbatim from App.tsx with zero behavior change, as the first
- * of several remaining section-scoped clusters identified during the
- * split-view effort's reconnaissance pass. Pure text/selection transforms
- * with no DOM or timing dependencies, which is what makes this the
- * lowest-risk cluster to relocate first.
+ * headings, lists, checklist, blockquote, code, link, horizontal rule): which
+ * formats the caret is in, and the buttons' actions, each a transform of
+ * editor/ToolbarTransforms.ts applied to the note.
  */
 export function useMarkdownFormattingToolbar({
   activeNoteId,
@@ -89,27 +86,11 @@ export function useMarkdownFormattingToolbar({
   applyProgrammaticEditorText,
   markdownInlineCacheRef,
   markdownEditRef,
-  buildTextDecorationTransformRef,
-  buildToggleCurrentLineHeadingTransformRef,
-  buildToggleBulletedListTransformRef,
-  buildToggleNumberedListTransformRef,
+  lastHeadlineLevelRef,
   getLinkTargetPrefill,
   onAnchorCreated,
   tableOfContentsLevels: { titleLevel: tocTitleLevel, tocLevel },
 }: UseMarkdownFormattingToolbarOptions): UseMarkdownFormattingToolbarResult {
-  const lastHeadlineLevelRef = useRef<1 | 2 | 3 | 4 | 5 | 6>(1)
-
-  const isSelectionWrappedBy = useCallback((text: string, selection: EditorSelectionState, open: string, close: string) => {
-    const start = Math.max(0, Math.min(selection.start, text.length))
-    const end = Math.max(start, Math.min(selection.end, text.length))
-
-    return (
-      start >= open.length &&
-      text.slice(start - open.length, start) === open &&
-      text.slice(end, end + close.length) === close
-    )
-  }, [])
-
   // This memo re-runs on literally every keystroke (the text version
   // changes each edit) to keep the toolbar's active-format highlighting
   // live -- resolveMarkdownSelectionContext's inline-state/line-index scan
@@ -199,611 +180,51 @@ export function useMarkdownFormattingToolbar({
 
   useEffect(() => {
     if (activeHeadingLevel > 0) {
-      lastHeadlineLevelRef.current = activeHeadingLevel as 1 | 2 | 3 | 4 | 5 | 6
+      lastHeadlineLevelRef.current = activeHeadingLevel
     }
-  }, [activeHeadingLevel])
+  }, [activeHeadingLevel, lastHeadlineLevelRef])
 
-  const buildTextDecorationTransform = useCallback((
-    sourceText: string,
-    baseSelection: EditorSelectionState,
-    format: TextDecorationFormat,
-  ): EditorTransformResult | null => {
-    const marker = TEXT_DECORATION_MARKERS[format]
-    const selectionStart = Math.max(0, Math.min(baseSelection.start, sourceText.length))
-    const selectionEnd = Math.max(selectionStart, Math.min(baseSelection.end, sourceText.length))
-
-    const isWordChar = (char: string) => /[A-Za-z0-9_]/.test(char)
-    let start = selectionStart
-    let end = selectionEnd
-
-    if (baseSelection.isCollapsed) {
-      let left = selectionStart
-      let right = selectionStart
-
-      while (left > 0 && isWordChar(sourceText[left - 1])) {
-        left -= 1
-      }
-      while (right < sourceText.length && isWordChar(sourceText[right])) {
-        right += 1
-      }
-
-      if (right > left) {
-        start = left
-        end = right
-      }
-    }
-
-    const selectionForOperation: EditorSelectionState = {
-      anchor: start,
-      focus: end,
-      start,
-      end,
-      isCollapsed: start === end,
-    }
-
-    const inlineContext = resolveMarkdownSelectionContext(sourceText, selectionForOperation).inline
-    const isFormatActive = (
-      (format === 'bold' && inlineContext.inBold)
-      || (format === 'italic' && inlineContext.inItalic)
-      || (format === 'strikethrough' && inlineContext.inStrikethrough)
-    )
-    const hasWrapping = isSelectionWrappedBy(sourceText, selectionForOperation, marker.open, marker.close)
-
-    // Both branches rewrite one contiguous span around the operated
-    // selection -- the markers plus the text between them -- so each is a
-    // single edit range rather than a new document to diff.
-    if (isFormatActive && hasWrapping) {
-      const editFrom = start - marker.open.length
-      const editTo = end + marker.close.length
-      const nextEnd = editFrom + (end - start)
-      return buildTransformResult(
-        sourceText,
-        { from: editFrom, to: editTo, insert: sourceText.slice(start, end) },
-        {
-          anchor: editFrom,
-          focus: nextEnd,
-          start: editFrom,
-          end: nextEnd,
-          isCollapsed: editFrom === nextEnd,
-        },
-      )
-    }
-
-    const edit = {
-      from: start,
-      to: end,
-      insert: `${marker.open}${sourceText.slice(start, end)}${marker.close}`,
-    }
-
-    if (selectionForOperation.isCollapsed) {
-      const cursor = start + marker.open.length
-      return buildTransformResult(sourceText, edit, collapsedSelectionAt(cursor))
-    }
-
-    const nextStart = start + marker.open.length
-    const nextEnd = nextStart + (end - start)
-    return buildTransformResult(sourceText, edit, {
-      anchor: nextStart,
-      focus: nextEnd,
-      start: nextStart,
-      end: nextEnd,
-      isCollapsed: false,
-    })
-  }, [isSelectionWrappedBy])
-  buildTextDecorationTransformRef.current = buildTextDecorationTransform
-
-  const applyTextDecoration = useCallback((format: TextDecorationFormat) => {
+  /** Applies one of the toolbar's transforms to the note at its selection. */
+  const applyTransform = useCallback((transform: (text: string, selection: EditorSelectionState) => EditorTransformResult) => {
     if (!activeNoteId) return
-
-    const next = buildTextDecorationTransform(readEditorText(), editorSelection, format)
-    if (!next) return
-
+    const next = transform(readEditorText(), latestEditorSelectionRef.current)
     applyProgrammaticEditorText(next.text, next.selection.anchor, next.selection.focus)
-  }, [activeNoteId, applyProgrammaticEditorText, buildTextDecorationTransform, readEditorText, editorSelection])
+  }, [activeNoteId, applyProgrammaticEditorText, latestEditorSelectionRef, readEditorText])
 
-  const resolveSelectionBoundsFromSelection = useCallback((text: string, selection: EditorSelectionState) => {
-    const start = Math.max(0, Math.min(selection.start, text.length))
-    const end = Math.max(start, Math.min(selection.end, text.length))
-    return { start, end }
-  }, [])
-
-  const resolveSelectionBounds = useCallback((text: string) => {
-    return resolveSelectionBoundsFromSelection(text, editorSelection)
-  }, [editorSelection, resolveSelectionBoundsFromSelection])
-
-  const applyWrappedMarker = useCallback((open: string, close: string, collapsedPlaceholder = '') => {
-    if (!activeNoteId) return
-
-    const sourceText = readEditorText()
-    const { start, end } = resolveSelectionBounds(sourceText)
-    const hasWrapping = isSelectionWrappedBy(sourceText, editorSelection, open, close)
-
-    if (hasWrapping) {
-      const unwrapped = `${sourceText.slice(0, start - open.length)}${sourceText.slice(start, end)}${sourceText.slice(end + close.length)}`
-      const nextStart = start - open.length
-      const nextEnd = nextStart + (end - start)
-      applyProgrammaticEditorText(unwrapped, nextStart, nextEnd)
-      return
-    }
-
-    if (editorSelection.isCollapsed && collapsedPlaceholder.length > 0) {
-      const nextText = `${sourceText.slice(0, start)}${open}${collapsedPlaceholder}${close}${sourceText.slice(end)}`
-      const nextStart = start + open.length
-      const nextEnd = nextStart + collapsedPlaceholder.length
-      applyProgrammaticEditorText(nextText, nextStart, nextEnd)
-      return
-    }
-
-    const nextText = `${sourceText.slice(0, start)}${open}${sourceText.slice(start, end)}${close}${sourceText.slice(end)}`
-    if (editorSelection.isCollapsed) {
-      const cursor = start + open.length
-      applyProgrammaticEditorText(nextText, cursor, cursor)
-      return
-    }
-
-    const nextStart = start + open.length
-    const nextEnd = nextStart + (end - start)
-    applyProgrammaticEditorText(nextText, nextStart, nextEnd)
-  }, [activeNoteId, applyProgrammaticEditorText, readEditorText, editorSelection, isSelectionWrappedBy, resolveSelectionBounds])
-
-  const resolveLineRange = resolveLineBounds
-
-  const transformSelectedLinesForSelection = useCallback((
-    sourceText: string,
-    baseSelection: EditorSelectionState,
-    transform: (line: string, index: number) => string,
-    remapLocalOffsetInLine?: (params: {
-      lineIndex: number
-      oldLine: string
-      newLine: string
-      localOffsetInLine: number
-    }) => number,
-  ): EditorTransformResult => {
-    const start = Math.max(0, Math.min(baseSelection.start, sourceText.length))
-    const end = Math.max(start, Math.min(baseSelection.end, sourceText.length))
-    const { lineStart, lineEndExclusive } = resolveLineRange(sourceText, start, end)
-    const selectedBlock = sourceText.slice(lineStart, lineEndExclusive)
-    const lines = selectedBlock.split('\n')
-    const nextLines = lines.map((line, index) => transform(line, index))
-    const nextBlock = nextLines.join('\n')
-
-    const lengthDelta = nextBlock.length - selectedBlock.length
-    const remapOffset = (offset: number) => {
-      if (offset <= lineStart) {
-        return offset
-      }
-      if (offset >= lineEndExclusive) {
-        return offset + lengthDelta
-      }
-
-      const localOffset = offset - lineStart
-      let oldCursor = 0
-      let newCursor = 0
-
-      for (let index = 0; index < lines.length; index += 1) {
-        const oldLineLength = lines[index].length
-        const newLineLength = nextLines[index].length
-        const oldLineEnd = oldCursor + oldLineLength
-        const isLastLine = index === lines.length - 1
-
-        if (localOffset < oldLineEnd) {
-          const localOffsetInLine = localOffset - oldCursor
-          const remappedLocalOffset = remapLocalOffsetInLine
-            ? remapLocalOffsetInLine({
-                lineIndex: index,
-                oldLine: lines[index],
-                newLine: nextLines[index],
-                localOffsetInLine,
-              })
-            : localOffsetInLine
-          return lineStart + newCursor + Math.min(Math.max(0, remappedLocalOffset), newLineLength)
-        }
-
-        if (localOffset === oldLineEnd) {
-          return lineStart + newCursor + newLineLength
-        }
-
-        if (!isLastLine) {
-          const oldNewlineOffset = oldLineEnd + 1
-          const newNewlineOffset = newCursor + newLineLength + 1
-          if (localOffset === oldNewlineOffset) {
-            return lineStart + newNewlineOffset
-          }
-
-          oldCursor = oldNewlineOffset
-          newCursor = newNewlineOffset
-          continue
-        }
-
-        return lineStart + newCursor + newLineLength
-      }
-
-      return lineStart + nextBlock.length
-    }
-
-    // Every line this rewrites lies inside [lineStart, lineEndExclusive), so
-    // the transformed block IS the edit -- no whole-document diff needed to
-    // find out where it landed.
-    const nextLength = sourceText.length + lengthDelta
-    const nextAnchor = Math.max(0, Math.min(nextLength, remapOffset(baseSelection.anchor)))
-    const nextFocus = Math.max(0, Math.min(nextLength, remapOffset(baseSelection.focus)))
-    return buildTransformResult(
-      sourceText,
-      { from: lineStart, to: lineEndExclusive, insert: nextBlock },
-      {
-        anchor: nextAnchor,
-        focus: nextFocus,
-        start: Math.min(nextAnchor, nextFocus),
-        end: Math.max(nextAnchor, nextFocus),
-        isCollapsed: nextAnchor === nextFocus,
-      },
-    )
-  }, [resolveLineRange])
-
-  const transformSelectedLines = useCallback((transform: (line: string, index: number) => string) => {
-    if (!activeNoteId) return
-
-    const sourceText = readEditorText()
-    const next = transformSelectedLinesForSelection(sourceText, latestEditorSelectionRef.current, transform)
-    applyProgrammaticEditorText(next.text, next.selection.anchor, next.selection.focus)
-  }, [
-    activeNoteId,
-    applyProgrammaticEditorText,
-    readEditorText,
-    latestEditorSelectionRef,
-    transformSelectedLinesForSelection,
-  ])
+  const applyTextDecoration = useCallback((format: TextDecorationFormat) => (
+    applyTransform((text, selection) => toggleTextDecoration(text, selection, format))
+  ), [applyTransform])
 
   const applyHeading = useCallback((level: 1 | 2 | 3 | 4 | 5 | 6) => {
     lastHeadlineLevelRef.current = level
-    const headingPrefix = `${'#'.repeat(level)} `
+    applyTransform((text, selection) => applyHeadingLevel(text, selection, level))
+  }, [applyTransform, lastHeadlineLevelRef])
 
-    transformSelectedLines((line) => {
-      const withoutAnyHeading = line.replace(/^#{1,6}\s+/, '')
-      const alreadyAtLevel = line.startsWith(headingPrefix)
-      return alreadyAtLevel ? withoutAnyHeading : `${headingPrefix}${withoutAnyHeading}`
-    })
-  }, [transformSelectedLines])
+  const toggleCurrentLineHeading = useCallback(() => (
+    applyTransform((text, selection) => toggleLineHeading(text, selection, lastHeadlineLevelRef.current))
+  ), [applyTransform, lastHeadlineLevelRef])
 
-  const buildToggleCurrentLineHeadingTransform = useCallback((
-    sourceText: string,
-    baseSelection: EditorSelectionState,
-  ): EditorTransformResult | null => {
-    const clampOffset = (offset: number) => Math.max(0, Math.min(offset, sourceText.length))
-    const caret = clampOffset(baseSelection.focus)
-    const lineStart = sourceText.lastIndexOf('\n', Math.max(0, caret - 1)) + 1
-    const lineEndNewline = sourceText.indexOf('\n', caret)
-    const lineEndExclusive = lineEndNewline === -1 ? sourceText.length : lineEndNewline
-    const lineText = sourceText.slice(lineStart, lineEndExclusive)
-
-    const currentHeadingPrefixMatch = lineText.match(/^(#{1,6}\s*)/)
-    if (currentHeadingPrefixMatch) {
-      const removedPrefix = currentHeadingPrefixMatch[1]
-      const removedLength = removedPrefix.length
-      const nextLineText = lineText.slice(removedLength)
-
-      const remapOffset = (offset: number) => {
-        const safeOffset = clampOffset(offset)
-        if (safeOffset <= lineStart) return safeOffset
-        if (safeOffset <= lineStart + removedLength) return lineStart
-        return safeOffset - removedLength
-      }
-
-      const nextLength = sourceText.length - removedLength
-      const nextAnchor = Math.max(0, Math.min(nextLength, remapOffset(baseSelection.anchor)))
-      const nextFocus = Math.max(0, Math.min(nextLength, remapOffset(baseSelection.focus)))
-      return buildTransformResult(
-        sourceText,
-        { from: lineStart, to: lineEndExclusive, insert: nextLineText },
-        {
-          anchor: nextAnchor,
-          focus: nextFocus,
-          start: Math.min(nextAnchor, nextFocus),
-          end: Math.max(nextAnchor, nextFocus),
-          isCollapsed: nextAnchor === nextFocus,
-        },
-      )
-    }
-
-    let searchLineEnd = lineStart > 0 ? lineStart - 1 : -1
-    let inheritedPrefix: string | null = null
-
-    while (searchLineEnd >= 0) {
-      const searchLineStart = sourceText.lastIndexOf('\n', Math.max(0, searchLineEnd - 1)) + 1
-      const previousLine = sourceText.slice(searchLineStart, searchLineEnd + 1)
-      const previousHeadingPrefixMatch = previousLine.match(/^(#{1,6}\s*)/)
-      if (previousHeadingPrefixMatch) {
-        inheritedPrefix = previousHeadingPrefixMatch[1]
-        break
-      }
-
-      if (searchLineStart === 0) {
-        break
-      }
-      searchLineEnd = searchLineStart - 2
-    }
-
-    if (!inheritedPrefix) {
-      inheritedPrefix = `${'#'.repeat(lastHeadlineLevelRef.current)} `
-    }
-
-    const addedLength = inheritedPrefix.length
-    const nextLineText = `${inheritedPrefix}${lineText}`
-
-    const remapOffset = (offset: number) => {
-      const safeOffset = clampOffset(offset)
-      if (safeOffset <= lineStart) return safeOffset
-      return safeOffset + addedLength
-    }
-
-    const nextLength = sourceText.length + addedLength
-    const nextAnchor = Math.max(0, Math.min(nextLength, remapOffset(baseSelection.anchor)))
-    const nextFocus = Math.max(0, Math.min(nextLength, remapOffset(baseSelection.focus)))
-    return buildTransformResult(
-      sourceText,
-      { from: lineStart, to: lineEndExclusive, insert: nextLineText },
-      {
-        anchor: nextAnchor,
-        focus: nextFocus,
-        start: Math.min(nextAnchor, nextFocus),
-        end: Math.max(nextAnchor, nextFocus),
-        isCollapsed: nextAnchor === nextFocus,
-      },
-    )
-  }, [])
-  buildToggleCurrentLineHeadingTransformRef.current = buildToggleCurrentLineHeadingTransform
-
-  const toggleCurrentLineHeading = useCallback(() => {
-    if (!activeNoteId) return
-
-    const sourceText = readEditorText()
-    const next = buildToggleCurrentLineHeadingTransform(sourceText, latestEditorSelectionRef.current)
-    if (!next) return
-    applyProgrammaticEditorText(next.text, next.selection.anchor, next.selection.focus)
-  }, [
-    activeNoteId,
-    applyProgrammaticEditorText,
-    buildToggleCurrentLineHeadingTransform,
-    readEditorText,
-    latestEditorSelectionRef,
-  ])
-
-  /**
-   * The list buttons' answer for a selection of nothing but blank lines --
-   * most often a caret on an empty line. Everywhere else a blank line inside
-   * the selection is a paragraph gap and is deliberately left alone, but
-   * when the blank lines are ALL there is, pressing the button can only mean
-   * "start a list here": each line gets the marker (after any whitespace it
-   * already has, which is its indentation) and the caret goes after the
-   * marker, ready to type the item. Null when any selected line has text, so
-   * the caller's ordinary per-line toggle runs.
-   */
-  const startListOnBlankLines = useCallback((
-    sourceText: string,
-    baseSelection: EditorSelectionState,
-    markerForLine: (index: number) => string,
-  ): EditorTransformResult | null => {
-    const { start, end } = resolveSelectionBoundsFromSelection(sourceText, baseSelection)
-    const { lineStart, lineEndExclusive } = resolveLineRange(sourceText, start, end)
-    const lines = sourceText.slice(lineStart, lineEndExclusive).split('\n')
-    if (!lines.every((line) => line.trim().length === 0)) return null
-    const insert = lines.map((line, index) => `${line}${markerForLine(index)}`).join('\n')
-    return buildTransformResult(
-      sourceText,
-      { from: lineStart, to: lineEndExclusive, insert },
-      collapsedSelectionAt(lineStart + insert.length),
-    )
-  }, [resolveLineRange, resolveSelectionBoundsFromSelection])
-
-  const buildToggleBulletedListTransform = useCallback((
-    sourceText: string,
-    baseSelection: EditorSelectionState,
-  ): EditorTransformResult => {
-    const bulletPattern = /^(\s*(?:>\s*)*)([-*+])\s+/
-    const numberedPattern = /^(\s*(?:>\s*)*)(\d+[.)])\s+/
-
-    const splitListPrefix = (line: string) => {
-      const quotePrefixMatch = line.match(/^(\s*(?:>\s*)*)/)
-      const quotePrefix = quotePrefixMatch ? quotePrefixMatch[1] : ''
-      const remainder = line.slice(quotePrefix.length)
-      const withoutListMarker = remainder.replace(/^(?:[-*+]|\d+[.)])\s+/, '')
-      return { quotePrefix, withoutListMarker }
-    }
-
-    const { start, end } = resolveSelectionBoundsFromSelection(sourceText, baseSelection)
-    const { lineStart, lineEndExclusive } = resolveLineRange(sourceText, start, end)
-    const lines = sourceText.slice(lineStart, lineEndExclusive).split('\n')
-    const onBlankLines = startListOnBlankLines(sourceText, baseSelection, () => '- ')
-    if (onBlankLines) return onBlankLines
-    const allBulleted = lines.every((line) => line.trim().length === 0 || bulletPattern.test(line))
-
-    const resolveContentStart = (line: string) => {
-      const match = line.match(/^(\s*(?:>\s*)*)(?:[-*+]|\d+[.)])\s+/)
-      if (match) return match[0].length
-      const quotePrefixMatch = line.match(/^(\s*(?:>\s*)*)/)
-      return quotePrefixMatch ? quotePrefixMatch[0].length : 0
-    }
-
-    return transformSelectedLinesForSelection(sourceText, baseSelection, (line) => {
-      if (line.trim().length === 0) return line
-      const { quotePrefix, withoutListMarker } = splitListPrefix(line)
-      if (allBulleted) {
-        return bulletPattern.test(line) ? `${quotePrefix}${withoutListMarker}` : line
-      }
-
-      const hadNumberedMarker = numberedPattern.test(line)
-      const hadBulletedMarker = bulletPattern.test(line)
-      if (hadBulletedMarker || hadNumberedMarker) {
-        return `${quotePrefix}- ${withoutListMarker}`
-      }
-
-      return `${quotePrefix}- ${withoutListMarker}`
-    }, ({ oldLine, newLine, localOffsetInLine }) => {
-      const oldContentStart = resolveContentStart(oldLine)
-      const newContentStart = resolveContentStart(newLine)
-
-      if (localOffsetInLine <= oldContentStart) {
-        return Math.min(localOffsetInLine, newContentStart)
-      }
-
-      return localOffsetInLine + (newContentStart - oldContentStart)
-    })
-  }, [resolveLineRange, resolveSelectionBoundsFromSelection, startListOnBlankLines, transformSelectedLinesForSelection])
-  buildToggleBulletedListTransformRef.current = buildToggleBulletedListTransform
-
-  const buildToggleNumberedListTransform = useCallback((
-    sourceText: string,
-    baseSelection: EditorSelectionState,
-  ): EditorTransformResult => {
-    const numberedPattern = /^(\s*(?:>\s*)*)(\d+[.)])\s+/
-    const bulletPattern = /^(\s*(?:>\s*)*)([-*+])\s+/
-
-    const splitListPrefix = (line: string) => {
-      const quotePrefixMatch = line.match(/^(\s*(?:>\s*)*)/)
-      const quotePrefix = quotePrefixMatch ? quotePrefixMatch[1] : ''
-      const remainder = line.slice(quotePrefix.length)
-      const withoutListMarker = remainder.replace(/^(?:[-*+]|\d+[.)])\s+/, '')
-      return { quotePrefix, withoutListMarker }
-    }
-
-    const { start, end } = resolveSelectionBoundsFromSelection(sourceText, baseSelection)
-    const { lineStart, lineEndExclusive } = resolveLineRange(sourceText, start, end)
-    const lines = sourceText.slice(lineStart, lineEndExclusive).split('\n')
-    const onBlankLines = startListOnBlankLines(sourceText, baseSelection, (index) => `${index + 1}. `)
-    if (onBlankLines) return onBlankLines
-    const allNumbered = lines.every((line) => line.trim().length === 0 || numberedPattern.test(line))
-
-    const resolveContentStart = (line: string) => {
-      const match = line.match(/^(\s*(?:>\s*)*)(?:[-*+]|\d+[.)])\s+/)
-      if (match) return match[0].length
-      const quotePrefixMatch = line.match(/^(\s*(?:>\s*)*)/)
-      return quotePrefixMatch ? quotePrefixMatch[0].length : 0
-    }
-
-    return transformSelectedLinesForSelection(sourceText, baseSelection, (line, index) => {
-      if (line.trim().length === 0) return line
-      const { quotePrefix, withoutListMarker } = splitListPrefix(line)
-      if (allNumbered) {
-        return numberedPattern.test(line) ? `${quotePrefix}${withoutListMarker}` : line
-      }
-
-      const hadNumberedMarker = numberedPattern.test(line)
-      const hadBulletedMarker = bulletPattern.test(line)
-      if (hadNumberedMarker || hadBulletedMarker) {
-        return `${quotePrefix}${index + 1}. ${withoutListMarker}`
-      }
-
-      return `${quotePrefix}${index + 1}. ${withoutListMarker}`
-    }, ({ oldLine, newLine, localOffsetInLine }) => {
-      const oldContentStart = resolveContentStart(oldLine)
-      const newContentStart = resolveContentStart(newLine)
-
-      if (localOffsetInLine <= oldContentStart) {
-        return Math.min(localOffsetInLine, newContentStart)
-      }
-
-      return localOffsetInLine + (newContentStart - oldContentStart)
-    })
-  }, [resolveLineRange, resolveSelectionBoundsFromSelection, startListOnBlankLines, transformSelectedLinesForSelection])
-  buildToggleNumberedListTransformRef.current = buildToggleNumberedListTransform
-
-  const toggleBulletedList = useCallback(() => {
-    const next = buildToggleBulletedListTransform(readEditorText(), latestEditorSelectionRef.current)
-    applyProgrammaticEditorText(next.text, next.selection.anchor, next.selection.focus)
-  }, [applyProgrammaticEditorText, buildToggleBulletedListTransform, readEditorText, latestEditorSelectionRef])
-
-  const toggleNumberedList = useCallback(() => {
-    const next = buildToggleNumberedListTransform(readEditorText(), latestEditorSelectionRef.current)
-    applyProgrammaticEditorText(next.text, next.selection.anchor, next.selection.focus)
-  }, [applyProgrammaticEditorText, buildToggleNumberedListTransform, readEditorText, latestEditorSelectionRef])
-
-  const buildToggleChecklistListTransform = useCallback((
-    sourceText: string,
-    baseSelection: EditorSelectionState,
-  ): EditorTransformResult => {
-    const checklistPattern = /^(\s*(?:>\s*)*)(?:[-*+])\s+\[[ xX]\]\s+/;
-    const splitListPrefix = (line: string) => {
-      const quotePrefixMatch = line.match(/^(\s*(?:>\s*)*)/)
-      const quotePrefix = quotePrefixMatch ? quotePrefixMatch[1] : ''
-      const remainder = line.slice(quotePrefix.length)
-      const withoutListMarker = remainder.replace(/^(?:[-*+]\s+|\d+[.)]\s+)/, '')
-      return { quotePrefix, withoutListMarker }
-    }
-
-    const resolveContentStart = (line: string) => {
-      const match = line.match(/^(\s*(?:>\s*)*)(?:[-*+]\s+\[[ xX]\]\s+|[-*+]\s+|\d+[.)]\s+)/)
-      if (match) return match[0].length
-      const quotePrefixMatch = line.match(/^(\s*(?:>\s*)*)/)
-      return quotePrefixMatch ? quotePrefixMatch[0].length : 0
-    }
-
-    const { start, end } = resolveSelectionBoundsFromSelection(sourceText, baseSelection)
-    const { lineStart, lineEndExclusive } = resolveLineRange(sourceText, start, end)
-    const selectedBlock = sourceText.slice(lineStart, lineEndExclusive)
-    const lines = selectedBlock.split('\n')
-    const onBlankLines = startListOnBlankLines(sourceText, baseSelection, () => '- [ ] ')
-    if (onBlankLines) return onBlankLines
-    const allChecklist = lines.every((line) => line.trim().length === 0 || checklistPattern.test(line))
-
-    return transformSelectedLinesForSelection(sourceText, baseSelection, (line) => {
-      if (line.trim().length === 0) return line
-      const checklistMatch = line.match(checklistPattern)
-      if (allChecklist && checklistMatch) {
-        return `${checklistMatch[1]}${line.slice(checklistMatch[0].length)}`
-      }
-
-      const { quotePrefix, withoutListMarker } = splitListPrefix(line)
-      return `${quotePrefix}- [ ] ${withoutListMarker}`
-    }, ({ oldLine, newLine, localOffsetInLine }) => {
-      const oldContentStart = resolveContentStart(oldLine)
-      const newContentStart = resolveContentStart(newLine)
-
-      if (oldLine.match(/^(\s*(?:>\s*)*[-*+]\s+)\[[ xX]\]\s+/)) {
-        const checkboxPrefixLength = oldLine.match(/^(\s*(?:>\s*)*[-*+]\s+\[[ xX]\]\s+)/)![1].length
-        if (localOffsetInLine <= checkboxPrefixLength) {
-          return Math.min(localOffsetInLine, newContentStart)
-        }
-      }
-
-      if (localOffsetInLine <= oldContentStart) {
-        return Math.min(localOffsetInLine, newContentStart)
-      }
-      return localOffsetInLine + (newContentStart - oldContentStart)
-    })
-  }, [resolveLineRange, resolveSelectionBoundsFromSelection, startListOnBlankLines, transformSelectedLinesForSelection])
-
-  const toggleChecklistList = useCallback(() => {
-    const next = buildToggleChecklistListTransform(readEditorText(), latestEditorSelectionRef.current)
-    applyProgrammaticEditorText(next.text, next.selection.anchor, next.selection.focus)
-  }, [applyProgrammaticEditorText, buildToggleChecklistListTransform, readEditorText, latestEditorSelectionRef])
-
-  const toggleBlockquote = useCallback(() => {
-    const quotePattern = /^>\s?/
-    const sourceText = readEditorText()
-    const { start, end } = resolveSelectionBounds(sourceText)
-    const { lineStart, lineEndExclusive } = resolveLineRange(sourceText, start, end)
-    const lines = sourceText.slice(lineStart, lineEndExclusive).split('\n')
-    const allQuoted = lines.every((line) => line.trim().length === 0 || quotePattern.test(line))
-
-    transformSelectedLines((line) => {
-      if (line.trim().length === 0) return line
-      return allQuoted ? line.replace(quotePattern, '') : `> ${line}`
-    })
-  }, [readEditorText, resolveLineRange, resolveSelectionBounds, transformSelectedLines])
+  const applyList = useCallback((kind: ListKind) => (
+    applyTransform((text, selection) => toggleList(text, selection, kind))
+  ), [applyTransform])
+  const toggleBulletedList = useCallback(() => applyList('bulleted'), [applyList])
+  const toggleNumberedList = useCallback(() => applyList('numbered'), [applyList])
+  const toggleChecklistList = useCallback(() => applyList('checklist'), [applyList])
+  const toggleBlockquote = useCallback(() => applyTransform(toggleBlockquoteLines), [applyTransform])
 
   const applyLink = useCallback(() => {
     const target = getLinkTargetPrefill?.() ?? 'url'
-    applyWrappedMarker('[', `](${target})`, 'link')
-  }, [applyWrappedMarker, getLinkTargetPrefill])
+    applyTransform((text, selection) => toggleWrappedMarker(text, selection, '[', `](${target})`, 'link'))
+  }, [applyTransform, getLinkTargetPrefill])
 
   const insertImagePlaceholder = useCallback(() => {
     if (!activeNoteId) return
     const sourceText = readEditorText()
-    const { start, end } = resolveSelectionBounds(sourceText)
+    const { start, end } = editorSelection
     const alt = sourceText.slice(start, end).replace(/[[\]\n]/g, ' ')
     const caret = start + alt.length + 4
     applyProgrammaticEditorText(`${sourceText.slice(0, start)}![${alt}]()${sourceText.slice(end)}`, caret, caret)
-  }, [activeNoteId, applyProgrammaticEditorText, readEditorText, resolveSelectionBounds])
+  }, [activeNoteId, applyProgrammaticEditorText, editorSelection, readEditorText])
 
   const applyAnchor = useCallback(() => {
     if (!activeNoteId) return
@@ -812,7 +233,7 @@ export function useMarkdownFormattingToolbar({
     if (editorSelection.isCollapsed) return
 
     const sourceText = readEditorText()
-    const { start, end } = resolveSelectionBounds(sourceText)
+    const { start, end } = editorSelection
     const selectedText = sourceText.slice(start, end)
     const anchorId = slugifyAnchorId(selectedText)
     if (!anchorId) return
@@ -822,28 +243,13 @@ export function useMarkdownFormattingToolbar({
     const nextEnd = nextStart + selectedText.length
     applyProgrammaticEditorText(nextText, nextStart, nextEnd)
     onAnchorCreated?.(anchorId)
-  }, [activeNoteId, applyProgrammaticEditorText, readEditorText, editorSelection, onAnchorCreated, resolveSelectionBounds])
+  }, [activeNoteId, applyProgrammaticEditorText, readEditorText, editorSelection, onAnchorCreated])
 
-  const applyInlineCode = useCallback(() => {
-    applyWrappedMarker('`', '`', 'code')
-  }, [applyWrappedMarker])
-
-  const applyCodeBlock = useCallback(() => {
-    applyWrappedMarker('```\n', '\n```', 'code')
-  }, [applyWrappedMarker])
-
-  const insertHorizontalRule = useCallback(() => {
-    if (!activeNoteId) return
-
-    const sourceText = readEditorText()
-    const { start, end } = resolveSelectionBounds(sourceText)
-    const needsLeadingNewline = start > 0 && sourceText[start - 1] !== '\n'
-    const needsTrailingNewline = end < sourceText.length && sourceText[end] !== '\n'
-    const inserted = `${needsLeadingNewline ? '\n' : ''}---${needsTrailingNewline ? '\n' : ''}`
-    const nextText = `${sourceText.slice(0, start)}${inserted}${sourceText.slice(end)}`
-    const cursor = start + inserted.length
-    applyProgrammaticEditorText(nextText, cursor, cursor)
-  }, [activeNoteId, applyProgrammaticEditorText, readEditorText, resolveSelectionBounds])
+  const applyInlineCode = useCallback(() => (
+    applyTransform((text, selection) => toggleWrappedMarker(text, selection, '`', '`', 'code'))
+  ), [applyTransform])
+  const applyCodeBlock = useCallback(() => applyTransform(toggleCodeBlock), [applyTransform])
+  const insertHorizontalRule = useCallback(() => applyTransform(horizontalRuleTransform), [applyTransform])
 
   const applyTable = useCallback(() => {
     if (!activeNoteId) return
