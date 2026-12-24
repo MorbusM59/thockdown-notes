@@ -642,3 +642,48 @@ export async function withCdpCategoryTrace(page, driveInteraction, categories = 
     .map(([name, ms]) => ({ name, ms }))
     .sort((a, b) => b.ms - a.ms)
 }
+
+/** The row of a note opened from a file, in the sidebar's External list. */
+export const EXTERNAL_ROW_SELECTOR = '.note-list-item.is-external'
+
+/**
+ * Gives the page an external file, `/tmp/big.md`, holding `text`: the browser
+ * build has no external-file bridge, so every method the app calls at start
+ * or on an open is answered here (shared/externalFiles.ts's ExternalFilesApi).
+ * Call before the page is opened; `dropExternalFile` then opens the file.
+ */
+export async function installExternalFile(page, text) {
+  await page.addInitScript((content) => {
+    const snapshot = async () => ({ content, modifiedAtMs: 1_700_000_000_000 })
+    window.thockdownExternalFiles = {
+      getPathForFile: () => '/tmp/big.md',
+      getFileBasename: async () => 'big.md',
+      readFileSnapshot: snapshot,
+      getPendingFilePaths: async () => [],
+      onOpenFile: () => () => {},
+      watchNoteFiles: async () => {},
+      readNoteFile: snapshot,
+      onNoteFileChanged: () => () => {},
+    }
+  }, text)
+}
+
+/** Drops the file of `installExternalFile` on the first slot and waits for its row. */
+export async function dropExternalFile(page) {
+  await page.evaluate(() => {
+    const target = document.querySelector('.editor-section-slot[data-section-id]') ?? document.body
+    const transfer = new DataTransfer()
+    transfer.items.add(new File(['x'], 'big.md', { type: 'text/markdown' }))
+    target.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: transfer }))
+  })
+  await page.waitForSelector(EXTERNAL_ROW_SELECTOR, { timeout: 60_000, state: 'attached' })
+}
+
+/** Turns the slot to `mode` ('edit' or 'render') by its view toggle. */
+export async function setViewByToggle(page, mode) {
+  const toggle = page.locator('.section-render-mode-toggle:has(.fa-pen-to-square)').first()
+  const isEdit = await toggle.evaluate((el) => el.classList.contains('is-active'))
+  if (isEdit === (mode === 'edit')) return
+  await toggle.click()
+  await page.waitForTimeout(800)
+}

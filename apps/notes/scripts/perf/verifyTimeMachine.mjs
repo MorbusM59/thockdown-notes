@@ -111,7 +111,7 @@ try {
   await page.waitForTimeout(700)
   await page.evaluate(() => { window.positions.length = 0 })
   const switchView = async () => {
-    await page.locator('.section-render-mode-toggle').first().click()
+    await page.locator('.section-render-mode-toggle:has(.fa-pen-to-square)').first().click()
     await page.waitForTimeout(600)
   }
   await switchView()

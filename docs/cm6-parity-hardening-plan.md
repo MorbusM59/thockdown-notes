@@ -608,6 +608,12 @@ specific symptom shouldn't reproduce in CM6, unlike the (already-resolved, unrel
 
 ### Bug 7 — 1px horizontal shift at a soft-wrap boundary ("wrap-boundary caret assoc") — FIXED (mechanism verified, pixel-level symptom not reproducible in this sandbox; largely superseded by Bug 8 below, which found the real cause of the user-visible symptom)
 
+> **Superseded 2026-12-24.** The follow-up dispatch described below is deleted. It never set a side
+> (a bare range given as a transaction's selection loses its `assoc`), and stopped running at all
+> when `@codemirror/state` began to put a typed caret at `-1` instead of `0`. The side is now set in
+> the edit's own transaction: `apps/notes/src/editor/caretSideAfterEdit.ts`, checked by
+> `verifyCM6WrapBoundaryAssoc.mjs` through what Home and End do. The rest of this section is history.
+
 **User report**: typing a character (specifically a space) that fills a line all the way to its
 last box and causes it to wrap shifts the edit-mode viewport's text one pixel to the left,
 "looks like horizontal scrolling." The shift reverts if you break into the new line, arrow-left to

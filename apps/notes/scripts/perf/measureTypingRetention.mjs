@@ -10,8 +10,7 @@
 // The property is a FIXED POINT: once a couple of warm-up cycles have filled
 // every bounded cache (the editor's previous text, the inline-state cache,
 // the word-count baseline, the block-split cache...), further cycles must not
-// grow the heap. Asserted as total growth over the measured cycles staying
-// under one document copy -- i.e. nothing is retained per cycle.
+// grow the heap: nothing is retained per cycle.
 //
 // On a production build (`vite build --mode browser` + `vite preview`), so
 // React's development-only fields (`_debugOwner` and friends) cannot hold
@@ -27,15 +26,17 @@
 // on -- and each scope held the text because the text was React state
 // passed down as a string. See editorSection/useDisplayedNoteText.ts.
 //
-// Still FAILS as of this revision, at one document copy per cycle: a save
-// hands back a note summary carrying the note's full text
-// (`NoteSummary.contentText`), and the same chains keep the old summaries.
-// See TODO.md.
+// What is judged is the growth of a TYPICAL cycle (the median), because that
+// is what the defect does: one kept document copy per cycle, or per key. The
+// heap also takes single steps of about one copy that never come again (30
+// cycles measured: one, at the ninth, and flat after it), and comparing the
+// first reading with the last alone could not tell such a step from a leak.
+// The total is bounded too, so a copy kept every few cycles still fails.
 
 import { chromium } from 'playwright'
 import { existsSync, readdirSync } from 'node:fs'
 import path from 'node:path'
-import { startPreviewServer, generateSyntheticDocument, waitForAppReady } from './perfHarness.mjs'
+import { startPreviewServer, generateSyntheticDocument, waitForAppReady, installExternalFile, dropExternalFile, setViewByToggle } from './perfHarness.mjs'
 
 function resolveChromiumExecutable() {
   const root = process.env.PLAYWRIGHT_BROWSERS_PATH
@@ -54,7 +55,10 @@ const DOC_CHARS = Number(process.env.DOC_CHARS || 2_000_000)
 const KEYS_PER_CYCLE = 20
 const WARMUP_CYCLES = 2
 const MEASURED_CYCLES = 8
-const MAX_RETAINED_COPIES = 1
+/** Growth of the median cycle, in document copies. */
+const MAX_COPIES_PER_CYCLE = 1 / 8
+/** Growth over all measured cycles, in document copies. */
+const MAX_RETAINED_COPIES = 2
 
 const doc = generateSyntheticDocument(DOC_CHARS)
 const server = await startPreviewServer(port)
@@ -62,14 +66,7 @@ const browser = await chromium.launch({ executablePath: resolveChromiumExecutabl
 let failed = false
 try {
   const page = await browser.newPage({ viewport: { width: 1400, height: 900 } })
-  await page.addInitScript((big) => {
-    window.thockdownExternalFiles = {
-      getFileBasename: async () => 'big.md',
-      readFileSnapshot: async () => ({ content: big, modifiedAtMs: 1_700_000_000_000 }),
-      getPendingFilePaths: async () => [],
-      onOpenFile: () => () => {},
-    }
-  }, doc)
+  await installExternalFile(page, doc)
   await page.goto(`http://localhost:${port}/`)
   await waitForAppReady(page)
   const cdp = await page.context().newCDPSession(page)
@@ -82,17 +79,8 @@ try {
   }
   // Edit mode BEFORE the drop, so the note opens straight into the editor --
   // switching afterwards measured a flat heap and missed the retention.
-  const isRender = () => page.evaluate(() => !document.querySelector('.section-render-mode-toggle')?.classList.contains('is-active'))
-  if (await isRender()) { await page.locator('.section-render-mode-toggle').first().click(); await page.waitForTimeout(800) }
-  await page.evaluate(() => {
-    const target = document.querySelector('.editor-section-slot[data-section-id]') ?? document.body
-    const transfer = new DataTransfer()
-    const file = new File(['x'], 'big.md', { type: 'text/markdown' })
-    Object.defineProperty(file, 'path', { value: '/tmp/big.md' })
-    transfer.items.add(file)
-    target.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: transfer }))
-  })
-  await page.waitForSelector('.note-list-item .note-list-column-close button', { timeout: 60_000, state: 'attached' })
+  await setViewByToggle(page, 'edit')
+  await dropExternalFile(page)
   await page.waitForTimeout(3000)
   await page.click('.cm-content')
   await page.keyboard.press('Control+End')
@@ -107,8 +95,11 @@ try {
   for (let n = 1; n <= WARMUP_CYCLES; n += 1) console.log(`      warm-up ${n}: ${(await cycle()).toFixed(1)}MB`)
   const base = await heapMb()
   let end = base
+  const growths = []
   for (let n = 1; n <= MEASURED_CYCLES; n += 1) {
+    const before = end
     end = await cycle()
+    growths.push(end - before)
     console.log(`      cycle ${n}: ${end.toFixed(1)}MB`)
   }
 
@@ -120,8 +111,11 @@ try {
     failed = true
   }
   const copies = (end - base) / docMb
-  failed = failed || copies > MAX_RETAINED_COPIES
-  console.log(`${failed ? 'FAIL' : 'PASS'}  ${MEASURED_CYCLES} cycles of ${KEYS_PER_CYCLE} keystrokes and a save retained ${(end - base).toFixed(1)}MB, ${copies.toFixed(1)} document copies (limit ${MAX_RETAINED_COPIES}); ${((end - base) / MEASURED_CYCLES).toFixed(2)}MB per cycle`)
+  const sorted = [...growths].sort((a, b) => a - b)
+  const middle = sorted.length / 2
+  const medianCopies = (sorted[Math.floor(middle)] + sorted[Math.ceil(middle) - 1]) / 2 / docMb
+  failed = failed || medianCopies > MAX_COPIES_PER_CYCLE || copies > MAX_RETAINED_COPIES
+  console.log(`${failed ? 'FAIL' : 'PASS'}  a typical cycle of ${KEYS_PER_CYCLE} keystrokes and a save retained ${medianCopies.toFixed(3)} document copies (limit ${MAX_COPIES_PER_CYCLE}), ${MEASURED_CYCLES} cycles ${(end - base).toFixed(1)}MB, ${copies.toFixed(1)} copies (limit ${MAX_RETAINED_COPIES})`)
 } finally {
   await browser.close()
   await server.stop()

@@ -123,7 +123,7 @@ function normalizeDocument(note: MockNote): MockNote {
     : []
   return {
     id: String(note.id),
-    fileName: note.fileName || `${String(note.id)}.md`,
+    fileName: note.externalPath?.split('/').pop() || note.fileName || `${String(note.id)}.md`,
     title: deriveTitle(text),
     tags,
     createdAtMs,

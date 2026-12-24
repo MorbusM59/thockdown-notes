@@ -141,8 +141,7 @@ export interface RowGridGuard {
    * should already have been), so "did the guard fire" cannot be inferred
    * from geometry. It is also how a FIGHT would show up -- a guard trading
    * writes with CM6's own scroll-into-view would climb this counter without
-   * bound during ordinary typing. Same reasoning as
-   * wrapBoundaryAssocFixDispatchCountRef in CM6Editor.tsx.
+   * bound during ordinary typing.
    */
   correctionCount: () => number
 }

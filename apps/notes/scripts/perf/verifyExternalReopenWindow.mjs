@@ -20,14 +20,12 @@
 // nodes and ~3.5s of long tasks per render-view reopen; after, ~220 nodes and
 // ~360ms. The long-task time is printed, not asserted: it is the machine's.
 //
-// The browser mock has no external-file bridge, so one is stubbed here
-// (window.thockdownExternalFiles) and a drop event carrying a File with
-// Electron's `path` property stands in for a real drag.
+// The external file and its drop are perfHarness.mjs's.
 
 import { chromium } from 'playwright'
 import { existsSync, readdirSync } from 'node:fs'
 import path from 'node:path'
-import { startDevServer, generateSyntheticDocument, waitForAppReady } from './perfHarness.mjs'
+import { startDevServer, generateSyntheticDocument, waitForAppReady, installExternalFile, dropExternalFile, setViewByToggle, EXTERNAL_ROW_SELECTOR } from './perfHarness.mjs'
 
 function resolveChromiumExecutable() {
   const root = process.env.PLAYWRIGHT_BROWSERS_PATH
@@ -58,13 +56,8 @@ try {
   for (const mode of ['edit', 'render']) {
     const page = await browser.newPage({ viewport: { width: 1400, height: 900 } })
     page.on('pageerror', (error) => check(false, `${mode}: no page errors`, error.message.slice(0, 200)))
-    await page.addInitScript((big) => {
-      window.thockdownExternalFiles = {
-        getFileBasename: async () => 'big.md',
-        readFileSnapshot: async () => ({ content: big, modifiedAtMs: 1_700_000_000_000 }),
-        getPendingFilePaths: async () => [],
-        onOpenFile: () => () => {},
-      }
+    await installExternalFile(page, BIG)
+    await page.addInitScript(() => {
       window.__long = 0
       window.__peakWindow = 0
       new PerformanceObserver((list) => { for (const e of list.getEntries()) window.__long += e.duration })
@@ -73,26 +66,14 @@ try {
         const w = document.querySelector('.preview-window')
         if (w) window.__peakWindow = Math.max(window.__peakWindow, w.getElementsByTagName('*').length)
       }).observe(document, { childList: true, subtree: true })
-    }, BIG)
+    })
     await page.goto(`http://localhost:${port}/`)
     await waitForAppReady(page)
-    const isRender = () => page.evaluate(() => !document.querySelector('.section-render-mode-toggle')?.classList.contains('is-active'))
-    if ((mode === 'render') !== await isRender()) {
-      await page.locator('.section-render-mode-toggle').first().click()
-      await page.waitForTimeout(800)
-    }
+    await setViewByToggle(page, mode)
 
     for (let cycle = 1; cycle <= CYCLES; cycle += 1) {
       await page.evaluate(() => { window.__long = 0; window.__peakWindow = 0 })
-      await page.evaluate(() => {
-        const target = document.querySelector('.editor-section-slot[data-section-id]') ?? document.body
-        const transfer = new DataTransfer()
-        const file = new File(['x'], 'big.md', { type: 'text/markdown' })
-        Object.defineProperty(file, 'path', { value: '/tmp/big.md' })
-        transfer.items.add(file)
-        target.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: transfer }))
-      })
-      await page.waitForSelector('.note-list-item .note-list-column-close button', { timeout: 60_000, state: 'attached' })
+      await dropExternalFile(page)
       await page.waitForTimeout(3000)
       const { longMs, peak, settled } = await page.evaluate(() => ({
         longMs: Math.round(window.__long),
@@ -104,9 +85,13 @@ try {
         check(settled > 0, `render open ${cycle}: the window mounted`)
         check(peak <= settled * PEAK_OVER_SETTLED, `render open ${cycle}: the window never mounted more than ${PEAK_OVER_SETTLED}x what it settled on`, `peak ${peak}, settled ${settled}`)
       }
-      await page.locator('.note-list-item').first().hover()
-      await page.locator('.note-list-item .note-list-column-close button').first().click()
-      await page.waitForSelector('.note-list-item .note-list-column-close button', { state: 'detached', timeout: 30_000 })
+      // Closing is a press and hold, on the row's hover actions.
+      await page.locator(EXTERNAL_ROW_SELECTOR).first().hover()
+      await page.locator(`${EXTERNAL_ROW_SELECTOR} [aria-label^="Close without saving"]`).first().hover()
+      await page.mouse.down()
+      await page.waitForTimeout(1500)
+      await page.mouse.up()
+      await page.waitForSelector(EXTERNAL_ROW_SELECTOR, { state: 'detached', timeout: 30_000 })
       await page.waitForTimeout(1000)
     }
     await page.close()

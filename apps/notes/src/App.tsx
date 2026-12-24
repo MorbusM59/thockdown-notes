@@ -4997,7 +4997,7 @@ ${markdownHtml}
         console.debug('[external-note] external file already tracked, activating existing temp note', { filePath, noteId: existingTempId })
         await refreshNotes(existingTempId)
         await targetSection?.activateNote(existingTempId)
-        setSidebarMode('date')
+        setSidebarMode('external')
         return
       }
 
@@ -5042,7 +5042,8 @@ ${markdownHtml}
       console.debug('[external-note] updated temp note sync state for imported external file', { noteId, hasUnsavedChanges: false, syncMode: true })
       await refreshNotes(noteId)
       await targetSection?.activateNote(noteId)
-      setSidebarMode('date')
+      // The one list that shows it.
+      setSidebarMode('external')
     } catch (error) {
       console.error('Failed to import external file', error)
     } finally {
