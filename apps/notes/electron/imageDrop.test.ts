@@ -22,7 +22,7 @@ describe('images dropped from the file manager', () => {
     const loose = path.join(directory, 'loose.gif')
     writeFileSync(loose, '')
 
-    const found = await imageFilesIn([pets, loose, path.join(directory, 'missing')])
+    const { found, unreadable } = await imageFilesIn([pets, loose, path.join(directory, 'missing')])
     const tags = Object.fromEntries(found.map(({ filePath, folders }) => [path.basename(filePath), imageTagsFromFolders(folders)]))
 
     expect(tags).toEqual({
@@ -31,5 +31,6 @@ describe('images dropped from the file manager', () => {
       'b.webp': ['dogs', 'puppies'],
       'loose.gif': [],
     })
+    expect(unreadable).toBe(1)
   })
 })

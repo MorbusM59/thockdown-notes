@@ -32,7 +32,7 @@ function belongsToNewRow({ empty, assoc, head }: SelectionRange, doc: Text): boo
  *
  * Set in the edit's own transaction, so nothing is dispatched a second time
  * per keystroke. A caret MOVED to a wrap point keeps the side its key gave
- * it: End means the row the reader was on. So does the caret of a change made
+ * it. So does the caret of a change made
  * elsewhere, which names neither a selection nor a user event. Undo and redo
  * bypass filters and restore the selection they recorded.
  */

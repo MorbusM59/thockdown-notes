@@ -2027,8 +2027,10 @@ function App() {
     // clear as a switch would close the ring on the way in.
     // A hold still pending goes with it, or the menu would rise again over
     // the note that just arrived.
+    // A ring that tells of a failure the reader has not answered stays: of two
+    // files opened together, the second arrives over the word on the first.
     if (arrival?.arrivedNoteId) {
-      setIsEscapeHoldPanelOpen(false)
+      if (readActionFailure() === null) setIsEscapeHoldPanelOpen(false)
       clearEscapeHoldTimer()
     }
 
@@ -4399,26 +4401,22 @@ ${markdownHtml}
   }, [setNotes])
   refreshNotesRef.current = refreshNotes
 
-  const [, setFileSyncStatus] = useState<string | null>(null)
-
   const importNotes = useCallback(async () => {
     const fileSyncApi = window.thockdownFileSync
     if (!fileSyncApi || !persistenceReady) return
 
-    setFileSyncStatus('Importing selected note files or folders...')
     try {
       // Listed before the import: what it renames in them comes back as edits.
       const editors = openNoteEditors()
       const result = await fileSyncApi.importNotes({ openNoteIds: editors.map((editor) => editor.noteId), renameExisting: importRenamesExisting })
       applyBackupRenames(editors, result.renamedNotes ?? [], result.renamedImages ?? [])
       await refreshNotes()
-      if (result.errors && result.errors.length > 0) {
-        setFileSyncStatus(`Imported ${result.imported} files with ${result.errors.length} errors.`)
-      } else {
-        setFileSyncStatus(`Imported ${result.imported} files.`)
+      const errors = result.errors ?? []
+      if (errors.length > 0) {
+        reportActionFailure(errors.length === 1 ? '1 file not imported' : `${errors.length} files not imported`, errors.join('; '))
       }
     } catch (error) {
-      setFileSyncStatus(`Import failed: ${String(error)}`)
+      reportActionFailure('Notes not imported', error)
     }
   }, [importRenamesExisting, persistenceReady, refreshNotes])
 
@@ -4776,17 +4774,22 @@ ${markdownHtml}
   isModeOwningActiveSlotRef.current = isModeOwningActiveSlot
 
   // A FAILED EXPORT OR IMPORT raises the ring, which says what failed in its
-  // middle (EscapeHoldPanel) until it is lowered or used. The visualizer
-  // covers the note and its ring: there the log alone has it.
+  // middle (EscapeHoldPanel) until it is lowered or used, or the reader
+  // presses anywhere. A game in the slot has its own ring up, which says it.
+  // The visualizer covers the note and its ring: there the log alone has it.
   useEffect(() => {
     const show = () => {
       if (readActionFailure() === null) return
       if (isVisualizerMode) dismissActionFailure()
-      else setIsEscapeHoldPanelOpen(true)
+      else if (!isModeOwningActiveSlotRef.current) setIsEscapeHoldPanelOpen(true)
     }
     show()
     return subscribeActionFailure(show)
   }, [isVisualizerMode])
+  useEffect(() => {
+    window.addEventListener('pointerdown', dismissActionFailure, true)
+    return () => window.removeEventListener('pointerdown', dismissActionFailure, true)
+  }, [])
   useEffect(() => {
     if (!isEscapeRingUp) return
     return dismissActionFailure
@@ -5047,6 +5050,7 @@ ${markdownHtml}
       ])
 
       if (diskSnapshot === null) {
+        reportActionFailure('not opened', { reason: 'it cannot be read' }, fileName)
         return
       }
 
@@ -5085,7 +5089,7 @@ ${markdownHtml}
       // The one list that shows it.
       setSidebarMode('external')
     } catch (error) {
-      reportActionFailure(`${filePath.split(/[\\/]/).pop()} not opened`, error)
+      reportActionFailure('not opened', error, filePath.split(/[\\/]/).pop())
     } finally {
       noteTransitionLockRef.current = false
     }

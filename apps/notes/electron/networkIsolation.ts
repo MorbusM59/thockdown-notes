@@ -1,5 +1,6 @@
 import { app, session, shell } from 'electron'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+import { isOtherComputerPath } from '../src/shared/localImages'
 
 // The desktop app makes no network requests of its own: every note, sound,
 // texture and font it shows is on the local disk. This module enforces that
@@ -12,7 +13,9 @@ import { fileURLToPath } from 'node:url'
 //   remote images on (`setRemoteImagesAllowed`, from the persisted
 //   `allowRemoteImages`). Local schemes (file:, data:, blob:, devtools:, and
 //   the app's own thockdown-music: and thockdown-image:) are untouched here;
-//   an image file on another computer is refused where it is served (main.ts).
+//   an image file on another computer is refused where it is served (main.ts),
+//   and a file: address naming one follows the same setting, unless the app
+//   itself or its data lies on that computer.
 // - NAVIGATION: a page may not navigate away from the document it loaded
 //   (a link dropped onto the window would otherwise replace the app with a
 //   remote site that still has the preload bridge attached).
@@ -27,7 +30,8 @@ const NETWORK_SCHEMES = new Set(['http:', 'https:', 'ws:', 'wss:', 'ftp:'])
  * Follows a link out of the app. Web, mail and phone links go to the system's
  * default handler. A `file:` link only REVEALS the file in Explorer/Finder:
  * the system's "open" (`shell.openPath`) runs executables, so a note linking
- * to a .exe, .bat or .ps1 would launch it in one click. Anything else is
+ * to a .exe, .bat or .ps1 would launch it in one click. One on another
+ * computer is not followed while remote images are off. Anything else is
  * ignored.
  */
 export async function openExternalIfAllowed(url: unknown): Promise<void> {
@@ -48,6 +52,8 @@ export async function openExternalIfAllowed(url: unknown): Promise<void> {
       // One this platform cannot map: a host elsewhere than on Windows.
       return
     }
+    // Looking there signs in to that computer with the reader's account.
+    if (isOtherComputerPath(filePath) && !remoteImagesAllowed) return
     shell.showItemInFolder(filePath)
   }
 }
@@ -78,6 +84,7 @@ function originOf(url: string): string | null {
 
 export function installNetworkIsolation(devServerUrl: string | undefined): void {
   const devOrigin = devServerUrl ? originOf(devServerUrl) : null
+  const ownFileHosts = new Set([app.getAppPath(), app.getPath('userData'), app.getPath('temp')].map((path) => pathToFileURL(path).host))
 
   const isAllowedRequest = (url: string, resourceType: string): boolean => {
     let parsed: URL
@@ -85,6 +92,9 @@ export function installNetworkIsolation(devServerUrl: string | undefined): void 
       parsed = new URL(url)
     } catch {
       return false
+    }
+    if (parsed.protocol === 'file:' && parsed.host !== '') {
+      return ownFileHosts.has(parsed.host) || (remoteImagesAllowed && resourceType === 'image')
     }
     if (!NETWORK_SCHEMES.has(parsed.protocol)) return true
     if (remoteImagesAllowed && resourceType === 'image' && (parsed.protocol === 'http:' || parsed.protocol === 'https:')) return true

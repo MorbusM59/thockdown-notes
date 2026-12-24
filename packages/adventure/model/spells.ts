@@ -337,10 +337,9 @@ export function castSpell(input: CastInput): CastResult {
         state: {
           ...spent,
           monsterDamageTaken: spent.monsterDamageTaken + struck.blow.damage,
-          // Every action it had left, gone. Spending the whole pool is how a
-          // round says "no more of yours": `monsterActionsLeft` reads the
-          // difference, so nothing else has to learn a stun.
+          // Every action it had left, gone, and none to come (`monsterDone`).
           monsterActionsSpent: spent.monsterActionsSpent + monsterActionsLeft(spent, input.monster),
+          monsterDone: true,
           // AND EVERY ONE OF THE CASTER'S. Meteor used to end only the
           // monster's round, which made it a lock rather than a spell: the
           // hand is dealt per action, so at the Intellect gear carries a
@@ -350,6 +349,7 @@ export function castSpell(input: CastInput): CastResult {
           // this round" and makes it a choice -- cast it when they have more
           // turns left in the round than you do -- which a lock never is.
           playerActionsSpent: spent.playerActionsSpent + playerActionsLeft(spent, input.playerDerived),
+          playerDone: true,
         },
         blows: [struck.blow],
         stunned: true,

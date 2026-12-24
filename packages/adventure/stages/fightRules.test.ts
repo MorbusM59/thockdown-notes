@@ -12,7 +12,7 @@ import { buildContext, choose, currentScreen, enterInterlude } from '../core/dir
 import type { JsonObject } from '../core/json'
 import type { StageContext, Transition } from '../core/stage'
 import { NO_ARMOR } from '../model/armor'
-import { beginRound, monsterActionsLeft, playerStrikeChance, resolvePlayerAttack, resolveMonsterAttack, roundFromJson, roundToJson, UNTOUCHED_FIGHT, type RoundState } from '../model/combat'
+import { beginRound, monsterActionsLeft, playerStrikeChance, resolvePlayerAttack, resolveMonsterAttack, roundFromJson, roundToJson, stunMonster, UNTOUCHED_FIGHT, type RoundState } from '../model/combat'
 import { activeGame, applyEffects, resolveRunProfile, type GameSave } from '../model/gameState'
 import { resolveProfile, type Modifier, type ModifierEffect } from '../model/modifiers'
 import { deriveStats } from '../model/stats'
@@ -23,6 +23,7 @@ import { blockOf, testMonster } from '../testing/monster'
 import { createdRun, DEPS, NOW, withVectors } from '../testing/run'
 import { combatStage } from './combat'
 import { stunPill } from './combatLog'
+import { monsterFor, offerFromJson } from './encounter'
 
 const BOSS = { buildId: 'feral', speciesId: 'goblin', classId: 'plain', type: 'boss', count: 1 }
 const SEEDS = Array.from({ length: 40 }, (_, index) => index + 1)
@@ -99,13 +100,96 @@ describe('Mark', () => {
     }).blows)
     const theirs = SEEDS.map((rng) => resolveMonsterAttack({
       state: { ...state, monsterActionsSpent: monsterActionsLeft(state, monster) - 1 }, monster: { ...monster, stats, tactics: mark }, playerStats: blockOf(), playerTactics: NO_TACTICS,
-      playerMaxHitPoints: 100, defence: 'tradeBlows', monsterMove: fourStrikes, rng,
+      playerDerived: { ...deriveStats(blockOf()), maxHitPoints: 100 }, defence: 'tradeBlows', monsterMove: fourStrikes, rng,
     }).blows)
     for (const all of [mine, aimed, theirs]) {
       expect(all.some((blows) => marked(blows).at(-1))).toBe(true)
       for (const blows of all) expect(marked(blows.slice(0, -1))).not.toContain(true)
     }
     expect(aimed.some((blows) => blows.length === 2)).toBe(true)
+  })
+})
+
+describe('a counter', () => {
+  it('is not the round\'s first attack, nor the fight\'s', () => {
+    const answered = SEEDS.map((rng) => resolveMonsterAttack({
+      state: roundOf(), monster: testMonster({ stats: blockOf(), against: blockOf() }), playerStats: blockOf(), playerDerived: deriveStats(blockOf()),
+      playerTactics: { ...NO_TACTICS, counter: 1 }, playerDamage: 20, defence: 'defend', rng,
+    }))
+    expect(new Set(answered.map(({ counter }) => (counter?.damage ?? 0) > 0))).toEqual(new Set([true, false]))
+    for (const { state } of answered) expect(state.tallies.player).toMatchObject({ strikes: 1, firstBlow: null, openingBlow: 0 })
+  })
+})
+
+describe('an action of several strikes', () => {
+  const strikes: CombatMove = { id: 'four', name: 'Four', icon: '', replaces: 'attack', when: { kind: 'chance', chance: 1 }, strikes: 4 }
+  const stats = blockOf({ might: 6, perception: 6 })
+  const monster = testMonster({ stats, against: blockOf() })
+
+  it('stops when Thorns kill whoever strikes', () => {
+    const fallen = SEEDS.map((rng) => resolveMonsterAttack({
+      state: roundOf({ monsterDamageTaken: monster.maxHitPoints - 1, playerArmor: { natural: 60, pieces: [] } }), monster, monsterMove: strikes,
+      playerStats: blockOf(), playerDerived: deriveStats(blockOf()), playerTactics: { ...NO_TACTICS, thorns: 1, counter: 1 }, playerDamage: 20, defence: 'defend', rng,
+    })).filter(({ state }) => state.monsterDamageTaken >= monster.maxHitPoints)
+    expect(fallen.length).toBeGreaterThan(0)
+    for (const { blows, counter } of fallen) {
+      expect(blows.findIndex((blow) => blow.recoil > 0)).toBe(blows.length - 1)
+      expect(counter).toBeNull()
+    }
+  })
+
+  it('stops when its target is dead, a second aimed swing and its spell too', () => {
+    const state = roundOf({ monsterDamageTaken: monster.maxHitPoints - 1, prepared: 9, spellReach: 0 })
+    const attack = { state, monster, playerStats: blockOf({ might: 6, perception: 6, agility: 6 }), playerDerived: deriveStats(stats), playerTactics: NO_TACTICS, move: strikes }
+    for (const rng of SEEDS) {
+      for (const { blows } of [resolvePlayerAttack({ ...attack, rng }), resolvePreparedAttack({ ...attack, rng })]) {
+        const killed = blows.findIndex((blow) => blow.damage > 0)
+        expect(killed === -1 || killed === blows.length - 1).toBe(true)
+      }
+      const aimed = resolvePreparedAttack({ ...attack, rng })
+      if (aimed.blows.some((blow) => blow.damage > 0)) expect(aimed.rider).toBeNull()
+    }
+  })
+})
+
+describe('a round that is over', () => {
+  // A ghoul has more actions once it is hurt, and here something hurts it past that line as its round ends.
+  const context = fighter([])
+  const offer = { ...BOSS, speciesId: 'ghoul' }
+  const whole = monsterFor(offerFromJson(offer)!, context, { damageTaken: 0 })!
+  const hurt = monsterFor(offerFromJson(offer)!, context, { damageTaken: Math.ceil(whole.maxHitPoints * 0.4) })!
+  const press = (taken: number, choice: string, over: Partial<RoundState>) => {
+    const next = combatStage.resolve({ ...asked('player', { monsterDamageTaken: taken, ...over }), offer }, choice, context, 7 + taken)
+    if (next.kind !== 'stay') throw new Error(`the fight ended at ${taken}`)
+    return roundFromJson((next.state as { round: JsonObject }).round)
+  }
+  const nearTheLine = Array.from({ length: 12 }, (_, index) => Math.ceil(whole.maxHitPoints / 3) - 1 - index)
+
+  it('stays over, and pays its poison once', () => {
+    expect(hurt.maxActions).toBeGreaterThan(whole.maxActions)
+    const tallies = { ...UNTOUCHED_FIGHT.tallies, player: { ...UNTOUCHED_FIGHT.tallies.player, poison: 6 } }
+    for (const taken of nearTheLine) {
+      const round = press(taken, 'combat:prepare', { playerActionsSpent: context.profile!.derived.actionsPerRound - 1, monsterActionsSpent: whole.maxActions, tallies })
+      expect([round.roundNumber, round.monsterDamageTaken]).toEqual([2, taken + 6])
+    }
+  })
+
+  it('stays over for whoever a Meteor or a stun took it from', () => {
+    for (const taken of nearTheLine) expect(press(taken, 'spell:meteor', { spellReach: 5 }).roundNumber).toBe(2)
+    const stunned = stunMonster(roundOf(), whole, whole.maxActions)
+    expect(monsterActionsLeft({ ...stunned, monsterDamageTaken: hurt.maxHitPoints / 2 }, hurt)).toBe(0)
+    expect(monsterActionsLeft(beginRound(stunned), whole)).toBe(whole.maxActions)
+  })
+})
+
+describe('getting away', () => {
+  it('pays nothing, whatever was still burning', () => {
+    const context = fighter([])
+    const max = monsterFor(offerFromJson(BOSS)!, context, { damageTaken: 0 })!.maxHitPoints
+    const led = SEEDS.map((seed) => combatStage.resolve(asked('monster', { igniteStacks: 3, monsterDamageTaken: max - 1 }), 'defence:flee', context, seed))
+      .flatMap((next) => (next.kind === 'replace' && lines(next).length > 0 ? [next.stageId] : []))
+    expect(led.length).toBeGreaterThan(0)
+    expect(new Set(led)).toEqual(new Set(['encounterSelect']))
   })
 })
 
@@ -224,6 +308,18 @@ describe('a fight between two questions', () => {
     expect(activeGame(save)!.hitPoints).toBeGreaterThan(before)
     save = choose(save, 'combat:prepare', DEPS, NOW).save
     expect(roundFromJson(topState(save).round as JsonObject).playerHitPoints).toBe(activeGame(save)!.hitPoints)
+  })
+})
+
+describe('the bar of a fight', () => {
+  it('has the last visit to the stat points in front of it, not every one', () => {
+    let save = applyEffects(fightScreens()[0], [{ kind: 'grantExperience', units: 400 }], DEPS.content, NOW)
+    const own = save.director.narration
+    for (const stat of ['might', 'agility']) {
+      save = choose(enterInterlude(save, 'statPoint', DEPS, NOW), `statPoint:${stat}`, DEPS, NOW).save
+      expect(currentScreen(save, DEPS)?.stageId).toBe('combat')
+      expect(save.director.narration.slice(1)).toEqual(own)
+    }
   })
 })
 

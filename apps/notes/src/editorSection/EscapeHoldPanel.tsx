@@ -1139,12 +1139,25 @@ export function EscapeHoldPanel({
   }, [isOpen, activeMode, stopAutoAdvance])
   useEffect(() => stopAutoAdvance, [stopAutoAdvance])
 
+  // A failed export or import, told in the middle of the active slot's ring
+  // until the reader chooses, by the dial or the pointer.
+  const latestFailure = useActionFailure()
+  const failure = isSectionActive ? latestFailure : null
+
   const handleRingKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     // Alt+ArrowLeft/Right is the app's global "switch active section"
     // shortcut (App.tsx) -- must pass through untouched, not get hijacked
     // as a rotation. Plain Ctrl/Cmd+Arrow are excluded too on the same
     // principle: this ring only owns unmodified arrow/Tab presses.
     if (event.altKey || event.ctrlKey || event.metaKey) return
+
+    // A ring raised to tell of a failure takes the keyboard from a reader who
+    // may be typing: until they turn the dial, a Space or an Enter is part of
+    // their sentence and presses nothing.
+    if (failure !== null && !activeMode && (event.key === ' ' || event.key === 'Spacebar' || event.key === 'Enter')) {
+      event.preventDefault()
+      return
+    }
 
     if (event.key === ' ' || event.key === 'Spacebar') {
       // Always ours while a ring is up: it must not scroll the page, and it
@@ -1234,6 +1247,7 @@ export function EscapeHoldPanel({
     // SAYS so (EscapeMenuCell.isBack) -- every way back in the adventure
     // happens to share one icon, and so does combat's "Withdraw", which is
     // a decision the fight is for rather than a way out of a screen.
+    dismissActionFailure()
     void typingSoundManager.playRandomClick(cellActivationVoice(cell.isBack))
     void cell.onSelect()
     if (!cell.keepsMenuOpen) onClose()
@@ -1266,10 +1280,6 @@ export function EscapeHoldPanel({
   activeCellRef.current = activeCell
   runCellRef.current = runCell
   const displayedLabel = activeCell?.label ?? ''
-  // A failed export or import the ring was raised to tell of: it has the
-  // middle until the reader chooses, by the dial or the pointer.
-  const failure = useActionFailure()
-
   // ONE resolution, two surfaces. The centre label and the chapter bar's
   // detail pill are both "the cell you are about to activate", and computing
   // that twice is how they would come to name different cells -- the same
@@ -1289,8 +1299,11 @@ export function EscapeHoldPanel({
       role="toolbar"
       aria-label="Quick note actions"
       onKeyDown={handleRingKeyDown}
-      // Moved, not merely there: a ring raised under a resting pointer gets an event too.
-      onPointerMove={(event) => { if (event.movementX !== 0 || event.movementY !== 0) dismissActionFailure() }}
+      // Moved on a cell, not merely there: a ring raised under a resting pointer gets an event too.
+      onPointerMove={(event) => {
+        if (failure === null || (event.movementX === 0 && event.movementY === 0)) return
+        if ((event.target as Element).closest('.editor-escape-hold-panel-btn')) dismissActionFailure()
+      }}
     >
       {/* Centered label of whichever cell is focused, or hovered while the
           mouse is over one -- see displayedLabel above. Sized/shaped in

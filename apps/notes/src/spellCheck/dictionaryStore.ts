@@ -14,6 +14,7 @@
 import {
   BUNDLED_DICTIONARIES, USER_DICTIONARY_ID, USER_DICTIONARY_LABEL, wordsFromText, type SpellCheckDictionary,
 } from '../shared/spellCheck';
+import { reportActionFailure } from '@thockdown/interaction/actionFailures';
 import { spellCheckClient } from './spellCheckClient';
 
 type Snapshot = {
@@ -115,9 +116,15 @@ export async function createDictionary(): Promise<SpellCheckDictionary | null> {
 }
 
 export async function installDictionaries(): Promise<SpellCheckDictionary[]> {
-  const installed = await api()?.installDictionary().catch(() => null) ?? [];
-  if (installed.length > 0) await refreshDictionaries();
-  return installed;
+  try {
+    const installed = await api()?.installDictionary() ?? null;
+    if (installed === null) reportActionFailure('Dictionary not installed', { reason: 'no .dic and .aff pair found' });
+    else if (installed.length > 0) await refreshDictionaries();
+    return installed ?? [];
+  } catch (error) {
+    reportActionFailure('Dictionary not installed', error);
+    return [];
+  }
 }
 
 export async function renameDictionary(id: string, label: string): Promise<void> {

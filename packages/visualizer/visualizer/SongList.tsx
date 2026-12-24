@@ -241,7 +241,11 @@ export function SongList({ layout, area, glyphFont }: { layout: VisualizerLayout
     const unsubscribe = subscribePoolQueue(onQueue)
     onQueue()
 
-    const onEnter = () => {
+    // A finger enters the list before it lands on it, so what it stopped is
+    // kept for the landing: a tap that stops the way home presses nothing.
+    let fingerStoppedTravel = false
+    const onEnter = (event: PointerEvent) => {
+      fingerStoppedTravel = event.pointerType === 'touch' && travel !== null
       hovered = true
       if (returnHomeTimeout !== null) window.clearTimeout(returnHomeTimeout)
       returnHomeTimeout = null
@@ -294,6 +298,11 @@ export function SongList({ layout, area, glyphFont }: { layout: VisualizerLayout
       rowPx: () => boxPx * 2,
       pagePx: () => hit.clientHeight,
       isBlocked: () => false,
+      stoppedTravel: () => {
+        const stopped = fingerStoppedTravel
+        fingerStoppedTravel = false
+        return stopped
+      },
     })
     hit.addEventListener('pointerenter', onEnter)
     // hover: ends no press; the list turns home once nothing points at it

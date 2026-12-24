@@ -693,7 +693,8 @@ function advanceFight(options: FightAction): FightStep {
    */
   const burn = () => {
     look()
-    if (!derived || combatStatus(round, monster, derived) === 'monstersDefeated') return
+    // Nor a corpse, nor one the player has got away from.
+    if (!derived || combatStatus(round, monster, derived) === 'monstersDefeated' || round.playerFled) return
     const burned = igniteTick(round, derived)
     if (!burned.tick) return
     round = burned.state
@@ -713,6 +714,8 @@ function advanceFight(options: FightAction): FightStep {
     if (status !== 'roundOver' && status !== 'acting') return at(status)
 
     if (status === 'roundOver') {
+      // Closed for both, whatever its end does to them (`RoundState.monsterDone`).
+      round = { ...round, playerDone: true, monsterDone: true }
       // POISON IS PAID FIRST, before the lingering spells and before anything
       // asks where the fight stands: it is owed for the round that just
       // finished, and a monster that dies of it died this round rather than
@@ -888,7 +891,7 @@ function settleFight({ state, before, monster, context }: FightAction, step: Fig
         offersLoot: ending === 'monstersDefeated',
         // The last blow, carried across the boundary that spends the round's
         // log -- the spoils screen shows it behind its own line.
-        killPill: ending === 'monstersDefeated' ? killPill(monster, struck) : null,
+        killPill: ending === 'monstersDefeated' && struck > 0 ? killPill(monster, struck) : null,
       },
       effects,
       rng: reward.rng,
@@ -1349,7 +1352,7 @@ export const combatStage: StageModule = {
         playerStats: acting.stats,
         playerChances: acting.chances,
         playerTactics: acting.tactics,
-        playerMaxHitPoints: context.profile.derived.maxHitPoints,
+        playerDerived: context.profile.derived,
         defence,
         dodgeRoll: readRoll(state.dodgeRoll),
         successAdjust: successAdjustOf(context),

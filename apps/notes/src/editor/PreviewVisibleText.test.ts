@@ -270,6 +270,58 @@ describe('Replace all', () => {
     }
   })
 
+  /** What the Reader shows after Replace all, and what it showed before with the words exchanged. */
+  const shownAfter = (text: string, needle: string, replacement: string) => {
+    const matches = findVisibleMatches(text, needle, { caseSensitive: true, wholeWord: false })
+    const shown = buildPreviewVisibleTextProjection(text).visibleText
+    return {
+      count: matches.length,
+      expected: shown.split(needle).join(replacement),
+      result: buildPreviewVisibleTextProjection(replaceMatches(text, matches, replacement, false)?.text ?? text).visibleText,
+    }
+  }
+
+  it.each([
+    ['a fence\'s language', '```js\n// js helpers\n```', 'js', 'ts'],
+    ['a fence\'s language, unquoted elsewhere', '> ```bash\n> # bash script\n> echo bash\n> ```', 'bash', 'zsh'],
+    ['a fence\'s own characters', '~~~\n~ a ~\n~~~', '~', '-'],
+    ['a fence in a list', '- a\n\n  ```js\n  const js = 1\n  ```', 'js', 'ts'],
+    ['indented code', 'x\n\n    a  b\n      c  d\n\ny', '  ', '_'],
+    ['an entity', 'R&amp;a b and Q&amp;a and a banana', 'a', 'X'],
+    ['the character an entity stands for', 'Fish &amp; chips & lamp &#38; oil', '&', 'and'],
+    ['angle brackets', '&lt;lt&gt; lt', 'lt', 'gt'],
+    ['an entity of an entity', '&amp;amp; amp', 'amp', 'X'],
+    ['a name that is no entity', '&foo; foo', 'foo', 'bar'],
+    ['an escape', '5 \\* 3 and \\\\* x', '*', 'x'],
+    ['a code span\'s backticks', 'say `` a`b `` now', '`', "'"],
+    ['a code span over two lines', '> one `a b\n> c a` two', 'a', 'z'],
+    ['a quote\'s marks', '> a > b\n> c > d', '>', '<'],
+    ['a list item over two lines', '- a  b\n  c  d\n  e  f', '  ', '_'],
+    ['a table\'s separator', '| a\\|b | `c\\|d` |\n| - | - |\n| x | y |', '|', '/'],
+  ])('changes only what is shown: %s', (_what, text, needle, replacement) => {
+    const { count, expected, result } = shownAfter(text, needle, replacement)
+    expect(result).toBe(expected)
+    expect(count).toBe(buildPreviewVisibleDocumentFindHits(text, needle, { caseSensitive: true, wholeWord: false }).length)
+  })
+
+  it('changes only what is shown, in notes made at random', () => {
+    let seed = 20261224
+    const pick = <T,>(of: readonly T[]): T => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return of[(seed >> 8) % of.length] }
+    const words = ['cat', 'a cat', '&amp;', '&nbsp;cat', '\\*cat', '`cat`', '`` c`cat ``', '[cat](cat.md)', '**cat**', 'x > cat', '&copy;cat', 'concat', '\\\\cat', '&cat;', '<cat@cat.com>']
+    const line = () => Array.from({ length: 5 }, () => pick(words)).join(' ')
+    const blocks = [
+      () => line(), () => `${line()}\n${line()}`, () => `> ${line()}\n> ${line()}\n${line()}`, () => `- ${line()}\n  ${line()}\n  - ${line()}`,
+      () => `\`\`\`cat\n${line()}\n  ${line()}\n\`\`\``, () => `> - ~~~cat\n>   ${line()}\n>\n>    cat\n>   ~~~`, () => `    ${line()}\n\n      ${line()}`,
+      () => `## ${line()} ##`, () => `| cat | ${line()} |\n| - | - |\n| ${line()} | \`cat\\|cat\` |`,
+    ]
+    for (let note = 0; note < 300; note += 1) {
+      const text = Array.from({ length: 4 }, () => pick(blocks)()).join('\n\n')
+      const { expected, result, count } = shownAfter(text, 'cat', 'dog')
+      expect(result, text).toBe(expected)
+      expect(count, text).toBeGreaterThan(0)
+    }
+  })
+
   it('takes all of the Markdown in the edit view, and says where the first replacement stands', () => {
     const replaced = replaceMatches(source, findSourceMatches(source, 'anchor', matching), 'buoy', false)
     expect(replaced?.text).toBe('See [buoy](https://example.com/buoy) and `buoy`, an an**chor**.\n\n![buoy](buoy.png)\n\nbuoy')

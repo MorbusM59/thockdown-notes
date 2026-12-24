@@ -1,5 +1,6 @@
 import { normalizeInternalText } from './TextPolicy';
 import { getPreviewVisibleTextProjection, mapVisibleRangeToSourceRange, type PreviewVisibleTextProjection } from './PreviewVisibleText';
+import { visibleSourceOf, type VisibleSource } from './visibleSource';
 
 const DEFAULT_SNIPPET_RADIUS = 50;
 
@@ -128,6 +129,11 @@ export type DocumentFindHit = {
    * markdown between them renders to nothing.
    */
   visibleIndex?: number;
+  /**
+   * The Markdown a preview-mode hit is written as, which Replace takes. Absent
+   * where the match has no stretch of it to itself ("wor**d**").
+   */
+  written?: string;
   snippetBefore: string;
   snippetMatch: string;
   snippetAfter: string;
@@ -274,7 +280,7 @@ export function buildPreviewVisibleDocumentFindHits(
 
   const scanner = createFindScanner(normalizedQuery, matching);
   const haystack = scanner.fold(visibleText);
-  const locate = createMatchLocator(normalizedText, projection, normalizedQuery, matching);
+  const locate = createMatchLocator(normalizedText, projection, normalizedQuery.length);
 
   const hits: DocumentFindHit[] = [];
   let searchStart = 0;
@@ -285,13 +291,15 @@ export function buildPreviewVisibleDocumentFindHits(
       break;
     }
 
-    const sourceRange = locate(foundIndex);
+    const written = locate(foundIndex);
+    const sourceRange = written ?? mapVisibleRangeToSourceRange(projection, foundIndex, foundIndex + normalizedQuery.length);
     const snippet = buildSnippet(visibleText, foundIndex, normalizedQuery.length, snippetRadius);
     hits.push({
       id: `${sourceRange.start}-${hits.length}`,
       index: sourceRange.start,
       matchLength: Math.max(1, sourceRange.end - sourceRange.start),
       visibleIndex: foundIndex,
+      ...(written ? { written: normalizedText.slice(written.start, written.end) } : {}),
       ...snippet,
     });
 
@@ -301,7 +309,8 @@ export function buildPreviewVisibleDocumentFindHits(
   return hits;
 }
 
-export type SourceRange = { start: number; end: number };
+/** A stretch of the Markdown, and what the Reader shows for it where that is what matched. */
+export type SourceRange = { start: number; end: number; shown?: string };
 
 /** Every match in `text`, in order, as Replace all takes them in the edit view: the whole Markdown. */
 export function findSourceMatches(text: string, needle: string, matching: FindMatching): SourceRange[] {
@@ -322,44 +331,37 @@ export function findSourceMatches(text: string, needle: string, matching: FindMa
  */
 export function findVisibleMatches(text: string, needle: string, matching: FindMatching): SourceRange[] {
   const projection = getPreviewVisibleTextProjection(text);
-  const { fold } = createFindScanner(needle, matching);
-  const locate = createMatchLocator(text, projection, needle, matching);
-  return findSourceMatches(projection.visibleText, needle, matching)
-    .map((match) => locate(match.start))
-    .filter((range) => fold(text.slice(range.start, range.end)) === fold(needle));
+  const locate = createMatchLocator(text, projection, needle.length);
+  return findSourceMatches(projection.visibleText, needle, matching).flatMap((match) => {
+    const range = locate(match.start);
+    return range ? [{ ...range, shown: projection.visibleText.slice(match.start, match.end) }] : [];
+  });
 }
 
 /**
- * Where in the Markdown a match in the visible text stands, asked in document
- * order. The projection's own mapping counts characters from where a run of
- * text starts, which is off behind anything the run's Markdown has and the
- * screen does not: a backslash, a code span's backtick, the `>` of a quoted
- * line. Where a run holds the needle as often in the Markdown as on screen,
- * the matches are the same ones in the same order, and that decides.
+ * The stretch of the Markdown that is written for a match in the visible text,
+ * asked in document order; null where it has none to itself.
  */
-function createMatchLocator(text: string, projection: PreviewVisibleTextProjection, needle: string, matching: FindMatching): (visibleStart: number) => SourceRange {
-  const anywhere: FindMatching = { ...matching, wholeWord: false };
+function createMatchLocator(text: string, projection: PreviewVisibleTextProjection, length: number): (visibleStart: number) => SourceRange | null {
   const { segments, visibleText } = projection;
   let at = 0;
-  let runAt = -1;
-  let sourceStarts = new Map<number, number>();
+  let writtenAt = -1;
+  let written: VisibleSource | null = null;
   return (visibleStart) => {
-    const visibleEnd = visibleStart + needle.length;
+    const visibleEnd = visibleStart + length;
     while (at < segments.length && segments[at].visibleEnd <= visibleStart) at += 1;
     const run = segments[at];
-    if (run && visibleStart >= run.visibleStart && visibleEnd <= run.visibleEnd) {
-      if (runAt !== at) {
-        runAt = at;
-        const shown = findSourceMatches(visibleText.slice(run.visibleStart, run.visibleEnd), needle, anywhere);
-        const written = findSourceMatches(text.slice(run.sourceStart, run.sourceEnd), needle, anywhere);
-        sourceStarts = new Map(shown.length === written.length
-          ? shown.map((match, index) => [run.visibleStart + match.start, run.sourceStart + written[index].start])
-          : []);
-      }
-      const start = sourceStarts.get(visibleStart);
-      if (start !== undefined) return { start, end: start + needle.length };
+    if (!run || visibleStart < run.visibleStart || visibleEnd > run.visibleEnd) return null;
+    if (!written || writtenAt !== at) {
+      writtenAt = at;
+      written = visibleSourceOf(run.kind, text.slice(run.sourceStart, run.sourceEnd), visibleText.slice(run.visibleStart, run.visibleEnd));
     }
-    return mapVisibleRangeToSourceRange(projection, visibleStart, visibleEnd);
+    const first = visibleStart - run.visibleStart;
+    const last = visibleEnd - run.visibleStart - 1;
+    for (let index = first; index <= last; index += 1) if (written.starts[index] < 0) return null;
+    // One entity can stand for two characters, and half of it cannot be replaced.
+    if ((first > 0 && written.starts[first - 1] === written.starts[first]) || written.starts[last + 1] === written.starts[last]) return null;
+    return { start: run.sourceStart + written.starts[first], end: run.sourceStart + written.ends[last] };
   };
 }
 
@@ -373,8 +375,8 @@ export function replaceMatches(
   let first: SourceRange | null = null;
   let cursor = 0;
   const parts: string[] = [];
-  for (const { start, end } of matches) {
-    const replacement = preserveCase ? applyPreserveCase(text.slice(start, end), replaceText) : replaceText;
+  for (const { start, end, shown } of matches) {
+    const replacement = preserveCase ? applyPreserveCase(shown ?? text.slice(start, end), replaceText) : replaceText;
     first ??= { start, end: start + replacement.length };
     parts.push(text.slice(cursor, start), replacement);
     cursor = end;

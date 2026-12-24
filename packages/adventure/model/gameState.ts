@@ -111,6 +111,8 @@ export interface DirectorState {
    * round's story where the round itself is.
    */
   narration: string[]
+  /** How many of its first lines are a covering screen's word on its return, and not the screen's own. */
+  returnLines?: number
   rng: RngState
 }
 

@@ -181,7 +181,7 @@ describe('fleeing', () => {
     const slow = testMonster({ stats: block({ agility: -40 }), type: 'regular', level: 1, against: PLAYER,
     })
     const result = resolveMonsterAttack({
-      playerTactics: NO_TACTICS, playerMaxHitPoints: 500,
+      playerTactics: NO_TACTICS, playerDerived: { ...PLAYER_DERIVED, maxHitPoints: 500 },
       state: freshRound(), monster: slow, playerStats: PLAYER, defence: 'flee', rng: 5,
     })
     expect(result.escaped).toBe(true)
@@ -193,7 +193,7 @@ describe('fleeing', () => {
     const fast = testMonster({ stats: block({ agility: 40, perception: 40 }), type: 'regular', level: 1, against: PLAYER,
     })
     const result = resolveMonsterAttack({
-      playerTactics: NO_TACTICS, playerMaxHitPoints: 500,
+      playerTactics: NO_TACTICS, playerDerived: { ...PLAYER_DERIVED, maxHitPoints: 500 },
       state: freshRound({ playerArmor: { natural: 0, pieces: [{ itemId: 'plate', points: 6, max: 6 }] } }),
       monster: fast, playerStats: PLAYER, defence: 'flee', rng: 5,
     })
@@ -251,7 +251,7 @@ describe('an attack spends exactly one action', () => {
     expect(mine.state.playerActionsSpent).toBe(1)
     expect(mine.state.monsterActionsSpent).toBe(0)
     const theirs = resolveMonsterAttack({
-      playerTactics: NO_TACTICS, playerMaxHitPoints: 500,
+      playerTactics: NO_TACTICS, playerDerived: { ...PLAYER_DERIVED, maxHitPoints: 500 },
       state: freshRound(), monster: foe, playerStats: PLAYER, defence: 'defend', rng: 11,
     })
     expect(theirs.state.monsterActionsSpent).toBe(1)
@@ -261,7 +261,7 @@ describe('an attack spends exactly one action', () => {
   it('applies a defensive steal to the monster action pool', () => {
     const foe = monster()
     const result = resolveMonsterAttack({
-      playerTactics: NO_TACTICS, playerMaxHitPoints: 500,
+      playerTactics: NO_TACTICS, playerDerived: { ...PLAYER_DERIVED, maxHitPoints: 500 },
       state: freshRound(),
       monster: foe,
       playerStats: PLAYER,
@@ -412,7 +412,7 @@ describe('Counter, from a trait and from a move at once', () => {
   // and a carried one are the same rule, so they have to ADD rather than one
   // of them silently winning.
   const swing = (over: { carried?: number; move?: number }) => resolveMonsterAttack({
-    playerMaxHitPoints: 500,
+    playerDerived: { ...PLAYER_DERIVED, maxHitPoints: 500 },
     state: freshRound({ playerHitPoints: 500 }),
     monster: monster(),
     playerStats: PLAYER,
@@ -460,7 +460,7 @@ describe('taking the hit', () => {
     let countered = 0
     for (let seed = 1; seed <= 40; seed += 1) {
       const taken = resolveMonsterAttack({
-        playerTactics: NO_TACTICS, playerMaxHitPoints: 500,
+        playerTactics: NO_TACTICS, playerDerived: { ...PLAYER_DERIVED, maxHitPoints: 500 },
         state: freshRound(), monster: monster(), playerStats: PLAYER, defence: 'tradeBlows',
         playerDamage: 10, rng: seed,
       })
@@ -471,7 +471,7 @@ describe('taking the hit', () => {
       }
       for (const defence of ['defend', 'flee'] as const) {
         const other = resolveMonsterAttack({
-          playerTactics: NO_TACTICS, playerMaxHitPoints: 500,
+          playerTactics: NO_TACTICS, playerDerived: { ...PLAYER_DERIVED, maxHitPoints: 500 },
           state: freshRound(), monster: monster(), playerStats: PLAYER, defence, playerDamage: 10, rng: seed,
         })
         expect(other.counter).toBeNull()
@@ -486,7 +486,7 @@ describe('taking the hit', () => {
     const guard = 1000
     for (let seed = 1; seed <= 20; seed += 1) {
       const result = resolveMonsterAttack({
-        playerTactics: NO_TACTICS, playerMaxHitPoints: 500,
+        playerTactics: NO_TACTICS, playerDerived: { ...PLAYER_DERIVED, maxHitPoints: 500 },
         state: freshRound(), monster: monster(), playerStats: PLAYER, defence: 'tradeBlows',
         defenceMove: {
           id: 'test:brace', name: 'Brace', icon: 'fa-solid fa-anchor', replaces: 'tradeBlows',

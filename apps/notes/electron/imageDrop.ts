@@ -8,16 +8,18 @@ import { hasImageExtension } from '../src/shared/images'
  * the Images view, each with the folders it was found in, from the dropped
  * folder down to the one holding it (empty for a file dropped on its own),
  * which is what `imageTagsFromFolders` tags it from. A folder is searched
- * through; a path or folder that cannot be read is skipped; only names with
- * an image extension are taken, and the store judges the bytes after that.
+ * through; one that cannot be read is counted; only names with an image
+ * extension are taken, and the store judges the bytes after that.
  */
-export async function imageFilesIn(paths: readonly string[]): Promise<Array<{ filePath: string; folders: string[] }>> {
+export async function imageFilesIn(paths: readonly string[]): Promise<{ found: Array<{ filePath: string; folders: string[] }>; unreadable: number }> {
   const found: Array<{ filePath: string; folders: string[] }> = []
+  let unreadable = 0
   const scan = async (directory: string, folders: string[]): Promise<void> => {
     let entries
     try {
       entries = await fs.readdir(directory, { withFileTypes: true })
     } catch {
+      unreadable += 1
       return
     }
     for (const entry of entries) {
@@ -31,10 +33,11 @@ export async function imageFilesIn(paths: readonly string[]): Promise<Array<{ fi
     try {
       stats = await fs.stat(entry)
     } catch {
+      unreadable += 1
       continue
     }
     if (stats.isDirectory()) await scan(entry, [path.basename(entry)])
     else if (stats.isFile() && hasImageExtension(entry)) found.push({ filePath: entry, folders: [] })
   }
-  return found
+  return { found, unreadable }
 }

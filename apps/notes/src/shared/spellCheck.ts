@@ -89,9 +89,9 @@ export interface SpellCheckApi {
    * Asks for dictionary files and copies in every `.dic`/`.aff` pair found:
    * a `.dic` (its `.aff` picked with it or beside it), or an `.oxt`, `.xpi`
    * or `.zip` archive holding pairs. The dictionaries installed; empty when
-   * cancelled or nothing was usable.
+   * cancelled, null when the files hold no pair.
    */
-  installDictionary(): Promise<SpellCheckDictionary[]>;
+  installDictionary(): Promise<SpellCheckDictionary[] | null>;
   /** Names a dictionary. An empty name is refused. */
   renameDictionary(id: string, label: string): Promise<boolean>;
   setDictionaryIcon(id: string, icon: string | null): Promise<boolean>;

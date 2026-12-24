@@ -99,7 +99,15 @@ export async function storeImageSources(requests: ImageSourceRequest[]): Promise
   if (!api || requests.length === 0) return {}
   // Downloads can take a while; the work indicator says the app is on it.
   const work = beginBackgroundWork('image-store')
-  const results = await api.storeImageSources(requests).finally(() => work.done())
+  let results: Record<string, ImageSourceResult>
+  try {
+    results = await api.storeImageSources(requests)
+  } catch (error) {
+    reportActionFailure(requests.length === 1 ? 'Image not stored' : 'Images not stored', error)
+    return {}
+  } finally {
+    work.done()
+  }
   for (const result of Object.values(results)) if (result.ok) forget(result.id)
   reportNotStored(Object.entries(results).map(([source, result]) => ({ name: nameOfSource(source), result })))
   notify()
@@ -128,7 +136,7 @@ function nameOfSource(source: string): string {
 /** Tells the reader of the images that were not stored: the one and why, or how many. */
 function reportNotStored(images: ReadonlyArray<{ name: string; result: ImageImportResult | ImageSourceResult }>): void {
   const failed = images.flatMap(({ name, result }) => (result.ok ? [] : [{ name, reason: describeImageFailure(result.reason) }]))
-  if (failed.length === 1) reportActionFailure(`${failed[0].name} not stored`, { reason: failed[0].reason })
+  if (failed.length === 1) reportActionFailure('not stored', { reason: failed[0].reason }, failed[0].name)
   else if (failed.length > 1) reportActionFailure(`${failed.length} images not stored`, failed.map(({ name, reason }) => `${name} ${reason}`).join(', '))
 }
 

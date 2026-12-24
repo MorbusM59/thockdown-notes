@@ -164,6 +164,8 @@ export function installTouchSwipe(surface: HTMLElement, handlers: SwipeHandlers 
     touch = { pointerId: event.pointerId, x: at.x, y: at.y, target, owner: null, lastX: at.x, lastY: at.y, lastClientX: event.clientX, lastClientY: event.clientY, samples: [] }
     if (!stopped) return
     event.stopImmediatePropagation()
+    // Without the mouse events of the tap, whose press would focus a text field under it.
+    event.preventDefault()
     touch.owner = 'scroll'
     begin(touch, event)
   }

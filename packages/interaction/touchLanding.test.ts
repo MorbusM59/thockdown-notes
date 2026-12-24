@@ -48,6 +48,13 @@ describe('a finger landing on a list', () => {
     expect(pressed).toHaveBeenCalledTimes(2)
   })
 
+  it('that glides takes the keyboard to no field under it', () => {
+    gliding = true
+    expect(finger('pointerdown')).toBe(false)
+    finger('pointerup')
+    expect(finger('pointerdown')).toBe(true)
+  })
+
   it('that glides may swipe on at once', () => {
     gliding = true
     finger('pointerdown')

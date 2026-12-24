@@ -77,15 +77,15 @@ export const TACTIC_EXPLANATIONS: Readonly<Record<TacticKey, string>> = {
 export interface SideTally {
   /** Attacks this side has taken this round, landed or not. Combo counts these. */
   strikes: number
-  /** Damage of this side's FIRST attack this round. Mark pays a share of it. */
-  firstBlow: number
+  /** Damage of this side's FIRST attack this round, null before it. Mark pays a share of it. */
+  firstBlow: number | null
   /** Damage of this side's first attack of the whole fight. Setup pays a share of it. */
   openingBlow: number
   /** Poison owed by the OPPONENT, accrued by this side's landed blows. Paid per round. */
   poison: number
 }
 
-export const NO_TALLY: SideTally = { strikes: 0, firstBlow: 0, openingBlow: 0, poison: 0 }
+export const NO_TALLY: SideTally = { strikes: 0, firstBlow: null, openingBlow: 0, poison: 0 }
 
 /** Both sides' tallies. Keyed the way `ChanceSide` already keys a fight. */
 export interface Tallies {
@@ -97,7 +97,7 @@ export const NO_TALLIES: Tallies = { player: NO_TALLY, monster: NO_TALLY }
 
 /** What a new round leaves standing: the two that carry, and not the two that do not. */
 export function tallyIntoRound(tally: SideTally): SideTally {
-  return { ...tally, strikes: 0, firstBlow: 0 }
+  return { ...tally, strikes: 0, firstBlow: null }
 }
 
 export function talliesIntoRound(tallies: Tallies): Tallies {
@@ -128,7 +128,7 @@ export function blowDamageWith(options: {
   // A share per strike ALREADY TAKEN, so the first attack of a round is
   // exactly the nominal and the second is the first one's worth better.
   let damage = nominal * (1 + tactics.combo * tally.strikes)
-  if (options.isLastOfRound) damage += tactics.mark * tally.firstBlow
+  if (options.isLastOfRound) damage += tactics.mark * (tally.firstBlow ?? 0)
   if (options.targetIsMaimed) damage += tactics.setup * tally.openingBlow
   return damage
 }
@@ -141,12 +141,23 @@ export function blowDamageWith(options: {
  * blow that did not land.
  */
 export function tallyAfterBlow(tally: SideTally, tactics: Tactics, damage: number): SideTally {
-  const landed = damage > 0
   return {
-    strikes: tally.strikes + 1,
-    firstBlow: tally.strikes === 0 ? damage : tally.firstBlow,
+    ...tallyAfterCounter(tally, tactics, damage),
+    firstBlow: tally.firstBlow ?? damage,
     openingBlow: tally.openingBlow === 0 ? damage : tally.openingBlow,
-    poison: landed ? tally.poison + tactics.poison * damage : tally.poison,
+  }
+}
+
+/**
+ * The tally after a COUNTER: a strike like any other to Combo and Poison, but
+ * not an action, so it is never the attack a round or a fight opened with.
+ * Taken for one, a counter that missed would leave Mark nothing to pay.
+ */
+export function tallyAfterCounter(tally: SideTally, tactics: Tactics, damage: number): SideTally {
+  return {
+    ...tally,
+    strikes: tally.strikes + 1,
+    poison: damage > 0 ? tally.poison + tactics.poison * damage : tally.poison,
   }
 }
 

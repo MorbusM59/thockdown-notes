@@ -40,7 +40,7 @@
 import { nextChance, type RngState } from '../core/rng'
 import type { ChanceAdjustment } from './chance'
 import type { Blow, RoundState } from './combat'
-import { monsterActionsLeft, resolvePlayerAttack } from './combat'
+import { isAnyoneDown, monsterActionsLeft, resolvePlayerAttack } from './combat'
 import type { Monster } from './monsters'
 import { castSpell, strongestOffered, type Spell } from './spells'
 import type { DerivedStats, StatBlock } from './stats'
@@ -77,7 +77,7 @@ export function prepareLines(stats: StatBlock, rider: Rider, banked = 1): string
   const lines = [
     terms([damage, '+#% Damage'], [percent(stats.perception), '+#% to Hit'], [percent(stats.luck), '+#% to Crit']),
     terms([percent(stats.agility), '#% to strike twice'], [percent(stats.charisma), '#% to end its round']),
-    rider ? `${rider === 'undealt' ? 'Your best spell' : rider.name} rides along${stacks > 1 ? ` ×${stacks}` : ''}` : '',
+    rider ? `${rider === 'undealt' ? 'The best spell dealt with it' : rider.name} rides along${stacks > 1 ? ` ×${stacks}` : ''}` : '',
   ].filter((line) => line.length > 0)
   return lines.length > 0 ? lines : ['Nothing yet, at these stats']
 }
@@ -167,7 +167,7 @@ export function resolvePreparedAttack(input: PreparedInput): PreparedAttack {
   const blows: Blow[] = []
 
   const swings = twice.value ? 2 : 1
-  for (let swing = 0; swing < swings; swing += 1) {
+  for (let swing = 0; swing < swings && !isAnyoneDown(state, input.monster); swing += 1) {
     const struck = resolvePlayerAttack({
       // The SECOND swing is free: one action is spent, however many times it
       // lands, so each swing is struck as that one action.
@@ -190,10 +190,10 @@ export function resolvePreparedAttack(input: PreparedInput): PreparedAttack {
   const stun = nextChance(rng, Math.min(1, stats.charisma * PREPARE_PER_POINT * stacks))
   rng = stun.rng
   if (stun.value) {
-    state = { ...state, monsterActionsSpent: state.monsterActionsSpent + monsterActionsLeft(state, input.monster) }
+    state = { ...state, monsterActionsSpent: state.monsterActionsSpent + monsterActionsLeft(state, input.monster), monsterDone: true }
   }
 
-  const spell = strongestOffered(state.spellReach)
+  const spell = isAnyoneDown(state, input.monster) ? null : strongestOffered(state.spellReach)
   let rider: PreparedAttack['rider'] = null
   if (spell) {
     const riderBlows: Blow[] = []

@@ -759,7 +759,8 @@ describe('the thumb the run is played under', () => {
     // is where the superseding actually happens.
     const floor = guardianLuckiness(1)
     expect(total(floor + 0.3)).toBeGreaterThan(total(floor))
-  })
+    // Fifty runs of two hundred presses: seconds of play, not a stuck test.
+  }, 30_000)
 
 })
 

@@ -18,6 +18,13 @@ describe('an action that failed', () => {
     expect(readActionFailure()).toBe('a.png not stored: larger than 20 MB')
   })
 
+  it('shortens a long file name in the notice, never in the log, and keeps the reason', () => {
+    const name = `${'holiday-'.repeat(12)}0042.png`
+    reportActionFailure('not stored', { reason: 'larger than 20 MB' }, name)
+    expect(readActionFailure()).toBe('holiday-holiday…holiday-0042.png not stored: larger than 20 MB')
+    expect(readHealthLog().at(-1)?.message).toBe(`${name} not stored: larger than 20 MB`)
+  })
+
   it('is told again when it happens again after it was seen', () => {
     const told = vi.fn()
     const stop = subscribeActionFailure(told)

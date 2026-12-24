@@ -25,16 +25,23 @@ const REASONS: ReadonlyArray<[RegExp, string]> = [
   [/\bEBUSY\b/, 'in use by another program'],
 ]
 
+/** A file name short enough for the notice, its end kept, which tells files of one folder apart. */
+function shortName(name: string): string {
+  return name.length <= 32 ? name : `${name.slice(0, 15).trimEnd()}…${name.slice(-16).trimStart()}`
+}
+
 /**
  * `what` was not done (`PDF not exported`), because of `error`: what was
- * thrown, or a reason in the reader's words as `{ reason }`.
+ * thrown, or a reason in the reader's words as `{ reason }`. `name` is the
+ * file it was about, said in front of it (`a.png` `not stored`).
  */
-export function reportActionFailure(what: string, error: unknown): void {
-  const told = typeof error === 'object' && error !== null && 'reason' in error ? String(error.reason) : null
-  const detail = told ?? describeFailure(error)
-  const reason = told ?? REASONS.find(([code]) => code.test(detail))?.[1]
-  reportFailure('app', `${what}: ${detail}`)
-  publish(reason ? `${what}: ${reason}` : what)
+export function reportActionFailure(what: string, error: unknown, name?: string): void {
+  const given = typeof error === 'object' && error !== null && 'reason' in error ? String(error.reason) : null
+  const detail = given ?? describeFailure(error)
+  const reason = given ?? REASONS.find(([code]) => code.test(detail))?.[1]
+  reportFailure('app', `${name === undefined ? '' : `${name} `}${what}: ${detail}`)
+  const said = name === undefined ? what : `${shortName(name)} ${what}`
+  publish(reason ? `${said}: ${reason}` : said)
 }
 
 export const readActionFailure = (): string | null => notice

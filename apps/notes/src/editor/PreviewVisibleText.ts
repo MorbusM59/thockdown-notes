@@ -1,5 +1,6 @@
 import { parsePreviewMarkdown } from './previewParser'
 import { isFlowParent, type MdastAstNode } from './mdastShape'
+import type { VisibleRunKind } from './visibleSource'
 
 
 
@@ -35,6 +36,8 @@ const BLOCK_NODE_TYPES = new Set([
 
 /** One run of rendered-visible text and the source span it came from. */
 export interface PreviewVisibleTextSegment {
+  /** How its Markdown is written (visibleSource.ts). */
+  kind: VisibleRunKind
   visibleStart: number
   visibleEnd: number
   sourceStart: number
@@ -130,6 +133,7 @@ export function appendProjectionNodes(
       const sourceEnd = node.position?.end?.offset
       if (typeof sourceStart === 'number' && node.value.length > 0) {
         accumulator.segments.push({
+          kind: node.type as VisibleRunKind,
           visibleStart: accumulator.visibleLength,
           visibleEnd: accumulator.visibleLength + node.value.length,
           sourceStart: sourceStart + sourceOffset,

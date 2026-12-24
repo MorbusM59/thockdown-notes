@@ -71,9 +71,13 @@ export function useLibraryImage(imageId: string | null): { image: StoredImageSum
 export async function importDroppedImageFiles(files: readonly File[]): Promise<void> {
   const paths = files.map((file) => window.thockdownExternalFiles?.getPathForFile(file) ?? '').filter(Boolean)
   if (paths.length === 0) return
-  const result = await window.thockdownImages?.importImagePaths(paths)
-  if (result && result.failed > 0) {
-    reportActionFailure(`${result.failed} ${result.failed === 1 ? 'image' : 'images'} not stored`, `${result.imported} stored`)
+  try {
+    const result = await window.thockdownImages?.importImagePaths(paths)
+    if (result && result.failed > 0) {
+      reportActionFailure(`${result.failed} ${result.failed === 1 ? 'image' : 'images'} not stored`, `${result.imported} stored`)
+    }
+  } catch (error) {
+    reportActionFailure('Images not stored', error)
   }
   invalidateImageLibrary()
 }

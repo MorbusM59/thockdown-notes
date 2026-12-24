@@ -18,7 +18,7 @@
 import { absorb, type Armor, type ArmorPiece } from './armor'
 import { inHealthBand } from './health'
 import {
-  NO_TACTICS, NO_TALLIES, NO_TALLY, blowDamageWith, talliesIntoRound, tallyAfterBlow, thornsRecoil,
+  NO_TACTICS, NO_TALLIES, NO_TALLY, blowDamageWith, talliesIntoRound, tallyAfterBlow, tallyAfterCounter, thornsRecoil,
   type SideTally, type Tactics, type Tallies,
 } from './tactics'
 import { rollAttackDamage } from './damageRoll'
@@ -56,6 +56,15 @@ export interface RoundState {
   roundNumber: number
   playerActionsSpent: number
   monsterActionsSpent: number
+  /**
+   * Set when a side's part in this round is over: a stun took all it had left,
+   * or the round is being closed. A FACT and not a count, because how many
+   * actions a side has can grow with its wounds: the blow that ended a
+   * monster's round, or the poison paid at its end, would otherwise hand it an
+   * action in the round it had just been told was over.
+   */
+  playerDone: boolean
+  monsterDone: boolean
   playerHitPoints: number
   playerArmor: Armor
   /** Cumulative, because a group's casualties are a function of it. */
@@ -153,7 +162,7 @@ function tallyFromJson(value: unknown): SideTally {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return NO_TALLY
   const row = value as Record<string, unknown>
   const num = (key: string) => (typeof row[key] === 'number' && Number.isFinite(row[key]) ? Math.max(0, row[key] as number) : 0)
-  return { strikes: num('strikes'), firstBlow: num('firstBlow'), openingBlow: num('openingBlow'), poison: num('poison') }
+  return { strikes: num('strikes'), firstBlow: row.firstBlow === null || num('strikes') === 0 ? null : num('firstBlow'), openingBlow: num('openingBlow'), poison: num('poison') }
 }
 
 function talliesFromJson(value: unknown): Tallies {
@@ -191,6 +200,8 @@ export function roundFromJson(value: JsonValue | undefined): RoundState {
     roundNumber: Math.max(1, num('roundNumber', 1)),
     playerActionsSpent: num('playerActionsSpent'),
     monsterActionsSpent: num('monsterActionsSpent'),
+    playerDone: row.playerDone === true,
+    monsterDone: row.monsterDone === true,
     playerHitPoints: num('playerHitPoints'),
     playerArmor: armor,
     monsterDamageTaken: num('monsterDamageTaken'),
@@ -229,6 +240,8 @@ export const UNTOUCHED_FIGHT = {
   // second and quietly withhold every `firstActionOfEncounter` move in the
   // game.
   roundNumber: 0,
+  playerDone: false,
+  monsterDone: false,
   spellReach: NO_SPELLS,
   charms: [] as number[],
   plagued: 0,
@@ -249,6 +262,8 @@ export function beginRound(previous: Omit<RoundState, 'playerActionsSpent' | 'mo
     roundNumber: previous.roundNumber + 1,
     playerActionsSpent: 0,
     monsterActionsSpent: 0,
+    playerDone: false,
+    monsterDone: false,
     // Combo and Mark are explicitly within-round rules and the other two are
     // not; `talliesIntoRound` holds that split rather than this function.
     tallies: talliesIntoRound(previous.tallies),
@@ -265,11 +280,36 @@ function isMaimed(hitPointsLeft: number, maxHitPoints: number): boolean {
 }
 
 export function playerActionsLeft(state: RoundState, playerDerived: DerivedStats): number {
-  return Math.max(0, playerDerived.actionsPerRound - state.playerActionsSpent)
+  return state.playerDone ? 0 : Math.max(0, playerDerived.actionsPerRound - state.playerActionsSpent)
 }
 
 export function monsterActionsLeft(state: RoundState, monster: Monster): number {
-  return actionsRemaining(monster, state.monsterDamageTaken, state.monsterActionsSpent)
+  return state.monsterDone ? 0 : actionsRemaining(monster, state.monsterDamageTaken, state.monsterActionsSpent)
+}
+
+/** Actions taken from the player before they were used. Taking all there were ends the player's round. */
+export function stunPlayer(state: RoundState, playerDerived: DerivedStats, actions: number): RoundState {
+  if (actions <= 0) return state
+  return {
+    ...state,
+    playerActionsSpent: state.playerActionsSpent + actions,
+    playerDone: state.playerDone || actions >= playerActionsLeft(state, playerDerived),
+  }
+}
+
+/** The same for the monster. */
+export function stunMonster(state: RoundState, monster: Monster, actions: number): RoundState {
+  if (actions <= 0) return state
+  return {
+    ...state,
+    monsterActionsSpent: state.monsterActionsSpent + actions,
+    monsterDone: state.monsterDone || actions >= monsterActionsLeft(state, monster),
+  }
+}
+
+/** Whether somebody has no Health left, after which nobody strikes any more. */
+export function isAnyoneDown(state: RoundState, monster: Monster): boolean {
+  return state.playerHitPoints <= 0 || state.monsterDamageTaken >= monster.maxHitPoints
 }
 
 /**
@@ -675,6 +715,12 @@ export function resolvePlayerAttack(options: PlayerAttack): { state: RoundState;
   let tally = options.state.tallies.player
   let recoiled = 0
   const blows: Blow[] = []
+  const struckState = (): RoundState => ({
+    ...options.state,
+    // Thorns comes off the ATTACKER, which here is the player.
+    playerHitPoints: Math.max(0, options.state.playerHitPoints - recoiled),
+    monsterDamageTaken: options.state.monsterDamageTaken + taken,
+  })
 
   for (let strike = 0; strike < strikesOf(move); strike += 1) {
     // The MONSTER's dodge, which the thumb presses down rather than up. Rolled
@@ -717,21 +763,16 @@ export function resolvePlayerAttack(options: PlayerAttack): { state: RoundState;
     recoiled += exchange.blow.recoil
     tally = tallyAfterBlow(tally, tactics, exchange.blow.damage)
     blows.push(exchange.blow)
+    // The strikes still to come are not thrown at a corpse, nor by one.
+    if (isAnyoneDown(struckState(), options.monster)) break
   }
 
   return {
-    state: {
-      ...options.state,
+    state: stunMonster({
+      ...struckState(),
       tallies: { ...options.state.tallies, player: tally },
-      // Thorns comes off the ATTACKER, which here is the player.
-      playerHitPoints: Math.max(0, options.state.playerHitPoints - recoiled),
       playerActionsSpent: options.state.playerActionsSpent + 1,
-      // A STUN IS A SPENT ACTION on the other side's clock, which is the unit
-      // a round already counts in -- so nothing had to learn a new kind of
-      // state for it, and a stun cannot outlive the round it was landed in.
-      monsterActionsSpent: options.state.monsterActionsSpent + (move?.stealsActions ?? 0),
-      monsterDamageTaken: options.state.monsterDamageTaken + taken,
-    },
+    }, options.monster, move?.stealsActions ?? 0),
     // The FIRST blow, for callers that describe one. `blows` is the whole of
     // what happened and is what the narration walks.
     blow: blows[0],
@@ -810,8 +851,8 @@ export function resolveMonsterAttack(options: {
   playerChances?: Readonly<Record<'hitChance' | 'critChance', ChanceAdjustment>>
   /** The PLAYER's fight-shape rules: theirs is the Counter and the Thorns here. Required, as in `PlayerAttack`. */
   playerTactics: Tactics
-  /** The player's full health, so the monster's Setup can ask whether the player is maimed. */
-  playerMaxHitPoints: number
+  /** The player's full Health, for the monster's Setup, and their actions, for its stun. */
+  playerDerived: DerivedStats
   rng: RngState
 }): {
   state: RoundState
@@ -859,6 +900,13 @@ export function resolveMonsterAttack(options: {
   let hurt = 0
   let recoiled = 0
   const blows: Blow[] = []
+  const struckState = (): RoundState => ({
+    ...spent,
+    playerHitPoints: Math.max(0, spent.playerHitPoints - hurt),
+    playerArmor: armor,
+    // The player's own Thorns comes off the monster while it is attacking.
+    monsterDamageTaken: spent.monsterDamageTaken + recoiled,
+  })
   for (let strike = 0; strike < strikesOf(monsterMove); strike += 1) {
     // Per strike, as the player's are (`resolvePlayerAttack`).
     const swung = blowDamageWith({
@@ -866,7 +914,7 @@ export function resolveMonsterAttack(options: {
       tactics: monsterTactics,
       tally: monsterTally,
       isLastOfRound: isLastAction && strike === strikesOf(monsterMove) - 1,
-      targetIsMaimed: isMaimed(options.state.playerHitPoints - hurt, options.playerMaxHitPoints),
+      targetIsMaimed: isMaimed(options.state.playerHitPoints - hurt, options.playerDerived.maxHitPoints),
     })
     const exchange = resolveExchange({
       attackerStats: options.monster.stats,
@@ -894,21 +942,20 @@ export function resolveMonsterAttack(options: {
     recoiled += exchange.blow.recoil
     monsterTally = tallyAfterBlow(monsterTally, monsterTactics, exchange.blow.damage)
     blows.push(exchange.blow)
+    if (isAnyoneDown(struckState(), options.monster)) break
   }
 
-  let state: RoundState = {
-    ...spent,
-    // A monster's stun costs the PLAYER actions, the mirror of the player's own.
-    // A defensive move can steal the MONSTER's actions as well, and it is
-    // the defender's own action that is paying for that choice.
-    playerActionsSpent: spent.playerActionsSpent + (monsterMove?.stealsActions ?? 0),
-    monsterActionsSpent: spent.monsterActionsSpent + (defenceMove?.stealsActions ?? 0),
-    playerHitPoints: Math.max(0, spent.playerHitPoints - hurt),
-    playerArmor: armor,
-  }
+  // A monster's stun costs the PLAYER actions, the mirror of the player's own.
+  // A defensive move can steal the MONSTER's actions as well, and it is
+  // the defender's own action that is paying for that choice.
+  let state = stunMonster(
+    stunPlayer({ ...struckState(), tallies: { ...spent.tallies, monster: monsterTally } }, options.playerDerived, monsterMove?.stealsActions ?? 0),
+    options.monster,
+    defenceMove?.stealsActions ?? 0,
+  )
 
   // COUNTER: the free swing back, and the ONLY one. The player already spent
-  // the choice, so it costs no action, and a corpse does not swing.
+  // the choice, so it costs no action, and a corpse neither swings nor is swung at.
   //
   // A DEFENSIVE MOVE ADDS ITS OWN SHARE to whatever the character carries,
   // additively, like every other source of a tactic -- Backdraft's 120% on
@@ -928,7 +975,7 @@ export function resolveMonsterAttack(options: {
     + defenceCounter(options.defence, options.playerStats.might, options.monster.stats.might)
     + (defenceMove?.counter ?? 0)
   let counter: Blow | null = null
-  if (counterShare > 0 && state.playerHitPoints > 0 && !state.playerFled) {
+  if (counterShare > 0 && !isAnyoneDown(state, options.monster)) {
     let playerTally = state.tallies.player
     const swung = blowDamageWith({
       nominal: (options.playerDamage ?? 0) * counterShare,
@@ -958,20 +1005,13 @@ export function resolveMonsterAttack(options: {
     })
     rng = struck.rng
     counter = struck.blow
-    // It is an ATTACK, so it feeds Combo and Poison like any other.
-    playerTally = tallyAfterBlow(playerTally, playerTactics, struck.blow.damage)
+    // It is a STRIKE, so it feeds Combo and Poison like any other.
+    playerTally = tallyAfterCounter(playerTally, playerTactics, struck.blow.damage)
     state = {
       ...state,
       monsterDamageTaken: state.monsterDamageTaken + struck.blow.damage,
       tallies: { ...state.tallies, player: playerTally },
     }
-  }
-
-  state = {
-    ...state,
-    tallies: { ...state.tallies, monster: monsterTally },
-    // The player's own Thorns came off the monster while it was attacking.
-    monsterDamageTaken: state.monsterDamageTaken + recoiled,
   }
 
   return {

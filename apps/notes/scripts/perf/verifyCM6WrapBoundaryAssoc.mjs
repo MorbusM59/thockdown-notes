@@ -151,6 +151,15 @@ async function main() {
     assertTrue(afterEnd.selectionHead === rowLength * 3 - 1, `End goes to the end of the row the caret is drawn on (${afterEnd.selectionHead}, expected ${rowLength * 3 - 1})`)
     assertTrue(Math.abs((await caretY()).y - rowOne - 2 * (await rowHeight())) < 1, 'and is drawn on that row')
 
+    // Selected instead, the row's last letter is in it, and pressed again nothing more is.
+    await page.keyboard.press('Home')
+    for (const press of ['once', 'twice']) {
+      await page.keyboard.press('Shift+End')
+      await settle()
+      const { length } = await page.evaluate(() => window.getSelection().toString())
+      assertTrue(length === rowLength, `Shift+End ${press} selects the whole row (${length} of ${rowLength})`)
+    }
+
     // Words, which wrap behind a space: End stays on the row however often it is pressed.
     await page.evaluate(async () => {
       const note = await window.thockdownNotes.createNote({ initialText: 'the quick brown fox jumps over the lazy dog and runs away from it all '.repeat(12) })

@@ -1140,7 +1140,8 @@ function registerIpcHandlers() {
       }
       const { filePaths, canceled } = owner ? await dialog.showOpenDialog(owner, options) : await dialog.showOpenDialog(options)
       if (canceled || filePaths.length === 0) return []
-      return spellCheckDictionaries.install(filePaths)
+      const installed = await spellCheckDictionaries.install(filePaths)
+      return installed.length > 0 ? installed : null
     },
     renameDictionary: async (_event, id, label) => spellCheckDictionaries.rename(id, label),
     setDictionaryIcon: async (_event, id, icon) => spellCheckDictionaries.setIcon(id, icon),
@@ -1419,8 +1420,9 @@ function registerIpcHandlers() {
     renameImage: async (_event, request: { id: string; newId: string; openNoteIds: string[] }) => databaseService!.renameImage(request),
     importImagePaths: async (_event, paths: string[]) => {
       let imported = 0;
-      let failed = 0;
-      for (const { filePath, folders } of await imageFilesIn(paths)) {
+      const { found, unreadable } = await imageFilesIn(paths);
+      let failed = unreadable;
+      for (const { filePath, folders } of found) {
         const fetched = await fetchImageSource(filePath);
         const result = fetched.ok ? databaseService!.importImage({ bytes: fetched.bytes, origin: filePath }) : fetched;
         if (!result.ok) {

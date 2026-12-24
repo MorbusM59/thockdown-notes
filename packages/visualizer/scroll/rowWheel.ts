@@ -224,6 +224,8 @@ export interface RowFingerPanOptions {
   pagePx: () => number
   /** True while the surface may not scroll. */
   isBlocked: () => boolean
+  /** Whether this finger stopped a travel of the surface's own, which its landing then only stopped. */
+  stoppedTravel?: () => boolean
 }
 
 /**
@@ -240,7 +242,7 @@ export function attachRowFingerPan(surface: HTMLElement, wheel: RowWheel, scroll
     land: () => {
       const coasting = wheel.spinState.coast !== null
       wheel.stop('finger landed')
-      return coasting
+      return (options.stoppedTravel?.() ?? false) || coasting
     },
     begin: (start) => {
       pan = beginFingerPan(0, start.y, start.t)

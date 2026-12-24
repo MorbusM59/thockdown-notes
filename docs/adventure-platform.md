@@ -2668,6 +2668,20 @@ placed at 5, 9 and 10 and the level advancing after ten.
      `look`): an effect that is in force while hurt, or on a round's first
      action, was asked about with the numbers from before the blow.
 
+     **A side whose round is over stays out of it** (`RoundState.playerDone`,
+     `monsterDone`). Some creatures have more actions once they are hurt, and
+     read at each step that gave one back to a monster a Meteor had just
+     stopped, or opened a round again whose Poison was being paid, which was
+     then paid twice. A stun that takes all a side had left, and the closing of
+     the round, now say so as a fact rather than as a count.
+
+     **Nobody strikes a corpse, and no corpse strikes.** An action of several
+     strikes stops when either side is out of Health, Thorns included, and a
+     player who got away is paid nothing for a monster that burns afterwards.
+
+     **A counter is a strike but not an attack**: Combo and Poison count it,
+     and it is never the first attack that Mark and Setup pay a share of.
+
      **A new round's bar keeps everything said since the last question**, not
      only the newest pill of the action that closed the round.
 
@@ -2680,8 +2694,8 @@ placed at 5, 9 and 10 and the level advancing after ten.
      a ring holding only Withdraw.
 
      **A prepared attack is struck with the move its cell names**, and Prepare
-     promises "Your best spell" rather than one from a hand that will be dealt
-     again before it is used.
+     promises "The best spell dealt with it" rather than one from a hand that
+     will be dealt again before it is used.
 
      **What a screen covered from OUTSIDE was saying comes back with it.** The
      entry screen and the fame interlude land on a screen that never answered,

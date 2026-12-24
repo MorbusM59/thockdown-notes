@@ -187,7 +187,11 @@ export function BucketList({ layout, area, glyphFont }: { layout: VisualizerLayo
       scrollRows,
       isBlocked: () => maximumListOffset(orderedSets.length, slots.length) === 0,
     })
-    const onEnter = () => {
+    // A finger enters the list before it lands on it, so what it stopped is
+    // kept for the landing: a tap that stops the way home presses nothing.
+    let fingerStoppedTravel = false
+    const onEnter = (event: PointerEvent) => {
+      fingerStoppedTravel = event.pointerType === 'touch' && travel !== null
       hovered = true
       clearReturnHomeTimeout()
       stopTravel()
@@ -257,6 +261,11 @@ export function BucketList({ layout, area, glyphFont }: { layout: VisualizerLayo
       rowPx: () => boxPx * 2,
       pagePx: () => hit.clientHeight,
       isBlocked: () => maximumListOffset(orderedSets.length, slots.length) === 0,
+      stoppedTravel: () => {
+        const stopped = fingerStoppedTravel
+        fingerStoppedTravel = false
+        return stopped
+      },
     })
     hit.addEventListener('pointerenter', onEnter)
     // hover: ends no press; the list turns home once nothing points at it

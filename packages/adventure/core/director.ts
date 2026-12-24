@@ -166,6 +166,7 @@ function enterStage(
     stack,
     rng: committed.rng,
     narration: entry.narration === undefined ? committed.save.director.narration : narrationLog(entry.narration, committed.save.director.narration),
+    returnLines: undefined,
   })
 }
 
@@ -181,7 +182,10 @@ function enterStage(
 function covered(save: GameSave): GameSave {
   const frame = topFrame(save)
   if (!frame) return save
-  const stack = [...save.director.stack.slice(0, -1), { ...frame, narration: save.director.narration }]
+  // Without what an earlier visit said about its return, which is not the
+  // screen's own: one more line each time pushed the fight's own off the bar.
+  const narration = save.director.narration.slice(save.director.returnLines ?? 0)
+  const stack = [...save.director.stack.slice(0, -1), { ...frame, narration }]
   return withDirector(save, { stack })
 }
 
@@ -318,6 +322,7 @@ function applyTransition(
     narration: 'narration' in transition && transition.narration !== undefined
       ? narrationLog(transition.narration, committed.save.director.narration)
       : committed.save.director.narration,
+    returnLines: undefined,
   })
 
   switch (transition.kind) {
@@ -353,7 +358,7 @@ function applyTransition(
       const { narration: kept = [], ...frame } = stack[stack.length - 1]
       stack[stack.length - 1] = frame
       const said = transition.narration === undefined ? [] : narrationLog(transition.narration, [])
-      return { save: withDirector(narrated, { stack, narration: [...said, ...kept] }), hostAction: null }
+      return { save: withDirector(narrated, { stack, narration: [...said, ...kept], returnLines: said.length || undefined }), hostAction: null }
     }
 
     case 'reset':

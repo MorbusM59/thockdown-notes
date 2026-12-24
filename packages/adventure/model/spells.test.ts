@@ -304,6 +304,8 @@ describe('a round survives the disk', () => {
       roundNumber: 3,
       playerActionsSpent: 2,
       monsterActionsSpent: 3,
+      playerDone: true,
+      monsterDone: true,
       playerHitPoints: 41,
       playerArmor: { natural: 5, pieces: [{ itemId: 'plate', points: 2, max: 2 }] },
       monsterDamageTaken: 17,
