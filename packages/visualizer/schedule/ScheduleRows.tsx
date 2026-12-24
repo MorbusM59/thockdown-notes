@@ -443,6 +443,7 @@ export function ScheduleDock({ schedule, editingId, soundstages, onChange, onEdi
     <div className="options-curve-rows options-dock-rows">
       <DockEntryRow
         className="preset-dock-row soundkeeper-schedule-dock-row"
+        entryId={entry.id}
         name={entry.name}
         takenNames={schedule.entries.filter((other) => other.id !== entry.id).map((other) => other.name)}
         onRename={(name) => onChange((current) => ({ ...current, entries: current.entries.map((candidate) => (candidate.id === entry.id ? { ...candidate, name } : candidate)) }))}

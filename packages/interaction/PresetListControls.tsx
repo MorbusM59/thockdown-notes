@@ -185,6 +185,7 @@ export function PresetDock<S>({ kind, list, onChange, pickKind, resetTo, trailin
     <div className="options-curve-rows options-dock-rows">
       <DockEntryRow
         className="preset-dock-row"
+        entryId={preset.id}
         name={preset.name}
         takenNames={presetsOf(kind, list).filter((other) => other.id !== preset.id).map((other) => other.name)}
         onRename={(name) => onChange(renamePreset(kind, list, preset.id, name))}

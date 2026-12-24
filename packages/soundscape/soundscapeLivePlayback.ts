@@ -210,14 +210,15 @@ export async function createLivePlayback(handlers: SoundscapePlaybackHandlers): 
         old.close();
       }, (outSec * 1000) + 100));
     },
-    setVolume(target, timeConstantSec) {
+    setVolume(target, timeConstantSec, fadeOutSec = FADE_INSTANT_SEC) {
       const now = context.currentTime;
-      // docs/fades.md: a stop is a fade-out to nothing, so INSTANT; a start
+      // docs/fades.md: a stop is a fade-out to nothing, so INSTANT (LONG
+      // between scheduled entries, `fadeOutSec`); a start
       // rises from silence by the SHORT fade (or the slower one a restored
       // session asks for, four time constants); any other change of volume
       // is a glide.
       const from = volume.gain.value;
-      if (target <= 0) { fadeParam(volume.gain, 0, FADE_INSTANT_SEC, now); return; }
+      if (target <= 0) { fadeParam(volume.gain, 0, fadeOutSec, now); return; }
       if (from <= 0) { fadeParam(volume.gain, target, timeConstantSec > VOLUME_TIME_CONSTANT_SEC ? timeConstantSec * 4 : FADE_SHORT_SEC, now, { from: 0 }); return; }
       volume.gain.cancelAndHoldAtTime(now);
       volume.gain.setTargetAtTime(target, now, timeConstantSec);

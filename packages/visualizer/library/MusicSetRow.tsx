@@ -48,6 +48,7 @@ export function MusicSetRow({ set, leading, trailing }: { set: MusicSet; leading
   return (
     <DockEntryRow
       className="preset-dock-row options-music-set-row"
+      entryId={set.slot}
       name={set.name}
       nameSuffix={`(${nowPlaying.pool?.counts[set.slot] ?? 0})`}
       takenNames={sets.filter((other) => other.slot !== set.slot).map((other) => other.name)}

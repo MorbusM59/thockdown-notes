@@ -59,6 +59,7 @@ export function LayoutDock({ entries, change, onReset }: LayoutHostProps & { onR
     <div className="options-curve-rows options-dock-rows">
       <DockEntryRow
         className="preset-dock-row"
+        entryId={entry.id}
         name={entry.name}
         takenNames={entries.filter((other) => other.id !== entry.id).map((other) => other.name)}
         onRename={(name) => change((api) => api.rename(entry.id, name))}

@@ -158,6 +158,7 @@ only the incoming element, from its first frame; anything the listener does
 meanwhile cuts the outgoing one by the instant fade), the soundscape by the
 engine's own transition (`SoundscapeEngine.apply`'s `switchSec`), the entry's
 soundstage gliding over the same span. One entry following another is heard
-from LONG before its start, so the crossfade is complete AT it. A timer
+from LONG before its start, so the crossfade is complete AT it; a channel the following entry leaves out
+falls to silence over that same LONG fade. A timer
 handing over to a run hands over a LONG fade before its end, so that
 crossfade too is complete at the timer's end.

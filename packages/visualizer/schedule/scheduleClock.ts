@@ -39,3 +39,36 @@ export function musicSetAt(events: readonly MusicScheduleEvent[], second: number
   const event = holdingAt(events, second)
   return event === null || event.kind === 'stop' ? null : event.setId
 }
+
+type Owned = Timed & Pick<ScheduleEvent, 'entryId'>
+
+/** The entry heard on one channel at `second`, and in how many seconds it falls silent with nothing after it on that channel (null: it does not). */
+function channelRunAt(events: readonly Owned[], second: number): ScheduleRun | null {
+  const held = holdingAt(events, second)
+  if (held === null) return null
+  if (held.kind !== 'stop') return held.entryId === null ? null : { entryId: held.entryId, endsInSec: null }
+  // During a stop's lead the entry it ends is still heard, fading out.
+  const into = (second - eventBegins(held) + SECONDS_PER_WEEK) % SECONDS_PER_WEEK
+  const lead = Math.round(held.fadeSec)
+  if (into >= lead) return null
+  const ending = holdingAt(events, (eventBegins(held) - 1 + SECONDS_PER_WEEK) % SECONDS_PER_WEEK)
+  return ending === null || ending.kind === 'stop' || ending.entryId === null ? null : { entryId: ending.entryId, endsInSec: lead - into }
+}
+
+export interface ScheduleRun {
+  entryId: string
+  /** Seconds until the run is over with nothing after it, while its last fade-out runs; null otherwise. */
+  endsInSec: number | null
+}
+
+/**
+ * The run in force at `second` of the week, over both channels: the desktop
+ * plays ONE entry at a time (docs/soundkeeper-session.md, R2). Where one
+ * channel is on its way out and the other has already gone over to the next
+ * entry, that next entry is the run (R3: a crossfade), so the run ends only
+ * where no channel carries on.
+ */
+export function runAt(soundscape: readonly Owned[], music: readonly Owned[], second: number): ScheduleRun | null {
+  const runs = [channelRunAt(soundscape, second), channelRunAt(music, second)].filter((run) => run !== null)
+  return runs.find((run) => run.endsInSec === null) ?? runs[0] ?? null
+}

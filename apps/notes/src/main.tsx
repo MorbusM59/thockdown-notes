@@ -13,7 +13,7 @@ import { desktopMusicListening, installDesktopSoundscapeSignals } from '@thockdo
 import { installScrollTrackTokens } from '@thockdown/interaction/scrollTrackGeometry'
 import { installTexturePorts } from '@thockdown/look/textures/textureStore'
 import { beginBackgroundWork } from './shared/backgroundWork'
-import { installEntryFieldOutsidePress } from './sidebar/entryFieldOutsidePress'
+import { installEntryFieldOutsidePress } from '@thockdown/interaction/entryFieldOutsidePress'
 import { installFieldRightClickSelection } from './shared/fieldRightClickSelection'
 import './fonts.css'
 import './index.css'

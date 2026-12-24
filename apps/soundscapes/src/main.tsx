@@ -6,6 +6,7 @@ import { installUncaughtFailureLog } from '@thockdown/audio/healthLog'
 import { nativeMusic, type CarSettings } from './nativeMusic'
 import { followCarVolume } from './mobileMusicPlayer'
 import { MobileSoundscapeApp } from './MobileSoundscapeApp'
+import { installEntryFieldOutsidePress } from '@thockdown/interaction/entryFieldOutsidePress'
 import { keepFocusOnPress } from '@thockdown/interaction/focusOwnership'
 import { installHoverTracking } from '@thockdown/interaction/hoverTracking'
 import { installPressTracking } from '@thockdown/interaction/pressTracking'
@@ -22,8 +23,10 @@ import './mobile.css'
 // The desktop's rules for every button, so the shared panel behaves the
 // same here: the pressed look is app state (pressTracking.ts, since no
 // stylesheet uses :active), and a press does not move focus
-// (focusOwnership.ts) -- without it every tapped button kept focus.
+// (focusOwnership.ts) -- without it every tapped button kept focus. A name
+// being typed is therefore left by a press outside it (entryFieldOutsidePress.ts).
 installPressTracking()
+installEntryFieldOutsidePress()
 installUncaughtFailureLog()
 installHoverTracking()
 // The layouts' textures, generated on the device like the desktop's and kept

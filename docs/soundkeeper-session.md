@@ -87,3 +87,5 @@ The desktop follows S3, T2, T6 and P7 since 2026-12-21 (Joe chose the phone's ru
   while paused is simply selected, and the next play opens it. A recall also unmutes the music
   (the phone has no mute). During a scheduled run it changes the listener's own settings, heard
   once the run ends (R2).
+- **R2** The desktop plays one entry at a time. During a run the sets, filter and tags shown are the
+  listener's own, as on the phone, and changing them is heard once the run ends.

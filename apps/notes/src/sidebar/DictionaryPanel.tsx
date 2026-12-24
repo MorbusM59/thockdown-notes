@@ -153,6 +153,7 @@ export function DictionaryDock() {
     <div className="options-curve-rows options-music-set-list-dock">
       <DockEntryRow
         className="options-dictionary-dock-row"
+        entryId={dictionary.id}
         name={dictionary.label}
         nameSuffix={`(${count})`}
         takenNames={dictionaries.filter((other) => other.id !== dictionary.id).map((other) => other.label)}

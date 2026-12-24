@@ -56,7 +56,7 @@ import { OutputPicker } from '@thockdown/visualizer/soundkeeper/OutputPicker'
 import { installDesktopAudioConnection, setRememberedOutput } from './sound/desktopAudioConnection'
 import { ScheduleRows } from '@thockdown/visualizer/schedule/ScheduleRows'
 import { musicScheduleEvents, sanitizeSchedule, scheduleEvents, type Schedule, type ScheduleEntry } from '@thockdown/visualizer/schedule/schedule'
-import { eventBegins, holdingAt, SECONDS_PER_WEEK } from '@thockdown/visualizer/schedule/scheduleClock'
+import { eventBegins, runAt, SECONDS_PER_WEEK } from '@thockdown/visualizer/schedule/scheduleClock'
 import { setOutputMaster } from '@thockdown/soundscape/audioOutputBus'
 import { advance, INITIAL_SESSION, nextDeadline, pause as pauseSession, play as playSession, setScheduleEnabled, soundscapeChanged, sourceOf } from './sound/soundkeeperSession'
 import { isTextEntryElement, keepFocusOnPress, mayHoldKeyboard } from '@thockdown/interaction/focusOwnership'
@@ -99,12 +99,10 @@ import {
 } from '@thockdown/look/glaze'
 import { DEFAULT_BOX_BEVEL, sanitizeBoxBevel, type BoxBevelSettings } from '@thockdown/look/boxBevel'
 import { usePublishLayoutScene } from '@thockdown/visualizer/shared/publishLayoutScene'
-import type { UiLayoutLoadout, UiLoadoutEntry, UiLoadoutListResult, UiLoadoutMode } from '@thockdown/look/loadouts'
+import type { UiLayoutLoadout, UiLoadoutApi, UiLoadoutEntry, UiLoadoutListResult, UiLoadoutMode } from '@thockdown/look/loadouts'
 import {
   idKind,
-  idMode,
   modeSign,
-  LOADOUT_FACTORY_PRESET_COUNT,
 } from '@thockdown/look/loadouts'
 import { NEUTRAL_LOADOUT } from '@thockdown/look/presets'
 import type { NoteSummary } from './shared/noteLifecycle'
@@ -462,6 +460,16 @@ function resolvePersistedFontSizesByMode(menu: PersistedMenuState): FontSizesByM
     },
   }
 }
+/** The layout rows and the mode, which together say which layout is active. */
+interface LayoutTarget {
+  entries: UiLoadoutEntry[]
+  mode: UiLoadoutMode
+}
+/** A mode's layouts in the order the options panel lists them: the factory presets, then the reader's own. */
+const layoutsOfMode = ({ entries, mode }: LayoutTarget): UiLoadoutEntry[] => entries
+  .filter((entry) => entry.id * modeSign(mode) > 0)
+  .sort((a, b) => Math.abs(a.id) - Math.abs(b.id))
+const activeLayoutOf = (target: LayoutTarget): UiLoadoutEntry | null => layoutsOfMode(target).find((entry) => entry.isActive) ?? null
 /** How long the live layout rests before an edit is written into the active layout. */
 const LAYOUT_EDIT_DEBOUNCE_MS = 400
 const DEFAULT_HIGHLIGHT_COLORS: HighlightColors = {
@@ -2324,7 +2332,6 @@ function App() {
     const soundscapeEvents = scheduleEvents(schedule)
     const musicEvents = musicScheduleEvents(schedule)
     const begins = [...soundscapeEvents, ...musicEvents].map(eventBegins)
-    const ownerOf = (event: { kind: string; entryId: string | null } | null) => (event === null || event.kind === 'stop' ? null : event.entryId)
     let handle = 0
     // The shared rule (scheduleClock.ts) already places every event so that
     // its fade is COMPLETE at its minute: a change of entry, and a stop,
@@ -2332,20 +2339,11 @@ function App() {
     // one heard, fading out (`runEndsAt` is its minute); at the minute it ends.
     const stopMinutes = [...soundscapeEvents, ...musicEvents].filter((event) => event.kind === 'stop').map((event) => event.minute * 60)
     const wakes = [...begins, ...stopMinutes]
-    const laneAt = (events: ReadonlyArray<{ minute: number; kind: 'start' | 'stop' | 'switch'; fadeSec: number; entryId: string | null }>, second: number): { owner: string | null; endsInSec: number | null } => {
-      const held = holdingAt(events, second)
-      if (held === null || held.kind !== 'stop') return { owner: ownerOf(held), endsInSec: null }
-      const into = (second - eventBegins(held) + SECONDS_PER_WEEK) % SECONDS_PER_WEEK
-      const lead = Math.round(held.fadeSec)
-      if (into >= lead) return { owner: null, endsInSec: null }
-      return { owner: ownerOf(holdingAt(events, (eventBegins(held) - 1 + SECONDS_PER_WEEK) % SECONDS_PER_WEEK)), endsInSec: lead - into }
-    }
     const follow = () => {
       const second = secondOfWeekNow()
-      const soundscapeLane = laneAt(soundscapeEvents, second)
-      const lane = soundscapeLane.owner !== null ? soundscapeLane : laneAt(musicEvents, second)
-      setRunEntryId(lane.owner)
-      setRunEndsAt(lane.owner !== null && lane.endsInSec !== null ? Date.now() + lane.endsInSec * 1000 - (Date.now() % 1000) : null)
+      const run = runAt(soundscapeEvents, musicEvents, second)
+      setRunEntryId(run?.entryId ?? null)
+      setRunEndsAt(run !== null && run.endsInSec !== null ? Date.now() + run.endsInSec * 1000 - (Date.now() % 1000) : null)
       if (wakes.length === 0) return
       const wait = Math.min(...wakes.map((at) => ((at - second - 1 + SECONDS_PER_WEEK) % SECONDS_PER_WEEK) + 1))
       // Never one long timeout: it would come late by as long as the computer slept (wallClockTimeout.ts).
@@ -2489,7 +2487,8 @@ function App() {
       setMusicIsScheduled(true)
       void readNowPlaying().startMusic()
     } else if (previous !== null) {
-      readNowPlaying().pauseMusic()
+      // A run without music following one with it takes the music out over the LONG fade (docs/fades.md).
+      readNowPlaying().pauseMusic(runKey !== null ? FADE_LONG_SEC : undefined)
     }
   }, [runKey, runSetId])
   // The Dashboard's page: the pool list, or the timer's lengths (its dock's hourglass).
@@ -3113,39 +3112,10 @@ function App() {
 
   // --- Loadout entry derivations (per current uiMode) -----------------------
 
-  const entriesForCurrentMode = useMemo(() => {
-    const sign = modeSign(uiMode)
-    return uiLoadoutEntries.filter((entry) => entry.id * sign > 0)
-  }, [uiLoadoutEntries, uiMode])
-
-  const activeEntryForCurrentMode = useMemo(
-    () => entriesForCurrentMode.find((entry) => entry.isActive) ?? null,
-    [entriesForCurrentMode],
-  )
-
-  const factoryPresetEntriesForCurrentMode = useMemo(() => {
-    const byAbsId = new Map<number, UiLoadoutEntry>(
-      entriesForCurrentMode.map((entry) => [Math.abs(entry.id), entry]),
-    )
-    const ordered: UiLoadoutEntry[] = []
-    for (let abs = 1; abs <= LOADOUT_FACTORY_PRESET_COUNT; abs += 1) {
-      const entry = byAbsId.get(abs)
-      if (entry) ordered.push(entry)
-    }
-    return ordered
-  }, [entriesForCurrentMode])
-
-  const customSlotEntriesForCurrentMode = useMemo(
-    () => entriesForCurrentMode
-      .filter((entry) => idKind(entry.id) === 'custom')
-      .sort((a, b) => Math.abs(a.id) - Math.abs(b.id)),
-    [entriesForCurrentMode],
-  )
-
-  const layoutEntriesForCurrentMode = useMemo(
-    () => [...factoryPresetEntriesForCurrentMode, ...customSlotEntriesForCurrentMode],
-    [factoryPresetEntriesForCurrentMode, customSlotEntriesForCurrentMode],
-  )
+  const layoutEntriesForCurrentMode = useMemo(() => layoutsOfMode({ entries: uiLoadoutEntries, mode: uiMode }), [uiLoadoutEntries, uiMode])
+  const activeEntryForCurrentMode = useMemo(() => activeLayoutOf({ entries: uiLoadoutEntries, mode: uiMode }), [uiLoadoutEntries, uiMode])
+  const factoryPresetEntriesForCurrentMode = useMemo(() => layoutEntriesForCurrentMode.filter((entry) => idKind(entry.id) === 'factory'), [layoutEntriesForCurrentMode])
+  const customSlotEntriesForCurrentMode = useMemo(() => layoutEntriesForCurrentMode.filter((entry) => idKind(entry.id) === 'custom'), [layoutEntriesForCurrentMode])
 
   // --- Loadout actions --------------------------------------------------
 
@@ -3157,17 +3127,23 @@ function App() {
    * and letting each texture follow on its own showed the new colours over
    * the old textures, then each surface changing in its own frame, and the
    * backdrop panels empty for up to a second (packages/look/textures/textureStore.ts).
-   * `alongside` is any other state that must change in that same render (the
-   * light/dark mode, the layout rows, whose active entry must not change
-   * before the live state does or the edit debounce writes the old look into
-   * it). Only the latest switch's look is applied: a press that arrives while
-   * an earlier one is still preparing supersedes it, and the earlier one's
-   * `alongside` runs with the later commit rather than being lost.
+   *
+   * `layoutTargetRef` is WHERE A SWITCH UNDER WAY IS HEADING: the mode and
+   * the layout rows, which change in the same render as the look (rows naming
+   * another active layout than the one on screen would have the edit debounce
+   * write the old look into it). The look shown is always the target's own
+   * active layout, read when it is shown, so mode, rows and look cannot come
+   * from different presses. Whatever arrives while a switch is being prepared
+   * changes the target, and every press reads it (`layoutTarget`) rather than
+   * what is still on screen. Null while nothing is under way.
    */
+  const layoutTargetRef = useRef<LayoutTarget | null>(null)
+  const shownLayoutsRef = useRef<LayoutTarget>({ entries: uiLoadoutEntries, mode: uiMode })
+  shownLayoutsRef.current = { entries: uiLoadoutEntries, mode: uiMode }
+  const liveLayoutSignatureRef = useRef(currentUiLoadoutSignature)
+  liveLayoutSignatureRef.current = currentUiLoadoutSignature
+  const layoutTarget = useCallback(() => layoutTargetRef.current ?? shownLayoutsRef.current, [])
   const lookSwitchTicketRef = useRef(0)
-  /** The switch last put on screen; another than the ticket means one is still preparing. */
-  const lookSwitchShownRef = useRef(0)
-  const lookSwitchAlongsideRef = useRef<Array<() => void>>([])
   /**
    * An edit of a layout not yet written to it (the debounce below), with the
    * layout it was made in. Written before anything that reads or copies the
@@ -3181,18 +3157,24 @@ function App() {
     pendingLayoutEditRef.current = null
     try {
       const { entries } = await window.thockdownLoadouts.edit(pending.id, pending.payload)
-      // While another look is being prepared these rows already name it as the
-      // active one, so they are shown together with it.
-      if (lookSwitchTicketRef.current === lookSwitchShownRef.current) setUiLoadoutEntries(entries)
-      else lookSwitchAlongsideRef.current.push(() => setUiLoadoutEntries(entries))
+      if (layoutTargetRef.current) layoutTargetRef.current = { ...layoutTargetRef.current, entries }
+      else setUiLoadoutEntries(entries)
     } catch (error) {
       console.error('Failed to edit a UI layout', error)
     }
   }, [])
 
-  const applyEntryToLiveState = useCallback((entry: UiLoadoutEntry, alongside?: () => void) => {
+  const showLayouts = useCallback((change: Partial<LayoutTarget>) => {
+    const target = { ...layoutTarget(), ...change }
     const ticket = ++lookSwitchTicketRef.current
-    if (alongside) lookSwitchAlongsideRef.current.push(alongside)
+    const entry = activeLayoutOf(target)
+    if (!entry) {
+      layoutTargetRef.current = null
+      setUiLoadoutEntries(target.entries)
+      setUiMode(target.mode)
+      return
+    }
+    layoutTargetRef.current = target
     const materials = normalizeUiLoadoutForSignature(entry.payload).textureMaterials
     void prepareLookTextures(lookTextureRequests(materials), textureEnabled).catch((error) => {
       // A texture that could not be made is no reason to leave the old look up.
@@ -3209,59 +3191,54 @@ function App() {
       // nothing, because nothing changes after that.
       const root = document.documentElement
       root.dataset.lookSwitch = ''
-      const pendingAlongside = lookSwitchAlongsideRef.current
-      lookSwitchAlongsideRef.current = []
-      lookSwitchShownRef.current = ticket
+      const shown = layoutTargetRef.current ?? target
+      layoutTargetRef.current = null
       // An edit made while this look was being prepared belongs to the one it replaces.
       void flushLayoutEdit()
       flushSync(() => {
-        for (const run of pendingAlongside) run()
-        applyUiLayoutLoadout(entry.payload)
+        setUiLoadoutEntries(shown.entries)
+        setUiMode(shown.mode)
+        applyUiLayoutLoadout((activeLayoutOf(shown) ?? entry).payload)
       })
       void getComputedStyle(root).color
       delete root.dataset.lookSwitch
     })
-  }, [applyUiLayoutLoadout, flushLayoutEdit, textureEnabled])
-
-  const selectLoadoutPreset = useCallback(async (id: number) => {
-    if (!window.thockdownLoadouts) return
-    try {
-      await flushLayoutEdit()
-      const result = await window.thockdownLoadouts.setActive(id)
-      const sign = modeSign(idMode(id))
-      const active = result.entries.find((entry) => entry.id * sign > 0 && entry.isActive)
-      if (active) applyEntryToLiveState(active, () => setUiLoadoutEntries(result.entries))
-      else setUiLoadoutEntries(result.entries)
-    } catch (error) {
-      console.error('Failed to select UI loadout preset', error)
-    }
-  }, [applyEntryToLiveState, flushLayoutEdit])
+  }, [applyUiLayoutLoadout, flushLayoutEdit, layoutTarget, textureEnabled])
 
   /**
-   * Every layout action goes through here: the rows change, and when the
-   * mode's active layout is no longer what is on screen (another one became
-   * active, or the active one was restored or reset), it is applied.
+   * Every action on the layouts goes through here, one after the other, so
+   * each starts from the rows the one before it left. The rows it returns are
+   * shown, and with them the look, where the active layout is no longer the
+   * one on screen (another became active, or it was restored or reset).
    */
-  const changeLoadouts = useCallback(async (action: (api: NonNullable<typeof window.thockdownLoadouts>) => Promise<UiLoadoutListResult>) => {
-    const api = window.thockdownLoadouts
-    if (!api) return
-    try {
-      await flushLayoutEdit()
-      const result = await action(api)
-      const sign = modeSign(uiMode)
-      const active = result.entries.find((entry) => entry.id * sign > 0 && entry.isActive)
-      if (active && active.signature !== currentUiLoadoutSignature) applyEntryToLiveState(active, () => setUiLoadoutEntries(result.entries))
-      else setUiLoadoutEntries(result.entries)
-    } catch (error) {
-      console.error('Failed to change UI layouts', error)
+  const layoutActionsRef = useRef<Promise<void>>(Promise.resolve())
+  const changeLoadouts = useCallback((action: (api: UiLoadoutApi, target: LayoutTarget) => Promise<UiLoadoutListResult | null>): Promise<void> => {
+    const run = async () => {
+      const api = window.thockdownLoadouts
+      if (!api) return
+      try {
+        await flushLayoutEdit()
+        const result = await action(api, layoutTarget())
+        if (!result) return
+        const { entries } = result
+        const active = activeLayoutOf({ ...layoutTarget(), entries })
+        if (!layoutTargetRef.current && active?.signature === liveLayoutSignatureRef.current) setUiLoadoutEntries(entries)
+        else showLayouts({ entries })
+      } catch (error) {
+        console.error('Failed to change UI layouts', error)
+      }
     }
-  }, [flushLayoutEdit, uiMode, currentUiLoadoutSignature, applyEntryToLiveState])
+    layoutActionsRef.current = layoutActionsRef.current.then(run)
+    return layoutActionsRef.current
+  }, [flushLayoutEdit, layoutTarget, showLayouts])
 
-  const createLoadout = useCallback(() => changeLoadouts((api) => api.create(uiMode)), [changeLoadouts, uiMode])
+  const selectLoadoutPreset = useCallback((id: number) => changeLoadouts((api) => api.setActive(id)), [changeLoadouts])
+  const createLoadout = useCallback(() => changeLoadouts((api, { mode }) => api.create(mode)), [changeLoadouts])
   /** The dock's reset: the active layout becomes NEUTRAL_BASE, as an edit like any other. */
-  const resetActiveLoadout = useCallback(() => changeLoadouts(async (api) => (
-    activeEntryForCurrentMode ? api.edit(activeEntryForCurrentMode.id, NEUTRAL_LOADOUT) : api.list()
-  )), [activeEntryForCurrentMode, changeLoadouts])
+  const resetActiveLoadout = useCallback(() => changeLoadouts(async (api, target) => {
+    const active = activeLayoutOf(target)
+    return active ? api.edit(active.id, NEUTRAL_LOADOUT) : null
+  }), [changeLoadouts])
 
   // Holding right-click on a layout of the reader's own exports it. The hold
   // is armHold's (so it announces itself on the cursor, at the threshold
@@ -3302,54 +3279,39 @@ function App() {
   }, [flushLayoutEdit])
 
   const importLayoutsTdl = useCallback(async () => {
-    if (!window.thockdownLoadouts) return
     try {
-      const result = await window.thockdownLoadouts.importTdl()
-      if (result) {
-        setUiLoadoutEntries(result.entries)
-      }
+      // Outside the row of actions: the file dialog is up for as long as the reader likes.
+      await window.thockdownLoadouts?.importTdl()
+      await changeLoadouts((api) => api.list())
     } catch (error) {
       console.error('Failed to import layouts', error)
     }
-  }, [])
-
+  }, [changeLoadouts])
 
   // The mode changes in the same render as the look it brings, once that
-  // look's textures are ready (applyEntryToLiveState).
-  // A second press while the first is preparing toggles from where the first
-  // is heading, not from the mode still on screen.
-  const uiModeTargetRef = useRef<UiLoadoutMode | null>(null)
+  // look's textures are ready (showLayouts).
   const toggleUiMode = useCallback(() => {
-    const from = uiModeTargetRef.current ?? uiMode
-    const nextMode: UiLoadoutMode = from === 'light' ? 'dark' : 'light'
-    uiModeTargetRef.current = nextMode
     void flushLayoutEdit()
-    const sign = modeSign(nextMode)
-    const active = uiLoadoutEntries.find((entry) => entry.id * sign > 0 && entry.isActive)
-    const commitMode = () => {
-      if (uiModeTargetRef.current === nextMode) uiModeTargetRef.current = null
-      setUiMode(nextMode)
-    }
-    if (active) applyEntryToLiveState(active, commitMode)
-    else commitMode()
-  }, [uiMode, uiLoadoutEntries, applyEntryToLiveState, flushLayoutEdit])
+    showLayouts({ mode: layoutTarget().mode === 'light' ? 'dark' : 'light' })
+  }, [flushLayoutEdit, layoutTarget, showLayouts])
 
   /**
-   * Steps the current mode's layout to the next (+1) or previous (-1) preset,
+   * Steps the mode's layout to the next (+1) or previous (-1) preset,
    * wrapping, in the order the options panel lists them: the factory presets,
-   * then the reader's own. Selecting goes
-   * through `selectLoadoutPreset`, the same path as pressing the preset's
-   * button, so the choice is persisted the same way.
+   * then the reader's own. The choice is persisted as a press on the preset's
+   * button is.
    */
   const stepLayoutPreset = useCallback((direction: 1 | -1) => {
-    const cycle = [...factoryPresetEntriesForCurrentMode, ...customSlotEntriesForCurrentMode]
-    if (cycle.length === 0) return
-    const current = cycle.findIndex((entry) => entry.id === activeEntryForCurrentMode?.id)
-    const next = current < 0
-      ? (direction > 0 ? 0 : cycle.length - 1)
-      : (current + direction + cycle.length) % cycle.length
-    void selectLoadoutPreset(cycle[next].id)
-  }, [factoryPresetEntriesForCurrentMode, customSlotEntriesForCurrentMode, activeEntryForCurrentMode, selectLoadoutPreset])
+    void changeLoadouts(async (api, target) => {
+      const cycle = layoutsOfMode(target)
+      if (cycle.length === 0) return null
+      const current = cycle.findIndex((entry) => entry.isActive)
+      const next = current < 0
+        ? (direction > 0 ? 0 : cycle.length - 1)
+        : (current + direction + cycle.length) % cycle.length
+      return api.setActive(cycle[next].id)
+    })
+  }, [changeLoadouts])
 
   // Runs once persistence has fully restored appState (including uiMode,
   // set deep inside the bootstrap effect further below). Firing this on
@@ -3358,7 +3320,7 @@ function App() {
   // with an empty dependency array that's permanently the initial 'light'
   // default â€” no matter what the bootstrap effect later restores it to.
   // That meant every launch re-applied the light-mode loadout's payload
-  // (colors, filters, glaze, audio, everything â€” see applyEntryToLiveState)
+  // (colors, filters, glaze, audio, everything â€” see showLayouts)
   // over whatever appState had just correctly restored, even when the app
   // was last closed in dark mode. Gating on persistenceReady means this
   // effect's closure is freshly created on the render where uiMode already
@@ -3371,10 +3333,7 @@ function App() {
     void window.thockdownLoadouts.list()
       .then((result) => {
         if (cancelled) return
-        const sign = modeSign(uiMode)
-        const active = result.entries.find((entry) => entry.id * sign > 0 && entry.isActive)
-        if (active) applyEntryToLiveState(active, () => setUiLoadoutEntries(result.entries))
-        else setUiLoadoutEntries(result.entries)
+        showLayouts({ entries: result.entries })
       })
       .catch((error) => {
         console.error('Failed to load UI loadouts', error)
@@ -9581,16 +9540,15 @@ ${markdownHtml}
                 onReverbRoomChange={setMusicReverbRoom}
                 isReverbBypassed={runEntry === null && musicReverbBypassed}
                 onReverbBypassedChange={setMusicReverbBypassed}
-                activeSlots={runEntry !== null ? (runSetId !== null ? [runSetId] : []) : musicActiveSlots}
+                activeSlots={musicActiveSlots}
                 onActiveSlotsChange={setMusicActiveSlots}
                 musicSets={musicSets}
                 onMusicSetsChange={setMusicSets}
                 poolFilter={musicPoolFilter}
                 onPoolFilterChange={setMusicPoolFilter}
-                // A scheduled run plays its own composition, which no live tag narrows.
-                poolTags={runEntry !== null ? NO_POOL_TAGS : musicPoolTags}
+                poolTags={musicPoolTags}
                 onPoolTagsChange={setMusicPoolTags}
-                libraryChoice={runEntry !== null ? null : musicLibraryChoice}
+                libraryChoice={musicLibraryChoice}
                 onLibraryChoiceChange={setMusicLibraryChoice}
                 playMode={musicPlayMode}
                 onPlayModeChange={setMusicPlayMode}
@@ -9607,6 +9565,7 @@ ${markdownHtml}
                 soundscapeChannel={soundscapeChannel}
                 scheduleHeard={runEntry !== null}
                 scheduleEntryId={runEntry?.id ?? null}
+                scheduleSetId={runSetId}
                 settingGlideSec={stageGlideRef.current.glideSec}
                 onScheduleOff={switchScheduleOff}
                 onSoundscapeChannelChange={setSoundscapeChannel}

@@ -116,8 +116,8 @@ export type NowPlaying = {
   setMusicChannel: (on: boolean) => void
   /** Start the music if its channel is in and it is not playing (a song from the pool). */
   startMusic: () => Promise<void>
-  /** Pause the music if it plays. */
-  pauseMusic: () => void
+  /** Pause the music if it plays, over `fadeSec` (the INSTANT fade unless a scheduled entry says otherwise). */
+  pauseMusic: (fadeSec?: number) => void
 }
 
 /** What an add button picks: songs one by one, or a folder and everything under it. */

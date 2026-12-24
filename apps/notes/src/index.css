@@ -138,7 +138,7 @@
    steady over the dip as it does over the blink. The dip multiplies the face,
    so it is the outer element's opacity and the blink the face's. */
 /* A layout switch commits with every transition off (App.tsx's
-   applyEntryToLiveState): the controls' hover and press easing is for those
+   showLayouts): the controls' hover and press easing is for those
    gestures, and a look changing all at once must not fade in control by
    control behind the panels around it. */
 html[data-look-switch] *,

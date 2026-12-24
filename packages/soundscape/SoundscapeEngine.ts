@@ -36,9 +36,10 @@ import { toGeneratorConfiguration } from './soundscapeDsp';
 import type { ConfigureMessage } from './soundscapeRenderAhead';
 import { createLivePlayback } from './soundscapeLivePlayback';
 import { volumeGain } from '@thockdown/audio/volumeLaw';
+import { FADE_INSTANT_SEC } from '@thockdown/audio/fades';
 
-/** How long the output takes to fade out before it is closed. */
-const SOUNDSCAPE_DISCONNECT_MS = 180;
+/** How long after its fade-out the output is closed. */
+const SOUNDSCAPE_DISCONNECT_MS = 130;
 
 /** A running soundscape: a renderer and an output, wherever they are. */
 export interface SoundscapePlayback {
@@ -48,8 +49,12 @@ export interface SoundscapePlayback {
    * soundscape), otherwise a change of soundscape crossfaded over that long.
    */
   configure(configuration: ConfigureMessage, transitionSec: number): void;
-  /** The listener's volume as a GAIN (volumeGain of the slider); the output glides to it over about `timeConstantSec`. */
-  setVolume(volume: number, timeConstantSec: number): void;
+  /**
+   * The listener's volume as a GAIN (volumeGain of the slider); the output
+   * glides to it over about `timeConstantSec`. A stop is volume 0, faded out
+   * over `fadeOutSec` by a playback whose engine is passed one (the desktop's).
+   */
+  setVolume(volume: number, timeConstantSec: number, fadeOutSec?: number): void;
   close(): void;
 }
 
@@ -132,16 +137,16 @@ export class SoundscapeEngine {
 
   /**
    * Plays `preferences`. A change of soundscape crosses over `switchSec`
-   * (default SOUNDSCAPE_SWITCH_SEC; the desktop schedule passes LONG,
-   * docs/fades.md).
+   * (default SOUNDSCAPE_SWITCH_SEC) and a stop fades out over it (default
+   * INSTANT); the desktop schedule passes LONG for both (docs/fades.md).
    */
-  apply(preferences: SoundscapePreferences, switchSec = SOUNDSCAPE_SWITCH_SEC): void {
+  apply(preferences: SoundscapePreferences, switchSec?: number): void {
     this.preferences = preferences;
-    this.switchSec = switchSec;
+    this.switchSec = switchSec ?? SOUNDSCAPE_SWITCH_SEC;
     if (!isSoundscapeAudible(preferences)) {
       this.recovery.cancel();
       this.startFadeSec = null;
-      this.fadeOutAndClose();
+      this.fadeOutAndClose(switchSec ?? FADE_INSTANT_SEC);
       return;
     }
     if (this.disconnectTimer !== null) {
@@ -211,20 +216,25 @@ export class SoundscapeEngine {
     this.sentPresetId = preferences.activePresetId;
   }
 
-  private fadeOutAndClose(): void {
+  /** When the fade-out under way ends (`performance.now()` ms); read only while `disconnectTimer` runs. */
+  private silentAt = 0;
+
+  private fadeOutAndClose(fadeSec: number): void {
     const playback = this.playback;
     if (!playback) return;
-    if (this.volumeTarget !== 0) {
-      playback.setVolume(0, FADE_OUT_TIME_CONSTANT_SEC);
-      this.volumeTarget = 0;
-    }
+    const silentAt = performance.now() + fadeSec * 1000;
+    // Already falling to a silence that comes no later: that fade carries on.
+    if (this.disconnectTimer !== null && this.silentAt <= silentAt) return;
+    playback.setVolume(0, FADE_OUT_TIME_CONSTANT_SEC, fadeSec);
+    this.volumeTarget = 0;
+    this.silentAt = silentAt;
     if (this.disconnectTimer !== null) window.clearTimeout(this.disconnectTimer);
     this.disconnectTimer = window.setTimeout(() => {
       this.disconnectTimer = null;
       const latest = this.preferences;
       if (latest && isSoundscapeAudible(latest)) return;
       this.teardown();
-    }, SOUNDSCAPE_DISCONNECT_MS);
+    }, fadeSec * 1000 + SOUNDSCAPE_DISCONNECT_MS);
   }
 
   private teardown(): void {

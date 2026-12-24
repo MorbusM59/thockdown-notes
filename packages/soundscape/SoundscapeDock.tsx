@@ -55,6 +55,7 @@ export function SoundscapeDock({ preferences, onChange, picking, onTogglePicker,
     <div className="options-curve-rows options-dock-rows">
       <DockEntryRow
         className="preset-dock-row"
+        entryId={preset.id}
         name={preset.name}
         takenNames={soundscapePresets(preferences).filter((other) => other.id !== preset.id).map((other) => other.name)}
         onRename={(name) => onChange(renameSoundscape(preferences, preset.id, name))}

@@ -13,6 +13,13 @@ import { armHold, HOLD_CONFIRM_MS } from './holdTiming'
  */
 export interface DockEntryRowProps {
   className: string
+  /**
+   * WHICH entry is docked. The row stays while the entry in it changes, so a
+   * name being typed is tied to this: it is committed as the reader leaves the
+   * field, and dropped where the entry changes under it (a shortcut), never
+   * given to the entry that took its place.
+   */
+  entryId: string | number
   /** The entry's name, as shown and as renamed. */
   name: string
   /** Every other entry's name: a rename onto one of them is refused here, in words. */
@@ -30,12 +37,12 @@ export interface DockEntryRowProps {
   children?: ReactNode
 }
 
-export function DockEntryRow({ className, name, nameSuffix, takenNames, onRename, mark, detail, leading, children }: DockEntryRowProps) {
+export function DockEntryRow({ className, entryId, name, nameSuffix, takenNames, onRename, mark, detail, leading, children }: DockEntryRowProps) {
   return (
     <div className={`options-curve-row ${className}`}>
       {leading}
       {mark ? <MarkButton name={name} mark={mark.node} picking={mark.picking} onToggle={mark.onTogglePicker} onReset={mark.onResetMark} /> : null}
-      <EntryName name={name} nameSuffix={nameSuffix} takenNames={takenNames} onRename={onRename} detail={detail} />
+      <EntryName key={entryId} name={name} nameSuffix={nameSuffix} takenNames={takenNames} onRename={onRename} detail={detail} />
       {children}
     </div>
   )

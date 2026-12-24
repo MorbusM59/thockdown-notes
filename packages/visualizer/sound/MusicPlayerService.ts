@@ -111,9 +111,8 @@ export const SEEK_TAIL_GUARD_SEC = 0.05;
 /** A position changed within a song: instant out, instant in (docs/fades.md). */
 export const SEEK_FADE_OUT_SEC = FADE_INSTANT_SEC;
 export const SEEK_FADE_IN_SEC = FADE_INSTANT_SEC;
-/** A pause, a stop: any fade-out to nothing is instant (docs/fades.md); the element pauses once it is silent. */
-const PAUSE_FADE_SEC = FADE_INSTANT_SEC;
-const PAUSE_SETTLE_MS = (PAUSE_FADE_SEC * 1000) + 20;
+/** How long after a fade-out to a pause or a stop has ended the element itself stops. */
+const SETTLE_MARGIN_MS = 20;
 
 /**
  * How long after a song starts a rewind press means "the previous song"
@@ -506,8 +505,11 @@ export class MusicPlayerService {
 
     if (this.gainNode && this.audioCtx && cfg.volume !== undefined && cfg.volume !== prev.volume) {
       const now = this.audioCtx.currentTime;
-      this.gainNode.gain.cancelAndHoldAtTime(now);
-      this.gainNode.gain.setTargetAtTime(this.volumeGain(), now, VOLUME_SMOOTHING_SEC);
+      // A fade-out to a stop keeps falling; the next play starts at the new volume.
+      if (!this.settling) {
+        this.gainNode.gain.cancelAndHoldAtTime(now);
+        this.gainNode.gain.setTargetAtTime(this.volumeGain(), now, VOLUME_SMOOTHING_SEC);
+      }
       for (const tap of this.processedTaps) {
         tap.gain.cancelAndHoldAtTime(now);
         tap.gain.setTargetAtTime(this.volumeCompensation(), now, VOLUME_SMOOTHING_SEC);
@@ -655,10 +657,11 @@ export class MusicPlayerService {
       // fault part-way) stops the element with no 'ended', so the music fell
       // silent with nothing said. It is logged and the song resumed where it
       // broke, once (`healthLog.ts`). A failure to START is play()'s own
-      // listener's, which is why this one waits for playing to be true.
+      // listener's (`starting`): the playing flag cannot tell the two apart,
+      // because it stays true across a change of song.
       el.addEventListener('error', () => {
         tracePool(() => `element error ${fileName(filePath)}: code ${el.error?.code ?? '?'} ${el.error?.message ?? ''} (current ${el === this.element}, playing ${this._isPlaying}, released ${released.has(el)})`);
-        if (el !== this.element || !this._isPlaying) return;
+        if (el !== this.element || el === this.starting || !this._isPlaying) return;
         const at = el.currentTime;
         const reason = el.error ? `media error ${el.error.code}${el.error.message ? `: ${el.error.message}` : ''}` : 'unknown media error';
         this.teardownSource();
@@ -686,6 +689,7 @@ export class MusicPlayerService {
       throw new MissingFileError(filePath, new Error(`media error ${el.error.code}`));
     }
 
+    this.starting = el;
     await new Promise<void>((resolve, reject) => {
       const onError = () => {
         if (released.has(el)) { reject(supersededError()); return; }
@@ -723,7 +727,7 @@ export class MusicPlayerService {
             reject(new MissingFileError(filePath, err instanceof Error ? err : undefined));
           }
         });
-    });
+    }).finally(() => { if (this.starting === el) this.starting = null; });
 
     // A song started while the output is halted waits, cued, for the resume.
     if (this.halted) el.pause();
@@ -750,18 +754,31 @@ export class MusicPlayerService {
 
   private halted = false;
 
-  /** The element's stop at the end of a fade-out under way (`settleAfterFade`), or null. */
-  private settling: { timer: ReturnType<typeof setTimeout>; settle: () => void } | null = null;
+  /** The element whose start `play` is waiting on, or null: an error on it is that start's failure, not a playing song's. */
+  private starting: HTMLAudioElement | null = null;
 
-  /** Fades the output to silence, then runs `settle` on the element: pausing it at once would cut the fade off. */
-  private settleAfterFade(settle: () => void): void {
-    this.finishSettling();
-    if (!this.gainNode || !this.audioCtx) { settle(); return; }
-    fadeParam(this.gainNode.gain, 0, PAUSE_FADE_SEC, this.audioCtx.currentTime);
-    this.settling = { settle, timer: setTimeout(() => this.finishSettling(), PAUSE_SETTLE_MS) };
+  /** The element's stop at the end of a fade-out under way (`settleAfterFade`), or null. */
+  private settling: { timer: ReturnType<typeof setTimeout>; endsAt: number; settle: () => void } | null = null;
+
+  /**
+   * Fades the output to silence, then runs `settle` on the element: pausing it
+   * at once would cut the fade off. A stop asked for while the output is
+   * already falling to one waits for the same silence, or for its own where
+   * that comes sooner.
+   */
+  private settleAfterFade(settle: () => void, fadeSec = FADE_INSTANT_SEC): void {
+    if (!this.gainNode || !this.audioCtx) { this.finishSettling(); settle(); return; }
+    const earlier = this.settling;
+    const settleEarlier = earlier?.settle;
+    const settleAll = () => { settleEarlier?.(); settle(); };
+    const endsAt = performance.now() + fadeSec * 1000;
+    if (earlier && earlier.endsAt <= endsAt) { earlier.settle = settleAll; return; }
+    if (earlier) clearTimeout(earlier.timer);
+    fadeParam(this.gainNode.gain, 0, fadeSec, this.audioCtx.currentTime);
+    this.settling = { settle: settleAll, endsAt, timer: setTimeout(() => this.finishSettling(), fadeSec * 1000 + SETTLE_MARGIN_MS) };
   }
 
-  /** Takes the stop now instead of at its time: a play that follows it within PAUSE_SETTLE_MS would otherwise be paused by it. */
+  /** Takes the stop now instead of at its time: a play that follows it before the fade has ended would otherwise be paused by it. */
   private finishSettling(): void {
     const settling = this.settling;
     if (!settling) return;
@@ -770,14 +787,15 @@ export class MusicPlayerService {
     settling.settle();
   }
 
-  pause(): void {
+  /** `fadeSec`: a scheduled entry's music ending under an entry without any takes the LONG fade (docs/fades.md). */
+  pause(fadeSec = FADE_INSTANT_SEC): void {
     this.cancelRecovery();
     this.cutOutgoing();
     if (!this.element) return;
     this.cancelSeekFade()
     this.setPlaying(false);
     const el = this.element;
-    this.settleAfterFade(() => { if (el === this.element) el.pause(); });
+    this.settleAfterFade(() => { if (el === this.element) el.pause(); }, fadeSec);
   }
 
   stop(): void {

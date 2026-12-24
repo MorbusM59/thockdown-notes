@@ -5,10 +5,12 @@
  * and Escape.
  *
  * The browser would do that by itself, but a press in this app does not move
- * focus (`@thockdown/interaction/focusOwnership`: the window's mousedown
+ * focus (`focusOwnership.ts`: the window's mousedown
  * default is suppressed unless the press lands on text entry), so a click
- * elsewhere in the sidebar left the field holding the keyboard. Blurring it
- * runs the field's own `onBlur`, which is where each one commits.
+ * elsewhere left the field holding the keyboard: a name being typed was then
+ * saved to whichever entry the reader pressed next. Blurring it runs the
+ * field's own `onBlur`, which is where each one commits, before the control
+ * pressed acts. Both apps install it.
  */
 export function installEntryFieldOutsidePress(): void {
   window.addEventListener('pointerdown', (event) => {
