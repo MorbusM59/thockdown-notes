@@ -68,6 +68,15 @@ the spectrum computed by the music renderer from what it renders
 (`packages/visualizer/visualizer/spectrumFrames.ts`, the desktop analysers'
 arithmetic), only while a spectrum is shown and the page is visible.
 
+Android keeps at most 512 lasting read permissions an app (128 before Android
+11) and drops the oldest for one more, without saying so. So a folder or file
+picked inside a folder already allowed is read through that one
+(`musicLibrary.ts`'s `reachPick`), a whole folder added later takes over the
+picks inside it (`mergeSources`), a permission goes back once no set needs it,
+and a pick past the limit is left out with a notice in the Songs dock. This
+holds for the phone's own storage and cards, whose document ids are paths;
+files from the picker's Audio, Recent or cloud views each take a permission.
+
 How it got here, because each step was measured on a device:
 1. In the WebView, the generator on the audio thread clicked under load:
    the output buffer was raised to the browser's maximum.

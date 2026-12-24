@@ -25,6 +25,14 @@ import android.media.AudioManager;
  * is turned down in the mix by exactly what the phone turns it up, so a
  * chain of entries is heard at each entry's own loudness throughout.
  *
+ * ONLY A RUN THAT IS HEARD, AND HEARD ALONE, MOVES THE PHONE (`runHeard`):
+ * while the listener's own music or soundscape plays the schedule is held
+ * back, or plays beside it, and the phone stays at their volume. When their
+ * playback ends and the run takes over from silence, the phone is set then
+ * (`runEntered`); when it is CROSSFADED into the run (the timer's end) there
+ * is no silence to set it in, so the run takes the phone where it stands and
+ * is trimmed for it (`holdAsIs`).
+ *
  * Kept in SharedPreferences, because a run can begin and end with the app
  * closed and the process restarted between the two.
  */
@@ -36,6 +44,8 @@ final class DeviceVolume {
     private static final String SET = "set";
     /** The entry it was last set for. */
     private static final String ENTRY = "entry";
+    /** What ENTRY starts with when an audition set it. */
+    private static final String AUDITION = "audition:";
 
     private DeviceVolume() {}
 
@@ -83,31 +93,121 @@ final class DeviceVolume {
     /**
      * Follow the stored schedule at this moment: a run in force sets the
      * volume for its entry (the first entry exactly, a later one only
-     * upward: `raiseFor`), none puts it back. Called wherever the schedule
+     * upward: `raiseFor`), none puts it back, and one held back by the
+     * listener's own playback leaves it alone. Called wherever the schedule
      * is applied (its alarm, its edits, switching it on or off); an audition
      * under way owns the volume until it ends.
      */
     static void followSchedule(Context context) {
+        boolean runHeard = runHeard(context);
+        if (runNow(context) == null) musicBeside = soundscapeBeside = false;
+        else if (!runHeard) {
+            musicBeside = musicRunPlays(context);
+            soundscapeBeside = soundscapeRunPlays(context);
+        }
+        // It sounds since before the listener's own playback stopped, at the phone's volume as it
+        // stands: there was no silence to set the phone in. It steps from there at its next entry (`prepare`).
+        boolean beside = (musicBeside && musicRunPlays(context)) || (soundscapeBeside && soundscapeRunPlays(context));
+        if (runHeard && beside && !held(context)) return;
+        followSchedule(context, runHeard);
+    }
+
+    /** Whether each channel's run, last it was looked at, played beside the listener's own playback; a run entered from silence since (`runEntered`) does not. */
+    private static volatile boolean musicBeside = false;
+    private static volatile boolean soundscapeBeside = false;
+
+    /** followSchedule, told whether the run in force is heard (`runHeard`). */
+    static void followSchedule(Context context, boolean runHeard) {
         if (auditioning) return;
         SoundscapeSchedule.Event run = runNow(context);
-        if (run == null) {
+        // Not heard: what an audition set goes back; what the run itself set before the listener took over stays to its end.
+        if (run == null || (!runHeard && setByAudition(context))) {
             inSilence(() -> restore(context));
             return;
         }
+        if (!runHeard) return;
         if (held(context)) raiseFor(context, run);
         else inSilence(() -> apply(context, run.entryId, run.deviceVolume));
     }
 
     /**
-     * Before the sessions follow the schedule's alarm: a run already holding
-     * the phone that moves to an entry wanting it louder raises it now, so
+     * A session, the music's or else the soundscape's, began playing the run from silence (its lock may be held):
+     * next on the main thread, the run asks for the audio focus lost since
+     * something last played, and the phone's volume follows the schedule.
+     * Only `alone`, with nothing playing before it, does it ask: beside
+     * something another app has silenced, it leaves that app the focus.
+     */
+    static void runEntered(Context context, boolean music, boolean alone) {
+        MAIN.post(() -> {
+            if (music) musicBeside = false;
+            else soundscapeBeside = false;
+            if (alone && runHeard(context)) AudioConnection.get(context).runEntered();
+            followSchedule(context);
+        });
+    }
+
+    /** Whether a scheduled run is heard and nothing of the listener's is. Never called with a session's lock held, nor this class's. */
+    private static boolean runHeard(Context context) {
+        MusicSession music = MusicSession.get(context);
+        SoundscapeSession soundscape = SoundscapeSession.get(context);
+        if (music.listenerPlays() || soundscape.listenerPlays()) return false;
+        return runSounds(context);
+    }
+
+    /** Whether a scheduled run plays, whatever plays beside it. Called as `runHeard` is. */
+    private static boolean runSounds(Context context) {
+        return musicRunPlays(context) || soundscapeRunPlays(context);
+    }
+
+    private static boolean musicRunPlays(Context context) {
+        return MusicSession.get(context).runPlays();
+    }
+
+    private static boolean soundscapeRunPlays(Context context) {
+        return SoundscapeSession.get(context).source() == SoundscapeSession.Source.SCHEDULE;
+    }
+
+    private static synchronized boolean setByAudition(Context context) {
+        String entry = preferences(context).getString(ENTRY, null);
+        return entry != null && entry.startsWith(AUDITION);
+    }
+
+    /**
+     * The run's entry `entryId` takes the phone at the volume it has now,
+     * unless a run holds it already: `trim` then turns the entry down for a
+     * phone louder than it wants, later entries step it as within any run
+     * (`raiseFor`), and the run's end finds nothing to put back.
+     */
+    static synchronized void holdAsIs(Context context, String entryId) {
+        if (held(context)) return;
+        int index = context.getSystemService(AudioManager.class).getStreamVolume(AudioManager.STREAM_MUSIC);
+        preferences(context).edit().putInt(BEFORE, index).putInt(SET, index).putString(ENTRY, entryId).apply();
+    }
+
+    /** The crossfade into the run was undone before it was over: the phone, never moved, is the listener's again. */
+    static synchronized void releaseAsIs(Context context) {
+        SharedPreferences prefs = preferences(context);
+        if (prefs.contains(BEFORE) && prefs.getInt(BEFORE, -1) == prefs.getInt(SET, -2)) prefs.edit().clear().apply();
+    }
+
+    /**
+     * Before the sessions follow the schedule's alarm: a run already heard
+     * that moves to an entry wanting the phone louder raises it now, so
      * the gains the sessions set for the crossfade (`trim`) are already the
      * ones that go with the phone's new volume.
      */
     static void prepare(Context context) {
-        if (auditioning || !held(context)) return;
+        prepare(context, runHeard(context));
+    }
+
+    /** prepare, told whether a run is heard (`runHeard`). */
+    static void prepare(Context context, boolean runHeard) {
+        if (auditioning || !runHeard) return;
         SoundscapeSchedule.Event run = runNow(context);
-        if (run != null) raiseFor(context, run);
+        if (run == null) return;
+        // Heard without holding the phone (it began beside the listener's music): it steps from where it stands.
+        holdAsIs(context, "");
+        raiseFor(context, run);
     }
 
     /**
@@ -266,7 +366,7 @@ final class DeviceVolume {
     static void audition(Context context, String entryId, float position) {
         auditioning = true;
         // Keyed by the volume too: an edit of it is heard at once, an edit of anything else leaves the phone alone.
-        String key = "audition:" + entryId + ":" + position;
+        String key = AUDITION + entryId + ":" + position;
         inSilence(() -> apply(context, key, position));
     }
 

@@ -175,7 +175,12 @@ final class SongDecoder implements SongStream {
             int index = codec.dequeueOutputBuffer(info, TIMEOUT_US);
             if (index == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
                 MediaFormat format = codec.getOutputFormat();
+                int stated = sampleRate;
                 sampleRate = format.getInteger(MediaFormat.KEY_SAMPLE_RATE);
+                // HE-AAC may be stated at half the rate it decodes to: the frames counted at the stated rate are recounted
+                // at the real one, or the song would end halfway.
+                if (endFrame != Long.MAX_VALUE) endFrame = atRate(endFrame, stated, sampleRate);
+                nextFrame = atRate(nextFrame, stated, sampleRate);
                 channels = format.getInteger(MediaFormat.KEY_CHANNEL_COUNT);
                 continue;
             }
@@ -212,6 +217,11 @@ final class SongDecoder implements SongStream {
             if (stereo.length > 0 || outputDone) return stereo;
         }
         return new short[0];
+    }
+
+    /** `frame`, counted at the rate `from`, counted at the rate `to`: the same moment of the song. */
+    static long atRate(long frame, int from, int to) {
+        return from == to || from <= 0 ? frame : Math.round(frame * (double) to / from);
     }
 
     @Override

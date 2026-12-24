@@ -26,7 +26,7 @@ import type { LibraryChoice } from '@thockdown/visualizer/shared/poolSources'
 import { setMusicLibraryReads } from '@thockdown/visualizer/shared/musicLibraryReads'
 import { publishNowPlaying, type MusicAddSource, type NowPlaying, type SongTags, type SoundLevels } from '@thockdown/visualizer/sound/nowPlaying'
 import { setMusicListening } from '@thockdown/visualizer/sound/musicListening'
-import { publishMusicIndexing } from '@thockdown/visualizer/sound/musicIndexing'
+import { publishMusicAddNotice, publishMusicIndexing } from '@thockdown/visualizer/sound/musicIndexing'
 import { createNativeMusicListening } from './nativeMusicListening'
 import { installNativeSoundscapeVisuals } from './nativeSoundscapeVisuals'
 import { nativeSoundscape } from './backgroundAudioHost'
@@ -41,9 +41,14 @@ import {
   sanitizeCatalog,
   sanitizeRotation,
   moveSet,
+  namedSong,
   poolOf,
   purgeSet,
   removeFromSet,
+  holdSources,
+  indexSources,
+  mergeSources,
+  reachPick,
   renameSet,
   setCounts,
   setSetIcon,
@@ -257,21 +262,130 @@ function entryOf(songId: number | null): MusicSongEntry | null {
   return libraryOf(catalog, rotation).find((song) => song.id === songId) ?? null
 }
 
+/** The folders and files the app may read, as the system last told (`keepSources`, the pickers). */
+let permitted: string[] = []
+
+/** The library's sources the app may still read; one whose permission was lost has to be picked again to be of use. */
+function readableSources(): string[] {
+  const readable = new Set(permitted)
+  return [...new Set(catalog.folders.map((folder) => folder.uri))].filter((uri) => readable.has(uri))
+}
+
+/**
+ * Songs being added to a set. While the read runs the library changes under
+ * it: other adds end, and sets are deleted. So the sources it reads are
+ * given back by nobody but itself, at its end (`endAdd`), and once its set is
+ * deleted (`over`) it adds nothing more -- not even to a new set, which takes
+ * the deleted one's number.
+ */
+interface SongAdd {
+  slot: PlaylistSlot
+  sources: readonly string[]
+  over: boolean
+}
+const adds = new Set<SongAdd>()
+
+function beginAdd(slot: PlaylistSlot, sources: readonly string[]): SongAdd {
+  const add: SongAdd = { slot, sources, over: false }
+  adds.add(add)
+  return add
+}
+
+/** Whatever was read, the read ending early included, is shown and kept; and what the library has no use for goes back. */
+function endAdd(add: SongAdd): void {
+  adds.delete(add)
+  settleSources(add.sources)
+  writeCatalog()
+  publish()
+  publishMusicIndexing(null)
+}
+
+/** The library reading each song through as few sources as can be; those it has no use for, of its own and of `also`, given back. */
+function settleSources(also: readonly string[]): void {
+  const merged = mergeSources(catalog, permitted)
+  catalog = merged.catalog
+  const inUse = new Set(catalog.folders.map((folder) => folder.uri))
+  release([...new Set([...merged.released, ...also])].filter((uri) => !inUse.has(uri)))
+}
+
+/** Sources given up: their permissions go back to the system, so there may be room again and the notice that there is none goes. */
+function release(uris: readonly string[]): void {
+  const reading = new Set([...adds].flatMap((add) => add.sources))
+  const free = new Set(uris.filter((uri) => permitted.includes(uri) && !reading.has(uri)))
+  if (free.size === 0) return
+  publishMusicAddNotice(null)
+  permitted = permitted.filter((uri) => !free.has(uri))
+  for (const uri of free) void plugin?.releaseFolder({ uri })
+}
+
+/**
+ * At start: permissions no set has a use for go back, such as those of an add
+ * the app was closed in the middle of. Not with an empty library, which may
+ * be one that could not be read.
+ */
+async function tidySources(native: NativeMusicPlugin): Promise<void> {
+  const { held } = await native.keepSources({ uris: [] })
+  permitted = held
+  if (catalog.folders.length === 0 && catalog.songs.length === 0) return
+  const before = catalog
+  settleSources(held)
+  if (catalog !== before) writeCatalog()
+}
+
+/** Keep the permission for `sources`, those not held already; the reader is told when the system had no room for all of them. */
+async function keepSources(native: NativeMusicPlugin, sources: readonly string[], name: (leftOut: number) => string): Promise<void> {
+  const wanted = [...new Set(sources)].filter((uri) => !permitted.includes(uri))
+  if (wanted.length === 0) {
+    publishMusicAddNotice(null)
+    return
+  }
+  let result = await native.keepSources({ uris: wanted })
+  if (result.leftOut > 0 && wanted.length === 1) {
+    // A folder around sources held takes over all of them: one gives it its place.
+    const around = indexSources(wanted)
+    const inside = readableSources().find((uri) => reachPick(around, uri).source === wanted[0] && ![...adds].some((add) => add.sources.includes(uri)))
+    if (inside !== undefined) {
+      await native.releaseFolder({ uri: inside })
+      result = await native.keepSources({ uris: wanted })
+    }
+  }
+  permitted = result.held
+  publishMusicAddNotice(result.leftOut > 0 ? sourceLimitNotice(name(result.leftOut), result.limit) : null)
+}
+
+/**
+ * What the reader is told when the system has no room for a pick
+ * (`MusicPlugin.keepSources`): what was left out, why, and the way on. A set
+ * deleted gives back every source only it held.
+ */
+function sourceLimitNotice(what: string, limit: number): string {
+  return `${what} not added: Android keeps at most ${limit} added songs and folders. Delete sets to make room. A whole folder counts as one.`
+}
+
 async function addFolderTo(slot: PlaylistSlot): Promise<boolean> {
   if (!plugin) return false
-  const { uri } = await plugin.pickFolder()
-  if (!uri) return false
+  const picked = await plugin.pickFolder()
+  permitted = picked.held
+  if (!picked.uri) return false
+  const { source: uri, folder } = reachPick(indexSources(readableSources()), picked.uri)
+  const add = beginAdd(slot, [uri])
   let shown = -Infinity
   let written = -Infinity
   // Songs read since the library last took them: joined a showing at a time, since each join walks the whole catalog.
   let waiting: ScannedSong[] = []
   const join = () => {
-    catalog = addScanToSet(catalog, slot, uri, [], waiting)
+    if (!add.over && waiting.length > 0) catalog = addScanToSet(catalog, slot, uri, [], waiting)
     waiting = []
   }
   try {
-    await scanFolder(plugin, uri, new Set(catalog.songs.map((song) => fileKeyOf(song.filePath))), publishMusicIndexing, (paths, added) => {
-      if (paths.length > 0) catalog = addScanToSet(catalog, slot, uri, paths, [])
+    await keepSources(plugin, [uri], () => 'Folder')
+    if (!permitted.includes(uri)) return false
+    // Recorded before the read, so that an app closed during it knows whose the permission is; and what lies inside the folder is read through it from now on.
+    if (!add.over) catalog = holdSources(catalog, slot, [uri])
+    settleSources([])
+    writeCatalog()
+    await scanFolder(plugin, uri, folder, new Set(catalog.songs.map((song) => fileKeyOf(song.filePath))), publishMusicIndexing, (paths, added) => {
+      if (paths.length > 0 && !add.over) catalog = addScanToSet(catalog, slot, uri, paths, [])
       waiting.push(...added)
       const now = performance.now()
       if (now - shown >= SCAN_SHOW_MS) {
@@ -286,46 +400,51 @@ async function addFolderTo(slot: PlaylistSlot): Promise<boolean> {
     })
     return true
   } finally {
-    // Whatever was read, the read ending early included, is shown and kept.
     join()
-    writeCatalog()
-    publish()
-    publishMusicIndexing(null)
+    endAdd(add)
   }
 }
 
 /**
- * Single files picked into `slot`, each its own source with its own kept
- * grant: the songs new to the library are read as a folder's are (the
- * indexing bar counts them), those already in it join the set. A file whose
- * name is no format the phone plays gives its grant back. A file from a
- * provider whose document ids are not paths (the system's Audio view names
- * a file by number) has no folder or file name in its path, so an untitled
- * one is named by the file name the picker reported.
+ * Single files picked into `slot`, each its own source with a permission of
+ * its own unless a folder already held reaches it (`reachPick`): the songs new
+ * to the library are read as a folder's are (the indexing bar counts them),
+ * those already in it join the set. A file whose name is no format the phone
+ * plays is left out. A file from a provider whose document ids are not paths
+ * keeps the file name the picker reported (`namedSong`).
  */
 async function addFilesTo(slot: PlaylistSlot): Promise<boolean> {
   if (!plugin) return false
-  const { files } = await plugin.pickFiles()
-  const songs = files.filter((file) => isAudioFilePath(file.name) || isAudioFilePath(file.uri))
-  release(files.filter((file) => !songs.includes(file)).map((file) => file.uri))
-  if (songs.length === 0) return false
-  const known = new Set(catalog.songs.map((song) => fileKeyOf(song.filePath)))
-  const fresh = songs.filter((file) => !known.has(fileKeyOf(file.uri)))
-  const nameOf = new Map(songs.map((file) => [file.uri, file.name]))
-  let shown = -Infinity
-  const join = (uri: string, added: ScannedSong[]) => {
-    catalog = addScanToSet(catalog, slot, uri, [uri], added)
-  }
+  const { files, held } = await plugin.pickFiles()
+  permitted = held
+  const readable = indexSources(readableSources())
+  const picks = files
+    .filter((file) => isAudioFilePath(file.name) || isAudioFilePath(file.uri))
+    .map((file) => ({ name: file.name, ...reachPick(readable, file.uri) }))
+  if (picks.length === 0) return false
+  const add = beginAdd(slot, [...new Set(picks.map((pick) => pick.source))])
   try {
-    for (const file of songs) if (!fresh.includes(file)) join(file.uri, [])
+    await keepSources(plugin, add.sources, (leftOut) => (leftOut === 1 ? '1 song' : `${leftOut} songs`))
+    const kept = new Set(permitted)
+    const songs = picks.filter((pick) => kept.has(pick.source))
+    if (songs.length === 0) return false
+    // Recorded before the read, as a folder is.
+    if (!add.over) catalog = holdSources(catalog, slot, songs.map((song) => song.source))
+    writeCatalog()
+    const known = new Set(catalog.songs.map((song) => fileKeyOf(song.filePath)))
+    const fresh = songs.filter((file) => !known.has(fileKeyOf(file.path)))
+    const byPath = new Map(songs.map((file) => [file.path, file]))
+    let shown = -Infinity
+    const join = (path: string, added: ScannedSong[]) => {
+      if (!add.over) catalog = addScanToSet(catalog, slot, byPath.get(path)?.source ?? path, [path], added)
+    }
+    for (const file of songs) if (!fresh.includes(file)) join(file.path, [])
     const total = songs.length
     const alreadyKnown = total - fresh.length
     const scanning = { done: total, total }
     publishMusicIndexing({ scanning, indexing: { done: alreadyKnown, total } })
-    await describeSongs(plugin, fresh.map((file) => file.uri), (song, done) => {
-      const name = nameOf.get(song.filePath) ?? ''
-      const titled = song.title || isAudioFilePath(song.filePath) ? song : { ...song, title: name.replace(/\.[^.]*$/, '') }
-      join(song.filePath, [titled])
+    await describeSongs(plugin, fresh.map((file) => file.path), (song, done) => {
+      join(song.filePath, [namedSong(song, byPath.get(song.filePath)?.name ?? '')])
       publishMusicIndexing({ scanning, indexing: { done: alreadyKnown + done, total } })
       const now = performance.now()
       if (now - shown >= SCAN_SHOW_MS) {
@@ -335,14 +454,8 @@ async function addFilesTo(slot: PlaylistSlot): Promise<boolean> {
     })
     return true
   } finally {
-    writeCatalog()
-    publish()
-    publishMusicIndexing(null)
+    endAdd(add)
   }
-}
-
-function release(uris: readonly string[]): void {
-  for (const uri of uris) void plugin?.releaseFolder({ uri })
 }
 
 // The actions are made once: NowPlaying's readers compare them by identity.
@@ -406,7 +519,8 @@ const actions = {
     commit(moveSet(catalog, dragged, target))
   },
   async deleteMusicSet(slot: PlaylistSlot) {
-    const deleted = deleteSet(catalog, slot)
+    for (const add of adds) if (add.slot === slot) add.over = true
+    const deleted = deleteSet(catalog, slot, readableSources())
     commit(deleted.catalog)
     release(deleted.released)
   },
@@ -414,16 +528,18 @@ const actions = {
     commit(setSetIcon(catalog, slot, icon))
   },
   async purgeMusicSet(slot: PlaylistSlot) {
-    const purged = purgeSet(catalog, slot)
+    const purged = purgeSet(catalog, slot, readableSources())
     commit(purged.catalog)
     release(purged.released)
   },
   async removeFromMusicSet(slot: PlaylistSlot, songIds: number[]) {
-    commit(removeFromSet(catalog, slot, songIds))
+    const removed = removeFromSet(catalog, slot, songIds, readableSources())
+    commit(removed.catalog)
+    release(removed.released)
   },
   // Both through the system's pickers, which keeps the app free of storage
   // permissions: a folder is one grant for its whole tree, a file one grant
-  // of its own (the system keeps at most 512 an app, MusicPlugin.pickFiles).
+  // of its own (the system keeps at most 512 an app, MusicPlugin.keepSources).
   addToMusicSet: (slot: PlaylistSlot, source: MusicAddSource) => (source === 'files' ? addFilesTo(slot) : addFolderTo(slot)),
   addSources: ['files', 'folder'] as const,
   // Nothing is dropped from a file manager on a phone.
@@ -579,6 +695,7 @@ export async function startMobileMusicPlayer(native: NativeMusicPlugin): Promise
     else reportFailure('music', message)
   })
   let stopped = false
+  void tidySources(native).catch(error => console.warn('The library\'s permissions could not be read', error))
   void backfillSongTags(native, () => stopped).catch(error => console.warn('Song metadata scan interrupted', error))
   return () => {
     stopped = true

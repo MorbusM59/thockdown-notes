@@ -317,10 +317,10 @@ final class OutputLane {
         }
     }
 
-    /** Whether anything of the lane is heard now: playing at a fade above silence, or still fading out. */
+    /** Whether anything of the lane is heard now: playing at a fade above silence, or still fading out. Nothing is while the output is halted. */
     boolean audibleNow() {
         synchronized (output) {
-            return started && !paused && fade.audible(SILENT);
+            return started && !paused && !output.haltedNow() && fade.audible(SILENT);
         }
     }
 
@@ -334,13 +334,27 @@ final class OutputLane {
      * a soundstage splices the old audio, a cut lands later) and each is
      * heard; made in silence none is. A later call replaces a `then` still
      * waiting (the fade carries on from where it is, so the latest change
-     * wins), and setFade, fadeFrom and holdSilent abandon it.
+     * wins), and setFade, fadeFrom and holdSilent abandon it. While the
+     * output is halted nothing is heard and no fade moves: the silence is
+     * already there.
      */
     void fadeOutThen(double seconds, Runnable then) {
         synchronized (output) {
             fade.set(0f, seconds);
             atSilence = then;
+            if (output.haltedNow()) postAtSilence();
         }
+    }
+
+    /**
+     * The output halted (its writer, the output locked): a transition waiting
+     * for its fade-out to end is made now. Left waiting it was dropped when
+     * the halt was lifted, so a soundscape picked just before the headphones
+     * came out was never played, and the old one was heard under its name.
+     */
+    void silencedByHalt() {
+        postAtSilence();
+        DeviceVolume.laneSilent();
     }
 
     /** Posts the transition waiting for silence (fadeOutThen), if any. Under the output's lock. */
@@ -447,7 +461,6 @@ final class OutputLane {
      */
     void enterAfterHalt() {
         if (!started || paused) return;
-        atSilence = null;
         end = Math.min(end, playhead);
         fade.holdSilent(RESUME_SEC);
         Entrant asked = entrant;

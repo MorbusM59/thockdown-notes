@@ -189,6 +189,27 @@ public class MusicPlugin extends Plugin {
         PlaybackLog.setListener(() -> notifyListeners("playbackLogged", new JSObject()));
     }
 
+    /** The app was left: its page, paused in the background, could not stop the loop. Coming back, a page still running it plays it again (nativeBeatLoop.ts). */
+    @Override
+    protected void handleOnStop() {
+        synchronized (loopLock) {
+            stopped = true;
+            stopLoopNow();
+        }
+    }
+
+    @Override
+    protected void handleOnStart() {
+        synchronized (loopLock) {
+            stopped = false;
+        }
+    }
+
+    /** The app is not on screen: no loop starts, one the page was still decoding as it was left included. */
+    private boolean stopped = false;
+    /** Holds `loop` and `stopped`: the page's calls and the app's coming and going are different threads. */
+    private final Object loopLock = new Object();
+
     @Override
     protected void handleOnDestroy() {
         session.setListener(null);
@@ -196,7 +217,7 @@ public class MusicPlugin extends Plugin {
         stopLoopNow();
     }
 
-    /** The system's folder picker; resolves `{ uri }`, or `{}` when the reader backs out. */
+    /** The system's folder picker; resolves `{ uri, held }`, without `uri` when the reader backs out. */
     @PluginMethod
     public void pickFolder(PluginCall call) {
         Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
@@ -209,26 +230,26 @@ public class MusicPlugin extends Plugin {
         Intent data = result.getData();
         Uri tree = result.getResultCode() == Activity.RESULT_OK && data != null ? data.getData() : null;
         JSObject out = new JSObject();
-        if (tree != null) {
-            // Kept across restarts: the songs are played from it later.
-            getContext().getContentResolver().takePersistableUriPermission(tree, Intent.FLAG_GRANT_READ_URI_PERMISSION);
-            out.put("uri", tree.toString());
-        }
+        if (tree != null) out.put("uri", tree.toString());
+        out.put("held", heldSources());
         call.resolve(out);
     }
 
     /**
      * The system's file picker, several audio files at once; resolves
-     * `{ files: [{ uri, name }] }`, empty when the reader backs out. Each file
-     * keeps its own grant across restarts. The system holds at most 512 kept
-     * grants per app (128 before Android 11); a file past that is left out
-     * rather than added unplayable.
+     * `{ files: [{ uri, name }], held }`, `files` empty when the reader backs
+     * out. Like `pickFolder` it keeps nothing: the page says which picks need
+     * a permission of their own (`keepSources`), given the sources already
+     * `held`.
      */
     @PluginMethod
     public void pickFiles(PluginCall call) {
         Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
         intent.addCategory(Intent.CATEGORY_OPENABLE);
-        intent.setType("audio/*");
+        // Android knows no audio type for APE, WavPack, DSD and others, and offers them as plain data; the page keeps
+        // the files whose name is a format the app plays.
+        intent.setType("*/*");
+        intent.putExtra(Intent.EXTRA_MIME_TYPES, new String[] { "audio/*", "application/ogg", "application/octet-stream" });
         intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
         intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
         startActivityForResult(call, intent, "filesPicked");
@@ -248,11 +269,6 @@ public class MusicPlugin extends Plugin {
         }
         JSArray files = new JSArray();
         for (Uri file : picked) {
-            try {
-                getContext().getContentResolver().takePersistableUriPermission(file, Intent.FLAG_GRANT_READ_URI_PERMISSION);
-            } catch (SecurityException full) {
-                continue;
-            }
             JSObject entry = new JSObject();
             entry.put("uri", file.toString());
             entry.put("name", displayNameOf(file));
@@ -260,7 +276,59 @@ public class MusicPlugin extends Plugin {
         }
         JSObject out = new JSObject();
         out.put("files", files);
+        out.put("held", heldSources());
         call.resolve(out);
+    }
+
+    /** How many read grants the system keeps for one app (Android's UriGrantsManagerService: 512 since Android 11, 128 before). */
+    private static final int GRANTS_KEPT = android.os.Build.VERSION.SDK_INT >= 30 ? 512 : 128;
+
+    /**
+     * Keep the permission for the picked folders and files `{ uris }` across
+     * restarts, so their songs still play then; resolves `{ held, leftOut,
+     * limit }`, `held` all the app may read now. The system keeps at most `GRANTS_KEPT` grants per app and drops
+     * the OLDEST to make room for one more, without saying so: a source past
+     * that is left out rather than take the permission of songs added before
+     * it, and counted, for the page to tell the reader.
+     */
+    @PluginMethod
+    public void keepSources(PluginCall call) {
+        JSArray uris = call.getArray("uris", new JSArray());
+        int leftOut = 0;
+        for (int index = 0; index < uris.length(); index += 1) {
+            Uri source = Uri.parse(uris.optString(index));
+            if (!roomForGrant(source)) {
+                leftOut += 1;
+                continue;
+            }
+            try {
+                getContext().getContentResolver().takePersistableUriPermission(source, Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            } catch (SecurityException notOffered) {
+                PlaybackLog.add("source picked: its provider offers no lasting permission");
+            }
+        }
+        if (leftOut > 0) PlaybackLog.add("sources picked: " + leftOut + " left out, the system keeps no more than " + GRANTS_KEPT + " permissions");
+        JSObject out = new JSObject();
+        out.put("held", heldSources());
+        out.put("leftOut", leftOut);
+        out.put("limit", GRANTS_KEPT);
+        call.resolve(out);
+    }
+
+    /** The folders and files the app may read now, as the page writes them. */
+    private JSArray heldSources() {
+        JSArray held = new JSArray();
+        for (android.content.UriPermission grant : getContext().getContentResolver().getPersistedUriPermissions()) {
+            if (grant.isReadPermission()) held.put(grant.getUri().toString());
+        }
+        return held;
+    }
+
+    /** Whether a grant for `source` can be kept without the system dropping an older one: it is held already, or there is room. */
+    private boolean roomForGrant(Uri source) {
+        java.util.List<android.content.UriPermission> held = getContext().getContentResolver().getPersistedUriPermissions();
+        for (android.content.UriPermission grant : held) if (grant.getUri().equals(source)) return true;
+        return held.size() < GRANTS_KEPT;
     }
 
     /** A document's file name, "" when the provider gives none. */
@@ -478,9 +546,16 @@ public class MusicPlugin extends Plugin {
      */
     @PluginMethod
     public void playLoop(PluginCall call) {
-        stopLoopNow();
         short[] pcm = SharedSandbox.decodeHalfScale(call.getString("pcm", ""));
-        loop = new CalibrationLoop(pcm, (frame, sampleRate, heardNanos) -> {
+        synchronized (loopLock) {
+            stopLoopNow();
+            if (!stopped) loop = startLoop(pcm);
+        }
+        call.resolve();
+    }
+
+    private CalibrationLoop startLoop(short[] pcm) {
+        return new CalibrationLoop(pcm, (frame, sampleRate, heardNanos) -> {
             JSObject data = new JSObject();
             data.put("heardNanos", heardNanos);
             data.put("sentNanos", System.nanoTime());
@@ -488,15 +563,17 @@ public class MusicPlugin extends Plugin {
             data.put("sampleRate", sampleRate);
             notifyListeners("loopHeard", data);
         });
-        call.resolve();
     }
 
     @PluginMethod
     public void stopLoop(PluginCall call) {
-        stopLoopNow();
+        synchronized (loopLock) {
+            stopLoopNow();
+        }
         call.resolve();
     }
 
+    /** Called with loopLock held. */
     private void stopLoopNow() {
         if (loop != null) loop.close();
         loop = null;

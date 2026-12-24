@@ -32,9 +32,11 @@ final class MusicFileServer extends BridgeWebViewClient {
     static final String PATH = "/_music";
 
     private final Context context;
+    private final Bridge bridge;
 
     MusicFileServer(Bridge bridge) {
         super(bridge);
+        this.bridge = bridge;
         context = bridge.getContext().getApplicationContext();
     }
 
@@ -52,6 +54,32 @@ final class MusicFileServer extends BridgeWebViewClient {
         } catch (Exception unreadable) {
             return status(404, "Not Found");
         }
+    }
+
+    /** When the page's renderer last crashed (elapsed time), across activities. */
+    private static long lastCrashMs = Long.MIN_VALUE / 2;
+    /** A renderer that crashes again this soon after a crash is not brought back: the page itself crashes it. */
+    private static final long CRASH_AGAIN_MS = 60_000;
+
+    /**
+     * The page's renderer process is gone: the system took it back while the
+     * app was in the background (it is the first thing it takes), or it
+     * crashed. Left unanswered, Android ends the whole app, and with it the
+     * music and the soundscape, which play in this process and need no page.
+     * So it is answered, and the activity is made anew with a new page.
+     */
+    @Override
+    public boolean onRenderProcessGone(WebView view, android.webkit.RenderProcessGoneDetail detail) {
+        super.onRenderProcessGone(view, detail);
+        PlaybackLog.add("the page's process is gone, " + (detail.didCrash() ? "crashed" : "taken back by the system"));
+        if (detail.didCrash()) {
+            long now = android.os.SystemClock.elapsedRealtime();
+            boolean again = now - lastCrashMs < CRASH_AGAIN_MS;
+            lastCrashMs = now;
+            if (again) return false;
+        }
+        bridge.getActivity().recreate();
+        return true;
     }
 
     /** Whether `document` lies under a tree the reader granted, or is a file granted on its own. */

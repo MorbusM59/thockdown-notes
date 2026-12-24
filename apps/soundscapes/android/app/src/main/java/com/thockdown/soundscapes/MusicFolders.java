@@ -76,7 +76,7 @@ final class MusicFolders {
      * One step of walking a tree: the children of the folders `folderIds`
      * (document ids within `treeUri`; none means the tree's own root), as the
      * subfolders found, `folders`, for a later step, and the audio files
-     * found, `paths`. The PAGE walks the tree a few folders a call, so it can
+     * found, `paths`, with their file names, `names`. The PAGE walks the tree a few folders a call, so it can
      * show the count growing while a large tree is listed: every child query
      * is a round trip to the folder's documents provider, and a whole library
      * listed in one call held the Songs dock's indexing bar at nothing for as
@@ -88,21 +88,43 @@ final class MusicFolders {
             : folderIds;
         JSONArray folders = new JSONArray();
         JSONArray paths = new JSONArray();
+        JSONArray names = new JSONArray();
         for (JSONObject children : eachInParallel(parents, (parent) -> childrenOf(context, treeUri, parent))) {
             JSONArray found = children.getJSONArray("folders");
             for (int index = 0; index < found.length(); index += 1) folders.put(found.getString(index));
             JSONArray files = children.getJSONArray("paths");
-            for (int index = 0; index < files.length(); index += 1) paths.put(files.getString(index));
+            JSONArray named = children.getJSONArray("names");
+            for (int index = 0; index < files.length(); index += 1) {
+                paths.put(files.getString(index));
+                names.put(named.getString(index));
+            }
         }
-        return new JSONObject().put("folders", folders).put("paths", paths);
+        return new JSONObject().put("folders", folders).put("paths", paths).put("names", names);
     }
 
-    /** One folder's subfolders and audio files, `{ folders, paths }`: one query to the documents provider. */
+    /**
+     * Whether a file of this type may be a song. Android knows no audio type
+     * for several of the formats the app plays (APE, WavPack, Musepack, DSD,
+     * TTA are "application/octet-stream" or something unrelated), so only
+     * what is certainly something else is left out here; the page keeps the
+     * files whose NAME is a format the app plays (audioPlayer.ts's
+     * isAudioFilePath), the one list of them.
+     */
+    static boolean mayBeSong(String mime) {
+        return mime == null || !(mime.startsWith("image/") || mime.startsWith("video/") || mime.startsWith("text/"));
+    }
+
+    /** One folder's subfolders and files that may be songs, `{ folders, paths, names }`: one query to the documents provider. */
     private static JSONObject childrenOf(Context context, Uri treeUri, String parent) throws Exception {
         ContentResolver resolver = context.getContentResolver();
         JSONArray folders = new JSONArray();
         JSONArray paths = new JSONArray();
-        String[] columns = { DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_MIME_TYPE };
+        JSONArray names = new JSONArray();
+        String[] columns = {
+            DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+            DocumentsContract.Document.COLUMN_MIME_TYPE,
+            DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+        };
         Uri children = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, parent);
         try (Cursor cursor = resolver.query(children, columns, null, null, null)) {
             if (cursor != null) {
@@ -113,12 +135,14 @@ final class MusicFolders {
                         folders.put(id);
                         continue;
                     }
-                    if (mime == null || !mime.startsWith("audio/")) continue;
+                    if (!mayBeSong(mime)) continue;
+                    String name = cursor.getString(2);
                     paths.put(DocumentsContract.buildDocumentUriUsingTree(treeUri, id).toString());
+                    names.put(name == null ? "" : name);
                 }
             }
         }
-        return new JSONObject().put("folders", folders).put("paths", paths);
+        return new JSONObject().put("folders", folders).put("paths", paths).put("names", names);
     }
 
     /**

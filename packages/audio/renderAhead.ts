@@ -194,6 +194,8 @@ interface AudioSource {
    * carries on from its state as it is, with nothing to rewind to before.
    */
   resumeAt(frame: number): void;
+  /** The next read is where something new begins, so it can be rewound to whether or not it falls on the splice grid. */
+  mark(): void;
 }
 
 /** A voice as a stream, with a checkpoint at every point of the splice grid it renders past, so it can be rewound there. */
@@ -201,6 +203,7 @@ class VoiceSource<C> implements AudioSource {
   /** The frame the voice renders next; null until its first read. */
   private next: number | null = null;
   private readonly checkpoints = new Map<number, unknown>();
+  private marked = true;
 
   constructor(readonly voice: RenderVoice<C>) {}
 
@@ -212,7 +215,8 @@ class VoiceSource<C> implements AudioSource {
     if (this.next !== null && start !== this.next) {
       throw new Error(`A voice at frame ${this.next} was asked for frame ${start}`);
     }
-    if (start % SPLICE_GRID_FRAMES === 0) {
+    if (this.marked || start % SPLICE_GRID_FRAMES === 0) {
+      this.marked = false;
       this.checkpoints.set(start, this.voice.snapshot());
     }
     this.voice.render(left, right);
@@ -237,6 +241,11 @@ class VoiceSource<C> implements AudioSource {
   resumeAt(frame: number): void {
     this.checkpoints.clear();
     if (this.next !== null) this.next = frame;
+    this.mark();
+  }
+
+  mark(): void {
+    this.marked = true;
   }
 }
 
@@ -286,6 +295,11 @@ class BlendSource<C> implements AudioSource {
 
   resumeAt(frame: number): void {
     this.to.resumeAt(frame);
+  }
+
+  mark(): void {
+    this.from.mark();
+    this.to.mark();
   }
 }
 
@@ -387,12 +401,17 @@ export class RenderAheadEngine<C> {
   /** The first point of the splice grid a margin past the playhead: where a change can be heard from. */
   private spliceFrame(): number {
     const margin = Math.ceil((this.playedFrame + this.marginFrames) / SPLICE_GRID_FRAMES) * SPLICE_GRID_FRAMES;
-    // Never before the stream's resume point: nothing was rendered before it to go back to
-    // (a resume under a wide margin, then a narrower one).
+    // Never before the voice's own beginning: nothing of it was rendered before to go back to
+    // (begun under a wide margin, the app in the background, then a narrower one).
     return Math.max(margin, this.resumedAt);
   }
 
-  /** Where the stream last resumed after a gap (`resume`), on the grid: the earliest frame a rewind can reach. */
+  /**
+   * Where the voice being rendered began: after a gap (`resume`), a `restart`
+   * or a transition (`startBlend`). It has no checkpoint before it, so it is
+   * the earliest frame a rewind can reach. Begun at the end of a short queue
+   * it may lie off the splice grid; it has a checkpoint all the same (`mark`).
+   */
   private resumedAt = 0;
 
   /** Rewind to as near the playhead as the output allows, crossfading from what it holds (see THE REWIND above). */
@@ -447,6 +466,7 @@ export class RenderAheadEngine<C> {
     this.pendingBlend = null;
     this.fade = null;
     this.writeFrame = Math.min(this.writeFrame, this.spliceFrame());
+    this.resumedAt = this.writeFrame;
     this.markCut();
     this.pump();
   }
@@ -471,6 +491,7 @@ export class RenderAheadEngine<C> {
    */
   markCut(): void {
     this.cutAt = this.writeFrame;
+    this.source.mark();
   }
 
   private cutAt = 0;
@@ -499,6 +520,8 @@ export class RenderAheadEngine<C> {
       this.fade = null;
     }
     this.source = new BlendSource(this.source, voice, this.writeFrame, frames);
+    this.source.mark();
+    this.resumedAt = this.writeFrame;
   }
 
   /** Room work waiting (see THE ROOM above). */

@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { withTagRegistry, addScanToSet, fileKeyOf, chooseSong, createSet, deleteSet, likeSong, nextSong, poolOf, removeFromSet, sanitizeCatalog, sanitizeRotation, setCounts, withPoolFilter, withPoolTag, withoutPoolTags, withSongTags, poolTagsOf, RECENT_FILTER_LIMIT, settleRotation, stepBackRotation, type CatalogSong, type MusicCatalog } from './musicLibrary';
+import { namedSong, withTagRegistry, addScanToSet, fileKeyOf, chooseSong, createSet, deleteSet, likeSong, indexSources, mergeSources, reachPick, nextSong, poolOf, removeFromSet, sanitizeCatalog, sanitizeRotation, setCounts, withPoolFilter, withPoolTag, withoutPoolTags, withSongTags, poolTagsOf, RECENT_FILTER_LIMIT, settleRotation, stepBackRotation, type CatalogSong, type MusicCatalog } from './musicLibrary';
+
+/** Every source the catalog records, as when all of them can be read. */
+const sourcesOf = (catalog: MusicCatalog) => catalog.folders.map((folder) => folder.uri);
 
 function song(id: number, setIds: number[], title = `Song ${id}`) {
   return { id, filePath: `content://music/${id}.ogg`, setIds, title, artist: '', album: '', durationSec: 0, likes: 0 };
@@ -97,11 +100,129 @@ describe('the Android music library', () => {
     ]);
     expect(setCounts(scanned)[slot]).toBe(2);
     expect(scanned.songs.find((entry) => entry.filePath === 'content://new.ogg')?.id).toBe(5);
-    const deleted = deleteSet(scanned, slot);
+    const deleted = deleteSet(scanned, slot, sourcesOf(scanned));
     expect(deleted.released).toEqual(['tree://a']);
     expect(deleted.catalog.songs.map((entry) => entry.id)).toEqual([1, 2, 3, 4]);
-    expect(removeFromSet(catalog, 2, [3]).songs.map((entry) => entry.id)).toEqual([1, 2, 4]);
+    expect(removeFromSet(catalog, 2, [3], sourcesOf(catalog)).catalog.songs.map((entry) => entry.id)).toEqual([1, 2, 4]);
   });
+});
+
+describe('a song picked on its own and then removed', () => {
+  const uri = 'content://com.android.externalstorage.documents/document/primary%3AMusic%2Fa.mp3';
+  const facts = { filePath: uri, title: 'a', artist: '', album: '', durationSec: 1 };
+
+  it('gives its permission back once no set holds it', () => {
+    const once = addScanToSet(catalog, 1, uri, [uri], [facts]);
+    const id = once.songs.find((entry) => entry.filePath === uri)!.id;
+    const twice = addScanToSet(once, 2, uri, [uri], []);
+    const first = removeFromSet(twice, 1, [id], sourcesOf(twice));
+    expect(first.released).toEqual([]);
+    const last = removeFromSet(first.catalog, 2, [id], sourcesOf(first.catalog));
+    expect(last.released).toEqual([uri]);
+    expect(last.catalog.folders).toEqual(catalog.folders);
+  });
+
+  it('is still read through a folder that reaches it, and a folder outlives a song taken out of it', () => {
+    const tree = 'content://com.android.externalstorage.documents/tree/primary%3AMusic';
+    const both = addScanToSet(addScanToSet(catalog, 1, uri, [uri], [facts]), 2, tree, [`${tree}/document/primary%3AMusic%2Fa.mp3`], []);
+    const id = both.songs.at(-1)!.id;
+    const removed = removeFromSet(both, 1, [id], sourcesOf(both));
+    expect(removed.released).toEqual([uri]);
+    expect(removed.catalog.songs.find((entry) => entry.id === id)?.filePath).toBe(`${tree}/document/primary%3AMusic%2Fa.mp3`);
+    const more = addScanToSet(removed.catalog, 2, tree, [], [{ ...facts, filePath: `${tree}/document/primary%3AMusic%2Fb.mp3`, title: 'b' }]);
+    expect(removeFromSet(more, 2, [id], sourcesOf(more)).released).toEqual([]);
+  });
+});
+
+describe('a pick inside a folder already held', () => {
+  const at = 'content://com.android.externalstorage.documents';
+  const music = `${at}/tree/primary%3AMusic`;
+  const jazz = `${at}/tree/primary%3AMusic%2FJazz`;
+  const a = `${at}/document/primary%3AMusic%2FJazz%2Fa.mp3`;
+  const facts = (filePath: string) => ({ filePath, title: 'a', artist: '', album: '', durationSec: 1 });
+
+  it('is read through that folder, the outermost one', () => {
+    const viaMusic = `${music}/document/primary%3AMusic%2FJazz%2Fa.mp3`;
+    expect(reachPick(indexSources([jazz, music]), a)).toEqual({ source: music, path: viaMusic, folder: null });
+    expect(reachPick(indexSources([music]), jazz)).toEqual({ source: music, path: jazz, folder: 'primary:Music/Jazz' });
+  });
+
+  it('is its own source when no held folder holds it', () => {
+    expect(reachPick(indexSources([jazz]), music)).toMatchObject({ source: music, folder: 'primary:Music' });
+    expect(reachPick(indexSources([music]), `${at}/tree/primary%3AMusicVideos`).source).toBe(`${at}/tree/primary%3AMusicVideos`);
+    const cloud = 'content://cloud.docs/document/primary%3AMusic%2Fa.mp3';
+    expect(reachPick(indexSources([music, 'content://cloud.docs/tree/primary%3AMusic']), cloud)).toEqual({ source: cloud, path: cloud, folder: null });
+  });
+
+  it('keeps the folder held until the last set reading from it is gone', () => {
+    const whole = addScanToSet(catalog, 1, music, [], [facts(`${music}/document/primary%3AMusic%2FJazz%2Fa.mp3`)]);
+    const pick = reachPick(indexSources([music]), a);
+    const both = addScanToSet(whole, 2, pick.source, [pick.path], []);
+    const first = deleteSet(both, 1, sourcesOf(both));
+    expect(first.released).toEqual([]);
+    const song = first.catalog.songs.find((entry) => entry.filePath === pick.path)!;
+    expect(song.setIds).toEqual([2]);
+    expect(removeFromSet(first.catalog, 2, [song.id], sourcesOf(first.catalog)).released).toEqual([music]);
+  });
+
+  it('gives back the permissions a whole folder makes needless', () => {
+    const one = addScanToSet(catalog, 1, a, [a], [facts(a)]);
+    const two = addScanToSet(one, 2, jazz, [], []);
+    const three = addScanToSet(two, 2, music, [`${music}/document/primary%3AMusic%2FJazz%2Fa.mp3`], []);
+    const merged = mergeSources(three, [music, jazz, a]);
+    expect(merged.released.sort()).toEqual([a, jazz].sort());
+    expect(merged.catalog.folders.slice(catalog.folders.length)).toEqual([{ uri: music, setId: 1 }, { uri: music, setId: 2 }]);
+    expect(merged.catalog.songs.at(-1)?.filePath).toBe(`${music}/document/primary%3AMusic%2FJazz%2Fa.mp3`);
+  });
+});
+
+describe('a source whose permission is gone', () => {
+  const at = 'content://com.android.externalstorage.documents';
+  const music = `${at}/tree/primary%3AMusic`;
+  const jazz = `${at}/tree/primary%3AMusic%2FJazz`;
+  const viaMusic = `${music}/document/primary%3AMusic%2FJazz%2Fa.mp3`;
+  const viaJazz = `${jazz}/document/primary%3AMusic%2FJazz%2Fa.mp3`;
+  const whole = addScanToSet(catalog, 1, music, [], [{ filePath: viaMusic, title: 'a', artist: '', album: '', durationSec: 1 }]);
+
+  it('takes over nothing, and a song in it is read where it was found again', () => {
+    const again = addScanToSet(whole, 2, jazz, [viaJazz], []);
+    expect(again.songs.at(-1)).toMatchObject({ filePath: viaJazz, setIds: [1, 2] });
+    const merged = mergeSources(again, [jazz]);
+    expect(merged.released).toEqual([]);
+    expect(merged.catalog.songs.at(-1)?.filePath).toBe(viaJazz);
+  });
+
+  it('is taken over by a folder around it', () => {
+    const inner = addScanToSet(catalog, 1, jazz, [], [{ filePath: viaJazz, title: 'a', artist: '', album: '', durationSec: 1 }]);
+    const merged = mergeSources(addScanToSet(inner, 2, music, [], []), [music]);
+    expect(merged.released).toEqual([jazz]);
+    expect(merged.catalog.songs.at(-1)?.filePath).toBe(viaMusic);
+  });
+});
+
+it('keeps a folder another set still reads a song through, where no path tells that a held one reaches it', () => {
+  const at = 'content://cloud.docs';
+  const outer = `${at}/tree/17`;
+  const inner = `${at}/tree/42`;
+  const viaInner = `${inner}/document/99`;
+  const first = addScanToSet(catalog, 1, inner, [], [{ filePath: viaInner, title: 'a', artist: '', album: '', durationSec: 1 }]);
+  const both = addScanToSet(first, 2, outer, [`${outer}/document/99`], []);
+  // Read through the outer folder now: the inner one goes with its set, and the outer one with its own only once nothing needs it.
+  expect(deleteSet(both, 1, sourcesOf(both)).released).toEqual([inner]);
+  const deleted = deleteSet(both, 2, sourcesOf(both));
+  expect(deleted.released).toEqual([]);
+  expect(deleted.catalog.folders).toContainEqual({ uri: outer, setId: 1 });
+});
+
+it('takes songs out of a library of thousands of files at once', () => {
+  const uri = (i: number) => `content://com.android.externalstorage.documents/document/primary%3AMusic%2F${i}.mp3`;
+  const songs = Array.from({ length: 5000 }, (_, i) => ({ id: i + 1, filePath: uri(i), title: `${i}`, artist: '', album: '', durationSec: 1, likes: 0, setIds: [1] }));
+  const folders = Array.from({ length: 500 }, (_, i) => ({ uri: uri(i), setId: 1 }));
+  const before = performance.now();
+  const removed = removeFromSet({ ...catalog, songs, folders }, 1, [1], folders.map((folder) => folder.uri));
+  expect(removed.released).toEqual([uri(0)]);
+  // Every source against every song took seconds; the bound only tells the two apart.
+  expect(performance.now() - before).toBeLessThan(500);
 });
 
 describe('recent filters', () => {
@@ -201,7 +322,7 @@ describe('single files as sources', () => {
   it('moves a song still held elsewhere onto the picked file when its folder is released', () => {
     let catalog = addScanToSet(base(), 0, tree, [], [{ filePath: viaTree, title: 'a', artist: '', album: '', durationSec: 1 }]);
     catalog = addScanToSet(catalog, 1, file, [file], []);
-    const deleted = deleteSet(catalog, 0);
+    const deleted = deleteSet(catalog, 0, sourcesOf(catalog));
     expect(deleted.released).toEqual([tree]);
     expect(deleted.catalog.songs).toHaveLength(1);
     expect(deleted.catalog.songs[0]!.filePath).toBe(file);
@@ -210,7 +331,7 @@ describe('single files as sources', () => {
   it('moves a song onto a held folder when the file picked alone is released', () => {
     let catalog = addScanToSet(base(), 0, file, [], [{ filePath: file, title: 'a', artist: '', album: '', durationSec: 1 }]);
     catalog = addScanToSet(catalog, 1, tree, [viaTree], []);
-    const deleted = deleteSet(catalog, 0);
+    const deleted = deleteSet(catalog, 0, sourcesOf(catalog));
     expect(deleted.released).toEqual([file]);
     expect(deleted.catalog.songs[0]!.filePath).toBe(viaTree);
   });
@@ -254,7 +375,7 @@ it('combines sequential tag choices inside the pool and forgets personal tags wi
   const indexed = withTagRegistry(narrowed);
   expect(indexed.tagRegistry?.filter(tag => tag.kind === 'genre')).toHaveLength(1);
   expect(indexed.tagRegistry).toContainEqual({ kind: 'soundkeeper', name: 'Night drive' });
-  const removed = withTagRegistry(removeFromSet(indexed, 1, [1]));
+  const removed = withTagRegistry(removeFromSet(indexed, 1, [1], sourcesOf(indexed)).catalog);
   expect(removed.tagRegistry?.some(tag => tag.kind === 'soundkeeper')).toBe(false);
   expect(removed.tagFilters?.some(tag => tag.kind === 'soundkeeper')).toBe(false);
   expect(removed.songs.some(song => song.customTags?.length)).toBe(false);
@@ -286,5 +407,24 @@ describe("the file's own tags on the phone dashboard", () => {
     const byGenre = withPoolTag(base, { kind: 'genre', name: 'jazz' })
     expect(poolOf(byGenre, []).map((entry) => entry.id)).toEqual([1])
     expect(poolOf(withPoolTag(base, { kind: 'genre', name: 'Calm' }), [])).toEqual([])
+  })
+})
+
+describe('a song whose address carries no file name', () => {
+  const numbered = 'content://com.android.providers.media.documents/document/audio%3A1000012345'
+  const facts = { filePath: numbered, title: '', artist: '', album: '', durationSec: 1 }
+
+  it('is kept by the name the picker gave when the catalog is stored and read back', () => {
+    const catalog = addScanToSet({ ...sanitizeCatalog({}), sets: [{ slot: 20, name: 'A', icon: null }] }, 20, numbered, [numbered], [namedSong(facts, 'Low Tide.flac')])
+    const restored = sanitizeCatalog(JSON.parse(JSON.stringify(catalog)))
+    expect(restored.songs).toHaveLength(1)
+    expect(restored.songs[0]).toMatchObject({ fileName: 'Low Tide.flac', title: 'Low Tide' })
+  })
+
+  it('is dropped when its name is no format the phone plays, and never renamed when its path has one', () => {
+    const stored = { ...facts, id: 1, setIds: [20], likes: 0, fileName: 'clip.mov' }
+    expect(sanitizeCatalog({ songs: [stored] }).songs).toHaveLength(0)
+    const path = { ...facts, filePath: 'content://x/document/primary%3AMusic%2Fa.mp3' }
+    expect(namedSong(path, 'b.mp3')).toBe(path)
   })
 })

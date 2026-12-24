@@ -344,8 +344,7 @@ final class SoundscapeSchedule {
         if (music != null) return music;
         Calendar at = Calendar.getInstance();
         at.setTimeInMillis(millis);
-        Event event = holdingAt(events, secondOfWeek(at));
-        return event == null || "stop".equals(event.kind) ? null : event;
+        return runAt(events, at);
     }
 
     /** The music event of the run under way at wall-clock time `millis` (its set, gain and soundstage), or null: off, or no music run then. */
@@ -353,8 +352,7 @@ final class SoundscapeSchedule {
         if (!enabled) return null;
         Calendar at = Calendar.getInstance();
         at.setTimeInMillis(millis);
-        Event event = holdingAt(musicEvents, secondOfWeek(at));
-        return event == null || "stop".equals(event.kind) ? null : event;
+        return runAt(musicEvents, at);
     }
 
     private Event holdingAt(int now) {
@@ -424,8 +422,9 @@ final class SoundscapeSchedule {
         Context app = context.getApplicationContext();
         if (!load(app).enabled) return;
         Intent intent = new Intent(app, ScheduleReceiver.class).setAction(ACTION_APPLY_STATE);
-        app.getSystemService(AlarmManager.class).setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,
-            System.currentTimeMillis() + APPLY_STATE_DELAY_MS,
+        app.getSystemService(AlarmManager.class).setExactAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP,
+            // Not by the wall clock, which may just have been changed and be changed again.
+            android.os.SystemClock.elapsedRealtime() + APPLY_STATE_DELAY_MS,
             PendingIntent.getBroadcast(app, 1, intent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
     }
 
@@ -439,9 +438,43 @@ final class SoundscapeSchedule {
         DeviceVolume.followSchedule(context.getApplicationContext());
     }
 
+    /** The clock the alarm was last armed by: the wall clock's lead over the time since boot (ms), and the time zone. */
+    private static final String CLOCK_KEY = "armedClock";
+    private static final String ZONE_KEY = "armedZone";
+
+    /**
+     * The clock or the time zone was changed: whether the run of either
+     * channel at this moment is another than the old clock had it (or that
+     * is unknown), so the schedule's state has to be applied again. A clock
+     * corrected by seconds, as the network does now and then, changes
+     * nothing, and a run the listener ended is not begun again by it. Read
+     * before `settled`, which arms by the new clock.
+     */
+    static boolean clockMovedRun(Context context) {
+        SharedPreferences prefs = preferences(context);
+        if (!prefs.contains(CLOCK_KEY)) return true;
+        Calendar before = Calendar.getInstance(java.util.TimeZone.getTimeZone(prefs.getString(ZONE_KEY, "")));
+        before.setTimeInMillis(prefs.getLong(CLOCK_KEY, 0) + android.os.SystemClock.elapsedRealtime());
+        return load(context).runsDiffer(before, Calendar.getInstance());
+    }
+
+    /** Whether either channel is in another run, or in none, at `before` than at `after`, each read in its own time zone. */
+    boolean runsDiffer(Calendar before, Calendar after) {
+        return runAt(events, before) != runAt(events, after) || runAt(musicEvents, before) != runAt(musicEvents, after);
+    }
+
+    /** The event of the run under way at `at`, or null for none. */
+    private static Event runAt(List<Event> events, Calendar at) {
+        Event event = holdingAt(events, secondOfWeek(at));
+        return event == null || "stop".equals(event.kind) ? null : event;
+    }
+
     /** Arm the alarm for the stored schedule's next event, or cancel it if the schedule is off. */
     static void arm(Context context) {
         Context app = context.getApplicationContext();
+        preferences(app).edit()
+            .putLong(CLOCK_KEY, System.currentTimeMillis() - android.os.SystemClock.elapsedRealtime())
+            .putString(ZONE_KEY, java.util.TimeZone.getDefault().getID()).apply();
         AlarmManager alarms = app.getSystemService(AlarmManager.class);
         Intent intent = new Intent(app, ScheduleReceiver.class).setAction(ACTION_ALARM);
         int flags = PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE;

@@ -41,8 +41,12 @@ import java.util.List;
  * resumes; a short sound that allows ducking (navigation, a notification)
  * only lowers everything heard to AudioOutput.DUCK_GAIN until it is over;
  * a permanent loss (another media app playing) halts until the listener
- * presses play, which asks for focus again. The play button shows halted
- * for either reason alike: `isConnected` is false while halted.
+ * presses play, which asks for focus again. As with the device, only output
+ * that PLAYS halts: focus lost while everything is paused or stopped is only
+ * no longer held, and the next sound asks for it. Asked for during a call,
+ * it is granted when the call ends (a delayed grant): halted until then. The
+ * play button shows halted for either reason alike: `isConnected` is false
+ * while halted.
  * Everything halted carries on from where it was heard; whatever the
  * listener changed meanwhile (a pause, a schedule switched off) stands,
  * because it changed the states and the halt never did.
@@ -103,6 +107,8 @@ final class AudioConnection {
     private boolean connected = true;
     /** Another app holds audio focus. */
     private boolean focusLost = false;
+    /** The focus lost comes back by itself (AUDIOFOCUS_GAIN follows): a call, a short sound of another app's. */
+    private boolean gainFollows = false;
     private final android.media.AudioFocusRequest focusRequest;
     private boolean focusHeld = false;
     /** The output the listener picked (its device id), or -1 for the system's choice. */
@@ -124,6 +130,8 @@ final class AudioConnection {
                 .build())
             // The duck is ours (a share of the level), not the system's.
             .setWillPauseWhenDucked(true)
+            // Asked for during a call: granted once it is over, rather than refused for good.
+            .setAcceptsDelayedFocusGain(true)
             .setOnAudioFocusChangeListener(this::focusChanged, MAIN)
             .build();
         AudioOutput.onHeard = this::requestFocus;
@@ -164,50 +172,88 @@ final class AudioConnection {
         Transport.request(null, Transport.Source.SYSTEM, halt ? Transport.Intent.HALT : Transport.Intent.LIFT, why, () -> AudioOutput.setHalted(halt));
     }
 
-    /** Ask for focus (main thread). Refused (a call is up) is a focus loss. */
+    /** Ask for focus (main thread). Refused, or put off until a call is over (AUDIOFOCUS_GAIN follows then), is a focus loss. */
     private void requestFocus() {
         synchronized (this) {
             if (focusHeld) return;
         }
         int result = audio.requestAudioFocus(focusRequest);
         boolean granted = result == AudioManager.AUDIOFOCUS_REQUEST_GRANTED;
-        Log.i(LOG, "focus: requested, " + (granted ? "granted" : "refused"));
-        PlaybackLog.add("audio focus: requested, " + (granted ? "granted" : "refused"));
+        String outcome = granted ? "granted" : result == AudioManager.AUDIOFOCUS_REQUEST_DELAYED ? "delayed" : "refused";
+        Log.i(LOG, "focus: requested, " + outcome);
+        PlaybackLog.add("audio focus: requested, " + outcome);
         synchronized (this) {
             focusHeld = granted;
-            if (granted) return;
-            focusLost = true;
+            if (granted) {
+                // Held already for a loss this grant ends: lifted by the caller (resume), or told here.
+                if (!focusLost) return;
+                focusLost = false;
+            } else {
+                focusLost = true;
+                gainFollows = result == AudioManager.AUDIOFOCUS_REQUEST_DELAYED;
+            }
         }
-        halt(true, "focus refused");
+        if (granted) liftIfConnected("focus granted");
+        else halt(true, "focus " + outcome);
         notifyChanged();
+    }
+
+    /**
+     * A scheduled run entered from silence, nothing of the listener's playing:
+     * it asks for the focus another app took for good while something played
+     * here that has been paused since. Left lost, the run was silent. After a
+     * loss that ends by itself (a call) the output is lifted then.
+     */
+    void runEntered() {
+        synchronized (this) {
+            if (!focusLost || gainFollows) return;
+        }
+        requestFocus();
+    }
+
+    /** Focus is held again: the output is heard, unless its device is away. */
+    private void liftIfConnected(String why) {
+        boolean away;
+        synchronized (this) {
+            away = !connected;
+        }
+        halt(away, why);
     }
 
     private void focusChanged(int change) {
         Log.i(LOG, "focus: change " + change);
         PlaybackLog.add("audio focus: change " + change);
-        boolean halt;
         switch (change) {
             case AudioManager.AUDIOFOCUS_GAIN:
                 AudioOutput.setDucked(false);
                 synchronized (this) {
                     focusHeld = true;
                     focusLost = false;
-                    halt = !connected;
                 }
-                halt(halt, "focus gained");
+                liftIfConnected("focus gained");
                 break;
             case AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK:
                 AudioOutput.setDucked(true);
                 return;
             case AudioManager.AUDIOFOCUS_LOSS:
-                // Another media app: no GAIN will follow, so play asks again.
-                synchronized (this) {
-                    focusHeld = false;
-                }
-                // fall through
             case AudioManager.AUDIOFOCUS_LOSS_TRANSIENT:
                 AudioOutput.setDucked(false);
+                if (!AudioOutput.anyPlaying()) {
+                    // Nothing to protect. Halting here left the next song or scheduled run silent
+                    // until play was pressed: whatever plays next asks for focus itself.
+                    synchronized (this) {
+                        focusHeld = false;
+                        focusLost = false;
+                    }
+                    liftIfConnected("focus lost, nothing playing");
+                    break;
+                }
                 synchronized (this) {
+                    // Play asks again, during a call too: refused or put off then, it stays halted
+                    // rather than being heard over the call.
+                    focusHeld = false;
+                    // None does after another media app's (LOSS).
+                    gainFollows = change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT;
                     focusLost = true;
                 }
                 halt(true, "focus lost");

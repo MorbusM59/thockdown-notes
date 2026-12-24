@@ -6,6 +6,9 @@
  * the music's. Where in the loop the listener is comes from a frame the
  * native side reports with the moment it is heard (nativeClock.ts), run on by
  * this page's clock, exactly as the music's position is (nativeMusicListening.ts).
+ *
+ * Leaving the app stops the loop on the native side, the page being paused
+ * there; coming back to a page that still runs it, it is played again.
  */
 import type { BeatLoopPlayer } from '@thockdown/visualizer/beat/beatLoops'
 import { encodeHalfScaleStereo } from '@thockdown/soundscape/halfScalePcm'
@@ -15,6 +18,7 @@ import { heardAtSec } from './nativeClock'
 export function createNativeBeatLoopPlayer(plugin: NativeMusicPlugin): BeatLoopPlayer {
   return (loop, onFailed) => {
     let over = false
+    let pcm: string | null = null
     // The latest report: a frame, its rate, and when it is heard (performance clock, seconds; nativeClock.ts).
     let heard: { frame: number; sampleRate: number; at: number } | null = null
     const listener = plugin.addListener('loopHeard', (data) => {
@@ -31,13 +35,20 @@ export function createNativeBeatLoopPlayer(plugin: NativeMusicPlugin): BeatLoopP
         if (over) return
         const left = audio.getChannelData(0)
         const right = audio.numberOfChannels > 1 ? audio.getChannelData(1) : left
-        await plugin.playLoop({ pcm: encodeHalfScaleStereo(left, right) })
+        pcm = encodeHalfScaleStereo(left, right)
+        await plugin.playLoop({ pcm })
         // Stopped while it was being handed over.
         if (over) void plugin.stopLoop()
       } catch {
         if (!over) onFailed()
       }
     })()
+    const onVisibility = () => {
+      heard = null
+      if (document.hidden || pcm === null) return
+      plugin.playLoop({ pcm }).catch(() => { if (!over) onFailed() })
+    }
+    document.addEventListener('visibilitychange', onVisibility)
     return {
       heardBarSec(frameTimeMs, delaySec) {
         if (!heard) return NaN
@@ -46,6 +57,7 @@ export function createNativeBeatLoopPlayer(plugin: NativeMusicPlugin): BeatLoopP
       },
       stop() {
         over = true
+        document.removeEventListener('visibilitychange', onVisibility)
         void listener.then((handle) => handle.remove())
         void plugin.stopLoop()
       },

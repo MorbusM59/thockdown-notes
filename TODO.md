@@ -53,36 +53,15 @@
 
 Found by reading the code; each is checked against a failing test before it is fixed, and its line is deleted when the fix lands.
 
-Fixed ones are gone from the list (see the failure log). These wait for a decision by Joe:
+Fixed ones are gone from the list (see the failure log). Decided by Joe (2026-12-24), to build:
 
-- [ ] On Windows, a note naming an image or file on another computer (`\\host\share`, `file://host/`) makes Windows contact it, with remote images off. Such images are shown on purpose today. (`main.ts`, `serveLocalImage`; `networkIsolation.ts`)
-- [ ] A failed export or image import says so only in the console. Where should the reader see it?
-- [ ] An external file loses its emoji, wide characters and tabs when a note made from it is edited and saved, because the editor's grid cannot hold them.
-- [ ] End on a wrapped row draws the caret at the start of the next row; a second End goes on to the paragraph's end.
-- [ ] Phone: a tap that stops a coasting list also presses the item under it.
-- [ ] Replace all in the Reader also changes link targets, which are not shown there.
-- [ ] The Reader shows HTML comments and tags as text.
+- [ ] On Windows, an image or file on another computer (`\\host\share`, `file://host/`) is loaded only when remote images are on. (`main.ts`, `serveLocalImage`; `networkIsolation.ts`)
+- [ ] A failed export or image import is written to the failure report in Debugging, which is always on, and raises the escape menu with the message printed in its `editor-escape-hold-label` (not in the `-label-box`).
+- [ ] End on a wrapped line goes to the end of the row the caret is on, not to the end of the unwrapped line.
+- [ ] Phone: a tap that stops a gliding list does not press the item under it.
+- [ ] Replace all in the Reader changes only the text shown there; in the editor it changes everything, as now.
 
-### The phone's native side (needs a pull request; found by reading, none tried on a device)
-
-Java files are in `apps/soundscapes/android/app/src/main/java/com/thockdown/soundscapes/`.
-
-- [ ] After another app has played, the first play only lifts the halt, and a picked song or a scheduled run is silent: losing focus halts even when nothing was heard. (`AudioConnection.java`; reproduced against stand-ins)
-- [ ] A scheduled run sets the phone's volume while the listener's own music plays. (`DeviceVolume.java`, `SoundscapeSchedule.java`)
-- [ ] A song whose decoder throws midway stops the music instead of ending that song. (`MusicRenderer.java`)
-- [ ] Songs added from the file picker's Audio, Recent, Downloads or Drive view are dropped, because only the address is kept and it has no extension. (`musicLibrary.ts`, `mobileMusicPlayer.ts`; reproduced)
-- [ ] Adding more than 512 files may silently take the oldest folder's permission. (`MusicPlugin.java`; needs a device to settle)
-- [ ] A soundscape picked while the output is halted is lost, and the old one is heard under its name. (`SoundscapeSession.java`, `OutputLane.java`; reproduced against stand-ins)
-- [ ] Playback started during a call stays silent after it, and a granted request can leave the notification at "Disconnected". (`AudioConnection.java`)
-- [ ] Sound stops after 24 h 51 min of unbroken playing: the 32-bit playback head wraps. (`AudioOutput.java`; reproduced against stand-ins)
-- [ ] HE-AAC songs may end halfway: the end is counted at the file's stated rate. (`SongDecoder.java`; one file on a device settles it)
-- [ ] APE, WavPack, Musepack, DSD and TTA files never appear, because the pickers ask for `audio/*`. (`MusicFolders.java`, `MusicPlugin.java`)
-- [ ] Play does nothing during a scheduled run's closing fade. (`SoundscapeSession.java`)
-- [ ] The calibration loop may play on after the app is left. (`MusicPlugin.java`, `MainActivity.java`)
-- [ ] The music dies with the WebView's renderer process. (`MainActivity.java`)
-- [ ] A changed clock or time zone moves the alarm and the volume but not what plays. (`ScheduleReceiver.java`)
-- [ ] Rebuilding the audio track releases the old one while other threads read it. (`AudioOutput.java`)
-- [ ] A change of soundscape made while the app is in the background, then any other change within a few seconds of coming back, makes the renderer throw "A voice has no checkpoint": the splice margin shrinks and the rewind goes back past where the new voice began. `startBlend` and `restart` must set `resumedAt` to the voice's first frame, as `resume` does. (`packages/audio/renderAhead.ts`; reproduced in the pure engine, and the two lines fix it there)
+Decided to stay as they are: an external file loses its emoji, wide characters and tabs when it is edited and saved, and the Reader shows HTML comments and tags as text.
 
 ### ThockQuest (found by playing the pure model by script)
 

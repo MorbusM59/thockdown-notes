@@ -303,6 +303,11 @@ final class SoundscapeSession {
         return output != null;
     }
 
+    /** Whether the listener's own choice is heard (regular mode playing), as opposed to the schedule's run (DeviceVolume). */
+    synchronized boolean listenerPlays() {
+        return regular == Regular.PLAYING && isHeard();
+    }
+
     // --- The channel ---
 
     /**
@@ -511,8 +516,9 @@ final class SoundscapeSession {
     private static final String DEFAULT_SOUNDSCAPE_ID = "stormy-night";
 
     synchronized void controlPlay() {
-        if (output == null) {
-            // Nothing is heard and there is no session: play what was heard last, else
+        if (output == null || pendingEnd != null) {
+            // Nothing is heard and there is no session, or only the end of a run fading out,
+            // which is not to be paused or resumed: play what was heard last, else
             // the factory default (Stormy Night), else the first soundscape published.
             Entry entry = find(regularId);
             if (entry == null) entry = find(DEFAULT_SOUNDSCAPE_ID);
@@ -891,7 +897,11 @@ final class SoundscapeSession {
             // Already crossfaded into the run: it simply goes on, unless the
             // schedule has changed under the crossfade.
             setRegular(Regular.STOPPED);
-            followSchedule(SoundscapeSchedule.load(context));
+            SoundscapeSchedule schedule = SoundscapeSchedule.load(context);
+            followSchedule(schedule);
+            // Heard already: the phone stays where it is, and the run's gain is set for that.
+            SoundscapeSchedule.Event current = scheduled == null ? null : schedule.current();
+            if (current != null && current.entryId != null) DeviceVolume.holdAsIs(context, current.entryId);
             if (scheduled == null || !scheduled.id.equals(handedTo.id)) settle(Fades.SHORT_SEC, Fades.INSTANT_SEC);
             else output.setVolume(outputVolume(), VOLUME_TIME_CONSTANT_SEC);
             refreshService();
@@ -952,9 +962,11 @@ final class SoundscapeSession {
             return;
         }
         cancelPendingEnd();
+        boolean alone = !AudioOutput.anyPlaying();
         if (output == null) {
             open(scheduled);
             output.fadeFrom(0f, 1f, fadeSec);
+            DeviceVolume.runEntered(context, false, alone);
         } else if (entryToEntry && before != null && output.audibleNow() && !output.isPaused()) {
             // ENTRY TO ENTRY (docs/fades.md): one run moving on is a crossfade
             // over the whole fade, finished at the new entry's start (the event
@@ -968,6 +980,7 @@ final class SoundscapeSession {
             output.setVolume(outputVolume(), fadeSec / 3);
         } else {
             change(scheduled.configuration, Fades.INSTANT_SEC, Fades.SHORT_SEC, false);
+            DeviceVolume.runEntered(context, false, alone);
         }
         refreshService();
     }
