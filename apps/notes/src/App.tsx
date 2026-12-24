@@ -4268,9 +4268,9 @@ function App() {
    * every real chapter in chapter-bar order. The auto-generated Table of
    * Contents and Open Items chapters are left out -- they are views over the
    * chapters, not content, and their chapter links point nowhere once the
-   * chapters are no longer separate notes. The note that is open contributes
-   * its live editor text, so an edit the autosave has not reached yet is not
-   * silently missing from the file.
+   * chapters are no longer separate notes. A note open in any slot
+   * contributes its live text, so an edit the autosave has not reached yet, or
+   * could not write, is not silently missing from the file.
    */
   const buildExportMarkdown = useCallback(async (scope: ExportScope): Promise<{ text: string; title: string } | null> => {
     const section = getActiveSection()
@@ -4285,13 +4285,15 @@ function App() {
     const chapters = await window.thockdownChapters.listChapters(parentNoteId)
     const memberIds = [parentNoteId, ...splitChapterFamily(chapters, notes).realChapters.map((chapter) => chapter.chapterNoteId)]
     const texts = await Promise.all(memberIds.map(async (noteId) => (
-      noteId === activeNoteId ? liveText : normalizeInternalText((await notesApi.loadNote({ id: noteId })).text)
+      noteId === activeNoteId
+        ? liveText
+        : noteDocuments.read(noteId) ?? normalizeInternalText((await notesApi.loadNote({ id: noteId })).text)
     )))
     return {
       text: texts.map(trimBlankLines).filter((text) => text.length > 0).join('\n\n'),
       title: deriveNoteTitleFromText(texts[0] ?? ''),
     }
-  }, [getActiveSection, notes])
+  }, [getActiveSection, noteDocuments, notes])
 
   const buildExportHtmlContent = useCallback(async (markdownText: string, title: string) => {
     const exportCss = await buildExportCss(viewStyle as ExportViewStyle, viewFontSize, viewSpacing, viewLetterSpacingEm)

@@ -372,6 +372,12 @@ export function usePreviewWindow(options: UsePreviewWindowOptions): {
     return entry !== undefined && entry.index === blockIndex ? entry.size : undefined
   }, [])
 
+  /** Measures again if the mounted blocks' box is not the one that was measured. Free while the layout is clean. */
+  const remeasureIfLaidOutAgain = useCallback(() => {
+    const container = containerRef.current
+    if (container && measuredBoxRef.current !== `${container.offsetWidth}x${container.offsetHeight}`) rebuildMeasurements()
+  }, [rebuildMeasurements])
+
   /** The block at the top of the viewport, and where its own top sits. */
   const readAnchor = useCallback((): PreviewWindowAnchor | null => {
     const scroller = previewScrollRef.current
@@ -438,8 +444,11 @@ export function usePreviewWindow(options: UsePreviewWindowOptions): {
    * times, a wheel spin's text stepped back by 80-90px.
    */
   const captureCarryAnchor = useCallback(() => {
-    if (carryPendingRef.current) carryAnchorRef.current = readAnchor()
-  }, [readAnchor])
+    if (!carryPendingRef.current) return
+    // A font step may have come in between, too.
+    remeasureIfLaidOutAgain()
+    carryAnchorRef.current = readAnchor()
+  }, [readAnchor, remeasureIfLaidOutAgain])
 
   /**
    * Re-anchoring: mount a window around a block the reader is not near.
@@ -744,9 +753,7 @@ export function usePreviewWindow(options: UsePreviewWindowOptions): {
     // dozens of blocks. Comparing the container's box is free here (the
     // layout is already clean when a scroll event is dispatched) and makes
     // the pass re-measure exactly when the box it measured has changed.
-    if (measuredBoxRef.current !== `${containerRef.current.offsetWidth}x${containerRef.current.offsetHeight}`) {
-      rebuildMeasurements()
-    }
+    remeasureIfLaidOutAgain()
     traceScroll(() => `win adjust  top=${Math.round(scroller.scrollTop)} h=${Math.round(contentHeightRef.current)} win=${rangeRef.current.startIndex}..${rangeRef.current.endIndex} avg=${Math.round(averageBlockHeightRef.current)}`)
     const blockCount = previewBlocksRef.current.length
     const next = resolvePreviewWindowAdjustment(rangeRef.current, blockCount, {
@@ -772,7 +779,7 @@ export function usePreviewWindow(options: UsePreviewWindowOptions): {
         + ` headroom=${Math.round(maxTop - scroller.scrollTop)}/${Math.round(maxTop)}`
         + ` win=${rangeRef.current.startIndex}..${rangeRef.current.endIndex}/${blockCount}`
     })
-  }, [enabled, previewScrollRef, moveWindow, readMeasuredBlockHeight, rebuildMeasurements])
+  }, [enabled, previewScrollRef, moveWindow, readMeasuredBlockHeight, remeasureIfLaidOutAgain])
 
   const adjustRef = useRef(adjust)
   adjustRef.current = adjust
