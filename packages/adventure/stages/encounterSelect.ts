@@ -28,7 +28,7 @@
 import { regionOf } from '../content'
 import type { JsonObject } from '../core/json'
 import type { StageModule } from '../core/stage'
-import { ENCOUNTER_TRACKS, monsterPools, buildEncounterOffers, fixedTypeAt, LEVEL_ENCOUNTER_COUNT, mostSelectedEncounterPool, trackChoicesFor } from '../model/encounterOffers'
+import { trackStanding, MINI_BOSS_ENCOUNTERS, BOSS_ENCOUNTER, ENCOUNTER_TRACKS, monsterPools, buildEncounterOffers, fixedTypeAt, LEVEL_ENCOUNTER_COUNT, mostSelectedEncounterPool, trackChoicesFor } from '../model/encounterOffers'
 import { ENCOUNTER_POOL_IDS, MONSTER_TYPE_WORD } from '../model/vectors'
 import {
   iconFor, monsterCellLabel, monsterDetail, monsterFor, offerFromJson, offerToJson,
@@ -74,6 +74,23 @@ export function omenLeadIn(rankWord: string): string {
 /** What the omen's rest offers; exported for choiceWidth.contract.test.ts. */
 export function restLines(heal: number): string[] {
   return [`Recover ${heal} Health`]
+}
+
+type Track = (typeof ENCOUNTER_TRACKS)[number]
+
+function trackPreview(track: Track, history: readonly Track['id'][], rank: string, next: number) {
+  const { counts, candidates } = trackStanding([...history, track.id])
+  const leads = candidates.includes(track.id)
+  const standing = !leads ? 'behind' : candidates.length === 1 ? 'leading' : 'tied'
+  const leaders = ENCOUNTER_TRACKS.filter((entry) => candidates.includes(entry.id))
+  return {
+    title: `Track ${track.label}`,
+    lines: [`${rank} at ${next}`, `${track.label} ×${counts.get(track.id)} · ${standing}`],
+    more: [
+      `After this choice: ${leaders.map((entry) => entry.label).join(', ')} in front.`,
+      'Bosses come from the most tracked group this level. Ties are random.',
+    ],
+  }
 }
 
 export const encounterSelectStage: StageModule = {
@@ -201,12 +218,17 @@ export const encounterSelectStage: StageModule = {
       ? ENCOUNTER_TRACKS.filter((track) => trackIds.includes(track.id))
       : ENCOUNTER_TRACKS
 
+    const next = MINI_BOSS_ENCOUNTERS.find((position) => position > encounter) ?? BOSS_ENCOUNTER
+    const rank = next === BOSS_ENCOUNTER ? 'Boss' : 'Mini boss'
+    const history = context.game?.trackedPools ?? []
+
     return {
       screenKey: `encounter:open:${encounter}`,
       choices: tracks.map((track) => ({
         id: `track:${track.id}`,
         label: `Track ${track.label}`,
         icon: track.icon,
+        detail: trackPreview(track, history, rank, next),
       })),
     }
   },

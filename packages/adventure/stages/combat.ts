@@ -28,7 +28,7 @@ import type { Effect } from '../model/effects'
 import { NO_SPELLS } from '../model/spellReach'
 import {
   beginRound, combatStatus, DEFENCES, defencesOffered, monsterActionsLeft, playerActionsLeft, resolveMonsterAttack,
-  pursuitChance, resolvePlayerAttack, rollActor, rollDodgeOffered, roundActionPosition, roundFromJson, roundToJson,
+  playerStrikeChance, pursuitChance, resolvePlayerAttack, rollActor, rollDodgeOffered, roundActionPosition, roundFromJson, roundToJson,
   UNTOUCHED_FIGHT, type Defence, type RoundState,
 } from '../model/combat'
 import type { EffectiveProfile } from '../model/modifiers'
@@ -988,9 +988,21 @@ export const combatStage: StageModule = {
       // actually be struck with rather than a generic Attack that turns into
       // something else on press.
       const move = moveById(context.game ? runClass(context.game, context.content) : null, state.playerMove)
+      const acting = round.prepared > 0 ? null : actingProfile(context, round, monster)
+      const chance = acting && playerStrikeChance({
+        monster, playerStats: acting.stats, playerChances: acting.chances,
+        move, successAdjust: successAdjustOf(context),
+      })
       const aimed = round.prepared > 0 && stats
         ? { title: move?.name ?? 'Attack', lines: [...(move ? [moveLine(move, context.describe)] : []), ...prepareLines(stats, rider, round.prepared)] }
-        : (move ? { title: move.name, lines: [moveLine(move, context.describe)] } : undefined)
+        : {
+          title: move?.name ?? 'Attack',
+          lines: [
+            ...(chance == null ? [] : [Math.round(chance * 100) + '% hit per strike']),
+            ...(move ? [moveLine(move, context.describe)] : []),
+          ],
+          more: ['Includes enemy dodge. Armor can still absorb damage.'],
+        }
       return {
         // The offered set is part of the question, so it is part of the key:
         // the dial has to treat a round that dealt Meteor as a new screen --
@@ -1059,24 +1071,20 @@ export const combatStage: StageModule = {
           id: `defence:${defence}`,
           label: move?.name ?? DEFENCE_LABELS[defence].label,
           icon: move?.icon ?? DEFENCE_LABELS[defence].icon,
-          detail: move
-            // The cell's own Counter is a SOURCE beside the move's, and the
-            // two add, so both are listed (model/defences.ts).
-            ? { title: move.name, lines: [
-              ...(traded(defence) > 0 ? [describeCounter(traded(defence), context.describe)] : []),
-              moveLine(move, context.describe),
+          detail: defence === 'flee'
+            ? { title: DEFENCE_LABELS.flee.label, lines: [
+              ...(context.profile ? [Math.round((1 - pursuitChance(monster, context.profile.stats, successAdjustOf(context))) * 100) + '% to escape'] : []),
+              'No reward',
             ] }
-            // A plain cell says what it does only where that is more than its
-            // name: Trade Blows swings back (model/defences.ts), and Flee is a
-            // gamble whose odds and price the player has to see to weigh it.
-            : defence === 'flee' && context.profile
-              ? { title: DEFENCE_LABELS.flee.label, lines: [
-                `${Math.round((1 - pursuitChance(monster, context.profile.stats, successAdjustOf(context))) * 100)}% to escape`,
-                'No reward',
-              ] }
-            : defence === 'tradeBlows'
-              ? { title: DEFENCE_LABELS[defence].label, lines: [describeCounter(traded(defence), context.describe)] }
-              : undefined,
+            : {
+              title: move?.name ?? DEFENCE_LABELS[defence].label,
+              lines: [
+                defence === 'dodge' ? 'Avoid this attack'
+                  : defence === 'tradeBlows' ? 'Take the hit' : 'Enemy can miss',
+                ...(traded(defence) > 0 ? [describeCounter(traded(defence), context.describe)] : []),
+                ...(move ? [moveLine(move, context.describe)] : []),
+              ],
+            },
         })),
     }
   },

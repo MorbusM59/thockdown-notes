@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
+import { BASE_STAT_CAP, STAT_KEYS } from '../model/stats'
 import { NO_ARMOR } from '../model/armor'
 
 import { catalogFor, rolledPool, THOCKQUEST } from '../content'
@@ -257,6 +258,24 @@ describe('the level counts to ten', () => {
     expect(ways).toHaveLength(2)
     expect(ways.every((choice) => choice.id.startsWith('track:'))).toBe(true)
     expect(new Set(ways.map((choice) => choice.id)).size).toBe(2)
+  })
+
+  it('previews the next boss draw without recording a track or breaking a tie', () => {
+    const base = atEncounter(4)
+    const game = { ...base.game!, trackedPools: ['beasts', 'beasts', 'undead'] as const }
+    const show = (encounterIndex: number) => encounterSelectStage.present(
+      { trackIds: ['beasts', 'undead', 'spirits'] },
+      { ...base, game: { ...game, encounterIndex } },
+    ).choices
+    const choices = show(4)
+    expect(choices.map((choice) => choice.detail?.lines)).toEqual([
+      ['Mini boss at 5', 'Beasts ×3 · leading'],
+      ['Mini boss at 5', 'Undead ×2 · tied'],
+      ['Mini boss at 5', 'Spirits ×1 · behind'],
+    ])
+    expect(choices[1].detail?.more?.[0]).toContain('Beasts, Undead')
+    expect(show(6)[0].detail?.lines[0]).toBe('Mini boss at 9')
+    expect(game.trackedPools).toEqual(['beasts', 'beasts', 'undead'])
   })
 
   it("offers only as many track choices as the player's perception allows", () => {
@@ -572,10 +591,21 @@ describe('spending a stat point', () => {
     const choices = currentScreen(open(atHubWith(10)), DEPS)?.choices ?? []
     const might = choices.find((choice) => choice.id === 'statPoint:might')
     expect(might?.detail?.lines).toContain('15 hit points')
-    // A stat whose uses are unwritten says so, rather than showing an empty
-    // pill that reads as a rendering fault.
-    const intellect = choices.find((choice) => choice.id === 'statPoint:intellect')
-    expect(intellect?.detail?.lines).toContain('Its uses are not written yet')
+    const detail = (stat: string) => choices.find((choice) => choice.id === `statPoint:${stat}`)?.detail
+    expect(detail('intellect')?.lines).toContain('Spell access and omen choices')
+    expect(detail('charisma')?.lines).toContain('Charm foes to disrupt their turns')
+  })
+
+  it('never spends a point on a capped stat, even when every stat is capped', () => {
+    let save = atHubWith(10)
+    for (const stat of STAT_KEYS) {
+      save = applyEffects(save, [{ kind: 'adjustBaseStat', stat, amount: BASE_STAT_CAP }], DEPS.content, NOW)
+      const ready = open(save)
+      const id = `statPoint:${stat}`
+      expect(cellIds(ready)).not.toContain(id)
+      expect(activeGame(choose(ready, id, DEPS, NOW).save)?.statPointsSpent).toBe(0)
+    }
+    expect(cellIds(open(save))).toEqual(['statPoint:back'])
   })
 })
 
@@ -750,5 +780,29 @@ describe('a reload mid-run', () => {
       expect(after.stageId).toBe(before.stageId)
       expect(after.choices.map((choice) => choice.id)).toEqual(before.choices.map((choice) => choice.id))
     }
+  })
+})
+
+describe('combat decision previews', () => {
+  it('explains each response and gives per-strike odds without spending a roll', () => {
+    let save = createdRun()
+    const seen = new Set<string>()
+    for (let step = 0; step < 30 && seen.size < 4; step += 1) {
+      const before = JSON.stringify(save)
+      const choices = currentScreen(save, DEPS)?.choices ?? []
+      expect(JSON.stringify(save)).toBe(before)
+      for (const choice of choices) {
+        const lines = choice.detail?.lines ?? []
+        if (choice.id === 'combat:attack') expect(lines[0]).toMatch(/^\d+% hit per strike$/)
+        else if (choice.id === 'defence:dodge') expect(lines).toContain('Avoid this attack')
+        else if (choice.id === 'defence:defend') expect(lines).toContain('Enemy can miss')
+        else if (choice.id === 'defence:tradeBlows') expect(lines).toContain('Take the hit')
+        else continue
+        seen.add(choice.id)
+      }
+      if (!choices.length) break
+      save = choose(save, choices[0].id, DEPS, NOW).save
+    }
+    expect(seen.size).toBe(4)
   })
 })

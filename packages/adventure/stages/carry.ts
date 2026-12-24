@@ -23,8 +23,42 @@
 import type { Choice } from '../core/screen'
 import type { Effect } from '../model/effects'
 import type { StageContext } from '../core/stage'
-import { carryLimit, holdingsOfKind } from '../model/gameState'
+import { totalArmor } from '../model/armor'
+import { DERIVED_KEYS, DERIVED_LABELS, formatDerived, STAT_KEYS, STAT_LABELS } from '../model/stats'
+import { activeGame, applyEffects, armorOf, profileOf, carryLimit, holdingsOfKind } from '../model/gameState'
 import { describeModifier, type ModifierKind } from '../model/modifiers'
+
+// Resolve the same pair of effects as accepting, on a disposable save.
+// This includes conditional bonuses and worn armor without advancing the run.
+function swapPreview(context: StageContext, kind: ModifierKind, outgoingId: string, incomingId: string) {
+  const outgoing = context.catalog.get(outgoingId)
+  const incoming = context.catalog.get(incomingId)
+  const before = context.profile
+  const effects = dropEffects(kind, DROP_PREFIX + outgoingId, incomingId)
+  if (!context.game || !before || !effects || !incoming || !outgoing) return null
+  const save = applyEffects(context.save, effects, context.content, context.game.updatedAtMs)
+  const game = activeGame(save)
+  if (!game) return null
+  const after = profileOf(save, game, context.content)
+  const changes: string[] = []
+  function compare(label: string, from: string | number, to: string | number) {
+    if (from !== to) changes.push(label + ' ' + from + ' → ' + to)
+  }
+  compare('Health', context.game.hitPoints + '/' + before.derived.maxHitPoints, game.hitPoints + '/' + after.derived.maxHitPoints)
+  compare('Armor', totalArmor(context.armor), totalArmor(armorOf(save, game, context.content)))
+  for (const key of DERIVED_KEYS) {
+    if (key === 'maxHitPoints') continue
+    compare(DERIVED_LABELS[key], formatDerived(key, before.derived[key]), formatDerived(key, after.derived[key]))
+  }
+  for (const key of STAT_KEYS) compare(STAT_LABELS[key], before.stats[key], after.stats[key])
+  const lost = describeModifier(outgoing, context.describe)
+  const gained = describeModifier(incoming, context.describe)
+  const count = changes.slice(0, 2).join(' · ').length > 32 ? 1 : 2
+  return {
+    lines: changes.length ? changes.slice(0, count) : ['Compare effects'],
+    more: [...changes.slice(count), 'Lose ' + outgoing.name, ...lost, 'Gain ' + incoming.name, ...gained],
+  }
+}
 
 /** The cell id a drop choice carries, so a stage can recognise one. */
 export const DROP_PREFIX = 'drop:'
@@ -72,9 +106,7 @@ export function dropChoices(context: StageContext, kind: ModifierKind, incomingI
         icon: modifier.icon,
         detail: {
           title: `${verb} ${modifier.name}`,
-          // What is given up and nothing else: what it makes room FOR is
-          // the lead-in's own subject, a pill to the left.
-          lines: describeModifier(modifier, context.describe),
+          ...(swapPreview(context, kind, modifier.id, incomingId) ?? { lines: describeModifier(modifier, context.describe) }),
         },
       })),
     {
