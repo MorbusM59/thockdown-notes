@@ -209,6 +209,17 @@ describe('a round, as the bar tells it', () => {
     expect(desktop(step(save)).chapterReadouts).not.toEqual(first.chapterReadouts)
   })
 
+  it('shows only the last choice on desktop, preserving every hit even when identical', () => {
+    const save = step(intoCombat(4242))
+    const [hit, ...older] = save.director.narration
+    expect(older.length).toBeGreaterThan(0)
+    expect(desktop(save).narration).toEqual([hit])
+    const frame = save.director.stack.at(-1)!
+    frame.state = { ...frame.state, latestCount: 3 }
+    save.director.narration = [hit, hit, hit, ...older]
+    expect(desktop(save).narration).toEqual([hit, hit, hit])
+  })
+
   it('opens on the status pill, with the enemy named behind it', () => {
     const screen = currentScreen(intoCombat(4242), DEPS)!
     expect(screen.narration).toHaveLength(2)

@@ -7,7 +7,7 @@
 // This file is the hinge, and it is deliberately the only file that would
 // have to change to play the same game somewhere else.
 //
-// It owns no state. The save lives in App.tsx alongside every other
+// Only the desktop's temporary scrollback lives here. The save lives in App.tsx alongside every other
 // persisted value, because it must reach disk the moment it changes
 // (CLAUDE.md, on the two halves of state persistence) and a hook keeping
 // its own copy would be a second source of truth for it. Whether the game
@@ -15,7 +15,7 @@
 // slot-level view exactly like the User Guide's, which is what makes the
 // game appear over an EMPTY editor rather than on top of somebody's note.
 
-import { useCallback, useEffect, useMemo, useRef } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   EMPTY_ESCAPE_MENU_CONTRIBUTION,
   type EscapeMenuCell,
@@ -32,7 +32,7 @@ import type { Modifier, ModifierKind } from './model/modifiers'
 import { createSeed } from './core/rng'
 import { ROOT_STAGE_ID, STAGES } from './stages'
 import { FAME_STAGE_ID, STAT_POINT_STAGE_ID } from './stages/ids'
-import { desktopChrome, chromeGauges, chromeIdentity, chromeMeters, chromeStrip, statusReadouts } from './chrome'
+import { desktopChrome, desktopNarration, chromeGauges, chromeIdentity, chromeMeters, chromeStrip, statusReadouts } from './chrome'
 
 const DEPS: DirectorDeps = {
   stages: STAGES,
@@ -140,14 +140,30 @@ export function useAdventureEscapeMenu(options: AdventureEscapeMenuOptions): Esc
     if (opened !== current || saveRef.current === null) commitRef.current(opened)
   }, [isAdventureViewActive, hasNoScreen])
 
+  // Keep old action groups across round and stage boundaries, without adding
+  // a growing history to the save. Even identical actions get separate entries.
+  const [history, setHistory] = useState<readonly (readonly string[])[]>([])
+  const commitAction = useCallback((next: GameSave) => {
+    if (!save || next === save) return
+    if (desktop) {
+      if (next.activeGameId && next.activeGameId !== save.activeGameId) {
+        setHistory([])
+      } else {
+        const previous = desktopNarration(save)
+        setHistory(older => previous.length ? [previous, ...older].slice(0, 200) : [...older])
+      }
+    }
+    onCommitSave(next)
+  }, [desktop, save, onCommitSave])
+
   const handleChoice = useCallback(
     (choiceId: string) => {
       if (!save) return
       const result = choose(save, choiceId, DEPS, Date.now())
-      if (result.save !== save) onCommitSave(result.save)
+      commitAction(result.save)
       if (result.hostAction === 'leave') onLeave()
     },
-    [save, onCommitSave, onLeave],
+    [save, commitAction, onLeave],
   )
 
   /**
@@ -184,9 +200,9 @@ export function useAdventureEscapeMenu(options: AdventureEscapeMenuOptions): Esc
     (gauge: 'fame' | 'statPoint') => {
       if (!save) return
       const next = enterInterlude(save, gauge === 'fame' ? FAME_STAGE_ID : STAT_POINT_STAGE_ID, DEPS, Date.now())
-      if (next !== save) onCommitSave(next)
+      commitAction(next)
     },
-    [save, onCommitSave],
+    [save, commitAction],
   )
 
   const activeMode = useMemo<EscapeMenuMode | null>(() => {
@@ -259,9 +275,9 @@ export function useAdventureEscapeMenu(options: AdventureEscapeMenuOptions): Esc
       // leaves the slot occupied by an empty editor with the toggle lit --
       // a view the player can see the effects of but not reach.
       onDismiss: onLeave,
-      status: desktop ? desktopChrome(buildContext(save, DEPS), status) : status,
+      status: desktop ? { ...desktopChrome(buildContext(save, DEPS), status), history } : status,
     }
-  }, [desktop, isAdventureViewActive, save, handleChoice, handleKeep, handleGaugeOpen, onLeave])
+  }, [desktop, history, isAdventureViewActive, save, handleChoice, handleKeep, handleGaugeOpen, onLeave])
 
   return useMemo<EscapeMenuContribution>(
     () => (activeMode ? { entryCells: [], activeMode } : EMPTY_ESCAPE_MENU_CONTRIBUTION),

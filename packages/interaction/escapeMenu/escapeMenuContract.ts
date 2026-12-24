@@ -345,6 +345,8 @@ export interface EscapeMenuModeChrome {
    * sentence would.
    */
   narration: readonly string[]
+  /** Earlier actions, newest first. Each group contains every result of one choice. */
+  history?: readonly (readonly string[])[]
   /**
    * Running state, as pills on the TAB BAR above the editor -- where a
    * reader already looks for "what am I holding". Keep it to a handful.

@@ -88,12 +88,19 @@
 }
 
 .chapter-tab-mode-shell.escape-menu-vitals {
-  flex: 0 1 auto;
+  flex: 0 0 clamp(154px, 27cqw, 210px);
   align-items: stretch;
   font-size: clamp(9px, 1.65cqw, 12px);
 }
 
+.chapter-tab-mode-shell.chapter-narration-well {
+  flex: 1 1 0;
+  overflow: hidden;
+}
+
 .escape-menu-vitals .escape-menu-readout {
+  flex: 1 0 auto;
+  justify-content: center;
   font-size: inherit;
   padding-inline: clamp(1px, 0.45cqw, 6px);
   gap: clamp(1px, 0.35cqw, 4px);

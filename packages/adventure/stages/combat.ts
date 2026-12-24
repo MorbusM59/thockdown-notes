@@ -155,6 +155,8 @@ interface CombatState extends JsonObject {
   struck: number
   /** This round's pills, newest first. Cut back to the status pill each round. */
   log: string[]
+  /** Number of leading pills produced since the last choice, including any round opening. */
+  latestCount: number
 }
 
 function readState(state: JsonObject): CombatState {
@@ -171,6 +173,7 @@ function readState(state: JsonObject): CombatState {
       ? state.defenceMoves
       : {}) as JsonObject,
     struck: typeof state.struck === 'number' && Number.isFinite(state.struck) ? state.struck : 0,
+    latestCount: typeof state.latestCount === 'number' ? state.latestCount : 1,
     log: Array.isArray(state.log) ? state.log.filter((entry): entry is string => typeof entry === 'string') : [],
   }
 }
@@ -828,6 +831,9 @@ function restingState(state: CombatState, step: FightStep): CombatState {
     defenceMoves: defenceMoves ?? {},
     struck: step.struck,
     log: step.log,
+    latestCount: step.round.roundNumber !== roundFromJson(state.round).roundNumber || !state.log.length
+      ? step.log.length
+      : step.fresh.length,
   }
 }
 
@@ -891,6 +897,7 @@ function settleFight({ state, before, monster, context }: FightAction, step: Fig
         offersLoot: ending === 'monstersDefeated',
         // The last blow, carried across the boundary that spends the round's
         // log -- the spoils screen shows it behind its own line.
+        finalAction: fresh,
         killPill: ending === 'monstersDefeated' && struck > 0 ? killPill(monster, struck) : null,
       },
       effects,
@@ -1017,6 +1024,7 @@ export const combatStage: StageModule = {
       defenceMoves: {},
       struck: 0,
       log: [],
+      latestCount: 0,
     }
     if (!monster) {
       return { state: base, narration: 'Something is here, and the game cannot say what.', rng }

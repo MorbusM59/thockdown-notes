@@ -1,3 +1,5 @@
+import { useEffect, useRef, useState } from 'react'
+import { createWheelNotchState, resolveWheelEventUnits } from '@thockdown/interaction/wheelNotch'
 import { usePillStripScroll } from '../shared/usePillStripScroll'
 import { typingSoundManager } from '../sound/TypingSoundManager'
 import { TAB_KEY_VOICE } from '../sound/keyVoices'
@@ -22,13 +24,7 @@ import type { EscapeMenuCellDetail, EscapeMenuChromeMeter, EscapeMenuChromePill,
  * reason for existing) -- and so a mode reads as something this app is
  * showing you rather than a guest with its own furniture.
  *
- * Nothing on the two BARS is interactive: every gesture a mode has belongs in
- * the ring. The toggle below is the one exception, and it is a button the
- * host already had in that position rather than furniture a mode brought
- * with it.
  */
-
-/** Tooltip text for a pill or a gauge: its label, then a line per detail. */
 
 /** One markup line as the words a reader would say. */
 function narrationOf(line: string): string {
@@ -125,41 +121,53 @@ function EscapeMenuNarrationPill({ entry }: { entry: string }) {
   )
 }
 
-/**
- * THE WHOLE CHAPTER-BAR ROW while a mode owns the slot, on the tag bar's own
- * anatomy: the layer toggle, the id pill saying which one this is, then the
- * strip. Every element is the real bar's -- the same well, fade-masked scroll
- * shell, display row and pill a note's tags and chapters use, sharing
- * shared/usePillStripScroll.ts -- so a strip longer than the bar scrolls
- * under the same fades instead of overrunning it, and the bar sits at exactly
- * the height it does for a note (the pills are what set it; narration
- * rendered as prose made this bar shorter and the editor moved when a mode
- * took the slot).
- *
- * NEWEST FIRST, which is DOM order and therefore also reading order: a new
- * entry appears at the head and pushes the round's older ones rightward,
- * where they stay legible until the mode says they are spent.
- */
+/** The middle well pages through whole actions. Horizontal scrolling
+ * remains available for a single action wider than the well. */
 export function EscapeMenuChromeBarRow({ status, detail }: {
   status: EscapeMenuModeChrome
   /** What the cell the ring is sitting on would do -- see the detail pill below. */
   detail?: EscapeMenuCellDetail | null
 }) {
-  const detailLines = detail?.lines.filter((line) => line.trim().length > 0) ?? []
-  // Called before any early return, and keyed on what the strip CONTAINS:
-  // the detail pill appears and disappears as the dial turns, and entries
-  // accumulate within a round, either of which changes the strip's width
-  // without changing the row's box -- so the observer alone would never
-  // re-measure the fades.
-  const strip = usePillStripScroll(`${status.narration.join('\u0001')}\u0000${detail?.title ?? ''}\u0000${detailLines.join('|')}`)
+  const { history } = status
+  const row = useRef<HTMLDivElement>(null)
+  const [cursor, setCursor] = useState({ history, index: 0 })
+  const index = cursor.history === history ? cursor.index : 0
+  const entries = history?.[index - 1] ?? status.narration
+  const detailLines = index || (status.chapterReadouts?.trailing.length && entries.length) ? [] : detail?.lines.filter(line => line.trim().length > 0) ?? []
+  const strip = usePillStripScroll(JSON.stringify([entries, detailLines]))
+  useEffect(() => {
+    const node = row.current
+    if (!node || !history) return
+    const wheel = createWheelNotchState()
+    const oldest = history.length
+    // Capture before the ordinary pill strip translates vertical wheel to horizontal.
+    function browse(event: WheelEvent) {
+      if (!(event.target instanceof Element) || !event.target.closest('.chapter-narration-well')) return
+      if (event.ctrlKey || event.shiftKey || Math.abs(event.deltaX) >= Math.abs(event.deltaY)) return
+      event.preventDefault()
+      event.stopPropagation()
+      const step = -resolveWheelEventUnits(event, wheel, event.timeStamp)
+      if (!step) return
+      setCursor(previous => {
+        const current = previous.history === history ? previous.index : 0
+        return { history, index: Math.max(0, Math.min(oldest, current + step)) }
+      })
+    }
+    node.addEventListener('wheel', browse, { capture: true, passive: false })
+    return () => node.removeEventListener('wheel', browse, true)
+  }, [history])
+  useEffect(() => {
+    const display = row.current?.querySelector('.chapter-bar-display')
+    if (display) display.scrollLeft = 0
+  }, [history, index])
   return (
-    <div className="chapter-bar-row">
+    <div className="chapter-bar-row" ref={row}>
       {status.barToggle ? <EscapeMenuChromeButton control={status.barToggle} shape="chapter-auto-button" /> : null}
       {status.chapterReadouts && <ReadoutGroup side="leading" entries={status.chapterReadouts.leading} label="Player" />}
       {/* Either one fills the strip: a screen with no history yet can still
           have a choice being weighed, and its preview must not vanish with it. */}
-      {status.narration.length > 0 || detailLines.length > 0 ? (
-        <div className="chapter-tab-mode-shell">
+      {entries.length > 0 || detailLines.length > 0 || history?.length ? (
+        <div className="chapter-tab-mode-shell chapter-narration-well">
           <div className={`chapter-bar-scroll-shell${strip.fadeClassName}`}>
             <div
               className="chapter-bar-display"
@@ -169,7 +177,7 @@ export function EscapeMenuChromeBarRow({ status, detail }: {
               ref={strip.ref}
               onScroll={strip.onScroll}
             >
-              {status.narration.map((entry, index) => (
+              {entries.map((entry, index) => (
                 <EscapeMenuNarrationPill key={`${index}:${entry}`} entry={entry} />
               ))}
               {/* What the cell the ring is sitting on would do. DASHED,

@@ -5,7 +5,8 @@
 import type { StageContext } from './core/stage'
 import { desktopCombatLog } from './stages/combatLog'
 import { combatVitals } from './stages/combat'
-import { COMBAT_STAGE_ID } from './stages/ids'
+import { roundFromJson } from './model/combat'
+import { COMBAT_STAGE_ID, LOOT_STAGE_ID } from './stages/ids'
 import type { EscapeMenuChromeGauge, EscapeMenuChromePill, EscapeMenuModeChrome, EscapeMenuReadout } from '@thockdown/interaction/escapeMenu/escapeMenuContract'
 import { moteBalance, statPointProgress, statPointsAvailable, statPointStanding } from './model/motes'
 import { famePointProgress, famePointsAvailable, famePointStanding, goldBalance } from './model/gold'
@@ -316,6 +317,22 @@ export function chromeStrip(
   }
 }
 
+/** One desktop history entry per choice. Mobile keeps the full round log. */
+export function desktopNarration(save: GameSave): readonly string[] {
+  const { stack, narration, returnLines = 0 } = save.director
+  const frame = stack.at(-1)
+  if (!frame) return narration
+  const { state } = frame
+  if (returnLines) return narration.slice(0, returnLines)
+  if (frame.stageId === LOOT_STAGE_ID && narration[0] === state.opening && Array.isArray(state.finalAction)) {
+    return [...narration, ...state.finalAction.filter((line): line is string => typeof line === 'string')]
+  }
+  if (frame.stageId !== COMBAT_STAGE_ID) return narration
+  const count = typeof state.latestCount === 'number' ? state.latestCount : 1
+  const round = roundFromJson(state.round).roundNumber
+  return desktopCombatLog(narration.slice(0, count), romanNumeral(round))
+}
+
 /** The phone keeps the saved round summary. Desktop has live panels instead. */
 export function desktopChrome(context: StageContext, status: EscapeMenuModeChrome): EscapeMenuModeChrome {
   const frame = context.save.director.stack.at(-1)
@@ -336,7 +353,7 @@ export function desktopChrome(context: StageContext, status: EscapeMenuModeChrom
     readouts: status.readouts.filter(r => !leading.includes(r) && !center.includes(r)),
     chapterReadouts: { leading, trailing },
     strip: status.strip && { ...status.strip, center },
-    narration: enemy ? desktopCombatLog(status.narration, romanNumeral(enemy.round)) : status.narration,
+    narration: desktopNarration(context.save),
   }
 }
 

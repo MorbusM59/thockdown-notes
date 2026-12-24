@@ -101,6 +101,9 @@ export const lootStage: StageModule = {
         offersLoot,
         offerIds: rolled.offerIds,
         shownIds: rolled.offerIds,
+        // The desktop chapter bar can expand the final blow into its individual hits.
+        finalAction: readIds(input.finalAction),
+        opening: kill ?? opening,
       } satisfies JsonObject,
       narration: kill ?? opening,
       rng: rolled.rng,
