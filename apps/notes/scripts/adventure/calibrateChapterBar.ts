@@ -57,7 +57,7 @@ async function waitForServer(url: string) {
   throw new Error(`dev server never answered at ${url}`)
 }
 
-const server = spawn('npx', ['vite', '--mode', 'browser', '--port', String(PORT), '--strictPort'], { cwd: APP_ROOT, stdio: 'ignore' })
+const server = spawn('npx', ['vite', '--mode', 'browser', '--port', String(PORT), '--strictPort', '--bypass-lock'], { cwd: APP_ROOT, stdio: 'ignore' })
 try {
   await waitForServer(`http://localhost:${PORT}/`)
   const browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {})
