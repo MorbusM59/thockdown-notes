@@ -861,7 +861,7 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
               return
             }
             if (!native) return
-            void importSoundscapes(preferences).then((next) => { if (next) setPreferences(next) })
+            void importSoundscapes().then((addImported) => { if (addImported) setPreferences(addImported) })
           }}
           onPointerDown={() => {
             swallowFilesClickRef.current = false

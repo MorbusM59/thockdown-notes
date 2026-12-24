@@ -261,7 +261,7 @@ export interface SoundscapeFireChannelSettings extends SoundscapeChannelBaseSett
   sizzle: number;
   /** The sizzle's level (soundscapePartGain). */
   sizzleLevel: number;
-  /** The sizzle's pitch, 0 low (2 kHz) to 1 high (8 kHz). */
+  /** The sizzle's pitch, 0 low (4 kHz) to 1 high (8 kHz). */
   sizzleTone: number;
   /** How far the roar swings as the flames move, 0 a steady burn to 1 surging and faltering. */
   flicker: number;

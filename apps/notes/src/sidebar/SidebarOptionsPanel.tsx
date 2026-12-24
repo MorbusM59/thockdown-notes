@@ -1,6 +1,6 @@
 import { DebugLogPanel } from '@thockdown/interaction/DebugLogPanel'
 import { encodeTooltip } from '@thockdown/interaction/tooltipContent'
-import type { MouseEvent, MutableRefObject, PointerEvent } from 'react'
+import type { Dispatch, MouseEvent, MutableRefObject, PointerEvent, SetStateAction } from 'react'
 import { IS_LINUX_DESKTOP } from '../shared/platform'
 import { useRef, useState, useSyncExternalStore } from 'react'
 import { createDictionary, readDictionaries, renameDictionary, subscribeDictionaries } from '../spellCheck/dictionaryStore'
@@ -529,7 +529,7 @@ export interface SidebarOptionsPanelProps {
   openPresetSubsection: PresetSubsectionId | null
   onOpenPresetSubsectionChange: (open: PresetSubsectionId | null) => void
   soundscapePreferences: SoundscapePreferences
-  onSoundscapePreferencesChange: (preferences: SoundscapePreferences) => void
+  onSoundscapePreferencesChange: Dispatch<SetStateAction<SoundscapePreferences>>
   musicReverbFoliage: number
   setMusicReverbFoliage: (value: number) => void
   musicStereoWidth: number
@@ -2697,8 +2697,8 @@ export function SidebarOptionsPanel({
             type="button"
             className="btn-icon options-chip options-loadout-btn"
             onClick={() => {
-              void importSoundscapes(soundscapePreferences).then((next) => {
-                if (next) onSoundscapePreferencesChange(next)
+              void importSoundscapes().then((addImported) => {
+                if (addImported) onSoundscapePreferencesChange(addImported)
               })
             }}
             data-tooltip="Import soundscapes from a .tds file"
