@@ -285,26 +285,32 @@ export async function ensureEditMode(page, timeoutMs = MOUNT_TIMEOUT_MS) {
  * across the reload in sessionStorage and written into the browser mock's
  * persisted store by an init script, which runs on the new document before
  * any app code reads that store.
+ *
+ * `noteId`, the note the first slot is to show, is handed over the same way
+ * and for the same reason: made active while the app is still starting, it
+ * could be replaced by the note the app itself was about to open, and the run
+ * then measured the mock's own two-line note.
  */
 const MOCK_STORAGE_KEY = 'thockdown-notes:browser-mock:v1'
 const MODE_HANDOFF_KEY = 'thockdown-harness:reload-preview-mode'
 const pagesWithModeHandoff = new WeakSet()
 
-export async function reloadInMode(page, mode) {
+export async function reloadInMode(page, mode, noteId = null) {
   if (!pagesWithModeHandoff.has(page)) {
     pagesWithModeHandoff.add(page)
     await page.addInitScript(([storeKey, handoffKey]) => {
-      const handoff = window.sessionStorage.getItem(handoffKey)
+      const handoff = JSON.parse(window.sessionStorage.getItem(handoffKey) ?? 'null')
       if (handoff === null) return
       window.sessionStorage.removeItem(handoffKey)
       const raw = window.localStorage.getItem(storeKey)
       if (!raw) return
       const store = JSON.parse(raw)
-      store.appState = { ...store.appState, menu: { ...store.appState?.menu, isPreviewMode: handoff === 'preview' } }
+      store.appState = { ...store.appState, menu: { ...store.appState?.menu, isPreviewMode: handoff.mode === 'preview' } }
+      if (handoff.noteId) store.editorSections = store.editorSections.map((section) => (section.id === 'default' ? { ...section, lastActiveNoteId: handoff.noteId, noteSlotInitialized: true } : section))
       window.localStorage.setItem(storeKey, JSON.stringify(store))
     }, [MOCK_STORAGE_KEY, MODE_HANDOFF_KEY])
   }
-  await page.evaluate(([key, value]) => window.sessionStorage.setItem(key, value), [MODE_HANDOFF_KEY, mode])
+  await page.evaluate(([key, value]) => window.sessionStorage.setItem(key, value), [MODE_HANDOFF_KEY, JSON.stringify({ mode, noteId })])
   await page.reload()
 }
 
@@ -328,11 +334,12 @@ export async function ensurePreviewMode(page, timeoutMs = MOUNT_TIMEOUT_MS) {
  * real contenteditable is mounted and shown post-reload.
  */
 export async function seedLargeNoteAndReload(page, text) {
-  await page.evaluate(async (initialText) => {
+  const noteId = await page.evaluate(async (initialText) => {
     const note = await window.thockdownNotes.createNote({ initialText })
     await window.thockdownSections.setActiveNote('default', note.id)
+    return note.id
   }, text)
-  await reloadInMode(page, 'edit')
+  await reloadInMode(page, 'edit', noteId)
   await ensureEditMode(page)
   // Let the initial mount/hydration settle (virtualizer measurement passes,
   // fixed-focus viewport boundary calculation) before any measurement starts.
