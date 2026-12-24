@@ -56,7 +56,6 @@ Found by reading the code; each is checked against a failing test before it is f
 Fixed ones are gone from the list (see the failure log). These wait for a decision by Joe:
 
 - [ ] On Windows, a note naming an image or file on another computer (`\\host\share`, `file://host/`) makes Windows contact it, with remote images off. Such images are shown on purpose today. (`main.ts`, `serveLocalImage`; `networkIsolation.ts`)
-- [ ] The dependencies have known security advisories, Vite's dev server among them. A lockfile change, so it goes through a PR.
 - [ ] A failed export or image import says so only in the console. Where should the reader see it?
 - [ ] An external file loses its emoji, wide characters and tabs when a note made from it is edited and saved, because the editor's grid cannot hold them.
 - [ ] End on a wrapped row draws the caret at the start of the next row; a second End goes on to the paragraph's end.

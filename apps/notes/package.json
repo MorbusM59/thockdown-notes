@@ -48,7 +48,7 @@
   "devDependencies": {
     "@jridgewell/trace-mapping": "^0.3.31",
     "@types/better-sqlite3": "^7.6.12",
-    "electron": "44.7.0",
+    "electron": "44.13.3",
     "electron-builder": "^26.15.3",
     "vite-plugin-electron": "^1.1.2",
     "vite-plugin-electron-renderer": "^1.0.0"

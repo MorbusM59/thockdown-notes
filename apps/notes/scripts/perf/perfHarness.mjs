@@ -80,6 +80,14 @@ function waitForOwnServer(proc, port, readOutput, exitedEarly) {
 // npm hoists vite to the workspace root; resolve it rather than assume where.
 const VITE_BIN = path.join(path.dirname(createRequire(import.meta.url).resolve('vite/package.json')), 'bin', 'vite.js')
 
+/**
+ * Vite refuses a second dev or preview server for a project that already has
+ * one running. The checks run several at once on purpose, each on its own
+ * port, and beside a developer's own `npm run dev:browser`, so their servers
+ * opt out. The build does not: two builds write the same `dist`.
+ */
+const OWN_SERVER = ['--strictPort', '--bypass-lock']
+
 function spawnVite(args) {
   return spawn(process.execPath, [VITE_BIN, ...args], {
     cwd: APP_ROOT,
@@ -107,7 +115,7 @@ function stopServer(proc) {
  * leaving this running leaks a process across harness invocations).
  */
 export async function startDevServer(port) {
-  const proc = spawnVite(['--mode', 'browser', '--port', String(port), '--strictPort'])
+  const proc = spawnVite(['--mode', 'browser', '--port', String(port), ...OWN_SERVER])
 
   let output = ''
   proc.stdout.on('data', (chunk) => { output += chunk.toString() })
@@ -161,7 +169,7 @@ export async function startPreviewServer(port) {
     })
   })
 
-  const proc = spawnVite(['preview', '--mode', 'browser', '--port', String(port), '--strictPort'])
+  const proc = spawnVite(['preview', '--mode', 'browser', '--port', String(port), ...OWN_SERVER])
 
   let output = ''
   proc.stdout.on('data', (chunk) => { output += chunk.toString() })
