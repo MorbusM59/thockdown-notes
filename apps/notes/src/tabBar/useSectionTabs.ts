@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import type { Dispatch, DragEvent, KeyboardEvent, MouseEvent, MutableRefObject, RefObject, SetStateAction } from 'react'
+import type { Dispatch, DragEvent, KeyboardEvent, MouseEvent, RefObject, SetStateAction } from 'react'
 import type { NoteSummary } from '../shared/noteLifecycle'
 import type { NoteTabEntry } from '../shared/tabs'
 import { PROTECTED_TAGS, normalizeTagName, isProtectedTagName, isExternalTagName } from '../shared/tags'
@@ -7,6 +7,7 @@ import { isAutoAssignedId } from '../shared/assignedIds'
 import { NOTE_DRAG_MIME_TYPE, serializeNoteDragPayload } from '../shared/noteDrag'
 import { useInlinePillEdit } from '../shared/useInlinePillEdit'
 import { useObservedBoxRef, usePillStripScroll, type PillStripScroll } from '../shared/usePillStripScroll'
+import type { TransitionLock } from '../shared/transitionLock'
 import { armHold, HOLD_COMMIT_MS } from '@thockdown/interaction/holdTiming'
 
 /** How long the temp tab must be held down (left mouse button) before it's promoted to a permanent pinned tab. */
@@ -41,7 +42,7 @@ export interface UseSectionTabsOptions {
   flushPendingSaveNow: () => Promise<void>
   refreshNotes: (preferredId?: string | null) => Promise<string | null>
   /** Shared across every note-mutating operation in the app, not owned by this hook -- guards against overlapping note transitions. */
-  noteTransitionLockRef: MutableRefObject<boolean>
+  noteTransitionLockRef: TransitionLock
   scheduleFocusEditorInEditMode: () => void
   /** Patches a note's assignedId in the shared notes list after a `$id` assignment or a lazily-generated default. */
   updateNoteAssignedId: (noteId: string, assignedId: string) => void
@@ -285,16 +286,21 @@ export function useSectionTabs(options: UseSectionTabsOptions): UseSectionTabsRe
       return
     }
 
-    void runActiveNoteTagMutation(async (noteId) => {
-      await window.thockdownNotes!.addTagToNote({
-        id: noteId,
-        tagName: normalized,
-        position: orderedActiveTags.length,
-      })
-    })
     setTagInputValue('')
+    void (async () => {
+      // What was typed is not dropped for another note change being under way.
+      await noteTransitionLockRef.whenFree()
+      await runActiveNoteTagMutation(async (noteId) => {
+        await window.thockdownNotes!.addTagToNote({
+          id: noteId,
+          tagName: normalized,
+          position: orderedActiveTags.length,
+        })
+      })
+    })()
   }, [
     tabIdentityNoteId,
+    noteTransitionLockRef,
     orderedActiveTags,
     persistenceReady,
     runActiveNoteTagMutation,

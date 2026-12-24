@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { Dispatch, DragEvent, MutableRefObject, SetStateAction } from 'react'
+import type { Dispatch, DragEvent, SetStateAction } from 'react'
 import type { ChapterEntry } from '../shared/chapters'
 import { splitChapterFamily } from '../shared/chapters'
 import { isArchivedNote, type NoteSummary } from '../shared/noteLifecycle'
@@ -8,6 +8,7 @@ import type { NoteDocumentStore } from '../editorSection/noteDocumentStore'
 import { collapseSurgerySite, trimBlankLines } from './chapterExtraction'
 import { useChapterList } from './chapterLists'
 import { useInlinePillEdit } from '../shared/useInlinePillEdit'
+import type { TransitionLock } from '../shared/transitionLock'
 
 const EMPTY_STRING_SET: ReadonlySet<string> = new Set()
 const NO_CHAPTERS: ChapterEntry[] = []
@@ -47,7 +48,7 @@ export interface UseNoteChaptersOptions {
   wantsNote: (noteId: string) => boolean
   refreshNotes: (preferredId?: string | null) => Promise<string | null>
   /** Held for the length of every change made to the notes, app-wide: a second press while one is under way does nothing. */
-  noteTransitionLockRef: MutableRefObject<boolean>
+  noteTransitionLockRef: TransitionLock
   /** Whatever's actually loaded in the editor right now (parent or a chapter), read when an action runs -- never passed as a string (see editorSection/useDisplayedNoteText.ts). */
   readEditorText: () => string
   isPreviewMode: boolean

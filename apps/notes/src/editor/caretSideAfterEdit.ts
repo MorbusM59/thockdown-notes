@@ -1,4 +1,17 @@
-import { EditorSelection, EditorState, type Extension } from '@codemirror/state'
+import { EditorSelection, EditorState, Transaction, type Extension, type SelectionRange, type Text } from '@codemirror/state'
+
+const RIGHT_TO_LEFT = /[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]/
+
+/**
+ * A caret behind right-to-left text at a line's end is left as it is: there
+ * CodeMirror reads the new row's side as the line's right edge, and the left
+ * arrow would never leave that text.
+ */
+function belongsToNewRow({ empty, assoc, head }: SelectionRange, doc: Text): boolean {
+  if (!empty || assoc === 1) return false
+  if (!RIGHT_TO_LEFT.test(doc.sliceString(Math.max(0, head - 1), head))) return true
+  return head !== doc.lineAt(head).to
+}
 
 /**
  * An edit leaves its caret on the NEW row of a wrap point.
@@ -15,16 +28,17 @@ import { EditorSelection, EditorState, type Extension } from '@codemirror/state'
  *
  * Set in the edit's own transaction, so nothing is dispatched a second time
  * per keystroke. A caret MOVED to a wrap point keeps the side its key gave
- * it: End means the row the reader was on. Undo and redo bypass filters and
- * restore the selection they recorded.
+ * it: End means the row the reader was on. So does the caret of a change made
+ * elsewhere, which names neither a selection nor a user event. Undo and redo
+ * bypass filters and restore the selection they recorded.
  */
 export const caretSideAfterEdit: Extension = EditorState.transactionFilter.of((tr) => {
-  if (!tr.docChanged || !tr.selection) return tr
-  const { ranges, mainIndex } = tr.selection
-  if (!ranges.some((range) => range.empty && range.assoc !== 1)) return tr
+  if (!tr.docChanged || !(tr.selection || tr.annotation(Transaction.userEvent))) return tr
+  const { ranges, mainIndex } = tr.newSelection
+  if (!ranges.some((range) => belongsToNewRow(range, tr.newDoc))) return tr
   return [tr, {
     selection: EditorSelection.create(
-      ranges.map((range) => (range.empty ? EditorSelection.cursor(range.head, 1) : range)),
+      ranges.map((range) => (belongsToNewRow(range, tr.newDoc) ? EditorSelection.cursor(range.head, 1) : range)),
       mainIndex,
     ),
     sequential: true,

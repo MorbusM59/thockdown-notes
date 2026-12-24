@@ -92,17 +92,39 @@ function paragraphAround(text: string, start: number, end: number): { from: numb
   return to - from <= PREVIEW_PASSAGE_MAX ? { from, to } : null
 }
 
+/**
+ * `text` read as a passage of its own. The first line's indentation is left
+ * out of every line, as far as each has it: the list item it belongs to is not
+ * part of the passage, and without one four spaces would make it code.
+ * `sourceOffset` says where a place in what was parsed stands in `text`.
+ */
+function parseUnindented(text: string): { root: MdastAstNode; sourceOffset: (offset: number) => number } | null {
+  const indent = /^[ \t]*/.exec(text)![0].length
+  const lines: { start: number; removed: number }[] = []
+  let removed = 0
+  let start = 0
+  const unindented = text.split('\n').map((line) => {
+    const kept = line.slice(Math.min(indent, /^[ \t]*/.exec(line)![0].length))
+    removed += line.length - kept.length
+    lines.push({ start, removed })
+    start += kept.length + 1
+    return kept
+  }).join('\n')
+  const root = parsePreviewPassage(unindented)
+  return root && { root, sourceOffset: (offset) => offset + (lines.filter((line) => line.start <= offset).pop()?.removed ?? 0) }
+}
+
 interface MarkedPassage { from: number; contentFrom: number; contentTo: number; to: number }
 
 /** The innermost passage of `format` that holds all of `[start, end)` between its marks, as the render view reads the paragraph. */
 function markedPassageAround(text: string, start: number, end: number, format: TextDecorationFormat): MarkedPassage | null {
   const paragraph = paragraphAround(text, start, end)
-  const parsed = paragraph && parsePreviewPassage(text.slice(paragraph.from, paragraph.to))
+  const parsed = paragraph && parseUnindented(text.slice(paragraph.from, paragraph.to))
   if (!parsed || isOffsetInFencedCodeBlock(text, start, null)) return null
   let found: MarkedPassage | null = null
   const visit = (node: MdastAstNode) => {
-    const from = paragraph.from + (node.position?.start?.offset ?? 0)
-    const to = paragraph.from + (node.position?.end?.offset ?? 0)
+    const from = paragraph.from + parsed.sourceOffset(node.position?.start?.offset ?? 0)
+    const to = paragraph.from + parsed.sourceOffset(node.position?.end?.offset ?? 0)
     if (from > start || to < end || !node.children?.length) return
     if (node.type === DECORATION_NODES[format]) {
       // Its marks' length, not its first child's position: an e-mail address found in the text has none.
@@ -113,7 +135,7 @@ function markedPassageAround(text: string, start: number, end: number, format: T
     }
     node.children.forEach(visit)
   }
-  visit(parsed)
+  visit(parsed.root)
   return found
 }
 

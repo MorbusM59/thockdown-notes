@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { MouseEvent, MutableRefObject } from 'react'
+import type { MouseEvent } from 'react'
 import type { ChapterEntry } from '../shared/chapters'
 import type { NoteSummary } from '../shared/noteLifecycle'
 import { applyProtectedTagDestination } from '../shared/protectedTagActions'
+import type { TransitionLock } from '../shared/transitionLock'
 import { armHold, HOLD_CONFIRM_MS } from '@thockdown/interaction/holdTiming'
 
 /** Matches the sidebar's own right-click-hold gesture (useNoteProtectionActions.ts's NOTE_RIGHT_CLICK_HOLD_MS) -- same duration, so the two gestures feel identical even though this one shows both options at once instead of escalating a single primed action. */
@@ -28,7 +29,7 @@ export interface UseChapterPillActionsOptions {
   refreshNotes: (preferredId?: string | null) => Promise<string | null>
   flushPendingSaveNow: () => Promise<void>
   persistenceReady: boolean
-  noteTransitionLockRef: MutableRefObject<boolean>
+  noteTransitionLockRef: TransitionLock
   /** Same handler the existing quick-right-click rename already calls -- a hold released before CHAPTER_PILL_SPLIT_HOLD_MS falls through to it unchanged. */
   startEditingChapterId: (chapterNoteId: string) => void
 }

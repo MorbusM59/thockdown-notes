@@ -46,6 +46,12 @@ describe('bold, italic and strikethrough', () => {
     expect(toggle('bold')('***foo b|ar***')).toBe('*foo |bar|*')
   })
 
+  it('unmarks inside a list item, whose text is indented', () => {
+    expect(toggle('bold')('1. one\n\n    - **foo b|ar**')).toBe('1. one\n\n    - foo |bar|')
+    expect(toggle('bold')('- a\n\n    **foo b|ar** baz')).toBe('- a\n\n    foo |bar| baz')
+    expect(toggle('bold')('- a\n\n\tx\n\t**foo\n  b|ar** baz')).toBe('- a\n\n\tx\n\tfoo\n  |bar| baz')
+  })
+
   it('marks inside another format', () => {
     expect(toggle('italic')('**foo b|ar**')).toBe('**foo *|bar|***')
   })

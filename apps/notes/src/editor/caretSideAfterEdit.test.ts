@@ -39,4 +39,21 @@ describe('caretSideAfterEdit', () => {
     const tr = state.update({ changes: { from: 3, insert: 'def' }, selection: { anchor: 5, head: 1 } })
     expect([tr.state.selection.main.anchor, tr.state.selection.main.head]).toEqual([5, 1])
   })
+
+  it('covers a cut, which names no selection', () => {
+    const state = EditorState.create({ doc: 'abcdef', selection: { anchor: 2, head: 4 }, extensions: [caretSideAfterEdit] })
+    const tr = state.update({ changes: { from: 2, to: 4 }, userEvent: 'delete.cut' })
+    expect([tr.state.selection.main.head, tr.state.selection.main.assoc]).toEqual([2, 1])
+  })
+
+  it('leaves the caret alone when a change made elsewhere moves it', () => {
+    const state = EditorState.create({ doc: 'abcdef', selection: caretAt(3, -1), extensions: [caretSideAfterEdit] })
+    expect(state.update({ changes: { from: 0, insert: 'x' } }).state.selection.main.assoc).toBe(-1)
+  })
+
+  it('leaves a caret behind right-to-left text at a line\'s end', () => {
+    const state = stateWith('abc ', 4)
+    const tr = state.update({ changes: { from: 4, insert: '\u05d0' }, selection: caretAt(5, -1) })
+    expect(tr.state.selection.main.assoc).toBe(-1)
+  })
 })

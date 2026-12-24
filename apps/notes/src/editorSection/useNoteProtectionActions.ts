@@ -5,6 +5,7 @@ import type { NoteSummary } from '../shared/noteLifecycle'
 import { isArchivedNote, isChapterOnlyNote, isDeletedNote, isExternalNote } from '../shared/noteLifecycle'
 import { withSavedNote } from '../shared/noteContentStore'
 import { applyProtectedTagDestination } from '../shared/protectedTagActions'
+import type { TransitionLock } from '../shared/transitionLock'
 import { armHold, HOLD_CONFIRM_MS } from '@thockdown/interaction/holdTiming'
 import type { NoteDocumentStore } from './noteDocumentStore'
 
@@ -23,7 +24,7 @@ export interface UseNoteProtectionActionsOptions {
   flushPendingSaveNow: () => Promise<void>
   persistenceReady: boolean
   refreshNotes: (preferredId?: string | null) => Promise<string | null>
-  noteTransitionLockRef: MutableRefObject<boolean>
+  noteTransitionLockRef: TransitionLock
   externalNoteOriginalTextByIdRef: MutableRefObject<Map<string, string>>
   /** The open notes' live documents (noteDocumentStore.ts). */
   noteDocuments: NoteDocumentStore

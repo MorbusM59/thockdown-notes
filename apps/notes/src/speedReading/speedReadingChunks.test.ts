@@ -53,6 +53,8 @@ describe('nextChunk', () => {
     expect(readAll(text, 40)).toEqual(['see and the good site,', 'too'])
     expect(countWordsFrom(text, 0)).toBe(6)
     expect(readAll('![open [x] (y', 40)).toEqual(['x (y'])
+    expect(readAll('[![alt text](img.png)](http://l) after', 40)).toEqual(['after'])
+    expect(readAll('see (![a b](c)) the **![my cat](c)** cat', 40)).toEqual(['see the cat'])
   })
 
   it('returns null past the last word', () => {

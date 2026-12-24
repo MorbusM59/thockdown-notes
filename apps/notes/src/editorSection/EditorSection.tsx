@@ -52,6 +52,7 @@ import { buildPersistedBlockMap, restorePersistedBlockMap } from '../editor/pers
 import { requestFullBlockSplit } from '../editor/documentFactsClient'
 import { sanitizeDocumentText } from '@thockdown/visualizer/shared/textSanitization'
 import { inputLagLog, traceInputLag } from '../shared/inputLagTrace'
+import type { TransitionLock } from '../shared/transitionLock'
 
 /** Same seed text as App.tsx's own NEW_NOTE_TEMPLATE (createNote) -- kept as its own local copy rather than a shared import to avoid a circular dependency (App.tsx is what mounts EditorSection). */
 const NEW_NOTE_TEMPLATE = '# '
@@ -148,7 +149,7 @@ export interface EditorSectionProps extends Omit<SectionEditorAreaProps,
 
   saveSelectedNoteState: (selectedNoteId: string | null) => Promise<void>
   refreshNotes: (preferredId?: string | null) => Promise<string | null>
-  noteTransitionLockRef: MutableRefObject<boolean>
+  noteTransitionLockRef: TransitionLock
   updateNoteAssignedId: (noteId: string, assignedId: string) => void
   /** Records the note/chapter this anchor lives in (as `$id`/`chapterId` labels, "" if unassigned) plus its own id, whenever an anchor is set anywhere in the app -- see App.tsx's `lastAnchorRef` doc comment. */
   recordLastAnchor: (payload: { noteId: string; chapterId: string; anchorId: string }) => void

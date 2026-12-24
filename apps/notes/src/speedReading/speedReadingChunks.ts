@@ -39,7 +39,7 @@ export interface SpeedReadingChunk {
 }
 
 const LINE_PREFIX = /^[ \t]*(?:(?:#{1,6}|>+|[-*+]|\d+[.)])[ \t]+)*(?:\[[ xX]\][ \t]+)?/
-const MARKUP_ONLY = /^[*_~`#>|=+\-:]+$/
+const MARKUP_ONLY = /^[*_~`#>|=+\-:(]+$/
 const EDGE_MARKS = /^[*_~`]+|[*_~`]+$/g
 const LINK_TARGET = /\]\([^)]*\)?/g
 
@@ -55,14 +55,19 @@ const OPEN_LINK_TARGET = /\]\([^)]*$/
 
 /**
  * Where the token at `pos` ends: at the next space, except that an image, whose
- * description may hold spaces, ends behind itself (and the punctuation after it), and so does a link's target
- * with a title in it.
+ * description may hold spaces, is a token of its own (with the punctuation
+ * after it), also in a link or a bracket, and a link's target with a title in
+ * it belongs to its token whole.
  */
 function tokenEndAt(text: string, pos: number): number {
   IMAGE.lastIndex = pos
   if (IMAGE.test(text)) return IMAGE.lastIndex
   let end = pos
-  while (end < text.length && !isSpace(text[end])) end += 1
+  while (end < text.length && !isSpace(text[end])) {
+    IMAGE.lastIndex = end
+    if (text[end] === '!' && IMAGE.test(text)) return end
+    end += 1
+  }
   if (!OPEN_LINK_TARGET.test(text.slice(pos, end))) return end
   for (let at = end; at < text.length && text[at] !== '\n'; at += 1) {
     if (text[at] !== ')') continue
