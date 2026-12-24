@@ -34,6 +34,16 @@ const BLOCK_NODE_TYPES = new Set([
   'listItem', 'table', 'tableRow', 'tableCell', 'footnoteDefinition',
 ])
 
+/** What the text inside `node` is written as, where that is not plain prose (visibleSource.ts). */
+function linkTextKind(node: MdastAstNode): VisibleRunKind | null {
+  if (node.type === 'linkReference') return node.referenceType === 'full' ? null : 'label'
+  if (node.type !== 'link') return null
+  // `[text](address)` has at least `](` and `)` behind its text; `<address>` has one character, a bare address none.
+  const end = node.position?.end?.offset
+  const textEnd = node.children?.at(-1)?.position?.end?.offset
+  return typeof end === 'number' && typeof textEnd === 'number' && end - textEnd <= 1 ? 'address' : null
+}
+
 /** One run of rendered-visible text and the source span it came from. */
 export interface PreviewVisibleTextSegment {
   /** How its Markdown is written (visibleSource.ts). */
@@ -121,7 +131,7 @@ export function appendProjectionNodes(
     append('\n')
   }
 
-  const walk = (node: MdastAstNode, inFlow: boolean) => {
+  const walk = (node: MdastAstNode, inFlow: boolean, linkKind: VisibleRunKind | null) => {
     if (!node || typeof node !== 'object') return
     if (INVISIBLE_NODE_TYPES.has(node.type)) return
 
@@ -133,7 +143,7 @@ export function appendProjectionNodes(
       const sourceEnd = node.position?.end?.offset
       if (typeof sourceStart === 'number' && node.value.length > 0) {
         accumulator.segments.push({
-          kind: node.type as VisibleRunKind,
+          kind: linkKind ?? node.type as VisibleRunKind,
           visibleStart: accumulator.visibleLength,
           visibleEnd: accumulator.visibleLength + node.value.length,
           sourceStart: sourceStart + sourceOffset,
@@ -152,12 +162,13 @@ export function appendProjectionNodes(
       return
     }
 
-    for (const child of node.children ?? []) walk(child, isFlowParent(node.type))
+    const childLinkKind = linkTextKind(node) ?? linkKind
+    for (const child of node.children ?? []) walk(child, isFlowParent(node.type), childLinkKind)
 
     if (isBlock) appendBlockSeparator()
   }
 
-  for (const node of nodes) walk(node, true)
+  for (const node of nodes) walk(node, true, null)
 }
 
 /**

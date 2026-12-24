@@ -2,7 +2,7 @@
  * The bits of an mdast node this codebase actually reads.
  *
  * Loose rather than the full mdast types, for the reason each of its previous
- * copies gave: these walks touch `type`, `value`, `position` and `children`
+ * copies gave: these walks touch the few fields below
  * and nothing else, and pulling in the real types buys nothing.
  *
  * It is ONE declaration because two of those copies now have to interoperate.
@@ -16,6 +16,8 @@
 export interface MdastAstNode {
   type: string
   value?: string
+  /** Of a `linkReference`: `[text][label]`, `[label][]` or `[label]`. */
+  referenceType?: 'full' | 'collapsed' | 'shortcut'
   position?: {
     start?: { line?: number; offset?: number }
     end?: { line?: number; offset?: number }

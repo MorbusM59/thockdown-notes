@@ -726,7 +726,8 @@ export function useDocumentFindNavigation({
     const selected = selection && selection.end > selection.start
       ? documentFindHits.find((hit) => hit.index === selection.start && hit.index + hit.matchLength === selection.end)
       : undefined
-    if (selected) {
+    // One the Reader cannot replace (formatting divides it) is stepped over.
+    if (selected && (selected.visibleIndex === undefined || selected.written !== undefined)) {
       replaceDocumentFindHit(selected)
       return null
     }

@@ -1152,9 +1152,10 @@ export function EscapeHoldPanel({
     if (event.altKey || event.ctrlKey || event.metaKey) return
 
     // A ring raised to tell of a failure takes the keyboard from a reader who
-    // may be typing: until they turn the dial, a Space or an Enter is part of
-    // their sentence and presses nothing.
-    if (failure !== null && !activeMode && (event.key === ' ' || event.key === 'Spacebar' || event.key === 'Enter')) {
+    // may be typing: whatever a sentence is typed with (W, A, S and D among it,
+    // which turn the dial otherwise) does nothing until an arrow key or the
+    // pointer has ended it.
+    if (failure !== null && !activeMode && (event.key.length === 1 || event.key === 'Enter' || event.key === 'Tab')) {
       event.preventDefault()
       return
     }

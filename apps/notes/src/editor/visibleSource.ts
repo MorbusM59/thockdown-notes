@@ -13,6 +13,10 @@ import type { MdastAstNode } from './mdastShape'
  * than guess, so nothing the reader cannot see is ever replaced.
  */
 export type VisibleRunKind = 'text' | 'inlineCode' | 'code' | 'html'
+  /** A web address that is its own link: shown as it is written, entities and backslashes included. */
+  | 'address'
+  /** The text of `[label]` or `[label][]`, which is also what finds the link's address: changed, the link is gone, so it has no place of its own. */
+  | 'label'
 
 /** Both hold one offset per shown character, from the start of the run's Markdown; -1 where it is not known. */
 export interface VisibleSource {
@@ -114,6 +118,7 @@ function alignLines(written: string, shown: string, isCode: boolean, found: Visi
 
 export function visibleSourceOf(kind: VisibleRunKind, written: string, shown: string): VisibleSource {
   const found = { starts: new Int32Array(shown.length).fill(-1), ends: new Int32Array(shown.length).fill(-1) }
+  if (kind === 'label') return found
   if (kind === 'text') alignProse(written, shown, kind, 0, found)
   else if (kind === 'inlineCode') {
     const ticks = /^`+/.exec(written)?.[0].length ?? 0

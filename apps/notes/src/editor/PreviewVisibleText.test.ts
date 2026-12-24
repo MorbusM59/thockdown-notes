@@ -297,6 +297,8 @@ describe('Replace all', () => {
     ['a code span over two lines', '> one `a b\n> c a` two', 'a', 'z'],
     ['a quote\'s marks', '> a > b\n> c > d', '>', '<'],
     ['a list item over two lines', '- a  b\n  c  d\n  e  f', '  ', '_'],
+    ['a web address with an entity in it', 'https://ab.cd/?a&amp;a=1 and a', 'a', 'X'],
+    ['the end of such an address', 'www.ab.cd/?x=1&amp;y=foo foo <https://ab.cd/?x&amp;y=foo>', 'foo', 'bar'],
     ['a table\'s separator', '| a\\|b | `c\\|d` |\n| - | - |\n| x | y |', '|', '/'],
   ])('changes only what is shown: %s', (_what, text, needle, replacement) => {
     const { count, expected, result } = shownAfter(text, needle, replacement)
@@ -304,10 +306,16 @@ describe('Replace all', () => {
     expect(count).toBe(buildPreviewVisibleDocumentFindHits(text, needle, { caseSensitive: true, wholeWord: false }).length)
   })
 
+  it('leaves the text of a link that is also what finds its address', () => {
+    const text = 'ab [ab] [ab][] [**ab**] [ab][ref]\n\n[ab]: http://x.y\n[**ab**]: http://x.y\n[ref]: http://x.y'
+    expect(replaceMatches(text, findVisibleMatches(text, 'ab', matching), 'X', false)?.text)
+      .toBe('X [ab] [ab][] [**ab**] [X][ref]\n\n[ab]: http://x.y\n[**ab**]: http://x.y\n[ref]: http://x.y')
+  })
+
   it('changes only what is shown, in notes made at random', () => {
     let seed = 20261224
     const pick = <T,>(of: readonly T[]): T => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return of[(seed >> 8) % of.length] }
-    const words = ['cat', 'a cat', '&amp;', '&nbsp;cat', '\\*cat', '`cat`', '`` c`cat ``', '[cat](cat.md)', '**cat**', 'x > cat', '&copy;cat', 'concat', '\\\\cat', '&cat;', '<cat@cat.com>']
+    const words = ['cat', 'a cat', '&amp;', '&nbsp;cat', '\\*cat', '`cat`', '`` c`cat ``', '[cat](cat.md)', '**cat**', 'x > cat', '&copy;cat', 'concat', '\\\\cat', '&cat;', '<cat@cat.com>', 'https://cat.at/?cat&amp;cat=1', '<http://cat.at/&amp;cat>']
     const line = () => Array.from({ length: 5 }, () => pick(words)).join(' ')
     const blocks = [
       () => line(), () => `${line()}\n${line()}`, () => `> ${line()}\n> ${line()}\n${line()}`, () => `- ${line()}\n  ${line()}\n  - ${line()}`,
