@@ -464,11 +464,7 @@ export function resolveExchange(input: ExchangeInput): { blow: Blow; armor: Armo
   // nothing to roll. The dodge branch above is never reached for magic --
   // the caster does not offer the dodge in the first place.
   if (input.defence !== 'tradeBlows' && input.defence !== 'magic') {
-    const roll = nextRoll(rng, resolveChanceWith(HIT_CHANCE, input.attackerStats, input.defenderStats, {
-      adjustment: input.attackerChances?.hitChance,
-      side: input.attacker,
-      successAdjust: input.successAdjust,
-    }))
+    const roll = nextRoll(rng, hitChanceOf(input))
     math.hit = roll.value
     landed = roll.value.passed
     rng = roll.rng
@@ -578,26 +574,79 @@ export function rollDodgeOffered(options: {
   successAdjust?: number
   rng: RngState
 }): { offered: boolean; roll: Roll; rng: RngState } {
-  const draw = nextRoll(options.rng, resolveChanceWith(DODGE_CHANCE, options.defenderStats, options.attackerStats, {
-    adjustment: options.adjustment ?? NO_CHANCE_ADJUSTMENT,
-    side: options.defender,
-    successAdjust: options.successAdjust,
-  }))
+  const draw = nextRoll(options.rng, dodgeChanceOf(options))
   return { offered: draw.value.passed, roll: draw.value, rng: draw.rng }
 }
 
-/** One ordinary strike must pass both the monster's Agility check
- * (the same check as pursuit) and the player's adjusted accuracy roll.
- * Landing a hit does not guarantee damage through armor. */
-export function playerStrikeChance(options: Pick<Parameters<typeof resolvePlayerAttack>[0],
-  'monster' | 'playerStats' | 'playerChances' | 'successAdjust' | 'move'>): number {
-  const chances = withMoveShares(options.playerChances, options.move ?? null)
-  const accuracy = resolveChanceWith(HIT_CHANCE, options.playerStats, options.monster.stats, {
-    adjustment: chances?.hitChance,
-    side: 'player',
+/**
+ * THE MONSTER'S DODGE against a player's strike, with its own adjustment: a
+ * species that promises "+30% to Dodge" has to move the roll that decides it.
+ * Asked by the swing and by the chance the attack cell shows, so the two
+ * cannot disagree.
+ */
+function monsterDodge(options: Pick<PlayerAttack, 'monster' | 'playerStats' | 'successAdjust'>) {
+  return {
+    defenderStats: options.monster.stats,
+    attackerStats: options.playerStats,
+    adjustment: options.monster.chances.dodgeChance,
+    defender: 'monster' as const,
+    successAdjust: options.successAdjust,
+  }
+}
+
+/** The chance a defender with this dodge is not there when the blow arrives. */
+function dodgeChanceOf(options: Omit<Parameters<typeof rollDodgeOffered>[0], 'rng'>): number {
+  return resolveChanceWith(DODGE_CHANCE, options.defenderStats, options.attackerStats, {
+    adjustment: options.adjustment ?? NO_CHANCE_ADJUSTMENT,
+    side: options.defender,
     successAdjust: options.successAdjust,
   })
-  return accuracy * (1 - pursuitChance(options.monster, options.playerStats, options.successAdjust))
+}
+
+/** The chance a blow that was not dodged lands. The exchange rolls it, and the attack cell shows it. */
+function hitChanceOf(options: Pick<ExchangeInput, 'attackerStats' | 'defenderStats' | 'attackerChances' | 'attacker' | 'successAdjust'>): number {
+  return resolveChanceWith(HIT_CHANCE, options.attackerStats, options.defenderStats, {
+    adjustment: options.attackerChances?.hitChance,
+    side: options.attacker,
+    successAdjust: options.successAdjust,
+  })
+}
+
+/**
+ * The chance one ordinary strike lands: the monster must fail to dodge it and
+ * the player must hit. Landing does not guarantee damage through armor.
+ */
+export function playerStrikeChance(options: Pick<PlayerAttack,
+  'monster' | 'playerStats' | 'playerChances' | 'successAdjust' | 'move'>): number {
+  const accuracy = hitChanceOf({
+    attackerStats: options.playerStats,
+    defenderStats: options.monster.stats,
+    attackerChances: withMoveShares(options.playerChances, options.move ?? null),
+    attacker: 'player',
+    successAdjust: options.successAdjust,
+  })
+  return accuracy * (1 - dodgeChanceOf(monsterDodge(options)))
+}
+
+export interface PlayerAttack {
+  state: RoundState
+  monster: Monster
+  playerStats: StatBlock
+  playerDerived: DerivedStats
+  /** The player's own accuracy and crit adjustments. */
+  playerChances?: Readonly<Record<'hitChance' | 'critChance', ChanceAdjustment>>
+  successAdjust?: number
+  /** The armed class move, or null for an ordinary attack. */
+  move?: CombatMove | null
+  /**
+   * The player's six fight-shape rules (model/tactics.ts). REQUIRED, with
+   * `NO_TACTICS` for none: it was optional, the fight never passed it, and
+   * every Combo, Mark, Setup and Poison a player held did nothing.
+   */
+  playerTactics: Tactics
+  /** False where this action swings again after this attack (Prepare's second swing). */
+  isFinalSwing?: boolean
+  rng: RngState
 }
 
 /**
@@ -613,26 +662,14 @@ export function playerStrikeChance(options: Pick<Parameters<typeof resolvePlayer
  * miss and twice as many chances to crit. Collapsing them into one scaled
  * blow would have made the class a rounding difference.
  */
-export function resolvePlayerAttack(options: {
-  state: RoundState
-  monster: Monster
-  playerStats: StatBlock
-  playerDerived: DerivedStats
-  /** The player's own accuracy and crit adjustments. Monsters carry none. */
-  playerChances?: Readonly<Record<'hitChance' | 'critChance', ChanceAdjustment>>
-  successAdjust?: number
-  /** The armed class move, or null for an ordinary attack. */
-  move?: CombatMove | null
-  /** The player's six fight-shape rules (model/tactics.ts). */
-  playerTactics?: Tactics
-  /** Whether this action is the round's last, which is the only thing Mark needs. */
-  isLastOfRound?: boolean
-  rng: RngState
-}): { state: RoundState; blow: Blow; blows: Blow[]; rng: RngState } {
+export function resolvePlayerAttack(options: PlayerAttack): { state: RoundState; blow: Blow; blows: Blow[]; rng: RngState } {
   const move = options.move ?? null
   const chances = withMoveShares(options.playerChances, move)
   const nominal = damageFrom(options.playerDerived.damageMultiplier) * damageShareOf(move)
-  const tactics = options.playerTactics ?? NO_TACTICS
+  const tactics = options.playerTactics
+  // Mark is added to the round's LAST ATTACK: the final strike of the player's
+  // last action, once, however many strikes that action has.
+  const isLastAction = playerActionsLeft(options.state, options.playerDerived) <= 1 && options.isFinalSwing !== false
   let rng = options.rng
   let taken = 0
   let tally = options.state.tallies.player
@@ -642,20 +679,14 @@ export function resolvePlayerAttack(options: {
   for (let strike = 0; strike < strikesOf(move); strike += 1) {
     // The MONSTER's dodge, which the thumb presses down rather than up. Rolled
     // per strike: a second blow is a second chance to be somewhere else.
-    const offered = rollDodgeOffered({
-      defenderStats: options.monster.stats,
-      attackerStats: options.playerStats,
-      defender: 'monster',
-      successAdjust: options.successAdjust,
-      rng,
-    })
+    const offered = rollDodgeOffered({ ...monsterDodge(options), rng })
     // PER STRIKE, not per action: a multi-strike move is a whole exchange
     // each, so each of its blows both reads the combo and adds to it.
     const swung = blowDamageWith({
       nominal,
       tactics,
       tally,
-      isLastOfRound: options.isLastOfRound === true,
+      isLastOfRound: isLastAction && strike === strikesOf(move) - 1,
       targetIsMaimed: isMaimed(
         options.monster.maxHitPoints - (options.state.monsterDamageTaken + taken),
         options.monster.maxHitPoints,
@@ -693,7 +724,7 @@ export function resolvePlayerAttack(options: {
       ...options.state,
       tallies: { ...options.state.tallies, player: tally },
       // Thorns comes off the ATTACKER, which here is the player.
-      playerHitPoints: options.state.playerHitPoints - recoiled,
+      playerHitPoints: Math.max(0, options.state.playerHitPoints - recoiled),
       playerActionsSpent: options.state.playerActionsSpent + 1,
       // A STUN IS A SPENT ACTION on the other side's clock, which is the unit
       // a round already counts in -- so nothing had to learn a new kind of
@@ -775,12 +806,12 @@ export function resolveMonsterAttack(options: {
   monsterMove?: CombatMove | null
   /** The player's stats as their modifiers leave them, for a counter's damage. */
   playerDamage?: number
-  /** The PLAYER's fight-shape rules: theirs is the Counter and the Thorns here. */
-  playerTactics?: Tactics
-  /** The player's full health, so Setup can ask whether the player is maimed. */
-  playerMaxHitPoints?: number
-  /** Whether this action is the round's last, which is the only thing Mark needs. */
-  isLastOfRound?: boolean
+  /** The player's own accuracy and crit adjustments, for a counter: it is an attack. */
+  playerChances?: Readonly<Record<'hitChance' | 'critChance', ChanceAdjustment>>
+  /** The PLAYER's fight-shape rules: theirs is the Counter and the Thorns here. Required, as in `PlayerAttack`. */
+  playerTactics: Tactics
+  /** The player's full health, so the monster's Setup can ask whether the player is maimed. */
+  playerMaxHitPoints: number
   rng: RngState
 }): {
   state: RoundState
@@ -815,18 +846,10 @@ export function resolveMonsterAttack(options: {
 
   const monsterMove = options.monsterMove ?? null
   const defenceMove = options.defenceMove ?? null
-  const playerTactics = options.playerTactics ?? NO_TACTICS
+  const playerTactics = options.playerTactics
   const monsterTactics = options.monster.tactics
   let monsterTally = options.state.tallies.monster
-  const nominalBase = options.monster.damage * damageShareOf(monsterMove)
-  const playerMax = options.playerMaxHitPoints ?? Math.max(1, options.state.playerHitPoints)
-  const nominal = blowDamageWith({
-    nominal: nominalBase,
-    tactics: monsterTactics,
-    tally: monsterTally,
-    isLastOfRound: options.isLastOfRound === true,
-    targetIsMaimed: isMaimed(options.state.playerHitPoints, playerMax),
-  })
+  const isLastAction = monsterActionsLeft(options.state, options.monster) <= 1
   const monsterChances = withMoveShares(
     { hitChance: options.monster.chances.hitChance, critChance: options.monster.chances.critChance },
     monsterMove,
@@ -837,9 +860,17 @@ export function resolveMonsterAttack(options: {
   let recoiled = 0
   const blows: Blow[] = []
   for (let strike = 0; strike < strikesOf(monsterMove); strike += 1) {
+    // Per strike, as the player's are (`resolvePlayerAttack`).
+    const swung = blowDamageWith({
+      nominal: options.monster.damage * damageShareOf(monsterMove),
+      tactics: monsterTactics,
+      tally: monsterTally,
+      isLastOfRound: isLastAction && strike === strikesOf(monsterMove) - 1,
+      targetIsMaimed: isMaimed(options.state.playerHitPoints - hurt, options.playerMaxHitPoints),
+    })
     const exchange = resolveExchange({
       attackerStats: options.monster.stats,
-      attackerDamage: nominal,
+      attackerDamage: swung,
       defenderStats: options.playerStats,
       armor,
       attackerChances: monsterChances,
@@ -884,9 +915,9 @@ export function resolveMonsterAttack(options: {
   // top of a Counter trait's 40% is one swing at 160%. This replaced
   // Vengeance, which was this same rule as a class's private mechanism: its
   // own field, its own describer term and its own resolution path, and that
-  // path is exactly why it silently missed the Combo, the Poison and the
-  // monster's Thorns when those arrived. One rule, one path, and a move's
-  // share is a number rather than a second way of doing it.
+  // path is exactly why it silently missed the Combo and the Poison when
+  // those arrived. One rule, one path, and a move's share is a number rather
+  // than a second way of doing it.
   //
   // A move needs no note that its share is momentary: a move IS the single
   // action the player just chose.
@@ -916,12 +947,13 @@ export function resolveMonsterAttack(options: {
       attackerDamage: swung,
       defenderStats: options.monster.stats,
       armor: options.monster.armor,
+      attackerChances: options.playerChances,
       attacker: 'player',
       successAdjust: options.successAdjust,
-      // Answered by nothing: the monster is busy having attacked.
+      // Answered by nothing, its armor and its Thorns included: the monster
+      // is busy having attacked.
       defence: 'none',
       dodgeOffered: false,
-      defenderTactics: monsterTactics,
       rng,
     })
     rng = struck.rng
@@ -931,7 +963,6 @@ export function resolveMonsterAttack(options: {
     state = {
       ...state,
       monsterDamageTaken: state.monsterDamageTaken + struck.blow.damage,
-      playerHitPoints: Math.max(0, state.playerHitPoints - struck.blow.recoil),
       tallies: { ...state.tallies, player: playerTally },
     }
   }

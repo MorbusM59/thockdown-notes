@@ -204,18 +204,20 @@ export const lootStage: StageModule = {
 
     // Every screen has been through: the motes land now, together, on the way
     // out. See the module comment for why they are not on the loot screens.
+    const news = [
+      ...crossedPills(context.game, gold, motes),
+      `**${label}**, and **${motes}** mote${motes === 1 ? '' : 's'}.`,
+    ]
     return {
       kind: 'replace',
       stageId: ENCOUNTER_SELECT_STAGE_ID,
+      input: { news },
       // THE ENCOUNTER IS SPENT HERE, on the way out of the spoils rather than
       // on the way into the next fight: everything about this one is behind
       // the player now, so the count they are shown is the one they are
       // preparing for (stages/levelProgress.ts).
       effects: [...taken, { kind: 'grantExperience', units: motes }, { kind: 'advanceEncounter' }],
-      narration: [
-        ...crossedPills(context.game, gold, motes),
-        `**${label}**, and **${motes}** mote${motes === 1 ? '' : 's'}.`,
-      ],
+      narration: news,
       rng,
     }
   },

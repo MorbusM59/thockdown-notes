@@ -117,8 +117,9 @@ describe('what a pill says when you hover it', () => {
       const pressed = applied ? screen.choices.find((choice) => !choice.id.startsWith('spell:'))! : (plague ?? screen.choices[0])
       save = choose(save, pressed.id, DEPS, NOW).save
       if (plague && pressed.id === 'spell:plague') {
-        // Not always the head: cast on a round's last action, the next round's pill is ahead of it.
-        const landed = currentScreen(save, DEPS)!.narration.find((entry) => entry.includes('fa-disease'))
+        // Not always the head: cast on a round's last action, the next round's
+        // pill is ahead of it, and so is its first bite.
+        const landed = currentScreen(save, DEPS)!.narration.filter((entry) => entry.includes('fa-disease')).pop()
         expect(landed).toBeDefined()
         applied = detailOf(landed!)
         // No number on the pill itself.

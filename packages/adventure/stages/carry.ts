@@ -23,40 +23,31 @@
 import type { Choice } from '../core/screen'
 import type { Effect } from '../model/effects'
 import type { StageContext } from '../core/stage'
-import { totalArmor } from '../model/armor'
-import { DERIVED_KEYS, DERIVED_LABELS, formatDerived, STAT_KEYS, STAT_LABELS } from '../model/stats'
-import { activeGame, applyEffects, armorOf, profileOf, carryLimit, holdingsOfKind } from '../model/gameState'
+import { carryLimit, holdingsOfKind } from '../model/gameState'
 import { describeModifier, type ModifierKind } from '../model/modifiers'
+import { profileChanges } from './profileChanges'
 
-// Resolve the same pair of effects as accepting, on a disposable save.
-// This includes conditional bonuses and worn armor without advancing the run.
-function swapPreview(context: StageContext, kind: ModifierKind, outgoingId: string, incomingId: string) {
+/**
+ * How many of an exchange's changes the bar shows; the tooltip has them all.
+ * One, because two do not fit beside the question (choiceWidth.contract.test.ts).
+ */
+const CHANGES_SHOWN = 1
+
+/** What giving one up for the other comes to. Exported for choiceWidth.contract.test.ts. */
+export function swapPreview(context: StageContext, kind: ModifierKind, outgoingId: string, incomingId: string): { lines: string[]; more: string[] } | null {
   const outgoing = context.catalog.get(outgoingId)
   const incoming = context.catalog.get(incomingId)
-  const before = context.profile
   const effects = dropEffects(kind, DROP_PREFIX + outgoingId, incomingId)
-  if (!context.game || !before || !effects || !incoming || !outgoing) return null
-  const save = applyEffects(context.save, effects, context.content, context.game.updatedAtMs)
-  const game = activeGame(save)
-  if (!game) return null
-  const after = profileOf(save, game, context.content)
-  const changes: string[] = []
-  function compare(label: string, from: string | number, to: string | number) {
-    if (from !== to) changes.push(label + ' ' + from + ' → ' + to)
-  }
-  compare('Health', context.game.hitPoints + '/' + before.derived.maxHitPoints, game.hitPoints + '/' + after.derived.maxHitPoints)
-  compare('Armor', totalArmor(context.armor), totalArmor(armorOf(save, game, context.content)))
-  for (const key of DERIVED_KEYS) {
-    if (key === 'maxHitPoints') continue
-    compare(DERIVED_LABELS[key], formatDerived(key, before.derived[key]), formatDerived(key, after.derived[key]))
-  }
-  for (const key of STAT_KEYS) compare(STAT_LABELS[key], before.stats[key], after.stats[key])
-  const lost = describeModifier(outgoing, context.describe)
-  const gained = describeModifier(incoming, context.describe)
-  const count = changes.slice(0, 2).join(' · ').length > 32 ? 1 : 2
+  const found = effects && profileChanges(context, effects)
+  if (!found || !incoming || !outgoing) return null
+  const changes = [...found.health, ...found.armor, ...found.derived, ...found.stats]
   return {
-    lines: changes.length ? changes.slice(0, count) : ['Compare effects'],
-    more: [...changes.slice(count), 'Lose ' + outgoing.name, ...lost, 'Gain ' + incoming.name, ...gained],
+    lines: changes.length > 0 ? changes.slice(0, CHANGES_SHOWN) : ['Compare effects'],
+    more: [
+      ...changes.slice(CHANGES_SHOWN),
+      `Lose ${outgoing.name}`, ...describeModifier(outgoing, context.describe),
+      `Gain ${incoming.name}`, ...describeModifier(incoming, context.describe),
+    ],
   }
 }
 

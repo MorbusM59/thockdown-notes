@@ -66,9 +66,20 @@ const OMEN_TRAIT_PREFIX = 'omen:trait:'
 // to the hunt, which draws only from it. The level's tracks are what decide
 // the pool its placed mini bosses and boss come from.
 
-/** The omen's opening line for a rank's word; exported for choiceWidth.contract.test.ts. */
-export function omenLeadIn(rankWord: string): string {
-  return `**${rankWord || 'Something'} ahead.** *The road gives first.*`
+/**
+ * The omen's opening line for a rank's word, and behind it whatever the last
+ * encounter had to say (`news`), which this screen would otherwise replace
+ * unread: the spoils, a stat point earned, the blow taken while running. With
+ * news to show, the line is only what the player cannot do without. Exported
+ * for choiceWidth.contract.test.ts.
+ */
+export function omenLeadIn(rankWord: string, news: readonly string[] = []): string[] {
+  const ahead = `**${rankWord || 'Something'} ahead.**`
+  return news.length > 0 ? [ahead, ...news] : [`${ahead} *The road gives first.*`]
+}
+
+function readNews(value: unknown): string[] {
+  return Array.isArray(value) ? value.filter((entry): entry is string => typeof entry === 'string') : []
 }
 
 /** What the omen's rest offers; exported for choiceWidth.contract.test.ts. */
@@ -85,7 +96,7 @@ function trackPreview(track: Track, history: readonly Track['id'][], rank: strin
   const leaders = ENCOUNTER_TRACKS.filter((entry) => candidates.includes(entry.id))
   return {
     title: `Track ${track.label}`,
-    lines: [`${rank} at ${next}`, `${track.label} ×${counts.get(track.id)} · ${standing}`],
+    lines: [`${rank} at ${next}`, `${track.label} ×${counts.get(track.id)}, ${standing}`],
     more: [
       `After this choice: ${leaders.map((entry) => entry.label).join(', ')} in front.`,
       'Bosses come from the most tracked group this level. Ties are random.',
@@ -97,7 +108,7 @@ export const encounterSelectStage: StageModule = {
   id: ENCOUNTER_SELECT_STAGE_ID,
   title: 'Tracking',
 
-  enter: (_input, context, rng) => {
+  enter: (input, context, rng) => {
     const encounter = currentEncounter(context.game)
     const fixed = fixedTypeAt(encounter)
     if (!fixed || isLevelComplete(encounter)) {
@@ -136,7 +147,7 @@ export const encounterSelectStage: StageModule = {
         trackIds: [],
       } satisfies JsonObject,
       narration: offer
-        ? omenLeadIn(MONSTER_TYPE_WORD[offer.type])
+        ? omenLeadIn(MONSTER_TYPE_WORD[offer.type], readNews(input.news))
         : 'Something should be here, and the game cannot say what.',
       rng: omen.rng,
     }

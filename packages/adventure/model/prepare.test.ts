@@ -6,6 +6,7 @@ import { type Monster } from './monsters'
 import { createStatBlock, deriveStats, type StatBlock } from './stats'
 import { NO_ARMOR } from './armor'
 import { spellAt } from './spells'
+import { NO_TACTICS } from './tactics'
 import { testMonster } from '../testing/monster'
 
 const block = (over: Partial<StatBlock> = {}): StatBlock => ({ ...createStatBlock(0), ...over })
@@ -36,6 +37,7 @@ function aim(stats: StatBlock, rng: number, over: Partial<RoundState> = {}) {
     monster: monsterOf(),
     playerStats: stats,
     playerDerived: deriveStats(stats),
+    playerTactics: NO_TACTICS,
     rng,
   })
 }

@@ -83,6 +83,12 @@ export const SAVE_VERSION = 5
 export interface StageFrame {
   stageId: string
   state: JsonObject
+  /**
+   * What the bar was showing when a screen the player did not reach from this
+   * one was put on top of it (the entry screen, an interlude). It is shown
+   * again on the way back. Absent on a frame nothing has covered that way.
+   */
+  narration?: string[]
 }
 
 /**

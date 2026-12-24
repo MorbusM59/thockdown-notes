@@ -32,7 +32,7 @@ const NOW = 1_700_000_000_000
 // class is one with NO moves of its own, deliberately -- this test measures
 // whether a MODIFIER's conditional effect reaches the blow, and a class that
 // swapped the attack for something else would be measuring two things.
-const OFFER = { buildId: 'feral', speciesId: 'goblin', classId: 'plain', type: 'regular', count: 1 }
+const OFFER = { buildId: 'feral', speciesId: 'goblin', classId: 'plain', type: 'boss', count: 1 }
 
 const CONTENT: Content = {
   ...THOCKQUEST,
@@ -47,7 +47,7 @@ function holding(content: Content): GameSave {
   // dodge, every seed in reach of this test is a miss, and a test that
   // measures nothing passes for the wrong reason.
   return applyEffects(started, [
-    { kind: 'adjustBaseStat', stat: 'might', amount: 6 },
+    { kind: 'adjustBaseStat', stat: 'might', amount: 2 },
     { kind: 'adjustBaseStat', stat: 'perception', amount: 6 },
     { kind: 'adjustBaseStat', stat: 'luck', amount: 6 },
   ], content, NOW)
@@ -85,11 +85,10 @@ function contextHolding(effects: readonly ModifierEffect[]): StageContext {
  * `playerActionsSpent` positions the attack: nothing spent is the round's
  * first, one spent is the middle of it.
  *
- * The damage is read off the PILL rather than off the round, because a blow
- * big enough to be worth measuring kills the goblin and hands the fight to the
- * spoils screen -- which is the right behaviour and leaves no round to read.
- * The pill's arithmetic is the numbers the fight actually used
- * (stages/combatLog.ts), so it is the honest place to read one.
+ * Against a BOSS, which survives the biggest blow here: one that killed would
+ * hand the fight to the spoils screen, and the blow's own pill with it. The
+ * pill's arithmetic is the numbers the fight actually used
+ * (stages/combatLog.ts), so the damage is read there.
  */
 function damageOfOneAttack(effects: readonly ModifierEffect[], playerActionsSpent: number): number {
   const context = contextHolding(effects)
@@ -124,10 +123,10 @@ function damageOfOneAttack(effects: readonly ModifierEffect[], playerActionsSpen
 const SEED = 4
 
 const OPENER: readonly ModifierEffect[] = [
-  { kind: 'derivedPercentOnAction', derived: 'damageMultiplier', percent: 3, position: 'first' },
+  { kind: 'derivedPercentOnAction', derived: 'damageMultiplier', percent: 1, position: 'first' },
 ]
 const ALWAYS: readonly ModifierEffect[] = [
-  { kind: 'derivedPercent', derived: 'damageMultiplier', percent: 3 },
+  { kind: 'derivedPercent', derived: 'damageMultiplier', percent: 1 },
 ]
 const NOTHING: readonly ModifierEffect[] = [
   { kind: 'derivedPercent', derived: 'offerChoices', percent: 1 },

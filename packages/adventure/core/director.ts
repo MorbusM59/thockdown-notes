@@ -170,6 +170,22 @@ function enterStage(
 }
 
 /**
+ * The save with the bar's narration kept on the screen that is about to be
+ * covered, for the `pop` that uncovers it (`applyTransition`).
+ *
+ * For a screen that arrives from OUTSIDE the one it lands on: that one never
+ * answered anything, so what its bar said is still what the player has to know
+ * there -- a fight's health, armor and last blows. A stage that pushes another
+ * has said its own line on the way and narrates the return itself.
+ */
+function covered(save: GameSave): GameSave {
+  const frame = topFrame(save)
+  if (!frame) return save
+  const stack = [...save.director.stack.slice(0, -1), { ...frame, narration: save.director.narration }]
+  return withDirector(save, { stack })
+}
+
+/**
  * What opening the view puts on screen: ALWAYS the root stage, pushed on top
  * of whatever was already there.
  *
@@ -205,7 +221,7 @@ export function enterEntryScreen(save: GameSave, deps: DirectorDeps, nowMs: numb
   const canGoOn = suspended.length > 0 && isPlayable(save, suspended, deps)
   if (isOnRoot && (canGoOn || suspended.length === 0)) return save
   return enterStage(
-    canGoOn ? save : withDirector(save, { stack: [] }),
+    canGoOn ? (isOnRoot ? save : covered(save)) : withDirector(save, { stack: [] }),
     deps.rootStageId,
     { hasSuspendedRun: canGoOn },
     canGoOn ? suspended.length : 0,
@@ -253,7 +269,7 @@ function isPlayable(save: GameSave, stack: readonly StageFrame[], deps: Director
  */
 export function enterInterlude(save: GameSave, stageId: string, deps: DirectorDeps, nowMs: number): GameSave {
   if (topFrame(save)?.stageId === stageId) return save
-  return enterStage(save, stageId, {}, save.director.stack.length, deps, nowMs)
+  return enterStage(covered(save), stageId, {}, save.director.stack.length, deps, nowMs)
 }
 
 /**
@@ -331,7 +347,13 @@ function applyTransition(
       if (stack.length === 0) {
         return { save: enterStage(withDirector(narrated, { stack }), deps.rootStageId, {}, 0, deps, nowMs), hostAction: null }
       }
-      return { save: withDirector(narrated, { stack }), hostAction: null }
+      // A screen covered from outside shows what it did then, behind whatever
+      // the one on top had to say about its return. What it said while it was
+      // up goes with it.
+      const { narration: kept = [], ...frame } = stack[stack.length - 1]
+      stack[stack.length - 1] = frame
+      const said = transition.narration === undefined ? [] : narrationLog(transition.narration, [])
+      return { save: withDirector(narrated, { stack, narration: [...said, ...kept] }), hostAction: null }
     }
 
     case 'reset':

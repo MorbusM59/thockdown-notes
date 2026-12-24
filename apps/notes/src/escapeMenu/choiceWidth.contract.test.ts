@@ -56,6 +56,11 @@ import { CREATION_NARRATION, moveNameLines, speciesPreview } from '@thockdown/ad
 import { REGION_SELECT_NARRATION } from '@thockdown/adventure/stages/regionSelect'
 import { omenLeadIn, restLines } from '@thockdown/adventure/stages/encounterSelect'
 import { moreToSearch } from '@thockdown/adventure/stages/loot'
+import { dropNarration, swapPreview } from '@thockdown/adventure/stages/carry'
+import { pointsWaiting } from '@thockdown/adventure/stages/statPoints'
+import { buildContext, currentScreen, enterInterlude } from '@thockdown/adventure/core/director'
+import { applyEffects } from '@thockdown/adventure/model/gameState'
+import { createdRun, DEPS, NOW, withVectors } from '@thockdown/adventure/testing/run'
 import { omenHealAmount } from '@thockdown/adventure/model/specialEvents'
 
 const STYLE = 'concise' as const
@@ -87,7 +92,7 @@ const MODIFIER_RESIDUAL = { alone: 0, creation: 0.01, inRun: 0.26 } as const
  * from a fight, so it is not checked here.
  */
 const OMEN_LEAD_IN = Object.values(MONSTER_TYPE_WORD)
-  .map((word) => omenLeadIn(word))
+  .flatMap((word) => omenLeadIn(word))
   .reduce((widest, line) => (stripWidth([line], []) > stripWidth([widest], []) ? line : widest))
 
 function inRunLeadIn(modifier: { kind: string; name: string }): string {
@@ -127,6 +132,33 @@ describe('choice previews fit the chapter bar at the reference layout', () => {
 
   it('fits the omen\'s rest beside the omen\'s line, at any Might a run reaches', () => {
     for (let might = 0; might <= 20; might += 1) expect(fits(OMEN_LEAD_IN, restLines(omenHealAmount(might))), `Might ${might}`).toBe(true)
+  })
+
+  it('fits what every exchange comes to beside the question, whatever is given up', () => {
+    const over = new Set<string>()
+    for (const kind of ['item', 'trait'] as const) {
+      const context = buildContext(createdRun(), DEPS)
+      const all = kind === 'item' ? context.items : context.traits
+      const held = context.held.find((modifier) => modifier.kind === kind)!
+      for (const incoming of all) {
+        if (incoming.id === held.id) continue
+        const preview = swapPreview(context, kind, held.id, incoming.id)!
+        if (!fits(dropNarration(incoming.name), preview.lines)) over.add(`${incoming.id}: ${preview.lines.join(' | ')}`)
+      }
+    }
+    expect([...over]).toEqual([])
+  })
+
+  it('fits what a stat point changes beside the points waiting, for every build and playable species', () => {
+    const over = new Set<string>()
+    const points = 12
+    for (const vectors of [...THOCKQUEST.builds.map(({ id }) => ({ build: id })), ...playableSpecies.map(({ id }) => ({ species: id }))]) {
+      const earned = applyEffects(withVectors(createdRun(), vectors), [{ kind: 'grantExperience', units: 200 }], THOCKQUEST, NOW)
+      for (const choice of currentScreen(enterInterlude(earned, 'statPoint', DEPS, NOW), DEPS)!.choices) {
+        if (!fits(pointsWaiting(points), choice.detail!.lines)) over.add(choice.detail!.lines.join(' | '))
+      }
+    }
+    expect([...over]).toEqual([])
   })
 
   it('fits every region beside the road\'s line', () => {

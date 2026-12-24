@@ -97,7 +97,7 @@ describe('director', () => {
     expect(screenOf(reopened).stageId).toBe(ROOT_STAGE_ID)
     expect(reopened.director.stack).toHaveLength(playing.director.stack.length + 1)
     // Untouched, frame for frame -- not re-entered, not re-rolled.
-    expect(reopened.director.stack.slice(0, -1)).toEqual(playing.director.stack)
+    expect(reopened.director.stack.slice(0, -1).map(({ stageId, state }) => ({ stageId, state }))).toEqual(playing.director.stack)
     // Idempotent while it is already on top.
     expect(enterEntryScreen(reopened, DEPS, NOW)).toBe(reopened)
   })
@@ -110,6 +110,8 @@ describe('director', () => {
 
     expect(resumed.director.stack).toEqual(playing.director.stack)
     const after = screenOf(resumed)
+    // What the bar said goes with the screen: in a fight it is the state of the fight.
+    expect(after.narration).toEqual(before.narration)
     expect(after.stageId).toBe(before.stageId)
     expect(after.choices.map((choice) => choice.id)).toEqual(before.choices.map((choice) => choice.id))
   })

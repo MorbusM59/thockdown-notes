@@ -44,6 +44,8 @@ import { monsterActionsLeft, resolvePlayerAttack } from './combat'
 import type { Monster } from './monsters'
 import { castSpell, strongestOffered, type Spell } from './spells'
 import type { DerivedStats, StatBlock } from './stats'
+import type { Tactics } from './tactics'
+import type { CombatMove } from './vectors'
 
 /** What one point of any stat is worth to a prepared attack. One number, five uses. */
 export const PREPARE_PER_POINT = 0.1
@@ -64,7 +66,7 @@ export const PREPARE_ICON = 'fa-solid fa-crosshairs'
  * (escapeMenu/chapterBarWidth.ts), so every term it drops is room the others
  * keep.
  */
-export function prepareLines(stats: StatBlock, rider: Spell | null, banked = 1): string[] {
+export function prepareLines(stats: StatBlock, rider: Rider, banked = 1): string[] {
   const stacks = Math.max(1, banked)
   const percent = (points: number) => Math.round(Math.min(1, points * PREPARE_PER_POINT * stacks) * 100)
   const damage = Math.round(stats.might * PREPARE_PER_POINT * stacks * 100)
@@ -75,9 +77,23 @@ export function prepareLines(stats: StatBlock, rider: Spell | null, banked = 1):
   const lines = [
     terms([damage, '+#% Damage'], [percent(stats.perception), '+#% to Hit'], [percent(stats.luck), '+#% to Crit']),
     terms([percent(stats.agility), '#% to strike twice'], [percent(stats.charisma), '#% to end its round']),
-    rider ? `${rider.name} rides along${stacks > 1 ? ` ×${stacks}` : ''}` : '',
+    rider ? `${rider === 'undealt' ? 'Your best spell' : rider.name} rides along${stacks > 1 ? ` ×${stacks}` : ''}` : '',
   ].filter((line) => line.length > 0)
   return lines.length > 0 ? lines : ['Nothing yet, at these stats']
+}
+
+/**
+ * The spell a prepared attack carries: the strongest in the hand it is struck
+ * with. While the attack is still to come that hand has not been dealt (each
+ * action deals its own, model/spells.ts), so it has no name yet: `undealt`.
+ * Naming the spell in the hand Prepare itself was taken with promised one the
+ * attack then did not have.
+ */
+type Rider = Spell | 'undealt' | null
+
+/** What a preparation being taken now can promise of its spell: one, with any Intellect at all. */
+export function riderToCome(stats: StatBlock): Rider {
+  return stats.intellect > 0 ? 'undealt' : null
 }
 
 interface PreparedInput {
@@ -86,13 +102,16 @@ interface PreparedInput {
   playerStats: StatBlock
   playerDerived: DerivedStats
   playerChances?: Readonly<Record<'hitChance' | 'critChance', ChanceAdjustment>>
+  playerTactics: Tactics
+  /** The armed class move: what is aimed is the attack its cell names. */
+  move?: CombatMove | null
   successAdjust?: number
   rng: RngState
 }
 
 export interface PreparedAttack {
   state: RoundState
-  /** One per swing: two of them when Agility came up. */
+  /** Every blow of every swing: two swings when Agility came up, and as many blows each as the move strikes. */
   blows: Blow[]
   /** Whether Charisma came up and took the rest of its round away. */
   stunned: boolean
@@ -147,24 +166,24 @@ export function resolvePreparedAttack(input: PreparedInput): PreparedAttack {
   let state: RoundState = { ...input.state, prepared: 0 }
   const blows: Blow[] = []
 
-  for (let swing = 0; swing < (twice.value ? 2 : 1); swing += 1) {
+  const swings = twice.value ? 2 : 1
+  for (let swing = 0; swing < swings; swing += 1) {
     const struck = resolvePlayerAttack({
-      state,
+      // The SECOND swing is free: one action is spent, however many times it
+      // lands, so each swing is struck as that one action.
+      state: { ...state, playerActionsSpent: input.state.playerActionsSpent },
       monster: input.monster,
       playerStats: stats,
       playerDerived: sharpened,
       playerChances: chances,
+      playerTactics: input.playerTactics,
+      move: input.move,
+      isFinalSwing: swing === swings - 1,
       successAdjust: input.successAdjust,
       rng,
     })
-    // The SECOND swing is free: one action was spent, however many times it
-    // landed. `resolvePlayerAttack` spends one each time, so the extra is
-    // given back rather than the attack being resolved some other way --
-    // which would be a second copy of the exchange to keep in step.
-    state = swing === 0
-      ? struck.state
-      : { ...struck.state, playerActionsSpent: struck.state.playerActionsSpent - 1 }
-    blows.push(struck.blow)
+    state = struck.state
+    blows.push(...struck.blows)
     rng = struck.rng
   }
 

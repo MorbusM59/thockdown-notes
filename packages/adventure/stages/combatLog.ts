@@ -329,9 +329,9 @@ export function statusPill(round: RoundState, monster: Monster, playerDerived: D
     figure(playerActionsLeft(round, playerDerived)),
     icon(PLAYER, 'you'),
     figure(round.playerHitPoints),
-    icon(HEALTH, 'hit points'),
+    icon(HEALTH, 'Health'),
     icon(VERSUS, 'versus'),
-    icon(HEALTH, 'hit points'),
+    icon(HEALTH, 'Health'),
     figure(monsterHealth),
     icon(monsterIcon(monster), 'it'),
     figure(monsterActionsLeft(round, monster)),
@@ -431,15 +431,18 @@ export function preparePill(monster: Monster, detail: readonly string[] = []): s
 }
 
 /**
- * ITS ROUND, TAKEN AWAY -- by a Meteor or by a prepared blow that staggered
- * it. ONE glyph for both, because they are one thing happening: an effect the
- * reader cannot see is an effect that is not there, and two marks for it
- * would be two things to learn.
+ * ACTIONS TAKEN AWAY, by a spell, a prepared blow or a class move, from either
+ * side. ONE glyph for all of them, because they are one thing happening. The
+ * pill runs from whoever took them to whoever lost them.
  */
 export const STUN_ICON = 'fa-solid fa-ban'
 
-export function stunPill(monster: Monster): string {
-  return pill(PLAYER, 'you', { icon: STUN_ICON, word: 'ended the round of' }, null, monsterIcon(monster), 'it', [
-    'Every action it had left is spent',
-  ])
+export function stunPill(monster: Monster, source: 'player' | 'monster', taken: number, roundOver: boolean): string {
+  const action = { icon: STUN_ICON, word: roundOver ? 'ended the round of' : 'stunned' }
+  const detail = [roundOver
+    ? `Every action ${source === 'player' ? 'it' : 'you'} had left is spent`
+    : `${taken} action${taken === 1 ? '' : 's'} lost`]
+  return source === 'player'
+    ? pill(PLAYER, 'you', action, null, monsterIcon(monster), 'it', detail)
+    : pill(monsterIcon(monster), 'it', action, null, PLAYER, 'you', detail)
 }

@@ -62,16 +62,3 @@ Fixed ones are gone from the list (see the failure log). Decided by Joe (2026-12
 - [ ] Replace all in the Reader changes only the text shown there; in the editor it changes everything, as now.
 
 Decided to stay as they are: an external file loses its emoji, wide characters and tabs when it is edited and saved, and the Reader shows HTML comments and tags as text.
-
-### ThockQuest (found by playing the pure model by script)
-
-In files pull request #276 is changing, so they wait for it:
-
-- [ ] The player's Combo, Poison, Mark, Setup, Counter and Thorns are never passed to the fight. (`stages/combat.ts`)
-- [ ] Health in the fight and on the run drift apart. (`stages/combat.ts`)
-- [ ] A Doom on the opening action leaves only "Withdraw". (`stages/combat.ts`)
-- [ ] Monsters' Dodge effects are shown but never rolled. (`model/combat.ts`)
-- [ ] Every fight opens on round 2, so moves on a fight's first action never fire. (`stages/combat.ts`)
-- [ ] A prepared attack ignores the move its cell names. (`stages/combat.ts`)
-- [ ] The stat point screen takes a point for a stat at its cap, and its predictions leave out build, species and gear. (`stages/statPoints.ts`)
-- [ ] Prepare names a spell that is dealt again before it is used; the stun line names the wrong side; an omen overwrites the spoils line; the fight's status line is gone after Continue. (`stages/combat.ts`, `stages/combatLog.ts`, `stages/encounterSelect.ts`, `director.ts`)

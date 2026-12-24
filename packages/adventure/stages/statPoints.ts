@@ -31,44 +31,50 @@
 // there was not when the only route in was choosing to spend -- arriving by
 // pressing a gauge has to be undoable by not choosing anything.
 
-import type { StageModule } from '../core/stage'
+import type { StageContext, StageModule } from '../core/stage'
+import type { Effect } from '../model/effects'
 import { statPointsAvailable } from '../model/motes'
-import { BASE_STAT_CAP, deriveStats, STAT_ICONS, STAT_KEYS, STAT_LABELS, type StatKey } from '../model/stats'
-import { addStats } from '../model/stats'
+import { BASE_STAT_CAP, STAT_ICONS, STAT_KEYS, STAT_LABELS, type StatKey } from '../model/stats'
 import { STAT_POINT_STAGE_ID } from './ids'
+import { profileChanges } from './profileChanges'
 
 const BACK_CHOICE = 'statPoint:back'
 
+/**
+ * How many of a point's changes the bar shows beside the stat itself; the
+ * tooltip has the rest (choiceWidth.contract.test.ts holds what fits).
+ */
+const CHANGES_SHOWN = 2
+
+/** What spending the point does to the run, for its preview and for the spending alike. */
+function spendEffects(stat: StatKey): Effect[] {
+  return [
+    { kind: 'adjustBaseStat', stat, amount: 1 },
+    { kind: 'allocateStatPoint' },
+    { kind: 'recordOutcome', outcome: 'stat-point-spent', payload: { stat } },
+  ]
+}
 
 /**
- * What one point in this stat would actually change, computed the same way
- * everything else is -- derive the block with the point in it and say what
- * moved. A written list ("Might: damage and hit points") would be a second
- * statement of stats.ts's formulas, and would go stale the day one changes.
+ * What one point in this stat would change about THIS character, found by
+ * spending it (stages/profileChanges.ts). The base stat's own line leads: it
+ * is the figure the point goes into.
  */
-function differenceFrom(stat: StatKey, stats: ReturnType<typeof addStats>): string[] {
-  const before = deriveStats(stats)
-  const after = deriveStats(addStats(stats, { [stat]: 1 }))
-  const lines: string[] = [`${STAT_LABELS[stat]} ${stats[stat]} → ${stats[stat] + 1}`]
-  if (after.maxHitPoints !== before.maxHitPoints) {
-    lines.push(`${after.maxHitPoints - before.maxHitPoints} hit points`)
+function pointPreview(stat: StatKey, base: number, context: StageContext): { lines: string[]; more: string[] } {
+  const found = profileChanges(context, spendEffects(stat))
+  const changes = found ? [...found.maxHealth, ...found.armor, ...found.derived] : []
+  // These two govern rolls no profile holds.
+  if (stat === 'intellect') changes.push('Spell access and omen choices')
+  if (stat === 'charisma') changes.push('Charm foes to disrupt their turns')
+  return {
+    lines: [`${STAT_LABELS[stat]} ${base} → ${base + 1}`, ...changes.slice(0, CHANGES_SHOWN)],
+    more: changes.slice(CHANGES_SHOWN),
   }
-  if (after.damageMultiplier !== before.damageMultiplier) {
-    lines.push(`+${Math.round((after.damageMultiplier - before.damageMultiplier) * 100)}% damage`)
-  }
-  if (after.actionsPerRound !== before.actionsPerRound) {
-    lines.push(`+${after.actionsPerRound - before.actionsPerRound} action a round`)
-  }
-  for (const [key, label] of [['dodgeChance', 'dodge'], ['hitChance', 'accuracy'], ['critChance', 'crit']] as const) {
-    if (after[key] !== before[key]) lines.push(`+${Math.round((after[key] - before[key]) * 100)}% ${label}`)
-  }
-  for (const [key, label] of [['encounterChoices', 'encounter choices'], ['offerChoices', 'offers']] as const) {
-    if (after[key] !== before[key]) lines.push(`+${after[key] - before[key]} ${label}`)
-  }
-  // These two stats govern rolls outside deriveStats.
-  if (stat === 'intellect') lines.push('Spell access and omen choices')
-  if (stat === 'charisma') lines.push('Charm foes to disrupt their turns')
-  return lines
+}
+
+/** The screen's opening line; exported for choiceWidth.contract.test.ts. */
+export function pointsWaiting(waiting: number): string {
+  return `**${waiting} stat point${waiting === 1 ? '' : 's'}.**`
 }
 
 export const statPointStage: StageModule = {
@@ -84,7 +90,7 @@ export const statPointStage: StageModule = {
     return {
       state: {},
       narration: capped ? `All base stats at maximum (${BASE_STAT_CAP}).` : waiting > 0
-        ? `**${waiting}** stat point${waiting === 1 ? '' : 's'} to spend.`
+        ? pointsWaiting(waiting)
         : 'No stat points yet. *Motes earn them.*',
       rng,
     }
@@ -114,7 +120,7 @@ export const statPointStage: StageModule = {
           id: `statPoint:${stat}`,
           label: STAT_LABELS[stat],
           icon: STAT_ICONS[stat],
-          detail: { title: STAT_LABELS[stat], lines: differenceFrom(stat, stats) },
+          detail: { title: STAT_LABELS[stat], ...pointPreview(stat, stats[stat], context) },
         })),
         back,
       ],
@@ -133,11 +139,7 @@ export const statPointStage: StageModule = {
       // which stat is the game's business (`adjustBaseStat`) and the ladder
       // is the platform's (`allocateStatPoint`). The order matters only in
       // that both are applied before anything reads the profile again.
-      effects: [
-        { kind: 'adjustBaseStat', stat, amount: 1 },
-        { kind: 'allocateStatPoint' },
-        { kind: 'recordOutcome', outcome: 'stat-point-spent', payload: { stat } },
-      ],
+      effects: spendEffects(stat),
       // The figure, not a sentiment: a point is a number moving, and the
       // number is what the reader goes looking for afterwards.
       narration: `**${STAT_LABELS[stat]} ${before} → ${before + 1}.**`,

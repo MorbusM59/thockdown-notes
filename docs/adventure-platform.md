@@ -2638,6 +2638,60 @@ placed at 5, 9 and 10 and the level advancing after ten.
      momentary — a move IS the single action just chosen. The two
      resolution paths became one, which is what fixes the two defects the
      second path had silently acquired: a riposte fed neither Combo nor Poison
-     and was not answered by the monster's Thorns, where a counter was both.
+     where a counter feeds both, and the two were answered by different rules.
+     (A counter is answered by nothing, Thorns included: entry 111.)
      A second name for one mechanism is exactly the thing that lets its
      siblings drift, and both drifts happened within one release.
+
+
+115. **THE FIGHT NOW PLAYS BY THE RULES IT SHOWS.** The model held each of
+     these rules, tested, and the stage between the model and the player did
+     not pass them on.
+
+     **The player's Combo, Poison, Mark, Setup, Counter and Thorns did
+     nothing.** The tactics were an OPTIONAL argument of the resolvers and the
+     fight never gave them. They are required now (`PlayerAttack.playerTactics`,
+     `NO_TACTICS` for none), so a caller that forgets them does not compile.
+     For the same reason `isLastOfRound` is no longer an argument at all: the
+     resolver reads it off the round it is given.
+
+     **A monster's Dodge effects were shown and never rolled**, and the chance
+     the attack cell showed was worked out beside the roll rather than from it.
+     Both ask `dodgeChanceOf` and `hitChanceOf` now.
+
+     **One count of the player's Health.** The round and the run each kept
+     one, and they drifted. What the round changed is now what is recorded, and
+     a screen reads the record's, so a stat point spent in the middle of a
+     fight counts there too.
+
+     **Both sides are read as they stand at each step** (`advanceFight`'s
+     `look`): an effect that is in force while hurt, or on a round's first
+     action, was asked about with the numbers from before the blow.
+
+     **A new round's bar keeps everything said since the last question**, not
+     only the newest pill of the action that closed the round.
+
+     **Mark is paid once**, on the last strike of a round's last action, on
+     either side. It was paid on every strike of it.
+
+     **A fight opens on its first round.** It opened on the second, so a move
+     that fires on a fight's first action never did. And a fight decided before
+     its first question (a Doom, a Poison) says so and pays out, where it left
+     a ring holding only Withdraw.
+
+     **A prepared attack is struck with the move its cell names**, and Prepare
+     promises "Your best spell" rather than one from a hand that will be dealt
+     again before it is used.
+
+     **What a screen covered from OUTSIDE was saying comes back with it.** The
+     entry screen and the fame interlude land on a screen that never answered,
+     so its narration (a fight's status line above all) is kept on its own
+     frame (`StageFrame.narration`) and shown again on the way back. A stage
+     that pushes another narrates its own return, as before. And the omen says
+     what the encounter before it had to say, after its own line, handed on as
+     the hub's `news`.
+
+     **A preview is the choice itself, made on a save nobody keeps**
+     (`stages/profileChanges.ts`): the stat point screen and an exchange of
+     gear both ask it, so build, species and gear are in the figure. A stat at
+     its cap is not offered.

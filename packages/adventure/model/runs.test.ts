@@ -93,7 +93,7 @@ describe('opening a save whose screens cannot be drawn', () => {
 
   it('leaves a save it can draw exactly where it was', () => {
     const opened = enterEntryScreen(run, DEPS, NOW)
-    expect(opened.director.stack.slice(0, -1)).toEqual(run.director.stack)
+    expect(choose(opened, 'welcome:continue', DEPS, NOW).save.director).toEqual(run.director)
     expect(enterEntryScreen(opened, DEPS, NOW)).toBe(opened)
   })
 })

@@ -77,7 +77,9 @@ function sanitizeFrames(value: unknown): StageFrame[] {
   return value.flatMap((entry) => {
     if (!isRecord(entry) || typeof entry.stageId !== 'string' || entry.stageId.length === 0) return []
     const state = sanitizeJsonObject(entry.state)
-    return state ? [{ stageId: entry.stageId, state }] : []
+    if (!state) return []
+    const frame: StageFrame = { stageId: entry.stageId, state }
+    return [Array.isArray(entry.narration) ? { ...frame, narration: sanitizeNarration(entry.narration) } : frame]
   })
 }
 

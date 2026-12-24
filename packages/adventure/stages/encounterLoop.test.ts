@@ -269,9 +269,9 @@ describe('the level counts to ten', () => {
     ).choices
     const choices = show(4)
     expect(choices.map((choice) => choice.detail?.lines)).toEqual([
-      ['Mini boss at 5', 'Beasts ×3 · leading'],
-      ['Mini boss at 5', 'Undead ×2 · tied'],
-      ['Mini boss at 5', 'Spirits ×1 · behind'],
+      ['Mini boss at 5', 'Beasts ×3, leading'],
+      ['Mini boss at 5', 'Undead ×2, tied'],
+      ['Mini boss at 5', 'Spirits ×1, behind'],
     ])
     expect(choices[1].detail?.more?.[0]).toContain('Beasts, Undead')
     expect(show(6)[0].detail?.lines[0]).toBe('Mini boss at 9')
@@ -580,6 +580,8 @@ describe('spending a stat point', () => {
     expect(currentScreen(looked, DEPS)?.stageId).toBe('statPoint')
     const back = choose(looked, 'statPoint:back', DEPS, NOW).save
     expect(back.director.stack[back.director.stack.length - 1]).toEqual(fight)
+    // The fight's own line is back with it.
+    expect(back.director.narration).toEqual(save.director.narration)
   })
 
   it('is a no-op when it is already on top, so the same press twice costs nothing', () => {
@@ -590,7 +592,10 @@ describe('spending a stat point', () => {
   it('says what the point would do, computed rather than written down', () => {
     const choices = currentScreen(open(atHubWith(10)), DEPS)?.choices ?? []
     const might = choices.find((choice) => choice.id === 'statPoint:might')
-    expect(might?.detail?.lines).toContain('15 hit points')
+    // The rise the point really brings: the character's, species and items included.
+    const ready = open(atHubWith(10))
+    const health = (save: GameSave) => profileOf(save, activeGame(save)!, DEPS.content).derived.maxHitPoints
+    expect(might?.detail?.lines).toContain(`Health ${health(ready)} → ${health(choose(ready, 'statPoint:might', DEPS, NOW).save)}`)
     const detail = (stat: string) => choices.find((choice) => choice.id === `statPoint:${stat}`)?.detail
     expect(detail('intellect')?.lines).toContain('Spell access and omen choices')
     expect(detail('charisma')?.lines).toContain('Charm foes to disrupt their turns')

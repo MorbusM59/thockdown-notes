@@ -95,7 +95,9 @@ export const welcomeStage: StageModule = {
 
     if (choiceId === CHOICE.continue) {
       if (hasSuspendedRun(state)) {
-        return { kind: 'pop', narration: 'You take up where you left off.', rng }
+        // Nothing said: the screen comes back with what its own bar was showing,
+        // and a line in front of it would push a fight's status off the bar.
+        return { kind: 'pop', rng }
       }
       const game = resumableGame(context.save)
       if (!game) return { kind: 'stay', state, rng }
