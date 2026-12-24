@@ -62,6 +62,15 @@ const ACTIONS = 'fa-solid fa-bolt'
 const HEALTH = 'fa-solid fa-heart'
 /** The clash the round's two sides are mirrored around. */
 const VERSUS = 'fa-solid fa-explosion'
+export const ENCOUNTER_INTRO = '*It has seen you.*'
+
+/** Keep the shared saved log intact for hosts without persistent combat readouts. */
+export function desktopCombatLog(lines: readonly string[], round: string): string[] {
+  const versus = icon(VERSUS, 'versus')
+  return lines.filter(line => !line.endsWith(ENCOUNTER_INTRO))
+    .map(line => line.includes(versus) ? `${icon('fa-solid fa-flag', 'Round')} **${round}**` : line)
+}
+
 
 /** One glyph, and the word it stands in for. See escapeMenu/narrationMarkup.ts. */
 function icon(classes: string, word: string): string {

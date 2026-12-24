@@ -4718,6 +4718,7 @@ ${markdownHtml}
   }, [closeAdventureView])
 
   const escapeMenuContribution = useAdventureEscapeMenu({
+    desktop: true,
     isAdventureViewActive: adventureSectionId !== null,
     save: adventureSave,
     onCommitSave: commitAdventureSave,

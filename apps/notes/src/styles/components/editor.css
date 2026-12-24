@@ -77,15 +77,30 @@
   cursor: default;
 }
 
-/* A mode's identity pill, in the note-id position on the chapter bar. The
-   note's own pill (tags.css's .note-identity-tab) supplies every dimension --
-   including the fixed 120px that keeps the narration beside it from shifting
-   as the text changes -- so this adds only what a pill nobody presses needs:
-   the text centred and clipped rather than allowed to burst the fixed box. */
-.tag-pill.note-identity-tab.escape-menu-identity-tab {
-  display:       flex;
-  align-items:   center;
-  overflow:      hidden;
+.tag-pill.section-identity-tab.escape-menu-identity-tab {
+  display: flex;
+  min-width: 120px;
+  max-width: min(32vw, 260px);
+}
+
+.chapter-bar-row:has(.escape-menu-vitals) {
+  container-type: inline-size;
+}
+
+.chapter-tab-mode-shell.escape-menu-vitals {
+  flex: 0 1 auto;
+  align-items: stretch;
+  font-size: clamp(9px, 1.65cqw, 12px);
+}
+
+.escape-menu-vitals .escape-menu-readout {
+  font-size: inherit;
+  padding-inline: clamp(1px, 0.45cqw, 6px);
+  gap: clamp(1px, 0.35cqw, 4px);
+}
+
+.escape-menu-vitals.is-trailing {
+  margin-left: auto;
 }
 
 /* THE ELLIPSIS CLIPS SIDEWAYS ONLY, and the padding is what makes that true.
@@ -105,7 +120,7 @@
    `overflow: hidden` is still there and is now what actually bounds the text
    vertically -- which is the tag bar's behaviour, arrived at deliberately
    rather than by both pills happening to agree. */
-.tag-pill.note-identity-tab.escape-menu-identity-tab .tag-pill-label {
+.tag-pill.section-identity-tab.escape-menu-identity-tab .tag-pill-label {
   overflow:      hidden;
   text-overflow: ellipsis;
   white-space:   nowrap;
@@ -1015,7 +1030,8 @@ html[data-beat-wash] .editor-section-column.is-active .editor-beat-wash.is-shown
  */
 
 .escape-menu-chrome-strip {
-  display:         flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   align-items:     center;
   justify-content: space-between;
   gap:             var(--spacing-regular);

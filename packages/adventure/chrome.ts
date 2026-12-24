@@ -2,29 +2,10 @@
 // of the house rather than by the hook: these are game numbers, and React has
 // no opinion about them.
 //
-// A mode owning a slot owns all six of that slot's chrome surfaces (see
-// escapeMenuContract.ts's EscapeMenuModeChrome). This file fills four of them
-// -- the readouts, the narration line, the identity box with its two meters,
-// and the strip -- and RESERVES the other two.
-//
-// Reserved, not omitted. Nothing in the game has claimed the toggle or the
-// snapshot button yet, and leaving the editor's own showing underneath would
-// report on a document this slot is not displaying -- but dropping them
-// closes the gap they hold and shifts the panels beside them, which is how
-// the word-count panel acquired a leading space it never had. The manual-save
-// position matters most: it is the corner the scrollbar and the timeline both
-// extend from, so an empty one throws the whole column's balance. See
-// escapeMenuContract.ts's EscapeMenuChromeToggle.
-//
-// The design's status line is `health | six stats | gold, experience,
-// points, fame`, with armor beside health -- each named by an ICON and its
-// value, the words living in the tooltip. One thing it also asks for is NOT
-// here, for a reason worth stating rather than silently dropping: MOTES
-// UNTIL THE NEXT STAT POINT. The threshold is specified (10 + 5 * points
-// acquired), but whether spending experience on traits also consumes
-// progress toward it is not. Showing a number computed from an unresolved
-// rule would make the rule look decided.
-
+import type { StageContext } from './core/stage'
+import { desktopCombatLog } from './stages/combatLog'
+import { combatVitals } from './stages/combat'
+import { COMBAT_STAGE_ID } from './stages/ids'
 import type { EscapeMenuChromeGauge, EscapeMenuChromePill, EscapeMenuModeChrome, EscapeMenuReadout } from '@thockdown/interaction/escapeMenu/escapeMenuContract'
 import { moteBalance, statPointProgress, statPointsAvailable, statPointStanding } from './model/motes'
 import { famePointProgress, famePointsAvailable, famePointStanding, goldBalance } from './model/gold'
@@ -335,33 +316,28 @@ export function chromeStrip(
   }
 }
 
-/**
- * A position the game holds without using yet.
- *
- * Both of the chrome's buttons are like this today, and both for the same
- * reason: the game has not claimed them, and the editor's own must not show
- * through. Reserving keeps the composition -- see this file's header.
- */
-function reservedPosition(label: string) {
-  return { label, isActive: false }
-}
-
-/** The slot's toggle position, on the timeline row. Held, unused. */
-export function chromeToggle() {
-  return reservedPosition('Reserved')
-}
-
-/** The chapter bar's leading toggle position. Held, unused. */
-export function chromeBarToggle() {
-  return reservedPosition('Reserved')
-}
-
-/**
- * The manual-save position. Held, unused, and the most important of the two
- * to hold: it is the corner the scrollbar and the timeline both extend from.
- */
-export function chromeAction() {
-  return reservedPosition('Reserved')
+/** The phone keeps the saved round summary. Desktop has live panels instead. */
+export function desktopChrome(context: StageContext, status: EscapeMenuModeChrome): EscapeMenuModeChrome {
+  const frame = context.save.director.stack.at(-1)
+  const enemy = frame?.stageId === COMBAT_STAGE_ID ? combatVitals(frame.state, context) : null
+  const leading = status.readouts.filter(r => r.key === 'hp' || r.key === 'armor')
+  const center = status.readouts.filter(r => r.value === undefined)
+  const actions = (value: number): EscapeMenuReadout => ({
+    key: 'actions', icon: 'fa-solid fa-bolt', label: 'Action points', value: String(value),
+  })
+  if (context.profile) leading.push(actions(enemy?.playerActions ?? context.profile.derived.actionsPerRound))
+  const trailing: EscapeMenuReadout[] = enemy ? [
+    actions(enemy.actions),
+    { key: 'armor', icon: READOUT_ICONS.armor, label: 'Armor (natural)', value: `${itemArmor(enemy.armor)}(${Math.max(0, enemy.armor.natural)})` },
+    { key: 'hp', icon: READOUT_ICONS.hp, label: 'Health', value: `${enemy.health}/${enemy.maxHealth}` },
+  ].map(r => ({ ...r, label: `${enemy.name} · ${r.label}` })) : []
+  return {
+    ...status,
+    readouts: status.readouts.filter(r => !leading.includes(r) && !center.includes(r)),
+    chapterReadouts: { leading, trailing },
+    strip: status.strip && { ...status.strip, center },
+    narration: enemy ? desktopCombatLog(status.narration, romanNumeral(enemy.round)) : status.narration,
+  }
 }
 
 /**

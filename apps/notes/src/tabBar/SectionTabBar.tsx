@@ -221,7 +221,11 @@ export function SectionTabBar({
       )}
 
       <div className="section-identity-tab-shell">
-          {isEditingSectionName ? (
+          {modeStatus ? (
+            <span className="tag-pill section-identity-tab escape-menu-identity-tab is-inert" data-tooltip={modeStatus.identity ?? modeStatus.title}>
+              <span className="tag-pill-label">{modeStatus.identity ?? modeStatus.title}</span>
+            </span>
+          ) : isEditingSectionName ? (
             <input
               className="tag-pill section-identity-input"
               value={sectionNameDraft}
@@ -246,18 +250,18 @@ export function SectionTabBar({
             <button
               type="button"
               className={`tag-pill section-identity-tab${isSectionPickerOpen ? ' is-active' : ''}`}
-              onClick={modeStatus || isShowingGuide || shownImageId ? undefined : onIdentityClick}
-              data-secondary-press={modeStatus || isShowingGuide || shownImageId ? 'none' : 'action'}
-              onContextMenu={modeStatus || isShowingGuide || shownImageId ? undefined : onIdentityContextMenu}
+              onClick={isShowingGuide || shownImageId ? undefined : onIdentityClick}
+              data-secondary-press={isShowingGuide || shownImageId ? 'none' : 'action'}
+              onContextMenu={isShowingGuide || shownImageId ? undefined : onIdentityContextMenu}
               data-tooltip={
-                modeStatus || isShowingGuide || shownImageId
+                isShowingGuide || shownImageId
                   ? undefined
                   : isShowingUndockedNote
                   ? encodeTooltip({ intention: 'Pick a collection for this note', gestures: [{ press: 'right', intention: `Return to ${sectionName ?? '···'}` }] })
                   : encodeTooltip({ intention: 'Pick a collection for this slot', gestures: [{ press: 'right', intention: 'Rename this collection' }] })
               }
             >
-              <span className="tag-pill-label">{modeStatus ? modeStatus.title : isShowingGuide ? 'User Guide' : shownImageId ? 'Image' : (isShowingUndockedNote ? '' : (sectionName ?? '···'))}</span>
+              <span className="tag-pill-label">{isShowingGuide ? 'User Guide' : shownImageId ? 'Image' : (isShowingUndockedNote ? '' : (sectionName ?? '···'))}</span>
             </button>
           )}
       </div>

@@ -3,7 +3,8 @@ import { describe, expect, it } from 'vitest'
 import { NO_ARMOR } from '../model/armor'
 
 import { catalogFor, rolledPool, THOCKQUEST } from '../content'
-import { choose, currentScreen, enterEntryScreen, type DirectorDeps } from '../core/director'
+import { chromeStrip, desktopChrome, statusReadouts } from '../chrome'
+import { buildContext, choose, currentScreen, enterEntryScreen, type DirectorDeps } from '../core/director'
 import { activeGame, emptySave, type GameSave } from '../model/gameState'
 import { ROOT_STAGE_ID, STAGES } from '.'
 import { narrationText, parseNarration, splitNarration } from '@thockdown/interaction/escapeMenu/narrationMarkup'
@@ -187,6 +188,27 @@ function step(save: GameSave): GameSave {
 }
 
 describe('a round, as the bar tells it', () => {
+  function desktop(save: GameSave) {
+    const context = buildContext(save, DEPS)
+    return desktopChrome(context, {
+      title: 'ThockQuest',
+      narration: currentScreen(save, DEPS)!.narration,
+      readouts: statusReadouts(save, THOCKQUEST),
+      strip: chromeStrip(save, context.catalog),
+    })
+  }
+
+  it('flanks the desktop round flag with live vitals and centers the origin below it', () => {
+    const save = intoCombat(4242)
+    const first = desktop(save)
+    expect(first.narration).toEqual(['[fa-solid fa-flag|Round] **I**'])
+    expect(first.chapterReadouts?.leading.map(r => r.key)).toEqual(['hp', 'armor', 'actions'])
+    expect(first.chapterReadouts?.trailing.map(r => r.key)).toEqual(['actions', 'armor', 'hp'])
+    expect(first.strip?.center?.map(r => r.key)).toEqual(['build', 'species', 'class'])
+    expect(first.readouts.some(r => ['hp', 'armor', 'build', 'species', 'class'].includes(r.key))).toBe(false)
+    expect(desktop(step(save)).chapterReadouts).not.toEqual(first.chapterReadouts)
+  })
+
   it('opens on the status pill, with the enemy named behind it', () => {
     const screen = currentScreen(intoCombat(4242), DEPS)!
     expect(screen.narration).toHaveLength(2)
@@ -226,6 +248,7 @@ describe('a round, as the bar tells it', () => {
     }
     expect(sawTurnover).toBe(true)
     expect(nextRound).not.toBeNull()
+    expect(desktop(save).narration).toEqual(['[fa-solid fa-flag|Round] **II**', ...nextRound!.slice(1)])
     expect(isRoundHead(nextRound![0])).toBe(true)
     expect(nextRound![1]).toBeDefined()
     expect(nextRound![1]).not.toContain('fa-explosion')

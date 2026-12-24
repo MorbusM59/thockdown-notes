@@ -350,6 +350,8 @@ export interface EscapeMenuModeChrome {
    * reader already looks for "what am I holding". Keep it to a handful.
    */
   readouts: EscapeMenuReadout[]
+  /** Persistent readouts on either side of the scrolling narration. */
+  chapterReadouts?: { leading: EscapeMenuReadout[]; trailing: EscapeMenuReadout[] }
   /**
    * The button in the slot's toggle position, left of the word-count panel.
    * Omitted means an EMPTY position, not the editor's own line-number /
@@ -357,17 +359,7 @@ export interface EscapeMenuModeChrome {
    * showing, and a mode must never leave state from underneath it on screen.
    */
   toggle?: EscapeMenuChromeToggle
-  /**
-   * WHICH one, and where in it -- shown in the note-id position on the
-   * CHAPTER BAR, the pill a note uses to say `$SOMETHING` while that bar is
-   * in tag mode. The mode formats it; the host only places it.
-   *
-   * A FIXED width that clips, exactly as the note's own id pill is, and for
-   * the same reason turned up a second time: this text changes on every step
-   * (`I [Welcome]` to `IV [Character Creation]`), and a pill that hugs it
-   * would shove the narration beside it sideways each time. The full text is
-   * in its tooltip.
-   */
+  /** Current stage, shown in place of the title on the desktop tab bar. */
   identity?: string
   /**
    * The button at the head of the CHAPTER BAR, where a note's
@@ -395,6 +387,7 @@ export interface EscapeMenuModeChrome {
    */
   strip?: {
     leading: EscapeMenuChromePill[]
+    center?: EscapeMenuChromePill[]
     trailing: EscapeMenuChromePill[]
   }
   /**

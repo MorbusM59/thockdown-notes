@@ -56,7 +56,7 @@ import { damageFrom } from '../model/monsters'
 import { PREPARE_ICON, prepareLines, resolvePreparedAttack, riderToCome } from '../model/prepare'
 import {
   blowDetail, blowsWithThorns, charmPill, charmStatusPill, killPill, monsterAttackPill, playerAttackPill, poisonPill,
-  counterPill, preparePill, spellPill, statusPill, stunPill,
+  counterPill, ENCOUNTER_INTRO, preparePill, spellPill, statusPill, stunPill,
 } from './combatLog'
 import type { Monster } from '../model/monsters'
 import { monsterFor, monsterName, offerFromJson, offerToJson, vectorsOf } from './encounter'
@@ -966,6 +966,25 @@ function monsterInRound(offer: EncounterOffer, context: StageContext, round: Rou
   return monsterFor(offer, context, { ...moment, actionPosition: roundActionPosition(round, context.profile.derived, plain) })
 }
 
+/** Current values at the same decision point as the combat choices. */
+export function combatVitals(raw: JsonObject, context: StageContext) {
+  const state = readState(raw)
+  const offer = offerFromJson(state.offer)
+  if (!offer || !context.profile) return null
+  const round = storedRound(state, context)
+  const monster = monsterInRound(offer, context, round)
+  if (!monster) return null
+  return {
+    round: round.roundNumber,
+    playerActions: playerActionsLeft(round, context.profile.derived),
+    name: monsterName(offer, context.content),
+    health: Math.max(0, monster.maxHitPoints - round.monsterDamageTaken),
+    maxHealth: monster.maxHitPoints,
+    armor: monster.armor,
+    actions: monsterActionsLeft(round, monster),
+  }
+}
+
 export const combatStage: StageModule = {
   id: COMBAT_STAGE_ID,
   title: 'Combat',
@@ -1008,7 +1027,7 @@ export const combatStage: StageModule = {
     // words, and the only entry that is not a pill of glyphs. It is dropped
     // with the rest of the round's log when the second round opens, by which
     // point the reader knows what they are fighting.
-    const opened = openedRound(round, monster, context, rng, [`**${offer ? monsterName(offer, context.content) : 'Something'}.** *It has seen you.*`])
+    const opened = openedRound(round, monster, context, rng, [`**${offer ? monsterName(offer, context.content) : 'Something'}.** ${ENCOUNTER_INTRO}`])
     // Stepped, not merely armed: a charm can take the very first action of
     // the fight, and something has to resolve it.
     //

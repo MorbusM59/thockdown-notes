@@ -23,7 +23,7 @@ import {
   type EscapeMenuMode,
 } from '@thockdown/interaction/escapeMenu/escapeMenuContract'
 import { catalogFor, THOCKQUEST } from './content'
-import { choose, currentScreen, enterEntryScreen, enterInterlude, type DirectorDeps } from './core/director'
+import { buildContext, choose, currentScreen, enterEntryScreen, enterInterlude, type DirectorDeps } from './core/director'
 import { activeGame, emptySave, withKeepMark, type GameSave } from './model/gameState'
 import { boundaryKeyFor } from './model/autoAdvance'
 import { COMBAT_STAGE_ID } from './stages/ids'
@@ -32,7 +32,7 @@ import type { Modifier, ModifierKind } from './model/modifiers'
 import { createSeed } from './core/rng'
 import { ROOT_STAGE_ID, STAGES } from './stages'
 import { FAME_STAGE_ID, STAT_POINT_STAGE_ID } from './stages/ids'
-import { chromeAction, chromeBarToggle, chromeGauges, chromeIdentity, chromeMeters, chromeStrip, chromeToggle, statusReadouts } from './chrome'
+import { desktopChrome, chromeGauges, chromeIdentity, chromeMeters, chromeStrip, statusReadouts } from './chrome'
 
 const DEPS: DirectorDeps = {
   stages: STAGES,
@@ -59,6 +59,7 @@ export interface AdventureEscapeMenuOptions {
    * the status the tab and chapter bars show around the empty editor.
    */
   isAdventureViewActive: boolean
+  desktop?: boolean
   /** The persisted save, or null before anything has ever been played. */
   save: GameSave | null
   /**
@@ -94,7 +95,7 @@ function roundNumberOf(save: GameSave, stageId: string): number | null {
 }
 
 export function useAdventureEscapeMenu(options: AdventureEscapeMenuOptions): EscapeMenuContribution {
-  const { isAdventureViewActive, save, onCommitSave, onLeave } = options
+  const { desktop, isAdventureViewActive, save, onCommitSave, onLeave } = options
 
   // Read through refs by the opening effect below, so that effect can depend
   // on the OPENING alone. Depending on the save would re-run it after every
@@ -236,6 +237,17 @@ export function useAdventureEscapeMenu(options: AdventureEscapeMenuOptions): Esc
       })
       : null
 
+    const status = {
+      title: 'ThockQuest',
+      narration: screen.narration,
+      readouts: statusReadouts(save, THOCKQUEST),
+      // The stage names itself; the identity line does not keep a table
+      // of names that could fall out of step with the registry.
+      identity: chromeIdentity(save, STAGES.get(screen.stageId)?.title ?? ''),
+      meters: chromeMeters(save),
+      strip: chromeStrip(save, catalogOf(save), handleKeep),
+      gauges: chromeGauges(save, handleGaugeOpen),
+    }
     return {
       id: 'adventure',
       stepKey: screen.screenKey,
@@ -247,31 +259,9 @@ export function useAdventureEscapeMenu(options: AdventureEscapeMenuOptions): Esc
       // leaves the slot occupied by an empty editor with the toggle lit --
       // a view the player can see the effects of but not reach.
       onDismiss: onLeave,
-      status: {
-        // THE GAME'S NAME, capital Q. This pill says what the slot is
-        // holding, and its neighbour in that role is "User Guide" -- a proper
-        // name there too, rather than a category. "Adventure" was the kind of
-        // thing rather than the thing, which is only the right answer while
-        // there is more than one game to be playing. It clips at 120px;
-        // "ThockQuest" is ten characters.
-        title: 'ThockQuest',
-        narration: screen.narration,
-        readouts: statusReadouts(save, THOCKQUEST),
-        // The stage names itself; the identity line does not keep a table
-        // of names that could fall out of step with the registry.
-        identity: chromeIdentity(save, STAGES.get(screen.stageId)?.title ?? ''),
-        barToggle: chromeBarToggle(),
-        meters: chromeMeters(save),
-        strip: chromeStrip(save, catalogOf(save), handleKeep),
-        gauges: chromeGauges(save, handleGaugeOpen),
-        // RESERVED, not omitted. The game has claimed neither button, and
-        // the editor's own must not show through -- but an omitted position
-        // closes the gap it holds and moves its neighbours. See chrome.ts.
-        toggle: chromeToggle(),
-        action: chromeAction(),
-      },
+      status: desktop ? desktopChrome(buildContext(save, DEPS), status) : status,
     }
-  }, [isAdventureViewActive, save, handleChoice, handleKeep, handleGaugeOpen, onLeave])
+  }, [desktop, isAdventureViewActive, save, handleChoice, handleKeep, handleGaugeOpen, onLeave])
 
   return useMemo<EscapeMenuContribution>(
     () => (activeMode ? { entryCells: [], activeMode } : EMPTY_ESCAPE_MENU_CONTRIBUTION),

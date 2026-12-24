@@ -57,15 +57,19 @@ function tooltipOf(label: string, detail?: string[]): string {
  * tooltip, where it costs nothing and is unabbreviated.
  */
 export function EscapeMenuReadouts({ status }: { status: EscapeMenuModeChrome }) {
-  if (status.readouts.length === 0) return null
+  return <ReadoutGroup entries={status.readouts} label={`${status.title} state`} />
+}
+
+function ReadoutGroup({ entries, label, side }: { entries: EscapeMenuReadout[]; label: string; side?: string }) {
+  if (!entries.length) return null
   return (
     <div
-      className="escape-menu-readouts"
+      className={side ? `escape-menu-readouts chapter-tab-mode-shell escape-menu-vitals is-${side}` : 'escape-menu-readouts'}
       role="status"
       aria-live="polite"
-      aria-label={`${status.title} state`}
+      aria-label={label}
     >
-      {status.readouts.map((readout) => (
+      {entries.map((readout) => (
         // A readout with NO VALUE names something instead of measuring it
         // (escapeMenuContract.ts): it draws square, on its icon alone, and
         // its whole content is the tooltip. The value span is omitted rather
@@ -151,13 +155,7 @@ export function EscapeMenuChromeBarRow({ status, detail }: {
   return (
     <div className="chapter-bar-row">
       {status.barToggle ? <EscapeMenuChromeButton control={status.barToggle} shape="chapter-auto-button" /> : null}
-      {status.identity ? (
-        <div className="section-identity-tab-shell">
-          <span className="tag-pill note-identity-tab is-inert escape-menu-identity-tab" data-tooltip={status.identity}>
-            <span className="tag-pill-label">{status.identity}</span>
-          </span>
-        </div>
-      ) : null}
+      {status.chapterReadouts && <ReadoutGroup side="leading" entries={status.chapterReadouts.leading} label="Player" />}
       {/* Either one fills the strip: a screen with no history yet can still
           have a choice being weighed, and its preview must not vanish with it. */}
       {status.narration.length > 0 || detailLines.length > 0 ? (
@@ -207,44 +205,16 @@ export function EscapeMenuChromeBarRow({ status, detail }: {
           </div>
         </div>
       ) : null}
+      {status.chapterReadouts && <ReadoutGroup side="trailing" entries={status.chapterReadouts.trailing} label="Enemy" />}
     </div>
   )
 }
 
-/**
- * One of the chrome's two button positions -- the slot's toggle, or the
- * action beside the counter.
- *
- * A control with no `onActivate` is RESERVED: the button's exact shape and
- * style, carrying `fa-ban`. That icon is the app-wide convention for "this
- * position is spoken for and does not work yet" -- an empty frame reads as a
- * rendering fault, and a plausible icon reads as a control that is broken.
- * `fa-ban` reads as neither.
- *
- * Omitting the position instead would close the gap it holds and shift the
- * panels beside it, which is how the word-count panel acquired a leading
- * space it never had.
- */
-export const RESERVED_POSITION_ICON = 'fa-solid fa-ban'
-
-/**
- * `shape` is the HOST's class for a button in that position, not a choice a
- * mode makes: the two bars size their buttons differently (the chapter bar's
- * track the pill height, the stats row's the scrollbar's thickness), and a
- * reserved position has to be exactly the button it is holding open or it
- * does not hold the geometry it exists to hold.
- */
 export function EscapeMenuChromeButton({ control, shape = 'chapter-toggle-button' }: {
   control: EscapeMenuChromeToggle
   shape?: 'chapter-toggle-button' | 'chapter-auto-button'
 }) {
-  if (!control.onActivate) {
-    return (
-      <span className={`ui-btn btn-icon ${shape} is-reserved`} aria-hidden="true" data-tooltip={control.label}>
-        <span className={RESERVED_POSITION_ICON} aria-hidden="true" />
-      </span>
-    )
-  }
+  if (!control.onActivate) return null
   return (
     <button
       type="button"
@@ -272,7 +242,7 @@ export function EscapeMenuChromeButton({ control, shape = 'chapter-toggle-button
  */
 function EscapeMenuChromeStrip({ status }: { status: EscapeMenuModeChrome }) {
   const strip = status.strip
-  if (!strip || (strip.leading.length === 0 && strip.trailing.length === 0)) return null
+  if (!strip || (!strip.leading.length && !strip.center?.length && !strip.trailing.length)) return null
 
   const group = (pills: EscapeMenuChromePill[], className: string) => (
     <div className={className}>
@@ -319,6 +289,7 @@ function EscapeMenuChromeStrip({ status }: { status: EscapeMenuModeChrome }) {
   return (
     <div className="escape-menu-chrome-strip" role="list" aria-label={`${status.title} holdings`}>
       {group(strip.leading, 'escape-menu-chrome-strip-group is-leading')}
+      {group(strip.center ?? [], 'escape-menu-chrome-strip-group is-center')}
       {group(strip.trailing, 'escape-menu-chrome-strip-group is-trailing')}
     </div>
   )
@@ -352,32 +323,16 @@ function EscapeMenuChromeMeterBox({ meter, side }: { meter: EscapeMenuChromeMete
   return side === 'leading' ? <>{icon}{value}</> : <>{value}{icon}</>
 }
 
-/**
- * THE WHOLE STATS ROW while a mode owns the slot -- every position on it,
- * laid out by the mode's own record rather than poured into the editor's.
- *
- * The order mirrors the tag bar one row up, which is where a reader has
- * already learned to look for each kind of thing: the leading toggle, then
- * the id box saying which one this is, then the strip, with the row's
- * remaining boxes flanking it and the manual-save position closing it. The
- * toggle and the action are RESERVED rather than omitted -- see
- * EscapeMenuChromeButton, and the note in escapeMenuContract.ts about what
- * dropping a position does to the composition.
- */
 export function EscapeMenuChromeStatsRow({ status }: { status: EscapeMenuModeChrome }) {
   return (
     <>
-      <div className="chapter-toggle-panel">
-        {status.toggle ? <EscapeMenuChromeButton control={status.toggle} /> : null}
-      </div>
+      {status.toggle?.onActivate && <EscapeMenuChromeButton control={status.toggle} />}
       {status.meters?.leading ? <EscapeMenuChromeMeterBox meter={status.meters.leading} side="leading" /> : null}
       <div className="timeline-panel">
         <EscapeMenuChromeStrip status={status} />
       </div>
       {status.meters?.trailing ? <EscapeMenuChromeMeterBox meter={status.meters.trailing} side="trailing" /> : null}
-      <div className="manual-snapshot-panel">
-        {status.action ? <EscapeMenuChromeButton control={status.action} /> : null}
-      </div>
+      {status.action?.onActivate && <EscapeMenuChromeButton control={status.action} />}
     </>
   )
 }
