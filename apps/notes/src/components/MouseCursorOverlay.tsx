@@ -574,7 +574,16 @@ export function MouseCursorOverlay({
       // buttons, or it would hold the orbit deformed until the next press.
       if (press.button !== event.button && event.buttons !== 0) return
 
-      const heldMs = performance.now() - press.startMs
+      releaseAfterMinHold(press.startMs)
+    }
+
+    // The browser took the press for itself (a finger that began to scroll): no pointerup follows.
+    function handleWindowPointerCancel() {
+      if (clickPressRef.current) releaseAfterMinHold(clickPressRef.current.startMs)
+    }
+
+    function releaseAfterMinHold(startMs: number) {
+      const heldMs = performance.now() - startMs
       const remainingMs = clickMinHoldMs - heldMs
       if (remainingMs > 0) {
         // Physical click was shorter than the enforced floor -- keep the
@@ -654,6 +663,7 @@ export function MouseCursorOverlay({
     document.addEventListener('mouseleave', handleDocumentMouseLeave)
     window.addEventListener('pointerdown', handleWindowMouseDown, { capture: true })
     window.addEventListener('pointerup', handleWindowMouseUp, { capture: true })
+    window.addEventListener('pointercancel', handleWindowPointerCancel, { capture: true })
     window.addEventListener('resize', updateCanvasResolution)
     watchDpr()
 
@@ -662,6 +672,7 @@ export function MouseCursorOverlay({
       document.removeEventListener('mouseleave', handleDocumentMouseLeave)
       window.removeEventListener('pointerdown', handleWindowMouseDown, { capture: true })
       window.removeEventListener('pointerup', handleWindowMouseUp, { capture: true })
+      window.removeEventListener('pointercancel', handleWindowPointerCancel, { capture: true })
       window.removeEventListener('resize', updateCanvasResolution)
       stopWatchingDpr()
       if (rafRef.current !== null) cancelAnimationFrame(rafRef.current)
