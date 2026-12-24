@@ -3003,10 +3003,6 @@ function App() {
       editorEditText: loadout.editorTextColors.editorEditText,
       editorRenderText: loadout.editorTextColors.editorRenderText,
     })
-    setEditorTextColors({
-      editorEditText: loadout.editorTextColors.editorEditText,
-      editorRenderText: loadout.editorTextColors.editorRenderText,
-    })
     setTextureMaterials(cloneTextureMaterials(loadout.textureMaterials))
     setCustomCursorDotColor(loadout.cursorDotColor ?? DEFAULT_CUSTOM_CURSOR_SETTINGS.dotColor)
     setCustomCursorCenterColor(loadout.cursorCenterColor ?? DEFAULT_CUSTOM_CURSOR_SETTINGS.centerColor)

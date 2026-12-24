@@ -6048,12 +6048,14 @@ export function CM6Editor({
           <div
             className="absolute left-0 right-0 z-20 bg-transparent cursor-ns-resize"
             style={{ top: topHandleTopPx, height: topHandleHeightPx, touchAction: 'none', pointerEvents: boundaryDragHandlesEnabled ? 'auto' : 'none' }}
+            data-typography-surface="edit"
             onWheel={handWheelToEditor}
             onPointerDown={(e) => { if (e.button === 0) setIsDraggingTop(true); }}
           />
           <div
             className="absolute left-0 right-0 z-20 bg-transparent cursor-ns-resize"
             style={{ top: bottomHandleTopPx, height: bottomHandleHeightPx, touchAction: 'none', pointerEvents: boundaryDragHandlesEnabled ? 'auto' : 'none' }}
+            data-typography-surface="edit"
             onWheel={handWheelToEditor}
             onPointerDown={(e) => { if (e.button === 0) setIsDraggingBottom(true); }}
           />

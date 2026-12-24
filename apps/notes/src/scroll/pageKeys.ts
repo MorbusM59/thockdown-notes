@@ -73,6 +73,8 @@ export function createPageKeys({
   isAtDocumentEdge,
 }: PageKeysOptions): PageKeys {
   const held = new Set<PageKey>()
+  /** The held key the scroll answers to: the last one pressed, or the one left when that was let go. */
+  let steering: PageKey | null = null
   let direction: -1 | 0 | 1 = 0
   let continuousRaf: number | null = null
   let lastTs: number | null = null
@@ -215,6 +217,7 @@ export function createPageKeys({
     if (!scroller.isConnected) return false
     const towards = directionOf(key)
     held.add(key)
+    steering = key
 
     if (repeat) {
       if (handoffTimeout === null) startContinuous(towards)
@@ -247,11 +250,14 @@ export function createPageKeys({
   }
 
   const release = (key: PageKey) => {
-    held.delete(key)
+    const wasHeld = held.delete(key)
+    // The scroll is the other key's, and goes on as it was.
+    if (wasHeld && key !== steering) return
     clearHandoff()
     // The other key is still down, and the system repeats only the last key
     // pressed, so nothing else would turn the scroll its way.
     for (const stillHeld of held) {
+      steering = stillHeld
       startContinuous(directionOf(stillHeld))
       return
     }

@@ -65,7 +65,7 @@ export interface PillStripScroll {
 
 /** An up-and-down wheel over a strip scrolls it sideways; a sideways one is left to the browser, which does the same. */
 function scrollStripByWheel(event: WheelEvent): void {
-  if (event.deltaY === 0) return
+  if (Math.abs(event.deltaX) >= Math.abs(event.deltaY)) return
   event.preventDefault()
   ;(event.currentTarget as HTMLElement).scrollLeft += event.deltaY
 }

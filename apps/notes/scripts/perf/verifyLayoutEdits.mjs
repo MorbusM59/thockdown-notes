@@ -2,7 +2,8 @@
 // closely it is followed or preceded by a switch to another (F4) or to the
 // other mode (F3). Turns the hue slider at irregular moments between
 // switches; afterwards every layout may differ from what it was in its hue
-// alone, and the slider shows the active one's. Then a layout is renamed and
+// alone, and the slider shows the active one's. The same for a texture, whose
+// change waits before it is written. Then a layout is renamed and
 // left by a click on another one, and by the switch key: a name goes to the
 // layout it was typed for, or nowhere.
 //
@@ -71,6 +72,30 @@ try {
   check('no layout took the look of another', mixed.length === 0, mixed.join('; '))
   const shown = Number(await slider.getAttribute('aria-valuenow'))
   check('the slider shows the active layout', after.some((entry) => entry.isActive && Math.round(entry.hue) === shown), `${shown}`)
+
+  // A texture's change waits a moment before it is written: a switch inside
+  // that moment must not put it, or the rest of the texture it was made to,
+  // on the layout switched to.
+  await page.locator('.sidebar-options-section-colors summary').first().click()
+  await page.waitForTimeout(600)
+  await page.locator('[data-tooltip="Chrome Texture"]').click()
+  const granularity = page.locator('#texture-granularity')
+  await granularity.scrollIntoViewIfNeeded()
+  await granularity.focus()
+  const texturesBefore = await layouts()
+  // To whichever end of the slider it is not at, then back to the other.
+  const [there, back] = await granularity.evaluate((el) => el.getAttribute('aria-valuenow') === el.getAttribute('aria-valuemin')) ? ['End', 'Home'] : ['Home', 'End']
+  await page.keyboard.press(there)
+  await page.waitForTimeout(1500)
+  const written = (await layouts()).filter(({ id, look }) => JSON.stringify(look.textureMaterials) !== JSON.stringify(texturesBefore.find((entry) => entry.id === id).look.textureMaterials))
+  check('a texture change is written to the active layout', written.length === 1 && written[0].isActive, `${written.length} changed`)
+  const texturesWritten = await layouts()
+  await page.keyboard.press(back)
+  await page.waitForTimeout(40)
+  await page.keyboard.press('F4')
+  await page.waitForTimeout(900)
+  const moved = (await layouts()).filter(({ id, look }) => JSON.stringify(look.textureMaterials) !== JSON.stringify(texturesWritten.find((entry) => entry.id === id).look.textureMaterials))
+  check('no layout took the texture of another', moved.every(({ isActive }) => !isActive), moved.map(({ id }) => id).join(', '))
 
   const names = () => page.evaluate(async () => (await window.thockdownLoadouts.list()).entries.map(({ name }) => name))
   const type = async (name) => {

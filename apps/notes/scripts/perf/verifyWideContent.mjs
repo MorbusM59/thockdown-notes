@@ -94,10 +94,31 @@ try {
   })
   check('finding a word in the hidden part of the code shows it', hit?.shown === true, JSON.stringify(hit))
 
-  const tabs = await page.locator('.tabbar-tabs-display').first().boundingBox()
-  await page.mouse.move(tabs.x + 20, tabs.y + tabs.height / 2)
-  await wheel(0, 100)
-  check('a wheel over the tab bar is one the bar may take', passive.length === 0, passive[0])
+  // The tab strip, made too narrow for its one tab.
+  const strip = await page.evaluate(() => {
+    const el = document.querySelector('.tabbar-tabs-display')
+    el.style.maxWidth = '40px'
+    const box = el.getBoundingClientRect()
+    return { x: box.x, y: box.y + box.height / 2, over: el.scrollWidth - el.clientWidth }
+  })
+  const stripLeft = () => page.evaluate(() => Math.round(document.querySelector('.tabbar-tabs-display').scrollLeft))
+  await page.mouse.move(strip.x + 20, strip.y)
+  await wheel(0, 20)
+  const down = await stripLeft()
+  check('a wheel over the tab strip scrolls it sideways', strip.over > 50 && down === 20 && passive.length === 0, JSON.stringify({ strip, down, passive: passive[0] }))
+  await wheel(25, 1)
+  const across = await stripLeft()
+  check('a sideways stroke moves it by the stroke', across === 45, `${across}`)
+
+  // A note long enough to be windowed, whose hidden character ruler is wider than a narrow pane.
+  await page.setViewportSize({ width: 900, height: 1000 })
+  await seedLargeNoteAndReload(page, `${note}\n\n${Array.from({ length: 200 }, (_, i) => `Later paragraph ${i}.`).join('\n\n')}`)
+  await placeCaretAt(page, 'start')
+  await page.keyboard.press('Escape')
+  await page.waitForSelector('.markdown-preview [data-preview-char-ruler]', { timeout: 15000, state: 'attached' })
+  await page.waitForTimeout(800)
+  now = await read()
+  check('nor in a long note', now.paneOver <= 0, JSON.stringify(now))
 } finally {
   await browser?.close()
   await server.stop()

@@ -53,7 +53,7 @@
 
 Found by reading the code; each is checked against a failing test before it is fixed, and its line is deleted when the fix lands.
 
-Fixed ones are gone from the list (see the failure log). What is left waits for a decision by Joe:
+Fixed ones are gone from the list (see the failure log). These wait for a decision by Joe:
 
 - [ ] On Windows, a note naming an image or file on another computer (`\\host\share`, `file://host/`) makes Windows contact it, with remote images off. Such images are shown on purpose today. (`main.ts`, `serveLocalImage`; `networkIsolation.ts`)
 - [ ] The dependencies have known security advisories, Vite's dev server among them. A lockfile change, so it goes through a PR.
@@ -64,3 +64,43 @@ Fixed ones are gone from the list (see the failure log). What is left waits for 
 - [ ] Replace all in the Reader also changes link targets, which are not shown there.
 - [ ] The Reader shows HTML comments and tags as text.
 
+### The phone's native side (needs a pull request; found by reading, none tried on a device)
+
+Java files are in `apps/soundscapes/android/app/src/main/java/com/thockdown/soundscapes/`.
+
+- [ ] After another app has played, the first play only lifts the halt, and a picked song or a scheduled run is silent: losing focus halts even when nothing was heard. (`AudioConnection.java`; reproduced against stand-ins)
+- [ ] A scheduled run sets the phone's volume while the listener's own music plays. (`DeviceVolume.java`, `SoundscapeSchedule.java`)
+- [ ] A song whose decoder throws midway stops the music instead of ending that song. (`MusicRenderer.java`)
+- [ ] Songs added from the file picker's Audio, Recent, Downloads or Drive view are dropped, because only the address is kept and it has no extension. (`musicLibrary.ts`, `mobileMusicPlayer.ts`; reproduced)
+- [ ] Adding more than 512 files may silently take the oldest folder's permission. (`MusicPlugin.java`; needs a device to settle)
+- [ ] A soundscape picked while the output is halted is lost, and the old one is heard under its name. (`SoundscapeSession.java`, `OutputLane.java`; reproduced against stand-ins)
+- [ ] Playback started during a call stays silent after it, and a granted request can leave the notification at "Disconnected". (`AudioConnection.java`)
+- [ ] Sound stops after 24 h 51 min of unbroken playing: the 32-bit playback head wraps. (`AudioOutput.java`; reproduced against stand-ins)
+- [ ] HE-AAC songs may end halfway: the end is counted at the file's stated rate. (`SongDecoder.java`; one file on a device settles it)
+- [ ] APE, WavPack, Musepack, DSD and TTA files never appear, because the pickers ask for `audio/*`. (`MusicFolders.java`, `MusicPlugin.java`)
+- [ ] Play does nothing during a scheduled run's closing fade. (`SoundscapeSession.java`)
+- [ ] The calibration loop may play on after the app is left. (`MusicPlugin.java`, `MainActivity.java`)
+- [ ] The music dies with the WebView's renderer process. (`MainActivity.java`)
+- [ ] A changed clock or time zone moves the alarm and the volume but not what plays. (`ScheduleReceiver.java`)
+- [ ] Rebuilding the audio track releases the old one while other threads read it. (`AudioOutput.java`)
+
+### ThockQuest (found by playing the pure model by script)
+
+- [ ] Holding Space at "level" plays past death into a new run. (`useAdventureEscapeMenu.ts`)
+- [ ] "Continue previous adventure" can open a run that was given up. (`gameState.ts`)
+- [ ] A saved screen that cannot be drawn is a dead end. (`director.ts`)
+- [ ] A Wisp in the ember wastes has 0 Health. (`monsters.ts`)
+- [ ] Swapping +Health items heals. (`gameState.ts`)
+- [ ] "Injured" and "maimed" leave permanent Health percentages, level and pack size out of the maximum. (`modifiers.ts`, `monsters.ts`)
+- [ ] A run cannot be replayed from its seed, and the dice fall into a short loop. (`director.ts`, `rng.ts`)
+
+In files pull request #276 is changing, so they wait for it:
+
+- [ ] The player's Combo, Poison, Mark, Setup, Counter and Thorns are never passed to the fight. (`stages/combat.ts`)
+- [ ] Health in the fight and on the run drift apart. (`stages/combat.ts`)
+- [ ] A Doom on the opening action leaves only "Withdraw". (`stages/combat.ts`)
+- [ ] Monsters' Dodge effects are shown but never rolled. (`model/combat.ts`)
+- [ ] Every fight opens on round 2, so moves on a fight's first action never fire. (`stages/combat.ts`)
+- [ ] A prepared attack ignores the move its cell names. (`stages/combat.ts`)
+- [ ] The stat point screen takes a point for a stat at its cap, and its predictions leave out build, species and gear. (`stages/statPoints.ts`)
+- [ ] Prepare names a spell that is dealt again before it is used; the stun line names the wrong side; an omen overwrites the spoils line; the fight's status line is gone after Continue. (`stages/combat.ts`, `stages/combatLog.ts`, `stages/encounterSelect.ts`, `director.ts`)

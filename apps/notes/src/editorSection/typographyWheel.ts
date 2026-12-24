@@ -30,8 +30,8 @@ import { createWheelNotchState, resolveWheelEventUnits } from '@thockdown/intera
  * be showing the two different panes; the wheel event's target is the element
  * the pointer is over, so reading the pane from the target is correct by
  * construction. A text surface declares itself with
- * `data-typography-surface="edit" | "render"` (the edit view's scroller, the
- * render view's scroller); anything else in the slot (bars, gutter strips,
+ * `data-typography-surface="edit" | "render"` (the edit view's scroller and
+ * the scroll cage's handles lying over it, the render view's scroller); anything else in the slot (bars, gutter strips,
  * the scrollbar) carries no declaration and the gesture does nothing there.
  *
  * Horizontal spacing is a different setting in each pane because the panes

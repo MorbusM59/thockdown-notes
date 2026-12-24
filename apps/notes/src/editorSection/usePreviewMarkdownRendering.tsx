@@ -1484,9 +1484,11 @@ export function usePreviewMarkdownRendering({
   // usePreviewWindow watches its box as the signal that the geometry behind
   // `lastScreenChars` has moved.
   const typographyProbeElement = useMemo(() => (
+    // Clipped: hidden content still counts towards what the pane can scroll,
+    // and the ruler is wider than a narrow pane.
     <div
       aria-hidden="true"
-      style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: 0, visibility: 'hidden', pointerEvents: 'none', zIndex: -1 }}
+      style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: 0, overflow: 'hidden', visibility: 'hidden', pointerEvents: 'none', zIndex: -1 }}
     >
       {/* The character ruler.
           A fixed string that is not allowed to wrap, so its width divided by

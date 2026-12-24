@@ -88,4 +88,18 @@ describe('page keys on the row grid', () => {
     run(1)
     expect(scroller.scrollTop).toBe(rest)
   })
+
+  it('rolling from one key to the other leaves the second key its own page', () => {
+    const run = display(60)
+    const { scroller, keys } = rowScroller()
+    scroller.scrollTop = ROW_PX * 50_000
+    keys.press('PageDown', false)
+    keys.press('PageUp', false)
+    const afterTravel = scroller.scrollTop
+    keys.release('PageDown')
+    keys.release('PageUp')
+    run(2)
+    expect(scroller.scrollTop).toBe(afterTravel)
+    expect(afterTravel).toBe(ROW_PX * 50_000)
+  })
 })
