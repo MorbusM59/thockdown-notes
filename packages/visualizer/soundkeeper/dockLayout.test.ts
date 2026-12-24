@@ -129,10 +129,13 @@ async function expectSound(page: Page, state: string): Promise<void> {
 
 /** Drive the real cards with a local library fixture. No media file is opened. */
 async function checkSongPreviews(page: Page, mobile: boolean) {
-  await page.evaluate(async (phone) => {
-    const moduleUrl = (name: string) => performance.getEntriesByType('resource').find(entry => entry.name.includes('/' + name + '.ts'))!.name
-    const library: typeof import('../shared/musicLibraryReads') = await import(moduleUrl('musicLibraryReads'))
-    const player: typeof import('../sound/nowPlaying') = await import(moduleUrl('nowPlaying'))
+  // Keep the browser's import out of Vitest's server-side module transform.
+  const load = await page.evaluateHandle<(name: string) => Promise<unknown>>(`
+    name => import(performance.getEntriesByType('resource').find(entry => entry.name.includes('/' + name + '.ts')).name)
+  `)
+  await page.evaluate(async ({ phone, load }) => {
+    const library = await load('musicLibraryReads') as typeof import('../shared/musicLibraryReads')
+    const player = await load('nowPlaying') as typeof import('../sound/nowPlaying')
     const calls: string[] = []
     Object.assign(window, { previewCalls: calls })
     const path = phone ? 'content://local/test/' : '/test/'
@@ -157,7 +160,8 @@ async function checkSongPreviews(page: Page, mobile: boolean) {
       audio.pause = () => calls.push('pause')
       return audio
     } })
-  }, mobile)
+  }, { phone: mobile, load })
+  await load.dispose()
   await page.locator('.notes-sidebar button[aria-label="Songs"]').first().click()
   await page.locator('.options-music-song-heading').first().click()
   for (const id of [2, 3]) await page.getByText('Test ' + id, { exact: true }).first().click()
