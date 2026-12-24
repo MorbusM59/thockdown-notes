@@ -53,10 +53,10 @@ export function unregisterSmoothScroll(scroller: HTMLElement): void {
   for (const waiter of waiters) waiter();
 }
 
-/** Stops whatever travel is moving `scroller`, whichever engine started it. */
-export function cancelSmoothScroll(scroller: HTMLElement): void {
+/** Stops whatever travel is moving `scroller`, whichever engine started it; whether there was one. */
+export function cancelSmoothScroll(scroller: HTMLElement): boolean {
   const current = activeAnimations.get(scroller);
-  if (!current) return;
+  if (!current) return false;
   cancelAnimationFrame(current.rafId);
   current.onCancel?.();
   current.releaseScrollBehavior();
@@ -65,6 +65,7 @@ export function cancelSmoothScroll(scroller: HTMLElement): void {
   // input, an instant landing, a journey to somewhere else) has superseded
   // anything that was waiting for its destination.
   arrivalWaiters.delete(scroller);
+  return true;
 }
 
 /**

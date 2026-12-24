@@ -11,8 +11,8 @@ import { isFlowParent, type MdastAstNode } from './mdastShape'
 import { visit } from 'unist-util-visit'
 import remarkGfm from 'remark-gfm'
 import { defaultUrlTransform } from 'react-markdown'
-import { localImagePath, localImageSrc } from '../shared/localImages'
-import { isRemoteImageSrc, useRemoteImagesAllowed } from '../shared/remoteImages'
+import { localImagePath } from '../shared/localImages'
+import { externalImageSrc, isRemoteImageSrc, useRemoteImagesAllowed } from '../shared/remoteImages'
 import { useStoredImage } from '../shared/storedImages'
 import { parseInternalNoteLink, type ParsedInternalNoteLink } from '../shared/internalNoteLinks'
 import { GROUP_MARKER_PREFIX, GROUP_MARKER_SUFFIX } from '../shared/openItemsText'
@@ -42,8 +42,8 @@ function isSafePreviewHref(href: string | undefined): boolean {
 }
 
 /**
- * An image in a note. Local images are a future feature and that path is
- * closed until it is designed, so they show their alt text. Remote images
+ * An image in a note: stored in the app, a file on this computer, or a remote
+ * image. Remote images
  * load only while the reader has turned them on (src/shared/remoteImages.ts);
  * otherwise the alt text says why the image is missing, since an image that
  * silently does not appear reads as a broken note.
@@ -58,16 +58,14 @@ interface PreviewImageProps {
 
 function PreviewImage(props: PreviewImageProps) {
   if (props.src?.startsWith('&')) return <StoredPreviewImage {...props} id={props.src} />
-  const local = localImageSrc(props.src)
-  // A file on this computer: not a network request, so always shown.
-  if (local) return <FramedImage src={local} alt={props.alt} title={props.title} width={0} height={0} sourceLine={props.sourceLine} />
-  return <RemotePreviewImage {...props} />
+  return <ExternalPreviewImage {...props} />
 }
 
-function RemotePreviewImage({ src, alt, title, sourceLine }: PreviewImageProps) {
-  const remoteImagesAllowed = useRemoteImagesAllowed()
+// A file on this computer is always shown: reading it is no network request.
+function ExternalPreviewImage({ src, alt, title, sourceLine }: PreviewImageProps) {
+  const drawn = externalImageSrc(src, useRemoteImagesAllowed())
+  if (drawn !== null) return <FramedImage src={drawn} alt={alt} title={title} width={0} height={0} sourceLine={sourceLine} />
   if (!isRemoteImageSrc(src)) return <span data-image-line={sourceLine}>{alt ?? 'Image'}</span>
-  if (remoteImagesAllowed) return <FramedImage src={src!} alt={alt} title={title} width={0} height={0} sourceLine={sourceLine} />
   return <span data-image-line={sourceLine}>{alt ? `[Remote images disabled in options]: ${alt}` : '[Remote images disabled in options]'}</span>
 }
 

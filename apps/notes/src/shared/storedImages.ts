@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import { beginBackgroundWork } from './backgroundWork'
+import { reportActionFailure } from '@thockdown/interaction/actionFailures'
 import { describeImageFailure, imageMarkdown, normalizeImageId, type ImageImportRequest, type ImageImportResult, type ImageSourceRequest, type ImageSourceResult, type ResolvedImage } from './images'
 
 // What each stored image id shows, as the renderer knows it: one module store
@@ -100,6 +101,7 @@ export async function storeImageSources(requests: ImageSourceRequest[]): Promise
   const work = beginBackgroundWork('image-store')
   const results = await api.storeImageSources(requests).finally(() => work.done())
   for (const result of Object.values(results)) if (result.ok) forget(result.id)
+  reportNotStored(Object.entries(results).map(([source, result]) => ({ name: nameOfSource(source), result })))
   notify()
   invalidateLibrary?.()
   return results
@@ -118,21 +120,33 @@ export async function importStoredImage(importRequest: ImageImportRequest): Prom
   return result
 }
 
+/** The file name a web address or a path ends in, or all of it where it ends in none. */
+function nameOfSource(source: string): string {
+  return (/([^\\/?#]+)(?:[?#].*)?$/.exec(source)?.[1] ?? source).slice(0, 80)
+}
+
+/** Tells the reader of the images that were not stored: the one and why, or how many. */
+function reportNotStored(images: ReadonlyArray<{ name: string; result: ImageImportResult | ImageSourceResult }>): void {
+  const failed = images.flatMap(({ name, result }) => (result.ok ? [] : [{ name, reason: describeImageFailure(result.reason) }]))
+  if (failed.length === 1) reportActionFailure(`${failed[0].name} not stored`, { reason: failed[0].reason })
+  else if (failed.length > 1) reportActionFailure(`${failed.length} images not stored`, failed.map(({ name, reason }) => `${name} ${reason}`).join(', '))
+}
+
 /**
  * Stores dropped or pasted image files and answers with the Markdown for
- * them, one line each: the image, or -- there being no other surface to
- * report on -- a plain line saying why it was not stored, which the reader
- * deletes like any other text. Null when there were no files.
+ * those stored, one line each. Null when there were none.
  */
 export async function importImageFilesAsMarkdown(files: File[]): Promise<string | null> {
   const lines: string[] = []
+  const images: Array<{ name: string; result: ImageImportResult | ImageSourceResult }> = []
   for (const file of files) {
     const origin = window.thockdownExternalFiles?.getPathForFile(file) || null
-    const result = await importStoredImage({ bytes: new Uint8Array(await file.arrayBuffer()), origin })
+    const bytes = await file.arrayBuffer().catch(() => null)
+    const result = bytes ? await importStoredImage({ bytes: new Uint8Array(bytes), origin }) : { ok: false as const, reason: 'unreachable' as const }
     const name = file.name || 'image'
-    lines.push(result.ok
-      ? imageMarkdown(name.replace(/\.[^.]+$/, ''), result.id)
-      : `(${name} was not stored: ${describeImageFailure(result.reason)})`)
+    images.push({ name, result })
+    if (result.ok) lines.push(imageMarkdown(name.replace(/\.[^.]+$/, ''), result.id))
   }
+  reportNotStored(images)
   return lines.length > 0 ? lines.join('\n') : null
 }

@@ -301,7 +301,7 @@ const HELP_GUIDE_CHAPTER_CONTENTS: string[] = [
 - **Replace all**: \`Ctrl+Enter\`, the replace-all button, or right-click the Find icon.
 - **Aa**: match case; while replacing, keep the case. The whole-word button skips matches inside words.
 - **Step through matches**: the pager's arrows; right-click the count to type a number.
-- The Editor searches the Markdown, the Reader only the visible text.
+- The Editor searches and replaces in the Markdown, the Reader only in the visible text.
 - To search all notes, use [Search](${guideLink('SIDEBAR-SEARCH', 'search')}).
 `,
   `## External Files
@@ -342,6 +342,9 @@ All in Options → Data.
 
 ### [Export All](#export-all)
 - Exports the parent note and all its chapters as one document.
+
+### [When an Export Fails](#when-an-export-fails)
+- The Quick Actions Menu opens and says so; \`Esc\` closes it. The full error is in Options → About → Debugging, **Failures**. The same goes for backups and imports.
 `,
   `## Keyboard Shortcuts
 

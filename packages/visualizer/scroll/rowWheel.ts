@@ -237,7 +237,11 @@ export interface RowFingerPanOptions {
 export function attachRowFingerPan(surface: HTMLElement, wheel: RowWheel, scrollRows: RowWheelOptions['scrollRows'], options: RowFingerPanOptions): () => void {
   let pan: ReturnType<typeof beginFingerPan> | null = null
   return installTouchSwipe(surface, {
-    land: () => wheel.stop('finger landed'),
+    land: () => {
+      const coasting = wheel.spinState.coast !== null
+      wheel.stop('finger landed')
+      return coasting
+    },
     begin: (start) => {
       pan = beginFingerPan(0, start.y, start.t)
       pan.panning = true

@@ -62,6 +62,7 @@ const WHOLE_DOCUMENT_PARSE_EXPORTS: Record<string, string[]> = {
     // Not the edit-mode sibling `buildDocumentFindHits`, which is an indexOf
     // scan over raw text and belongs on the main thread.
     'buildPreviewVisibleDocumentFindHits',
+    'findVisibleMatches',
   ],
 }
 

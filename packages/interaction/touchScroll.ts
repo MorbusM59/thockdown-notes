@@ -106,8 +106,13 @@ interface Touch {
  * uninstaller. `installTouchScroll` is this with a scroller's handlers; a
  * surface that scrolls by its own rule (the escape ring's dial, a list in
  * whole rows) brings its own.
+ *
+ * `land` is called for every finger that lands, to stop what moves the
+ * surface; it answers whether anything did. A finger that STOPPED a moving
+ * surface is the surface's from the start: what lay under it was passing by,
+ * so it is not pressed, and the finger may swipe on at once.
  */
-export function installTouchSwipe(surface: HTMLElement, handlers: SwipeHandlers & { land?: () => void }): () => void {
+export function installTouchSwipe(surface: HTMLElement, handlers: SwipeHandlers & { land?: () => boolean }): () => void {
   let touch: Touch | null = null
   /** A click following a swipe's lift is the swipe's, not a tap. */
   let swallowClickUntil = 0
@@ -138,6 +143,12 @@ export function installTouchSwipe(surface: HTMLElement, handlers: SwipeHandlers 
     }
   }
 
+  const begin = (current: Touch, event: PointerEvent) => {
+    takeFromControl(current)
+    releaseTouchHover()
+    handlers.begin?.({ x: current.x, y: current.y, t: event.timeStamp })
+  }
+
   const onDown = (event: PointerEvent) => {
     if (event.pointerType !== 'touch') return
     const target = event.target as Element | null
@@ -146,11 +157,15 @@ export function installTouchSwipe(surface: HTMLElement, handlers: SwipeHandlers 
       return
     }
     // A finger landing stops a coast, as on any scrolling surface.
-    handlers.land?.()
+    const stopped = handlers.land?.() ?? false
     // Positions are taken in the FRAME, so "vertical" and a swipe's travel
     // mean the same on a turned landscape visualizer as upright.
     const at = framePoint(event.clientX, event.clientY)
     touch = { pointerId: event.pointerId, x: at.x, y: at.y, target, owner: null, lastX: at.x, lastY: at.y, lastClientX: event.clientX, lastClientY: event.clientY, samples: [] }
+    if (!stopped) return
+    event.stopImmediatePropagation()
+    touch.owner = 'scroll'
+    begin(touch, event)
   }
 
   const onMove = (event: PointerEvent) => {
@@ -167,9 +182,7 @@ export function installTouchSwipe(surface: HTMLElement, handlers: SwipeHandlers 
       if (Math.hypot(dx, dy) <= HOLD_GRACE_TOUCH_PX) return
       current.owner = touchOwner(dx, dy, pressTakenByHold(current.pointerId), gripOf(current.target))
       if (current.owner === 'control') return
-      takeFromControl(current)
-      releaseTouchHover()
-      handlers.begin?.({ x: current.x, y: current.y, t: event.timeStamp })
+      begin(current, event)
     }
     if (current.owner !== 'scroll') return
     event.stopImmediatePropagation()
@@ -257,7 +270,7 @@ export function installTouchScroll(scroller: HTMLElement): () => void {
    * on any scrolling surface. The registry's cancel runs a coast's `onCancel`
    * below, which forgets its frame.
    */
-  const stopCoast = () => cancelSmoothScroll(scroller)
+  const stopCoast = (): boolean => cancelSmoothScroll(scroller)
 
   // A coast is a travel like any other (smoothScrollRegistry.ts): whatever
   // stops travel on this scroller (a press on its scrollbar, a journey

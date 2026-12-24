@@ -274,6 +274,7 @@ import {
 import { setRemoteImagesAllowed, useRemoteImagesAllowed } from './shared/remoteImages'
 import { imageUsesIn, isImageFile, type NoteImageUse } from './shared/images'
 import { storeImageSources } from './shared/storedImages'
+import { dismissActionFailure, readActionFailure, reportActionFailure, subscribeActionFailure } from '@thockdown/interaction/actionFailures'
 import { imageSourcesToStore, rewriteToStored } from './editor/ImageStorageRewrite'
 import { parseImageMarkdown } from './editor/MarkdownImageTransforms'
 import { resolveSourceLineForOffset } from './editorSection/PreviewFindHitLocator'
@@ -3285,7 +3286,7 @@ function App() {
     cancelCustomLoadoutExportHold()
     const cancel = armHold(() => {
       customLoadoutExportHoldRef.current = null
-      void flushLayoutEdit().then(() => window.thockdownLoadouts?.exportTdlEntry(entryId)).catch((error) => console.error('Failed to export custom UI loadout', error))
+      void flushLayoutEdit().then(() => window.thockdownLoadouts?.exportTdlEntry(entryId)).catch((error) => reportActionFailure('Layout not exported', error))
     }, HOLD_COMMIT_MS)
     customLoadoutExportHoldRef.current = { pointerId: event.pointerId, cancel }
   }, [cancelCustomLoadoutExportHold, flushLayoutEdit])
@@ -3304,7 +3305,7 @@ function App() {
       await flushLayoutEdit()
       await window.thockdownLoadouts.exportTdl()
     } catch (error) {
-      console.error('Failed to export layouts', error)
+      reportActionFailure('Layouts not exported', error)
     }
   }, [flushLayoutEdit])
 
@@ -3314,7 +3315,7 @@ function App() {
       await window.thockdownLoadouts?.importTdl()
       await changeLoadouts((api) => api.list())
     } catch (error) {
-      console.error('Failed to import layouts', error)
+      reportActionFailure('Layouts not imported', error)
     }
   }, [changeLoadouts])
 
@@ -4427,7 +4428,7 @@ ${markdownHtml}
     try {
       await fileSyncApi.backupDatabase()
     } catch (error) {
-      console.error('Database backup failed', error)
+      reportActionFailure('Notes not backed up', error)
     }
   }, [])
 
@@ -4774,6 +4775,23 @@ ${markdownHtml}
   // Plain assignment every render, for the same reason as the mode ref's.
   isModeOwningActiveSlotRef.current = isModeOwningActiveSlot
 
+  // A FAILED EXPORT OR IMPORT raises the ring, which says what failed in its
+  // middle (EscapeHoldPanel) until it is lowered or used. The visualizer
+  // covers the note and its ring: there the log alone has it.
+  useEffect(() => {
+    const show = () => {
+      if (readActionFailure() === null) return
+      if (isVisualizerMode) dismissActionFailure()
+      else setIsEscapeHoldPanelOpen(true)
+    }
+    show()
+    return subscribeActionFailure(show)
+  }, [isVisualizerMode])
+  useEffect(() => {
+    if (!isEscapeRingUp) return
+    return dismissActionFailure
+  }, [isEscapeRingUp])
+
   /**
    * The window control is a TOGGLE, and a toggle that is lit always goes out
    * when pressed -- wherever the guide happens to be open. Making it depend on
@@ -5067,7 +5085,7 @@ ${markdownHtml}
       // The one list that shows it.
       setSidebarMode('external')
     } catch (error) {
-      console.error('Failed to import external file', error)
+      reportActionFailure(`${filePath.split(/[\\/]/).pop()} not opened`, error)
     } finally {
       noteTransitionLockRef.current = false
     }
@@ -6806,10 +6824,10 @@ ${markdownHtml}
       const result = await window.thockdownExport?.exportPdf(folderPath, `${exported.title}.pdf`, htmlContent)
 
       if (!result?.ok) {
-        console.error('Export PDF failed', result?.error)
+        reportActionFailure('PDF not exported', result?.error)
       }
     } catch (error) {
-      console.error('Export PDF failed', error)
+      reportActionFailure('PDF not exported', error)
     } finally {
       setIsExportingPdf(false)
     }
@@ -6829,10 +6847,10 @@ ${markdownHtml}
       const result = await window.thockdownExport?.exportMarkdown(folderPath, `${exported.title}.md`, exported.text)
 
       if (!result?.ok) {
-        console.error('Export MD failed', result?.error)
+        reportActionFailure('Markdown not exported', result?.error)
       }
     } catch (error) {
-      console.error('Export MD failed', error)
+      reportActionFailure('Markdown not exported', error)
     } finally {
       setIsExportingMd(false)
     }

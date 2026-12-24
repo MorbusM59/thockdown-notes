@@ -20,7 +20,7 @@
 // objects.
 
 import type { PersistedPreviewBlockCache } from '../shared/noteLifecycle'
-import type { DocumentFindHit, FindMatching } from './FindReplaceEngine'
+import type { DocumentFindHit, FindMatching, SourceRange } from './FindReplaceEngine'
 import type { DocumentImage } from './DocumentImages'
 
 /** Correlates a reply with its request; a stale reply is dropped, not applied. */
@@ -47,12 +47,19 @@ export interface PreviewFindRequest extends RequestEnvelope {
   matching: FindMatching
 }
 
+/** Every match in what the rendered pane shows, for Replace all in the Reader (FindReplaceEngine's `findVisibleMatches`). */
+export interface VisibleMatchesRequest extends RequestEnvelope {
+  kind: 'visible-matches'
+  query: string
+  matching: FindMatching
+}
+
 /** The images the document holds (DocumentImages.ts), for the store/restore toggle. */
 export interface ImagesRequest extends RequestEnvelope {
   kind: 'images'
 }
 
-export type DocumentFactsRequest = SplitRequest | PreviewFindRequest | ImagesRequest
+export type DocumentFactsRequest = SplitRequest | PreviewFindRequest | VisibleMatchesRequest | ImagesRequest
 
 export interface SplitRangesMessage {
   kind: 'split'
@@ -72,6 +79,12 @@ export interface SplitRangesMessage {
   done: boolean
 }
 
+export interface VisibleMatchesMessage {
+  kind: 'visible-matches'
+  id: number
+  matches: SourceRange[]
+}
+
 export interface PreviewFindHitsMessage {
   kind: 'find'
   id: number
@@ -84,4 +97,4 @@ export interface ImagesMessage {
   images: DocumentImage[]
 }
 
-export type DocumentFactsResponse = SplitRangesMessage | PreviewFindHitsMessage | ImagesMessage
+export type DocumentFactsResponse = SplitRangesMessage | PreviewFindHitsMessage | VisibleMatchesMessage | ImagesMessage

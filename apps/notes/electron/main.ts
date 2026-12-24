@@ -44,7 +44,8 @@ import { EXPORT_CHANNELS, type ExportApi } from '../src/shared/exportApi'
 import type { ReviewFlagWrite, ReviewFlagRemap } from '../src/shared/reviewFlags'
 import { ensureHelpGuide } from './help/helpGuideNote'
 import { installedUserDataPath } from './installedUserData'
-import { installNetworkIsolation, openExternalIfAllowed, setRemoteImagesAllowed } from './networkIsolation'
+import { areRemoteImagesAllowed, installNetworkIsolation, openExternalIfAllowed, setRemoteImagesAllowed } from './networkIsolation'
+import { isOtherComputerPath } from '../src/shared/localImages'
 import { indexMusicPaths } from './musicIndexing'
 import { imageFilesIn } from './imageDrop'
 
@@ -2007,6 +2008,8 @@ app.whenReady().then(async () => {
     const filePath = decodeURIComponent(url.pathname.slice(1));
     const mime = LOCAL_IMAGE_MIME[path.extname(filePath).slice(1).toLowerCase()];
     if (!mime || !path.isAbsolute(filePath)) return new Response(null, { status: 403 });
+    // Reading it would contact the computer it names: a remote image like any other.
+    if (isOtherComputerPath(filePath) && !areRemoteImagesAllowed()) return new Response(null, { status: 403 });
     try {
       const data = await fsPromises.readFile(filePath);
       return new Response(new Uint8Array(data), { headers: { 'Content-Type': mime, 'X-Content-Type-Options': 'nosniff' } });

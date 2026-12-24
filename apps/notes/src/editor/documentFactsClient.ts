@@ -32,7 +32,7 @@ import type {
   SplitRangesMessage,
   PreviewFindHitsMessage,
 } from './documentFactsMessages'
-import { buildPreviewVisibleDocumentFindHits, type DocumentFindHit, type FindMatching } from './FindReplaceEngine'
+import { buildPreviewVisibleDocumentFindHits, findVisibleMatches, type DocumentFindHit, type FindMatching, type SourceRange } from './FindReplaceEngine'
 import type { PersistedPreviewBlockCache } from '../shared/noteLifecycle'
 import { documentImagesIn, type DocumentImage } from './DocumentImages'
 import { beginBackgroundWork, type BackgroundWorkHandle } from '../shared/backgroundWork'
@@ -79,6 +79,7 @@ let worker: Worker | null | undefined
 let nextRequestId = 1
 const pending = new Map<number, Pending>()
 const pendingFinds = new Map<number, PendingFind>()
+const pendingMatches = new Map<number, { resolve: (matches: SourceRange[]) => void; work: BackgroundWorkHandle }>()
 const pendingImages = new Map<number, { resolve: (images: DocumentImage[]) => void; text: string; work: BackgroundWorkHandle }>()
 // One parse per TEXT, not per asker. Two independent callers now want the
 // same map for the same note -- the background prewarm and the preview pane
@@ -151,6 +152,15 @@ function ensureWorker(): Worker | null {
         waiting.resolve(images)
         return
       }
+      if (event.data.kind === 'visible-matches') {
+        const { id, matches } = event.data
+        const waiting = pendingMatches.get(id)
+        if (!waiting) return
+        pendingMatches.delete(id)
+        waiting.work.done()
+        waiting.resolve(matches)
+        return
+      }
       if (event.data.kind === 'find') {
         const { id, hits } = event.data as PreviewFindHitsMessage
         const waiting = pendingFinds.get(id)
@@ -210,7 +220,9 @@ function ensureWorker(): Worker | null {
         waiting.work.done()
         waiting.resolve(documentImagesIn(waiting.text, splitPreviewBlockRangesProgressively))
       }
-      for (const waiting of orphanedFinds) {
+      const orphanedMatches = [...pendingMatches.values()]
+      pendingMatches.clear()
+      for (const waiting of [...orphanedFinds, ...orphanedMatches]) {
         waiting.work.done()
         waiting.resolve([])
       }
@@ -318,6 +330,19 @@ export function requestPreviewFindHits(
   return new Promise<DocumentFindHit[]>((resolve) => {
     pendingFinds.set(id, { resolve, work: beginBackgroundWork('document-find') })
     const request: DocumentFactsRequest = { kind: 'find', id, text, query, matching }
+    active.postMessage(request)
+  })
+}
+
+/** Every match in what the rendered pane shows of `text`, computed off the main thread as the hits are (FindReplaceEngine's `findVisibleMatches`). */
+export function requestVisibleMatches(text: string, query: string, matching: FindMatching): Promise<SourceRange[]> {
+  const active = ensureWorker()
+  if (!active) return Promise.resolve(findVisibleMatches(text, query, matching))
+  const id = nextRequestId
+  nextRequestId += 1
+  return new Promise<SourceRange[]>((resolve) => {
+    pendingMatches.set(id, { resolve, work: beginBackgroundWork('document-find') })
+    const request: DocumentFactsRequest = { kind: 'visible-matches', id, text, query, matching }
     active.postMessage(request)
   })
 }

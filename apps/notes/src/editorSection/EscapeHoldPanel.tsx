@@ -20,6 +20,7 @@ import {
 import { useNonPassiveWheel } from '@thockdown/interaction/useNonPassiveWheel'
 import type { EscapeHoldRingParams } from './escapeHoldRingLayout'
 import type { EscapeMenuContribution } from '@thockdown/interaction/escapeMenu/escapeMenuContract'
+import { dismissActionFailure, useActionFailure } from '@thockdown/interaction/actionFailures'
 import { directionFromKey } from './escapeHoldDirection'
 import { angleAbout, offsetDeltaForAngle, offsetVelocity, swipeLanding } from './escapeHoldSwipe'
 import { installTouchSwipe, VELOCITY_WINDOW_MS, type SwipeSample } from '@thockdown/interaction/touchScroll'
@@ -916,6 +917,7 @@ export function EscapeHoldPanel({
 
     const count = cellsRef.current.length
     if (count === 0) return
+    dismissActionFailure()
 
     // Also the throttle baseline a held arrow key measures from, so a wheel
     // notch and a key repeat cannot both spend the same moment.
@@ -1264,6 +1266,9 @@ export function EscapeHoldPanel({
   activeCellRef.current = activeCell
   runCellRef.current = runCell
   const displayedLabel = activeCell?.label ?? ''
+  // A failed export or import the ring was raised to tell of: it has the
+  // middle until the reader chooses, by the dial or the pointer.
+  const failure = useActionFailure()
 
   // ONE resolution, two surfaces. The centre label and the chapter bar's
   // detail pill are both "the cell you are about to activate", and computing
@@ -1284,6 +1289,8 @@ export function EscapeHoldPanel({
       role="toolbar"
       aria-label="Quick note actions"
       onKeyDown={handleRingKeyDown}
+      // Moved, not merely there: a ring raised under a resting pointer gets an event too.
+      onPointerMove={(event) => { if (event.movementX !== 0 || event.movementY !== 0) dismissActionFailure() }}
     >
       {/* Centered label of whichever cell is focused, or hovered while the
           mouse is over one -- see displayedLabel above. Sized/shaped in
@@ -1292,7 +1299,9 @@ export function EscapeHoldPanel({
           --circle-diameter/--spacing-large/--btn-square-larger-size tokens
           the ring geometry itself is built from, so it never needs to be
           kept in sync by hand). */}
-      <div className="editor-escape-hold-label"><div className="editor-escape-hold-label-box">{displayedLabel}</div></div>
+      <div className={`editor-escape-hold-label${failure ? ' is-message' : ''}`}>
+        {failure ?? <div className="editor-escape-hold-label-box">{displayedLabel}</div>}
+      </div>
       {cells.map((cell, index) => {
         // This cell's position around the ring relative to the current top
         // ("slot 0"), not its fixed array index -- rotating the dial is

@@ -3,6 +3,7 @@
  * builds and reads the .tds text (soundscapeFile.ts); the main
  * process only asks where (window.thockdownSoundscapeFiles).
  */
+import { reportActionFailure } from '@thockdown/interaction/actionFailures'
 import type { SoundscapePreferences, SoundscapePreset } from './soundscape'
 import {
   SOUNDSCAPE_FILE_EXTENSION,
@@ -18,7 +19,7 @@ export async function exportSoundscapes(presets: readonly SoundscapePreset[], de
   try {
     await window.thockdownSoundscapeFiles.save(buildSoundscapeFile(presets), `${defaultName}.${SOUNDSCAPE_FILE_EXTENSION}`)
   } catch (error) {
-    console.error('Failed to export soundscapes', error)
+    reportActionFailure('Soundscapes not exported', error)
   }
 }
 
@@ -37,7 +38,7 @@ export async function importSoundscapes(): Promise<((current: SoundscapePreferen
     const imported = parseSoundscapeFile(content).map((soundscape) => ({ ...soundscape, id: newSoundscapeId() }))
     return (current) => mergeImportedSoundscapes(current, imported)
   } catch (error) {
-    console.error('Failed to import soundscapes', error)
+    reportActionFailure('Soundscapes not imported', error)
     return null
   }
 }

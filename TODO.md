@@ -53,12 +53,6 @@
 
 Found by reading the code; each is checked against a failing test before it is fixed, and its line is deleted when the fix lands.
 
-Fixed ones are gone from the list (see the failure log). Decided by Joe (2026-12-24), to build:
-
-- [ ] On Windows, an image or file on another computer (`\\host\share`, `file://host/`) is loaded only when remote images are on. (`main.ts`, `serveLocalImage`; `networkIsolation.ts`)
-- [ ] A failed export or image import is written to the failure report in Debugging, which is always on, and raises the escape menu with the message printed in its `editor-escape-hold-label` (not in the `-label-box`).
-- [ ] End on a wrapped line goes to the end of the row the caret is on, not to the end of the unwrapped line.
-- [ ] Phone: a tap that stops a gliding list does not press the item under it.
-- [ ] Replace all in the Reader changes only the text shown there; in the editor it changes everything, as now.
+Fixed ones are gone from the list (see the failure log).
 
 Decided to stay as they are: an external file loses its emoji, wide characters and tabs when it is edited and saved, and the Reader shows HTML comments and tags as text.

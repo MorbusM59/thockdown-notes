@@ -1639,6 +1639,7 @@ export function EditorSection(rawProps: EditorSectionProps) {
     replaceSelectedDocumentFindHit,
     stepDocumentFindHit,
   } = useDocumentFindNavigation({
+    activeNoteIdRef,
     previewBlockCount,
     previewScrollRef,
     previewScrollToSourceLineRef: editorSectionMountRest.previewScrollToSourceLineRef,

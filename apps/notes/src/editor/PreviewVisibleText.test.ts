@@ -10,7 +10,7 @@ import {
   projectionNeedsWholeDocumentParse,
 } from './PreviewVisibleText'
 import { buildPreviewVisibleTextProjection, mapVisibleOffsetToSourceOffset } from './PreviewVisibleText'
-import { buildDocumentFindHits, buildPreviewVisibleDocumentFindHits, MAX_FIND_HITS } from './FindReplaceEngine'
+import { buildDocumentFindHits, buildPreviewVisibleDocumentFindHits, findSourceMatches, findVisibleMatches, MAX_FIND_HITS, replaceMatches } from './FindReplaceEngine'
 import {
   createPreviewSearchHighlightRehypePlugin, createPreviewSourceAnchorRehypePlugin, PREVIEW_MARKDOWN_REMARK_PLUGINS, type RehypeAstNode,
 } from './PreviewMarkdown'
@@ -249,5 +249,31 @@ describe('a projection assembled from the block split\'s own windows', () => {
       else out.push(`| a | b |\n| - | - |\n| ${i} | ${i + 1} |`)
     }
     expectChunkedMatchesWhole(`${out.join('\n\n')}\n`, 'mixed corpus')
+  })
+})
+
+describe('Replace all', () => {
+  const matching = { caseSensitive: false, wholeWord: false }
+  const source = 'See [anchor](https://example.com/anchor) and `anchor`, an an**chor**.\n\n![anchor](anchor.png)\n\nAnchor'
+
+  it('takes only what the Reader shows, and leaves addresses, alt texts and words that formatting divides', () => {
+    expect(replaceMatches(source, findVisibleMatches(source, 'anchor', matching), 'buoy', true)?.text)
+      .toBe('See [buoy](https://example.com/anchor) and `buoy`, an an**chor**.\n\n![anchor](anchor.png)\n\nBuoy')
+  })
+
+  it('finds its place in the Markdown behind escapes, in fenced code and in quoted lines', () => {
+    const text = '\\*note\\* buy a cat\n\n> a cat\n> and a cat\n\n```cat\na cat\n```'
+    expect(replaceMatches(text, findVisibleMatches(text, 'a cat', matching), 'dogs', false)?.text)
+      .toBe('\\*note\\* buy dogs\n\n> dogs\n> and dogs\n\n```cat\ndogs\n```')
+    for (const hit of buildPreviewVisibleDocumentFindHits(text, 'a cat', matching)) {
+      expect(text.slice(hit.index, hit.index + hit.matchLength)).toBe('a cat')
+    }
+  })
+
+  it('takes all of the Markdown in the edit view, and says where the first replacement stands', () => {
+    const replaced = replaceMatches(source, findSourceMatches(source, 'anchor', matching), 'buoy', false)
+    expect(replaced?.text).toBe('See [buoy](https://example.com/buoy) and `buoy`, an an**chor**.\n\n![buoy](buoy.png)\n\nbuoy')
+    expect(replaced?.first).toEqual({ start: 5, end: 9 })
+    expect(replaceMatches(source, [], 'buoy', false)).toBeNull()
   })
 })

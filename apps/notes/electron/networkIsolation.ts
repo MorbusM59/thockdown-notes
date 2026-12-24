@@ -11,7 +11,8 @@ import { fileURLToPath } from 'node:url'
 //   itself is served from), and except IMAGES while the reader has turned
 //   remote images on (`setRemoteImagesAllowed`, from the persisted
 //   `allowRemoteImages`). Local schemes (file:, data:, blob:, devtools:, and
-//   the app's own thockdown-music: and thockdown-image:) are untouched.
+//   the app's own thockdown-music: and thockdown-image:) are untouched here;
+//   an image file on another computer is refused where it is served (main.ts).
 // - NAVIGATION: a page may not navigate away from the document it loaded
 //   (a link dropped onto the window would otherwise replace the app with a
 //   remote site that still has the preload bridge attached).
@@ -44,7 +45,7 @@ export async function openExternalIfAllowed(url: unknown): Promise<void> {
     try {
       filePath = fileURLToPath(parsed)
     } catch {
-      // A file URL naming a remote host, or one this platform cannot map.
+      // One this platform cannot map: a host elsewhere than on Windows.
       return
     }
     shell.showItemInFolder(filePath)
@@ -61,6 +62,10 @@ let remoteImagesAllowed = false
  */
 export function setRemoteImagesAllowed(allowed: boolean): void {
   remoteImagesAllowed = allowed
+}
+
+export function areRemoteImagesAllowed(): boolean {
+  return remoteImagesAllowed
 }
 
 function originOf(url: string): string | null {

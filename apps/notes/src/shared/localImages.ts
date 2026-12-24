@@ -3,7 +3,8 @@ import { IMAGE_SCHEME } from './images'
 // AN IMAGE ON THIS COMPUTER'S DISK, written in a note by its path: an
 // absolute Windows path (`C:\...`, `\\server\share\...`), an absolute POSIX
 // path (`/home/...`) or a `file:` URL. Reading it is not a network request,
-// so the remote-images setting does not apply. The page cannot load a path
+// so the remote-images setting does not apply -- except where the path names
+// another computer (`isOtherComputerPath`). The page cannot load a path
 // itself, so the main process serves the file on the image scheme's `file`
 // host (electron/main.ts), image types only.
 
@@ -23,6 +24,18 @@ export function localImagePath(src: string | undefined): string | null {
     }
   }
   return null
+}
+
+/**
+ * Whether a path names a file on ANOTHER COMPUTER: Windows reads any path
+ * beginning with two slashes, of either kind, as `\\\\server\\share`, and
+ * contacts that server, signing in with the reader's account. Such an image is
+ * remote (shared/remoteImages.ts). A web address without its scheme
+ * (`//host/a.png`) begins the same way, and is one too. Read the same on
+ * every system, so a note shows the same wherever it is opened.
+ */
+export function isOtherComputerPath(path: string): boolean {
+  return /^[\\/]{2}/.test(path)
 }
 
 /** The address the page loads a local image from, or null when `src` is not a local path. */

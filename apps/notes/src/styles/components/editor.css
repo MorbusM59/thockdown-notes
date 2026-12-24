@@ -805,6 +805,13 @@ html[data-beat-wash] .editor-section-column.is-active .editor-beat-wash.is-shown
   background: linear-gradient(var(--texture-editor-render-tint), var(--texture-editor-render-tint)), var(--palette-parchment-lightest);
 }
 
+/* A failed export or import, said in the circle itself rather than in the box that names a cell. */
+.editor-stage .editor-escape-hold-label.is-message {
+  font-size: calc(12px * var(--ui-font-scale));
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
 .editor-escape-hold-label-box {
   position: absolute;
   inset: 4px;

@@ -10,7 +10,11 @@ import {
   type FindMatching,
   type DocumentFindDirective,
   type DocumentFindHit,
+  type SourceRange,
+  findSourceMatches,
+  replaceMatches,
 } from '../editor/FindReplaceEngine'
+import { requestVisibleMatches } from '../editor/documentFactsClient'
 import { scrollToNonQuantizedSmooth } from '@thockdown/interaction/NonQuantizedSmoothScroll'
 import { isSmoothScrollActive } from '@thockdown/interaction/smoothScrollRegistry'
 import { revealSideways } from '../scroll/sidewaysScroll'
@@ -70,6 +74,7 @@ export interface UseDocumentFindNavigationOptions {
   previewBlockCount: number
   /** The section's live text, read when needed (see useDisplayedNoteText.ts for why it is never a string here). */
   readEditorText: () => string
+  activeNoteIdRef: MutableRefObject<string | null>
   syncPreviewCustomScrollbar: () => void
   isPreviewMode: boolean
   adapterRef: MutableRefObject<EditorAdapter | null>
@@ -124,6 +129,7 @@ export function useDocumentFindNavigation({
   findMatching,
   preserveCase,
   readEditorText,
+  activeNoteIdRef,
   syncPreviewCustomScrollbar,
   isPreviewMode,
   adapterRef,
@@ -688,35 +694,23 @@ export function useDocumentFindNavigation({
     }
 
     // Every match, not the listed ones: the hit list stops at MAX_FIND_HITS,
-    // and a replace-all that stopped with it would leave the rest. Scanned
-    // here without building hits, since no snippet is needed.
-    const scanner = createFindScanner(directive.findText, findMatching)
-    const folded = scanner.fold(sourceText)
-    let foundIndex = scanner.next(sourceText, folded, 0)
-    if (foundIndex < 0) {
+    // and a replace-all that stopped with it would leave the rest.
+    const replace = (matches: readonly SourceRange[]) => {
+      const replaced = replaceMatches(sourceText, matches, directive.replaceText, preserveCase)
+      if (replaced) applyProgrammaticEditorText(replaced.text, replaced.first.start, replaced.first.end)
+    }
+    if (!isPreviewMode) {
+      replace(findSourceMatches(sourceText, directive.findText, findMatching))
       return
     }
-
-    const firstHitStart = foundIndex
-    let firstReplacementLength = directive.replaceText.length
-    const parts: string[] = []
-    let cursor = 0
-    while (foundIndex >= 0) {
-      parts.push(sourceText.slice(cursor, foundIndex))
-      const matchedText = sourceText.slice(foundIndex, foundIndex + scanner.length)
-      const replacementText = preserveCase ? applyPreserveCase(matchedText, directive.replaceText) : directive.replaceText
-      if (foundIndex === firstHitStart) {
-        firstReplacementLength = replacementText.length
-      }
-      parts.push(replacementText)
-      cursor = foundIndex + scanner.length
-      foundIndex = scanner.next(sourceText, folded, cursor)
-    }
-    parts.push(sourceText.slice(cursor))
-    const nextText = parts.join('')
-    const firstHitEnd = firstHitStart + firstReplacementLength
-    applyProgrammaticEditorText(nextText, firstHitStart, firstHitEnd)
-  }, [applyProgrammaticEditorText, documentFindQuery, documentReplaceQuery, findMatching, isDocumentReplaceMode, preserveCase, readEditorText])
+    // The Reader replaces what it shows, and leaves the rest of the Markdown
+    // (a link's address) alone. What that is, is the worker's to say; by its
+    // answer the slot may show another note, or the note another text.
+    const { current: noteId } = activeNoteIdRef
+    void requestVisibleMatches(sourceText, directive.findText, findMatching).then((matches) => {
+      if (activeNoteIdRef.current === noteId && readEditorText() === sourceText) replace(matches)
+    })
+  }, [activeNoteIdRef, applyProgrammaticEditorText, documentFindQuery, documentReplaceQuery, findMatching, isDocumentReplaceMode, isPreviewMode, preserveCase, readEditorText])
 
   const replaceSelectedDocumentFindHit = useCallback((): number | null => {
     if (documentFindHits.length === 0) return null

@@ -69,6 +69,8 @@ async function main() {
       })
     }
 
+    const rowHeight = () => page.evaluate(() => parseFloat(getComputedStyle(document.querySelector('.cm-content')).lineHeight))
+
     async function debugState() {
       return page.evaluate(() => window.__thockdownDebugCageState?.())
     }
@@ -132,9 +134,12 @@ async function main() {
     await page.keyboard.press('Control+Home')
     await page.keyboard.press('End')
     await settle()
-    const rowLength = (await debugState()).selectionHead
+    // On the row's last box: the position behind it is drawn on the next row.
+    const rowLength = (await debugState()).selectionHead + 1
+    const rowOne = (await caretY()).y
     // Down from the end of a row keeps to the end of the next.
     await page.keyboard.press('ArrowDown')
+    await page.keyboard.press('ArrowRight')
     await page.keyboard.press('Backspace')
     await page.keyboard.type('y')
     await settle()
@@ -143,7 +148,34 @@ async function main() {
     await page.keyboard.press('End')
     await settle()
     const afterEnd = await debugState()
-    assertTrue(afterEnd.selectionHead === rowLength * 3, `End goes to the end of the row the caret is drawn on (${afterEnd.selectionHead}, expected ${rowLength * 3})`)
+    assertTrue(afterEnd.selectionHead === rowLength * 3 - 1, `End goes to the end of the row the caret is drawn on (${afterEnd.selectionHead}, expected ${rowLength * 3 - 1})`)
+    assertTrue(Math.abs((await caretY()).y - rowOne - 2 * (await rowHeight())) < 1, 'and is drawn on that row')
+
+    // Words, which wrap behind a space: End stays on the row however often it is pressed.
+    await page.evaluate(async () => {
+      const note = await window.thockdownNotes.createNote({ initialText: 'the quick brown fox jumps over the lazy dog and runs away from it all '.repeat(12) })
+      await window.thockdownSections.setActiveNote('default', note.id)
+    })
+    await reloadInMode(page, 'edit')
+    await page.waitForSelector('.editor-text[contenteditable="true"]')
+    await page.waitForTimeout(400)
+    await page.click('.editor-text[contenteditable="true"]')
+    await page.keyboard.press('Control+Home')
+    for (let index = 0; index < 5; index += 1) await page.keyboard.press('ArrowRight')
+    await settle()
+    const wordRow = (await caretY()).y
+    await page.keyboard.press('End')
+    await settle()
+    const wordEnd = { ...(await caretY()), head: (await debugState()).selectionHead }
+    assertTrue(wordEnd.y === wordRow && wordEnd.head > 20, `End in wrapped prose stays on its row (${JSON.stringify(wordEnd)})`)
+    await page.keyboard.press('End')
+    await settle()
+    assertTrue((await debugState()).selectionHead === wordEnd.head, 'pressed again it stays there')
+    await page.keyboard.press('Home')
+    await page.keyboard.press('Shift+End')
+    await settle()
+    const selected = await page.evaluate(() => window.getSelection().toString())
+    assertTrue(selected.length === wordEnd.head, `Shift+End selects the row (${selected.length} of ${wordEnd.head})`)
 
     assertTrue(consoleErrors.length === 0, `no console errors (saw: ${JSON.stringify(consoleErrors)})`)
 

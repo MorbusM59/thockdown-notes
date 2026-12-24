@@ -1,6 +1,7 @@
 import { useEffect, useSyncExternalStore } from 'react'
 import { IMAGE_DRAG_MIME_TYPE, IMAGE_DRAG_TRASHED_MIME_TYPE, imageReferenceRenameEdits, normalizeImageId, type ImageRenameResult, type StoredImageSummary } from '../shared/images'
 import { invalidateStoredImage, onStoredImagesChanged } from '../shared/storedImages'
+import { reportActionFailure } from '@thockdown/interaction/actionFailures'
 import { referenceRenameEdits } from '../shared/notesBackup'
 import { isProtectedTagName } from '../shared/tags'
 import { normalizeAssignedIdInput } from '../shared/assignedIds'
@@ -70,7 +71,10 @@ export function useLibraryImage(imageId: string | null): { image: StoredImageSum
 export async function importDroppedImageFiles(files: readonly File[]): Promise<void> {
   const paths = files.map((file) => window.thockdownExternalFiles?.getPathForFile(file) ?? '').filter(Boolean)
   if (paths.length === 0) return
-  await window.thockdownImages?.importImagePaths(paths)
+  const result = await window.thockdownImages?.importImagePaths(paths)
+  if (result && result.failed > 0) {
+    reportActionFailure(`${result.failed} ${result.failed === 1 ? 'image' : 'images'} not stored`, `${result.imported} stored`)
+  }
   invalidateImageLibrary()
 }
 

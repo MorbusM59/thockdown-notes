@@ -249,6 +249,7 @@ import {
   DEFAULT_AUTO_ADVANCE_MS, DEFAULT_AUTO_ADVANCE_SCOPE, indexOfScope, scopeAtIndex,
 } from '@thockdown/adventure/model/autoAdvance'
 import { armHold, HOLD_COMMIT_MS, onPressLeave } from '@thockdown/interaction/holdTiming'
+import { reportActionFailure } from '@thockdown/interaction/actionFailures'
 import { clamp } from '@thockdown/interaction/clamp'
 import {
   DEFAULT_SPEED_READING_SETTINGS,
@@ -678,6 +679,12 @@ const PERFORMANCE_SWITCHES: { id: FeatureId; label: string; icon: string }[] = [
   { id: 'visualizerGlaze', label: 'Visualizer glaze', icon: 'fa-sun' },
   { id: 'customCursor', label: 'Custom cursor', icon: 'fa-arrow-pointer' },
 ]
+
+async function exportAllNotes(): Promise<void> {
+  const result = await window.thockdownExport?.exportAllNotesMarkdown()
+  // Without an error the reader closed the folder dialog.
+  if (result && !result.ok && result.error) reportActionFailure('Notes not exported', result.error)
+}
 
 export function SidebarOptionsPanel({
   uiMode,
@@ -2620,7 +2627,7 @@ export function SidebarOptionsPanel({
           <button
             type="button"
             className="btn-icon options-chip options-loadout-btn"
-            onClick={() => { void window.thockdownExport?.exportAllNotesMarkdown() }}
+            onClick={() => { void exportAllNotes() }}
             data-tooltip="Export all notes and images"
             aria-label="Export all notes and images"
           >

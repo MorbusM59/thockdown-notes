@@ -51,6 +51,7 @@ import { resolveScopeRange, isSameRange, type SelectionScope } from '../editor/C
 import { computeMinimalTextReplacement } from '../editor/MinimalTextDiff';
 import { createTableOfContentsUpkeep } from '../editor/tableOfContentsUpkeep';
 import { caretSideAfterEdit } from '../editor/caretSideAfterEdit';
+import { rowEndKeymap } from '../editor/rowEnd';
 import type { TableOfContentsLevels } from '../editor/noteTableOfContents';
 import { createCanonicalTextFilter } from '../editor/CanonicalTextFilter';
 import type { EditorClickOutcome, EditorTextEdit, EditorTransformResult } from '../editor/EditorContract';
@@ -3546,7 +3547,7 @@ export function CM6Editor({
       ),
       createCanonicalTextFilter(ProgrammaticHydrationAnnotation),
       undoHistoryExtension(undoHistoryScopeRef.current),
-      keymap.of([...CM6_DEFAULT_KEYMAP_WITHOUT_ALT_ARROW, ...historyKeymap]),
+      keymap.of([...rowEndKeymap, ...CM6_DEFAULT_KEYMAP_WITHOUT_ALT_ARROW, ...historyKeymap]),
       lineTokenPlugin,
       malformedImageTitlePlugin,
       pendingImageInsertionTracker,

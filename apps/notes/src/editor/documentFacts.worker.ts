@@ -19,7 +19,7 @@
 // the same frame as the keystroke. Only whole-document work comes here.
 
 import { splitPreviewBlockRangesProgressively, type PreviewBlockRange } from './PreviewBlockSplit'
-import { buildPreviewVisibleDocumentFindHits, type FindMatching } from './FindReplaceEngine'
+import { buildPreviewVisibleDocumentFindHits, findVisibleMatches, type FindMatching } from './FindReplaceEngine'
 import { collectDocumentImages, documentImagesIn, type DocumentImage } from './DocumentImages'
 import {
   appendProjectionNodes,
@@ -134,6 +134,12 @@ workerScope.onmessage = (event: MessageEvent<DocumentFactsRequest>) => {
   }
   if (request.kind === 'images') {
     handleImages(request.id, request.text)
+    return
+  }
+  if (request.kind === 'visible-matches') {
+    // The same projection as a find's, so already built by the search that led here.
+    const matches = findVisibleMatches(request.text, request.query, request.matching)
+    workerScope.postMessage({ kind: 'visible-matches', id: request.id, matches } satisfies DocumentFactsResponse)
     return
   }
   handleFind(request.id, request.text, request.query, request.matching)
