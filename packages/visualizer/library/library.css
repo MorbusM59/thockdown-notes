@@ -8,6 +8,15 @@
   grid-auto-columns:     var(--entry-height);
 }
 
+/* What the last add could not do: a message, so it wraps and is read whole. */
+.options-curve-cell.options-music-add-notice {
+  width:       100%;
+  height:      auto;
+  padding:     var(--spacing-regular) var(--spacing-large);
+  line-height: 1.3;
+  white-space: normal;
+}
+
 .options-music-set-name {
   overflow:      hidden;
   white-space:   nowrap;

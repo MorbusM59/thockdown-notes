@@ -16,7 +16,7 @@ import { SelectorRows } from '@thockdown/interaction/SelectorRows'
 import { IconPicker } from '@thockdown/interaction/iconPicker/IconPicker'
 import { closeIconPick } from '@thockdown/interaction/iconPicker/iconPick'
 import { CompactScrollbarSlider } from '@thockdown/interaction/CompactScrollbarSlider'
-import { readMusicIndexing, subscribeMusicIndexing, type MusicProgress } from '@thockdown/visualizer/sound/musicIndexing'
+import { publishMusicAddNotice, readMusicAddNotice, readMusicIndexing, subscribeMusicIndexing, type MusicProgress } from '@thockdown/visualizer/sound/musicIndexing'
 import { useSelectorReorder } from '@thockdown/interaction/useSelectorReorder'
 import { MUSIC_SET_DROP_NEW_ATTRIBUTE, MUSIC_SET_DROP_SLOT_ATTRIBUTE, readMusicLibrarySlot, selectMusicLibrarySet, subscribeMusicLibrarySlot } from './musicLibraryView'
 import { musicLibraryReads } from '@thockdown/visualizer/shared/musicLibraryReads'
@@ -354,13 +354,6 @@ export function SongLikes({ likes }: { likes: number }) {
   )
 }
 
-/**
- * The Music Library's dock, below the sidebar where the colour picker docks:
- * while a folder is added, one bar for its two phases, scanning and then
- * indexing (MusicIndexing); the two
- * groupings of the open set's songs; and last, as every dock ends, the open
- * set's row (MusicSetRow). `trailing` ends that row (the phone's help).
- */
 /** Adding a folder: its scanning, then its indexing, on one bar. */
 function IndexingBar({ id, name, unit, progress }: { id: string; name: string; unit: string; progress: MusicProgress }) {
   const { done, total } = progress
@@ -381,6 +374,14 @@ function IndexingBar({ id, name, unit, progress }: { id: string; name: string; u
   )
 }
 
+/**
+ * The Music Library's dock, below the sidebar where the colour picker docks:
+ * while a folder is added, one bar for its two phases, scanning and then
+ * indexing (MusicIndexing); what the last add could not do, until it is
+ * tapped away; the two groupings of the open set's songs; and last, as every
+ * dock ends, the open set's row (MusicSetRow). `trailing` ends that row (the
+ * phone's help).
+ */
 export function MusicLibraryDock({ grouping, onGroupingChange, groupingInRow = false, trailing }: {
   grouping: MusicSetListGrouping
   onGroupingChange: (grouping: MusicSetListGrouping) => void
@@ -394,6 +395,7 @@ export function MusicLibraryDock({ grouping, onGroupingChange, groupingInRow = f
 }) {
   const set = useOpenMusicSet()
   const indexing = useSyncExternalStore(subscribeMusicIndexing, readMusicIndexing)
+  const notice = useSyncExternalStore(subscribeMusicIndexing, readMusicAddNotice)
   const label = (option: MusicSetListGrouping) => (option === 'folder' ? 'Group the songs by folder' : 'Group the songs by artist')
   const pair = groupingInRow
     ? (['artist', 'folder'] as const).map((option) => (
@@ -417,6 +419,11 @@ export function MusicLibraryDock({ grouping, onGroupingChange, groupingInRow = f
           ? <IndexingBar id="music-library-indexing" name="Indexing" unit="Songs read" progress={indexing.indexing} />
           : <IndexingBar id="music-library-scanning" name="Scanning" unit="Folders listed" progress={indexing.scanning} />}
       </>) : null}
+      {notice ? (
+        <button type="button" className="options-curve-cell options-curve-button options-music-add-notice" onClick={() => publishMusicAddNotice(null)}>
+          <span role="alert">{notice}</span>
+        </button>
+      ) : null}
       {groupingInRow ? null : (
         <div className="options-curve-row options-music-set-list-dock-row" role="radiogroup" aria-label="Song grouping">
           {(['folder', 'artist'] as const).map((option) => (

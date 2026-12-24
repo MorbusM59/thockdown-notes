@@ -93,6 +93,13 @@ one level for the whole phone and cannot be crossfaded, so:
   volume alone.
 - **Schedule playback ends:** the phone goes back to where the listener had
   it, unless they changed it themselves meanwhile.
+- **The listener's own music or soundscape plays:** the schedule does not
+  set the phone. When theirs ends and the run enters from silence, the phone
+  is set then. A run that already sounded beside theirs has no such silence
+  and keeps the phone where it is until its next entry. Nor has a run a timer
+  crossfades theirs into: the phone stays where it is and the app's own
+  volume makes up the difference. A volume the run had set before the
+  listener began stays until the run ends, and is put back then.
 
 This holds through any chain of entries: each entry's loudness is reached
 as phone level times app level, with the phone at the highest level any
@@ -104,7 +111,8 @@ alarm BEFORE the sessions make their change, so every scheduled lane's gain
 holds, never above 1) is already the one that goes with the new phone level;
 the phone itself steps once the audio mixed with those gains reaches the ear
 (`AudioOutput.mixLeadSec`), so the step and the gain change are heard
-together. `ScheduleChainVolumeTest` walks a chain of three entries.
+together. Whether a run is heard at all, and alone, is asked of the two
+sessions each time (`DeviceVolume.runHeard`). `ScheduleChainVolumeTest` walks a chain of three entries.
 
 ## How a long crossfade is built
 

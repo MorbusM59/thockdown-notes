@@ -16,7 +16,8 @@ import java.util.List;
  *   schedule's state then (a run in progress plays) -- from an alarm,
  *   because the boot broadcast may not start the playback service;
  * - a change of the clock or the time zone: the alarm is armed again for
- *   the new time;
+ *   the new time, and when it is now another run's time (or no run's), the
+ *   schedule's state is applied as after a reboot;
  * - the listener granting exact alarms in the system settings (Android 12+)
  *   while the app is closed: the alarm can be armed now.
  *
@@ -50,7 +51,7 @@ public class ScheduleReceiver extends BroadcastReceiver {
                 }
             }
         } else if (SoundscapeSchedule.ACTION_APPLY_STATE.equals(action)) {
-            Transport.request(context, Transport.Source.SCHEDULE, Transport.Intent.RESTORE, "after boot or update", () -> {
+            Transport.request(context, Transport.Source.SCHEDULE, Transport.Intent.RESTORE, "after boot, update or a clock change", () -> {
                 session.applyScheduleState(true);
                 MusicSession.get(context).applySchedule(SoundscapeSession.HANDOVER_FADE_SEC);
             });
@@ -65,6 +66,16 @@ public class ScheduleReceiver extends BroadcastReceiver {
             }
         } else if (Intent.ACTION_BOOT_COMPLETED.equals(action) || Intent.ACTION_MY_PACKAGE_REPLACED.equals(action)) {
             SoundscapeSchedule.armApplyState(context);
+        } else if (Intent.ACTION_TIME_CHANGED.equals(action) || Intent.ACTION_TIMEZONE_CHANGED.equals(action)) {
+            if (SoundscapeSchedule.clockMovedRun(context)) {
+                // Applied in a moment, sound and phone volume together: the phone's moved here, by the
+                // new clock, would step under the run still playing by the old one.
+                SoundscapeSchedule.armApplyState(context);
+            }
+            // Nor when no run changed: a zone and a time changed together are told apart, the second with the change
+            // above still to come.
+            SoundscapeSchedule.arm(context);
+            return;
         }
         SoundscapeSchedule.settled(context);
     }

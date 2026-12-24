@@ -21,14 +21,16 @@ export interface CarSettings { music?: number; ambience?: number; timer?: number
 export interface NativeMusicPlugin {
   takeCarSettings(): Promise<CarSettings>
   addListener(event: 'carSetting', listener: (data: CarSettings) => void): Promise<PluginListenerHandle>
-  /** The system's folder picker: the tree chosen, its read grant kept across restarts. */
-  pickFolder(): Promise<{ uri?: string }>
-  /** The system's file picker, several audio files at once: each `{ uri, name }` chosen, its own read grant kept across restarts. */
-  pickFiles(): Promise<{ files: Array<{ uri: string; name: string }> }>
+  /** The system's folder picker: the tree chosen, none when the reader backs out. `held` is what the app may read already; `keepSources` keeps the pick. */
+  pickFolder(): Promise<{ uri?: string; held: string[] }>
+  /** The system's file picker, several audio files at once: each `{ uri, name }` chosen. `held` as for `pickFolder`. */
+  pickFiles(): Promise<{ files: Array<{ uri: string; name: string }>; held: string[] }>
+  /** Keeps the permission for each picked folder or file across restarts: all the app now holds, and how many of `uris` the system had no room for past its `limit`. */
+  keepSources(options: { uris: string[] }): Promise<{ held: string[]; leftOut: number; limit: number }>
   /** Give up a folder's or a file's kept grant. */
   releaseFolder(options: { uri: string }): Promise<void>
-  /** The subfolders and audio files in `folders` (document ids in the tree `uri`; none is its root), one step of walking it (folderScan.ts). */
-  listFolders(options: { uri: string; folders: string[] }): Promise<{ folders: string[]; paths: string[] }>
+  /** The subfolders and the files that may be songs, with their names, in `folders` (document ids in the tree `uri`; none is its root), one step of walking it (folderScan.ts). */
+  listFolders(options: { uri: string; folders: string[] }): Promise<{ folders: string[]; paths: string[]; names: string[] }>
   /** Byte ranges of songs, for the tag and duration readers (songFacts.ts): each `{ size, data }` (base64), `size` -1 for a file that cannot be read; `close` names songs finished with, closed after the reads. */
   readSongRanges(options: { reads: Array<{ path: string; offset: number; length: number }>; close: string[] }): Promise<{ results: Array<{ size: number; data?: string }> }>
   /** Close the songs at `paths`, or every song held when there are none. */
@@ -67,7 +69,7 @@ export interface NativeMusicPlugin {
   getState(): Promise<{ playing: boolean; channel: boolean }>
   /** The output's sample rate: the beat delay calibration's loop is decoded at it. */
   getOutputRate(): Promise<{ sampleRate: number }>
-  /** Play the calibration loop (base64 of interleaved 16-bit stereo at half scale, at the output's rate) over and over, heard alone; `loopHeard` reports it. */
+  /** Play the calibration loop (base64 of interleaved 16-bit stereo at half scale, at the output's rate) over and over, heard alone; `loopHeard` reports it. Leaving the app stops it. */
   playLoop(options: { pcm: string }): Promise<void>
   stopLoop(): Promise<void>
   /** The calibration loop's frame heard now (its first frame is 0). */
@@ -110,6 +112,8 @@ export interface ScannedSong {
   tagsVersion?: number
   embeddedTags?: import('@thockdown/visualizer/shared/audioTags').EmbeddedTags
   filePath: string
+  /** Its file name, where the path does not carry one (musicLibrary.ts's `namedSong`). */
+  fileName?: string
   title: string
   artist: string
   album: string

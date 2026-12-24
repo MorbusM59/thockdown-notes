@@ -306,7 +306,10 @@ final class MusicSession {
         setStoredStage(stageJson);
         if (!channelOn()) return;
         handler.removeCallbacks(endScheduledRun);
+        boolean handingOver = handoverFrom != null;
         dropRetiring();
+        // The run being crossfaded into is the listener's from here: it no longer holds the phone's volume.
+        if (handingOver) DeviceVolume.releaseAsIs(context);
         boolean adopting = scheduledRun;
         boolean opening = renderer == null;
         ListenerMusic resuming = opening ? released : null;
@@ -487,6 +490,8 @@ final class MusicSession {
 
     synchronized void pause() {
         homeRequest++;
+        // During the timer's crossfade into a run it is the listener's music that pauses: taken back first.
+        if (handoverFrom != null) timerFadeUndone();
         dropRetiring();
         PlaybackLog.add("music session: pause");
         if (output == null) return;
@@ -657,6 +662,7 @@ final class MusicSession {
             scheduledRun = true;
             scheduledSet = set;
             change(() -> scheduledChange(set, true), true, true, fadeSec, fadeSec);
+            DeviceVolume.runEntered(context, true);
             return;
         }
         if (output != null) {
@@ -690,7 +696,9 @@ final class MusicSession {
             scheduledRun = false;
             close();
             report();
+            return;
         }
+        DeviceVolume.runEntered(context, true);
     }
 
     /**
@@ -789,11 +797,10 @@ final class MusicSession {
         // silence (OutputLane.fadeOutThen): the lane is silent when it goes.
         Runnable closer = () -> {
             synchronized (MusicSession.this) {
-                if (!retiring.remove(self[0])) return;
-                boolean handedOver = handoverFrom == self[0];
-                if (handedOver) handoverFrom = null;
+                // A timer's handover may still be undone, silent already or not (a halt silences it early):
+                // it closes when the timer runs out (timerExpired).
+                if (handoverFrom == self[0] || !retiring.remove(self[0])) return;
                 closeLater(oldRenderer, oldLane);
-                if (handedOver) report();
             }
         };
         self[0] = new Retiring(oldRenderer, oldLane, closer);
@@ -934,6 +941,8 @@ final class MusicSession {
         }
         scheduledRun = true;
         scheduledSet = run.setId;
+        // Crossfaded into rather than entered from silence: the phone stays where it is, and the run's gain is set for that.
+        if (run.entryId != null) DeviceVolume.holdAsIs(context, run.entryId);
         handoverFrom = crossfadeTo(run.setId, fadeSec, volume);
     }
 
@@ -952,6 +961,7 @@ final class MusicSession {
             output.setFade(1f, Fades.SHORT_SEC);
             scheduledRun = false;
             scheduledSet = null;
+            DeviceVolume.releaseAsIs(context);
             report();
             return;
         }
@@ -962,7 +972,9 @@ final class MusicSession {
     synchronized void timerExpired() {
         if (handoverFrom != null) {
             // Already crossfaded into the run, which simply plays on.
+            Retiring over = handoverFrom;
             handoverFrom = null;
+            over.lane.fadeOutThen(Fades.INSTANT_SEC, over.closer);
             report();
             return;
         }
@@ -981,6 +993,16 @@ final class MusicSession {
         stage = stageJson;
         // Behind the change: a write waits for the disk, and the sound would wait with it.
         WRITER.execute(() -> write(STAGE_FILE, stageJson));
+    }
+
+    /** Whether the listener's own music plays: not paused, and not a scheduled run (DeviceVolume). */
+    synchronized boolean listenerPlays() {
+        return handoverFrom != null || (output != null && !scheduledRun && !output.isPaused());
+    }
+
+    /** Whether a scheduled run plays. */
+    synchronized boolean runPlays() {
+        return output != null && scheduledRun;
     }
 
     /** Whether there is music, playing or paused, in the mix (the service and its controls follow it). */
@@ -1404,7 +1426,7 @@ final class MusicSession {
     /** The timer counts the listener's music too (SoundscapeSession.musicChanged); told on a change only, posted so the two sessions' locks are never held together. */
     private void followTimer() {
         // A handover under way is still the listener's music until the timer ends.
-        boolean now = handoverFrom != null || (output != null && !scheduledRun && !output.isPaused());
+        boolean now = listenerPlays();
         if (now == toldTimer) return;
         toldTimer = now;
         handler.post(() -> SoundscapeSession.get(context).musicChanged(now));

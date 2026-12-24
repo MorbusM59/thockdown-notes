@@ -132,6 +132,8 @@ final class AudioOutput {
      */
     long mixedFrames = 0;
     private long trackBase = 0;
+    /** Frames the current track has played, counted past the 32 bits its playback head has (`head`). */
+    private long headFrames = 0;
     /** System.nanoTime when the track last began playing (created, resumed or rebuilt): a timestamp from before it is stale. */
     private long playedNanos = 0;
     /** The track's allocated capacity, which the deep depth uses whole. */
@@ -383,6 +385,8 @@ final class AudioOutput {
         }
         if (output == null) return false;
         synchronized (output) {
+            // Halted, nothing is heard: every silence waited for is here.
+            if (output.halted) return false;
             for (OutputLane lane : output.lanes) if (lane.fadingOut()) return true;
             return false;
         }
@@ -430,6 +434,23 @@ final class AudioOutput {
         synchronized (output) {
             return !output.halted && !output.allHolding();
         }
+    }
+
+    /** Whether anything plays, heard or halted: an output exists and some lane does not hold. */
+    static boolean anyPlaying() {
+        AudioOutput output;
+        synchronized (AudioOutput.class) {
+            output = shared;
+        }
+        if (output == null) return false;
+        synchronized (output) {
+            return !output.allHolding();
+        }
+    }
+
+    /** This output's own `isHalted`, for its lanes. Called with this locked. */
+    boolean haltedNow() {
+        return halted;
     }
 
     /** Halt (true) or resume (false) everything the output plays; AudioConnection's. */
@@ -578,7 +599,7 @@ final class AudioOutput {
         // The cut: the volume to zero first, which the platform's mixer ramps (see THE SEAM).
         track.setVolume(0f);
         track.pause();
-        long heard = trackBase + (track.getPlaybackHeadPosition() & 0xffffffffL);
+        long heard = heardMixed();
         track.flush();
         track.setVolume(1f);
         if (heard < mixedFrames) {
@@ -586,7 +607,7 @@ final class AudioOutput {
             for (OutputLane lane : lanes) lane.rewindTo(mixedFrames);
         }
         // A flush starts the head from zero.
-        trackBase = mixedFrames;
+        countFromHere();
         boolean route = routeChangeWanted;
         routeChangeWanted = false;
         if (offloaded != (deep() && offloadSupported)) {
@@ -651,7 +672,7 @@ final class AudioOutput {
             retired = track;
             retiredUntilNanos = System.nanoTime() + 1_000_000_000L;
             track = buildTrack();
-            trackBase = mixedFrames;
+            countFromHere();
             play(track);
             PlaybackLog.add("output: handed over to a new track, state " + track.getPlayState() + ", offloaded " + offloaded + ", background " + background);
         } else {
@@ -705,19 +726,15 @@ final class AudioOutput {
      * includes what the device and the route (a Bluetooth headset) hold, or,
      * before the track has one, from its playback head, which does not.
      */
-    long heardNanos(long mixedFrame) {
-        AudioTrack current;
-        long base;
-        long played;
-        synchronized (this) {
-            current = track;
-            base = trackBase;
-            played = playedNanos;
-        }
+    synchronized long heardNanos(long mixedFrame) {
+        // Read under the lock, as every reading of the track is: the writer releases and replaces it under it.
+        if (trackReleased) return System.nanoTime();
         AudioTimestamp stamp = new AudioTimestamp();
-        boolean stamped = current.getTimestamp(stamp);
-        long head = current.getPlaybackHeadPosition() & 0xffffffffL;
-        return heardNanos(mixedFrame - base, stamped, stamp.nanoTime, stamp.framePosition, played, head, System.nanoTime(), sampleRate);
+        boolean stamped = track.getTimestamp(stamp);
+        long head = head();
+        // The stamp's frame has the head's 32 bits, so it is taken as the count nearest the head.
+        long stampFrame = extend(head, (int) stamp.framePosition);
+        return heardNanos(mixedFrame - trackBase, stamped, stamp.nanoTime, stampFrame, playedNanos, head, System.nanoTime(), sampleRate);
     }
 
     /**
@@ -764,9 +781,10 @@ final class AudioOutput {
         } catch (InterruptedException ignored) {
             Thread.currentThread().interrupt();
         }
-        track.stop();
-        track.release();
         synchronized (this) {
+            track.stop();
+            track.release();
+            trackReleased = true;
             releaseRetired();
         }
     }
@@ -801,9 +819,36 @@ final class AudioOutput {
         }
     }
 
+    /** The output closed and its track is gone: a lane still read then (its session closing) has nothing to read. */
+    private boolean trackReleased = false;
+
+    /** The current track counts from the next frame mixed: it is new, or was flushed. Called with this locked. */
+    private void countFromHere() {
+        trackBase = mixedFrames;
+        headFrames = 0;
+    }
+
+    /**
+     * Frames the current track has played. Its own count has 32 bits and
+     * wraps after a day (24 h 51 min at 48 kHz) of playing without a flush;
+     * read as it is, everything past the wrap looked queued for another day,
+     * so the sound stopped. Called with this locked, and far more often than
+     * the half wrap `extend` needs (every block mixed reads it).
+     */
+    private long head() {
+        if (!trackReleased) headFrames = extend(headFrames, track.getPlaybackHeadPosition());
+        return headFrames;
+    }
+
+    /** The count whose low 32 bits are `low32` and which lies nearest `previous`, never below 0. */
+    static long extend(long previous, int low32) {
+        long near = previous + (low32 - (int) previous);
+        return near < 0 ? near + (1L << 32) : near;
+    }
+
     /** The mixed count the track's head has reached. Called with this locked. */
     long heardMixed() {
-        return trackBase + (track.getPlaybackHeadPosition() & 0xffffffffL);
+        return trackBase + head();
     }
 
     /** The earliest marker a lane waits to hear (OutputLane's `reportAt`), or -1. Called with this locked. */
@@ -831,7 +876,7 @@ final class AudioOutput {
 
     /** Frames handed to the track and not yet played. */
     private long queuedFrames() {
-        return (mixedFrames - trackBase) - (track.getPlaybackHeadPosition() & 0xffffffffL);
+        return (mixedFrames - trackBase) - head();
     }
 
     private boolean allHolding() {
@@ -859,6 +904,8 @@ final class AudioOutput {
                         // What the device still held would be heard on the route the system moved to.
                         haltFlushed = true;
                         resync(false);
+                        // Nothing is heard from here: whatever waited for silence has it.
+                        for (OutputLane lane : lanes) lane.silencedByHalt();
                         announceHalt();
                     }
                     track.pause();
@@ -939,16 +986,21 @@ final class AudioOutput {
                 // A write the track held for over a second: it is not consuming (the playback log's question is whether it ever plays).
                 if (blockedMs > 1000) PlaybackLog.add("output: a write blocked " + blockedMs + " ms, track state " + track.getPlayState() + ", offloaded " + offloaded);
                 if (written < 0) {
-                    try {
-                        track.release();
-                    } catch (RuntimeException ignored) {
-                        // Already unusable; it is being replaced.
-                    }
-                    AudioTrack rebuilt = buildTrack();
+                    AudioTrack rebuilt;
+                    // Released and replaced in one step: another thread asking when a frame is
+                    // heard (heardNanos) reads the track under this lock, and never a released one.
                     synchronized (this) {
-                        // The dropped block's frames never reached a track: the new one starts after them.
-                        trackBase = mixedFrames;
+                        // The last lane left meanwhile: the output is closing, and nothing would release a new track.
+                        if (!running) return;
+                        try {
+                            track.release();
+                        } catch (RuntimeException ignored) {
+                            // Already unusable; it is being replaced.
+                        }
+                        rebuilt = buildTrack();
                         track = rebuilt;
+                        // The dropped block's frames never reached a track: the new one starts after them.
+                        countFromHere();
                         // Invalidated: most often the route changed under it.
                         openSeam(ROUTE_SETTLE_SEC);
                     }

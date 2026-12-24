@@ -10,11 +10,14 @@ function fakeTree(breadth: number, depth: number, songs: number) {
     async listFolders({ folders }: { uri: string; folders: string[] }) {
       calls.push(folders)
       const parents = folders.length === 0 ? [''] : folders
-      const out = { folders: [] as string[], paths: [] as string[] }
+      const out = { folders: [] as string[], paths: [] as string[], names: [] as string[] }
       for (const parent of parents) {
         const level = parent === '' ? 0 : parent.split('/').length
         if (level < depth) for (let i = 0; i < breadth; i += 1) out.folders.push(parent === '' ? `${i}` : `${parent}/${i}`)
-        else for (let i = 0; i < songs; i += 1) out.paths.push(`${parent}/song${i}.mp3`)
+        else for (let i = 0; i < songs; i += 1) {
+          out.paths.push(`${parent}/song${i}.mp3`)
+          out.names.push(`song${i}.mp3`)
+        }
       }
       return out
     },
@@ -58,7 +61,7 @@ describe('scanFolder', () => {
   it('walks a large tree in small steps, the bar following scanning the whole time, then indexing, song by song', async () => {
     const { plugin, calls, rounds, open, closed, maxOpen } = fakeTree(8, 3, 7) // 585 folders, 3584 songs, about the size of a real library
     const progress: MusicIndexing[] = []
-    const scan = await scanFolder(plugin, 'tree', new Set(), (step) => progress.push(step), () => {})
+    const scan = await scanFolder(plugin, 'tree', null, new Set(), (step) => progress.push(step), () => {})
     expect(scan.paths).toHaveLength(3584)
     expect(scan.added).toHaveLength(3584)
     expect(calls.every((folders) => folders.length <= LIST_BATCH)).toBe(true)
@@ -91,7 +94,7 @@ describe('scanFolder', () => {
     const { plugin } = fakeTree(2, 1, 5)
     const known = new Set(['0/song0.mp3', '0/song1.mp3', '1/song4.mp3'])
     const progress: MusicIndexing[] = []
-    const scan = await scanFolder(plugin, 'tree', known, (step) => progress.push(step), () => {})
+    const scan = await scanFolder(plugin, 'tree', null, known, (step) => progress.push(step), () => {})
     expect(scan.paths).toHaveLength(10)
     expect(scan.added.map((song) => song.filePath).sort()).toEqual(scan.paths.filter((path) => !known.has(path)).sort())
     expect(progress.find((step) => step.indexing !== null)!.indexing).toEqual({ done: 3, total: 10 })
@@ -103,7 +106,7 @@ describe('scanFolder', () => {
     const known = new Set(['0/song0.mp3', '1/song4.mp3'])
     const handed: Array<{ paths: number; added: string[]; indexed: number }> = []
     let indexed = 0
-    await scanFolder(plugin, 'tree', known, (step) => { indexed = step.indexing?.done ?? 0 }, (paths, added) => {
+    await scanFolder(plugin, 'tree', null, known, (step) => { indexed = step.indexing?.done ?? 0 }, (paths, added) => {
       handed.push({ paths: paths.length, added: added.map((song) => song.filePath), indexed })
     })
     // First the whole tree's paths, before any song is read; then one call per new song, each before its count is published.
@@ -115,7 +118,26 @@ describe('scanFolder', () => {
   it('a folder whose songs are all known ends with both bars full', async () => {
     const { plugin } = fakeTree(1, 1, 3)
     const progress: MusicIndexing[] = []
-    await scanFolder(plugin, 'tree', new Set(['0/song0.mp3', '0/song1.mp3', '0/song2.mp3']), (step) => progress.push(step), () => {})
+    await scanFolder(plugin, 'tree', null, new Set(['0/song0.mp3', '0/song1.mp3', '0/song2.mp3']), (step) => progress.push(step), () => {})
     expect(progress.at(-1)).toEqual({ scanning: { done: 2, total: 2 }, indexing: { done: 3, total: 3 } })
+  })
+
+  it('takes a song by its file name where the provider names documents by number, and leaves other files out', async () => {
+    const plugin = {
+      async listFolders() {
+        return {
+          folders: [],
+          paths: ['content://p/tree/t/document/audio%3A7', 'content://p/tree/t/document/audio%3A8', 'content://p/tree/t/document/audio%3A9'],
+          names: ['Low Tide.ape', 'notes.pdf', ''],
+        }
+      },
+      async readSongRanges({ reads }: { reads: Array<{ path: string; offset: number; length: number }>; close: string[] }) {
+        return { results: reads.map(() => ({ size: -1 })) }
+      },
+      async closeSongs() {},
+    }
+    const scan = await scanFolder(plugin, 'tree', null, new Set(), () => {}, () => {})
+    expect(scan.added).toHaveLength(1)
+    expect(scan.added[0]).toMatchObject({ filePath: 'content://p/tree/t/document/audio%3A7', fileName: 'Low Tide.ape', title: 'Low Tide' })
   })
 })
