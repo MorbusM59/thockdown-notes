@@ -25,7 +25,8 @@
    theirs (12px in an 18px box, audio.css): the chip follows the dock's width,
    and on the desktop's narrow sidebar a fixed icon filled it edge to edge.
    On the phone the chip is tall enough that the fixed size is the smaller. */
-.sidebar-plain-dock .soundkeeper-dashboard-dock > * {
+.sidebar-plain-dock .soundkeeper-dashboard-dock > *,
+.sidebar-plain-dock .soundkeeper-dock-playback > * {
   width:        100%;
   height:       100%;
   min-width:    0;
@@ -35,7 +36,7 @@
 
 .sidebar-plain-dock .soundkeeper-dashboard-dock > .soundkeeper-dock-full,
 .sidebar-plain-dock .soundkeeper-dashboard-dock > .soundkeeper-dock-info,
-.sidebar-plain-dock .soundkeeper-dashboard-dock > .soundkeeper-dock-transport {
+.sidebar-plain-dock .soundkeeper-dashboard-dock .soundkeeper-dock-transport {
   font-size: var(--soundkeeper-dock-icon-size, var(--btn-large-icon-size));
 }
 
@@ -169,7 +170,7 @@
    number is 1.28em (Nova Mono) and the widest unit 2.28em x 0.6 = 1.37em
    ("hours" in Geo), so the width is divided by 1.4: the largest size that
    keeps the margin in every font. */
-.sidebar-plain-dock .soundkeeper-dashboard-dock > .soundkeeper-dock-transport {
+.sidebar-plain-dock .soundkeeper-dashboard-dock .soundkeeper-dock-transport {
   container-type: size;
 }
 .soundkeeper-dock-transport-time {
@@ -185,7 +186,19 @@
   font-size: 0.6em;
 }
 
-/* The desktop's soundstage grid: the six factory soundstages, three to a half row. */
+/* Keep the shared row numbers while removing the phone's slider row and gap. */
+.soundkeeper-dashboard-dock[data-desktop] {
+  grid-template-rows: 0;
+  margin-top: calc(-1 * var(--toolbar-options-gap));
+}
+
+.soundkeeper-dock-playback {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: var(--toolbar-options-gap);
+}
+
+.soundkeeper-dock-tools,
 .soundkeeper-dock-stages {
   display:               grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -196,6 +209,7 @@
   container-type:        size;
 }
 
+.sidebar-plain-dock .soundkeeper-dock-tools > *,
 .sidebar-plain-dock .soundkeeper-dock-stages > * {
   font-size:    min(18px, 28cqh);
   width:        100%;

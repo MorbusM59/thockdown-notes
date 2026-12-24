@@ -365,8 +365,7 @@ function PlayPresetFace({ preset, row }: { preset: PlayPreset; row: PlayPresetRo
  * place in dockGrid.ts's `DOCK`, rows top to bottom:
  *
  *   1      phone: music volume (4 chips), OPTIONS (2), the AUDIO OUTPUT (2),
- *          soundscape volume (4); desktop: music volume (5), the TIMER (2),
- *          soundscape volume (5)
+ *          soundscape volume (4). Desktop omits this row.
  *   2-3    SONG SETS (2 x 2), the title field (8 x 2: title, then
  *          "artist (album)", one line each), SOUNDSCAPES (2 x 2)
  *   4      FILTER and SORT under them (desktop: Mix and the order); between
@@ -377,9 +376,8 @@ function PlayPresetFace({ preset, row }: { preset: PlayPreset; row: PlayPresetRo
  *   6-7    phone: VISUALIZER (2 x 2, starts it), schedule
  *          over layouts, PREVIOUS (1 x 2), the PLAY button (2 x 2), NEXT
  *          (1 x 2), timer over soundstages, info; desktop (no `phone`):
- *          VISUALIZER (2 x 2, a toggle), SCHEDULE (2 x 2), previous, play,
- *          next, and the six factory soundstages as a 3 x 2 grid (4 x 2),
- *          each half a row tall and three quarters of a cell wide
+ *          eight columns: output beside timer over schedule (2), previous,
+ *          play (2), next, and six soundstages in a 3 x 2 grid (2)
  *
  * PREVIOUS and NEXT step one song on a tap, and on a hold one folder or one
  * artist in folder or artist order (SongStepButton).
@@ -460,9 +458,7 @@ export function DashboardDock({ page, onOpenPool, timeLeftMs, timer, onTimerTogg
   stageChoices: readonly DockChoice[]
   /**
    * The phone's bottom rows: layouts, the soundstage toggle and the info dock. Absent
-   * on the desktop, where layouts and tooltips live outside the Soundkeeper, the
-   * timer sits between the volumes, and the bottom row is the visualizer,
-   * schedule, play and the soundstage grid.
+   * on the desktop, where layouts and tooltips live outside the Soundkeeper.
    */
   phone?: PhoneDockRow
   /** The play presets a hold of play shows (both apps). */
@@ -470,7 +466,7 @@ export function DashboardDock({ page, onOpenPool, timeLeftMs, timer, onTimerTogg
   /**
    * The VISUALIZER button (rows 6-7, first): whether the visualizer is up, and
    * what a press does. The phone's starts it (its modes are on the Visualizer
-   * tab); the desktop's enters or leaves it, as the music bar's and F5 do.
+   * tab). Desktop uses the music bar and F5.
    */
   visualizer: { active: boolean; onToggle: () => void }
   /** The schedule is on; it plays now (it is what is heard). */
@@ -546,10 +542,38 @@ export function DashboardDock({ page, onOpenPool, timeLeftMs, timer, onTimerTogg
   // desktop filters from its search bar, so there row 4 is always the
   // position: its chips are Mix and the order (DesktopPlayOrder).
   const row4 = !phone ? 'position' : sorting ? 'sort' : filtering ? 'filter' : 'position'
-  const steps = stepsAndPlay(phone !== undefined && folds.bottom !== 'playback')
+  const steps = phone ? stepsAndPlay(folds.bottom !== 'playback') : { previous: at(1, 3), play: at(1, 4, 2), next: at(1, 6) }
   const bottomChoices = !phone ? [] : folds.bottom === 'layouts' ? phone.layoutChoices : folds.bottom === 'soundstages' ? stageChoices : []
   const toggleMusicChannel = () => switchMusicChannel(!musicChannel, heard)
-  // The timer's button: over the soundstage toggle on the phone, between the volumes on the desktop.
+  const scheduleButton = (
+    <TapHoldButton
+      hold="confirm"
+      style={phone ? DOCK.leadUpper : at(2, 2, 2)}
+      active={scheduleHeard}
+      dimmed={!schedule}
+      label={scheduleHeard
+        ? 'Schedule playing: tap or hold to switch it off'
+        : `Schedule ${schedule ? 'on' : 'off'}: hold to switch it ${schedule ? 'off' : 'on'}`}
+      onTap={() => { if (scheduleHeard) onScheduleToggle() }}
+      onHold={onScheduleToggle}
+    >
+      <span className="fa-solid fa-clock" aria-hidden="true" />
+    </TapHoldButton>
+  )
+  const outputButton = (
+    <button
+      type="button"
+      className={`${CHIP}${page === 'outputs' ? ' is-active' : ''}${disconnected ? ' is-dimmed' : ''}`}
+      style={phone ? DOCK.trailTop : at(1, 1, 1, 2)}
+      aria-pressed={page === 'outputs'}
+      aria-label={page === 'outputs'
+        ? 'Close the audio outputs'
+        : `Audio output: ${disconnected ? 'disconnected' : activeOutput?.name ?? 'the system\'s'}. Tap to choose one`}
+      onClick={() => toggleDashboardPage('outputs')}
+    >
+      {activeOutput ? <AudioOutputIcon kind={activeOutput.kind} /> : <span className="fa-solid fa-volume-high" aria-hidden="true" />}
+    </button>
+  )
   const timerButton = (style: CSSProperties) => (
     <TapHoldButton
       hold="confirm"
@@ -564,56 +588,47 @@ export function DashboardDock({ page, onOpenPool, timeLeftMs, timer, onTimerTogg
     </TapHoldButton>
   )
   return (
-    <div className="soundkeeper-dashboard-dock" role="group" aria-label="Dashboard">
-      <div className="soundkeeper-dock-slider" style={DOCK.leadSlider}>
-        <CompactScrollbarSlider
-          id="mobile-dashboard-music-volume"
-          value={Math.round((nowPlaying.levels?.volume ?? 1) * 100)}
-          min={0}
-          max={100}
-          step={1}
-          trackLabel="music"
-          ariaLabel="Music volume"
-          formatValue={(value) => `${value}%`}
-          onCommit={(value) => nowPlaying.setLevel('volume', value / 100)}
-        />
-      </div>
-      {phone ? <button
-        type="button"
-        className={`${CHIP}${page === 'options' ? ' is-active' : ''}`}
-        style={DOCK.leadTop}
-        aria-pressed={page === 'options'}
-        aria-label={page === 'options' ? 'Close the options' : 'Options'}
-        onClick={() => toggleDashboardPage('options')}
-      >
-        <span className="fa-solid fa-gear" aria-hidden="true" />
-      </button> : timerButton(DOCK.leadTop)}
-      <button
-        type="button"
-        className={`${CHIP}${page === 'outputs' ? ' is-active' : ''}${disconnected ? ' is-dimmed' : ''}`}
-        style={DOCK.trailTop}
-        aria-pressed={page === 'outputs'}
-        aria-label={page === 'outputs'
-          ? 'Close the audio outputs'
-          : `Audio output: ${disconnected ? 'disconnected' : activeOutput?.name ?? 'the system\'s'}. Tap to choose one`}
-        onClick={() => toggleDashboardPage('outputs')}
-      >
-        {activeOutput ? <AudioOutputIcon kind={activeOutput.kind} /> : <span className="fa-solid fa-volume-high" aria-hidden="true" />}
-      </button>
-      <div className="soundkeeper-dock-slider" style={DOCK.trailSlider}>
-        <CompactScrollbarSlider
-          id="mobile-dashboard-soundscape-volume"
-          value={Math.round(soundscapeVolume * 100)}
-          min={0}
-          max={100}
-          step={1}
-          trackLabel="soundscape"
-          ariaLabel="Soundscape volume"
-          formatValue={(value) => `${value}%`}
-          onCommit={(value) => onSoundscapeVolume(value / 100)}
-          onDraggingChange={onSoundscapeVolumeDragging}
-        />
-      </div>
+    <div className="soundkeeper-dashboard-dock" data-desktop={!phone || undefined} role="group" aria-label="Dashboard">
+      {phone && <>
+        <div className="soundkeeper-dock-slider" style={DOCK.leadSlider}>
+          <CompactScrollbarSlider
+            id="mobile-dashboard-music-volume"
+            value={Math.round((nowPlaying.levels?.volume ?? 1) * 100)}
+            min={0}
+            max={100}
+            step={1}
+            trackLabel="music"
+            ariaLabel="Music volume"
+            formatValue={(value) => `${value}%`}
+            onCommit={(value) => nowPlaying.setLevel('volume', value / 100)}
+          />
+        </div>
+        <button
+          type="button"
+          className={`${CHIP}${page === 'options' ? ' is-active' : ''}`}
+          style={DOCK.leadTop}
+          aria-pressed={page === 'options'}
+          aria-label={page === 'options' ? 'Close the options' : 'Options'}
+          onClick={() => toggleDashboardPage('options')}
+        >
+          <span className="fa-solid fa-gear" aria-hidden="true" />
+        </button>
+        {outputButton}
+        <div className="soundkeeper-dock-slider" style={DOCK.trailSlider}>
+          <CompactScrollbarSlider
+            id="mobile-dashboard-soundscape-volume"
+            value={Math.round(soundscapeVolume * 100)}
+            min={0}
+            max={100}
+            step={1}
+            trackLabel="soundscape"
+            ariaLabel="Soundscape volume"
+            formatValue={(value) => `${value}%`}
+            onCommit={(value) => onSoundscapeVolume(value / 100)}
+            onDraggingChange={onSoundscapeVolumeDragging}
+          />
+        </div>
+      </>}
 
       <TapHoldButton
         hold="confirm"
@@ -745,88 +760,88 @@ export function DashboardDock({ page, onOpenPool, timeLeftMs, timer, onTimerTogg
             )
           })}
         </DockHoldRow>
-      ) : (<>
-        <button
-          type="button"
-          className={`${CHIP} soundkeeper-dock-full${visualizer.active ? ' is-active' : ''}`}
-          style={DOCK.leadCorner}
-          aria-pressed={phone ? undefined : visualizer.active}
-          aria-label={visualizer.active ? 'Leave the visualizer' : 'Start the visualizer'}
-          onClick={visualizer.onToggle}
-        >
-          <span className="fa-solid fa-eye" aria-hidden="true" />
-        </button>
-        <TapHoldButton
-          hold="confirm"
-          className={phone ? '' : 'soundkeeper-dock-full'}
-          style={phone ? DOCK.leadUpper : at(6, 3, 2, 2)}
-          active={scheduleHeard}
-          dimmed={!schedule}
-          label={scheduleHeard
-            ? 'Schedule playing: tap or hold to switch it off'
-            : `Schedule ${schedule ? 'on' : 'off'}: hold to switch it ${schedule ? 'off' : 'on'}`}
-          onTap={() => { if (scheduleHeard) onScheduleToggle() }}
-          onHold={onScheduleToggle}
-        >
-          <span className="fa-solid fa-clock" aria-hidden="true" />
-        </TapHoldButton>
-        <SongStepButton direction={-1} playMode={playMode} style={steps.previous} />
-        <TapHoldButton
-          hold="confirm"
-          className="soundkeeper-dock-transport"
-          style={steps.play}
-          active={heard && !disconnected}
-          label={disconnected
-            ? 'Disconnected: tap to resume on the output available, hold for the play presets'
-            : `${heard ? `Pause${timeLeftMs !== null ? `, ${remainingText(timeLeftMs)} left` : ''}` : 'Play'}: hold for the play presets`}
-          onTap={() => { toggleMix(heard, onSoundscapeTransport, onPause) }}
-          onHold={() => setDockFolds({ presets: true })}
-        >
-          {disconnected
-            ? <span className="fa-solid fa-link-slash" aria-hidden="true" />
-            : heard && timeLeftMs !== null
-              ? <CountdownFace ms={timeLeftMs} />
-              : <span className={`fa-solid ${heard ? 'fa-pause' : 'fa-play'}`} aria-hidden="true" />}
-        </TapHoldButton>
-        <SongStepButton direction={1} playMode={playMode} style={steps.next} />
-        {phone ? <>
-        {timerButton(DOCK.trailUpper)}
-        {folds.bottom === 'soundstages' ? null : <button
-          type="button"
-          className={`${CHIP}${folds.bottom === 'layouts' ? ' is-active' : ''}`}
-          style={DOCK.leadLower}
-          aria-pressed={folds.bottom === 'layouts'}
-          aria-label={phone.layoutLabel}
-          onClick={() => toggleDockBottom('layouts')}
-        >
-          {phone.layoutFace}
-        </button>}
-        {bottomChoices.map((choice, index) => <ChoiceChip key={choice.id} choice={choice} style={foldChoice(folds.bottom === 'layouts' ? 'leadLower' : 'trailLower', index)} />)}
-        {folds.bottom === 'layouts' ? null : <button
-          type="button"
-          className={`${CHIP}${folds.bottom === 'soundstages' ? ' is-active' : ''}`}
-          style={DOCK.trailLower}
-          aria-pressed={folds.bottom === 'soundstages'}
-          aria-label={phone.stageLabel}
-          onClick={() => toggleDockBottom('soundstages')}
-        >
-          {phone.stageFace}
-        </button>}
-        {phone.onInfoHold ? (
-          <TapHoldButton className="soundkeeper-dock-info" style={DOCK.trailCorner} active={phone.info}
-            label={phone.info ? 'Close help' : 'Help'}
-            hold="confirm" onTap={phone.onInfoToggle} onHold={phone.onInfoHold}>
-            <span className="fa-solid fa-circle-info" aria-hidden="true" />
+      ) : (
+        <PlaybackRow desktop={!phone}>
+          {phone ? <>
+            <button
+              type="button"
+              className={`${CHIP} soundkeeper-dock-full${visualizer.active ? ' is-active' : ''}`}
+              style={DOCK.leadCorner}
+              aria-label={visualizer.active ? 'Leave the visualizer' : 'Start the visualizer'}
+              onClick={visualizer.onToggle}
+            >
+              <span className="fa-solid fa-eye" aria-hidden="true" />
+            </button>
+            {scheduleButton}
+          </> : (
+            <div className="soundkeeper-dock-tools" style={at(1, 1, 2)}>
+              {outputButton}
+              {timerButton(at(1, 2, 2))}
+              {scheduleButton}
+            </div>
+          )}
+          <SongStepButton direction={-1} playMode={playMode} style={steps.previous} />
+          <TapHoldButton
+            hold="confirm"
+            className="soundkeeper-dock-transport"
+            style={steps.play}
+            active={heard && !disconnected}
+            label={disconnected
+              ? 'Disconnected: tap to resume on the output available, hold for the play presets'
+              : `${heard ? `Pause${timeLeftMs !== null ? `, ${remainingText(timeLeftMs)} left` : ''}` : 'Play'}: hold for the play presets`}
+            onTap={() => { toggleMix(heard, onSoundscapeTransport, onPause) }}
+            onHold={() => setDockFolds({ presets: true })}
+          >
+            {disconnected
+              ? <span className="fa-solid fa-link-slash" aria-hidden="true" />
+              : heard && timeLeftMs !== null
+                ? <CountdownFace ms={timeLeftMs} />
+                : <span className={`fa-solid ${heard ? 'fa-pause' : 'fa-play'}`} aria-hidden="true" />}
           </TapHoldButton>
-        ) : <DockInfoButton active={phone.info} onToggle={phone.onInfoToggle} style={DOCK.trailCorner} />}
-        </> : (
-          <div className="soundkeeper-dock-stages" style={at(6, 9, 4, 2)} role="group" aria-label="Soundstage">
-          {stageChoices.map((choice) => <ChoiceChip key={choice.id} choice={choice} />)}
-        </div>
-        )}
-      </>)}
+          <SongStepButton direction={1} playMode={playMode} style={steps.next} />
+          {phone ? <>
+            {timerButton(DOCK.trailUpper)}
+            {folds.bottom === 'soundstages' ? null : <button
+              type="button"
+              className={`${CHIP}${folds.bottom === 'layouts' ? ' is-active' : ''}`}
+              style={DOCK.leadLower}
+              aria-pressed={folds.bottom === 'layouts'}
+              aria-label={phone.layoutLabel}
+              onClick={() => toggleDockBottom('layouts')}
+            >
+              {phone.layoutFace}
+            </button>}
+            {bottomChoices.map((choice, index) => <ChoiceChip key={choice.id} choice={choice} style={foldChoice(folds.bottom === 'layouts' ? 'leadLower' : 'trailLower', index)} />)}
+            {folds.bottom === 'layouts' ? null : <button
+              type="button"
+              className={`${CHIP}${folds.bottom === 'soundstages' ? ' is-active' : ''}`}
+              style={DOCK.trailLower}
+              aria-pressed={folds.bottom === 'soundstages'}
+              aria-label={phone.stageLabel}
+              onClick={() => toggleDockBottom('soundstages')}
+            >
+              {phone.stageFace}
+            </button>}
+            {phone.onInfoHold ? (
+              <TapHoldButton className="soundkeeper-dock-info" style={DOCK.trailCorner} active={phone.info}
+                label={phone.info ? 'Close help' : 'Help'}
+                hold="confirm" onTap={phone.onInfoToggle} onHold={phone.onInfoHold}>
+                <span className="fa-solid fa-circle-info" aria-hidden="true" />
+              </TapHoldButton>
+            ) : <DockInfoButton active={phone.info} onToggle={phone.onInfoToggle} style={DOCK.trailCorner} />}
+          </> : (
+            <div className="soundkeeper-dock-stages" style={at(1, 7, 2)} role="group" aria-label="Soundstage">
+              {stageChoices.map((choice) => <ChoiceChip key={choice.id} choice={choice} />)}
+            </div>
+          )}
+        </PlaybackRow>
+      )}
     </div>
   )
+}
+
+function PlaybackRow({ desktop, children }: { desktop: boolean; children: ReactNode }) {
+  return desktop ? <div className="soundkeeper-dock-playback" style={at(6, 1, 12, 2)}>{children}</div> : <>{children}</>
 }
 
 /**

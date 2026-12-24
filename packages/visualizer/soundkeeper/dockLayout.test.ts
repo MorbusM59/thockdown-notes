@@ -147,6 +147,20 @@ describe('the dashboard dock as drawn', () => {
     // a "+" saves into its slot, which then shows a face and is the one in
     // force; a press outside the row returns the rows.
     const dock = page.locator(DOCK).first()
+    expect(await dock.locator('.soundkeeper-dock-slider').evaluateAll(nodes => nodes.map(node => node.getAttribute('aria-label')))).toEqual(['Song position'])
+    expect(await dock.locator('button[aria-label*="visualizer"]').count()).toBe(0)
+    const rowBoxes = await dock.locator('.soundkeeper-dock-playback').evaluate((row) => {
+      const gap = parseFloat(getComputedStyle(row).columnGap)
+      const bounds = row.getBoundingClientRect()
+      const unit = (bounds.width + gap) / 8
+      return [...row.children].map((child) => {
+        const box = child.getBoundingClientRect()
+        return [Math.round((box.x - bounds.x) / unit), Math.round((box.width + gap) / unit)]
+      })
+    })
+    expect(rowBoxes).toEqual([[0, 2], [2, 1], [3, 2], [5, 1], [6, 2]])
+    expect(await dock.locator('.soundkeeper-dock-stages button').count()).toBe(6)
+    expect(await dock.locator('.soundkeeper-dock-tools button').count()).toBe(3)
     await dock.locator('button[aria-label*="play presets"]').click({ button: 'right' })
     const row = page.locator('.soundkeeper-dock-presets')
     await row.waitFor()
