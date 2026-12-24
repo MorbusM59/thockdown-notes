@@ -18,6 +18,9 @@ import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRe
 import { useDisplayMode } from './useDisplayMode'
 import { readNowPlaying, subscribeNowPlaying } from '@thockdown/visualizer/sound/nowPlaying'
 import { useOutputDevice } from '@thockdown/visualizer/sound/outputDevice'
+import { useSoundscapeEditor } from '@thockdown/soundscape/soundscapePreview'
+import { useSongPreview } from '@thockdown/visualizer/library/useSongPreview'
+import { songUrl } from './nativeMusicListening'
 import { soundscapeConfiguration, soundscapeEngine } from '@thockdown/soundscape/SoundscapeEngine'
 import { volumeGain } from '@thockdown/audio/volumeLaw'
 import { timerEndFadeSec } from '@thockdown/audio/fades'
@@ -124,7 +127,7 @@ import { publishSoundstageControls, soundstageControlsFor, steppedSoundstagePref
 import { loadTab, saveTab, type MobileTab } from './mobileTabList'
 import { musicStageOf, nativeMusic, type CarSettings } from './nativeMusic'
 import { followCarVolume, setMusicStage, startMobileMusicPlayer } from './mobileMusicPlayer'
-import { installMixSoundscape, mixHeard, playFrom, toggleMix } from '@thockdown/visualizer/sound/mixTransport'
+import { installMixSoundscape, mixHeard, toggleMix } from '@thockdown/visualizer/sound/mixTransport'
 import { cueTrackerHit } from '@thockdown/visualizer/sound/musicBeat'
 import type { OrbGestures } from '@thockdown/visualizer/visualizer/orbGestures'
 import type { TwoFingerGestures } from '@thockdown/visualizer/visualizer/twoFingerGestures'
@@ -231,14 +234,6 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
   const pageScrollerRef = useRef<HTMLDivElement | null>(null)
   // A finger scrolls the page wherever it is not given to a control (touchScroll.ts).
   useEffect(() => (pageScrollerRef.current ? installTouchScroll(pageScrollerRef.current) : undefined), [])
-  // Dragging a soundscape to reorder it, as on the desktop: a finger held
-  // still picks it up, and travelling on drags it -- onto another soundscape
-  // to move it there, or onto the schedule's rows (ScheduleRows.tsx).
-  const presetReorder = useSelectorReorder(
-    'soundscape',
-    (dragged, target) => setPreferences((current) => moveSoundscapePreset(current, dragged, target)),
-    { picture: 'copy' },
-  )
   // The ICON PICKER (iconPick.ts, the desktop's store): opened from a dock's
   // mark (the edited soundscape's, the open song set's, the active
   // soundstage's), it replaces the tab's page while it is open. Not
@@ -277,6 +272,16 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
   const closeVisualizer = useCallback(() => setVisualizerOpen(false), [])
   // The tab shown (MobileTabs.tsx), remembered across launches.
   const [tab, setTab] = useState<MobileTab>(loadTab)
+  const editingSoundscapes = tab === 'soundscapes' && !questOpen && !visualizerOpen && hydrated
+  const { editorSoundscape, changeEditorSoundscape } = useSoundscapeEditor(editingSoundscapes, preferences, setPreferences)
+  // Dragging a soundscape to reorder it, as on the desktop: a finger held
+  // still picks it up, and travelling on drags it -- onto another soundscape
+  // to move it there, or onto the schedule's rows (ScheduleRows.tsx).
+  const presetReorder = useSelectorReorder(
+    'soundscape',
+    (dragged, target) => setPreferences((current) => moveSoundscapePreset(current, dragged, target)),
+    { picture: 'copy' },
+  )
   const selectTab = useCallback((next: MobileTab) => {
     // Also leaves a song's tags (songTagsEdit.ts).
     showDashboardPage('songs')
@@ -451,8 +456,8 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
   useEffect(() => setSoundscapeVisualsHeardGain(soundscapeHeardGain), [soundscapeHeardGain])
 
   useEffect(() => {
-    if (native !== null) soundscapeEngine.apply(preferences)
-  }, [preferences, native])
+    if (native !== null) soundscapeEngine.apply(!native && editingSoundscapes ? editorSoundscape : preferences)
+  }, [preferences, native, editingSoundscapes, editorSoundscape])
   useEffect(() => {
     if (!volumeDragging) savePreferences(preferences)
   }, [preferences, volumeDragging])
@@ -475,7 +480,8 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
   }, [presets])
   // A deleted song set leaves the schedule rows that held it without one,
   // once the library has been read (before, no set is known yet).
-  const { musicSets, pool } = useSyncExternalStore(subscribeNowPlaying, readNowPlaying)
+  const { musicSets, pool, levels } = useSyncExternalStore(subscribeNowPlaying, readNowPlaying)
+  const { previewSong, previewing } = useSongPreview(tab === 'songs' && !questOpen && !visualizerOpen, songUrl, levels?.volume ?? 1)
   useEffect(() => {
     if (!libraryLoaded) return
     const known = new Set(musicSets.map((set) => set.slot))
@@ -540,7 +546,17 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
     ? schedule.entries.find((entry) => entry.id === editingEntryId) ?? null
     : null
   const auditionPreset = auditioned?.presetId == null ? null : presets.find((preset) => preset.id === auditioned.presetId) ?? null
-  const auditionKey = auditioned === null ? null : JSON.stringify({
+  // The native audition holds the regular session without switching either channel.
+  // For a song the page plays the selected library file, so both native lanes are quiet.
+  const auditionKey = previewing || editingSoundscapes ? JSON.stringify({
+    entryId: tab,
+    soundscape: editingSoundscapes ? sessionEntries([{ ...activeSoundscape(editorSoundscape), settings: editorSoundscape.settings }])[0] : null,
+    soundscapeVolume: sessionVolume,
+    setId: null,
+    musicVolume: 0,
+    stage: JSON.stringify(musicStageOf(activeStage)),
+    deviceVolume: -1,
+  }) : auditioned === null ? null : JSON.stringify({
     entryId: auditioned.id,
     soundscape: auditionPreset === null ? null : sessionEntries([auditionPreset])[0],
     soundscapeVolume: volumeGain(auditioned.mix.soundscape),
@@ -549,7 +565,7 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
     stage: scheduleStages[auditioned.stageId] ?? JSON.stringify(musicStageOf(NEUTRAL_SOUNDSTAGE)),
     deviceVolume: auditioned.mix.device ?? -1,
   })
-  const auditioning = auditionKey !== null
+  const auditioning = auditionKey === null ? null : tab
   useEffect(() => {
     if (!native || auditionKey === null) return
     void nativeSoundscape!.audition({ entry: JSON.parse(auditionKey) })
@@ -592,7 +608,7 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
     void nativeSoundscape!.setTimer({ seconds: timerSeconds, duration: timer.seconds, fadeSec: timerEndFadeSec(timerSeconds) })
   }, [native, timerSeconds, timer.seconds])
   const [countdown, setCountdown] = useState<{ endsAtMs: number }>({ endsAtMs: -1 })
-  const editedId = activeSoundscape(preferences).id
+  const editedId = activeSoundscape(editorSoundscape).id
   const pickingSoundscapeIcon = isPickingIconFor(iconPick, { kind: 'soundscape', id: editedId })
   useEffect(() => closeIconPick(), [editedId, tab])
 
@@ -647,9 +663,9 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
     }
     setClipProgress(0)
     void nativeSoundscape!.renderClip({
-      configuration: JSON.stringify(soundscapeConfiguration(preferences.settings)),
+      configuration: JSON.stringify(soundscapeConfiguration(editorSoundscape.settings)),
       seconds: clipMinutes * 60,
-      name: clipName(preferences, clipMinutes),
+      name: clipName(editorSoundscape, clipMinutes),
     })
   }
   // A drag up or down on the clip button steps through the lengths,
@@ -708,19 +724,11 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
     setPreferences((current) => (current.enabled === (mode === 'playing') ? current : { ...current, enabled: mode === 'playing' }))
   }, [])
 
-  // The soundscape as a pick reaches it (mixTransport.ts's playFrom).
+  // The soundscape as a pick reaches it (mixTransport.ts's playFromDashboard).
   useEffect(() => {
-    installMixSoundscape({ heard: soundscapeHeard, set: setRegularMode, setChannel: setSoundscapeChannel })
+    installMixSoundscape({ heard: soundscapeHeard, set: setRegularMode })
     return () => installMixSoundscape(null)
-  }, [soundscapeHeard, setRegularMode, setSoundscapeChannel])
-
-  // A soundscape tapped in the Soundscapes tab (Joe 2026-12-01): it becomes
-  // the active one and is heard alone, whatever played before: the music
-  // channel out, the soundscape channel in, playback on.
-  const tapInSoundscapesTab = (preset: SoundscapePreset) => {
-    setPreferences(applySoundscapePreset(preferences, preset))
-    playFrom('soundscapes')
-  }
+  }, [soundscapeHeard, setRegularMode])
 
   // A soundscape picked on the dashboard: while a soundscape is heard it is
   // played in regular mode, overruling the schedule (which a long press on
@@ -963,8 +971,8 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
                   )
                   : tab === 'soundscapes' ? (
                     <SoundscapeDock
-                      preferences={preferences}
-                      onChange={(next) => setPreferences({ ...next, enabled: preferences.enabled })}
+                      preferences={editorSoundscape}
+                      onChange={changeEditorSoundscape}
                       picking={pickingSoundscapeIcon}
                       onTogglePicker={() => toggleIconPick({ kind: 'soundscape', id: editedId })}
                       detail={timeLeft}
@@ -1044,23 +1052,22 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
                 {tab === 'songs' && !editingTags ? (iconPick?.target.kind === 'musicSet' ? (<>
                   <IconFilter query={iconPick.query} />
                   <MusicSetIconPicker query={iconPick.query} />
-                </>) : <MusicLibraryPanel scrollerRef={pageScrollerRef} grouping={songsGrouping} filter="" editsOnTap showLikes selectorHeading={{ heading: 'Song Sets', iconClass: 'fa-compact-disc' }} />) : null}
+                </>) : <MusicLibraryPanel onPreview={previewSong} scrollerRef={pageScrollerRef} grouping={songsGrouping} filter="" editsOnTap showLikes selectorHeading={{ heading: 'Song Sets', iconClass: 'fa-compact-disc' }} />) : null}
                 {tab === 'soundscapes' ? (pickingSoundscapeIcon ? (<>
                   <IconFilter query={iconPick!.query} />
                   <IconPickerGrid
-                    label={activeSoundscape(preferences).name}
-                    current={activeSoundscape(preferences).icon}
+                    label={activeSoundscape(editorSoundscape).name}
+                    current={activeSoundscape(editorSoundscape).icon}
                     query={iconPick!.query}
                     onPick={(icon) => {
                       closeIconPick()
-                      setPreferences((current) => setSoundscapeIcon(current, activeSoundscape(preferences).id, icon))
+                      changeEditorSoundscape(setSoundscapeIcon(editorSoundscape, editedId, icon))
                     }}
                   />
                 </>) : <SoundscapeControls
-                  preferences={preferences}
-                  onChange={(next) => setPreferences({ ...next, enabled: preferences.enabled })}
+                  preferences={editorSoundscape}
+                  onChange={changeEditorSoundscape}
                   presetReorder={presetReorder}
-                  onActivatePreset={tapInSoundscapesTab}
                 />) : null}
                 {tab === 'schedules' ? (<>
                 <ScheduleRows

@@ -60,7 +60,7 @@ export const DEFAULT_MUSIC_PLAYER_CONFIG: Readonly<MusicPlayerConfig> = {
  * leading path segment (e.g. "/home/...") as if it were the hostname,
  * truncating every absolute path and making every file 404.
  */
-function toMusicUrl(filePath: string): string {
+export function toMusicUrl(filePath: string): string {
   // A URL already (the desktop's own scheme, or a blob: URL the Android app
   // makes for a file picked in the system picker) is played as it is. The
   // scheme takes two letters or more so a Windows drive letter is a path.
@@ -742,19 +742,35 @@ export class MusicPlayerService {
    * and `unhalt` carries on: a halt changes nothing about what plays.
    */
   halt(): void {
-    if (this.halted) return;
-    this.halted = true;
-    this.cutOutgoing();
-    if (this.element && this._isPlaying) this.element.pause();
+    if (this.disconnected) return;
+    this.disconnected = true;
+    this.syncHalt();
   }
 
   unhalt(): void {
-    if (!this.halted) return;
-    this.halted = false;
-    if (this.element && this._isPlaying) void this.element.play().catch(() => {});
+    if (!this.disconnected) return;
+    this.disconnected = false;
+    this.syncHalt();
   }
 
-  private halted = false;
+  // The editor and a disconnected device can independently hold the song.
+  private disconnected = false;
+  private previewing = false;
+  private get halted(): boolean { return this.disconnected || this.previewing; }
+
+  setPreviewing(on: boolean): void {
+    this.previewing = on;
+    this.syncHalt();
+  }
+
+  private syncHalt(): void {
+    if (this.halted) {
+      this.cutOutgoing();
+      if (this.element && this._isPlaying) this.element.pause();
+    } else if (this.element && this._isPlaying) {
+      void this.element.play().catch(() => {});
+    }
+  }
 
   /** The element whose start `play` is waiting on, or null: an error on it is that start's failure, not a playing song's. */
   private starting: HTMLAudioElement | null = null;

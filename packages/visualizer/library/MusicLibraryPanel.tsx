@@ -1,4 +1,3 @@
-import { playFrom } from '@thockdown/visualizer/sound/mixTransport'
 import { songCardHoldProps } from './songTagsEdit'
 import { memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from 'react'
 import { TextButton } from '@thockdown/interaction/TextButton'
@@ -173,7 +172,8 @@ function SelectorSection({ heading, children }: { heading: SelectorHeading; chil
     : <div className="preset-section">{children}</div>
 }
 
-export function MusicLibraryPanel({ scrollerRef, grouping, filter, editsOnTap = false, showLikes = false, selectorHeading = null }: {
+export function MusicLibraryPanel({ onPreview, scrollerRef, grouping, filter, editsOnTap = false, showLikes = false, selectorHeading = null }: {
+  onPreview: (song: MusicSongEntry) => void
   /** The box the list scrolls in (the sidebar frame's content), which its curtain covers on a long journey (useSongListCurtain.ts). */
   scrollerRef: RefObject<HTMLElement | null>
   grouping: MusicSetListGrouping
@@ -200,10 +200,10 @@ export function MusicLibraryPanel({ scrollerRef, grouping, filter, editsOnTap = 
       </div>
     )
   }
-  return <MusicLibrarySet scrollerRef={scrollerRef} set={set} grouping={grouping} filter={filter} editsOnTap={editsOnTap} showLikes={showLikes} selectorHeading={selectorHeading} />
+  return <MusicLibrarySet onPreview={onPreview} scrollerRef={scrollerRef} set={set} grouping={grouping} filter={filter} editsOnTap={editsOnTap} showLikes={showLikes} selectorHeading={selectorHeading} />
 }
 
-function MusicLibrarySet({ scrollerRef, set, grouping, filter, editsOnTap, showLikes, selectorHeading }: { scrollerRef: RefObject<HTMLElement | null>; set: MusicSet; grouping: MusicSetListGrouping; filter: string; editsOnTap: boolean; showLikes: boolean; selectorHeading: SelectorHeading }) {
+function MusicLibrarySet({ onPreview, scrollerRef, set, grouping, filter, editsOnTap, showLikes, selectorHeading }: { onPreview: (song: MusicSongEntry) => void; scrollerRef: RefObject<HTMLElement | null>; set: MusicSet; grouping: MusicSetListGrouping; filter: string; editsOnTap: boolean; showLikes: boolean; selectorHeading: SelectorHeading }) {
   const { slot, name } = set
   const nowPlaying = useSyncExternalStore(subscribeNowPlaying, readNowPlaying)
   const loaded = useSetSongs(slot, nowPlaying.pool?.counts[slot])
@@ -216,10 +216,6 @@ function MusicLibrarySet({ scrollerRef, set, grouping, filter, editsOnTap, showL
   // render and a card whose song did not change is not rendered again (`memo`).
   const nowPlayingRef = useRef(nowPlaying)
   nowPlayingRef.current = nowPlaying
-  const playSong = useCallback((song: MusicSongEntry) => {
-    playFrom('songs')
-    nowPlayingRef.current.playFromPool(song.id, song)
-  }, [])
   const removeSong = useCallback((song: MusicSongEntry) => {
     void nowPlayingRef.current.removeFromMusicSet(shownSlot, [song.id])
   }, [shownSlot])
@@ -282,7 +278,7 @@ function MusicLibrarySet({ scrollerRef, set, grouping, filter, editsOnTap, showL
                 <div className="options-curve-rows">
                   <WindowedRows
                     count={divider.songs.length}
-                    renderRow={(index) => <SongCard song={divider.songs[index]} setName={name} showLikes={showLikes} onPlay={playSong} onRemove={removeSong} />}
+                    renderRow={(index) => <SongCard song={divider.songs[index]} setName={name} showLikes={showLikes} onPlay={onPreview} onRemove={removeSong} />}
                   />
                 </div>
               </AccordionDivider>

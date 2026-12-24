@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { neutralSoundscape } from '@thockdown/soundscape/soundscapeFile'
+import { neutralSoundscape } from './soundscapeFile'
 import {
   activeSoundscape, applySoundscapePreset, createSoundscape, DEFAULT_SOUNDSCAPE_PREFERENCES,
   deleteSoundscape, editSoundscape, soundscapePresets,
-} from '@thockdown/soundscape/soundscape'
+} from './soundscape'
 import { previewSoundscape, saveSoundscapeEdits } from './soundscapePreview'
 
-describe('desktop soundscape editor', () => {
+describe('soundscape editor', () => {
   it.each([false, true])('previews and saves another preset while playback enabled is %s', (enabled) => {
     const playback = { ...DEFAULT_SOUNDSCAPE_PREFERENCES, enabled }
     const other = soundscapePresets(playback).find(preset => preset.id !== playback.activePresetId)!

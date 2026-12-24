@@ -1,6 +1,7 @@
 import { volumeGain } from '@thockdown/audio/volumeLaw'
 import { playOrderOf, sanitizePlayMode, sanitizePlayOrder, type PlayMode, type PlayOrder } from '@thockdown/visualizer/shared/musicPool'
-import { previewSoundscape, saveSoundscapeEdits, type SoundscapePreview } from './sound/soundscapePreview'
+import { useSoundscapeEditor } from '@thockdown/soundscape/soundscapePreview'
+import { useSongPreview } from '@thockdown/visualizer/library/useSongPreview'
 import { installMixSoundscape } from '@thockdown/visualizer/sound/mixTransport'
 import { encodeTooltip } from '@thockdown/interaction/tooltipContent'
 import { DEFAULT_VISUALIZER_STATE, NEUTRAL_VISUALIZER_PRESET, VISUALIZER_PRESET_KIND, editVisualizerState, sanitizeVisualizerPresetPreferences, shownVisualizer, type VisualizerPresetPreferences, type VisualizerState } from '@thockdown/visualizer/shared/visualizerPresets'
@@ -111,7 +112,7 @@ import type { NoteSummary } from './shared/noteLifecycle'
 import { isArchivedNote, isChapterOnlyNote, isDeletedNote, isExternalNote, isSameNoteSummary } from './shared/noteLifecycle'
 import { adoptNoteSummaries, keepIfUnchanged, withSavedNote } from './shared/noteContentStore'
 import { applyNonOverlappingChanges, createNoteDocumentStore } from './editorSection/noteDocumentStore'
-import { DEFAULT_MUSIC_PLAYER_CONFIG, musicPlayerService } from '@thockdown/visualizer/sound/MusicPlayerService'
+import { DEFAULT_MUSIC_PLAYER_CONFIG, musicPlayerService, toMusicUrl } from '@thockdown/visualizer/sound/MusicPlayerService'
 import { sanitizeStereoWidth } from '@thockdown/audio/stereoWidth'
 import { registerQuitParticipant, settleForQuit } from './shared/quitParticipants'
 import { createTransitionLock } from './shared/transitionLock'
@@ -2307,17 +2308,13 @@ function App() {
   // state or the state without the sound.
   const [soundscapePreferences, setSoundscapePreferences] = useState<SoundscapePreferences>(DEFAULT_SOUNDSCAPE_PREFERENCES)
   const editingSoundscapes = isSidebarShown && !windowIsCollapsed && sidebarMode === 'soundscapes'
-  const [preview, setPreview] = useState<SoundscapePreview | null>(null)
+  const { editorSoundscape, changeEditorSoundscape } = useSoundscapeEditor(editingSoundscapes, soundscapePreferences, setSoundscapePreferences)
+  const { previewSong, previewing } = useSongPreview(isSidebarShown && !windowIsCollapsed && sidebarMode === 'songs', toMusicUrl, musicMuted ? 0 : musicVolume)
   useEffect(() => {
-    if (!editingSoundscapes) setPreview(null)
-  }, [editingSoundscapes])
-  const editorSoundscape = useMemo(() => editingSoundscapes
-    ? previewSoundscape(soundscapePreferences, preview)
-    : soundscapePreferences, [editingSoundscapes, soundscapePreferences, preview])
-  const changeEditorSoundscape = useCallback((edited: SoundscapePreferences) => {
-    setPreview({ activePresetId: edited.activePresetId, settings: edited.settings })
-    setSoundscapePreferences((current) => saveSoundscapeEdits(current, edited))
-  }, [])
+    if (!previewing) return
+    musicPlayerService.setPreviewing(true)
+    return () => musicPlayerService.setPreviewing(false)
+  }, [previewing])
   // The soundscape's channel switch: switched out, a playing soundscape is silent (the phone's model, mixTransport.ts).
   const [soundscapeChannel, setSoundscapeChannel] = useState(true)
   // THE TIMER (docs/soundkeeper-session.md, T1-T3): it counts while the mix is
@@ -2378,13 +2375,12 @@ function App() {
   useEffect(() => {
     if (!musicHeard) setMusicIsScheduled(false)
   }, [musicHeard])
-  // The soundscape as a pick reaches it (mixTransport.ts's playFrom).
+  // The soundscape as a pick reaches it (mixTransport.ts's playFromDashboard).
   const desktopSoundscapeHeard = scheduleRunHeard || (soundscapePreferences.enabled && soundscapeChannel)
   useEffect(() => {
     installMixSoundscape({
       heard: desktopSoundscapeHeard,
       set: (mode) => setSoundscapePreferences((current) => ({ ...current, enabled: mode === 'playing' })),
-      setChannel: setSoundscapeChannel,
     })
     return () => installMixSoundscape(null)
   }, [desktopSoundscapeHeard])
@@ -9263,7 +9259,7 @@ ${markdownHtml}
                     ) : sidebarMode === 'songs' ? (
                       isIconPickMode
                         ? <MusicSetIconPicker query={iconPickQuery} />
-                        : <MusicLibraryPanel editsOnTap scrollerRef={sidebarContentRef} grouping={musicSetListGrouping} filter={songsSearchQuery} />
+                        : <MusicLibraryPanel onPreview={previewSong} editsOnTap scrollerRef={sidebarContentRef} grouping={musicSetListGrouping} filter={songsSearchQuery} />
                     ) : sidebarMode === 'soundscapes' ? (
                       isIconPickMode
                         ? <SoundscapeIconPicker preferences={editorSoundscape} onChange={changeEditorSoundscape} query={iconPickQuery} />

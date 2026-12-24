@@ -15,7 +15,7 @@
  * answer is kept across that, so a list opened again starts from it.
  */
 import { readNowPlaying, subscribeNowPlaying } from '../sound/nowPlaying'
-import { playFrom } from '../sound/mixTransport'
+import { playFromDashboard } from '../sound/mixTransport'
 import { applyPoolFilterDraft, readShownPoolFilter, subscribePoolFilterDraft } from '../visualizer/poolFilterDraft'
 import { musicLibraryReads } from './musicLibraryReads'
 import type { MusicSongEntry } from './audioPlayer'
@@ -100,11 +100,11 @@ export function poolFromPlaying(songs: readonly MusicSongEntry[], playingId: num
  * A song tapped in a list of the pool: the filter as shown is applied (a
  * song chosen from the list as filtered is played from that pool) and the
  * song plays now (`NowPlaying.playFromPool`), starting the mix with it from
- * silence as regular playback (`mixTransport.ts`'s `playFrom`).
+ * silence as regular playback (`mixTransport.ts`'s `playFromDashboard`).
  */
 export function playFromPoolList(song: MusicSongEntry): void {
   applyPoolFilterDraft()
-  playFrom('dashboard')
+  playFromDashboard()
   readNowPlaying().playFromPool(song.id)
 }
 
@@ -125,6 +125,6 @@ export async function jumpPlayGroup(direction: -1 | 1): Promise<void> {
   const songs = await musicLibraryReads()?.getPool({ slots: [...pool.active], filter: pool.filter, tags: pool.tags, mode: order, choice: pool.narrowing?.choice ?? null }) ?? []
   const target = groupStep(songs, order, song?.id ?? null, direction)
   if (!target) return
-  playFrom('dashboard')
+  playFromDashboard()
   readNowPlaying().playFromPool(target.id, target)
 }

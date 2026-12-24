@@ -33,14 +33,13 @@ section says so.
   factory default (Stormy Night); with that gone, the first soundscape listed.
 
 ## Navigation by tab (Joe 2026-12-11)
-Something PICKED to play now is played by the tab it was picked in (`mixTransport.ts`'s `playFrom`,
-called by both apps; `mixTransport.test.ts`).
 - **N1** DASHBOARD (its pool list, and the visualizer's song list of the same pool) is regular
   playback: a pick is navigation like next and previous. From silence it starts the mix as play does
   (P1), the soundscape with it; while anything is heard only the song changes.
-- **N2** SONGS is the music alone: the music channel switches in and the soundscape's out.
-- **N3** SOUNDSCAPES is the soundscape alone: the soundscape channel switches in, the music's out,
-  and the soundscape plays.
+- **N2** SONGS previews the tapped library file independently of the pool, channel switches
+  and transport. Another tap replaces the preview. Leaving Songs restores regular playback.
+- **N3** SOUNDSCAPES previews the soundscape being edited. Edits are saved. Leaving the editor
+  returns to the original playback selection and play state.
 - **N4** A soundscape picked from Android Auto's list switches the soundscape channel in and plays
   it as regular playback (P7).
 

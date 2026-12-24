@@ -127,6 +127,45 @@ async function expectSound(page: Page, state: string): Promise<void> {
   expect({ state, unstyled: await unstyledClasses(page) }).toEqual({ state, unstyled: [] })
 }
 
+/** Drive the real cards with a local library fixture. No media file is opened. */
+async function checkSongPreviews(page: Page, mobile: boolean) {
+  await page.evaluate(async (phone) => {
+    const moduleUrl = (name: string) => performance.getEntriesByType('resource').find(entry => entry.name.includes('/' + name + '.ts'))!.name
+    const library: typeof import('../shared/musicLibraryReads') = await import(moduleUrl('musicLibraryReads'))
+    const player: typeof import('../sound/nowPlaying') = await import(moduleUrl('nowPlaying'))
+    const calls: string[] = []
+    Object.assign(window, { previewCalls: calls })
+    const path = phone ? 'content://local/test/' : '/test/'
+    library.setMusicLibraryReads({
+      getPlaylist: async slot => [1, 2, 3].map(id => ({
+        id, title: 'Test ' + id, filePath: path + id + '.mp3', artist: 'Test', album: 'Album',
+        durationSec: 55, setIds: [slot], due: id, likes: 1,
+      })),
+      getPool: async () => [],
+    })
+    const now = player.readNowPlaying()
+    player.publishNowPlaying({
+      ...now, musicPlaying: false, musicChannel: false,
+      musicSets: now.musicSets.length ? now.musicSets : [{ slot: 1, name: 'Test', icon: null }],
+      playFromPool: () => calls.push('pool'),
+      setMusicChannel: () => calls.push('channel'),
+    })
+    Object.assign(window, { Audio: function () {
+      const audio = document.createElement('audio')
+      audio.preload = 'none'
+      audio.play = async () => { calls.push(decodeURIComponent(audio.src).split('/').pop()!) }
+      audio.pause = () => calls.push('pause')
+      return audio
+    } })
+  }, mobile)
+  await page.locator('.notes-sidebar button[aria-label="Songs"]').first().click()
+  await page.locator('.options-music-song-heading').first().click()
+  for (const id of [2, 3]) await page.getByText('Test ' + id, { exact: true }).first().click()
+  await page.locator('.notes-sidebar button[aria-label="Dashboard"]').first().click()
+  await expect.poll(() => page.evaluate(() => (window as Window & { previewCalls?: string[] }).previewCalls))
+    .toEqual(['2.mp3', 'pause', '3.mp3', 'pause'])
+}
+
 beforeAll(async () => {
   browser = await chromium.launch()
 }, 60_000)
@@ -175,6 +214,7 @@ describe('the dashboard dock as drawn', () => {
     await page.mouse.click(5, 5)
     await row.waitFor({ state: 'detached' })
     await dock.locator('button[aria-label*="play presets"]').waitFor()
+    await checkSongPreviews(page, false)
   }, 120_000)
 
   it('phone: the dashboard, its folds and its play presets', async () => {
@@ -198,6 +238,8 @@ describe('the dashboard dock as drawn', () => {
     await page.locator('.soundkeeper-dock-presets').waitFor()
     await page.mouse.up()
     await expectSound(page, 'phone play presets')
+    await page.mouse.click(5, 5)
+    await checkSongPreviews(page, true)
   }, 120_000)
 
   it('phone: Help opens on tap, ThockQuest takes the dashboard on hold, and its dock is the dashboard\'s but for play, in every state', async () => {
