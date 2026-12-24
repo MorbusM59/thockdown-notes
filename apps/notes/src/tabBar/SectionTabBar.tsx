@@ -8,6 +8,7 @@ import { InlinePillOrInput } from '../shared/InlinePillOrInput'
 import { TEMP_TAB_PIN_HOLD_MS, type UseSectionTabsResult } from './useSectionTabs'
 import type { EscapeMenuModeChrome } from '@thockdown/interaction/escapeMenu/escapeMenuContract'
 import { EscapeMenuReadouts } from '../escapeMenu/EscapeMenuStatus'
+import { onPressLeave } from '@thockdown/interaction/holdTiming'
 import { armPointerDrag } from '@thockdown/interaction/pointerDrag'
 
 export interface SectionTabBarProps {
@@ -320,6 +321,7 @@ export function SectionTabBar({
                         onClick={() => onSectionPickerCandidateClick(candidate.id)}
                         data-secondary-press="action"
                         onContextMenu={(event) => onSectionPickerCandidateContextMenu(event, candidate.id)}
+                        // mouse-default: ends the primed state, which a finger's lift must leave in place
                         onMouseLeave={() => onSectionPickerCandidateMouseLeave(candidate.id)}
                         data-tooltip={isDeletionPrimed ? `Confirm deleting "${candidate.name}"` : `Open "${candidate.name}"`}
                       >
@@ -377,10 +379,11 @@ export function SectionTabBar({
                             clearTempTabHoldTimer()
                             handleTabPointerUp(event, tempTabNoteId)
                           }}
-                          onPointerLeave={() => {
+                          onPointerLeave={onPressLeave(() => {
                             clearTabHoldTimer()
                             clearTempTabHoldTimer()
-                          }}
+                          })}
+                          // mouse-default: ends the primed state, which a finger's lift must leave in place
                           onMouseLeave={() => handleTabMouseLeave(tempTabNoteId)}
                           data-tooltip={
                             isPrimed
@@ -426,7 +429,8 @@ export function SectionTabBar({
                           data-secondary-press="action"
                           onContextMenu={handleTabContextMenu}
                           onPointerUp={(event) => handleTabPointerUp(event, tab.noteId)}
-                          onPointerLeave={clearTabHoldTimer}
+                          onPointerLeave={onPressLeave(clearTabHoldTimer)}
+                          // mouse-default: ends the primed state, which a finger's lift must leave in place
                           onMouseLeave={() => handleTabMouseLeave(tab.noteId)}
                           data-tooltip={
                             isPrimed

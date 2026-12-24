@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { AccordionCount, AccordionDivider, AccordionGroup, AccordionSection } from '@thockdown/interaction/AccordionSection'
 import { DockEntryRow } from '@thockdown/interaction/DockEntryRow'
-import { armHold, HOLD_CONFIRM_MS } from '@thockdown/interaction/holdTiming'
+import { armHold, HOLD_CONFIRM_MS, onPressLeave } from '@thockdown/interaction/holdTiming'
 import { IconPicker } from '@thockdown/interaction/iconPicker/IconPicker'
 import { HoverActions } from '@thockdown/interaction/HoverActions'
 import { DEFAULT_DICTIONARY_ICON, USER_DICTIONARY_ICON, type SpellCheckDictionary } from '../shared/spellCheck'
@@ -194,7 +194,7 @@ export function DictionaryDock() {
           }}
           onPointerUp={cancelHold}
           onPointerCancel={cancelHold}
-          onPointerLeave={cancelHold}
+          onPointerLeave={onPressLeave(cancelHold)}
           onContextMenu={(event) => {
             event.preventDefault()
             event.stopPropagation()

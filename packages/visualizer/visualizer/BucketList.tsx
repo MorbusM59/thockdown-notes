@@ -259,6 +259,7 @@ export function BucketList({ layout, area, glyphFont }: { layout: VisualizerLayo
       isBlocked: () => maximumListOffset(orderedSets.length, slots.length) === 0,
     })
     hit.addEventListener('pointerenter', onEnter)
+    // hover: ends no press; the list turns home once nothing points at it
     hit.addEventListener('pointerleave', onLeave)
     hit.addEventListener('pointerdown', onPress)
 

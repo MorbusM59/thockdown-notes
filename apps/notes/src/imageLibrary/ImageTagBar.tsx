@@ -122,6 +122,7 @@ export function ImageTagBar({ imageId }: { imageId: string }) {
                 onDragEnd={() => setDraggedIndex(null)}
                 onDrop={(event) => dropTag(event, index)}
                 data-tooltip={primedTag === tag ? `Confirm removing ${tag}` : `Remove ${tag}`}
+                // mouse-default: ends the primed state, which a finger's lift must leave in place
                 onMouseLeave={() => { if (primedTag === tag) setPrimedTag(null) }}
                 onClick={() => {
                   if (primedTag !== tag) {

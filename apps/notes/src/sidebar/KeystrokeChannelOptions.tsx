@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { CompactScrollbarSlider } from '@thockdown/interaction/CompactScrollbarSlider'
 import { OptionsSliderRows } from '@thockdown/interaction/OptionsSliderRows'
-import { HOLD_CONFIRM_MS, armHold } from '@thockdown/interaction/holdTiming'
+import { HOLD_CONFIRM_MS, armHold, onPressLeave } from '@thockdown/interaction/holdTiming'
 import { useGracedWheel } from '@thockdown/interaction/useGracedWheel'
 
 import {
@@ -111,10 +111,7 @@ export function KeystrokeChannelOptions({ settings, onChange }: KeystrokeChannel
             }}
             onPointerUp={(event) => endHold(event.pointerId)}
             onPointerCancel={(event) => endHold(event.pointerId)}
-            onPointerLeave={() => {
-              holdRef.current?.cancel()
-              holdRef.current = null
-            }}
+            onPointerLeave={onPressLeave((event) => endHold(event.pointerId))}
             onContextMenu={(event) => {
               event.preventDefault()
               event.stopPropagation()

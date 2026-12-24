@@ -660,6 +660,7 @@ export function MouseCursorOverlay({
     // listening in the capture phase (which runs first, top-down) means
     // the cursor keeps tracking regardless of what happens further down.
     window.addEventListener('pointermove', handlePointerMove, { passive: true, capture: true })
+    // mouse-default: the mouse leaving the window, which hides the drawn cursor
     document.addEventListener('mouseleave', handleDocumentMouseLeave)
     window.addEventListener('pointerdown', handleWindowMouseDown, { capture: true })
     window.addEventListener('pointerup', handleWindowMouseUp, { capture: true })

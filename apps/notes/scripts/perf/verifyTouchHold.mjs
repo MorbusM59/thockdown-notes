@@ -49,6 +49,24 @@ try {
   await page.touchscreen.tap(at.x, at.y)
   await page.waitForTimeout(400)
   check('a tap turns it off', !(await isOn()))
+
+  // A mouse and a touch screen on one computer: the mouse rests on the
+  // button a finger is holding, and moves off it before the hold is through,
+  // then once after.
+  for (const [when, movesAt] of [['during', 250], ['after', 750]]) {
+    await page.mouse.move(at.x, at.y)
+    await page.waitForTimeout(100)
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [at] })
+    await page.waitForTimeout(movesAt)
+    await page.mouse.move(at.x - 300, at.y + 200)
+    await page.waitForTimeout(1000 - movesAt)
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+    await page.waitForTimeout(400)
+    check(`a mouse moving off the button ${when} a finger's hold changes nothing`, await isOn())
+    await page.touchscreen.tap(at.x, at.y)
+    await page.waitForTimeout(400)
+    if (await isOn()) throw new Error('the button did not turn off between two cases')
+  }
 } catch (error) {
   console.error(error)
   failures.push('the check itself')

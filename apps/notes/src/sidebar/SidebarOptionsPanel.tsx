@@ -248,7 +248,7 @@ import {
   AUTO_ADVANCE_LABELS, AUTO_ADVANCE_MAX_MS, AUTO_ADVANCE_MIN_MS, AUTO_ADVANCE_SCOPES, AUTO_ADVANCE_STEP_MS,
   DEFAULT_AUTO_ADVANCE_MS, DEFAULT_AUTO_ADVANCE_SCOPE, indexOfScope, scopeAtIndex,
 } from '@thockdown/adventure/model/autoAdvance'
-import { armHold, HOLD_COMMIT_MS } from '@thockdown/interaction/holdTiming'
+import { armHold, HOLD_COMMIT_MS, onPressLeave } from '@thockdown/interaction/holdTiming'
 import { clamp } from '@thockdown/interaction/clamp'
 import {
   DEFAULT_SPEED_READING_SETTINGS,
@@ -2742,12 +2742,11 @@ export function SidebarOptionsPanel({
               remoteImagesHoldRef.current = null
               remoteImagesHoldPressRef.current = false
             }}
-            onPointerLeave={(event) => {
+            onPointerLeave={onPressLeave(() => {
               remoteImagesHoldRef.current?.()
               remoteImagesHoldRef.current = null
-              // A lifting finger leaves too, ahead of the click this is there to recognize.
-              if (event.pointerType !== 'touch') remoteImagesHoldPressRef.current = false
-            }}
+              remoteImagesHoldPressRef.current = false
+            })}
             onClick={() => {
               if (remoteImagesHoldPressRef.current) {
                 remoteImagesHoldPressRef.current = false
@@ -2947,16 +2946,15 @@ export function SidebarOptionsPanel({
                 trueModeHoldRef.current = null
               }
             }}
-            onPointerLeave={(event) => {
+            onPointerLeave={onPressLeave(() => {
               if (trueModeHoldRef.current) {
                 trueModeHoldRef.current()
                 trueModeHoldRef.current = null
               }
               // A press abandoned off the button produces no click, so the
-              // answer it left behind has nobody to read it. A lifting finger
-              // leaves too, ahead of its click.
-              if (event.pointerType !== 'touch') trueModeGuardedPressRef.current = false
-            }}
+              // answer it left behind has nobody to read it.
+              trueModeGuardedPressRef.current = false
+            })}
             onClick={() => {
               // A guarded press is the hold's alone -- whether it completed
               // or was let go early -- and the click that trails it is not a

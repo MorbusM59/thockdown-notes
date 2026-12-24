@@ -284,6 +284,7 @@ export function TagBar({ tabs, persistenceReady, activeNoteId, identityNoteId, n
                           onClick={() => handleTagChipClick(tagName)}
                           data-secondary-press="action"
                           onContextMenu={(event) => handleTagContextMenu(event, tagName)}
+                          // mouse-default: ends the primed state, which a finger's lift must leave in place
                           onMouseLeave={() => handleTagChipMouseLeave(tagName)}
                           data-tooltip={deletePrimedTagName === tagName ? 'Confirm delete' : 'Delete tag'}
                         >

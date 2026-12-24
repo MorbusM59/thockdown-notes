@@ -1,5 +1,5 @@
 import { encodeTooltip } from '@thockdown/interaction/tooltipContent'
-import { armHold, HOLD_CONFIRM_MS } from '@thockdown/interaction/holdTiming'
+import { armHold, HOLD_CONFIRM_MS, onPressLeave } from '@thockdown/interaction/holdTiming'
 import { memo, useCallback, useMemo, useRef, useState, type CSSProperties, type DragEvent, type MouseEvent, type PointerEvent } from 'react'
 import { CategoryTree, type CategoryTreeFolds } from '../components/CategoryTree'
 import { HoverActions, type HoverAction } from '@thockdown/interaction/HoverActions'
@@ -125,7 +125,7 @@ function useCardPress({ onClick, onLeftHold, onRightTap }: CardPress, draggable:
     },
     onPointerUp: cancel,
     onPointerCancel: cancel,
-    onPointerLeave: cancel,
+    onPointerLeave: onPressLeave(cancel),
     onClick: () => {
       if (heldRef.current) return
       onClick?.()

@@ -2,7 +2,7 @@ import { useEffect, useRef, useSyncExternalStore, type ButtonHTMLAttributes, typ
 
 import { ButtonGroup } from '@thockdown/interaction/ButtonGroup'
 import { DockEntryRow } from '@thockdown/interaction/DockEntryRow'
-import { armHold, HOLD_CONFIRM_MS } from '@thockdown/interaction/holdTiming'
+import { armHold, HOLD_CONFIRM_MS, onPressLeave } from '@thockdown/interaction/holdTiming'
 import { PresetMark } from '@thockdown/interaction/PresetMark'
 import {
   activePreset,
@@ -224,7 +224,7 @@ export function PresetDock<S>({ kind, list, onChange, pickKind, resetTo, trailin
           }}
           onPointerUp={cancelHold}
           onPointerCancel={cancelHold}
-          onPointerLeave={cancelHold}
+          onPointerLeave={onPressLeave(cancelHold)}
           onContextMenu={(event) => {
             event.preventDefault()
             event.stopPropagation()

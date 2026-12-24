@@ -129,6 +129,18 @@ export function pressTakenByHold(pointerId: number): boolean {
 }
 
 /**
+ * A control's `onPointerLeave`: runs `end` only when the pointer leaving is
+ * one that is pressed. Two leaves that are not a press leaving are common: a
+ * finger's lift (its `pointerleave` follows its `pointerup` and comes ahead
+ * of its click, so ending there forgets what that click has to know), and,
+ * on a computer with a mouse and a touch screen, the mouse moving off a
+ * control a finger is holding.
+ */
+export function onPressLeave<E extends { readonly pointerId: number }>(end: (event: E) => void): (event: E) => void {
+  return (event) => { if (presses.has(event.pointerId)) end(event) }
+}
+
+/**
  * Arms a hold, returning the function that abandons it.
  *
  * A drop-in for the `window.setTimeout` every one of these gestures was

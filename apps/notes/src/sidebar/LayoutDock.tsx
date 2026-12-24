@@ -1,7 +1,7 @@
 import { useEffect, useRef, useSyncExternalStore } from 'react'
 
 import { DockEntryRow } from '@thockdown/interaction/DockEntryRow'
-import { armHold, HOLD_CONFIRM_MS } from '@thockdown/interaction/holdTiming'
+import { armHold, HOLD_CONFIRM_MS, onPressLeave } from '@thockdown/interaction/holdTiming'
 import { PresetMark } from '@thockdown/interaction/PresetMark'
 import { idKind, type UiLoadoutApi, type UiLoadoutEntry, type UiLoadoutListResult } from '@thockdown/look/loadouts'
 import { factoryLayoutIcon } from '@thockdown/look/presets'
@@ -98,7 +98,7 @@ export function LayoutDock({ entries, change, onReset }: LayoutHostProps & { onR
           }}
           onPointerUp={cancelHold}
           onPointerCancel={cancelHold}
-          onPointerLeave={cancelHold}
+          onPointerLeave={onPressLeave(cancelHold)}
           onContextMenu={(event) => {
             event.preventDefault()
             event.stopPropagation()

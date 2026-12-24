@@ -356,7 +356,7 @@ import {
 } from '@thockdown/look/textureTypes'
 import { prepareLookTextures, TEXTURE_ALGORITHM_VERSION, TEXTURE_REPEAT_TILE_SIZE } from '@thockdown/look/textures/textureStore'
 import { lookTextureRequests, useLookTextures } from '@thockdown/look/textures/useLookTextures'
-import { armHold, HOLD_COMMIT_MS } from '@thockdown/interaction/holdTiming'
+import { armHold, HOLD_COMMIT_MS, onPressLeave } from '@thockdown/interaction/holdTiming'
 import { HoverActions, type HoverAction } from '@thockdown/interaction/HoverActions'
 import { WorkIndicatorGlyph } from './components/WorkIndicatorGlyph'
 import { ImageLibraryList } from './imageLibrary/ImageLibraryList'
@@ -7435,8 +7435,7 @@ ${markdownHtml}
             onPointerDown: activeSection?.handleTrashViewButtonPointerDown,
             onPointerUp: activeSection?.clearTrashButtonHold,
             onPointerCancel: activeSection?.clearTrashButtonHold,
-            onPointerLeave: activeSection?.clearTrashButtonHold,
-            onMouseLeave: activeSection?.leaveTrashViewButton,
+            onPointerLeave: onPressLeave(() => activeSection?.leaveTrashViewButton()),
           } : undefined)}
         />
       ) : isSoundkeeperSection(sidebarMode) ? (

@@ -94,7 +94,7 @@ import { SoundscapeDock } from '@thockdown/soundscape/SoundscapeDock'
 import { IconPickerGrid } from '@thockdown/interaction/iconPicker/IconPicker'
 import { PageScrollbar } from './PageScrollbar'
 import { installTouchScroll } from '@thockdown/interaction/touchScroll'
-import { armHold, HOLD_CONFIRM_MS } from '@thockdown/interaction/holdTiming'
+import { armHold, HOLD_CONFIRM_MS, onPressLeave } from '@thockdown/interaction/holdTiming'
 import { installSoundscapeFiles } from './soundscapeFiles'
 import { useStepDrag } from './useStepDrag'
 // Its stylesheets stay in the launch bundle, in the order the scene imported them: the glaze on every tab reads them.
@@ -874,7 +874,7 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
           }}
           onPointerUp={() => { filesHoldRef.current?.(); filesHoldRef.current = null }}
           onPointerCancel={() => { filesHoldRef.current?.(); filesHoldRef.current = null }}
-          onPointerLeave={() => { filesHoldRef.current?.(); filesHoldRef.current = null }}
+          onPointerLeave={onPressLeave(() => { filesHoldRef.current?.(); filesHoldRef.current = null })}
           onContextMenu={(event) => event.preventDefault()}
         >
           <span className="fa-solid fa-rotate" aria-hidden="true" />

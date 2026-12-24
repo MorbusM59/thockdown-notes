@@ -2,6 +2,7 @@ import { useEffect, useSyncExternalStore } from 'react'
 import { IMAGE_DRAG_MIME_TYPE, IMAGE_DRAG_TRASHED_MIME_TYPE, imageReferenceRenameEdits, normalizeImageId, type ImageRenameResult, type StoredImageSummary } from '../shared/images'
 import { invalidateStoredImage, onStoredImagesChanged } from '../shared/storedImages'
 import { referenceRenameEdits } from '../shared/notesBackup'
+import { isProtectedTagName } from '../shared/tags'
 import { normalizeAssignedIdInput } from '../shared/assignedIds'
 
 // THE IMAGE LIBRARY'S LIST: every stored image, as the main process answers
@@ -76,8 +77,12 @@ export async function importDroppedImageFiles(files: readonly File[]): Promise<v
 export async function setImageTags(id: string, tags: string[]): Promise<string[]> {
   // Shown before the main process has stored it, so that the next edit of the
   // tags starts from this one; a list asked for earlier no longer counts.
+  // The protected tags stay as they are, as the main process keeps them:
+  // only setImageTrashed moves an image in or out of the trash.
   generation += 1
-  images = images.map((image) => (image.id === id ? { ...image, tags } : image))
+  images = images.map((image) => (image.id === id
+    ? { ...image, tags: [...image.tags.filter(isProtectedTagName), ...tags.filter((tag) => !isProtectedTagName(tag))] }
+    : image))
   notify()
   try {
     return (await window.thockdownImages?.setImageTags(id, tags)) ?? []

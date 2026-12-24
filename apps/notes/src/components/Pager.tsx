@@ -1,6 +1,6 @@
 import { encodeTooltip } from '@thockdown/interaction/tooltipContent'
 import { useEffect, useRef, useState } from 'react'
-import { armHold, HOLD_CONFIRM_MS } from '@thockdown/interaction/holdTiming'
+import { armHold, HOLD_CONFIRM_MS, onPressLeave } from '@thockdown/interaction/holdTiming'
 import { pagerFigure } from '../shared/pagerFigure'
 
 
@@ -157,7 +157,7 @@ function PagerArrow({ axis, direction, kind }: { axis: PagerAxis; direction: 1 |
       }}
       onPointerUp={cancelHold}
       onPointerCancel={cancelHold}
-      onPointerLeave={cancelHold}
+      onPointerLeave={onPressLeave(cancelHold)}
       onClick={() => {
         if (holdClaimedRef.current) {
           holdClaimedRef.current = false

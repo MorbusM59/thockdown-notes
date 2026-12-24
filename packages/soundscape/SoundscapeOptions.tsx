@@ -51,7 +51,7 @@ import {
 } from './soundscape'
 import { roomDecaySec } from '@thockdown/audio/room'
 import { CHIME_SCALES, chimeScaleOf } from './soundscapeChimeScales'
-import { armHold, HOLD_COMMIT_MS, HOLD_CONFIRM_MS } from '@thockdown/interaction/holdTiming'
+import { armHold, HOLD_COMMIT_MS, HOLD_CONFIRM_MS, onPressLeave } from '@thockdown/interaction/holdTiming'
 import { newSoundscapeId } from './soundscapeFile'
 import { exportSoundscapes } from './soundscapeFileActions'
 import { useGracedWheel } from '@thockdown/interaction/useGracedWheel'
@@ -784,11 +784,11 @@ function SoundscapeParts({ preferences, onChange, framePresets = (grid) => grid,
                   presetExportHoldRef.current?.cancel()
                   presetExportHoldRef.current = null
                 }}
-                onPointerLeave={(event) => {
+                onPointerLeave={onPressLeave((event) => {
                   endTouchHold(event.pointerId)
                   presetExportHoldRef.current?.cancel()
                   presetExportHoldRef.current = null
-                }}
+                })}
                 onContextMenu={(event) => {
                   event.preventDefault()
                   event.stopPropagation()
@@ -917,12 +917,12 @@ function SoundscapeParts({ preferences, onChange, framePresets = (grid) => grid,
                   channelDragRef.current = null
                   setVolumeDragChannelId(null)
                 }}
-                onPointerLeave={(event) => {
+                onPointerLeave={onPressLeave((event) => {
                   endChannelHold(event.pointerId, false)
                   // A touch is captured by the button it began on, so leaving
                   // its box is the volume drag's business, not an end.
                   if (event.pointerType !== 'touch') endTouchHold(event.pointerId)
-                }}
+                })}
                 onContextMenu={(event) => {
                   // The solo itself is decided on the release (endChannelHold).
                   event.preventDefault()

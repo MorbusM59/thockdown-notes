@@ -1,5 +1,5 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react'
-import { armHold, HOLD_CONFIRM_MS } from './holdTiming'
+import { armHold, HOLD_CONFIRM_MS, onPressLeave } from './holdTiming'
 
 /**
  * A DOCK ENTRY ROW: the row a sidebar view docks below its list for the
@@ -78,7 +78,7 @@ function MarkButton({ name, mark, picking, onToggle, onReset }: { name: string; 
       }}
       onPointerUp={cancelHold}
       onPointerCancel={cancelHold}
-      onPointerLeave={cancelHold}
+      onPointerLeave={onPressLeave(cancelHold)}
       onClick={() => {
         if (holdClaimedRef.current) {
           holdClaimedRef.current = false

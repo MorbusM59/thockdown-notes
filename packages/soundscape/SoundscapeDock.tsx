@@ -1,6 +1,6 @@
 import { type ReactNode, useEffect, useRef } from 'react'
 import { DockEntryRow } from '@thockdown/interaction/DockEntryRow'
-import { armHold, HOLD_CONFIRM_MS } from '@thockdown/interaction/holdTiming'
+import { armHold, HOLD_CONFIRM_MS, onPressLeave } from '@thockdown/interaction/holdTiming'
 import { SoundscapeMark } from './SoundscapeOptions'
 import {
   activeSoundscape,
@@ -95,7 +95,7 @@ export function SoundscapeDock({ preferences, onChange, picking, onTogglePicker,
           }}
           onPointerUp={cancelHold}
           onPointerCancel={cancelHold}
-          onPointerLeave={cancelHold}
+          onPointerLeave={onPressLeave(cancelHold)}
           onContextMenu={(event) => {
             event.preventDefault()
             event.stopPropagation()

@@ -1341,6 +1341,7 @@ export function EscapeHoldPanel({
               )
               setHoveredIndex(index)
             }}
+            // mouse-default: hover, not a press
             onMouseLeave={() => setHoveredIndex((current) => (current === index ? null : current))}
           >
             {/* THE ARRIVAL LIVES HERE, not on the button: see the CSS. The

@@ -1,5 +1,5 @@
 import { useEffect, useRef, type ReactNode } from 'react'
-import { armHold, HOLD_CONFIRM_MS } from '@thockdown/interaction/holdTiming'
+import { armHold, HOLD_CONFIRM_MS, onPressLeave } from '@thockdown/interaction/holdTiming'
 
 /**
  * THE APP'S ROW ACTIONS: archive, trash, restore, remove, delete for good,
@@ -47,7 +47,7 @@ export function HoldIcon({ action, className = '' }: { action: HoverAction; clas
       }}
       onPointerUp={cancel}
       onPointerCancel={cancel}
-      onPointerLeave={cancel}
+      onPointerLeave={onPressLeave(cancel)}
       onClick={(event) => {
         event.preventDefault()
         event.stopPropagation()

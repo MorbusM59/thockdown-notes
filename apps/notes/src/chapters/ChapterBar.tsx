@@ -7,6 +7,7 @@ import { resolveIdentityLabel } from '../shared/tabLabels'
 import { InlinePillOrInput } from '../shared/InlinePillOrInput'
 import type { ChapterPillSplitArm } from './useChapterPillActions'
 import { usePillStripScroll } from '../shared/usePillStripScroll'
+import { onPressLeave } from '@thockdown/interaction/holdTiming'
 import { armPointerDrag } from '@thockdown/interaction/pointerDrag'
 
 export interface ChapterBarProps {
@@ -345,6 +346,7 @@ export function ChapterBar({
                       key="split"
                       className="chapter-pill-split"
                       style={{ width: `${splitArmedChapter!.widthPx}px` }}
+                      // mouse-default: ends the armed split, which a finger's lift must leave in place
                       onMouseLeave={() => onChapterPillMouseLeave(chapter.chapterNoteId)}
                     >
                       <button
@@ -377,7 +379,8 @@ export function ChapterBar({
                       onDrop={isInteractionDisabled ? undefined : (event) => onChapterDrop(event, liveIndex)}
                       onClick={() => onChapterClick(chapter.chapterNoteId)}
                       onPointerUp={isInteractionDisabled ? undefined : (event) => onChapterPillPointerUp(event, chapter.chapterNoteId)}
-                      onPointerLeave={isInteractionDisabled ? undefined : onChapterPillPointerLeave}
+                      onPointerLeave={isInteractionDisabled ? undefined : onPressLeave(onChapterPillPointerLeave)}
+                      // mouse-default: ends the armed split, as above
                       onMouseLeave={isInteractionDisabled ? undefined : () => onChapterPillMouseLeave(chapter.chapterNoteId)}
                       data-secondary-press={isInteractionDisabled ? 'none' : 'action'}
                       onContextMenu={isInteractionDisabled ? undefined : onChapterPillContextMenu}

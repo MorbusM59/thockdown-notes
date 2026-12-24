@@ -3,7 +3,7 @@ import { useEffect, useRef, useSyncExternalStore, type ReactNode } from 'react'
 import { DockEntryRow } from '@thockdown/interaction/DockEntryRow'
 import { isFactoryMusicSet, PLAYLIST_SLOT_THEMES, type MusicSet, musicSetMarkOf } from '@thockdown/visualizer/shared/audioPlayer'
 import { isPickingIconFor, readIconPick, subscribeIconPick, toggleIconPick } from '@thockdown/interaction/iconPicker/iconPick'
-import { armHold, HOLD_CONFIRM_MS } from '@thockdown/interaction/holdTiming'
+import { armHold, HOLD_CONFIRM_MS, onPressLeave } from '@thockdown/interaction/holdTiming'
 import { readNowPlaying, subscribeNowPlaying, type MusicAddSource } from '@thockdown/visualizer/sound/nowPlaying'
 
 const ADD_SOURCE_LABELS: Record<MusicAddSource, string> = { files: 'Add songs', folder: 'Add a folder' }
@@ -92,7 +92,7 @@ export function MusicSetRow({ set, leading, trailing }: { set: MusicSet; leading
         }}
         onPointerUp={cancelHold}
         onPointerCancel={cancelHold}
-        onPointerLeave={cancelHold}
+        onPointerLeave={onPressLeave(cancelHold)}
         onContextMenu={(event) => {
           event.preventDefault()
           event.stopPropagation()

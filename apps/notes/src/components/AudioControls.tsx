@@ -41,7 +41,7 @@ import { poolSourcesText, type LibraryChoice } from '@thockdown/visualizer/share
 // Playback resumed from the previous session (the initialWasPlaying restore
 // below) starts at silence behind a closed low-pass and ramps up over this span.
 import { RESTORE_FADE_IN_SEC } from '@thockdown/soundscape/audioOutputBus'
-import { armHold, HOLD_CONFIRM_MS } from '@thockdown/interaction/holdTiming'
+import { armHold, HOLD_CONFIRM_MS, onPressLeave } from '@thockdown/interaction/holdTiming'
 import { isTextEntryElement } from '@thockdown/interaction/focusOwnership'
 import { beginBackgroundWork } from '../shared/backgroundWork'
 import { songLabel as traceSong, tracePool } from '@thockdown/visualizer/sound/poolTrace'
@@ -1417,7 +1417,7 @@ export const AudioControls = memo(function AudioControls({
             onPointerDown={handleMusicPointerDown}
             onPointerUp={handleMusicPointerUp}
             onPointerCancel={cancelMusicHold}
-            onPointerLeave={cancelMusicHold}
+            onPointerLeave={onPressLeave(cancelMusicHold)}
           >
             <span className={`fa-solid ${heard ? 'fa-pause' : 'fa-play'}`} aria-hidden="true" />
           </button>

@@ -35,7 +35,7 @@ import { DockEntryRow } from '@thockdown/interaction/DockEntryRow'
 import { PresetGrid } from '@thockdown/interaction/PresetListControls'
 import { SOUNDSTAGE_KIND, type SoundstagePreferences } from '@thockdown/visualizer/shared/soundstages'
 import { OptionsFixedSection } from '@thockdown/interaction/OptionsFixedSection'
-import { armHold, HOLD_CONFIRM_MS } from '@thockdown/interaction/holdTiming'
+import { armHold, HOLD_CONFIRM_MS, onPressLeave } from '@thockdown/interaction/holdTiming'
 import { selectorDragType, useSelectorReorder } from '@thockdown/interaction/useSelectorReorder'
 import { type SoundscapePreset } from '@thockdown/soundscape/soundscape'
 import { musicSetMarkOf, type MusicSet } from '@thockdown/visualizer/shared/audioPlayer'
@@ -465,7 +465,7 @@ export function ScheduleDock({ schedule, editingId, soundstages, onChange, onEdi
           }}
           onPointerUp={cancelHold}
           onPointerCancel={cancelHold}
-          onPointerLeave={cancelHold}
+          onPointerLeave={onPressLeave(cancelHold)}
           onContextMenu={(event) => {
             event.preventDefault()
             event.stopPropagation()

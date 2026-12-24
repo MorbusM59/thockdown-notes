@@ -296,6 +296,7 @@ export function SongList({ layout, area, glyphFont }: { layout: VisualizerLayout
       isBlocked: () => false,
     })
     hit.addEventListener('pointerenter', onEnter)
+    // hover: ends no press; the list turns home once nothing points at it
     hit.addEventListener('pointerleave', onLeave)
     hit.addEventListener('pointerdown', onPress)
 

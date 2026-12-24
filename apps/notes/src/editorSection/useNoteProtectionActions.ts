@@ -268,10 +268,11 @@ export function useNoteProtectionActions({
     }, HOLD_CONFIRM_MS)
   }, [clearTrashButtonHold, notes, purgeDeletedNotesPermanently])
 
-  /** The mouse leaving the button: a completed hold's release then dispatches no click to swallow. */
+  /** The press leaving the button ends its hold, and a completed one's release then dispatches no click to swallow. */
   const leaveTrashViewButton = useCallback(() => {
+    clearTrashButtonHold()
     trashButtonHoldClaimedRef.current = false
-  }, [])
+  }, [clearTrashButtonHold])
 
   /** True once for the click that ends a completed hold, which then does nothing else. */
   const consumeTrashViewHoldClick = useCallback(() => {

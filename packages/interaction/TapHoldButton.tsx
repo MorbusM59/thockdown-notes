@@ -14,7 +14,7 @@
  * fades the icon (a switch that is off, a log with no lines not yet shown).
  */
 import { type CSSProperties, type ReactNode, useEffect, useRef } from 'react'
-import { armHold, HOLD_COMMIT_MS, HOLD_CONFIRM_MS } from './holdTiming'
+import { armHold, HOLD_COMMIT_MS, HOLD_CONFIRM_MS, onPressLeave } from './holdTiming'
 
 export function TapHoldButton({ hold, label, active, dimmed = false, className = '', style, onTap, onHold, children }: { hold: 'confirm' | 'commit'; label: string; active: boolean; dimmed?: boolean; className?: string; style?: CSSProperties; onTap: () => void; onHold: () => void; children: ReactNode }) {
   const holdRef = useRef<(() => void) | null>(null)
@@ -55,7 +55,7 @@ export function TapHoldButton({ hold, label, active, dimmed = false, className =
       }}
       onPointerUp={end}
       onPointerCancel={end}
-      onPointerLeave={end}
+      onPointerLeave={onPressLeave(end)}
       onContextMenu={(event) => event.preventDefault()}
     >
       {children}
