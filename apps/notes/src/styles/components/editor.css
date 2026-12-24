@@ -88,7 +88,8 @@
 }
 
 .chapter-tab-mode-shell.escape-menu-vitals {
-  flex: 0 0 clamp(154px, 27cqw, 210px);
+  flex: none;
+  width: max-content;
   align-items: stretch;
   font-size: clamp(9px, 1.65cqw, 12px);
 }
@@ -98,12 +99,22 @@
   overflow: hidden;
 }
 
+.chapter-narration-well .chapter-bar-display {
+  justify-content: safe center;
+}
+
 .escape-menu-vitals .escape-menu-readout {
-  flex: 1 0 auto;
+  --vital-gap: clamp(1px, 0.35cqw, 4px);
+  box-sizing: content-box;
+  width: calc(var(--vital-content-width) + var(--vital-gap));
   justify-content: center;
   font-size: inherit;
-  padding-inline: clamp(1px, 0.45cqw, 6px);
-  gap: clamp(1px, 0.35cqw, 4px);
+  padding-inline: var(--spacing-regular);
+  gap: var(--vital-gap);
+}
+
+.escape-menu-vitals .escape-menu-readout > span {
+  flex: none;
 }
 
 .escape-menu-vitals.is-trailing {

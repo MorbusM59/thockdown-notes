@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createWheelNotchState, resolveWheelEventUnits } from '@thockdown/interaction/wheelNotch'
 import { usePillStripScroll } from '../shared/usePillStripScroll'
 import { typingSoundManager } from '../sound/TypingSoundManager'
@@ -130,6 +130,27 @@ export function EscapeMenuChromeBarRow({ status, detail }: {
 }) {
   const { history } = status
   const row = useRef<HTMLDivElement>(null)
+  // Measure only the intrinsic icon and value widths. Observing the stretched
+  // pills themselves would prevent both panels from shrinking again.
+  const playerCount = status.chapterReadouts?.leading.length
+  const enemyCount = status.chapterReadouts?.trailing.length
+  useLayoutEffect(() => {
+    const node = row.current
+    if (!node || (!playerCount && !enemyCount)) return
+    const pills = Array.from(node.querySelectorAll<HTMLElement>('.escape-menu-vitals .escape-menu-readout'))
+    const measure = () => {
+      const widths = pills.map(pill =>
+        Array.from(pill.children).reduce((sum, child) => sum + child.getBoundingClientRect().width, 0),
+      )
+      node.style.setProperty('--vital-content-width', `${Math.max(0, ...widths)}px`)
+    }
+    measure()
+    const observer = new ResizeObserver(measure)
+    for (const pill of pills) {
+      for (const child of pill.children) observer.observe(child)
+    }
+    return () => observer.disconnect()
+  }, [playerCount, enemyCount])
   const [cursor, setCursor] = useState({ history, index: 0 })
   const index = cursor.history === history ? cursor.index : 0
   const entries = history?.[index - 1] ?? status.narration
