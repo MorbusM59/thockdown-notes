@@ -2535,7 +2535,6 @@ function App() {
     positionSec: 0,
     wasPlaying: false,
   })
-  const layoutEditDebounceRef = useRef<number | null>(null)
   const appStateSaveTimerRef = useRef<number | null>(null)
   const resettingAppStateRef = useRef(false)
   const [noteTransitionLockRef] = useState(createTransitionLock)
@@ -3150,6 +3149,28 @@ function App() {
   /** The switch last put on screen; another than the ticket means one is still preparing. */
   const lookSwitchShownRef = useRef(0)
   const lookSwitchAlongsideRef = useRef<Array<() => void>>([])
+  /**
+   * An edit of a layout not yet written to it (the debounce below), with the
+   * layout it was made in. Written before anything that reads or copies the
+   * layouts, before another look is shown, and at quit.
+   */
+  const pendingLayoutEditRef = useRef<{ id: number; payload: UiLayoutLoadout; timer: number } | null>(null)
+  const flushLayoutEdit = useCallback(async () => {
+    const pending = pendingLayoutEditRef.current
+    if (!pending || !window.thockdownLoadouts) return
+    window.clearTimeout(pending.timer)
+    pendingLayoutEditRef.current = null
+    try {
+      const { entries } = await window.thockdownLoadouts.edit(pending.id, pending.payload)
+      // While another look is being prepared these rows already name it as the
+      // active one, so they are shown together with it.
+      if (lookSwitchTicketRef.current === lookSwitchShownRef.current) setUiLoadoutEntries(entries)
+      else lookSwitchAlongsideRef.current.push(() => setUiLoadoutEntries(entries))
+    } catch (error) {
+      console.error('Failed to edit a UI layout', error)
+    }
+  }, [])
+
   const applyEntryToLiveState = useCallback((entry: UiLoadoutEntry, alongside?: () => void) => {
     const ticket = ++lookSwitchTicketRef.current
     if (alongside) lookSwitchAlongsideRef.current.push(alongside)
@@ -3172,6 +3193,8 @@ function App() {
       const pendingAlongside = lookSwitchAlongsideRef.current
       lookSwitchAlongsideRef.current = []
       lookSwitchShownRef.current = ticket
+      // An edit made while this look was being prepared belongs to the one it replaces.
+      void flushLayoutEdit()
       flushSync(() => {
         for (const run of pendingAlongside) run()
         applyUiLayoutLoadout(entry.payload)
@@ -3179,21 +3202,7 @@ function App() {
       void getComputedStyle(root).color
       delete root.dataset.lookSwitch
     })
-  }, [applyUiLayoutLoadout, textureEnabled])
-
-  /**
-   * The live settings not yet written into the active layout (the debounce
-   * below) are written now, so what a create copies, or an action reads, is
-   * what is on screen, and what the reader changed is in the layout they
-   * changed before another is chosen, or the app quits.
-   */
-  const flushLayoutEdit = useCallback(async () => {
-    if (layoutEditDebounceRef.current === null || !window.thockdownLoadouts) return
-    window.clearTimeout(layoutEditDebounceRef.current)
-    layoutEditDebounceRef.current = null
-    const result = await window.thockdownLoadouts.editActive(uiMode, capturedUiLayoutLoadout)
-    setUiLoadoutEntries(result.entries)
-  }, [uiMode, capturedUiLayoutLoadout])
+  }, [applyUiLayoutLoadout, flushLayoutEdit, textureEnabled])
 
   const selectLoadoutPreset = useCallback(async (id: number) => {
     if (!window.thockdownLoadouts) return
@@ -3231,7 +3240,9 @@ function App() {
 
   const createLoadout = useCallback(() => changeLoadouts((api) => api.create(uiMode)), [changeLoadouts, uiMode])
   /** The dock's reset: the active layout becomes NEUTRAL_BASE, as an edit like any other. */
-  const resetActiveLoadout = useCallback(() => changeLoadouts((api) => api.editActive(uiMode, NEUTRAL_LOADOUT)), [changeLoadouts, uiMode])
+  const resetActiveLoadout = useCallback(() => changeLoadouts(async (api) => (
+    activeEntryForCurrentMode ? api.edit(activeEntryForCurrentMode.id, NEUTRAL_LOADOUT) : api.list()
+  )), [activeEntryForCurrentMode, changeLoadouts])
 
   // Holding right-click on a layout of the reader's own exports it. The hold
   // is armHold's (so it announces itself on the cursor, at the threshold
@@ -3293,7 +3304,7 @@ function App() {
     const from = uiModeTargetRef.current ?? uiMode
     const nextMode: UiLoadoutMode = from === 'light' ? 'dark' : 'light'
     uiModeTargetRef.current = nextMode
-    void flushLayoutEdit().catch((error) => console.error('Failed to edit the active UI layout', error))
+    void flushLayoutEdit()
     const sign = modeSign(nextMode)
     const active = uiLoadoutEntries.find((entry) => entry.id * sign > 0 && entry.isActive)
     const commitMode = () => {
@@ -3362,32 +3373,15 @@ function App() {
   // Debounced: whenever the live captured state drifts from the active entry
   // for the current mode, it is written into that entry: an edit.
   useEffect(() => {
-    if (!window.thockdownLoadouts) return
-    if (!activeEntryForCurrentMode) return
-    if (activeEntryForCurrentMode.signature === currentUiLoadoutSignature) return
-
-    if (layoutEditDebounceRef.current !== null) {
-      window.clearTimeout(layoutEditDebounceRef.current)
+    if (!window.thockdownLoadouts || !activeEntryForCurrentMode) return
+    if (pendingLayoutEditRef.current) window.clearTimeout(pendingLayoutEditRef.current.timer)
+    pendingLayoutEditRef.current = activeEntryForCurrentMode.signature === currentUiLoadoutSignature ? null : {
+      id: activeEntryForCurrentMode.id,
+      payload: capturedUiLayoutLoadout,
+      timer: window.setTimeout(() => { void flushLayoutEdit() }, LAYOUT_EDIT_DEBOUNCE_MS),
     }
-
-    layoutEditDebounceRef.current = window.setTimeout(() => {
-      layoutEditDebounceRef.current = null
-      // The database's active layout is already the one being switched to,
-      // while the settings are still the old one's: writing them would put
-      // the old look into the new layout.
-      if (lookSwitchTicketRef.current !== lookSwitchShownRef.current) return
-      void window.thockdownLoadouts?.editActive(uiMode, capturedUiLayoutLoadout)
-        .then((result) => setUiLoadoutEntries(result.entries))
-        .catch((error) => console.error('Failed to edit the active UI layout', error))
-    }, LAYOUT_EDIT_DEBOUNCE_MS)
-
-    return () => {
-      if (layoutEditDebounceRef.current !== null) {
-        window.clearTimeout(layoutEditDebounceRef.current)
-        layoutEditDebounceRef.current = null
-      }
-    }
-  }, [activeEntryForCurrentMode, currentUiLoadoutSignature, uiMode, capturedUiLayoutLoadout])
+  }, [activeEntryForCurrentMode, currentUiLoadoutSignature, capturedUiLayoutLoadout, flushLayoutEdit])
+  useEffect(() => () => window.clearTimeout(pendingLayoutEditRef.current?.timer), [])
 
   // The following are all defined later in this component than
   // <EditorSection> is rendered, so it receives stable ref-wrapped proxies

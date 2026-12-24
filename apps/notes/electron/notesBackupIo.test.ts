@@ -200,6 +200,21 @@ describe('the Markdown backup', () => {
     expect(into.db.listChaptersForNote(book).map((entry) => entry.chapterId)).toEqual(expect.arrayContaining(['ONE', 'ONE-2']))
   })
 
+  it('knows a chapter whose id was changed after the backup by its text', async () => {
+    const { db } = source
+    const backup = temp('out')
+    await writeBackup(backup, db)
+    const into = await target()
+    await read(into, backup)
+    const book = byAssignedId(into.db, 'BOOK').id
+    const one = into.db.listChaptersForNote(book).find((entry) => entry.chapterId === 'ONE')!
+    into.db.setChapterId(book, one.chapterNoteId, 'INTRO')
+    const count = into.db.listNoteRecords().length
+    await read(into, backup)
+    expect(into.db.listNoteRecords()).toHaveLength(count)
+    expect(into.db.listChaptersForNote(book).map((entry) => entry.chapterId)).not.toContain('ONE')
+  })
+
   it('writes a note the reader froze, reads it back frozen, and goes on past one that is frozen here', async () => {
     const { db } = source
     const book = byAssignedId(db, 'BOOK').id

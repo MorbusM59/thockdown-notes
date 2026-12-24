@@ -703,10 +703,12 @@ function buildNeutralBaseDiff(payload: Record<string, unknown>): string[] {
 /**
  * What a song row's `tagsRead` counts: which facts read from the file it
  * holds. 1 is its tags; 2 its tags and its duration (@thockdown/visualizer/shared/audioDuration.ts);
- * 3 also the file's genre, subgenre, mood and grouping (`embeddedTags`).
+ * 3 also the file's genre, subgenre, mood and grouping (`embeddedTags`);
+ * 4 the tags of an Ogg or Opus file behind a large cover, and the duration of
+ * a WAV that was cut off.
  * A row below this is read again at start-up (`songsWithUnreadTags`).
  */
-const MUSIC_FILE_FACTS_VERSION = 3
+const MUSIC_FILE_FACTS_VERSION = 4
 
 export class DatabaseService {
   private readonly dataRoot: string;
@@ -3285,19 +3287,17 @@ export class DatabaseService {
       .run(entry.name, entry.icon, id);
   }
 
-  editActiveUiLoadout(mode: unknown, loadout: unknown): UiLoadoutListResult {
+  editUiLoadout(id: unknown, loadout: unknown): UiLoadoutListResult {
     this.ensureLoadoutsSeeded();
     const normalized = normalizeUiLayoutLoadout(loadout);
-    if (!normalized) return this.buildListResult();
-    const sign = modeSign(mode === 'dark' ? 'dark' : 'light');
-    const id = this.activeLoadoutId(sign);
+    const row = typeof id === 'number' ? this.readLoadoutRow(id) : null;
     const signature = stableStringify(normalized);
-    if (this.readLoadoutRow(id)?.signature === signature) return this.buildListResult();
+    if (!normalized || !row || row.signature === signature) return this.buildListResult();
     const db = this.requireDb();
     const tx = db.transaction(() => {
-      this.markLoadoutEdited(id);
+      this.markLoadoutEdited(row.id);
       db.prepare(`UPDATE ui_loadout_entries SET signature = ?, payloadJson = ?, updatedAt = ? WHERE id = ?`)
-        .run(signature, JSON.stringify(normalized), Date.now(), id);
+        .run(signature, JSON.stringify(normalized), Date.now(), row.id);
     });
     tx();
     return this.buildListResult();

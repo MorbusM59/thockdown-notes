@@ -7,6 +7,8 @@ import { DatabaseService, normalizeUiLayoutLoadout } from './databaseService'
 import { LIGHT_FACTORY_PRESETS, NEUTRAL_BASE } from '@thockdown/look/presets'
 import type { UiLayoutLoadout } from '@thockdown/look/loadouts'
 
+const activeLightId = (service: DatabaseService) => service.listUiLoadouts().entries.find((row) => row.id > 0 && row.isActive)!.id
+
 /**
  * The caret's appearance (Options > Caret) is layout-scoped, so it rides the
  * UiLayoutLoadout payload. Two halves of that trip are hand-maintained and can
@@ -76,7 +78,7 @@ describe('DatabaseService caret loadout fields', () => {
   })
 
   it('keeps an edit in the layout it was made in when another is selected', () => {
-    db.editActiveUiLoadout('light', pendingLightPayload())
+    db.editUiLoadout(activeLightId(db), pendingLightPayload())
     db.setActiveUiLoadout(2)
     const edited = db.listUiLoadouts().entries.find((row) => row.id === 1)!
     expect(edited.isActive).toBe(false)
@@ -84,9 +86,18 @@ describe('DatabaseService caret loadout fields', () => {
     expect(edited.payload).toMatchObject(caretOverrides)
   })
 
+  it('writes a late edit into the layout it names, not the one active by then', () => {
+    db.setActiveUiLoadout(2)
+    const before = activeLightLoadout(db)
+    db.editUiLoadout(1, pendingLightPayload())
+    expect(activeLightId(db)).toBe(2)
+    expect(activeLightLoadout(db)).toEqual(before)
+    expect(db.listUiLoadouts().entries.find((entry) => entry.id === 1)?.payload).toMatchObject(caretOverrides)
+  })
+
   it('round-trips every caret field through a real restart', async () => {
     db.createUiLoadout('light')
-    db.editActiveUiLoadout('light', pendingLightPayload())
+    db.editUiLoadout(activeLightId(db), pendingLightPayload())
     db.close()
 
     const reopened = new DatabaseService(dataRoot)
@@ -102,7 +113,7 @@ describe('DatabaseService caret loadout fields', () => {
 
   it('clamps out-of-range caret values instead of storing them verbatim', async () => {
     db.createUiLoadout('light')
-    db.editActiveUiLoadout('light', {
+    db.editUiLoadout(activeLightId(db), {
       ...NEUTRAL_BASE,
       caretSizeDeviationPx: 99,
       caretOutlineWidthPx: -12,
@@ -129,7 +140,7 @@ describe('DatabaseService caret loadout fields', () => {
 
   it('carries every caret field through a .tdl export/import cycle', async () => {
     db.createUiLoadout('light')
-    db.editActiveUiLoadout('light', pendingLightPayload())
+    db.editUiLoadout(activeLightId(db), pendingLightPayload())
 
     const tdl = db.buildTdlContent()
     // Each caret field differs from NEUTRAL_BASE, so each must appear as a

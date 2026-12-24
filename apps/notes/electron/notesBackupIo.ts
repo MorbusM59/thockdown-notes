@@ -236,17 +236,18 @@ export async function readBackup(
       parentId = created.id;
     }
     const existingTexts = existing
-      ? db.listChaptersIncludingArchived(parentId).map((entry) => ({ id: entry.chapterId, text: normalize(db.readStoredNoteContent(entry.chapterNoteId) ?? '') }))
+      ? db.listChaptersIncludingArchived(parentId).map((entry) => normalize(db.readStoredNoteContent(entry.chapterNoteId) ?? ''))
       : [];
     for (const chapter of note.chapters) {
       const chapterText = renameReferences(chapter.text, noteRenames, imageRenames);
       const chapterId = chapter.entry.chapterId;
-      // Its id alone does not say which chapter it is: an archived one can
-      // share it with a live one, and one read back beside a chapter that took
-      // its id since stands here as `<id>-2`.
-      const isHere = existingTexts.some((entry) => entry.text === chapterText
-        && (entry.id === chapterId || (chapterId && entry.id?.startsWith(`${chapterId}-`) && /^\d+$/.test(entry.id.slice(chapterId.length + 1)))));
-      if (isHere) continue;
+      // Told by its text: its id may have been changed since, or taken by
+      // another chapter. Each chapter here answers for one of the backup's.
+      const here = existingTexts.indexOf(chapterText);
+      if (here >= 0) {
+        existingTexts.splice(here, 1);
+        continue;
+      }
       if (existing?.isTimeless) {
         errors.push(`${chapter.entry.file}: its note is frozen here and takes no new chapter`);
         continue;

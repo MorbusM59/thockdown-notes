@@ -106,7 +106,7 @@ describe('the table of contents of a note being edited', () => {
         const insert = pieces[random(pieces.length)]
         editor.replace(from, to, insert)
         const text = editor.text()
-        expect(findTableOfContents(text.split('\n'), LEVELS)?.entryCount).not.toBeNull()
+        expect(findTableOfContents(text.split('\n'), LEVELS)?.list).not.toBeNull()
         const fresh = insertTableOfContentsBlock(removeTableOfContents(text, 1, 2), 1, 2)
         expect(text.slice(0, text.indexOf('- passport')).trimEnd()).toBe(fresh.slice(0, fresh.indexOf('- passport')).trimEnd())
         const edited = before.slice(0, from) + insert + before.slice(to)
@@ -147,18 +147,50 @@ describe('an edit above it or beside it', () => {
     expect(editor.text()).toContain('- Day\n\n\n## Day')
   })
 
-  it('takes a list that fell behind whole, an entry whose heading is gone included', () => {
-    const stale = insertTableOfContentsBlock('# Trip\n\n## Day\n\n## Noon\n\n## Night', 1, 2).replace('## Noon\n\n', '')
-    const editor = editorOn(stale)
-    editor.type('\n## Night', 's')
-    expect(editor.text()).toBe('# Trip\n\n## Table of Contents\n\n- Day\n- Nights\n\n## Day\n\n## Nights')
+  const underHeading = (list: string) => `# Tool\n\n## Table of Contents\n\n${list}\n\n## Install\n\n## Use`
+  it.each([
+    ['links', '- [Install](#install)\n- [Use](#use)'],
+    ['another bullet', '* Install\n* Use'],
+    ['numbers', '1. Install\n2. Use'],
+    ['their own words on an entry', '- Install\n- Use: how to run it'],
+    ['an entry taken out and their own put in', '- Install\n- my own'],
+    ['a sentence', 'Jump to what you need.'],
+  ])('leaves a list the reader wrote under that heading alone: %s', (_name, list) => {
+    const editor = editorOn(underHeading(list))
+    editor.type('\n## Install', 'ing')
+    expect(editor.text()).toBe(underHeading(list).replace('## Install', '## Installing'))
   })
 
-  it('leaves a list of links the reader wrote under that heading alone', () => {
-    const readme = '# Tool\n\n## Table of Contents\n\n- [Install](#install)\n- [Use](#use)\n\n## Install\n\n## Use'
-    const editor = editorOn(readme)
-    editor.type('\n## Install', 'ing')
-    expect(editor.text()).toBe(readme.replace('## Install', '## Installing'))
+  it('leaves a list alone once the reader has changed it, and follows again once it is as it was', () => {
+    const editor = editorOn(withToc)
+    editor.type('- Day', '!')
+    editor.type('\n## Day', 's')
+    expect(editor.text()).toContain('- Day!\n')
+    editor.undo()
+    editor.undo()
+    editor.type('\n## Day', 's')
+    expect(editor.text()).toContain('- Days\n')
+  })
+
+  it('knows its list with blank lines or a sentence before it', () => {
+    const editor = editorOn(withToc)
+    editor.type('## Table of Contents', '\n\n')
+    editor.type('\n## Day', 's')
+    expect(editor.text()).toBe('# Trip\n\n## Table of Contents\n\n\n\n- Days\n\n- passport\n- tickets\n\n## Days\n\nWalk.')
+    editor.type('## Table of Contents\n', '\nJump to:')
+    editor.type('\n## Day', ' of')
+    expect(editor.text()).toContain('Jump to:\n\n\n- Day ofs\n\n- passport')
+    expect(removeTableOfContents(editor.text(), 1, 2)).toContain('# Trip\n\nJump to:\n\n\n- passport')
+  })
+
+  it('fills an empty block when the note gets its first heading, above it or below', () => {
+    const above = editorOn('# Trip\n\n## Table of Contents\n\nWalk.')
+    above.replace(8, 8, '\n\n')
+    above.type('# Trip\n\n', '## Intro')
+    expect(above.text()).toBe('# Trip\n\n## Intro\n\n## Table of Contents\n\n- Intro\n\nWalk.')
+    const below = editorOn('# Trip\n\n## Table of Contents\n')
+    below.type('Contents\n', '\n## Day')
+    expect(below.text()).toBe('# Trip\n\n## Table of Contents\n\n- Day\n\n## Day')
   })
 
   it('leaves the caret and undo of another view of the note where they were', () => {

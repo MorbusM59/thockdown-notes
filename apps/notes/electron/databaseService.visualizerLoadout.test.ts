@@ -11,6 +11,8 @@ import { DEFAULT_VISUALIZER } from '@thockdown/look/visualizer'
 import { StateService } from './stateService'
 import { migrateVisualizerTuning } from './visualizerTuningMigration'
 
+const activeLightId = (service: DatabaseService) => service.listUiLoadouts().entries.find((row) => row.id > 0 && row.isActive)!.id
+
 /**
  * The visualizer's colours and the caret's follow-the-music switch are
  * layout-scoped, so they ride the UiLayoutLoadout payload through the same
@@ -49,7 +51,7 @@ describe('DatabaseService visualizer loadout', () => {
 
   it('round-trips the visualizer through a real restart', async () => {
     db.createUiLoadout('light')
-    db.editActiveUiLoadout('light', layout)
+    db.editUiLoadout(activeLightId(db), layout)
     db.close()
     const reopened = new DatabaseService(dataRoot)
     await reopened.initialize()
@@ -63,7 +65,7 @@ describe('DatabaseService visualizer loadout', () => {
 
   it('carries the visualizer through a .tdl export/import cycle', async () => {
     db.createUiLoadout('light')
-    db.editActiveUiLoadout('light', layout)
+    db.editUiLoadout(activeLightId(db), layout)
     const tdl = db.buildTdlContent()
     const freshRoot = mkdtempSync(path.join(tmpdir(), 'thockdown-visualizer-tdl-test-'))
     const fresh = new DatabaseService(freshRoot)
@@ -88,7 +90,7 @@ describe('DatabaseService visualizer loadout', () => {
       visualizerColors: { ...base.visualizerColors, wave: 'rgba(10, 200, 90, 0.3)' },
     }
     db.createUiLoadout('light')
-    db.editActiveUiLoadout('light', edited)
+    db.editUiLoadout(activeLightId(db), edited)
     const exported = activeLight(db)
     const tdl = db.buildTdlContent()
     const freshRoot = mkdtempSync(path.join(tmpdir(), 'thockdown-partial-tdl-test-'))
@@ -113,7 +115,7 @@ describe('DatabaseService visualizer loadout', () => {
       immersive: { glazeStrength: 0.15, waveColor: 'rgba(10, 200, 90, 0.3)', waveBoxes: 40, pulseColor: 'rgba(1, 2, 3, 0.4)', accentColor: '', letterboxColor: 'rgba(5, 6, 7, 1)' },
     }
     db.createUiLoadout('light')
-    db.editActiveUiLoadout('light', layout)
+    db.editUiLoadout(activeLightId(db), layout)
     // Written raw, as such a row sits in an existing database: the normalizer would drop the legacy field on any write.
     const { visualizerColors: _colors, ...withoutNew } = NEUTRAL_BASE
     const activeId = db.listUiLoadouts().entries.find((row) => row.id > 0 && row.isActive)!.id

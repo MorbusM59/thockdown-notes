@@ -108,33 +108,41 @@ function unwrapLegacyEntry(line: string): string {
   return line.replace(/^(\s*- )\[([^\]]+)\]\(\$?#[^)]*\)$/, '$1$2')
 }
 
+/** The generated list of a block: its first line, and how many it has. */
+export interface GeneratedList {
+  start: number
+  count: number
+}
+
 /**
- * How many of the list lines below `headingLine` were generated for `outline`,
- * the note's headings. Normally exactly the outline; a list that fell behind
- * (the note's file changed on disk, say) is told by the entries it still
- * shares with it, in order: it reaches at least to the last of those, and has
- * as many lines as there are headings. Null for a list that shares none, which
- * the reader wrote (a README's own list of links, say). Nothing below is a
- * generated list without entries.
+ * The list the app wrote below `headingLine` for `outline`, the note's
+ * headings: the lines that ARE that outline, all of it and in order, wherever
+ * they stand before the next heading. A list that says anything else has the
+ * reader's words in it (their own list of links, a note added to an entry, an
+ * entry taken out) and is theirs: null. So is whatever else stands there
+ * without a list. A block with nothing below it, or in a note without
+ * headings, has a list of no lines.
  */
-function generatedEntryCount(lines: readonly string[], headingLine: number, outline: readonly string[]): number | null {
-  const [from, to] = listBelow(lines, headingLine)
-  if (from === to || outline.length === 0) return 0
+function generatedList(lines: readonly string[], headingLine: number, outline: readonly string[]): GeneratedList | null {
+  if (outline.length === 0) return emptyListBelow(lines, headingLine)
   // Only the linked format's own block may hold linked entries; anywhere else they are the reader's.
   const isLegacy = parseMarkdownHeading(lines[headingLine])?.text !== 'Table of Contents'
-  const entries = lines.slice(from, to).map((line) => (isLegacy ? unwrapLegacyEntry(line) : line).trim())
-  let shared = 0
-  for (const entry of outline) {
-    const at = entries.indexOf(entry.trim(), shared)
-    if (at >= 0) shared = at + 1
+  const isEntry = (line: string | undefined, entry: string) => (
+    line !== undefined && (isLegacy ? unwrapLegacyEntry(line) : line).trim() === entry.trim()
+  )
+  let isEmpty = true
+  for (let start = headingLine + 1; start < lines.length && !parseMarkdownHeading(lines[start]); start += 1) {
+    if (lines[start].trim() === '') continue
+    isEmpty = false
+    if (outline.every((entry, index) => isEntry(lines[start + index], entry))) return { start, count: outline.length }
   }
-  return shared === 0 ? null : Math.max(shared, Math.min(outline.length, entries.length))
+  return isEmpty ? emptyListBelow(lines, headingLine) : null
 }
 
 /**
  * The line of the block's heading, -1 for none: under the title, where the
  * toolbar writes it, or further down (the reader wrote a heading above it) if
- * the list below it is the note's own headings.
+ * the list below it is the note's own headings, or there is no heading to list.
  */
 function findTableOfContentsLineIndex(lines: readonly string[], titleLevel: number | null, tocLevel: number): number {
   const underTitle = findBlockUnderTitle(lines, titleLevel, tocLevel)
@@ -144,7 +152,7 @@ function findTableOfContentsLineIndex(lines: readonly string[], titleLevel: numb
   forEachUnfencedLine(lines, (line, index) => {
     if (!isTableOfContentsHeadingLine(line, tocLevel)) return false
     outline ??= outlineLines(lines, titleLevel)
-    if (!generatedEntryCount(lines, index, outline)) return false
+    if (generatedList(lines, index, outline)?.count !== outline.length) return false
     found = index
     return true
   })
@@ -154,15 +162,15 @@ function findTableOfContentsLineIndex(lines: readonly string[], titleLevel: numb
 export interface TableOfContentsBlock {
   /** The index of the block's heading line. */
   headingLine: number
-  /** The generated lines of the list below it; null when that list is the reader's own. */
-  entryCount: number | null
+  /** The list the app wrote below it; null when what stands there is the reader's own. */
+  list: GeneratedList | null
 }
 
 /** The note's table of contents, if it has one. */
 export function findTableOfContents(lines: readonly string[], { titleLevel, tocLevel }: TableOfContentsLevels): TableOfContentsBlock | null {
   const headingLine = findTableOfContentsLineIndex(lines, titleLevel, tocLevel)
   if (headingLine < 0) return null
-  return { headingLine, entryCount: generatedEntryCount(lines, headingLine, outlineLines(lines, titleLevel)) }
+  return { headingLine, list: generatedList(lines, headingLine, outlineLines(lines, titleLevel)) }
 }
 
 /** Whether `line` is the block's heading, and no code fence hides it. */
@@ -175,23 +183,32 @@ export function isTableOfContentsHeading(lines: readonly string[], line: number,
   return is
 }
 
+/** Where the list of a block without one starts. */
+export function emptyListBelow(lines: readonly string[], headingLine: number): GeneratedList {
+  return { start: headingLine + (lines[headingLine + 1] === '' ? 2 : 1), count: 0 }
+}
+
 /**
- * What stands below the block's heading once its list is up to date, in place
- * of the lines up to `toLine` (exclusive), where `entryCount` of the list's
- * lines are the generated ones. The block stays where it is and nothing else
- * in the note is touched, so an edit anywhere else never meets this one.
+ * What stands in place of the lines from `fromLine` up to `toLine`
+ * (exclusive) once `list` is up to date. The block stays where it is and
+ * nothing else in the note is touched, so an edit anywhere else never meets
+ * this one.
  */
 export function updatedTableOfContentsList(
   lines: readonly string[],
-  { headingLine, entryCount }: { headingLine: number; entryCount: number },
+  headingLine: number,
+  { start, count }: GeneratedList,
   titleLevel: number | null,
-): { toLine: number; insert: string[] } {
-  const [from, to] = listBelow(lines, headingLine)
-  const toLine = Math.min(to, from + entryCount)
+): { fromLine: number; toLine: number; insert: string[] } {
   const outline = outlineLines(lines, titleLevel)
-  if (outline.length === 0 && entryCount === 0) return { toLine, insert: lines.slice(headingLine + 1, toLine) }
-  // A blank line ends the list, so what the reader writes next does not run into it.
-  return { toLine, insert: ['', ...outline, ...(outline.length > 0 && lines[toLine] !== '' ? [''] : [])] }
+  const toLine = start + count
+  if (outline.length === 0) return { fromLine: start, toLine, insert: [] }
+  // A blank line on either side: none of the reader's text runs into the list.
+  return {
+    fromLine: start,
+    toLine,
+    insert: [...(start === headingLine + 1 ? [''] : []), ...outline, ...(lines[toLine] !== '' ? [''] : [])],
+  }
 }
 
 /**
@@ -246,11 +263,11 @@ function isListLine(line: string): boolean {
  * The note without its table of contents (and with the headings the old
  * linked format wrapped unwrapped again).
  *
- * The heading goes, the blank line after it, and of the list directly below
- * the generated lines. A list that agrees with none of the headings goes too,
- * up to as many lines as there are headings: the reader is switching this
- * block off, and an old list is part of it. (The editor's own upkeep leaves
- * such a list alone.) A list below the block's own is never taken.
+ * The heading goes, the blank line after it, and the generated list. Where
+ * there is none, the list directly below goes, up to as many lines as there
+ * are headings: the reader is switching this block off, and an old list is
+ * part of it. (The editor's own upkeep leaves such a list alone.) A list below
+ * the block's own is never taken.
  */
 export function removeTableOfContents(
   sourceText: string,
@@ -261,12 +278,17 @@ export function removeTableOfContents(
   const block = findTableOfContents(lines, { titleLevel, tocLevel })
   if (!block) return sourceText
 
-  const blockStart = block.headingLine
-  const [listStart, listEnd] = listBelow(lines, blockStart)
-  let blockEnd = Math.min(listEnd, listStart + (block.entryCount ?? outlineLines(lines, titleLevel).length))
-  while (blockEnd < lines.length && lines[blockEnd] === '') blockEnd += 1
+  const [listStart, listEnd] = listBelow(lines, block.headingLine)
+  const list = block.list ?? { start: listStart, count: Math.min(listEnd - listStart, outlineLines(lines, titleLevel).length) }
+  const pastBlankLines = (from: number) => {
+    let line = from
+    while (line < lines.length && lines[line] === '') line += 1
+    return line
+  }
+  // What the reader wrote between the heading and the list stays.
+  const between = lines.slice(Math.min(pastBlankLines(block.headingLine + 1), list.start), list.start)
 
-  return [...lines.slice(0, blockStart), ...lines.slice(blockEnd)].map((line) => {
+  return [...lines.slice(0, block.headingLine), ...between, ...lines.slice(pastBlankLines(list.start + list.count))].map((line) => {
     const heading = parseMarkdownHeading(line)
     const unwrapped = heading ? unwrapLegacyAnchorHeading(heading.text) : null
     return heading && unwrapped !== null ? `${'#'.repeat(heading.level)} ${unwrapped}` : line

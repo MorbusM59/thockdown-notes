@@ -1,6 +1,6 @@
 // verify: reads-temp (scripts/verify.mjs, "what a module reads from disk")
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { mkdirSync, mkdtempSync, promises as fsPromises, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, promises as fsPromises, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { isFileGone, isMountParent } from './fileGone'
@@ -33,8 +33,16 @@ describe('isFileGone', () => {
 
   it('is false when a drive is missing from the folder drives are mounted in, or the whole path is', async () => {
     expect(await isFileGone('/no-such-drive-here/album/song.mp3')).toBe(false)
-    for (const folder of ['/Volumes', '/media', '/media/joe', '/run/media/joe', '/mnt']) expect(isMountParent(folder)).toBe(true)
+    for (const folder of ['/Volumes', '/media', '/media/joe', '/run/media/joe', '/mnt', '/run/user/1000/gvfs', '/']) expect(isMountParent(folder)).toBe(true)
     for (const folder of ['/Volumes/Music', '/media/joe/usb', '/home/joe', '/mnt/music']) expect(isMountParent(folder)).toBe(false)
+  })
+
+  it('is false for a song reached through a link whose drive is not there', async () => {
+    symlinkSync('/no-such-drive-here/music', path.join(root, 'ext'))
+    symlinkSync('/no-such-drive-here/song.mp3', path.join(root, 'song.mp3'))
+    expect(await isFileGone(path.join(root, 'ext', 'song.mp3'))).toBe(false)
+    expect(await isFileGone(path.join(root, 'ext', 'album', 'song.mp3'))).toBe(false)
+    expect(await isFileGone(path.join(root, 'song.mp3'))).toBe(false)
   })
 
   it('is false when the answer is anything but "no such file"', async () => {

@@ -1077,16 +1077,15 @@ function buildLoadoutBridge(storeRef: { current: BrowserMockStore }): UiLoadoutA
       })
     },
 
-    async editActive(mode: UiLoadoutMode, loadout: UiLayoutLoadout): Promise<UiLoadoutListResult> {
+    async edit(id: number, loadout: UiLayoutLoadout): Promise<UiLoadoutListResult> {
       return mutate((store) => {
-        const sign = modeSign(mode)
-        const active = store.uiLoadoutEntries.find((entry) => entry.id * sign > 0 && entry.isActive)
+        const target = findEntry(store, id)
         const signature = stableStringify(loadout)
-        if (!active || active.signature === signature) return snapshot(store)
-        active.signature = signature
-        active.payload = clone(loadout)
-        active.updatedAt = Date.now()
-        if (idKind(active.id) === 'factory') active.edited = true
+        if (!target || target.signature === signature) return snapshot(store)
+        target.signature = signature
+        target.payload = clone(loadout)
+        target.updatedAt = Date.now()
+        if (idKind(id) === 'factory') target.edited = true
         return snapshot(store)
       })
     },

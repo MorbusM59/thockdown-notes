@@ -8,6 +8,8 @@ import { DatabaseService } from './databaseService'
 import { DEFAULT_EDITOR_SECTION_ID } from '../src/shared/sections'
 import { DARK_FACTORY_PRESETS, LIGHT_FACTORY_PRESETS } from '@thockdown/look/presets'
 
+const activeLightId = (service: DatabaseService) => service.listUiLoadouts().entries.find((row) => row.id > 0 && row.isActive)!.id
+
 /**
  * Slot geometry (docs/user-workflow-design.md §1.4): a slot is the
  * side-by-side container and owns the divider layout; a section is the tab
@@ -199,7 +201,7 @@ describe('DatabaseService editor slots', () => {
     db.addNoteTab(namedSection.id, 'named-note')
     db.addNoteTab(transientSection.id, 'transient-note')
     db.addNoteTab(transientSection.id, 'default-note')
-    db.editActiveUiLoadout('light', { ...LIGHT_FACTORY_PRESETS[0], borderRadiusRegularPx: 19 })
+    db.editUiLoadout(activeLightId(db), { ...LIGHT_FACTORY_PRESETS[0], borderRadiusRegularPx: 19 })
     db.renameUiLoadout(1, 'Mine')
 
     db.close()
@@ -285,7 +287,7 @@ describe('DatabaseService editor slots', () => {
     const entry = (id: number) => db.listUiLoadouts().entries.find((row) => row.id === id)!
     const active = () => db.listUiLoadouts().entries.find((row) => row.id > 0 && row.isActive)!.id
 
-    db.editActiveUiLoadout('light', edited)
+    db.editUiLoadout(activeLightId(db), edited)
     expect(entry(1)).toMatchObject({ payload: edited, edited: true, name: 'Light' })
 
     // An edited factory layout survives a restart; an unedited one is rewritten.

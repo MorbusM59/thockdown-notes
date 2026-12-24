@@ -1165,7 +1165,7 @@ function registerIpcHandlers() {
     setActive: async (_event, id) => {
       return databaseService!.setActiveUiLoadout(id);
     },
-    editActive: async (_event, mode, loadout) => databaseService!.editActiveUiLoadout(mode, loadout),
+    edit: async (_event, id, loadout) => databaseService!.editUiLoadout(id, loadout),
     create: async (_event, mode) => databaseService!.createUiLoadout(mode),
     deleteCustom: async (_event, id) => databaseService!.deleteCustomUiLoadout(id),
     restoreFactory: async (_event, id) => databaseService!.restoreFactoryUiLoadout(id),

@@ -1,7 +1,8 @@
 import { EditorState, type Extension, type Text, type Transaction } from '@codemirror/state'
 import { computeMinimalTextReplacement } from './MinimalTextDiff'
 import {
-  findTableOfContents, isTableOfContentsHeading, TABLE_OF_CONTENTS_LABEL, updatedTableOfContentsList, type TableOfContentsLevels,
+  emptyListBelow, findTableOfContents, isTableOfContentsHeading, TABLE_OF_CONTENTS_LABEL, updatedTableOfContentsList,
+  type GeneratedList, type TableOfContentsLevels,
 } from './noteTableOfContents'
 
 // What a table of contents is made from: heading lines, and the code fences that hide one.
@@ -38,30 +39,36 @@ function linesWithTableOfContents(doc: Text): string[] | null {
 
 /**
  * The block to bring up to date once `tr` is applied, or null: the one that
- * was there before, found again by where its heading has moved to, or one the
- * edit brought in.
+ * was there before, its heading and its list found again by where they have
+ * moved to, or one the edit brought in.
  */
-function blockToUpdate(tr: Transaction, lines: readonly string[], levels: TableOfContentsLevels): { headingLine: number; entryCount: number } | null {
+function blockToUpdate(tr: Transaction, lines: readonly string[], levels: TableOfContentsLevels): { headingLine: number; list: GeneratedList } | null {
   const linesBefore = linesWithTableOfContents(tr.startState.doc)
   const before = linesBefore && findTableOfContents(linesBefore, levels)
   if (before) {
-    if (before.entryCount === null) return null
-    // From the heading's first character on, so text put in front of the block is not taken for it.
-    const at = tr.changes.mapPos(tr.startState.doc.line(before.headingLine + 1).from, 1)
-    const headingLine = tr.newDoc.lineAt(at).number - 1
-    return isTableOfContentsHeading(lines, headingLine, levels.tocLevel) ? { headingLine, entryCount: before.entryCount } : null
+    if (!before.list) return null
+    // From a line's first character on, so text put in front of it is not taken for it.
+    const lineNow = (line: number) => tr.newDoc.lineAt(tr.changes.mapPos(tr.startState.doc.line(line + 1).from, 1)).number - 1
+    const headingLine = lineNow(before.headingLine)
+    if (!isTableOfContentsHeading(lines, headingLine, levels.tocLevel)) return null
+    const { start, count } = before.list
+    if (count === 0) return { headingLine, list: emptyListBelow(lines, headingLine) }
+    const list = { start: lineNow(start), count }
+    // An edit that also changed the list itself has made it the reader's.
+    const isUntouched = linesBefore.slice(start, start + count).every((line, index) => lines[list.start + index] === line)
+    return isUntouched ? { headingLine, list } : null
   }
 
   const found = findTableOfContents(lines, levels)
   if (!found) return null
-  if (found.entryCount) return { headingLine: found.headingLine, entryCount: found.entryCount }
+  if (found.list?.count) return { headingLine: found.headingLine, list: found.list }
   // Its heading written by hand starts a list, above any the reader has there.
   // A block that only came back into view (its note's title restored) with a
-  // list that agrees with no heading is left alone: whose list it is is unknown.
+  // list that is not its headings is left alone: whose list it is is unknown.
   const heading = tr.newDoc.line(found.headingLine + 1)
   let isWritten = false
   tr.changes.iterChangedRanges((_fromA, _toA, fromB, toB) => { isWritten ||= fromB <= heading.to && toB >= heading.from }, true)
-  return isWritten ? { headingLine: found.headingLine, entryCount: 0 } : null
+  return isWritten ? { headingLine: found.headingLine, list: emptyListBelow(lines, found.headingLine) } : null
 }
 
 /**
@@ -74,7 +81,9 @@ function blockToUpdate(tr: Transaction, lines: readonly string[], levels: TableO
  * worked out again and left undo with a list to revert that was at once
  * rewritten.
  *
- * Only the list is rewritten, where it stands. Taking the block out and
+ * Only the list is rewritten, where it stands, and only one that is exactly
+ * what the app wrote: a list the reader has put a word of their own into, or
+ * taken an entry out of, is theirs from then on. Taking the block out and
  * putting it back under the title moved it past the line being typed whenever
  * that was the title or a heading above it, and the caret with it.
  *
@@ -94,8 +103,9 @@ export function createTableOfContentsUpkeep(
     const block = lines && blockToUpdate(tr, lines, levels)
     if (!block) return tr
 
-    const { toLine, insert } = updatedTableOfContentsList(lines, block, levels.titleLevel)
-    const from = tr.newDoc.line(block.headingLine + 1).to
+    const { fromLine, toLine, insert } = updatedTableOfContentsList(lines, block.headingLine, block.list, levels.titleLevel)
+    // Whole lines with the break before them: there is always one, the heading's at the latest.
+    const from = tr.newDoc.line(fromLine).to
     const to = tr.newDoc.line(toLine).to
     const change = computeMinimalTextReplacement(tr.newDoc.sliceString(from, to), insert.map((line) => `\n${line}`).join(''))
     if (change.from === change.to && change.insert === '') return tr

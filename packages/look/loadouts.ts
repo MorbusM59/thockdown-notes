@@ -6,7 +6,7 @@ import type { VisualizerColors } from './visualizer';
 export const LOADOUT_CHANNELS = {
   list: 'loadout:list',
   setActive: 'loadout:setActive',
-  editActive: 'loadout:editActive',
+  edit: 'loadout:edit',
   create: 'loadout:create',
   deleteCustom: 'loadout:deleteCustom',
   restoreFactory: 'loadout:restoreFactory',
@@ -135,7 +135,7 @@ export type UiLayoutLoadout = {
 // Each mode is a PRESET LIST (@thockdown/interaction/presetList.ts, the rule
 // soundstages and soundscapes follow): exactly one row per sign has
 // isActive = 1, and the live settings ARE its payload. An edit is written
-// into it (`editActive`); a factory row keeps its edits (payload, name and
+// into it (`edit`); a factory row keeps its edits (payload, name and
 // icon) until restored (`restoreFactory`); a new layout is a copy of the
 // active one under the first free "Layout A/B/..." name of its mode.
 // ---------------------------------------------------------------------------
@@ -185,9 +185,10 @@ export interface UiLoadoutApi {
   list(): Promise<UiLoadoutListResult>;
   // Activates an existing row by id. Applying its payload is the caller's.
   setActive(id: number): Promise<UiLoadoutListResult>;
-  // Writes the live settings into the mode's active row (a factory row
-  // becomes edited).
-  editActive(mode: UiLoadoutMode, payload: UiLayoutLoadout): Promise<UiLoadoutListResult>;
+  // Writes the live settings into the row they were made in (a factory row
+  // becomes edited). The row is named rather than "the active one": by the
+  // time the write arrives, another may have been activated.
+  edit(id: number, payload: UiLayoutLoadout): Promise<UiLoadoutListResult>;
   // A new layout of the reader's own, a copy of the active one under the
   // mode's first free "Layout A/B/..." name, made active. No-op when full.
   create(mode: UiLoadoutMode): Promise<UiLoadoutListResult>;
