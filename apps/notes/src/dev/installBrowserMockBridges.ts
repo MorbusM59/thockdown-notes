@@ -38,7 +38,7 @@ import type {
 import type { NoteTabEntry, NoteTabsApi } from '../shared/tabs'
 import type { EditorSectionEntry, EditorSectionsApi, EditorSlotEntry } from '../shared/sections'
 import { DEFAULT_EDITOR_SECTION_ID } from '../shared/sections'
-import type { ChapterEntry, ChaptersApi } from '../shared/chapters'
+import type { ChapterEntry, ChapterListChange, ChaptersApi } from '../shared/chapters'
 import type { ReviewFlagEntry, ReviewFlagsApi } from '../shared/reviewFlags'
 import { normalizeChapterHeadings } from '../shared/markdownHeadings'
 import { leadLineOf, resolveIdentityLabel } from '../shared/tabLabels'
@@ -496,6 +496,28 @@ function loadStore(): BrowserMockStore {
 
 function persistStore(store: BrowserMockStore): void {
   window.localStorage.setItem(MOCK_STORAGE_KEY, JSON.stringify(store))
+  tellChapterChanges(store)
+}
+
+const chapterListeners = new Set<(change: ChapterListChange) => void>()
+let toldChapterLists = new Map<string, string>()
+
+/** Every note's chapters, each note's in order, as databaseService.ts's `listAllChapters` gives them. */
+const allChapters = (store: BrowserMockStore): ChapterEntry[] => (
+  [...store.chapters].sort((a, b) => a.parentNoteId.localeCompare(b.parentNoteId) || a.position - b.position)
+)
+
+/** As the database's watch does (`watchChapterLists`), by comparing the lists after each write. */
+function tellChapterChanges(store: BrowserMockStore): void {
+  const lists = new Map<string, ChapterEntry[]>()
+  for (const chapter of allChapters(store)) lists.set(chapter.parentNoteId, [...lists.get(chapter.parentNoteId) ?? [], chapter])
+  const told = toldChapterLists
+  toldChapterLists = new Map([...lists].map(([parentNoteId, chapters]) => [parentNoteId, JSON.stringify(chapters)]))
+  for (const parentNoteId of new Set([...told.keys(), ...lists.keys()])) {
+    if (told.get(parentNoteId) === toldChapterLists.get(parentNoteId)) continue
+    const change = { parentNoteId, chapters: clone(lists.get(parentNoteId) ?? []) }
+    for (const listener of chapterListeners) listener(change)
+  }
 }
 
 function resetBrowserMockWorkspaceToFactoryDefaults(store: BrowserMockStore): void {
@@ -1578,6 +1600,15 @@ function buildChaptersBridge(storeRef: { current: BrowserMockStore }): ChaptersA
       return sorted(storeRef.current, parentNoteId)
     },
 
+    async listAllChapters(): Promise<ChapterEntry[]> {
+      return clone(allChapters(storeRef.current))
+    },
+
+    onChaptersChanged(callback) {
+      chapterListeners.add(callback)
+      return () => { chapterListeners.delete(callback) }
+    },
+
     async createChapter(parentNoteId: string): Promise<{ chapters: ChapterEntry[]; created: NoteDocument }> {
       return mutate((store) => {
         const now = Date.now()
@@ -2043,12 +2074,10 @@ function buildSectionsBridge(storeRef: { current: BrowserMockStore }): EditorSec
     },
 
     async removeSection(id: string): Promise<EditorSectionEntry[]> {
-      if (id !== DEFAULT_EDITOR_SECTION_ID) {
-        mutate((store) => {
-          store.editorSections = store.editorSections.map((section) => (section.id === id ? { ...section, name: null } : section))
-        })
-      }
-      return id === DEFAULT_EDITOR_SECTION_ID ? this.listSections() : this.closeSlot(id)
+      mutate((store) => {
+        store.editorSections = store.editorSections.map((section) => (section.id === id ? { ...section, name: null } : section))
+      })
+      return this.closeSlot(id)
     },
 
     async reorderSections(orderedSectionIds: string[]): Promise<EditorSectionEntry[]> {

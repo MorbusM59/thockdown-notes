@@ -19,19 +19,6 @@ export interface UseNoteSaveQueueOptions {
   /** Warm-start cache from useEditorSectionMount's background preview-block parse. Used to persist the structural split alongside the note text so the next startup can warm-start. */
   previewBlockSplitCacheRef: MutableRefObject<PreviewBlockSplitCache | null>
   setNotes: Dispatch<SetStateAction<NoteSummary[]>>
-  /**
-   * Fires after every successful save with the saved note's id. The chapter
-   * bar's own `chapters` state (useNoteChapters.ts) has no other way to
-   * learn about the auto-Open-Items chapter being lazily created/patched/
-   * torn down in the background by this same save (see
-   * noteLifecycleService.ts's saveNote checklist-diff hook) -- unlike the
-   * auto-TOC chapter, whose creation/removal is driven by a reactive effect
-   * already watching `chapters` state directly. Optional: only EditorSection.tsx
-   * wires this today, not e.g. tests instantiating this hook standalone.
-   * The note's OTHER views learn of the save from the document's `saved`
-   * event instead.
-   */
-  onSaveCompleted?: (noteId: string) => void
 }
 
 export interface UseNoteSaveQueueResult {
@@ -58,7 +45,7 @@ export interface UseNoteSaveQueueResult {
  * position, the section's own preview-block split, and the notes list update.
  */
 export function useNoteSaveQueue(options: UseNoteSaveQueueOptions): UseNoteSaveQueueResult {
-  const { sectionId, noteDocuments, activeNoteId, persistenceReady, notesRef, previewBlockSplitCacheRef, setNotes, onSaveCompleted } = options
+  const { sectionId, noteDocuments, activeNoteId, persistenceReady, notesRef, previewBlockSplitCacheRef, setNotes } = options
 
   const writerFor = useCallback((noteId: string, cursorPos: number | null) => async (text: string) => {
     if (!window.thockdownNotes) return
@@ -97,9 +84,7 @@ export function useNoteSaveQueue(options: UseNoteSaveQueueOptions): UseNoteSaveQ
     // has new content to record -- App's setNotes keeps the old list when
     // nothing but content changed.
     setNotes((previous) => withSavedNote(previous, savedSummary, text))
-
-    onSaveCompleted?.(noteId)
-  }, [notesRef, previewBlockSplitCacheRef, setNotes, onSaveCompleted])
+  }, [notesRef, previewBlockSplitCacheRef, setNotes])
 
   const queueSave = useCallback((cursorPos?: number | null) => {
     if (!persistenceReady || !activeNoteId) return

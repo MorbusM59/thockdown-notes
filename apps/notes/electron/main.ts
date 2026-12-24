@@ -36,7 +36,7 @@ import { eventEmitter, registerInvokeHandlers, registerSendHandlers } from '@tho
 import { MEDIA_KEYS_RELEASE_MS, WINDOW_CONTROL_INVOKE_CHANNELS, WINDOW_CONTROL_SEND_CHANNELS, WINDOW_EVENT_CHANNELS, type WindowControlsApi, type WindowEvents } from '../src/shared/windowControls'
 import { computeWindowControlsWidthPx, DEFAULT_SPACING_REGULAR_PX } from '../src/shared/windowChromeMetrics'
 import { EDITOR_SECTIONS_CHANNELS, type EditorSectionsApi } from '../src/shared/sections'
-import { CHAPTER_CHANNELS, type ChaptersApi } from '../src/shared/chapters'
+import { CHAPTER_CHANNELS, CHAPTER_EVENTS, type ChapterEvents, type ChaptersApi } from '../src/shared/chapters'
 import { REVIEW_FLAG_CHANNELS, type ReviewFlagsApi } from '../src/shared/reviewFlags'
 import { IMAGE_CHANNELS, IMAGE_SCHEME, imageTagsFromFolders, type ImageImportRequest, type ImageSourceRequest, type ImageSourceResult, type ImagesApi, type ResolvedImage } from '../src/shared/images'
 import { fetchImageSource } from './imageFetch'
@@ -88,6 +88,7 @@ function onMixHeard(heard: boolean) {
 }
 const emitExternalFileEvent = eventEmitter<ExternalFileEvents>(EXTERNAL_FILE_EVENTS)
 const emitNoteEvent = eventEmitter<NoteLifecycleEvents>(NOTE_LIFECYCLE_EVENTS)
+const emitChapterEvent = eventEmitter<ChapterEvents>(CHAPTER_EVENTS)
 
 // Defense in depth: if something throws outside of a path we've explicitly
 // wrapped (e.g. during startup, before a window exists to show an in-app
@@ -1352,10 +1353,14 @@ function registerIpcHandlers() {
     },
   }, handleTracked);
 
+  databaseService.watchChapterLists((change) => {
+    if (win && !win.isDestroyed()) emitChapterEvent(win.webContents, 'changed', change)
+  })
   registerInvokeHandlers<ChaptersApi, IpcMainInvokeEvent>(CHAPTER_CHANNELS, {
     listChapters: async (_event, parentNoteId: string) => {
       return databaseService!.listChaptersForNote(parentNoteId);
     },
+    listAllChapters: async () => databaseService!.listAllChapters(),
     createChapter: async (_event, parentNoteId: string) => {
       const created = await noteLifecycleService!.createChapterNote(parentNoteId);
       const chapters = databaseService!.listChaptersForNote(parentNoteId);

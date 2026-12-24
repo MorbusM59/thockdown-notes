@@ -26,7 +26,6 @@ export interface UseChapterPillActionsOptions {
   /** Whether the slot is still to show that note (slotNoteRequests.ts), for what follows a wait. */
   wantsNote: (noteId: string) => boolean
   refreshNotes: (preferredId?: string | null) => Promise<string | null>
-  refreshChapters: () => Promise<void>
   flushPendingSaveNow: () => Promise<void>
   persistenceReady: boolean
   noteTransitionLockRef: MutableRefObject<boolean>
@@ -75,7 +74,6 @@ export function useChapterPillActions({
   activateNote,
   wantsNote,
   refreshNotes,
-  refreshChapters,
   flushPendingSaveNow,
   persistenceReady,
   noteTransitionLockRef,
@@ -155,7 +153,6 @@ export function useChapterPillActions({
         await applyProtectedTagDestination(chapterNoteId, summary?.tags ?? [], 'archived')
         await window.thockdownChapters!.detachChapter(menuIdentityNoteId, chapterNoteId)
 
-        await refreshChapters()
         const wasActive = wantsNote(chapterNoteId)
         await refreshNotes(wasActive ? menuIdentityNoteId : activeNoteId)
 
@@ -171,7 +168,7 @@ export function useChapterPillActions({
         noteTransitionLockRef.current = false
       }
     })()
-  }, [persistenceReady, menuIdentityNoteId, noteTransitionLockRef, flushPendingSaveNow, notes, refreshChapters, refreshNotes, activeNoteId, activateNote, wantsNote])
+  }, [persistenceReady, menuIdentityNoteId, noteTransitionLockRef, flushPendingSaveNow, notes, refreshNotes, activeNoteId, activateNote, wantsNote])
 
   const handleDeleteChapterClick = useCallback((chapterNoteId: string) => {
     setSplitArmedChapter(null)
@@ -187,7 +184,6 @@ export function useChapterPillActions({
         await applyProtectedTagDestination(chapterNoteId, summary?.tags ?? [], 'deleted')
         await window.thockdownChapters!.detachChapter(menuIdentityNoteId, chapterNoteId)
 
-        await refreshChapters()
         const wasActive = wantsNote(chapterNoteId)
         await refreshNotes(wasActive ? menuIdentityNoteId : activeNoteId)
 
@@ -203,7 +199,7 @@ export function useChapterPillActions({
         noteTransitionLockRef.current = false
       }
     })()
-  }, [persistenceReady, menuIdentityNoteId, noteTransitionLockRef, flushPendingSaveNow, notes, refreshChapters, refreshNotes, activeNoteId, activateNote, wantsNote])
+  }, [persistenceReady, menuIdentityNoteId, noteTransitionLockRef, flushPendingSaveNow, notes, refreshNotes, activeNoteId, activateNote, wantsNote])
 
   return {
     splitArmedChapter,

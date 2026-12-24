@@ -1,9 +1,10 @@
-import type { InvokeChannels } from '@thockdown/visualizer/shared/ipcContract';
+import type { EventChannels, InvokeChannels } from '@thockdown/visualizer/shared/ipcContract';
 import type { NoteDocument, NoteSummary } from './noteLifecycle'
 import type { OpenItemSource } from './openItemsText'
 
 export const CHAPTER_CHANNELS = {
   listChapters: 'chapters:list',
+  listAllChapters: 'chapters:list-all',
   createChapter: 'chapters:create',
   cloneNoteAsChapter: 'chapters:clone-from-note',
   reorderChapters: 'chapters:reorder',
@@ -17,6 +18,21 @@ export const CHAPTER_CHANNELS = {
   regenerateAllOpenItems: 'chapters:regenerate-auto-open-items',
   toggleOpenItem: 'chapters:toggle-open-item',
 } as const satisfies InvokeChannels<ChaptersApi>;
+
+/** One note's chapters as they stand after a change to them, in order. */
+export interface ChapterListChange {
+  parentNoteId: string;
+  chapters: ChapterEntry[];
+}
+
+export interface ChapterEvents {
+  /** A note's chapters changed, whatever changed them (databaseService.ts's `watchChapterLists`). */
+  changed: ChapterListChange;
+}
+
+export const CHAPTER_EVENTS = {
+  changed: 'chapters:changed',
+} as const satisfies EventChannels<ChapterEvents>;
 
 /** One chapter: `chapterNoteId` is itself a full note, ordered (gapless, 0-indexed) among `parentNoteId`'s other chapters. A chapter note belongs to exactly one parent, ever. `chapterId` is a user-assignable label (chapter bar right-click, or `$noteid§chapterid` links), unique per parentNoteId; null until first assigned. */
 export interface ChapterEntry {
@@ -76,6 +92,9 @@ export function splitChapterFamily(chapters: ChapterEntry[], notes: NoteSummary[
 
 export interface ChaptersApi {
   listChapters(parentNoteId: string): Promise<ChapterEntry[]>;
+  /** Every note's chapters, each note's in order. Read once, then followed through `onChaptersChanged` (chapters/chapterLists.ts). */
+  listAllChapters(): Promise<ChapterEntry[]>;
+  onChaptersChanged(callback: (change: ChapterListChange) => void): () => void;
   /** Creates a new empty `chapterOnly` note and appends it as `parentNoteId`'s last chapter. */
   createChapter(parentNoteId: string): Promise<{ chapters: ChapterEntry[]; created: NoteDocument }>;
   /** Clones `sourceNoteId`'s content into a brand-new `chapterOnly` note and appends that as `parentNoteId`'s last chapter (dragging a note from the sidebar onto a chapter bar). The source note is never touched, marked `chapterOnly`, or otherwise linked -- only already-`chapterOnly` notes can ever be chapters, so this is the only way a regular note's content reaches a chapter bar. */

@@ -81,8 +81,6 @@ export interface NoteDocumentChange {
 export type NoteDocumentEvent =
   /** Another view changed the text. */
   | { kind: 'change'; change: NoteDocumentChange }
-  /** A write of this note, requested by another view, completed. */
-  | { kind: 'saved' }
   /** The note no longer exists. The view is already unbound. */
   | { kind: 'removed' }
 
@@ -145,6 +143,8 @@ export interface NoteDocumentStore {
   scheduleSave: (viewId: string, writer: NoteDocumentWriter) => void
   /** Starts any debounced or failed write of the note now, and resolves once every write of it so far has finished. */
   flushSave: (noteId: string) => Promise<void>
+  /** Whether the note's last write failed, so that only the document holds its text. False when it is not open. */
+  hasFailedWrite: (noteId: string) => boolean
   /** Drops a debounced write of the note that has not started. */
   cancelSave: (noteId: string) => void
   /**
@@ -325,10 +325,6 @@ export function createNoteDocumentStore(options: NoteDocumentStoreOptions = {}):
         return
       }
       entry.observedAt = ++clock
-      // The requester learns of its own save from its writer -- unless it has
-      // since moved on to another note, when every view of this one is told.
-      const requesterStillHere = writer.viewId !== null && entry.views.has(writer.viewId)
-      notify(entry, { kind: 'saved' }, requesterStillHere ? writer.viewId : null)
     }).finally(() => {
       entry.writesInFlight -= 1
       dropIfUnneeded(entry)
@@ -452,6 +448,10 @@ export function createNoteDocumentStore(options: NoteDocumentStoreOptions = {}):
       // A write under way already carries the text; it is waited for, not doubled.
       if (entry.saveTimer !== null || entry.writesInFlight === 0) writeUnsaved(entry)
       return entry.writes
+    },
+
+    hasFailedWrite(noteId) {
+      return documents.get(noteId)?.sentText === null
     },
 
     cancelSave(noteId) {

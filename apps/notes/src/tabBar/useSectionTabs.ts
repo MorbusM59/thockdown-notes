@@ -245,7 +245,7 @@ export function useSectionTabs(options: UseSectionTabsOptions): UseSectionTabsRe
   }, [activeNoteIsExternal, activeNoteIsTimeless, orderedActiveTags, runActiveNoteTagMutation])
 
   const handleTagInputEnter = useCallback(() => {
-    if (!activeNoteId || !persistenceReady) return
+    if (!tabIdentityNoteId || !persistenceReady) return
     if (activeNoteIsExternal || activeNoteIsTimeless) return
 
     const rawInput = tagInputValue.trim()
@@ -257,7 +257,8 @@ export function useSectionTabs(options: UseSectionTabsOptions): UseSectionTabsRe
       setTagInputValue('')
       if (!window.thockdownNotes) return
 
-      const noteId = activeNoteId
+      // The bar is the note's, so its id is too, whichever chapter is on show.
+      const noteId = tabIdentityNoteId
       void (async () => {
         try {
           const updated = await window.thockdownNotes!.setNoteAssignedId({ id: noteId, requestedId })
@@ -293,7 +294,7 @@ export function useSectionTabs(options: UseSectionTabsOptions): UseSectionTabsRe
     })
     setTagInputValue('')
   }, [
-    activeNoteId,
+    tabIdentityNoteId,
     orderedActiveTags,
     persistenceReady,
     runActiveNoteTagMutation,

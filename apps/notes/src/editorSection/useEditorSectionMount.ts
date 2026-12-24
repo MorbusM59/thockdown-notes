@@ -1,4 +1,5 @@
 import { useCallback, useMemo, useRef, useEffect, useLayoutEffect } from 'react'
+import type { NoteSnapshotRecord } from '../editor/useNoteSnapshots'
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react'
 import type { PersistedViewportState } from '../shared/appState'
 import type { NoteSummary } from '../shared/noteLifecycle'
@@ -173,18 +174,16 @@ export interface UseEditorSectionMountOptions {
   /** Scopes the editor/scrollbar DOM lookups below to this section's own stage -- other sections render the same class names, so an unscoped document.querySelector would grab whichever section's stage happens to be first in the DOM. */
   sectionContainerRef: MutableRefObject<HTMLDivElement | null>
   /**
-   * The content of whichever Timeline snapshot `previewedSnapshotId` refers
-   * to, or null when showing the live note. Populated as a plain ref mutation during
-   * EditorSection's render rather than an effect, because useNoteSnapshotTimeline (the
-   * source of this content) is mounted later in the same component than this
-   * hook -- writing it during render guarantees this hook's own effects see
-   * the up-to-date value on the same commit that changed
-   * `previewedSnapshotId`, not one render behind. Used only to resolve a
-   * historical snapshot's own persisted anchorBlockIndex into a source line
-   * at restore time, and to capture that snapshot's own position when
-   * leaving it (see docs/editor-contract.md's Viewport Model section).
+   * The Timeline snapshot shown in place of the live text, or null. Written
+   * during EditorSection's render rather than in an effect, because
+   * useNoteSnapshotTimeline (its source) is mounted later in the same
+   * component than this hook: this hook's effects then see the value of the
+   * commit they run in. Everything that remembers or saves where the reader
+   * is asks it at that moment, since the editor then shows the snapshot's
+   * text and not the note's: a callback kept from an earlier render would
+   * answer for the snapshot shown then.
    */
-  previewedSnapshotContentRef: MutableRefObject<string | null>
+  previewedSnapshotRef: MutableRefObject<NoteSnapshotRecord | null>
   /**
    * Cache refs owned by EditorSection so useNoteSaveQueue (declared earlier
    * due to the hook-order rule) and useEditorSectionMount can share the same
@@ -327,7 +326,7 @@ export function useEditorSectionMount(options: UseEditorSectionMountOptions): Us
     buildToggleBulletedListTransformRef,
     buildToggleNumberedListTransformRef,
     sectionContainerRef,
-    previewedSnapshotContentRef,
+    previewedSnapshotRef,
     previewBlockSplitCacheRef,
     previewBlocksCacheRef,
   } = options
@@ -596,13 +595,17 @@ export function useEditorSectionMount(options: UseEditorSectionMountOptions): Us
     return await getPreviewBlocksForText(text)
   }, [getPreviewBlocksForText])
 
+  // Where the reader is in each note's live text. While a snapshot of the note
+  // is shown the editor's position is the snapshot's, and the one remembered on
+  // leaving the live text stands (returning to the present goes back there).
   const updateEditModeSnapshotCache = useCallback((snapshot: EditRestoreSnapshot) => {
+    if (previewedSnapshotRef.current?.noteId === snapshot.noteId) return
     editModeSnapshotByNoteIdRef.current.set(snapshot.noteId, snapshot)
-  }, [])
+  }, [previewedSnapshotRef])
 
   const captureEditModeSnapshotFromEditor = useCallback((noteId: string): EditRestoreSnapshot | null => {
     // The editor shows a snapshot: the live position is the one captured on entering it.
-    if (previewedSnapshotId !== null) return editModeSnapshotByNoteIdRef.current.get(noteId) ?? null
+    if (previewedSnapshotRef.current) return editModeSnapshotByNoteIdRef.current.get(noteId) ?? null
     const liveSnapshot = adapterRef.current?.getSnapshot()
     const selection = liveSnapshot?.selection ?? latestEditorSelectionRef.current
     const snapshotViewport = liveSnapshot?.viewport
@@ -648,7 +651,7 @@ export function useEditorSectionMount(options: UseEditorSectionMountOptions): Us
     pendingEditRestoreSnapshotRef.current = snapshot
     updateEditModeSnapshotCache(snapshot)
     return snapshot
-  }, [previewedSnapshotId, updateEditModeSnapshotCache, latestEditorSelectionRef])
+  }, [previewedSnapshotRef, updateEditModeSnapshotCache, latestEditorSelectionRef])
 
   const resolvePreviewSourceAnchorFromContainer = useCallback((container: HTMLElement): { sourceAnchorLine: number; sourceAnchorText: string | null } | null => {
     const containerRect = container.getBoundingClientRect()
@@ -739,19 +742,20 @@ export function useEditorSectionMount(options: UseEditorSectionMountOptions): Us
     if (sourceAnchorLine === null) return null
 
     const text = normalizeInternalText(
-      previewedSnapshotContentRef.current ?? readEditorText(),
+      previewedSnapshotRef.current?.content ?? readEditorText(),
     )
     return await computeAnchorBlockIndexFromLine(text, sourceAnchorLine)
-  }, [readEditorText, computeAnchorBlockIndexFromLine, previewedSnapshotContentRef, resolveCurrentSourceAnchorLine])
+  }, [readEditorText, computeAnchorBlockIndexFromLine, previewedSnapshotRef, resolveCurrentSourceAnchorLine])
 
   const savePreviewedSnapshotPosition = useCallback(async (): Promise<boolean> => {
-    if (previewedSnapshotId === null) return false
+    const snapshot = previewedSnapshotRef.current
+    if (!snapshot) return false
     const anchorBlockIndex = await captureCurrentAnchorBlockIndex()
     if (anchorBlockIndex !== null) {
-      await window.thockdownNotes?.saveSnapshotAnchor({ snapshotId: previewedSnapshotId, anchorBlockIndex })
+      await window.thockdownNotes?.saveSnapshotAnchor({ snapshotId: snapshot.id, anchorBlockIndex })
     }
     return true
-  }, [captureCurrentAnchorBlockIndex, previewedSnapshotId])
+  }, [captureCurrentAnchorBlockIndex, previewedSnapshotRef])
 
   const restoreEditorSelection = useCallback(() => {
     const selection = latestEditorSelectionRef.current
@@ -894,6 +898,10 @@ export function useEditorSectionMount(options: UseEditorSectionMountOptions): Us
     if (!notesApi) return
 
     const persistNow = async () => {
+      if (previewedSnapshotRef.current) {
+        await savePreviewedSnapshotPosition()
+        return
+      }
       const payload = readCurrentEditUiPayload()
       if (!payload) return
       const { progressEdit, cursorPos, scrollTop, sourceAnchorLine } = payload
@@ -977,7 +985,7 @@ export function useEditorSectionMount(options: UseEditorSectionMountOptions): Us
       editUiStateSaveTimerRef.current = null
       void persistNow()
     }, 280)
-  }, [readEditorText, computeAnchorBlockIndexFromLine, lineHeightPx, previewBlockSplitCacheRef, readCurrentEditUiPayload, updateEditModeSnapshotCache])
+  }, [readEditorText, computeAnchorBlockIndexFromLine, lineHeightPx, previewBlockSplitCacheRef, previewedSnapshotRef, readCurrentEditUiPayload, savePreviewedSnapshotPosition, updateEditModeSnapshotCache])
 
   const cancelPendingEditUiStatePersist = useCallback(() => {
     if (editUiStateSaveTimerRef.current !== null) {
@@ -2117,7 +2125,7 @@ export function useEditorSectionMount(options: UseEditorSectionMountOptions): Us
         }
       }
 
-      if (viewport) {
+      if (viewport && !previewedSnapshotRef.current) {
         const collapsedSelection: EditorSelectionState = {
           anchor: selection.end,
           focus: selection.end,
@@ -2222,6 +2230,7 @@ export function useEditorSectionMount(options: UseEditorSectionMountOptions): Us
     updateEditModeSnapshotCache,
     latestEditorSelectionRef,
     previewedSnapshotId,
+    previewedSnapshotRef,
     setIsCaretSuspended,
   ])
 
@@ -2878,7 +2887,7 @@ export function useEditorSectionMount(options: UseEditorSectionMountOptions): Us
         if (previewedSnapshotId !== null) {
           const anchorBlockIndex = await window.thockdownNotes?.getSnapshotAnchor({ snapshotId: previewedSnapshotId }) ?? 0
           if (cancelled) return
-          const snapshotText = normalizeInternalText(previewedSnapshotContentRef.current ?? '')
+          const snapshotText = normalizeInternalText(previewedSnapshotRef.current?.content ?? '')
           sourceAnchorLine = anchorBlockIndex <= 0
             ? 0
             : resolveSourceLineForAnchorBlockIndex(await getPreviewBlocksForText(snapshotText), anchorBlockIndex)
@@ -2927,7 +2936,7 @@ export function useEditorSectionMount(options: UseEditorSectionMountOptions): Us
     // first restore for a target, a re-run only releases the settle gate.
     // Whether anything relies on that is parked in
     // docs/pending-review-and-removal.md.
-  }, [activeNoteId, isPreviewMode, editorTextVersion, lineHeightPx, readEditorText, previewedSnapshotId, previewedSnapshotContentRef, getPreviewBlocksForText, beginPreviewRestoreTransition, resolvePreviewSourceAnchorFromContainer])
+  }, [activeNoteId, isPreviewMode, editorTextVersion, lineHeightPx, readEditorText, previewedSnapshotId, previewedSnapshotRef, getPreviewBlocksForText, beginPreviewRestoreTransition, resolvePreviewSourceAnchorFromContainer])
 
   useEffect(() => {
     if (!isPreviewMode) return
@@ -3030,7 +3039,7 @@ export function useEditorSectionMount(options: UseEditorSectionMountOptions): Us
         const anchorBlockIndex = await window.thockdownNotes?.getSnapshotAnchor({ snapshotId }) ?? 0
         if (cancelled) return
 
-        const snapshotText = normalizeInternalText(previewedSnapshotContentRef.current ?? '')
+        const snapshotText = normalizeInternalText(previewedSnapshotRef.current?.content ?? '')
         const sourceLine = anchorBlockIndex <= 0
           ? 0
           : resolveSourceLineForAnchorBlockIndex(await getPreviewBlocksForText(snapshotText), anchorBlockIndex)
@@ -3071,7 +3080,7 @@ export function useEditorSectionMount(options: UseEditorSectionMountOptions): Us
       },
       { restoreFullSelection: Boolean(cached), focusAfterApply: false },
     )
-  }, [getPreviewBlocksForText, activeNoteId, applyEditRestoreSnapshot, previewedSnapshotId, previewedSnapshotContentRef, latestEditViewportRef, latestViewportRef])
+  }, [getPreviewBlocksForText, activeNoteId, applyEditRestoreSnapshot, previewedSnapshotId, previewedSnapshotRef, latestEditViewportRef, latestViewportRef])
   const applyProgrammaticEditorText = useCallback((nextText: string, selectionStart?: number, selectionEnd?: number) => {
     const canonicalText = normalizeInternalText(nextText)
     const hasSelection = typeof selectionStart === 'number' && typeof selectionEnd === 'number'

@@ -1,3 +1,4 @@
+import type { NoteSnapshotRecord } from '../editor/useNoteSnapshots'
 import type { SidebarMode } from '../shared/appState'
 import type { VisualizerFont } from '@thockdown/visualizer/shared/visualizerFont'
 import { useImagePreviewGestures } from './useImagePreviewGestures'
@@ -416,7 +417,7 @@ export function EditorSection(rawProps: EditorSectionProps) {
     commitEditorText,
     latestEditorTextRef,
   } = useDisplayedNoteText(sectionId)
-  const { previewedSnapshot, showSnapshot } = usePreviewedSnapshot(activeNoteId)
+  const { previewedSnapshot, showSnapshot, letGoOfSnapshots } = usePreviewedSnapshot(activeNoteId)
   const previewedSnapshotId = previewedSnapshot?.id ?? null
   const { editorSelection, setEditorSelection, latestEditorSelectionRef } = useDisplayedNoteSelection(sectionId)
   const [isCaretSuspended, setIsCaretSuspended] = useState(false)
@@ -424,13 +425,9 @@ export function EditorSection(rawProps: EditorSectionProps) {
   // useEditorSectionMount share the same preview-block split cache.
   const previewBlockSplitCacheRef = useRef<PreviewBlockSplitCache | null>(null)
   const previewBlocksCacheRef = useRef<{ text: string; blocks: PreviewMarkdownBlock[] } | null>(null)
-  // useNoteChapters (which owns refreshChapters) is declared further down
-  // this function than useNoteSaveQueue needs it -- routed through a ref,
-  // kept current by the effect right after useNoteChapters below.
-  const refreshChaptersRef = useRef<() => Promise<void>>(async () => {})
   // useSectionTabs (which owns pinnedTabs) is declared further down this
-  // function than activateNote needs it -- routed through a ref, same
-  // pattern as refreshChaptersRef just above. activateNote is the single
+  // function than activateNote needs it -- routed through a ref, kept
+  // current by an effect right after it. activateNote is the single
   // choke point every note switch funnels through, including chapter-bar
   // navigation that never goes through useSectionTabs' own handleTabClick,
   // so it's the one place that must independently keep this section's
@@ -438,14 +435,6 @@ export function EditorSection(rawProps: EditorSectionProps) {
   // band (otherwise the local cache would silently go stale the moment a
   // chapter is opened, since nothing else ever re-fetches it).
   const applyPinnedTabsUpdateRef = useRef<(tabs: NoteTabEntry[]) => void>(() => {})
-  // Stable identity (empty deps -- only ever reads the ref) so it doesn't
-  // recreate useNoteSaveQueue's own memoized callbacks on every render; an
-  // inline arrow here previously did exactly that, cascading into an
-  // infinite render loop the moment any effect downstream depended on
-  // flushPendingSaveNow's identity.
-  const handleSaveCompleted = useCallback(() => {
-    void refreshChaptersRef.current()
-  }, [])
   const { queueSave, flushPendingSaveNow, cancelPendingSave } = useNoteSaveQueue({
     sectionId,
     noteDocuments,
@@ -454,7 +443,6 @@ export function EditorSection(rawProps: EditorSectionProps) {
     notesRef,
     previewBlockSplitCacheRef,
     setNotes,
-    onSaveCompleted: handleSaveCompleted,
   })
 
   /**
@@ -481,7 +469,7 @@ export function EditorSection(rawProps: EditorSectionProps) {
   const sectionContainerRef = useRef<HTMLDivElement | null>(null)
   const tabbarGridRef = useRef<HTMLElement | null>(null)
   /** See useEditorSectionMount's UseEditorSectionMountOptions doc comment -- written below, once useNoteSnapshotTimeline resolves the previewed snapshot's content. */
-  const previewedSnapshotContentRef = useRef<string | null>(null)
+  const previewedSnapshotRef = useRef<NoteSnapshotRecord | null>(null)
 
   const publishText = useCallback((noteId: string, text: string, from?: { previousText: string; edits: readonly EditorTextEdit[] | null }) => {
     noteDocuments.publish(sectionId, noteId, text, from)
@@ -533,7 +521,7 @@ export function EditorSection(rawProps: EditorSectionProps) {
     buildToggleBulletedListTransformRef,
     buildToggleNumberedListTransformRef,
     sectionContainerRef,
-    previewedSnapshotContentRef,
+    previewedSnapshotRef,
     previewBlockSplitCacheRef,
     previewBlocksCacheRef,
     markdownInlineCacheRef,
@@ -1114,7 +1102,6 @@ export function EditorSection(rawProps: EditorSectionProps) {
   const {
     chapters,
     archivedMergedChapterIds,
-    refreshChapters,
     handleCreateChapter,
     handleChapterClick,
     handleCloneNoteAsChapter,
@@ -1137,6 +1124,7 @@ export function EditorSection(rawProps: EditorSectionProps) {
     activateNote,
     wantsNote: slotRequests.wants,
     refreshNotes,
+    noteTransitionLockRef,
     readEditorText,
     isPreviewMode,
     isForcedPreviewNote,
@@ -1165,16 +1153,11 @@ export function EditorSection(rawProps: EditorSectionProps) {
     activateNote,
     wantsNote: slotRequests.wants,
     refreshNotes,
-    refreshChapters,
     flushPendingSaveNow,
     persistenceReady,
     noteTransitionLockRef,
     startEditingChapterId,
   })
-
-  useEffect(() => {
-    refreshChaptersRef.current = refreshChapters
-  }, [refreshChapters])
 
   // Clicking the chapter bar's parent tab returns to the parent's own
   // content. A no-op if it's already what's showing (matches handleTabClick's
@@ -1281,8 +1264,6 @@ export function EditorSection(rawProps: EditorSectionProps) {
     externalNoteOriginalTextByIdRef,
     noteDocuments,
     onNotePermanentlyDeleted: evictPermanentlyDeletedNoteCaches,
-    menuIdentityNoteId,
-    refreshChapters,
   })
 
   // The auto-TOC and auto-Open-Items chapters are materialized views,
@@ -1330,10 +1311,11 @@ export function EditorSection(rawProps: EditorSectionProps) {
     activeNoteId,
     readEditorText,
     editorTextVersion,
-    previewedSnapshotContentRef,
+    previewedSnapshotRef,
     previewedSnapshot,
     showSnapshot,
-    captureEditModeSnapshotFromEditor,
+    letGoOfSnapshots,
+    persistActiveNoteEditModeStateNow: editorSectionMountRest.persistActiveNoteEditModeStateNow,
     savePreviewedSnapshotPosition,
     flushPendingSaveNow,
     applyEditRestoreSnapshot,
@@ -1366,11 +1348,6 @@ export function EditorSection(rawProps: EditorSectionProps) {
   documentEventHandlerRef.current = (noteId, event) => {
     if (event.kind === 'change') {
       editorSectionMountRest.receiveExternalChange(noteId, event.change)
-    } else if (event.kind === 'saved') {
-      // Another slot's save of this note may have changed its chapter family
-      // (the Open Items chapter follows checklists) -- the same reason this
-      // section's own saves refresh it.
-      void refreshChaptersRef.current()
     } else {
       // The note was deleted (the store has already let go of this view).
       // There is nothing to flush or position: show the empty slot.
@@ -1860,7 +1837,6 @@ export function EditorSection(rawProps: EditorSectionProps) {
     applyTabsUpdate,
     chapters,
     archivedMergedChapterIds,
-    refreshChapters,
     handleCreateChapter,
     handleChapterClick,
     handleCloneNoteAsChapter,

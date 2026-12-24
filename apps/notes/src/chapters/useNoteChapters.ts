@@ -1,14 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { Dispatch, DragEvent, SetStateAction } from 'react'
+import type { Dispatch, DragEvent, MutableRefObject, SetStateAction } from 'react'
 import type { ChapterEntry } from '../shared/chapters'
 import { splitChapterFamily } from '../shared/chapters'
 import { isArchivedNote, type NoteSummary } from '../shared/noteLifecycle'
 import type { EditorSelectionState } from '../editor/EditorContract'
 import type { NoteDocumentStore } from '../editorSection/noteDocumentStore'
 import { collapseSurgerySite, trimBlankLines } from './chapterExtraction'
+import { useChapterList } from './chapterLists'
 import { useInlinePillEdit } from '../shared/useInlinePillEdit'
 
 const EMPTY_STRING_SET: ReadonlySet<string> = new Set()
+const NO_CHAPTERS: ChapterEntry[] = []
 
 export interface CreateChapterModeTransitionOptions {
   isPreviewMode: boolean
@@ -44,6 +46,8 @@ export interface UseNoteChaptersOptions {
   /** Whether the slot is still to show that note (slotNoteRequests.ts), for what follows a wait. */
   wantsNote: (noteId: string) => boolean
   refreshNotes: (preferredId?: string | null) => Promise<string | null>
+  /** Held for the length of every change made to the notes, app-wide: a second press while one is under way does nothing. */
+  noteTransitionLockRef: MutableRefObject<boolean>
   /** Whatever's actually loaded in the editor right now (parent or a chapter), read when an action runs -- never passed as a string (see editorSection/useDisplayedNoteText.ts). */
   readEditorText: () => string
   isPreviewMode: boolean
@@ -62,12 +66,10 @@ export interface UseNoteChaptersOptions {
 }
 
 export interface UseNoteChaptersResult {
-  /** The chapter bar's render source. Merged with the parent's own archived-and-detached chapters when the parent itself is archived (every chapter, regardless of archived status -- see the doc comment on `displayChapters` at the definition site); identical to the live-only list otherwise. Every mutation path in this hook (reorder, create, collapse, chapterId edit, ...) reads and writes its own internal live-only state instead, never this. */
+  /** The chapter bar's render source. Merged with the parent's own archived-and-detached chapters when the parent itself is archived (every chapter, regardless of archived status -- see the doc comment on `displayChapters` at the definition site); identical to the live-only list otherwise. Every change this hook makes (reorder, create, collapse, chapterId edit, ...) works on the live-only list instead, never on this. */
   chapters: ChapterEntry[]
   /** Which of `chapters` above have no real `chapters`-table row (archived-and-detached, merged in purely for display) -- see ChapterBar.tsx's own doc comment for what it disables on those. Empty whenever the parent isn't archived. */
   archivedMergedChapterIds: ReadonlySet<string>
-  /** Re-fetches `chapters` from the backend -- see its own doc comment at the definition site for why this needs to be called explicitly after saves. */
-  refreshChapters: () => Promise<void>
   /** Creates a new empty chapter of `menuIdentityNoteId` and immediately loads it into the editor. */
   handleCreateChapter: () => Promise<void>
   handleChapterClick: (chapterNoteId: string) => void
@@ -137,8 +139,8 @@ export interface UseNoteChaptersResult {
 }
 
 /**
- * Owns the chapter bar's data: this note's chapters (fetched fresh whenever
- * the note it's showing chapters of changes), the create/pill/drag-in/
+ * Owns the chapter bar's data: this note's chapters (read from the one list
+ * every slot shares, chapterLists.ts), the create/pill/drag-in/
  * extract/collapse handlers, and the right-click-to-assign chapterId inline
  * edit. Deliberately thin, mirroring useSectionTabs.ts's own scope --
  * loading/activating a chapter is just `activateNote`, already handled
@@ -153,6 +155,7 @@ export function useNoteChapters(options: UseNoteChaptersOptions): UseNoteChapter
     activateNote,
     wantsNote,
     refreshNotes,
+    noteTransitionLockRef,
     readEditorText,
     isPreviewMode,
     isForcedPreviewNote,
@@ -165,38 +168,28 @@ export function useNoteChapters(options: UseNoteChaptersOptions): UseNoteChapter
     onNotePermanentlyDeleted,
   } = options
 
-  const [chapters, setChapters] = useState<ChapterEntry[]>([])
   const [draggedChapterIndex, setDraggedChapterIndex] = useState<number | null>(null)
-  // Which note id `chapters` actually reflects -- distinct from `chapters`
-  // itself becoming non-stale-looking after a re-render, since a bare state
-  // update can't tell the auto-TOC effect below apart from "still holding the
-  // PREVIOUS note's list while this one's own fetch is in flight." Read only
-  // by that effect's guard clause; see its own comment for the race this closes.
-  const [chaptersLoadedForNoteId, setChaptersLoadedForNoteId] = useState<string | null>(null)
 
-  useEffect(() => {
-    if (!persistenceReady || !window.thockdownChapters || !menuIdentityNoteId) {
-      setChapters([])
-      setChaptersLoadedForNoteId(null)
-      return
-    }
-    let cancelled = false
-    void window.thockdownChapters.listChapters(menuIdentityNoteId).then((entries) => {
-      if (cancelled) return
-      setChapters(entries)
-      setChaptersLoadedForNoteId(menuIdentityNoteId)
-    })
-    return () => {
-      cancelled = true
-    }
-  }, [persistenceReady, menuIdentityNoteId])
+  // A chapter whose note is not in `notes` yet (just created; the listing that
+  // brings it is on its way) is held back until it is: what kind of chapter it
+  // is, and its label, are the note's. Nothing may be concluded from a chapter
+  // being absent, or from how many there are, while one is held back.
+  const chapterList = useChapterList(persistenceReady ? menuIdentityNoteId : null)
+  const { chapters, isFamilyComplete } = useMemo(() => {
+    if (!chapterList) return { chapters: NO_CHAPTERS, isFamilyComplete: false }
+    const noteIds = new Set(notes.map((note) => note.id))
+    const listed = chapterList.filter((chapter) => noteIds.has(chapter.chapterNoteId))
+    return listed.length === chapterList.length
+      ? { chapters: chapterList, isFamilyComplete: true }
+      : { chapters: listed, isFamilyComplete: false }
+  }, [chapterList, notes])
 
   // Whether the chapter bar's own parent is itself archived -- the one
   // case where its chapter bar needs to show every chapter, live or
   // archived-and-detached, regardless of that chapter's own status (see
   // App.tsx's archive-view rules). `chapters` (above) stays live-only,
   // always -- every reorder/create/collapse/chapterId-edit path in this
-  // hook keeps reading and writing that raw state, unchanged, since an
+  // hook works on that list, since an
   // archived-and-detached chapter has no real `chapters`-table row for any
   // of those to safely operate against. The merged view assembled below is
   // purely a display-time overlay on top of it.
@@ -205,25 +198,23 @@ export function useNoteChapters(options: UseNoteChaptersOptions): UseNoteChapter
   ), [notes, menuIdentityNoteId])
   const isMenuIdentityArchived = menuIdentityNoteSummary ? isArchivedNote(menuIdentityNoteSummary) : false
 
-  const [archivedMergedChapters, setArchivedMergedChapters] = useState<ChapterEntry[]>([])
+  const [mergedChapters, setMergedChapters] = useState<{ noteId: string; chapters: ChapterEntry[] } | null>(null)
+  // Another note's, or none read yet: the live list alone meanwhile.
+  const archivedMergedChapters = mergedChapters && mergedChapters.noteId === menuIdentityNoteId ? mergedChapters.chapters : chapters
 
   useEffect(() => {
     if (!persistenceReady || !window.thockdownChapters || !menuIdentityNoteId || !isMenuIdentityArchived) {
-      setArchivedMergedChapters([])
+      setMergedChapters(null)
       return
     }
     let cancelled = false
     void window.thockdownChapters.listChaptersIncludingArchived(menuIdentityNoteId).then((entries) => {
-      if (!cancelled) setArchivedMergedChapters(entries)
+      if (!cancelled) setMergedChapters({ noteId: menuIdentityNoteId, chapters: entries })
     })
     return () => {
       cancelled = true
     }
-    // Re-fetches whenever `chapters` itself changes for any reason (a new
-    // chapter created, one collapsed/reordered, a save patching the
-    // auto-Open-Items group, ...) -- keeps the merged view in sync without
-    // having to thread an explicit refresh call through every one of this
-    // hook's own mutation paths.
+    // Re-fetches whenever `chapters` itself changes, whatever changed it.
   }, [persistenceReady, menuIdentityNoteId, isMenuIdentityArchived, chapters])
 
   // The chapter bar's actual render source -- merged when the parent is
@@ -241,32 +232,6 @@ export function useNoteChapters(options: UseNoteChaptersOptions): UseNoteChapter
     const liveIds = new Set(chapters.map((chapter) => chapter.chapterNoteId))
     return new Set(archivedMergedChapters.filter((chapter) => !liveIds.has(chapter.chapterNoteId)).map((chapter) => chapter.chapterNoteId))
   }, [isMenuIdentityArchived, chapters, archivedMergedChapters])
-
-  // Re-fetches this note's chapters from the backend and syncs local state --
-  // called (via EditorSection.tsx's onSaveCompleted, since useNoteSaveQueue is
-  // declared before this hook and can't call it directly) after every save,
-  // because the auto-Open-Items chapter can be lazily created/patched/torn
-  // down by a save's own checklist-diff hook (noteLifecycleService.ts)
-  // without this hook ever calling any of its own chapter-mutating handlers.
-  // The auto-TOC chapter doesn't need this: its own creation/removal already
-  // goes through the reactive effect below, which calls setChapters directly.
-  const refreshChapters = useCallback(async () => {
-    if (!window.thockdownChapters || !menuIdentityNoteId) return
-    const updatedChapters = await window.thockdownChapters.listChapters(menuIdentityNoteId)
-    setChapters(updatedChapters)
-
-    // The common case (a save with no chapter-structure side effect) should
-    // cost only the cheap listChapters round trip above -- only pay for a
-    // full notes refresh (needed so ChapterBar.tsx's `notes.find(...)
-    // ?.isAutoOpenItems` lookup can see a brand-new Open Items chapter's
-    // note record at all) when the chapter set actually changed.
-    const previousIds = chapters.map((chapter) => chapter.chapterNoteId).sort()
-    const nextIds = updatedChapters.map((chapter) => chapter.chapterNoteId).sort()
-    const changed = previousIds.length !== nextIds.length || previousIds.some((id, index) => id !== nextIds[index])
-    if (changed) {
-      await refreshNotes()
-    }
-  }, [menuIdentityNoteId, chapters, refreshNotes])
 
   // The auto-TOC and auto-Open-Items chapters (if they exist) are note-level
   // facts (NoteSummary.isAutoToc/isAutoOpenItems), not something ChapterEntry
@@ -309,75 +274,30 @@ export function useNoteChapters(options: UseNoteChaptersOptions): UseNoteChapter
   // alone.
   const reorderableChapterCount = reorderableChapters.length
 
-  // Guards the effect below against firing a second, redundant
-  // createAutoTocChapter call for the same parent while the first one is
-  // still in flight. `autoTocChapterNoteId === null` stays true for the
-  // effect's ENTIRE duration -- `chapters` state (and so
-  // `autoTocChapterNoteId`) only updates once the call resolves and
-  // setChapters runs -- so anything else that makes this effect re-run in
-  // the meantime (activeNoteId changing, e.g. because handleCreateChapter
-  // itself activates the freshly created chapter right after creating it;
-  // or a callback prop like refreshNotes/activateNote getting a new
-  // identity) would otherwise fire a second real IPC call before the first
-  // one has had a chance to update `chapters`. The cleanup's own
-  // `cancelled` flag only suppresses a stale call's effect on React state --
-  // it was never enough on its own, since the underlying call had already
-  // gone out. Keyed by note id (not a bare boolean) so a call still pending
-  // for a DIFFERENT parent (e.g. the user switched away and back) doesn't
-  // block this one.
+  // The note whose auto-TOC chapter is being created here: the effect below
+  // runs again before the new chapter is in the list (another note chosen, a
+  // callback of another identity), and would ask for a second one.
   const pendingAutoTocCreateForNoteIdRef = useRef<string | null>(null)
 
   useEffect(() => {
     if (!persistenceReady || !window.thockdownChapters || !window.thockdownNotes || !menuIdentityNoteId) return
-
-    // `chapters` (and so autoTocChapterNoteId/autoOpenItemsChapterNoteId) can
-    // still be holding the PREVIOUS menuIdentityNoteId's own list for one or
-    // more renders after switching notes -- the fetch effect above sets both
-    // together, but only once its async listChapters call actually resolves.
-    // Deciding "no auto-TOC chapter exists yet" from that stale list was firing
-    // a real createAutoTocChapter call for a note that already had one (every
-    // note does, by default) the moment it was switched to right after a note
-    // whose own list hadn't loaded yet -- confirmed live switching into the
-    // Help Guide, whose parent already has its auto-TOC chapter seeded at
-    // startup. Waiting for `chapters` to actually belong to this note closes
-    // that race at the source instead of only tolerating it via the `.catch`
-    // below.
-    if (chaptersLoadedForNoteId !== menuIdentityNoteId) return
+    // Only of a note that is still there, and only from its whole list.
+    if (!menuIdentityNoteSummary || !isFamilyComplete) return
 
     if (autoTocChapterNoteId === null) {
       if (pendingAutoTocCreateForNoteIdRef.current === menuIdentityNoteId) return
       pendingAutoTocCreateForNoteIdRef.current = menuIdentityNoteId
-
-      let cancelled = false
+      // The list and the new note reach every slot by themselves (App.tsx's
+      // chapter subscription). It throws if one exists after all, another slot
+      // on the same note having asked first: nothing is left to do then.
       void window.thockdownChapters.createAutoTocChapter(menuIdentityNoteId)
-        .then(async ({ chapters: updatedChapters }) => {
-          if (cancelled) return
-          setChapters(updatedChapters)
-          // The brand-new TOC note has never been fetched into the shared
-          // notes list -- without this, ChapterBar.tsx's `notes.find(...)
-          // ?.isAutoToc` lookup finds nothing and renders it as an ordinary
-          // chapter pill instead of the special TOC one, indefinitely (until
-          // some unrelated flow happens to refresh notes).
-          await refreshNotes()
-        })
-        .catch(async () => {
-          // Another section open on the same note family may have already
-          // created one in the brief window between this effect's own
-          // "none exists yet" check and its createAutoTocChapter call
-          // landing (createAutoTocChapter throws if one already exists) --
-          // harmless: just re-sync from whichever call actually won.
-          if (cancelled || !menuIdentityNoteId || !window.thockdownChapters) return
-          const updatedChapters = await window.thockdownChapters.listChapters(menuIdentityNoteId)
-          if (!cancelled) setChapters(updatedChapters)
-        })
+        .catch(() => {})
         .finally(() => {
           if (pendingAutoTocCreateForNoteIdRef.current === menuIdentityNoteId) {
             pendingAutoTocCreateForNoteIdRef.current = null
           }
         })
-      return () => {
-        cancelled = true
-      }
+      return
     }
 
     if (reorderableChapterCount === 0 && autoOpenItemsChapterNoteId !== null) {
@@ -385,7 +305,6 @@ export function useNoteChapters(options: UseNoteChaptersOptions): UseNoteChapter
       // auto-TOC chapter's own lifecycle is no longer tied to chapter count
       // at all, see reorderableChapterCount's own doc comment above.
       const removedId = autoOpenItemsChapterNoteId
-      let cancelled = false
       void (async () => {
         // The note being deleted can't be left as the active one -- switch
         // to the parent first if that's what's currently shown (this last
@@ -393,28 +312,44 @@ export function useNoteChapters(options: UseNoteChaptersOptions): UseNoteChapter
         // from *itself* through its own handler; this only ever matters if
         // the user was specifically browsing the auto-Open-Items chapter at
         // the exact moment the last real chapter disappeared elsewhere).
-        if (activeNoteId === removedId && menuIdentityNoteId) {
+        if (wantsNote(removedId)) {
           await activateNote(menuIdentityNoteId)
         }
         try {
-          await window.thockdownChapters!.removeChapter(menuIdentityNoteId!, removedId)
+          await window.thockdownChapters!.removeChapter(menuIdentityNoteId, removedId)
           await window.thockdownNotes!.deleteNote({ id: removedId })
           onNotePermanentlyDeleted?.(removedId)
         } catch {
-          // Same cross-section race as above, mirrored: another instance
-          // may have already removed it first.
+          // Another slot on the same note may have removed it first.
         }
-        if (cancelled || !menuIdentityNoteId || !window.thockdownChapters) return
-        const updatedChapters = await window.thockdownChapters.listChapters(menuIdentityNoteId)
-        if (!cancelled) setChapters(updatedChapters)
       })()
-      return () => {
-        cancelled = true
-      }
     }
-  }, [reorderableChapterCount, autoTocChapterNoteId, autoOpenItemsChapterNoteId, menuIdentityNoteId, chaptersLoadedForNoteId, persistenceReady, activeNoteId, activateNote, refreshNotes, onNotePermanentlyDeleted])
+  }, [reorderableChapterCount, autoTocChapterNoteId, autoOpenItemsChapterNoteId, menuIdentityNoteId, menuIdentityNoteSummary, isFamilyComplete, persistenceReady, activateNote, wantsNote, onNotePermanentlyDeleted])
 
-  const handleCreateChapter = useCallback(async () => {
+  /**
+   * Runs one change to the chapters, holding the app's note-change lock: a
+   * second press of a button while the first is still at work (a double click
+   * on "merge") would otherwise do the whole change again on what it began with.
+   */
+  const changeChapters = useCallback(async (change: () => Promise<void>) => {
+    if (noteTransitionLockRef.current) return
+    noteTransitionLockRef.current = true
+    try {
+      await change()
+    } catch (error) {
+      console.error('Failed to change the chapters', error)
+    } finally {
+      noteTransitionLockRef.current = false
+    }
+  }, [noteTransitionLockRef])
+
+  /** Shows a chapter just made from the note on show, unless the reader has moved on meanwhile. */
+  const showNewChapter = useCallback(async (madeFromNoteId: string | null, noteId: string, cursorPos?: number) => {
+    await refreshNotes(noteId)
+    if (madeFromNoteId === null || wantsNote(madeFromNoteId)) await activateNote(noteId, cursorPos)
+  }, [refreshNotes, wantsNote, activateNote])
+
+  const handleCreateChapter = useCallback(() => changeChapters(async () => {
     if (!window.thockdownChapters || !window.thockdownNotes || !menuIdentityNoteId) return
     applyCreateChapterModeTransition({
       isPreviewMode,
@@ -422,18 +357,17 @@ export function useNoteChapters(options: UseNoteChaptersOptions): UseNoteChapter
       setIsPreviewMode,
       toggleRenderViewMode,
     })
-    const { chapters: updatedChapters, created } = await window.thockdownChapters.createChapter(menuIdentityNoteId)
+    const { created } = await window.thockdownChapters.createChapter(menuIdentityNoteId)
     const initialText = '## '
     await window.thockdownNotes.saveNote({ id: created.id, text: initialText })
-    setChapters(updatedChapters)
-    await refreshNotes(created.id)
-    await activateNote(created.id, initialText.length)
-  }, [
+    await showNewChapter(activeNoteId, created.id, initialText.length)
+  }), [
+    changeChapters,
     isPreviewMode,
     isForcedPreviewNote,
     menuIdentityNoteId,
-    refreshNotes,
-    activateNote,
+    activeNoteId,
+    showNewChapter,
     setIsPreviewMode,
     toggleRenderViewMode,
   ])
@@ -444,7 +378,7 @@ export function useNoteChapters(options: UseNoteChaptersOptions): UseNoteChapter
     void activateNote(chapterNoteId)
   }, [activeNoteId, activateNote, wantsNote])
 
-  const handleCloneNoteAsChapter = useCallback(async (sourceNoteId: string, insertBeforeChapterNoteId?: string) => {
+  const handleCloneNoteAsChapter = useCallback((sourceNoteId: string, insertBeforeChapterNoteId?: string) => changeChapters(async () => {
     if (!window.thockdownChapters || !menuIdentityNoteId) return
     if (sourceNoteId === menuIdentityNoteId) return
     applyCreateChapterModeTransition({
@@ -461,30 +395,27 @@ export function useNoteChapters(options: UseNoteChaptersOptions): UseNoteChapter
     const insertAt = insertBeforeChapterNoteId
       ? createdChapters.findIndex((chapter) => chapter.chapterNoteId === insertBeforeChapterNoteId)
       : -1
-    if (insertAt < 0) {
-      setChapters(createdChapters)
-    } else {
+    if (insertAt >= 0) {
       const orderedChapterNoteIds = createdChapters
         .filter((chapter) => chapter.chapterNoteId !== created.id)
         .map((chapter) => chapter.chapterNoteId)
       orderedChapterNoteIds.splice(insertAt, 0, created.id)
-      const reorderedChapters = await window.thockdownChapters.reorderChapters(menuIdentityNoteId, orderedChapterNoteIds)
-      setChapters(reorderedChapters)
+      await window.thockdownChapters.reorderChapters(menuIdentityNoteId, orderedChapterNoteIds)
     }
 
-    await refreshNotes(created.id)
-    await activateNote(created.id)
-  }, [
+    await showNewChapter(activeNoteId, created.id)
+  }), [
+    changeChapters,
     isPreviewMode,
     isForcedPreviewNote,
     menuIdentityNoteId,
-    refreshNotes,
-    activateNote,
+    activeNoteId,
+    showNewChapter,
     setIsPreviewMode,
     toggleRenderViewMode,
   ])
 
-  const handleExtractSelectionToChapter = useCallback(async () => {
+  const handleExtractSelectionToChapter = useCallback(() => changeChapters(async () => {
     if (!window.thockdownChapters || !window.thockdownNotes || !menuIdentityNoteId) return
     // The auto-TOC chapter is regenerated (overwritten) on every visit --
     // cutting a "selection" out of it would just be silently discarded next
@@ -530,22 +461,21 @@ export function useNoteChapters(options: UseNoteChaptersOptions): UseNoteChapter
     }
 
     // createChapter appends the new chapter as the last one -- move it to
-    // sit directly behind whichever chapter (or the parent, if there's no
-    // "current chapter") we just cut from, pushing every later chapter in
-    // the list back by one.
-    const currentIndex = createdChapters.findIndex((chapter) => chapter.chapterNoteId === activeNoteId)
-    const insertAt = currentIndex >= 0 ? currentIndex + 1 : 0
+    // sit directly behind whichever chapter we just cut from, pushing every
+    // later one back by one -- or, cut from the parent, in front of the
+    // others but behind the two pinned auto-chapters.
     const orderedChapterNoteIds = createdChapters
       .filter((chapter) => chapter.chapterNoteId !== created.id)
       .map((chapter) => chapter.chapterNoteId)
+    const insertAt = Math.max(...[activeNoteId, autoTocChapterNoteId, autoOpenItemsChapterNoteId]
+      .map((noteId) => (noteId ? orderedChapterNoteIds.indexOf(noteId) + 1 : 0)))
     orderedChapterNoteIds.splice(insertAt, 0, created.id)
-    const updatedChapters = await window.thockdownChapters.reorderChapters(menuIdentityNoteId, orderedChapterNoteIds)
+    await window.thockdownChapters.reorderChapters(menuIdentityNoteId, orderedChapterNoteIds)
 
-    setChapters(updatedChapters)
-    await refreshNotes(created.id)
     // Caret at the end of the pasted text -- "waiting for input behind" it.
-    await activateNote(created.id, initialText.length)
-  }, [
+    await showNewChapter(activeNoteId, created.id, initialText.length)
+  }), [
+    changeChapters,
     isPreviewMode,
     isForcedPreviewNote,
     menuIdentityNoteId,
@@ -556,13 +486,12 @@ export function useNoteChapters(options: UseNoteChaptersOptions): UseNoteChapter
     readEditorText,
     applyProgrammaticEditorText,
     flushPendingSaveNow,
-    refreshNotes,
-    activateNote,
+    showNewChapter,
     setIsPreviewMode,
     toggleRenderViewMode,
   ])
 
-  const handleCollapseChapterIntoPrevious = useCallback(async () => {
+  const handleCollapseChapterIntoPrevious = useCallback(() => changeChapters(async () => {
     if (!window.thockdownChapters || !window.thockdownNotes || !menuIdentityNoteId) return
     // Viewing the parent directly -- there's no "current chapter" to collapse.
     if (!activeNoteId || activeNoteId === menuIdentityNoteId) return
@@ -596,24 +525,26 @@ export function useNoteChapters(options: UseNoteChaptersOptions): UseNoteChapter
     // rather than into the database copy that slot would later write over.
     if (noteDocuments.change(previousId, (previousText) => (mergedText = merge(previousText)))) {
       await noteDocuments.flushSave(previousId)
+      // The chapter is deleted below: not before its text stands elsewhere.
+      if (noteDocuments.hasFailedWrite(previousId)) throw new Error('The merged note could not be saved')
     } else {
       const previousDoc = await window.thockdownNotes.loadNote({ id: previousId })
       mergedText = merge(previousDoc.text)
       await window.thockdownNotes.saveNote({ id: previousId, text: mergedText })
     }
 
-    const updatedChapters = await window.thockdownChapters.removeChapter(menuIdentityNoteId, currentChapterNoteId)
+    await window.thockdownChapters.removeChapter(menuIdentityNoteId, currentChapterNoteId)
+    const isStillWanted = wantsNote(currentChapterNoteId)
     // Permanently removed, not trashed -- chapters have no independent trash
     // state, and its content has already been moved into the destination
     // note above, not destroyed.
     await window.thockdownNotes.deleteNote({ id: currentChapterNoteId })
     onNotePermanentlyDeleted?.(currentChapterNoteId)
 
-    setChapters(updatedChapters)
     await refreshNotes(previousId)
     // Caret at the end of the merged note.
-    await activateNote(previousId, mergedText.length)
-  }, [menuIdentityNoteId, activeNoteId, autoTocChapterNoteId, autoOpenItemsChapterNoteId, reorderableChapters, readEditorText, refreshNotes, activateNote, onNotePermanentlyDeleted, noteDocuments])
+    if (isStillWanted) await activateNote(previousId, mergedText.length)
+  }), [changeChapters, wantsNote, menuIdentityNoteId, activeNoteId, autoTocChapterNoteId, autoOpenItemsChapterNoteId, reorderableChapters, readEditorText, refreshNotes, activateNote, onNotePermanentlyDeleted, noteDocuments])
 
   // Chapter-pill drag-to-reorder only accepts drops onto actual chapter pills.
   // Any other drag target (the parent tab, the bar background, or any
@@ -648,8 +579,7 @@ export function useNoteChapters(options: UseNoteChaptersOptions): UseNoteChapter
         .filter((chapter) => !archivedMergedChapterIds.has(chapter.chapterNoteId))
         .map((chapter) => chapter.chapterNoteId),
     ]
-    const updatedChapters = await window.thockdownChapters.reorderChapters(menuIdentityNoteId, orderedChapterNoteIds)
-    setChapters(updatedChapters)
+    await window.thockdownChapters.reorderChapters(menuIdentityNoteId, orderedChapterNoteIds)
   }, [menuIdentityNoteId, autoTocChapterNoteId, autoOpenItemsChapterNoteId, archivedMergedChapterIds])
 
   const handleChapterDrop = useCallback(async (event: DragEvent<HTMLDivElement>, targetIndex: number) => {
@@ -678,10 +608,7 @@ export function useNoteChapters(options: UseNoteChaptersOptions): UseNoteChapter
     const trimmed = draft.trim()
     if (trimmed === (current?.chapterId ?? '')) return
 
-    const resolved = await window.thockdownChapters.setChapterId(menuIdentityNoteId, chapterNoteId, trimmed)
-    setChapters((previous) => previous.map((chapter) => (
-      chapter.chapterNoteId === chapterNoteId ? { ...chapter, chapterId: resolved } : chapter
-    )))
+    await window.thockdownChapters.setChapterId(menuIdentityNoteId, chapterNoteId, trimmed)
   }, [menuIdentityNoteId, chapters])
 
   const chapterIdEditKeyExists = useCallback((chapterNoteId: string) => (
@@ -705,7 +632,6 @@ export function useNoteChapters(options: UseNoteChaptersOptions): UseNoteChapter
   return {
     chapters: displayChapters,
     archivedMergedChapterIds,
-    refreshChapters,
     handleCreateChapter,
     handleChapterClick,
     handleCloneNoteAsChapter,

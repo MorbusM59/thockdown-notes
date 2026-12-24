@@ -54,6 +54,23 @@ describe('SpellCheckDictionaries', () => {
     expect(hunspell.suggest('cafe')).toEqual(['caf\u00e9'])
   })
 
+  it.each([
+    ['with a byte order mark before its SET line', '\ufeffSET UTF-8\n', '\ufeff'],
+    ['without a SET line', '', ''],
+  ])('knows the words of a UTF-8 pair %s', async (_, start, mark) => {
+    const source = mkdtempSync(path.join(tmpdir(), 'dict-src-'))
+    writeFileSync(path.join(source, 'fr.aff'), `${start}TRY e\u00e9\nSFX A Y 1\nSFX A 0 s .\n`)
+    writeFileSync(path.join(source, 'fr.dic'), `${mark}2\ncaf\u00e9/A\nna\u00efve\n`)
+    const service = new SpellCheckDictionaries(mkdtempSync(path.join(tmpdir(), 'dicts-')))
+    const [{ id }] = await service.install([path.join(source, 'fr.dic')])
+    expect(await service.listWords(id)).toEqual(['caf\u00e9', 'na\u00efve'])
+    const files = (await service.read(id))!
+    const factory = await loadModule()
+    const hunspell = factory.create(factory.mountBuffer(files.aff!, 'fr.aff'), factory.mountBuffer(files.dic!, 'fr.dic'))
+    expect(['caf\u00e9s', 'na\u00efve', 'CAF\u00c9', 'na\u00efves'].filter((word) => hunspell.spell(word))).toEqual(['caf\u00e9s', 'na\u00efve', 'CAF\u00c9'])
+    expect(hunspell.suggest('cafe')).toEqual(['caf\u00e9'])
+  })
+
   it('takes a pair picked together whatever its folder, and names index files after their folder', async () => {
     const root = mkdtempSync(path.join(tmpdir(), 'dicts-'))
     const downloads = mkdtempSync(path.join(tmpdir(), 'dict-src-'))

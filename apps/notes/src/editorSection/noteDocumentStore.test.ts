@@ -292,20 +292,6 @@ describe('noteDocumentStore', () => {
     expect(world.dbHistory).toEqual(['x'])
   })
 
-  it('tells the other views a save completed', async () => {
-    const world = createWorld()
-    const a = newView('a')
-    const b = newView('b')
-    a.text = bound(world.store, 'a', world.store.beginLoad('n'), '', attachView(a))
-    b.text = bound(world.store, 'b', world.store.beginLoad('n'), '', attachView(b))
-    a.noteId = 'n'
-    type(world, a, 'x')
-    world.fireTimers()
-    await world.settle()
-    expect(b.events.map((event) => event.kind)).toEqual(['change', 'saved'])
-    expect(a.events).toEqual([])
-  })
-
   it('removes a deleted note: its views are told and nothing pending is written', async () => {
     const world = createWorld()
     const a = newView('a')
@@ -582,21 +568,6 @@ describe('noteDocumentStore', () => {
     await store.flushSave('n')
     expect(written).toEqual(['base+typed'])
     expect(store.openNoteIds()).toEqual([])
-  })
-
-  it('tells every view of a note about a save whose requester has moved to another note', async () => {
-    const world = createWorld(9)
-    world.db.set('n', 'x')
-    const a = newView('a')
-    const b = newView('b')
-    const opening = Promise.all([open(world, a, 'n'), open(world, b, 'n')])
-    await world.settle()
-    await opening
-    type(world, a, 'y')
-    world.store.unbind('a')
-    world.fireTimers()
-    await world.settle()
-    expect(b.events.some((event) => event.kind === 'saved')).toBe(true)
   })
 
   it('flushAll resolves only once a write queued behind one in flight has returned', async () => {

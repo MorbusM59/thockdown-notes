@@ -20,8 +20,8 @@ import type { NoteTabsApi } from '../src/shared/tabs'
 import { NOTE_TABS_CHANNELS } from '../src/shared/tabs'
 import type { EditorSectionsApi } from '../src/shared/sections'
 import { EDITOR_SECTIONS_CHANNELS } from '../src/shared/sections'
-import type { ChaptersApi } from '../src/shared/chapters'
-import { CHAPTER_CHANNELS } from '../src/shared/chapters'
+import type { ChapterEvents, ChaptersApi } from '../src/shared/chapters'
+import { CHAPTER_CHANNELS, CHAPTER_EVENTS } from '../src/shared/chapters'
 import type { ReviewFlagsApi } from '../src/shared/reviewFlags'
 import { REVIEW_FLAG_CHANNELS } from '../src/shared/reviewFlags'
 import { IMAGE_CHANNELS, type ImagesApi } from '../src/shared/images'
@@ -114,7 +114,11 @@ const editorSectionsApi: EditorSectionsApi = invokeBridge<EditorSectionsApi>(EDI
 
 contextBridge.exposeInMainWorld('thockdownSections', editorSectionsApi)
 
-const chaptersApi: ChaptersApi = invokeBridge<ChaptersApi>(CHAPTER_CHANNELS, invoke)
+const chaptersApi: ChaptersApi = {
+  ...invokeBridge<ChaptersApi>(CHAPTER_CHANNELS, invoke),
+  onChaptersChanged: (callback) =>
+    eventSubscriber<ChapterEvents, Electron.IpcRendererEvent>(CHAPTER_EVENTS, on, off)('changed', callback),
+}
 
 contextBridge.exposeInMainWorld('thockdownChapters', chaptersApi)
 

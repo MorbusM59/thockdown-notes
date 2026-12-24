@@ -56,6 +56,36 @@ describe('DatabaseService chapters', () => {
     expect(db.getChapterParent('standalone')).toBeNull()
   })
 
+  it('tells who watches a note\'s whole list after any change to it, once per stretch of work', async () => {
+    for (const id of ['parent', 'other', 'one', 'two', 'three']) seedNote(db, id)
+    db.addChapter('parent', 'one')
+    const told: Array<[string, string[]]> = []
+    db.watchChapterLists((change) => told.push([change.parentNoteId, change.chapters.map((chapter) => chapter.chapterNoteId)]))
+    const toldSince = async () => {
+      await Promise.resolve()
+      return told.splice(0)
+    }
+
+    db.addChapter('parent', 'two')
+    db.addChapter('parent', 'three')
+    expect(told).toEqual([])
+    expect(await toldSince()).toEqual([['parent', ['one', 'two', 'three']]])
+    db.reorderChapters('parent', ['three', 'one', 'two'])
+    expect(await toldSince()).toEqual([['parent', ['three', 'one', 'two']]])
+    db.setChapterId('parent', 'one', 'intro')
+    expect((await toldSince()).length).toBe(1)
+    db.detachChapter('parent', 'three')
+    expect(await toldSince()).toEqual([['parent', ['one', 'two']]])
+    // Not through the chapter functions at all: the row goes with the note.
+    db.deleteNote('two')
+    expect(await toldSince()).toEqual([['parent', ['one']]])
+    db.deleteNote('parent')
+    expect(await toldSince()).toEqual([['parent', []]])
+    db.saveNoteSnapshot('other', 'text', true)
+    expect(await toldSince()).toEqual([])
+    expect(db.listAllChapters()).toEqual([])
+  })
+
   it('re-attaching a chapter to a new parent after detaching from the old one is allowed', () => {
     seedNote(db, 'parent-a')
     seedNote(db, 'parent-b')

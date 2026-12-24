@@ -10,6 +10,8 @@ export interface UsePreviewedSnapshotResult {
    * the live text, another note.
    */
   showSnapshot: (snapshot: NoteSnapshotRecord | null, ready?: Promise<void>) => void
+  /** Snapshots that were deleted: back to the live text if one of them is shown, whatever was shown when they were chosen for deletion. */
+  letGoOfSnapshots: (snapshotIds: readonly number[]) => void
 }
 
 /**
@@ -36,8 +38,12 @@ export function usePreviewedSnapshot(activeNoteId: string | null): UsePreviewedS
     })
   }, [])
 
+  const letGoOfSnapshots = useCallback((snapshotIds: readonly number[]) => {
+    setChosen((current) => (current && snapshotIds.includes(current.id) ? null : current))
+  }, [])
+
   // So that coming back to the note shows its live text.
   useEffect(() => showSnapshot(null), [activeNoteId, showSnapshot])
 
-  return { previewedSnapshot: chosen !== null && chosen.noteId === activeNoteId ? chosen : null, showSnapshot }
+  return { previewedSnapshot: chosen !== null && chosen.noteId === activeNoteId ? chosen : null, showSnapshot, letGoOfSnapshots }
 }

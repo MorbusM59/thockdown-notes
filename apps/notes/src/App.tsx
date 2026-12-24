@@ -278,6 +278,7 @@ import { resolveSourceLineForOffset } from './editorSection/PreviewFindHitLocato
 import { normalizeInternalText } from './editor/TextPolicy'
 import { readPageZoomFactor } from './window/pageZoom'
 import { splitChapterFamily } from './shared/chapters'
+import { chapterLists } from './chapters/chapterLists'
 import { trimBlankLines } from './chapters/chapterExtraction'
 import type { ExportScope } from './editorSection/EscapeHoldPanel'
 import { sanitizeDocumentText, truncateTitle } from '@thockdown/visualizer/shared/textSanitization'
@@ -1383,10 +1384,29 @@ function App() {
       : previous))
   }), [noteDocuments, setNotes])
   const notesRef = useRef<NoteSummary[]>([])
+  const [noteTransitionLockRef] = useState(createTransitionLock)
 
   useEffect(() => {
     notesRef.current = notes
   }, [notes])
+
+  // A chapter the main process made by itself (the Open Items a save calls
+  // for, a contents chapter) is a note the list does not have yet, and the
+  // chapter bar shows none it cannot find there. A change the reader asked
+  // for lists the notes itself while it holds the lock, so it is waited for
+  // rather than listed twice; a note not listed itself is on its way in with
+  // its chapters.
+  useEffect(() => chapterLists.subscribe((parentNoteId) => {
+    const isMissingOne = () => {
+      const noteIds = new Set(notesRef.current.map((note) => note.id))
+      return parentNoteId !== null && noteIds.has(parentNoteId)
+        && Boolean(chapterLists.of(parentNoteId)?.some((chapter) => !noteIds.has(chapter.chapterNoteId)))
+    }
+    if (!isMissingOne()) return
+    void noteTransitionLockRef.whenFree().then(() => {
+      if (isMissingOne()) void refreshNotesRef.current()
+    })
+  }), [noteTransitionLockRef])
   const [searchQuery, setSearchQuery] = useState('')
   // The options panel's own search term, kept apart from the note search so
   // that leaving the options for a note list (and coming back) costs neither.
@@ -2537,7 +2557,6 @@ function App() {
   })
   const appStateSaveTimerRef = useRef<number | null>(null)
   const resettingAppStateRef = useRef(false)
-  const [noteTransitionLockRef] = useState(createTransitionLock)
   // Mirrors useSectionTabs' chapterBarMode so buildMenuStateSnapshot (defined
   // earlier than the hook call, since it depends on things the hook itself
   // depends on) can read the latest value without a definition-order cycle.
@@ -5700,6 +5719,7 @@ ${markdownHtml}
           }
           fixedWidthsHydratedRef.current = true
 
+          if (window.thockdownChapters) chapterLists.connect(window.thockdownChapters)
           setPersistenceReady(true)
           setBootstrapError(null)
           return

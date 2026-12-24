@@ -111,6 +111,13 @@ describe('DatabaseService editor slots', () => {
     ])
   })
 
+  it('deletes the first collection there was like any other', () => {
+    db.renameEditorSection(DEFAULT_EDITOR_SECTION_ID, 'first')
+    db.createEditorSection('second')
+    db.removeEditorSection(DEFAULT_EDITOR_SECTION_ID)
+    expect(db.listEditorSections().map((entry) => [entry.name, entry.position])).toEqual([['second', 0]])
+  })
+
   it('promotes the second section when the leftmost slot closes', () => {
     const now = Date.now()
     for (const id of ['left-note', 'right-note']) {

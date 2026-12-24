@@ -9,7 +9,7 @@ import { buildNextAutoAssignedId, buildNextAutoChapterId, isAutoAssignedChapterI
 import { SEALED_ROOT_NOTE_IDS } from '../src/shared/helpGuide';
 import { DEFAULT_EDITOR_SECTION_ID, type EditorSectionEntry } from '../src/shared/sections';
 import type { NoteTabEntry } from '../src/shared/tabs';
-import type { ChapterEntry } from '../src/shared/chapters';
+import type { ChapterEntry, ChapterListChange } from '../src/shared/chapters';
 import { ensureHelpNote } from './help/helpNote';
 import { isFileGone } from './fileGone';
 import { shouldVacuumForBloat } from './databaseSanitationPolicy';
@@ -1575,11 +1575,6 @@ export class DatabaseService {
 
   removeEditorSection(id: string): EditorSectionEntry[] {
     const db = this.requireDb();
-    if (id === DEFAULT_EDITOR_SECTION_ID) {
-      // The initial section can be closed from its slot, but this operation
-      // is only the permanent-delete path for collections in the picker.
-      return this.listEditorSections();
-    }
     // Without a name, closing its slot deletes it, and takes the slot's row and position with it.
     db.transaction(() => {
       db.prepare('UPDATE editor_sections SET name = NULL WHERE id = ?').run(id);
@@ -1914,6 +1909,42 @@ export class DatabaseService {
     const db = this.requireDb();
     const rows = db.prepare('SELECT parentNoteId, position, chapterNoteId, chapterId FROM chapters WHERE parentNoteId = ? ORDER BY position ASC').all(parentNoteId) as ChapterEntry[];
     return rows;
+  }
+
+  /** Every note's chapters, each note's in order. */
+  listAllChapters(): ChapterEntry[] {
+    return this.requireDb()
+      .prepare('SELECT parentNoteId, position, chapterNoteId, chapterId FROM chapters ORDER BY parentNoteId, position ASC')
+      .all() as ChapterEntry[];
+  }
+
+  /**
+   * Tells `listener` each note's chapters after a change to them: once per
+   * note for all the changes of one synchronous stretch. The database itself
+   * reports the changed rows (temporary triggers, which live and end with
+   * this connection), so nothing that writes the table, a cascading deletion
+   * included, has to remember to say so.
+   */
+  watchChapterLists(listener: (change: ChapterListChange) => void): void {
+    const db = this.requireDb();
+    const changed = new Set<string>();
+    db.function('chapter_list_changed', (parentNoteId: unknown) => {
+      if (changed.size === 0) {
+        queueMicrotask(() => {
+          const parentNoteIds = [...changed];
+          changed.clear();
+          if (this.db !== db) return;
+          for (const id of parentNoteIds) listener({ parentNoteId: id, chapters: this.listChaptersForNote(id) });
+        });
+      }
+      changed.add(String(parentNoteId));
+      return null;
+    });
+    db.exec(`
+      CREATE TEMP TRIGGER chapter_list_insert AFTER INSERT ON main.chapters BEGIN SELECT chapter_list_changed(NEW.parentNoteId); END;
+      CREATE TEMP TRIGGER chapter_list_update AFTER UPDATE ON main.chapters BEGIN SELECT chapter_list_changed(NEW.parentNoteId); END;
+      CREATE TEMP TRIGGER chapter_list_delete AFTER DELETE ON main.chapters BEGIN SELECT chapter_list_changed(OLD.parentNoteId); END;
+    `);
   }
 
   /** The single note this chapter belongs to, or null if `chapterNoteId` isn't currently anyone's chapter. */

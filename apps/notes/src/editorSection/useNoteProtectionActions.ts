@@ -29,10 +29,6 @@ export interface UseNoteProtectionActionsOptions {
   noteDocuments: NoteDocumentStore
   /** Called once a note is *permanently* removed from the DB (not archived/trashed) -- lets EditorSection.tsx evict any per-note-id caches (edit-mode restore snapshot, etc.) that would otherwise hold onto that id forever. */
   onNotePermanentlyDeleted?: (noteId: string) => void
-  /** The chapter-aware "menu identity" note currently open in this section -- see useNoteChapters.ts's own doc comment. Used only to know whether a just-restored chapter's parent is the family currently on screen, so its chapter bar can be refreshed. */
-  menuIdentityNoteId: string | null
-  /** useNoteChapters.ts's own re-fetch -- called after restoring a deleted chapter whose parent is menuIdentityNoteId, so the chapter bar picks up the reattached chapter without waiting for an unrelated refresh. */
-  refreshChapters: () => Promise<void>
 }
 
 /**
@@ -56,8 +52,6 @@ export function useNoteProtectionActions({
   externalNoteOriginalTextByIdRef,
   noteDocuments,
   onNotePermanentlyDeleted,
-  menuIdentityNoteId,
-  refreshChapters,
 }: UseNoteProtectionActionsOptions) {
   const trashButtonHoldRef = useRef<(() => void) | null>(null)
   /** Set when the Trash button's hold completed: the click its release dispatches selects nothing. */
@@ -89,11 +83,8 @@ export function useNoteProtectionActions({
         await window.thockdownNotes.removeTagFromNote({ id: chapter.id, tagName: 'archived' })
         await window.thockdownChapters.restoreDetachedChapter(chapter.id)
       }
-      if (archivedChapters.length > 0 && noteId === menuIdentityNoteId) {
-        await refreshChapters()
-      }
     }
-  }, [notes, menuIdentityNoteId, refreshChapters])
+  }, [notes])
 
   /** Out of the Trash or the Archive, back where it was (a chapter into its parent's family). */
   const restoreNote = useCallback(async (noteId: string) => {
@@ -112,15 +103,11 @@ export function useNoteProtectionActions({
 
       // Whichever protected tag was just cleared, a chapter carrying it was
       // detached (see detachChapter) -- reattach it at its remembered
-      // position, and refresh the chapter bar if its parent is the family
-      // currently on screen.
+      // position.
       const summary = notes.find((note) => note.id === noteId)
       const isChapterOnly = summary ? isChapterOnlyNote(summary) : false
       if (isChapterOnly && window.thockdownChapters) {
-        const restored = await window.thockdownChapters.restoreDetachedChapter(noteId)
-        if (restored && restored.parentNoteId === menuIdentityNoteId) {
-          await refreshChapters()
-        }
+        await window.thockdownChapters.restoreDetachedChapter(noteId)
       }
 
       await refreshNotes(activeNoteId ?? noteId)
@@ -132,7 +119,7 @@ export function useNoteProtectionActions({
     } finally {
       noteTransitionLockRef.current = false
     }
-  }, [activateNote, activeNoteId, flushPendingSaveNow, persistenceReady, refreshNotes, noteTransitionLockRef, notes, menuIdentityNoteId, refreshChapters, wantsNote])
+  }, [activateNote, activeNoteId, flushPendingSaveNow, persistenceReady, refreshNotes, noteTransitionLockRef, notes, wantsNote])
 
   const closeExternalNoteWithoutSaving = useCallback(async (noteId: string) => {
     if (!window.thockdownNotes) return

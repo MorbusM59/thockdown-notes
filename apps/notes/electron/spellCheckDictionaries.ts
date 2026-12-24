@@ -81,11 +81,29 @@ export function pairsInArchive(archivePath: string, data: Uint8Array): Pair[] {
   return pairs
 }
 
-const SET_LINE = /^SET[ \t]+(\S+).*$/m
+/** A UTF-8 byte order mark, read as ISO 8859-1, may stand before it. */
+const SET_LINE = /^(?:\u00ef\u00bb\u00bf)?SET[ \t]+(\S+).*$/m
 
-/** The encoding of a dictionary's files: what the `SET` line of its `.aff` names, ISO 8859-1 without one (Hunspell's own rule). */
-function dictionaryDecoder(aff: Uint8Array): TextDecoder {
-  const named = SET_LINE.exec(new TextDecoder('latin1').decode(aff))?.[1] ?? 'ISO-8859-1'
+/** Whether Hunspell reads the `.aff` as UTF-8 as it is: a `SET` line at the start of a line names it (a byte order mark before it hides it). */
+const saysUtf8 = (aff: Uint8Array) => /^SET[ \t]+UTF-?8/im.test(new TextDecoder('latin1').decode(aff))
+
+function isUtf8(bytes: Uint8Array): boolean {
+  try {
+    new TextDecoder('utf-8', { fatal: true }).decode(bytes)
+    return true
+  } catch {
+    return false
+  }
+}
+
+/**
+ * The encoding of a dictionary's files: what the `SET` line of its `.aff`
+ * names. Without one Hunspell takes ISO 8859-1, but ISO 8859-1 text with
+ * letters outside ASCII almost never happens to be valid UTF-8, so a pair
+ * that is valid UTF-8 is read as UTF-8.
+ */
+function dictionaryDecoder(aff: Uint8Array, dic: Uint8Array): TextDecoder {
+  const named = SET_LINE.exec(new TextDecoder('latin1').decode(aff))?.[1] ?? (isUtf8(aff) && isUtf8(dic) ? 'UTF-8' : 'ISO-8859-1')
   // Hunspell writes `ISO8859-1`, `microsoft-cp1251` and `TIS620-2533` for what the web names `iso-8859-1`, `windows-1251` and `tis-620`.
   const label = named.replace(/^ISO-?8859/i, 'iso-8859').replace(/^(?:microsoft-)?cp-?125/i, 'windows-125').replace(/^TIS-?620.*/i, 'tis-620')
   try {
@@ -102,8 +120,8 @@ function dictionaryDecoder(aff: Uint8Array): TextDecoder {
  * outside ASCII, now several bytes, is declared a character (`FLAG UTF-8`).
  */
 export function pairAsUtf8(aff: Uint8Array, dic: Uint8Array): { aff: Uint8Array; dic: Uint8Array } {
-  const decoder = dictionaryDecoder(aff)
-  if (decoder.encoding === 'utf-8') return { aff, dic }
+  const decoder = dictionaryDecoder(aff, dic)
+  if (decoder.encoding === 'utf-8' && saysUtf8(aff)) return { aff, dic }
   const encoder = new TextEncoder()
   const rules = decoder.decode(aff).replace(SET_LINE, '')
   const flags = /^FLAG[ \t]/m.test(rules) ? '' : 'FLAG UTF-8\n'
