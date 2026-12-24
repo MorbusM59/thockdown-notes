@@ -70,6 +70,8 @@ export interface Monster {
   maxHitPoints: number
   /** Base damage times the scaled multiplier -- what one landed blow is worth. */
   damage: number
+  /** The same with no conditional effect in it, for its Poison (model/tactics.ts). */
+  regularDamage: number
   /** The whole group's opening action pool: one member's, times the count. */
   maxActions: number
   /**
@@ -296,6 +298,7 @@ export function buildMonster(options: {
     // Per member. A pack of four does not hit four times harder for one
     // blow -- it hits four times as OFTEN, which is what the action pool is.
     damage: damageFrom(profile.derived.damageMultiplier) * power,
+    regularDamage: damageFrom(profile.regularDamageMultiplier) * power,
     maxActions: Math.round(profile.derived.actionsPerRound * share * count),
     // Per MEMBER, not per pack: four wolves do not stack four hides on one
     // body.

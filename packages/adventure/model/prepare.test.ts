@@ -37,7 +37,7 @@ function aim(stats: StatBlock, rng: number, over: Partial<RoundState> = {}) {
     monster: monsterOf(),
     playerStats: stats,
     playerDerived: deriveStats(stats),
-    playerTactics: NO_TACTICS,
+    playerTactics: NO_TACTICS, playerRegularDamage: 10,
     rng,
   })
 }

@@ -72,6 +72,28 @@ describe('a character\'s fight rules', () => {
     expect(worth([{ kind: 'tactic', tactic, percent: 0.5 }])).not.toEqual(worth([]))
   })
 
+  it('Poison is a steady tick: only the lasting Damage in it, on either side', () => {
+    const lasting = { kind: 'derivedPercent', derived: 'damageMultiplier', percent: 1 } as const
+    const opening = { kind: 'derivedPercentOnAction', derived: 'damageMultiplier', percent: 1, position: 'first' } as const
+    const poison = { kind: 'tactic', tactic: 'poison', percent: 0.5 } as const
+    const left = (effects: ModifierEffect[], prepared = 0) => new Set(SEEDS.map((seed) => {
+      const next = combatStage.resolve(asked('player', { prepared }), 'combat:attack', fighter(effects), seed)
+      return next.kind === 'stay' ? roundFromJson((next.state as { round: JsonObject }).round).tallies.player.poison : 0
+    }))
+    const [none, tick, ...others] = [...left([poison])].sort((a, b) => a - b)
+    expect([none, others]).toEqual([0, []])
+    expect(tick).toBeGreaterThan(0)
+    // The first action of the round, an aimed attack: neither reaches it. A swing taken twice is two ticks.
+    expect(left([poison, opening])).toEqual(new Set([0, tick]))
+    for (const amount of left([poison], 2)) expect([0, tick, 2 * tick]).toContain(amount)
+    expect([...left([poison, lasting])].sort((a, b) => a - b)[1]).toBeCloseTo(2 * tick, 10)
+
+    const monster = (moment?: { damageTaken: number }) => monsterFor(offerFromJson({ ...BOSS, speciesId: 'ghoul' })!, fighter([]), moment)!
+    const hurt = monster({ damageTaken: monster().maxHitPoints * 0.5 })
+    expect(hurt.damage).toBeGreaterThan(monster().damage)
+    expect(hurt.regularDamage).toBe(monster().damage)
+  })
+
   it('Counter swings back at a blow taken on the defensive', () => {
     const answered = (effects: ModifierEffect[]) => SEEDS.some((seed) => lines(
       combatStage.resolve(asked('monster'), 'defence:defend', fighter(effects), seed),
@@ -94,12 +116,12 @@ describe('Mark', () => {
     const state = roundOf({ playerActionsSpent: deriveStats(stats).actionsPerRound - 1, tallies: { player: tally, monster: tally } })
     const monster = testMonster({ stats: blockOf(), against: blockOf() })
     const playerTactics = mark
-    const mine = SEEDS.map((rng) => resolvePlayerAttack({ state, monster, playerStats: stats, playerDerived: deriveStats(stats), playerTactics, move: fourStrikes, rng }).blows)
+    const mine = SEEDS.map((rng) => resolvePlayerAttack({ state, monster, playerStats: stats, playerDerived: deriveStats(stats), playerTactics, playerRegularDamage: 10, move: fourStrikes, rng }).blows)
     const aimed = SEEDS.map((rng) => resolvePreparedAttack({
-      state: { ...state, prepared: 1 }, monster, playerStats: stats, playerDerived: deriveStats(stats), playerTactics, rng,
+      state: { ...state, prepared: 1 }, monster, playerStats: stats, playerDerived: deriveStats(stats), playerTactics, playerRegularDamage: 10, rng,
     }).blows)
     const theirs = SEEDS.map((rng) => resolveMonsterAttack({
-      state: { ...state, monsterActionsSpent: monsterActionsLeft(state, monster) - 1 }, monster: { ...monster, stats, tactics: mark }, playerStats: blockOf(), playerTactics: NO_TACTICS,
+      state: { ...state, monsterActionsSpent: monsterActionsLeft(state, monster) - 1 }, monster: { ...monster, stats, tactics: mark }, playerStats: blockOf(), playerTactics: NO_TACTICS, playerRegularDamage: 10,
       playerDerived: { ...deriveStats(blockOf()), maxHitPoints: 100 }, defence: 'tradeBlows', monsterMove: fourStrikes, rng,
     }).blows)
     for (const all of [mine, aimed, theirs]) {
@@ -114,7 +136,7 @@ describe('a counter', () => {
   it('is not the round\'s first attack, nor the fight\'s', () => {
     const answered = SEEDS.map((rng) => resolveMonsterAttack({
       state: roundOf(), monster: testMonster({ stats: blockOf(), against: blockOf() }), playerStats: blockOf(), playerDerived: deriveStats(blockOf()),
-      playerTactics: { ...NO_TACTICS, counter: 1 }, playerDamage: 20, defence: 'defend', rng,
+      playerTactics: { ...NO_TACTICS, counter: 1 }, playerRegularDamage: 10, playerDamage: 20, defence: 'defend', rng,
     }))
     expect(new Set(answered.map(({ counter }) => (counter?.damage ?? 0) > 0))).toEqual(new Set([true, false]))
     for (const { state } of answered) expect(state.tallies.player).toMatchObject({ strikes: 1, firstBlow: null, openingBlow: 0 })
@@ -129,7 +151,7 @@ describe('an action of several strikes', () => {
   it('stops when Thorns kill whoever strikes', () => {
     const fallen = SEEDS.map((rng) => resolveMonsterAttack({
       state: roundOf({ monsterDamageTaken: monster.maxHitPoints - 1, playerArmor: { natural: 60, pieces: [] } }), monster, monsterMove: strikes,
-      playerStats: blockOf(), playerDerived: deriveStats(blockOf()), playerTactics: { ...NO_TACTICS, thorns: 1, counter: 1 }, playerDamage: 20, defence: 'defend', rng,
+      playerStats: blockOf(), playerDerived: deriveStats(blockOf()), playerTactics: { ...NO_TACTICS, thorns: 1, counter: 1 }, playerRegularDamage: 10, playerDamage: 20, defence: 'defend', rng,
     })).filter(({ state }) => state.monsterDamageTaken >= monster.maxHitPoints)
     expect(fallen.length).toBeGreaterThan(0)
     for (const { blows, counter } of fallen) {
@@ -140,7 +162,7 @@ describe('an action of several strikes', () => {
 
   it('stops when its target is dead, a second aimed swing and its spell too', () => {
     const state = roundOf({ monsterDamageTaken: monster.maxHitPoints - 1, prepared: 9, spellReach: 0 })
-    const attack = { state, monster, playerStats: blockOf({ might: 6, perception: 6, agility: 6 }), playerDerived: deriveStats(stats), playerTactics: NO_TACTICS, move: strikes }
+    const attack = { state, monster, playerStats: blockOf({ might: 6, perception: 6, agility: 6 }), playerDerived: deriveStats(stats), playerTactics: NO_TACTICS, playerRegularDamage: 10, move: strikes }
     for (const rng of SEEDS) {
       for (const { blows } of [resolvePlayerAttack({ ...attack, rng }), resolvePreparedAttack({ ...attack, rng })]) {
         const killed = blows.findIndex((blow) => blow.damage > 0)
@@ -199,7 +221,7 @@ describe('a monster\'s Dodge', () => {
     const usual = testMonster({ stats: blockOf({ agility: 1 }), against: stats })
     const nimble = { ...usual, chances: { ...usual.chances, dodgeChance: { ...usual.chances.dodgeChance, failureKeep: 0 } } }
     const landed = (monster: typeof usual) => SEEDS.filter((rng) => resolvePlayerAttack({
-      state: roundOf(), monster, playerStats: stats, playerDerived: deriveStats(stats), playerTactics: NO_TACTICS, rng,
+      state: roundOf(), monster, playerStats: stats, playerDerived: deriveStats(stats), playerTactics: NO_TACTICS, playerRegularDamage: 10, rng,
     }).blow.damage > 0).length
     expect(landed(usual)).toBeGreaterThan(0)
     expect(landed(nimble)).toBe(0)

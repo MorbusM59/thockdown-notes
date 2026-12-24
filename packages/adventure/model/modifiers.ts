@@ -238,6 +238,12 @@ export interface EffectiveProfile {
   stats: StatBlock
   /** Everything those stats imply, after modifiers have had their say. */
   derived: DerivedStats
+  /**
+   * `derived.damageMultiplier` with no CONDITIONAL effect in it, whatever the
+   * situation: what this character's regular attack is worth. Poison is a
+   * share of that one (model/tactics.ts).
+   */
+  regularDamageMultiplier: number
   /** Whether worn armour counts for anything (model/armor.ts reads it). */
   noDecayingArmor: boolean
   /** Armor that decay cannot reduce. */
@@ -328,10 +334,11 @@ export function resolveProfile(
   // whole at 67% of it, or hurt without a scratch. Only a CONDITIONAL effect
   // is left out, because one that moved the maximum would otherwise decide
   // its own condition.
-  const permanentHealthPercent = modifiers
+  const permanently = (key: DerivedKey) => derived[key] * Math.max(0, 1 + modifiers
     .flatMap((modifier) => modifier.effects)
-    .reduce((sum, effect) => sum + permanentPercentOf(effect, 'maxHitPoints', holdings), 0)
-  const fullHitPoints = Math.floor(derived.maxHitPoints * Math.max(0, 1 + permanentHealthPercent))
+    .reduce((sum, effect) => sum + permanentPercentOf(effect, key, holdings), 0))
+  const fullHitPoints = Math.floor(permanently('maxHitPoints'))
+  const regularDamageMultiplier = permanently('damageMultiplier')
   const hurtFraction = situation.hitPoints === undefined
     ? 1
     : situation.hitPoints / Math.max(1, fullHitPoints)
@@ -424,6 +431,7 @@ export function resolveProfile(
   return {
     stats,
     derived: normalizeDerived(derived),
+    regularDamageMultiplier,
     noDecayingArmor,
     naturalArmor,
     armorRepair,

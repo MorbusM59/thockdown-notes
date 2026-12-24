@@ -181,6 +181,29 @@ async function main() {
     await settle()
     assertTrue((await debugState()).selectionHead === wordEnd.head, 'pressed again it stays there')
     await page.keyboard.press('Home')
+    await settle()
+    assertTrue((await debugState()).selectionHead === 0, 'Home goes back to the start of the first row')
+    // On the second row: from its end and its middle, pressed once and again.
+    await page.keyboard.press('End')
+    await page.keyboard.press('ArrowRight')
+    await page.keyboard.press('ArrowRight')
+    await settle()
+    const secondRow = wordEnd.head + 1
+    for (const press of ['End', 'Home', 'Home', 'End', 'Home']) {
+      await page.keyboard.press(press)
+      await settle()
+      const { selectionHead } = await debugState()
+      if (press === 'Home') assertTrue(selectionHead === secondRow && (await caretY()).y > wordRow, `Home goes to the start of the second row (${selectionHead} of ${secondRow})`)
+      else assertTrue(selectionHead > secondRow + 20, `End to its end (${selectionHead})`)
+    }
+    await page.keyboard.press('End')
+    await settle()
+    const secondEnd = (await debugState()).selectionHead
+    await page.keyboard.press('Shift+Home')
+    await settle()
+    const back = await page.evaluate(() => window.getSelection().toString())
+    assertTrue(back.length === secondEnd - secondRow, `Shift+Home selects back to it (${back.length} of ${secondEnd - secondRow})`)
+    await page.keyboard.press('Control+Home')
     await page.keyboard.press('Shift+End')
     await settle()
     const selected = await page.evaluate(() => window.getSelection().toString())

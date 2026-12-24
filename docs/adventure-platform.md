@@ -2531,6 +2531,13 @@ placed at 5, 9 and 10 and the level advancing after ten.
      answers ANY defensive action, which is what makes it a build rather than
      a class feature. It is an attack, so it feeds Combo and Poison.
 
+     **POISON IS A STEADY TICK** (the author's ruling, 2026-12-24): every blow
+     that lands leaves the same amount, a share of the side's REGULAR attack
+     (`EffectiveProfile.regularDamageMultiplier`, `Monster.regularDamage`: its
+     damage with the lasting +Damage in it and nothing conditional). It was a
+     share of the damage dealt, so a crit doubled it and a blow that armor
+     stopped whole left none.
+
      **EACH IS AN ORDINARY VERBOSE SLOT** (`VerboseId`), so giving a thing a
      tactic is ONE LINE in its template's `verbose` list and nothing else —
      which is the whole point, and how the six are meant to be tuned by hand.

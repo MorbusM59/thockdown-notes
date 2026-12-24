@@ -53,7 +53,7 @@ export const TACTIC_LABELS: Readonly<Record<TacticKey, string>> = {
  */
 export const TACTIC_EXPLANATIONS: Readonly<Record<TacticKey, string>> = {
   combo: 'each attack this round, landed or not, makes the next ones hit harder',
-  poison: 'each landed blow leaves a share of itself, paid at the end of every round',
+  poison: 'each landed blow leaves a share of an ordinary one, paid at the end of every round',
   mark: 'a share of the round\'s first blow is added to its last',
   setup: 'a share of the fight\'s first blow is added to every blow against a maimed foe',
   counter: 'a free attack every time you answer a blow, worth a share of an ordinary one',
@@ -83,6 +83,12 @@ export interface SideTally {
   openingBlow: number
   /** Poison owed by the OPPONENT, accrued by this side's landed blows. Paid per round. */
   poison: number
+}
+
+/** What a tally asks of a blow: whether it landed, and what it did. */
+export interface StruckBlow {
+  hit: boolean
+  damage: number
 }
 
 export const NO_TALLY: SideTally = { strikes: 0, firstBlow: null, openingBlow: 0, poison: 0 }
@@ -137,14 +143,14 @@ export function blowDamageWith(options: {
  * The tally after a blow. Every attack counts towards Combo whatever became
  * of it -- the design says so explicitly, and it is what makes Combo scale
  * with how many actions a round has rather than with how well they went --
- * while Poison, Mark and Setup all read DAMAGE and so read nothing from a
- * blow that did not land.
+ * while Mark and Setup read DAMAGE and so read nothing from a blow that did
+ * not land.
  */
-export function tallyAfterBlow(tally: SideTally, tactics: Tactics, damage: number): SideTally {
+export function tallyAfterBlow(tally: SideTally, tactics: Tactics, blow: StruckBlow, regularDamage: number): SideTally {
   return {
-    ...tallyAfterCounter(tally, tactics, damage),
-    firstBlow: tally.firstBlow ?? damage,
-    openingBlow: tally.openingBlow === 0 ? damage : tally.openingBlow,
+    ...tallyAfterCounter(tally, tactics, blow, regularDamage),
+    firstBlow: tally.firstBlow ?? blow.damage,
+    openingBlow: tally.openingBlow === 0 ? blow.damage : tally.openingBlow,
   }
 }
 
@@ -152,12 +158,18 @@ export function tallyAfterBlow(tally: SideTally, tactics: Tactics, damage: numbe
  * The tally after a COUNTER: a strike like any other to Combo and Poison, but
  * not an action, so it is never the attack a round or a fight opened with.
  * Taken for one, a counter that missed would leave Mark nothing to pay.
+ *
+ * POISON IS THE SAME FROM EVERY BLOW THAT LANDS, the author's rule: a share of
+ * `regularDamage`, what this side's plain attack is worth with nothing
+ * conditional in it, and never of what this blow did. So a crit adds no more,
+ * a weak strike no less, and one that armor stopped whole still leaves it:
+ * landing often is all it rewards.
  */
-export function tallyAfterCounter(tally: SideTally, tactics: Tactics, damage: number): SideTally {
+export function tallyAfterCounter(tally: SideTally, tactics: Tactics, blow: StruckBlow, regularDamage: number): SideTally {
   return {
     ...tally,
     strikes: tally.strikes + 1,
-    poison: damage > 0 ? tally.poison + tactics.poison * damage : tally.poison,
+    poison: blow.hit ? tally.poison + tactics.poison * regularDamage : tally.poison,
   }
 }
 

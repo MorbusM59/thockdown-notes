@@ -103,6 +103,7 @@ interface PreparedInput {
   playerDerived: DerivedStats
   playerChances?: Readonly<Record<'hitChance' | 'critChance', ChanceAdjustment>>
   playerTactics: Tactics
+  playerRegularDamage: number
   /** The armed class move: what is aimed is the attack its cell names. */
   move?: CombatMove | null
   successAdjust?: number
@@ -177,6 +178,7 @@ export function resolvePreparedAttack(input: PreparedInput): PreparedAttack {
       playerDerived: sharpened,
       playerChances: chances,
       playerTactics: input.playerTactics,
+      playerRegularDamage: input.playerRegularDamage,
       move: input.move,
       isFinalSwing: swing === swings - 1,
       successAdjust: input.successAdjust,

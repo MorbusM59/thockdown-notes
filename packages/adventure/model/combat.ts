@@ -684,6 +684,8 @@ export interface PlayerAttack {
    * every Combo, Mark, Setup and Poison a player held did nothing.
    */
   playerTactics: Tactics
+  /** What the player's attack is worth with nothing conditional in it, which their Poison is a share of. */
+  playerRegularDamage: number
   /** False where this action swings again after this attack (Prepare's second swing). */
   isFinalSwing?: boolean
   rng: RngState
@@ -761,7 +763,7 @@ export function resolvePlayerAttack(options: PlayerAttack): { state: RoundState;
     rng = exchange.rng
     taken += exchange.blow.damage
     recoiled += exchange.blow.recoil
-    tally = tallyAfterBlow(tally, tactics, exchange.blow.damage)
+    tally = tallyAfterBlow(tally, tactics, exchange.blow, options.playerRegularDamage)
     blows.push(exchange.blow)
     // The strikes still to come are not thrown at a corpse, nor by one.
     if (isAnyoneDown(struckState(), options.monster)) break
@@ -851,6 +853,8 @@ export function resolveMonsterAttack(options: {
   playerChances?: Readonly<Record<'hitChance' | 'critChance', ChanceAdjustment>>
   /** The PLAYER's fight-shape rules: theirs is the Counter and the Thorns here. Required, as in `PlayerAttack`. */
   playerTactics: Tactics
+  /** As in `PlayerAttack`, for the Poison of a counter that lands. */
+  playerRegularDamage: number
   /** The player's full Health, for the monster's Setup, and their actions, for its stun. */
   playerDerived: DerivedStats
   rng: RngState
@@ -940,7 +944,7 @@ export function resolveMonsterAttack(options: {
     armor = exchange.armor
     hurt += exchange.blow.damage
     recoiled += exchange.blow.recoil
-    monsterTally = tallyAfterBlow(monsterTally, monsterTactics, exchange.blow.damage)
+    monsterTally = tallyAfterBlow(monsterTally, monsterTactics, exchange.blow, options.monster.regularDamage)
     blows.push(exchange.blow)
     if (isAnyoneDown(struckState(), options.monster)) break
   }
@@ -1006,7 +1010,7 @@ export function resolveMonsterAttack(options: {
     rng = struck.rng
     counter = struck.blow
     // It is a STRIKE, so it feeds Combo and Poison like any other.
-    playerTally = tallyAfterCounter(playerTally, playerTactics, struck.blow.damage)
+    playerTally = tallyAfterCounter(playerTally, playerTactics, struck.blow, options.playerRegularDamage)
     state = {
       ...state,
       monsterDamageTaken: state.monsterDamageTaken + struck.blow.damage,
