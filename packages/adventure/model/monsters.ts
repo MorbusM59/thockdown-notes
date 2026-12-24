@@ -184,7 +184,11 @@ export interface MonsterMoment {
 
 /**
  * The moment, as a `Situation` -- which means turning damage taken into hit
- * points left, and that needs the maximum the STATS derive.
+ * points left. Damage is counted against the whole pool the fight shows (the
+ * run's level and the pack are in it), while `resolveProfile` compares with
+ * one creature's own maximum, so what is handed on is the same SHARE of that.
+ * Taking the damage straight off one creature's maximum called a pack maimed
+ * after a scratch, and a high-level monster hurt long before it was.
  *
  * TWO PASSES, and the first one is not waste: the fraction has to be measured
  * against the maximum BEFORE any conditional has moved it, or an effect that
@@ -194,7 +198,11 @@ export interface MonsterMoment {
  * applied to the side that could not state it, because the caller has no
  * maximum to divide by until the monster exists.
  */
-function situationFor(moment: MonsterMoment | undefined, layers: readonly Modifier[]): Situation {
+function situationFor(
+  moment: MonsterMoment | undefined,
+  layers: readonly Modifier[],
+  poolOf: (maxHitPoints: number) => number,
+): Situation {
   if (!moment) return {}
   const base: Situation = {
     actionPosition: moment.actionPosition,
@@ -202,7 +210,9 @@ function situationFor(moment: MonsterMoment | undefined, layers: readonly Modifi
   }
   if (moment.damageTaken === undefined) return base
   const unconditioned = resolveProfile(createStatBlock(0), layers, { items: 0, traits: 0 })
-  return { ...base, hitPoints: unconditioned.derived.maxHitPoints - Math.max(0, moment.damageTaken) }
+  const own = Math.max(1, unconditioned.derived.maxHitPoints)
+  const left = 1 - Math.max(0, moment.damageTaken) / poolOf(unconditioned.derived.maxHitPoints)
+  return { ...base, hitPoints: own * left }
 }
 
 export function buildMonster(options: {
@@ -244,7 +254,14 @@ export function buildMonster(options: {
   // everything it is arrives through this list.
   const layers = [buildModifier(options.build, options.tier), speciesModifier(options.species), regionHazardModifier(options.hazard)]
     .filter((layer): layer is Modifier => layer !== null)
-  const profile = resolveProfile(createStatBlock(0), layers, { items: 0, traits: 0 }, situationFor(options.moment, layers))
+  const power = powerMultiplier(options.level, options.progression)
+  const count = Math.max(1, Math.floor(options.count ?? 1))
+  const share = packMemberShare(count)
+  // Whole hit points: a monster with 63.4 of them is a rounding artefact on
+  // screen. And at least ONE each: a frail species in a region whose hazard
+  // is frailty too came to none, which is a fight won before it began.
+  const poolOf = (maxHitPoints: number) => Math.max(1, Math.floor(maxHitPoints * power * share)) * count
+  const profile = resolveProfile(createStatBlock(0), layers, { items: 0, traits: 0 }, situationFor(options.moment, layers, poolOf))
   // The three CONTESTED chances, resolved against the player with this
   // monster's own adjustments -- `resolveProfile` cannot do it, because a
   // chance is settled at the moment it is rolled and it has no opponent. A
@@ -262,9 +279,6 @@ export function buildMonster(options: {
       }),
     ])),
   }
-  const power = powerMultiplier(options.level, options.progression)
-  const count = Math.max(1, Math.floor(options.count ?? 1))
-  const share = packMemberShare(count)
   return {
     buildId: options.build?.id ?? '',
     speciesId: options.species?.id ?? '',
@@ -278,9 +292,7 @@ export function buildMonster(options: {
     // its say on hit points, actions, accuracy and crit, and taking
     // `deriveStats` alone here would have silently dropped every one of them.
     derived,
-    // Whole hit points: a monster with 63.4 of them is a rounding artefact
-    // on screen, and the floor is the same rule every other count follows.
-    maxHitPoints: Math.floor(profile.derived.maxHitPoints * power * share) * count,
+    maxHitPoints: poolOf(profile.derived.maxHitPoints),
     // Per member. A pack of four does not hit four times harder for one
     // blow -- it hits four times as OFTEN, which is what the action pool is.
     damage: damageFrom(profile.derived.damageMultiplier) * power,

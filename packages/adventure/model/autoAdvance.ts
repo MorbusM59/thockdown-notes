@@ -93,10 +93,15 @@ export function clampAutoAdvanceMs(value: unknown): number {
  * does. Written once, here, because "the round changed" and "the fight
  * changed" are the same question asked at two depths.
  *
+ * THE RUN IS THE COARSEST PLACE OF ALL, so every key names it: a level is a
+ * level OF A RUN, and level one of the next run is not where the hold began.
+ *
  * Null means the hold may not start at all -- the scope is `nothing`, or it
  * is a combat scope and this is not a fight.
  */
 export function boundaryKeyFor(scope: AutoAdvanceScope, where: {
+  /** Which run. The caller has no key to ask for once the run is over. */
+  runId: string
   stageId: string
   level: number
   encounter: number
@@ -106,11 +111,12 @@ export function boundaryKeyFor(scope: AutoAdvanceScope, where: {
   const inCombat = where.roundNumber !== null
   if (scope === 'nothing') return null
   if (isCombatOnly(scope) && !inCombat) return null
-  const place = `${where.level}:${where.encounter}`
+  const level = `${where.runId}:${where.level}`
+  const place = `${level}:${where.encounter}`
   switch (scope) {
     case 'round': return `round:${place}:${where.stageId}:${where.roundNumber}`
     case 'combat': return `combat:${place}:${where.stageId}`
     case 'stage': return `stage:${place}:${where.stageId}`
-    case 'level': return `level:${where.level}`
+    case 'level': return `level:${level}`
   }
 }

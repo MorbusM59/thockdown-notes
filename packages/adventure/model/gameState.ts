@@ -425,7 +425,8 @@ export function withTuning(save: GameSave, patch: Partial<GameSettings>): GameSa
 
 /**
  * TURNING TRUE MODE ON DISCARDS THE RUN IN PROGRESS, and turning it off does
- * not.
+ * not. EVERY run that could still be continued goes, not only the one being
+ * played: what "continue" would open next was played in free mode too.
  *
  * A free-mode run was played under whatever the sliders happened to be at
  * each moment, and its record holds only what it was SET UP with -- so there
@@ -439,14 +440,16 @@ export function withTuning(save: GameSave, patch: Partial<GameSettings>): GameSa
  */
 export function withTrueMode(save: GameSave, trueMode: boolean): GameSave {
   const settings = { ...save.settings, trueMode }
-  if (!trueMode || !save.activeGameId) return { ...save, settings }
+  if (!trueMode) return { ...save, settings }
+  const gone = new Set(runsTrueModeDiscards(save).map((game) => game.id))
+  if (gone.size === 0) return { ...save, settings }
   return {
     ...save,
     settings,
     activeGameId: null,
-    games: save.games.filter((game) => game.id !== save.activeGameId),
-    holdings: save.holdings.filter((row) => row.gameId !== save.activeGameId),
-    outcomes: save.outcomes.filter((row) => row.gameId !== save.activeGameId),
+    games: save.games.filter((game) => !gone.has(game.id)),
+    holdings: save.holdings.filter((row) => !gone.has(row.gameId)),
+    outcomes: save.outcomes.filter((row) => !gone.has(row.gameId)),
     // The stack goes with it: a frame parked mid-fight against a monster
     // whose run no longer exists is the one state the director cannot
     // present, and leaving it would show the game a screen with no game.
@@ -454,15 +457,31 @@ export function withTrueMode(save: GameSave, trueMode: boolean): GameSave {
   }
 }
 
+function runsTrueModeDiscards(save: GameSave): GameRecord[] {
+  return save.games.filter((game) => game.status === 'active' || game.id === save.activeGameId)
+}
+
+/**
+ * Whether turning true mode on costs more than a few minutes, which decides
+ * whether its switch is a click or a hold. Past the first level is the line
+ * the design draws: a run that has survived a level is an investment.
+ */
+export function trueModeCostsProgress(save: GameSave): boolean {
+  return runsTrueModeDiscards(save).some((game) => game.level > 1)
+}
+
 export function activeGame(save: GameSave): GameRecord | null {
   return save.games.find((game) => game.id === save.activeGameId) ?? null
 }
 
-/** The most recent game that can still be played, for "continue". */
+/**
+ * The most recent game that can still be played, for "continue". One whose
+ * character was never finished is not: there is nobody to play it as.
+ */
 export function resumableGame(save: GameSave): GameRecord | null {
   return (
     [...save.games]
-      .filter((game) => game.status === 'active')
+      .filter((game) => game.status === 'active' && game.buildId && game.speciesId && game.classId)
       .sort((left, right) => right.updatedAtMs - left.updatedAtMs)[0] ?? null
   )
 }
@@ -765,6 +784,28 @@ function createGame(id: string, seed: RngState, nowMs: number, settings: GameSet
 }
 
 /**
+ * Ends one run and enters it in the profile: once, whichever way it ended.
+ */
+function endRun(save: GameSave, game: GameRecord, reason: 'defeat' | 'retired'): GameSave {
+  return {
+    ...save,
+    games: save.games.map((candidate) => (candidate.id === game.id
+      ? { ...candidate, status: 'over', endedReason: reason }
+      : candidate)),
+    profile: {
+      ...save.profile,
+      gamesEnded: save.profile.gamesEnded + 1,
+      // Everything the run ever ATTAINED, not what is left in hand: a
+      // player who spent their fame points did not score less for it.
+      bestFame: Math.max(
+        save.profile.bestFame,
+        fameReached(game.goldEarned, game.goldToNextFamePoint, game.famePointsSpent),
+      ),
+    },
+  }
+}
+
+/**
  * Applies ONE effect to the save. Every write passes through here, which is
  * what makes "modules never write" enforceable rather than merely stated: a
  * stage that wants to change something it has no effect for has to add one,
@@ -792,7 +833,12 @@ export function applyEffect(
     // than stored twice: the record keeps the numbers as numbers (they are
     // read back and shown), and the seed keeps them as a fingerprint.
     const tuning = `${clampProgression(save.settings.progression).toFixed(2)}:${save.settings.successAdjust.toFixed(2)}`
-    const seed = seedFrom(createSeed(nowMs), tuning)
+    // So is where the dice stood: with it, two games started at one instant
+    // from two saves are two games, and everything after is the seed's alone
+    // (core/director.ts's `commit` leaves the dice on it). HASHED into the
+    // clock and not XORed with it: a new save's dice are a clock reading too,
+    // and two close readings cancel to a small number many runs share.
+    const seed = seedFrom(seedFrom(createSeed(nowMs), String(save.director.rng)), tuning)
     // The id is built from the CLOCK, so two games started in the same
     // millisecond were handed the same one -- the save then held two rows
     // with one id and `activeGame` returned the older, dead one, which is a
@@ -805,12 +851,17 @@ export function applyEffect(
       id = `game-${nowMs.toString(36)}-${seed.toString(36)}-${suffix}`
     }
     const game = createGame(id, seed, nowMs, save.settings)
+    // STARTING A RUN GIVES UP THE ONE BEFORE IT. Left active, the old run
+    // was what "continue" opened once the new one had ended.
+    const retired = save.games
+      .filter((candidate) => candidate.status === 'active')
+      .reduce((current, candidate) => endRun(current, candidate, 'retired'), save)
     return {
-      ...save,
-      games: [...save.games, game],
+      ...retired,
+      games: [...retired.games, game],
       activeGameId: game.id,
-      director: { ...save.director, rng: seed },
-      profile: { ...save.profile, gamesStarted: save.profile.gamesStarted + 1 },
+      director: { ...retired.director, rng: seed },
+      profile: { ...retired.profile, gamesStarted: retired.profile.gamesStarted + 1 },
     }
   }
 
@@ -1014,9 +1065,8 @@ export function applyEffect(
       //      (`followMaxHitPoints`, around every effect).
       //
       // Restoring first is what keeps the fall landing on a FULL pool rather
-      // than driving a depleted one somewhere it should never go. The clamp
-      // makes the result the same either way today -- the order is what makes
-      // it stay that way when something subtracts a delta instead.
+      // than driving a depleted one somewhere it should never go: the ceiling
+      // rule takes the difference off whatever it finds.
       const heldBefore = heldModifiers(save, gameId, catalog)
       const restored = resolveRunProfile(game, content, heldBefore).derived.maxHitPoints
 
@@ -1056,22 +1106,8 @@ export function applyEffect(
       }
     }
 
-    case 'endGame': {
-      const ended = replace({ status: 'over', endedReason: effect.reason })
-      return {
-        ...ended,
-        profile: {
-          ...ended.profile,
-          gamesEnded: ended.profile.gamesEnded + 1,
-          // Everything the run ever ATTAINED, not what is left in hand: a
-          // player who spent their fame points did not score less for it.
-          bestFame: Math.max(
-            ended.profile.bestFame,
-            fameReached(game.goldEarned, game.goldToNextFamePoint, game.famePointsSpent),
-          ),
-        },
-      }
-    }
+    case 'endGame':
+      return endRun(save, game, effect.reason)
 
     case 'recordOutcome':
       return {
@@ -1095,8 +1131,12 @@ export function applyEffect(
  * not optional, over and above "+25 hit points" otherwise being a number on
  * the tab bar that changed nothing.
  *
- * A fall is the same rule from the other end: dropping the item that granted
- * the ceiling cannot leave a character standing above their own maximum. Its
+ * A fall is the same rule from the other end: the current falls WITH the
+ * maximum. Only capping it there made an exchange of two such items a healing
+ * potion: the first one's grant was kept and the second one's came on top.
+ * It stops at ONE, because putting something down is not a way to die, and
+ * what the stop spared is OWED for the rest of the same step: the item taken
+ * in exchange pays it back before it gives anything. Its
  * one planned moment is the end of a level, where items and traits are given
  * up -- and there the ORDER matters: restore hit points first, then remove
  * them, so the fall lands on a full pool rather than driving a depleted one
@@ -1107,22 +1147,28 @@ export function applyEffect(
  * hold everywhere it applies, and the next effect that moves the ceiling will
  * not know to ask.
  */
-function followMaxHitPoints(before: GameSave, after: GameSave, content: Content): GameSave {
+function followMaxHitPoints(before: GameSave, after: GameSave, content: Content, owedBefore: number): { save: GameSave; owed: number } {
   const previous = activeGame(before)
   const current = activeGame(after)
-  if (!current) return after
   // A run that has only just started has no hit points to follow: character
   // creation fills them at the end, on purpose (see that stage).
-  if (!previous || previous.id !== current.id) return after
+  if (!current || !previous || previous.id !== current.id) return { save: after, owed: 0 }
 
   const wasMax = profileOf(before, previous, content).derived.maxHitPoints
   const nowMax = profileOf(after, current, content).derived.maxHitPoints
-  const gained = Math.max(0, nowMax - wasMax)
-  const hitPoints = Math.max(0, Math.min(nowMax, current.hitPoints + gained))
-  if (hitPoints === current.hitPoints) return after
+  // An effect that restores hit points sets them, and settles what was owed.
+  const owing = current.hitPoints > previous.hitPoints ? 0 : owedBefore
+  const least = current.hitPoints > 0 ? 1 : 0
+  const followed = current.hitPoints - owing + nowMax - wasMax
+  const hitPoints = Math.min(nowMax, Math.max(least, followed))
+  const owed = least > 0 ? Math.max(0, least - followed) : 0
+  if (hitPoints === current.hitPoints) return { save: after, owed }
   return {
-    ...after,
-    games: after.games.map((game) => (game.id === current.id ? { ...game, hitPoints } : game)),
+    save: {
+      ...after,
+      games: after.games.map((game) => (game.id === current.id ? { ...game, hitPoints } : game)),
+    },
+    owed,
   }
 }
 
@@ -1132,9 +1178,9 @@ export function applyEffects(
   content: Content,
   nowMs: number,
 ): GameSave {
-  const next = effects.reduce(
-    (current, effect) => followMaxHitPoints(current, applyEffect(current, effect, content, nowMs), content),
-    save,
+  const { save: next } = effects.reduce(
+    (current, effect) => followMaxHitPoints(current.save, applyEffect(current.save, effect, content, nowMs), content, current.owed),
+    { save, owed: 0 },
   )
   if (!next.activeGameId) return next
   const stamped = {

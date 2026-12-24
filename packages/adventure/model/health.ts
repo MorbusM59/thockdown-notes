@@ -32,9 +32,9 @@ export const INJURED_BELOW = 2 / 3
 /**
  * Is a character at this fraction of their full health in this band?
  *
- * The fraction is measured against the maximum the STATS derive, before any
- * modifier has moved it -- see `resolveProfile`, where a conditional effect
- * that raised the maximum would otherwise decide its own condition.
+ * The fraction is measured against full Health as the player reads it, less
+ * any CONDITIONAL effect on it -- see `resolveProfile`, where one that raised
+ * the maximum would otherwise decide its own condition.
  */
 export function inHealthBand(fraction: number, band: HealthBand): boolean {
   switch (band) {

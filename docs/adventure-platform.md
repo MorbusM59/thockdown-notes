@@ -332,8 +332,9 @@ options appearing, rather than as a number you are asked to trust.
 ### Determinism
 
 A game is replayable from its seed plus the ordered list of choices taken,
-which is what makes a defect *reportable* rather than merely describable. The
-director owns the clock; no stage ever sees one. Tested as a property
+which is what makes a defect *reportable* rather than merely describable.
+Starting a game puts the dice on the game's own seed and they go on from
+there. The director owns the clock; no stage ever sees one. Tested as a property
 (`core/director.test.ts`), including a separate test that `present` is pure —
 the replay test alone does not catch a roll in `present`, because a screen is
 not part of the save. (Verified by injecting one: it passes replay and fails
@@ -1981,16 +1982,18 @@ placed at 5, 9 and 10 and the level advancing after ten.
     record keeps what the run began with either way, which is what lets true
     mode mean anything and what a future permanent unlock would read.
 
-    **Both numbers are mixed into the run's seed** (`seedFrom(createSeed(now),
-    "<progression>:<successAdjust>")`), so two runs begun at different
-    settings are different runs and not the same one played differently.
+    **Both numbers are mixed into the run's seed** (the clock, then the
+    save's dice, then `"<progression>:<successAdjust>"`, each hashed in by
+    `seedFrom`), so two runs begun at different settings are different runs
+    and not the same one played differently.
     Two tests were recomputing `createSeed(1)` to predict a catalogue and had
     to be pointed at `activeGame(save).seed` instead — the same defect class
     as an instrument that restates a formula.
 
-    **Turning true mode ON wipes an active run past level one** (`withTrueMode`
-    clears the run, the holdings, the outcomes and the stack), because a run
-    cannot be half-locked. That is guarded by a press and HOLD at
+    **Turning true mode ON wipes every run still active** (`withTrueMode`
+    clears the runs, their holdings and outcomes, and the stack), because a
+    run cannot be half-locked. Where one of them is past level one
+    (`trueModeCostsProgress`) that is guarded by a press and HOLD at
     `HOLD_COMMIT_MS`, the app's "I know this is not undoable" threshold, and
     the tooltip says which of the two a press will be before it is made.
     Turning it OFF costs nothing and is a plain click. `SAVE_VERSION` went to
@@ -2356,8 +2359,9 @@ placed at 5, 9 and 10 and the level advancing after ten.
 
      **TWO PASSES inside `situationFor`, and the first is not waste**: the
      fight tracks a monster's wear as DAMAGE TAKEN, and turning that into hit
-     points left needs the maximum the STATS derive — before any conditional
-     has moved it. Otherwise an effect that raises hit points while maimed
+     points left needs the maximum before any CONDITIONAL has moved it (the
+     permanent percentages, the level and the pack are in it: the fraction is
+     the one the player reads). Otherwise an effect that raises hit points while maimed
      lifts the character out of the band that switched it on. `resolveProfile`
      already keeps exactly that discipline for the player; this is the same
      rule applied to the side that could not state it, because the caller has

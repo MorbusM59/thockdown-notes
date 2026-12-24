@@ -116,11 +116,13 @@ describe('what a pill says when you hover it', () => {
       const plague = screen.choices.find((choice) => choice.id === 'spell:plague')
       const pressed = applied ? screen.choices.find((choice) => !choice.id.startsWith('spell:'))! : (plague ?? screen.choices[0])
       save = choose(save, pressed.id, DEPS, NOW).save
-      const head = currentScreen(save, DEPS)?.narration[0] ?? ''
       if (plague && pressed.id === 'spell:plague') {
-        applied = detailOf(head)
+        // Not always the head: cast on a round's last action, the next round's pill is ahead of it.
+        const landed = currentScreen(save, DEPS)!.narration.find((entry) => entry.includes('fa-disease'))
+        expect(landed).toBeDefined()
+        applied = detailOf(landed!)
         // No number on the pill itself.
-        expect(splitNarration(head).line).not.toMatch(/\*\*\d+\*\*/)
+        expect(splitNarration(landed!).line).not.toMatch(/\*\*\d+\*\*/)
         expect(applied.some((row) => row.includes('stack(s)'))).toBe(true)
         continue
       }

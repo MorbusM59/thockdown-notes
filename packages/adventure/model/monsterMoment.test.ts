@@ -42,8 +42,8 @@ describe('a monster reads its own health', () => {
     const whole = monster(ghoul, { damageTaken: 0 })
     expect(whole.damage).toBeCloseTo(control.damage, 10)
 
-    // Just inside `injured`, measured against the maximum the STATS derive --
-    // which is what the two-pass in `situationFor` exists to get right.
+    // Just inside `injured`, measured against the Health the fight shows, not
+    // the one a conditional has moved: the two passes in `situationFor`.
     const max = whole.maxHitPoints
     const hurt = monster(ghoul, { damageTaken: Math.ceil(max * (1 - INJURED_BELOW)) + 1 })
     expect(hurt.damage).toBeGreaterThan(control.damage)

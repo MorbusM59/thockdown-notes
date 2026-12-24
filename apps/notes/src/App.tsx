@@ -285,7 +285,7 @@ import { deriveNoteTitleFromText } from './shared/noteTitle'
 import { isNoteSearchQueryActive, matchesNoteSearchQuery } from './shared/noteSearch'
 import { useAdventureEscapeMenu } from '@thockdown/adventure/useAdventureEscapeMenu'
 import { sanitizeGameSave } from '@thockdown/adventure/save'
-import { activeGame, emptySave, withTrueMode, withTuning, type GameSave } from '@thockdown/adventure/model/gameState'
+import { emptySave, trueModeCostsProgress, withTrueMode, withTuning, type GameSave } from '@thockdown/adventure/model/gameState'
 import { createSeed } from '@thockdown/adventure/core/rng'
 import { DEFAULT_SETTINGS } from '@thockdown/adventure/model/gameState'
 import { ESCAPE_HOLD_MS } from './shared/escapeHold'
@@ -4561,13 +4561,8 @@ ${markdownHtml}
     commitAdventureSave(withTrueMode(base, value))
   }, [adventureSave, commitAdventureSave])
 
-  /**
-   * WHETHER TURNING TRUE MODE ON WOULD COST ANYTHING, which is what decides
-   * whether the toggle is a click or a hold. Past the first level is the
-   * line the design draws: a run that has survived a level is an investment,
-   * and one that has not is a few minutes.
-   */
-  const adventureTrueModeWouldWipe = (activeGame(adventureSave ?? emptySave(0))?.level ?? 0) > 1
+  /** Whether the true mode switch is a click or a hold (model/gameState.ts). */
+  const adventureTrueModeWouldWipe = adventureSave !== null && trueModeCostsProgress(adventureSave)
 
   /**
    * Gives the active slot over to the adventure and EMPTIES it -- the game

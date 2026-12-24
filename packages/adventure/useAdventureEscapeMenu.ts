@@ -217,15 +217,18 @@ export function useAdventureEscapeMenu(options: AdventureEscapeMenuOptions): Esc
     /**
      * HOW FAR HOLDING SPACE CARRIES, as a key that changes when it should
      * stop (model/autoAdvance.ts). Null where the reader asked for nothing,
-     * or where the scope is a combat one and this is not a fight.
+     * where the scope is a combat one and this is not a fight, or where the
+     * run is OVER: the screen after a death offers a new adventure first, and
+     * a hold that carried on would start one and play it.
      *
      * The ROUND NUMBER is read out of the combat stage's own frame rather
      * than tracked here: it is the fight's state and the fight is the only
      * thing that can say what round it is on.
      */
     const game = activeGame(save)
-    const boundaryKey = game
+    const boundaryKey = game?.status === 'active'
       ? boundaryKeyFor(save.settings.autoAdvanceScope, {
+        runId: game.id,
         stageId: screen.stageId,
         level: game.level,
         encounter: game.encounterIndex,

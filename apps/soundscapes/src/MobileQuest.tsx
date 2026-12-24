@@ -191,6 +191,12 @@ function QuestDashboard({ mode, save, commit, failed, onLeave, backRef }: {
         auto={{
           running: autoRunning,
           onHold: () => {
+            // A run that is over has nothing to play on to, whatever the limit: the hold is one press.
+            if (boundaryKey === null && current && activeGame(save)?.status !== 'active') {
+              setPage('adventure')
+              void current.onSelect()
+              return
+            }
             // The limit lets nothing play on from here: show the limits.
             if (boundaryKey === null || !current) {
               setFold('limits')

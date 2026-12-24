@@ -6,8 +6,8 @@ import {
   isCombatOnly, scopeAtIndex, type AutoAdvanceScope,
 } from './autoAdvance'
 
-const IN_COMBAT = { stageId: 'combat', level: 1, encounter: 3, roundNumber: 2 }
-const AT_THE_HUB = { stageId: 'encounterSelect', level: 1, encounter: 3, roundNumber: null }
+const IN_COMBAT = { runId: 'one', stageId: 'combat', level: 1, encounter: 3, roundNumber: 2 }
+const AT_THE_HUB = { runId: 'one', stageId: 'encounterSelect', level: 1, encounter: 3, roundNumber: null }
 
 describe('how far holding space carries', () => {
   it('is five choices, evenly spaced, with nothing first', () => {
@@ -80,6 +80,12 @@ describe('how far holding space carries', () => {
     expect(changesWhen('level', fightOver)).toBe(false)
     expect(changesWhen('level', nextEncounter)).toBe(false)
     expect(changesWhen('level', nextLevel)).toBe(true)
+
+    // A run is coarser still: level one of the next run is another place.
+    const nextRun = { ...IN_COMBAT, runId: 'two' }
+    for (const scope of ['round', 'combat', 'stage', 'level'] as const) {
+      expect(changesWhen(scope, nextRun)).toBe(true)
+    }
   })
 })
 

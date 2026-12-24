@@ -16,10 +16,18 @@
 //      SHOW is rolled when the previous choice resolved, and stored in
 //      stage state until it is shown.
 //
-// mulberry32: one 32-bit word of state, a period of 2^32, and a uniform
-// output. Chosen because the state is a single number -- it serializes into
-// the save as a field rather than as a structure, which matters when the
-// save is the thing the promise above rests on.
+// mulberry32's mixing step: one 32-bit word of state and a uniform output.
+// Chosen because the state is a single number -- it serializes into the save
+// as a field rather than as a structure, which matters when the save is the
+// thing the promise above rests on.
+//
+// The next state is the MIXED word, where mulberry32 proper keeps a counter,
+// so the period is not 2^32: from most seeds the draws run tens of thousands
+// before they enter a loop, from about one in a hundred only a few thousand.
+// A run draws about two thousand and starts from its own seed, so almost none
+// gets there. It is left as it is because the run's
+// item catalog is rolled through it (content/index.ts): another step would
+// change what every item does in every run under way.
 
 export type RngState = number
 

@@ -83,16 +83,9 @@ Java files are in `apps/soundscapes/android/app/src/main/java/com/thockdown/soun
 - [ ] The music dies with the WebView's renderer process. (`MainActivity.java`)
 - [ ] A changed clock or time zone moves the alarm and the volume but not what plays. (`ScheduleReceiver.java`)
 - [ ] Rebuilding the audio track releases the old one while other threads read it. (`AudioOutput.java`)
+- [ ] A change of soundscape made while the app is in the background, then any other change within a few seconds of coming back, makes the renderer throw "A voice has no checkpoint": the splice margin shrinks and the rewind goes back past where the new voice began. `startBlend` and `restart` must set `resumedAt` to the voice's first frame, as `resume` does. (`packages/audio/renderAhead.ts`; reproduced in the pure engine, and the two lines fix it there)
 
 ### ThockQuest (found by playing the pure model by script)
-
-- [ ] Holding Space at "level" plays past death into a new run. (`useAdventureEscapeMenu.ts`)
-- [ ] "Continue previous adventure" can open a run that was given up. (`gameState.ts`)
-- [ ] A saved screen that cannot be drawn is a dead end. (`director.ts`)
-- [ ] A Wisp in the ember wastes has 0 Health. (`monsters.ts`)
-- [ ] Swapping +Health items heals. (`gameState.ts`)
-- [ ] "Injured" and "maimed" leave permanent Health percentages, level and pack size out of the maximum. (`modifiers.ts`, `monsters.ts`)
-- [ ] A run cannot be replayed from its seed, and the dice fall into a short loop. (`director.ts`, `rng.ts`)
 
 In files pull request #276 is changing, so they wait for it:
 

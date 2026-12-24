@@ -111,7 +111,12 @@ function commit(
   nowMs: number,
 ): Applied {
   const next = effects && effects.length > 0 ? applyEffects(save, effects, deps.content, nowMs) : save
-  return { save: next, rng }
+  // STARTING A GAME SETS THE DICE to the game's own seed, and that is where
+  // they go on from. The state the stage hands back belongs to whatever was
+  // rolled before the game existed; writing it over the seed made two games
+  // with one seed two different games.
+  const reseeded = next.director.rng !== save.director.rng
+  return { save: next, rng: reseeded ? next.director.rng : rng }
 }
 
 /**
@@ -159,7 +164,7 @@ function enterStage(
 
   return withDirector(committed.save, {
     stack,
-    rng: entry.rng,
+    rng: committed.rng,
     narration: entry.narration === undefined ? committed.save.director.narration : narrationLog(entry.narration, committed.save.director.narration),
   })
 }
@@ -195,16 +200,33 @@ function enterStage(
  * cannot survive (core/rng.ts).
  */
 export function enterEntryScreen(save: GameSave, deps: DirectorDeps, nowMs: number): GameSave {
-  const frame = topFrame(save)
-  if (frame?.stageId === deps.rootStageId) return save
+  const isOnRoot = topFrame(save)?.stageId === deps.rootStageId
+  const suspended = isOnRoot ? save.director.stack.slice(0, -1) : save.director.stack
+  const canGoOn = suspended.length > 0 && isPlayable(save, suspended, deps)
+  if (isOnRoot && (canGoOn || suspended.length === 0)) return save
   return enterStage(
-    save,
+    canGoOn ? save : withDirector(save, { stack: [] }),
     deps.rootStageId,
-    { hasSuspendedRun: save.director.stack.length > 0 },
-    save.director.stack.length,
+    { hasSuspendedRun: canGoOn },
+    canGoOn ? suspended.length : 0,
     deps,
     nowMs,
   )
+}
+
+/**
+ * Whether going back to these screens gives the player something to press.
+ *
+ * A save can outlive what it names: a stage this build no longer has, offers
+ * that no longer read, a run whose record did not survive the sanitizer. Such
+ * a screen is empty and nothing leads out of it, so "continue" must not lead
+ * into it. The run itself is not lost with its screens: the entry screen can
+ * still open it at the encounter hub.
+ */
+function isPlayable(save: GameSave, stack: readonly StageFrame[], deps: DirectorDeps): boolean {
+  if (activeGame(save)?.status !== 'active') return false
+  const context = buildContext(save, deps)
+  return stack.every((frame) => (stageOf(deps, frame.stageId)?.present(frame.state, context).choices.length ?? 0) > 0)
 }
 
 /**
@@ -276,7 +298,7 @@ function applyTransition(
 ): ChoiceResult {
   const committed = commit(save, transition.effects, transition.rng, deps, nowMs)
   const narrated = withDirector(committed.save, {
-    rng: transition.rng,
+    rng: committed.rng,
     narration: 'narration' in transition && transition.narration !== undefined
       ? narrationLog(transition.narration, committed.save.director.narration)
       : committed.save.director.narration,

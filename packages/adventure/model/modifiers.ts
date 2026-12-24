@@ -265,7 +265,7 @@ export interface EffectiveProfile {
  * now", and a conditional effect simply does not fire without its condition.
  */
 export interface Situation {
-  /** Current hit points. Compared against the maximum the stats derive. */
+  /** Current hit points. Compared against the maximum before conditional effects. */
   hitPoints?: number
   /**
    * Where in the round the action being resolved falls. Absent means "not in
@@ -284,6 +284,15 @@ export interface Situation {
    * the opponent's business.
    */
   opponentHealthFraction?: number
+}
+
+/** What an effect adds to one derived value whatever the situation. Zero for a conditional one. */
+function permanentPercentOf(effect: ModifierEffect, key: DerivedKey, holdings: HoldingCounts): number {
+  if (effect.kind === 'derivedPercent') return effect.derived === key ? effect.percent : 0
+  if (effect.kind === 'derivedPercentPerHolding') {
+    return effect.derived === key ? effect.percentPer * holdings[effect.holding === 'item' ? 'items' : 'traits'] : 0
+  }
+  return 0
 }
 
 /**
@@ -314,12 +323,18 @@ export function resolveProfile(
   }
 
   const derived = { ...deriveStats(stats) }
-  // Measured against the maximum the STATS derive, before any modifier has
-  // moved it. A conditional effect that raised the maximum would otherwise
-  // decide its own condition.
+  // Measured against the maximum with every PERMANENT percentage in it: that
+  // is the full Health the player reads, and leaving them out called somebody
+  // whole at 67% of it, or hurt without a scratch. Only a CONDITIONAL effect
+  // is left out, because one that moved the maximum would otherwise decide
+  // its own condition.
+  const permanentHealthPercent = modifiers
+    .flatMap((modifier) => modifier.effects)
+    .reduce((sum, effect) => sum + permanentPercentOf(effect, 'maxHitPoints', holdings), 0)
+  const fullHitPoints = Math.floor(derived.maxHitPoints * Math.max(0, 1 + permanentHealthPercent))
   const hurtFraction = situation.hitPoints === undefined
     ? 1
-    : situation.hitPoints / Math.max(1, derived.maxHitPoints)
+    : situation.hitPoints / Math.max(1, fullHitPoints)
   const actionPosition = situation.actionPosition ?? MID_ROUND
 
   let naturalArmor = 0
@@ -356,10 +371,8 @@ export function resolveProfile(
     for (const effect of modifier.effects) {
       switch (effect.kind) {
         case 'derivedPercent':
-          bank(effect.derived, effect.percent)
-          break
         case 'derivedPercentPerHolding':
-          bank(effect.derived, effect.percentPer * holdings[effect.holding === 'item' ? 'items' : 'traits'])
+          bank(effect.derived, permanentPercentOf(effect, effect.derived, holdings))
           break
         case 'derivedPercentWhileHealth':
           {
