@@ -30,6 +30,7 @@ import { appendWheelTrace, isWheelTraceOn } from '../scroll/wheelTrace';
 import { getWheelSpinEffectiveThresholdMs } from '@thockdown/visualizer/scroll/wheelSpin';
 import { beginFingerPan, moveFingerPan, releaseFingerPan, type FingerPan } from '@thockdown/visualizer/scroll/fingerPan';
 import { TOUCH_SLOP_PX } from '@thockdown/interaction/touchGesture';
+import { handWheelTo } from '../scroll/handWheelTo';
 import { createPageKeys, type PageKeys } from '../scroll/pageKeys';
 import { quantizeScrollTopToRow, scrollToQuantizedSmooth } from '../scroll/QuantizedSmoothScroll';
 import { cancelSmoothScroll, isSmoothScrollActive, onSmoothScrollArrival } from '@thockdown/interaction/smoothScrollRegistry';
@@ -5316,32 +5317,8 @@ export function CM6Editor({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isDraggingTop, isDraggingBottom]);
 
-  // Lets the boundary drag-handle strips (which visually sit on top of the
-  // scroller) still scroll the editor on wheel, instead of the wheel event
-  // being swallowed by a pointer-events target with no scroll of its own --
-  // ported verbatim from Editor.tsx's own forwardHandleWheelToScroller.
-  const forwardHandleWheelToScroller = (event: React.WheelEvent<HTMLDivElement>) => {
-    const scroller = viewRef.current?.scrollDOM;
-    if (!scroller) return;
-    if (event.cancelable) {
-      event.preventDefault();
-    }
-    const forwardedWheelEvent = new WheelEvent('wheel', {
-      deltaX: event.deltaX,
-      deltaY: event.deltaY,
-      deltaZ: event.deltaZ,
-      deltaMode: event.deltaMode,
-      clientX: event.clientX,
-      clientY: event.clientY,
-      ctrlKey: event.ctrlKey,
-      shiftKey: event.shiftKey,
-      altKey: event.altKey,
-      metaKey: event.metaKey,
-      bubbles: true,
-      cancelable: true,
-    });
-    scroller.dispatchEvent(forwardedWheelEvent);
-  };
+  // A wheel over the scrollbar or over the cage's handles is the text's.
+  const handWheelToEditor = (event: React.WheelEvent) => handWheelTo(viewRef.current?.scrollDOM, event);
 
   // Custom scrollbar interactivity -- ported from Editor.tsx's own thumb
   // drag, track click-to-jump, and track right-click-hold-to-page handlers.
@@ -5902,7 +5879,7 @@ export function CM6Editor({
   // rail lives in a dedicated layout slot (--editor-scrollbar-slot-width)
   // outside the editor pane itself, not inside this component's own tree.
   const scrollbarRail = (
-    <div className="thockdown-scroll-rail">
+    <div className="thockdown-scroll-rail" onWheel={handWheelToEditor}>
       <div
         ref={scrollbarTrackRef}
         className="thockdown-scroll-track"
@@ -6071,13 +6048,13 @@ export function CM6Editor({
           <div
             className="absolute left-0 right-0 z-20 bg-transparent cursor-ns-resize"
             style={{ top: topHandleTopPx, height: topHandleHeightPx, touchAction: 'none', pointerEvents: boundaryDragHandlesEnabled ? 'auto' : 'none' }}
-            onWheel={forwardHandleWheelToScroller}
+            onWheel={handWheelToEditor}
             onPointerDown={(e) => { if (e.button === 0) setIsDraggingTop(true); }}
           />
           <div
             className="absolute left-0 right-0 z-20 bg-transparent cursor-ns-resize"
             style={{ top: bottomHandleTopPx, height: bottomHandleHeightPx, touchAction: 'none', pointerEvents: boundaryDragHandlesEnabled ? 'auto' : 'none' }}
-            onWheel={forwardHandleWheelToScroller}
+            onWheel={handWheelToEditor}
             onPointerDown={(e) => { if (e.button === 0) setIsDraggingBottom(true); }}
           />
         </>
@@ -6099,6 +6076,7 @@ export function CM6Editor({
             ref={scrollbarTrackRef}
             className="absolute"
             style={{ top: halfLineHeightPx, left: immersiveScrollColumnLeftPx, width: cellWidthPx, height: immersiveTrackRows * lineHeightPx, zIndex: 11, touchAction: 'none' }}
+            onWheel={handWheelToEditor}
             onPointerDown={handleGridTrackPointerDown}
             data-secondary-press="action"
             onContextMenu={handleTrackContextMenu}

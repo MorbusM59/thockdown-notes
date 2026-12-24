@@ -59,6 +59,10 @@
   height:         100%;
   overflow-y:     auto;
   scroll-behavior: smooth;
+  /* A word longer than a line (an address, a hash) breaks, as it does in the
+     edit view: running past the page's edge, it made the page slide sideways.
+     Not `anywhere`, which lets a table squeeze its columns to one letter. */
+  overflow-wrap:  break-word;
   padding:        var(--preview-edge-padding);
   text-shadow:
     0 -1px 0px var(--text-shadow-emboss-render-secondary),
@@ -262,9 +266,17 @@
 .markdown-preview ul,
 .markdown-preview ol,
 .markdown-preview blockquote,
-.markdown-preview pre,
-.markdown-preview table {
+.markdown-preview pre {
   margin: 0.55em 0;
+}
+
+/* The box a table wider than the page scrolls in, so that it never widens the
+   page. It carries the table's margin, unscoped so that the rules for the
+   document's edges above outrank it. */
+.markdown-table-box {
+  width:      100%;
+  margin:     0.55em 0;
+  overflow-x: auto;
 }
 
 .markdown-preview a {
@@ -515,139 +527,3 @@
 /* 11d/11e. Size and spacing are continuous now -- set directly as inline
    style (font-size / line-height / --preview-edge-padding) by the render
    call sites instead of these size-X/spacing-Y classes. */
-
-body.pdf-exporting > *:not(.pdf-exporter-root) {
-  display: none !important;
-}
-
-body.pdf-exporting .pdf-exporter-root {
-  display: block !important;
-  position: static !important;
-  width: auto !important;
-  min-height: auto !important;
-  overflow: visible !important;
-}
-
-body.pdf-exporting .pdf-exporter-root .pdf-exporter-page {
-  display: block !important;
-  position: relative !important;
-  width: auto !important;
-  max-width: 210mm !important;
-  min-height: 0 !important;
-  overflow: visible !important;
-  page-break-before: auto;
-  page-break-after: auto;
-  break-inside: avoid;
-}
-
-body.pdf-exporting .pdf-exporter-root .pdf-exporter-markdown-preview {
-  visibility: visible !important;
-  opacity: 1 !important;
-  background: transparent !important;
-}
-
-body.pdf-exporting .markdown-preview {
-  visibility: visible !important;
-  opacity: 1 !important;
-  background: #ffffff !important;
-  color: #000000 !important;
-  box-shadow: none !important;
-  padding: 12mm !important;
-  width: auto !important;
-  max-width: 100% !important;
-  margin: 0 auto !important;
-  min-width: 0 !important;
-  min-height: 0 !important;
-  height: auto !important;
-  overflow: visible !important;
-}
-
-body.pdf-exporting .markdown-preview * {
-  visibility: visible !important;
-  opacity: 1 !important;
-}
-
-body.pdf-exporting .markdown-preview img {
-  max-width: 100% !important;
-  height: auto !important;
-}
-
-.pdf-exporter-root {
-  position: absolute;
-  inset: 0;
-  z-index: 10000;
-  background: #ffffff;
-  color: #000000;
-}
-
-.pdf-exporter-page {
-  width: 100%;
-  padding: 12mm;
-  background: #ffffff;
-  color: #000000;
-  margin: 0 auto;
-  height: auto !important;
-  min-height: 0 !important;
-  break-inside: avoid;
-  page-break-inside: avoid;
-}
-
-.pdf-exporter-root .markdown-preview {
-  padding: 0 !important;
-  background: transparent !important;
-  color: #000000 !important;
-  text-shadow: none !important;
-  box-shadow: none !important;
-}
-
-.pdf-exporter-root .markdown-preview * {
-  text-shadow: none !important;
-}
-
-.pdf-exporter-root .markdown-preview h1,
-.pdf-exporter-root .markdown-preview h2,
-.pdf-exporter-root .markdown-preview h3,
-.pdf-exporter-root .markdown-preview h4,
-.pdf-exporter-root .markdown-preview h5,
-.pdf-exporter-root .markdown-preview h6 {
-  text-shadow: none !important;
-  page-break-after: avoid;
-  break-after: avoid;
-  page-break-inside: avoid;
-  break-inside: avoid;
-  orphans: 2;
-  widows: 2;
-}
-
-.pdf-exporter-root .markdown-preview p,
-.pdf-exporter-root .markdown-preview ul,
-.pdf-exporter-root .markdown-preview ol,
-.pdf-exporter-root .markdown-preview blockquote,
-.pdf-exporter-root .markdown-preview pre,
-.pdf-exporter-root .markdown-preview table,
-.pdf-exporter-root .markdown-preview li {
-  page-break-inside: avoid;
-  break-inside: avoid;
-  orphans: 2;
-  widows: 2;
-}
-
-.pdf-exporter-root .markdown-preview > * {
-  page-break-inside: avoid;
-  break-inside: avoid;
-}
-
-@media print {
-  @page { size: A4; margin: 12mm; }
-  body.pdf-exporting {
-    margin: 0;
-    padding: 0;
-    background: #ffffff;
-  }
-  body.pdf-exporting .markdown-preview {
-    padding: 0 !important;
-  }
-  .pdf-exporter-root {
-    position: static !important;
-  }
-}

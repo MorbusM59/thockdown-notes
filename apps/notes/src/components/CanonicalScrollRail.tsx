@@ -1,5 +1,6 @@
 import { useEffect, useRef, type MutableRefObject } from 'react'
 import { useCanonicalScroller } from '../editorSection/useCanonicalScroller'
+import { handWheelTo } from '../scroll/handWheelTo'
 
 /**
  * The app's scrollbar (`.thockdown-scroll-rail`) for a scroll box that is
@@ -53,7 +54,7 @@ export function CanonicalScrollRail({
   useEffect(() => { syncScrollbar() }, [scroller, layoutKey, syncScrollbar])
 
   return (
-    <div className={`thockdown-scroll-rail${className ? ` ${className}` : ''}`}>
+    <div className={`thockdown-scroll-rail${className ? ` ${className}` : ''}`} onWheel={(event) => handWheelTo(scroller, event)}>
       <div
         ref={scrollbarTrackRef}
         className="thockdown-scroll-track"

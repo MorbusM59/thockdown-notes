@@ -13,6 +13,7 @@ import {
 } from '../editor/FindReplaceEngine'
 import { scrollToNonQuantizedSmooth } from '@thockdown/interaction/NonQuantizedSmoothScroll'
 import { isSmoothScrollActive } from '@thockdown/interaction/smoothScrollRegistry'
+import { revealSideways } from '../scroll/sidewaysScroll'
 import { resolvePreviewHitRange, resolveSourceLineForOffset } from './PreviewFindHitLocator'
 import { traceFindMarking } from './findMarkingTrace'
 import type { PreviewDocumentPositionApi, PreviewScrollToSourceLineFn } from './usePreviewMarkdownRendering'
@@ -391,6 +392,7 @@ export function useDocumentFindNavigation({
 
     const marked = resolveMarkTarget(hit)
     if (!marked) return false
+    revealSideways(range, scroller)
 
     markedPreviewHitRef.current?.classList.remove(PREVIEW_HIT_MARK_CLASS)
     marked.classList.add(PREVIEW_HIT_MARK_CLASS)
@@ -487,6 +489,7 @@ export function useDocumentFindNavigation({
         scroller.scrollTop = targetPx
         scroller.style.scrollBehavior = previousScrollBehavior
       }
+      revealSideways(range, scroller)
       syncPreviewCustomScrollbar()
       return true
     }

@@ -269,7 +269,6 @@ export function SectionTabBar({
               aria-live="polite"
               ref={tabsStrip.ref}
               onScroll={tabsStrip.onScroll}
-              onWheel={tabsStrip.onWheel}
               onDrop={handleTabsContainerDrop}
             >
               {/* An undocked note shows an empty strip: it is in no collection,

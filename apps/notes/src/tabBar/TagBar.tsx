@@ -195,7 +195,6 @@ export function TagBar({ tabs, persistenceReady, activeNoteId, identityNoteId, n
               aria-live="polite"
               ref={suggestedTagsStrip.ref}
               onScroll={suggestedTagsStrip.onScroll}
-              onWheel={suggestedTagsStrip.onWheel}
             >
               {suggestedTags.length === 0 ? (
                 <span className="tabbar-tag-hint">Previously used tags appear here.</span>
@@ -251,7 +250,6 @@ export function TagBar({ tabs, persistenceReady, activeNoteId, identityNoteId, n
                 aria-live="polite"
                 ref={activeTagsStrip.ref}
                 onScroll={activeTagsStrip.onScroll}
-                onWheel={activeTagsStrip.onWheel}
                 onDrop={handleTagContainerDrop}
               >
                 {!activeNoteId ? (

@@ -1,5 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type MutableRefObject, type WheelEvent as ReactWheelEvent } from 'react'
-import { useRef } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react'
 
 /**
  * A callback ref that also re-runs `onResize` whenever the element's own box
@@ -62,7 +61,13 @@ export interface PillStripScroll {
   /** Append to the SHELL's class: the fade mask is the shell's, the scroll is the row's. */
   fadeClassName: string
   onScroll: () => void
-  onWheel: (event: ReactWheelEvent<HTMLDivElement>) => void
+}
+
+/** An up-and-down wheel over a strip scrolls it sideways; a sideways one is left to the browser, which does the same. */
+function scrollStripByWheel(event: WheelEvent): void {
+  if (event.deltaY === 0) return
+  event.preventDefault()
+  ;(event.currentTarget as HTMLElement).scrollLeft += event.deltaY
 }
 
 /**
@@ -101,15 +106,14 @@ export function usePillStripScroll(contentKey: string | number, enabled = true):
     update()
   }, [contentKey, enabled, update])
 
-  const ref = useObservedBoxRef(elementRef, update, enabled)
-
-  // Vertical wheel input scrolls the bar horizontally, regardless of
-  // browser/OS default wheel-axis behavior.
-  const onWheel = useCallback((event: ReactWheelEvent<HTMLDivElement>) => {
-    if (event.deltaY === 0) return
-    event.preventDefault()
-    event.currentTarget.scrollLeft += event.deltaY
-  }, [])
+  const observe = useObservedBoxRef(elementRef, update, enabled)
+  // Listened for on the element itself: React listens for the wheel passively,
+  // so an `onWheel` prop cannot keep the browser from scrolling as well.
+  const ref = useCallback((node: HTMLDivElement | null) => {
+    elementRef.current?.removeEventListener('wheel', scrollStripByWheel)
+    node?.addEventListener('wheel', scrollStripByWheel, { passive: false })
+    observe(node)
+  }, [observe])
 
   // One object per change of what it holds, never one per render: callers
   // pass it on whole (EditorSection's section handle, which App compares key
@@ -117,5 +121,5 @@ export function usePillStripScroll(contentKey: string | number, enabled = true):
   // render re-rendered App, which re-rendered the section, which built a new
   // literal -- a render loop that never settled.
   const fadeClassName = `${canScrollLeft ? ' fade-left' : ''}${canScrollRight ? ' fade-right' : ''}`
-  return useMemo(() => ({ ref, fadeClassName, onScroll: update, onWheel }), [ref, fadeClassName, update, onWheel])
+  return useMemo(() => ({ ref, fadeClassName, onScroll: update }), [ref, fadeClassName, update])
 }

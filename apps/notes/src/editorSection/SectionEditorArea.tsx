@@ -30,6 +30,7 @@ import type { EscapeMenuContribution } from '@thockdown/interaction/escapeMenu/e
 import { EscapeMenuChromeBarRow, EscapeMenuChromeGauges, EscapeMenuChromeStatsRow } from '../escapeMenu/EscapeMenuStatus'
 import { ImageSlotView } from '../imageLibrary/ImageSlotView'
 import { CanonicalScrollRail } from '../components/CanonicalScrollRail'
+import { handWheelTo } from '../scroll/handWheelTo'
 import { ImageTagBar } from '../imageLibrary/ImageTagBar'
 
 export interface SectionEditorAreaProps {
@@ -617,7 +618,7 @@ export function SectionEditorArea({
               </div>
             )
           ) : (
-            <div className="thockdown-scroll-rail">
+            <div className="thockdown-scroll-rail" onWheel={(event) => handWheelTo(previewScrollRef.current, event)}>
               <div
                 ref={previewScrollbarTrackRef}
                 className="thockdown-scroll-track"

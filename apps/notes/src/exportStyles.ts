@@ -577,6 +577,7 @@ export async function buildExportCss(
     Promise.resolve(resolveExportTokens(viewStyle, viewFontSize, viewSpacing, viewLetterSpacingEm)),
     buildExportFontFaceCss(),
   ])
+  const pageMargin = `calc(3 * ${tokens.previewPadding})`
 
   return `${fontFaceCss}
 
@@ -598,7 +599,7 @@ html, body {
 
 @page {
   size: A4;
-  margin: calc(3 * ${tokens.previewPadding});
+  margin: ${pageMargin};
 }
 
 body {
@@ -617,11 +618,20 @@ body {
   overflow: visible;
 }
 
+/* In the window that prints it the text is as wide as on the paper, so a table
+   too wide for the paper can be seen, and fitted, there (exportTableFit.ts). */
+@media screen {
+  .pdf-exporter-page {
+    width: calc(210mm - 2 * ${pageMargin});
+  }
+}
+
 .markdown-preview {
   width: 100%;
   height: auto;
   overflow: visible;
   padding: 0;
+  overflow-wrap: break-word;
   color: ${tokens.bodyTextColor};
   text-shadow: ${tokens.previewTextShadow};
 }
@@ -666,7 +676,7 @@ body {
 .markdown-preview ol,
 .markdown-preview blockquote,
 .markdown-preview pre,
-.markdown-preview table {
+.markdown-preview .markdown-table-box {
   margin: 0.55em 0;
 }
 
@@ -699,7 +709,9 @@ body {
   border: 1px solid ${tokens.codeBorderColor};
   border-radius: ${tokens.codeRadius};
   padding: 12px;
-  overflow-x: auto;
+  /* Paper does not scroll: a line longer than the page goes on below. */
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 .markdown-preview pre code {

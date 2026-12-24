@@ -30,14 +30,20 @@ The goal is deterministic behavior with one source of truth per interaction phas
 
 ### 3a. One scrolling, adapted only where a surface must differ
 Every scroll box shares one implementation; a surface supplies only what is
-genuinely its own. All of it is in `apps/notes/src/scroll/` (the engines and the
-thumb arithmetic in `packages/interaction/`):
+genuinely its own. It is in `apps/notes/src/scroll/`, what both apps scroll with
+in `packages/visualizer/scroll/`, and the engines, the notch resolution and the
+thumb arithmetic in `packages/interaction/`:
 - **Drivers**: `rowWheel.ts` (the wheel in whole rows: the editor, the
   visualizer's song list) and `continuousWheel.ts` (the wheel in pixels: the
   reader, the sidebar, an image in a slot) share the notch resolution
   (`wheelNotch.ts`), the reader's step (`wheelStep.ts`) and the spin coast
   (`wheelSpin.ts`). `pageKeys.ts` is PageUp/PageDown for both, a surface
   passing its page size, its grid (`snap`, the editor's rows) and its travel.
+- **Sideways**: a page never moves sideways. In the reader a word longer than a
+  line breaks, and a code block or a table wider than the page scrolls in a box
+  of its own: by a sideways stroke or Shift + wheel, which the reader's wheel
+  driver hands to `sidewaysScroll.ts`, and to show a find hit in its hidden
+  part.
 - **Scrollbar**: `useCanonicalScroller` (`editorSection/`, drawn by
   `components/CanonicalScrollRail.tsx` outside the reader) for every pixel
   scroller, and CM6Editor's own row-quantized bar for the editor, whose thumb
@@ -47,7 +53,8 @@ thumb arithmetic in `packages/interaction/`):
   bridged journey (the phone's `PageScrollbar` too), started for every bridged
   journey on their scroller through `journeyAnnouncements.ts`, whoever began
   it (a song list's own travel included), and
-  `scrollTrackHold.ts` for click-travels, hold-snaps.
+  `scrollTrackHold.ts` for click-travels, hold-snaps. A bar is not inside what
+  it scrolls, so each hands a wheel over it on (`handWheelTo.ts`).
 - **Not scrollers**: the escape ring and the growing section selectors (the
   Music Library's sets and the Soundscapes view's presets, both in
   `packages/interaction/SelectorRows.tsx`: three rows shown, one row per notch, the edge

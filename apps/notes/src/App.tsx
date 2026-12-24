@@ -76,6 +76,7 @@ import { DEFAULT_TOOLTIP_SETTINGS, sanitizeTooltipSettings, type TooltipSettings
 import { useWindowDragRegion } from './window/useWindowDragRegion'
 import './App.css'
 import { buildExportCss, type ExportViewStyle } from './exportStyles'
+import { exportPageScript } from './exportTableFit'
 import {
   typingSoundManager,
 } from './sound/TypingSoundManager'
@@ -4322,6 +4323,7 @@ ${renderToStaticMarkup(<title>{title}</title>)}
 </head>
 <body>
 ${markdownHtml}
+<script>${exportPageScript()}</script>
 </body>
 </html>`
   }, [viewFontSize, viewSpacing, viewLetterSpacingEm, viewStyle])
@@ -8886,14 +8888,6 @@ ${markdownHtml}
                 panelMode={isPanelMode}
                 contentRef={setSidebarContentRef}
                 textureRef={sidebarTextureRef}
-                // The rail sits beside the scroller, not inside it, so a
-                // wheel over any part of it would otherwise scroll
-                // nothing. The same wheel is handed to the scroller, so
-                // it gets the scroller's own notches and coast.
-                onScrollbarWheel={(event) => {
-                  if (!sidebarScroller || event.ctrlKey) return
-                  sidebarScroller.dispatchEvent(new WheelEvent('wheel', event.nativeEvent))
-                }}
                 scrollbar={(
                   <CanonicalScrollRail
                     key={sidebarScrollerKey}

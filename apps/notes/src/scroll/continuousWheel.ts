@@ -30,6 +30,7 @@ import { clamp } from '@thockdown/interaction/clamp'
 import { writeScrollTop } from '@thockdown/interaction/scrollWrites'
 import { createWheelNotchState, resolveWheelEventUnits } from '@thockdown/interaction/wheelNotch'
 import { getWheelStepLines } from '@thockdown/visualizer/scroll/wheelStep'
+import { createSidewaysWheel } from './sidewaysScroll'
 import { appendWheelTrace, isWheelTraceOn } from './wheelTrace'
 import {
   cancelWheelSpin,
@@ -90,6 +91,7 @@ export function createContinuousWheel({
 }: ContinuousWheelOptions): ContinuousWheel {
   const spinState = createWheelSpinState()
   const notchState = createWheelNotchState()
+  const takeSideways = createSidewaysWheel(scroller)
   let profile: WheelSpinProfile | null = null
   let coastRaf: number | null = null
   let coastLastFrameMs: number | null = null
@@ -268,6 +270,10 @@ export function createContinuousWheel({
     if (isBlocked()) {
       trace(`wheel dy=${event.deltaY} DECLINED blocked`)
       stop('scroll blocked')
+      return
+    }
+    if (takeSideways(event)) {
+      trace(`wheel dx=${event.deltaX} dy=${event.deltaY} SIDEWAYS`)
       return
     }
     if (event.deltaY === 0) return

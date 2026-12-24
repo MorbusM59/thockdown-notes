@@ -36,6 +36,8 @@ import {
 
 export type PageKey = 'PageUp' | 'PageDown'
 
+const directionOf = (key: PageKey): -1 | 1 => (key === 'PageDown' ? 1 : -1)
+
 export interface PageKeysOptions {
   scroller: HTMLElement
   /** True while the surface may not scroll; a press then ends any held scroll. */
@@ -74,6 +76,14 @@ export function createPageKeys({
   let direction: -1 | 0 | 1 = 0
   let continuousRaf: number | null = null
   let lastTs: number | null = null
+  /**
+   * What the steady scroll owes so far: the part of its steps the row grid, or
+   * the browser's whole pixels, rounded away, moved by the next frame. Rounded
+   * afresh every frame instead, a step under half a row (a fast display, a
+   * slow page) never moved at all, and a longer one ran at whatever whole
+   * number of rows was nearest.
+   */
+  let owedPx = 0
   let handoffTimeout: number | null = null
   let rampRaf: number | null = null
   let releaseScrollBehavior: (() => void) | null = null
@@ -83,11 +93,13 @@ export function createPageKeys({
     1,
     resolveApexSpeedPxPerSecFromCurrentParams(pageStepPx()) * CONTINUOUS_SCROLL_APEX_SPEED_MULTIPLIER,
   )
-  const write = (nextScrollTop: number) => {
-    if (Math.abs(nextScrollTop - scroller.scrollTop) > 0.01) {
-      scroller.scrollTop = nextScrollTop
-      onScrolled?.()
-    }
+  /** Scrolls to `nextScrollTop` and returns where that landed, before anything that follows the scroll moves it again. */
+  const write = (nextScrollTop: number): number => {
+    if (Math.abs(nextScrollTop - scroller.scrollTop) <= 0.01) return scroller.scrollTop
+    scroller.scrollTop = nextScrollTop
+    const landed = scroller.scrollTop
+    onScrolled?.()
+    return landed
   }
   const atEdge = (scrollTop: number, towards: -1 | 1) => {
     const maxScrollTop = Math.max(0, scroller.scrollHeight - scroller.clientHeight)
@@ -107,6 +119,7 @@ export function createPageKeys({
   const stop = () => {
     direction = 0
     lastTs = null
+    owedPx = 0
     if (continuousRaf !== null) cancelAnimationFrame(continuousRaf)
     continuousRaf = null
     if (rampRaf !== null) cancelAnimationFrame(rampRaf)
@@ -125,8 +138,9 @@ export function createPageKeys({
     if (previousTs !== null) {
       const deltaSec = Math.max(0, (nowMs - previousTs) / 1000)
       const maxScrollTop = Math.max(0, scroller.scrollHeight - scroller.clientHeight)
-      const next = place(clamp(scroller.scrollTop + direction * steadySpeedPxPerSec() * deltaSec, 0, maxScrollTop))
-      write(next)
+      const wanted = clamp(scroller.scrollTop + owedPx + direction * steadySpeedPxPerSec() * deltaSec, 0, maxScrollTop)
+      const next = place(wanted)
+      owedPx = wanted - write(next)
       if (atEdge(next, direction)) {
         stop()
         return
@@ -142,7 +156,10 @@ export function createPageKeys({
     direction = towards
     // Timing is reset only from idle or on a change of direction: resetting
     // on every auto-repeat would throttle the speed.
-    if (continuousRaf === null || previous !== towards) lastTs = null
+    if (continuousRaf === null || previous !== towards) {
+      lastTs = null
+      owedPx = 0
+    }
     continuousRaf ??= requestAnimationFrame(continuousFrame)
   }
 
@@ -176,10 +193,9 @@ export function createPageKeys({
       const maxScrollTop = Math.max(0, scroller.scrollHeight - scroller.clientHeight)
       const before = scroller.scrollTop
       const next = place(clamp(before + (displacement - writtenDisplacement), 0, maxScrollTop))
-      // Counted as what actually moved, so a step the row grid rounds away
-      // is carried into the next frame rather than lost.
-      writtenDisplacement += next - before
-      write(next)
+      // Counted as what actually moved, so a step rounded away is moved by
+      // the next frame rather than lost.
+      writtenDisplacement += write(next) - before
       if (elapsedSec >= plan.tailDurationSec || atEdge(next, displacement >= 0 ? 1 : -1)) {
         returnScrollBehavior()
         return
@@ -197,7 +213,7 @@ export function createPageKeys({
       return true
     }
     if (!scroller.isConnected) return false
-    const towards: -1 | 1 = key === 'PageDown' ? 1 : -1
+    const towards = directionOf(key)
     held.add(key)
 
     if (repeat) {
@@ -233,7 +249,12 @@ export function createPageKeys({
   const release = (key: PageKey) => {
     held.delete(key)
     clearHandoff()
-    if (held.size > 0) return
+    // The other key is still down, and the system repeats only the last key
+    // pressed, so nothing else would turn the scroll its way.
+    for (const stillHeld of held) {
+      startContinuous(directionOf(stillHeld))
+      return
+    }
     if (direction !== 0) startReleaseRamp(direction)
     else stop()
   }

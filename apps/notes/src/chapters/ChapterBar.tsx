@@ -290,7 +290,6 @@ export function ChapterBar({
             role="group"
             ref={strip.ref}
             onScroll={strip.onScroll}
-            onWheel={strip.onWheel}
           >
             {/* Leading, not trailing -- it mirrors the tab bar's own "new note"
                 pill, which sits at the head of the tab strip. Sitting first

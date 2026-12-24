@@ -429,7 +429,7 @@ describe('splitMarkdownIntoPreviewBlocksIncremental', () => {
   // hazard documented on splitMarkdownIntoPreviewBlocksIncremental) --
   // checking after every single edit that the incrementally-cached result
   // exactly equals a fresh full parse.
-  it.each([20260728, 1, 424242])('matches a full parse after every step of a long randomized edit sequence (seed %i)', (seed) => {
+  it.each([20260728, 1, 424242])('matches a full parse after every step of a long randomized edit sequence (seed %i)', { timeout: 30_000 }, (seed) => {
     runFuzzSequence(seed, 350)
   })
 

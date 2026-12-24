@@ -486,6 +486,12 @@ export function createPreviewMarkdownComponents(
       }
       return <p {...extractSourceLineProps(props as Record<string, unknown>)}>{children}</p>
     },
+    // A table wider than the page scrolls in this box (scroll/sidewaysScroll.ts).
+    table: ({ children, ...props }: { children?: ReactNode }) => (
+      <div className="markdown-table-box">
+        <table {...extractSourceLineProps(props as Record<string, unknown>)}>{children}</table>
+      </div>
+    ),
     a: ({ children, href }: { children?: ReactNode; href?: string }) => {
       const normalizedHref = typeof href === 'string' ? href : undefined
 

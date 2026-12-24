@@ -170,7 +170,6 @@ export function EscapeMenuChromeBarRow({ status, detail }: {
               aria-label={`${status.title} narration`}
               ref={strip.ref}
               onScroll={strip.onScroll}
-              onWheel={strip.onWheel}
             >
               {status.narration.map((entry, index) => (
                 <EscapeMenuNarrationPill key={`${index}:${entry}`} entry={entry} />
