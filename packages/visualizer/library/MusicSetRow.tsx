@@ -92,7 +92,7 @@ export function MusicSetRow({ set, leading, trailing }: { set: MusicSet; leading
         }}
         onPointerUp={cancelHold}
         onPointerCancel={cancelHold}
-        onMouseLeave={cancelHold}
+        onPointerLeave={cancelHold}
         onContextMenu={(event) => {
           event.preventDefault()
           event.stopPropagation()

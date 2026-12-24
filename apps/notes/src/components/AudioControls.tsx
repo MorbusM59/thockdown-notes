@@ -1417,7 +1417,7 @@ export const AudioControls = memo(function AudioControls({
             onPointerDown={handleMusicPointerDown}
             onPointerUp={handleMusicPointerUp}
             onPointerCancel={cancelMusicHold}
-            onMouseLeave={cancelMusicHold}
+            onPointerLeave={cancelMusicHold}
           >
             <span className={`fa-solid ${heard ? 'fa-pause' : 'fa-play'}`} aria-hidden="true" />
           </button>

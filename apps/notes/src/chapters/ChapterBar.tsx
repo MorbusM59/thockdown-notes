@@ -42,6 +42,7 @@ export interface ChapterBarProps {
   splitArmedChapter: ChapterPillSplitArm | null
   onChapterPillPointerDown: (event: MouseEvent<HTMLDivElement>, chapterNoteId: string) => void
   onChapterPillPointerUp: (event: MouseEvent<HTMLDivElement>, chapterNoteId: string) => void
+  onChapterPillPointerLeave: () => void
   onChapterPillMouseLeave: (chapterNoteId: string) => void
   onChapterPillContextMenu: (event: MouseEvent<HTMLDivElement>) => void
   onArchiveChapterClick: (chapterNoteId: string) => void
@@ -165,6 +166,7 @@ export function ChapterBar({
   splitArmedChapter,
   onChapterPillPointerDown,
   onChapterPillPointerUp,
+  onChapterPillPointerLeave,
   onChapterPillMouseLeave,
   onChapterPillContextMenu,
   onArchiveChapterClick,
@@ -375,6 +377,7 @@ export function ChapterBar({
                       onDrop={isInteractionDisabled ? undefined : (event) => onChapterDrop(event, liveIndex)}
                       onClick={() => onChapterClick(chapter.chapterNoteId)}
                       onPointerUp={isInteractionDisabled ? undefined : (event) => onChapterPillPointerUp(event, chapter.chapterNoteId)}
+                      onPointerLeave={isInteractionDisabled ? undefined : onChapterPillPointerLeave}
                       onMouseLeave={isInteractionDisabled ? undefined : () => onChapterPillMouseLeave(chapter.chapterNoteId)}
                       data-secondary-press={isInteractionDisabled ? 'none' : 'action'}
                       onContextMenu={isInteractionDisabled ? undefined : onChapterPillContextMenu}

@@ -15,17 +15,15 @@ import { purgeImage, setImageTrashed, useImageLibrary } from './imageLibraryStor
 // THE SIDEBAR IN IMAGE MODE (App.tsx, `sidebarShowsImages`): what each view
 // lists is in imageLibraryViews.ts.
 //
-// Images in Order and Images by Section are about the CURRENT NOTE: a left
-// click goes to the image there, the X takes it out of the note, and an
-// external image (a URL or a file path) is listed too, under a globe, where
-// holding the left button stores it in the app. The Image Archive is the
-// collection: a left click puts the image at the caret (into the empty
-// `![]()` the toolbar's image button leaves, or as a new reference), and its
-// cards have the trash button. In every view, HOLDING THE RIGHT BUTTON shows
-// a stored image in the slot; a right TAP shows the image whole instead (in
-// Images in Order the card grows to the image's proportions, in a tree the
-// image opens beneath the row), and a second tap, or expanding another, folds
-// it again.
+// Images in Order and Images by Section are about the CURRENT NOTE: a click
+// goes to the image there, the X takes it out of the note, and an external
+// image (a URL or a file path) is listed too, under a globe, where holding
+// stores it in the app. The Image Archive and the trash are the collection: a
+// click opens the image in the active slot. A stored image goes into a note
+// by being dragged there. In every view a right click shows the image whole
+// (in Images in Order and the trash the card grows to the image's
+// proportions, in a tree the image opens beneath the row), and a second one,
+// or expanding another, folds it again.
 
 interface ImageLibraryListProps {
   view: ImageLibraryView
@@ -127,9 +125,7 @@ function useCardPress({ onClick, onLeftHold, onRightTap }: CardPress, draggable:
     },
     onPointerUp: cancel,
     onPointerCancel: cancel,
-    // Leaving is the hover vocabulary, not the press one: a finger lifting
-    // fires pointerleave, which would end every prime the moment it was set.
-    onMouseLeave: cancel,
+    onPointerLeave: cancel,
     onClick: () => {
       if (heldRef.current) return
       onClick?.()
@@ -171,20 +167,19 @@ function actionsForUse(card: ImageUseCard, onOpen: (id: string) => void, onRemov
   ]
 }
 
-/** A card with the image behind its text: Images in Order and the trash. */
-/** A card's tooltip: a click shows the image, the other presses as gestures. `label` (a use's alt text) leads when given. */
+/** A card's tooltip, naming its presses (see the top of the file). `label` (a use's alt text) leads when given. */
 function imageCardTooltip(image: StoredImageSummary | null, use: NoteImageUse | null, label?: string): string {
   const lead = [label, use && !image ? use.src : undefined].filter(Boolean).join('. ')
-  const intention = lead ? `${lead}\nSee the image` : 'See the image'
-  if (!use) return encodeTooltip({ intention, gestures: [{ press: 'drag', intention: 'Put it into a note' }, { press: 'holdRight', intention: 'Show it' }] })
+  if (!use) return encodeTooltip({ intention: 'Open it', gestures: [{ press: 'right', intention: 'See it whole' }, { press: 'drag', intention: 'Put it into a note' }] })
   return encodeTooltip({
-    intention,
+    intention: lead ? `${lead}\nGo to it` : 'Go to it',
     gestures: image
-      ? [{ press: 'right', intention: 'Go to it' }, { press: 'holdRight', intention: 'Show it' }]
-      : [{ press: 'right', intention: 'Go to it' }, { press: 'hold', intention: 'Store it in the app' }],
+      ? [{ press: 'right', intention: 'See it whole' }]
+      : [{ press: 'right', intention: 'See it whole' }, { press: 'hold', intention: 'Store it in the app' }],
   })
 }
 
+/** A card with the image behind its text: Images in Order and the trash. */
 const ImageCard = memo(function ImageCard({ image, use, isActive, expanded, press, actions, nameFirst = false }: {
   image: StoredImageSummary | null
   /** The image's place in the note; null in the trash. */

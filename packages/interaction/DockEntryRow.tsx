@@ -78,7 +78,7 @@ function MarkButton({ name, mark, picking, onToggle, onReset }: { name: string; 
       }}
       onPointerUp={cancelHold}
       onPointerCancel={cancelHold}
-      onMouseLeave={cancelHold}
+      onPointerLeave={cancelHold}
       onClick={() => {
         if (holdClaimedRef.current) {
           holdClaimedRef.current = false

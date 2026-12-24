@@ -95,7 +95,7 @@ export function SoundscapeDock({ preferences, onChange, picking, onTogglePicker,
           }}
           onPointerUp={cancelHold}
           onPointerCancel={cancelHold}
-          onMouseLeave={cancelHold}
+          onPointerLeave={cancelHold}
           onContextMenu={(event) => {
             event.preventDefault()
             event.stopPropagation()

@@ -111,7 +111,7 @@ export function KeystrokeChannelOptions({ settings, onChange }: KeystrokeChannel
             }}
             onPointerUp={(event) => endHold(event.pointerId)}
             onPointerCancel={(event) => endHold(event.pointerId)}
-            onMouseLeave={() => {
+            onPointerLeave={() => {
               holdRef.current?.cancel()
               holdRef.current = null
             }}

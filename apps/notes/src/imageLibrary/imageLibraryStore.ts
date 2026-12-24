@@ -20,7 +20,7 @@ function notify(): void {
   for (const listener of listeners) listener()
 }
 
-function subscribe(listener: () => void): () => void {
+export function subscribeToImageLibrary(listener: () => void): () => void {
   listeners.add(listener)
   return () => { listeners.delete(listener) }
 }
@@ -42,15 +42,15 @@ export function invalidateImageLibrary(): void {
 
 onStoredImagesChanged(invalidateImageLibrary)
 
-const snapshot = () => images
+export const libraryImages = () => images
 const loadedSnapshot = () => loaded
 
 /** Every stored image, newest first, and whether the first answer has arrived; re-asked when the caller mounts. */
 export function useImageLibrary(): { images: readonly StoredImageSummary[]; loaded: boolean } {
   useEffect(() => { invalidateImageLibrary() }, [])
   return {
-    images: useSyncExternalStore(subscribe, snapshot, snapshot),
-    loaded: useSyncExternalStore(subscribe, loadedSnapshot, loadedSnapshot),
+    images: useSyncExternalStore(subscribeToImageLibrary, libraryImages, libraryImages),
+    loaded: useSyncExternalStore(subscribeToImageLibrary, loadedSnapshot, loadedSnapshot),
   }
 }
 
@@ -74,9 +74,16 @@ export async function importDroppedImageFiles(files: readonly File[]): Promise<v
 }
 
 export async function setImageTags(id: string, tags: string[]): Promise<string[]> {
-  const kept = (await window.thockdownImages?.setImageTags(id, tags)) ?? []
-  invalidateImageLibrary()
-  return kept
+  // Shown before the main process has stored it, so that the next edit of the
+  // tags starts from this one; a list asked for earlier no longer counts.
+  generation += 1
+  images = images.map((image) => (image.id === id ? { ...image, tags } : image))
+  notify()
+  try {
+    return (await window.thockdownImages?.setImageTags(id, tags)) ?? []
+  } finally {
+    invalidateImageLibrary()
+  }
 }
 
 export async function setImageTrashed(id: string, trashed: boolean): Promise<void> {

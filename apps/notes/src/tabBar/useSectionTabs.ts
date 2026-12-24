@@ -745,8 +745,7 @@ export function useSectionTabs(options: UseSectionTabsOptions): UseSectionTabsRe
 
   const handleTabMouseLeave = useCallback((noteId: string) => {
     setUnpinPrimedTabNoteId((previous) => (previous === noteId ? null : previous))
-    clearTabHoldTimer()
-  }, [clearTabHoldTimer])
+  }, [])
 
   const commitTabIdEditValue = useCallback(async (noteId: string, draft: string) => {
     if (!window.thockdownNotes) return

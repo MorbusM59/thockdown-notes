@@ -465,7 +465,7 @@ export function ScheduleDock({ schedule, editingId, soundstages, onChange, onEdi
           }}
           onPointerUp={cancelHold}
           onPointerCancel={cancelHold}
-          onMouseLeave={cancelHold}
+          onPointerLeave={cancelHold}
           onContextMenu={(event) => {
             event.preventDefault()
             event.stopPropagation()

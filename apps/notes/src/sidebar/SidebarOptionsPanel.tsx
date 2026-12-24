@@ -2742,10 +2742,11 @@ export function SidebarOptionsPanel({
               remoteImagesHoldRef.current = null
               remoteImagesHoldPressRef.current = false
             }}
-            onPointerLeave={() => {
+            onPointerLeave={(event) => {
               remoteImagesHoldRef.current?.()
               remoteImagesHoldRef.current = null
-              remoteImagesHoldPressRef.current = false
+              // A lifting finger leaves too, ahead of the click this is there to recognize.
+              if (event.pointerType !== 'touch') remoteImagesHoldPressRef.current = false
             }}
             onClick={() => {
               if (remoteImagesHoldPressRef.current) {
@@ -2946,14 +2947,15 @@ export function SidebarOptionsPanel({
                 trueModeHoldRef.current = null
               }
             }}
-            onPointerLeave={() => {
+            onPointerLeave={(event) => {
               if (trueModeHoldRef.current) {
                 trueModeHoldRef.current()
                 trueModeHoldRef.current = null
               }
               // A press abandoned off the button produces no click, so the
-              // answer it left behind has nobody to read it.
-              trueModeGuardedPressRef.current = false
+              // answer it left behind has nobody to read it. A lifting finger
+              // leaves too, ahead of its click.
+              if (event.pointerType !== 'touch') trueModeGuardedPressRef.current = false
             }}
             onClick={() => {
               // A guarded press is the hold's alone -- whether it completed

@@ -224,7 +224,7 @@ export function PresetDock<S>({ kind, list, onChange, pickKind, resetTo, trailin
           }}
           onPointerUp={cancelHold}
           onPointerCancel={cancelHold}
-          onMouseLeave={cancelHold}
+          onPointerLeave={cancelHold}
           onContextMenu={(event) => {
             event.preventDefault()
             event.stopPropagation()

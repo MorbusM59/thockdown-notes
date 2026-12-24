@@ -84,7 +84,7 @@ export interface EditorSectionProps extends Omit<SectionEditorAreaProps,
   | 'editingChapterNoteId' | 'chapterIdDraft' | 'setChapterIdDraft' | 'onCommitChapterIdEdit' | 'onCancelChapterIdEdit'
   | 'onCollapseChapterIntoPrevious' | 'onExtractSelectionToChapter' | 'isViewingAutoTocChapter' | 'isViewingAutoOpenItemsChapter'
   | 'isViewingTimelessNote' | 'onToggleTimeless' | 'isForcedPreviewNote' | 'onToggleRenderViewMode'
-  | 'splitArmedChapter' | 'onChapterPillPointerDown' | 'onChapterPillPointerUp' | 'onChapterPillMouseLeave' | 'onChapterPillContextMenu'
+  | 'splitArmedChapter' | 'onChapterPillPointerDown' | 'onChapterPillPointerUp' | 'onChapterPillPointerLeave' | 'onChapterPillMouseLeave' | 'onChapterPillContextMenu'
   | 'onArchiveChapterClick' | 'onDeleteChapterClick' | 'imageStorage'
   | 'isTagBarMode' | 'toggleTagBarMode' | 'tagBar' | 'isSpeedReading' | 'onToggleSpeedReading' | 'isReadingEditView'> {
   sectionId: string
@@ -1137,6 +1137,7 @@ export function EditorSection(rawProps: EditorSectionProps) {
     splitArmedChapter,
     handleChapterPillPointerDown,
     handleChapterPillPointerUp,
+    handleChapterPillPointerLeave,
     handleChapterPillMouseLeave,
     handleChapterPillContextMenu,
     handleArchiveChapterClick,
@@ -2358,6 +2359,7 @@ export function EditorSection(rawProps: EditorSectionProps) {
         splitArmedChapter={splitArmedChapter}
         onChapterPillPointerDown={handleChapterPillPointerDown}
         onChapterPillPointerUp={handleChapterPillPointerUp}
+        onChapterPillPointerLeave={handleChapterPillPointerLeave}
         onChapterPillMouseLeave={handleChapterPillMouseLeave}
         onChapterPillContextMenu={handleChapterPillContextMenu}
         onArchiveChapterClick={handleArchiveChapterClick}

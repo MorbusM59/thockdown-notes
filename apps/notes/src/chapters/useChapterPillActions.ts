@@ -39,6 +39,7 @@ export interface UseChapterPillActionsResult {
   splitArmedChapter: ChapterPillSplitArm | null
   handleChapterPillPointerDown: (event: MouseEvent<HTMLDivElement>, chapterNoteId: string) => void
   handleChapterPillPointerUp: (event: MouseEvent<HTMLDivElement>, chapterNoteId: string) => void
+  handleChapterPillPointerLeave: () => void
   handleChapterPillMouseLeave: (chapterNoteId: string) => void
   handleChapterPillContextMenu: (event: MouseEvent<HTMLDivElement>) => void
   handleArchiveChapterClick: (chapterNoteId: string) => void
@@ -131,10 +132,7 @@ export function useChapterPillActions({
   // per-mini-pill handler needed.
   const handleChapterPillMouseLeave = useCallback((chapterNoteId: string) => {
     setSplitArmedChapter((previous) => (previous?.chapterNoteId === chapterNoteId ? null : previous))
-    if (holdTimerRef.current?.chapterNoteId === chapterNoteId) {
-      clearHoldTimer()
-    }
-  }, [clearHoldTimer])
+  }, [])
 
   const handleChapterPillContextMenu = useCallback((event: MouseEvent<HTMLDivElement>) => {
     event.preventDefault()
@@ -206,6 +204,7 @@ export function useChapterPillActions({
     splitArmedChapter,
     handleChapterPillPointerDown,
     handleChapterPillPointerUp,
+    handleChapterPillPointerLeave: clearHoldTimer,
     handleChapterPillMouseLeave,
     handleChapterPillContextMenu,
     handleArchiveChapterClick,

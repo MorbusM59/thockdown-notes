@@ -784,8 +784,8 @@ function SoundscapeParts({ preferences, onChange, framePresets = (grid) => grid,
                   presetExportHoldRef.current?.cancel()
                   presetExportHoldRef.current = null
                 }}
-                onPointerLeave={(event) => endTouchHold(event.pointerId)}
-                onMouseLeave={() => {
+                onPointerLeave={(event) => {
+                  endTouchHold(event.pointerId)
                   presetExportHoldRef.current?.cancel()
                   presetExportHoldRef.current = null
                 }}

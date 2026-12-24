@@ -133,6 +133,7 @@ export interface SectionEditorAreaProps {
   splitArmedChapter: ChapterPillSplitArm | null
   onChapterPillPointerDown: (event: MouseEvent<HTMLDivElement>, chapterNoteId: string) => void
   onChapterPillPointerUp: (event: MouseEvent<HTMLDivElement>, chapterNoteId: string) => void
+  onChapterPillPointerLeave: () => void
   onChapterPillMouseLeave: (chapterNoteId: string) => void
   onChapterPillContextMenu: (event: MouseEvent<HTMLDivElement>) => void
   onArchiveChapterClick: (chapterNoteId: string) => void
@@ -278,6 +279,7 @@ export function SectionEditorArea({
   splitArmedChapter,
   onChapterPillPointerDown,
   onChapterPillPointerUp,
+  onChapterPillPointerLeave,
   onChapterPillMouseLeave,
   onChapterPillContextMenu,
   onArchiveChapterClick,
@@ -662,6 +664,7 @@ export function SectionEditorArea({
             splitArmedChapter={splitArmedChapter}
             onChapterPillPointerDown={onChapterPillPointerDown}
             onChapterPillPointerUp={onChapterPillPointerUp}
+            onChapterPillPointerLeave={onChapterPillPointerLeave}
             onChapterPillMouseLeave={onChapterPillMouseLeave}
             onChapterPillContextMenu={onChapterPillContextMenu}
             onArchiveChapterClick={onArchiveChapterClick}

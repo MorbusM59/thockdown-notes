@@ -47,7 +47,7 @@ export function HoldIcon({ action, className = '' }: { action: HoverAction; clas
       }}
       onPointerUp={cancel}
       onPointerCancel={cancel}
-      onMouseLeave={cancel}
+      onPointerLeave={cancel}
       onClick={(event) => {
         event.preventDefault()
         event.stopPropagation()

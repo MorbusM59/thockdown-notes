@@ -176,6 +176,7 @@ export function SectionTabBar({
     handleTabPointerDown,
     handleTabPointerUp,
     handleTempTabPointerDown,
+    clearTabHoldTimer,
     clearTempTabHoldTimer,
     handleTabDragStart,
     handleTabDragEnd,
@@ -376,10 +377,11 @@ export function SectionTabBar({
                             clearTempTabHoldTimer()
                             handleTabPointerUp(event, tempTabNoteId)
                           }}
-                          onMouseLeave={() => {
-                            handleTabMouseLeave(tempTabNoteId)
+                          onPointerLeave={() => {
+                            clearTabHoldTimer()
                             clearTempTabHoldTimer()
                           }}
+                          onMouseLeave={() => handleTabMouseLeave(tempTabNoteId)}
                           data-tooltip={
                             isPrimed
                               ? 'Click again to close, or move cursor away to cancel'
@@ -424,6 +426,7 @@ export function SectionTabBar({
                           data-secondary-press="action"
                           onContextMenu={handleTabContextMenu}
                           onPointerUp={(event) => handleTabPointerUp(event, tab.noteId)}
+                          onPointerLeave={clearTabHoldTimer}
                           onMouseLeave={() => handleTabMouseLeave(tab.noteId)}
                           data-tooltip={
                             isPrimed

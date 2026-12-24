@@ -157,7 +157,7 @@ function PagerArrow({ axis, direction, kind }: { axis: PagerAxis; direction: 1 |
       }}
       onPointerUp={cancelHold}
       onPointerCancel={cancelHold}
-      onMouseLeave={cancelHold}
+      onPointerLeave={cancelHold}
       onClick={() => {
         if (holdClaimedRef.current) {
           holdClaimedRef.current = false

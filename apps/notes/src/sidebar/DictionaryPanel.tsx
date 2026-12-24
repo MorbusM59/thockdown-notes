@@ -194,7 +194,7 @@ export function DictionaryDock() {
           }}
           onPointerUp={cancelHold}
           onPointerCancel={cancelHold}
-          onMouseLeave={cancelHold}
+          onPointerLeave={cancelHold}
           onContextMenu={(event) => {
             event.preventDefault()
             event.stopPropagation()

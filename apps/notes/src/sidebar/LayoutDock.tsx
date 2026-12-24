@@ -98,7 +98,7 @@ export function LayoutDock({ entries, change, onReset }: LayoutHostProps & { onR
           }}
           onPointerUp={cancelHold}
           onPointerCancel={cancelHold}
-          onMouseLeave={cancelHold}
+          onPointerLeave={cancelHold}
           onContextMenu={(event) => {
             event.preventDefault()
             event.stopPropagation()

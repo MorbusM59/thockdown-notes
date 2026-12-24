@@ -7435,6 +7435,7 @@ ${markdownHtml}
             onPointerDown: activeSection?.handleTrashViewButtonPointerDown,
             onPointerUp: activeSection?.clearTrashButtonHold,
             onPointerCancel: activeSection?.clearTrashButtonHold,
+            onPointerLeave: activeSection?.clearTrashButtonHold,
             onMouseLeave: activeSection?.leaveTrashViewButton,
           } : undefined)}
         />
