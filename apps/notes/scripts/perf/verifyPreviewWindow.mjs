@@ -283,6 +283,44 @@ async function main() {
     note(held.index === still.index, 'a nudge of the thumb keeps the mounted window', `block ${still.index} -> ${held.index}`)
     note(Math.abs(slip) <= 1, 'the texture stays on the text while the thumb is held', `slipped ${slip}px`)
 
+    // Frame by frame through a wheel spin on a slow machine, where a window
+    // move commits a frame or more after it was asked for: in no frame may the
+    // text step back, nor the texture move by another distance than the text.
+    // Totals cannot show either, since the next frames scroll on.
+    await cdp.send('Emulation.setCPUThrottlingRate', { rate: Math.max(4, args.throttle) })
+    await page.evaluate(() => {
+      window.__pwFrames = []
+      let last = null
+      const tick = () => {
+        const texture = parseFloat(getComputedStyle(document.querySelector('.markdown-preview-texture')).maskPosition.split(' ')[1])
+        const tops = new Map(window.__pw.blocks().map((block) => [block.getAttribute('data-index'), block.getBoundingClientRect().top]))
+        const shared = last && [...tops.keys()].find((index) => last.tops.has(index))
+        if (shared) window.__pwFrames.push({ first: [...tops.keys()][0], text: tops.get(shared) - last.tops.get(shared), texture: texture - last.texture })
+        last = { texture, tops }
+        if (window.__pwFrames) requestAnimationFrame(tick)
+      }
+      requestAnimationFrame(tick)
+    })
+    const pane = await page.locator('.markdown-preview').first().boundingBox()
+    await page.mouse.move(pane.x + pane.width / 2, pane.y + pane.height / 2)
+    for (let notch = 0; notch < 120; notch += 1) {
+      await page.mouse.wheel(0, 300)
+      await page.waitForTimeout(25)
+    }
+    await page.waitForTimeout(1200)
+    const frames = await page.evaluate(() => {
+      const seen = window.__pwFrames
+      window.__pwFrames = null
+      return seen
+    })
+    await cdp.send('Emulation.setCPUThrottlingRate', { rate: args.throttle })
+    const moves = frames.filter((frame, index) => index > 0 && frame.first !== frames[index - 1].first).length
+    note(moves > 5, 'the spin crosses window moves', `${moves} of them in ${frames.length} frames`)
+    const steppedBack = Math.round(Math.max(...frames.map((frame) => frame.text)))
+    note(steppedBack <= 1, 'the text never steps back during a spin', `worst ${steppedBack}px`)
+    const slipped = Math.round(Math.max(...frames.map((frame) => Math.abs(frame.texture - frame.text))))
+    note(slipped <= 1, 'the texture moves with the text in every frame of a spin', `worst ${slipped}px`)
+
     // 4. reachability: a jump far outside the window lands on the right block
     // 4. reachability, through the reader's own control: a click far down the
     // scrollbar track. That is the bridged-journey path, so it also exercises

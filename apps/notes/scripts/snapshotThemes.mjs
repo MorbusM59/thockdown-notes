@@ -8,16 +8,19 @@
  * style attribute is not meaningful). Texture image URLs are blob URLs minted
  * per load and always differ; everything else must match.
  *
- * Needs `npm run dev:browser -- --port 5180` running.
  *   node scripts/snapshotThemes.mjs out.json
  */
 import { chromium } from 'playwright'
 import fs from 'node:fs'
-const b = await chromium.launch({ executablePath: '/opt/pw-browsers/chromium' })
+import { startDevServer, waitForAppReady } from './perf/perfHarness.mjs'
+
+const outPath = process.argv[2]
+if (!outPath) { console.error('usage: node scripts/snapshotThemes.mjs <out.json>'); process.exit(2) }
+const server = await startDevServer(5180)
+const b = await chromium.launch()
 const p = await b.newPage({ viewport: { width: 1400, height: 900 } })
 const errs = []; p.on('pageerror', e => errs.push(String(e)))
-await p.goto('http://localhost:5180/'); await p.waitForTimeout(3000)
-await p.click('[data-tooltip="Options"]'); await p.waitForTimeout(800)
+await p.goto('http://localhost:5180/'); await waitForAppReady(p); await p.waitForTimeout(3000)
 const out = {}
 const snap = () => p.evaluate(() => {
   const s = (sel) => document.querySelector(sel)?.getAttribute('style') ?? null
@@ -30,14 +33,30 @@ const snap = () => p.evaluate(() => {
     fixedOverlays: [...document.querySelectorAll('div')].filter(e => e.style.position === 'fixed' && e.style.mixBlendMode).map(e => e.getAttribute('style')),
   }
 })
+/** A snapshot without the texture URLs, which differ on every load. */
+const comparable = (shot) => JSON.stringify(shot).replace(/blob:[^"')]+/g, '')
+// A layout is shown once its textures are drawn, so a press is over when what is shown has changed.
+const pressAndWait = async (key) => {
+  const before = comparable(await snap())
+  await p.keyboard.press(key)
+  const until = Date.now() + 10_000
+  while (comparable(await snap()) === before) {
+    if (Date.now() > until) throw new Error(`${key} changed nothing`)
+    await p.waitForTimeout(100)
+  }
+  await p.waitForTimeout(300)
+}
+// F3 turns light and dark, F4 steps the mode's presets round, starting on the first.
 for (const mode of ['light', 'dark']) {
-  if (mode === 'dark') { await p.click('button[aria-label="Toggle dark mode"]'); await p.waitForTimeout(800) }
-  const n = await p.locator('[aria-label="UI mode presets"] button').count()
-  for (let i = 0; i < Math.min(n, 5); i++) {
-    await p.locator('[aria-label="UI mode presets"] button').nth(i).click(); await p.waitForTimeout(600)
+  if (mode === 'dark') await pressAndWait('F3')
+  for (let i = 0; i < 5; i++) {
     out[`${mode}-${i}`] = await snap()
+    await pressAndWait('F4')
   }
 }
-fs.writeFileSync(process.argv[2], JSON.stringify(out, null, 1))
-console.log(Object.keys(out).length, 'snapshots; errors', errs.length, errs.slice(0,2))
+fs.writeFileSync(outPath, JSON.stringify(out, null, 1))
+const distinct = new Set(Object.values(out).map(comparable)).size
+console.log(`${Object.keys(out).length} snapshots, ${distinct} of them different; errors ${errs.length}`, errs.slice(0, 2))
 await b.close()
+server.stop()
+process.exit(distinct === 10 && errs.length === 0 ? 0 : 1)

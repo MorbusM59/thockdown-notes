@@ -20,6 +20,7 @@ import {
   resolvePreviewWindowAdjustment,
   type PreviewWindowRange,
 } from './previewWindow'
+import { BeforeCommit } from './BeforeCommit'
 import { measurePreviewBlockGeometry, resolvePreviewEdgeBlockClass } from './previewBlockGeometry'
 
 /**
@@ -300,7 +301,10 @@ export function usePreviewWindow(options: UsePreviewWindowOptions): {
   const tailProbeRef = useRef<HTMLDivElement | null>(null)
   const lastScreenCharsRef = useRef<number | null>(null)
 
-  const pendingAnchorRef = useRef<PreviewWindowAnchor | null>(null)
+  /** Set by a window move whose front edge moved: the reader must be carried across its commit. */
+  const carryPendingRef = useRef(false)
+  /** Where the reader was just before that commit; see captureCarryAnchor. */
+  const carryAnchorRef = useRef<PreviewWindowAnchor | null>(null)
   const pendingScrollRef = useRef<PendingWindowScroll | null>(null)
   /**
    * Whether a window change is committed but not yet measured.
@@ -397,11 +401,12 @@ export function usePreviewWindow(options: UsePreviewWindowOptions): {
   /**
    * Moves the window, carrying the reader with it.
    *
-   * The anchor is captured HERE, against the geometry as it stands, because
-   * this is the last moment it is still true. Applying it is the layout
-   * effect's job, after React has committed the new blocks and the browser has
-   * laid them out -- but before it paints, which is what makes the correction
-   * invisible rather than a jump.
+   * This only ASKS for the change: React commits it when it gets to it, on a
+   * busy machine a frame or more later, and the reader may go on scrolling
+   * until then. So where they are is read when the commit happens
+   * (captureCarryAnchor), not here. Applying it is the layout effect's job,
+   * after the browser has laid the new blocks out -- but before it paints,
+   * which is what makes the correction invisible rather than a jump.
    */
   const moveWindow = useCallback((next: PreviewWindowRange, options?: { synchronous?: boolean }) => {
     if (pendingCommitRef.current) return
@@ -410,9 +415,7 @@ export function usePreviewWindow(options: UsePreviewWindowOptions): {
     // Only a change at the FRONT edge moves the content under the reader.
     // Appending or dropping at the tail leaves every mounted block's offset
     // exactly where it was, so there is nothing to compensate.
-    if (next.startIndex !== current.startIndex && pendingScrollRef.current === null) {
-      pendingAnchorRef.current = readAnchor()
-    }
+    if (next.startIndex !== current.startIndex && pendingScrollRef.current === null) carryPendingRef.current = true
     traceScroll(() => `win move    ${current.startIndex}..${current.endIndex} -> ${next.startIndex}..${next.endIndex}`
       + ` top=${Math.round(previewScrollRef.current?.scrollTop ?? -1)}`
       + `${next.startIndex !== current.startIndex ? ' FRONT' : ''}${options?.synchronous ? ' sync' : ''}`)
@@ -423,7 +426,20 @@ export function usePreviewWindow(options: UsePreviewWindowOptions): {
       return
     }
     setRange(next)
-  }, [readAnchor, previewScrollRef])
+  }, [previewScrollRef])
+
+  /**
+   * Reads where the reader is in the moment before the new window replaces
+   * the old one: the last moment the measured geometry is true, and the only
+   * one at which no scrolling can come between the reading and the correction.
+   *
+   * It was read when the move was asked for, and the correction then put the
+   * reader back to where they had been at that time: with the CPU slowed four
+   * times, a wheel spin's text stepped back by 80-90px.
+   */
+  const captureCarryAnchor = useCallback(() => {
+    if (carryPendingRef.current) carryAnchorRef.current = readAnchor()
+  }, [readAnchor])
 
   /**
    * Re-anchoring: mount a window around a block the reader is not near.
@@ -460,7 +476,7 @@ export function usePreviewWindow(options: UsePreviewWindowOptions): {
     if (moveReader) {
       pendingScrollRef.current = { blockIndex, fraction }
       // A landing overrides a carry: the reader is being moved on purpose.
-      pendingAnchorRef.current = null
+      carryPendingRef.current = false
     }
     if (next.startIndex === rangeRef.current.startIndex && next.endIndex === rangeRef.current.endIndex) {
       // Already mounted -- nothing will re-render, so the pending scroll would
@@ -517,15 +533,14 @@ export function usePreviewWindow(options: UsePreviewWindowOptions): {
     // without this the window would never grow back out from under them.
     scheduleAdjust()
 
+    const anchor = carryAnchorRef.current
+    carryAnchorRef.current = null
+    carryPendingRef.current = false
     if (pendingScrollRef.current) {
       applyPendingScroll()
-      pendingAnchorRef.current = null
       return
     }
-
-    const anchor = pendingAnchorRef.current
     if (!anchor) return
-    pendingAnchorRef.current = null
     const scroller = previewScrollRef.current
     if (!scroller) return
     const measurement = measurementsRef.current.find((entry) => entry.index === anchor.blockIndex)
@@ -548,10 +563,13 @@ export function usePreviewWindow(options: UsePreviewWindowOptions): {
     const target = measurement.start + (anchor.scrollTopPx - anchor.startPx)
     traceScroll(() => `win carry   block=${anchor.blockIndex} was=${Math.round(anchor.startPx)}@${Math.round(anchor.scrollTopPx)}`
       + ` now=${Math.round(measurement.start)} top=${Math.round(scroller.scrollTop)} -> ${Math.round(target)}`)
-    if (Math.abs(scroller.scrollTop - target) < 0.5) return
-    // Whatever this correction takes out of scrollTop, the continuous offset
-    // puts back -- the reader did not move, the window did.
+    // Whatever the move took out of scrollTop, the continuous offset puts back
+    // -- the reader did not move, the window did. Before the check below, not
+    // after it: on a trim the browser's own scroll anchoring has often moved
+    // scrollTop to the target already, and leaving this out then slipped the
+    // paper texture by the height of the blocks removed.
     originPxRef.current += anchor.scrollTopPx - target
+    if (Math.abs(scroller.scrollTop - target) < 0.5) return
     const previousBehavior = scroller.style.scrollBehavior
     scroller.style.scrollBehavior = 'auto'
     scroller.scrollTop = target
@@ -848,7 +866,7 @@ export function usePreviewWindow(options: UsePreviewWindowOptions): {
 
     const next = planPreviewWindowAround(0, blockCount)
     rangeRef.current = next
-    pendingAnchorRef.current = null
+    carryPendingRef.current = false
     pendingScrollRef.current = null
     setRange(next)
   }, [enabled, activeNoteId, previewBlocks])
@@ -914,22 +932,11 @@ export function usePreviewWindow(options: UsePreviewWindowOptions): {
     // (usePreviewMarkdownRendering's smoothScrollToChar).
     const px = resolveReachableCharPx(charOffset)
     if (px !== null) {
-      // A landing overrides a carry -- the same rule anchorWindowOn states
-      // below, which until now only the re-anchoring branch obeyed. A carry
-      // exists to hold the reader still across a window move they did not
-      // ask for; this IS the reader being moved on purpose, so a carry
-      // queued before it is compensating for a position that no longer
-      // means anything.
-      //
-      // Without this, a move committed just before a landing applied its
-      // carry just after, re-anchoring on the block the reader was at
-      // BEFORE the landing and quietly undoing it. Measured on a note
-      // switch into a windowed note: the restore landed block 120 at the
-      // top, the in-flight carry then put block 127 there, and the next
-      // capture recorded 127 as the new position -- so every switch walked
-      // the note forward by eight paragraphs, compounding. The landing was
-      // never wrong; it was overwritten a commit later.
-      pendingAnchorRef.current = null
+      // A window move asked for just before this landing needs nothing said
+      // to it: it reads where the reader is when it commits, which is here.
+      // Read when the move was asked for, it put the reader back to where
+      // they had been BEFORE the landing: a note switch into a windowed note
+      // walked the note forward by eight paragraphs, every time.
       const previousBehavior = scroller.style.scrollBehavior
       scroller.style.scrollBehavior = 'auto'
       scroller.scrollTop = px
@@ -1039,9 +1046,10 @@ export function usePreviewWindow(options: UsePreviewWindowOptions): {
           </div>
         ) : null}
         {blocks}
+        <BeforeCommit on={range} run={captureCarryAnchor} />
       </div>
     )
-  }, [enabled, range, previewBlocks, renderBlock, overlay, tailProbeBlocks, attachContainer])
+  }, [enabled, range, previewBlocks, renderBlock, overlay, tailProbeBlocks, attachContainer, captureCarryAnchor])
 
   return { element, api }
 }

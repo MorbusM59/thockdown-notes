@@ -57,8 +57,9 @@ async function readChrome(page) {
       cells: [...document.querySelectorAll('.editor-escape-hold-panel-btn')].map((cell) => ({
         label: cell.getAttribute('aria-label') ?? '',
         // An empty box is what a Font Awesome PRO icon renders as, and it is
-        // invisible to every check that reads the class name instead.
-        glyphWidth: cell.querySelector('span[class*="fa-"]')?.getBoundingClientRect().width ?? 0,
+        // invisible to every check that reads the class name instead. Its
+        // laid-out width: the painted one is 0 while a new screen is dealt.
+        glyphWidth: cell.querySelector('span[class*="fa-"]')?.offsetWidth ?? 0,
       })),
       readouts: [...document.querySelectorAll('.escape-menu-readout')].map((readout) => readout.getAttribute('aria-label')),
     }
