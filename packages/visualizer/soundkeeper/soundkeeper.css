@@ -198,10 +198,17 @@
   gap: var(--toolbar-options-gap);
 }
 
+.soundkeeper-dock-tools {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.soundkeeper-dock-stages {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
 .soundkeeper-dock-tools,
 .soundkeeper-dock-stages {
   display:               grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
   grid-template-rows:    repeat(2, minmax(0, 1fr));
   gap:                   var(--toolbar-options-gap);
   /* Its chips are half a dock row tall, so their faces are sized from the

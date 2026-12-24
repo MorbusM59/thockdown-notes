@@ -160,7 +160,11 @@ describe('the dashboard dock as drawn', () => {
     })
     expect(rowBoxes).toEqual([[0, 2], [2, 1], [3, 2], [5, 1], [6, 2]])
     expect(await dock.locator('.soundkeeper-dock-stages button').count()).toBe(6)
-    expect(await dock.locator('.soundkeeper-dock-tools button').count()).toBe(3)
+    const widths = await dock.locator('.soundkeeper-dock-tools button').evaluateAll(buttons =>
+      buttons.map(button => button.getBoundingClientRect().width))
+    expect(widths).toHaveLength(3)
+    const previous = await dock.locator('.soundkeeper-dock-playback > button').first().boundingBox()
+    for (const width of widths) expect(width).toBeCloseTo(previous!.width, 1)
     await dock.locator('button[aria-label*="play presets"]').click({ button: 'right' })
     const row = page.locator('.soundkeeper-dock-presets')
     await row.waitFor()

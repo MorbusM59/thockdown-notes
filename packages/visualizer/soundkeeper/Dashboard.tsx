@@ -548,7 +548,7 @@ export function DashboardDock({ page, onOpenPool, timeLeftMs, timer, onTimerTogg
   const scheduleButton = (
     <TapHoldButton
       hold="confirm"
-      style={phone ? DOCK.leadUpper : at(2, 2, 2)}
+      style={phone ? DOCK.leadUpper : at(2, 2)}
       active={scheduleHeard}
       dimmed={!schedule}
       label={scheduleHeard
@@ -776,7 +776,7 @@ export function DashboardDock({ page, onOpenPool, timeLeftMs, timer, onTimerTogg
           </> : (
             <div className="soundkeeper-dock-tools" style={at(1, 1, 2)}>
               {outputButton}
-              {timerButton(at(1, 2, 2))}
+              {timerButton(at(1, 2))}
               {scheduleButton}
             </div>
           )}
