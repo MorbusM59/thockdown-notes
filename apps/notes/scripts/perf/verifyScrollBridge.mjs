@@ -289,10 +289,12 @@ async function runPane(page, pane) {
     `${restingHeight}px before, ${peakHeight}px stretched, ${endHeight}px after`)
 
   const peakAt = heights.indexOf(peakHeight)
-  const held = frames.filter((frame, i) =>
-    i > 0 && frame.thumbHeight === peakHeight && frames[i - 1].thumbHeight === peakHeight).length
-  check('the thumb holds still, stretched, while the bridge covers the cut', held >= 1,
-    `${held} frames at full stretch`)
+  // Asked at the cut and across the peak, not as a number of frames: on a busy
+  // machine the frame that makes the cut can last as long as the whole hold.
+  const atPeak = heights.slice(peakAt, heights.lastIndexOf(peakHeight) + 1)
+  check('the thumb holds still, stretched, while the bridge covers the cut',
+    heights[jump.index] === peakHeight && atPeak.every((height) => height === peakHeight),
+    `${heights[jump.index]}px at the cut, ${peakHeight}px stretched, ${atPeak.length} frames at it`)
 
   // The subtle half of the design: each edge follows the POSITION curve of
   // its own ramp, so the leading edge eases IN (covering more ground in the

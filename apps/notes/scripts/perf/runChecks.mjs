@@ -67,6 +67,10 @@ async function lane() {
 }
 
 await Promise.all(Array.from({ length: lanes }, lane))
-for (const { file, output } of failed) console.log(`\n=== ${file}\n${output.trimEnd().split('\n').slice(-25).join('\n')}`)
+// The lines of what passed are left out: the one that failed can stand anywhere among them.
+for (const { file, output } of failed) {
+  const lines = output.trimEnd().split('\n').filter((line) => !/^\s*(PASS|ok)\b/.test(line))
+  console.log(`\n=== ${file}\n${lines.slice(-40).join('\n')}`)
+}
 console.log(failed.length === 0 ? '\nall checks passed' : `\n${failed.length} failed: ${failed.map(({ file }) => file).join(', ')}`)
 process.exit(failed.length === 0 ? 0 : 1)

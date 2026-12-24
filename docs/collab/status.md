@@ -6,7 +6,6 @@ Claim an area here before touching it (see [README.md](README.md)). One line per
 | Area | Owner | Since | Branch | Note |
 |---|---|---|---|---|
 | `docs/collab/` setup | Claude | 2026-12-13 | main | This channel. |
-| Note storage, external files, app state, export, the music library, desktop music and soundscape playback, layouts (the list in TODO.md, "Code flaw sweep") | Claude | 2026-12-23 | claude/nifty-wright-pyvyha | Released entry by entry as each fix lands. |
 
 ## Ongoing (owned by Claude unless reassigned)
 - **One playback path**: consolidating every playback start onto one native Transport (approved nine-step plan).
