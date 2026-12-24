@@ -17,7 +17,7 @@ it('respects the channel switch and skips the preview on first Next with an empt
     getLibrary: async () => ({ catalog: JSON.stringify(catalog), rotation: '[]' }),
     getState: async () => ({ playing: false, channel: false }),
     addListener: async () => ({ remove: vi.fn() }),
-    setVolume: vi.fn(), setStage: vi.fn(), setChannel: vi.fn(), choose: vi.fn(), play: vi.fn(),
+    setVolume: vi.fn(), setStage: vi.fn(), setChannel: vi.fn(), choose: vi.fn(), play: vi.fn(), closeSongs: vi.fn(),
   }
   const stop = await startMobileMusicPlayer(native as unknown as NativeMusicPlugin)
   try {
@@ -33,7 +33,7 @@ it('respects the channel switch and skips the preview on first Next with an empt
     readNowPlaying().jumpSong(1)
     await Promise.resolve()
     expect(readNowPlaying().song?.id).toBe(2)
-    expect(native.choose).toHaveBeenCalledWith({ songId: 2 })
+    expect(native.choose).toHaveBeenCalledWith({ songId: 2, picked: false })
   } finally {
     stop()
   }

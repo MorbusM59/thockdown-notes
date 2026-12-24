@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import { catalogFor, rolledPool, THOCKQUEST } from '../content'
 import { buildContext } from '../core/director'
-import { createdRun, DEPS, NOW } from '../testing/run'
+import { createdRun, DEPS, NOW, withVectors } from '../testing/run'
 import { NO_ARMOR, totalArmor } from '../model/armor'
 import { applyEffects, emptySave } from '../model/gameState'
 import { resolveProfile } from '../model/modifiers'
@@ -32,16 +32,30 @@ function contextHolding(ids: readonly string[]): StageContext {
 }
 
 describe('the question when your hands are full', () => {
-  it('previews the resulting armor without applying the exchange', () => {
-    const save = createdRun()
+  it.each([
+    // Wears armor, and cannot (`noDecayingArmor`): a buckler is worth nothing to the second.
+    { species: 'masurian', wearsArmor: true },
+    { species: 'mertok', wearsArmor: false },
+  ])('previews the armor every exchange results in for a $species, without applying one', ({ species, wearsArmor }) => {
+    // Every item against the one held: what a piece is worth is rolled per
+    // run, so any one exchange may happen to leave the armor as it was.
+    const save = withVectors(createdRun(), { species })
     const original = JSON.stringify(save)
     const context = buildContext(save, DEPS)
-    const choice = dropChoices(context, 'item', 'iron-buckler')[0]
-    const effects = dropEffects('item', choice.id, 'iron-buckler')!
-    const after = buildContext(applyEffects(save, effects, THOCKQUEST, NOW), DEPS)
-    const all = [...choice.detail!.lines, ...choice.detail!.more!]
-    expect(all).toContain('Armor ' + totalArmor(context.armor) + ' → ' + totalArmor(after.armor))
-    expect(all).toContain('Gain Iron Buckler')
+    let changed = 0
+    for (const incoming of context.items.filter((item) => !context.held.includes(item))) {
+      const choice = dropChoices(context, 'item', incoming.id)[0]
+      const effects = dropEffects('item', choice.id, incoming.id)!
+      const after = buildContext(applyEffects(save, effects, THOCKQUEST, NOW), DEPS)
+      const all = [...choice.detail!.lines, ...choice.detail!.more!]
+      const from = totalArmor(context.armor)
+      const to = totalArmor(after.armor)
+      expect(all.filter((line) => line.startsWith('Armor ') && line.includes('→')))
+        .toEqual(from === to ? [] : [`Armor ${from} → ${to}`])
+      expect(all).toContain(`Gain ${incoming.name}`)
+      if (from !== to) changed += 1
+    }
+    expect(changed > 0).toBe(wearsArmor)
     expect(JSON.stringify(save)).toBe(original)
   })
 
