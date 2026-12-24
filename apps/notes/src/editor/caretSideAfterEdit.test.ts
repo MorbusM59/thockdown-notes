@@ -56,4 +56,15 @@ describe('caretSideAfterEdit', () => {
     const tr = state.update({ changes: { from: 4, insert: '\u05d0' }, selection: caretAt(5, -1) })
     expect(tr.state.selection.main.assoc).toBe(-1)
   })
+
+  it('takes a number after right-to-left text with it, and one after other text not', () => {
+    const sideAfterTyping = (text: string, typed: string) => {
+      const state = stateWith(text, text.length)
+      const end = text.length + typed.length
+      return state.update({ changes: { from: text.length, insert: typed }, selection: caretAt(end, -1) }).state.selection.main.assoc
+    }
+    expect(sideAfterTyping('\u05d0\u05d1 1', '2')).toBe(-1)
+    expect(sideAfterTyping('\u05d0\u05d1 abc 1', '2')).toBe(1)
+    expect(sideAfterTyping('\u05d0\u05d1', '.')).toBe(1)
+  })
 })

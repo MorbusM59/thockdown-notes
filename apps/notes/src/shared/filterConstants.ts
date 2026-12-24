@@ -6,7 +6,6 @@ const currentYear = new Date().getFullYear()
 const earliestFilterYear = currentYear - 4
 export const FILTER_YEARS = ['older', earliestFilterYear, earliestFilterYear + 1, earliestFilterYear + 2, earliestFilterYear + 3, currentYear] as const
 
-export const CLEAR_MONTHS_SIGNAL = -1
 export const CLEAR_YEARS_SIGNAL = 'clear-all' as const
 
 export type YearValue = number | 'older' | typeof CLEAR_YEARS_SIGNAL

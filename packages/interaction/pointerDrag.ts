@@ -82,7 +82,6 @@ export const DRAG_THRESHOLD_PX = HOLD_GRACE_PX
  * one spelling.
  */
 export const DRAG_SOURCE_ATTRIBUTE = 'data-drag-source'
-export const DRAG_SOURCE_SELECTOR = `[${DRAG_SOURCE_ATTRIBUTE}]`
 
 /**
  * How a drag shows that it is under way. Absent, an identical copy of the

@@ -255,10 +255,6 @@ export function isChapterOnlyNote(note: NoteSummary): boolean {
   return note.chapterOnly
 }
 
-export function isTimelessNote(note: NoteSummary): boolean {
-  return note.isTimeless
-}
-
 export function isSameNoteSummary(a: NoteSummary, b: NoteSummary): boolean {
   return (
     a.id === b.id &&

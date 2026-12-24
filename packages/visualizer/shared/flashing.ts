@@ -1,6 +1,6 @@
 import { emptyPresetList, sanitizePresetList, type Preset, type PresetKind, type PresetList } from '@thockdown/interaction/presetList'
 
-import { flatCurve, sameCurve, sampleCurve, sanitizeCurve, type CurvePlane, type CurvePoint, type DrawnCurve } from './drawnCurve'
+import { flatCurve, sampleCurve, sanitizeCurve, type CurvePlane, type CurvePoint, type DrawnCurve } from './drawnCurve'
 
 /**
  * FLASHING: how anything that flashes does it (Soundkeeper > Visualization >
@@ -53,8 +53,6 @@ export const FLASH_DEFAULT_HANDLE = 1
 export const FLASH_CYCLE_MIN_MS = 100
 export const FLASH_CYCLE_MAX_MS = 5000
 export const FLASH_CYCLE_STEP_MS = 100
-// 1200ms is the rhythm the caret has always blinked at.
-export const FLASH_CYCLE_DEFAULT_MS = 1200
 
 /** The matching slider's stops, left to right. `cyclesPerBeat` 0 is off. */
 export const FLASH_MATCHINGS = [
@@ -118,15 +116,6 @@ export const DEFAULT_FLASHING_SETTINGS: FlashingSettings = {
 
 export function cloneFlashShape(shape: Readonly<FlashShape>): FlashShape {
   return { cycleMs: shape.cycleMs, curve: shape.curve.map((p) => ({ ...p })) }
-}
-
-export function sameFlashShape(a: Readonly<FlashShape>, b: Readonly<FlashShape>): boolean {
-  return a.cycleMs === b.cycleMs && sameCurve(a.curve, b.curve)
-}
-
-/** Whether the curve is one level all through: nothing to animate. */
-export function isFlashSteady(curve: DrawnCurve): boolean {
-  return curve.every((p) => p.y === curve[0].y)
 }
 
 /** Samples a cycle is drawn with: a point every 1/96 of it, both ends included, between which it runs straight. */

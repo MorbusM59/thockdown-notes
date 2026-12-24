@@ -25,5 +25,4 @@ import { createTraceLog } from '@thockdown/interaction/debugLogs'
 export const beatTraceLog = createTraceLog({ id: 'beat', label: 'Beat trace', icon: 'fa-wave-square', flag: 'thockdown:debug-beat', consolePrefix: '' })
 
 export const isBeatTraceOn = beatTraceLog.isOn
-export const subscribeBeatTrace = beatTraceLog.subscribe
 export const appendBeatTrace = beatTraceLog.append

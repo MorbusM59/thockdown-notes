@@ -56,8 +56,6 @@ export const CARET_HALO_BLUR_STEP_PX = 1
 export const CARET_HALO_BLUR_DEFAULT_PX = 0
 
 
-/** Last-resort fill colour if `highlightColors.caret` cannot be parsed. */
-export const DEFAULT_CARET_FILL_COLOR = 'rgba(0, 0, 0, 0.3)'
 export const DEFAULT_CARET_OUTLINE_COLOR = 'rgba(0, 0, 0, 0.45)'
 export const DEFAULT_CARET_HALO_COLOR = 'rgba(0, 0, 0, 0.18)'
 

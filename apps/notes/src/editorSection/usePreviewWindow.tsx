@@ -544,10 +544,10 @@ export function usePreviewWindow(options: UsePreviewWindowOptions): {
     const scroller = previewScrollRef.current
     if (!scroller) return
     const measurement = measurementsRef.current.find((entry) => entry.index === anchor.blockIndex)
-    // The anchor block was itself trimmed away -- only possible if a window
-    // moved further in one step than the reader's own block, which the
-    // adjustment never asks for. Leaving scrollTop alone is the safe answer:
-    // the reader is somewhere plausible rather than somewhere computed.
+    // The anchor block was itself trimmed away -- only possible if the reader
+    // scrolled back by more than the runway the window keeps, between the move
+    // being asked for and its commit. Leaving scrollTop alone is the safe
+    // answer: they are somewhere plausible rather than somewhere computed.
     if (!measurement) return
 
     // ABSOLUTE, not `scrollTop += delta`.

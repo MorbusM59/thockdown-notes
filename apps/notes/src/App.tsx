@@ -1411,7 +1411,7 @@ function App() {
         && Boolean(chapterLists.of(parentNoteId)?.some((chapter) => !noteIds.has(chapter.chapterNoteId)))
     }
     if (!isMissingOne()) return
-    void noteTransitionLockRef.whenFree().then(() => {
+    void noteTransitionLockRef.whenLetGo().then(() => {
       if (isMissingOne()) void refreshNotesRef.current()
     })
   }), [noteTransitionLockRef])
@@ -4978,8 +4978,7 @@ ${markdownHtml}
     if (!persistenceReady) return
 
     // Asked for by the system or a drop, not aimed at what is on screen: it waits its turn.
-    await noteTransitionLockRef.whenFree()
-    noteTransitionLockRef.current = true
+    await noteTransitionLockRef.acquire()
     try {
       // Falls back to the active section when the caller has no specific
       // drop target (opening via OS "Open With" / pending-files-at-launch,

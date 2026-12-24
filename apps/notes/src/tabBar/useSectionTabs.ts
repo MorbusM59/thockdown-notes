@@ -211,13 +211,14 @@ export function useSectionTabs(options: UseSectionTabsOptions): UseSectionTabsRe
       .slice(0, 15)
   }, [notes, orderedActiveTags])
 
-  const runActiveNoteTagMutation = useCallback(async (mutate: (noteId: string) => Promise<void>) => {
+  /** `waits`: runs in its turn when another note change is under way, rather than being dropped. */
+  const runActiveNoteTagMutation = useCallback(async (mutate: (noteId: string) => Promise<void>, { waits = false } = {}) => {
     if (!window.thockdownNotes) return
     if (!persistenceReady) return
     if (!tabIdentityNoteId || !activeNoteId) return
-    if (noteTransitionLockRef.current) return
+    if (noteTransitionLockRef.current && !waits) return
 
-    noteTransitionLockRef.current = true
+    await noteTransitionLockRef.acquire()
     setIsTagMutationPending(true)
     try {
       await flushPendingSaveNow()
@@ -287,20 +288,16 @@ export function useSectionTabs(options: UseSectionTabsOptions): UseSectionTabsRe
     }
 
     setTagInputValue('')
-    void (async () => {
-      // What was typed is not dropped for another note change being under way.
-      await noteTransitionLockRef.whenFree()
-      await runActiveNoteTagMutation(async (noteId) => {
-        await window.thockdownNotes!.addTagToNote({
-          id: noteId,
-          tagName: normalized,
-          position: orderedActiveTags.length,
-        })
+    void runActiveNoteTagMutation(async (noteId) => {
+      await window.thockdownNotes!.addTagToNote({
+        id: noteId,
+        tagName: normalized,
+        // After every tag the note has by then.
+        position: Infinity,
       })
-    })()
+    }, { waits: true })
   }, [
     tabIdentityNoteId,
-    noteTransitionLockRef,
     orderedActiveTags,
     persistenceReady,
     runActiveNoteTagMutation,

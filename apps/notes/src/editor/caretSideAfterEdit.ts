@@ -1,6 +1,9 @@
 import { EditorSelection, EditorState, Transaction, type Extension, type SelectionRange, type Text } from '@codemirror/state'
 
-const RIGHT_TO_LEFT = /[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]/
+/** Text ending right to left: in a right-to-left letter, or in a number that follows one and is laid out with it. */
+const ENDS_RIGHT_TO_LEFT = /[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF](?:[^\p{L}]*\d)?$/u
+/** How far back a number's letter is looked for. */
+const LOOK_BACK_CHARS = 100
 
 /**
  * A caret behind right-to-left text at a line's end is left as it is: there
@@ -9,8 +12,9 @@ const RIGHT_TO_LEFT = /[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]/
  */
 function belongsToNewRow({ empty, assoc, head }: SelectionRange, doc: Text): boolean {
   if (!empty || assoc === 1) return false
-  if (!RIGHT_TO_LEFT.test(doc.sliceString(Math.max(0, head - 1), head))) return true
-  return head !== doc.lineAt(head).to
+  const line = doc.lineAt(head)
+  if (head !== line.to) return true
+  return !ENDS_RIGHT_TO_LEFT.test(doc.sliceString(Math.max(line.from, head - LOOK_BACK_CHARS), head))
 }
 
 /**

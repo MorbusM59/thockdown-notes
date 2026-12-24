@@ -113,15 +113,6 @@ export function sanitizeCurve(plane: CurvePlane, value: unknown, fallback: Drawn
   return closeSeam(plane, [first, ...middle, last])
 }
 
-/** Two curves are one when they have the same points, each value agreeing to a thousandth of the plane's units. */
-export function sameCurve(a: DrawnCurve, b: DrawnCurve): boolean {
-  return a.length === b.length && a.every((point, i) => (
-    Math.abs(point.x - b[i].x) < 0.0005
-    && Math.abs(point.y - b[i].y) < 0.0005
-    && Math.abs(point.handle - b[i].handle) < 0.0005
-  ))
-}
-
 /**
  * Point `index`'s neighbours, or null where it has none: an end point of a
  * plane that does not wrap. On a wrapping plane the end points' outer

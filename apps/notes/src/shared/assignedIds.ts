@@ -5,8 +5,6 @@
 // could import the same implementation instead of maintaining its own
 // duplicate, rather than the two silently drifting apart.
 
-const NOTE_INTERNAL_ID_MAX_LEN = 8
-
 /**
  * Normalizes user- or title-derived text into the tab-bar ID alphabet:
  * upper-cased, whitespace collapsed to single hyphens, anything else left
@@ -14,14 +12,6 @@ const NOTE_INTERNAL_ID_MAX_LEN = 8
  */
 export function normalizeAssignedIdInput(raw: string): string {
   return raw.trim().toUpperCase().replace(/\s+/g, '-')
-}
-
-/** First 8 characters of the normalized title, trimmed of a trailing hyphen. */
-export function deriveDefaultAssignedIdBase(title: string): string {
-  const normalized = normalizeAssignedIdInput(title || 'NOTE')
-  const truncated = normalized.slice(0, NOTE_INTERNAL_ID_MAX_LEN)
-  const trimmed = truncated.replace(/-+$/, '')
-  return trimmed.length > 0 ? trimmed : 'NOTE'
 }
 
 /**
@@ -52,15 +42,6 @@ const AUTO_ASSIGNED_ID_PATTERN = /^\$(\d+)$/
 export function isAutoAssignedId(assignedId: string | null | undefined): boolean {
   if (!assignedId) return true
   return AUTO_ASSIGNED_ID_PATTERN.test(assignedId.trim())
-}
-
-/** The number in an auto-assigned id, or null if it isn't one. */
-export function readAutoAssignedIdNumber(assignedId: string | null | undefined): number | null {
-  if (!assignedId) return null
-  const match = AUTO_ASSIGNED_ID_PATTERN.exec(assignedId.trim())
-  if (!match) return null
-  const parsed = Number.parseInt(match[1], 10)
-  return Number.isFinite(parsed) ? parsed : null
 }
 
 /**
