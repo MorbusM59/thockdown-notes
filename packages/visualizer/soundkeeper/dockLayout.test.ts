@@ -161,13 +161,39 @@ async function checkSongPreviews(page: Page, mobile: boolean) {
       return audio
     } })
   }, { phone: mobile, load })
-  await load.dispose()
   await page.locator('.notes-sidebar button[aria-label="Songs"]').first().click()
   await page.locator('.options-music-song-heading').first().click()
   for (const id of [2, 3]) await page.getByText('Test ' + id, { exact: true }).first().click()
   await page.locator('.notes-sidebar button[aria-label="Dashboard"]').first().click()
   await expect.poll(() => page.evaluate(() => (window as Window & { previewCalls?: string[] }).previewCalls))
     .toEqual(['2.mp3', 'pause', '3.mp3', 'pause'])
+  if (!mobile) {
+    await page.evaluate(async load => {
+      const { MusicPlayerService, musicPlayerService } = await load('MusicPlayerService') as typeof import('../sound/MusicPlayerService')
+      const { soundscapeEngine } = await load('SoundscapeEngine') as typeof import('@thockdown/soundscape/SoundscapeEngine')
+      const calls: string[] = []
+      Object.assign(window, { scheduleCalls: calls })
+      musicPlayerService.setPreviewing = on => { calls.push(on ? 'hold' : 'restore') }
+      MusicPlayerService.prototype.play = async function (path) {
+        calls.push(this === musicPlayerService ? 'regular' : path)
+      }
+      MusicPlayerService.prototype.clearPreview = () => { calls.push('clear') }
+      soundscapeEngine.apply = scene => { calls.push(scene.enabled ? 'scene' : 'silent') }
+    }, load)
+    const calls = () => page.evaluate(() => (window as Window & { scheduleCalls?: string[] }).scheduleCalls)
+    const click = (label: string) => page.locator(`.notes-sidebar button[aria-label="${label}"]`).first().click()
+    await click('Schedules')
+    await click('New schedule entry')
+    await click('Song set: none')
+    await page.locator('[aria-label="Song set"] button').nth(1).click()
+    await click('Soundscape: none')
+    await page.locator('[aria-label="Soundscape"] button').nth(2).click()
+    await click('Edit Schedule 1')
+    await expect.poll(calls).toEqual(['hold', 'scene', '/test/1.mp3'])
+    await click('Stop editing Schedule 1')
+    await expect.poll(calls).toEqual(['hold', 'scene', '/test/1.mp3', 'restore', 'clear', 'silent'])
+  }
+  await load.dispose()
 }
 
 beforeAll(async () => {

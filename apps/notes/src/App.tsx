@@ -49,7 +49,7 @@ import type { DockChoice } from '@thockdown/visualizer/soundkeeper/dockPieces'
 import { slotsOf, snapshotOf, type PlayPresetSettings, type PlayPresetSlot } from '@thockdown/visualizer/soundkeeper/playPresetSlots'
 import { desktopPlayPresets } from './sound/desktopPlayPresets'
 import { readDashboardPage, showDashboardPage, subscribeDashboardPage } from '@thockdown/visualizer/soundkeeper/dashboardPage'
-import { FADE_INSTANT_SEC, FADE_LONG_SEC, timerEndFadeSec } from '@thockdown/audio/fades'
+import { FADE_INSTANT_SEC, FADE_LONG_SEC, FADE_SHORT_SEC, timerEndFadeSec } from '@thockdown/audio/fades'
 import { publishSoundstageControls, soundstageControlsFor } from '@thockdown/visualizer/sound/soundstageControls'
 import { readNowPlaying, subscribeNowPlaying } from '@thockdown/visualizer/sound/nowPlaying'
 import { activeTimerSeconds, DEFAULT_TIMER, sanitizeTimer, type TimerSettings } from '@thockdown/visualizer/schedule/timer'
@@ -60,6 +60,7 @@ import { ScheduleRows } from '@thockdown/visualizer/schedule/ScheduleRows'
 import { musicScheduleEvents, sanitizeSchedule, scheduleEvents, type Schedule, type ScheduleEntry } from '@thockdown/visualizer/schedule/schedule'
 import { eventBegins, runAt, SECONDS_PER_WEEK } from '@thockdown/visualizer/schedule/scheduleClock'
 import { setOutputMaster } from '@thockdown/soundscape/audioOutputBus'
+import { useSchedulePreview } from './sound/useSchedulePreview'
 import { advance, INITIAL_SESSION, nextDeadline, pause as pauseSession, play as playSession, setScheduleEnabled, soundscapeChanged, sourceOf } from './sound/soundkeeperSession'
 import { isTextEntryElement, keepFocusOnPress, mayHoldKeyboard } from '@thockdown/interaction/focusOwnership'
 import { focusEscapeHoldRing } from './editorSection/escapeHoldRingFocus'
@@ -2310,11 +2311,6 @@ function App() {
   const editingSoundscapes = isSidebarShown && !windowIsCollapsed && sidebarMode === 'soundscapes'
   const { editorSoundscape, changeEditorSoundscape } = useSoundscapeEditor(editingSoundscapes, soundscapePreferences, setSoundscapePreferences)
   const { previewSong, previewing } = useSongPreview(isSidebarShown && !windowIsCollapsed && sidebarMode === 'songs', toMusicUrl, musicMuted ? 0 : musicVolume)
-  useEffect(() => {
-    if (!previewing) return
-    musicPlayerService.setPreviewing(true)
-    return () => musicPlayerService.setPreviewing(false)
-  }, [previewing])
   // The soundscape's channel switch: switched out, a playing soundscape is silent (the phone's model, mixTransport.ts).
   const [soundscapeChannel, setSoundscapeChannel] = useState(true)
   // THE TIMER (docs/soundkeeper-session.md, T1-T3): it counts while the mix is
@@ -2328,6 +2324,16 @@ function App() {
   // A deleted soundscape leaves the entries that held it empty.
   useEffect(() => setSchedule((current) => sanitizeSchedule(current, soundscapePresetList)), [soundscapePresetList])
   const [editingScheduleEntryId, setEditingScheduleEntryId] = useState<string | null>(null)
+  // Edit auditions the entry even when its days, power or the schedule itself are off.
+  const audition = isSidebarShown && !windowIsCollapsed && sidebarMode === 'schedules' && editingScheduleEntryId !== null
+    ? schedule.entries.find(entry => entry.id === editingScheduleEntryId) ?? null
+    : null
+  const holdingMusic = previewing || audition !== null
+  useEffect(() => {
+    if (!holdingMusic) return
+    musicPlayerService.setPreviewing(true)
+    return () => musicPlayerService.setPreviewing(false)
+  }, [holdingMusic])
   // The entry whose run the schedule is in now (scheduleClock.ts, the rule the
   // shared cases hold), followed by one timeout to the next event's start.
   const [runEntryId, setRunEntryId] = useState<string | null>(null)
@@ -2444,18 +2450,20 @@ function App() {
   // What the run plays (R2): its entry's soundscape, song set and volumes,
   // whatever the live switches and volumes say; its soundstage is playedSoundstage below.
   const runEntry: ScheduleEntry | null = scheduleRunHeard ? schedule.entries.find((entry) => entry.id === runEntryId) ?? null : null
-  const runPreset = runEntry?.presetId == null ? null : soundscapePresetList.find((preset) => preset.id === runEntry.presetId) ?? null
+  const wasAuditioning = useRef(false)
+  const heardEntry = audition ?? runEntry
+  const heardPreset = heardEntry?.presetId == null ? null : soundscapePresetList.find((preset) => preset.id === heardEntry.presetId) ?? null
   useEffect(() => {
     if (editingSoundscapes) {
       soundscapeEngine.apply(editorSoundscape)
       return
     }
-    soundscapeEngine.apply(runEntry !== null
-      ? (runPreset !== null ? { ...applySoundscapePreset(soundscapePreferences, runPreset, true), masterVolume: runEntry.mix.soundscape } : { ...soundscapePreferences, enabled: false })
+    soundscapeEngine.apply(heardEntry !== null
+      ? (heardPreset !== null ? { ...applySoundscapePreset(soundscapePreferences, heardPreset, true), masterVolume: heardEntry.mix.soundscape } : { ...soundscapePreferences, enabled: false })
       : soundscapeChannel ? soundscapePreferences : { ...soundscapePreferences, enabled: false },
     // Into or between runs a change of soundscape is a LONG crossfade (docs/fades.md).
-    runEntry !== null ? FADE_LONG_SEC : undefined)
-  }, [editingSoundscapes, editorSoundscape, soundscapePreferences, soundscapeChannel, runEntry, runPreset])
+    audition || wasAuditioning.current ? FADE_SHORT_SEC : heardEntry !== null ? FADE_LONG_SEC : undefined)
+  }, [editingSoundscapes, editorSoundscape, soundscapePreferences, soundscapeChannel, heardEntry, heardPreset, audition])
   // The entry's master volume: the desktop's stand-in for the phone's media
   // volume (Joe, 2026-12-06), and the stage every whole-output fade of
   // docs/fades.md is drawn on. A run fades in LONG from its start and a
@@ -2466,15 +2474,22 @@ function App() {
   // ramps from the level reached, so a change mid-fade carries on from there.
   const runMaster = runEntry === null ? 1 : volumeGain(runEntry.mix.device ?? 1)
   const [fadingOut, setFadingOut] = useState(false)
-  const outputMaster = fadingOut ? 0 : runMaster
+  const outputMaster = audition ? volumeGain(audition.mix.device ?? 1) : fadingOut ? 0 : runMaster
   const previousRunIdRef = useRef<string | null>(null)
   useEffect(() => {
     const runId = runEntry?.id ?? null
     const runStarted = runId !== null && previousRunIdRef.current === null
     previousRunIdRef.current = runId
+    // Returning to a scheduled run should be as quick as opening the editor.
+    const returning = wasAuditioning.current
+    wasAuditioning.current = audition !== null
+    if (audition || returning) {
+      setOutputMaster(outputMaster, FADE_INSTANT_SEC)
+      return
+    }
     if (runStarted) setOutputMaster(0, FADE_INSTANT_SEC)
     setOutputMaster(outputMaster, fadingOut || runId !== null ? FADE_LONG_SEC : FADE_INSTANT_SEC)
-  }, [outputMaster, fadingOut, runEntry?.id])
+  }, [outputMaster, fadingOut, runEntry?.id, audition])
   // Something STARTING to be heard (a run beginning, the listener pressing
   // play) ends a fade-out; what was already playing as it began does not.
   const heardKey = `${regularHeard}:${runEntry?.id ?? ''}`
@@ -6592,12 +6607,11 @@ ${markdownHtml}
   // is heard, that entry's stage by id in its current settings (Neutral when
   // it was deleted), as the phone does (docs/soundkeeper-session.md). The
   // live settings stay as they were and are back when the run ends.
-  const runStageId = runEntry?.stageId ?? null
-  const playedSoundstage = useMemo<SoundstageSettings>(() => (
-    runStageId === null
-      ? liveSoundstage
-      : presetsOf(SOUNDSTAGE_KIND, soundstagePreferences).find((preset) => preset.id === runStageId)?.settings ?? NEUTRAL_SOUNDSTAGE
-  ), [runStageId, liveSoundstage, soundstagePreferences])
+  const entryStages = useMemo(() => new Map(presetsOf(SOUNDSTAGE_KIND, soundstagePreferences)
+    .map(preset => [preset.id, preset.settings])), [soundstagePreferences])
+  const stageForEntry = (entry: ScheduleEntry) => entryStages.get(entry.stageId) ?? NEUTRAL_SOUNDSTAGE
+  useSchedulePreview(audition, audition ? stageForEntry(audition) : NEUTRAL_SOUNDSTAGE, musicPlayMode)
+  const playedSoundstage = runEntry ? stageForEntry(runEntry) : liveSoundstage
   // A change of ENTRY brings its stage in over the LONG crossfade (a time
   // constant of a quarter of it reaches ~98% by its end); an edit glides short.
   const stageGlideRef = useRef<{ id: string | null; glideSec: number | undefined }>({ id: null, glideSec: undefined })

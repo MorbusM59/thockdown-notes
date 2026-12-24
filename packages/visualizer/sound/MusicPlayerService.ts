@@ -610,7 +610,20 @@ export class MusicPlayerService {
     }
   }
 
+  private previewGeneration = 0;
+
+  /** Release the editor's file even if its context or media element is still opening. */
+  clearPreview(): void {
+    this.previewGeneration++;
+    this.onEndedHandler = null;
+    this.stop();
+    if (this.starting) this.finishSettling();
+    if (this.settling) this.settleAfterFade(() => this.teardownSource());
+    else this.teardownSource();
+  }
+
   private async start(filePath: string, crossfadeSec: number): Promise<void> {
+    const generation = this.previewGeneration;
     this.finishSettling()
     this.cancelSeekFade()
     if (this.resumeAfterFailure && this.resumeAfterFailure.filePath !== filePath) this.resumeAfterFailure = null
@@ -633,6 +646,7 @@ export class MusicPlayerService {
 
     const ctx = this.ensureAudioContext();
     if (ctx.state === 'suspended') await ctx.resume();
+    if (generation !== this.previewGeneration) throw supersededError();
 
     if (!this.element) {
       const el = document.createElement('audio');
@@ -731,6 +745,7 @@ export class MusicPlayerService {
         });
     }).finally(() => { if (this.starting === el) this.starting = null; });
 
+    if (generation !== this.previewGeneration) throw supersededError();
     // A song started while the output is halted waits, cued, for the resume.
     if (this.halted) el.pause();
     this.setPlaying(true);
