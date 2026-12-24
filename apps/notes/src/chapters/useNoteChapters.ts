@@ -8,6 +8,7 @@ import type { NoteDocumentStore } from '../editorSection/noteDocumentStore'
 import { collapseSurgerySite, trimBlankLines } from './chapterExtraction'
 import { useChapterList } from './chapterLists'
 import { useInlinePillEdit } from '../shared/useInlinePillEdit'
+import { mergeIntoNote } from './mergeIntoNote'
 import type { TransitionLock } from '../shared/transitionLock'
 
 const EMPTY_STRING_SET: ReadonlySet<string> = new Set()
@@ -520,19 +521,8 @@ export function useNoteChapters(options: UseNoteChaptersOptions): UseNoteChapter
       const trimmedPrevious = previousText.replace(/\n+$/, '')
       return trimmedPrevious.length > 0 ? `${trimmedPrevious}\n\n${currentContent}` : currentContent
     }
-    let mergedText = ''
-    // The note merged INTO may be open in another slot, with typing there
-    // not yet written: merged into its live text, which that slot then shows,
-    // rather than into the database copy that slot would later write over.
-    if (noteDocuments.change(previousId, (previousText) => (mergedText = merge(previousText)))) {
-      await noteDocuments.flushSave(previousId)
-      // The chapter is deleted below: not before its text stands elsewhere.
-      if (noteDocuments.hasFailedWrite(previousId)) throw new Error('The merged note could not be saved')
-    } else {
-      const previousDoc = await window.thockdownNotes.loadNote({ id: previousId })
-      mergedText = merge(previousDoc.text)
-      await window.thockdownNotes.saveNote({ id: previousId, text: mergedText })
-    }
+    // The chapter is deleted below: not before its text stands elsewhere.
+    const mergedText = await mergeIntoNote(noteDocuments, window.thockdownNotes, previousId, merge)
 
     await window.thockdownChapters.removeChapter(menuIdentityNoteId, currentChapterNoteId)
     const isStillWanted = wantsNote(currentChapterNoteId)
