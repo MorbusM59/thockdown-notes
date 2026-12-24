@@ -1,6 +1,8 @@
 import type { EditorSelectionState, EditorTransformResult } from './EditorContract'
-import { resolveLineBounds, resolveMarkdownSelectionContext } from './MarkdownContext'
+import { isOffsetInFencedCodeBlock, resolveLineBounds, resolveMarkdownSelectionContext } from './MarkdownContext'
 import { lineStartAt } from './MarkdownTable'
+import type { MdastAstNode } from './mdastShape'
+import { parsePreviewPassage, PREVIEW_PASSAGE_MAX } from './previewParser'
 import { buildTransformResult, collapsedSelectionAt } from './TransformResult'
 
 /**
@@ -15,8 +17,29 @@ export type TextDecorationFormat = 'bold' | 'italic' | 'strikethrough'
 /** Each format's marker, the same on both sides. */
 const DECORATION_MARKERS: Record<TextDecorationFormat, string> = { bold: '**', italic: '*', strikethrough: '~~' }
 
-const WORD_CHARACTERS_BEFORE = /[\p{L}\p{M}\p{N}_]+$/u
-const WORD_CHARACTERS_AFTER = /^[\p{L}\p{M}\p{N}_]+/u
+/** What each format's passage is called in the parsed text. */
+const DECORATION_NODES: Record<TextDecorationFormat, string> = { bold: 'strong', italic: 'emphasis', strikethrough: 'delete' }
+
+const WORD_CHARACTER = /[\p{L}\p{M}\p{N}_]/u
+const WORD_CHARACTERS_AFTER = /[\p{L}\p{M}\p{N}_]*/uy
+
+/** The word `offset` stands in or beside, as far as its characters reach; `offset` alone between words. */
+function wordAround(text: string, offset: number): { start: number; end: number } {
+  WORD_CHARACTERS_AFTER.lastIndex = offset
+  WORD_CHARACTERS_AFTER.test(text)
+  const end = WORD_CHARACTERS_AFTER.lastIndex
+  let start = offset
+  while (start > 0) {
+    const before = start - (start > 1 && /[\uDC00-\uDFFF]/.test(text[start - 1]) ? 2 : 1)
+    if (!WORD_CHARACTER.test(text.slice(before, start))) break
+    start = before
+  }
+  // An underscore joins words; at a word's edge it is a mark (`__word__`).
+  let to = end
+  while (to > offset && text[to - 1] === '_') to -= 1
+  while (start < offset && text[start] === '_') start += 1
+  return { start, end: to }
+}
 
 function selectionBounds(text: string, selection: EditorSelectionState): { start: number; end: number } {
   const start = Math.max(0, Math.min(selection.start, text.length))
@@ -52,49 +75,80 @@ export function toggleWrappedMarker(text: string, selection: EditorSelectionStat
     : wrapRange(text, start, end, open, close, placeholder)
 }
 
-/**
- * The pair of `marker`s on the line that `[start, end)` stands between, by
- * where each begins, or null. A run of the marker's character is one if it is
- * the marker's length, or both emphases at once (`***`).
- */
-function enclosingMarkers(text: string, start: number, end: number, marker: string): { open: number; close: number } | null {
-  const { lineStart, lineEndExclusive } = resolveLineBounds(text, start, end)
-  const runs = text.slice(lineStart, lineEndExclusive).matchAll(marker[0] === '~' ? /\\.|~+/g : /\\.|\*+/g)
-  let open: number | null = null
-  for (const { 0: run, index } of runs) {
-    if (run[0] === '\\' || (run.length !== marker.length && run !== '***')) continue
-    const from = lineStart + index
-    if (from + run.length <= start) open = from + run.length - marker.length
-    else if (from >= end) return open === null ? null : { open, close: from }
+/** The paragraph around `[start, end)`: its lines up to the nearest blank ones, or null where that is a long way. */
+function paragraphAround(text: string, start: number, end: number): { from: number; to: number } | null {
+  let { lineStart: from, lineEndExclusive: to } = resolveLineBounds(text, start, end)
+  while (from > 0 && to - from <= PREVIEW_PASSAGE_MAX) {
+    const above = lineStartAt(text, from - 1)
+    if (text.slice(above, from).trim() === '') break
+    from = above
   }
-  return null
+  while (to < text.length && to - from <= PREVIEW_PASSAGE_MAX) {
+    const lineEnd = text.indexOf('\n', to + 1)
+    const below = lineEnd === -1 ? text.length : lineEnd
+    if (text.slice(to, below).trim() === '') break
+    to = below
+  }
+  return to - from <= PREVIEW_PASSAGE_MAX ? { from, to } : null
+}
+
+interface MarkedPassage { from: number; contentFrom: number; contentTo: number; to: number }
+
+/** The innermost passage of `format` that holds all of `[start, end)` between its marks, as the render view reads the paragraph. */
+function markedPassageAround(text: string, start: number, end: number, format: TextDecorationFormat): MarkedPassage | null {
+  const paragraph = paragraphAround(text, start, end)
+  const parsed = paragraph && parsePreviewPassage(text.slice(paragraph.from, paragraph.to))
+  if (!parsed || isOffsetInFencedCodeBlock(text, start, null)) return null
+  let found: MarkedPassage | null = null
+  const visit = (node: MdastAstNode) => {
+    const from = paragraph.from + (node.position?.start?.offset ?? 0)
+    const to = paragraph.from + (node.position?.end?.offset ?? 0)
+    if (from > start || to < end || !node.children?.length) return
+    if (node.type === DECORATION_NODES[format]) {
+      // Its marks' length, not its first child's position: an e-mail address found in the text has none.
+      const length = format === 'strikethrough' && text[from + 1] !== '~' ? 1 : DECORATION_MARKERS[format].length
+      const contentFrom = from + length
+      const contentTo = to - length
+      if (contentFrom <= start && contentTo >= end) found = { from, contentFrom, contentTo, to }
+    }
+    node.children.forEach(visit)
+  }
+  visit(parsed)
+  return found
+}
+
+/**
+ * Marks the render view does not read as marks, and a reader means as such:
+ * they hold nothing yet (the button was just pressed), or spaces at their edges.
+ */
+function isMarkedAsTyped(text: string, start: number, end: number, format: TextDecorationFormat): boolean {
+  if (start < end) {
+    const { inBold, inItalic, inStrikethrough } = resolveMarkdownSelectionContext(text, selectionOf(start, end)).inline
+    return format === 'bold' ? inBold : format === 'italic' ? inItalic : inStrikethrough
+  }
+  const mark = DECORATION_MARKERS[format][0]
+  let before = 0
+  while (before < 4 && text[start - before - 1] === mark) before += 1
+  let after = 0
+  while (after < 4 && text[end + after] === mark) after += 1
+  return before === after && (before === DECORATION_MARKERS[format].length || (mark === '*' && before === 3))
 }
 
 /** Bold, italic and strikethrough: of the selection, or of the word the caret is in. */
 export function toggleTextDecoration(text: string, selection: EditorSelectionState, format: TextDecorationFormat): EditorTransformResult {
   const marker = DECORATION_MARKERS[format]
   let { start, end } = selectionBounds(text, selection)
-  if (start === end) {
-    const { lineStart, lineEndExclusive } = resolveLineBounds(text, start, end)
-    end += WORD_CHARACTERS_AFTER.exec(text.slice(end, lineEndExclusive))?.[0].length ?? 0
-    start -= WORD_CHARACTERS_BEFORE.exec(text.slice(lineStart, start))?.[0].length ?? 0
-  }
+  if (start === end) ({ start, end } = wordAround(text, start))
 
-  const { inBold, inItalic, inStrikethrough } = resolveMarkdownSelectionContext(text, selectionOf(start, end)).inline
-  if (format === 'bold' ? inBold : format === 'italic' ? inItalic : inStrikethrough) {
-    if (isWrappedBy(text, start, end, marker, marker)) return unwrapRange(text, start, end, marker.length, marker.length)
-    // Part of a longer marked passage: the passage loses its marks. Marking
-    // the part again would only put more asterisks into it.
-    const around = enclosingMarkers(text, start, end, marker)
-    if (around) {
-      const insert = text.slice(around.open + marker.length, around.close)
-      return buildTransformResult(
-        text,
-        { from: around.open, to: around.close + marker.length, insert },
-        selectionOf(start - marker.length, end - marker.length),
-      )
-    }
+  // Part of a longer marked passage: the passage loses its marks. Marking the
+  // part again would only put more asterisks into it.
+  const passage = markedPassageAround(text, start, end, format)
+  if (passage) {
+    const shift = passage.from - passage.contentFrom
+    const insert = text.slice(passage.contentFrom, passage.contentTo)
+    return buildTransformResult(text, { from: passage.from, to: passage.to, insert }, selectionOf(start + shift, end + shift))
   }
+  if (isMarkedAsTyped(text, start, end, format) && isWrappedBy(text, start, end, marker, marker)) return unwrapRange(text, start, end, marker.length, marker.length)
   return wrapRange(text, start, end, marker, marker)
 }
 
@@ -144,15 +198,19 @@ function editLineStarts(
 /** What a line begins with before its own text: indentation and quote marks. */
 const lineLeadLength = (line: string): number => /^\s*(?:>\s*)*/.exec(line)![0].length
 
-function headingOf(line: string): { keep: number; marker: string; level: number } {
-  const keep = lineLeadLength(line)
-  const marker = /^#{1,6}(?:\s+|$)/.exec(line.slice(keep))?.[0] ?? ''
-  return { keep, marker, level: marker.trimEnd().length }
+/**
+ * A line's heading marker with the space around it. Indentation goes with it,
+ * since four spaces in front would make the heading a code block; quote marks
+ * (`quoted`) stay in front.
+ */
+function headingOf(line: string): { keep: number; removed: number; quoted: boolean; level: number } {
+  const [, quotes, space, marker = ''] = /^((?:\s*>)*)(\s*)(#{1,6}(?:\s+|$))?/.exec(line)!
+  return { keep: quotes.length, removed: space.length + marker.length, quoted: quotes !== '', level: marker.trimEnd().length }
 }
 
 const headingEdit = (line: string, level: number): LineStartEdit => {
-  const { keep, marker, level: current } = headingOf(line)
-  return { keep, removed: marker.length, insert: current === level ? '' : `${'#'.repeat(level)} ` }
+  const { keep, removed, quoted, level: current } = headingOf(line)
+  return { keep, removed, insert: (quoted ? ' ' : '') + (current === level ? '' : `${'#'.repeat(level)} `) }
 }
 
 /** Makes each selected line a heading of `level`, or plain text where it is one. */
@@ -176,15 +234,17 @@ export function toggleLineHeading(text: string, selection: EditorSelectionState,
 
 export type ListKind = 'bulleted' | 'numbered' | 'checklist'
 
-function listMarkerOf(line: string): { keep: number; marker: string; kind: ListKind | null } {
+/** `checkbox` is a numbered item's too: `1. [x] done` is one, ticked. */
+function listMarkerOf(line: string): { keep: number; length: number; kind: ListKind | null; checkbox: string } {
   const keep = lineLeadLength(line)
-  const [marker, , checkbox] = /^(?:([-*+])\s+(\[[ xX]\]\s+)?|\d+[.)]\s+)/.exec(line.slice(keep)) ?? ['']
-  return { keep, marker, kind: marker === '' ? null : /^\d/.test(marker) ? 'numbered' : checkbox ? 'checklist' : 'bulleted' }
+  const [all, digit, checkbox = ''] = /^(?:[-*+]|(\d)+[.)])\s+(\[[ xX]\]\s+)?/.exec(line.slice(keep)) ?? ['']
+  return { keep, length: all.length, kind: all === '' ? null : digit ? 'numbered' : checkbox ? 'checklist' : 'bulleted', checkbox }
 }
 
 /**
  * Makes the selected lines a list of `kind`, whatever list they were in, or
- * takes the markers away where every one of them has that kind's already.
+ * takes the markers away where every one of them has that kind's already. A
+ * ticked item stays ticked where the new kind has a box for it.
  * Blank lines are the gaps between paragraphs and stay as they are, neither
  * marked nor counted -- unless there is nothing else, most often a caret on an
  * empty line: then the button can only mean "start a list here", and the
@@ -195,7 +255,9 @@ export function toggleList(text: string, selection: EditorSelectionState, kind: 
   const { lineStart, lineEndExclusive } = resolveLineBounds(text, start, end)
   const lines = text.slice(lineStart, lineEndExclusive).split('\n')
   let number = 0
-  const nextMarker = () => (kind === 'bulleted' ? '- ' : kind === 'checklist' ? '- [ ] ' : `${number += 1}. `)
+  const nextMarker = (checkbox = '') => (
+    kind === 'bulleted' ? '- ' : kind === 'checklist' ? `- ${checkbox || '[ ] '}` : `${number += 1}. ${checkbox}`
+  )
 
   const written = lines.filter((line) => line.trim() !== '')
   if (written.length === 0) {
@@ -206,11 +268,8 @@ export function toggleList(text: string, selection: EditorSelectionState, kind: 
   const isAlreadyOne = written.every((line) => listMarkerOf(line).kind === kind)
   return editLineStarts(text, { start, end }, selection, (line) => {
     if (line.trim() === '') return null
-    const { keep, marker, kind: current } = listMarkerOf(line)
-    if (isAlreadyOne) return { keep, removed: marker.length, insert: '' }
-    // An item of a checklist keeps its mark when the lines around it join it.
-    if (kind === 'checklist' && current === kind) return null
-    return { keep, removed: marker.length, insert: nextMarker() }
+    const { keep, length, checkbox } = listMarkerOf(line)
+    return { keep, removed: length, insert: isAlreadyOne ? '' : nextMarker(checkbox) }
   })
 }
 

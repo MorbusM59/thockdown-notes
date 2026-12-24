@@ -9558,7 +9558,7 @@ ${markdownHtml}
                 playMode={musicPlayMode}
                 onPlayModeChange={setMusicPlayMode}
                 playOrder={musicPlayOrder}
-                musicChannel={runEntry !== null || musicChannel}
+                musicChannel={musicChannel}
                 onMusicChannelChange={setMusicChannel}
                 soundscapePreferences={soundscapePreferences}
                 onSoundscapePreferencesChange={setSoundscapePreferences}

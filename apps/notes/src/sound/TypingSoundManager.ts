@@ -423,11 +423,12 @@ export class TypingSoundManager {
   }
 
   // The one place a voice reaches the speakers: the dry path and the reverb
-  // send.
+  // send. With no reverb the send is left out: the convolver would work
+  // through its whole tail after every press for nothing.
   private connectToOutput(node: AudioNode): void {
     if (this.reverbDryGain && this.reverbNode) {
       node.connect(this.reverbDryGain)
-      node.connect(this.reverbNode)
+      if (this.reverbStrength > 0) node.connect(this.reverbNode)
     } else if (this.masterGain) {
       node.connect(this.masterGain)
     }

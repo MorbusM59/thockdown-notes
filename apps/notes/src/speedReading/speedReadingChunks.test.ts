@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { displayWord, nextChunk, wordStartAt } from './speedReadingChunks'
+import { countWordsFrom, displayWord, nextChunk, wordStartAt } from './speedReadingChunks'
 
 function readAll(text: string, width: number): string[] {
   const out: string[] = []
@@ -46,6 +46,13 @@ describe('nextChunk', () => {
     expect(displayWord('|')).toBe('')
     expect(displayWord('`code`')).toBe('code')
     expect(readAll('| a | b |\n![x](y)\nlast', 20)).toEqual(['a b', '', 'last'])
+  })
+
+  it('leaves out an image\'s description and a link\'s title, spaces and all', () => {
+    const text = 'see ![my old cat](&cat). and ![a b](c)![d e](f) the [good site](http://x.y "Its title"), too'
+    expect(readAll(text, 40)).toEqual(['see and the good site,', 'too'])
+    expect(countWordsFrom(text, 0)).toBe(6)
+    expect(readAll('![open [x] (y', 40)).toEqual(['x (y'])
   })
 
   it('returns null past the last word', () => {

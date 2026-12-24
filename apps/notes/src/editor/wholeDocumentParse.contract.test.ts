@@ -43,6 +43,8 @@ import ts from 'typescript'
 
 /** Every function that can parse an entire document, by module. */
 const WHOLE_DOCUMENT_PARSE_EXPORTS: Record<string, string[]> = {
+  // Not `parsePreviewPassage`, which declines a text longer than a paragraph is.
+  './previewParser': ['parsePreviewMarkdown'],
   './PreviewBlockSplit': [
     'splitMarkdownIntoPreviewBlocks',
     'splitMarkdownIntoPreviewBlocksIncremental',
@@ -73,6 +75,9 @@ const FORBIDDEN_IMPORTS = new Set(Object.values(WHOLE_DOCUMENT_PARSE_EXPORTS).fl
 const ALLOWED = new Set([
   'editor/documentFacts.worker.ts',
   'editor/documentFactsClient.ts',
+  // The two modules whose own whole-document entry points are listed above.
+  'editor/PreviewBlockSplit.ts',
+  'editor/PreviewVisibleText.ts',
   // Its own module: PreviewVisibleText's projection is what the find builder
   // is built out of, and FindReplaceEngine runs only in the worker.
   'editor/FindReplaceEngine.ts',

@@ -686,8 +686,9 @@ export class MusicPlayerService {
     const el = this.element;
 
     if (el.error) {
+      const { code } = el.error; // Letting go of the element clears its error.
       this.teardownSource();
-      throw new MissingFileError(filePath, new Error(`media error ${el.error.code}`));
+      throw new MissingFileError(filePath, new Error(`media error ${code}`));
     }
 
     this.starting = el;

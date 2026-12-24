@@ -49,6 +49,41 @@ describe('bold, italic and strikethrough', () => {
   it('marks inside another format', () => {
     expect(toggle('italic')('**foo b|ar**')).toBe('**foo *|bar|***')
   })
+
+  it('unmarks underscores, and a passage over two lines', () => {
+    expect(toggle('bold')('__foo b|ar__')).toBe('foo |bar|')
+    expect(toggle('italic')('a *b\nc |d|*')).toBe('a b\nc |d|')
+  })
+
+  it('takes no mark that is not the passage\'s', () => {
+    expect(toggle('italic')('* buy mi|lk and *bread* today')).toBe('* buy *|milk|* and *bread* today')
+    expect(toggle('italic')('my_var is *big* and wo|rd is *small*')).toBe('my_var is *big* and *|word|* is *small*')
+    expect(toggle('italic')('2 * 3 is s|ix and 4 * 5 is twenty')).toBe('2 * 3 is *|six|* and 4 * 5 is twenty')
+    expect(toggle('italic')('*see `a*b` fo|r it*')).toBe('see `a*b` |for| it')
+    expect(toggle('bold')('**use `2 ** 3` wh|en needed**')).toBe('use `2 ** 3` |when| needed')
+    expect(toggle('bold')('**a** b|c **d**')).toBe('**a** **|bc|** **d**')
+    expect(toggle('bold')('```\n**a b|c**\n```')).toBe('```\n**a **|bc|****\n```')
+  })
+
+  it('unmarks a passage that begins or ends with an address', () => {
+    expect(toggle('bold')('**a@b.co fo|r c@d.co**')).toBe('a@b.co |for| c@d.co')
+    expect(toggle('strikethrough')('~a@b.co fo|o~')).toBe('a@b.co |foo|')
+  })
+
+  it('takes marks that hold nothing away again', () => {
+    expect(toggle('bold')('a | b')).toBe('a **|** b')
+    expect(toggle('bold')('a **|** b')).toBe('a | b')
+    expect(toggle('italic')('a **|** b')).toBe('a ***|*** b')
+    expect(toggle('bold')('a ***|*** b')).toBe('a *|* b')
+    expect(toggle('bold')('a **| b |** c')).toBe('a | b | c')
+  })
+
+  it('costs no more on a long line', () => {
+    const line = `${'漢'.repeat(100_000)} wo|rd`
+    const startedAt = performance.now()
+    expect(toggle('bold')(line).endsWith(' **|word|**')).toBe(true)
+    expect(performance.now() - startedAt).toBeLessThan(1000)
+  })
 })
 
 describe('headings', () => {
@@ -69,6 +104,12 @@ describe('headings', () => {
   it('toggles back', () => {
     expect(toggle('## fo|o')).toBe('fo|o')
     expect(toggle('> ## fo|o')).toBe('> fo|o')
+  })
+
+  it('leaves no indentation in front, which would make it code', () => {
+    expect(toggle('    fo|o')).toBe('# fo|o')
+    expect(toggle('\tfoo|', 2)).toBe('## foo|')
+    expect(toggle('>     fo|o')).toBe('> # fo|o')
   })
 
   it('works on an empty first line', () => {
@@ -93,12 +134,13 @@ describe('lists', () => {
 
   it('turns one kind into another, its whole marker with it', () => {
     expect(list('bulleted')('- [x] fo|o')).toBe('- fo|o')
-    expect(list('numbered')('- [ ] fo|o')).toBe('1. fo|o')
     expect(list('checklist')('1. fo|o')).toBe('- [ ] fo|o')
   })
 
   it('keeps the marks of items already checked', () => {
     expect(list('checklist')('|- [x] done\nplain|')).toBe('|- [x] done\n- [ ] plain|')
+    expect(list('numbered')('- [x] fo|o')).toBe('1. [x] fo|o')
+    expect(list('checklist')('1. [x] fo|o')).toBe('- [x] fo|o')
   })
 
   it('keeps indentation and quotes', () => {

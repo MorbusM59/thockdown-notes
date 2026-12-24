@@ -1,18 +1,8 @@
-import { unified } from 'unified'
-import remarkParse from 'remark-parse'
-import remarkGfm from 'remark-gfm'
+import { parsePreviewMarkdown } from './previewParser'
 import type { MdastAstNode } from './mdastShape'
 import { inputLagLog, traceInputLag } from '../shared/inputLagTrace'
 
 
-
-// Parse-only: no remark-rehype/rehype-react in this pipeline, so this never
-// does any of the expensive work (hast construction, React element
-// creation) -- just enough to learn where remark itself draws top-level
-// block boundaries. Uses the same remark-gfm config as the real per-block
-// ReactMarkdown calls (PREVIEW_MARKDOWN_REMARK_PLUGINS) so the boundaries
-// this derives are guaranteed to match how each slice re-parses in isolation.
-const structuralProcessor = unified().use(remarkParse).use(remarkGfm).freeze()
 
 const DEFINITION_NODE_TYPES = new Set(['definition', 'footnoteDefinition'])
 
@@ -85,7 +75,7 @@ function parseStructuralWindow(
   text: string,
   lineCount: number,
 ): { ranges: PreviewBlockRange[]; nodes: MdastAstNode[] } {
-  const root = structuralProcessor.parse(text) as MdastAstNode
+  const root = parsePreviewMarkdown(text)
   const children = root.children ?? []
 
   if (children.length <= 1) {

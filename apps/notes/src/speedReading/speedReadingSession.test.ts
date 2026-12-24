@@ -168,3 +168,17 @@ describe('render view session', () => {
     expect((left0 - left1) / ((now - t0) / 1000)).toBeLessThan(1.04)
   })
 })
+
+it('leaves the keys typed into a field to the field', () => {
+  const field = document.body.appendChild(document.createElement('input'))
+  const session = startSpeedReadingSession({ view: 'edit', text: 'one two three', from: 0 }, { onLeave: () => {} })!
+  const press = (on: Element, pressed: string, code: string) => {
+    const event = new KeyboardEvent('keydown', { key: pressed, code, bubbles: true, cancelable: true })
+    on.dispatchEvent(event)
+    return event.defaultPrevented
+  }
+  expect([press(field, 'a', 'KeyA'), press(field, ' ', 'Space'), press(field, 'ArrowLeft', 'ArrowLeft')]).toEqual([false, false, false])
+  expect([press(document.body, 'a', 'KeyA'), press(document.body, 'ArrowLeft', 'ArrowLeft')]).toEqual([true, true])
+  session.end()
+  field.remove()
+})

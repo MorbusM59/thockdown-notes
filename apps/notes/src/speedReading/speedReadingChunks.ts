@@ -50,6 +50,29 @@ const CHUNK_ENDING = /[.,;:!?…‽⁇⁈⁉。！？、，；：،)\]}"'«»‹
 
 const isSpace = (ch: string) => ch === ' ' || ch === '\t' || ch === '\n' || ch === '\r'
 
+const IMAGE = /!\[[^\]\n]*\]\([^)\n]*\)[.,;:!?)]*(?!\[)/y
+const OPEN_LINK_TARGET = /\]\([^)]*$/
+
+/**
+ * Where the token at `pos` ends: at the next space, except that an image, whose
+ * description may hold spaces, ends behind itself (and the punctuation after it), and so does a link's target
+ * with a title in it.
+ */
+function tokenEndAt(text: string, pos: number): number {
+  IMAGE.lastIndex = pos
+  if (IMAGE.test(text)) return IMAGE.lastIndex
+  let end = pos
+  while (end < text.length && !isSpace(text[end])) end += 1
+  if (!OPEN_LINK_TARGET.test(text.slice(pos, end))) return end
+  for (let at = end; at < text.length && text[at] !== '\n'; at += 1) {
+    if (text[at] !== ')') continue
+    end = at + 1
+    while (end < text.length && !isSpace(text[end])) end += 1
+    return end
+  }
+  return end
+}
+
 /** A source token as the row shows it; empty when it is markup alone. */
 export function displayWord(raw: string): string {
   if (raw.startsWith('![')) return ''
@@ -110,8 +133,7 @@ export function nextChunk(text: string, from: number, width: number): SpeedReadi
     if (pos >= text.length) break
     if (isSpace(text[pos])) continue
 
-    let tokenEnd = pos
-    while (tokenEnd < text.length && !isSpace(text[tokenEnd])) tokenEnd += 1
+    const tokenEnd = tokenEndAt(text, pos)
     const word = displayWord(text.slice(pos, tokenEnd))
     if (word === '') {
       pos = tokenEnd
@@ -164,8 +186,7 @@ export function countWordsFrom(text: string, from: number): number {
     atLineStart = false
     if (pos >= text.length) break
     if (isSpace(text[pos])) continue
-    let tokenEnd = pos
-    while (tokenEnd < text.length && !isSpace(text[tokenEnd])) tokenEnd += 1
+    const tokenEnd = tokenEndAt(text, pos)
     if (displayWord(text.slice(pos, tokenEnd)) !== '') count += 1
     pos = tokenEnd
   }

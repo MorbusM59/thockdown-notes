@@ -39,7 +39,7 @@ Object.defineProperty(HTMLMediaElement.prototype, 'src', {
   },
 })
 
-interface Setup { slots: number[]; songs: MusicSongEntry[]; mode?: PlayMode; restore?: { id: number; positionSec: number } }
+interface Setup { slots: number[]; channel?: boolean; songs: MusicSongEntry[]; mode?: PlayMode; restore?: { id: number; positionSec: number } }
 interface Run { id: string; setId: number | null }
 
 let songs: MusicSongEntry[] = []
@@ -83,6 +83,7 @@ const controls = { setRun: (_run: Run | null) => {}, setSlots: (_slots: number[]
 function Parent({ setup }: { setup: Setup }) {
   const [slots, setSlots] = useState(setup.slots)
   const [run, setRun] = useState<Run | null>(null)
+  const [channel, setChannel] = useState(setup.channel ?? true)
   const [filter, setFilter] = useState<MusicPoolFilter>(EMPTY_POOL_FILTER)
   Object.assign(controls, { slots, setSlots, setRun, setFilter })
   const setId = run?.setId ?? null
@@ -101,7 +102,7 @@ function Parent({ setup }: { setup: Setup }) {
     reverbAmount: 0, onReverbAmountChange: nothing, reverbRoom: 0.5, onReverbRoomChange: nothing, isReverbBypassed: false, onReverbBypassedChange: nothing,
     activeSlots: slots, onActiveSlotsChange: setSlots, musicSets: none, onMusicSetsChange: nothing, poolFilter: filter, onPoolFilterChange: setFilter,
     poolTags: none, onPoolTagsChange: nothing, libraryChoice: null, onLibraryChoiceChange: nothing, playMode: setup.mode ?? 'mix', onPlayModeChange: nothing,
-    playOrder: 'folder', musicChannel: true, onMusicChannelChange: nothing, soundscapePreferences: soundscape, onSoundscapePreferencesChange: nothing,
+    playOrder: 'folder', musicChannel: channel, onMusicChannelChange: setChannel, soundscapePreferences: soundscape, onSoundscapePreferencesChange: nothing,
     soundscapeChannel: false, onSoundscapeChannelChange: nothing, scheduleHeard: run !== null, scheduleEntryId: run?.id ?? null, scheduleSetId: setId,
     onScheduleOff: nothing, onOpenDashboard: nothing, initialSongId: setup.restore?.id, initialPositionSec: setup.restore?.positionSec,
     initialWasPlaying: false, playbackStateRef: playback, onPlaybackStateChange: nothing,
@@ -129,6 +130,7 @@ Object.assign(window, {
     gain: (musicPlayerService as unknown as { gainNode: GainNode | null }).gainNode?.gain.value ?? 0,
     saved: { ...playback.current },
     slots: controls.slots,
+    channel: readNowPlaying().musicChannel,
     library: songs.map((song) => song.id),
   }),
   ready: true,

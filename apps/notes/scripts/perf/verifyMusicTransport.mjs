@@ -77,12 +77,24 @@ test('favourites on a drive that is not connected', `{ slots: [1], songs: [song(
   await act('music().jumpSong(1)', 1000)
   await expect('are passed over until a song plays', { song: 4, playing: true, sounding: 1, library: [1, 2, 3, 4, 5, 6] })
 })
+test('equal favourites on a drive that is not connected', `{ slots: [1], songs: [song(1,[1]), ...[2,3].map((id) => song(id,[1],'unreachable',10)), ...[4,5,6,7,8,9,10].map((id) => song(id,[1]))] }`, async ({ act, expect }) => {
+  await act('music().startMusic()')
+  await act('music().jumpSong(1)', 1000)
+  await expect('do not keep the others from their turn', { song: 4, playing: true, sounding: 1 })
+})
 test('sets changed during a run', `{ slots: [1, 3], songs: [song(1,[1]), song(2,[3]), song(3,[2]), song(4,[2])] }`, async ({ act, expect }) => {
   await act(`controls.setRun({ id: 'a', setId: 2 })`, 500)
   await act(`music().selectSlot(1, 'toggle')`)
   await expect('are the listener\'s own, the run playing on', { song: 3, playing: true, slots: [3] })
   await act('music().purgeMusicSet(2)', 500)
   await expect('and purging the run\'s set leaves them alone', { playing: false, slots: [3] })
+})
+test('the music channel during a run', `{ slots: [1], channel: false, songs: ${twoSets} }`, async ({ act, expect }) => {
+  await act(`controls.setRun({ id: 'a', setId: 2 })`, 500)
+  await expect('switched off, does not silence the run', { song: 3, playing: true, sounding: 1, channel: false })
+  await act('music().setMusicChannel(true)')
+  await act('music().setMusicChannel(false)', 400)
+  await expect('nor does switching it off then', { song: 3, playing: true, sounding: 1, channel: false })
 })
 test('the filter during a run', `{ slots: [1], songs: ${twoSets} }`, async ({ act, expect }) => {
   await act(`controls.setFilter({ query: 't1', enabled: true })`)

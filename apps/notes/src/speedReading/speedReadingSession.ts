@@ -26,7 +26,8 @@
  * swallowed besides, so they do not move the hidden caret. Everything else passes through and does
  * what it does anywhere: Escape switches modes (and the mode reads on in the
  * other one), F9 switches the mode off, a shortcut with a modifier is that
- * shortcut, and a click is a click.
+ * shortcut, a click is a click, and what is typed into a field beside the
+ * note (search, a tag) is that field's.
  *
  * Escape's press is also the edit view's moment to hand its position over
  * (`onLeave`): App switches modes on Escape's RELEASE, and the caret has to
@@ -36,6 +37,7 @@
  * only while something does: always in the render view, and in the edit view
  * only while Space or an arrow is held.
  */
+import { isTextEntryElement } from '@thockdown/interaction/focusOwnership'
 import { buildHoldRampPlan, holdFullTravelSec, quantizeHoldTravel, sampleHoldTravel, type HoldRampPlan } from '@thockdown/interaction/holdToAdjust'
 import { borrowAutoScrollBehavior } from '@thockdown/interaction/scrollBehaviorLock'
 import { cancelSmoothScroll } from '@thockdown/interaction/smoothScrollRegistry'
@@ -79,6 +81,11 @@ export interface SpeedReadingSessionHandlers {
 function editsText(event: KeyboardEvent): boolean {
   return event.key.length === 1 || event.key === 'Enter' || event.key === 'Tab'
     || event.key === 'Backspace' || event.key === 'Delete'
+}
+
+/** Whether a key goes to a field beside the note (search, a tag, a name), whose keys are its own. */
+function isTypedIntoField(target: EventTarget | null): boolean {
+  return target instanceof Element && isTextEntryElement(target) && !target.closest('.cm-editor')
 }
 
 const ADVANCE_CODES = new Set(['Space', 'ArrowDown'])
@@ -379,7 +386,7 @@ export function startSpeedReadingSession(
   }
 
   const onKeyDown = (event: KeyboardEvent) => {
-    if (event.isComposing || MODIFIER_KEYS.has(event.key)) return
+    if (event.isComposing || MODIFIER_KEYS.has(event.key) || isTypedIntoField(event.target)) return
     const plain = !event.ctrlKey && !event.altKey && !event.metaKey
     if (event.key === 'Escape') {
       if (!event.repeat) leave()

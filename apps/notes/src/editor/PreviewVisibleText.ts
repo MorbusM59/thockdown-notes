@@ -1,14 +1,7 @@
-import { unified } from 'unified'
-import remarkParse from 'remark-parse'
-import remarkGfm from 'remark-gfm'
+import { parsePreviewMarkdown } from './previewParser'
 import { isFlowParent, type MdastAstNode } from './mdastShape'
 
 
-
-// Same parse-only pipeline (and same remark-gfm config) PreviewBlockSplit.ts
-// uses, so what this considers "visible" is derived from exactly the tree the
-// preview pane itself renders from.
-const visibleTextProcessor = unified().use(remarkParse).use(remarkGfm).freeze()
 
 /**
  * Node types whose own `value` is what the reader actually sees. `text` is
@@ -217,7 +210,7 @@ export function projectionNeedsWholeDocumentParse(markdown: string): boolean {
 }
 
 export function buildPreviewVisibleTextProjection(markdown: string): PreviewVisibleTextProjection {
-  const root = visibleTextProcessor.parse(markdown) as MdastAstNode
+  const root = parsePreviewMarkdown(markdown)
   const accumulator = createPreviewVisibleTextAccumulator()
   appendProjectionNodes(accumulator, root.children ?? [])
   return finishPreviewVisibleTextProjection(accumulator)

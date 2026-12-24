@@ -435,13 +435,18 @@ export const AudioControls = memo(function AudioControls({
     let leftId = failedId ?? currentSongRef.current?.id ?? null
     const goneIds = new Set<number>()
     for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
-      const next = await window.thockdownAudioPlayer?.nextSong(playedPool(), leftId) ?? null
-      tracePool(() => `next (attempt ${attempt}, left #${leftId ?? '-'}, ${poolQueryText()}): ${traceSong(next)}`)
-      if (failedId !== null) {
-        failedIds.add(failedId)
-        if (await purgeMissingSong(failedId)) goneIds.add(failedId)
-        failedId = null
+      if (failedId !== null) failedIds.add(failedId)
+      let next = await window.thockdownAudioPlayer?.nextSong(playedPool(), leftId) ?? null
+      // A favoured song returns to the queue ahead of others not tried yet, and
+      // two of them would take turns for ever: the first one not tried is next.
+      if (next && failedIds.has(next.id)) {
+        const pool = await window.thockdownAudioPlayer?.getPool(playedPool()) ?? []
+        const untried = pool.find((song) => !failedIds.has(song.id))
+        if (!untried) break
+        next = await window.thockdownAudioPlayer?.chooseSong(playedPool(), next.id, untried.id) ?? null
       }
+      tracePool(() => `next (attempt ${attempt}, left #${leftId ?? '-'}, ${poolQueryText()}): ${traceSong(next)}`)
+      if (failedId !== null && await purgeMissingSong(failedId)) goneIds.add(failedId)
       if (!next) {
         // An empty pool (no active set, a filter nothing matches) pauses with the song
         // kept, from its beginning: the next play starts it again (Joe, 2026-12-17).
@@ -452,11 +457,6 @@ export const AudioControls = memo(function AudioControls({
         musicPlayerService.pause()
         markPlaying(false)
         return
-      }
-      // It failed a moment ago, but a favoured song returns to the queue ahead of others not tried yet.
-      if (failedIds.has(next.id)) {
-        leftId = next.id
-        continue
       }
       if (next.id === currentSongRef.current?.id && next.filePath === musicPlayerService.filePath) {
         // A pool of one: next is this song from its start again.
@@ -978,14 +978,15 @@ export const AudioControls = memo(function AudioControls({
   const musicChannelRef = useRef(musicChannel)
   musicChannelRef.current = musicChannel
   // The music side of the mix, as the phone's player publishes it (sound/nowPlaying.ts).
+  // A scheduled run plays whatever the channel says (docs/soundkeeper-session.md, S3).
   const publishedStartMusic = useCallback(async () => {
-    if (isPlayingRef.current || !musicChannelRef.current) return
+    if (isPlayingRef.current || !(musicChannelRef.current || scheduleRef.current.heard)) return
     await mediaActionsRef.current.handlePlayToggle()
   }, [])
   const publishedSetMusicChannel = useCallback((on: boolean) => {
     if (on === musicChannelRef.current) return
     musicChannelRef.current = on
-    if (!on) pauseMusic()
+    if (!on && !scheduleRef.current.heard) pauseMusic()
     onMusicChannelChange(on)
   }, [onMusicChannelChange, pauseMusic])
 
