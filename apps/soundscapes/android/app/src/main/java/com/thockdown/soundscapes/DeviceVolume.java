@@ -134,12 +134,14 @@ final class DeviceVolume {
      * A session, the music's or else the soundscape's, began playing the run from silence (its lock may be held):
      * next on the main thread, the run asks for the audio focus lost since
      * something last played, and the phone's volume follows the schedule.
+     * Only `alone`, with nothing playing before it, does it ask: beside
+     * something another app has silenced, it leaves that app the focus.
      */
-    static void runEntered(Context context, boolean music) {
+    static void runEntered(Context context, boolean music, boolean alone) {
         MAIN.post(() -> {
             if (music) musicBeside = false;
             else soundscapeBeside = false;
-            if (runHeard(context)) AudioConnection.get(context).runEntered();
+            if (alone && runHeard(context)) AudioConnection.get(context).runEntered();
             followSchedule(context);
         });
     }

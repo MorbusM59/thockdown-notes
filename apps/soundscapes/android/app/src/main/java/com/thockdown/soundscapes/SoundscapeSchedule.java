@@ -422,8 +422,9 @@ final class SoundscapeSchedule {
         Context app = context.getApplicationContext();
         if (!load(app).enabled) return;
         Intent intent = new Intent(app, ScheduleReceiver.class).setAction(ACTION_APPLY_STATE);
-        app.getSystemService(AlarmManager.class).setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,
-            System.currentTimeMillis() + APPLY_STATE_DELAY_MS,
+        app.getSystemService(AlarmManager.class).setExactAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP,
+            // Not by the wall clock, which may just have been changed and be changed again.
+            android.os.SystemClock.elapsedRealtime() + APPLY_STATE_DELAY_MS,
             PendingIntent.getBroadcast(app, 1, intent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
     }
 

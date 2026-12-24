@@ -302,7 +302,7 @@ function endAdd(add: SongAdd): void {
 
 /** The library reading each song through as few sources as can be; those it has no use for, of its own and of `also`, given back. */
 function settleSources(also: readonly string[]): void {
-  const merged = mergeSources(catalog, readableSources())
+  const merged = mergeSources(catalog, permitted)
   catalog = merged.catalog
   const inUse = new Set(catalog.folders.map((folder) => folder.uri))
   release([...new Set([...merged.released, ...also])].filter((uri) => !inUse.has(uri)))
@@ -326,7 +326,7 @@ function release(uris: readonly string[]): void {
 async function tidySources(native: NativeMusicPlugin): Promise<void> {
   const { held } = await native.keepSources({ uris: [] })
   permitted = held
-  if (catalog.folders.length === 0) return
+  if (catalog.folders.length === 0 && catalog.songs.length === 0) return
   const before = catalog
   settleSources(held)
   if (catalog !== before) writeCatalog()
@@ -520,7 +520,7 @@ const actions = {
   },
   async deleteMusicSet(slot: PlaylistSlot) {
     for (const add of adds) if (add.slot === slot) add.over = true
-    const deleted = deleteSet(catalog, slot)
+    const deleted = deleteSet(catalog, slot, readableSources())
     commit(deleted.catalog)
     release(deleted.released)
   },
@@ -528,12 +528,12 @@ const actions = {
     commit(setSetIcon(catalog, slot, icon))
   },
   async purgeMusicSet(slot: PlaylistSlot) {
-    const purged = purgeSet(catalog, slot)
+    const purged = purgeSet(catalog, slot, readableSources())
     commit(purged.catalog)
     release(purged.released)
   },
   async removeFromMusicSet(slot: PlaylistSlot, songIds: number[]) {
-    const removed = removeFromSet(catalog, slot, songIds)
+    const removed = removeFromSet(catalog, slot, songIds, readableSources())
     commit(removed.catalog)
     release(removed.released)
   },

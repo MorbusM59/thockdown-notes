@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { namedSong, withTagRegistry, addScanToSet, fileKeyOf, chooseSong, createSet, deleteSet, likeSong, indexSources, mergeSources, reachPick, nextSong, poolOf, removeFromSet, sanitizeCatalog, sanitizeRotation, setCounts, withPoolFilter, withPoolTag, withoutPoolTags, withSongTags, poolTagsOf, RECENT_FILTER_LIMIT, settleRotation, stepBackRotation, type CatalogSong, type MusicCatalog } from './musicLibrary';
 
+/** Every source the catalog records, as when all of them can be read. */
+const sourcesOf = (catalog: MusicCatalog) => catalog.folders.map((folder) => folder.uri);
+
 function song(id: number, setIds: number[], title = `Song ${id}`) {
   return { id, filePath: `content://music/${id}.ogg`, setIds, title, artist: '', album: '', durationSec: 0, likes: 0 };
 }
@@ -97,10 +100,10 @@ describe('the Android music library', () => {
     ]);
     expect(setCounts(scanned)[slot]).toBe(2);
     expect(scanned.songs.find((entry) => entry.filePath === 'content://new.ogg')?.id).toBe(5);
-    const deleted = deleteSet(scanned, slot);
+    const deleted = deleteSet(scanned, slot, sourcesOf(scanned));
     expect(deleted.released).toEqual(['tree://a']);
     expect(deleted.catalog.songs.map((entry) => entry.id)).toEqual([1, 2, 3, 4]);
-    expect(removeFromSet(catalog, 2, [3]).catalog.songs.map((entry) => entry.id)).toEqual([1, 2, 4]);
+    expect(removeFromSet(catalog, 2, [3], sourcesOf(catalog)).catalog.songs.map((entry) => entry.id)).toEqual([1, 2, 4]);
   });
 });
 
@@ -112,9 +115,9 @@ describe('a song picked on its own and then removed', () => {
     const once = addScanToSet(catalog, 1, uri, [uri], [facts]);
     const id = once.songs.find((entry) => entry.filePath === uri)!.id;
     const twice = addScanToSet(once, 2, uri, [uri], []);
-    const first = removeFromSet(twice, 1, [id]);
+    const first = removeFromSet(twice, 1, [id], sourcesOf(twice));
     expect(first.released).toEqual([]);
-    const last = removeFromSet(first.catalog, 2, [id]);
+    const last = removeFromSet(first.catalog, 2, [id], sourcesOf(first.catalog));
     expect(last.released).toEqual([uri]);
     expect(last.catalog.folders).toEqual(catalog.folders);
   });
@@ -123,11 +126,11 @@ describe('a song picked on its own and then removed', () => {
     const tree = 'content://com.android.externalstorage.documents/tree/primary%3AMusic';
     const both = addScanToSet(addScanToSet(catalog, 1, uri, [uri], [facts]), 2, tree, [`${tree}/document/primary%3AMusic%2Fa.mp3`], []);
     const id = both.songs.at(-1)!.id;
-    const removed = removeFromSet(both, 1, [id]);
+    const removed = removeFromSet(both, 1, [id], sourcesOf(both));
     expect(removed.released).toEqual([uri]);
     expect(removed.catalog.songs.find((entry) => entry.id === id)?.filePath).toBe(`${tree}/document/primary%3AMusic%2Fa.mp3`);
     const more = addScanToSet(removed.catalog, 2, tree, [], [{ ...facts, filePath: `${tree}/document/primary%3AMusic%2Fb.mp3`, title: 'b' }]);
-    expect(removeFromSet(more, 2, [id]).released).toEqual([]);
+    expect(removeFromSet(more, 2, [id], sourcesOf(more)).released).toEqual([]);
   });
 });
 
@@ -155,11 +158,11 @@ describe('a pick inside a folder already held', () => {
     const whole = addScanToSet(catalog, 1, music, [], [facts(`${music}/document/primary%3AMusic%2FJazz%2Fa.mp3`)]);
     const pick = reachPick(indexSources([music]), a);
     const both = addScanToSet(whole, 2, pick.source, [pick.path], []);
-    const first = deleteSet(both, 1);
+    const first = deleteSet(both, 1, sourcesOf(both));
     expect(first.released).toEqual([]);
     const song = first.catalog.songs.find((entry) => entry.filePath === pick.path)!;
     expect(song.setIds).toEqual([2]);
-    expect(removeFromSet(first.catalog, 2, [song.id]).released).toEqual([music]);
+    expect(removeFromSet(first.catalog, 2, [song.id], sourcesOf(first.catalog)).released).toEqual([music]);
   });
 
   it('gives back the permissions a whole folder makes needless', () => {
@@ -205,8 +208,8 @@ it('keeps a folder another set still reads a song through, where no path tells t
   const first = addScanToSet(catalog, 1, inner, [], [{ filePath: viaInner, title: 'a', artist: '', album: '', durationSec: 1 }]);
   const both = addScanToSet(first, 2, outer, [`${outer}/document/99`], []);
   // Read through the outer folder now: the inner one goes with its set, and the outer one with its own only once nothing needs it.
-  expect(deleteSet(both, 1).released).toEqual([inner]);
-  const deleted = deleteSet(both, 2);
+  expect(deleteSet(both, 1, sourcesOf(both)).released).toEqual([inner]);
+  const deleted = deleteSet(both, 2, sourcesOf(both));
   expect(deleted.released).toEqual([]);
   expect(deleted.catalog.folders).toContainEqual({ uri: outer, setId: 1 });
 });
@@ -216,7 +219,7 @@ it('takes songs out of a library of thousands of files at once', () => {
   const songs = Array.from({ length: 5000 }, (_, i) => ({ id: i + 1, filePath: uri(i), title: `${i}`, artist: '', album: '', durationSec: 1, likes: 0, setIds: [1] }));
   const folders = Array.from({ length: 500 }, (_, i) => ({ uri: uri(i), setId: 1 }));
   const before = performance.now();
-  const removed = removeFromSet({ ...catalog, songs, folders }, 1, [1]);
+  const removed = removeFromSet({ ...catalog, songs, folders }, 1, [1], folders.map((folder) => folder.uri));
   expect(removed.released).toEqual([uri(0)]);
   // Every source against every song took seconds; the bound only tells the two apart.
   expect(performance.now() - before).toBeLessThan(500);
@@ -319,7 +322,7 @@ describe('single files as sources', () => {
   it('moves a song still held elsewhere onto the picked file when its folder is released', () => {
     let catalog = addScanToSet(base(), 0, tree, [], [{ filePath: viaTree, title: 'a', artist: '', album: '', durationSec: 1 }]);
     catalog = addScanToSet(catalog, 1, file, [file], []);
-    const deleted = deleteSet(catalog, 0);
+    const deleted = deleteSet(catalog, 0, sourcesOf(catalog));
     expect(deleted.released).toEqual([tree]);
     expect(deleted.catalog.songs).toHaveLength(1);
     expect(deleted.catalog.songs[0]!.filePath).toBe(file);
@@ -328,7 +331,7 @@ describe('single files as sources', () => {
   it('moves a song onto a held folder when the file picked alone is released', () => {
     let catalog = addScanToSet(base(), 0, file, [], [{ filePath: file, title: 'a', artist: '', album: '', durationSec: 1 }]);
     catalog = addScanToSet(catalog, 1, tree, [viaTree], []);
-    const deleted = deleteSet(catalog, 0);
+    const deleted = deleteSet(catalog, 0, sourcesOf(catalog));
     expect(deleted.released).toEqual([file]);
     expect(deleted.catalog.songs[0]!.filePath).toBe(viaTree);
   });
@@ -372,7 +375,7 @@ it('combines sequential tag choices inside the pool and forgets personal tags wi
   const indexed = withTagRegistry(narrowed);
   expect(indexed.tagRegistry?.filter(tag => tag.kind === 'genre')).toHaveLength(1);
   expect(indexed.tagRegistry).toContainEqual({ kind: 'soundkeeper', name: 'Night drive' });
-  const removed = withTagRegistry(removeFromSet(indexed, 1, [1]).catalog);
+  const removed = withTagRegistry(removeFromSet(indexed, 1, [1], sourcesOf(indexed)).catalog);
   expect(removed.tagRegistry?.some(tag => tag.kind === 'soundkeeper')).toBe(false);
   expect(removed.tagFilters?.some(tag => tag.kind === 'soundkeeper')).toBe(false);
   expect(removed.songs.some(song => song.customTags?.length)).toBe(false);

@@ -384,15 +384,15 @@ export function moveSet(catalog: MusicCatalog, dragged: PlaylistSlot, target: Pl
  * `songIds` taken out of `slot`; a song left in no set leaves the library. A
  * folder or file none of the set's songs left is read from goes with them, and
  * is released once no set holds it: its permission is one of the few the
- * system keeps (`MusicPlugin.keepSources`).
+ * system keeps (`MusicPlugin.keepSources`). `readable`: see `mergeSources`.
  */
-export function removeFromSet(catalog: MusicCatalog, slot: PlaylistSlot, songIds: readonly number[]): { catalog: MusicCatalog; released: string[] } {
+export function removeFromSet(catalog: MusicCatalog, slot: PlaylistSlot, songIds: readonly number[], readable: readonly string[]): { catalog: MusicCatalog; released: string[] } {
   const removed = new Set(songIds);
   const songs = catalog.songs
     .map((song) => (removed.has(song.id) ? { ...song, setIds: song.setIds.filter((id) => id !== slot) } : song))
     .filter((song) => song.setIds.length > 0);
   const reads = readsAnyOf(songs.filter((song) => song.setIds.includes(slot)));
-  return withSources({ ...catalog, songs }, catalog.folders.filter((folder) => folder.setId !== slot || reads(folder.uri)));
+  return withSources({ ...catalog, songs }, catalog.folders.filter((folder) => folder.setId !== slot || reads(folder.uri)), readable);
 }
 
 /** The sources `uris` recorded for `slot`: a set's, so that they are given back with it. */
@@ -412,44 +412,44 @@ export function holdSources(catalog: MusicCatalog, slot: PlaylistSlot, uris: rea
  */
 export function mergeSources(catalog: MusicCatalog, readable: readonly string[]): { catalog: MusicCatalog; released: string[] } {
   const index = indexSources(readable);
-  const folders = new Map<string, CatalogFolder>();
-  for (const { uri, setId } of catalog.folders) {
-    const { source } = reachPick(index, uri);
-    folders.set(`${setId}|${source}`, { uri: source, setId });
-  }
-  if (folders.size === catalog.folders.length && catalog.folders.every(({ uri, setId }) => folders.has(`${setId}|${uri}`))) return { catalog, released: [] };
-  return withSources(catalog, [...folders.values()]);
+  return withSources(catalog, catalog.folders.map(({ uri, setId }) => ({ uri: reachPick(index, uri).source, setId })), readable);
 }
 
 /**
  * The catalog holding only the sources in `folders`; and those it held that
- * no set does any more, to release. The songs of a source given up are read
- * through one still held (`rehomed`); a source some song left cannot do
- * without stays, held by the song's sets.
+ * no set does any more, to release. A song whose own source is given up, was
+ * never recorded, or cannot be read (`readable`) is read through a recorded
+ * one that can be (`rehomed`). Where none reaches it, its own source stays,
+ * held by the song's sets, unless that is lost already.
  */
-function withSources(catalog: MusicCatalog, folders: readonly CatalogFolder[]): { catalog: MusicCatalog; released: string[] } {
+function withSources(catalog: MusicCatalog, folders: readonly CatalogFolder[], readable: readonly string[]): { catalog: MusicCatalog; released: string[] } {
+  const canBeRead = new Set(readable);
   const kept = new Set(folders.map((folder) => folder.uri));
-  const dropped = new Set(catalog.folders.map((folder) => folder.uri).filter((uri) => !kept.has(uri)));
-  if (dropped.size === 0) return { catalog: { ...catalog, folders: [...folders] }, released: [] };
-  const index = indexSources([...kept]);
-  const stays: CatalogFolder[] = [];
+  const held = new Set([...catalog.folders.map((folder) => folder.uri), ...readable]);
+  const index = indexSources([...kept].filter((uri) => canBeRead.has(uri)));
+  const entries = new Map(folders.map((folder) => [`${folder.setId}|${folder.uri}`, folder]));
+  let moves = false;
   const songs = catalog.songs.map((song) => {
-    if (!dropped.has(sourceOf(song.filePath))) return song;
+    const own = sourceOf(song.filePath);
+    if (kept.has(own) && canBeRead.has(own)) return song;
     const moved = rehomed(song, index);
-    if (moved === song) for (const setId of song.setIds) stays.push({ uri: sourceOf(song.filePath), setId });
+    if (moved !== song) moves = true;
+    else if (held.has(own)) for (const setId of song.setIds) entries.set(`${setId}|${own}`, { uri: own, setId });
     return moved;
   });
-  for (const { uri } of stays) dropped.delete(uri);
-  const entries = new Map([...folders, ...stays].map((folder) => [`${folder.setId}|${folder.uri}`, folder]));
-  return { catalog: { ...catalog, songs, folders: [...entries.values()] }, released: [...dropped] };
+  const recorded = [...entries.values()];
+  const inUse = new Set(recorded.map((folder) => folder.uri));
+  const released = [...new Set(catalog.folders.map((folder) => folder.uri))].filter((uri) => !inUse.has(uri));
+  const same = !moves && recorded.length === catalog.folders.length && catalog.folders.every(({ uri, setId }) => entries.has(`${setId}|${uri}`));
+  return { catalog: same ? catalog : { ...catalog, songs, folders: recorded }, released };
 }
 
 /** Every song and folder taken out of `slot`, the set kept; and the folders no set holds any more, to release. */
-export function purgeSet(catalog: MusicCatalog, slot: PlaylistSlot): { catalog: MusicCatalog; released: string[] } {
+export function purgeSet(catalog: MusicCatalog, slot: PlaylistSlot, readable: readonly string[]): { catalog: MusicCatalog; released: string[] } {
   const songs = catalog.songs
     .map((song) => ({ ...song, setIds: song.setIds.filter((id) => id !== slot) }))
     .filter((song) => song.setIds.length > 0);
-  const emptied = withSources({ ...catalog, songs }, catalog.folders.filter((folder) => folder.setId !== slot));
+  const emptied = withSources({ ...catalog, songs }, catalog.folders.filter((folder) => folder.setId !== slot), readable);
   // An emptied set cannot play: it leaves the pool (another stays when it was not the only one).
   const activeSetIds = catalog.activeSetIds.filter((id) => id !== slot);
   return { catalog: { ...emptied.catalog, libraryChoice: undefined, tagFilters: undefined, activeSetIds }, released: emptied.released };
@@ -557,8 +557,8 @@ function rehomed(song: CatalogSong, held: SourceIndex): CatalogSong {
 }
 
 /** A set deleted with its songs and folders. */
-export function deleteSet(catalog: MusicCatalog, slot: PlaylistSlot): { catalog: MusicCatalog; released: string[] } {
-  const purged = purgeSet(catalog, slot);
+export function deleteSet(catalog: MusicCatalog, slot: PlaylistSlot, readable: readonly string[]): { catalog: MusicCatalog; released: string[] } {
+  const purged = purgeSet(catalog, slot, readable);
   return { catalog: { ...purged.catalog, sets: purged.catalog.sets.filter((set) => set.slot !== slot) }, released: purged.released };
 }
 

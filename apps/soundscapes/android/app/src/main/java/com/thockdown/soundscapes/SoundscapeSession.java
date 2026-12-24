@@ -962,10 +962,11 @@ final class SoundscapeSession {
             return;
         }
         cancelPendingEnd();
+        boolean alone = !AudioOutput.anyPlaying();
         if (output == null) {
             open(scheduled);
             output.fadeFrom(0f, 1f, fadeSec);
-            DeviceVolume.runEntered(context, false);
+            DeviceVolume.runEntered(context, false, alone);
         } else if (entryToEntry && before != null && output.audibleNow() && !output.isPaused()) {
             // ENTRY TO ENTRY (docs/fades.md): one run moving on is a crossfade
             // over the whole fade, finished at the new entry's start (the event
@@ -978,10 +979,8 @@ final class SoundscapeSession {
             output.setVolume(beforeGain, 0);
             output.setVolume(outputVolume(), fadeSec / 3);
         } else {
-            // Not a run playing on, silenced by another app: its next entry leaves that app the audio focus.
-            boolean fromPause = output.isPaused();
             change(scheduled.configuration, Fades.INSTANT_SEC, Fades.SHORT_SEC, false);
-            if (fromPause) DeviceVolume.runEntered(context, false);
+            DeviceVolume.runEntered(context, false, alone);
         }
         refreshService();
     }

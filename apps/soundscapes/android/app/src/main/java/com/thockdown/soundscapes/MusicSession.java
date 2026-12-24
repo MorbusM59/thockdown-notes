@@ -661,8 +661,9 @@ final class MusicSession {
             // The listener's paused music: the run enters from silence over its fade.
             scheduledRun = true;
             scheduledSet = set;
+            boolean alone = !AudioOutput.anyPlaying();
             change(() -> scheduledChange(set, true), true, true, fadeSec, fadeSec);
-            DeviceVolume.runEntered(context, true);
+            DeviceVolume.runEntered(context, true, alone);
             return;
         }
         if (output != null) {
@@ -683,6 +684,7 @@ final class MusicSession {
             return;
         }
         if (scheduledStage == null) return;
+        boolean alone = !AudioOutput.anyPlaying();
         open();
         scheduledRun = true;
         scheduledSet = set;
@@ -698,7 +700,7 @@ final class MusicSession {
             report();
             return;
         }
-        DeviceVolume.runEntered(context, true);
+        DeviceVolume.runEntered(context, true, alone);
     }
 
     /**

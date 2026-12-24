@@ -86,6 +86,30 @@ describe('the permissions of the library', () => {
     expect(phone.held).toEqual([MUSIC])
   })
 
+  it('stay with a song whose folder around it is lost, at start and when its other set is deleted', async () => {
+    const own = `${JAZZ}/document/primary%3AMusic%2FJazz%2Fa.mp3`
+    await begin({ sets, songs: [song(1, file('a.mp3'), [101])], folders: [{ uri: MUSIC, setId: 100 }, { uri: JAZZ, setId: 100 }, { uri: file('a.mp3'), setId: 101 }] }, [JAZZ, file('a.mp3')])
+    expect(phone.held).toEqual([JAZZ])
+    expect(phone.stored?.songs.map((entry) => entry.filePath)).toEqual([own])
+    await begin({ sets, songs: [song(1, own, [100, 101])], folders: [{ uri: MUSIC, setId: 100 }, { uri: JAZZ, setId: 101 }] }, [JAZZ])
+    await player().deleteMusicSet(101)
+    await settled()
+    expect(phone.held).toEqual([JAZZ])
+    expect(phone.stored?.songs.map((entry) => entry.filePath)).toEqual([own])
+  })
+
+  it('stay at start for a song read through one that was never recorded', async () => {
+    const download = `${AT}/tree/primary%3ADownload`
+    await begin({ sets, songs: [song(1, `${JAZZ}/document/primary%3AMusic%2FJazz%2Fa.mp3`, [101])], folders: [{ uri: download, setId: 100 }] }, [JAZZ, download])
+    expect(phone.held).toEqual([JAZZ, download])
+    expect(phone.stored?.folders).toContainEqual({ uri: JAZZ, setId: 101 })
+  })
+
+  it('bring back at start a song left on a folder that is gone', async () => {
+    await begin({ sets, songs: [song(1, `${MUSIC}/document/primary%3AMusic%2FJazz%2Fa.mp3`, [101])], folders: [{ uri: JAZZ, setId: 101 }] }, [JAZZ])
+    expect(phone.stored?.songs.map((entry) => entry.filePath)).toEqual([`${JAZZ}/document/primary%3AMusic%2FJazz%2Fa.mp3`])
+  })
+
   it('make room for a folder around files held, and tell of the limit where there is none', async () => {
     await begin({ sets, songs: [song(1, file('a.mp3'), [100])], folders: [{ uri: file('a.mp3'), setId: 100 }] }, [file('a.mp3')], 1)
     phone.pick = { uri: MUSIC }
