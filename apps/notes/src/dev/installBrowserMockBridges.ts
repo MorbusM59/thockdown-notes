@@ -2043,12 +2043,12 @@ function buildSectionsBridge(storeRef: { current: BrowserMockStore }): EditorSec
     },
 
     async removeSection(id: string): Promise<EditorSectionEntry[]> {
-      return mutate((store) => {
-        if (id === DEFAULT_EDITOR_SECTION_ID) return sorted(store)
-        store.editorSections = store.editorSections.filter((section) => section.id !== id)
-        store.noteTabs = store.noteTabs.filter((tab) => tab.sectionId !== id)
-        return sorted(store)
-      })
+      if (id !== DEFAULT_EDITOR_SECTION_ID) {
+        mutate((store) => {
+          store.editorSections = store.editorSections.map((section) => (section.id === id ? { ...section, name: null } : section))
+        })
+      }
+      return id === DEFAULT_EDITOR_SECTION_ID ? this.listSections() : this.closeSlot(id)
     },
 
     async reorderSections(orderedSectionIds: string[]): Promise<EditorSectionEntry[]> {

@@ -5915,14 +5915,15 @@ ${markdownHtml}
     })
   }, [])
 
-  const persistSlotWidthsPx = useCallback(async (widthsPx: SlotWidthPx[]) => {
+  /** `sections` is what the store just reported, for which slot each section is in: a slot was opened or closed, and the renderer has yet to draw it. */
+  const persistSlotWidthsPx = useCallback(async (sections: readonly EditorSectionEntry[], widthsPx: SlotWidthPx[]) => {
     const sectionsApi = window.thockdownSections
     if (!sectionsApi) return null
     const totalWidthPx = widthsPx.reduce((sum, entry) => sum + entry.widthPx, 0)
-    const positionById = slotPositionBySectionIdRef.current
+    const positionById = new Map(sections.map((entry) => [entry.id, entry.position]))
     const widths = widthsPx.flatMap((entry) => {
-      const position = positionById.get(entry.id)
-      if (position === undefined) return []
+      const position = positionById.get(entry.id) ?? null
+      if (position === null) return []
       return [{
         position,
         widthFraction: totalWidthPx > 0 ? entry.widthPx / totalWidthPx : null,
@@ -5977,7 +5978,7 @@ ${markdownHtml}
       markSectionActive(created.id)
     }
 
-    const finalized = await persistSlotWidthsPx(widthsWithNew)
+    const finalized = await persistSlotWidthsPx(updated, widthsWithNew)
     if (finalized) {
       applyResolvedSections(finalized)
     }
@@ -6093,7 +6094,7 @@ ${markdownHtml}
     })
   }, [persistReviewGutterVisibility])
 
-  const handleCloseSlot = useCallback(async (sectionId: string) => {
+  const removeSlot = useCallback(async (sectionId: string, how: 'closeSlot' | 'removeSection') => {
     const sectionsApi = window.thockdownSections
     if (!sectionsApi) return
 
@@ -6110,7 +6111,7 @@ ${markdownHtml}
     )
     syncFixedWidthsToComputed(updatedWidths, [sectionId])
 
-    const updated = await sectionsApi.closeSlot(sectionId)
+    const updated = await sectionsApi[how](sectionId)
     sectionRegistryRef.current.delete(sectionId)
     pruneReviewGutterVisibility(sectionId)
 
@@ -6128,11 +6129,12 @@ ${markdownHtml}
     )))
     setActiveSectionId((previous) => (previous === sectionId ? nextSections[0].id : previous))
 
-    const finalized = await persistSlotWidthsPx(updatedWidths)
+    const finalized = await persistSlotWidthsPx(updated, updatedWidths)
     if (finalized) {
       applyResolvedSections(finalized)
     }
   }, [applyResolvedSections, fixedWidthPxBySectionId, measureSlotWidthsPx, persistSlotWidthsPx, pruneReviewGutterVisibility, syncFixedWidthsToComputed])
+  const handleCloseSlot = useCallback((sectionId: string) => removeSlot(sectionId, 'closeSlot'), [removeSlot])
 
   const handleCloseSlotLeft = useCallback(async (promotedSectionId: string, leftSectionId: string) => {
     setActiveSectionId(promotedSectionId)
@@ -6149,49 +6151,10 @@ ${markdownHtml}
   // Permanently deletes a named section -- its row and any pinned tabs --
   // triggered by the section picker's right-click-then-left-click confirm
   // gesture. Unlike closeSlot (which only parks a named section so it can be
-  // swapped back in later), this actually removes it for good. Reuses the
-  // same close-time width redistribution as handleCloseSlot for the
-  // uncommon case where the deleted section happens to be occupying a
-  // visible slot right now; computeSlotWidthsForCloseFlexAware is a
-  // no-op when the id isn't currently placed, which covers the common case
-  // (deleting a parked section straight out of the picker).
-  const handleDeleteSection = useCallback(async (sectionId: string) => {
-    const sectionsApi = window.thockdownSections
-    if (!sectionsApi) return
-
-    // Same checkpoint as handleCloseSlot: the note itself may live on
-    // (only this section slot is being removed), so its cursor/scroll
-    // position is still worth persisting before the editor unloads.
-    void sectionRegistryRef.current.get(sectionId)?.persistActiveNoteEditModeStateNow()
-
-    const currentWidthsPx = measureSlotWidthsPx()
-    const updatedWidths = computeSlotWidthsForCloseFlexAware(
-      currentWidthsPx,
-      sectionId,
-      new Set(fixedWidthPxBySectionId.keys()),
-    )
-    syncFixedWidthsToComputed(updatedWidths, [sectionId])
-
-    const updated = await sectionsApi.removeSection(sectionId)
-    sectionRegistryRef.current.delete(sectionId)
-
-    const totalWidthPx = updatedWidths.reduce((sum, entry) => sum + entry.widthPx, 0)
-    const fractionById = new Map(updatedWidths.map((entry) => [
-      entry.id,
-      totalWidthPx > 0 ? entry.widthPx / totalWidthPx : null,
-    ]))
-    const nextSections = applyResolvedSections(updated.map((entry) => (
-      fractionById.has(entry.id)
-        ? { ...entry, widthFraction: fractionById.get(entry.id) ?? entry.widthFraction }
-        : entry
-    )))
-    setActiveSectionId((previous) => (previous === sectionId ? nextSections[0].id : previous))
-
-    const finalized = await persistSlotWidthsPx(updatedWidths)
-    if (finalized) {
-      applyResolvedSections(finalized)
-    }
-  }, [applyResolvedSections, fixedWidthPxBySectionId, measureSlotWidthsPx, persistSlotWidthsPx, syncFixedWidthsToComputed])
+  // swapped back in later), this actually removes it for good. A section
+  // shown in a slot right now closes that slot; for a parked one, the usual
+  // case, the widths stay as they are.
+  const handleDeleteSection = useCallback((sectionId: string) => removeSlot(sectionId, 'removeSection'), [removeSlot])
 
   // Fetched fresh each time the identity tab's right-click menu opens,
   // rather than kept as ongoing state -- named-but-parked sections (not in

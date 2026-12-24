@@ -1580,7 +1580,11 @@ export class DatabaseService {
       // is only the permanent-delete path for collections in the picker.
       return this.listEditorSections();
     }
-    db.prepare('DELETE FROM editor_sections WHERE id = ?').run(id);
+    // Without a name, closing its slot deletes it, and takes the slot's row and position with it.
+    db.transaction(() => {
+      db.prepare('UPDATE editor_sections SET name = NULL WHERE id = ?').run(id);
+      this.closeSectionSlot(id);
+    })();
     return this.listEditorSections();
   }
 

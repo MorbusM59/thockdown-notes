@@ -75,24 +75,26 @@ export function loadDictionaryWords(id: string): void {
   void api()?.listWords(id).then((words) => setWords(id, words), () => { wordsAsked.delete(id); });
 }
 
-/** Adds words to a dictionary, and to its listed words when they have been read. */
-export async function addDictionaryWords(id: string, words: readonly string[]): Promise<void> {
-  if (words.length === 0 || !await api()?.addWords(id, [...words]).catch(() => false)) return;
+/** Adds words to a dictionary, and to its listed words when they have been read. False when they could not be added. */
+export async function addDictionaryWords(id: string, words: readonly string[]): Promise<boolean> {
+  if (words.length === 0) return true;
+  if (!await api()?.addWords(id, [...words]).catch(() => false)) return false;
   const known = snapshot.words.get(id);
   if (known) {
     const present = new Set(known);
     setWords(id, [...known, ...words.filter((word) => !present.has(word))]);
   }
   spellCheckClient.dictionaryChanged(id, { add: words, remove: [] });
+  return true;
 }
 
 /** Adds every word in `text` (split on white space): what the dock's field takes. */
-export function addDictionaryText(id: string, text: string): Promise<void> {
+export function addDictionaryText(id: string, text: string): Promise<boolean> {
   return addDictionaryWords(id, wordsFromText(text));
 }
 
 /** Ctrl+D: words the checker did not recognise, into the user dictionary. */
-export function addToUserDictionary(words: readonly string[]): Promise<void> {
+export function addToUserDictionary(words: readonly string[]): Promise<boolean> {
   return addDictionaryWords(USER_DICTIONARY_ID, words);
 }
 

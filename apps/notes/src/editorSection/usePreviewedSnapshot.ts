@@ -1,21 +1,43 @@
-import { useState } from 'react'
-import type { Dispatch, SetStateAction } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import type { NoteSnapshotRecord } from '../editor/useNoteSnapshots'
 
 export interface UsePreviewedSnapshotResult {
-  /** null = showing live text; otherwise the ID of the specific Time Machine snapshot this section is displaying. */
-  previewedSnapshotId: number | null
-  setPreviewedSnapshotId: Dispatch<SetStateAction<number | null>>
+  /** The Time Machine snapshot this section shows in place of the live text; null shows the live text. */
+  previewedSnapshot: NoteSnapshotRecord | null
+  /**
+   * Shows a snapshot, or the live text (null). With `ready`, once that is done
+   * and only if nothing else was asked for in the meantime: another snapshot,
+   * the live text, another note.
+   */
+  showSnapshot: (snapshot: NoteSnapshotRecord | null, ready?: Promise<void>) => void
 }
 
 /**
- * Which snapshot (or live text) a section is currently displaying, driven by
- * Time Machine browsing (clicking the timeline, the present-state circle,
- * hold-to-branch). Not
- * referenced by buildMenuStateSnapshot, so this doesn't need the
- * ref-mirror pattern used for chapterBarMode.
+ * Which snapshot a section shows, driven by Time Machine browsing.
+ *
+ * Held as the snapshot itself, never as an id to look up: a list of snapshots
+ * is fetched, and can be another note's or be missing the one named. The
+ * editor then showed the live text while everything asking whether a snapshot
+ * was up was told yes, so what was typed was neither shown elsewhere nor
+ * saved. A snapshot of another note than the section's shows nothing.
  */
-export function usePreviewedSnapshot(sectionId: string): UsePreviewedSnapshotResult {
-  void sectionId
-  const [previewedSnapshotId, setPreviewedSnapshotId] = useState<number | null>(null)
-  return { previewedSnapshotId, setPreviewedSnapshotId }
+export function usePreviewedSnapshot(activeNoteId: string | null): UsePreviewedSnapshotResult {
+  const [chosen, setChosen] = useState<NoteSnapshotRecord | null>(null)
+  const requestRef = useRef(0)
+
+  const showSnapshot = useCallback((snapshot: NoteSnapshotRecord | null, ready?: Promise<void>) => {
+    const request = ++requestRef.current
+    if (!ready) {
+      setChosen(snapshot)
+      return
+    }
+    void ready.then(() => {
+      if (request === requestRef.current) setChosen(snapshot)
+    })
+  }, [])
+
+  // So that coming back to the note shows its live text.
+  useEffect(() => showSnapshot(null), [activeNoteId, showSnapshot])
+
+  return { previewedSnapshot: chosen !== null && chosen.noteId === activeNoteId ? chosen : null, showSnapshot }
 }

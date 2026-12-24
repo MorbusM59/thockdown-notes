@@ -271,16 +271,24 @@ export function spellCheckExtension(options: SpellCheckExtensionOptions): Extens
       const text = index < 0 ? mode.original : mode.suggestions[index];
       const head = this.view.state.selection.main.head;
       const to = mode.from + text.length;
-      const delta = to - mode.to;
       // A caret after the word keeps its place in the text; one inside it goes to its end.
-      const anchor = head >= mode.to ? head + delta : head > mode.from ? to : head;
-      this.suggesting = { ...mode, to, index, caret: anchor };
-      this.view.dispatch({
+      const anchor = head >= mode.to ? head + to - mode.to : head > mode.from ? to : head;
+      const swap = this.view.state.update({
         changes: { from: mode.from, to: mode.to, insert: text },
         selection: { anchor },
         annotations: suggestionSwap.of(true),
         userEvent: 'spellSuggest',
       });
+      // Read off the finished edit: a swap in a heading also changes the
+      // note's table of contents, which stands above it (tableOfContentsUpkeep.ts).
+      this.suggesting = {
+        ...mode,
+        from: swap.changes.mapPos(mode.from, -1),
+        to: swap.changes.mapPos(mode.to, 1),
+        index,
+        caret: swap.newSelection.main.head,
+      };
+      this.view.dispatch(swap);
     }
 
     endSuggesting() {

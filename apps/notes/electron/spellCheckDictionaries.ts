@@ -81,16 +81,33 @@ export function pairsInArchive(archivePath: string, data: Uint8Array): Pair[] {
   return pairs
 }
 
-/** Decodes a dictionary's files: in the encoding the `SET` line of its `.aff` names, ISO 8859-1 without one (Hunspell's own rule). */
-function dictionaryDecoder(aff: Uint8Array | null): TextDecoder {
-  const named = /^SET[ \t]+(\S+)/m.exec(new TextDecoder('latin1').decode(aff ?? new Uint8Array()))?.[1] ?? 'ISO-8859-1'
-  // Hunspell writes `ISO8859-1` and `microsoft-cp1251` for what the web names `iso-8859-1` and `windows-1251`.
-  const label = named.replace(/^ISO-?8859/i, 'iso-8859').replace(/^(?:microsoft-)?cp-?125/i, 'windows-125')
+const SET_LINE = /^SET[ \t]+(\S+).*$/m
+
+/** The encoding of a dictionary's files: what the `SET` line of its `.aff` names, ISO 8859-1 without one (Hunspell's own rule). */
+function dictionaryDecoder(aff: Uint8Array): TextDecoder {
+  const named = SET_LINE.exec(new TextDecoder('latin1').decode(aff))?.[1] ?? 'ISO-8859-1'
+  // Hunspell writes `ISO8859-1`, `microsoft-cp1251` and `TIS620-2533` for what the web names `iso-8859-1`, `windows-1251` and `tis-620`.
+  const label = named.replace(/^ISO-?8859/i, 'iso-8859').replace(/^(?:microsoft-)?cp-?125/i, 'windows-125').replace(/^TIS-?620.*/i, 'tis-620')
   try {
     return new TextDecoder(label)
   } catch {
     return new TextDecoder()
   }
+}
+
+/**
+ * A pair as UTF-8, whatever it was written in: the checker's words are UTF-8,
+ * and this build of Hunspell compares them with the dictionary's bytes as
+ * they are. An affix flag is one byte unless the `.aff` says otherwise, so one
+ * outside ASCII, now several bytes, is declared a character (`FLAG UTF-8`).
+ */
+export function pairAsUtf8(aff: Uint8Array, dic: Uint8Array): { aff: Uint8Array; dic: Uint8Array } {
+  const decoder = dictionaryDecoder(aff)
+  if (decoder.encoding === 'utf-8') return { aff, dic }
+  const encoder = new TextEncoder()
+  const rules = decoder.decode(aff).replace(SET_LINE, '')
+  const flags = /^FLAG[ \t]/m.test(rules) ? '' : 'FLAG UTF-8\n'
+  return { aff: encoder.encode(`SET UTF-8\n${flags}${rules}`), dic: encoder.encode(decoder.decode(dic)) }
 }
 
 function bundledFolder(id: string): string | null {
@@ -209,7 +226,7 @@ export class SpellCheckDictionaries {
         fs.readFile(path.join(folder, 'index.aff')),
         fs.readFile(path.join(folder, 'index.dic')),
       ])
-      return { aff: new Uint8Array(aff), dic: new Uint8Array(dic), ...edits }
+      return { ...pairAsUtf8(new Uint8Array(aff), new Uint8Array(dic)), ...edits }
     } catch {
       return null
     }
@@ -219,7 +236,7 @@ export class SpellCheckDictionaries {
     const files = await this.read(id)
     if (!files) return []
     const removed = new Set(files.removed)
-    const words = new Set(files.dic ? stemsOfDic(dictionaryDecoder(files.aff).decode(files.dic)).filter((word) => !removed.has(word)) : [])
+    const words = new Set(files.dic ? stemsOfDic(new TextDecoder().decode(files.dic)).filter((word) => !removed.has(word)) : [])
     for (const word of files.added) words.add(word)
     return [...words]
   }

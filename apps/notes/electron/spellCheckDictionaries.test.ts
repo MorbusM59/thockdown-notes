@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { zipSync } from 'fflate'
+import { loadModule } from 'hunspell-asm/dist/cjs/index.js'
 import { describe, expect, it } from 'vitest'
 import { dictionaryStem, installedDictionaryId, SpellCheckDictionaries } from './spellCheckDictionaries'
 
@@ -34,6 +35,23 @@ describe('SpellCheckDictionaries', () => {
     expect((await fresh.list()).find((entry) => entry.id === 'en')?.label).toBe('English')
     expect(await service.reset('it_it')).toBe(true)
     expect((await service.list()).map((entry) => entry.id)).not.toContain('it_it')
+  })
+
+  it('serves a pair in another encoding so that Hunspell knows its words', async () => {
+    const source = mkdtempSync(path.join(tmpdir(), 'dict-src-'))
+    // Two flags outside ASCII, whose first byte is the same in UTF-8.
+    writeFileSync(path.join(source, 'fr.aff'), Buffer.from('SET ISO8859-1\nTRY e\u00e9\nSFX \u00e9 Y 1\nSFX \u00e9 0 s .\nSFX \u00e8 Y 1\nSFX \u00e8 0 x .\n', 'latin1'))
+    writeFileSync(path.join(source, 'fr.dic'), Buffer.from('2\ncaf\u00e9/\u00e9\nna\u00efve/\u00e8\n', 'latin1'))
+    const service = new SpellCheckDictionaries(mkdtempSync(path.join(tmpdir(), 'dicts-')))
+    const [{ id }] = await service.install([path.join(source, 'fr.dic')])
+    expect(await service.listWords(id)).toEqual(['caf\u00e9', 'na\u00efve'])
+
+    const files = (await service.read(id))!
+    const factory = await loadModule()
+    const hunspell = factory.create(factory.mountBuffer(files.aff!, 'fr.aff'), factory.mountBuffer(files.dic!, 'fr.dic'))
+    const known = ['caf\u00e9', 'caf\u00e9s', 'na\u00efvex', 'caf\u00e9x', 'na\u00efves'].filter((word) => hunspell.spell(word))
+    expect(known).toEqual(['caf\u00e9', 'caf\u00e9s', 'na\u00efvex'])
+    expect(hunspell.suggest('cafe')).toEqual(['caf\u00e9'])
   })
 
   it('takes a pair picked together whatever its folder, and names index files after their folder', async () => {

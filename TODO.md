@@ -53,21 +53,6 @@
 
 Found by reading the code; each is checked against a failing test before it is fixed, and its line is deleted when the fix lands.
 
-**Data loss**
-- [ ] Clicking a dot on the timeline just after switching notes can leave the slot showing live text that takes typing but neither shows nor saves it. (`useNoteSnapshotTimeline.ts`, `useNoteSnapshots.ts`, `useEditorSectionMount.ts`)
-- [ ] A second Shift+Space on a word in a heading writes at the wrong place when the note has a table of contents above it. (`spellCheckExtension.ts`)
-- [ ] An imported dictionary that is not UTF-8 marks correct words and suggests garbage. (`spellCheck.worker.ts`)
-
-**Wrong state**
 - [ ] Needs Joe's decision (images on a network share are shown on purpose today). On Windows, a note naming an image or file on another computer (`\\host\share`, `file://host/`) makes Windows contact it, with remote images off. (`main.ts`, `serveLocalImage`; `networkIsolation.ts`)
-- [ ] Opening or closing a slot gives the stored widths to the wrong panes. (`App.tsx`, `persistSlotWidthsPx`)
-- [ ] Merging neighboring snapshots can delete the from-disk one an external note is compared with. (`useNoteSnapshotTimeline.ts`, `databaseService.ts`)
-- [ ] Leaving a note while an old version is shown saves that version's scroll position as the note's. (`EditorSection.tsx`)
-- [ ] Returning to the present can be undone by a click on the timeline that was still waiting. (`useNoteSnapshotTimeline.ts`)
-
-**Smaller**
-- [ ] Computing suggestions holds up the spell checker for a page of unknown words. (`spellCheck.worker.ts`)
-- [ ] Adding words to a dictionary clears the field even when it failed. (`DictionaryPanel.tsx`)
-- [ ] Deleting a slot leaves its width row and gutter settings behind, and gaps in the positions. (`databaseService.ts`)
 - [ ] `npm audit` reports 31 advisories, Vite's dev server among them (a lockfile change, so it goes through a PR).
 

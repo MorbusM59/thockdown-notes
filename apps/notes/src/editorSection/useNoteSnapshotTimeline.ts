@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { MutableRefObject } from 'react'
-import { useNoteSnapshots } from '../editor/useNoteSnapshots'
+import { useNoteSnapshots, type NoteSnapshotRecord } from '../editor/useNoteSnapshots'
 import type { PlacedSnapshot } from '../editor/SnapshotTimelineCurve'
 import { ZERO_EDITOR_SELECTION, ZERO_PERSISTED_VIEWPORT, type EditRestoreSnapshot } from '../editor/EditRestoreMath'
 import { DEFAULT_EDITOR_SECTION_ID } from '../shared/sections'
@@ -11,7 +11,14 @@ function normalizeForComparison(text: string): string {
   return text.replace(/\r\n/g, '\n').replace(/[ \t]+$/gm, '')
 }
 
-function computeSnapshotsToDelete(
+/**
+ * The snapshots standing so close to a newer one on the rail that they are
+ * folded into it. Never the newest record of an external note's file: it is
+ * what the note is compared with to tell whether it has unsaved changes
+ * (databaseService.ts's getLatestFromDiskSnapshot, which likewise means the
+ * one recorded last, whatever its time says).
+ */
+export function computeSnapshotsToDelete(
   placements: readonly PlacedSnapshot[],
   trackLengthPx: number,
   automaticOnly: boolean,
@@ -69,7 +76,8 @@ function computeSnapshotsToDelete(
     toDelete.push(candidate.id)
   }
 
-  return toDelete
+  const fileBaselineId = Math.max(...placements.map((placement) => (placement.isFromDisk ? placement.id : -1)))
+  return toDelete.filter((id) => id !== fileBaselineId)
 }
 
 export interface UseNoteSnapshotTimelineOptions {
@@ -83,11 +91,12 @@ export interface UseNoteSnapshotTimelineOptions {
    * useEditorSectionMount, declared before this hook, reads it too.
    */
   previewedSnapshotContentRef: MutableRefObject<string | null>
-  previewedSnapshotId: number | null
-  setPreviewedSnapshotId: (id: number | null) => void
+  /** usePreviewedSnapshot's. */
+  previewedSnapshot: NoteSnapshotRecord | null
+  showSnapshot: (snapshot: NoteSnapshotRecord | null, ready?: Promise<void>) => void
   captureEditModeSnapshotFromEditor: (noteId: string) => EditRestoreSnapshot | null
-  /** Resolves the canonical BLOCK for whichever content is currently on screen -- live note or a previewed snapshot. Used to persist a Timeline snapshot's own position when leaving it (see docs/editor-contract.md's Viewport Model section). */
-  captureCurrentAnchorBlockIndex: () => Promise<number | null>
+  /** Saves the shown snapshot's own position before it is left (see docs/editor-contract.md's Viewport Model section). */
+  savePreviewedSnapshotPosition: () => Promise<boolean>
   flushPendingSaveNow: () => Promise<void>
   applyEditRestoreSnapshot: (
     snapshot: EditRestoreSnapshot,
@@ -111,10 +120,10 @@ export function useNoteSnapshotTimeline({
   readEditorText,
   editorTextVersion,
   previewedSnapshotContentRef,
-  previewedSnapshotId,
-  setPreviewedSnapshotId,
+  previewedSnapshot,
+  showSnapshot,
   captureEditModeSnapshotFromEditor,
-  captureCurrentAnchorBlockIndex,
+  savePreviewedSnapshotPosition,
   flushPendingSaveNow,
   applyEditRestoreSnapshot,
   editModeSnapshotByNoteIdRef,
@@ -129,23 +138,17 @@ export function useNoteSnapshotTimeline({
   const { latestSnapshotContent, refresh: refreshSnapshots } = noteSnapshots
   const lastAutoCompactNoteIdRef = useRef<string | null>(null)
 
-  // Leaving a note (or its history disappearing from under us, e.g. after a
-  // retention pass or a delete) should never leave the UI pointed at a
-  // snapshot id that no longer applies to the note now on screen.
   useEffect(() => {
-    setPreviewedSnapshotId(null)
     setTimelineCurveConstant(16)
-  }, [activeNoteId, setPreviewedSnapshotId])
+  }, [activeNoteId])
 
   // What the section DISPLAYS: the previewed snapshot's content while one is
   // being browsed, otherwise the live text. Published as a reader and a key
   // rather than as a string, for useDisplayedNoteText.ts's reason. The ref is
   // written during render (not in an effect) so everything reading it on
-  // this commit sees the snapshot that `previewedSnapshotId` names.
-  const previewedSnapshot = previewedSnapshotId !== null
-    ? noteSnapshots.snapshotsById.get(previewedSnapshotId)
-    : undefined
-  const isPreviewingSnapshot = previewedSnapshot !== undefined
+  // this commit sees the snapshot that is shown.
+  const isPreviewingSnapshot = previewedSnapshot !== null
+  const previewedSnapshotId = previewedSnapshot?.id ?? null
   previewedSnapshotContentRef.current = previewedSnapshot?.content ?? null
   const readDisplayedText = useCallback(
     () => previewedSnapshotContentRef.current ?? readEditorText(),
@@ -160,32 +163,29 @@ export function useNoteSnapshotTimeline({
    */
   const displayedTextKey = previewedSnapshot ? `snapshot:${previewedSnapshot.id}` : `live:${editorTextVersion}`
 
+  const { snapshotsById } = noteSnapshots
   const handleNavigateSnapshot = useCallback((snapshotId: number | null) => {
+    const snapshot = snapshotId === null ? null : snapshotsById.get(snapshotId)
+    if (snapshot === undefined) return
     // Capture exactly where the user was in the live document before
     // switching away from it -- this is the position "return to present"
     // restores. Only meaningful when actually leaving live editing.
-    if (previewedSnapshotId === null && activeNoteId) {
+    if (!isPreviewingSnapshot && activeNoteId) {
       captureEditModeSnapshotFromEditor(activeNoteId)
-    } else if (previewedSnapshotId !== null) {
+    } else {
       // Leaving a historical snapshot -- whether for another snapshot or
       // back to present -- persists that snapshot's own canonical BLOCK
       // first, mirroring the live note's leave-editor persistence (see
       // docs/editor-contract.md's Viewport Model section). A Timeline
       // snapshot maintains its position independently of the live note's.
-      void captureCurrentAnchorBlockIndex().then((anchorBlockIndex) => {
-        if (anchorBlockIndex !== null) {
-          void window.thockdownNotes?.saveSnapshotAnchor({ snapshotId: previewedSnapshotId, anchorBlockIndex })
-        }
-      })
+      void savePreviewedSnapshotPosition()
     }
 
     // Flush any in-flight edit before switching the editor's content out from
     // under the user -- scrubbing history should never silently drop an
     // unsaved edit to the live document.
-    void flushPendingSaveNow().then(() => {
-      setPreviewedSnapshotId(snapshotId)
-    })
-  }, [flushPendingSaveNow, previewedSnapshotId, activeNoteId, captureCurrentAnchorBlockIndex, captureEditModeSnapshotFromEditor, setPreviewedSnapshotId])
+    showSnapshot(snapshot, flushPendingSaveNow())
+  }, [flushPendingSaveNow, isPreviewingSnapshot, activeNoteId, savePreviewedSnapshotPosition, captureEditModeSnapshotFromEditor, showSnapshot, snapshotsById])
 
   const compactAutomaticSnapshots = useCallback(async () => {
     if (!activeNoteId || timelineTrackLengthPx <= 0 || noteSnapshots.placements.length < 2 || !window.thockdownNotes) return
@@ -199,17 +199,16 @@ export function useNoteSnapshotTimeline({
 
     await noteSnapshots.refresh()
     if (previewedSnapshotId !== null && compactDeletes.includes(previewedSnapshotId)) {
-      setPreviewedSnapshotId(null)
+      showSnapshot(null)
     }
-  }, [activeNoteId, noteSnapshots, previewedSnapshotId, timelineTrackLengthPx, setPreviewedSnapshotId])
+  }, [activeNoteId, noteSnapshots, previewedSnapshotId, timelineTrackLengthPx, showSnapshot])
 
   const handleCreateManualSnapshot = useCallback(async () => {
+    // The save point is of the live text, so that is what is shown.
+    showSnapshot(null)
     await noteSnapshots.createManualSnapshot()
     await compactAutomaticSnapshots()
-    if (previewedSnapshotId !== null) {
-      setPreviewedSnapshotId(null)
-    }
-  }, [compactAutomaticSnapshots, noteSnapshots, previewedSnapshotId, setPreviewedSnapshotId])
+  }, [compactAutomaticSnapshots, noteSnapshots, showSnapshot])
 
   const handleMergeAdjacentSnapshots = useCallback(async () => {
     if (!activeNoteId || timelineTrackLengthPx <= 0 || noteSnapshots.placements.length < 2 || !window.thockdownNotes) return
@@ -222,9 +221,9 @@ export function useNoteSnapshotTimeline({
 
     await noteSnapshots.refresh()
     if (previewedSnapshotId !== null && toDelete.includes(previewedSnapshotId)) {
-      setPreviewedSnapshotId(null)
+      showSnapshot(null)
     }
-  }, [activeNoteId, noteSnapshots, previewedSnapshotId, timelineTrackLengthPx, setPreviewedSnapshotId])
+  }, [activeNoteId, noteSnapshots, previewedSnapshotId, timelineTrackLengthPx, showSnapshot])
 
   useEffect(() => {
     if (!activeNoteId || isPreviewingSnapshot || isViewingEphemeralAutoChapter || isViewingTimelessNote) return
@@ -264,17 +263,14 @@ export function useNoteSnapshotTimeline({
   }, [activeNoteId, editorTextVersion, latestSnapshotContent, noteSnapshots.placements, refreshSnapshots, isPreviewingSnapshot, timelineTrackLengthPx, readEditorText, isViewingEphemeralAutoChapter, isViewingTimelessNote])
 
   const handleReturnToPresent = useCallback(() => {
-    if (previewedSnapshotId !== null) {
+    if (isPreviewingSnapshot) {
       // Leaving this snapshot for the present -- persist its own canonical
       // BLOCK first, same as handleNavigateSnapshot, so it's restored to
       // the same spot next time it's opened.
-      void captureCurrentAnchorBlockIndex().then((anchorBlockIndex) => {
-        if (anchorBlockIndex !== null) {
-          void window.thockdownNotes?.saveSnapshotAnchor({ snapshotId: previewedSnapshotId, anchorBlockIndex })
-        }
-      })
-      setPreviewedSnapshotId(null)
+      void savePreviewedSnapshotPosition()
     }
+    // Also while the live text is still shown: a snapshot may be about to be.
+    showSnapshot(null)
 
     // Ensure the editor is returned to edit mode even when the note text
     // itself didn't change (e.g. the selected snapshot was identical to
@@ -292,13 +288,13 @@ export function useNoteSnapshotTimeline({
         { restoreFullSelection: Boolean(cached), focusAfterApply: true },
       )
     }
-  }, [previewedSnapshotId, activeNoteId, applyEditRestoreSnapshot, captureCurrentAnchorBlockIndex, editModeSnapshotByNoteIdRef, setPreviewedSnapshotId])
+  }, [isPreviewingSnapshot, activeNoteId, applyEditRestoreSnapshot, savePreviewedSnapshotPosition, editModeSnapshotByNoteIdRef, showSnapshot])
 
   const handleBranchOpened = useCallback(async (newNoteId: string) => {
-    setPreviewedSnapshotId(null)
+    showSnapshot(null)
     await refreshNotes(newNoteId)
     void activateNote(newNoteId)
-  }, [activateNote, refreshNotes, setPreviewedSnapshotId])
+  }, [activateNote, refreshNotes, showSnapshot])
 
   const handleBranchError = useCallback((message: string) => {
     console.error('Snapshot branch failed:', message)

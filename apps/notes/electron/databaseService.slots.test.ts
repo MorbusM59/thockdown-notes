@@ -95,6 +95,22 @@ describe('DatabaseService editor slots', () => {
     expect(db.listEditorSections().filter((entry) => entry.position !== null)).toHaveLength(2)
   })
 
+  it('closes the slot of a section deleted while it is shown', () => {
+    db.createEditorSection('gone', 0)
+    db.createEditorSection('last', 1)
+    db.updateEditorSlotWidths([
+      { position: 0, widthFraction: 0.2 },
+      { position: 1, widthFraction: 0.3 },
+      { position: 2, widthFraction: 0.5 },
+    ])
+    db.removeEditorSection(db.listEditorSections().find((entry) => entry.name === 'gone')!.id)
+
+    expect(db.listEditorSections().map((entry) => [entry.name, entry.position, entry.widthFraction])).toEqual([
+      [null, 0, 0.2],
+      ['last', 1, 0.5],
+    ])
+  })
+
   it('promotes the second section when the leftmost slot closes', () => {
     const now = Date.now()
     for (const id of ['left-note', 'right-note']) {

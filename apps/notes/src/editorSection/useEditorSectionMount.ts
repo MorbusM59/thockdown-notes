@@ -241,6 +241,12 @@ export interface UseEditorSectionMountResult {
    * currently be determined (e.g. neither pane is mounted yet).
    */
   captureCurrentAnchorBlockIndex: () => Promise<number | null>
+  /**
+   * Saves the position of the snapshot on screen as the snapshot's own; false,
+   * and nothing saved, when the live note is on screen. Asked before every
+   * save of a note's position, which a snapshot's must never become.
+   */
+  savePreviewedSnapshotPosition: () => Promise<boolean>
   resolvePreviewSourceAnchorFromContainer: (container: HTMLElement) => { sourceAnchorLine: number; sourceAnchorText: string | null } | null
   restoreEditorSelection: () => void
   focusEditorInEditMode: (options?: { restoreSelection?: boolean }) => void
@@ -595,6 +601,8 @@ export function useEditorSectionMount(options: UseEditorSectionMountOptions): Us
   }, [])
 
   const captureEditModeSnapshotFromEditor = useCallback((noteId: string): EditRestoreSnapshot | null => {
+    // The editor shows a snapshot: the live position is the one captured on entering it.
+    if (previewedSnapshotId !== null) return editModeSnapshotByNoteIdRef.current.get(noteId) ?? null
     const liveSnapshot = adapterRef.current?.getSnapshot()
     const selection = liveSnapshot?.selection ?? latestEditorSelectionRef.current
     const snapshotViewport = liveSnapshot?.viewport
@@ -640,7 +648,7 @@ export function useEditorSectionMount(options: UseEditorSectionMountOptions): Us
     pendingEditRestoreSnapshotRef.current = snapshot
     updateEditModeSnapshotCache(snapshot)
     return snapshot
-  }, [updateEditModeSnapshotCache, latestEditorSelectionRef])
+  }, [previewedSnapshotId, updateEditModeSnapshotCache, latestEditorSelectionRef])
 
   const resolvePreviewSourceAnchorFromContainer = useCallback((container: HTMLElement): { sourceAnchorLine: number; sourceAnchorText: string | null } | null => {
     const containerRect = container.getBoundingClientRect()
@@ -736,6 +744,14 @@ export function useEditorSectionMount(options: UseEditorSectionMountOptions): Us
     return await computeAnchorBlockIndexFromLine(text, sourceAnchorLine)
   }, [readEditorText, computeAnchorBlockIndexFromLine, previewedSnapshotContentRef, resolveCurrentSourceAnchorLine])
 
+  const savePreviewedSnapshotPosition = useCallback(async (): Promise<boolean> => {
+    if (previewedSnapshotId === null) return false
+    const anchorBlockIndex = await captureCurrentAnchorBlockIndex()
+    if (anchorBlockIndex !== null) {
+      await window.thockdownNotes?.saveSnapshotAnchor({ snapshotId: previewedSnapshotId, anchorBlockIndex })
+    }
+    return true
+  }, [captureCurrentAnchorBlockIndex, previewedSnapshotId])
 
   const restoreEditorSelection = useCallback(() => {
     const selection = latestEditorSelectionRef.current
@@ -982,7 +998,7 @@ export function useEditorSectionMount(options: UseEditorSectionMountOptions): Us
     }
 
     const notesApi = window.thockdownNotes
-    if (!notesApi) return
+    if (!notesApi || await savePreviewedSnapshotPosition()) return
 
     const anchorBlockIndex = await captureCurrentAnchorBlockIndex()
     if (anchorBlockIndex === null) return
@@ -1016,6 +1032,7 @@ export function useEditorSectionMount(options: UseEditorSectionMountOptions): Us
     activeNoteId,
     readEditorText,
     captureCurrentAnchorBlockIndex,
+    savePreviewedSnapshotPosition,
     captureEditModeSnapshotFromEditor,
     isPreviewMode,
     previewBlockSplitCacheRef,
@@ -2983,25 +3000,20 @@ export function useEditorSectionMount(options: UseEditorSectionMountOptions): Us
   // For the same reason the pending snapshot lookup is cancelled by the next
   // transition or the unmount, not by an unrelated re-run.
   const lastPreviewedSnapshotIdRef = useRef(previewedSnapshotId)
+  const lastPreviewedNoteIdRef = useRef(activeNoteId)
   const cancelPendingSnapshotRestoreRef = useRef<(() => void) | null>(null)
   useEffect(() => () => cancelPendingSnapshotRestoreRef.current?.(), [])
   useEffect(() => {
+    const isOtherNote = lastPreviewedNoteIdRef.current !== activeNoteId
+    lastPreviewedNoteIdRef.current = activeNoteId
     if (lastPreviewedSnapshotIdRef.current === previewedSnapshotId) return
     lastPreviewedSnapshotIdRef.current = previewedSnapshotId
     cancelPendingSnapshotRestoreRef.current?.()
     cancelPendingSnapshotRestoreRef.current = null
-    if (!activeNoteId) return
+    // Leaving the note leaves its snapshot in the same commit: a change of note, not a return to its present.
+    if (!activeNoteId || isOtherNote) return
 
-    // Derived from previewedSnapshotId directly rather than threaded in as
-    // its own option: the fuller App.tsx definition also checks that the
-    // snapshot's content actually resolved from noteSnapshots.snapshotsById,
-    // but previewedSnapshotId is only ever set (by handleNavigateSnapshot)
-    // to an ID that genuinely exists, so this is
-    // equivalent in every real code path without needing this hook to also
-    // depend on the Time Machine snapshot list.
-    const isPreviewingSnapshot = previewedSnapshotId !== null
-
-    if (isPreviewingSnapshot) {
+    if (previewedSnapshotId !== null) {
       // A historical snapshot tracks its own canonical BLOCK independently
       // of the live note's, maintained the same way (see
       // docs/editor-contract.md's Viewport Model section) -- restore from
@@ -3015,9 +3027,7 @@ export function useEditorSectionMount(options: UseEditorSectionMountOptions): Us
       let cancelled = false
 
       const restoreSnapshotPosition = async () => {
-        const anchorBlockIndex = snapshotId !== null
-          ? (await window.thockdownNotes?.getSnapshotAnchor({ snapshotId }) ?? 0)
-          : 0
+        const anchorBlockIndex = await window.thockdownNotes?.getSnapshotAnchor({ snapshotId }) ?? 0
         if (cancelled) return
 
         const snapshotText = normalizeInternalText(previewedSnapshotContentRef.current ?? '')
@@ -3143,6 +3153,7 @@ export function useEditorSectionMount(options: UseEditorSectionMountOptions): Us
     updateEditModeSnapshotCache,
     captureEditModeSnapshotFromEditor,
     captureCurrentAnchorBlockIndex,
+    savePreviewedSnapshotPosition,
     resolvePreviewSourceAnchorFromContainer,
     restoreEditorSelection,
     focusEditorInEditMode,

@@ -416,7 +416,8 @@ export function EditorSection(rawProps: EditorSectionProps) {
     commitEditorText,
     latestEditorTextRef,
   } = useDisplayedNoteText(sectionId)
-  const { previewedSnapshotId, setPreviewedSnapshotId } = usePreviewedSnapshot(sectionId)
+  const { previewedSnapshot, showSnapshot } = usePreviewedSnapshot(activeNoteId)
+  const previewedSnapshotId = previewedSnapshot?.id ?? null
   const { editorSelection, setEditorSelection, latestEditorSelectionRef } = useDisplayedNoteSelection(sectionId)
   const [isCaretSuspended, setIsCaretSuspended] = useState(false)
   // Owned here so useNoteSaveQueue (which must be declared earlier) and
@@ -498,6 +499,7 @@ export function EditorSection(rawProps: EditorSectionProps) {
     updateEditModeSnapshotCache,
     captureEditModeSnapshotFromEditor,
     captureCurrentAnchorBlockIndex,
+    savePreviewedSnapshotPosition,
     scheduleFocusEditorInEditMode,
     handleEditorSurfaceReady,
     readEstablishedSelection,
@@ -628,7 +630,7 @@ export function EditorSection(rawProps: EditorSectionProps) {
     try {
     const persistOutStart = performance.now()
     if (persistenceReady && previousNoteId && previousNoteId !== noteId) {
-      const anchorBlockIndex = await captureCurrentAnchorBlockIndex()
+      const anchorBlockIndex = await savePreviewedSnapshotPosition() ? null : await captureCurrentAnchorBlockIndex()
       if (anchorBlockIndex !== null) {
         const cursorPos = readCurrentEditUiPayload()?.cursorPos
           ?? editModeSnapshotByNoteIdRef.current.get(previousNoteId)?.fullSelection.end
@@ -910,6 +912,7 @@ export function EditorSection(rawProps: EditorSectionProps) {
     slotRequests,
     activeNoteId,
     captureCurrentAnchorBlockIndex,
+    savePreviewedSnapshotPosition,
     editorSectionMountRest.previewSettleGateRef,
     persistenceReady,
     saveSelectedNoteState,
@@ -944,7 +947,7 @@ export function EditorSection(rawProps: EditorSectionProps) {
     await flushPendingSaveNow()
 
     if (persistenceReady) {
-      const anchorBlockIndex = await captureCurrentAnchorBlockIndex()
+      const anchorBlockIndex = await savePreviewedSnapshotPosition() ? null : await captureCurrentAnchorBlockIndex()
       if (anchorBlockIndex !== null) {
         const cursorPos = readCurrentEditUiPayload()?.cursorPos
           ?? editModeSnapshotByNoteIdRef.current.get(previousNoteId)?.fullSelection.end
@@ -965,6 +968,7 @@ export function EditorSection(rawProps: EditorSectionProps) {
     slotRequests,
     activeNoteId,
     captureCurrentAnchorBlockIndex,
+    savePreviewedSnapshotPosition,
     flushPendingSaveNow,
     persistenceReady,
     saveSelectedNoteState,
@@ -1327,10 +1331,10 @@ export function EditorSection(rawProps: EditorSectionProps) {
     readEditorText,
     editorTextVersion,
     previewedSnapshotContentRef,
-    previewedSnapshotId,
-    setPreviewedSnapshotId,
+    previewedSnapshot,
+    showSnapshot,
     captureEditModeSnapshotFromEditor,
-    captureCurrentAnchorBlockIndex,
+    savePreviewedSnapshotPosition,
     flushPendingSaveNow,
     applyEditRestoreSnapshot,
     editModeSnapshotByNoteIdRef,
@@ -1883,6 +1887,7 @@ export function EditorSection(rawProps: EditorSectionProps) {
     updateEditModeSnapshotCache,
     captureEditModeSnapshotFromEditor,
     captureCurrentAnchorBlockIndex,
+    savePreviewedSnapshotPosition,
     scheduleFocusEditorInEditMode,
     applyEditRestoreSnapshot,
     bindings,

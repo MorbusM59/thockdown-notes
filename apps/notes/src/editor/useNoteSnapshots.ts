@@ -15,6 +15,8 @@ export type NoteSnapshotRecord = {
   isFromDisk?: boolean
 }
 
+const NO_SNAPSHOTS: NoteSnapshotRecord[] = []
+
 export type UseNoteSnapshotsResult = {
   /** All snapshots for the note, placed on the 0..1 rail. Empty while loading or if noteId is null. */
   placements: PlacedSnapshot[]
@@ -62,22 +64,23 @@ export function useNoteSnapshots(
   curveConstant = 10,
 ): UseNoteSnapshotsResult {
   void sectionId
-  const [snapshots, setSnapshots] = useState<NoteSnapshotRecord[]>([])
+  // With the note they are of: another note's are not shown while this one's load.
+  const [loaded, setLoaded] = useState<{ noteId: string | null; rows: NoteSnapshotRecord[] }>({ noteId: null, rows: NO_SNAPSHOTS })
+  const snapshots = loaded.noteId === noteId ? loaded.rows : NO_SNAPSHOTS
+  const noteIdRef = useRef(noteId)
   const [isLoading, setIsLoading] = useState(false)
   const requestIdRef = useRef(0)
 
   const fetchSnapshots = useCallback(async () => {
-    if (!noteId || !window.thockdownNotes) {
-      setSnapshots([])
-      return
-    }
+    // A refresh asked for after a change to a note no longer shown.
+    if (noteIdRef.current !== noteId || !noteId || !window.thockdownNotes) return
     const notesApi = window.thockdownNotes
     const requestId = ++requestIdRef.current
     setIsLoading(true)
     try {
       const rows = await notesApi.getNoteSnapshots({ id: noteId })
       if (requestIdRef.current === requestId) {
-        setSnapshots(rows)
+        setLoaded({ noteId, rows })
       }
     } catch (error) {
       // Previously uncaught: a rejected getNoteSnapshots call (e.g. a
@@ -85,7 +88,7 @@ export function useNoteSnapshots(
       // user would ever see, and just left the timeline silently empty.
       console.error('[useNoteSnapshots] failed to fetch snapshots for note', noteId, error)
       if (requestIdRef.current === requestId) {
-        setSnapshots([])
+        setLoaded({ noteId, rows: NO_SNAPSHOTS })
       }
     } finally {
       if (requestIdRef.current === requestId) {
@@ -95,8 +98,9 @@ export function useNoteSnapshots(
   }, [noteId])
 
   useEffect(() => {
-    fetchSnapshots()
-  }, [fetchSnapshots])
+    noteIdRef.current = noteId
+    void fetchSnapshots()
+  }, [fetchSnapshots, noteId])
 
   const placements = useMemo(() => {
     const likeSnapshots: SnapshotLike[] = snapshots.map((s) => ({

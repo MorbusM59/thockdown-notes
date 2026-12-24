@@ -144,8 +144,10 @@ export function DictionaryDock() {
   const count = words?.length ?? 0
   const reset = RESET[dictionary.kind]
   const commitDraft = () => {
-    if (draft.trim()) void addDictionaryText(dictionary.id, draft)
-    setDraft('')
+    // What was typed stays in the field until it has been added.
+    void addDictionaryText(dictionary.id, draft).then((added) => {
+      if (added) setDraft((current) => (current === draft ? '' : current))
+    })
   }
   return (
     <div className="options-curve-rows options-music-set-list-dock">

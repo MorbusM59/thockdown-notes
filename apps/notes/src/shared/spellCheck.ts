@@ -34,8 +34,8 @@ export type SpellCheckDictionary = {
 export type SpellCheckDictionaryKind = 'user' | 'bundled' | 'custom';
 
 /**
- * What the worker loads for a dictionary: its Hunspell pair (absent for one
- * created blank, and for the user dictionary) and the reader's edits on top,
+ * What the worker loads for a dictionary: its Hunspell pair, in UTF-8 whatever
+ * the files are in (absent for one created blank, and for the user dictionary) and the reader's edits on top,
  * applied as Hunspell's run-time additions and removals.
  */
 export type SpellCheckDictionaryFiles = {
