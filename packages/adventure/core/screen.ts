@@ -17,7 +17,13 @@
 //     actually does, with numbers computed live rather than written down in
 //     advance (see model/modifiers.ts).
 
-/** What the tab bar shows while one particular choice is in the selection spot. */
+interface ChoiceOption {
+  name: string
+  icon: string
+  lines: string[]
+}
+
+/** Details for the currently selected choice. */
 export interface ChoiceDetail {
   title: string
   /** One line per effect. Already rendered into words, already accurate. */
@@ -26,6 +32,7 @@ export interface ChoiceDetail {
   split?: {
     lines: string[]
     more?: string[]
+    comparison?: readonly [ChoiceOption, ChoiceOption]
     readouts: { key: string; icon: string; label: string; value: string }[]
   }
   /**

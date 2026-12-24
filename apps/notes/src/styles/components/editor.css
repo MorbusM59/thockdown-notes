@@ -216,6 +216,31 @@
   overflow-wrap: anywhere;
 }
 
+.tag-pill.escape-menu-swap {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  width: min(100%, 64em);
+  text-align: left;
+}
+
+.escape-menu-swap-icons {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-extra-large);
+  font-size: 1.4em;
+}
+
+.escape-menu-swap-effects {
+  display: grid;
+  gap: var(--spacing-small);
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.escape-menu-swap-effects:first-child {
+  text-align: right;
+}
+
 /* State, in the tab bar's strip. The pills are the chapter bar's, unchanged;
    only the row around them is new, because here it shares the strip's own
    scroll shell rather than sitting in a well of its own. */

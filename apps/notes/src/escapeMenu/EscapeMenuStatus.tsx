@@ -123,6 +123,28 @@ function EscapeMenuNarrationPill({ entry }: { entry: string }) {
 
 /** The highlighted choice is independent of the result being reviewed. */
 export function EscapeMenuChoicePreview({ detail }: { detail: EscapeMenuCellDetail }) {
+  if (detail.comparison) {
+    const [held, incoming] = detail.comparison
+    const effects = (option: typeof held) => (
+      <div className="escape-menu-swap-effects">
+        <strong>{option.name}</strong>
+        {option.lines.map((line, index) => <NarrationSpans key={index} line={line} />)}
+      </div>
+    )
+    return (
+      <div className="escape-menu-choice-preview">
+        <div className="tag-pill escape-menu-choice-detail escape-menu-swap is-inert" role="status">
+          {effects(held)}
+          <div className="escape-menu-swap-icons" aria-hidden="true">
+            <span className={held.icon} />
+            <span className="fa-solid fa-scale-balanced" />
+            <span className={incoming.icon} />
+          </div>
+          {effects(incoming)}
+        </div>
+      </div>
+    )
+  }
   const lines = detail.lines.filter(line => line.trim())
   if (!lines.length) return null
   return (

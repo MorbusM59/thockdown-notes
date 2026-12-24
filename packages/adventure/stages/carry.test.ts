@@ -5,7 +5,7 @@ import { buildContext } from '../core/director'
 import { createdRun, DEPS, NOW, withVectors } from '../testing/run'
 import { NO_ARMOR, totalArmor } from '../model/armor'
 import { applyEffects, emptySave } from '../model/gameState'
-import { resolveProfile } from '../model/modifiers'
+import { describeModifier, resolveProfile } from '../model/modifiers'
 import { createStatBlock } from '../model/stats'
 import type { StageContext } from '../core/stage'
 import { DROP_CANCEL, dropChoices, dropEffects } from './carry'
@@ -48,7 +48,6 @@ describe('the question when your hands are full', () => {
       const effects = dropEffects('item', choice.id, incoming.id)!
       const after = buildContext(applyEffects(save, effects, THOCKQUEST, NOW), DEPS)
       const all = [...choice.detail!.lines, ...choice.detail!.more!]
-      expect(choice.detail!.split?.lines).toEqual(all)
       const from = totalArmor(context.armor)
       const to = totalArmor(after.armor)
       expect(all.filter((line) => line.startsWith('Armor ') && line.includes('→')))
@@ -58,6 +57,21 @@ describe('the question when your hands are full', () => {
     }
     expect(changed > 0).toBe(wearsArmor)
     expect(JSON.stringify(save)).toBe(original)
+  })
+
+  it.each(['item', 'trait'] as const)('compares the held %s with its replacement on desktop', kind => {
+    const context = buildContext(createdRun(), DEPS)
+    const held = context.held.find(modifier => modifier.kind === kind)!
+    const pool = kind === 'item' ? context.items : context.traits
+    const incoming = pool.find(modifier => !context.held.includes(modifier))!
+    const choices = dropChoices(context, kind, incoming.id)
+    const preview = choices[0].detail!.split!
+    expect(preview.comparison).toEqual([held, incoming].map(modifier => ({
+      name: modifier.name, icon: modifier.icon, lines: describeModifier(modifier, context.describe),
+    })))
+    expect(preview.lines).toEqual([])
+    expect(preview.more).toEqual([])
+    expect(choices.at(-1)?.detail?.split).toBeUndefined()
   })
 
   it('names the ACT, and the act differs by kind', () => {

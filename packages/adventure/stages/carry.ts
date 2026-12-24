@@ -34,27 +34,26 @@ import { profileChanges } from './profileChanges'
 const CHANGES_SHOWN = 1
 
 /** What giving one up for the other comes to. Exported for choiceWidth.contract.test.ts. */
-export function swapPreview(context: StageContext, kind: ModifierKind, outgoingId: string, incomingId: string): { lines: string[]; more: string[] } | null {
+export function swapPreview(context: StageContext, kind: ModifierKind, outgoingId: string, incomingId: string) {
   const outgoing = context.catalog.get(outgoingId)
   const incoming = context.catalog.get(incomingId)
   const effects = dropEffects(kind, DROP_PREFIX + outgoingId, incomingId)
   const found = effects && profileChanges(context, effects)
   if (!found || !incoming || !outgoing) return null
+  const option = (modifier: Modifier) => ({
+    name: modifier.name, icon: modifier.icon, lines: describeModifier(modifier, context.describe),
+  })
+  const comparison = [option(outgoing), option(incoming)] as const
   const changes = [...found.health, ...found.armor, ...found.derived, ...found.stats]
   return {
+    split: { comparison, lines: [], more: [], readouts: [] },
     lines: changes.length > 0 ? changes.slice(0, CHANGES_SHOWN) : ['Compare effects'],
     more: [
       ...changes.slice(CHANGES_SHOWN),
-      `Lose ${outgoing.name}`, ...describeModifier(outgoing, context.describe),
-      `Gain ${incoming.name}`, ...describeModifier(incoming, context.describe),
+      `Lose ${outgoing.name}`, ...comparison[0].lines,
+      `Gain ${incoming.name}`, ...comparison[1].lines,
     ],
   }
-}
-
-function dropDetail(context: StageContext, kind: ModifierKind, modifier: Modifier, incomingId: string) {
-  const swap = swapPreview(context, kind, modifier.id, incomingId)
-  if (!swap) return { lines: describeModifier(modifier, context.describe) }
-  return { ...swap, split: { lines: [...swap.lines, ...swap.more], more: [], readouts: [] } }
 }
 
 /** The cell id a drop choice carries, so a stage can recognise one. */
@@ -103,7 +102,7 @@ export function dropChoices(context: StageContext, kind: ModifierKind, incomingI
         icon: modifier.icon,
         detail: {
           title: `${verb} ${modifier.name}`,
-          ...dropDetail(context, kind, modifier, incomingId),
+          ...(swapPreview(context, kind, modifier.id, incomingId) ?? { lines: describeModifier(modifier, context.describe) }),
         },
       })),
     {

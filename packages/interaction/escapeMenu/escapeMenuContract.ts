@@ -27,6 +27,12 @@
 // panel's own, which is what keeps a mode from having to reimplement the
 // dial to be usable.
 
+interface EscapeMenuComparisonSide {
+  name: string
+  icon: string
+  lines: string[]
+}
+
 /**
  * What one cell would DO, shown while that cell is the one you are about to
  * activate.
@@ -42,6 +48,8 @@
  * tech and the tooltip need the lines attributed to something.
  */
 export interface EscapeMenuCellDetail {
+  /** Currently held option followed by its proposed replacement. */
+  comparison?: readonly [EscapeMenuComparisonSide, EscapeMenuComparisonSide]
   /** Live comparison figures for the trailing chapter panel while this cell is selected. */
   readouts?: EscapeMenuReadout[]
   title: string
