@@ -121,7 +121,7 @@ async function main() {
     await page.waitForSelector('.markdown-preview', { timeout: 15000 })
     await page.waitForTimeout(1500)
 
-    const track = await page.$('.thockdown-scroll-track')
+    const track = await page.$('.editor-scrollbar-slot-inner .thockdown-scroll-track')
     const box = await track.boundingBox()
 
     // Wheel scrolling first: it mounts and unmounts blocks ABOVE the reader,

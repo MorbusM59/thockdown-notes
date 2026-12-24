@@ -73,7 +73,7 @@ export interface EditorSectionProps extends Omit<SectionEditorAreaProps,
   'sectionId' | 'isSectionActive' | 'activeNoteId' | 'isPreviewMode' | 'previewedSnapshotId' | 'bindings' | 'adapterRef' | 'sectionContainerRef'
   | 'onEditorSurfaceReady' | 'tableOfContentsLevels' | 'readEstablishedSelection'
   | 'readDisplayedText' | 'displayedTextKey' | 'isPreviewingSnapshot' | 'isCaretSuspended' | 'previewTextureRef' | 'previewBridgeHostRef'
-  | 'previewScrollRef' | 'handlePreviewScroll' | 'previewMarkdownElement'
+  | 'previewScrollRef' | 'previewMarkdownElement'
   | 'previewScrollbarTrackRef' | 'handlePreviewTrackPointerDown' | 'handlePreviewTrackContextMenu' | 'previewScrollbarThumbRef' | 'isDraggingPreviewScrollThumb'
   | 'isPreviewScrollThumbActive' | 'handlePreviewThumbPointerDown' | 'activeNoteDocumentStats' | 'noteSnapshots'
   | 'handleNavigateSnapshot' | 'handleBranchOpened' | 'handleBranchError' | 'timelineCurveConstant' | 'setTimelineCurveConstant'
@@ -1599,7 +1599,6 @@ export function EditorSection(rawProps: EditorSectionProps) {
     handleTrackPointerDown: handlePreviewTrackPointerDown,
     handleTrackContextMenu: handlePreviewTrackContextMenu,
     handleThumbPointerDown: handlePreviewThumbPointerDown,
-    handleScroll: handlePreviewScroll,
     travelToRatio: travelPreviewToRatio,
   } = useCanonicalScroller({
     isEnabled: isPreviewMode,
@@ -2287,7 +2286,6 @@ export function EditorSection(rawProps: EditorSectionProps) {
         previewTextureRef={previewTextureRef}
         previewBridgeHostRef={previewBridgeHostRef}
         previewScrollRef={previewScrollRef}
-        handlePreviewScroll={handlePreviewScroll}
         viewStyle={viewStyle}
         viewFontSize={viewFontSize}
         viewSpacing={viewSpacing}

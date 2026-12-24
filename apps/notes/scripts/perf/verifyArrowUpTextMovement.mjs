@@ -118,7 +118,7 @@ const main = async () => {
 
     // Start near the end, so ArrowUp walks back through text the editor has
     // never rendered -- which is where revisions happen.
-    const track = await page.locator('.thockdown-scroll-track').boundingBox()
+    const track = await page.locator('.editor-scrollbar-slot-inner .thockdown-scroll-track').boundingBox()
     await page.mouse.click(track.x + track.width / 2, track.y + track.height * 0.93, { delay: 0 })
     await page.waitForTimeout(6000)
     const textPoint = await page.evaluate(() => {

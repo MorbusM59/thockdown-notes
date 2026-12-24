@@ -20,9 +20,7 @@
 //
 // Usage: node scripts/perf/verifyEndOfTrackClick.mjs
 import { chromium } from 'playwright'
-import {
-  startDevServer, waitForAppReady, ensurePreviewMode, ensureEditMode, generateSyntheticDocument,
-} from './perfHarness.mjs'
+import { startDevServer, waitForAppReady, ensurePreviewMode, ensureEditMode, generateSyntheticDocument, reloadInMode } from './perfHarness.mjs'
 
 const PORT = 5221
 
@@ -46,7 +44,7 @@ const readEnd = (page, selector) => page.evaluate((sel) => {
 }, selector)
 
 const clickBottomOfTrack = async (page) => {
-  const box = await page.locator('.thockdown-scroll-track').boundingBox()
+  const box = await page.locator('.editor-scrollbar-slot-inner .thockdown-scroll-track').boundingBox()
   await page.mouse.click(box.x + box.width / 2, box.y + box.height - 2, { delay: 0 })
 }
 
@@ -55,7 +53,7 @@ async function runCase(page, { chars, mode, label }) {
     const note = await window.thockdownNotes.createNote({ initialText })
     await window.thockdownSections.setActiveNote('default', note.id)
   }, generateSyntheticDocument(chars))
-  await page.reload()
+  await reloadInMode(page, mode)
   await (mode === 'edit' ? ensureEditMode(page) : ensurePreviewMode(page))
   const selector = mode === 'edit' ? '.cm-scroller' : '.markdown-preview'
 
@@ -95,13 +93,13 @@ async function runBoundaryCase(page, { chars, mode, label }) {
     const note = await window.thockdownNotes.createNote({ initialText })
     await window.thockdownSections.setActiveNote('default', note.id)
   }, generateSyntheticDocument(chars))
-  await page.reload()
+  await reloadInMode(page, mode)
   await (mode === 'edit' ? ensureEditMode(page) : ensurePreviewMode(page))
   await page.waitForTimeout(250)
 
-  const box = await page.locator('.thockdown-scroll-track').boundingBox()
+  const box = await page.locator('.editor-scrollbar-slot-inner .thockdown-scroll-track').boundingBox()
   const halfThumbPx = await page.evaluate(() => (
-    (parseFloat(document.querySelector('.thockdown-scroll-thumb').style.height) || 0) / 2
+    (parseFloat(document.querySelector('.editor-scrollbar-slot-inner .thockdown-scroll-thumb').style.height) || 0) / 2
   ))
 
   // A HOLD, which snaps. Deliberately, and this is the part that makes the

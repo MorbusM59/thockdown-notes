@@ -87,7 +87,8 @@ const INSTALL_HELPERS = () => {
       let best = null
       for (const node of window.__pw.blocks()) {
         const rect = node.getBoundingClientRect()
-        if (rect.bottom > top) { best = Number(node.getAttribute('data-index')); break }
+        // A pixel of slack: a scroll position is a whole pixel, the text's is not.
+        if (rect.bottom > top + 1) { best = Number(node.getAttribute('data-index')); break }
       }
       return best
     },
@@ -258,13 +259,37 @@ async function main() {
     note(maxSpacer < initial.clientHeight * 14, 'spacer stays bounded throughout the scroll',
       `max ${maxSpacer}px = ${(maxSpacer / initial.clientHeight).toFixed(1)} screenfuls`)
 
+    // The texture is printed on the text: grabbing the thumb after the window
+    // has moved must not slip one against the other.
+    const place = (index) => page.evaluate((index) => {
+      const blocks = window.__pw.blocks()
+      const middle = blocks.find((block) => block.getAttribute('data-index') === index) ?? blocks[Math.floor(blocks.length / 2)]
+      return {
+        texture: parseFloat(getComputedStyle(document.querySelector('.markdown-preview-texture')).maskPosition.split(' ')[1]),
+        index: middle.getAttribute('data-index'), top: middle.getBoundingClientRect().top,
+      }
+    }, index)
+    const thumb = await page.locator('.editor-scrollbar-slot-inner .thockdown-scroll-thumb:not(.is-inactive)').first().boundingBox()
+    const grabbedAt = { x: thumb.x + thumb.width / 2, y: thumb.y + thumb.height / 2 }
+    const still = await place()
+    await page.mouse.move(grabbedAt.x, grabbedAt.y)
+    await page.mouse.down()
+    await page.mouse.move(grabbedAt.x, grabbedAt.y + 1)
+    await page.waitForTimeout(150)
+    const held = await place(still.index)
+    await page.mouse.up()
+    await page.waitForTimeout(150)
+    const slip = Math.round((held.texture - still.texture) - (held.top - still.top))
+    note(held.index === still.index, 'a nudge of the thumb keeps the mounted window', `block ${still.index} -> ${held.index}`)
+    note(Math.abs(slip) <= 1, 'the texture stays on the text while the thumb is held', `slipped ${slip}px`)
+
     // 4. reachability: a jump far outside the window lands on the right block
     // 4. reachability, through the reader's own control: a click far down the
     // scrollbar track. That is the bridged-journey path, so it also exercises
     // the window re-anchor happening under the curtain
     // (NonQuantizedSmoothScroll's onBridgeCut).
     const before = await page.evaluate(() => window.__pw.indices())
-    const track = await page.$('.thockdown-scroll-track')
+    const track = await page.$('.editor-scrollbar-slot-inner .thockdown-scroll-track')
     if (!track) {
       console.log('SKIP  far jump -- no scrollbar track found')
     } else {

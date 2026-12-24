@@ -83,7 +83,6 @@ export interface SectionEditorAreaProps {
   /** Where the long-journey bridge draws -- see scroll/scrollBridge.ts. */
   previewBridgeHostRef: RefObject<HTMLDivElement>
   previewScrollRef: RefObject<HTMLDivElement>
-  handlePreviewScroll: () => void
   viewStyle: string
   viewFontSize: number
   viewSpacing: number
@@ -234,7 +233,6 @@ export function SectionEditorArea({
   previewTextureRef,
   previewBridgeHostRef,
   previewScrollRef,
-  handlePreviewScroll,
   viewStyle,
   viewFontSize,
   viewSpacing,
@@ -519,7 +517,6 @@ export function SectionEditorArea({
               <div ref={beatWashRenderRef} className={`editor-beat-wash${beatPaneHasGrid ? '' : ' is-shown'}`} aria-hidden="true" />
               <div
                 ref={previewScrollRef}
-                onScroll={handlePreviewScroll}
                 onCopy={handlePreviewCopy}
                 data-typography-surface="render"
                 // Reader text is selectable: a press here keeps its native

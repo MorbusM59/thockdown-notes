@@ -44,8 +44,8 @@ const generateDocument = (targetChars) => {
 
 const readState = () => {
   const scroller = document.querySelector('.markdown-preview')
-  const thumb = document.querySelector('.thockdown-scroll-thumb')
-  const track = document.querySelector('.thockdown-scroll-track')
+  const thumb = document.querySelector('.editor-scrollbar-slot-inner .thockdown-scroll-thumb')
+  const track = document.querySelector('.editor-scrollbar-slot-inner .thockdown-scroll-track')
   const mounted = [...scroller.querySelectorAll('[data-index]')]
     .map((el) => Number(el.getAttribute('data-index')))
     .sort((a, b) => a - b)
@@ -98,8 +98,8 @@ async function main() {
 
     // --- 3. STILLNESS: parked, untouched, for two seconds -----------------
     const still = await page.evaluate(async () => {
-      const thumb = document.querySelector('.thockdown-scroll-thumb')
-      const track = document.querySelector('.thockdown-scroll-track')
+      const thumb = document.querySelector('.editor-scrollbar-slot-inner .thockdown-scroll-thumb')
+      const track = document.querySelector('.editor-scrollbar-slot-inner .thockdown-scroll-track')
       const read = () => Math.round(thumb.getBoundingClientRect().top - track.getBoundingClientRect().top)
       const first = read()
       let worst = 0
@@ -112,8 +112,8 @@ async function main() {
 
     // --- 1 & 2. Drag the real thumb to a series of positions --------------
     const geometry = await page.evaluate(() => {
-      const thumb = document.querySelector('.thockdown-scroll-thumb').getBoundingClientRect()
-      const track = document.querySelector('.thockdown-scroll-track').getBoundingClientRect()
+      const thumb = document.querySelector('.editor-scrollbar-slot-inner .thockdown-scroll-thumb').getBoundingClientRect()
+      const track = document.querySelector('.editor-scrollbar-slot-inner .thockdown-scroll-track').getBoundingClientRect()
       return {
         thumbX: Math.round(thumb.left + thumb.width / 2),
         thumbCenterY: Math.round(thumb.top + thumb.height / 2),
@@ -129,7 +129,7 @@ async function main() {
     for (const ratio of [0, 0.25, 0.5, 0.75, 1]) {
       // Grab the thumb wherever it is now and drop it at the target.
       const from = await page.evaluate(() => {
-        const t = document.querySelector('.thockdown-scroll-thumb').getBoundingClientRect()
+        const t = document.querySelector('.editor-scrollbar-slot-inner .thockdown-scroll-thumb').getBoundingClientRect()
         return { x: Math.round(t.left + t.width / 2), y: Math.round(t.top + t.height / 2) }
       })
       const targetCenterY = geometry.trackTop + EDGE_GAP + Math.round(travel * ratio) + Math.round(geometry.thumbHeight / 2)

@@ -169,6 +169,15 @@ export function useCanonicalScroller({
   useEffect(() => rubberBand.stop, [rubberBand])
 
   const syncScrollbar = useCallback((options?: { force?: boolean }) => {
+    // Before anything may decline: the texture is printed on the text, which
+    // moves under a drag of the thumb and a bridged journey too.
+    if (isEnabled && scrollerRef.current && textureLayerRef.current) {
+      // Not scrollTop: on a windowed pane that number jumps every time the
+      // window's front edge moves, and the texture would slip against it.
+      const continuousOffsetPx = documentPositionRef?.current?.readContinuousScrollOffsetPx?.()
+      syncTextureToScroll(continuousOffsetPx ?? scrollerRef.current.scrollTop, textureLayerRef.current)
+    }
+
     // The rubber band owns the thumb for the length of a bridged journey, the
     // same way a drag does. Both would otherwise be overwritten every frame by
     // a sync reading the real scroll position -- which during a bridge is
@@ -187,19 +196,10 @@ export function useCanonicalScroller({
     const track = scrollbarTrackRef.current
     if (!scroller) return
 
-    if (textureLayerRef.current) {
-      // Not scrollTop: on a windowed pane that number jumps every time the
-      // window's front edge moves, and the texture would slip against the
-      // text it is meant to be printed on.
-      const continuousOffsetPx = documentPositionRef?.current?.readContinuousScrollOffsetPx?.()
-      syncTextureToScroll(continuousOffsetPx ?? scroller.scrollTop, textureLayerRef.current)
-    }
-
     if (!track) return
     // While a fold inside this scroller animates, the content height is on
     // its way somewhere: the thumb waits and is drawn once, in the frame the
-    // fold settles (foldMotion.ts, subscribed below). The texture above still
-    // follows every scroll, since it is printed on the moving text.
+    // fold settles (foldMotion.ts, subscribed below).
     if (!options?.force && isFoldMovingWithin(scroller)) return
 
     const viewportHeight = scroller.clientHeight
@@ -897,12 +897,6 @@ export function useCanonicalScroller({
     layoutKey,
   ])
 
-  // Native scroll (covers mouse wheel, trackpad, keyboard when not intercepted)
-  const handleScroll = useCallback(() => {
-    if (!scrollerRef.current || !textureLayerRef.current) return;
-    syncTextureToScroll(scrollerRef.current.scrollTop, textureLayerRef.current);
-  }, [scrollerRef, textureLayerRef]);
-
   return {
     textureLayerRef,
     scrollbarTrackRef,
@@ -913,7 +907,6 @@ export function useCanonicalScroller({
     handleTrackPointerDown,
     handleTrackContextMenu,
     handleThumbPointerDown,
-    handleScroll,
     travelToRatio,
   }
 }
