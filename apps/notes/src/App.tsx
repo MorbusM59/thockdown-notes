@@ -1,6 +1,7 @@
 import { volumeGain } from '@thockdown/audio/volumeLaw'
 import { playOrderOf, sanitizePlayMode, sanitizePlayOrder, type PlayMode, type PlayOrder } from '@thockdown/visualizer/shared/musicPool'
-import { installMixSoundscape, playFrom } from '@thockdown/visualizer/sound/mixTransport'
+import { previewSoundscape, saveSoundscapeEdits, type SoundscapePreview } from './sound/soundscapePreview'
+import { installMixSoundscape } from '@thockdown/visualizer/sound/mixTransport'
 import { encodeTooltip } from '@thockdown/interaction/tooltipContent'
 import { DEFAULT_VISUALIZER_STATE, NEUTRAL_VISUALIZER_PRESET, VISUALIZER_PRESET_KIND, editVisualizerState, sanitizeVisualizerPresetPreferences, shownVisualizer, type VisualizerPresetPreferences, type VisualizerState } from '@thockdown/visualizer/shared/visualizerPresets'
 import { DEFAULT_VISUALIZER_FONT, sanitizeVisualizerFont, visualizerFontForMode, type VisualizerFont } from '@thockdown/visualizer/shared/visualizerFont'
@@ -2305,6 +2306,18 @@ function App() {
   // this one effect, so there is no path that updates the sound without the
   // state or the state without the sound.
   const [soundscapePreferences, setSoundscapePreferences] = useState<SoundscapePreferences>(DEFAULT_SOUNDSCAPE_PREFERENCES)
+  const editingSoundscapes = isSidebarShown && !windowIsCollapsed && sidebarMode === 'soundscapes'
+  const [preview, setPreview] = useState<SoundscapePreview | null>(null)
+  useEffect(() => {
+    if (!editingSoundscapes) setPreview(null)
+  }, [editingSoundscapes])
+  const editorSoundscape = useMemo(() => editingSoundscapes
+    ? previewSoundscape(soundscapePreferences, preview)
+    : soundscapePreferences, [editingSoundscapes, soundscapePreferences, preview])
+  const changeEditorSoundscape = useCallback((edited: SoundscapePreferences) => {
+    setPreview({ activePresetId: edited.activePresetId, settings: edited.settings })
+    setSoundscapePreferences((current) => saveSoundscapeEdits(current, edited))
+  }, [])
   // The soundscape's channel switch: switched out, a playing soundscape is silent (the phone's model, mixTransport.ts).
   const [soundscapeChannel, setSoundscapeChannel] = useState(true)
   // THE TIMER (docs/soundkeeper-session.md, T1-T3): it counts while the mix is
@@ -2437,12 +2450,16 @@ function App() {
   const runEntry: ScheduleEntry | null = scheduleRunHeard ? schedule.entries.find((entry) => entry.id === runEntryId) ?? null : null
   const runPreset = runEntry?.presetId == null ? null : soundscapePresetList.find((preset) => preset.id === runEntry.presetId) ?? null
   useEffect(() => {
+    if (editingSoundscapes) {
+      soundscapeEngine.apply(editorSoundscape)
+      return
+    }
     soundscapeEngine.apply(runEntry !== null
       ? (runPreset !== null ? { ...applySoundscapePreset(soundscapePreferences, runPreset, true), masterVolume: runEntry.mix.soundscape } : { ...soundscapePreferences, enabled: false })
       : soundscapeChannel ? soundscapePreferences : { ...soundscapePreferences, enabled: false },
     // Into or between runs a change of soundscape is a LONG crossfade (docs/fades.md).
     runEntry !== null ? FADE_LONG_SEC : undefined)
-  }, [soundscapePreferences, soundscapeChannel, runEntry, runPreset])
+  }, [editingSoundscapes, editorSoundscape, soundscapePreferences, soundscapeChannel, runEntry, runPreset])
   // The entry's master volume: the desktop's stand-in for the phone's media
   // volume (Joe, 2026-12-06), and the stage every whole-output fade of
   // docs/fades.md is drawn on. A run fades in LONG from its start and a
@@ -8980,9 +8997,9 @@ ${markdownHtml}
                     </div>
                   ) : null}
                   {sidebarMode === 'soundscapes' ? (
-                    // The playing soundscape's row, docked as the Music Library's is.
+                    // The previewed soundscape's row, docked as the Music Library's is.
                     <div className="sidebar-plain-dock">
-                      <SoundscapeDock preferences={soundscapePreferences} onChange={setSoundscapePreferences} />
+                      <SoundscapeDock preferences={editorSoundscape} onChange={changeEditorSoundscape} />
                     </div>
                   ) : null}
                   {isFindMode ? (
@@ -9246,11 +9263,11 @@ ${markdownHtml}
                     ) : sidebarMode === 'songs' ? (
                       isIconPickMode
                         ? <MusicSetIconPicker query={iconPickQuery} />
-                        : <MusicLibraryPanel scrollerRef={sidebarContentRef} grouping={musicSetListGrouping} filter={songsSearchQuery} />
+                        : <MusicLibraryPanel editsOnTap scrollerRef={sidebarContentRef} grouping={musicSetListGrouping} filter={songsSearchQuery} />
                     ) : sidebarMode === 'soundscapes' ? (
                       isIconPickMode
-                        ? <SoundscapeIconPicker preferences={soundscapePreferences} onChange={setSoundscapePreferences} query={iconPickQuery} />
-                        : <SoundscapesView preferences={soundscapePreferences} onChange={setSoundscapePreferences} filter={soundscapesSearchQuery} onActivatePreset={(preset) => { setSoundscapePreferences((current) => applySoundscapePreset(current, preset)); playFrom('soundscapes') }} />
+                        ? <SoundscapeIconPicker preferences={editorSoundscape} onChange={changeEditorSoundscape} query={iconPickQuery} />
+                        : <SoundscapesView preferences={editorSoundscape} onChange={changeEditorSoundscape} filter={soundscapesSearchQuery} />
                     ) : sidebarMode === 'soundstages' && isIconPickMode ? (
                       <PresetIconPicker kind={SOUNDSTAGE_KIND} list={soundstagePreferences} onChange={changeSoundstageList} pickKind="soundstage" query={iconPickQuery} />
                     ) : sidebarMode === 'options' && isIconPickMode && iconPick?.target.kind !== 'dictionary' && openPresetSubsection === 'flashing' ? (

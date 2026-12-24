@@ -685,6 +685,14 @@
 .notes-sidebar .sidebar-options-content .mobile-schedule-grid > .mobile-schedule-button { grid-column: span 4; }
 .notes-sidebar .sidebar-options-content .mobile-schedule-grid > :is(.mobile-schedule-time, .mobile-schedule-day, .mobile-schedule-calendar) { grid-column: span 3; }
 
+.notes-sidebar .sidebar-options-content .mobile-schedule-grid > :is(.mobile-schedule-label, .mobile-schedule-calendar) {
+  container-type: size;
+}
+
+.notes-sidebar .mobile-schedule-grid > :is(.mobile-schedule-label, .mobile-schedule-calendar) > .fa-solid {
+  font-size: 65cqmin;
+}
+
 /* The pool list's two-row song card (library.css's .is-two-row: title, then
    likes and duration) at two of the sidebar's entry heights: the phone's
    card is a finger tall (mobile.css), the sidebar's single entry is not. */

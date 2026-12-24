@@ -18,7 +18,7 @@ import { closeIconPick, isPickingIconFor, readIconPick, subscribeIconPick, toggl
  * window of whole rows (SelectorRows) and reordered by dragging
  * (useSelectorReorder), which sets `presetOrder`.
  */
-export function SoundscapesView({ preferences, onChange, filter, onActivatePreset }: Pick<ComponentProps<typeof SoundscapeView>, 'preferences' | 'onChange' | 'filter' | 'onActivatePreset'>) {
+export function SoundscapesView({ preferences, onChange, filter }: Pick<ComponentProps<typeof SoundscapeView>, 'preferences' | 'onChange' | 'filter'>) {
   const reorder = useSelectorReorder('soundscape', (dragged, target) => onChange(moveSoundscapePreset(preferences, dragged, target)))
   return (
     <SoundscapeView
@@ -27,7 +27,6 @@ export function SoundscapesView({ preferences, onChange, filter, onActivatePrese
       filter={filter}
       framePresets={(grid) => <SelectorRows>{grid}</SelectorRows>}
       presetReorder={reorder}
-      onActivatePreset={onActivatePreset}
     />
   )
 }
@@ -37,7 +36,7 @@ interface SoundscapeHostProps {
   onChange: (preferences: SoundscapePreferences) => void
 }
 
-/** The icon picker for the soundscape that plays (iconPicker/iconPick.ts). */
+/** The icon picker for the soundscape being edited (iconPicker/iconPick.ts). */
 export function SoundscapeIconPicker({ preferences, onChange, query }: SoundscapeHostProps & { query: string }) {
   const pick = useSyncExternalStore(subscribeIconPick, readIconPick)
   const id = pick?.target.kind === 'soundscape' ? pick.target.id : null
