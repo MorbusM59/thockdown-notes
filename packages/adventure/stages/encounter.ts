@@ -25,7 +25,7 @@ import { regionOf, type Content } from '../content'
 import type { StageContext } from '../core/stage'
 import type { ChoiceDetail } from '../core/screen'
 import type { EncounterOffer } from '../model/encounterOffers'
-import { totalArmor } from '../model/armor'
+import { itemArmor, totalArmor, type Armor } from '../model/armor'
 import { moveLine } from '../model/moves'
 import type { DescriptionStyle } from '../model/modifiers'
 import { buildMonster, type Monster, type MonsterMoment } from '../model/monsters'
@@ -144,6 +144,15 @@ export function iconFor(offer: EncounterOffer, context: StageContext): string {
   return vectorsOf(offer, context.content).species?.icon ?? 'fa-solid fa-paw'
 }
 
+/** The same three figures for a prospective opponent and a live one. */
+export function monsterReadouts(enemy: { name: string; actions: number; armor: Armor; health: number; maxHealth: number }) {
+  return [
+    { key: 'actions', icon: 'fa-solid fa-bolt', label: 'Action points', value: String(enemy.actions) },
+    { key: 'armor', icon: 'fa-solid fa-shield-halved', label: 'Armor (natural)', value: `${itemArmor(enemy.armor)}(${Math.max(0, enemy.armor.natural)})` },
+    { key: 'hp', icon: 'fa-solid fa-heart', label: 'Health', value: `${enemy.health}/${enemy.maxHealth}` },
+  ].map(r => ({ ...r, label: `${enemy.name} · ${r.label}` }))
+}
+
 /**
  * WHAT A MONSTER IS, as an offer's detail -- written once because the hub and
  * the hunt both show it, and a creature that read differently depending on
@@ -171,20 +180,28 @@ export function iconFor(offer: EncounterOffer, context: StageContext): string {
 export function monsterDetail(monster: Monster, title: string, style: DescriptionStyle): ChoiceDetail {
   const armor = totalArmor(monster.armor)
   const actions = monster.maxActions
+  const damage = `[fa-solid fa-gavel|Damage a blow] **${Math.round(monster.damage)}**`
+  const chances = `**${Math.round(monster.derived.hitChance * 100)}%** to Hit you, **${Math.round(monster.derived.dodgeChance * 100)}%** to Dodge`
   return {
+    split: {
+      lines: [damage, chances],
+      readouts: monsterReadouts({
+        name: title, actions, armor: monster.armor, health: monster.maxHitPoints, maxHealth: monster.maxHitPoints,
+      }),
+    },
     title,
     lines: [
       [
         `[fa-solid fa-heart|Health] **${monster.maxHitPoints}**`,
         `[fa-solid fa-bolt|Action${actions === 1 ? '' : 's'} a round] **${actions}**`,
-        `[fa-solid fa-gavel|Damage a blow] **${Math.round(monster.damage)}**`,
+        damage,
         ...(armor > 0 ? [`[fa-solid fa-shield-halved|Armor, which magic goes through] **${armor}**`] : []),
       ].join('  '),
       // Its contested chances against THIS player (`derived` is resolved
       // against them), which is what makes two offers of one tier different
       // fights. Without the run's Luckiness, as everywhere a creature is
       // described (model/monsters.ts).
-      `**${Math.round(monster.derived.hitChance * 100)}%** to Hit you, **${Math.round(monster.derived.dodgeChance * 100)}%** to Dodge`,
+      chances,
     ],
     more: [
       ...(monster.count > 1 ? [`${monster.count} of them, fought as one`] : []),

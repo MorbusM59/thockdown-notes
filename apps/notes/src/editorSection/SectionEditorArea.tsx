@@ -27,7 +27,7 @@ import { focusEscapeHoldRing } from './escapeHoldRingFocus'
 import { isWholePaneSelection } from './wholePaneSelection'
 import { splitChapterFamily } from '../shared/chapters'
 import type { EscapeMenuContribution } from '@thockdown/interaction/escapeMenu/escapeMenuContract'
-import { EscapeMenuChromeBarRow, EscapeMenuChromeGauges, EscapeMenuChromeStatsRow } from '../escapeMenu/EscapeMenuStatus'
+import { EscapeMenuChoicePreview, EscapeMenuChromeBarRow, EscapeMenuChromeGauges, EscapeMenuChromeStatsRow } from '../escapeMenu/EscapeMenuStatus'
 import { ImageSlotView } from '../imageLibrary/ImageSlotView'
 import { CanonicalScrollRail } from '../components/CanonicalScrollRail'
 import { handWheelTo } from '../scroll/handWheelTo'
@@ -363,7 +363,7 @@ export function SectionEditorArea({
    */
   const isEscapeHoldActive = Boolean(escapeMenu?.activeMode) || (isEscapeHoldPanelOpen && isSectionActive)
 
-  // Which cell the ring is sitting on, so the chapter bar can show what that
+  // Which cell the ring is sitting on, so the preview can show what that
   // cell would DO. Held here because this is the one component that renders
   // both the ring and that bar; the panel resolves it and nothing else in the
   // app needs it, so there is no store and no context.
@@ -586,6 +586,7 @@ export function SectionEditorArea({
                 onClose={onEscapeHoldPanelClose}
               />
             </div>
+            {modeStatus && activeRingCellDetail && <EscapeMenuChoicePreview key={activeRingCellId} detail={activeRingCellDetail} />}
             {isVisualizerMode ? (
               <VisualizerScene
                 boxPx={visualizerBoxPx(visualizerFont)}
@@ -638,7 +639,7 @@ export function SectionEditorArea({
       </aside>
       <div className={`chapter-panel${isChapterPanelOpen ? ' is-open' : ''}`} aria-hidden={!isChapterPanelOpen}>
         {modeStatus ? (
-          <EscapeMenuChromeBarRow status={modeStatus} detail={activeRingCellDetail} />
+          <EscapeMenuChromeBarRow status={modeStatus} comparison={activeRingCellDetail?.readouts} />
         ) : shownImageId ? (
           <ImageTagBar imageId={shownImageId} />
         ) : activeNoteId && menuIdentityNoteId ? (

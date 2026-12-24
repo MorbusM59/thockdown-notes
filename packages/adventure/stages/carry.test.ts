@@ -48,6 +48,7 @@ describe('the question when your hands are full', () => {
       const effects = dropEffects('item', choice.id, incoming.id)!
       const after = buildContext(applyEffects(save, effects, THOCKQUEST, NOW), DEPS)
       const all = [...choice.detail!.lines, ...choice.detail!.more!]
+      expect(choice.detail!.split?.lines).toEqual(all)
       const from = totalArmor(context.armor)
       const to = totalArmor(after.armor)
       expect(all.filter((line) => line.startsWith('Armor ') && line.includes('→')))

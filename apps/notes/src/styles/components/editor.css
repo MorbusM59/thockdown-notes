@@ -88,6 +88,10 @@
 }
 
 .chapter-tab-mode-shell.escape-menu-vitals {
+  --vital-gap: clamp(1px, 0.35cqw, 4px);
+  --vital-width: calc(var(--vital-content-width, 0px) + var(--vital-gap) + 2 * var(--spacing-regular) + 2px);
+  display: grid;
+  grid-template-columns: repeat(3, var(--vital-width));
   flex: none;
   width: max-content;
   align-items: stretch;
@@ -95,6 +99,7 @@
 }
 
 .chapter-tab-mode-shell.chapter-narration-well {
+  min-height: var(--ui-pill-bar-size);
   flex: 1 1 0;
   overflow: hidden;
 }
@@ -104,9 +109,7 @@
 }
 
 .escape-menu-vitals .escape-menu-readout {
-  --vital-gap: clamp(1px, 0.35cqw, 4px);
-  box-sizing: content-box;
-  width: calc(var(--vital-content-width) + var(--vital-gap));
+  min-width: 0;
   justify-content: center;
   font-size: inherit;
   padding-inline: var(--spacing-regular);
@@ -115,6 +118,10 @@
 
 .escape-menu-vitals .escape-menu-readout > span {
   flex: none;
+}
+
+.escape-menu-vitals.is-trailing .escape-menu-readout {
+  flex-direction: row-reverse;
 }
 
 .escape-menu-vitals.is-trailing {
@@ -171,41 +178,42 @@
 /* The well contributes its padding and two borders to the bar. Keep
    the larger game type and inline icons centered in the remaining space,
    even when their line boxes are taller than a normal chapter label. */
-.chapter-bar-display > :is(.escape-menu-narration, .escape-menu-choice-detail) {
+.chapter-bar-display > .escape-menu-narration {
   height: calc(var(--ui-pill-bar-size) - 2 * var(--spacing-small) - 2px);
   white-space: nowrap;
   font-size: calc(12px * var(--ui-font-scale));
   color: var(--color-text-80);
 }
 
-/* What the cell the ring is sitting on would do, following the narration.
-   DASHED: it is the only thing on this bar that has not happened. Everything
-   else here is the state of the run; this is a preview of an option still
-   being weighed, and it goes away the moment the dial moves on. The border
-   carries that on its own -- a dashed pill among solid ones needs no second
-   marking, and it is the same box otherwise, so the bar's height cannot
-   change as it appears and disappears. */
-.escape-menu-choice-detail {
-  border-style: dashed;
-  gap:          var(--spacing-small);
-}
-
-.escape-menu-choice-detail-line {
-  display:     inline-flex;
+/* The stage ends just above the chapter bar. Center the preview in the
+   space between that edge and the lower edge of the ring. */
+.editor-stage .escape-menu-choice-preview {
+  position: absolute;
+  inset: calc(50% + var(--circle-diameter) / 2) var(--spacing-regular) 0;
+  z-index: 10;
+  display: flex;
   align-items: center;
-  gap:         var(--spacing-small);
+  justify-content: center;
+  pointer-events: none;
 }
 
-/* Between effects, not around them: the dot separates two lines and must not
-   appear before the first or after the last, so it is drawn by each line
-   after the first rather than by the gap. */
-.escape-menu-choice-detail-sep {
-  color: var(--color-text-50);
-  /* The separator's spaces are part of its text (EscapeMenuStatus.tsx's
-     DETAIL_SEPARATOR), so they must not collapse the way HTML collapses
-     runs of whitespace -- otherwise the rendered row and the accessible
-     name would be spaced differently from the same string. */
-  white-space: pre;
+.tag-pill.escape-menu-choice-detail {
+  pointer-events: auto;
+  max-width: 100%;
+  max-height: 100%;
+  overflow: auto;
+  flex-wrap: wrap;
+  justify-content: center;
+  text-align: center;
+  gap: var(--spacing-small) var(--spacing-large);
+  border-style: dashed;
+  font: calc(12px * var(--ui-font-scale)) / var(--ui-pill-line-height) var(--ui-font-family);
+  color: var(--color-text-80);
+}
+
+.escape-menu-choice-detail .escape-menu-narration-text {
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 /* State, in the tab bar's strip. The pills are the chapter bar's, unchanged;

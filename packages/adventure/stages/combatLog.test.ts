@@ -12,6 +12,7 @@ import { addStats, createStatBlock } from '../model/stats'
 import { killPill, monsterAttackPill, playerAttackPill, statusPill } from './combatLog'
 import { defencesOffered } from '../model/combat'
 import { defenceRank } from './combat'
+import { monsterDetail } from './encounter'
 import { lootStage } from './loot'
 import { beginRound, UNTOUCHED_FIGHT } from '../model/combat'
 import { testMonster } from '../testing/monster'
@@ -197,6 +198,17 @@ describe('a round, as the bar tells it', () => {
       strip: chromeStrip(save, context.catalog),
     })
   }
+
+  it('splits a monster offer between the preview and the mirrored panel', () => {
+    const monster = monsterOf('regular')
+    const detail = monsterDetail(monster, 'Target', 'verbose')
+    expect(detail.split?.readouts.map(r => r.key)).toEqual(['actions', 'armor', 'hp'])
+    expect(detail.split?.readouts[0].value).toBe(String(monster.maxActions))
+    expect(detail.split?.readouts[2].value).toBe(`${monster.maxHitPoints}/${monster.maxHitPoints}`)
+    expect(glyphs(detail.split!.lines[0])).toEqual(['fa-solid fa-gavel'])
+    expect(detail.split?.lines[1]).toMatch(/to Hit you.*to Dodge/)
+    expect(detail.lines[0]).toContain('fa-heart')
+  })
 
   it('flanks the desktop round flag with live vitals and centers the origin below it', () => {
     const save = intoCombat(4242)

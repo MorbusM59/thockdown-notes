@@ -42,6 +42,8 @@
  * tech and the tooltip need the lines attributed to something.
  */
 export interface EscapeMenuCellDetail {
+  /** Live comparison figures for the trailing chapter panel while this cell is selected. */
+  readouts?: EscapeMenuReadout[]
   title: string
   /** One line per effect. Already rendered into words, already accurate. */
   lines: string[]

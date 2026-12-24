@@ -24,7 +24,7 @@ import type { Choice } from '../core/screen'
 import type { Effect } from '../model/effects'
 import type { StageContext } from '../core/stage'
 import { carryLimit, holdingsOfKind } from '../model/gameState'
-import { describeModifier, type ModifierKind } from '../model/modifiers'
+import { describeModifier, type Modifier, type ModifierKind } from '../model/modifiers'
 import { profileChanges } from './profileChanges'
 
 /**
@@ -49,6 +49,12 @@ export function swapPreview(context: StageContext, kind: ModifierKind, outgoingI
       `Gain ${incoming.name}`, ...describeModifier(incoming, context.describe),
     ],
   }
+}
+
+function dropDetail(context: StageContext, kind: ModifierKind, modifier: Modifier, incomingId: string) {
+  const swap = swapPreview(context, kind, modifier.id, incomingId)
+  if (!swap) return { lines: describeModifier(modifier, context.describe) }
+  return { ...swap, split: { lines: [...swap.lines, ...swap.more], more: [], readouts: [] } }
 }
 
 /** The cell id a drop choice carries, so a stage can recognise one. */
@@ -97,7 +103,7 @@ export function dropChoices(context: StageContext, kind: ModifierKind, incomingI
         icon: modifier.icon,
         detail: {
           title: `${verb} ${modifier.name}`,
-          ...(swapPreview(context, kind, modifier.id, incomingId) ?? { lines: describeModifier(modifier, context.describe) }),
+          ...dropDetail(context, kind, modifier, incomingId),
         },
       })),
     {

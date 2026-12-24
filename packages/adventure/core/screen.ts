@@ -22,6 +22,12 @@ export interface ChoiceDetail {
   title: string
   /** One line per effect. Already rendered into words, already accurate. */
   lines: string[]
+  /** Expanded details for hosts with room below the ring and a separate comparison panel. */
+  split?: {
+    lines: string[]
+    more?: string[]
+    readouts: { key: string; icon: string; label: string; value: string }[]
+  }
   /**
    * Lines for the TOOLTIP only: what explains a choice rather than what
    * decides it. The pill sits on a strip that holds about sixty characters at

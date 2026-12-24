@@ -57,7 +57,7 @@ export function EscapeMenuReadouts({ status }: { status: EscapeMenuModeChrome })
 }
 
 function ReadoutGroup({ entries, label, side }: { entries: EscapeMenuReadout[]; label: string; side?: string }) {
-  if (!entries.length) return null
+  if (!entries.length && side !== 'trailing') return null
   return (
     <div
       className={side ? `escape-menu-readouts chapter-tab-mode-shell escape-menu-vitals is-${side}` : 'escape-menu-readouts'}
@@ -121,19 +121,37 @@ function EscapeMenuNarrationPill({ entry }: { entry: string }) {
   )
 }
 
+/** The highlighted choice is independent of the result being reviewed. */
+export function EscapeMenuChoicePreview({ detail }: { detail: EscapeMenuCellDetail }) {
+  const lines = detail.lines.filter(line => line.trim())
+  if (!lines.length) return null
+  return (
+    <div className="escape-menu-choice-preview">
+      <div
+        className="tag-pill escape-menu-choice-detail is-inert"
+        role="status"
+        data-tooltip={tooltipOf(detail.title, [...lines, ...(detail.more ?? [])])}
+        aria-label={`${detail.title}: ${lines.map(narrationOf).join(DETAIL_SEPARATOR)}`}
+      >
+        {lines.map((line, index) => <NarrationSpans key={index} line={line} />)}
+      </div>
+    </div>
+  )
+}
+
 /** The middle well pages through whole actions. Horizontal scrolling
  * remains available for a single action wider than the well. */
-export function EscapeMenuChromeBarRow({ status, detail }: {
+export function EscapeMenuChromeBarRow({ status, comparison }: {
   status: EscapeMenuModeChrome
-  /** What the cell the ring is sitting on would do -- see the detail pill below. */
-  detail?: EscapeMenuCellDetail | null
+  comparison?: EscapeMenuReadout[]
 }) {
-  const { history } = status
+  const { history, chapterReadouts } = status
+  const trailing = comparison ?? chapterReadouts?.trailing ?? []
   const row = useRef<HTMLDivElement>(null)
   // Measure only the intrinsic icon and value widths. Observing the stretched
   // pills themselves would prevent both panels from shrinking again.
   const playerCount = status.chapterReadouts?.leading.length
-  const enemyCount = status.chapterReadouts?.trailing.length
+  const enemyCount = trailing.length
   useLayoutEffect(() => {
     const node = row.current
     if (!node || (!playerCount && !enemyCount)) return
@@ -154,8 +172,7 @@ export function EscapeMenuChromeBarRow({ status, detail }: {
   const [cursor, setCursor] = useState({ history, index: 0 })
   const index = cursor.history === history ? cursor.index : 0
   const entries = history?.[index - 1] ?? status.narration
-  const detailLines = index || (status.chapterReadouts?.trailing.length && entries.length) ? [] : detail?.lines.filter(line => line.trim().length > 0) ?? []
-  const strip = usePillStripScroll(JSON.stringify([entries, detailLines]))
+  const strip = usePillStripScroll(JSON.stringify(entries))
   useEffect(() => {
     const node = row.current
     if (!node || !history) return
@@ -185,56 +202,23 @@ export function EscapeMenuChromeBarRow({ status, detail }: {
     <div className="chapter-bar-row" ref={row}>
       {status.barToggle ? <EscapeMenuChromeButton control={status.barToggle} shape="chapter-auto-button" /> : null}
       {status.chapterReadouts && <ReadoutGroup side="leading" entries={status.chapterReadouts.leading} label="Player" />}
-      {/* Either one fills the strip: a screen with no history yet can still
-          have a choice being weighed, and its preview must not vanish with it. */}
-      {entries.length > 0 || detailLines.length > 0 || history?.length ? (
-        <div className="chapter-tab-mode-shell chapter-narration-well">
-          <div className={`chapter-bar-scroll-shell${strip.fadeClassName}`}>
-            <div
-              className="chapter-bar-display"
-              role="status"
-              aria-live="polite"
-              aria-label={`${status.title} narration`}
-              ref={strip.ref}
-              onScroll={strip.onScroll}
-            >
-              {entries.map((entry, index) => (
-                <EscapeMenuNarrationPill key={`${index}:${entry}`} entry={entry} />
-              ))}
-              {/* What the cell the ring is sitting on would do. DASHED,
-                  because it is the one thing on this bar that has not
-                  happened: everything else here is the state of the run, and
-                  this is a preview of an option still being weighed. The
-                  border is the whole signal, so it needs no other marking.
-
-                  The lines only. `detail.title` is always the cell's own
-                  label, which the ring's centre is showing at this exact
-                  moment -- see EscapeMenuCellDetail. It rides the tooltip and
-                  the accessible name instead, where the lines still need
-                  attributing to something. */}
-              {detailLines.length > 0 ? (
-                <span
-                  className="tag-pill escape-menu-choice-detail is-inert"
-                  // The MARKUP's own words, not the raw line: an icon carries
-                  // the word it stands for (narrationMarkup.ts), so a tooltip
-                  // built from the source string would read out its class
-                  // names. Same treatment the narration pill beside it gets.
-                  data-tooltip={tooltipOf(detail?.title ?? '', [...detailLines, ...(detail?.more ?? [])])}
-                  aria-label={`${detail?.title ?? ''}: ${[...detailLines, ...(detail?.more ?? [])].map(narrationOf).join(DETAIL_SEPARATOR)}`}
-                >
-                  {detailLines.map((line, index) => (
-                    <span key={line} className="escape-menu-choice-detail-line">
-                      {index > 0 ? <span className="escape-menu-choice-detail-sep" aria-hidden="true">{DETAIL_SEPARATOR}</span> : null}
-                      <NarrationSpans line={line} />
-                    </span>
-                  ))}
-                </span>
-              ) : null}
-            </div>
+      <div className="chapter-tab-mode-shell chapter-narration-well">
+        <div className={`chapter-bar-scroll-shell${strip.fadeClassName}`}>
+          <div
+            className="chapter-bar-display"
+            role="status"
+            aria-live="polite"
+            aria-label={`${status.title} narration`}
+            ref={strip.ref}
+            onScroll={strip.onScroll}
+          >
+            {entries.map((entry, index) => (
+              <EscapeMenuNarrationPill key={`${index}:${entry}`} entry={entry} />
+            ))}
           </div>
         </div>
-      ) : null}
-      {status.chapterReadouts && <ReadoutGroup side="trailing" entries={status.chapterReadouts.trailing} label="Enemy" />}
+      </div>
+      {chapterReadouts?.leading.length ? <ReadoutGroup side="trailing" entries={trailing} label="Enemy" /> : null}
     </div>
   )
 }

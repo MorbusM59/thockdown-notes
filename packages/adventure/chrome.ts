@@ -4,6 +4,7 @@
 //
 import type { StageContext } from './core/stage'
 import { desktopCombatLog } from './stages/combatLog'
+import { monsterReadouts } from './stages/encounter'
 import { combatVitals } from './stages/combat'
 import { roundFromJson } from './model/combat'
 import { COMBAT_STAGE_ID, LOOT_STAGE_ID } from './stages/ids'
@@ -343,11 +344,7 @@ export function desktopChrome(context: StageContext, status: EscapeMenuModeChrom
     key: 'actions', icon: 'fa-solid fa-bolt', label: 'Action points', value: String(value),
   })
   if (context.profile) leading.push(actions(enemy?.playerActions ?? context.profile.derived.actionsPerRound))
-  const trailing: EscapeMenuReadout[] = enemy ? [
-    actions(enemy.actions),
-    { key: 'armor', icon: READOUT_ICONS.armor, label: 'Armor (natural)', value: `${itemArmor(enemy.armor)}(${Math.max(0, enemy.armor.natural)})` },
-    { key: 'hp', icon: READOUT_ICONS.hp, label: 'Health', value: `${enemy.health}/${enemy.maxHealth}` },
-  ].map(r => ({ ...r, label: `${enemy.name} · ${r.label}` })) : []
+  const trailing = enemy ? monsterReadouts(enemy) : []
   return {
     ...status,
     readouts: status.readouts.filter(r => !leading.includes(r) && !center.includes(r)),
