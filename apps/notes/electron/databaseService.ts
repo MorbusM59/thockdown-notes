@@ -13,7 +13,7 @@ import type { ChapterEntry, ChapterListChange } from '../src/shared/chapters';
 import { ensureHelpNote } from './help/helpNote';
 import { isFileGone } from './fileGone';
 import { shouldVacuumForBloat } from './databaseSanitationPolicy';
-import type { TextureCacheHit, TextureCachePurgeRequest, TextureCacheRequest } from '../src/shared/textures';
+import type { TextureCacheHit, TextureCacheRequest } from '../src/shared/textures';
 import type {
   UiLayoutLoadout,
   UiLoadoutEntry,
@@ -177,8 +177,10 @@ const EXTERNAL_TAG = 'EXTERNAL';
 const PROTECTED_TAGS = ['deleted', 'archived', EXTERNAL_TAG] as const;
 const META_PREFIX = '<!-- thockdown-meta:';
 const META_SUFFIX = '-->';
-const TEXTURE_CACHE_DEFAULT_MAX_ENTRIES = 96;
-const TEXTURE_CACHE_DEFAULT_MAX_AGE_MS = 1000 * 60 * 60 * 24 * 14;
+const DAY_MS = 1000 * 60 * 60 * 24;
+/** The rendered textures kept: the most recently used, and none unused for two weeks. */
+const TEXTURE_CACHE_MAX_ENTRIES = 96;
+const TEXTURE_CACHE_MAX_AGE_MS = 14 * DAY_MS;
 
 const DEFAULT_UI_LAYOUT_LOADOUT: UiLayoutLoadout = {
   borderRadiusRegularPx: 6,
@@ -505,19 +507,6 @@ function normalizeTextureCacheRequest(request: TextureCacheRequest): NormalizedT
     vSteps: Math.max(1, Math.round(request.vSteps)),
     algorithmVersion: Math.max(1, Math.round(request.algorithmVersion)),
   };
-}
-
-function textureCacheCompositeKey(request: NormalizedTextureCacheRequest): string {
-  return [
-    request.surface,
-    request.width,
-    request.height,
-    request.seed,
-    request.textureStrength,
-    request.granularity,
-    request.vSteps,
-    request.algorithmVersion,
-  ].join('|');
 }
 
 function clampNumber(value: unknown, min: number, max: number, fallback: number): number {
@@ -2874,7 +2863,7 @@ export class DatabaseService {
     const normalized = normalizeTextureCacheRequest(request);
 
     const row = db.prepare(`
-      SELECT data, mimeType
+      SELECT rowid, data, mimeType, createdAt
       FROM texture_pattern_cache
       WHERE surface = ?
         AND width = ?
@@ -2894,34 +2883,16 @@ export class DatabaseService {
       normalized.granularity,
       normalized.vSteps,
       normalized.algorithmVersion,
-    ) as { data: Buffer; mimeType: string } | undefined;
+    ) as { rowid: number; data: Buffer; mimeType: string; createdAt: number } | undefined;
 
     if (!row) {
       return null;
     }
 
-    db.prepare(`
-      UPDATE texture_pattern_cache
-      SET createdAt = ?
-      WHERE surface = ?
-        AND width = ?
-        AND height = ?
-        AND seed = ?
-        AND textureStrength = ?
-        AND granularity = ?
-        AND vSteps = ?
-        AND algorithmVersion = ?
-    `).run(
-      Date.now(),
-      normalized.surface,
-      normalized.width,
-      normalized.height,
-      normalized.seed,
-      normalized.textureStrength,
-      normalized.granularity,
-      normalized.vSteps,
-      normalized.algorithmVersion,
-    );
+    // Once a day is as fine as a two-week age needs, and a read that writes
+    // is a flush to disk.
+    const now = Date.now();
+    if (now - row.createdAt > DAY_MS) db.prepare('UPDATE texture_pattern_cache SET createdAt = ? WHERE rowid = ?').run(now, row.rowid);
 
     return {
       data: new Uint8Array(row.data),
@@ -2933,96 +2904,47 @@ export class DatabaseService {
     const db = this.requireDb();
     const normalized = normalizeTextureCacheRequest(request);
 
-    db.prepare(`
-      INSERT OR REPLACE INTO texture_pattern_cache (
-        surface,
-        width,
-        height,
-        seed,
-        textureStrength,
-        granularity,
-        vSteps,
-        algorithmVersion,
-        data,
-        mimeType,
-        createdAt
-      )
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `).run(
-      normalized.surface,
-      normalized.width,
-      normalized.height,
-      normalized.seed,
-      normalized.textureStrength,
-      normalized.granularity,
-      normalized.vSteps,
-      normalized.algorithmVersion,
-      Buffer.from(payload.data),
-      payload.mimeType || 'image/webp',
-      Date.now(),
-    );
-
-    this.purgeTextureCache();
+    this.transact(() => {
+      db.prepare(`
+        INSERT OR REPLACE INTO texture_pattern_cache (
+          surface,
+          width,
+          height,
+          seed,
+          textureStrength,
+          granularity,
+          vSteps,
+          algorithmVersion,
+          data,
+          mimeType,
+          createdAt
+        )
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `).run(
+        normalized.surface,
+        normalized.width,
+        normalized.height,
+        normalized.seed,
+        normalized.textureStrength,
+        normalized.granularity,
+        normalized.vSteps,
+        normalized.algorithmVersion,
+        Buffer.from(payload.data),
+        payload.mimeType || 'image/webp',
+        Date.now(),
+      );
+      this.purgeTextureCache();
+    });
   }
 
-  purgeTextureCache(request?: TextureCachePurgeRequest): number {
+  /** `createdAt` is when a texture was last used, to the day. */
+  private purgeTextureCache(): void {
     const db = this.requireDb();
-    const maxEntries = Math.max(0, Math.floor(request?.maxEntries ?? TEXTURE_CACHE_DEFAULT_MAX_ENTRIES));
-    const maxAgeMs = Math.max(0, Math.floor(request?.maxAgeMs ?? TEXTURE_CACHE_DEFAULT_MAX_AGE_MS));
-    const keep = Array.isArray(request?.keep) ? request.keep : [];
-    const keepKeys = new Set(keep.map((item) => textureCacheCompositeKey(normalizeTextureCacheRequest(item))));
-    const cutoffMs = Date.now() - maxAgeMs;
-
-    const rows = db.prepare(`
-      SELECT rowid, surface, width, height, seed, textureStrength, granularity, vSteps, algorithmVersion, createdAt
-      FROM texture_pattern_cache
-      ORDER BY createdAt DESC
-    `).all() as Array<{
-      rowid: number;
-      surface: TextureCacheRequest['surface'];
-      width: number;
-      height: number;
-      seed: number;
-      textureStrength: number;
-      granularity: number;
-      vSteps: number;
-      algorithmVersion: number;
-      createdAt: number;
-    }>;
-
-    const deleteStmt = db.prepare('DELETE FROM texture_pattern_cache WHERE rowid = ?');
-    let retainedCount = 0;
-    let deletedCount = 0;
-
-    const tx = db.transaction(() => {
-      for (const row of rows) {
-        const key = textureCacheCompositeKey({
-          surface: row.surface,
-          width: row.width,
-          height: row.height,
-          seed: row.seed,
-          textureStrength: row.textureStrength,
-          granularity: row.granularity,
-          vSteps: row.vSteps,
-          algorithmVersion: row.algorithmVersion,
-        });
-
-        const isProtected = keepKeys.has(key);
-        const isExpired = row.createdAt < cutoffMs;
-        const exceedsCap = maxEntries > 0 && retainedCount >= maxEntries;
-
-        if (!isProtected && (isExpired || exceedsCap)) {
-          deleteStmt.run(row.rowid);
-          deletedCount += 1;
-          continue;
-        }
-
-        retainedCount += 1;
-      }
-    });
-
-    tx();
-    return deletedCount;
+    db.prepare('DELETE FROM texture_pattern_cache WHERE createdAt < ?').run(Date.now() - TEXTURE_CACHE_MAX_AGE_MS);
+    db.prepare(`
+      DELETE FROM texture_pattern_cache
+      WHERE rowid NOT IN (SELECT rowid FROM texture_pattern_cache ORDER BY createdAt DESC LIMIT ?)
+    `).run(TEXTURE_CACHE_MAX_ENTRIES);
   }
 
   // -------------------------------------------------------------------------

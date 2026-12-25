@@ -1,7 +1,6 @@
 import { useCallback, useMemo, useRef, useEffect, useLayoutEffect } from 'react'
 import type { PreviewedSnapshot } from './usePreviewedSnapshot'
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react'
-import type { PersistedViewportState } from '../shared/appState'
 import type { NoteSummary } from '../shared/noteLifecycle'
 import type {
   EditorAdapter,
@@ -12,6 +11,7 @@ import type {
   EditorTextEdit,
   EditorTransformResult,
   EditorViewportChangeEvent,
+  EditorViewportLines,
 } from '../editor/EditorContract'
 import {
   type EditRestoreSnapshot,
@@ -24,7 +24,7 @@ import {
   readSourceAnchorLine,
   landScrollTopLines,
   ZERO_EDITOR_SELECTION,
-  ZERO_PERSISTED_VIEWPORT,
+  ZERO_VIEWPORT_LINES,
 } from '../editor/EditRestoreMath'
 import { normalizeInternalText } from '../editor/TextPolicy'
 import { computeMinimalTextReplacement } from '../editor/MinimalTextDiff'
@@ -151,7 +151,6 @@ export interface UseEditorSectionMountOptions {
    */
   /** `noteId` is the note the editor is showing (see NoteDocumentStore's `publish`). */
   publishText: (noteId: string, text: string, from?: { previousText: string; edits: readonly EditorTextEdit[] | null }) => void
-  queueAppStateSave: (selectedNoteId: string | null) => void
   updateActiveNoteTitlePreview: (nextText: string) => void
 
   /** See EditorSection.tsx, which owns these -- one inline-state cache per section, plus the edit that produced the current text so the cache can advance in O(edit). This hook is the writer; the toolbar and the Enter transform are the readers. */
@@ -211,8 +210,8 @@ export interface UseEditorSectionMountResult {
   editModeSnapshotByNoteIdRef: MutableRefObject<Map<string, EditRestoreSnapshot>>
   pendingEditRestoreSnapshotRef: MutableRefObject<EditRestoreSnapshot | null>
   pendingRenderViewSourceAnchorRef: MutableRefObject<{ sourceAnchorLine: number } | null>
-  latestViewportRef: MutableRefObject<PersistedViewportState | null>
-  latestEditViewportRef: MutableRefObject<PersistedViewportState | null>
+  latestViewportRef: MutableRefObject<EditorViewportLines | null>
+  latestEditViewportRef: MutableRefObject<EditorViewportLines | null>
   latestEditViewportTelemetryRef: MutableRefObject<EditViewportTelemetry | null>
 
   readCurrentEditUiPayload: () => { progressEdit: number; cursorPos: number; scrollTop: number; sourceAnchorLine: number } | null
@@ -304,7 +303,6 @@ export function useEditorSectionMount(options: UseEditorSectionMountOptions): Us
     setIsCaretSuspended,
     queueSave,
     publishText,
-    queueAppStateSave,
     updateActiveNoteTitlePreview,
     markdownInlineCacheRef,
     markdownEditRef,
@@ -391,8 +389,8 @@ export function useEditorSectionMount(options: UseEditorSectionMountOptions): Us
   const cancelActiveRestoreRef = useRef<(() => void) | null>(null)
   const expectedViewportRestoreTransitionIdRef = useRef<number | null>(null)
   const nextViewportRestoreTransitionIdRef = useRef(1)
-  const latestViewportRef = useRef<PersistedViewportState | null>(null)
-  const latestEditViewportRef = useRef<PersistedViewportState | null>(null)
+  const latestViewportRef = useRef<EditorViewportLines | null>(null)
+  const latestEditViewportRef = useRef<EditorViewportLines | null>(null)
   const latestEditViewportTelemetryRef = useRef<EditViewportTelemetry | null>(null)
   const editUiStateSaveTimerRef = useRef<number | null>(null)
   const lastPersistedEditUiStateRef = useRef<{ noteId: string; progressEdit: number; cursorPos: number; scrollTop: number; sourceAnchorLine: number } | null>(null)
@@ -454,7 +452,7 @@ export function useEditorSectionMount(options: UseEditorSectionMountOptions): Us
     const liveSnapshot = adapterRef.current?.getSnapshot()
     const snapshotViewport = liveSnapshot?.viewport
     const snapshotViewportLines = liveSnapshot?.viewportLines
-    let snapshotViewportState: PersistedViewportState | null = null
+    let snapshotViewportState: EditorViewportLines | null = null
 
     if (snapshotViewportLines) {
       snapshotViewportState = {
@@ -594,7 +592,7 @@ export function useEditorSectionMount(options: UseEditorSectionMountOptions): Us
     const selection = liveSnapshot?.selection ?? latestEditorSelectionRef.current
     const snapshotViewport = liveSnapshot?.viewport
     const snapshotViewportLines = liveSnapshot?.viewportLines
-    const viewport: PersistedViewportState | null = snapshotViewportLines
+    const viewport: EditorViewportLines | null = snapshotViewportLines
       ? {
           topBoundaryLines: Math.max(0, Math.round(snapshotViewportLines.topBoundaryLines)),
           bottomBoundaryLines: Math.max(0, Math.round(snapshotViewportLines.bottomBoundaryLines)),
@@ -1210,7 +1208,7 @@ export function useEditorSectionMount(options: UseEditorSectionMountOptions): Us
      */
     const resolveCorrectedScrollTopLines = (
       sourceAnchorLine: number,
-      viewport: PersistedViewportState,
+      viewport: EditorViewportLines,
     ): number | null => {
       const adapter = adapterRef.current
       if (!adapter) return null
@@ -1236,7 +1234,7 @@ export function useEditorSectionMount(options: UseEditorSectionMountOptions): Us
 
     const applyCorrectedViewport = (
       sourceAnchorLine: number,
-      viewport: PersistedViewportState,
+      viewport: EditorViewportLines,
       transitionId: number,
       quiet = false,
     ) => {
@@ -1246,7 +1244,7 @@ export function useEditorSectionMount(options: UseEditorSectionMountOptions): Us
       const correctedScrollTopLines = resolveCorrectedScrollTopLines(sourceAnchorLine, viewport)
       if (correctedScrollTopLines === null) return null
 
-      const correctedViewport: PersistedViewportState = { ...viewport, scrollTopLines: correctedScrollTopLines }
+      const correctedViewport: EditorViewportLines = { ...viewport, scrollTopLines: correctedScrollTopLines }
 
       // Same reasoning as applyWhenReady's own applySnapshot call above.
       ignoreNextUserViewportChangeRef.current = true
@@ -1294,7 +1292,7 @@ export function useEditorSectionMount(options: UseEditorSectionMountOptions): Us
 
     const settleCorrectionLoop = (
       sourceAnchorLine: number,
-      viewport: PersistedViewportState,
+      viewport: EditorViewportLines,
       transitionId: number,
       lastAppliedScrollTopLines: number,
       stableFrameCount: number,
@@ -1388,7 +1386,7 @@ export function useEditorSectionMount(options: UseEditorSectionMountOptions): Us
       })
     }
 
-    const correctWrappingOnceReady = (sourceAnchorLine: number, viewport: PersistedViewportState, transitionId: number) => {
+    const correctWrappingOnceReady = (sourceAnchorLine: number, viewport: EditorViewportLines, transitionId: number) => {
       const userScrollTokenAtStart = userScrollInterruptTokenRef.current
       const appliedLines = applyCorrectedViewport(sourceAnchorLine, viewport, transitionId)
       if (appliedLines === null) return
@@ -1958,7 +1956,7 @@ export function useEditorSectionMount(options: UseEditorSectionMountOptions): Us
       // Reading from the event is safe: it carries the values from the render
       // that triggered this effect, so they're always current.
       const lh = Math.max(1, event.viewport.lineHeightPx)
-      const nextViewport: PersistedViewportState = {
+      const nextViewport: EditorViewportLines = {
         topBoundaryLines: Math.max(0, Math.round(event.viewport.topBoundaryPx / lh)),
         bottomBoundaryLines: Math.max(0, Math.round(event.viewport.bottomBoundaryPx / lh)),
         scrollTopLines: Math.max(0, Math.round(event.viewport.scrollTopPx / lh)),
@@ -1996,8 +1994,6 @@ export function useEditorSectionMount(options: UseEditorSectionMountOptions): Us
           `sectionRequiresScrollUpdateRef set (onViewportChange - edit scroll): note=${activeNoteId} scrollTopPx=${nextTelemetry.scrollTopPx} topLines=${nextViewport.topBoundaryLines} scrollTopLines=${nextViewport.scrollTopLines}`,
         )
       }
-
-      queueAppStateSave(activeNoteId)
     },
   }), [
     recordLiveSelectionInSnapshotCache,
@@ -2010,7 +2006,6 @@ export function useEditorSectionMount(options: UseEditorSectionMountOptions): Us
     previewedSnapshotId,
     queueSave,
     publishText,
-    queueAppStateSave,
     applyEditRestoreSnapshot,
     updateActiveNoteTitlePreview,
     updateEditModeSnapshotCache,
@@ -2050,7 +2045,7 @@ export function useEditorSectionMount(options: UseEditorSectionMountOptions): Us
       const selection = liveSnapshot?.selection ?? latestEditorSelectionRef.current
       const snapshotViewport = liveSnapshot?.viewport
       const snapshotViewportLines = liveSnapshot?.viewportLines
-      const viewport: PersistedViewportState | null = snapshotViewportLines
+      const viewport: EditorViewportLines | null = snapshotViewportLines
         ? {
             topBoundaryLines: Math.max(0, Math.round(snapshotViewportLines.topBoundaryLines)),
             bottomBoundaryLines: Math.max(0, Math.round(snapshotViewportLines.bottomBoundaryLines)),
@@ -3022,7 +3017,7 @@ export function useEditorSectionMount(options: UseEditorSectionMountOptions): Us
         noteId: activeNoteId,
         collapsedSelection: ZERO_EDITOR_SELECTION,
         fullSelection: ZERO_EDITOR_SELECTION,
-        viewport: ZERO_PERSISTED_VIEWPORT,
+        viewport: ZERO_VIEWPORT_LINES,
       },
       { restoreFullSelection: Boolean(cached), focusAfterApply: false },
     )

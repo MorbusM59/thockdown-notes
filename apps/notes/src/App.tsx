@@ -229,7 +229,6 @@ import type { EscapeMenuContribution } from '@thockdown/interaction/escapeMenu/e
 import { EditorToolbar } from './toolbar/EditorToolbar'
 import { DEFAULT_EDITOR_SECTION_ID, type EditorSectionEntry } from './shared/sections'
 import { computeSlotWidthsForCloseFlexAware, computeSlotWidthsForNewSlotFlexAware, computeSlotWidthsPx, type SlotWidthPx } from './shared/slotWidths'
-import type { TextureCacheRequest } from './shared/textures'
 import {
   DEFAULT_EDITOR_GLYPH_SIDE_GAP_PX,
   DEFAULT_EDITOR_FONT_SIZE_PX,
@@ -360,7 +359,7 @@ import {
   TEXTURE_VSTEPS_MIN,
   TEXTURE_VSTEPS_MAX,
 } from '@thockdown/look/textureTypes'
-import { prepareLookTextures, TEXTURE_ALGORITHM_VERSION, TEXTURE_REPEAT_TILE_SIZE } from '@thockdown/look/textures/textureStore'
+import { prepareLookTextures } from '@thockdown/look/textures/textureStore'
 import { lookTextureRequests, useLookTextures } from '@thockdown/look/textures/useLookTextures'
 import { armHold, HOLD_COMMIT_MS, onPressLeave } from '@thockdown/interaction/holdTiming'
 import { HoverActions, type HoverAction } from '@thockdown/interaction/HoverActions'
@@ -378,8 +377,8 @@ import { stableStringify } from './shared/stableStringify'
 const NEW_NOTE_TEMPLATE = '# '
 const FALLBACK_NEW_NOTE_TITLE = 'Untitled'
 const GRID_DIVIDER_PX = 8
-/** How long the app state waits after its last change before it is written. */
-const APP_STATE_SAVE_DEBOUNCE_MS = 500
+/** The longest a change to the app state waits before it is written. */
+const APP_STATE_SAVE_DELAY_MS = 500
 // Sidebar width is derived (see sidebarWidthPx below), not a flat constant --
 // it has to fit the options panel's always-visible top section (font
 // settings + preset buttons), which is a 6-column grid of
@@ -727,7 +726,7 @@ function resolvePersistedViewLetterSpacingEm(value: unknown, fallback: number): 
 
 // Converts a pixel scroll position (e.g. from the legacy per-note SQLite
 // scrollTop column) to an integer line count for storage in
-// PersistedViewportState/EditRestoreSnapshot.viewport.
+// EditorViewportLines/EditRestoreSnapshot.viewport.
 function pad2(value: number): string {
   return String(value).padStart(2, '0')
 }
@@ -1454,9 +1453,6 @@ function App() {
   useEffect(() => {
     typingTrail.configure(typingTrailSettings)
   }, [typingTrailSettings])
-  // Every change is persisted at once, through the one sanctioned path (see
-  // persistMenuStateNowRef). An effect rather than a call in the setter, so
-  // the snapshot is built from the render that already holds the new value.
   const [beatSettings, setBeatSettings] = useState<BeatSettings>(DEFAULT_BEAT_SETTINGS)
   // Global, not the layout's: how flashing elements (the caret's blink) flash,
   // and the presets of its shape (shared/flashing.ts). Soundkeeper > Visualization >
@@ -1488,9 +1484,6 @@ function App() {
     applySpeedReadingSettings(speedReadingSettings)
   }, [speedReadingSettings])
   useEffect(() => onSpeedReadingSettingsCommit(setSpeedReadingSettings), [])
-  useEffect(() => {
-    void persistMenuStateNowRef.current()
-  }, [typingTrailSettings, beatSettings, speedReadingSettings, features])
   const customCursorEnabled = features.customCursor
   const toggleFeature = useCallback((id: FeatureId) => setFeatures((previous) => ({ ...previous, [id]: !previous[id] })), [])
   const [customCursorDotColor, setCustomCursorDotColor] = useState(DEFAULT_CUSTOM_CURSOR_SETTINGS.dotColor)
@@ -1876,7 +1869,6 @@ function App() {
     if (!available && isDoubleSizeModeRef.current) {
       isDoubleSizeModeRef.current = false
       setIsDoubleSizeMode(false)
-      persistMenuStateNowRef.current({ isDoubleSizeMode: false })
     }
   }), [])
   const setActiveModeFontSize = useCallback((key: keyof FontSizeSet, value: number) => {
@@ -2026,9 +2018,7 @@ function App() {
     if (!arrival || occupancy.kind !== 'guide') return
     setSlotOverlay((previous) => {
       if (previous?.kind === 'guide' && previous.sectionId === sectionId) return previous
-      const overlay: SlotOverlay = { kind: 'guide', sectionId, previousNoteId: arrival.displacedNoteId }
-      void persistMenuStateNowRef.current({ slotOverlay: overlay })
-      return overlay
+      return { kind: 'guide', sectionId, previousNoteId: arrival.displacedNoteId }
     })
   }, [clearEscapeHoldTimer])
 
@@ -2171,17 +2161,11 @@ function App() {
       // ignore
     }
 
-    // Persisted once, always through persistMenuStateNow (via a ref proxy:
-    // see persistMenuStateNowRef's doc comment). Hiding the sidebar while the
-    // options panel is selected also restores the last non-options mode, so
-    // the gear icon is not left highlighted on a hidden sidebar; that
-    // transition persists the new visibility with the mode in one write
-    // (persistMenuStateOnce's extraOverrides), because two immediate persists
-    // from one handler are what reverted settings on restart before.
+    // Hiding the sidebar while the options panel is selected also restores the
+    // last non-options mode, so the gear icon is not left highlighted on a
+    // hidden sidebar.
     if (!next && sidebarMode === 'options') {
-      runSidebarMenuTransitionRef.current(lastSidebarModeBeforeOptions ?? 'date', { isSidebarVisible: next })
-    } else {
-      persistMenuStateNowRef.current({ isSidebarVisible: next })
+      runSidebarMenuTransitionRef.current(lastSidebarModeBeforeOptions ?? 'date')
     }
   }, [sidebarMode, lastSidebarModeBeforeOptions, isImmersiveMode, isSidebarVisible, setImmersiveMode])
 
@@ -2203,15 +2187,6 @@ function App() {
       window.windowControls.setDoubleSizeMode(next)
     }
     setIsDoubleSizeMode(next)
-    // Persisted through persistMenuStateNow via its ref proxy (see
-    // persistMenuStateNowRef's own doc comment: this handler is declared
-    // before it, the same TDZ/staleness situation as toggleSidebarVisible).
-    persistMenuStateNowRef.current({ isDoubleSizeMode: next })
-    // buildMenuStateSnapshot/persistMenuStateNow are declared later in this
-    // component (via useCallback further down), so listing them here would
-    // throw a TDZ ReferenceError the moment this dependency array is
-    // evaluated during render -- referencing them inside the callback
-    // *body* is fine (see the identical note on toggleSidebarVisible above).
   }, [])
 
   const [renderScrollDynamic, setRenderScrollDynamic] = useState(() => getRenderScrollDynamic())
@@ -2603,10 +2578,6 @@ function App() {
     })
   }, [notes])
   const pendingSidebarScrollRestoreRef = useRef<{ mode: SidebarMode; scrollTop: number } | null>(null)
-  // Stay here rather than move into useEditorSectionMount: activateNote and
-  // queueAppStateSave (both still in App.tsx) also read/write these, and
-  // the hook receives them as injected refs, same as latestEditorTextRef.
-
   const externalOpenQueueRef = useRef<Promise<void>>(Promise.resolve())
   const pendingExternalImportPathsRef = useRef<Set<string>>(new Set())
   const sidebarTextureRef = useRef<HTMLDivElement | null>(null)
@@ -2662,58 +2633,6 @@ function App() {
     filterColorize,
     filterColorizeHue,
     activeSection?.isPreviewMode,
-  ])
-
-  useEffect(() => {
-    const textureApi = window.thockdownTextures
-    if (!textureApi) return
-
-    const keep: TextureCacheRequest[] = [
-      {
-        surface: 'appGrid',
-        width: TEXTURE_REPEAT_TILE_SIZE,
-        height: TEXTURE_REPEAT_TILE_SIZE,
-        seed: textureMaterials.appGrid.seed,
-        textureStrength: textureMaterials.appGrid.textureStrength,
-        granularity: textureMaterials.appGrid.granularity,
-        vSteps: textureMaterials.appGrid.vSteps,
-        algorithmVersion: TEXTURE_ALGORITHM_VERSION,
-      },
-      {
-        surface: 'sidebarContent',
-        width: TEXTURE_REPEAT_TILE_SIZE,
-        height: TEXTURE_REPEAT_TILE_SIZE,
-        seed: textureMaterials.sidebarContent.seed,
-        textureStrength: textureMaterials.sidebarContent.textureStrength,
-        granularity: textureMaterials.sidebarContent.granularity,
-        vSteps: textureMaterials.sidebarContent.vSteps,
-        algorithmVersion: TEXTURE_ALGORITHM_VERSION,
-      },
-      {
-        surface: 'editorEditText',
-        width: TEXTURE_REPEAT_TILE_SIZE,
-        height: TEXTURE_REPEAT_TILE_SIZE,
-        seed: textureMaterials.editorEditText.seed,
-        textureStrength: textureMaterials.editorEditText.textureStrength,
-        granularity: textureMaterials.editorEditText.granularity,
-        vSteps: textureMaterials.editorEditText.vSteps,
-        algorithmVersion: TEXTURE_ALGORITHM_VERSION,
-      },
-      {
-        surface: 'editorRenderText',
-        width: TEXTURE_REPEAT_TILE_SIZE,
-        height: TEXTURE_REPEAT_TILE_SIZE,
-        seed: textureMaterials.editorRenderText.seed,
-        textureStrength: textureMaterials.editorRenderText.textureStrength,
-        granularity: textureMaterials.editorRenderText.granularity,
-        vSteps: textureMaterials.editorRenderText.vSteps,
-        algorithmVersion: TEXTURE_ALGORITHM_VERSION,
-      },
-    ]
-
-    void textureApi.purgeCachedTextures({ keep, maxEntries: 96, maxAgeMs: 1000 * 60 * 60 * 24 * 14 })
-  }, [
-    textureMaterials,
   ])
 
   const customCursorSettings: CustomCursorSettings = useMemo(() => ({
@@ -3374,34 +3293,14 @@ function App() {
   // plain assignment right after the real function's own definition,
   // further down -- not a useEffect, since refs don't need one and this
   // keeps them current within the same render rather than one render behind.
-  const queueAppStateSaveRef = useRef<(selectedNoteId: string | null) => void>(() => {})
   const updateActiveNoteTitlePreviewRef = useRef<(nextText: string) => void>(() => {})
-  // Same ref-proxy technique as the three above, for the same TDZ reason --
-  // persistMenuStateNow is declared later than handleToggleDoubleSizeMode/
-  // toggleSidebarVisible, which both need to call it. Unlike those three,
-  // nothing needs a *stable-identity* wrapper around this one (it's only
-  // ever called directly, never handed to a prop or another hook's deps
-  // array), so there's no xStable counterpart -- callers just use
-  // persistMenuStateNowRef.current(...) directly. Critically, a plain ref
-  // reassigned unconditionally every render (see the assignment right after
-  // persistMenuStateNow's own definition) is what keeps this from going
-  // stale -- confirmed live: an earlier version of this fix instead put
-  // persistMenuStateNow itself in a `useCallback` and had the two early
-  // handlers call it directly with an empty deps array, which pinned them
-  // to the *first* render's persistMenuStateNow forever -- captured while
-  // persistenceReady was still false, so the toggle silently stopped
-  // persisting anything at all. A dependency array can't fix this without
-  // also being able to list persistMenuStateNow itself, which is exactly
-  // what TDZ forbids here -- a ref sidesteps the whole problem instead of
-  // fighting it.
-  const persistMenuStateNowRef = useRef<(overrides?: Parameters<typeof buildMenuStateSnapshot>[0]) => Promise<void> | undefined>(() => undefined)
   // The same proxy for runSidebarMenuTransition, which toggleSidebarVisible
-  // also calls from above its declaration. Calling it straight from that
+  // calls from above its declaration. Calling it straight from that
   // callback's body reached whichever runSidebarMenuTransition existed when
   // toggleSidebarVisible was last re-created, and the two re-create on
   // different dependencies (sidebarViewStateByMode is the transition's, not
   // the toggle's), so a toggle could restore a mode from stale view state.
-  const runSidebarMenuTransitionRef = useRef<(nextMode: SidebarMode, extraOverrides?: Parameters<typeof buildMenuStateSnapshot>[0]) => void>(() => undefined)
+  const runSidebarMenuTransitionRef = useRef<(nextMode: SidebarMode) => void>(() => undefined)
   /**
    * The escape ring's current mode, for handleEscapeHoldPanelClose -- which
    * is declared far above the contribution it needs to consult. Same
@@ -3418,28 +3317,27 @@ function App() {
    */
   const isModeOwningActiveSlotRef = useRef(false)
 
-  const queueAppStateSaveStable = useCallback((selectedNoteId: string | null) => queueAppStateSaveRef.current(selectedNoteId), [])
   const updateActiveNoteTitlePreviewStable = useCallback((nextText: string) => updateActiveNoteTitlePreviewRef.current(nextText), [])
 
 
+  /**
+   * Everything the app state holds, as it is now. It is rebuilt exactly when
+   * one of the values it reads changes, and that is what queues a save: a new
+   * field is saved once it is in here (and in its dependencies), with nothing
+   * to call where it is set.
+   *
+   * The two overrides are for the two saves that carry a value no state holds
+   * yet: the sidebar's scroll position, read from the page at quit, and the
+   * remote images setting, which takes effect only once it is saved.
+   */
   const buildMenuStateSnapshot = useCallback((overrides?: {
-    sidebarMode?: SidebarMode
     sidebarViewStateByMode?: SidebarViewStateByMode
-    isSidebarVisible?: boolean
-    slotOverlay?: SlotOverlay | null
-    isDoubleSizeMode?: boolean
-    reviewGutterVisibleBySection?: Record<string, boolean>
-    reviewFlagsVisibleBySection?: Record<string, boolean>
-    emptySceneStepBySection?: Record<string, number>
-    adventure?: GameSave | null
     allowRemoteImages?: boolean
-    sidebarShowsImages?: boolean
   }): PersistedMenuState => {
     const effectiveViewStateByMode = overrides?.sidebarViewStateByMode ?? sidebarViewStateByMode
-    const effectiveShowsImages = overrides?.sidebarShowsImages ?? sidebarShowsImages
 
     return {
-      sidebarMode: overrides?.sidebarMode ?? sidebarMode,
+      sidebarMode,
       selectedMonths: [...selectedMonths],
       selectedYears: [...selectedYears],
       searchQuery,
@@ -3447,13 +3345,7 @@ function App() {
       optionsSection,
       musicSetListGrouping,
       musicLibrarySlot: musicLibrarySlot ?? undefined,
-      // The section being left and the one being entered are both recorded,
-      // so the saved sections are right whichever of them is a list section.
-      sidebarSections: rememberSidebarSection(
-        rememberSidebarSection(sidebarSections, sidebarMode, sidebarShowsImages),
-        overrides?.sidebarMode ?? sidebarMode,
-        effectiveShowsImages,
-      ),
+      sidebarSections: rememberSidebarSection(sidebarSections, sidebarMode, sidebarShowsImages),
       documentFindCaseSensitive: documentFindOptions.caseSensitive,
       documentFindWholeWord: documentFindOptions.wholeWord,
       isPreviewMode: getActiveSection()?.isPreviewMode,
@@ -3589,30 +3481,19 @@ function App() {
       tooltips: tooltipSettings,
       speedReading: speedReadingSettings,
       chapterBarMode: chapterBarModeRef.current,
-      isSidebarVisible: overrides?.isSidebarVisible ?? isSidebarVisible,
-      // These three are presence-checked (`'x' in overrides`) rather than
-      // `??`-defaulted, and it matters: null is a MEANINGFUL override for
-      // each of them -- "the guide is closed", "nothing is undocked", "the
-      // run was dismissed" -- and `??` treats it as "no override given" and
-      // falls back to the state value this closure captured. Every caller
-      // that passes null does so from a handler that has just called the
-      // corresponding setState, which has not re-rendered yet, so the
-      // captured value is precisely the stale one being cleared: closing
-      // the User Guide persisted it as still open, and the next launch
-      // reopened it. See TODO.md's entry, and buildMenuStateSnapshot's own
-      // note on why an override exists at all.
-      slotOverlay: overrides && 'slotOverlay' in overrides ? overrides.slotOverlay ?? null : slotOverlay,
-      isDoubleSizeMode: overrides?.isDoubleSizeMode ?? isDoubleSizeMode,
-      reviewGutterVisibleBySection: overrides?.reviewGutterVisibleBySection ?? reviewGutterVisibleBySection,
-      reviewFlagsVisibleBySection: overrides?.reviewFlagsVisibleBySection ?? reviewFlagsVisibleBySection,
+      isSidebarVisible,
+      slotOverlay,
+      isDoubleSizeMode,
+      reviewGutterVisibleBySection,
+      reviewFlagsVisibleBySection,
       // Only the slots that exist: a closed slot's id is never used again.
       emptySceneStepBySection: Object.fromEntries(
-        Object.entries(overrides?.emptySceneStepBySection ?? emptySceneStepBySection)
+        Object.entries(emptySceneStepBySection)
           .filter(([sectionId]) => editorSections.some((entry) => entry.id === sectionId)),
       ),
-      adventure: overrides && 'adventure' in overrides ? overrides.adventure ?? null : adventureSave,
+      adventure: adventureSave,
       allowRemoteImages: overrides?.allowRemoteImages ?? allowRemoteImages,
-      sidebarShowsImages: effectiveShowsImages,
+      sidebarShowsImages,
       importRenamesExisting,
     }
   }, [
@@ -3719,27 +3600,35 @@ function App() {
   ])
 
   /**
-   * Persists the app state *right now*, for a change whose save must not
-   * wait for the debounce (the main process acts on the saved value, or a
-   * reload follows). Every other change is saved by the debounced save,
-   * which an effect queues whenever the snapshot changes. Both build their
-   * snapshot from the current state at the moment they write, so neither can
-   * write back a stale copy over the other.
+   * Saves the app state as it is now, waiting for nothing. Only the quit
+   * routine and the one setting whose SAVED value the main process acts on
+   * use it; every other change is saved by `queueAppStateSave`.
    */
-  const persistMenuStateNow = useCallback((overrides?: Parameters<typeof buildMenuStateSnapshot>[0]) => {
+  const saveAppStateNow = useCallback((overrides?: Parameters<typeof buildMenuStateSnapshot>[0]) => {
     if (!window.thockdownState || !persistenceReady) return undefined
-    const snapshot = buildMenuStateSnapshot(overrides)
-    const section = getActiveSection()
     return window.thockdownState.saveAppState({
-      selectedNoteId: section?.activeNoteId ?? null,
-      viewport: section?.latestViewportRef.current ?? undefined,
-      menu: snapshot,
+      selectedNoteId: getActiveSection()?.activeNoteId ?? null,
+      menu: buildMenuStateSnapshot(overrides),
     })
   }, [buildMenuStateSnapshot, getActiveSection, persistenceReady])
-  // Unconditional plain assignment, every render -- see persistMenuStateNowRef's
-  // own doc comment above for why this (not a dependency array) is what
-  // keeps handleToggleDoubleSizeMode/toggleSidebarVisible's calls fresh.
-  persistMenuStateNowRef.current = persistMenuStateNow
+  const saveAppStateNowRef = useRef(saveAppStateNow)
+  saveAppStateNowRef.current = saveAppStateNow
+
+  /**
+   * Saves the app state within APP_STATE_SAVE_DELAY_MS. A change while a save
+   * is waiting joins it rather than putting it off, so changes that never
+   * pause (a slider being dragged, a game played on by holding Space) are on
+   * disk just as soon as a single one. The snapshot is built when the save
+   * FIRES, from the state as it is then: one kept from earlier is a copy that
+   * goes stale, and writing it back reverts whatever changed since.
+   */
+  const queueAppStateSave = useCallback(() => {
+    if (!persistenceReady || appStateSaveTimerRef.current !== null) return
+    appStateSaveTimerRef.current = window.setTimeout(() => {
+      appStateSaveTimerRef.current = null
+      if (!resettingAppStateRef.current) void saveAppStateNowRef.current()
+    }, APP_STATE_SAVE_DELAY_MS)
+  }, [persistenceReady])
 
   // Persisted immediately: the main process's request filter follows the
   // SAVED setting, so a debounced save would leave images blocked (or, turned
@@ -3750,7 +3639,7 @@ function App() {
   // image the filter is still cancelling.
   const handleAllowRemoteImagesChange = useCallback((next: boolean) => {
     if (!next) setRemoteImagesAllowed(false)
-    const saved = persistMenuStateNowRef.current({ allowRemoteImages: next })
+    const saved = saveAppStateNowRef.current({ allowRemoteImages: next })
     if (next && saved) {
       void saved.then(() => setRemoteImagesAllowed(true), () => {})
     }
@@ -3830,55 +3719,22 @@ function App() {
     }
   }, [])
 
-  // extraOverrides exists for callers that changed some OTHER menu field
-  // (e.g. isSidebarVisible) in the same synchronous handler just before
-  // triggering this transition -- see the sidebar visibility toggle, which hides Options this way; the reason
-  // this parameter exists. Passing it through here (merged into the same
-  // snapshot as sidebarMode/sidebarViewStateByMode) is load-bearing, not a
-  // convenience: buildMenuStateSnapshot falls back to reading isSidebarVisible
-  // off live React state for anything not explicitly overridden, and that
-  // state hasn't re-rendered yet this tick -- a caller that persisted its
-  // own change first, via a *separate* persistMenuStateNow call, would just
-  // get it silently clobbered back to the pre-change value by this call
-  // (confirmed live: exactly what that toggle was doing).
-  const persistMenuStateOnce = useCallback(async (
-    nextSidebarMode: SidebarMode,
-    nextSidebarViewStateByMode: SidebarViewStateByMode,
-    extraOverrides?: Parameters<typeof buildMenuStateSnapshot>[0],
-  ) => {
-    await persistMenuStateNow({
-      ...extraOverrides,
-      sidebarMode: nextSidebarMode,
-      sidebarViewStateByMode: nextSidebarViewStateByMode,
-    })
-  }, [persistMenuStateNow])
-
-  const persistMenuStateForQuit = useCallback(() => {
+  const saveAppStateForQuit = useCallback(() => {
     const currentModeSnapshot = captureSidebarModeState(sidebarMode)
     const nextSidebarViewStateByMode: SidebarViewStateByMode = {
       ...sidebarViewStateByMode,
       [sidebarMode]: currentModeSnapshot,
     }
 
-    return persistMenuStateNow({
-      sidebarMode,
-      sidebarViewStateByMode: nextSidebarViewStateByMode,
-    })
+    return saveAppStateNow({ sidebarViewStateByMode: nextSidebarViewStateByMode })
   }, [
     captureSidebarModeState,
-    persistMenuStateNow,
+    saveAppStateNow,
     sidebarMode,
     sidebarViewStateByMode,
   ])
 
-  const runSidebarMenuTransition = useCallback((
-    nextMode: SidebarMode,
-    // Passed straight through to persistMenuStateOnce -- see its own doc
-    // comment for why a caller that just changed some other menu field
-    // (e.g. isSidebarVisible) needs to hand it over here rather than
-    // persisting it separately beforehand.
-    extraOverrides?: Parameters<typeof buildMenuStateSnapshot>[0],
-  ) => {
+  const runSidebarMenuTransition = useCallback((nextMode: SidebarMode) => {
     if (nextMode === sidebarMode) {
       return
     }
@@ -3899,16 +3755,14 @@ function App() {
     setSidebarViewStateByMode(nextSidebarViewStateByMode)
     setSidebarMode(nextMode)
     restoreSidebarModeStateFrom(nextMode, nextSidebarViewStateByMode)
-    void persistMenuStateOnce(nextMode, nextSidebarViewStateByMode, extraOverrides)
   }, [
     sidebarMode,
     sidebarShowsImages,
     captureSidebarModeState,
     sidebarViewStateByMode,
     restoreSidebarModeStateFrom,
-    persistMenuStateOnce,
   ])
-  // Plain assignment every render, like persistMenuStateNowRef's.
+  // Plain assignment every render, so the ref is never a render behind.
   runSidebarMenuTransitionRef.current = runSidebarMenuTransition
 
   /**
@@ -3917,24 +3771,12 @@ function App() {
    * cannot: it only switches modes, and returns early when `mode` is already
    * current, which left Ctrl+F on a hidden sidebar already in find mode doing
    * nothing visible at all.
-   *
-   * The visibility change is persisted together with the mode transition, in
-   * the SAME snapshot -- not as a separate persistMenuStateNow call first.
-   * isSidebarVisible's React state hasn't re-rendered yet this tick, so
-   * runSidebarMenuTransition's own persist would otherwise read the *old*
-   * value straight out of buildMenuStateSnapshot's fallback and silently
-   * overwrite a correct separate write with it a moment later (confirmed live:
-   * that's exactly what happened when the options toggle used to persist
-   * isSidebarVisible on its own first). See persistMenuStateOnce's own doc
-   * comment for the general rule this is an instance of. Only when there is
-   * no transition to carry it does visibility persist on its own.
    */
   const showSidebarInMode = useCallback((mode: SidebarMode) => {
     // Asking for a sidebar panel is asking to leave immersive mode: it has no
     // sidebar to show one in.
     if (isImmersiveMode) setImmersiveMode(false)
-    const wasHidden = !isSidebarVisible
-    if (wasHidden) {
+    if (!isSidebarVisible) {
       setIsSidebarVisible(true)
       try {
         window.windowControls?.setSidebarVisible?.(true)
@@ -3942,13 +3784,8 @@ function App() {
         // ignore
       }
     }
-
-    if (mode !== sidebarMode) {
-      runSidebarMenuTransition(mode, wasHidden ? { isSidebarVisible: true } : undefined)
-    } else if (wasHidden) {
-      void persistMenuStateNow({ isSidebarVisible: true })
-    }
-  }, [isImmersiveMode, setImmersiveMode, isSidebarVisible, sidebarMode, runSidebarMenuTransition, persistMenuStateNow])
+    runSidebarMenuTransition(mode)
+  }, [isImmersiveMode, setImmersiveMode, isSidebarVisible, runSidebarMenuTransition])
 
   // The view bar's Options button: always Options at its first section,
   // Fonts, as the Soundkeeper button always opens the Dashboard
@@ -4220,38 +4057,17 @@ function App() {
       window.clearTimeout(appStateSaveTimerRef.current)
       appStateSaveTimerRef.current = null
     }
-    await window.thockdownState.clearAppState(buildMenuStateSnapshot())
+    // From here on nothing is saved: a save would write the settings being
+    // reset over the reset.
     resettingAppStateRef.current = true
+    try {
+      await window.thockdownState.clearAppState(buildMenuStateSnapshot())
+    } catch (error) {
+      resettingAppStateRef.current = false
+      throw error
+    }
     window.location.reload()
   }, [buildMenuStateSnapshot, clearAppStatePrimed])
-
-  // The debounced save builds its snapshot when it FIRES, from the state as
-  // it is then: a snapshot kept from earlier is a copy that goes stale, and
-  // writing it back is how a setting changed since gets reverted.
-  const buildMenuStateSnapshotRef = useRef(buildMenuStateSnapshot)
-  buildMenuStateSnapshotRef.current = buildMenuStateSnapshot
-  const queueAppStateSave = useCallback((selectedNoteId: string | null) => {
-    if (!window.thockdownState) return
-    if (!persistenceReady) return
-
-    if (appStateSaveTimerRef.current !== null) {
-      window.clearTimeout(appStateSaveTimerRef.current)
-    }
-
-    appStateSaveTimerRef.current = window.setTimeout(() => {
-      appStateSaveTimerRef.current = null
-      const viewport = getActiveSection()?.latestViewportRef.current
-      void window.thockdownState?.saveAppState({
-        selectedNoteId,
-        viewport: viewport ?? undefined,
-        menu: buildMenuStateSnapshotRef.current(),
-      })
-    }, APP_STATE_SAVE_DEBOUNCE_MS)
-  }, [getActiveSection, persistenceReady])
-  queueAppStateSaveRef.current = queueAppStateSave
-  const queueActiveAppStateSave = useCallback(() => {
-    queueAppStateSave(getActiveSection()?.activeNoteId ?? null)
-  }, [getActiveSection, queueAppStateSave])
 
   const chooseExportFolder = useCallback(async () => {
     const folderPath = await window.thockdownExport?.selectExportFolder()
@@ -4327,15 +4143,6 @@ ${markdownHtml}
 </body>
 </html>`
   }, [viewFontSize, viewSpacing, viewLetterSpacingEm, viewStyle])
-
-  const saveSelectedNoteState = useCallback(async (selectedNoteId: string | null) => {
-    if (!window.thockdownState) return
-    await window.thockdownState.saveAppState({
-      selectedNoteId,
-      viewport: getActiveSection()?.latestViewportRef.current ?? undefined,
-      menu: buildMenuStateSnapshot(),
-    })
-  }, [buildMenuStateSnapshot, getActiveSection])
 
   const refreshNotesRef = useRef<() => Promise<void>>(async () => {})
   /** Brings the notes list up to date with what the main process changed. */
@@ -4431,7 +4238,6 @@ ${markdownHtml}
 
     const plan = planOverlayOpen(kind, targetSectionId, getActiveSection()?.activeNoteId ?? null, slotOverlay, detail)
     setSlotOverlay(plan.overlay)
-    persistMenuStateNow({ slotOverlay: plan.overlay })
 
     if (plan.handback) {
       const handle = sectionRegistryRef.current.get(plan.handback.sectionId)
@@ -4442,7 +4248,7 @@ ${markdownHtml}
     }
 
     return { sectionId: targetSectionId }
-  }, [activeSectionId, getActiveSection, persistMenuStateNow, slotOverlay])
+  }, [activeSectionId, getActiveSection, slotOverlay])
 
   /**
    * Closes whatever overlay is up and gives its slot back what it remembers.
@@ -4466,7 +4272,6 @@ ${markdownHtml}
     // the record and the screen disagree, the screen wins.
     const live = liveOccupancyBySectionId[slotOverlay.sectionId]?.kind === slotOverlay.kind
     setSlotOverlay(null)
-    persistMenuStateNow({ slotOverlay: null })
     if (!live) return
 
     const handle = sectionRegistryRef.current.get(plan.restore.sectionId)
@@ -4476,7 +4281,7 @@ ${markdownHtml}
       return
     }
     await handle.clearActiveNote().catch(() => undefined)
-  }, [liveOccupancyBySectionId, persistMenuStateNow, slotOverlay])
+  }, [liveOccupancyBySectionId, slotOverlay])
 
   /**
    * The User Guide: an ordinary (timeless) note loaded through the exact
@@ -4489,19 +4294,6 @@ ${markdownHtml}
     if (!openOverlayHere('guide')) return
     await selectNote(HELP_GUIDE_ROOT_ID, { forceReload: true })
   }, [openOverlayHere, selectNote])
-
-  /**
-   * Writes a save through the one correct immediate-persist path
-   * (persistMenuStateNow, per CLAUDE.md) as well as into React state. Every
-   * committed choice comes through here, so a game is on disk before the
-   * ring has finished repainting -- the game's whole promise is that
-   * closing the app mid-adventure costs nothing, and a choice the player
-   * made and the app then forgot is the one failure it cannot recover from.
-   */
-  const commitAdventureSave = useCallback((next: GameSave) => {
-    setAdventureSave(next)
-    persistMenuStateNow({ adventure: next })
-  }, [persistMenuStateNow])
 
   /**
    * The adventure's tuning thumb, from the options panel's Debugging section
@@ -4527,8 +4319,8 @@ ${markdownHtml}
    */
   const setAdventureSettings = useCallback((patch: Partial<GameSave['settings']>) => {
     const base = adventureSave ?? emptySave(createSeed(Date.now()))
-    commitAdventureSave(withTuning(base, patch))
-  }, [adventureSave, commitAdventureSave])
+    setAdventureSave(withTuning(base, patch))
+  }, [adventureSave])
 
   /**
    * TRUE MODE IS NOT A SLIDER and does not go through `withTuning`: turning
@@ -4537,8 +4329,8 @@ ${markdownHtml}
    */
   const setAdventureTrueMode = useCallback((value: boolean) => {
     const base = adventureSave ?? emptySave(createSeed(Date.now()))
-    commitAdventureSave(withTrueMode(base, value))
-  }, [adventureSave, commitAdventureSave])
+    setAdventureSave(withTrueMode(base, value))
+  }, [adventureSave])
 
   /** Whether the true mode switch is a click or a hold (model/gameState.ts). */
   const adventureTrueModeWouldWipe = adventureSave !== null && trueModeCostsProgress(adventureSave)
@@ -4606,7 +4398,6 @@ ${markdownHtml}
         if (current?.kind !== 'image' || current.imageId !== fromId) return
         const next = { ...current, imageId: toId }
         setSlotOverlay(next)
-        persistMenuStateNowRef.current({ slotOverlay: next })
       },
     })
   }, [noteDocuments])
@@ -4673,7 +4464,7 @@ ${markdownHtml}
     desktop: true,
     isAdventureViewActive: adventureSectionId !== null,
     save: adventureSave,
-    onCommitSave: commitAdventureSave,
+    onCommitSave: setAdventureSave,
     onLeave: handleAdventureLeave,
   })
   /**
@@ -4683,7 +4474,7 @@ ${markdownHtml}
     if (sectionId === adventureSectionId) return escapeMenuContribution
     return null
   }
-  // Plain assignment every render, like persistMenuStateNowRef's -- a
+  // Plain assignment every render -- a
   // conditional or effect-based one would let the handler above read a stale
   // mode for a frame, which for a dismissal is a frame that matters.
   escapeMenuModeRef.current = (activeSectionId ? escapeMenuForSection(activeSectionId)?.activeMode : null) ?? null
@@ -4855,7 +4646,6 @@ ${markdownHtml}
     const pending = undockedNote
     if (!pending) return
     setSlotOverlay(null)
-    persistMenuStateNow({ slotOverlay: null })
 
     const handle = sectionRegistryRef.current.get(pending.sectionId)
     // Discard only when the note is genuinely still the untouched template,
@@ -4887,13 +4677,12 @@ ${markdownHtml}
     // One record now, so there is no other half to read and pass through:
     // clearing the overlay cannot revert a sibling field, because there is
     // no sibling field.
-  }, [undockedNote, refreshNotes, persistMenuStateNow])
+  }, [undockedNote, refreshNotes])
 
   /**
    * handleSwapSection is declared much further down this file, so depending on
    * it directly here is a temporal-dead-zone trap -- and a plain dependency
-   * array would silently pin the call to a stale closure instead (the same
-   * hazard persistMenuStateNowRef exists for; see CLAUDE.md).
+   * array would silently pin the call to a stale closure instead.
    */
   const handleSwapSectionRef = useRef<((outgoingSectionId: string, incomingSectionId: string) => Promise<void>) | null>(null)
 
@@ -4915,9 +4704,8 @@ ${markdownHtml}
     })
     await window.thockdownSections?.setActiveNote(candidateSectionId, pending.noteId).catch(() => undefined)
     setSlotOverlay(null)
-    persistMenuStateNow({ slotOverlay: null })
     await handleSwapSectionRef.current?.(pending.sectionId, candidateSectionId)
-  }, [persistMenuStateNow, undockedNote])
+  }, [undockedNote])
 
   const createNote = useCallback(async (initialText = NEW_NOTE_TEMPLATE) => {
     if (!window.thockdownNotes) return
@@ -4952,7 +4740,6 @@ ${markdownHtml}
           noteId: created.id,
         }
         setSlotOverlay(overlay)
-        persistMenuStateNow({ slotOverlay: overlay })
       }
       setSidebarMode('date')
     } catch (error) {
@@ -4960,7 +4747,7 @@ ${markdownHtml}
     } finally {
       noteTransitionLockRef.current = false
     }
-  }, [activeSectionId, getActiveSection, noteTransitionLockRef, persistenceReady, persistMenuStateNow, refreshNotes])
+  }, [activeSectionId, getActiveSection, noteTransitionLockRef, persistenceReady, refreshNotes])
 
   const createNoteFromClipboardTitle = useCallback(async () => {
     let title: string
@@ -5584,7 +5371,6 @@ ${markdownHtml}
               const restoredDoubleSize = savedDoubleSize && isDoubleSizeAvailableRef.current
               isDoubleSizeModeRef.current = restoredDoubleSize
               setIsDoubleSizeMode(restoredDoubleSize)
-              if (restoredDoubleSize !== savedDoubleSize) persistMenuStateNowRef.current({ isDoubleSizeMode: false })
             }
             const restoredReviewGutterVisibleBySection = appState.menu.reviewGutterVisibleBySection ?? {}
             setReviewGutterVisibleBySection(restoredReviewGutterVisibleBySection)
@@ -5980,23 +5766,6 @@ ${markdownHtml}
   // (left first, then right); if neither neighbor is flexible it's split
   // equally across all flexible sections; only when everything is fixed does
   // a fixed neighbor absorb it (and its pinned width is updated to match).
-  // Persists a review-gutter-visibility change through persistMenuStateNow
-  // (see its own doc comment -- this hand-rolled buildMenuStateSnapshot/
-  // saveAppState call used to be the norm other toggles copied, which is
-  // exactly how this bug spread). Takes both maps explicitly rather than
-  // reading state directly, since every caller below already has the
-  // just-computed next value for (at least) one of the two and the current
-  // value of the other in scope.
-  const persistReviewGutterVisibility = useCallback((
-    nextLineNumbers: Record<string, boolean>,
-    nextReviewFlags: Record<string, boolean>,
-  ) => {
-    persistMenuStateNow({
-      reviewGutterVisibleBySection: nextLineNumbers,
-      reviewFlagsVisibleBySection: nextReviewFlags,
-    })
-  }, [persistMenuStateNow])
-
   // Left click on the toggle button: both columns move together, driven by
   // the line-number column's CURRENT visibility -- not by independently
   // flipping each column's own state, which would incorrectly turn flags
@@ -6005,28 +5774,16 @@ ${markdownHtml}
   const handleToggleReviewGutter = useCallback((sectionId: string) => {
     setReviewGutterVisibleBySection((previousLineNumbers) => {
       const nextValue = !previousLineNumbers[sectionId]
-      const nextLineNumbers = { ...previousLineNumbers, [sectionId]: nextValue }
-      setReviewFlagsVisibleBySection((previousFlags) => {
-        const nextFlags = { ...previousFlags, [sectionId]: nextValue }
-        persistReviewGutterVisibility(nextLineNumbers, nextFlags)
-        return nextFlags
-      })
-      return nextLineNumbers
+      setReviewFlagsVisibleBySection((previousFlags) => ({ ...previousFlags, [sectionId]: nextValue }))
+      return { ...previousLineNumbers, [sectionId]: nextValue }
     })
-  }, [persistReviewGutterVisibility])
+  }, [])
 
   // Right click on the toggle button: flips the review-flag column alone,
   // leaving line-number visibility untouched.
   const handleToggleReviewFlags = useCallback((sectionId: string) => {
-    setReviewFlagsVisibleBySection((previousFlags) => {
-      const nextFlags = { ...previousFlags, [sectionId]: !previousFlags[sectionId] }
-      setReviewGutterVisibleBySection((previousLineNumbers) => {
-        persistReviewGutterVisibility(previousLineNumbers, nextFlags)
-        return previousLineNumbers
-      })
-      return nextFlags
-    })
-  }, [persistReviewGutterVisibility])
+    setReviewFlagsVisibleBySection((previousFlags) => ({ ...previousFlags, [sectionId]: !previousFlags[sectionId] }))
+  }, [])
 
   // A slot's gutter toggles are a property of "this occupied slot," not of
   // any section identity that might outlive it (see
@@ -6054,34 +5811,20 @@ ${markdownHtml}
       if (hasB) next[aSectionId] = previous[bSectionId]
       return next
     }
-    setReviewGutterVisibleBySection((previousLineNumbers) => {
-      const nextLineNumbers = swapKeys(previousLineNumbers)
-      setReviewFlagsVisibleBySection((previousFlags) => {
-        const nextFlags = swapKeys(previousFlags)
-        if (nextLineNumbers !== previousLineNumbers || nextFlags !== previousFlags) {
-          persistReviewGutterVisibility(nextLineNumbers, nextFlags)
-        }
-        return nextFlags
-      })
-      return nextLineNumbers
-    })
-  }, [persistReviewGutterVisibility])
+    setReviewGutterVisibleBySection(swapKeys)
+    setReviewFlagsVisibleBySection(swapKeys)
+  }, [])
 
   const pruneReviewGutterVisibility = useCallback((sectionId: string) => {
-    setReviewGutterVisibleBySection((previousLineNumbers) => {
-      const hasLineNumbers = sectionId in previousLineNumbers
-      const nextLineNumbers = hasLineNumbers ? { ...previousLineNumbers } : previousLineNumbers
-      if (hasLineNumbers) delete nextLineNumbers[sectionId]
-      setReviewFlagsVisibleBySection((previousFlags) => {
-        const hasFlags = sectionId in previousFlags
-        const nextFlags = hasFlags ? { ...previousFlags } : previousFlags
-        if (hasFlags) delete nextFlags[sectionId]
-        if (hasLineNumbers || hasFlags) persistReviewGutterVisibility(nextLineNumbers, nextFlags)
-        return nextFlags
-      })
-      return nextLineNumbers
-    })
-  }, [persistReviewGutterVisibility])
+    const withoutSlot = (previous: Record<string, boolean>): Record<string, boolean> => {
+      if (!(sectionId in previous)) return previous
+      const next = { ...previous }
+      delete next[sectionId]
+      return next
+    }
+    setReviewGutterVisibleBySection(withoutSlot)
+    setReviewFlagsVisibleBySection(withoutSlot)
+  }, [])
 
   const removeSlot = useCallback(async (sectionId: string, how: 'closeSlot' | 'removeSection') => {
     const sectionsApi = window.thockdownSections
@@ -6820,14 +6563,14 @@ ${markdownHtml}
     }
   }, [getActiveSection, exportFolder, isExportingMd, chooseExportFolder, buildExportMarkdown])
 
-  // Every change to anything the app state holds is saved a moment after it
-  // settles, so the saved state is never more than that behind the screen
-  // (a power cut, a killed process). `buildMenuStateSnapshot` is rebuilt
-  // exactly when one of the values it reads changes, which is what makes it
-  // the trigger.
+  // Every change to anything the app state holds queues a save, so the saved
+  // state is never more than half a second behind the screen (a power cut, a
+  // killed process). `buildMenuStateSnapshot` changes with every value it
+  // reads from state; the active slot's note and view it reads through the
+  // slot, so they are named here.
   useEffect(() => {
-    queueAppStateSave(activeSection?.activeNoteId ?? null)
-  }, [activeSection?.activeNoteId, buildMenuStateSnapshot, queueAppStateSave])
+    queueAppStateSave()
+  }, [activeSection?.activeNoteId, activeSection?.isPreviewMode, buildMenuStateSnapshot, queueAppStateSave])
 
   useEffect(() => {
     if (!persistenceReady) return
@@ -7366,14 +7109,12 @@ ${markdownHtml}
     }
     const section = sidebarSections[view]
     setSidebarShowsImages(showsImages)
-    // One persist for both changes (see persistMenuStateOnce). The two views
-    // share their section modes, so going from one view's section to the
-    // other view's same section is no mode transition at all.
+    // The two views share their section modes, so going from one view's
+    // section to the other view's same section is no mode transition at all.
     if (section !== sidebarMode) {
-      runSidebarMenuTransition(section, { sidebarShowsImages: showsImages })
+      runSidebarMenuTransition(section)
     } else {
       setSidebarSections((previous) => rememberSidebarSection(previous, sidebarMode, sidebarShowsImages))
-      persistMenuStateNowRef.current({ sidebarShowsImages: showsImages })
     }
   }, [runSidebarMenuTransition, sidebarMode, sidebarSections, sidebarShowsImages])
   const showImageLibrary = useCallback(() => showSidebarListView('images'), [showSidebarListView])
@@ -8570,14 +8311,14 @@ ${markdownHtml}
   useEffect(() => registerQuitParticipant('layout edit', () => (resettingAppStateRef.current ? undefined : flushLayoutEdit())), [flushLayoutEdit])
   useEffect(() => registerQuitParticipant('app state', () => {
     if (resettingAppStateRef.current) return
-    // The debounced save is superseded by this one, which carries the same
-    // snapshot as of now.
+    // A waiting save is superseded by this one, which carries the state as of
+    // now.
     if (appStateSaveTimerRef.current !== null) {
       window.clearTimeout(appStateSaveTimerRef.current)
       appStateSaveTimerRef.current = null
     }
-    return persistMenuStateForQuit()
-  }), [persistMenuStateForQuit])
+    return saveAppStateForQuit()
+  }), [saveAppStateForQuit])
 
   useEffect(() => {
     let quitting = false
@@ -9553,7 +9294,7 @@ ${markdownHtml}
                 initialPositionSec={musicRestorePositionSec}
                 initialWasPlaying={musicRestoreWasPlaying}
                 playbackStateRef={musicPlaybackRef}
-                onPlaybackStateChange={queueActiveAppStateSave}
+                onPlaybackStateChange={queueAppStateSave}
                 soundscapeChannel={soundscapeChannel}
                 scheduleHeard={runEntry !== null}
                 scheduleEntryId={runEntry?.id ?? null}
@@ -9754,16 +9495,14 @@ ${markdownHtml}
                   onCloseSlotOverlay={() => void closeOverlay()}
                   onDockUndockedNote={() => {
                     setSlotOverlay(null)
-                    persistMenuStateNow({ slotOverlay: null })
                   }}
                   onDockUndockedNoteIntoSection={(candidateId) => void handleDockUndockedNoteIntoSection(candidateId)}
                   onSetAsideUndockedNote={() => void handleSetAsideUndockedNote()}
                   registerSectionHandle={registerSectionHandle}
                   reportSectionHandle={reportSectionHandle}
                   externalNoteOriginalTextByIdRef={externalNoteOriginalTextByIdRef}
-                  queueAppStateSaveStable={queueAppStateSaveStable}
+                  queueAppStateSave={queueAppStateSave}
                   updateActiveNoteTitlePreviewStable={updateActiveNoteTitlePreviewStable}
-                  saveSelectedNoteState={saveSelectedNoteState}
                   refreshNotes={refreshNotes}
                   noteTransitionLockRef={noteTransitionLockRef}
                   updateNoteAssignedId={updateNoteAssignedId}

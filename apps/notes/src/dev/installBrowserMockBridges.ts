@@ -15,7 +15,7 @@ import {
   factoryLayoutName,
 } from '@thockdown/look/presets'
 import { firstFreePresetName } from '@thockdown/interaction/presetList'
-import type { TextureCacheApi, TextureCacheHit, TextureCachePurgeRequest, TextureCacheRequest } from '../shared/textures'
+import type { TextureCacheApi, TextureCacheHit, TextureCacheRequest } from '../shared/textures'
 import type { FileSyncApi } from '../shared/fileSync'
 import type {
   AddTagInput,
@@ -1021,35 +1021,6 @@ function buildTextureBridge(storeRef: { current: BrowserMockStore }): TextureCac
           dataBase64: toBase64(payload.data),
           createdAt: Date.now(),
         }
-      })
-    },
-
-    async purgeCachedTextures(request?: TextureCachePurgeRequest): Promise<number> {
-      return mutate((store) => {
-        const keepSet = new Set((request?.keep ?? []).map((item) => serializeTextureKey(item)))
-        const maxEntries = Math.max(0, Math.floor(request?.maxEntries ?? 96))
-        const maxAgeMs = Math.max(0, Math.floor(request?.maxAgeMs ?? 1000 * 60 * 60 * 24 * 14))
-        const cutoff = Date.now() - maxAgeMs
-
-        const entries = Object.entries(store.textureCache)
-          .map(([key, value]) => ({ key, ...value }))
-          .sort((a, b) => b.createdAt - a.createdAt)
-
-        let retained = 0
-        let deleted = 0
-        for (const entry of entries) {
-          const isProtected = keepSet.has(entry.key)
-          const isExpired = entry.createdAt < cutoff
-          const exceedsCap = maxEntries > 0 && retained >= maxEntries
-          if (!isProtected && (isExpired || exceedsCap)) {
-            delete store.textureCache[entry.key]
-            deleted += 1
-            continue
-          }
-          retained += 1
-        }
-
-        return deleted
       })
     },
   }

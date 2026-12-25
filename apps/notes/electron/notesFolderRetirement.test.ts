@@ -179,7 +179,9 @@ describe('the notes folder is retired', () => {
 
     expect((await lifecycle.loadNote({ id: note.id })).text).toBe('# Kept\n\n![image](&1)')
     expect(db.resolveImages(['&1'])['&1']).not.toBeNull()
-    expect(() => db.purgeTextureCache()).not.toThrow()
+    const texture = { surface: 'appGrid', width: 8, height: 8, seed: 1, textureStrength: 1, granularity: 1, vSteps: 1, algorithmVersion: 1 } as const
+    db.saveTextureCache(texture, { data: new Uint8Array([1]), mimeType: 'image/webp' })
+    expect(db.getTextureCache(texture)?.mimeType).toBe('image/webp')
     db.addMusicSongs(3, [{ filePath: '/music/new.mp3', title: '', artist: '', album: '', durationSec: 0 }])
 
     const backups = readdirSync(path.join(dataRoot, 'backups')).filter((name) => name.startsWith('before-schema-reset-'))

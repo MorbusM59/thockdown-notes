@@ -1,7 +1,7 @@
 // verify: reads-temp (scripts/verify.mjs, "what a test reads from disk")
 import { DEFAULT_VISUALIZER } from '@thockdown/look/visualizer'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { mkdtempSync, readdirSync, rmSync } from 'node:fs'
+import { mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { StateService } from './stateService'
@@ -713,5 +713,35 @@ describe('StateService concurrent writes', () => {
     expect(restored.selectedNoteId).toBe('note-39')
     // Each write lands through a temp file renamed over the target.
     expect(readdirSync(dataRoot).filter((name) => name.includes('tmp'))).toEqual([])
+  })
+
+  const file = () => path.join(dataRoot, 'app-state.json')
+  const stateOf = (selectedNoteId: string) => ({ selectedNoteId, menu: { sidebarMode: 'date' as const, selectedMonths: [], selectedYears: [], searchQuery: '' } })
+
+  it('writes the file only for a state other than the one it holds', async () => {
+    const writer = new StateService(dataRoot)
+    await writer.saveAppState(stateOf('a'))
+    // A write puts a new file in the old one's place.
+    const written = statSync(file()).ino
+    await writer.saveAppState(stateOf('a'))
+    expect(statSync(file()).ino).toBe(written)
+
+    // Another launch knows what the file holds from having read it.
+    const next = new StateService(dataRoot)
+    await next.saveAppState(await next.loadAppState())
+    expect(statSync(file()).ino).toBe(written)
+
+    await Promise.all([next.saveAppState(stateOf('b')), next.saveAppState(stateOf('a')), next.saveAppState(stateOf('a'))])
+    expect((await new StateService(dataRoot).loadAppState()).selectedNoteId).toBe('a')
+  })
+
+  it('writes a state again whose write failed', async () => {
+    const root = path.join(dataRoot, 'root')
+    writeFileSync(root, 'a file where the folder is to be')
+    const writer = new StateService(root)
+    await expect(writer.saveAppState(stateOf('a'))).rejects.toThrow()
+    rmSync(root)
+    await writer.saveAppState(stateOf('a'))
+    expect((await new StateService(root).loadAppState()).selectedNoteId).toBe('a')
   })
 })

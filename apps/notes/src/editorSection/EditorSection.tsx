@@ -145,10 +145,10 @@ export interface EditorSectionProps extends Omit<SectionEditorAreaProps,
 
   externalNoteOriginalTextByIdRef: MutableRefObject<Map<string, string>>
 
-  queueAppStateSaveStable: (selectedNoteId: string | null) => void
+  /** For a value the app state reads from a ref, whose change queues no save of its own. */
+  queueAppStateSave: () => void
   updateActiveNoteTitlePreviewStable: (nextText: string) => void
 
-  saveSelectedNoteState: (selectedNoteId: string | null) => Promise<void>
   refreshNotes: () => Promise<void>
   noteTransitionLockRef: TransitionLock
   updateNoteAssignedId: (noteId: string, assignedId: string) => void
@@ -245,9 +245,8 @@ export const EditorSection = memoWithStableCallbacks(function EditorSection({
   registerSectionHandle,
   reportSectionHandle,
   externalNoteOriginalTextByIdRef,
-  queueAppStateSaveStable,
+  queueAppStateSave,
   updateActiveNoteTitlePreviewStable,
-  saveSelectedNoteState,
   refreshNotes,
   noteTransitionLockRef,
   updateNoteAssignedId,
@@ -510,7 +509,6 @@ export const EditorSection = memoWithStableCallbacks(function EditorSection({
     setIsCaretSuspended,
     queueSave,
     publishText,
-    queueAppStateSave: queueAppStateSaveStable,
     updateActiveNoteTitlePreview: updateActiveNoteTitlePreviewStable,
     lastHeadlineLevelRef,
     sectionContainerRef,
@@ -817,8 +815,7 @@ export const EditorSection = memoWithStableCallbacks(function EditorSection({
     commitEditorText(shownText)
     pendingEditRestoreSnapshotRef.current = preloadedSnapshot
     setActiveNoteId(loaded.id)
-    await saveSelectedNoteState(loaded.id)
-    logStep('state updates + save selected note', stateUpdateStart)
+    logStep('state updates', stateUpdateStart)
     logStep('total activateNote', activateStart)
     if (!request.isCurrent()) return
     void window.thockdownSections?.setActiveNote(sectionId, loaded.id)
@@ -859,7 +856,6 @@ export const EditorSection = memoWithStableCallbacks(function EditorSection({
     savePreviewedSnapshotPosition,
     editorSectionMountRest.previewSettleGateRef,
     persistenceReady,
-    saveSelectedNoteState,
     sectionId,
     updateEditModeSnapshotCache,
     commitEditorText,
@@ -906,7 +902,6 @@ export const EditorSection = memoWithStableCallbacks(function EditorSection({
     commitEditorText('')
     pendingEditRestoreSnapshotRef.current = null
     setActiveNoteId(null)
-    await saveSelectedNoteState(null)
     void window.thockdownSections?.setActiveNote(sectionId, null)
   }, [
     slotRequests,
@@ -915,7 +910,6 @@ export const EditorSection = memoWithStableCallbacks(function EditorSection({
     savePreviewedSnapshotPosition,
     flushPendingSaveNow,
     persistenceReady,
-    saveSelectedNoteState,
     sectionId,
     editModeSnapshotByNoteIdRef,
     commitEditorText,
@@ -1141,7 +1135,8 @@ export const EditorSection = memoWithStableCallbacks(function EditorSection({
 
   useEffect(() => {
     chapterBarModeRef.current = chapterBarMode
-  }, [chapterBarMode, chapterBarModeRef])
+    queueAppStateSave()
+  }, [chapterBarMode, chapterBarModeRef, queueAppStateSave])
 
   /**
    * Which layer this bar falls back to when the user goes back to writing.
@@ -1312,7 +1307,6 @@ export const EditorSection = memoWithStableCallbacks(function EditorSection({
       commitEditorText('')
       pendingEditRestoreSnapshotRef.current = null
       setActiveNoteIdState(null)
-      void saveSelectedNoteState(null)
       void window.thockdownSections?.setActiveNote(sectionId, null)
     }
   }

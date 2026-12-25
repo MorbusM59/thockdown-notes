@@ -9,7 +9,6 @@ import type {
   AppState,
   PersistedMenuState,
   PersistedSidebarViewState,
-  PersistedViewportState,
   SidebarMode,
   WindowState,
 } from '../src/shared/appState';
@@ -48,7 +47,6 @@ const WINDOW_STATE_FILE = 'window-state.json';
 
 const DEFAULT_APP_STATE: AppState = {
   selectedNoteId: null,
-  viewport: undefined,
   menu: {
     sidebarMode: 'date',
     selectedMonths: [],
@@ -101,28 +99,6 @@ const DEFAULT_WINDOW_STATE: WindowState = {
   isMaximized: false,
 };
 
-function sanitizeViewport(input: Partial<PersistedViewportState> | undefined): PersistedViewportState | undefined {
-  if (!input) return undefined;
-
-  // Older saved states used a pixel-based shape (topBoundaryPx/
-  // bottomBoundaryPx/scrollTopPx). That shape is intentionally not migrated
-  // — treat it as absent so callers fall back to the 0/0/0 default, same as
-  // a fresh install. Only persist/restore the new line-count shape.
-  const { topBoundaryLines, bottomBoundaryLines, scrollTopLines } = input as Partial<PersistedViewportState>;
-  if (
-    typeof topBoundaryLines !== 'number'
-    && typeof bottomBoundaryLines !== 'number'
-    && typeof scrollTopLines !== 'number'
-  ) {
-    return undefined;
-  }
-
-  return {
-    topBoundaryLines: typeof topBoundaryLines === 'number' ? Math.max(0, Math.round(topBoundaryLines)) : 0,
-    bottomBoundaryLines: typeof bottomBoundaryLines === 'number' ? Math.max(0, Math.round(bottomBoundaryLines)) : 0,
-    scrollTopLines: typeof scrollTopLines === 'number' ? Math.max(0, Math.round(scrollTopLines)) : 0,
-  };
-}
 
 function sanitizeSidebarMode(input: unknown): SidebarMode {
   if (input === 'date' || input === 'category' || input === 'archive' || input === 'trash' || input === 'external' || input === 'dashboard' || input === 'schedules' || input === 'soundstages' || input === 'visualizer' || input === 'layouts' || input === 'keystrokeSounds' || input === 'songs' || input === 'soundscapes' || input === 'find') {
@@ -683,6 +659,14 @@ export class StateService {
   // setting reverts. Serialised, the last write asked for is the last one
   // written, and each starts from an empty file.
   private readonly writeQueues = new Map<string, Promise<void>>();
+  /**
+   * What each file holds, or will once the write on its way lands, and that
+   * write. Most saves of the app state change nothing in it (a save follows
+   * every change on screen, and many changes undo each other), and a write is
+   * a flush to disk: a save of the same text is answered with the write that
+   * put it there. Nothing but this service writes these files.
+   */
+  private readonly latest = new Map<string, { text: string; written: Promise<void> }>();
 
   constructor(dataRoot: string) {
     this.appStatePath = path.join(dataRoot, APP_STATE_FILE);
@@ -691,6 +675,8 @@ export class StateService {
 
   private writeJson(filePath: string, payload: unknown): Promise<void> {
     const text = JSON.stringify(payload, null, 2);
+    const latest = this.latest.get(filePath);
+    if (latest?.text === text) return latest.written;
     const previous = this.writeQueues.get(filePath) ?? Promise.resolve();
     // Enqueued synchronously, before any await, so the queue's order is the
     // order of the calls; the directory is made inside the queued step.
@@ -698,9 +684,20 @@ export class StateService {
       await fs.mkdir(path.dirname(filePath), { recursive: true });
       await writeFileDurably(filePath, text);
     });
-    // A failed write is reported to its own caller and must not fail the next.
-    this.writeQueues.set(filePath, write.catch(() => undefined));
+    const entry = { text, written: write };
+    this.latest.set(filePath, entry);
+    // A failed write is reported to its own caller and must not fail the
+    // next, and what it was to write is not on disk: the same text is written
+    // again when it is asked for again.
+    this.writeQueues.set(filePath, write.catch(() => {
+      if (this.latest.get(filePath) === entry) this.latest.delete(filePath);
+    }));
     return write;
+  }
+
+  /** What a file was found to hold, unless something newer is being written to it. */
+  private noteRead(filePath: string, contents: unknown): void {
+    if (!this.latest.has(filePath)) this.latest.set(filePath, { text: JSON.stringify(contents, null, 2), written: Promise.resolve() });
   }
 
   private async ensureDataRoot(): Promise<void> {
@@ -711,20 +708,21 @@ export class StateService {
     await this.ensureDataRoot();
     const saved = await readJsonObject(this.appStatePath) as Partial<AppState> | null;
     if (!saved) return DEFAULT_APP_STATE;
+    this.noteRead(this.appStatePath, saved);
     return {
       selectedNoteId: typeof saved.selectedNoteId === 'string' ? saved.selectedNoteId : null,
-      viewport: sanitizeViewport(saved.viewport),
       menu: sanitizeMenu(saved.menu),
     };
   }
 
-  async saveAppState(state: AppState): Promise<void> {
+  /** Resolves with the state as it now stands on disk: what the next launch will read. */
+  async saveAppState(state: AppState): Promise<AppState> {
     const payload: AppState = {
       selectedNoteId: typeof state.selectedNoteId === 'string' ? state.selectedNoteId : null,
-      viewport: sanitizeViewport(state.viewport),
       menu: sanitizeMenu(state.menu),
     };
     await this.writeJson(this.appStatePath, payload);
+    return payload;
   }
 
   async clearAppState(currentMenu?: PersistedMenuState): Promise<void> {
@@ -732,7 +730,6 @@ export class StateService {
     const defaultMenu = sanitizeMenu(DEFAULT_APP_STATE.menu);
     const payload: AppState = {
       selectedNoteId: null,
-      viewport: undefined,
       menu: resetMenuWithPreservedPresets(defaultMenu, previousMenu),
     };
     await this.writeJson(this.appStatePath, payload);
@@ -742,6 +739,7 @@ export class StateService {
     await this.ensureDataRoot();
     const saved = await readJsonObject(this.windowStatePath) as Partial<WindowState> | null;
     if (!saved) return DEFAULT_WINDOW_STATE;
+    this.noteRead(this.windowStatePath, saved);
     return {
       x: typeof saved.x === 'number' ? saved.x : undefined,
       y: typeof saved.y === 'number' ? saved.y : undefined,

@@ -697,11 +697,9 @@ function registerIpcHandlers() {
   registerInvokeHandlers<AppStateApi, IpcMainInvokeEvent>(APP_STATE_CHANNELS, {
     loadAppState: async () => stateService!.loadAppState(),
     saveAppState: async (_event, payload) => {
-      await stateService!.saveAppState(payload)
-      // The request filter follows the setting as SAVED, read back through
-      // the same sanitizer the next launch will read it through.
-      const saved = await stateService!.loadAppState().catch(() => null)
-      setRemoteImagesAllowed(saved?.menu?.allowRemoteImages === true)
+      const saved = await stateService!.saveAppState(payload)
+      // The request filter follows the setting as SAVED.
+      setRemoteImagesAllowed(saved.menu?.allowRemoteImages === true)
     },
     clearAppState: async (_event, currentMenu) => {
       databaseService?.resetToFactoryDefaults();
@@ -1153,9 +1151,6 @@ function registerIpcHandlers() {
     },
     saveCachedTexture: async (_event, request, payload) => {
       databaseService!.saveTextureCache(request, payload);
-    },
-    purgeCachedTextures: async (_event, request) => {
-      return databaseService!.purgeTextureCache(request);
     },
   }, handleTracked);
 

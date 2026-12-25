@@ -5,7 +5,7 @@ import { contentKeyMatcher } from '../shared/snapshotFacts'
 import type { PreviewedSnapshot } from './usePreviewedSnapshot'
 import type { NoteSnapshotEntry } from '../shared/noteLifecycle'
 import type { PlacedSnapshot } from '../editor/SnapshotTimelineCurve'
-import { ZERO_EDITOR_SELECTION, ZERO_PERSISTED_VIEWPORT, type EditRestoreSnapshot } from '../editor/EditRestoreMath'
+import { ZERO_EDITOR_SELECTION, ZERO_VIEWPORT_LINES, type EditRestoreSnapshot } from '../editor/EditRestoreMath'
 import { DEFAULT_EDITOR_SECTION_ID } from '../shared/sections'
 
 const MERGE_ADJACENCY_THRESHOLD_PX = 10
@@ -280,7 +280,7 @@ export function useNoteSnapshotTimeline({
           noteId: activeNoteId,
           collapsedSelection: ZERO_EDITOR_SELECTION,
           fullSelection: ZERO_EDITOR_SELECTION,
-          viewport: ZERO_PERSISTED_VIEWPORT,
+          viewport: ZERO_VIEWPORT_LINES,
         },
         { restoreFullSelection: Boolean(cached), focusAfterApply: true },
       )

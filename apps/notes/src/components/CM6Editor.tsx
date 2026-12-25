@@ -1079,8 +1079,7 @@ export const CM6Editor = memoWithStableCallbacks(function CM6Editor({
   const caretSizeDeviationRef = useRef(caretSizeDeviationPx);
   // Indirection through a ref, not a direct dependency: scheduleCaretUpdate is
   // declared far below the effect that needs it, and depending on it directly
-  // would be a temporal-dead-zone error at module evaluation -- the same trap
-  // App.tsx's persistMenuStateNowRef documents.
+  // would be a temporal-dead-zone error.
   const scheduleCaretUpdateRef = useRef<(() => void) | null>(null);
   const boxBevel = useBoxBevelImages(cellWidthPx, lineHeightPx);
   const cellWidthPxRef = useRef(cellWidthPx);

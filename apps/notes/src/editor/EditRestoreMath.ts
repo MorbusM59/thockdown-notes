@@ -1,5 +1,4 @@
-import type { PersistedViewportState } from '../shared/appState'
-import type { EditorSelectionState } from './EditorContract'
+import type { EditorSelectionState, EditorViewportLines } from './EditorContract'
 import { type PreviewMarkdownBlock } from './PreviewBlockSplit'
 import { resolveSourceLineForAnchorBlockIndex } from './PreviewBlockIndex'
 
@@ -7,7 +6,7 @@ export type EditRestoreSnapshot = {
   noteId: string
   collapsedSelection: EditorSelectionState
   fullSelection: EditorSelectionState
-  viewport: PersistedViewportState
+  viewport: EditorViewportLines
   // The logical source line the canonical BLOCK resolves to, when known.
   // `viewport.scrollTopLines` is a naive line-COUNT (source line minus
   // boundary lines) computed without the adapter, which is wrong under
@@ -30,7 +29,7 @@ export type EditViewportTelemetry = {
 }
 
 export const ZERO_EDITOR_SELECTION: EditorSelectionState = { anchor: 0, focus: 0, start: 0, end: 0, isCollapsed: true }
-export const ZERO_PERSISTED_VIEWPORT: PersistedViewportState = { topBoundaryLines: 0, bottomBoundaryLines: 0, scrollTopLines: 0 }
+export const ZERO_VIEWPORT_LINES: EditorViewportLines = { topBoundaryLines: 0, bottomBoundaryLines: 0, scrollTopLines: 0 }
 
 /**
  * The single reference point both panes use to answer "where am I?" and to
@@ -81,7 +80,7 @@ export function resolveSourceAnchorFromEditState(params: {
   text: string
   lineHeightPx: number
   telemetry?: EditViewportTelemetry | null
-  viewport?: PersistedViewportState | null
+  viewport?: EditorViewportLines | null
   /**
    * Adapter-provided precise line-at-height resolver
    * (EditorAdapter.resolveSourceLineAtHeight) -- preferred whenever
@@ -176,7 +175,7 @@ export function resolveEditSourceAnchorLineFromUiState(
 
 // Converts a pixel scroll position (e.g. from the legacy per-note SQLite
 // scrollTop column) to an integer line count for storage in
-// PersistedViewportState/EditRestoreSnapshot.viewport.
+// EditorViewportLines/EditRestoreSnapshot.viewport.
 export function scrollTopPxToLines(scrollTopPx: number, lineHeightPx: number): number {
   const safeLineHeight = Math.max(1, lineHeightPx)
   return Math.max(0, Math.round(scrollTopPx / safeLineHeight))
@@ -193,7 +192,7 @@ export function buildEditRestoreSnapshotFromUiState(params: {
   noteId: string
   text: string
   uiState: { cursorPos?: unknown; anchorBlockIndex?: unknown } | null | undefined
-  fallbackViewport: PersistedViewportState | null
+  fallbackViewport: EditorViewportLines | null
   overrideCursorPos?: number
   /**
    * Where to land instead of the note's own persisted position -- set when
