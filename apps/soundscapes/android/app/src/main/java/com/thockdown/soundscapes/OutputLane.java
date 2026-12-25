@@ -34,6 +34,15 @@ package com.thockdown.soundscapes;
  * PAUSED, it glides to silence, then holds: its playhead stops, so the
  * queue waits where it is and its renderer, its lead full, waits with it.
  * Resuming carries on from the same frame.
+ *
+ * UNHEARD, a lane that `holdsUnheard` (the soundscape's) holds the same way:
+ * its volume is 0 (its channel switched out, or its slider at the bottom)
+ * and the gain has got there, so rendering it on would cost the battery for
+ * nothing. It is not paused, only still. Turned up again, it stays held
+ * until its renderer has rendered from the playhead with the settings as
+ * they are by then (`setVolume`, `armReEntry`), and the volume glides up
+ * from the first frame of that. Its fade does not move meanwhile either.
+ * The music does not hold: a song goes on at volume 0.
  */
 final class OutputLane {
     interface Listener {
@@ -113,6 +122,13 @@ final class OutputLane {
     /** The INSTANT fade in frames: how long before running dry the lane fades out (mixInto). */
     private final int starveFrames;
     private boolean paused = false;
+    /** See UNHEARD above. */
+    private boolean holdsUnheard = false;
+    /** Turned up again after holding unheard: held until the renderer's new audio is written, which it is once `returnArmed`. */
+    private boolean returning = false;
+    private boolean returnArmed = false;
+    /** Where the lane was last heard again from: what the ring holds before it is from before the silence, which a rewind must not reach. */
+    private long returnedAt = 0;
     /** The largest sample this lane added to the mix since `diagnostics` last read it, at full scale 1. */
     private float peak = 0f;
 
@@ -144,6 +160,13 @@ final class OutputLane {
         synchronized (output) {
             bursts = true;
             burstsInForeground = inForeground;
+        }
+    }
+
+    /** Hold while the volume is 0 (UNHEARD above). */
+    void holdWhileUnheard() {
+        synchronized (output) {
+            holdsUnheard = true;
         }
     }
 
@@ -250,6 +273,15 @@ final class OutputLane {
                 if (skip >= frames) return;
             }
             long from = startFrame + skip;
+            if (returnArmed) {
+                // Heard again from this frame: nothing was mixed since the hold, so the playhead moves to it unheard.
+                returning = false;
+                returnArmed = false;
+                playhead = from;
+                returnedAt = from;
+                end = from;
+                anchor = playhead - output.mixedFrames;
+            }
             fade.written(from);
             // A gap before this block (never expected) plays as silence.
             for (long frame = end; frame < from; frame += 1) {
@@ -271,11 +303,12 @@ final class OutputLane {
      * The output dropped what it had handed to the device past mixed count
      * `mixedFrame` (AudioOutput's resync): move the playhead back to the
      * frame heard there, so the dropped audio is played again rather than
-     * skipped. Never further back than the ring still holds.
+     * skipped. Never further back than the ring still holds, or than where
+     * the lane was turned up again after holding unheard.
      */
     void rewindTo(long mixedFrame) {
         if (!started) return;
-        long heard = Math.max(mixedFrame + anchor, end - capacity);
+        long heard = Math.max(mixedFrame + anchor, Math.max(end - capacity, returnedAt));
         if (heard < playhead) playhead = heard;
         anchor = playhead - mixedFrame;
     }
@@ -304,10 +337,18 @@ final class OutputLane {
 
     /** The listener's volume: glide to `target` with time constant `timeConstantSec` (once resumed, if paused). */
     void setVolume(float target, double timeConstantSec) {
+        Entrant asked = null;
         synchronized (output) {
+            if (target > 0f && !paused && !returning && unheard()) {
+                // Nothing queued before the silence is heard after it (see `enter`).
+                returning = true;
+                end = Math.min(end, playhead);
+                asked = entrant;
+            }
             listenerVolume = target;
             if (!paused) glideTo(target, timeConstantSec);
         }
+        if (asked != null) asked.reEnter();
     }
 
     /** The renderer applied a change (a cut, a restart): if the lane is held silent for it, its next write is where the fade rises. */
@@ -317,10 +358,18 @@ final class OutputLane {
         }
     }
 
-    /** Whether anything of the lane is heard now: playing at a fade above silence, or still fading out. Nothing is while the output is halted. */
+    /** The renderer renders again from the playhead, as asked (`Entrant.reEnter`): its next write is where the lane is heard again. */
+    void armReEntry() {
+        synchronized (output) {
+            fade.armEntry();
+            if (returning) returnArmed = true;
+        }
+    }
+
+    /** Whether anything of the lane is heard now: playing at a fade above silence, or still fading out. Nothing is while it holds or the output is halted. */
     boolean audibleNow() {
         synchronized (output) {
-            return started && !paused && !output.haltedNow() && fade.audible(SILENT);
+            return started && !paused && !holding() && !output.haltedNow() && fade.audible(SILENT);
         }
     }
 
@@ -434,8 +483,23 @@ final class OutputLane {
      * ran over it, and a lifted halt rewound and replayed it.
      */
     void enter(double seconds, Runnable change) {
+        float target;
+        synchronized (output) {
+            target = listenerVolume;
+        }
+        enter(target, seconds, change);
+    }
+
+    /**
+     * `enter` at the listener's volume `target`, set with it: set before it, on a
+     * lane holding unheard, the volume would ask for what played before.
+     */
+    void enter(float target, double seconds, Runnable change) {
         Entrant asked;
         synchronized (output) {
+            listenerVolume = target;
+            returning = false;
+            returnArmed = false;
             atSilence = null;
             emptyOnHold = false;
             if (started) end = Math.min(end, playhead);
@@ -457,10 +521,10 @@ final class OutputLane {
      * A halt was lifted (AudioOutput's writer, this output locked): a lane
      * that was playing enters from silence again (`enter`), its renderer
      * asked from the main thread since this runs under the output's lock.
-     * A paused lane enters when it is played.
+     * A paused lane enters when it is played, one unheard when it is turned up.
      */
     void enterAfterHalt() {
-        if (!started || paused) return;
+        if (!started || paused || holding()) return;
         end = Math.min(end, playhead);
         fade.holdSilent(RESUME_SEC);
         Entrant asked = entrant;
@@ -482,7 +546,7 @@ final class OutputLane {
         DeviceVolume.laneSilent();
     }
 
-    /** A muted scene keeps its playhead moving while a paused song holds at silence. */
+    /** The channel switched out: silent over the instant fade, then held (UNHEARD above) though not paused. */
     void muteChannel() {
         synchronized (output) {
             listenerVolume = 0f;
@@ -501,9 +565,22 @@ final class OutputLane {
         volumeTarget = target;
     }
 
-    /** Paused and faded out: contributes nothing and its playhead stands still. Under the output's lock. */
+    /** Paused and faded out, or unheard: contributes nothing and its playhead stands still. Under the output's lock. */
     boolean holding() {
-        return paused && (!started || (!silence.active() && Math.abs(volume) < SILENT));
+        return (paused && (!started || gainSilent())) || returning || unheard();
+    }
+
+    private boolean gainSilent() {
+        return !silence.active() && Math.abs(volume) < SILENT;
+    }
+
+    /**
+     * At volume 0, on a lane that holds for it. Not before a transition
+     * waiting for silence (`fadeOutThen`) or an entry (`enter`) is through:
+     * both are done by blocks being mixed. Under the output's lock.
+     */
+    private boolean unheard() {
+        return holdsUnheard && started && listenerVolume <= 0f && gainSilent() && atSilence == null && !fade.held();
     }
 
     /**

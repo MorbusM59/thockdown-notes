@@ -55,6 +55,9 @@ run OutputHaltTest
 # Nothing queued before a silence (a pause, a halt) is heard after it: every start renders afresh.
 run CleanEntryTest
 
+# A soundscape at volume 0 (its channel switched out) holds rather than being rendered, and carries on from there.
+run UnheardLaneTest
+
 
 # A change of sound and of the phone's volume is made where nothing is heard, through a real AudioTrack.
 run SilentChangeTest
