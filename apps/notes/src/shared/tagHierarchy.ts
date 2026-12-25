@@ -1,3 +1,4 @@
+import { compareNames } from '@thockdown/visualizer/shared/compareNames'
 import { PROTECTED_TAGS } from './tags'
 
 /**
@@ -34,8 +35,7 @@ export function buildTagHierarchy<T>(items: readonly T[], tagsOf: (item: T) => r
     if (!bucket) secondaryMap.set(secondary, bucket = [])
     bucket.push(item)
   }
-  const compareLabel = (a: string, b: string) => a.localeCompare(b, undefined, { sensitivity: 'base' })
-  const sorted = <V,>(map: Map<string, V>) => [...map.entries()].sort(([a], [b]) => compareLabel(a, b))
+  const sorted = <V,>(map: Map<string, V>) => [...map.entries()].sort(([a], [b]) => compareNames(a, b))
   return sorted(primaryMap).map(([name, secondaryMap]) => ({
     name,
     secondary: sorted(secondaryMap).map(([secondaryName, items]) => ({ name: secondaryName, items })),

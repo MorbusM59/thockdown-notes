@@ -66,7 +66,7 @@ export interface NoteSummary {
   isInSync?: boolean;
   /** User-assignable tab-bar label. Null until first assigned (explicitly via `$id`, or lazily defaulted). */
   assignedId?: string | null;
-  /** True for a note created only to be a chapter (via the chapter bar's "+" button, or cloned from a note dragged onto a chapter bar) -- excluded from every menu view except a deleted/archived chapter's own row in trash/archive (see isChapterOnlyNote's callers in App.tsx), only otherwise ever shown through its parent's chapter bar. Never true for a note that can also stand on its own. */
+  /** True for a note created only to be a chapter (via the chapter bar's "+" button, or cloned from a note dragged onto a chapter bar) -- excluded from every menu view except a deleted/archived chapter's own row in trash/archive (see sidebar/noteLists.ts), only otherwise ever shown through its parent's chapter bar. Never true for a note that can also stand on its own. */
   chapterOnly: boolean;
   /** True for the one chapter (if any) that's the auto-generated table of contents for its parent's whole chapter family -- see databaseService.ts's `isAutoToc` column doc comment. Always false for a non-chapter note. */
   isAutoToc: boolean;

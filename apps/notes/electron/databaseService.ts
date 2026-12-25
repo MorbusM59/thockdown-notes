@@ -1661,6 +1661,7 @@ export class DatabaseService {
         db.prepare(`
           INSERT INTO editor_slots (position, widthFraction, fixedWidthPx) VALUES (?, ?, NULL)
           ON CONFLICT(position) DO UPDATE SET widthFraction = excluded.widthFraction
+            WHERE editor_slots.widthFraction IS NOT excluded.widthFraction
         `).run(position, widthFraction);
       });
     });
@@ -1676,6 +1677,7 @@ export class DatabaseService {
         db.prepare(`
           INSERT INTO editor_slots (position, widthFraction, fixedWidthPx) VALUES (?, NULL, ?)
           ON CONFLICT(position) DO UPDATE SET fixedWidthPx = excluded.fixedWidthPx
+            WHERE editor_slots.fixedWidthPx IS NOT excluded.fixedWidthPx
         `).run(position, fixedWidthPx);
       });
     });

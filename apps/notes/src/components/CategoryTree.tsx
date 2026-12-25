@@ -13,7 +13,7 @@ import { GENERAL_SECONDARY_NAME, type TagPrimaryGroup } from '../shared/tagHiera
 export type CategoryTreeFolds = { primary: string[]; secondary: string[] }
 
 type CategoryTreeProps<T> = {
-  groups: TagPrimaryGroup<T>[]
+  groups: ReadonlyArray<TagPrimaryGroup<T>>
   renderItem: (item: T) => ReactNode
   /** Every section and divider starts folded (true) or open (false). */
   startsFolded: boolean

@@ -40,7 +40,7 @@ function computeHelpGuideContentHash(): string {
 // helpNote.ts -- purely so the two sort adjacently if anything ever needs a
 // date-based tiebreak between this app's two system notes. Never shown to
 // the user (the guide never appears in Date/Category/Archive/Trash/Find --
-// see the exclusion in App.tsx's searchedNotes).
+// see sidebar/noteLists.ts's unlistedNoteIds).
 const HELP_GUIDE_TIME_MS = new Date(2026, 6, 4, 0, 1, 0, 0).getTime();
 
 function deriveTitle(text: string): string {

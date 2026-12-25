@@ -252,8 +252,20 @@ export function MouseCursorOverlay({
       stopWatchingDpr = () => query.removeEventListener('change', handleChange)
     }
 
+    // The visualizer hides the canvas once the pointer has been still for a
+    // while (visualizer.css, is-cursor-idle): nothing is drawn from the end of
+    // that fade to the pointer's next movement or press.
+    let isHidden = false
+    function handleTransitionEnd(event: TransitionEvent) {
+      if (event.propertyName !== 'visibility' || getComputedStyle(canvas!).visibility !== 'hidden') return
+      isHidden = true
+      if (rafRef.current !== null) cancelAnimationFrame(rafRef.current)
+      rafRef.current = null
+      lastFrameMsRef.current = null
+    }
+
     function ensureLoopRunning() {
-      if (rafRef.current === null) {
+      if (rafRef.current === null && !isHidden) {
         rafRef.current = requestAnimationFrame(draw)
       }
     }
@@ -526,6 +538,7 @@ export function MouseCursorOverlay({
     // per-element pointerenter used to.
     function handlePointerMove(event: PointerEvent) {
       posRef.current = { x: event.clientX, y: event.clientY }
+      isHidden = false
       if (activeSinceRef.current === null || leftAtRef.current !== null) {
         activeSinceRef.current = performance.now()
         lastFrameMsRef.current = null
@@ -553,6 +566,7 @@ export function MouseCursorOverlay({
     // carries the same note and the measurement behind it.
     function handleWindowMouseDown(event: PointerEvent) {
       if (event.button !== 0 && event.button !== 2) return
+      isHidden = false
       const direction: -1 | 1 = event.button === 0 ? -1 : 1
 
       // Any prior gesture (a different button pressed, or a release still
@@ -666,6 +680,7 @@ export function MouseCursorOverlay({
     window.addEventListener('pointerup', handleWindowMouseUp, { capture: true })
     window.addEventListener('pointercancel', handleWindowPointerCancel, { capture: true })
     window.addEventListener('resize', updateCanvasResolution)
+    canvas.addEventListener('transitionend', handleTransitionEnd)
     watchDpr()
 
     return () => {
@@ -675,6 +690,7 @@ export function MouseCursorOverlay({
       window.removeEventListener('pointerup', handleWindowMouseUp, { capture: true })
       window.removeEventListener('pointercancel', handleWindowPointerCancel, { capture: true })
       window.removeEventListener('resize', updateCanvasResolution)
+      canvas.removeEventListener('transitionend', handleTransitionEnd)
       stopWatchingDpr()
       if (rafRef.current !== null) cancelAnimationFrame(rafRef.current)
       rafRef.current = null

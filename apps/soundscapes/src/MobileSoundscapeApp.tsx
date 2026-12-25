@@ -74,7 +74,7 @@ import {
   DEFAULT_PHONE_UI_FONT_SCALE,
 } from './preferencesStore'
 import { currentEntryId, currentSoundscapeName, followSession, sessionEntries } from './sessionEntries'
-import { musicScheduleEvents, needsDeviceVolume, sanitizeSchedule, scheduleEvents, withDeviceVolume, type Schedule } from '@thockdown/visualizer/schedule/schedule'
+import { musicScheduleEvents, needsDeviceVolume, withKnownSoundscapes, scheduleEvents, withDeviceVolume, type Schedule } from '@thockdown/visualizer/schedule/schedule'
 import { ScheduleDock, ScheduleRows } from '@thockdown/visualizer/schedule/ScheduleRows'
 import { activeTimerSeconds, remainingText, type TimerSettings } from '@thockdown/visualizer/schedule/timer'
 import { TimerPicker } from '@thockdown/visualizer/schedule/TimerPicker'
@@ -468,16 +468,8 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
   // The schedule entry docked for editing (its name and delete), if any.
   const [editingEntryId, setEditingEntryId] = useState<string | null>(null)
   useEffect(() => saveSchedule(schedule), [schedule])
-  // A deleted soundscape leaves the schedule rows that held it empty. An edit
-  // of a soundscape (every step of its sliders) changes `presets` too, and
-  // leaves the schedule as it is: a new schedule object would recompute its
-  // events, store it and send it to the native session on every step.
-  useEffect(() => {
-    const known = new Set(presets.map((preset) => preset.id))
-    setSchedule((current) => (current.entries.every((entry) => entry.presetId === null || known.has(entry.presetId))
-      ? current
-      : sanitizeSchedule(current, presets)))
-  }, [presets])
+  // A deleted soundscape leaves the schedule rows that held it empty.
+  useEffect(() => setSchedule((current) => withKnownSoundscapes(current, presets)), [presets])
   // A deleted song set leaves the schedule rows that held it without one,
   // once the library has been read (before, no set is known yet).
   const { musicSets, pool, levels } = useSyncExternalStore(subscribeNowPlaying, readNowPlaying)

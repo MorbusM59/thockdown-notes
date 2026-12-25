@@ -1,5 +1,5 @@
 import { isImageTrashed, type NoteImageUse, type StoredImageSummary } from '../shared/images'
-import { matchesNoteSearchQuery } from '../shared/noteSearch'
+import { noteSearchOf, type NoteSearch } from '../shared/noteSearch'
 import { GENERAL_SECONDARY_NAME, type TagPrimaryGroup } from '../shared/tagHierarchy'
 
 // WHAT EACH SIDEBAR VIEW SHOWS IN IMAGE MODE, as pure functions.
@@ -28,13 +28,14 @@ export interface ImageUseCard {
 /** The group of the uses before a note's first `##` heading. */
 export const BEFORE_FIRST_SECTION = 'Opening'
 
-export function matchesImageSearch(image: StoredImageSummary, query: string, alt = ''): boolean {
-  return matchesNoteSearchQuery({ title: `${image.id} ${alt}`, fileName: image.origin ?? '', tags: image.tags }, query)
+function isFound(image: StoredImageSummary, search: NoteSearch | null, alt = ''): boolean {
+  return search === null || search({ title: `${image.id} ${alt}`, fileName: image.origin ?? '', tags: image.tags })
 }
 
 export function imagesInView(images: readonly StoredImageSummary[], view: 'archive' | 'trash', query: string): StoredImageSummary[] {
+  const search = noteSearchOf(query)
   // Newest first in both, the order the library lists them in.
-  return images.filter((image) => isImageTrashed(image) === (view === 'trash') && matchesImageSearch(image, query))
+  return images.filter((image) => isImageTrashed(image) === (view === 'trash') && isFound(image, search))
 }
 
 /**
@@ -43,6 +44,7 @@ export function imagesInView(images: readonly StoredImageSummary[], view: 'archi
  * out: the render view already says it is missing.
  */
 export function imageUseCards(uses: readonly NoteImageUse[], images: readonly StoredImageSummary[], query: string): ImageUseCard[] {
+  const search = noteSearchOf(query)
   const byId = new Map(images.map((image) => [image.id, image]))
   const seen = new Map<string, number>()
   return uses.flatMap<ImageUseCard>((use) => {
@@ -50,10 +52,10 @@ export function imageUseCards(uses: readonly NoteImageUse[], images: readonly St
     seen.set(use.src, ordinal + 1)
     const key = `${use.src}#${ordinal}`
     if (use.id === null) {
-      return matchesNoteSearchQuery({ title: use.alt, fileName: use.src, tags: [] }, query) ? [{ use, image: null, key }] : []
+      return search === null || search({ title: use.alt, fileName: use.src, tags: [] }) ? [{ use, image: null, key }] : []
     }
     const image = byId.get(use.id)
-    return image && matchesImageSearch(image, query, use.alt) ? [{ use, image, key }] : []
+    return image && isFound(image, search, use.alt) ? [{ use, image, key }] : []
   })
 }
 

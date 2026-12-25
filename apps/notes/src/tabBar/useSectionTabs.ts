@@ -9,6 +9,7 @@ import { NOTE_DRAG_MIME_TYPE, serializeNoteDragPayload } from '../shared/noteDra
 import { useInlinePillEdit } from '../shared/useInlinePillEdit'
 import { useObservedBoxRef, usePillStripScroll, type PillStripScroll } from '../shared/usePillStripScroll'
 import type { TransitionLock } from '../shared/transitionLock'
+import { compareNames } from '@thockdown/visualizer/shared/compareNames'
 import { armHold, HOLD_COMMIT_MS } from '@thockdown/interaction/holdTiming'
 
 /** How long the temp tab must be held down (left mouse button) before it's promoted to a permanent pinned tab. */
@@ -206,7 +207,7 @@ export function useSectionTabs(options: UseSectionTabsOptions): UseSectionTabsRe
         if (b[1] !== a[1]) {
           return b[1] - a[1]
         }
-        return a[0].localeCompare(b[0], undefined, { sensitivity: 'base' })
+        return compareNames(a[0], b[0])
       })
       .map(([name]) => name)
       .slice(0, 15)

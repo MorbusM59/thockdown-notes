@@ -203,6 +203,17 @@ export function sanitizeSchedule(input: unknown, presets: readonly SoundscapePre
   }
 }
 
+/**
+ * `schedule` with the soundscapes that no longer exist taken out of its
+ * entries, and the same object when none is: an edit of a soundscape (every
+ * step of its sliders) changes `presets` too, and a new schedule would have
+ * its events worked out, stored and handed over again on every step.
+ */
+export function withKnownSoundscapes(schedule: Schedule, presets: readonly SoundscapePreset[]): Schedule {
+  const known = new Set(presets.map((preset) => preset.id))
+  return schedule.entries.every((entry) => entry.presetId === null || known.has(entry.presetId)) ? schedule : sanitizeSchedule(schedule, presets)
+}
+
 const isLevel = (value: unknown): value is number => typeof value === 'number' && value >= 0 && value <= 1
 
 function sanitizeMix(input: unknown): ScheduleMix {

@@ -57,7 +57,7 @@ import { TimerPicker } from '@thockdown/visualizer/schedule/TimerPicker'
 import { OutputPicker } from '@thockdown/visualizer/soundkeeper/OutputPicker'
 import { installDesktopAudioConnection, setRememberedOutput } from './sound/desktopAudioConnection'
 import { ScheduleRows } from '@thockdown/visualizer/schedule/ScheduleRows'
-import { musicScheduleEvents, sanitizeSchedule, scheduleEvents, type Schedule, type ScheduleEntry } from '@thockdown/visualizer/schedule/schedule'
+import { musicScheduleEvents, sanitizeSchedule, scheduleEvents, withKnownSoundscapes, type Schedule, type ScheduleEntry } from '@thockdown/visualizer/schedule/schedule'
 import { eventBegins, runAt, SECONDS_PER_WEEK } from '@thockdown/visualizer/schedule/scheduleClock'
 import { setOutputMaster } from '@thockdown/soundscape/audioOutputBus'
 import { useSchedulePreview } from './sound/useSchedulePreview'
@@ -110,7 +110,7 @@ import {
 } from '@thockdown/look/loadouts'
 import { NEUTRAL_LOADOUT } from '@thockdown/look/presets'
 import type { NoteSummary } from './shared/noteLifecycle'
-import { isArchivedNote, isChapterOnlyNote, isDeletedNote, isExternalNote } from './shared/noteLifecycle'
+import { isArchivedNote, isDeletedNote, isExternalNote } from './shared/noteLifecycle'
 import { noteById, notesByIdOf } from './shared/noteById'
 import { adoptNoteSummaries, keepIfUnchanged, mergeNoteListing, withSavedNote } from './shared/noteContentStore'
 import { applyNonOverlappingChanges, createNoteDocumentStore } from './editorSection/noteDocumentStore'
@@ -286,7 +286,7 @@ import { trimBlankLines } from './chapters/chapterExtraction'
 import type { ExportScope } from './editorSection/EscapeHoldPanel'
 import { sanitizeDocumentText, truncateTitle } from '@thockdown/visualizer/shared/textSanitization'
 import { deriveNoteTitleFromText } from './shared/noteTitle'
-import { isNoteSearchQueryActive, matchesNoteSearchQuery } from './shared/noteSearch'
+import { useNoteList } from './sidebar/useNoteList'
 import { useAdventureEscapeMenu } from '@thockdown/adventure/useAdventureEscapeMenu'
 import { sanitizeGameSave } from '@thockdown/adventure/save'
 import { emptySave, trueModeCostsProgress, withTrueMode, withTuning, type GameSave } from '@thockdown/adventure/model/gameState'
@@ -367,7 +367,7 @@ import { WorkIndicatorGlyph } from './components/WorkIndicatorGlyph'
 import { NoteImageLibraryList, type FollowedNote } from './imageLibrary/NoteImageLibraryList'
 import { CategoryTree, type CategoryTreeFolds } from './components/CategoryTree'
 import { areStringArraysEqual } from './shared/stringArrays'
-import { buildTagHierarchy, type TagPrimaryGroup } from './shared/tagHierarchy'
+import type { TagPrimaryGroup } from './shared/tagHierarchy'
 import { applyBackupRenames, importDroppedImageFiles, openNoteEditors, registerImageLibraryHost } from './imageLibrary/imageLibraryStore'
 import type { ImageLibraryView } from './imageLibrary/imageLibraryViews'
 import { armPointerDrag, armTouchPickup } from '@thockdown/interaction/pointerDrag'
@@ -652,13 +652,6 @@ function createDefaultSidebarViewStateByMode(): SidebarViewStateByMode {
     find: sanitizeSidebarViewState(undefined),
     options: sanitizeSidebarViewState(undefined),
   }
-}
-
-type PrimaryGroup = TagPrimaryGroup<NoteSummary>
-
-function buildHierarchyGroups(notes: NoteSummary[]): PrimaryGroup[] {
-  const byTitle = [...notes].sort((a, b) => a.title.localeCompare(b.title, undefined, { sensitivity: 'base' }))
-  return buildTagHierarchy(byTitle, (note) => note.tags)
 }
 
 function sanitizeClipboardTitle(raw: string): string {
@@ -1198,7 +1191,7 @@ const NoteListItem = memo(function NoteListItem({
 })
 
 type CategoryTreeViewProps = {
-  groups: PrimaryGroup[]
+  groups: ReadonlyArray<TagPrimaryGroup<NoteSummary>>
   activeNoteId: string | null
   persistedUnfoldedPrimary: string[]
   persistedUnfoldedSecondary: string[]
@@ -1206,7 +1199,7 @@ type CategoryTreeViewProps = {
   onSelect: (noteId: string) => void
   actions: NoteRowActions
   /** Archive mode only: a non-self-archived parent's own archived chapters, keyed by parent note id -- see App.tsx's own doc comment on the memo that builds this. Undefined in Category mode, where chapters never appear at all. */
-  archivedChaptersByParentId?: Map<string, NoteSummary[]>
+  archivedChaptersByParentId?: ReadonlyMap<string, readonly NoteSummary[]>
 }
 
 const CategoryTreeView = memo(function CategoryTreeView({
@@ -1294,10 +1287,6 @@ const CategoryTreeView = memo(function CategoryTreeView({
   )
 })
 
-
-function compareNewestFirst(a: NoteSummary, b: NoteSummary): number {
-  return b.updatedAtMs - a.updatedAtMs
-}
 
 function App() {
   useWindowDragRegion()
@@ -2270,10 +2259,11 @@ function App() {
   const [timer, setTimer] = useState<TimerSettings>(DEFAULT_TIMER)
   const musicHeard = useSyncExternalStore(subscribeNowPlaying, () => readNowPlaying().musicPlaying)
   // THE SCHEDULE (Soundkeeper's Schedules section, as on the phone).
-  const soundscapePresetList = useMemo(() => soundscapePresets(soundscapePreferences), [soundscapePreferences])
+  const { customPresets, factoryEdits } = soundscapePreferences
+  const soundscapePresetList = useMemo(() => soundscapePresets({ customPresets, factoryEdits }), [customPresets, factoryEdits])
   const [schedule, setSchedule] = useState<Schedule>(() => sanitizeSchedule(null, []))
   // A deleted soundscape leaves the entries that held it empty.
-  useEffect(() => setSchedule((current) => sanitizeSchedule(current, soundscapePresetList)), [soundscapePresetList])
+  useEffect(() => setSchedule((current) => withKnownSoundscapes(current, soundscapePresetList)), [soundscapePresetList])
   const [editingScheduleEntryId, setEditingScheduleEntryId] = useState<string | null>(null)
   // Edit auditions the entry even when its days, power or the schedule itself are off.
   const audition = isSidebarShown && !windowIsCollapsed && sidebarMode === 'schedules' && editingScheduleEntryId !== null
@@ -2593,7 +2583,9 @@ function App() {
 
   const editorFontFamily = useMemo(() => resolveEditorFontFamily(editorStyle), [editorStyle])
   // Every textured surface's image and tint (packages/look/textures/useLookTextures.ts).
-  const textureVariables = useLookTextures(textureMaterials, textureEnabled)
+  // None before the saved look is known: the default one's would be read and
+  // decoded, only to be replaced.
+  const textureVariables = useLookTextures(textureMaterials, textureEnabled && persistenceReady)
   // Everything the visual loadout decides about the look, in one place
   // (packages/look/loadoutTheme.ts), which the mobile app uses as well.
   const theme = useMemo(() => themeFrame({
@@ -3950,6 +3942,8 @@ function App() {
 
     let cancelled = false
     const fontSpec = `400 ${editorRuntimeMetrics.fontSizePx}px ${resolveEditorFontFamily(editorStyle)}`
+    // Loaded already: the metrics were measured with it.
+    if (document.fonts.check(fontSpec)) return
 
     const ensureEditorFontLoaded = async () => {
       try {
@@ -5072,8 +5066,15 @@ ${markdownHtml}
 
       {
         try {
-          let listing = await thockdownNotes.listNotes()
+          // Asked for together, so everything the window shows arrives in one render.
+          const [firstListing, appState, restoredMusicSets, rawSections] = await Promise.all([
+            thockdownNotes.listNotes(),
+            window.thockdownState?.loadAppState() ?? { selectedNoteId: null, menu: undefined },
+            window.thockdownAudioPlayer?.getMusicSets() ?? FACTORY_MUSIC_SETS.map((set) => ({ ...set })),
+            window.thockdownSections?.listSections() ?? [],
+          ])
           if (disposed) return
+          let listing = firstListing
 
           if (listing.notes.length === 0) {
             await thockdownNotes.createNote({ initialText: NEW_NOTE_TEMPLATE })
@@ -5084,13 +5085,6 @@ ${markdownHtml}
           }
           const listed = listing.notes
 
-          const appState = window.thockdownState ? await window.thockdownState.loadAppState() : { selectedNoteId: null }
-          if (disposed) return
-
-          const restoredMusicSets = window.thockdownAudioPlayer
-            ? await window.thockdownAudioPlayer.getMusicSets()
-            : FACTORY_MUSIC_SETS.map((set) => ({ ...set }))
-          if (disposed) return
           setMusicSets(restoredMusicSets)
 
           let restoredOverlay: SlotOverlay | null = null
@@ -5416,7 +5410,6 @@ ${markdownHtml}
           // left-to-right); fall back to the single default section if the
           // bridge isn't available or nothing is placed yet, so there's
           // never a moment with zero sections rendered.
-          const rawSections = (await window.thockdownSections?.listSections()) ?? []
           const placedSections = rawSections
             .filter((entry) => entry.position !== null)
             .sort((a, b) => (a.position ?? 0) - (b.position ?? 0))
@@ -6512,8 +6505,8 @@ ${markdownHtml}
   const dashboardPlayPresetRow = useMemo((): PlayPresetRow => ({
     port: dashboardPlayPresets,
     stages: presetsOf(SOUNDSTAGE_KIND, soundstagePreferences),
-    soundscapes: soundscapePresets(soundscapePreferences),
-  }), [dashboardPlayPresets, soundstagePreferences, soundscapePreferences])
+    soundscapes: soundscapePresetList,
+  }), [dashboardPlayPresets, soundstagePreferences, soundscapePresetList])
 
 
   const handleExportPdf = useCallback(async (scope: ExportScope) => {
@@ -6628,33 +6621,6 @@ ${markdownHtml}
     observer.observe(shellElement)
     return () => observer.disconnect()
   }, [])
-
-  const sortedNotes = useMemo(() => {
-    return [...notes].sort((a, b) => b.updatedAtMs - a.updatedAtMs)
-  }, [notes])
-
-  const searchedNotes = useMemo(() => {
-    // The User Guide's whole family (parent + auto-TOC + real chapters) is
-    // excluded here, upstream of every sidebar view (Date/Category/Archive/
-    // Trash/Find all derive from this), rather than at each of their own
-    // filters individually -- unlike a chapterOnly note, this family should
-    // never resurface under any circumstance (not even an active search or
-    // Trash's own blanket chapter inclusion), since it's only ever reachable
-    // through the dedicated help button. It still stays in the raw
-    // `notes`/`notesRef` array the guide's own cross-links resolve against --
-    // only filtered out of the menu-facing lists here.
-    return sortedNotes
-      .filter((note) => !HELP_GUIDE_NOTE_IDS.has(note.id))
-      .filter((note) => matchesNoteSearchQuery(
-        {
-          title: note.title,
-          fileName: note.fileName,
-          tags: note.tags,
-          contentText: readNoteContent(note.id),
-        },
-        searchQuery,
-      ))
-  }, [readNoteContent, searchQuery, sortedNotes])
 
   const isFindMode = sidebarMode === 'find'
   const isSongsSearchMode = sidebarMode === 'songs'
@@ -6783,141 +6749,22 @@ ${markdownHtml}
     return monthMatch && yearMatch
   }, [hasMonthFilter, hasYearFilter, selectedMonths, selectedYears])
 
-  const filterNotesBySelectedDate = useCallback((source: NoteSummary[]) => {
-    if (!hasDateFilter) {
-      return source
-    }
-
-    return source.filter((note) => matchesSelectedDateFilter(note.updatedAtMs))
-  }, [hasDateFilter, matchesSelectedDateFilter])
-
-  const isSidebarSearchActive = isNoteSearchQueryActive(searchQuery)
-
   const notesById = notesByIdOf(notes)
 
-  const dateEligibleNotes = useMemo(() => {
-    return searchedNotes.filter((note) => {
-      if (isDeletedNote(note)) return false
-      if (isArchivedNote(note)) return false
-      // An external note is listed in the External section alone.
-      if (isExternalNote(note)) return false
-      // Chapters only ever exist to be shown through their parent's chapter
-      // bar -- excluded from 'date'. The one exception is an active search: a chapter whose own
-      // content/title matched is surfaced like any other note (see
-      // NoteListItem's chapterParentTitle, shown alongside -- not in place
-      // of -- the chapter's own title). A deleted chapter is a second,
-      // separate exception, handled entirely by trashEligibleNotes below
-      // (deleted notes are already filtered out above this check, so this
-      // branch never even sees one).
-      if (isChapterOnlyNote(note) && !isSidebarSearchActive) return false
-      return true
-    })
-  }, [isSidebarSearchActive, searchedNotes])
-
-  const categoryEligibleNotes = useMemo(() => {
-    // The category tree groups by tag, and a chapter has no tags of its own
-    // (see isChapterOnlyNote's other callers) -- surfacing it here would
-    // just dump it into an untagged bucket with the wrong title. Chapters
-    // stay search-only, in the flat 'date' list.
-    const categoryNotes = dateEligibleNotes.filter((note) => !isChapterOnlyNote(note))
-    return filterNotesBySelectedDate(categoryNotes)
-  }, [dateEligibleNotes, filterNotesBySelectedDate])
-
-  // A non-self-archived parent's own archived chapters -- detached (see
-  // detachChapter), so they carry no `chapters`-table row and would
-  // otherwise be unreachable anywhere. Keyed by parentNoteId
-  // (detachedChapterParentId), sorted alphabetically by title; this is the
-  // Archive tree's fold-out contents, not restore-order, so exact DB
-  // position doesn't matter here the way it does for the chapter bar's own
-  // virtual merge (useNoteChapters.ts, which reads position from the real
-  // IPC call instead). Built from searchedNotes, same as every other
-  // view-eligible list, so an active search also filters which archived
-  // chapters a fold-out shows.
-  const archivedChaptersByParentId = useMemo(() => {
-    const map = new Map<string, NoteSummary[]>()
-    for (const note of searchedNotes) {
-      if (!note.chapterOnly || !isArchivedNote(note) || !note.detachedChapterParentId) continue
-      const bucket = map.get(note.detachedChapterParentId)
-      if (bucket) {
-        bucket.push(note)
-      } else {
-        map.set(note.detachedChapterParentId, [note])
-      }
-    }
-    for (const bucket of map.values()) {
-      bucket.sort((a, b) => a.title.localeCompare(b.title, undefined, { sensitivity: 'base' }))
-    }
-    return map
-  }, [searchedNotes])
-
-  const archiveEligibleNotes = useMemo(() => {
-    // Unlike categoryEligibleNotes, this also includes a parent that isn't
-    // itself archived but has at least one archived chapter -- its own
-    // fold-out row in the Archive tree (see CategoryTreeView), toggled
-    // open/closed rather than opened in the editor. A tagless chapter
-    // itself still never lands here directly -- same "no sensible bucket"
-    // reasoning as categoryEligibleNotes -- it only ever surfaces as a
-    // fold-out child of its qualifying parent.
-    const archiveNotes = searchedNotes.filter((note) => (
-      (isArchivedNote(note) || archivedChaptersByParentId.has(note.id))
-      && !isDeletedNote(note) && !isExternalNote(note) && !isChapterOnlyNote(note)
-    ))
-    return filterNotesBySelectedDate(archiveNotes)
-  }, [filterNotesBySelectedDate, searchedNotes, archivedChaptersByParentId])
-
-  const trashEligibleNotes = useMemo(() => {
-    // Unlike every other menu view, a deleted chapter *does* show here --
-    // a chapter can now carry its own 'archived'/'deleted' protected tag
-    // (see ChapterBar.tsx's archive/delete split pill), and a deleted
-    // chapter needs to be discoverable somewhere other than its parent's
-    // chapter bar. Trash is a flat, ungrouped list (unlike archive/
-    // category's tag-tree view, which has no sensible bucket for a
-    // tagless chapter -- deliberately not extended the same way), so a
-    // chapter row fits here naturally. See NoteListItem's chapterParentTitle
-    // for how it's labeled to stay legible out of its normal context.
-    return searchedNotes.filter((note) => isDeletedNote(note) && !isExternalNote(note))
-  }, [searchedNotes])
-
-  const dateFilteredNotes = useMemo(() => {
-    return filterNotesBySelectedDate(dateEligibleNotes).sort(compareNewestFirst)
-  }, [dateEligibleNotes, filterNotesBySelectedDate])
-
-  // Every note opened from a file outside the app that is not in the trash,
-  // newest first, under the same search and month/year filters as Date.
-  const externalFilteredNotes = useMemo(() => {
-    const externalNotes = searchedNotes.filter((note) => isExternalNote(note) && !isDeletedNote(note))
-    return filterNotesBySelectedDate(externalNotes).sort(compareNewestFirst)
-  }, [filterNotesBySelectedDate, searchedNotes])
-
-  const trashFilteredNotes = useMemo(() => {
-    return trashEligibleNotes
-  }, [trashEligibleNotes])
-
-  const categoryTree = useMemo<PrimaryGroup[]>(() => {
-    return buildHierarchyGroups(categoryEligibleNotes)
-  }, [categoryEligibleNotes])
-
-  const archiveTree = useMemo<PrimaryGroup[]>(() => {
-    return buildHierarchyGroups(archiveEligibleNotes)
-  }, [archiveEligibleNotes])
-
-
-
-  const visibleNotes = useMemo(() => {
-    if (sidebarMode === 'date') {
-      return dateFilteredNotes
-    }
-
-    if (sidebarMode === 'trash') {
-      return trashFilteredNotes
-    }
-
-    if (sidebarMode === 'external') {
-      return externalFilteredNotes
-    }
-
-    return []
-  }, [dateFilteredNotes, externalFilteredNotes, sidebarMode, trashFilteredNotes])
+  // The section on screen alone is listed (sidebar/useNoteList.ts); in the
+  // Images view the same modes list images. The User Guide's family is in no
+  // list, not even as the hit of a search: only its own button leads to it.
+  const shownNoteSection = isSidebarShown && !sidebarShowsImages && isSidebarListSection(sidebarMode) ? sidebarMode : null
+  const { notes: visibleNotes, groups: noteTree, archivedChaptersByParentId } = useNoteList(
+    shownNoteSection,
+    {
+      notes,
+      searchQuery,
+      matchesDate: hasDateFilter ? matchesSelectedDateFilter : null,
+      unlistedNoteIds: HELP_GUIDE_NOTE_IDS,
+      readText: readNoteContent,
+    },
+  )
 
   const totalPagedNotes = isPagedNoteSection(sidebarMode) ? visibleNotes.length : 0
 
@@ -7016,8 +6863,7 @@ ${markdownHtml}
       cancelled = true
     }
   }, [
-    archiveTree,
-    categoryTree,
+    noteTree,
     activeSection?.documentFindHits.length,
     getSidebarScrollerForMode,
     pagedVisibleNotes.length,
@@ -7029,12 +6875,10 @@ ${markdownHtml}
   // opening an image from Images in Order does not empty the list.
   // Remembered only for that: a slot showing neither a note nor an image
   // lists nothing, so the list can never describe a note no slot holds.
-  const [lastImageViewsNoteId, setLastImageViewsNoteId] = useState<string | null>(null)
+  const lastImageViewsNoteIdRef = useRef<string | null>(null)
   const activeSectionNoteId = activeSection?.activeNoteId ?? null
-  useEffect(() => {
-    if (activeSectionNoteId) setLastImageViewsNoteId(activeSectionNoteId)
-  }, [activeSectionNoteId])
-  const imageViewsNoteId = activeSectionNoteId ?? (shownImageId ? lastImageViewsNoteId : null)
+  if (activeSectionNoteId) lastImageViewsNoteIdRef.current = activeSectionNoteId
+  const imageViewsNoteId = activeSectionNoteId ?? (shownImageId ? lastImageViewsNoteIdRef.current : null)
   const imageViewsFollowLiveText = activeSectionNoteId !== null && activeSectionNoteId === imageViewsNoteId
   const imageViewsNote = useMemo<FollowedNote | null>(() => (imageViewsNoteId === null ? null : {
     noteId: imageViewsNoteId,
@@ -7451,10 +7295,10 @@ ${markdownHtml}
   }, [isImageLibraryShown, sidebarContentEl, sidebarMode, spacingRegularPx, totalPagedNotes])
 
   useEffect(() => {
-    if (currentPage > totalPages) {
-      setCurrentPage(totalPages)
-    }
-  }, [currentPage, totalPages])
+    // Only the list on screen can say a page is gone: a hidden one is not
+    // built, and the page it was left on is still its page.
+    if (shownNoteSection !== null && currentPage > totalPages) setCurrentPage(totalPages)
+  }, [currentPage, shownNoteSection, totalPages])
 
   useEffect(() => {
     if (!isGlazeLinearSeedEditing) {
@@ -9231,7 +9075,7 @@ ${markdownHtml}
                         ref={setSidebarTreeScrollerEl}
                       >
                         <CategoryTreeView
-                          groups={sidebarMode === 'category' ? categoryTree : archiveTree}
+                          groups={noteTree}
                           activeNoteId={activeSection?.menuIdentityNoteId ?? null}
                           persistedUnfoldedPrimary={sidebarMode === 'category' ? categoryUnfoldedPrimary : archiveUnfoldedPrimary}
                           persistedUnfoldedSecondary={sidebarMode === 'category' ? categoryUnfoldedSecondary : archiveUnfoldedSecondary}
