@@ -347,9 +347,11 @@ export const AudioControls = memo(function AudioControls({
     }, settingGlideSecRef.current)
   }, [effectiveVolume, effectiveReverbAmount, reverbRoom])
 
-  // Refresh playlist counts on mount.
+  // Refresh playlist counts on mount, and once songs have had their tags read
+  // again: new counts are what the pool's lists read the pool afresh on.
   useEffect(() => {
     void refreshCountsRef.current()
+    return window.thockdownAudioPlayer?.onTagsRead(() => { void refreshCountsRef.current() })
   }, [])
 
   // Keep currentSongRef in sync so the onEnded closure can read it without going stale.

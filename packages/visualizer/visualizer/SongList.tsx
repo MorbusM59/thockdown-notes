@@ -112,12 +112,14 @@ export function SongList({ layout, area, glyphFont }: { layout: VisualizerLayout
 
     const draw = () => {
       const currentId = readNowPlaying().song?.id
+      // Which characters fit a box is known for certain only once the font has loaded (cellGlyphs.ts).
+      const isFontLoaded = document.fonts.check(glyphFont)
       for (let slot = 0; slot < slots.length; slot += 1) {
         const cells = slots[slot]
         const song = slot < ring.length ? ring[wrapListIndex(offset + slot, ring.length)] : null
         const isCurrent = song !== null && song.id === currentId
         const title = song ? songListTitleText(song) : ''
-        const key = song ? `${isCurrent}:${title}` : ''
+        const key = song ? `${isCurrent}:${isFontLoaded}:${title}` : ''
         if (key === cells.shown) continue
         cells.shown = key
         if (!song) {

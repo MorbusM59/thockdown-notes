@@ -28,7 +28,7 @@ import { TEXTURE_CHANNELS, type TextureCacheApi } from '../src/shared/textures'
 import { SPELL_CHECK_CHANNELS, type SpellCheckApi } from '../src/shared/spellCheck'
 import { DICTIONARY_FILE_EXTENSIONS, SpellCheckDictionaries } from './spellCheckDictionaries'
 import { LOADOUT_CHANNELS, type UiLoadoutApi } from '@thockdown/look/loadouts'
-import { AUDIO_PLAYER_CHANNELS, type AudioPlayerApi, AUDIO_EXTENSIONS } from '@thockdown/visualizer/shared/audioPlayer'
+import { AUDIO_PLAYER_CHANNELS, AUDIO_PLAYER_EVENTS, type AudioPlayerApi, type AudioPlayerEvents, AUDIO_EXTENSIONS } from '@thockdown/visualizer/shared/audioPlayer'
 import type { MusicPoolQuery, PlaylistSlot } from '@thockdown/visualizer/shared/audioPlayer'
 import { NOTE_TABS_CHANNELS, type NoteTabsApi } from '../src/shared/tabs'
 import { doubleSizeFits } from './doubleSizeFits'
@@ -90,6 +90,7 @@ function onMixHeard(heard: boolean) {
 const emitExternalFileEvent = eventEmitter<ExternalFileEvents>(EXTERNAL_FILE_EVENTS)
 const emitNoteEvent = eventEmitter<NoteLifecycleEvents>(NOTE_LIFECYCLE_EVENTS)
 const emitChapterEvent = eventEmitter<ChapterEvents>(CHAPTER_EVENTS)
+const emitAudioPlayerEvent = eventEmitter<AudioPlayerEvents>(AUDIO_PLAYER_EVENTS)
 
 // Defense in depth: if something throws outside of a path we've explicitly
 // wrapped (e.g. during startup, before a window exists to show an in-app
@@ -1917,7 +1918,11 @@ app.whenReady().then(async () => {
   const unreadTags = databaseService.songsWithUnreadTags()
   if (unreadTags.length > 0) {
     void indexMusicPaths(unreadTags)
-      .then((files) => databaseService?.storeReadTags(files))
+      .then((files) => {
+        databaseService?.storeReadTags(files)
+        // The window may have read the pool already, and reads it again only when told of a change.
+        if (files.some((file) => !file.unread) && win && !win.isDestroyed()) emitAudioPlayerEvent(win.webContents, 'tagsRead', null)
+      })
       .catch((error: unknown) => console.error('[music] reading tags failed', error))
   }
 

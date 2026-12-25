@@ -51,6 +51,7 @@ const library = {
     return counts
   },
   getSongTags: async () => [],
+  onTagsRead: () => () => {},
   getPool: async (query: MusicPoolQuery) => { await soon(); return poolOf(query) },
   poolIsEmpty: async (query: MusicPoolQuery) => { await soon(); return poolOf(query).length === 0 },
   nextSong: async (query: MusicPoolQuery, left: number | null) => { await soon(); return move((pool) => advance(pool, query.mode ?? 'mix', left), query) },

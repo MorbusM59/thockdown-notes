@@ -1,4 +1,4 @@
-import type { InvokeChannels } from './ipcContract';
+import type { EventChannels, InvokeChannels } from './ipcContract';
 import { sanitizeForeignText } from './textSanitization';
 import type { PlayMode } from './musicPool';
 import { carriesPoolTags, type PoolTag } from './songTags';
@@ -33,6 +33,15 @@ export const AUDIO_PLAYER_CHANNELS = {
   getSongTags:          'audio-player:get-song-tags',
   setSongTags:          'audio-player:set-song-tags',
 } as const satisfies InvokeChannels<AudioPlayerApi>;
+
+export interface AudioPlayerEvents {
+  /** The songs whose tags had to be read again at start have them now: titles, artists, albums and lengths may be others. */
+  tagsRead: null;
+}
+
+export const AUDIO_PLAYER_EVENTS = {
+  tagsRead: 'audio-player:tags-read',
+} as const satisfies EventChannels<AudioPlayerEvents>;
 
 /** A persisted music set's numeric id; factory ids retain their historical slot values. */
 export type PlaylistSlot = number;
@@ -135,6 +144,8 @@ export type IndexedMusicFile = Pick<MusicSongEntry, 'filePath' | 'title' | 'arti
 export type PlaylistCountsResult = Record<number, number>;
 
 export type AudioPlayerApi = {
+  /** `AudioPlayerEvents.tagsRead`; the answer stops listening. */
+  onTagsRead: (callback: () => void) => () => void;
   /** The sets, in display order. */
   getMusicSets(): Promise<MusicSet[]>;
   /** Create a set at the end of the ordered set list. */

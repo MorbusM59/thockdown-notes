@@ -14,8 +14,8 @@ import type { SoundscapeFileApi } from '@thockdown/soundscape/soundscapeFile'
 import { SOUNDSCAPE_FILE_CHANNELS } from '@thockdown/soundscape/soundscapeFile'
 import type { FileSyncApi } from '../src/shared/fileSync'
 import { FILE_SYNC_CHANNELS } from '../src/shared/fileSync'
-import type { AudioPlayerApi } from '@thockdown/visualizer/shared/audioPlayer'
-import { AUDIO_PLAYER_CHANNELS } from '@thockdown/visualizer/shared/audioPlayer'
+import type { AudioPlayerApi, AudioPlayerEvents } from '@thockdown/visualizer/shared/audioPlayer'
+import { AUDIO_PLAYER_CHANNELS, AUDIO_PLAYER_EVENTS } from '@thockdown/visualizer/shared/audioPlayer'
 import type { NoteTabsApi } from '../src/shared/tabs'
 import { NOTE_TABS_CHANNELS } from '../src/shared/tabs'
 import type { EditorSectionsApi } from '../src/shared/sections'
@@ -102,7 +102,11 @@ const fileSyncApi: FileSyncApi = invokeBridge<FileSyncApi>(FILE_SYNC_CHANNELS, i
 
 contextBridge.exposeInMainWorld('thockdownFileSync', fileSyncApi)
 
-const audioPlayerApi: AudioPlayerApi = invokeBridge<AudioPlayerApi>(AUDIO_PLAYER_CHANNELS, invoke)
+const audioPlayerApi: AudioPlayerApi = {
+  ...invokeBridge<AudioPlayerApi>(AUDIO_PLAYER_CHANNELS, invoke),
+  onTagsRead: (callback) =>
+    eventSubscriber<AudioPlayerEvents, Electron.IpcRendererEvent>(AUDIO_PLAYER_EVENTS, on, off)('tagsRead', () => callback()),
+}
 
 contextBridge.exposeInMainWorld('thockdownAudioPlayer', audioPlayerApi)
 
