@@ -48,11 +48,23 @@ public final class AlbumArtProvider extends ContentProvider {
         page = -1;
     }
 
+    /** Lets go of everything read and listed for a media browser: up to 8 MB of pictures, and every folder's songs. The next one's lists fill it again. */
+    static synchronized void release() {
+        stopWarming();
+        folders = Collections.emptyList();
+        positions.clear();
+        byList.clear();
+        tokens = Collections.emptyMap();
+        tracks = Collections.emptyMap();
+        playing.evictAll();
+        if (artwork != null) artwork.clear();
+    }
+
     static synchronized void prepareFolders(MusicSession music) {
         if (artwork == null || (pending != null && !pending.isDone())) return;
         pending = worker.submit(() -> {
             try {
-                artwork.warm(new CarLibrary(music.catalog()).folders(), 0);
+                artwork.warm(new CarLibrary(music.library()).folders(), 0);
             } catch (org.json.JSONException invalid) {
                 android.util.Log.w("Soundkeeper", "Cannot prepare folder artwork", invalid);
             }

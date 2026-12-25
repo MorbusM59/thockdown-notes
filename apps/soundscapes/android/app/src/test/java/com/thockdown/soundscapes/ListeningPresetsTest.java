@@ -148,7 +148,7 @@ public class ListeningPresetsTest {
         catalog = recalled(catalog, saved);
         assertEquals("genre", catalog.getJSONArray("tagFilters").getJSONObject(0).getString("kind"));
         assertEquals("Calm", catalog.getJSONArray("tagFilters").getJSONObject(1).getString("name"));
-        LibraryView library = LibraryView.of("{}");
+        LibraryView library = LibraryView.of(new JSONObject());
         library.sets.add(new LibraryView.SetRow(1,"Set A",true));
         library.sets.add(new LibraryView.SetRow(2,"Set B",true));
         assertEquals("Random: All sets | <Rock> <Calm>", ListeningPresets.musicLine(saved,library));
@@ -164,7 +164,7 @@ public class ListeningPresetsTest {
         ListeningPresets list = new ListeningPresets("[]");
         list.write(0, a);
         assertEquals("[Thocky] | \u266b (77) | \u262e off", ListeningPresets.title(a,"Thocky","Sea"));
-        LibraryView library = LibraryView.of("{}");
+        LibraryView library = LibraryView.of(new JSONObject());
         library.sets.add(new LibraryView.SetRow(1,"SetA",true));
         library.sets.add(new LibraryView.SetRow(2,"SetB",true));
         assertEquals("By folder: All sets | \"rain\"", ListeningPresets.musicLine(a,library));

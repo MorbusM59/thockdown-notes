@@ -252,6 +252,43 @@ export function withSelection(catalog: MusicCatalog, selection: unknown): MusicC
   };
 }
 
+/**
+ * WHAT CHANGED between two states of the catalog, for the native side, which
+ * holds the one before (mobileMusicPlayer.ts's writeCatalog): a set, a filter
+ * or a like is a few hundred bytes where the catalog of a large library is
+ * megabytes, stringified, sent, parsed and checked. Applied by
+ * CatalogDocument.java's `change` and by `withCatalogChange`.
+ */
+export interface CatalogChange {
+  /** The fields whose value differs, without `songs`. */
+  fields: Partial<Omit<MusicCatalog, 'songs'>>;
+  /** The fields there no longer are. */
+  without: Array<keyof MusicCatalog>;
+  /** The songs that differ, each with the id it had. */
+  songs: CatalogSong[];
+}
+
+/** The change from `from` to `to`, or null when songs were added, removed or moved: that is a new catalog, sent whole. */
+export function catalogChange(from: MusicCatalog, to: MusicCatalog): CatalogChange | null {
+  if (from.songs.length !== to.songs.length || from.songs.some((song, at) => song.id !== to.songs[at].id)) return null;
+  const change: CatalogChange = { fields: {}, without: [], songs: to.songs.filter((song, at) => song !== from.songs[at]) };
+  for (const key of new Set([...Object.keys(from), ...Object.keys(to)]) as Set<keyof MusicCatalog>) {
+    if (key === 'songs' || from[key] === to[key]) continue;
+    if (to[key] === undefined) change.without.push(key);
+    else if (JSON.stringify(from[key]) !== JSON.stringify(to[key])) Object.assign(change.fields, { [key]: to[key] });
+  }
+  return change;
+}
+
+export function withCatalogChange(catalog: MusicCatalog, change: CatalogChange): MusicCatalog {
+  const next = { ...catalog, ...change.fields };
+  // Only an optional field is ever absent.
+  for (const key of change.without) delete (next as Partial<MusicCatalog>)[key];
+  if (change.songs.length === 0) return next;
+  const changed = new Map(change.songs.map((song) => [song.id, song]));
+  return { ...next, songs: catalog.songs.map((song) => changed.get(song.id) ?? song) };
+}
+
 /** Each song's place in the mix. */
 export type MusicRotation = Array<{ id: number; due: number }>;
 

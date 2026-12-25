@@ -5,7 +5,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { readNowPlaying } from '@thockdown/visualizer/sound/nowPlaying'
 import { readMusicAddNotice } from '@thockdown/visualizer/sound/musicIndexing'
-import type { MusicCatalog } from './musicLibrary'
+import { withCatalogChange, type MusicCatalog } from './musicLibrary'
 import type { NativeMusicPlugin } from './nativeMusic'
 import { startMobileMusicPlayer } from './mobileMusicPlayer'
 
@@ -54,6 +54,7 @@ class Phone {
         return { results: reads.map(() => ({ size: -1 })) }
       },
       setCatalog: async ({ catalog }: { catalog: string }) => { this.stored = JSON.parse(catalog) as MusicCatalog },
+      changeCatalog: async ({ change }: { change: string }) => { this.stored = withCatalogChange(this.stored as MusicCatalog, JSON.parse(change)) },
     }
     const native = new Proxy({}, { get: (_, name: string) => (name === 'then' ? undefined : calls[name] ?? (async () => ({}))) }) as NativeMusicPlugin
     return startMobileMusicPlayer(native)

@@ -15,7 +15,7 @@ import java.nio.charset.StandardCharsets;
  * It owns the music's lane of the app's output (OutputLane) and its
  * renderer (MusicRenderer) while music plays, and the library's two stored
  * documents (apps/soundscapes/src/musicLibrary.ts): the CATALOG, which the
- * page writes whole (`setCatalog`), and the ROTATION, which only the
+ * page writes (`setCatalog`, `changeCatalog`), and the ROTATION, which only the
  * renderer moves (`onRotation`). Both are files in the app's private
  * storage, written durably (a sibling, then renamed over the original), so a
  * power cut leaves the old document or the new one.
@@ -191,6 +191,11 @@ final class MusicSession {
         return document().text();
     }
 
+    /** The catalog parsed, for reading only: what the car's lists are made from. */
+    org.json.JSONObject library() {
+        return document().json();
+    }
+
     /** Which songs play and in what order, the caller's own copy (ListeningPresets.selection). */
     org.json.JSONObject selection() throws org.json.JSONException {
         return document().selection();
@@ -252,6 +257,22 @@ final class MusicSession {
         synchronized (this) {
             keep(next);
             if (renderer != null) renderer.setCatalog(catalogJson);
+        }
+        SoundscapePlaybackService.catalogChanged();
+    }
+
+    /**
+     * A change of the page's to the catalog as it last wrote it (musicLibrary.ts's
+     * CatalogChange as JSON): a set, a filter, a like. Kept and given to the
+     * renderer as `setCatalog` does, the library itself neither sent nor parsed.
+     */
+    void changeCatalog(String changeJson) throws org.json.JSONException {
+        org.json.JSONObject change = new org.json.JSONObject(changeJson);
+        // Read and parsed here if it was not yet, on the page's plugin thread, not under the session's lock.
+        document().songs();
+        synchronized (this) {
+            keep(document().change(change));
+            if (renderer != null) renderer.changeCatalog(changeJson);
         }
         SoundscapePlaybackService.catalogChanged();
     }
@@ -1084,6 +1105,11 @@ final class MusicSession {
         return heardSeconds + (double) Math.max(0, output.heardFrame() - heardFrame) / output.sampleRate;
     }
 
+    /** Drops the covers of music that is over: nothing shows them, and they are up to three bitmaps. */
+    synchronized void releaseCovers() {
+        if (output == null) covers.clear();
+    }
+
     /** What the music's output is doing, for the app's Debugging section. */
     synchronized String diagnostics() {
         String failure = lastFailure == null ? "" : " Last failure: " + lastFailure;
@@ -1255,9 +1281,11 @@ final class MusicSession {
             public void onFileTags(int songId, org.json.JSONObject tags, android.graphics.Bitmap cover) {
                 synchronized (MusicSession.this) {
                     if (renderer != self[0]) return;
+                    // Taken out first, so the last reads are the ones kept (MusicRenderer.TAGS_KEPT counts on it).
+                    fileTags.remove(songId);
                     fileTags.put(songId, tags);
+                    covers.remove(songId);
                     if (cover != null) covers.put(songId, cover);
-                    else covers.remove(songId);
                 }
                 SoundscapePlaybackService.refreshIfRunning();
             }

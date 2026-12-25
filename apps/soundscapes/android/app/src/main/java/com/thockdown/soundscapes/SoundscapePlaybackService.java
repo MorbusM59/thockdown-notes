@@ -204,6 +204,7 @@ public class SoundscapePlaybackService extends MediaBrowserService {
         running = this;
         // The car can start this process without the page, whose switch the log follows.
         PlaybackLog.restore(this);
+        registerReceiver(displayOn, new android.content.IntentFilter(Intent.ACTION_SCREEN_ON));
         soundscape = SoundscapeSession.get(this);
         music = MusicSession.get(this);
         session = new MediaSession(this, "ThockdownSoundscape");
@@ -592,7 +593,7 @@ public class SoundscapePlaybackService extends MediaBrowserService {
             items.add(category(SETS_ID, "Sets", "fa-layer-group"));
         } else if (ARTISTS_ID.equals(parentId) || FOLDERS_ID.equals(parentId)) {
             try {
-                CarLibrary library = new CarLibrary(music.catalog());
+                CarLibrary library = new CarLibrary(music.library());
                 boolean artists = ARTISTS_ID.equals(parentId);
                 List<CarLibrary.Row> rows = artists ? library.artists() : library.folders();
                 AlbumArtProvider.publish(parentId, rows);
@@ -613,7 +614,7 @@ public class SoundscapePlaybackService extends MediaBrowserService {
                     icons().assigned("scenes", entry.id, entry.icon, entry.name, entry.id.equals(selected))));
             }
         } else if (SETS_ID.equals(parentId)) {
-            LibraryView library = LibraryView.of(music.catalog());
+            LibraryView library = LibraryView.of(music.library());
             items.add(browseRow(SET_PREFIX + CarLibrary.ALL, "All pools", null, icons().action("fa-layer-group", false)));
             for (LibraryView.SetRow set : library.sets) {
                 items.add(browseRow(SET_PREFIX + set.id, set.name, null,
@@ -621,7 +622,7 @@ public class SoundscapePlaybackService extends MediaBrowserService {
             }
         } else if (FILTERS_ID.equals(parentId)) {
             try {
-                CarTags tags = new CarTags(music.catalog());
+                CarTags tags = new CarTags(music.library());
                 String clearLabel = tags.clearLabel();
                 if (clearLabel != null) {
                     items.add(browseRow(CarTags.CLEAR, clearLabel, null, icons().action("fa-filter-circle-xmark", false)));
@@ -636,7 +637,7 @@ public class SoundscapePlaybackService extends MediaBrowserService {
             }
         } else if (CarTags.menuKind(parentId) != null) {
             try {
-                for (CarTags.Row row : new CarTags(music.catalog()).choices(CarTags.menuKind(parentId))) {
+                for (CarTags.Row row : new CarTags(music.library()).choices(CarTags.menuKind(parentId))) {
                     MediaDescription description = new MediaDescription.Builder()
                         .setMediaId(row.id).setTitle(row.name).build();
                     items.add(new MediaBrowser.MediaItem(description, MediaBrowser.MediaItem.FLAG_PLAYABLE));
@@ -733,7 +734,7 @@ public class SoundscapePlaybackService extends MediaBrowserService {
             // Dashboard suggestions can outlive the session. Never cache a Pause action there.
             items.add(browseRow(OPEN_PLAYER, "Resume playback", null, icons().action("fa-play", false)));
         }
-        LibraryView library = LibraryView.of(music.catalog());
+        LibraryView library = LibraryView.of(music.library());
         if (saving) {
             for (int i = 0; i < ListeningPresets.SLOTS; i++) {
                 if (presets.filled(i)) addPreset(items, library, SAVE_SLOT + i, presets.settings(i), i);
@@ -813,7 +814,7 @@ public class SoundscapePlaybackService extends MediaBrowserService {
             // until then the car is told the preset it is starting, as its row named it (startingTitle).
             if (settings.getBoolean("musicOn") && !(music.isPlaying() && music.heardComplete())) {
                 startingTitle = presetTitle(settings);
-                startingSubtitle = ListeningPresets.musicLine(settings, LibraryView.of(music.catalog()));
+                startingSubtitle = ListeningPresets.musicLine(settings, LibraryView.of(music.library()));
             }
             SoundkeeperApplication.applyPreset(this, settings, true);
         }
@@ -859,12 +860,12 @@ public class SoundscapePlaybackService extends MediaBrowserService {
             }
         } else if (mediaId.startsWith(SET_PREFIX) || mediaId.startsWith(CarLibrary.PREFIX) || mediaId.startsWith(CarTags.PREFIX)) {
             try {
-                String selected = mediaId.startsWith(CarTags.PREFIX)
-                    ? new CarTags(music.catalog()).select(mediaId)
-                    : new CarLibrary(music.catalog()).select(mediaId);
+                org.json.JSONObject selected = mediaId.startsWith(CarTags.PREFIX)
+                    ? new CarTags(music.library()).select(mediaId)
+                    : new CarLibrary(music.library()).select(mediaId);
                 if (selected == null) return;
                 music.setChannel(true, false);
-                Runnable tellPage = music.recall(ListeningPresets.selection(new org.json.JSONObject(selected)), null, true);
+                Runnable tellPage = music.recall(ListeningPresets.selection(selected), null, true);
                 music.startHome(false, () -> {});
                 tellPage.run();
             } catch (org.json.JSONException invalid) {
@@ -996,6 +997,8 @@ public class SoundscapePlaybackService extends MediaBrowserService {
             return START_NOT_STICKY;
         }
         started = true;
+        // Every start command owes the system a startForeground, whatever is shown already.
+        shownNotification = null;
         refresh();
         // Not sticky: if the system kills the process, the session is gone
         // with it, and a restarted service would announce a soundscape that
@@ -1146,8 +1149,22 @@ public class SoundscapePlaybackService extends MediaBrowserService {
         String title = baseMetadata.getString(MediaMetadata.METADATA_KEY_TITLE);
         session.setMetadata(left < 0 && preview == 0 ? baseMetadata : new MediaMetadata.Builder(baseMetadata)
             .putString(MediaMetadata.METADATA_KEY_TITLE, PlaybackMenu.title(title, left, preview)).build());
-        if (left > 0) MAIN.postDelayed(tick, (left - 1) % 1000 + 1);
+        // Each redraw is a broadcast to every media controller, and a sleep timer's hours are dark ones.
+        long step = isTitleShown() ? 1000 : 60_000;
+        if (left > 0) MAIN.postDelayed(tick, (left - 1) % step + 1);
     }
+
+    /** Whether the running title is likely looked at: the display is on, or the car shows it. Turning the display on redraws it at once (displayOn). */
+    private boolean isTitleShown() {
+        return ((PowerManager) getSystemService(POWER_SERVICE)).isInteractive() || SoundkeeperApplication.isInCar(this);
+    }
+
+    private final android.content.BroadcastReceiver displayOn = new android.content.BroadcastReceiver() {
+        @Override public void onReceive(android.content.Context context, Intent intent) {
+            MAIN.removeCallbacks(tick);
+            publishCountdown();
+        }
+    };
 
     private void refresh() {
         if (running != this) return;
@@ -1177,6 +1194,7 @@ public class SoundscapePlaybackService extends MediaBrowserService {
                 .setState(PlaybackState.STATE_STOPPED, PlaybackState.PLAYBACK_POSITION_UNKNOWN, 0f)
                 .build());
             stopForeground(STOP_FOREGROUND_REMOVE);
+            shownNotification = null;
             holdWakeLock(false);
             return;
         }
@@ -1244,10 +1262,16 @@ public class SoundscapePlaybackService extends MediaBrowserService {
             // Bound but not started (paused, or the warm renderer stocked):
             // the car is shown the real state, and nothing enters the
             // foreground, which only a started service may.
+            shownNotification = null;
             holdWakeLock(false);
             return;
         }
-        startForegroundWith(buildNotification(title, status, playing, cover != null ? cover : artwork()));
+        android.graphics.Bitmap image = cover != null ? cover : artwork();
+        List<Object> notified = java.util.Arrays.asList(title, status, playing, image);
+        if (!notified.equals(shownNotification)) {
+            startForegroundWith(buildNotification(title, status, playing, image));
+            shownNotification = notified;
+        }
         holdWakeLock(playing);
     }
 
@@ -1312,6 +1336,9 @@ public class SoundscapePlaybackService extends MediaBrowserService {
         }
         return new Shown(withMusic, playing, title, status, subtitle, song);
     }
+
+    /** What the notification up says (title, status, playing, image): most redraws change none of it. Null while none is up. */
+    private List<Object> shownNotification = null;
 
     private void startForegroundWith(Notification notification) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -1445,7 +1472,10 @@ public class SoundscapePlaybackService extends MediaBrowserService {
 
     @Override
     public void onDestroy() {
-        AlbumArtProvider.stopWarming();
+        // No browser is bound any more, so nothing asks for its pictures.
+        AlbumArtProvider.release();
+        music.releaseCovers();
+        unregisterReceiver(displayOn);
         MAIN.removeCallbacks(tick);
         MAIN.removeCallbacks(expireMenu);
         if (running == this) running = null;

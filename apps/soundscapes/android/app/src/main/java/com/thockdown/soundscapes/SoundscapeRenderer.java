@@ -113,7 +113,8 @@ final class SoundscapeRenderer {
         visualsSink = sink;
         spectrumBands = bands;
         signals = withSignals;
-        output.setResponsive(bands > 0 || withSignals);
+        // Signals carry the frame they are heard at and are rendered seconds ahead: the ordinary bursts bring them in time.
+        output.setResponsive(bands > 0);
         visualsChanged = true;
         wake();
     }

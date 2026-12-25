@@ -43,6 +43,8 @@ export interface NativeMusicPlugin {
   writeListeningPreset(options: { index: number }): Promise<{ presets: unknown[]; active: number }>
   getLibrary(): Promise<{ catalog: string; rotation: string }>
   setCatalog(options: { catalog: string }): Promise<void>
+  /** What changed in the catalog last written (musicLibrary.ts's CatalogChange), as JSON text. */
+  changeCatalog(options: { change: string }): Promise<void>
   play(options: { stage: string }): Promise<void>
   setStage(options: { stage: string }): Promise<void>
   /**

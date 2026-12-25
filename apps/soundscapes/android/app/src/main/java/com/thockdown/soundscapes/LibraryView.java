@@ -9,7 +9,7 @@ import org.json.JSONObject;
 
 /**
  * What a media browser (Android Auto) lists from the music catalog
- * (musicLibrary.ts's MusicCatalog as JSON): the sets that hold songs, in
+ * (musicLibrary.ts's MusicCatalog, parsed): the sets that hold songs, in
  * display order, which of them play, and the filter with its recent
  * queries. A READING only: every change to the catalog is made by the
  * page's own rules (the page, or musicSandbox.ts's musicEditCatalog).
@@ -40,10 +40,9 @@ final class LibraryView {
     String filterQuery = "";
     boolean filterOn = false;
 
-    static LibraryView of(String catalogJson) {
+    static LibraryView of(JSONObject catalog) {
         LibraryView view = new LibraryView();
         try {
-            JSONObject catalog = new JSONObject(catalogJson);
             view.playMode = catalog.optString("playMode", "mix");
             java.util.Set<Integer> held = new HashSet<>();
             JSONArray songs = catalog.optJSONArray("songs");
