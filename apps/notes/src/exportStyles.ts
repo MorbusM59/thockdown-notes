@@ -218,190 +218,47 @@ async function fetchFontAsDataUri(url: string, mimeType: string): Promise<string
   }
 }
 
-async function buildExportFontFaceCss(): Promise<string> {
-  const [
-    robotoCond400,
-    robotoCond500,
-    robotoCond700,
-    quicksand400,
-    quicksand500,
-    quicksand700,
-    sourGummy400,
-    sourGummy500,
-    sourGummy700,
-    alumniSans,
-    bigShoulders,
-    boogaloo,
-    openSans,
-    notoSerif,
-    neuton,
-    faunaOne,
-    fredericka,
-    bubblerOne,
-    carlito,
-  ] = await Promise.all([
-    fetchFontAsDataUri(new URL('./fonts/RobotoCondensed-Regular.woff2', import.meta.url).href, 'font/woff2'),
-    fetchFontAsDataUri(new URL('./fonts/RobotoCondensed-Medium.woff2', import.meta.url).href, 'font/woff2'),
-    fetchFontAsDataUri(new URL('./fonts/RobotoCondensed-Bold.woff2', import.meta.url).href, 'font/woff2'),
-    fetchFontAsDataUri(new URL('./fonts/Quicksand-Regular.woff2', import.meta.url).href, 'font/woff2'),
-    fetchFontAsDataUri(new URL('./fonts/Quicksand-Medium.woff2', import.meta.url).href, 'font/woff2'),
-    fetchFontAsDataUri(new URL('./fonts/Quicksand-Bold.woff2', import.meta.url).href, 'font/woff2'),
-    fetchFontAsDataUri(new URL('../../../packages/look/fonts/SourGummy-Regular.woff2', import.meta.url).href, 'font/woff2'),
-    fetchFontAsDataUri(new URL('../../../packages/look/fonts/SourGummy-Medium.woff2', import.meta.url).href, 'font/woff2'),
-    fetchFontAsDataUri(new URL('../../../packages/look/fonts/SourGummy-Bold.woff2', import.meta.url).href, 'font/woff2'),
-    fetchFontAsDataUri(new URL('./fonts/AlumniSans-Regular.woff2', import.meta.url).href, 'font/woff2'),
-    fetchFontAsDataUri(new URL('./fonts/BigShoulders-ExtraLight.woff2', import.meta.url).href, 'font/woff2'),
-    fetchFontAsDataUri(new URL('../../../packages/look/fonts/Boogaloo-Regular.woff2', import.meta.url).href, 'font/woff2'),
-    fetchFontAsDataUri(new URL('./fonts/OpenSans-Regular.woff2', import.meta.url).href, 'font/woff2'),
-    fetchFontAsDataUri(new URL('./fonts/NotoSerif-Regular.woff2', import.meta.url).href, 'font/woff2'),
-    fetchFontAsDataUri(new URL('./fonts/Neuton-Regular.woff2', import.meta.url).href, 'font/woff2'),
-    fetchFontAsDataUri(new URL('./fonts/FaunaOne-Regular.woff2', import.meta.url).href, 'font/woff2'),
-    fetchFontAsDataUri(new URL('./fonts/FrederickaTheGreat-Regular.woff2', import.meta.url).href, 'font/woff2'),
-    fetchFontAsDataUri(new URL('./fonts/BubblerOne-Regular.woff2', import.meta.url).href, 'font/woff2'),
-    fetchFontAsDataUri(new URL('./fonts/Carlito-Regular.woff2', import.meta.url).href, 'font/woff2'),
-  ])
-  const monoFaces = await Promise.all(MONO_FONTS.map(async (font) => `@font-face {
-  font-family: '${font.face}';
-  src: url('${await fetchFontAsDataUri(MONO_FONT_URLS[font.key], 'font/woff2')}') format('woff2');
-  font-weight: 400;
+/** Every font file an export can carry. The addresses are written out in full so the bundler finds them. */
+const EXPORT_FONT_FACES: ReadonlyArray<{ family: string; weight: number; url: string }> = [
+  ...MONO_FONTS.map((font) => ({ family: font.face, weight: 400, url: MONO_FONT_URLS[font.key] })),
+  { family: 'Roboto Condensed', weight: 400, url: new URL('./fonts/RobotoCondensed-Regular.woff2', import.meta.url).href },
+  { family: 'Roboto Condensed', weight: 500, url: new URL('./fonts/RobotoCondensed-Medium.woff2', import.meta.url).href },
+  { family: 'Roboto Condensed', weight: 700, url: new URL('./fonts/RobotoCondensed-Bold.woff2', import.meta.url).href },
+  { family: 'Quicksand', weight: 400, url: new URL('./fonts/Quicksand-Regular.woff2', import.meta.url).href },
+  { family: 'Quicksand', weight: 500, url: new URL('./fonts/Quicksand-Medium.woff2', import.meta.url).href },
+  { family: 'Quicksand', weight: 700, url: new URL('./fonts/Quicksand-Bold.woff2', import.meta.url).href },
+  { family: 'Sour Gummy', weight: 400, url: new URL('../../../packages/look/fonts/SourGummy-Regular.woff2', import.meta.url).href },
+  { family: 'Sour Gummy', weight: 500, url: new URL('../../../packages/look/fonts/SourGummy-Medium.woff2', import.meta.url).href },
+  { family: 'Sour Gummy', weight: 700, url: new URL('../../../packages/look/fonts/SourGummy-Bold.woff2', import.meta.url).href },
+  { family: 'Alumni Sans', weight: 400, url: new URL('./fonts/AlumniSans-Regular.woff2', import.meta.url).href },
+  { family: 'Big Shoulders', weight: 200, url: new URL('./fonts/BigShoulders-ExtraLight.woff2', import.meta.url).href },
+  { family: 'Boogaloo', weight: 400, url: new URL('../../../packages/look/fonts/Boogaloo-Regular.woff2', import.meta.url).href },
+  { family: 'Open Sans', weight: 400, url: new URL('./fonts/OpenSans-Regular.woff2', import.meta.url).href },
+  { family: 'Noto Serif', weight: 400, url: new URL('./fonts/NotoSerif-Regular.woff2', import.meta.url).href },
+  { family: 'Neuton', weight: 400, url: new URL('./fonts/Neuton-Regular.woff2', import.meta.url).href },
+  { family: 'Fauna One', weight: 400, url: new URL('./fonts/FaunaOne-Regular.woff2', import.meta.url).href },
+  { family: 'Fredericka the Great', weight: 400, url: new URL('./fonts/FrederickaTheGreat-Regular.woff2', import.meta.url).href },
+  { family: 'Bubbler One', weight: 400, url: new URL('./fonts/BubblerOne-Regular.woff2', import.meta.url).href },
+  { family: 'Carlito', weight: 400, url: new URL('./fonts/Carlito-Regular.woff2', import.meta.url).href },
+]
+
+/** The families a CSS `font-family` list names, unquoted. */
+function familiesIn(fontFamilyList: string): string[] {
+  return fontFamilyList.split(',').map((family) => family.trim().replace(/^(['"])(.*)\1$/, '$2'))
+}
+
+/** The font faces the export's `font-family` lists name, fallbacks included, with their files embedded. No other face can be drawn. */
+async function buildExportFontFaceCss(fontFamilyLists: readonly string[]): Promise<string> {
+  const named = new Set(fontFamilyLists.flatMap(familiesIn))
+  const faces = EXPORT_FONT_FACES.filter((face) => named.has(face.family))
+  const rules = await Promise.all(faces.map(async (face) => `@font-face {
+  font-family: '${face.family}';
+  src: url('${await fetchFontAsDataUri(face.url, 'font/woff2')}') format('woff2');
+  font-weight: ${face.weight};
   font-style: normal;
 }
 `))
-
-  return `${monoFaces.join('\n')}
-@font-face {
-  font-family: 'Roboto Condensed';
-  src: url('${robotoCond400}') format('woff2');
-  font-weight: 400;
-  font-style: normal;
-}
-
-@font-face {
-  font-family: 'Roboto Condensed';
-  src: url('${robotoCond500}') format('woff2');
-  font-weight: 500;
-  font-style: normal;
-}
-
-@font-face {
-  font-family: 'Roboto Condensed';
-  src: url('${robotoCond700}') format('woff2');
-  font-weight: 700;
-  font-style: normal;
-}
-
-@font-face {
-  font-family: 'Quicksand';
-  src: url('${quicksand400}') format('woff2');
-  font-weight: 400;
-  font-style: normal;
-}
-
-@font-face {
-  font-family: 'Quicksand';
-  src: url('${quicksand500}') format('woff2');
-  font-weight: 500;
-  font-style: normal;
-}
-
-@font-face {
-  font-family: 'Quicksand';
-  src: url('${quicksand700}') format('woff2');
-  font-weight: 700;
-  font-style: normal;
-}
-
-@font-face {
-  font-family: 'Sour Gummy';
-  src: url('${sourGummy400}') format('woff2');
-  font-weight: 400;
-  font-style: normal;
-}
-
-@font-face {
-  font-family: 'Sour Gummy';
-  src: url('${sourGummy500}') format('woff2');
-  font-weight: 500;
-  font-style: normal;
-}
-
-@font-face {
-  font-family: 'Sour Gummy';
-  src: url('${sourGummy700}') format('woff2');
-  font-weight: 700;
-  font-style: normal;
-}
-
-@font-face {
-  font-family: 'Alumni Sans';
-  src: url('${alumniSans}') format('woff2');
-  font-weight: 400;
-  font-style: normal;
-}
-
-@font-face {
-  font-family: 'Big Shoulders';
-  src: url('${bigShoulders}') format('woff2');
-  font-weight: 200;
-  font-style: normal;
-}
-
-@font-face {
-  font-family: 'Boogaloo';
-  src: url('${boogaloo}') format('woff2');
-  font-weight: 400;
-  font-style: normal;
-}
-
-@font-face {
-  font-family: 'Open Sans';
-  src: url('${openSans}') format('woff2');
-  font-weight: 400;
-  font-style: normal;
-}
-
-@font-face {
-  font-family: 'Noto Serif';
-  src: url('${notoSerif}') format('woff2');
-  font-weight: 400;
-  font-style: normal;
-}
-
-@font-face {
-  font-family: 'Neuton';
-  src: url('${neuton}') format('woff2');
-  font-weight: 400;
-  font-style: normal;
-}
-
-@font-face {
-  font-family: 'Fauna One';
-  src: url('${faunaOne}') format('woff2');
-  font-weight: 400;
-  font-style: normal;
-}
-
-@font-face {
-  font-family: 'Fredericka the Great';
-  src: url('${fredericka}') format('woff2');
-  font-weight: 400;
-  font-style: normal;
-}
-
-@font-face {
-  font-family: 'Bubbler One';
-  src: url('${bubblerOne}') format('woff2');
-  font-weight: 400;
-  font-style: normal;
-}
-
-@font-face {
-  font-family: 'Carlito';
-  src: url('${carlito}') format('woff2');
-  font-weight: 400;
-  font-style: normal;
-}
-`
+  return rules.join('\n')
 }
 
 function createPreviewMeasurementNode(
@@ -573,10 +430,8 @@ export async function buildExportCss(
   viewSpacing: ExportSpacing,
   viewLetterSpacingEm: number,
 ): Promise<string> {
-  const [tokens, fontFaceCss] = await Promise.all([
-    Promise.resolve(resolveExportTokens(viewStyle, viewFontSize, viewSpacing, viewLetterSpacingEm)),
-    buildExportFontFaceCss(),
-  ])
+  const tokens = resolveExportTokens(viewStyle, viewFontSize, viewSpacing, viewLetterSpacingEm)
+  const fontFaceCss = await buildExportFontFaceCss([tokens.previewFontFamily, tokens.previewCodeFont])
   const pageMargin = `calc(3 * ${tokens.previewPadding})`
 
   return `${fontFaceCss}
