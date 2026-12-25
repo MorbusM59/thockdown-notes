@@ -4286,3 +4286,23 @@ and an `initialText` prop: those are the pre-fix data flow. The text is now
 `readDisplayedText()` + `displayedTextKey`, and the editor reads
 `readText`/`textKey`.
 
+## Session: work done twice, or for nobody (fixed)
+
+An audit of every system for reads, renders and lists nothing used. What it
+changed on this document's paths:
+
+- **A typing pause parses the windows the edit reached** (`editor/documentFactsWindows.ts`,
+  in the worker). On an 0.8MB prose note, in Node on a busy machine: 4556ms for
+  the whole note, 77ms after a character, 197ms after a removed line. The first
+  find in a note opened from its stored block map reads the same way, instead
+  of parsing the document whole.
+- **Opening a note does not wait for the one being left** to be stored, and a
+  block map that did not change is neither hashed nor written again
+  (`buildUnstoredBlockMap`).
+- **A window move in the Reader measures its blocks once**, and the thumb and
+  texture are written only when they moved.
+
+Left for a later session: the Reader renders twice per text change
+(`hiddenSplitKey`), which the settle gate listens to; a find in edit view runs
+again on every keystroke; notes with reference definitions are still parsed
+whole after each split, for their first find.

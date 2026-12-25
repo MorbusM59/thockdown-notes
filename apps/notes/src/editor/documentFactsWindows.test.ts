@@ -53,6 +53,17 @@ describe('readDocumentFactsInWindows', () => {
     // A few hundred whole parses, as long as it takes on a loaded machine.
   }, 30_000)
 
+  it('does not begin a window with a line that reads differently under the definition before it', () => {
+    for (let lead = 0; lead < 24; lead += 1) {
+      const text = [
+        ...Array.from({ length: lead }, (_, i) => `Lead ${i}.\n`),
+        ...Array.from({ length: 60 }, (_, i) => `Paragraph ${i}.\n\n[ref${i}]: /url${i}\n2. not a list ${i}\n`),
+      ].join('\n')
+      const whole = [...splitPreviewBlockRangesProgressively(text, 100_000)].flatMap((chunk) => chunk.ranges)
+      expect(read(text, 32).ranges).toEqual(whole)
+    }
+  })
+
   it('parses only the windows an edit reached', () => {
     const lines = Array.from({ length: 12_000 }, (_, i) => (i % 2 === 0 ? `Paragraph number ${i}.` : ''))
     const parse = vi.fn(parseKeptWindow)

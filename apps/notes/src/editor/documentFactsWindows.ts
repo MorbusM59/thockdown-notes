@@ -69,10 +69,21 @@ function hashOf(line: string): number {
 }
 
 /**
+ * Whether what follows a range reads the same with nothing before it. A
+ * reference definition is a paragraph until its end is known, so a line right
+ * under one cannot start what may not interrupt a paragraph: `2. x` there is
+ * text, and on its own a list. Another definition reads the same either way.
+ */
+function readsAloneAfter(range: PreviewBlockRange, nextLine: string | undefined): boolean {
+  return range.type !== 'definition' || nextLine === undefined || /^\s*$|^ {0,3}\[/.test(nextLine)
+}
+
+/**
  * How many of a window's finished ranges to keep: up to the one, among those
  * ending in the window's last part, whose last line has the lowest hash. A
  * window that begins a few lines off sees nearly the same candidates and so
- * chooses the same one. Any boundary between finished ranges is a safe cut.
+ * chooses the same one. A boundary where the next line would read differently at
+ * the start of a window is not a candidate (`readsAloneAfter`).
  */
 function endByContent(ranges: PreviewBlockRange[], windowText: string, windowLineCount: number): number {
   const lines = windowText.split('\n')
@@ -80,6 +91,7 @@ function endByContent(ranges: PreviewBlockRange[], windowText: string, windowLin
   let keep = ranges.length
   let lowest = Infinity
   for (let index = ranges.length - 1; index >= 0 && ranges[index].rangeEndLine1 >= searchFromLine1; index -= 1) {
+    if (!readsAloneAfter(ranges[index], lines[ranges[index].rangeEndLine1])) continue
     const hash = hashOf(lines[ranges[index].rangeEndLine1 - 1])
     if (hash >= lowest) continue
     lowest = hash
