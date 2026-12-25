@@ -267,7 +267,7 @@ export const EditorSection = memoWithStableCallbacks(function EditorSection({
   viewSpacing,
   viewLetterSpacingEm,
   editorFontFamily,
-  editorFontLoadVersion,
+  isEditorFontReady,
   spellCheckEnabled,
   highlightSearchColor,
   caretSizeDeviationPx,
@@ -2236,7 +2236,7 @@ export const EditorSection = memoWithStableCallbacks(function EditorSection({
         editorFontFamily={editorFontFamily}
         visualizerFont={visualizerFont}
         editorRuntimeMetrics={editorRuntimeMetrics}
-        editorFontLoadVersion={editorFontLoadVersion}
+        isEditorFontReady={isEditorFontReady}
         isPreviewingSnapshot={isPreviewingSnapshot}
         isCaretSuspended={isCaretSuspended}
         isEscapeHoldPanelOpen={isEscapeHoldPanelOpen}

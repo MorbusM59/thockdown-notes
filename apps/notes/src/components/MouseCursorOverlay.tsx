@@ -254,11 +254,18 @@ export function MouseCursorOverlay({
 
     // The visualizer hides the canvas once the pointer has been still for a
     // while (visualizer.css, is-cursor-idle): nothing is drawn from the end of
-    // that fade to the pointer's next movement or press.
+    // that fade until the class goes, by the pointer or by leaving the scene.
     let isHidden = false
+    const idleEnd = new MutationObserver(() => {
+      if (document.documentElement.classList.contains('is-cursor-idle')) return
+      idleEnd.disconnect()
+      isHidden = false
+      ensureLoopRunning()
+    })
     function handleTransitionEnd(event: TransitionEvent) {
       if (event.propertyName !== 'visibility' || getComputedStyle(canvas!).visibility !== 'hidden') return
       isHidden = true
+      idleEnd.observe(document.documentElement, { attributeFilter: ['class'] })
       if (rafRef.current !== null) cancelAnimationFrame(rafRef.current)
       rafRef.current = null
       lastFrameMsRef.current = null
@@ -538,7 +545,6 @@ export function MouseCursorOverlay({
     // per-element pointerenter used to.
     function handlePointerMove(event: PointerEvent) {
       posRef.current = { x: event.clientX, y: event.clientY }
-      isHidden = false
       if (activeSinceRef.current === null || leftAtRef.current !== null) {
         activeSinceRef.current = performance.now()
         lastFrameMsRef.current = null
@@ -566,7 +572,6 @@ export function MouseCursorOverlay({
     // carries the same note and the measurement behind it.
     function handleWindowMouseDown(event: PointerEvent) {
       if (event.button !== 0 && event.button !== 2) return
-      isHidden = false
       const direction: -1 | 1 = event.button === 0 ? -1 : 1
 
       // Any prior gesture (a different button pressed, or a release still
@@ -691,6 +696,7 @@ export function MouseCursorOverlay({
       window.removeEventListener('pointercancel', handleWindowPointerCancel, { capture: true })
       window.removeEventListener('resize', updateCanvasResolution)
       canvas.removeEventListener('transitionend', handleTransitionEnd)
+      idleEnd.disconnect()
       stopWatchingDpr()
       if (rafRef.current !== null) cancelAnimationFrame(rafRef.current)
       rafRef.current = null

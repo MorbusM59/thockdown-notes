@@ -261,7 +261,7 @@ describe('StateService app-state field round-trip', () => {
     expect(loaded.menu?.wheelStepLines).toBe(2.7)
   })
 
-  it('round-trips every other boolean menu toggle touched by the same persistMenuStateNow consolidation (App.tsx/CLAUDE.md)', async () => {
+  it('round-trips every other boolean menu toggle', async () => {
     const writer = new StateService(dataRoot)
     await writer.saveAppState({
       selectedNoteId: null,

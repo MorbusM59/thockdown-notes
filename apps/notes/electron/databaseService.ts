@@ -177,7 +177,8 @@ const EXTERNAL_TAG = 'EXTERNAL';
 const PROTECTED_TAGS = ['deleted', 'archived', EXTERNAL_TAG] as const;
 const META_PREFIX = '<!-- thockdown-meta:';
 const META_SUFFIX = '-->';
-const DAY_MS = 1000 * 60 * 60 * 24;
+const HOUR_MS = 1000 * 60 * 60;
+const DAY_MS = 24 * HOUR_MS;
 /** The rendered textures kept: the most recently used, and none unused for two weeks. */
 const TEXTURE_CACHE_MAX_ENTRIES = 96;
 const TEXTURE_CACHE_MAX_AGE_MS = 14 * DAY_MS;
@@ -2891,10 +2892,10 @@ export class DatabaseService {
       return null;
     }
 
-    // Once a day is as fine as a two-week age needs, and a read that writes
-    // is a flush to disk.
+    // To the hour: a read that writes is a flush to disk, and the textures in
+    // use must still outlive the ones a drag of a slider leaves behind.
     const now = Date.now();
-    if (now - row.createdAt > DAY_MS) db.prepare('UPDATE texture_pattern_cache SET createdAt = ? WHERE rowid = ?').run(now, row.rowid);
+    if (now - row.createdAt > HOUR_MS) db.prepare('UPDATE texture_pattern_cache SET createdAt = ? WHERE rowid = ?').run(now, row.rowid);
 
     return {
       data: new Uint8Array(row.data),
@@ -2939,7 +2940,7 @@ export class DatabaseService {
     });
   }
 
-  /** `createdAt` is when a texture was last used, to the day. */
+  /** `createdAt` is when a texture was last used, to the hour. */
   private purgeTextureCache(): void {
     const db = this.requireDb();
     db.prepare('DELETE FROM texture_pattern_cache WHERE createdAt < ?').run(Date.now() - TEXTURE_CACHE_MAX_AGE_MS);

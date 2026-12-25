@@ -55,7 +55,7 @@ export interface SectionEditorAreaProps {
   editorFontFamily: string
   visualizerFont: VisualizerFont
   editorRuntimeMetrics: EditorRuntimeMetrics
-  editorFontLoadVersion: number
+  isEditorFontReady: boolean
   isPreviewingSnapshot: boolean
   isCaretSuspended: boolean
   isEscapeHoldPanelOpen: boolean
@@ -212,7 +212,7 @@ export const SectionEditorArea = memoWithStableCallbacks(function SectionEditorA
   editorFontFamily,
   visualizerFont,
   editorRuntimeMetrics,
-  editorFontLoadVersion,
+  isEditorFontReady,
   isPreviewingSnapshot,
   isCaretSuspended,
   isEscapeHoldPanelOpen,
@@ -504,7 +504,7 @@ export const SectionEditorArea = memoWithStableCallbacks(function SectionEditorA
                   editorReadOnly={isReadingEditView || isPreviewingSnapshot || isViewingAutoTocChapter || isViewingAutoOpenItemsChapter || isViewingTimelessNote}
                   spellCheckEnabled={editorSpellCheckEnabled}
                   tableOfContentsLevels={tableOfContentsLevels}
-                  fontReady={editorFontLoadVersion > 0}
+                  fontReady={isEditorFontReady}
                   caretSuspended={isCaretSuspended}
                   caretSizeDeviationPx={caretSizeDeviationPx}
                   showLineNumbers={showLineNumbers}

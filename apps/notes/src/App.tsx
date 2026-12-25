@@ -1699,7 +1699,8 @@ function App() {
 
     return Math.ceil(computedChromePx + fourCardsPx + SUB_PIXEL_QUANTUM_PX)
   }, [measuredMinHeightPx, sidebarWidthPx, spacingRegularPx, uiScale])
-  const [editorFontLoadVersion, setEditorFontLoadVersion] = useState(0)
+  /** The editor font last seen loaded; null, and the text hidden, until the first is. */
+  const [loadedEditorFont, setLoadedEditorFont] = useState<string | null>(null)
   const [sidebarMode, setSidebarMode] = useState<SidebarMode>('date')
   // Whether the four list sections (date, category, archive, trash) are the
   // IMAGES view's (stored images, imageLibrary/) rather than the NOTES
@@ -2574,11 +2575,10 @@ function App() {
 
   const editorRuntimeMetrics = useMemo(
     () => resolveEditorRuntimeMetrics(editorStyle, editorFontSize, editorSpacing, editorGlyphPaddingPx),
-    // editorFontLoadVersion isn't read here -- it's a counter bumped once a
-    // custom font finishes loading, the only signal that font metrics may
-    // have changed even though the style/size/spacing inputs above haven't.
+    // loadedEditorFont isn't read here: a font that finishes loading changes
+    // what the same style, size and spacing measure.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [editorStyle, editorFontSize, editorSpacing, editorGlyphPaddingPx, editorFontLoadVersion],
+    [editorStyle, editorFontSize, editorSpacing, editorGlyphPaddingPx, loadedEditorFont],
   )
 
   const editorFontFamily = useMemo(() => resolveEditorFontFamily(editorStyle), [editorStyle])
@@ -3941,28 +3941,14 @@ function App() {
     if (typeof document === 'undefined' || !('fonts' in document)) return
 
     let cancelled = false
-    const fontSpec = `400 ${editorRuntimeMetrics.fontSizePx}px ${resolveEditorFontFamily(editorStyle)}`
-    // Loaded already: the metrics were measured with it.
-    if (document.fonts.check(fontSpec)) return
-
-    const ensureEditorFontLoaded = async () => {
-      try {
-        await document.fonts.load(fontSpec)
-      } catch {
-        return
-      }
-
-      if (!cancelled) {
-        setEditorFontLoadVersion((previous) => previous + 1)
-      }
-    }
-
-    void ensureEditorFontLoaded()
-
+    // A face is loaded for every size at once, so the size here is any.
+    document.fonts.load(`400 16px ${editorFontFamily}`).then(() => {
+      if (!cancelled) setLoadedEditorFont(editorFontFamily)
+    }, () => {})
     return () => {
       cancelled = true
     }
-  }, [editorStyle, editorRuntimeMetrics.fontSizePx])
+  }, [editorFontFamily])
 
   const layout = useMemo(() => {
     const toolbarWidthPx = Math.max(
@@ -9368,7 +9354,7 @@ ${markdownHtml}
                   viewLetterSpacingEm={viewLetterSpacingEm}
                   editorFontFamily={editorFontFamily}
                   visualizerFont={visualizerFont}
-                  editorFontLoadVersion={editorFontLoadVersion}
+                  isEditorFontReady={loadedEditorFont !== null}
                   spellCheckEnabled={spellCheckEnabled}
                   highlightSearchColor={highlightColors.search}
                   isEscapeHoldPanelOpen={isEscapeRingUp}
