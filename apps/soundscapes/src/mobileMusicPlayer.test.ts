@@ -38,3 +38,36 @@ it('respects the channel switch and skips the preview on first Next with an empt
     stop()
   }
 })
+
+it('adds picked files a showing at a time, those already in the library joining the set', async () => {
+  const uris = ['content://music/1.ogg', ...Array.from({ length: 40 }, (_, index) => `content://music/new${index}.ogg`)]
+  const catalog = {
+    songs: [{ id: 1, title: 'Song 1', filePath: uris[0], setIds: [1], artist: '', album: '', durationSec: 0, likes: 0, tagsVersion: 1000 }],
+    sets: [{ slot: 1, name: 'One', icon: null }, { slot: 2, name: 'Two', icon: null }],
+    folders: [{ uri: uris[0], setId: 1 }],
+    activeSetIds: [1],
+    playMode: 'mix',
+  }
+  const setCatalog = vi.fn()
+  const native = {
+    getLibrary: async () => ({ catalog: JSON.stringify(catalog), rotation: '[]' }),
+    getState: async () => ({ playing: false, channel: false }),
+    addListener: async () => ({ remove: vi.fn() }),
+    setVolume: vi.fn(), closeSongs: vi.fn(), releaseFolder: vi.fn(), setCatalog,
+    keepSources: async () => ({ held: uris, leftOut: 0, limit: 512 }),
+    pickFiles: async () => ({ files: uris.map((uri) => ({ uri, name: uri.split('/').pop()! })), held: uris }),
+    readSongRanges: async ({ reads }: { reads: unknown[] }) => ({ results: reads.map(() => ({ size: -1 })) }),
+  }
+  const stop = await startMobileMusicPlayer(native as unknown as NativeMusicPlugin)
+  try {
+    await expect(readNowPlaying().addToMusicSet!(2, 'files')).resolves.toBe(true)
+    const stored = JSON.parse(setCatalog.mock.lastCall![0].catalog) as { songs: { id: number; filePath: string; setIds: number[] }[]; folders: { uri: string; setId: number }[] }
+    expect(stored.songs.map((song) => song.filePath).sort()).toEqual([...uris].sort())
+    expect(stored.songs.find((song) => song.id === 1)!.setIds).toEqual([1, 2])
+    expect(new Set(stored.songs.map((song) => song.id)).size).toBe(uris.length)
+    expect(stored.folders.filter((folder) => folder.setId === 2)).toHaveLength(uris.length)
+    expect(readNowPlaying().pool!.counts[2]).toBe(uris.length)
+  } finally {
+    stop()
+  }
+})

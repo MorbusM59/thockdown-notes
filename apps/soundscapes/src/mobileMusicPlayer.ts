@@ -384,7 +384,7 @@ async function addFolderTo(slot: PlaylistSlot): Promise<boolean> {
   // Songs read since the library last took them: joined a showing at a time, since each join walks the whole catalog.
   let waiting: ScannedSong[] = []
   const join = () => {
-    if (!add.over && waiting.length > 0) catalog = addScanToSet(catalog, slot, uri, [], waiting)
+    if (!add.over && waiting.length > 0) catalog = addScanToSet(catalog, slot, [uri], [], waiting)
     waiting = []
   }
   try {
@@ -395,7 +395,7 @@ async function addFolderTo(slot: PlaylistSlot): Promise<boolean> {
     settleSources([])
     writeCatalog()
     await scanFolder(plugin, uri, folder, new Set(catalog.songs.map((song) => fileKeyOf(song.filePath))), publishMusicIndexing, (paths, added) => {
-      if (paths.length > 0 && !add.over) catalog = addScanToSet(catalog, slot, uri, paths, [])
+      if (paths.length > 0 && !add.over) catalog = addScanToSet(catalog, slot, [uri], paths, [])
       waiting.push(...added)
       const now = performance.now()
       if (now - shown >= SCAN_SHOW_MS) {
@@ -433,37 +433,47 @@ async function addFilesTo(slot: PlaylistSlot): Promise<boolean> {
     .map((file) => ({ name: file.name, ...reachPick(readable, file.uri) }))
   if (picks.length === 0) return false
   const add = beginAdd(slot, [...new Set(picks.map((pick) => pick.source))])
+  // Songs read since the library last took them, joined a showing at a time as a folder's are.
+  let waiting: ScannedSong[] = []
+  const byPath = new Map(picks.map((file) => [file.path, file]))
+  const join = () => {
+    if (!add.over && waiting.length > 0) {
+      catalog = addScanToSet(catalog, slot, waiting.map((song) => byPath.get(song.filePath)!.source), waiting.map((song) => song.filePath), waiting)
+    }
+    waiting = []
+  }
   try {
     await keepSources(plugin, add.sources, (leftOut) => (leftOut === 1 ? '1 song' : `${leftOut} songs`))
     const kept = new Set(permitted)
     const songs = picks.filter((pick) => kept.has(pick.source))
     if (songs.length === 0) return false
-    // Recorded before the read, as a folder is.
-    if (!add.over) catalog = holdSources(catalog, slot, songs.map((song) => song.source))
-    writeCatalog()
     const known = new Set(catalog.songs.map((song) => fileKeyOf(song.filePath)))
     const fresh = songs.filter((file) => !known.has(fileKeyOf(file.path)))
-    const byPath = new Map(songs.map((file) => [file.path, file]))
-    let shown = -Infinity
-    const join = (path: string, added: ScannedSong[]) => {
-      if (!add.over) catalog = addScanToSet(catalog, slot, byPath.get(path)?.source ?? path, [path], added)
+    // Recorded before the read, as a folder is; the songs already in the library join the set with it.
+    if (!add.over) {
+      catalog = holdSources(catalog, slot, songs.map((song) => song.source))
+      const owned = songs.filter((file) => known.has(fileKeyOf(file.path)))
+      if (owned.length > 0) catalog = addScanToSet(catalog, slot, [], owned.map((file) => file.path), [])
     }
-    for (const file of songs) if (!fresh.includes(file)) join(file.path, [])
+    writeCatalog()
+    let shown = -Infinity
     const total = songs.length
     const alreadyKnown = total - fresh.length
     const scanning = { done: total, total }
     publishMusicIndexing({ scanning, indexing: { done: alreadyKnown, total } })
     await describeSongs(plugin, fresh.map((file) => file.path), (song, done) => {
-      join(song.filePath, [namedSong(song, byPath.get(song.filePath)?.name ?? '')])
+      waiting.push(namedSong(song, byPath.get(song.filePath)!.name))
       publishMusicIndexing({ scanning, indexing: { done: alreadyKnown + done, total } })
       const now = performance.now()
       if (now - shown >= SCAN_SHOW_MS) {
         shown = now
+        join()
         publish()
       }
     })
     return true
   } finally {
+    join()
     endAdd(add)
   }
 }

@@ -563,15 +563,17 @@ export function deleteSet(catalog: MusicCatalog, slot: PlaylistSlot, readable: r
 }
 
 /**
- * A folder's scan joined to `slot`: songs already in the library join the
- * set and take the path they were just found at (the one they had may run
- * through a folder whose permission is gone), new ones are added with fresh
- * ids, and the folder is recorded.
+ * Songs read through `sources` (a folder, or files each their own source)
+ * joined to `slot`: songs already in the library join the set and take the
+ * path they were just found at (the one they had may run through a folder
+ * whose permission is gone), new ones are added with fresh ids, and the
+ * sources are recorded. Walks the whole catalog, whatever is added, so songs
+ * are joined many at a time.
  */
 export function addScanToSet(
   catalog: MusicCatalog,
   slot: PlaylistSlot,
-  uri: string,
+  sources: readonly string[],
   paths: readonly string[],
   added: ReadonlyArray<Omit<CatalogSong, 'id' | 'setIds' | 'likes'>>,
 ): MusicCatalog {
@@ -583,18 +585,24 @@ export function addScanToSet(
     const joins = !song.setIds.includes(slot);
     return joins || filePath !== song.filePath ? { ...song, filePath, setIds: joins ? [...song.setIds, slot] : song.setIds } : song;
   });
+  if (added.length === 0) return holdSources({ ...catalog, songs }, slot, sources);
   const known = new Set(songs.map((song) => fileKeyOf(song.filePath)));
+  // Each recording's likes, as its first copy has them: a copy added shares them (`likeSong`).
+  const likesOf = new Map<string, number>();
+  for (const song of songs) {
+    const twin = twinKeyOf(song);
+    if (twin !== null && !likesOf.has(twin)) likesOf.set(twin, song.likes);
+  }
   for (const song of added) {
     const key = fileKeyOf(song.filePath);
     if (known.has(key)) continue;
     known.add(key);
-    // A copy of a recording the library holds shares its likes (`likeSong`).
     const twin = twinKeyOf(song);
-    const likes = twin === null ? 0 : (songs.find((entry) => twinKeyOf(entry) === twin)?.likes ?? 0);
+    const likes = twin === null ? 0 : likesOf.get(twin) ?? 0;
     songs.push({ ...song, id: nextId, setIds: [slot], likes });
     nextId += 1;
   }
-  return holdSources({ ...catalog, songs }, slot, [uri]);
+  return holdSources({ ...catalog, songs }, slot, sources);
 }
 
 /** How many songs each set holds. */

@@ -95,7 +95,7 @@ describe('the Android music library', () => {
     const created = createSet(catalog);
     const slot = created.slot;
     expect(created.catalog.activeSetIds).toEqual([...catalog.activeSetIds, slot]);
-    const scanned = addScanToSet(created.catalog, slot, 'tree://a', ['content://music/3.ogg', 'content://new.ogg'], [
+    const scanned = addScanToSet(created.catalog, slot, ['tree://a'], ['content://music/3.ogg', 'content://new.ogg'], [
       { filePath: 'content://new.ogg', title: 'New', artist: '', album: '', durationSec: 1 },
     ]);
     expect(setCounts(scanned)[slot]).toBe(2);
@@ -112,9 +112,9 @@ describe('a song picked on its own and then removed', () => {
   const facts = { filePath: uri, title: 'a', artist: '', album: '', durationSec: 1 };
 
   it('gives its permission back once no set holds it', () => {
-    const once = addScanToSet(catalog, 1, uri, [uri], [facts]);
+    const once = addScanToSet(catalog, 1, [uri], [uri], [facts]);
     const id = once.songs.find((entry) => entry.filePath === uri)!.id;
-    const twice = addScanToSet(once, 2, uri, [uri], []);
+    const twice = addScanToSet(once, 2, [uri], [uri], []);
     const first = removeFromSet(twice, 1, [id], sourcesOf(twice));
     expect(first.released).toEqual([]);
     const last = removeFromSet(first.catalog, 2, [id], sourcesOf(first.catalog));
@@ -124,12 +124,12 @@ describe('a song picked on its own and then removed', () => {
 
   it('is still read through a folder that reaches it, and a folder outlives a song taken out of it', () => {
     const tree = 'content://com.android.externalstorage.documents/tree/primary%3AMusic';
-    const both = addScanToSet(addScanToSet(catalog, 1, uri, [uri], [facts]), 2, tree, [`${tree}/document/primary%3AMusic%2Fa.mp3`], []);
+    const both = addScanToSet(addScanToSet(catalog, 1, [uri], [uri], [facts]), 2, [tree], [`${tree}/document/primary%3AMusic%2Fa.mp3`], []);
     const id = both.songs.at(-1)!.id;
     const removed = removeFromSet(both, 1, [id], sourcesOf(both));
     expect(removed.released).toEqual([uri]);
     expect(removed.catalog.songs.find((entry) => entry.id === id)?.filePath).toBe(`${tree}/document/primary%3AMusic%2Fa.mp3`);
-    const more = addScanToSet(removed.catalog, 2, tree, [], [{ ...facts, filePath: `${tree}/document/primary%3AMusic%2Fb.mp3`, title: 'b' }]);
+    const more = addScanToSet(removed.catalog, 2, [tree], [], [{ ...facts, filePath: `${tree}/document/primary%3AMusic%2Fb.mp3`, title: 'b' }]);
     expect(removeFromSet(more, 2, [id], sourcesOf(more)).released).toEqual([]);
   });
 });
@@ -155,9 +155,9 @@ describe('a pick inside a folder already held', () => {
   });
 
   it('keeps the folder held until the last set reading from it is gone', () => {
-    const whole = addScanToSet(catalog, 1, music, [], [facts(`${music}/document/primary%3AMusic%2FJazz%2Fa.mp3`)]);
+    const whole = addScanToSet(catalog, 1, [music], [], [facts(`${music}/document/primary%3AMusic%2FJazz%2Fa.mp3`)]);
     const pick = reachPick(indexSources([music]), a);
-    const both = addScanToSet(whole, 2, pick.source, [pick.path], []);
+    const both = addScanToSet(whole, 2, [pick.source], [pick.path], []);
     const first = deleteSet(both, 1, sourcesOf(both));
     expect(first.released).toEqual([]);
     const song = first.catalog.songs.find((entry) => entry.filePath === pick.path)!;
@@ -166,9 +166,9 @@ describe('a pick inside a folder already held', () => {
   });
 
   it('gives back the permissions a whole folder makes needless', () => {
-    const one = addScanToSet(catalog, 1, a, [a], [facts(a)]);
-    const two = addScanToSet(one, 2, jazz, [], []);
-    const three = addScanToSet(two, 2, music, [`${music}/document/primary%3AMusic%2FJazz%2Fa.mp3`], []);
+    const one = addScanToSet(catalog, 1, [a], [a], [facts(a)]);
+    const two = addScanToSet(one, 2, [jazz], [], []);
+    const three = addScanToSet(two, 2, [music], [`${music}/document/primary%3AMusic%2FJazz%2Fa.mp3`], []);
     const merged = mergeSources(three, [music, jazz, a]);
     expect(merged.released.sort()).toEqual([a, jazz].sort());
     expect(merged.catalog.folders.slice(catalog.folders.length)).toEqual([{ uri: music, setId: 1 }, { uri: music, setId: 2 }]);
@@ -182,10 +182,10 @@ describe('a source whose permission is gone', () => {
   const jazz = `${at}/tree/primary%3AMusic%2FJazz`;
   const viaMusic = `${music}/document/primary%3AMusic%2FJazz%2Fa.mp3`;
   const viaJazz = `${jazz}/document/primary%3AMusic%2FJazz%2Fa.mp3`;
-  const whole = addScanToSet(catalog, 1, music, [], [{ filePath: viaMusic, title: 'a', artist: '', album: '', durationSec: 1 }]);
+  const whole = addScanToSet(catalog, 1, [music], [], [{ filePath: viaMusic, title: 'a', artist: '', album: '', durationSec: 1 }]);
 
   it('takes over nothing, and a song in it is read where it was found again', () => {
-    const again = addScanToSet(whole, 2, jazz, [viaJazz], []);
+    const again = addScanToSet(whole, 2, [jazz], [viaJazz], []);
     expect(again.songs.at(-1)).toMatchObject({ filePath: viaJazz, setIds: [1, 2] });
     const merged = mergeSources(again, [jazz]);
     expect(merged.released).toEqual([]);
@@ -193,8 +193,8 @@ describe('a source whose permission is gone', () => {
   });
 
   it('is taken over by a folder around it', () => {
-    const inner = addScanToSet(catalog, 1, jazz, [], [{ filePath: viaJazz, title: 'a', artist: '', album: '', durationSec: 1 }]);
-    const merged = mergeSources(addScanToSet(inner, 2, music, [], []), [music]);
+    const inner = addScanToSet(catalog, 1, [jazz], [], [{ filePath: viaJazz, title: 'a', artist: '', album: '', durationSec: 1 }]);
+    const merged = mergeSources(addScanToSet(inner, 2, [music], [], []), [music]);
     expect(merged.released).toEqual([jazz]);
     expect(merged.catalog.songs.at(-1)?.filePath).toBe(viaMusic);
   });
@@ -205,8 +205,8 @@ it('keeps a folder another set still reads a song through, where no path tells t
   const outer = `${at}/tree/17`;
   const inner = `${at}/tree/42`;
   const viaInner = `${inner}/document/99`;
-  const first = addScanToSet(catalog, 1, inner, [], [{ filePath: viaInner, title: 'a', artist: '', album: '', durationSec: 1 }]);
-  const both = addScanToSet(first, 2, outer, [`${outer}/document/99`], []);
+  const first = addScanToSet(catalog, 1, [inner], [], [{ filePath: viaInner, title: 'a', artist: '', album: '', durationSec: 1 }]);
+  const both = addScanToSet(first, 2, [outer], [`${outer}/document/99`], []);
   // Read through the outer folder now: the inner one goes with its set, and the outer one with its own only once nothing needs it.
   expect(deleteSet(both, 1, sourcesOf(both)).released).toEqual([inner]);
   const deleted = deleteSet(both, 2, sourcesOf(both));
@@ -255,10 +255,19 @@ describe('one entry per file', () => {
     expect(fileKeyOf(viaParent)).toBe(fileKeyOf(viaChild))
   })
 
+  it('joins songs read through several sources at once, a copy taking its recording\'s likes', () => {
+    const facts = { title: 'Tide', artist: 'A', album: 'B', durationSec: 200 }
+    const catalog = { ...sanitizeCatalog({}), sets: [{ slot: 1, name: 'One', icon: null }] }
+    const first = likeSong(addScanToSet(catalog, 1, ['f1'], [], [{ ...facts, filePath: 'f1' }]), 1, 2)
+    const joined = addScanToSet(first, 1, ['f2', 'f3'], ['f2', 'f3'], [{ ...facts, filePath: 'f2' }, { ...facts, title: 'Other', filePath: 'f3' }])
+    expect(joined.songs.map((song) => [song.id, song.filePath, song.likes])).toEqual([[1, 'f1', 2], [2, 'f2', 2], [3, 'f3', 0]])
+    expect(joined.folders.map((folder) => folder.uri)).toEqual(['f1', 'f2', 'f3'])
+  })
+
   it('joins a second folder reaching a known file to its set instead of adding it', () => {
     const base = sanitizeCatalog({ sets: [{ slot: 11, name: 'A', icon: null }, { slot: 12, name: 'B', icon: null }] })
-    const one = addScanToSet(base, 11, 'u1', [viaParent], [{ ...facts, filePath: viaParent }])
-    const two = addScanToSet(one, 12, 'u2', [viaChild], [{ ...facts, filePath: viaChild }])
+    const one = addScanToSet(base, 11, ['u1'], [viaParent], [{ ...facts, filePath: viaParent }])
+    const two = addScanToSet(one, 12, ['u2'], [viaChild], [{ ...facts, filePath: viaChild }])
     expect(two.songs).toHaveLength(1)
     expect(two.songs[0].setIds).toEqual([11, 12])
   })
@@ -320,8 +329,8 @@ describe('single files as sources', () => {
   });
 
   it('moves a song still held elsewhere onto the picked file when its folder is released', () => {
-    let catalog = addScanToSet(base(), 0, tree, [], [{ filePath: viaTree, title: 'a', artist: '', album: '', durationSec: 1 }]);
-    catalog = addScanToSet(catalog, 1, file, [file], []);
+    let catalog = addScanToSet(base(), 0, [tree], [], [{ filePath: viaTree, title: 'a', artist: '', album: '', durationSec: 1 }]);
+    catalog = addScanToSet(catalog, 1, [file], [file], []);
     const deleted = deleteSet(catalog, 0, sourcesOf(catalog));
     expect(deleted.released).toEqual([tree]);
     expect(deleted.catalog.songs).toHaveLength(1);
@@ -329,8 +338,8 @@ describe('single files as sources', () => {
   });
 
   it('moves a song onto a held folder when the file picked alone is released', () => {
-    let catalog = addScanToSet(base(), 0, file, [], [{ filePath: file, title: 'a', artist: '', album: '', durationSec: 1 }]);
-    catalog = addScanToSet(catalog, 1, tree, [viaTree], []);
+    let catalog = addScanToSet(base(), 0, [file], [], [{ filePath: file, title: 'a', artist: '', album: '', durationSec: 1 }]);
+    catalog = addScanToSet(catalog, 1, [tree], [viaTree], []);
     const deleted = deleteSet(catalog, 0, sourcesOf(catalog));
     expect(deleted.released).toEqual([file]);
     expect(deleted.catalog.songs[0]!.filePath).toBe(viaTree);
@@ -415,7 +424,7 @@ describe('a song whose address carries no file name', () => {
   const facts = { filePath: numbered, title: '', artist: '', album: '', durationSec: 1 }
 
   it('is kept by the name the picker gave when the catalog is stored and read back', () => {
-    const catalog = addScanToSet({ ...sanitizeCatalog({}), sets: [{ slot: 20, name: 'A', icon: null }] }, 20, numbered, [numbered], [namedSong(facts, 'Low Tide.flac')])
+    const catalog = addScanToSet({ ...sanitizeCatalog({}), sets: [{ slot: 20, name: 'A', icon: null }] }, 20, [numbered], [numbered], [namedSong(facts, 'Low Tide.flac')])
     const restored = sanitizeCatalog(JSON.parse(JSON.stringify(catalog)))
     expect(restored.songs).toHaveLength(1)
     expect(restored.songs[0]).toMatchObject({ fileName: 'Low Tide.flac', title: 'Low Tide' })
