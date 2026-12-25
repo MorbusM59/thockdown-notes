@@ -396,6 +396,29 @@ function embossSecondary(primary: string): string {
 }
 
 /**
+ * The glaze last built, with everything it was built from (the window's size
+ * included: the fan is drawn for it). Up to six stacks of eighteen stripes
+ * are most of what a theme frame costs, and a step of a color, a filter or a
+ * radius changes none of them. Settings are compared by identity; they are
+ * replaced, never written to.
+ */
+let builtGlaze: { settings: GlazeSettings; inverted: boolean; widthPx: number; heightPx: number; images: ThemeGlazeImages } | null = null
+
+function glazeImagesOf(settings: GlazeSettings, inverted: boolean): ThemeGlazeImages {
+  const widthPx = typeof window === 'undefined' ? 0 : window.innerWidth
+  const heightPx = typeof window === 'undefined' ? 0 : window.innerHeight
+  if (builtGlaze && builtGlaze.settings === settings && builtGlaze.inverted === inverted && builtGlaze.widthPx === widthPx && builtGlaze.heightPx === heightPx) return builtGlaze.images
+  const images: ThemeGlazeImages = {
+    linear: buildLinearGlazeLayers(settings).join(', ') || 'none',
+    radial: buildRadialGlazeLayers(settings).join(', ') || 'none',
+    gloom: buildGloomGlazeLayer(settings, inverted),
+    sheen: buildSheenGlazeLayer(settings, inverted),
+  }
+  builtGlaze = { settings, inverted, widthPx, heightPx, images }
+  return images
+}
+
+/**
  * Everything a loadout decides about the look, for the elements named in the
  * module comment.
  *
@@ -420,12 +443,7 @@ export function themeFrame(loadout: ThemeLoadout, options: ThemeOptions): ThemeF
   const palette = derivePaletteTokensFromBaseColor(colors.base)
   const lineNumberRgba = parseCssColorToRgba(colors.lineNumber) ?? { r: 0, g: 0, b: 0, a: 0.6 }
 
-  const glaze: ThemeGlazeImages = {
-    linear: buildLinearGlazeLayers(loadout.glaze).join(', ') || 'none',
-    radial: buildRadialGlazeLayers(loadout.glaze).join(', ') || 'none',
-    gloom: buildGloomGlazeLayer(loadout.glaze, inverted),
-    sheen: buildSheenGlazeLayer(loadout.glaze, inverted),
-  }
+  const glaze = glazeImagesOf(loadout.glaze, inverted)
 
   const embossUiSecondary = embossSecondary(colors.textEmbossUi)
   const shared: Record<string, string> = {
@@ -548,8 +566,12 @@ export function themeFrame(loadout: ThemeLoadout, options: ThemeOptions): ThemeF
   }
 }
 
-/** The stylesheet's own value of each border/shadow token, read once per document root. */
-const tokenBaseValues = new WeakMap<HTMLElement, Map<string, string>>()
+/**
+ * Per document root: the stylesheet's own value of each border/shadow token,
+ * read once, and the strength each group was last written at.
+ */
+interface DocumentTokens { bases: Map<string, string>; borderAlpha: number | null; shadowAlpha: number | null }
+const documentTokens = new WeakMap<HTMLElement, DocumentTokens>()
 
 /**
  * What a loadout sets on the document root (<html>) rather than on an app
@@ -559,10 +581,10 @@ const tokenBaseValues = new WeakMap<HTMLElement, Map<string, string>>()
  * read, so repeated changes never compound.
  */
 export function applyDocumentTheme(root: HTMLElement, loadout: Pick<ThemeLoadout, 'borderRadiusRegularPx' | 'spacingRegularPx' | 'borderAlphaPercent' | 'boxShadowAlphaPercent'>): void {
-  let bases = tokenBaseValues.get(root)
-  if (!bases) {
-    bases = new Map()
-    tokenBaseValues.set(root, bases)
+  let tokens = documentTokens.get(root)
+  if (!tokens) {
+    tokens = { bases: new Map(), borderAlpha: null, shadowAlpha: null }
+    documentTokens.set(root, tokens)
     // The bases are the STYLESHEET's values, so any value a previous copy of
     // this module wrote inline is taken off first. Without this, a module
     // reload (a hot update in development) read its own scaled output back as
@@ -578,7 +600,8 @@ export function applyDocumentTheme(root: HTMLElement, loadout: Pick<ThemeLoadout
   // a token whose stylesheet value refers to another
   // (`--btn-border-default: var(--color-border-dark-30)`) read the other one
   // already scaled and was scaled twice.
-  const missing = [...BORDER_ALPHA_TOKENS, ...BOX_SHADOW_ALPHA_TOKENS].filter((token) => !bases!.has(token))
+  const { bases } = tokens
+  const missing = [...BORDER_ALPHA_TOKENS, ...BOX_SHADOW_ALPHA_TOKENS].filter((token) => !bases.has(token))
   if (missing.length > 0) {
     const computed = getComputedStyle(root)
     for (const token of missing) bases.set(token, resolveCssVarValueDeep(computed.getPropertyValue(token).trim(), computed))
@@ -586,9 +609,17 @@ export function applyDocumentTheme(root: HTMLElement, loadout: Pick<ThemeLoadout
   root.style.setProperty('--border-radius-regular', `${loadout.borderRadiusRegularPx}px`)
   root.style.setProperty('--border-radius-small', `${Math.max(0, loadout.borderRadiusRegularPx / 2)}px`)
   root.style.setProperty('--spacing-regular', `${loadout.spacingRegularPx}px`)
-  const scale = (tokens: readonly string[], factor: number) => {
-    for (const token of tokens) root.style.setProperty(token, scaleAlphaInCssValue(bases!.get(token)!, factor))
+  const scale = (group: readonly string[], factor: number) => {
+    for (const token of group) root.style.setProperty(token, scaleAlphaInCssValue(bases.get(token)!, factor))
   }
-  scale(BORDER_ALPHA_TOKENS, loadout.borderAlphaPercent / 100)
-  scale(BOX_SHADOW_ALPHA_TOKENS, loadout.boxShadowAlphaPercent / 100)
+  // About eighty tokens between them, so each group is written only when its
+  // own strength changed, not with every step of a radius or spacing slider.
+  if (tokens.borderAlpha !== loadout.borderAlphaPercent) {
+    tokens.borderAlpha = loadout.borderAlphaPercent
+    scale(BORDER_ALPHA_TOKENS, loadout.borderAlphaPercent / 100)
+  }
+  if (tokens.shadowAlpha !== loadout.boxShadowAlphaPercent) {
+    tokens.shadowAlpha = loadout.boxShadowAlphaPercent
+    scale(BOX_SHADOW_ALPHA_TOKENS, loadout.boxShadowAlphaPercent / 100)
+  }
 }
