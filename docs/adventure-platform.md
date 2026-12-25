@@ -2755,9 +2755,10 @@ placed at 5, 9 and 10 and the level advancing after ten.
      misses", "on the first action of a round"), because the same words
      describe a region's monsters.
 
-     **A glyph never makes a pill taller**: `.escape-menu-narration-icon` takes
-     no line of its own (`interaction.css`), so a pill with one is as tall as a
-     pill without.
+     **A glyph never makes a pill taller**: `.escape-menu-narration-icon`'s
+     box is exactly one line of the text (`interaction.css`), so a pill with
+     one is as tall as a pill without, and its ink is centred in every
+     interface font at every text size.
 
      **The screen after a pick is rolled for the hands as they are after it**
      (`contextAfter` in `stages/profileChanges.ts`). The spoils' next screen

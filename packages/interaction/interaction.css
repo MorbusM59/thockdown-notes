@@ -1500,13 +1500,15 @@
   font-style: italic;
 }
 
-/* A glyph takes the text's line, never a taller one of its own: its ink is
-   larger than the letters beside it, and a pill with one would otherwise be
-   taller than a pill without. At a line height of 0 its box sits inside the
-   text's line whatever that is, and the ink is centred on the letters. */
+/* A glyph takes the text's line, never a taller one of its own: its box is
+   exactly one line, laid on the line from its top, with the ink in the
+   middle. Nothing here is measured from the letters (`vertical-align: middle`
+   is, by the font's x-height), so it is centred in every interface font at
+   every text size. */
 .escape-menu-narration-text > .escape-menu-narration-icon {
-  line-height: 0;
-  vertical-align: middle;
+  height: 1lh;
+  line-height: inherit;
+  vertical-align: top;
 }
 
 /* What a choice brings more of and less of (escapeMenu/ChoiceBalance.tsx):
