@@ -103,6 +103,9 @@ async function main() {
     console.log('\n  external-only IPC during typing: updateExternalNoteState='
       + result.calls.updateExternalNoteState)
 
+    check(result.calls.saveNoteSnapshot === 0,
+      'saving what was typed stores no copy of the text on the timeline',
+      result.calls.saveNoteSnapshot + ' call(s)')
     check(result.calls.updateExternalNoteState === 0,
       'typing fires no external-only IPC',
       result.calls.updateExternalNoteState + ' call(s)')

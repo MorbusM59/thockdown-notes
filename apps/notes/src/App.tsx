@@ -9297,7 +9297,6 @@ function App() {
                   notes={notes}
                   setNotes={setNotes}
                   readNoteContent={readNoteContent}
-                  notesRef={notesRef}
                   activeSectionId={activeSectionId}
                   // The section derives what its own slot is showing from the
                   // record plus its own active note, and reports it back. No

@@ -135,7 +135,6 @@ export interface EditorSectionProps extends Omit<SectionEditorAreaProps,
   persistenceReady: boolean
   notes: NoteSummary[]
   setNotes: Dispatch<SetStateAction<NoteSummary[]>>
-  notesRef: MutableRefObject<NoteSummary[]>
   /** A note's content by id -- summaries do not carry it (see shared/noteContentStore.ts). */
   readNoteContent: (noteId: string) => string
 
@@ -239,7 +238,6 @@ export const EditorSection = memoWithStableCallbacks(function EditorSection({
   persistenceReady,
   notes,
   setNotes,
-  notesRef,
   readNoteContent,
   activeSectionId,
   registerSectionHandle,
@@ -438,7 +436,6 @@ export const EditorSection = memoWithStableCallbacks(function EditorSection({
     noteDocuments,
     activeNoteId,
     persistenceReady,
-    notesRef,
     previewBlockSplitCacheRef,
     setNotes,
   })
@@ -505,7 +502,6 @@ export const EditorSection = memoWithStableCallbacks(function EditorSection({
     lineHeightPx: editorRuntimeMetrics.lineHeightPx,
     latestEditorTextRef,
     latestEditorSelectionRef,
-    notes,
     setIsCaretSuspended,
     queueSave,
     publishText,

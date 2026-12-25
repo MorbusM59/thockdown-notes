@@ -1,7 +1,6 @@
 import { useCallback, useMemo, useRef, useEffect, useLayoutEffect } from 'react'
 import type { PreviewedSnapshot } from './usePreviewedSnapshot'
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react'
-import type { NoteSummary } from '../shared/noteLifecycle'
 import type {
   EditorAdapter,
   EditorBindings,
@@ -137,8 +136,6 @@ export interface UseEditorSectionMountOptions {
   latestEditorTextRef: MutableRefObject<string>
   latestEditorSelectionRef: MutableRefObject<EditorSelectionState>
 
-  /** The full shared notes list -- read (not just written) by onTextChange's external-note bookkeeping. */
-  notes: NoteSummary[]
   setIsCaretSuspended: Dispatch<SetStateAction<boolean>>
 
   /** Queues a write of the note's document (useNoteSaveQueue): the text written is the document's when the write starts, so none is passed. */
@@ -299,7 +296,6 @@ export function useEditorSectionMount(options: UseEditorSectionMountOptions): Us
     lineHeightPx,
     latestEditorTextRef,
     latestEditorSelectionRef,
-    notes,
     setIsCaretSuspended,
     queueSave,
     publishText,
@@ -401,14 +397,6 @@ export function useEditorSectionMount(options: UseEditorSectionMountOptions): Us
   const previewBlockPrewarmTimerRef = useRef<number | null>(null)
   /** Withdraws the previous prewarm's request, so a superseded text is not parsed if it is still queued. */
   const previewBlockPrewarmAbortRef = useRef<AbortController | null>(null)
-  // Mirrors `notes` for onTextChange's external-note bookkeeping (inside the
-  // `bindings` useMemo below), so a stale notes array can't be read between
-  // memo recreations without forcing bindings -- and the editor's lifecycle
-  // effects that key off its identity -- to rebuild on every notes update.
-  const notesRef = useRef<NoteSummary[]>(notes)
-  useEffect(() => {
-    notesRef.current = notes
-  }, [notes])
 
   const allocatePreviewScrollTransitionId = useCallback((): number => {
     const next = nextPreviewScrollTransitionIdRef.current
