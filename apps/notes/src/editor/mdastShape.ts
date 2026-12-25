@@ -16,6 +16,8 @@
 export interface MdastAstNode {
   type: string
   value?: string
+  /** Of a definition or a reference: its label, normalized. */
+  identifier?: string
   /** Of a `linkReference`: `[text][label]`, `[label][]` or `[label]`. */
   referenceType?: 'full' | 'collapsed' | 'shortcut'
   position?: {

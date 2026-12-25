@@ -13,8 +13,18 @@
 //
 // Only what is derived from a window's tree is kept, not the tree, which is
 // many times the size of the text.
+//
+// One thing in a window does depend on the rest of the document: `[ref]` is
+// shown as "ref" where a definition of it exists anywhere, and as "[ref]"
+// where none does (`[^note]` likewise). Blocks are the same either way, so
+// the block map never waits for it. The visible text of a document that holds
+// definitions is read again once every window is known, only in the windows
+// with a bracket in them, each parsed under all the document's definitions
+// (`definitionsPrefix`).
 
 import { collectDocumentImages, type DocumentImage } from './DocumentImages'
+import { isFlowParent, type MdastAstNode } from './mdastShape'
+import { parsePreviewMarkdown } from './previewParser'
 import {
   parseKeptWindow,
   splitInWindows,
@@ -35,6 +45,26 @@ interface WindowFacts {
   /** What of the text before the window the projection depends on: see `seamOf`. */
   seam: string
   isFinalWindow: boolean
+  /** The labels defined in the window: `link:label` and `note:label`. */
+  definitions: string[]
+}
+
+function collectDefinitions(nodes: readonly MdastAstNode[], into: string[]): void {
+  for (const node of nodes) {
+    if (node.identifier !== undefined && node.type === 'definition') into.push(`link:${node.identifier}`)
+    if (node.identifier !== undefined && node.type === 'footnoteDefinition') into.push(`note:${node.identifier}`)
+    if (node.type === 'list' || isFlowParent(node.type)) collectDefinitions(node.children ?? [], into)
+  }
+}
+
+/** Text that defines `definitions` and ends in a block nothing after it can join (a footnote takes in what is indented under it). */
+function definitionsPrefix(definitions: Iterable<string>): string {
+  const lines: string[] = []
+  for (const definition of definitions) {
+    const label = definition.slice('link:'.length)
+    lines.push(definition.startsWith('note:') ? `[^${label}]: x` : `[${label}]: x`)
+  }
+  return `${lines.join('\n\n')}\n\n***\n\n`
 }
 
 /** The state appendProjectionNodes reads of what came before: whether anything is visible yet, and whether it ends its line. */
@@ -100,10 +130,70 @@ function endByContent(ranges: PreviewBlockRange[], windowText: string, windowLin
   return keep
 }
 
+/** The projection of `nodes` as one that begins at the window, whose own positions begin at `nodesOffset`. */
+function projectWindow(before: PreviewVisibleTextAccumulator, nodes: readonly MdastAstNode[], nodesOffset: number): PreviewVisibleTextAccumulator {
+  const window = createPreviewVisibleTextAccumulator()
+  window.endsWithNewline = before.endsWithNewline
+  // Walked as if one character came before it when text did, and counted
+  // from the window's own start again below.
+  const lead = before.visibleLength > 0 ? 1 : 0
+  window.visibleLength = lead
+  appendProjectionNodes(window, nodes, -nodesOffset)
+  window.visibleLength -= lead
+  if (lead > 0) {
+    for (const segment of window.segments) {
+      segment.visibleStart -= lead
+      segment.visibleEnd -= lead
+    }
+  }
+  return window
+}
+
 let remembered = new Map<string, ParsedPreviewWindow<WindowFacts>>()
 
+/** The windows read under definitions, of the last document that held any. */
+let rememberedDefined: { prefix: string; windows: Map<string, { seam: string; projection: PreviewVisibleTextAccumulator }> } = { prefix: '', windows: new Map() }
+
+/** A window as it was kept: its place in the document and its facts. */
+interface ReadWindow {
+  sourceOffset: number
+  facts: WindowFacts
+}
+
+/** The projection of a document whose references resolve against `definitions`. */
+function projectUnderDefinitions(
+  text: string,
+  read: readonly ReadWindow[],
+  definitions: Iterable<string>,
+  parse: typeof parsePreviewMarkdown,
+): PreviewVisibleTextAccumulator {
+  const prefix = definitionsPrefix(definitions)
+  const known = rememberedDefined.prefix === prefix ? rememberedDefined.windows : new Map<string, never>()
+  const used: typeof rememberedDefined.windows = new Map()
+  const projection = createPreviewVisibleTextAccumulator()
+  read.forEach(({ sourceOffset, facts }, index) => {
+    const windowText = text.slice(sourceOffset, read[index + 1]?.sourceOffset)
+    const seam = seamOf(projection)
+    if (facts.seam === seam && !windowText.includes('[')) {
+      appendWindowProjection(projection, facts.projection, sourceOffset)
+      return
+    }
+    let window = used.get(windowText) ?? known.get(windowText)
+    if (window?.seam !== seam) {
+      const nodes = (parse(prefix + windowText).children ?? [])
+        .filter((node) => (node.position?.start?.offset ?? 0) >= prefix.length)
+      window = { seam, projection: projectWindow(projection, nodes, prefix.length) }
+    }
+    used.set(windowText, window)
+    appendWindowProjection(projection, window.projection, sourceOffset)
+  })
+  rememberedDefined = { prefix, windows: used }
+  return projection
+}
+
 export interface DocumentFactsInWindows {
-  projection: PreviewVisibleTextAccumulator
+  /** The document's visible text: at hand, unless it holds definitions, whose references are read here. */
+  projection: () => PreviewVisibleTextAccumulator
   images: DocumentImage[]
 }
 
@@ -114,10 +204,13 @@ export function readDocumentFactsInWindows(
   /** Overridden only by tests. */
   firstChunkLines?: number,
   parse: typeof parseKeptWindow = parseKeptWindow,
+  parseDefined: typeof parsePreviewMarkdown = parsePreviewMarkdown,
 ): DocumentFactsInWindows {
   const projection = createPreviewVisibleTextAccumulator()
   const images: DocumentImage[] = []
   const used = new Map<string, ParsedPreviewWindow<WindowFacts>>()
+  const read: ReadWindow[] = []
+  const definitions = new Set<string>()
 
   const readWindow = (windowText: string, windowLineCount: number, isFinalWindow: boolean): ParsedPreviewWindow<WindowFacts> => {
     const seam = seamOf(projection)
@@ -131,32 +224,26 @@ export function readDocumentFactsInWindows(
     const ranges = parsed.ranges.slice(0, keep)
     // The final window of an empty document has a range and no node.
     const nodes = parsed.facts.slice(0, keep)
-    const windowProjection = createPreviewVisibleTextAccumulator()
-    windowProjection.endsWithNewline = projection.endsWithNewline
-    // Walked as if one character came before it when text did, and counted
-    // from the window's own start again below.
-    const lead = projection.visibleLength > 0 ? 1 : 0
-    windowProjection.visibleLength = lead
-    appendProjectionNodes(windowProjection, nodes)
-    windowProjection.visibleLength -= lead
-    if (lead > 0) {
-      for (const segment of windowProjection.segments) {
-        segment.visibleStart -= lead
-        segment.visibleEnd -= lead
-      }
-    }
     const windowImages: DocumentImage[] = []
     collectDocumentImages(nodes, 0, windowImages)
-    const read = { ranges, facts: { projection: windowProjection, images: windowImages, seam, isFinalWindow } }
-    used.set(windowText, read)
-    return read
+    const windowDefinitions: string[] = []
+    collectDefinitions(nodes, windowDefinitions)
+    const facts = { projection: projectWindow(projection, nodes, 0), images: windowImages, seam, isFinalWindow, definitions: windowDefinitions }
+    const window = { ranges, facts }
+    used.set(windowText, window)
+    return window
   }
 
   for (const { ranges, facts, sourceOffset } of splitInWindows(text, readWindow, firstChunkLines)) {
     appendWindowProjection(projection, facts.projection, sourceOffset)
     for (const image of facts.images) images.push({ ...image, from: image.from + sourceOffset, to: image.to + sourceOffset })
+    for (const definition of facts.definitions) definitions.add(definition)
+    read.push({ sourceOffset, facts })
     onRanges(ranges)
   }
   remembered = used
-  return { projection, images }
+  return {
+    projection: () => (definitions.size === 0 ? projection : projectUnderDefinitions(text, read, definitions, parseDefined)),
+    images,
+  }
 }

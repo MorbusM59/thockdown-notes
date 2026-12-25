@@ -276,16 +276,12 @@ export async function ensureEditMode(page, timeoutMs = MOUNT_TIMEOUT_MS) {
  * Reloads the page with the persisted view mode set to `mode` ('edit' or
  * 'preview'), so the slot comes back in that mode by construction.
  *
- * Why this exists: after a reload the slot mounts in edit view and only
- * then is switched to the persisted mode, when App's state restore runs
- * (`getActiveSection()?.setIsPreviewMode(appState.menu.isPreviewMode)`).
- * ensureEditMode/ensurePreviewMode look once and press Escape if the pane is
- * hidden, so a look taken before the restore saw edit view, pressed nothing,
- * and then watched the restore hide the editor for good. The mode a run
- * reloads into is whatever the previous run (or the welcome note's
- * forced-render chapter) left persisted, which is why this failed only in
- * some orders. Writing the mode before the reload makes both moments agree,
- * so the ensure helpers never have to guess when the restore is done.
+ * Why this exists: the mode a run reloads into is otherwise whatever the
+ * previous run (or the welcome note's forced-render chapter) left persisted,
+ * and a run that measures the opening itself cannot have ensureEditMode
+ * switch views in the middle of it. (The ensure helpers alone are safe after
+ * a plain reload: App puts the view mode and the slots' notes back in one
+ * render, so no pane is up before the mode it settles on is known.)
  *
  * The write cannot go through `thockdownState.saveAppState` before reloading:
  * the page saves its own app state from `beforeunload` (a quit participant),

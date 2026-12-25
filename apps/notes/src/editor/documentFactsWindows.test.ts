@@ -3,6 +3,7 @@ import { parseKeptWindow, splitPreviewBlockRangesProgressively, type PreviewBloc
 import { buildPreviewVisibleTextProjection, finishPreviewVisibleTextProjection } from './PreviewVisibleText'
 import { documentImagesIn } from './DocumentImages'
 import { readDocumentFactsInWindows } from './documentFactsWindows'
+import { parsePreviewMarkdown } from './previewParser'
 
 const BLOCKS = [
   '# A heading',
@@ -29,7 +30,7 @@ function random(seed: number): () => number {
 function read(text: string, firstChunkLines?: number, parse = parseKeptWindow) {
   const ranges: PreviewBlockRange[] = []
   const facts = readDocumentFactsInWindows(text, (next) => { ranges.push(...next) }, firstChunkLines, parse)
-  return { ranges, images: facts.images, projection: finishPreviewVisibleTextProjection(facts.projection) }
+  return { ranges, images: facts.images, projection: finishPreviewVisibleTextProjection(facts.projection()) }
 }
 
 describe('readDocumentFactsInWindows', () => {
@@ -52,6 +53,46 @@ describe('readDocumentFactsInWindows', () => {
     }
     // A few hundred whole parses, as long as it takes on a loaded machine.
   }, 30_000)
+
+  it('shows references as the whole document defines them, wherever the definitions are', () => {
+    const labels = ['one', 'Two Words', '\u00dfharp', 'esc\\]aped', '1']
+    const pieces = [
+      ...BLOCKS,
+      ...labels.flatMap((label) => [`See [${label}], [text][${label}] and [${label}][].`, `[${label}]: /url`]),
+      'A note[^n] and another[^Long].',
+      '[^n]: The note.\n\n    Its second paragraph, [one].',
+      '[^long]: Short.',
+      '    indented code [one]',
+      '> [Two\n> words]: /quoted\n\n> See [two words].',
+      '- [one]\n- [^n]\n\n  [1]: /in-a-list',
+      '```\n[1]: /not-one\n```',
+      '![alt][one] and [^one] and [n]',
+    ]
+    const next = random(11)
+    const pick = () => pieces[Math.floor(next() * pieces.length)]
+    for (let round = 0; round < 40; round += 1) {
+      const blocks = Array.from({ length: 16 }, pick)
+      for (let step = 0; step < 6; step += 1) {
+        blocks[Math.floor(next() * blocks.length)] = pick()
+        const text = blocks.join('\n\n')
+        expect(read(text, 4).projection, text).toEqual(buildPreviewVisibleTextProjection(text))
+      }
+    }
+  }, 30_000)
+
+  it('reads again only the windows that hold a bracket, and those once', () => {
+    const lines = Array.from({ length: 12_000 }, (_, i) => (i % 2 === 0 ? `Paragraph number ${i}.` : ''))
+    lines[6000] = 'See [ref].'
+    lines.push('[ref]: /url')
+    const parse = vi.fn(parsePreviewMarkdown)
+    const project = () => readDocumentFactsInWindows(lines.join('\n'), () => {}, undefined, undefined, parse).projection()
+    expect(finishPreviewVisibleTextProjection(project()).visibleText).toContain('See ref.')
+    expect(parse.mock.calls.length).toBe(2)
+    parse.mockClear()
+    lines[2000] += ' Edited.'
+    project()
+    expect(parse.mock.calls.length).toBe(0)
+  })
 
   it('does not begin a window with a line that reads differently under the definition before it', () => {
     for (let lead = 0; lead < 24; lead += 1) {
