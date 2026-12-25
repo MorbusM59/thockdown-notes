@@ -31,7 +31,7 @@
  * SOUNDSCAPE (`transitionSec` > 0) builds a new voice and crossfades the two
  * voice gains, equal-power, over that time; the old voice is then stopped.
  */
-import { buildNoiseLoops, noiseLoopGains, type NoiseLoops } from './soundscapeNoiseLoops';
+import { buildNoiseLoops, noiseLoopGains } from './soundscapeNoiseLoops';
 import { LiveRoom } from '@thockdown/audio/liveRoom';
 import { FADE_INSTANT_SEC, FADE_LONG_SEC, FADE_SHORT_SEC, fadeParam } from '@thockdown/audio/fades';
 import { VOLUME_TIME_CONSTANT_SEC, type SoundscapePlayback, type SoundscapePlaybackHandlers } from './SoundscapeEngine';
@@ -47,19 +47,19 @@ const RETURN_TIME_CONSTANT_SEC = 0.08;
 
 const WORKLET_MODULES = new WeakMap<AudioContext, Promise<void>>();
 
-/** The noise loops and their level-matching gains, per sample rate: built once, copied into each generator. */
-const NOISE_LOOPS = new Map<number, { loops: NoiseLoops; gains: ReturnType<typeof noiseLoopGains> }>();
+/**
+ * The contexts whose audio thread holds the noise loops. The first generator
+ * of a context brings them (`keepNoise`, soundscape-generator.js) and every
+ * later one reads that copy: sent with each, they were 5.8 MB copied at every
+ * change of soundscape. The page keeps none of its own.
+ */
+const CONTEXTS_WITH_NOISE = new WeakSet<AudioContext>();
 
-function noiseLoopsFor(sampleRate: number) {
-  let entry = NOISE_LOOPS.get(sampleRate);
-  if (!entry) {
-    const loops = buildNoiseLoops(sampleRate);
-    entry = { loops, gains: noiseLoopGains(loops, sampleRate) };
-    NOISE_LOOPS.set(sampleRate, entry);
-  }
-  return entry;
+function noiseOptions(context: AudioContext) {
+  if (CONTEXTS_WITH_NOISE.has(context)) return { keepNoise: true };
+  const noiseLoops = buildNoiseLoops(context.sampleRate);
+  return { keepNoise: true, noiseLoops, noiseGains: noiseLoopGains(noiseLoops, context.sampleRate) };
 }
-
 
 class Voice {
   readonly gain: GainNode;
@@ -71,19 +71,18 @@ class Voice {
 
   /** `silent`: at gain 0 until a fade brings it in, which may start later than the voice does. */
   constructor(private readonly context: AudioContext, destination: AudioNode, onFailure: (message: string) => void, silent = false) {
-    const noise = noiseLoopsFor(context.sampleRate);
     this.generator = new AudioWorkletNode(context, 'soundscape-generator', {
       numberOfInputs: 0,
       numberOfOutputs: 2,
       outputChannelCount: [2, 2],
       processorOptions: {
         seed: (Date.now() ^ Math.floor(Math.random() * 0xffffffff)) >>> 0,
-        noiseLoops: noise.loops,
-        noiseGains: noise.gains,
+        ...noiseOptions(context),
         // The visualizer's signals (soundscape-generator.js, SIGNALS), a message every 2048 frames.
         postSignals: true,
       },
     });
+    CONTEXTS_WITH_NOISE.add(context);
     this.generator.port.onmessage = (event) => {
       if (event.data?.type === 'signals') publishSoundscapeSignals(event.data.list as GeneratorSignal[], context);
     };

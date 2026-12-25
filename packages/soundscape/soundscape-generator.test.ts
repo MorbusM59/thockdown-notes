@@ -11,7 +11,8 @@ import { chimeTubeFrequencies } from './soundscapeDsp';
 import { CHIME_SCALES, chimeScaleCents } from './soundscapeChimeScales';
 import { SOUNDSCAPE_CHIME_MATERIALS } from './soundscape';
 import { buildNoiseLoops, createNoiseSource } from './soundscapeNoiseLoops';
-import { createProcessor, layer, noiseAt, peak, rms, type Rendered } from './soundscape-generator.harness';
+import { hostGenerator } from './soundscapeGeneratorHost';
+import { createProcessor, generatorSource, layer, noiseAt, peak, rms, type Rendered } from './soundscape-generator.harness';
 
 // Tests here assert properties no tuning can falsify -- a level that holds,
 // a rate that follows its slider, a rendering that does not depend on the
@@ -1505,5 +1506,18 @@ describe('signals', () => {
     const b = signalsOf([layer('rain', { drips: 1 })], 3, 7).collected;
     expect(a.length).toBeGreaterThan(0);
     expect(b).toEqual(a);
+  });
+});
+
+describe('the noise loops the desktop sends once', () => {
+  it('are read by every later generator of the scope, and only by one that asks', () => {
+    const { loops, gains } = noiseAt(8000);
+    const { exports } = hostGenerator(generatorSource, 8000, { seed: 1, noiseLoops: loops, noiseGains: gains }, '{ create: (processorOptions) => new SoundscapeGenerator({ processorOptions }) }');
+    const { create } = exports as { create: (options: object) => { noiseLoops: unknown; noiseGains: unknown } };
+    create({ keepNoise: true, noiseLoops: loops, noiseGains: gains });
+    const later = create({ keepNoise: true });
+    expect(later.noiseLoops).toBe(loops);
+    expect(later.noiseGains).toBe(gains);
+    expect(create({}).noiseLoops).toEqual({});
   });
 });
