@@ -19,8 +19,9 @@ import { clamp } from '@thockdown/interaction/clamp'
 
 
 const syncTextureToScroll = (scrollTop: number, maskEl: HTMLElement) => {
-  maskEl.style.maskPosition = `0 ${-scrollTop}px`;
-  maskEl.style.webkitMaskPosition = `0 ${-scrollTop}px`;
+  // Written as the browser hands it back, so an unmoved texture compares equal.
+  const position = `0px ${-scrollTop}px`;
+  if (maskEl.style.maskPosition !== position) maskEl.style.maskPosition = position;
 };
 
 export interface UseCanonicalScrollerOptions {
@@ -142,8 +143,13 @@ export function useCanonicalScroller({
     thumbHeightRef.current = heightPx
     const thumbEl = scrollbarThumbRef.current
     if (!thumbEl) return
-    thumbEl.style.top = `${topPx}px`
-    thumbEl.style.height = `${Math.max(0, heightPx)}px`
+    // One scroll frame can ask twice (the driver that scrolled, then the
+    // scroll event), and the second asks for the place the first drew. The
+    // comparison reads the inline style, which costs no layout.
+    const top = `${topPx}px`
+    const height = `${Math.max(0, heightPx)}px`
+    if (thumbEl.style.top !== top) thumbEl.style.top = top
+    if (thumbEl.style.height !== height) thumbEl.style.height = height
   }, [])
   /**
    * Whether the thumb is drawn active, written to the element at once as well
@@ -168,16 +174,7 @@ export function useCanonicalScroller({
   }))
   useEffect(() => rubberBand.stop, [rubberBand])
 
-  const syncScrollbar = useCallback((options?: { force?: boolean }) => {
-    // Before anything may decline: the texture is printed on the text, which
-    // moves under a drag of the thumb and a bridged journey too.
-    if (isEnabled && scrollerRef.current && textureLayerRef.current) {
-      // Not scrollTop: on a windowed pane that number jumps every time the
-      // window's front edge moves, and the texture would slip against it.
-      const continuousOffsetPx = documentPositionRef?.current?.readContinuousScrollOffsetPx?.()
-      syncTextureToScroll(continuousOffsetPx ?? scrollerRef.current.scrollTop, textureLayerRef.current)
-    }
-
+  const syncThumb = useCallback((options?: { force?: boolean }) => {
     // The rubber band owns the thumb for the length of a bridged journey, the
     // same way a drag does. Both would otherwise be overwritten every frame by
     // a sync reading the real scroll position -- which during a bridge is
@@ -258,7 +255,21 @@ export function useCanonicalScroller({
 
     paintThumb(nextThumbTop, nextThumbHeight)
     markThumbActive(true)
-  }, [paintThumb, markThumbActive, isDraggingThumb, isEnabled, scrollerRef, documentPositionRef, textureLayerRef, layoutKey, rubberBand])
+  }, [paintThumb, markThumbActive, isDraggingThumb, isEnabled, scrollerRef, documentPositionRef, layoutKey, rubberBand])
+
+  const syncScrollbar = useCallback((options?: { force?: boolean }) => {
+    // Not scrollTop: on a windowed pane that number jumps every time the
+    // window's front edge moves, and the texture would slip against it.
+    const textureOffsetPx = isEnabled && scrollerRef.current && textureLayerRef.current
+      ? documentPositionRef?.current?.readContinuousScrollOffsetPx?.() ?? scrollerRef.current.scrollTop
+      : null
+    syncThumb(options)
+    // Whether or not the thumb declined: the texture is printed on the text,
+    // which moves under a drag of the thumb and a bridged journey too. After
+    // the thumb, whose sync reads the layout: a style written before that
+    // read would have to be recalculated for it.
+    if (textureOffsetPx !== null && textureLayerRef.current) syncTextureToScroll(textureOffsetPx, textureLayerRef.current)
+  }, [syncThumb, isEnabled, scrollerRef, documentPositionRef, textureLayerRef])
 
   useEffect(() => { syncScrollbarRef.current = syncScrollbar }, [syncScrollbar])
 

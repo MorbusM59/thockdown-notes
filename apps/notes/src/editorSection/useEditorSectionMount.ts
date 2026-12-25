@@ -382,7 +382,6 @@ export function useEditorSectionMount(options: UseEditorSectionMountOptions): Us
   // Diagnostic-only call counter, see applyEditRestoreSnapshot's own entry log.
   const applyEditRestoreSnapshotCallCounterRef = useRef(0)
   const restoreInProgressRef = useRef(false)
-  const restoreActiveCallerRef = useRef<string | null>(null)
   /** Identity of the restore currently in flight, so an identical repeat can be ignored rather than cancelling it -- see applyEditRestoreSnapshot. */
   const inFlightRestoreSignatureRef = useRef<string | null>(null)
   /** Cancels whatever restore is currently in flight -- see applyEditRestoreSnapshot's supersede rule. */
@@ -1089,16 +1088,11 @@ export function useEditorSectionMount(options: UseEditorSectionMountOptions): Us
     }
 
     if (restoreInProgressRef.current) {
-      debugLogScrollSync(`applyEditRestoreSnapshot superseding in-flight restore from ${restoreActiveCallerRef.current ?? 'unknown'}`)
+      debugLogScrollSync(`applyEditRestoreSnapshot superseding in-flight restore (${inFlight ?? 'unknown'})`)
       cancelActiveRestoreRef.current?.()
     }
     inFlightRestoreSignatureRef.current = incomingSignature
     restoreInProgressRef.current = true
-    // Diagnostic: which call site invoked this -- the second line of a
-    // captured stack trace is the caller's own frame. Lets a future
-    // collision (see the skip log above) name its culprit instead of being
-    // pure guesswork.
-    restoreActiveCallerRef.current = new Error().stack?.split('\n')[2]?.trim() ?? 'unknown'
 
     // Diagnostic: which call site invoked this, and how many times total
     // this render cycle -- pinpoints whether two independent effects are
@@ -1135,7 +1129,6 @@ export function useEditorSectionMount(options: UseEditorSectionMountOptions): Us
       // holds (its own cancelled callbacks can still fire a frame later).
       if (cancelActiveRestoreRef.current !== cancelSelf) return
       restoreInProgressRef.current = false
-      restoreActiveCallerRef.current = null
       cancelActiveRestoreRef.current = null
       inFlightRestoreSignatureRef.current = null
     }

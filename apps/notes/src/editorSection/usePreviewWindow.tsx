@@ -824,13 +824,17 @@ export function usePreviewWindow(options: UsePreviewWindowOptions): {
   // arriving or being replaced, which `containerEl` says directly.
   useEffect(() => {
     if (!enabled || !containerEl) return undefined
+    // A window move resizes the container too, and its layout effect has
+    // already measured the new blocks by the time this is called, so the
+    // blocks are measured again only when their box is not the one measured.
+    // Before the pass, which declines while a travel owns the scroller.
     const observer = new ResizeObserver(() => {
-      rebuildMeasurements()
+      remeasureIfLaidOutAgain()
       adjust()
     })
     observer.observe(containerEl)
     return () => observer.disconnect()
-  }, [enabled, rebuildMeasurements, adjust, containerEl])
+  }, [enabled, remeasureIfLaidOutAgain, adjust, containerEl])
 
   // A NEW DOCUMENT starts a new window. The same document, edited, does not.
   //

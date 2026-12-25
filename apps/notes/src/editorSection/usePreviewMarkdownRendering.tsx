@@ -2204,7 +2204,7 @@ export function usePreviewMarkdownRendering({
    * like) don't walk the block list unless something that affects its output
    * actually changed.
    */
-  const previewMarkdownElement = useMemo(() => (
+  const previewMarkdownElement = useMemo(() => isWindowed ? null : (
     <div ref={(node) => { spacerRef.current = node; if (node) setSpacerReady(true) }}>
       {previewBlocks.map((block, index) => (
         <div
@@ -2228,8 +2228,7 @@ export function usePreviewMarkdownRendering({
         </div>
       ))}
     </div>
-  ), [previewBlocks, previewSearchHighlightPlugin, previewMarkdownComponents])
-
+  ), [isWindowed, previewBlocks, previewSearchHighlightPlugin, previewMarkdownComponents])
 
   // Deliberately dependency-free: this must fire after EVERY commit of this
   // hook's output, not only when some tracked value changed -- react-virtual
