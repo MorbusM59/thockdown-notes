@@ -198,11 +198,13 @@ export const CHANCE_DERIVED_KEYS: readonly ChanceKey[] = ['dodgeChance', 'hitCha
  * Kept HERE, beside the chances themselves, rather than in the describer: it
  * is a property of what the chance IS, and the next chance added to the game
  * will not compile without one.
+ *
+ * They name no owner: the same words describe a monster's effects.
  */
 export const CHANCE_COMPLEMENTS: Readonly<Record<ChanceKey, { success: string; failure: string }>> = {
-  dodgeChance: { success: 'your dodges', failure: 'the blows that land' },
-  hitChance: { success: 'your hits', failure: 'your misses' },
-  critChance: { success: 'your crits', failure: 'your ordinary hits' },
+  dodgeChance: { success: 'dodges', failure: 'the blows that land' },
+  hitChance: { success: 'hits', failure: 'misses' },
+  critChance: { success: 'crits', failure: 'ordinary hits' },
 }
 
 export function isChanceKey(key: DerivedKey): key is ChanceKey {

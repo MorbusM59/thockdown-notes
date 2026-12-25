@@ -21,6 +21,7 @@ import {
   DROP_CANCEL, dropCancelledNarration, dropChoices, dropEffects, dropNarration, handsAreFull, readPendingId,
 } from './carry'
 import { ENCOUNTER_SELECT_STAGE_ID, LOOT_STAGE_ID } from './ids'
+import { contextAfter } from './profileChanges'
 import { playerTierOf, type GameRecord } from '../model/gameState'
 import { famePointsAvailable } from '../model/gold'
 import { statPointsAvailable } from '../model/motes'
@@ -90,7 +91,7 @@ export const lootStage: StageModule = {
     const opening = offersLoot ? 'You search the remains.' : 'It fled, leaving little.'
     // THE KILL, IN PLACE OF THE OPENING LINE. The round's log is spent when
     // the fight ends, and the one thing worth carrying over is how the thing
-    // died -- in the same four-part shape every combat pill has
+    // died -- in the same shape every combat entry has
     // (stages/combatLog.ts). It says what this screen is by itself, and a
     // line beside it saying so again was width the item previews needed.
     const kill = typeof input.killPill === 'string' ? input.killPill : null
@@ -189,9 +190,11 @@ export const lootStage: StageModule = {
     }
 
     if (screensLeft > 1) {
+      // Drawn for the character the pick leaves, who is holding it: an item
+      // just taken must not be on the next screen.
       // A save from before `shownIds` existed still knows the screen on view.
       const shown = [...readIds(state.shownIds), ...readIds(state.offerIds)]
-      const rolled = state.offersLoot !== false ? rollItemOffers(context, rng, shown) : { offerIds: [] as string[], rng }
+      const rolled = state.offersLoot !== false ? rollItemOffers(contextAfter(context, taken), rng, shown) : { offerIds: [] as string[], rng }
       return {
         kind: 'stay',
         state: { ...state, screensLeft: screensLeft - 1, offerIds: rolled.offerIds, shownIds: [...shown, ...rolled.offerIds], pendingId: null },

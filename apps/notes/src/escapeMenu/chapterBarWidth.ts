@@ -7,7 +7,7 @@
 // FITS is a property worth a test -- and a test has no layout engine.
 //
 // This module is that layout, restated for exactly one axis: it walks the
-// same spans the renderer walks (`parseNarration`, `splitNarration`, the same
+// same spans the renderer walks (`parseNarration`, `narrationPills`, the same
 // separator) and adds up advances measured from the real stylesheet in a real
 // Chromium (`scripts/adventure/calibrateChapterBar.ts`, which writes
 // chapterBarMetrics.json and checks this estimate against the DOM it
@@ -19,7 +19,7 @@
 // other than the one it was calibrated with. The reference font is the one the
 // calibration machine resolves `system-ui` to; the metrics file names it.
 
-import { DETAIL_SEPARATOR, parseNarration, splitNarration, type NarrationSpan } from '@thockdown/interaction/escapeMenu/narrationMarkup'
+import { DETAIL_SEPARATOR, narrationPills, parseNarration, type NarrationSpan } from '@thockdown/interaction/escapeMenu/narrationMarkup'
 import metrics from './chapterBarMetrics.json'
 
 export interface ChapterBarMetrics {
@@ -79,9 +79,9 @@ function inlineWidth(spans: readonly NarrationSpan[], at: ChapterBarMetrics): nu
   return width
 }
 
-/** One narration entry's pill. Only the LINE is drawn; the rest is tooltip. */
-export function narrationPillWidth(entry: string, at: ChapterBarMetrics = CHAPTER_BAR_METRICS): number {
-  return at.narrationPillPx + inlineWidth(parseNarration(splitNarration(entry).line), at)
+/** One pill of a narration entry. Only the LINE is drawn; the rest is tooltip. */
+export function narrationPillWidth(line: string, at: ChapterBarMetrics = CHAPTER_BAR_METRICS): number {
+  return at.narrationPillPx + inlineWidth(parseNarration(line), at)
 }
 
 /**
@@ -101,7 +101,7 @@ export function detailPillWidth(lines: readonly string[], at: ChapterBarMetrics 
 
 /** The whole strip: the pills in order, and the gaps between them. */
 export function stripWidth(narration: readonly string[], detailLines: readonly string[], at: ChapterBarMetrics = CHAPTER_BAR_METRICS): number {
-  const pills = narration.map((entry) => narrationPillWidth(entry, at))
+  const pills = narration.flatMap(narrationPills).map(({ line }) => narrationPillWidth(line, at))
   const detail = detailPillWidth(detailLines, at)
   if (detail > 0) pills.push(detail)
   return pills.reduce((sum, pill) => sum + pill, 0) + at.stripGapPx * Math.max(0, pills.length - 1)

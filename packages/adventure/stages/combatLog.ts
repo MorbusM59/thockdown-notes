@@ -1,7 +1,12 @@
-// What a fight SAYS, as pills: four glyphs and a number, in one shape that
-// never varies.
+// What a fight SAYS, as pills. One action is one narration entry:
 //
-//     [who acted] [what they did] [how much it cost] [who it happened to]
+//     [who acted]  [what came of it, and how much]  [and the next] ...
+//
+// The one who acts is a pill of its own on the left, once, however many blows
+// the action had; each event after it is a glyph and, where something was
+// taken, a number, in the order they happened. An event never repeats who is
+// involved: it happened TO the other side, unless it leads with a reply arrow,
+// which is the other side answering.
 //
 // A round is read at a glance or it is not read at all. Prose ("Your blow
 // lands home for 8") is one line the reader parses word by word, every
@@ -15,7 +20,7 @@
 // difference between something and nothing should be the presence of the
 // figure, not its value.
 //
-// A ROUND'S PILLS ACCUMULATE and are cut back to the status pill when the
+// A ROUND'S ENTRIES ACCUMULATE, newest first, and are cut back to the status pill when the
 // next round opens (see combat.ts). The strip is therefore exactly one
 // round's worth of history, oldest at the right -- the fight so far, not the
 // fight ever, which no bar could hold.
@@ -29,7 +34,7 @@ import type { Blow, BlowMath, Defence, RoundState } from '../model/combat'
 import { monsterActionsLeft, playerActionsLeft } from '../model/combat'
 import type { Monster } from '../model/monsters'
 import type { Roll } from '../core/rng'
-import { withDetail } from '@thockdown/interaction/escapeMenu/narrationMarkup'
+import { joinPills, withDetail } from '@thockdown/interaction/escapeMenu/narrationMarkup'
 import type { Spell } from '../model/spells'
 import { CHARM_ICON, type CharmEffect } from '../model/charm'
 import { PREPARE_ICON } from '../model/prepare'
@@ -93,7 +98,7 @@ export function monsterIcon(monster: Monster): string {
  *
  * The player's own choice names the glyph even when the monster is the one
  * attacking: on their action the reader wants to know what their answer was
- * worth, not that they were hit at (which the pill's direction already says).
+ * worth, not that they were hit at (which the attacker's pill already says).
  *
  * The WORD, though, is read from whoever is swinging, because the pill's
  * subject is the attacker: a blow that beat a block is "it got through you",
@@ -112,7 +117,7 @@ function playerActionIcon(action: 'attack' | Defence, blow: Blow | null, escaped
       // in the word slot instead of a number in the damage slot.
       return landed ? { icon: DEFENDED, word: 'got through' } : { icon: DEFENDED, word: 'missed' }
     case 'dodge':
-      return { icon: NOTHING, word: 'was dodged by' }
+      return { icon: NOTHING, word: 'was dodged' }
     case 'tradeBlows':
       return { icon: landedIcon(blow), word: 'hit' }
     case 'flee':
@@ -198,127 +203,99 @@ export function blowDetail(blow: Blow | null): string[] {
   ].filter((row): row is string => row !== null)
 }
 
-/** The one shape, assembled once so nothing can quietly build a different one. */
-function pill(
-  attacker: string,
-  attackerWord: string,
-  action: { icon: string; word: string },
-  damage: number | null,
-  defender: string,
-  defenderWord: string,
-  detail: readonly string[] = [],
-): string {
-  const parts = [icon(attacker, attackerWord), icon(action.icon, action.word)]
-  if (damage !== null) parts.push(figure(damage))
-  parts.push(icon(defender, defenderWord))
-  return withDetail(parts.join(' '), detail)
+/** Whose action an entry is about. */
+export type Side = 'player' | 'monster'
+
+/** One event: its glyph, and what it took where it took something. */
+function event(mark: { icon: string; word: string }, damage: number | null, detail: readonly string[] = []): string {
+  const glyph = icon(mark.icon, mark.word)
+  return withDetail(damage === null ? glyph : `${glyph} ${figure(damage)}`, detail)
 }
 
 /**
- * The player swings. Attacker is the player, defender is whatever is in front
- * of them.
+ * ONE ACTION, as one entry: who acted, then the events in the order they
+ * happened. The only place an attacker is drawn, so every kind of action has
+ * the same shape.
  *
- * A CLASS MOVE'S NAME goes on the DETAIL, not the glyph. The middle icon is
- * the vocabulary the reader has already learned -- a hit, a crit, a miss --
- * and a move that swapped it for a mark of its own would make every class a
- * new alphabet. The name rides in the tooltip's first line, where "Haymaker"
- * explains the number without competing with it.
+ * A CLASS MOVE'S NAME goes on the attacker's detail, not on a glyph. The
+ * event icons are the vocabulary the reader has already learned -- a hit, a
+ * crit, a miss -- and a move that swapped one for a mark of its own would
+ * make every class a new alphabet. Named once, because it is one action
+ * however many times it strikes.
  */
-export function playerAttackPill(monster: Monster, blow: Blow, moveName?: string): string {
-  const action = playerActionIcon('attack', blow, false)
-  const detail = moveName ? [moveName, ...blowDetail(blow)] : blowDetail(blow)
-  return pill(PLAYER, 'you', action, blow.hit ? blow.damage : null, monsterIcon(monster), 'it', detail)
+export function actionEntry(side: Side, monster: Monster, events: readonly string[], moveName?: string): string {
+  const who = side === 'player' ? icon(PLAYER, 'you') : icon(monsterIcon(monster), 'it')
+  return joinPills([withDetail(who, moveName ? [moveName] : []), ...events])
 }
 
-/**
- * THE COUNTER STRUCK BACK. The arrow runs from the player, because the damage
- * did -- it is the player's blow, taken as part of answering one.
- *
- * The move's name rides the DETAIL where a move supplied part of the share,
- * and is simply absent where the whole of it came from what the character
- * carries: one pill for one swing, whatever it was made of.
- */
-export function counterPill(monster: Monster, blow: Blow, moveName?: string): string {
-  const action = playerActionIcon('attack', blow, false)
-  const detail = moveName ? [moveName, ...blowDetail(blow)] : blowDetail(blow)
-  return pill(PLAYER, 'you', action, blow.hit ? blow.damage : null, monsterIcon(monster), 'it', detail)
+/** One of the player's own strikes. */
+export function playerBlowEvent(blow: Blow): string {
+  return event(playerActionIcon('attack', blow, false), blow.hit ? blow.damage : null, blowDetail(blow))
 }
 
-/**
- * The monster swings and the player answers. The attacker is the MONSTER --
- * the arrow of the pill is who the damage flowed to -- while the middle glyph
- * is still the player's own choice.
- */
-export function monsterAttackPill(
-  monster: Monster,
+/** One of the monster's strikes, under the glyph of what the player answered it with. */
+export function monsterBlowEvent(
   defence: Defence,
   blow: Blow | null,
   escaped: boolean,
   /** The monster's roll to chase a fleeing player, where one was taken. */
   pursuit: Roll | null = null,
-  /**
-   * The monster's class move, where it struck with one. Named on the detail
-   * for the reason `playerAttackPill` gives -- and it is the only way a
-   * reader can tell a Frenzy from an ordinary blow that rolled high.
-   */
-  moveName?: string,
 ): string {
-  const action = playerActionIcon(defence, blow, escaped)
-  const damage = blow?.hit === true ? blow.damage : null
-  return pill(monsterIcon(monster), 'it', action, damage, PLAYER, 'you', [
-    ...(moveName ? [moveName] : []),
-    ...(rollLine('Pursuit', pursuit) ? [rollLine('Pursuit', pursuit)!] : []),
+  const chase = rollLine('Pursuit', pursuit)
+  return event(playerActionIcon(defence, blow, escaped), blow?.hit === true ? blow.damage : null, [
+    ...(chase ? [chase] : []),
     ...blowDetail(blow),
   ])
 }
 
+/** The other side answering: what follows this arrow went back at the attacker. */
+const REPLY = 'fa-solid fa-reply'
 /** Thorns' own mark: armour that stopped a blow throwing part of it back. */
 const THORNS = 'fa-solid fa-reply-all'
 
 /**
- * THORNS STRUCK BACK. The pill runs from whoever's armour threw it to whoever
- * swung into it, because that is the way the damage went -- the same rule
- * every other pill follows. It used to come off silently, which left a
- * player's health dropping on their own attack with nothing on the bar to
- * say why.
+ * THE COUNTER STRUCK BACK, in the entry of the action it answers.
+ *
+ * The move's name rides the DETAIL where a move supplied part of the share,
+ * and is simply absent where the whole of it came from what the character
+ * carries: one event for one swing, whatever it was made of. One that missed
+ * shows the miss behind the arrow.
  */
-export function thornsPill(monster: Monster, damage: number, source: 'player' | 'monster'): string {
-  const detail = [`Damage: ${damage}, thrown back by the Armor that stopped the blow`]
-  return source === 'player'
-    ? pill(PLAYER, 'you', { icon: THORNS, word: 'thorns' }, damage, monsterIcon(monster), 'it', detail)
-    : pill(monsterIcon(monster), 'it', { icon: THORNS, word: 'thorns' }, damage, PLAYER, 'you', detail)
+export function counterEvent(blow: Blow, moveName?: string): string {
+  const detail = moveName ? [moveName, ...blowDetail(blow)] : blowDetail(blow)
+  const reply = { icon: REPLY, word: 'countered' }
+  return blow.hit
+    ? event(reply, blow.damage, detail)
+    : withDetail(`${icon(REPLY, 'counter')} ${icon(NOTHING, 'missed')}`, detail)
 }
 
 /**
- * A blow and the thorns it drew, NEWEST FIRST: each blow's own pill, then
- * whatever its armour threw back above it, strikes in reverse order. One
- * place for the order, so the three sites that narrate a swing cannot
- * disagree about it. `thornsFrom` is whose armour answers.
+ * The blows of one action, each followed by the thorns it drew. Without the
+ * thorns, a health dropping on its owner's own attack would have nothing on
+ * the bar to say why.
  */
-export function blowsWithThorns(
-  blows: readonly Blow[],
-  pillOf: (blow: Blow) => string,
-  monster: Monster,
-  thornsFrom: 'player' | 'monster',
-): string[] {
-  return blows
-    .flatMap((blow) => [pillOf(blow), ...(blow.recoil > 0 ? [thornsPill(monster, blow.recoil, thornsFrom)] : [])])
-    .reverse()
+export function blowEvents(blows: readonly Blow[], eventOf: (blow: Blow) => string): string[] {
+  return blows.flatMap((blow) => [
+    eventOf(blow),
+    ...(blow.recoil > 0
+      ? [event({ icon: THORNS, word: 'thorns' }, blow.recoil, [`Damage: ${blow.recoil}, thrown back by the Armor that stopped the blow`])]
+      : []),
+  ])
 }
 
 /**
- * THE BLOW THAT ENDED IT, in the same four-part shape every other pill uses
- * -- who, what, how much, to whom -- so the kill reads as the last line of
- * the fight rather than as an announcement in a different voice.
+ * THE BLOW THAT ENDED IT, in the same shape every other action has, so the
+ * kill reads as the last line of the fight rather than as an announcement in
+ * a different voice.
  *
  * It is shown on the SPOILS screen, behind that screen's own line, because
  * that is where the reader is by the time the fight is over: the round's log
  * is spent at the boundary, and the one thing worth carrying across it is how
  * the thing died.
  */
-export function killPill(monster: Monster, damage: number): string {
-  return pill(PLAYER, 'you', { icon: KILLED, word: 'killed' }, damage, monsterIcon(monster), 'it', [
-    `The blow that finished it: ${damage}`,
+export function killEntry(monster: Monster, damage: number): string {
+  return actionEntry('player', monster, [
+    event({ icon: KILLED, word: 'killed' }, damage, [`The blow that finished it: ${damage}`]),
   ])
 }
 
@@ -349,8 +326,7 @@ export function statusPill(round: RoundState, monster: Monster, playerDerived: D
 }
 
 /**
- * A SPELL, in the same four-part shape every other pill has -- who, what, how
- * much, to whom -- with the spell's own glyph in the action slot.
+ * A SPELL, under its own glyph.
  *
  * ONE function for a cast and for a tick, because they are the same sentence:
  * the player is the source either way, and a Plague biting at the end of a
@@ -358,32 +334,21 @@ export function statusPill(round: RoundState, monster: Monster, playerDerived: D
  * ago. A spell that only laid a condition on passes `null` and shows no
  * number, exactly as a missed attack does.
  */
-export function spellPill(
-  spell: Spell,
-  monster: Monster,
-  damage: number | null,
-  detail: readonly string[] = [],
-): string {
-  return pill(PLAYER, 'you', { icon: spell.icon, word: spell.name }, damage, monsterIcon(monster), 'it', [
-    ...spell.lines,
-    ...detail,
-  ])
+export function spellEvent(spell: Spell, damage: number | null, detail: readonly string[] = []): string {
+  return event({ icon: spell.icon, word: spell.name }, damage, [...spell.lines, ...detail])
 }
 
-/** Poison's own mark. One glyph for both directions; the pill says which. */
+/** Poison's own mark. One glyph for both directions; the entry says which. */
 const POISON = 'fa-solid fa-skull-crossbones'
 
 /**
- * POISON BITING when the round turns over, in the same four-part shape every
- * other pill has. `source` is who LAID it, so the arrow points the way the
- * damage travels and a poisonous monster reads as the subject of its own
- * sentence.
+ * POISON BITING when the round turns over. `source` is who LAID it, so a
+ * poisonous monster reads as the subject of its own sentence.
  */
-export function poisonPill(monster: Monster, damage: number, source: 'player' | 'monster'): string {
-  const detail = ['Poison, paid at the end of every round', 'Armor does not see it']
-  return source === 'player'
-    ? pill(PLAYER, 'you', { icon: POISON, word: 'poisoned' }, damage, monsterIcon(monster), 'it', detail)
-    : pill(monsterIcon(monster), 'it', { icon: POISON, word: 'poisoned' }, damage, PLAYER, 'you', detail)
+export function poisonEntry(monster: Monster, damage: number, source: Side): string {
+  return actionEntry(source, monster, [
+    event({ icon: POISON, word: 'poisoned' }, damage, ['Poison, paid at the end of every round', 'Armor does not see it']),
+  ])
 }
 
 /**
@@ -409,49 +374,44 @@ export function charmStatusPill(effects: readonly CharmEffect[], checkChance: nu
 }
 
 /**
- * A CHARM FIRING, in the four-part shape, with the mask where the action
- * glyph goes -- because that is exactly what happened: the monster's action
+ * A CHARM FIRING: the monster's entry, with the mask where its blow would
+ * have been -- because that is exactly what happened: the monster's action
  * was the thing that went wrong for it.
  *
- * The three read differently in the last two slots, and each says what it is:
- * a lost action arrives at the player with nothing in hand, a confusion
- * carries a number back to the monster itself, and a doom ends at the cross.
+ * A lost action has nothing beside the mask, a confusion has the number the
+ * monster did to itself, and a doom ends at the cross.
  */
-export function charmPill(effect: CharmEffect, monster: Monster, damage: number, roll: Roll): string {
+export function charmEntry(effect: CharmEffect, monster: Monster, damage: number, roll: Roll): string {
   const mask = { icon: CHARM_ICON, word: effect.name }
-  const it = monsterIcon(monster)
   const detail = [rollLine('Charm', roll)!, effect.line]
-  switch (effect.outcome) {
-    case 'lostAction':
-      return pill(it, 'it', mask, null, PLAYER, 'you', detail)
-    case 'turnedOnItself':
-      return pill(it, 'it', mask, damage, it, 'itself', [...detail, `Damage: ${damage}, its own blow, and it cannot miss itself`])
-    case 'died':
-      return pill(it, 'it', mask, null, KILLED, 'died', [...detail, `It had ${damage} left`])
+  const said = () => {
+    switch (effect.outcome) {
+      case 'lostAction':
+        return [event(mask, null, detail)]
+      case 'turnedOnItself':
+        return [event(mask, damage, [...detail, `Damage: ${damage}, its own blow, and it cannot miss itself`])]
+      case 'died':
+        return [event(mask, null, detail), event({ icon: KILLED, word: 'died' }, null, [`It had ${damage} left`])]
+    }
   }
+  return actionEntry('monster', monster, said())
 }
 
-/**
- * TAKING AIM: the one action that does nothing now, said in the same shape as
- * everything that does.
- */
-export function preparePill(monster: Monster, detail: readonly string[] = []): string {
-  return pill(PLAYER, 'you', { icon: PREPARE_ICON, word: 'take aim at' }, null, monsterIcon(monster), 'it', detail)
+/** TAKING AIM: the one action that does nothing now. */
+export function prepareEvent(detail: readonly string[] = []): string {
+  return event({ icon: PREPARE_ICON, word: 'took aim' }, null, detail)
 }
 
 /**
  * ACTIONS TAKEN AWAY, by a spell, a prepared blow or a class move, from either
- * side. ONE glyph for all of them, because they are one thing happening. The
- * pill runs from whoever took them to whoever lost them.
+ * side. ONE glyph for all of them, because they are one thing happening.
+ * `isReply` where the side that was attacked took them from the attacker.
  */
 export const STUN_ICON = 'fa-solid fa-ban'
 
-export function stunPill(monster: Monster, source: 'player' | 'monster', taken: number, roundOver: boolean): string {
-  const action = { icon: STUN_ICON, word: roundOver ? 'ended the round of' : 'stunned' }
-  const detail = [roundOver
-    ? `Every action ${source === 'player' ? 'it' : 'you'} had left is spent`
-    : `${taken} action${taken === 1 ? '' : 's'} lost`]
-  return source === 'player'
-    ? pill(PLAYER, 'you', action, null, monsterIcon(monster), 'it', detail)
-    : pill(monsterIcon(monster), 'it', action, null, PLAYER, 'you', detail)
+export function stunEvent(loser: Side, taken: number, roundOver: boolean, isReply = false): string {
+  const glyph = icon(STUN_ICON, roundOver ? 'ended the round' : 'stunned')
+  return withDetail(isReply ? `${icon(REPLY, 'in reply')} ${glyph}` : glyph, [roundOver
+    ? `Every action ${loser === 'monster' ? 'it' : 'you'} had left is spent`
+    : `${taken} action${taken === 1 ? '' : 's'} lost`])
 }

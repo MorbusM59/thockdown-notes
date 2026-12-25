@@ -15,7 +15,7 @@ import { activeGame, profileOf, withTuning, type GameSave } from '@thockdown/adv
 import { sanitizeGameSave } from '@thockdown/adventure/save'
 import { useAdventureEscapeMenu } from '@thockdown/adventure/useAdventureEscapeMenu'
 import type { EscapeMenuMode } from '@thockdown/interaction/escapeMenu/escapeMenuContract'
-import { narrationText, parseNarration, splitNarration } from '@thockdown/interaction/escapeMenu/narrationMarkup'
+import { narrationPills, narrationText, parseNarration } from '@thockdown/interaction/escapeMenu/narrationMarkup'
 import { NarrationSpans } from '@thockdown/interaction/escapeMenu/NarrationSpans'
 import { CHIP } from '@thockdown/visualizer/soundkeeper/dockPieces'
 import { DividerEntry } from './DividerEntry'
@@ -103,7 +103,7 @@ function QuestDashboard({ mode, save, commit, failed, onLeave, backRef }: {
   const { strip, gauges, readouts } = status
   const tab = TABS.find((candidate) => candidate.page === page)
   // The game tells it newest first, for a bar read from its head; a page read down to the choices tells it in order.
-  const story = status.narration.map(splitNarration).reverse()
+  const story = status.narration.map(narrationPills).reverse()
   const holdings = page === 'items' ? strip?.leading : strip?.trailing
   useEffect(() => scroll.current ? installTouchScroll(scroll.current) : undefined, [])
   // The adventure is read from its end, where the choices are; every other
@@ -229,10 +229,8 @@ function QuestDashboard({ mode, save, commit, failed, onLeave, backRef }: {
         {failed && <strong role="alert">Could not save. Your last action was cancelled.</strong>}
         {page === 'adventure' && <>
           {story.length > 0 && <OptionsFixedSection className="quest-story" heading={status.identity || status.title} iconClass="fa-scroll">
-            {story.length === 1 && story[0].detail.length === 0 ? <Lines lines={[story[0].line]} />
-              : story.map(({ line, detail }, i) => <DividerEntry key={i} title={<Line line={line} />}>
-                {detail.length > 0 && <div className="quest-lines quest-working">{detail.map((row, at) => <div key={at}>{row}</div>)}</div>}
-              </DividerEntry>)}
+            {story.length === 1 && story[0].length === 1 && story[0][0].detail.length === 0 ? <Lines lines={[story[0][0].line]} />
+              : story.map((pills, i) => <DividerEntry key={i} title={<Pills pills={pills} />}><Working pills={pills} /></DividerEntry>)}
           </OptionsFixedSection>}
           {current && <OptionsFixedSection heading="Choices" iconClass="fa-circle-dot">
             <div aria-live="polite">
@@ -284,6 +282,26 @@ function QuestDashboard({ mode, save, commit, failed, onLeave, backRef }: {
 /** The lines under an entry's divider; none leaves the divider alone. */
 function Lines({ lines }: { lines: readonly string[] | undefined }) {
   return lines?.length ? <div className="quest-lines">{lines.map((line, i) => <Line key={i} line={line} />)}</div> : null
+}
+
+type Pill = ReturnType<typeof narrationPills>[number]
+
+/** One entry of the story: a line of prose as it is, an action as who acted and each thing that came of it. */
+function Pills({ pills }: { pills: readonly Pill[] }) {
+  if (pills.length === 1) return <Line line={pills[0].line} />
+  return <div className="quest-pills">{pills.map(({ line }, i) => <div key={i} className="quest-pill"><Line line={line} /></div>)}</div>
+}
+
+/** The arithmetic behind an entry. Several pills with some are told apart by the pill each belongs to. */
+function Working({ pills }: { pills: readonly Pill[] }) {
+  const worked = pills.filter(({ detail }) => detail.length > 0)
+  if (!worked.length) return null
+  return <div className="quest-lines quest-working">
+    {worked.map(({ line, detail }, i) => <div key={i} className="quest-working-pill">
+      {worked.length > 1 && <Line line={line} />}
+      <div>{detail.map((row, at) => <div key={at}>{row}</div>)}</div>
+    </div>)}
+  </div>
 }
 
 /** A button that says what it does: the app's own chip, as wide as its text needs. */

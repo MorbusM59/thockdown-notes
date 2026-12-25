@@ -5,9 +5,9 @@
 // for prose: bold for the action, italic for the outcome, both for a figure.
 //
 // It also carries ICONS, because one of them says what a sentence of prose
-// would. A combat pill is `[who] [what] [how much] [to whom]` in glyphs and
-// a number -- four symbols the reader learns once, against a line they have
-// to re-read every round. Both live in ONE string because narration is
+// would. A combat action is who acted, then a pill for each thing that
+// came of it: a glyph and a number, learned once, against a line they have to
+// re-read every round. Both live in ONE string because narration is
 // persisted state (model/gameState.ts) and a structured pill would be a
 // second serialisation format for the same sentence.
 //
@@ -157,4 +157,22 @@ export function splitNarration(entry: string): { line: string; detail: string[] 
 export function withDetail(line: string, detail: readonly string[]): string {
   const rows = detail.filter((row) => row.trim().length > 0)
   return rows.length > 0 ? [line, ...rows].join('\n') : line
+}
+
+/**
+ * AN ENTRY CAN BE SEVERAL PILLS: who acted, then each thing that came of it,
+ * read left to right. A blank line stands between two pills, which
+ * `withDetail` never writes inside one, so an entry stays a plain string and
+ * an entry of one pill is exactly what it always was.
+ *
+ * Every host draws an entry through `narrationPills`. The entry, not the
+ * pill, is what a history counts and orders: one thing that happened.
+ */
+export function joinPills(pills: readonly string[]): string {
+  return pills.join('\n\n')
+}
+
+/** The pills of an entry, each split into its line and its working. */
+export function narrationPills(entry: string): { line: string; detail: string[] }[] {
+  return entry.split('\n\n').map(splitNarration)
 }

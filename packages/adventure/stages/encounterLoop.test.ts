@@ -4,7 +4,7 @@ import { BASE_STAT_CAP, STAT_KEYS } from '../model/stats'
 import { NO_ARMOR } from '../model/armor'
 
 import { catalogFor, rolledPool, THOCKQUEST } from '../content'
-import { choose, currentScreen, enterEntryScreen, enterInterlude, type DirectorDeps } from '../core/director'
+import { buildContext, choose, currentScreen, enterEntryScreen, enterInterlude, type DirectorDeps } from '../core/director'
 import {
   activeGame, applyEffects, emptySave, profileOf, runTuning, withTrueMode, withTuning, type GameSave,
 } from '../model/gameState'
@@ -17,6 +17,7 @@ import { LEVEL_ENCOUNTER_COUNT } from '../model/encounterOffers'
 import { resolveProfile } from '../model/modifiers'
 import { lootStage } from './loot'
 import { encounterSelectStage } from './encounterSelect'
+import { narrationText, parseNarration } from '@thockdown/interaction/escapeMenu/narrationMarkup'
 import { sanitizeGameSave } from '../save'
 import { famePointsAvailable } from '../model/gold'
 import { omenHealAmount } from '../model/specialEvents'
@@ -112,6 +113,28 @@ describe('an encounter, end to end', () => {
 })
 
 describe('the loot stage', () => {
+  it('never offers what the run is carrying, the item taken a screen ago included', () => {
+    let taken = 0
+    for (let seed = 1; seed <= 30; seed += 1) {
+      const run = applyEffects(createdRun({ seed }), [{ kind: 'setRegion', regionId: THOCKQUEST.regions[seed % 6].id }], THOCKQUEST, NOW)
+      const entered = lootStage.enter({ screensLeft: 8, motes: 1, offersLoot: true }, buildContext(run, DEPS), seed)
+      let save: GameSave = { ...run, director: { ...run.director, rng: seed, stack: [{ stageId: 'loot', state: entered.state }] } }
+      for (let screen = 0; screen < 8; screen += 1) {
+        const offered = currentScreen(save, DEPS)!.choices.map((choice) => choice.id).filter((id) => id.startsWith('loot:item:'))
+        const held = buildContext(save, DEPS).held.map((modifier) => `loot:item:${modifier.id}`)
+        expect(offered.filter((id) => held.includes(id)), `seed ${seed}, screen ${screen}`).toEqual([])
+        if (offered.length === 0) break
+        save = choose(save, offered[0], DEPS, NOW).save
+        // Hands full: give up the oldest.
+        const drop = currentScreen(save, DEPS)!.choices.find((choice) => choice.id.startsWith('drop:'))
+        if (drop) save = choose(save, drop.id, DEPS, NOW).save
+        taken += 1
+        if (currentScreen(save, DEPS)!.stageId !== 'loot') break
+      }
+    }
+    expect(taken).toBeGreaterThan(100)
+  })
+
   /** Runs an encounter's spoils directly: the walk cannot win a fight at current tuning. */
   function lootRun(screens: number, motes: number, seed: number) {
     const save = enterEntryScreen(emptySave(seed), DEPS, NOW)
@@ -260,22 +283,23 @@ describe('the level counts to ten', () => {
     expect(new Set(ways.map((choice) => choice.id)).size).toBe(2)
   })
 
-  it('previews the next boss draw without recording a track or breaking a tie', () => {
+  it('says what the monsters of a track bring to a fight, and nothing about the boss', () => {
     const base = atEncounter(4)
-    const game = { ...base.game!, trackedPools: ['beasts', 'beasts', 'undead'] as const }
-    const show = (encounterIndex: number) => encounterSelectStage.present(
-      { trackIds: ['beasts', 'undead', 'spirits'] },
-      { ...base, game: { ...game, encounterIndex } },
-    ).choices
-    const choices = show(4)
-    expect(choices.map((choice) => choice.detail?.lines)).toEqual([
-      ['Mini boss at 5', 'Beasts ×3, leading'],
-      ['Mini boss at 5', 'Undead ×2, tied'],
-      ['Mini boss at 5', 'Spirits ×1, behind'],
-    ])
-    expect(choices[1].detail?.more?.[0]).toContain('Beasts, Undead')
-    expect(show(6)[0].detail?.lines[0]).toBe('Mini boss at 9')
-    expect(game.trackedPools).toEqual(['beasts', 'beasts', 'undead'])
+    const [undead, spirits] = encounterSelectStage.present({ trackIds: ['undead', 'spirits'] }, base).choices
+    expect(spirits.detail?.lines).toEqual(['All: low Damage, low Health'])
+    expect(undead.detail?.lines[0]).toMatch(/^Often: low Health/)
+    // Every monster of the pool by name, with everything it does.
+    const words = (lines: readonly string[] = []) => lines.map((line) => narrationText(parseNarration(line)))
+    expect(words(undead.detail?.more).map((line) => line.split(' ')[0])).toEqual(['Wraith', 'Ghoul', 'Shade', 'Lich'])
+    expect(words(spirits.detail?.split?.lines)).toEqual(['All: low Damage, low Health', 'Imp +75% Actions', 'Wisp +60% to Dodge'])
+    expect(JSON.stringify([undead, spirits])).not.toMatch(/boss/i)
+  })
+
+  it('leads every monster with something it is good at, which is what sets it apart', () => {
+    for (const species of THOCKQUEST.species.filter((one) => !one.playable)) {
+      const first = species.effects[0]
+      expect('percent' in first ? first.percent : 'amount' in first ? first.amount : 0, species.id).toBeGreaterThan(0)
+    }
   })
 
   it("offers only as many track choices as the player's perception allows", () => {

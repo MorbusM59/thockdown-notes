@@ -15,6 +15,8 @@
 //   * Every species should be answerable. A thing that is only stronger is a
 //     tier; a species is a thing that is stronger at SOMETHING, and the
 //     interesting ones pay for it.
+//   * What a monster is KNOWN FOR comes first in its effects: the tracking
+//     screen names that one as what sets it apart (model/poolTraits.ts).
 //   * The noun is the MIDDLE word of a monster's name, so it has to read
 //     between an adjective and a class: "Dashing Orc Bruiser".
 //
@@ -227,9 +229,9 @@ export const SPECIES: readonly Species[] = [
     icon: 'fa-solid fa-ghost',
     encounterPool: 'undead',
     effects: [
-      // Nothing to armour and nothing to hit.
-      { kind: 'noDecayingArmor' },
+      // Nothing to hit and nothing to armour.
       { kind: 'derivedPercent', derived: 'dodgeChance', percent: 0.45 },
+      { kind: 'noDecayingArmor' },
       { kind: 'derivedPercent', derived: 'maxHitPoints', percent: -0.35 },
     ],
   },

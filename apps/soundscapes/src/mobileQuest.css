@@ -22,10 +22,28 @@
   text-transform: none;
   letter-spacing: normal;
 }
+/* An action: who acted, then each thing that came of it, a pill each. */
+.quest-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-regular);
+}
+.quest-pill {
+  padding: 0 var(--spacing-regular);
+  border: 1px solid color-mix(in srgb, currentColor 30%, transparent);
+  border-radius: var(--border-radius-small);
+}
 /* The arithmetic behind a line of the fight's log: the desktop's tooltip. */
 .quest-working {
   font-size: 0.85em;
   opacity: 0.7;
+}
+.quest-working-pill {
+  display: flex;
+  gap: var(--spacing-regular);
+}
+.quest-working-pill > [role='text'] {
+  flex: 0 0 4.5em;
 }
 
 /* The choices, two to a row, each its icon and its name. */

@@ -4,7 +4,7 @@ import { THOCKQUEST } from '../content'
 import { choose, currentScreen, enterEntryScreen, type DirectorDeps } from '../core/director'
 import { activeGame, applyEffects, emptySave, type GameSave } from '../model/gameState'
 import { ROOT_STAGE_ID, STAGES } from '.'
-import { parseNarration } from '@thockdown/interaction/escapeMenu/narrationMarkup'
+import { narrationPills, parseNarration } from '@thockdown/interaction/escapeMenu/narrationMarkup'
 import { SPELLS } from '../model/spells'
 import { withVectors, GAME_EXIT_CHOICE } from '../testing/run'
 
@@ -202,7 +202,7 @@ describe('magic, as the ring offers it', () => {
       const after = currentScreen(save, DEPS)
       if (!after) break
       const ticks = after.narration.filter(
-        (entry) => glyphs(entry).includes('fa-solid fa-disease') && /\*\*\d+\*\*/.test(entry.split('\n')[0]),
+        (entry) => glyphs(entry).includes('fa-solid fa-disease') && narrationPills(entry).some(({ line }) => line.includes('fa-disease') && /\*\*\d+\*\*/.test(line)),
       ).length
       worst = Math.max(worst, ticks)
     }
@@ -246,7 +246,7 @@ describe('the fire answers the monster, not the round', () => {
 
       const after = currentScreen(save, DEPS)
       if (!after) break
-      // The fire's pill sits directly on top of the charm's, because the
+      // The fire's entry sits directly on top of the charm's, because the
       // charm spent the action and the fire answered it.
       const head = after.narration[0] ?? ''
       const behind = after.narration[1] ?? ''

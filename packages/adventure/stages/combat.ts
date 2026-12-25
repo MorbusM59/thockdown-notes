@@ -6,7 +6,7 @@
 // choice the player makes, their own offensively and the monster's
 // reactively, so the stage must come to rest between each of them.
 //
-// THE ROUND'S LOG IS THIS STAGE'S OWN. Every action prepends a pill to it
+// THE ROUND'S LOG IS THIS STAGE'S OWN. Every action prepends an entry to it
 // (combatLog.ts) and the next round opens by cutting it back to a single
 // status pill, so the bar carries exactly one round of history, newest at the
 // head. It lives in stage state rather than in the director because WHEN a
@@ -55,8 +55,8 @@ import { poisonDamage } from '../model/tactics'
 import { damageFrom } from '../model/monsters'
 import { PREPARE_ICON, prepareLines, resolvePreparedAttack, riderToCome } from '../model/prepare'
 import {
-  blowDetail, blowsWithThorns, charmPill, charmStatusPill, killPill, monsterAttackPill, playerAttackPill, poisonPill,
-  counterPill, ENCOUNTER_INTRO, preparePill, spellPill, statusPill, stunPill,
+  actionEntry, blowDetail, blowEvents, charmEntry, charmStatusPill, counterEvent, ENCOUNTER_INTRO, killEntry,
+  monsterBlowEvent, playerBlowEvent, poisonEntry, prepareEvent, spellEvent, statusPill, stunEvent,
 } from './combatLog'
 import type { Monster } from '../model/monsters'
 import { monsterFor, monsterName, offerFromJson, offerToJson, vectorsOf } from './encounter'
@@ -340,7 +340,7 @@ function armNextAction(
       return {
         kind: 'charmed',
         round: state,
-        entry: charmPill(effect, monster, damage, roll),
+        entry: charmEntry(effect, monster, damage, roll),
         damage,
         rng: charmed.rng,
       }
@@ -422,22 +422,22 @@ function recordChanges(before: RoundState, after: RoundState): Effect[] {
 }
 
 /**
- * The actions the monster lost to what the player just did, as a pill, read
+ * The actions the monster lost to what the player just did, as an event, read
  * off the round rather than off the move or the spell: it says what was taken,
  * and nothing where there was nothing left to take. `before` counts the
  * monster's own action as spent already where it was the one acting.
  */
-function stunsOn(monster: Monster, before: RoundState, after: RoundState): string[] {
+function stunsOn(monster: Monster, before: RoundState, after: RoundState, isReply = false): string[] {
   const left = monsterActionsLeft({ ...before, monsterDamageTaken: after.monsterDamageTaken }, monster)
   const taken = after.monsterActionsSpent - before.monsterActionsSpent
-  return taken > 0 && left > 0 ? [stunPill(monster, 'player', Math.min(taken, left), taken >= left)] : []
+  return taken > 0 && left > 0 ? [stunEvent('monster', Math.min(taken, left), taken >= left, isReply)] : []
 }
 
 /** The same for the actions the player lost to the monster's move. */
-function stunsOnPlayer(monster: Monster, derived: DerivedStats, before: RoundState, after: RoundState): string[] {
+function stunsOnPlayer(derived: DerivedStats, before: RoundState, after: RoundState): string[] {
   const left = playerActionsLeft(before, derived)
   const taken = after.playerActionsSpent - before.playerActionsSpent
-  return taken > 0 && left > 0 ? [stunPill(monster, 'monster', Math.min(taken, left), taken >= left)] : []
+  return taken > 0 && left > 0 ? [stunEvent('player', Math.min(taken, left), taken >= left)] : []
 }
 
 /**
@@ -541,11 +541,11 @@ function payPoison(
   const pills: string[] = []
   if (onMonster > 0) {
     next = { ...next, monsterDamageTaken: next.monsterDamageTaken + onMonster }
-    pills.push(poisonPill(monster, onMonster, 'player'))
+    pills.push(poisonEntry(monster, onMonster, 'player'))
   }
   if (onPlayer > 0) {
     next = { ...next, playerHitPoints: Math.max(0, next.playerHitPoints - onPlayer) }
-    pills.push(poisonPill(monster, onPlayer, 'monster'))
+    pills.push(poisonEntry(monster, onPlayer, 'monster'))
   }
   // Newest first, as every other end-of-round payout reads.
   return { round: next, pills: pills.reverse(), damage: onMonster }
@@ -701,7 +701,7 @@ function advanceFight(options: FightAction): FightStep {
     const burned = igniteTick(round, derived)
     if (!burned.tick) return
     round = burned.state
-    say([spellPill(burned.tick.spell, monster, burned.tick.damage, burned.tick.detail)])
+    say([actionEntry('player', monster, [spellEvent(burned.tick.spell, burned.tick.damage, burned.tick.detail)])])
     struck = burned.tick.damage
   }
 
@@ -764,7 +764,7 @@ function advanceFight(options: FightAction): FightStep {
           round = ticked.state
           // Newest first, so the last thing that happened reads first.
           const pills = ticked.ticks
-            .map((tick) => spellPill(tick.spell, monster, tick.damage, tick.detail))
+            .map((tick) => actionEntry('player', monster, [spellEvent(tick.spell, tick.damage, tick.detail)]))
             .reverse()
           say(pills)
           struck = ticked.ticks[ticked.ticks.length - 1].damage
@@ -898,7 +898,7 @@ function settleFight({ state, before, monster, context }: FightAction, step: Fig
         // The last blow, carried across the boundary that spends the round's
         // log -- the spoils screen shows it behind its own line.
         finalAction: fresh,
-        killPill: ending === 'monstersDefeated' && struck > 0 ? killPill(monster, struck) : null,
+        killPill: ending === 'monstersDefeated' && struck > 0 ? killEntry(monster, struck) : null,
       },
       effects,
       rng: reward.rng,
@@ -1237,7 +1237,7 @@ export const combatStage: StageModule = {
         round: { ...round, prepared: round.prepared + 1, playerActionsSpent: round.playerActionsSpent + 1 },
         monster,
         context,
-        entries: [preparePill(monster, prepareLines(context.profile.stats, riderToCome(context.profile.stats), round.prepared + 1))],
+        entries: [actionEntry('player', monster, [prepareEvent(prepareLines(context.profile.stats, riderToCome(context.profile.stats), round.prepared + 1))])],
         rng,
       })
     }
@@ -1270,20 +1270,19 @@ export const combatStage: StageModule = {
         round: aimed.state,
         monster,
         context,
-        // NEWEST FIRST, and in the order they happened: the swings, then the
-        // stagger, then the spell that rode along.
-        entries: [
+        // In the order they happened: the swings, then the stagger, then the
+        // spell that rode along.
+        entries: [actionEntry('player', monster, [
+          ...blowEvents(aimed.blows, playerBlowEvent),
+          ...stunsOn(monster, round, aimed.state),
           ...(aimed.rider
-            ? [spellPill(
+            ? [spellEvent(
                 aimed.rider.spell,
-                monster,
                 aimed.rider.blows.reduce((sum, blow) => sum + blow.damage, 0),
                 aimed.rider.blows.flatMap((blow) => blowDetail(blow)),
               )]
             : []),
-          ...stunsOn(monster, round, aimed.state),
-          ...blowsWithThorns(aimed.blows, (blow) => playerAttackPill(monster, blow, move?.name), monster, 'monster'),
-        ],
+        ], move?.name)],
         rng: aimed.rng,
       })
     }
@@ -1307,13 +1306,13 @@ export const combatStage: StageModule = {
         round: attack.state,
         monster,
         context,
-        // ONE PILL PER BLOW, newest first -- a move that strikes three times
-        // is three things that happened, and a single pill summing them would
-        // hide which of them missed.
-        entries: [
+        // ONE EVENT PER BLOW -- a move that strikes three times is three
+        // things that happened, and a single figure summing them would hide
+        // which of them missed.
+        entries: [actionEntry('player', monster, [
+          ...blowEvents(attack.blows, playerBlowEvent),
           ...stunsOn(monster, round, attack.state),
-          ...blowsWithThorns(attack.blows, (blow) => playerAttackPill(monster, blow, move?.name), monster, 'monster'),
-        ],
+        ], move?.name)],
         rng: attack.rng,
       })
     }
@@ -1337,21 +1336,20 @@ export const combatStage: StageModule = {
         round: cast.state,
         monster,
         context,
-        // ONE PILL however many times a bolt leapt: the reader wants what the
+        // ONE EVENT however many times a bolt leapt: the reader wants what the
         // cast was worth, and four pills of the same glyph would bury the
         // round's other news under one action's bookkeeping.
-        entries: [
-          ...stunsOn(monster, round, cast.state),
-          spellPill(
+        entries: [actionEntry('player', monster, [
+          spellEvent(
             spell,
-            monster,
             cast.blows.length > 0 ? dealt : null,
             // The spell's own working, then each blow's. A cast that only
             // laid a condition on has no blow to explain and says what the
             // condition now comes to instead.
             [...cast.detail, ...cast.blows.flatMap((blow) => blowDetail(blow))],
           ),
-        ],
+          ...stunsOn(monster, round, cast.state),
+        ])],
         rng: cast.rng,
       })
     }
@@ -1399,15 +1397,15 @@ export const combatStage: StageModule = {
         round: answer.state,
         monster,
         context,
-        // NEWEST FIRST: the counter answered the blow, so it goes above it.
-        entries: [
-          ...(answer.counter ? [counterPill(monster, answer.counter, defenceMove?.name)] : []),
-          ...stunsOn(monster, { ...round, monsterActionsSpent: round.monsterActionsSpent + 1 }, answer.state),
-          ...stunsOnPlayer(monster, acting.derived, round, answer.state),
+        // The monster's action, then what the player gave back for it.
+        entries: [actionEntry('monster', monster, [
           ...(answer.blows.length > 0
-            ? blowsWithThorns(answer.blows, (blow) => monsterAttackPill(monster, defence, blow, answer.escaped, answer.pursuit, monsterArmed.move?.name), monster, 'player')
-            : [monsterAttackPill(monster, defence, answer.blow, answer.escaped, answer.pursuit, monsterArmed.move?.name)]),
-        ],
+            ? blowEvents(answer.blows, (blow) => monsterBlowEvent(defence, blow, answer.escaped, answer.pursuit))
+            : [monsterBlowEvent(defence, answer.blow, answer.escaped, answer.pursuit)]),
+          ...stunsOnPlayer(acting.derived, round, answer.state),
+          ...stunsOn(monster, { ...round, monsterActionsSpent: round.monsterActionsSpent + 1 }, answer.state, true),
+          ...(answer.counter ? [counterEvent(answer.counter, defenceMove?.name)] : []),
+        ], monsterArmed.move?.name)],
         rng: answer.rng,
         // The fire bites after it moves, and `stepFight` is the one place
         // that knows -- see `burn` there.

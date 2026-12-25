@@ -4,7 +4,7 @@ import { usePillStripScroll } from '../shared/usePillStripScroll'
 import { typingSoundManager } from '../sound/TypingSoundManager'
 import { TAB_KEY_VOICE } from '../sound/keyVoices'
 import { NarrationSpans } from '@thockdown/interaction/escapeMenu/NarrationSpans'
-import { DETAIL_SEPARATOR, narrationText, parseNarration, splitNarration } from '@thockdown/interaction/escapeMenu/narrationMarkup'
+import { DETAIL_SEPARATOR, narrationPills, narrationText, parseNarration } from '@thockdown/interaction/escapeMenu/narrationMarkup'
 import type { EscapeMenuCellDetail, EscapeMenuChromeMeter, EscapeMenuChromePill,
   EscapeMenuChromeToggle, EscapeMenuModeChrome, EscapeMenuReadout } from '@thockdown/interaction/escapeMenu/escapeMenuContract'
 
@@ -91,15 +91,14 @@ function ReadoutGroup({ entries, label, side }: { entries: EscapeMenuReadout[]; 
 }
 
 /**
- * ONE narration entry: the pill, with the line's markup rendered inside it.
+ * ONE pill of a narration entry, with the line's markup rendered inside it.
  *
  * `is-inert` is the one difference from a chapter pill: a chapter pill is
  * something you press, and every gesture a mode has is in the ring.
  */
-function EscapeMenuNarrationPill({ entry }: { entry: string }) {
+function EscapeMenuNarrationPill({ line, detail }: { line: string; detail: readonly string[] }) {
   // The pill shows the LINE; anything behind it is the arithmetic, and lands
-  // in the tooltip under the words (narrationMarkup.ts's `splitNarration`).
-  const { line, detail } = splitNarration(entry)
+  // in the tooltip under the words (narrationMarkup.ts's `narrationPills`).
   const words = narrationOf(line)
   return (
     // The words, on the pill itself: the spans below are glyphs and figures,
@@ -236,8 +235,8 @@ export function EscapeMenuChromeBarRow({ status, comparison }: {
             ref={strip.ref}
             onScroll={strip.onScroll}
           >
-            {entries.map((entry, index) => (
-              <EscapeMenuNarrationPill key={`${index}:${entry}`} entry={entry} />
+            {entries.flatMap(narrationPills).map(({ line, detail }, index) => (
+              <EscapeMenuNarrationPill key={`${index}:${line}`} line={line} detail={detail} />
             ))}
           </div>
         </div>

@@ -43,7 +43,7 @@ function inAFight(seed: number, charisma: number): GameSave {
 
 /**
  * The ROUND'S pill -- the mask and a count, and nothing else. A charm FIRING
- * carries the same glyph in a four-part pill, so "has a mask in it" is not
+ * carries the same glyph in an action's pills, so "has a mask in it" is not
  * the question.
  */
 const isCharmStatus = (entry: string) => glyphs(entry).length === 1 && glyphs(entry)[0] === CHARM_ICON
@@ -108,7 +108,7 @@ describe('charm, as the bar tells it', () => {
     expect(pressesToDefend(6)).toBeLessThan(pressesToDefend(0))
   })
 
-  it('shows a charm that fired in the four-part shape, with the mask where the action goes', () => {
+  it('shows a charm that fired under the monster it caught, with the mask as what came of it', () => {
     let fired: string | null = null
     for (const seed of [4242, 31337, 7, 99, 1234]) {
       let save = inAFight(seed, 6)

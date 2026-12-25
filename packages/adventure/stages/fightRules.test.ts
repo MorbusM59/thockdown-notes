@@ -6,7 +6,7 @@
 // So these ask the stage itself, by its real `enter`, `present` and `resolve`.
 
 import { describe, expect, it } from 'vitest'
-import { narrationText, parseNarration } from '@thockdown/interaction/escapeMenu/narrationMarkup'
+import { narrationPills, narrationText, parseNarration } from '@thockdown/interaction/escapeMenu/narrationMarkup'
 
 import { buildContext, choose, currentScreen, enterInterlude } from '../core/director'
 import type { JsonObject } from '../core/json'
@@ -22,7 +22,7 @@ import { NO_TACTICS } from '../model/tactics'
 import { blockOf, testMonster } from '../testing/monster'
 import { createdRun, DEPS, NOW, withVectors } from '../testing/run'
 import { combatStage } from './combat'
-import { stunPill } from './combatLog'
+import { stunEvent } from './combatLog'
 import { monsterFor, offerFromJson } from './encounter'
 
 const BOSS = { buildId: 'feral', speciesId: 'goblin', classId: 'plain', type: 'boss', count: 1 }
@@ -97,7 +97,7 @@ describe('a character\'s fight rules', () => {
   it('Counter swings back at a blow taken on the defensive', () => {
     const answered = (effects: ModifierEffect[]) => SEEDS.some((seed) => lines(
       combatStage.resolve(asked('monster'), 'defence:defend', fighter(effects), seed),
-    ).some((entry) => plain(entry).startsWith('you hit')))
+    ).some((entry) => entry.includes('fa-solid fa-reply|countered')))
     expect(answered([])).toBe(false)
     expect(answered([{ kind: 'tactic', tactic: 'counter', percent: 1 }])).toBe(true)
   })
@@ -277,7 +277,8 @@ describe('a fight between two questions', () => {
     const state = asked('player', { playerActionsSpent: context.profile!.derived.actionsPerRound - 1, monsterActionsSpent: 99 }, { playerMove: 'juggler:cascade' })
     const { round, log } = after(state, 'combat:attack', context, 7)
     expect(round?.roundNumber).toBe(2)
-    expect(log.filter((entry) => plain(entry).includes('Cascade'))).toHaveLength(4)
+    const cascade = log.map(narrationPills).find(([attacker]) => attacker.detail.includes('Cascade'))
+    expect(cascade?.slice(1)).toHaveLength(4)
   })
 
   it('rolls the next Dodge with the Health the last blow left', () => {
@@ -365,17 +366,16 @@ describe('a prepared attack', () => {
     const state = asked('player', { prepared: 1 }, { playerMove: 'juggler:cascade' })
     expect(combatStage.present(state, context).choices.map((choice) => choice.label).join()).toContain('Cascade')
     const next = combatStage.resolve(state, 'combat:attack', context, 7)
-    expect(lines(next).filter((entry) => plain(entry).includes('Cascade')).length).toBeGreaterThanOrEqual(4)
+    expect(lines(next).map(narrationPills).some(([attacker, ...blows]) => attacker.detail.includes('Cascade') && blows.length >= 4)).toBe(true)
   })
 })
 
-describe('the pill for lost actions', () => {
-  it('runs from whoever took them to whoever lost them', () => {
-    const monster = testMonster({ stats: blockOf({ might: 1 }), against: blockOf() })
-    const mine = plain(stunPill(monster, 'player', 1, false))
-    const theirs = plain(stunPill(monster, 'monster', 1, true))
-    expect(mine.indexOf('you')).toBeLessThan(mine.indexOf('it'))
-    expect(theirs.indexOf('it')).toBeLessThan(theirs.indexOf('you'))
+describe('the event for lost actions', () => {
+  it('leads with the reply arrow only where the attacked side took them', () => {
+    const said = (event: string) => plain(narrationPills(event)[0].line)
+    expect(said(stunEvent('monster', 1, false))).toBe('stunned')
+    expect(said(stunEvent('player', 1, true))).toBe('ended the round')
+    expect(said(stunEvent('monster', 1, false, true))).toBe('in reply stunned')
   })
 })
 

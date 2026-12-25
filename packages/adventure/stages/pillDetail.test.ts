@@ -5,7 +5,7 @@ import { choose, currentScreen, enterEntryScreen, type DirectorDeps } from '../c
 import { activeGame, applyEffects, emptySave, profileOf, type GameSave } from '../model/gameState'
 import { SPREAD_PIVOT } from '../model/damageRoll'
 import { ROOT_STAGE_ID, STAGES } from '.'
-import { splitNarration } from '@thockdown/interaction/escapeMenu/narrationMarkup'
+import { narrationPills } from '@thockdown/interaction/escapeMenu/narrationMarkup'
 import { withVectorsOnly, GAME_EXIT_CHOICE } from '../testing/run'
 
 const DEPS: DirectorDeps = {
@@ -52,7 +52,7 @@ function inAFight(seed: number, stats: Partial<Record<'intellect' | 'charisma' |
   throw new Error('never reached a fight')
 }
 
-const detailOf = (entry: string) => splitNarration(entry).detail
+const detailOf = (entry: string) => narrationPills(entry).flatMap(({ detail }) => detail)
 
 /**
  * The same run, with EFFECTIVE Perception sitting exactly on the damage
@@ -123,7 +123,7 @@ describe('what a pill says when you hover it', () => {
         expect(landed).toBeDefined()
         applied = detailOf(landed!)
         // No number on the pill itself.
-        expect(splitNarration(landed!).line).not.toMatch(/\*\*\d+\*\*/)
+        expect(narrationPills(landed!).map(({ line }) => line).join(' ')).not.toMatch(/\*\*\d+\*\*/)
         expect(applied.some((row) => row.includes('stack(s)'))).toBe(true)
         continue
       }

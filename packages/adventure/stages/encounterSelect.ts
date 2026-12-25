@@ -27,8 +27,9 @@
 
 import { regionOf } from '../content'
 import type { JsonObject } from '../core/json'
-import type { StageModule } from '../core/stage'
-import { trackStanding, MINI_BOSS_ENCOUNTERS, BOSS_ENCOUNTER, ENCOUNTER_TRACKS, monsterPools, buildEncounterOffers, fixedTypeAt, LEVEL_ENCOUNTER_COUNT, mostSelectedEncounterPool, trackChoicesFor } from '../model/encounterOffers'
+import type { StageContext, StageModule } from '../core/stage'
+import { ENCOUNTER_TRACKS, monsterPools, buildEncounterOffers, fixedTypeAt, LEVEL_ENCOUNTER_COUNT, mostSelectedEncounterPool, trackChoicesFor } from '../model/encounterOffers'
+import { fullLine, sharedTraits, signatureLine, speciesInPool } from '../model/poolTraits'
 import { ENCOUNTER_POOL_IDS, MONSTER_TYPE_WORD } from '../model/vectors'
 import {
   iconFor, monsterCellLabel, monsterDetail, monsterFor, offerFromJson, offerToJson,
@@ -89,18 +90,20 @@ export function restLines(heal: number): string[] {
 
 type Track = (typeof ENCOUNTER_TRACKS)[number]
 
-function trackPreview(track: Track, history: readonly Track['id'][], rank: string, next: number) {
-  const { counts, candidates } = trackStanding([...history, track.id])
-  const leads = candidates.includes(track.id)
-  const standing = !leads ? 'behind' : candidates.length === 1 ? 'leading' : 'tied'
-  const leaders = ENCOUNTER_TRACKS.filter((entry) => candidates.includes(entry.id))
+/**
+ * What following a track means: what its monsters have in common, and what
+ * each of them does. A host with room below the ring names every monster's
+ * signature there; everything each one does is behind it.
+ */
+function trackPreview(track: Track, context: StageContext) {
+  const species = speciesInPool(context.content.species, track.id)
+  const lines = sharedTraits(species)
+  const more = species.map((one) => fullLine(one, context.describe))
   return {
     title: `Track ${track.label}`,
-    lines: [`${rank} at ${next}`, `${track.label} ×${counts.get(track.id)}, ${standing}`],
-    more: [
-      `After this choice: ${leaders.map((entry) => entry.label).join(', ')} in front.`,
-      'Bosses come from the most tracked group this level. Ties are random.',
-    ],
+    lines,
+    more,
+    split: { lines: [...lines, ...species.map((one) => signatureLine(one, 'concise'))], more, readouts: [] },
   }
 }
 
@@ -229,17 +232,13 @@ export const encounterSelectStage: StageModule = {
       ? ENCOUNTER_TRACKS.filter((track) => trackIds.includes(track.id))
       : ENCOUNTER_TRACKS
 
-    const next = MINI_BOSS_ENCOUNTERS.find((position) => position > encounter) ?? BOSS_ENCOUNTER
-    const rank = next === BOSS_ENCOUNTER ? 'Boss' : 'Mini boss'
-    const history = context.game?.trackedPools ?? []
-
     return {
       screenKey: `encounter:open:${encounter}`,
       choices: tracks.map((track) => ({
         id: `track:${track.id}`,
         label: `Track ${track.label}`,
         icon: track.icon,
-        detail: trackPreview(track, history, rank, next),
+        detail: trackPreview(track, context),
       })),
     }
   },

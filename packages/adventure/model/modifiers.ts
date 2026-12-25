@@ -452,7 +452,7 @@ function signedPercent(fraction: number): string {
 /**
  * HOW MUCH A DESCRIPTION EXPLAINS ITSELF.
  *
- * `verbose` says what changed AND what that means: "+20% to Hit (of your
+ * `verbose` says what changed AND what that means: "+20% to Hit (of
  * misses)" spells out that a chance takes a share of what is left rather
  * than twenty flat points, which is the difference between an item worth
  * taking and an item worth taking twice.
@@ -515,7 +515,7 @@ export function describePercent(key: DerivedKey, percent: number, style: Descrip
 /**
  * "Initial" and "Final", which is what the two round positions ARE.
  *
- * The verbose form is a clause ("on your first action of a round") and reads
+ * The verbose form is a clause ("on the first action of a round") and reads
  * as a condition the reader has to apply; the concise form is an ADJECTIVE on
  * the quantity, which is the same fact in the position a reader already
  * scans. Both name the stat, so neither loses anything.
@@ -582,7 +582,7 @@ export function describeEffect(effect: ModifierEffect, style: DescriptionStyle):
           ? `${signedPercent(effect.percent)} to ${ROUND_POSITION_WORD[effect.position]} ${derivedTerm(effect.derived, style)}`
           : `${signedPercent(effect.percent)} ${ROUND_POSITION_WORD[effect.position]} ${derivedTerm(effect.derived, style)}`
       }
-      return `${describePercent(effect.derived, effect.percent, style)} on your ${effect.position} action of a round`
+      return `${describePercent(effect.derived, effect.percent, style)} on the ${effect.position} action of a round`
     }
     case 'armorSlot':
       return concise ? `${effect.amount} Armor` : `${effect.amount} Armor, worn down as it absorbs`

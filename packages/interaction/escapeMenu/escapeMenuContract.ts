@@ -352,7 +352,8 @@ export interface EscapeMenuModeChrome {
    *
    * Each entry is narrationMarkup.ts's small vocabulary: bold action, italic
    * outcome, and `[fa-solid fa-burst|hit]` where one glyph says what a
-   * sentence would.
+   * sentence would. An entry may hold several pills (`joinPills`), and a host
+   * draws each one with `narrationPills`.
    */
   narration: readonly string[]
   /** Earlier actions, newest first. Each group contains every result of one choice. */

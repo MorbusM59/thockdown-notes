@@ -134,7 +134,9 @@ glyph carries its own word** — the parser will not open an icon without the
 pipe — because a table here mapping icons to nouns is the same
 hand-maintained drift the icon contract test exists to remove. An empty word
 (`[fa-solid fa-left-long|]`) is a DECISION that the glyph adds nothing to
-say, not an omission.
+say, not an omission. An entry may hold SEVERAL PILLS (`joinPills`, read back with
+`narrationPills`), each with its own words and its own detail: a combat action
+is one entry and a pill for each thing that came of it (entry 116).
 
 The chapter bar carries narration and nothing else. It led with a second
 pill naming the run (`Thockquest — Level IV, A remote island`) and that pill
@@ -643,7 +645,9 @@ permanent cell.
 **TRACKING REPLACED HUNTING AND EXPLORING** (`model/encounterOffers.ts`,
 `stages/hunt.ts`): every monster species belongs to one of six ENCOUNTER
 POOLS (`ENCOUNTER_POOL_IDS` in `model/vectors.ts`), the hub offers as many
-tracks as the profile's encounter choices, and following one records the
+tracks as the profile's encounter choices, each previewing what its
+species share and what sets each one apart (entry 116; never what boss it
+leads to), and following one records the
 pool on the run (`trackedPools`, cleared per level) and draws the hunt from
 that pool alone. The level's mini bosses and boss come from the pool tracked
 MOST, ties broken at random — so what a player hunts decides what they
@@ -1201,8 +1205,8 @@ placed at 5, 9 and 10 and the level advancing after ten.
     which ate the gap between the bold action and the italic outcome.
 
 61. **A round SAYS itself in glyphs, and only for as long as it lasts.**
-    Every action prepends one pill — `[who] [what] [how much] [to whom]`
-    (`stages/combatLog.ts`) — and the next round opens by cutting the strip
+    Every action prepends one entry (`stages/combatLog.ts`; its shape is
+    entry 116's) — and the next round opens by cutting the strip
     back to a single status pill: actions and hit points for both sides,
     mirrored around the clash arrows. So the bar holds exactly the round being
     fought, newest first, and never a history no bar could carry. The damage
@@ -1385,8 +1389,8 @@ placed at 5, 9 and 10 and the level advancing after ten.
     long time unchallenged.
 
 73. **THE KILL IS THE LAST LINE OF THE FIGHT, and it is shown on the SPOILS
-    screen** -- `[you] [cross] [damage] [it]`, in the same four-part shape
-    every other combat pill has, behind that screen's own opening line. The
+    screen** -- you, then the cross and the damage, in the same shape every
+    other action has, behind that screen's own opening line. The
     round's log is spent at the boundary (see 61), so the one thing worth
     carrying across it travels as the loot stage's input rather than as
     narration the next stage would overwrite.
@@ -2062,7 +2066,7 @@ placed at 5, 9 and 10 and the level advancing after ten.
     | `+2 Armor to every item after each fight` | `+2 Mending` |
     | `5 Armor, worn down as it absorbs` | `5 Armor` |
     | `-15% Dodge (of your dodges)` | `-15% Dodge` |
-    | `+40% Accuracy (of your misses) on your last action of a round` | `+40% Final Accuracy` |
+    | `+40% Accuracy (of misses) on the last action of a round` | `+40% Final Accuracy` |
     | `+10% Damage per item (3 held: +30%)` | `+30% Damage` |
     | a move's `flavour`, which is a sentence | dropped |
 
@@ -2720,3 +2724,29 @@ placed at 5, 9 and 10 and the level advancing after ten.
      (`stages/profileChanges.ts`): the stat point screen and an exchange of
      gear both ask it, so build, species and gear are in the figure. A stat at
      its cap is not offered.
+
+116. **AN ACTION IS ONE ATTACKER AND THEN WHAT CAME OF IT, A TRACK SHOWS ITS
+     MONSTERS, AND NOTHING CARRIED IS OFFERED** (Joe, 2026-12-25).
+
+     **The attacker is said once.** Every hit of a multi hit carried both
+     fighters' icons, so four blows repeated eight icons that never changed.
+     An action is now one entry of pills (`stages/combatLog.ts`'s
+     `actionEntry`): the attacker's icon, then each event in the order it
+     happened, a glyph and its figure with no fighter in it. What the other
+     side answers with is led by an arrow: the reply arrow for a counter, the
+     double one for thorns. The move's name is on the attacker's tooltip, and
+     each event keeps its own arithmetic. Entries stay newest first; inside one,
+     time runs left to right.
+
+     **A track says what its monsters bring, never what boss it leads to**
+     (`model/poolTraits.ts`): what at least half of the pool share, and what
+     each species is known for, which is its FIRST effect in
+     `content/species.ts`, so a monster leads with what it is good at. The rule
+     that the most tracked pool supplies the bosses is unchanged. The verbose
+     wording names no owner any more ("of misses", "on the first action of a
+     round"), because the same words now describe a monster.
+
+     **The screen after a pick is rolled for the hands as they are after it**
+     (`contextAfter` in `stages/profileChanges.ts`). The spoils' next screen
+     was rolled from what was held before the pick, so the item just taken
+     could be offered again.
