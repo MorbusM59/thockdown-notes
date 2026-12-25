@@ -8,7 +8,7 @@
  * for the tab it was opened from (so the scene draws no exit box); the music
  * plays on.
  */
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useRef, useState } from 'react'
 import { useBeatGridMirror } from '@thockdown/visualizer/beat/useBeatGridMirror'
 import { liveStyleTarget } from '@thockdown/visualizer/shared/liveStyle'
 import { VisualizerScene } from '@thockdown/visualizer/visualizer/VisualizerScene'
@@ -24,7 +24,8 @@ import { monoFontFamily } from '@thockdown/visualizer/visualizer/visualizerFonts
 import { nativeSoundscape } from './backgroundAudioHost'
 import { holdFrameWhileTyping } from './keyboardSteadyFrame'
 
-export function VisualizerPage({ onExit, colors, mode, visualizer, beatSettings, font, scale, orbGestures, twoFingers }: {
+/** Drawn again only for a change of what it is given: the app over it renders for many things the scene does not show. */
+export const VisualizerPage = memo(function VisualizerPage({ onExit, colors, mode, visualizer, beatSettings, font, scale, orbGestures, twoFingers }: {
   onExit: () => void
   colors: VisualizerColors
   mode: 'light' | 'dark'
@@ -91,4 +92,4 @@ export function VisualizerPage({ onExit, colors, mode, visualizer, beatSettings,
       <div ref={setBeatPaneEl} className={`editor-beat-pane${hasGrid ? ' has-grid' : ''}`} aria-hidden="true" />
     </div>
   )
-}
+})

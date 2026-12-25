@@ -743,12 +743,21 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
     setSource('regular')
   }
 
+  // The listener's pause: the session silences whatever is heard and, during
+  // a scheduled run, switches the schedule off (SoundscapePlaybackService's
+  // pauseAll); it answers with the outcome, which the page follows. Asked
+  // before the engine closes, so the engine's own pause after it changes nothing.
+  const pauseSoundscape = useCallback(() => {
+    if (native) void nativeSoundscape!.pauseAll().then((state) => followRef.current?.(state))
+    if (regular === 'playing') setRegularMode('paused')
+  }, [native, regular, setRegularMode])
+
   // The visualizer's ORB (orbGestures.ts): a swipe right or left steps to
   // the next or previous layout through the light ones and then the dark ones,
   // round the list; up or down steps the soundstage; a tap is the dashboard's
   // transport tap (toggleMix: resume a disconnected output, else play or pause
   // the mix), shown as a strong hit (a play or a resume the PIERCE, a pause the THUMP).
-  const orbGestures: OrbGestures = {
+  const orbGestures = useMemo<OrbGestures>(() => ({
     tap: () => {
       const heard = mixHeard(readNowPlaying().musicPlaying, soundscapeHeard)
       cueTrackerHit(toggleMix(heard, setRegularMode, pauseSoundscape) === 'pause' ? 'thump' : 'pierce')
@@ -763,32 +772,24 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
       const next = layouts[(at + (direction === 'right' ? 1 : -1) + layouts.length) % layouts.length]!
       switchLook({ mode: next.mode, preset: { ...look.preset, [next.mode]: next.index } })
     },
-  }
+  }), [soundscapeHeard, setRegularMode, pauseSoundscape, look, switchLook])
 
   // Two fingers on the visualizer (twoFingerGestures.ts): a twist turns it a
   // quarter turn the way the fingers turned; a pinch in the orb switches
   // double size mode, anywhere else it scales the font by the gap's ratio.
-  const twoFingers: TwoFingerGestures = {
+  const twoFingers = useMemo<TwoFingerGestures>(() => ({
     twist: (direction) => setVisualizerOrientation((current) => FRAME_TURNS[(FRAME_TURNS.indexOf(current) + direction + 4) % 4]!),
     pinch: ({ inOrb, ratio }) => {
       if (inOrb) setVisualizerDouble(ratio > 1)
       else setVisualizerFont((current) => ({ ...current, sizePx: clampVisualizerFontSizePx(current.sizePx * ratio) }))
     },
-  }
+  }), [])
 
   // The files button: a tap imports, a long press exports (with the same
   // swallowed click after it as the power button).
   const filesHoldRef = useRef<(() => void) | null>(null)
   const swallowFilesClickRef = useRef(false)
   useEffect(() => () => filesHoldRef.current?.(), [])
-  // The listener's pause: the session silences whatever is heard and, during
-  // a scheduled run, switches the schedule off (SoundscapePlaybackService's
-  // pauseAll); it answers with the outcome, which the page follows. Asked
-  // before the engine closes, so the engine's own pause after it changes nothing.
-  const pauseSoundscape = () => {
-    if (native) void nativeSoundscape!.pauseAll().then((state) => followRef.current?.(state))
-    if (regular === 'playing') setRegularMode('paused')
-  }
   const toggleSchedule = async () => {
     if (schedule.enabled) {
       setSchedule((current) => ({ ...current, enabled: false }))
@@ -947,6 +948,7 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
                       scheduleHeard={source === 'schedule'}
                       onScheduleToggle={() => { void toggleSchedule() }}
                       phone={{
+                        covered: display.visualizer,
                         layoutFace,
                         layoutLabel: `Layout ${PRESET_NAMES[look.mode][look.preset[look.mode]]}: tap to choose`,
                         layoutChoices: layoutChoices,
@@ -1023,7 +1025,7 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
                 // in the dock's own last row, and a tab with no dock gets a
                 // row holding it alone; the info dock replaces the dock.
                 dock={<div className="sidebar-plain-dock">
-                  <CountdownDock countdown={countdown} render={(timeLeftMs) => infoOpen && tab !== 'dashboard' ? <InfoDock target={infoTarget} onClose={toggleInfo} /> : renderDock(timeLeftMs) ?? <DockInfoRow active={false} onToggle={toggleInfo} />} />
+                  <CountdownDock countdown={countdown} covered={display.visualizer} render={(timeLeftMs) => infoOpen && tab !== 'dashboard' ? <InfoDock target={infoTarget} onClose={toggleInfo} /> : renderDock(timeLeftMs) ?? <DockInfoRow active={false} onToggle={toggleInfo} />} />
                 </div>}
                 scrollbar={<PageScrollbar scrollerRef={pageScrollerRef} />}
               >
@@ -1031,6 +1033,7 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
                 {tab === 'dashboard' && infoOpen ? <DashboardHelp layoutFace={layoutFace} stageFace={stageFace} playMode={playMode} /> : null}
                 {tab === 'dashboard' && !infoOpen && !editingTags && dashboardPage === 'songs' ? (
                   <PoolSongList
+                    covered={display.visualizer}
                     scrollerRef={pageScrollerRef}
                     focusRequest={poolSongFocusRequest}
                     onFocusRequestHandled={finishPoolSongFocus}

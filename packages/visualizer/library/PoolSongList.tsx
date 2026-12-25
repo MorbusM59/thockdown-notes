@@ -169,17 +169,33 @@ const UNMEASURED = { heights: new Float64Array(8), gap: 0 }
 /** The song at the top of the screen when the list was last scrolled; null at the list's top. Outlives the list's mount. */
 let lastTopSongId: number | null = null
 
-export function PoolSongList({ scrollerRef, focusRequest, onFocusRequestHandled }: {
+const subscribeNothing = () => () => {}
+
+/** A store's value while `live`; otherwise the value last shown, the store neither subscribed to nor read. */
+function useStoreWhile<T>(live: boolean, subscribe: (listener: () => void) => () => void, read: () => T): T {
+  const shownRef = useRef<{ value: T } | null>(null)
+  const value = useSyncExternalStore(live ? subscribe : subscribeNothing, () => (live || !shownRef.current ? read() : shownRef.current.value))
+  shownRef.current = { value }
+  return value
+}
+
+export function PoolSongList({ covered = false, scrollerRef, focusRequest, onFocusRequestHandled }: {
+  /**
+   * The page is hidden behind the visualizer, which lists the same pool
+   * itself: this list stays as it was, mounted, and takes the pool as it then
+   * is in the render that shows it again.
+   */
+  covered?: boolean
   scrollerRef: RefObject<HTMLElement | null>
   focusRequest: { sequence: number; songId: number | null } | null
   onFocusRequestHandled: (sequence: number) => void
 }) {
-  const queue = useSyncExternalStore(subscribePoolQueue, readPoolQueue)
-  const playingId = useSyncExternalStore(subscribeNowPlaying, () => readNowPlaying().song?.id)
-  const mode = useSyncExternalStore(subscribeNowPlaying, () => readNowPlaying().pool?.playMode ?? 'mix')
+  const queue = useStoreWhile(!covered, subscribePoolQueue, readPoolQueue)
+  const playingId = useStoreWhile(!covered, subscribeNowPlaying, () => readNowPlaying().song?.id)
+  const mode = useStoreWhile(!covered, subscribeNowPlaying, () => readNowPlaying().pool?.playMode ?? 'mix')
   const songs = useMemo(() => queue.songs ? poolFromPlaying(queue.songs, playingId, mode) : [], [queue.songs, playingId, mode])
   // The groups change only with the list; the offsets only with it or a measurement.
-  const narrowing = useSyncExternalStore(subscribeNowPlaying, () => readNowPlaying().pool?.narrowing?.choice ?? null)
+  const narrowing = useStoreWhile(!covered, subscribeNowPlaying, () => readNowPlaying().pool?.narrowing?.choice ?? null)
   const narrowable = useSyncExternalStore(subscribeNowPlaying, () => readNowPlaying().narrowPool !== undefined)
   const groups = useMemo(() => poolListGroups(songs, mode, narrowing), [songs, mode, narrowing])
   const [measured, setMeasured] = useState(UNMEASURED)

@@ -7,7 +7,7 @@
  * The phone has no right press, so the desktop music bar's right-click skip
  * is a button of its own here.
  */
-import { type CSSProperties, type ReactElement, type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { type CSSProperties, type ReactElement, type ReactNode, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { OptionsFixedSection } from '@thockdown/interaction/OptionsFixedSection'
 import { CompactScrollbarSlider } from '@thockdown/interaction/CompactScrollbarSlider'
 import { TapHoldButton } from '@thockdown/interaction/TapHoldButton'
@@ -220,7 +220,7 @@ function PoolSources({ sources, open, style }: { sources: string; open: boolean;
  * seek, the thumb stays where it was let go rather than snapping back. Keyed
  * by the song, so a new song starts with nothing held.
  */
-function SongProgress({ style, playing }: { style: CSSProperties; playing: boolean }) {
+function SongProgress({ style, ticking }: { style: CSSProperties; ticking: boolean }) {
   const listening = musicListening()
   // Followed, not read once: the length becomes known after the song starts.
   const duration = useSyncExternalStore(subscribeMusicDuration, () => musicListening().currentDurationSec)
@@ -235,7 +235,7 @@ function SongProgress({ style, playing }: { style: CSSProperties; playing: boole
     setHeld(seconds)
   }
   useEffect(() => {
-    if (!playing || duration <= 0) return
+    if (!ticking || duration <= 0) return
     const trackPx = Math.max(1, trackRef.current?.offsetWidth ?? 1)
     const intervalMs = Math.min(1000, Math.max(50, (duration * 1000) / trackPx))
     const timer = window.setInterval(() => {
@@ -245,7 +245,7 @@ function SongProgress({ style, playing }: { style: CSSProperties; playing: boole
       setTick((tick) => tick + 1)
     }, intervalMs)
     return () => window.clearInterval(timer)
-  }, [playing, duration])
+  }, [ticking, duration])
   const heard = Math.min(listening.currentTime, duration)
   const seek = (seconds: number) => {
     hold(seconds)
@@ -442,6 +442,8 @@ function PlayPresetFace({ preset, row }: { preset: PlayPreset; row: PlayPresetRo
  */
 /** What only the phone's dock has below the play button (DashboardDock's `phone`). */
 export interface PhoneDockRow {
+  /** Hidden behind the visualizer, whose own bar shows the song's position: this one stops ticking. */
+  covered: boolean
   /** The layout and soundstage toggles' faces and names, and the layouts' six choices for row 7. */
   layoutFace: ReactNode
   layoutLabel: string
@@ -722,7 +724,7 @@ export function DashboardDock({ page, onOpenPool, timeLeftMs, timer, onTimerTogg
         </>
       )}
 
-      {row4 === 'position' ? <SongProgress key={song?.id ?? 'none'} style={DOCK.middle} playing={musicPlaying} /> : null}
+      {row4 === 'position' ? <SongProgress key={song?.id ?? 'none'} style={DOCK.middle} ticking={musicPlaying && !phone?.covered} /> : null}
       <PoolSources sources={narrowing?.sources ?? ''} open={page === 'tags'} style={DOCK.line} />
 
       {presetsOpen ? (
@@ -858,13 +860,18 @@ function PlaybackRow({ desktop, children }: { desktop: boolean; children: ReactN
  * re-renders each second: held in the app, it re-rendered every tab and the
  * glaze once a second for as long as a timer ran.
  */
-export function CountdownDock({ countdown, render }: { countdown: { endsAtMs: number }; render: (timeLeftMs: number) => ReactElement }) {
+export function CountdownDock({ countdown, covered = false, render }: {
+  countdown: { endsAtMs: number }
+  /** Hidden behind the visualizer: the clock stops, and is read afresh before the frame that shows the dock again. */
+  covered?: boolean
+  render: (timeLeftMs: number) => ReactElement
+}) {
   const [clock, setClock] = useState(() => Date.now())
-  useEffect(() => {
-    if (countdown.endsAtMs < 0) return undefined
+  useLayoutEffect(() => {
+    if (countdown.endsAtMs < 0 || covered) return undefined
     const tick = window.setInterval(() => setClock(Date.now()), 1000)
     setClock(Date.now())
     return () => window.clearInterval(tick)
-  }, [countdown.endsAtMs])
+  }, [countdown.endsAtMs, covered])
   return render(countdown.endsAtMs >= 0 ? countdown.endsAtMs - clock : -1)
 }
