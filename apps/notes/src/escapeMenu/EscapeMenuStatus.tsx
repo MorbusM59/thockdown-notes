@@ -125,22 +125,24 @@ function EscapeMenuNarrationPill({ entry }: { entry: string }) {
 export function EscapeMenuChoicePreview({ detail }: { detail: EscapeMenuCellDetail }) {
   if (detail.comparison) {
     const [held, incoming] = detail.comparison
-    const effects = (option: typeof held) => (
-      <div className="escape-menu-swap-effects">
-        <strong>{option.name}</strong>
-        {option.lines.map((line, index) => <NarrationSpans key={index} line={line} />)}
+    const effects = (option: typeof held, action: 'Gain' | 'Drop') => (
+      <div className="escape-menu-swap-effects" role="group" aria-label={`${action} ${option.name}`}>
+        <strong>
+          <span className={option.icon} aria-hidden="true" />
+          {option.name}
+        </strong>
+        <NarrationSpans line={option.lines.join(DETAIL_SEPARATOR)} />
       </div>
     )
     return (
       <div className="escape-menu-choice-preview">
         <div className="tag-pill escape-menu-choice-detail escape-menu-swap is-inert" role="status">
-          {effects(held)}
+          {effects(incoming, 'Gain')}
           <div className="escape-menu-swap-icons" aria-hidden="true">
-            <span className={held.icon} />
-            <span className="fa-solid fa-scale-balanced" />
-            <span className={incoming.icon} />
+            <span className="fa-solid fa-right-to-bracket fa-rotate-90" />
+            <span className="fa-solid fa-right-from-bracket fa-rotate-90" />
           </div>
-          {effects(incoming)}
+          {effects(held, 'Drop')}
         </div>
       </div>
     )

@@ -219,26 +219,46 @@
 .tag-pill.escape-menu-swap {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
-  width: min(100%, 64em);
+  grid-template-rows: auto auto;
+  align-items: stretch;
+  width: 100%;
   text-align: left;
 }
 
 .escape-menu-swap-icons {
+  grid-row: span 2;
   display: flex;
   align-items: center;
-  gap: var(--spacing-extra-large);
-  font-size: 1.4em;
+  gap: var(--spacing-large);
+  font-size: 2em;
+}
+
+.escape-menu-swap-icons > span {
+  width: 1em;
+  line-height: 1;
+  text-align: center;
 }
 
 .escape-menu-swap-effects {
+  grid-row: span 2;
   display: grid;
-  gap: var(--spacing-small);
+  grid-template-rows: subgrid;
   overflow-wrap: anywhere;
   white-space: normal;
 }
 
+.escape-menu-swap-effects strong {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-regular);
+}
+
 .escape-menu-swap-effects:first-child {
   text-align: right;
+}
+
+.escape-menu-swap-effects:first-child strong {
+  flex-direction: row-reverse;
 }
 
 /* State, in the tab bar's strip. The pills are the chapter bar's, unchanged;
