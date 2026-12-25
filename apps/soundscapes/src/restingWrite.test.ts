@@ -2,10 +2,10 @@ import { beforeAll, describe, expect, it } from 'vitest'
 import { createRestingWrite, watchPresses } from './restingWrite'
 
 /** A page of listeners alone: what `watchPresses` hears, fired by hand. */
-const listeners = new Map<string, (event: { pointerId: number }) => void>()
-const listen = (type: string, listener: (event: { pointerId: number }) => void) => { listeners.set(type, listener) }
+const listeners = new Map<string, (event: { pointerId: number; isPrimary: boolean }) => void>()
+const listen = (type: string, listener: (event: { pointerId: number; isPrimary: boolean }) => void) => { listeners.set(type, listener) }
 const page = { addEventListener: listen, document: { addEventListener: listen, visibilityState: 'visible' } }
-const fire = (type: string, pointerId = 1) => listeners.get(type)!({ pointerId })
+const fire = (type: string, pointerId = 1, isPrimary = pointerId === 1) => listeners.get(type)!({ pointerId, isPrimary })
 
 /** A destination as an effect drives it: each value's cleanup runs before the next one's write. */
 function destination() {
@@ -53,6 +53,16 @@ describe('writes that wait for a drag to rest', () => {
     fire('pointerup', 1)
     expect(to.written).toEqual(['loaded'])
     fire('pointercancel', 2)
+    expect(to.written).toEqual(['loaded', 'a'])
+  })
+
+  it('forgets a press whose release never arrived at the next primary one', () => {
+    const to = destination()
+    to.set('loaded')
+    fire('pointerdown', 7, true)
+    fire('pointerdown', 8, true)
+    to.set('a')
+    fire('pointerup', 8)
     expect(to.written).toEqual(['loaded', 'a'])
   })
 

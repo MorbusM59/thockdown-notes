@@ -25,7 +25,11 @@ function writeWaiting(): void {
 
 /** Follows the presses of `page`; called once, by the module that makes the writes. */
 export function watchPresses(page: Window): void {
-  page.addEventListener('pointerdown', (event) => pressed.add(event.pointerId), true)
+  page.addEventListener('pointerdown', (event) => {
+    // A primary pointer goes down only with no other of its kind down: a press still held here is one whose release never arrived.
+    if (event.isPrimary) pressed.clear()
+    pressed.add(event.pointerId)
+  }, true)
   const release = (event: PointerEvent) => {
     if (pressed.delete(event.pointerId) && pressed.size === 0) writeWaiting()
   }
