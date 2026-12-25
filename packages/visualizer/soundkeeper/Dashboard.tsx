@@ -16,7 +16,8 @@ import type { Preset } from '@thockdown/interaction/presetList'
 import { compactRemaining, durationText, remainingText, type TimerSettings } from '../schedule/timer'
 import { SetMark } from '@thockdown/visualizer/library/MusicSetRow'
 import { pressMusicSet } from '@thockdown/visualizer/sound/setPress'
-import { readNowPlaying, subscribeNowPlaying } from '@thockdown/visualizer/sound/nowPlaying'
+import { readNowPlaying } from '@thockdown/visualizer/sound/nowPlaying'
+import { useNowPlaying } from '@thockdown/visualizer/sound/useNowPlaying'
 import { SoundscapeMark } from '@thockdown/soundscape/SoundscapeOptions'
 import { orderedSoundscapePresets, type SoundscapePreferences, type SoundscapePreset } from '@thockdown/soundscape/soundscape'
 import { applyPoolFilterOn, clearPoolFilter, endPoolFilterEdit, readShownPoolFilter, setPoolFilterQuery, subscribePoolFilterDraft, togglePoolFilter } from '@thockdown/visualizer/visualizer/poolFilterDraft'
@@ -42,13 +43,13 @@ const PLAY_MODES = PLAY_MODE_CHOICES
 
 /** The music sets: a tap puts a set in the pool or takes it out, a hold makes it the only one (setPress.ts, as everywhere); neither starts playback. */
 export function DashboardSets() {
-  const nowPlaying = useSyncExternalStore(subscribeNowPlaying, readNowPlaying)
-  const active = nowPlaying.pool?.active ?? []
-  if (nowPlaying.musicSets.length === 0) return null
+  const sets = useNowPlaying((now) => now.musicSets)
+  const active = useNowPlaying((now) => now.pool?.active) ?? []
+  if (sets.length === 0) return null
   return (
     <OptionsFixedSection heading="Song Sets" iconClass="fa-compact-disc">
       <div className="options-loadout-grid" role="group" aria-label="Song Sets">
-        {nowPlaying.musicSets.map((set) => {
+        {sets.map((set) => {
           const isActive = active.includes(set.slot)
           return (
             <button
@@ -60,8 +61,8 @@ export function DashboardSets() {
               data-tooltip={encodeTooltip({ intention: set.name, description: 'Tap: in or out of the pool. Hold: only this set.' })}
               data-secondary-press="none"
               onPointerDown={(event) => pressMusicSet(event.nativeEvent, {
-                toggle: () => nowPlaying.selectSlot(set.slot, 'toggle'),
-                hold: () => nowPlaying.selectSlot(set.slot, 'solo'),
+                toggle: () => readNowPlaying().selectSlot(set.slot, 'toggle'),
+                hold: () => readNowPlaying().selectSlot(set.slot, 'solo'),
               })}
               onContextMenu={(event) => event.preventDefault()}
             >
@@ -160,6 +161,24 @@ function SongName({ song, unopened, style, onOpenPool }: { song: MusicSongEntry 
   const title = song ? songTitleText(song) : 'no song'
   const detail = !song ? null : unopened ? 'could not be opened' : `${songArtistText(song)} (${songAlbumText(song)})`
   return <DockTitle title={title} detail={detail} style={style} onTap={() => onOpenPool(song?.id ?? null)} />
+}
+
+/** The music's volume, on its own so that a drag draws the slider and not the dock. */
+function MusicVolumeSlider() {
+  const volume = useNowPlaying((now) => now.levels?.volume ?? 1)
+  return (
+    <CompactScrollbarSlider
+      id="mobile-dashboard-music-volume"
+      value={Math.round(volume * 100)}
+      min={0}
+      max={100}
+      step={1}
+      trackLabel="music"
+      ariaLabel="Music volume"
+      formatValue={(value) => `${value}%`}
+      onCommit={(value) => readNowPlaying().setLevel('volume', value / 100)}
+    />
+  )
 }
 
 /**
@@ -486,8 +505,11 @@ export function DashboardDock({ page, onOpenPool, timeLeftMs, timer, onTimerTogg
   /** Told when a drag of the soundscape volume starts and ends, so what only needs the resting volume waits for it. */
   onSoundscapeVolumeDragging: (dragging: boolean) => void
 }) {
-  const nowPlaying = useSyncExternalStore(subscribeNowPlaying, readNowPlaying)
-  const { musicPlaying, musicChannel } = nowPlaying
+  const musicPlaying = useNowPlaying((now) => now.musicPlaying)
+  const musicChannel = useNowPlaying((now) => now.musicChannel)
+  const song = useNowPlaying((now) => now.song)
+  const songUnopened = useNowPlaying((now) => now.songUnopened ?? false)
+  const pool = useNowPlaying((now) => now.pool)
   const filter = useSyncExternalStore(subscribePoolFilterDraft, readShownPoolFilter)
   const connection = useSyncExternalStore(subscribeAudioConnection, readAudioConnection)
   const folds = useSyncExternalStore(subscribeDashboardPage, readDockFolds)
@@ -507,7 +529,7 @@ export function DashboardDock({ page, onOpenPool, timeLeftMs, timer, onTimerTogg
     window.addEventListener('pointerdown', onPress, true)
     return () => window.removeEventListener('pointerdown', onPress, true)
   }, [])
-  const filterOn = useSyncExternalStore(subscribeNowPlaying, () => readNowPlaying().pool?.filter.enabled ?? false)
+  const filterOn = pool?.filter.enabled ?? false
   const presetsOpen = folds.presets
   const presetPort = playPresets.port
   // The presets are read when the dock mounts and again each time the row
@@ -530,12 +552,12 @@ export function DashboardDock({ page, onOpenPool, timeLeftMs, timer, onTimerTogg
   const disconnected = !connection.connected
   // The output the dock's output button shows: the one media plays through (dimmed while disconnected).
   const activeOutput = connection.outputs.find((output) => output.active)
-  const playMode = nowPlaying.pool?.playMode ?? 'mix'
+  const playMode = pool?.playMode ?? 'mix'
   const currentPlayMode = PLAY_MODES.find((entry) => entry.mode === playMode) ?? PLAY_MODES[0]!
   // Whether an artist, album, folder or tags narrow the pool beyond its sets
   // (shared/poolSources.ts): the play order button's icon is full (dimmed otherwise), says
   // how the pool was built, and a hold on it plays the whole pool again.
-  const narrowing = nowPlaying.pool?.narrowing
+  const narrowing = pool?.narrowing
   const narrowed = narrowing ? poolIsNarrowed(narrowing) : false
   // Row 4 between its two chips. On the phone: the open sort choices, else the
   // filter's field while it is being written, else the song's position. The
@@ -591,17 +613,7 @@ export function DashboardDock({ page, onOpenPool, timeLeftMs, timer, onTimerTogg
     <div className="soundkeeper-dashboard-dock" data-desktop={!phone || undefined} role="group" aria-label="Dashboard">
       {phone && <>
         <div className="soundkeeper-dock-slider" style={DOCK.leadSlider}>
-          <CompactScrollbarSlider
-            id="mobile-dashboard-music-volume"
-            value={Math.round((nowPlaying.levels?.volume ?? 1) * 100)}
-            min={0}
-            max={100}
-            step={1}
-            trackLabel="music"
-            ariaLabel="Music volume"
-            formatValue={(value) => `${value}%`}
-            onCommit={(value) => nowPlaying.setLevel('volume', value / 100)}
-          />
+          <MusicVolumeSlider />
         </div>
         <button
           type="button"
@@ -642,7 +654,7 @@ export function DashboardDock({ page, onOpenPool, timeLeftMs, timer, onTimerTogg
       >
         <span className="fa-solid fa-compact-disc" aria-hidden="true" />
       </TapHoldButton>
-      <SongName song={nowPlaying.song} unopened={nowPlaying.songUnopened ?? false} style={DOCK.title} onOpenPool={onOpenPool} />
+      <SongName song={song} unopened={songUnopened} style={DOCK.title} onOpenPool={onOpenPool} />
       <TapHoldButton
         hold="confirm"
         className="soundkeeper-dock-full"
@@ -655,7 +667,7 @@ export function DashboardDock({ page, onOpenPool, timeLeftMs, timer, onTimerTogg
       >
         <span className="fa-solid fa-podcast" aria-hidden="true" />
       </TapHoldButton>
-      {!phone ? <DesktopPlayOrder playMode={playMode} playOrder={nowPlaying.pool?.playOrder ?? 'folder'} setPlayMode={nowPlaying.setPlayMode} /> : (
+      {!phone ? <DesktopPlayOrder playMode={playMode} playOrder={pool?.playOrder ?? 'folder'} setPlayMode={(mode, order) => readNowPlaying().setPlayMode(mode, order)} /> : (
         <>
           <TapHoldButton
             hold="confirm"
@@ -685,7 +697,7 @@ export function DashboardDock({ page, onOpenPool, timeLeftMs, timer, onTimerTogg
                   aria-label={label}
                   aria-pressed={playMode === mode}
                   onClick={() => {
-                    nowPlaying.setPlayMode(mode)
+                    readNowPlaying().setPlayMode(mode)
                     setSorting(false)
                   }}
                 >
@@ -705,7 +717,7 @@ export function DashboardDock({ page, onOpenPool, timeLeftMs, timer, onTimerTogg
               setSorting((open) => !open)
             }}
             onHold={() => {
-              if (narrowed) nowPlaying.clearPoolNarrowing?.()
+              if (narrowed) readNowPlaying().clearPoolNarrowing?.()
             }}
           >
             <span className={`fa-solid ${currentPlayMode.icon}`} aria-hidden="true" />
@@ -713,7 +725,7 @@ export function DashboardDock({ page, onOpenPool, timeLeftMs, timer, onTimerTogg
         </>
       )}
 
-      {row4 === 'position' ? <SongProgress key={nowPlaying.song?.id ?? 'none'} style={DOCK.middle} playing={musicPlaying} /> : null}
+      {row4 === 'position' ? <SongProgress key={song?.id ?? 'none'} style={DOCK.middle} playing={musicPlaying} /> : null}
       <PoolSources sources={narrowing?.sources ?? ''} open={page === 'tags'} style={DOCK.line} />
 
       {presetsOpen ? (

@@ -2251,7 +2251,7 @@ function App() {
   const [soundscapePreferences, setSoundscapePreferences] = useState<SoundscapePreferences>(DEFAULT_SOUNDSCAPE_PREFERENCES)
   const editingSoundscapes = isSidebarShown && !windowIsCollapsed && sidebarMode === 'soundscapes'
   const { editorSoundscape, changeEditorSoundscape } = useSoundscapeEditor(editingSoundscapes, soundscapePreferences, setSoundscapePreferences)
-  const { previewSong, previewing } = useSongPreview(isSidebarShown && !windowIsCollapsed && sidebarMode === 'songs', toMusicUrl, musicMuted ? 0 : musicVolume)
+  const { previewSong, previewing } = useSongPreview(isSidebarShown && !windowIsCollapsed && sidebarMode === 'songs', toMusicUrl, () => (musicMuted ? 0 : musicVolume))
   // The soundscape's channel switch: switched out, a playing soundscape is silent (the phone's model, mixTransport.ts).
   const [soundscapeChannel, setSoundscapeChannel] = useState(true)
   // THE TIMER (docs/soundkeeper-session.md, T1-T3): it counts while the mix is

@@ -16,7 +16,8 @@ import { logPlayback } from './playbackLog'
 import { resumeDebugLogs } from './debugLogs'
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react'
 import { useDisplayMode } from './useDisplayMode'
-import { readNowPlaying, subscribeNowPlaying } from '@thockdown/visualizer/sound/nowPlaying'
+import { readNowPlaying } from '@thockdown/visualizer/sound/nowPlaying'
+import { useNowPlaying } from '@thockdown/visualizer/sound/useNowPlaying'
 import { useOutputDevice } from '@thockdown/visualizer/sound/outputDevice'
 import { useSoundscapeEditor } from '@thockdown/soundscape/soundscapePreview'
 import { useSongPreview } from '@thockdown/visualizer/library/useSongPreview'
@@ -472,8 +473,9 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
   useEffect(() => setSchedule((current) => withKnownSoundscapes(current, presets)), [presets])
   // A deleted song set leaves the schedule rows that held it without one,
   // once the library has been read (before, no set is known yet).
-  const { musicSets, pool, levels } = useSyncExternalStore(subscribeNowPlaying, readNowPlaying)
-  const { previewSong, previewing } = useSongPreview(tab === 'songs' && !questOpen && !visualizerOpen, songUrl, levels?.volume ?? 1)
+  const musicSets = useNowPlaying((now) => now.musicSets)
+  const playMode = useNowPlaying((now) => now.pool?.playMode ?? 'mix')
+  const { previewSong, previewing } = useSongPreview(tab === 'songs' && !questOpen && !visualizerOpen, songUrl, () => readNowPlaying().levels?.volume ?? 1)
   useEffect(() => {
     if (!libraryLoaded) return
     const known = new Set(musicSets.map((set) => set.slot))
@@ -1022,7 +1024,7 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
                 scrollbar={<PageScrollbar scrollerRef={pageScrollerRef} />}
               >
               <div className="options-content sidebar-options-content mobile-tab-content">
-                {tab === 'dashboard' && infoOpen ? <DashboardHelp layoutFace={layoutFace} stageFace={stageFace} playMode={pool?.playMode ?? 'mix'} /> : null}
+                {tab === 'dashboard' && infoOpen ? <DashboardHelp layoutFace={layoutFace} stageFace={stageFace} playMode={playMode} /> : null}
                 {tab === 'dashboard' && !infoOpen && !editingTags && dashboardPage === 'songs' ? (
                   <PoolSongList
                     scrollerRef={pageScrollerRef}

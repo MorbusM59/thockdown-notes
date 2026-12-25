@@ -258,14 +258,17 @@ function writeCatalog(): void {
 const SCAN_SHOW_MS = 250
 const SCAN_WRITE_MS = 1000
 
-/** The entry last made, handed out again while the song and its place are the same: a new one reads as a change of song. */
-let lastEntry: { song: MusicCatalog['songs'][number]; entry: MusicSongEntry } | null = null
+/** The entry last made, handed out again while the library and the queue are the same: the visualizer asks for the heard song every frame, and a new entry reads as a change of song. */
+let lastEntry: { songs: MusicCatalog['songs']; rotation: MusicRotation; song: MusicCatalog['songs'][number]; entry: MusicSongEntry } | null = null
 
 function entryOf(songId: number | null): MusicSongEntry | null {
-  const song = songId === null ? undefined : catalog.songs.find((each) => each.id === songId)
+  if (songId === null) return null
+  if (lastEntry?.songs === catalog.songs && lastEntry.rotation === rotation && lastEntry.song.id === songId) return lastEntry.entry
+  const song = catalog.songs.find((each) => each.id === songId)
   if (!song) return null
   const due = rotation.find((each) => each.id === songId)?.due ?? Number.POSITIVE_INFINITY
-  if (lastEntry?.song !== song || lastEntry.entry.due !== due) lastEntry = { song, entry: { ...song, due } }
+  const entry = lastEntry?.song === song && lastEntry.entry.due === due ? lastEntry.entry : { ...song, due }
+  lastEntry = { songs: catalog.songs, rotation, song, entry }
   return lastEntry.entry
 }
 

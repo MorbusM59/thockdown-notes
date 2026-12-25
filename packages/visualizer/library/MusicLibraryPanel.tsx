@@ -7,7 +7,8 @@ import { songListTitleText, type MusicSet, type ListedSong, type PlaylistSlot } 
 import {
   groupMusicSetList, musicSetSongs, type MusicSetListGrouping, type MusicSetSongs,
 } from '@thockdown/visualizer/shared/musicSetList'
-import { readNowPlaying, subscribeNowPlaying } from '@thockdown/visualizer/sound/nowPlaying'
+import { readNowPlaying } from '@thockdown/visualizer/sound/nowPlaying'
+import { useNowPlaying } from '@thockdown/visualizer/sound/useNowPlaying'
 import { pressMusicSet } from '@thockdown/visualizer/sound/setPress'
 import { HoverActions } from '@thockdown/interaction/HoverActions'
 import { MusicSetRow, SetMark } from './MusicSetRow'
@@ -32,10 +33,10 @@ import { readSetListCurtainRows } from './songListCurtainRows'
  * the sets' one order, the music player's buttons included.
  */
 function SetSelector({ slot, editsOnTap }: { slot: PlaylistSlot | null; editsOnTap: boolean }) {
-  const nowPlaying = useSyncExternalStore(subscribeNowPlaying, readNowPlaying)
-  const sets = nowPlaying.musicSets
-  const reorder = useSelectorReorder('music-set', (dragged, target) => nowPlaying.moveMusicSet(Number(dragged), Number(target)))
-  const active = nowPlaying.pool?.active ?? []
+  const sets = useNowPlaying((now) => now.musicSets)
+  const pool = useNowPlaying((now) => now.pool)
+  const reorder = useSelectorReorder('music-set', (dragged, target) => readNowPlaying().moveMusicSet(Number(dragged), Number(target)))
+  const active = pool?.active ?? []
   return (
     <SelectorRows>
     <div className="options-loadout-grid options-section-selector-grid" role="radiogroup" aria-label="Music sets" {...{ [MUSIC_SET_DROP_NEW_ATTRIBUTE]: '' }}>
@@ -59,7 +60,7 @@ function SetSelector({ slot, editsOnTap }: { slot: PlaylistSlot | null; editsOnT
             // dashboard picks what plays) this view only edits: a tap opens
             // the set here and the open set is the one pressed in.
             className={`btn-icon options-chip options-loadout-btn${isActive ? ' is-active' : ''}${!editsOnTap && edited ? ' is-edited' : ''}`}
-            data-tooltip={`${candidate.name}: ${nowPlaying.pool?.counts[candidate.slot] ?? 0} songs`}
+            data-tooltip={`${candidate.name}: ${pool?.counts[candidate.slot] ?? 0} songs`}
             aria-label={editsOnTap ? candidate.name : `${candidate.name}, ${inPool ? 'playing in the pool' : 'not in the pool'}`}
             aria-checked={edited}
             data-secondary-press="action"
@@ -69,8 +70,8 @@ function SetSelector({ slot, editsOnTap }: { slot: PlaylistSlot | null; editsOnT
                 // A hold is the drag's pickup (useSelectorReorder) and nothing else.
                 ? { toggle: () => selectMusicLibrarySet(candidate.slot), hold: () => {} }
                 : {
-                    toggle: () => nowPlaying.selectSlot(candidate.slot, 'toggle'),
-                    hold: () => nowPlaying.selectSlot(candidate.slot, 'solo'),
+                    toggle: () => readNowPlaying().selectSlot(candidate.slot, 'toggle'),
+                    hold: () => readNowPlaying().selectSlot(candidate.slot, 'solo'),
                   })
             }}
             onContextMenu={(event) => {
@@ -89,7 +90,7 @@ function SetSelector({ slot, editsOnTap }: { slot: PlaylistSlot | null; editsOnT
         className="btn-icon options-chip options-loadout-btn options-loadout-plus"
         data-tooltip="Create a music set"
         aria-label="Create a music set"
-        onClick={nowPlaying.createMusicSet}
+        onClick={() => readNowPlaying().createMusicSet()}
       >
         <span className="options-loadout-plus-glyph fa-solid fa-plus" aria-hidden="true" />
       </button>
@@ -131,9 +132,9 @@ function useSetSongs(slot: PlaylistSlot, count: number | undefined): LoadedSet |
 
 /** The set the library is open on: the one last picked, or the first set when none was or that one is gone. */
 function useOpenMusicSet(): MusicSet | undefined {
-  const nowPlaying = useSyncExternalStore(subscribeNowPlaying, readNowPlaying)
+  const sets = useNowPlaying((now) => now.musicSets)
   const pickedSlot = useSyncExternalStore(subscribeMusicLibrarySlot, readMusicLibrarySlot)
-  return nowPlaying.musicSets.find((candidate) => candidate.slot === pickedSlot) ?? nowPlaying.musicSets[0]
+  return sets.find((candidate) => candidate.slot === pickedSlot) ?? sets[0]
 }
 
 /**
@@ -150,7 +151,6 @@ function useOpenMusicSet(): MusicSet | undefined {
 /** The icon picker for the open set (iconPicker/iconPick.ts): a press gives the set that icon and closes it. */
 export function MusicSetIconPicker({ query }: { query: string }) {
   const set = useOpenMusicSet()
-  const nowPlaying = useSyncExternalStore(subscribeNowPlaying, readNowPlaying)
   if (!set) return null
   return (
     <IconPicker
@@ -159,7 +159,7 @@ export function MusicSetIconPicker({ query }: { query: string }) {
       query={query}
       onPick={(icon) => {
         closeIconPick()
-        void nowPlaying.setMusicSetIcon(set.slot, icon)
+        void readNowPlaying().setMusicSetIcon(set.slot, icon)
       }}
     />
   )
@@ -207,19 +207,15 @@ export function MusicLibraryPanel({ onPreview, scrollerRef, grouping, filter, ed
 
 function MusicLibrarySet({ onPreview, scrollerRef, set, grouping, filter, editsOnTap, showLikes, selectorHeading }: { onPreview: (song: ListedSong) => void; scrollerRef: RefObject<HTMLElement | null>; set: MusicSet; grouping: MusicSetListGrouping; filter: string; editsOnTap: boolean; showLikes: boolean; selectorHeading: SelectorHeading }) {
   const { slot, name } = set
-  const nowPlaying = useSyncExternalStore(subscribeNowPlaying, readNowPlaying)
-  const loaded = useSetSongs(slot, nowPlaying.pool?.counts[slot])
+  const loaded = useSetSongs(slot, useNowPlaying((now) => now.pool?.counts[slot]))
   const shownSlot = loaded?.slot ?? slot
   const groups = useMemo(() => (loaded ? groupMusicSetList(loaded, grouping, filter) : []), [loaded, grouping, filter])
   const listRef = useRef<HTMLDivElement | null>(null)
   const probeRef = useRef<HTMLDivElement | null>(null)
   const rowDriver = useRowWindowDriver(scrollerRef, listRef, probeRef)
-  // The cards' actions through a ref, so they are the same functions every
-  // render and a card whose song did not change is not rendered again (`memo`).
-  const nowPlayingRef = useRef(nowPlaying)
-  nowPlayingRef.current = nowPlaying
+  // The same function every render, so a card whose song did not change is not rendered again (`memo`).
   const removeSong = useCallback((song: ListedSong) => {
-    void nowPlayingRef.current.removeFromMusicSet(shownSlot, [song.id])
+    void readNowPlaying().removeFromMusicSet(shownSlot, [song.id])
   }, [shownSlot])
   useSongListCurtain(
     scrollerRef,
@@ -257,7 +253,7 @@ function MusicLibrarySet({ onPreview, scrollerRef, set, grouping, filter, editsO
                 actions={[{
                   icon: 'fa-xmark',
                   label: `Remove them all from ${name}`,
-                  onHold: () => { void nowPlaying.removeFromMusicSet(shownSlot, group.dividers.flatMap((divider) => divider.songs.map((song) => song.id))) },
+                  onHold: () => { void readNowPlaying().removeFromMusicSet(shownSlot, group.dividers.flatMap((divider) => divider.songs.map((song) => song.id))) },
                 }]}
               />
             }
@@ -272,7 +268,7 @@ function MusicLibrarySet({ onPreview, scrollerRef, set, grouping, filter, editsO
                     actions={[{
                       icon: 'fa-xmark',
                       label: `Remove them all from ${name}`,
-                      onHold: () => { void nowPlaying.removeFromMusicSet(shownSlot, divider.songs.map((song) => song.id)) },
+                      onHold: () => { void readNowPlaying().removeFromMusicSet(shownSlot, divider.songs.map((song) => song.id)) },
                     }]}
                   />
                 }

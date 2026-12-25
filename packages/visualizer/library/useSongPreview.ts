@@ -3,10 +3,12 @@ import { connectToOutput, holdOutputAlone, outputContext } from '@thockdown/soun
 import { volumeGain } from '@thockdown/audio/volumeLaw'
 import type { ListedSong } from '../shared/audioPlayer'
 
-/** One local library file, with no queue, auto-advance or saved playback state. */
-export function useSongPreview(open: boolean, url: (path: string) => string, volume: number) {
+/** One local library file, with no queue, auto-advance or saved playback state. `volume` is asked when a preview starts, so a volume step changes nothing here. */
+export function useSongPreview(open: boolean, url: (path: string) => string, volume: () => number) {
   const current = useRef<(() => void) | null>(null)
   const [active, setActive] = useState(false)
+  const volumeRef = useRef(volume)
+  volumeRef.current = volume
   useEffect(() => {
     if (!open) return
     return () => current.current?.()
@@ -20,7 +22,7 @@ export function useSongPreview(open: boolean, url: (path: string) => string, vol
     audio.crossOrigin = 'anonymous'
     const source = ctx.createMediaElementSource(audio)
     const gain = ctx.createGain()
-    gain.gain.value = volumeGain(volume)
+    gain.gain.value = volumeGain(volumeRef.current())
     source.connect(gain)
     connectToOutput(gain, true)
     const release = holdOutputAlone()
@@ -42,7 +44,7 @@ export function useSongPreview(open: boolean, url: (path: string) => string, vol
     audio.src = url(song.filePath)
     setActive(true)
     void Promise.all([ctx.resume(), audio.play()]).catch(finish)
-  }, [open, url, volume])
+  }, [open, url])
 
   return { previewSong, previewing: open && active }
 }

@@ -515,7 +515,7 @@ export class MusicPlayerService {
         tap.gain.setTargetAtTime(this.volumeCompensation(), now, VOLUME_SMOOTHING_SEC);
       }
     }
-    if (this.dryGain && this.wetGain && this.audioCtx) {
+    if (this.dryGain && this.wetGain && this.audioCtx && cfg.reverbAmount !== undefined && cfg.reverbAmount !== prev.reverbAmount) {
       const now = this.audioCtx.currentTime;
       this.dryGain.gain.cancelAndHoldAtTime(now);
       this.dryGain.gain.setTargetAtTime(1 - this.config.reverbAmount, now, glideSec);
