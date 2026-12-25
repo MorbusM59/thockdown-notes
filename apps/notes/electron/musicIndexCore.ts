@@ -15,6 +15,9 @@ import { withFileAudioSource } from './fileAudioSource'
  */
 export type MusicIndexRequest = { paths: string[] }
 
+/** Files read at once. Node runs file operations on four threads by default, so more would only queue there. */
+const INDEX_LANES = 4
+
 export async function indexMusicRequest(request: MusicIndexRequest): Promise<IndexedMusicFile[]> {
   const filePaths: string[] = []
   for (const entry of request.paths) {
@@ -28,8 +31,18 @@ export async function indexMusicRequest(request: MusicIndexRequest): Promise<Ind
     else if (stats.isFile() && isAudioFile(entry)) filePaths.push(entry)
   }
 
-  const indexed: IndexedMusicFile[] = []
-  for (const filePath of filePaths) indexed.push(await indexFile(filePath))
+  // In the order found, whichever read ends first. Each lane holds one file
+  // open and waits for a few small reads of it at a time.
+  const indexed = new Array<IndexedMusicFile>(filePaths.length)
+  let next = 0
+  const lane = async () => {
+    while (next < filePaths.length) {
+      const at = next
+      next += 1
+      indexed[at] = await indexFile(filePaths[at])
+    }
+  }
+  await Promise.all(Array.from({ length: INDEX_LANES }, lane))
   return indexed
 }
 

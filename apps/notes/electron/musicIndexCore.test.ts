@@ -54,6 +54,19 @@ describe('music indexing', () => {
     expect(indexed.map(({ filePath }) => filePath)).toEqual([inFolder, loose])
   })
 
+  it('keeps the order of the files, whichever is read first', async () => {
+    directory = mkdtempSync(path.join(tmpdir(), 'thockdown-music-index-'))
+    const paths = Array.from({ length: 9 }, (_, index) => path.join(directory, `${index}.mp3`))
+    for (const filePath of paths) writeFileSync(filePath, '')
+    const open = fsPromises.open.bind(fsPromises)
+    vi.spyOn(fsPromises, 'open').mockImplementation((async (target: string, flags: string) => {
+      if (target === paths[0]) await new Promise((resolve) => setTimeout(resolve, 20))
+      return open(target, flags)
+    }) as typeof fsPromises.open)
+
+    expect((await indexMusicRequest({ paths })).map(({ filePath }) => filePath)).toEqual(paths)
+  })
+
   it('marks a file it can see but not read, so its tags are not taken to be empty', async () => {
     directory = mkdtempSync(path.join(tmpdir(), 'thockdown-music-index-'))
     const locked = path.join(directory, 'locked.mp3')
