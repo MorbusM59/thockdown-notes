@@ -135,6 +135,8 @@ export interface UseSectionTabsResult {
   applyTabsUpdate: (tabs: NoteTabEntry[]) => void
 }
 
+const NO_TAGS: string[] = []
+
 /**
  * Owns the tag bar / tab bar UI that sits above one editor section: tag
  * add/remove/rename/reorder for the section's active note, `$id` assignment,
@@ -190,7 +192,12 @@ export function useSectionTabs(options: UseSectionTabsOptions): UseSectionTabsRe
     setDeletePrimedTagName(null)
   }, [tabIdentityNoteId, orderedActiveTags])
 
+  const [chapterBarMode, setChapterBarMode] = useState<'tags' | 'tabs'>('tabs')
+  // Counted over every note's tags, and `notes` is a new list after every
+  // save, so only while the tag bar, the one place that shows them, is up.
+  const isTagBarShown = chapterBarMode === 'tags'
   const suggestedTags = useMemo(() => {
+    if (!isTagBarShown) return NO_TAGS
     const usageByName = new Map<string, number>()
 
     for (const note of notes) {
@@ -211,7 +218,7 @@ export function useSectionTabs(options: UseSectionTabsOptions): UseSectionTabsRe
       })
       .map(([name]) => name)
       .slice(0, 15)
-  }, [notes, orderedActiveTags])
+  }, [isTagBarShown, notes, orderedActiveTags])
 
   /** `waits`: runs in its turn when another note change is under way, rather than being dropped. */
   const runActiveNoteTagMutation = useCallback(async (mutate: (noteId: string) => Promise<void>, { waits = false } = {}) => {
@@ -225,15 +232,16 @@ export function useSectionTabs(options: UseSectionTabsOptions): UseSectionTabsRe
     try {
       await flushPendingSaveNow()
       await mutate(tabIdentityNoteId)
+      // A note's tags are read from its summary; its text and what the slot
+      // shows are as they were, so the note is not activated again.
       await refreshNotes()
-      if (wantsNote(activeNoteId)) await activateNote(activeNoteId)
     } catch (error) {
       console.error('Failed to mutate active note tags', error)
     } finally {
       setIsTagMutationPending(false)
       noteTransitionLockRef.current = false
     }
-  }, [activeNoteId, tabIdentityNoteId, activateNote, flushPendingSaveNow, noteTransitionLockRef, persistenceReady, refreshNotes, wantsNote])
+  }, [activeNoteId, tabIdentityNoteId, flushPendingSaveNow, noteTransitionLockRef, persistenceReady, refreshNotes])
 
   const handleAddSuggestedTag = useCallback((tagName: string) => {
     if (activeNoteIsExternal || activeNoteIsTimeless) return
@@ -429,14 +437,13 @@ export function useSectionTabs(options: UseSectionTabsOptions): UseSectionTabsRe
       await flushPendingSaveNow()
       await window.thockdownNotes.renameTag({ fromName: normalizedFrom, toName })
       await refreshNotes()
-      if (wantsNote(activeNoteId)) await activateNote(activeNoteId)
     } catch (error) {
       console.error('Failed to rename tag', error)
     } finally {
       setIsTagMutationPending(false)
       noteTransitionLockRef.current = false
     }
-  }, [activeNoteId, activeNoteIsTimeless, activateNote, flushPendingSaveNow, noteTransitionLockRef, refreshNotes, wantsNote])
+  }, [activeNoteId, activeNoteIsTimeless, flushPendingSaveNow, noteTransitionLockRef, refreshNotes])
 
   const tagRenameKeyExists = useCallback((tagName: string) => (
     orderedActiveTags.includes(tagName)
@@ -458,8 +465,6 @@ export function useSectionTabs(options: UseSectionTabsOptions): UseSectionTabsRe
   }, [activeNoteIsTimeless, startRenamingTag])
 
   // ── Tab bar state ──────────────────────────────────────────────────────
-
-  const [chapterBarMode, setChapterBarMode] = useState<'tags' | 'tabs'>('tabs')
 
   useEffect(() => {
     if (initialChapterBarMode) setChapterBarMode(initialChapterBarMode)
