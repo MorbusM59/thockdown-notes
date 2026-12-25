@@ -147,8 +147,8 @@ where you are has no surface. Worth a decision when region actually means
 something mechanically; not worth reinstating a pill for.
 
 On the desktop the narration has a row of its own at every width, with the
-player's and the enemy's vitals under it sharing the width. A slot too narrow
-for both stacks narration, enemy, player
+player's and the enemy's vitals under it sharing the width, all of them across
+the whole slot: the gauges' rail ends above them. A slot too narrow for both stacks narration, enemy, player
 (`apps/notes/src/escapeMenu/chapterBarRows.ts`).
 
 Both rows below the editor are laid out on the TAG BAR's anatomy, one

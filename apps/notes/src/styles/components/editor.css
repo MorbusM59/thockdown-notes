@@ -45,6 +45,11 @@
   display: block;
   pointer-events: auto;
 }
+/* A mode's bars span the whole slot, under the rail as well as the editor;
+   the rail ends above them (.editor-scrollbar-slot, below). */
+.editor-viewer-frame.is-mode > .chapter-panel {
+  right: 0;
+}
 
 /* The whole chapter-panel row: a left mini icon button (collapse the
    current chapter into the previous one), the boxed tab strip, then a right
@@ -688,6 +693,11 @@ html[data-beat-wash] .editor-section-column.is-active .editor-beat-wash.is-shown
 
 .editor-scrollbar-slot.chapter-panel-is-open {
   margin: 0 0 var(--bottom-utility-bar-height);
+}
+
+/* Beside a mode's editor the rail ends where the editor does. */
+.editor-viewer-frame.is-mode > .editor-scrollbar-slot {
+  margin-bottom: calc(var(--bottom-utility-bar-height) + var(--chapter-bar-rows, 1) * var(--chapter-panel-clearance-estimate));
 }
 
 .editor-scrollbar-slot-inner {

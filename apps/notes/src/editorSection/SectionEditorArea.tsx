@@ -437,7 +437,7 @@ export const SectionEditorArea = memoWithStableCallbacks(function SectionEditorA
   // manage in the corresponding chapter, not a place to edit directly.
   return (
     <div
-      className="editor-viewer-frame"
+      className={`editor-viewer-frame${modeStatus ? ' is-mode' : ''}`}
       style={{ flex: '1 1 0' }}
     >
       <main className={`editor-shell${isChapterPanelOpen ? ' chapter-panel-is-open' : ''}`}>
