@@ -386,6 +386,10 @@ Moving it into `apps/notes/electron/databaseService.ts` is then an insert loop p
 rather than a redesign. The one deliberate exception is the director's stack,
 which holds opaque stage state and is a blob wherever it lives.
 
+**A run that is over goes when the next one starts**, with its holdings and
+outcomes: nothing leads back into it and `profile` keeps its totals. A run
+given up for the new one is retired by that start and goes with the one after.
+
 **Outcomes gain rows, not columns.** New content introduces a new `outcome`
 kind and touches no schema; a column per content addition would make content
 the opposite of additive.

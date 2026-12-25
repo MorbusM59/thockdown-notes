@@ -896,9 +896,17 @@ export function applyEffect(
     const retired = save.games
       .filter((candidate) => candidate.status === 'active')
       .reduce((current, candidate) => endRun(current, candidate, 'retired'), save)
+    // A RUN THAT WAS ALREADY OVER IS LET GO with its rows. Nothing leads back
+    // into one (`resumableGame`) and the profile keeps what it reached; the
+    // only screen that reads it is its own ending, which starting this run
+    // leaves. Kept, every run ever played was in every save written.
+    const over = new Set(save.games.filter((candidate) => candidate.status === 'over').map((candidate) => candidate.id))
+    const outlives = (row: { gameId: string }) => !over.has(row.gameId)
     return {
       ...retired,
-      games: [...retired.games, game],
+      games: [...retired.games.filter((candidate) => !over.has(candidate.id)), game],
+      holdings: retired.holdings.filter(outlives),
+      outcomes: retired.outcomes.filter(outlives),
       activeGameId: game.id,
       director: { ...retired.director, rng: seed },
       profile: { ...retired.profile, gamesStarted: retired.profile.gamesStarted + 1 },

@@ -41,6 +41,19 @@ describe('which run can be continued', () => {
     expect(resumableGame(dead)).toBeNull()
   })
 
+  it('leaves nothing of a run that was over behind when the next one starts', () => {
+    const first = createdRun()
+    const firstId = activeGame(first)!.id
+    const dead = applyEffects(first, [{ kind: 'endGame', reason: 'defeat' }], THOCKQUEST, NOW)
+    // Its ending screen still reads it.
+    expect(activeGame(dead)?.id).toBe(firstId)
+
+    const second = startAnother(dead)
+    expect(second.games.map((game) => game.id)).toEqual([second.activeGameId])
+    expect([...second.holdings, ...second.outcomes].filter((row) => row.gameId === firstId)).toEqual([])
+    expect(second.profile).toEqual({ ...dead.profile, gamesStarted: dead.profile.gamesStarted + 1 })
+  })
+
   it('is none that was played in free mode, once true mode is on', () => {
     // A save written before starting a run gave up the last one holds two.
     const run = createdRun()
