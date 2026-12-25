@@ -161,12 +161,9 @@ export async function ensureHelpGuide(db: DatabaseService, noteLifecycle: NoteLi
   // which (correctly, for a real edit) stamps the real current time --
   // confirmed live: on a fresh install this made the auto-TOC chapter sort
   // as the single most-recently-updated note in the whole database, ahead
-  // of even the Welcome note. App.tsx's refreshNotes fallback now excludes
-  // the whole guide family from ever being selected as the default note
-  // regardless, but re-pinning this note's own timestamp back to the
-  // guide's fixed seed time (rather than leaving it drifting to "now" on
-  // every restart that happens to touch its content) keeps its DB row
-  // honest: it was never really "edited," just regenerated.
+  // of even the Welcome note. Re-pinning its timestamp to the guide's fixed
+  // seed time keeps its DB row honest: it was never really "edited," just
+  // regenerated.
   const { created: tocDoc } = await noteLifecycle.regenerateAutoTocChapter(HELP_GUIDE_ROOT_ID);
   db.upsertNoteContent({
     id: HELP_GUIDE_AUTO_TOC_ID,

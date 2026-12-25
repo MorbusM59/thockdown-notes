@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { adoptNoteSummaries, keepIfUnchanged, withSavedNote } from './noteContentStore'
-import type { NoteSummary } from './noteLifecycle'
+import { adoptNoteSummaries, keepIfUnchanged, mergeNoteListing, withSavedNote } from './noteContentStore'
+import type { NoteListing, NoteSummary } from './noteLifecycle'
 
 function summary(id: string, extra: Record<string, unknown> = {}): NoteSummary {
   return {
@@ -73,5 +73,18 @@ describe('a save, through the setter App uses', () => {
   it('leaves the list alone for a note that is not listed', () => {
     const listed = [summary('a')]
     expect(withSavedNote(listed, summary('z'), 'text')).toBe(listed)
+  })
+})
+
+describe('mergeNoteListing', () => {
+  const merge = (existing: Record<string, unknown>, listed: Record<string, unknown>) => mergeNoteListing(
+    [summary('a', { hasUnsavedChanges: true, ...existing })],
+    { notes: [summary('a', { updatedAtMs: 2, ...listed })], deletedIds: [], isWhole: false } as unknown as NoteListing,
+  )[0].hasUnsavedChanges
+
+  it('keeps "not saved to its file" for a note that is still external, and for no other', () => {
+    const external = { isExternal: true, tags: ['external'] }
+    expect(merge(external, external)).toBe(true)
+    expect(Boolean(merge(external, { isExternal: false, tags: [] }))).toBe(false)
   })
 })

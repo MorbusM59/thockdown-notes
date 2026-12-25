@@ -90,12 +90,11 @@ where the data lives; line numbers are approximate, as of that date.
 
 *Database schema:*
 - The `ensure…Column` helpers in `ensureSchema` (~4181–4291). **Checked, not
-  assumed:** 10 of the 21 columns they add are already in their `CREATE TABLE`
-  (notes: `sourceAnchorLine`, `sourceAnchorText`, `contentChecksum`,
-  `previewBlockCache`; `note_snapshots.isFromDisk`; editor_sections:
+  assumed:** some of the columns they add are already in their `CREATE TABLE`
+  (notes: `sourceAnchorLine`, `sourceAnchorText`, `contentChecksum`; `note_snapshots.isFromDisk`; editor_sections:
   `lastActiveNoteId`, `fixedWidthPx`, `noteSlotInitialized`;
   `note_tabs.lastActiveChapterNoteId`; `chapters.chapterId`) — for those the
-  helper is pure upgrade code. **11 are ALTER-only** — notes: `assignedId`,
+  helper is pure upgrade code. **Others are ALTER-only** — notes: `assignedId`,
   `anchorBlockIndex`, `chapterOnly`, `isAutoToc`, `isAutoOpenItems`,
   `isTimeless`, `detachedChapterParentId` / `Position` / `ChapterId` /
   `Sequence`; `note_snapshots.anchorBlockIndex`. A fresh install gets those ONLY

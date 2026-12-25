@@ -79,7 +79,7 @@ export function mergeNoteListing(previous: readonly NoteSummary[], listing: Note
   const listed = listing.notes.map((note) => {
     const existing = previousById.get(note.id)
     if (!existing) return note
-    const next = existing.hasUnsavedChanges && !note.hasUnsavedChanges && isExternalNote(existing)
+    const next = existing.hasUnsavedChanges && !note.hasUnsavedChanges && isExternalNote(note)
       ? { ...note, hasUnsavedChanges: true }
       : note
     return isSameNoteSummary(existing, next) ? existing : next

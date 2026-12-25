@@ -938,16 +938,17 @@ export class NoteLifecycleService {
 
     if (record?.isTemp && removingExternalTag) {
       const snapshot = this.databaseService.readStoredNoteContent(input.id) ?? '';
-      this.databaseService.convertTempNoteToRegular(input.id);
-      this.databaseService.upsertNoteContent({
-        id: input.id,
-        title: titleFromText(snapshot),
-        text: snapshot,
-        createdAtMs: record.createdAtMs,
-        updatedAtMs: Date.now(),
+      return this.change(() => {
+        this.databaseService.convertTempNoteToRegular(input.id);
+        this.databaseService.upsertNoteContent({
+          id: input.id,
+          title: titleFromText(snapshot),
+          text: snapshot,
+          createdAtMs: record.createdAtMs,
+          updatedAtMs: Date.now(),
+        });
+        return this.databaseService.removeTagFromNote(input.id, EXTERNAL_TAG);
       });
-
-      return this.databaseService.removeTagFromNote(input.id, EXTERNAL_TAG);
     }
 
     return this.databaseService.removeTagFromNote(input.id, input.tagName);

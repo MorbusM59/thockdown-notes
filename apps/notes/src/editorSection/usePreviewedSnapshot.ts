@@ -41,7 +41,7 @@ export function usePreviewedSnapshot(activeNoteId: string | null): UsePreviewedS
     }
     void snapshot.then((ready) => {
       if (request === requestRef.current) setChosen(ready)
-    })
+    }).catch((error) => { console.error('Reading a Time Machine snapshot failed.', error) })
   }, [])
 
   const letGoOfSnapshots = useCallback((snapshotIds: readonly number[]) => {

@@ -158,10 +158,8 @@ function toSummary(note: MockNote): NoteSummaryWithContent {
     chapterParentId: note.chapterParentId ?? null,
     chapterId: note.chapterId ?? null,
     detachedChapterParentId: note.detachedChapterParentId ?? null,
-    // The real app derives this from the on-disk file minus any legacy
-    // metadata header (readSummary in noteLifecycleService.ts); the mock has
-    // no such header, so the live text itself already is the content text.
-    // Needed for internal `$id#anchor-id` link navigation (and now
+    // The live text itself: the mock's notes carry no legacy metadata header
+    // for the content text to be taken from. Needed for internal `$id#anchor-id` link navigation (and now
     // `§chapter-id`) to find anchor definitions -- without this, every such
     // link silently no-ops in the browser mock regardless of whether the
     // anchor actually exists.
@@ -722,8 +720,8 @@ function buildNotesBridge(storeRef: { current: BrowserMockStore }): NoteLifecycl
           }
         }
 
-        // No content, as the real saveNote (noteLifecycleService.ts's
-        // withoutContent): the renderer holds the text it saved.
+        // No content, as the real saveNote (noteLifecycleService.ts):
+        // the renderer holds the text it saved.
         const { contentText: _contentText, ...summary } = clone(toSummary(note))
         return summary
       })
@@ -1528,11 +1526,11 @@ function regenerateOpenItemsGroupInStore(store: BrowserMockStore, parentNoteId: 
   }
 }
 
-/** Dev-mode mirror of noteLifecycleService.ts's reorderChaptersAndSyncOpenItems. */
 function regenerateAllOpenItemsInStore(store: BrowserMockStore, parentNoteId: string): void {
   for (const noteId of openItemsFamilyOrderInStore(store, parentNoteId)) regenerateOpenItemsGroupInStore(store, parentNoteId, noteId)
 }
 
+/** Dev-mode mirror of noteLifecycleService.ts's reorderChaptersAndSyncOpenItems. */
 function resyncOpenItemsOrderInStore(store: BrowserMockStore, parentNoteId: string): void {
   const openItemsChapter = findOpenItemsChapterInStore(store, parentNoteId)
   if (!openItemsChapter) return
