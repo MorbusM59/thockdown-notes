@@ -132,6 +132,8 @@ sessions each time (`DeviceVolume.runHeard`). `ScheduleChainVolumeTest` walks a 
 ## Starting from silence
 Nothing queued before a silence is ever heard after it. Every way a lane becomes heard again (a resume, a pick or a scheduled run from a pause, an audition, a lifted halt) is ONE call, `OutputLane.enter`: the lane drops its queue past the playhead, holds its fade at zero, and its renderer renders again from there, either the caller's change (a cut, a restart) or, for a plain resume, the same stream with the settings as they are now (`RenderAheadEngine.enter`: the voice rewound to its checkpoint at the first grid point past the playhead, nothing crossfaded from the history). The fade rises from the first frame written. When every lane has held, the output flushes the device buffer before it plays again (never while the fade-out still plays), and every start opens THE SEAM, which empties the limiter's lookahead. A new lane has nothing queued and needs none of this. `EntryContractTest` keeps sessions from assembling an entry of their own; `CleanEntryTest` (emulator) checks a resume and a lifted halt never mix the old queue.
 
+A soundscape at volume 0 (its channel switched out, its slider at the bottom) is not paused but HOLDS: nothing is rendered while nobody hears it. Turned up, its lane stays held until its renderer has rendered from the frame it stopped at (the same request as a plain resume), and the volume glides up from there (`OutputLane`, UNHEARD). A run a timer hands over to is then not crossed into but starts at the timer's end. `UnheardLaneTest` (emulator) checks it.
+
 ## Songs chained with no gap
 
 MP3 and AAC encoders add silence at both ends of a file. It is recorded in

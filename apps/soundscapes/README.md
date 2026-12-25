@@ -236,7 +236,7 @@ acts with the page paused: the page's toggles follow them (`channel` events,
 (`mixTransport.ts`'s `toggleMix`): it starts the music when its channel is
 in, rather than only resuming music already open, and plays the soundscape;
 "playing" is what is HEARD, so a soundscape switched out of the mix does not
-read as playing. A set or a filter chosen in the car switches the music in,
+read as playing, and is not rendered either (`OutputLane`, UNHEARD). A set or a filter chosen in the car switches the music in,
 since its rules run in the music renderer. Play with no session plays the
 soundscape last chosen, or the first. Because the car may connect
 before the page has run since the process started, the session STORES the

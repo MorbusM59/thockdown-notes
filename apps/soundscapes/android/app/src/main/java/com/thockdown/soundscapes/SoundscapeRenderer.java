@@ -184,7 +184,7 @@ final class SoundscapeRenderer {
                     enterWanted = false;
                     isolate.evaluateJavaScriptAsync("soundscapeStep(" + output.playheadFrame() + ", 0)").get();
                     isolate.evaluateJavaScriptAsync("soundscapeEnter()").get();
-                    output.armEntry();
+                    output.armReEntry();
                     PlaybackLog.add("soundscape renderer: entered from silence");
                 }
                 if (visualsChanged) {

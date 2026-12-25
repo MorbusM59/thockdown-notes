@@ -312,9 +312,10 @@ final class SoundscapeSession {
 
     /**
      * THE SOUNDSCAPE'S CHANNEL: whether it is part of the mix. Switched out,
-     * the session plays on SILENT (so switching it back in carries on rather
-     * than starting over), every volume given to the output passing through
-     * heard(). Kept here, not in the page, because the car and the
+     * the session still plays (its timer, its place in the schedule), but
+     * SILENT, every volume given to the output passing through heard(), and
+     * an output at volume 0 renders nothing (OutputLane, UNHEARD): switched
+     * back in, it carries on from where it was. Kept here, not in the page, because the car and the
      * notification act with the page paused: this is the one record of it,
      * which the page's toggle follows (State.channel).
      */
@@ -819,6 +820,8 @@ final class SoundscapeSession {
                 if (regular != Regular.PLAYING || output == null || renderer == null) return;
                 Entry next = SoundscapeSchedule.load(context).playingAt(System.currentTimeMillis() + left);
                 if (next != null) {
+                    // Unheard there is nothing to cross from: the run starts when the timer ends (timerExpired).
+                    if (outputVolume() <= 0f) return;
                     inForce = next.configuration;
                     renderer.transition(next.configuration, fadeSec);
                     timerHandover = next;
@@ -902,7 +905,8 @@ final class SoundscapeSession {
             // Heard already: the phone stays where it is, and the run's gain is set for that.
             SoundscapeSchedule.Event current = scheduled == null ? null : schedule.current();
             if (current != null && current.entryId != null) DeviceVolume.holdAsIs(context, current.entryId);
-            if (scheduled == null || !scheduled.id.equals(handedTo.id)) settle(Fades.SHORT_SEC, Fades.INSTANT_SEC);
+            // Or the channel was switched out during it, which held it unfinished: the run then starts afresh.
+            if (scheduled == null || !scheduled.id.equals(handedTo.id) || !output.audibleNow()) settle(Fades.SHORT_SEC, Fades.INSTANT_SEC);
             else output.setVolume(outputVolume(), VOLUME_TIME_CONSTANT_SEC);
             refreshService();
             report();
@@ -979,7 +983,9 @@ final class SoundscapeSession {
             output.setVolume(beforeGain, 0);
             output.setVolume(outputVolume(), fadeSec / 3);
         } else {
-            change(scheduled.configuration, Fades.INSTANT_SEC, Fades.SHORT_SEC, false);
+            // An entry following one at volume 0 has nothing to cross from: it rises alone over the whole fade.
+            boolean follows = entryToEntry && before != null && !output.isPaused();
+            change(scheduled.configuration, Fades.INSTANT_SEC, follows ? fadeSec : Fades.SHORT_SEC, false);
             DeviceVolume.runEntered(context, false, alone);
         }
         refreshService();
@@ -1024,8 +1030,7 @@ final class SoundscapeSession {
         inForce = configuration;
         Runnable enter = () -> {
             DeviceVolume.atSilence();
-            output.setVolume(outputVolume(), 0);
-            output.enter(inSec, () -> renderer.restart(configuration));
+            output.enter(outputVolume(), inSec, () -> renderer.restart(configuration));
         };
         if (fromSilence || !output.audibleNow()) {
             enter.run();
@@ -1114,6 +1119,7 @@ final class SoundscapeSession {
             if (current != null) current.reEnter();
         });
         output.refillInBursts(true);
+        output.holdWhileUnheard();
         // A new lane plays at volume 0 until told otherwise, and the page's
         // own volume message may already have come and gone (dropped while
         // there was no output), so every output opens at the gain it is to
