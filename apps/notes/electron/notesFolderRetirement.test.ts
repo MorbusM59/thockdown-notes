@@ -57,7 +57,7 @@ describe('the notes folder is retired', () => {
     await restart()
 
     expect((await lifecycle.loadNote({ id: note.id })).text).toBe('# Kept\n\nSecond.')
-    expect((await lifecycle.listNotes()).find((summary) => summary.id === note.id)?.contentText).toBe('# Kept\n\nSecond.')
+    expect((await lifecycle.listNotes()).notes.find((summary) => summary.id === note.id)?.contentText).toBe('# Kept\n\nSecond.')
     expect(existsSync(notesDir())).toBe(false)
   })
 
@@ -69,8 +69,8 @@ describe('the notes folder is retired', () => {
     await launch()
 
     expect((await lifecycle.loadNote({ id: note.id })).text).toBe('# Doc\n\nEdited outside.')
-    const snapshots = db.getNoteSnapshots(note.id)
-    expect(snapshots.some((snapshot) => snapshot.content === '# Doc\n\nIn the app.' && snapshot.isManual)).toBe(true)
+    const snapshots = db.listNoteSnapshots(note.id)
+    expect(snapshots.some((snapshot) => db.getSnapshotById(snapshot.id)?.content === '# Doc\n\nIn the app.' && snapshot.isManual)).toBe(true)
 
     // Never again: a later outside edit is not read.
     writeFolderFile(note.id, '# Doc\n\nEdited again.')

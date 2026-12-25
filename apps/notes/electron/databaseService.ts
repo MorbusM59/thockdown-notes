@@ -4,7 +4,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { promises as fs } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
-import { sanitizeDocumentText, sanitizedFirstLine, sanitizeForeignText, truncateTitle } from '@thockdown/visualizer/shared/textSanitization';
+import { sanitizeDocumentText, type CanonicalText, sanitizedFirstLine, sanitizeForeignText, truncateTitle } from '@thockdown/visualizer/shared/textSanitization';
 import { buildNextAutoAssignedId, buildNextAutoChapterId, isAutoAssignedChapterId, isAutoAssignedId, isValidUserAssignedId, normalizeAssignedIdInput } from '../src/shared/assignedIds';
 import { SEALED_ROOT_NOTE_IDS } from '../src/shared/helpGuide';
 import { DEFAULT_EDITOR_SECTION_ID, type EditorSectionEntry } from '../src/shared/sections';
@@ -103,6 +103,8 @@ function fileTagsOf(stored: unknown): { embeddedTags?: MusicSongEntry['embeddedT
 function storedFileTags(tags: unknown): string {
   return JSON.stringify(sanitizeFileTags(tags) ?? {});
 }
+import { snapshotTextFacts } from '../src/shared/snapshotFacts';
+import type { NoteSnapshotEntry } from '../src/shared/noteLifecycle';
 import type { ReviewFlagEntry, ReviewFlagWrite, ReviewFlagRemap } from '../src/shared/reviewFlags';
 import {
   advance,
@@ -163,7 +165,7 @@ const IMAGE_USE_COUNT = `
      OR image_refs.imageId IN (SELECT oldId FROM image_aliases WHERE image_aliases.imageId = images.id)
 `;
 // An image is in the trash when it carries the protected 'deleted' tag: the
-// same rule as a note (getTrashNoteIds), so the trash is one tag everywhere.
+// same rule as a note, so the trash is one tag everywhere.
 const IMAGE_TRASHED = `
   EXISTS (SELECT 1 FROM image_tags JOIN tags ON tags.id = image_tags.tagId
           WHERE image_tags.imageId = images.id AND tags.name = 'deleted')
@@ -281,7 +283,6 @@ type NoteRecordRow = {
   hasUnsavedChanges: number;
   syncMode: number;
   assignedId: string | null;
-  previewBlockCache: string | null;
   chapterOnly: number;
   isAutoToc: number;
   isAutoOpenItems: number;
@@ -302,7 +303,6 @@ export type NoteRecord = {
   hasUnsavedChanges: boolean;
   syncMode: boolean;
   assignedId: string | null;
-  previewBlockCache: string | null;
   chapterOnly: boolean;
   /** True for the one chapter (if any) that's the auto-generated table of contents for its parent's whole chapter family -- see the `isAutoToc` column doc comment in ensureSchema(). */
   isAutoToc: boolean;
@@ -316,12 +316,6 @@ export type NoteRecord = {
   chapterId: string | null;
   /** See detachChapter's own doc comment: where a detached chapter was detached FROM, while it's sitting outside the `chapters` table (Trash or an Archive fold-out). `chapterParentId` above is null for a detached chapter (it has no `chapters` row any more), so this is the only way to recover its parent while it's there. Null except during that detached window. */
   detachedChapterParentId: string | null;
-};
-
-export type ExternalSyncState = {
-  isExternal: boolean;
-  hasUnsavedChanges: boolean;
-  isInSync: boolean;
 };
 
 type ParsedLegacyNote = {
@@ -365,7 +359,65 @@ function hasExternalTag(tags: string[]): boolean {
   return tags.includes(EXTERNAL_TAG);
 }
 
-function normalizeText(text: string): string {
+type NoteContentWrite = {
+  id: string;
+  title: string;
+  text: CanonicalText;
+  createdAtMs: number;
+  updatedAtMs: number;
+  isTemp?: boolean;
+  externalPath?: string | null;
+  hasUnsavedChanges?: boolean;
+  syncMode?: boolean;
+  // Piggybacked onto this same write (no extra query) whenever the caller
+  // already has a fresh cursor/scroll position on hand -- e.g. the
+  // debounced note-text save queue, which already fires ~350ms after
+  // typing pauses regardless. Optional and left null by every other
+  // caller (createNote, external sync, snapshot branching, ...), which
+  // must NOT clobber whatever position is already persisted -- the
+  // ON CONFLICT clause below COALESCEs against the existing row for
+  // exactly that reason. See docs/cm6-parity-hardening-plan.md's
+  // "Cursor/scroll persistence redesign" section. Scroll position itself
+  // (anchorBlockIndex) is NOT piggybacked here -- per the scroll-sync
+  // rewrite's policy, it's written only at explicit leave-editor
+  // checkpoints (saveNoteUiState), never on every debounced text save.
+  cursorPos?: number | null;
+  // Persisted preview-block cache piggybacked onto the same text write.
+  // Stored as a JSON blob keyed by the note text's contentChecksum; the
+  // renderer validates the checksum/hash before trusting the cache.
+  previewBlockCache?: string | null;
+};
+
+const SELECT_NOTE_RECORD = `
+  SELECT n.id, n.title, n.createdAt, n.updatedAt, n.contentChecksum, n.isTemp, n.externalPath, n.hasUnsavedChanges, n.syncMode,
+    n.assignedId, n.chapterOnly, n.isAutoToc, n.isAutoOpenItems, n.isTimeless, n.detachedChapterParentId,
+    c.parentNoteId AS chapterParentId, c.chapterId
+  FROM notes n
+  LEFT JOIN chapters c ON c.chapterNoteId = n.id`;
+
+function noteRecordOf(row: NoteRecordRow): NoteRecord {
+  return {
+    id: row.id,
+    title: row.title,
+    createdAtMs: parseIsoToMs(row.createdAt),
+    updatedAtMs: parseIsoToMs(row.updatedAt),
+    contentChecksum: row.contentChecksum,
+    isTemp: Boolean(row.isTemp),
+    externalPath: row.externalPath,
+    hasUnsavedChanges: Boolean(row.hasUnsavedChanges),
+    syncMode: Boolean(row.syncMode),
+    assignedId: row.assignedId,
+    chapterOnly: Boolean(row.chapterOnly),
+    isAutoToc: Boolean(row.isAutoToc),
+    isAutoOpenItems: Boolean(row.isAutoOpenItems),
+    isTimeless: Boolean(row.isTimeless),
+    chapterParentId: row.chapterParentId,
+    chapterId: row.chapterId,
+    detachedChapterParentId: row.detachedChapterParentId,
+  };
+}
+
+function normalizeText(text: string): CanonicalText {
   return sanitizeDocumentText(text);
 }
 
@@ -711,6 +763,8 @@ function buildNeutralBaseDiff(payload: Record<string, unknown>): string[] {
 const MUSIC_FILE_FACTS_VERSION = 4
 
 export class DatabaseService {
+  /** The revision this run's record of note changes starts from (trackNoteChanges). */
+  private firstNoteRevision = 0;
   private readonly dataRoot: string;
   private readonly dbPath: string;
   private db: SqliteDatabase | null = null;
@@ -755,6 +809,7 @@ export class DatabaseService {
     // Before seeding, which rewrites every row through the normalizer and so drops it.
     this.legacyVisualizerByMode = this.readActiveLegacyVisualizers();
     this.ensureLoadoutsSeeded();
+    this.trackNoteChanges();
     if (hasLaunchCopy) await this.keepLaunchBackup();
   }
 
@@ -1139,7 +1194,7 @@ export class DatabaseService {
    *
    * Chapter-only notes are excluded -- a chapter has no tab identity of its
    * own and must not consume NOTE-#n numbers (see NoteLifecycleService's
-   * skipProvisionalId).
+   * newChapter).
    */
   private backfillMissingNoteAssignedIds(): number {
     const db = this.requireDb();
@@ -1205,40 +1260,18 @@ export class DatabaseService {
     }
   }
 
-  upsertNoteContent(input: {
-    id: string;
-    title: string;
-    text: string;
-    createdAtMs: number;
-    updatedAtMs: number;
-    isTemp?: boolean;
-    externalPath?: string | null;
-    hasUnsavedChanges?: boolean;
-    syncMode?: boolean;
-    // Piggybacked onto this same write (no extra query) whenever the caller
-    // already has a fresh cursor/scroll position on hand -- e.g. the
-    // debounced note-text save queue, which already fires ~350ms after
-    // typing pauses regardless. Optional and left null by every other
-    // caller (createNote, external sync, snapshot branching, ...), which
-    // must NOT clobber whatever position is already persisted -- the
-    // ON CONFLICT clause below COALESCEs against the existing row for
-    // exactly that reason. See docs/cm6-parity-hardening-plan.md's
-    // "Cursor/scroll persistence redesign" section. Scroll position itself
-    // (anchorBlockIndex) is NOT piggybacked here -- per the scroll-sync
-    // rewrite's policy, it's written only at explicit leave-editor
-    // checkpoints (saveNoteUiState), never on every debounced text save.
-    cursorPos?: number | null;
-    // Persisted preview-block cache piggybacked onto the same text write.
-    // Stored as a JSON blob keyed by the note text's contentChecksum; the
-    // renderer validates the checksum/hash before trusting the cache.
-    previewBlockCache?: string | null;
-  }): void {
+  /** Creates or updates a note, putting its text in canonical form first. */
+  upsertNoteContent(input: Omit<NoteContentWrite, 'text'> & { text: string }): void {
+    this.writeNoteContent({ ...input, text: normalizeText(input.text) });
+  }
+
+  /** Creates or updates a note whose text is already canonical. */
+  writeNoteContent(input: NoteContentWrite): void {
     this.assertNotTimeless(input.id);
     const db = this.requireDb();
     const createdAtIso = new Date(input.createdAtMs).toISOString();
     const updatedAtIso = new Date(input.updatedAtMs).toISOString();
-    const normalizedText = normalizeText(input.text);
-    const contentChecksum = checksumText(normalizedText);
+    const contentChecksum = checksumText(input.text);
     const isTemp = input.isTemp ? 1 : 0;
     const hasUnsavedChanges = input.hasUnsavedChanges ? 1 : 0;
     const syncMode = input.syncMode ? 1 : 0;
@@ -1258,10 +1291,9 @@ export class DatabaseService {
           externalPath,
           hasUnsavedChanges,
           syncMode,
-          cursorPos,
-          previewBlockCache
+          cursorPos
         )
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(id) DO UPDATE SET
           title = excluded.title,
           createdAt = excluded.createdAt,
@@ -1272,8 +1304,7 @@ export class DatabaseService {
           externalPath = excluded.externalPath,
           hasUnsavedChanges = excluded.hasUnsavedChanges,
           syncMode = excluded.syncMode,
-          cursorPos = COALESCE(excluded.cursorPos, notes.cursorPos),
-          previewBlockCache = COALESCE(excluded.previewBlockCache, notes.previewBlockCache)
+          cursorPos = COALESCE(excluded.cursorPos, notes.cursorPos)
       `).run(
         input.id,
         input.title,
@@ -1286,78 +1317,117 @@ export class DatabaseService {
         hasUnsavedChanges,
         syncMode,
         cursorPos,
-        input.previewBlockCache ?? null,
       );
+      if (input.previewBlockCache) this.writeBlockMap(input.id, input.previewBlockCache);
 
-      this.writeStoredContent(input.id, input.title, normalizedText);
+      this.writeStoredContent(input.id, input.title, input.text);
     })();
   }
 
   listNoteRecords(): NoteRecord[] {
-    const db = this.requireDb();
-    const rows = db.prepare(`
-      SELECT n.id, n.title, n.createdAt, n.updatedAt, n.contentChecksum, n.isTemp, n.externalPath, n.hasUnsavedChanges, n.syncMode, n.assignedId, n.previewBlockCache, n.chapterOnly, n.isAutoToc, n.isAutoOpenItems, n.isTimeless, c.parentNoteId AS chapterParentId, c.chapterId AS chapterId, n.detachedChapterParentId AS detachedChapterParentId
-      FROM notes n
-      LEFT JOIN chapters c ON c.chapterNoteId = n.id
-      ORDER BY julianday(n.updatedAt) DESC
-    `).all() as NoteRecordRow[];
+    const rows = this.requireDb().prepare(`${SELECT_NOTE_RECORD} ORDER BY n.updatedAt DESC`).all() as NoteRecordRow[];
+    return rows.map(noteRecordOf);
+  }
 
-    return rows.map((row) => ({
-      id: row.id,
-      title: row.title,
-      createdAtMs: parseIsoToMs(row.createdAt),
-      updatedAtMs: parseIsoToMs(row.updatedAt),
-      contentChecksum: row.contentChecksum,
-      isTemp: Boolean(row.isTemp),
-      externalPath: row.externalPath,
-      hasUnsavedChanges: Boolean(row.hasUnsavedChanges),
-      syncMode: Boolean(row.syncMode),
-      assignedId: row.assignedId,
-      previewBlockCache: row.previewBlockCache,
-      chapterOnly: Boolean(row.chapterOnly),
-      isAutoToc: Boolean(row.isAutoToc),
-      isAutoOpenItems: Boolean(row.isAutoOpenItems),
-      isTimeless: Boolean(row.isTimeless),
-      chapterParentId: row.chapterParentId,
-      chapterId: row.chapterId,
-      detachedChapterParentId: row.detachedChapterParentId,
+  hasNotesOtherThan(noteIds: ReadonlySet<string>): boolean {
+    return this.requireDb().prepare('SELECT 1 FROM notes WHERE id NOT IN (SELECT value FROM json_each(?)) LIMIT 1').get(JSON.stringify([...noteIds])) !== undefined;
+  }
+
+  /**
+   * What the notes list shows of every note, or, given the revision an
+   * earlier listing ended with, of the notes changed since then and the ids
+   * of the ones gone. See `trackNoteChanges` for how a change is noticed.
+   */
+  readNoteListing(since?: number): {
+    revision: number;
+    isWhole: boolean;
+    notes: Array<{ record: NoteRecord; text: string; tags: string[] }>;
+    deletedIds: string[];
+  } {
+    const db = this.requireDb();
+    return db.transaction(() => {
+      const revision = (db.prepare("SELECT seq FROM temp.sqlite_sequence WHERE name = 'note_changes'").get() as { seq: number }).seq;
+      // A revision from before this database was opened says nothing about what changed since.
+      const isWhole = since === undefined || since < this.firstNoteRevision || since > revision;
+      const changed = isWhole ? '' : 'IN (SELECT noteId FROM note_changes WHERE revision > @since)';
+      const args = isWhole ? {} : { since };
+
+      const rows = db.prepare(`
+        ${SELECT_NOTE_RECORD.replace('SELECT ', 'SELECT nc.content, ').replace('FROM notes n', 'FROM notes n LEFT JOIN note_content nc ON nc.noteId = n.id')}
+        ${isWhole ? '' : `WHERE n.id ${changed}`}
+        ORDER BY n.updatedAt DESC
+      `).all(args) as Array<NoteRecordRow & { content: string | null }>;
+      const tagsById = new Map<string, string[]>();
+      const tagRows = db.prepare(`
+        SELECT nt.noteId, t.name FROM note_tags nt JOIN tags t ON t.id = nt.tagId
+        ${isWhole ? '' : `WHERE nt.noteId ${changed}`}
+        ORDER BY nt.noteId, nt.position
+      `).all(args) as Array<{ noteId: string; name: string }>;
+      for (const { noteId, name } of tagRows) {
+        const tags = tagsById.get(noteId);
+        if (tags) tags.push(name);
+        else tagsById.set(noteId, [name]);
+      }
+      return {
+        revision,
+        isWhole,
+        notes: rows.map((row) => ({
+          record: noteRecordOf(row),
+          text: row.content ?? this.readStoredNoteContent(row.id) ?? '',
+          tags: tagsById.get(row.id) ?? [],
+        })),
+        deletedIds: isWhole ? [] : (db.prepare('SELECT noteId FROM note_changes WHERE revision > @since AND noteId NOT IN (SELECT id FROM notes)')
+          .all(args) as Array<{ noteId: string }>).map((row) => row.noteId),
+      };
+    })();
+  }
+
+  /**
+   * Notices every change to what the notes list shows of a note, whichever
+   * statement makes it: triggers write the note's id to a table of this
+   * connection's own, under a revision that only goes up. So a listing can
+   * ask for what changed instead of reading the library, and no code that
+   * changes a note has to know about it. Not saved with the database; the
+   * revisions start from the clock, so one from an earlier run is recognized.
+   *
+   * Each trigger deletes before it inserts rather than replacing: an OR
+   * IGNORE on the statement that fired it would override an OR REPLACE.
+   */
+  private trackNoteChanges(): void {
+    const db = this.requireDb();
+    this.firstNoteRevision = Date.now() * 1000;
+    const shown = 'title, createdAt, updatedAt, isTemp, externalPath, hasUnsavedChanges, syncMode, assignedId, chapterOnly, isAutoToc, isAutoOpenItems, isTimeless, detachedChapterParentId';
+    const triggers = ([
+      ['notes', 'id', shown],
+      ['note_content', 'noteId', null],
+      ['note_tags', 'noteId', null],
+      ['chapters', 'chapterNoteId', 'parentNoteId, chapterNoteId, chapterId'],
+    ] as const).flatMap(([table, idColumn, columns]) => (['INSERT', 'UPDATE', 'DELETE'] as const).map((event) => {
+      const id = `${event === 'DELETE' ? 'OLD' : 'NEW'}.${idColumn}`;
+      return `
+        CREATE TEMP TRIGGER note_changed_${table}_${event} AFTER ${event}${event === 'UPDATE' && columns ? ` OF ${columns}` : ''} ON main.${table} BEGIN
+          DELETE FROM note_changes WHERE noteId = ${id};
+          INSERT INTO note_changes (noteId) VALUES (${id});
+        END;
+      `;
     }));
+    db.exec(`
+      CREATE TEMP TABLE note_changes (
+        revision INTEGER PRIMARY KEY AUTOINCREMENT,
+        noteId TEXT NOT NULL UNIQUE
+      );
+      INSERT INTO temp.sqlite_sequence (name, seq) VALUES ('note_changes', ${this.firstNoteRevision});
+      ${triggers.join('')}
+      CREATE TEMP TRIGGER note_changed_tag_name AFTER UPDATE OF name ON main.tags BEGIN
+        DELETE FROM note_changes WHERE noteId IN (SELECT noteId FROM note_tags WHERE tagId = NEW.id);
+        INSERT INTO note_changes (noteId) SELECT noteId FROM note_tags WHERE tagId = NEW.id;
+      END;
+    `);
   }
 
   getNoteRecord(noteId: string): NoteRecord | null {
-    const db = this.requireDb();
-    const row = db.prepare(`
-      SELECT n.id, n.title, n.createdAt, n.updatedAt, n.contentChecksum, n.isTemp, n.externalPath, n.hasUnsavedChanges, n.syncMode, n.assignedId, n.previewBlockCache, n.chapterOnly, n.isAutoToc, n.isAutoOpenItems, n.isTimeless, c.parentNoteId AS chapterParentId, c.chapterId AS chapterId, n.detachedChapterParentId AS detachedChapterParentId
-      FROM notes n
-      LEFT JOIN chapters c ON c.chapterNoteId = n.id
-      WHERE n.id = ?
-      LIMIT 1
-    `).get(noteId) as NoteRecordRow | undefined;
-
-    if (!row) {
-      return null;
-    }
-
-    return {
-      id: row.id,
-      title: row.title,
-      createdAtMs: parseIsoToMs(row.createdAt),
-      updatedAtMs: parseIsoToMs(row.updatedAt),
-      contentChecksum: row.contentChecksum,
-      isTemp: Boolean(row.isTemp),
-      externalPath: row.externalPath,
-      hasUnsavedChanges: Boolean(row.hasUnsavedChanges),
-      syncMode: Boolean(row.syncMode),
-      assignedId: row.assignedId,
-      previewBlockCache: row.previewBlockCache,
-      chapterOnly: Boolean(row.chapterOnly),
-      isAutoToc: Boolean(row.isAutoToc),
-      isAutoOpenItems: Boolean(row.isAutoOpenItems),
-      isTimeless: Boolean(row.isTimeless),
-      chapterParentId: row.chapterParentId,
-      chapterId: row.chapterId,
-      detachedChapterParentId: row.detachedChapterParentId,
-    };
+    const row = this.requireDb().prepare(`${SELECT_NOTE_RECORD} WHERE n.id = ?`).get(noteId) as NoteRecordRow | undefined;
+    return row ? noteRecordOf(row) : null;
   }
 
   /** Marks (or unmarks) a note as existing only to be shown as a chapter -- see the `chapterOnly` column doc comment in ensureSchema(). */
@@ -2291,28 +2361,11 @@ export class DatabaseService {
       SELECT content
       FROM note_snapshots
       WHERE noteId = ?
-      ORDER BY julianday(timestamp) DESC, id DESC
+      ORDER BY timestamp DESC, id DESC
       LIMIT 1
     `).get(noteId) as { content: string } | undefined;
 
     return snapshotRow?.content ?? null;
-  }
-
-  getExternalSyncState(noteId: string): ExternalSyncState {
-    const record = this.getNoteRecord(noteId);
-    if (!record?.isTemp) {
-      return {
-        isExternal: false,
-        hasUnsavedChanges: false,
-        isInSync: true,
-      };
-    }
-
-    return {
-      isExternal: true,
-      hasUnsavedChanges: record.hasUnsavedChanges,
-      isInSync: record.syncMode && !record.hasUnsavedChanges,
-    };
   }
 
   /**
@@ -2474,61 +2527,6 @@ export class DatabaseService {
     return { updatedNoteIds: updatedNoteIds.map((row) => row.noteId) };
   }
 
-  listTags(): Array<{ name: string; usageCount: number }> {
-    const db = this.requireDb();
-
-    return db.prepare(`
-      SELECT t.name AS name, COUNT(nt.noteId) AS usageCount
-      FROM tags t
-      LEFT JOIN note_tags nt ON t.id = nt.tagId
-      GROUP BY t.id, t.name
-      HAVING usageCount > 0 OR t.name IN ('deleted', 'archived', 'EXTERNAL')
-      ORDER BY usageCount DESC, t.name ASC
-    `).all() as Array<{ name: string; usageCount: number }>;
-  }
-
-  getLastEditedNoteId(): string | null {
-    const db = this.requireDb();
-    const row = db.prepare(`
-      SELECT id
-      FROM notes
-      WHERE lastEdited IS NOT NULL
-      ORDER BY julianday(lastEdited) DESC
-      LIMIT 1
-    `).get() as { id: string } | undefined;
-    return row?.id ?? null;
-  }
-
-  getTrashNoteIds(): string[] {
-    const db = this.requireDb();
-    const rows = db.prepare(`
-      SELECT n.id AS id
-      FROM notes n
-      JOIN note_tags nt ON n.id = nt.noteId
-      JOIN tags t ON nt.tagId = t.id
-      WHERE LOWER(t.name) = 'deleted'
-      ORDER BY julianday(n.lastEdited) DESC, julianday(n.updatedAt) DESC
-    `).all() as Array<{ id: string }>;
-    return rows.map((row) => row.id);
-  }
-
-  searchNoteIdsByTag(tagQuery: string): string[] {
-    const db = this.requireDb();
-    const normalized = normalizeTagName(tagQuery);
-    if (!normalized) return [];
-
-    const rows = db.prepare(`
-      SELECT DISTINCT n.id AS id
-      FROM notes n
-      JOIN note_tags nt ON n.id = nt.noteId
-      JOIN tags t ON nt.tagId = t.id
-      WHERE LOWER(t.name) LIKE ?
-      ORDER BY julianday(n.updatedAt) DESC
-    `).all(`%${normalized}%`) as Array<{ id: string }>;
-
-    return rows.map((row) => row.id);
-  }
-
   // Per the scroll-sync rewrite's policy, this now persists exactly one
   // mode-agnostic scroll concept -- anchorBlockIndex, the canonical BLOCK
   // (an index into the note's current PreviewMarkdownBlock[] array, see
@@ -2543,26 +2541,21 @@ export class DatabaseService {
     previewBlockCache?: string | null;
   }): void {
     const db = this.requireDb();
-    const hasAnchorBlockIndex = Object.prototype.hasOwnProperty.call(payload, 'anchorBlockIndex');
-    const hasCursorPos = Object.prototype.hasOwnProperty.call(payload, 'cursorPos');
-    const hasPreviewBlockCache = Object.prototype.hasOwnProperty.call(payload, 'previewBlockCache');
+    // A field left out keeps what is stored; a null clears it.
+    const columns = (['anchorBlockIndex', 'cursorPos'] as const).filter((column) => payload[column] !== undefined);
+    db.transaction(() => {
+      if (columns.length > 0) {
+        db.prepare(`UPDATE notes SET ${columns.map((column) => `${column} = ?`).join(', ')} WHERE id = ?`)
+          .run(...columns.map((column) => payload[column]), noteId);
+      }
+      if (payload.previewBlockCache) this.writeBlockMap(noteId, payload.previewBlockCache);
+      else if (payload.previewBlockCache === null) db.prepare('DELETE FROM note_block_maps WHERE noteId = ?').run(noteId);
+    })();
+  }
 
-    db.prepare(`
-      UPDATE notes
-      SET
-        anchorBlockIndex = CASE WHEN ? THEN ? ELSE anchorBlockIndex END,
-        cursorPos = CASE WHEN ? THEN ? ELSE cursorPos END,
-        previewBlockCache = CASE WHEN ? THEN ? ELSE previewBlockCache END
-      WHERE id = ?
-    `).run(
-      hasAnchorBlockIndex ? 1 : 0,
-      payload.anchorBlockIndex ?? null,
-      hasCursorPos ? 1 : 0,
-      payload.cursorPos ?? null,
-      hasPreviewBlockCache ? 1 : 0,
-      payload.previewBlockCache ?? null,
-      noteId,
-    );
+  /** Stores a note's block map (see note_block_maps), unless the note is gone. */
+  private writeBlockMap(noteId: string, record: string): void {
+    this.requireDb().prepare('INSERT OR REPLACE INTO note_block_maps (noteId, record) SELECT id, ? FROM notes WHERE id = ?').run(record, noteId);
   }
 
   getNoteUiState(noteId: string): {
@@ -2573,9 +2566,9 @@ export class DatabaseService {
     const db = this.requireDb();
 
     const row = db.prepare(`
-      SELECT anchorBlockIndex, cursorPos, previewBlockCache
-      FROM notes
-      WHERE id = ?
+      SELECT n.anchorBlockIndex, n.cursorPos, m.record AS previewBlockCache
+      FROM notes n LEFT JOIN note_block_maps m ON m.noteId = n.id
+      WHERE n.id = ?
     `).get(noteId) as {
       anchorBlockIndex?: number | null;
       cursorPos?: number | null;
@@ -2633,13 +2626,13 @@ export class DatabaseService {
       // own mtime, so "the latest row" is not necessarily where it belongs.
       if (!isFromDisk) {
         const latest = db.prepare(`
-          SELECT id, content, isManual FROM note_snapshots
+          SELECT id, isManual, content = ? AS isSame FROM note_snapshots
           WHERE noteId = ? AND isFromDisk = 0
-          ORDER BY julianday(timestamp) DESC, id DESC
+          ORDER BY timestamp DESC, id DESC
           LIMIT 1
-        `).get(noteId) as { id: number; content: string; isManual: number } | undefined;
+        `).get(content, noteId) as { id: number; isManual: number; isSame: number } | undefined;
 
-        if (latest && latest.content === content) {
+        if (latest?.isSame) {
           if (isManual && latest.isManual === 0) {
             db.prepare('UPDATE note_snapshots SET isManual = 1, timestamp = ? WHERE id = ?')
               .run(timestamp, latest.id);
@@ -2649,9 +2642,9 @@ export class DatabaseService {
       }
 
       const result = db.prepare(`
-        INSERT INTO note_snapshots (noteId, content, timestamp, isManual, isFromDisk)
-        VALUES (?, ?, ?, ?, ?)
-      `).run(noteId, content, timestamp, isManual ? 1 : 0, isFromDisk ? 1 : 0);
+        INSERT INTO note_snapshots (noteId, content, timestamp, isManual, isFromDisk, contentKey, wordCount)
+        VALUES (@noteId, @content, @timestamp, @isManual, @isFromDisk, @contentKey, @wordCount)
+      `).run({ noteId, content, timestamp, isManual: isManual ? 1 : 0, isFromDisk: isFromDisk ? 1 : 0, ...snapshotTextFacts(content) });
 
       return Number(result.lastInsertRowid);
     })();
@@ -2684,42 +2677,35 @@ export class DatabaseService {
     return row ?? null;
   }
 
-  getNoteSnapshots(noteId: string): Array<{
-    id: number;
-    noteId: string;
-    content: string;
-    timestamp: string;
-    isManual: boolean;
-    isFromDisk: boolean;
-  }> {
+  /** A note's timeline, newest first, without the texts (getSnapshotById reads one). */
+  listNoteSnapshots(noteId: string): NoteSnapshotEntry[] {
     const db = this.requireDb();
-    const rows = db.prepare(`
-      SELECT id, noteId, content, timestamp, isManual, isFromDisk
+    const read = () => db.prepare(`
+      SELECT id, noteId, timestamp, isManual, isFromDisk, contentKey, wordCount
       FROM note_snapshots
       WHERE noteId = ?
-      ORDER BY julianday(timestamp) DESC, id DESC
-    `).all(noteId) as Array<{
-      id: number;
-      noteId: string;
-      content: string;
-      timestamp: string;
-      isManual: number;
-      isFromDisk: number;
-    }>;
+      ORDER BY timestamp DESC, id DESC
+    `).all(noteId) as Array<Omit<NoteSnapshotEntry, 'isManual' | 'isFromDisk' | 'contentKey'> & { isManual: number; isFromDisk: number; contentKey: string | null }>;
 
-    return rows.map((row) => ({
-      id: row.id,
-      noteId: row.noteId,
-      content: row.content,
-      timestamp: row.timestamp,
-      isManual: Boolean(row.isManual),
-      isFromDisk: Boolean(row.isFromDisk),
-    }));
+    let rows = read();
+    const unread = rows.filter((row) => row.contentKey === null);
+    if (unread.length > 0) {
+      const readText = db.prepare('SELECT content FROM note_snapshots WHERE id = ?').pluck();
+      const update = db.prepare('UPDATE note_snapshots SET contentKey = @contentKey, wordCount = @wordCount WHERE id = @id');
+      db.transaction(() => {
+        for (const { id } of unread) update.run({ id, ...snapshotTextFacts(readText.get(id) as string) });
+      })();
+      rows = read();
+    }
+    return rows.map((row) => ({ ...row, contentKey: row.contentKey ?? '', isManual: Boolean(row.isManual), isFromDisk: Boolean(row.isFromDisk) }));
   }
 
-  deleteNoteSnapshot(snapshotId: number): void {
+  deleteNoteSnapshots(snapshotIds: readonly number[]): void {
     const db = this.requireDb();
-    db.prepare('DELETE FROM note_snapshots WHERE id = ?').run(snapshotId);
+    const remove = db.prepare('DELETE FROM note_snapshots WHERE id = ?');
+    db.transaction(() => {
+      for (const id of snapshotIds) remove.run(id);
+    })();
   }
 
   listReviewFlags(noteId: string): ReviewFlagEntry[] {
@@ -2876,7 +2862,7 @@ export class DatabaseService {
       SELECT id
       FROM notes
       WHERE isTemp = 1 AND externalPath = ?
-      ORDER BY julianday(updatedAt) DESC
+      ORDER BY updatedAt DESC
       LIMIT 1
     `).get(externalPath) as { id: string } | undefined;
 
@@ -3929,8 +3915,17 @@ export class DatabaseService {
         hasUnsavedChanges INTEGER DEFAULT 0,
         syncMode INTEGER DEFAULT 0,
         originalEncoding TEXT,
-        fileToken TEXT UNIQUE,
-        previewBlockCache TEXT
+        fileToken TEXT UNIQUE
+      );
+
+      -- The parsed block map of a note's text, keyed to the text by its hash,
+      -- so the note's next opening does not parse it again. Safe to lose (the
+      -- note is parsed once more). Apart from the note's own row because it is
+      -- as large as the text: in the row, every read and every save of the
+      -- note's title or date went through it.
+      CREATE TABLE IF NOT EXISTS note_block_maps (
+        noteId TEXT PRIMARY KEY REFERENCES notes(id) ON DELETE CASCADE,
+        record TEXT NOT NULL
       );
 
       CREATE TABLE IF NOT EXISTS tags (
@@ -3947,7 +3942,6 @@ export class DatabaseService {
         FOREIGN KEY (tagId) REFERENCES tags(id) ON DELETE CASCADE
       );
 
-      CREATE INDEX IF NOT EXISTS idx_note_tags_note ON note_tags(noteId);
       CREATE INDEX IF NOT EXISTS idx_note_tags_tag ON note_tags(tagId);
 
       CREATE TABLE IF NOT EXISTS note_snapshots (
@@ -3967,8 +3961,6 @@ export class DatabaseService {
         FOREIGN KEY (noteId) REFERENCES notes(id) ON DELETE CASCADE
       );
 
-      CREATE INDEX IF NOT EXISTS idx_note_snapshots_note_timestamp
-      ON note_snapshots(noteId, timestamp DESC);
 
       -- Each note's stored text (see writeStoredContent). This is where an
       -- external note's content lives, and the copy readStoredNoteContent
@@ -4227,12 +4219,7 @@ export class DatabaseService {
     // offset or a raw line number. See docs/editor-contract.md's Viewport
     // Model section.
     this.ensureNotesColumn('anchorBlockIndex', 'INTEGER');
-    // Persisted structural preview-block cache, keyed to the note text via
-    // its SHA-256 checksum. Lets the first edit->preview toggle after app
-    // startup warm-start from the previous session's parse instead of
-    // re-parsing the whole document. Safe to discard (falls back to full
-    // parse) if the text or parser version changes.
-    this.ensureNotesColumn('previewBlockCache', 'TEXT');
+    this.moveBlockMapsOutOfNotes();
     // A note created as a chapter of another note (via the chapter bar's "+"
     // button) -- excluded from every menu view (date/category/archive/trash)
     // since it only exists to be shown through its parent's chapter bar. See
@@ -4251,7 +4238,7 @@ export class DatabaseService {
     this.ensureNotesColumn('isAutoToc', 'INTEGER NOT NULL DEFAULT 0');
     // Marks the one chapter (if any) that's the auto-generated Open Items
     // (unchecked checklist items) chapter for its parent's whole chapter
-    // family -- see noteLifecycleService.ts's regenerateOpenItemsGroup and
+    // family -- see noteLifecycleService.ts's refreshOpenItemsGroup and
     // neighbors. Same "dedicated flag, not a reserved chapterId" reasoning
     // as isAutoToc just above.
     this.ensureNotesColumn('isAutoOpenItems', 'INTEGER NOT NULL DEFAULT 0');
@@ -4330,6 +4317,26 @@ export class DatabaseService {
     this.purgeParentlessChapters();
     this.ensureNoteSnapshotsColumn('anchorBlockIndex', 'INTEGER');
     this.ensureNoteSnapshotsColumn('isFromDisk', 'INTEGER NOT NULL DEFAULT 0');
+    // shared/snapshotFacts.ts; NULL for a snapshot from before they were
+    // stored, until its note's timeline is first read (listNoteSnapshots).
+    this.ensureNoteSnapshotsColumn('contentKey', 'TEXT');
+    this.ensureNoteSnapshotsColumn('wordCount', 'INTEGER');
+    this.requireDb().exec(`
+      -- Holds everything a timeline shows, so listing one never opens the
+      -- rows, whose texts stand in front of those columns.
+      CREATE INDEX IF NOT EXISTS idx_note_snapshots_timeline
+        ON note_snapshots(noteId, timestamp DESC, isManual, isFromDisk, contentKey, wordCount);
+      DROP INDEX IF EXISTS idx_note_snapshots_note_timestamp;
+      -- The primary key already starts with the note.
+      DROP INDEX IF EXISTS idx_note_tags_note;
+      -- What deleting a note, an image or a tag looks up, in this app or through a foreign key.
+      CREATE INDEX IF NOT EXISTS idx_notes_external_path ON notes(externalPath) WHERE externalPath IS NOT NULL;
+      CREATE INDEX IF NOT EXISTS idx_notes_detached_parent ON notes(detachedChapterParentId) WHERE detachedChapterParentId IS NOT NULL;
+      CREATE INDEX IF NOT EXISTS idx_note_tabs_note ON note_tabs(noteId);
+      CREATE INDEX IF NOT EXISTS idx_images_blob ON images(blobHash);
+      CREATE INDEX IF NOT EXISTS idx_image_aliases_image ON image_aliases(imageId);
+      CREATE INDEX IF NOT EXISTS idx_image_tags_tag ON image_tags(tagId);
+    `);
 
     // Notes are inserted (both on creation and on filesystem-sync upsert)
     // without ever setting cursorPos/anchorBlockIndex/progress*, so they
@@ -4428,6 +4435,20 @@ export class DatabaseService {
     }
 
     db.exec(`ALTER TABLE note_tabs ADD COLUMN ${columnName} ${columnDefinition}`);
+  }
+
+  /** Block maps used to be a column of `notes`; see note_block_maps. */
+  private moveBlockMapsOutOfNotes(): void {
+    const db = this.requireDb();
+    const columns = db.prepare('PRAGMA table_info(notes)').all() as Array<{ name: string }>;
+    if (!columns.some((column) => column.name === 'previewBlockCache')) return;
+    db.transaction(() => {
+      db.exec(`
+        INSERT OR IGNORE INTO note_block_maps (noteId, record)
+          SELECT id, previewBlockCache FROM notes WHERE previewBlockCache IS NOT NULL;
+        ALTER TABLE notes DROP COLUMN previewBlockCache;
+      `);
+    })();
   }
 
   private ensureNoteSnapshotsColumn(columnName: string, columnDefinition: string): void {
@@ -4930,27 +4951,15 @@ export class DatabaseService {
     tx();
   }
 
+  /** Closes the gaps in each note's tag positions; how many tags that moved. */
   private normalizeAllTagPositions(): number {
-    const db = this.requireDb();
-    const noteIds = db.prepare('SELECT id FROM notes').all() as Array<{ id: string }>;
-    const selectTagsForNoteStmt = db.prepare('SELECT tagId FROM note_tags WHERE noteId = ? ORDER BY position ASC, tagId ASC');
-    const updatePosStmt = db.prepare('UPDATE note_tags SET position = ? WHERE noteId = ? AND tagId = ?');
-
-    let touchedCount = 0;
-    const tx = db.transaction(() => {
-      for (const { id } of noteIds) {
-        const rows = selectTagsForNoteStmt.all(id) as Array<{ tagId: number }>;
-        rows.forEach((row, index) => {
-          const info = updatePosStmt.run(index, id, row.tagId);
-          if (info.changes > 0) {
-            touchedCount += 1;
-          }
-        });
-      }
-    });
-
-    tx();
-    return touchedCount;
+    return this.requireDb().prepare(`
+      UPDATE note_tags SET position = placed.place
+      FROM (
+        SELECT noteId, tagId, ROW_NUMBER() OVER (PARTITION BY noteId ORDER BY position, tagId) - 1 AS place FROM note_tags
+      ) AS placed
+      WHERE note_tags.noteId = placed.noteId AND note_tags.tagId = placed.tagId AND note_tags.position <> placed.place
+    `).run().changes;
   }
 
   private writeNoteTags(noteId: string, orderedTags: string[]): void {
@@ -5009,6 +5018,11 @@ export class DatabaseService {
     });
 
     tx();
+  }
+
+  /** Runs `work`, whose writes are stored together or not at all. */
+  transact<T>(work: () => T): T {
+    return this.requireDb().transaction(work)();
   }
 
   private requireDb(): SqliteDatabase {

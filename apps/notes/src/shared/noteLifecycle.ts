@@ -1,5 +1,6 @@
 import type { EventChannels, InvokeChannels } from '@thockdown/visualizer/shared/ipcContract';
 import { isExternalTagName } from './tags'
+import type { SnapshotTextFacts } from './snapshotFacts'
 
 export const NOTE_LIFECYCLE_CHANNELS = {
   listNotes: 'notes:list',
@@ -7,21 +8,20 @@ export const NOTE_LIFECYCLE_CHANNELS = {
   createNote: 'notes:create',
   saveNote: 'notes:save',
   deleteNote: 'notes:remove',
-  getNoteTags: 'tags:get-note-tags',
   addTagToNote: 'tags:add',
   removeTagFromNote: 'tags:remove',
   reorderNoteTags: 'tags:reorder',
   renameTag: 'tags:rename',
-  listTags: 'tags:list',
   saveNoteUiState: 'notes:save-note-ui-state',
   getNoteUiState: 'notes:get-note-ui-state',
   updateExternalNoteState: 'notes:update-external-note-state',
   syncExternalNoteToFile: 'notes:sync-external-note-to-file',
   getNoteIdByExternalPath: 'notes:get-note-id-by-external-path',
   saveNoteSnapshot: 'notes:save-note-snapshot',
-  getNoteSnapshots: 'notes:get-note-snapshots',
+  listNoteSnapshots: 'notes:list-snapshots',
+  readNoteSnapshot: 'notes:read-snapshot',
   getFromDiskBaseline: 'notes:get-from-disk-baseline',
-  deleteNoteSnapshot: 'notes:delete-note-snapshot',
+  deleteNoteSnapshots: 'notes:delete-snapshots',
   saveSnapshotAnchor: 'notes:save-snapshot-anchor',
   getSnapshotAnchor: 'notes:get-snapshot-anchor',
   branchNoteFromSnapshot: 'notes:branch-from-snapshot',
@@ -87,7 +87,7 @@ export interface NoteSummaryWithContent extends NoteSummary {
   contentText: string;
 }
 
-export interface NoteDocument extends NoteSummaryWithContent {
+export interface NoteDocument extends NoteSummary {
   text: string;
 }
 
@@ -121,12 +121,39 @@ export interface DeleteNoteInput {
   id: string;
 }
 
-export interface DeleteNoteSnapshotInput {
-  snapshotId: number;
+export interface ListNotesInput {
+  /** The revision of an earlier listing: only what changed since then is listed. */
+  since?: number;
+}
+
+export interface NoteListing {
+  /** Hand it back as `since` to list what changes from here on. */
+  revision: number;
+  /** True for every note there is; false for those changed since the revision asked for. */
+  isWhole: boolean;
+  /** Newest first. */
+  notes: NoteSummaryWithContent[];
+  /** Of a listing that is not whole: the notes deleted since. */
+  deletedIds: string[];
+}
+
+/** A snapshot as the timeline knows it; `readNoteSnapshot` reads its text. */
+export interface NoteSnapshotEntry extends SnapshotTextFacts {
+  id: number;
+  noteId: string;
+  timestamp: string;
+  isManual: boolean;
+  /** Recorded what the FILE held, for an external note. */
+  isFromDisk: boolean;
 }
 
 export interface LoadNoteInput {
   id: string;
+}
+
+export interface OpenNoteInput extends LoadNoteInput {
+  /** For a contents or Open Items chapter about to be shown: rebuilt from its family first. */
+  refreshGenerated?: boolean;
 }
 
 export interface AddTagInput {
@@ -150,18 +177,9 @@ export interface RenameTagInput {
   toName: string;
 }
 
-export interface NoteTagsInput {
-  id: string;
-}
-
 export interface BranchNoteFromSnapshotInput {
   sourceNoteId: string;
   snapshotId: number;
-}
-
-export interface TagSummary {
-  name: string;
-  usageCount: number;
 }
 
 export type PersistedPreviewBlockCache = {
@@ -202,18 +220,16 @@ export type NoteUiState = {
 export interface NoteLifecycleApi {
   /** Calls `callback` for every note the main process deletes; returns its own unsubscribe. */
   onNoteDeleted(callback: (payload: NoteLifecycleEvents['deleted']) => void): () => void;
-  listNotes(): Promise<NoteSummaryWithContent[]>;
-  loadNote(input: LoadNoteInput): Promise<NoteDocument>;
+  listNotes(input?: ListNotesInput): Promise<NoteListing>;
+  loadNote(input: OpenNoteInput): Promise<NoteDocument>;
   createNote(input?: CreateNoteInput): Promise<NoteDocument>;
   /** Returns the summary WITHOUT content: the caller holds the text it saved (see the renderer's save queue). */
   saveNote(input: SaveNoteInput): Promise<NoteSummary>;
   deleteNote(input: DeleteNoteInput): Promise<void>;
-  getNoteTags(input: NoteTagsInput): Promise<string[]>;
   addTagToNote(input: AddTagInput): Promise<string[]>;
   removeTagFromNote(input: RemoveTagInput): Promise<string[]>;
   reorderNoteTags(input: ReorderTagsInput): Promise<string[]>;
   renameTag(input: RenameTagInput): Promise<{ updatedNoteIds: string[] }>;
-  listTags(): Promise<TagSummary[]>;
   saveNoteUiState(input: { id: string; payload: NoteUiStatePayload }): Promise<void>;
   getNoteUiState(input: LoadNoteInput): Promise<NoteUiState>;
   updateExternalNoteState(input: { id: string; hasUnsavedChanges: boolean; syncMode: boolean }): Promise<NoteSummaryWithContent>;
@@ -221,14 +237,16 @@ export interface NoteLifecycleApi {
   getNoteIdByExternalPath(input: { externalPath: string }): Promise<string | null>;
   /** Returns the resulting snapshot's ID -- either newly inserted, or the existing latest one if the content is unchanged (dedup). */
   saveNoteSnapshot(input: { id: string; content: string; isManual?: boolean; isFromDisk?: boolean; timestamp?: string }): Promise<number>;
-  getNoteSnapshots(input: LoadNoteInput): Promise<Array<{ id: number; noteId: string; content: string; timestamp: string; isManual: boolean; isFromDisk: boolean }>>;
+  /** A note's timeline, newest first. */
+  listNoteSnapshots(input: LoadNoteInput): Promise<NoteSnapshotEntry[]>;
+  /** One snapshot's text, or null when it is gone. */
+  readNoteSnapshot(input: { snapshotId: number }): Promise<string | null>;
   /**
    * An external note's baseline: the newest record of what its FILE held
    * (the latest snapshot with isFromDisk), or null if none was ever taken.
-   * One row, where getNoteSnapshots returns every snapshot with its full text.
    */
   getFromDiskBaseline(input: LoadNoteInput): Promise<{ content: string; timestamp: string } | null>;
-  deleteNoteSnapshot(input: DeleteNoteSnapshotInput): Promise<void>;
+  deleteNoteSnapshots(input: { snapshotIds: readonly number[] }): Promise<void>;
   /** A Timeline snapshot's own canonical BLOCK, independent of the live note's -- see docs/editor-contract.md's Viewport Model section. */
   saveSnapshotAnchor(input: { snapshotId: number; anchorBlockIndex: number | null }): Promise<void>;
   getSnapshotAnchor(input: { snapshotId: number }): Promise<number>;

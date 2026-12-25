@@ -204,26 +204,3 @@ export function formatOutlineEntryLine(depth: number, label: string, href: strin
 export function formatOutlineRootTitleLine(label: string, href: string | null): string {
   return href ? `**[${escapeMarkdownLinkLabel(label)}](${href})**` : `**${label}**`
 }
-
-/**
- * True if `oldText` and `newText` have a different set of headings (by
- * level + label, in document order) -- used to gate a debounced, best-effort
- * auto-TOC regeneration on save, the same way `checklistStateChanged`
- * (openItemsText.ts) gates the auto-Open-Items regeneration: cheap to run
- * on every save of a chapter-family note, but only actually worth acting on
- * when a heading was added, removed, relabeled, or leveled differently.
- * Reuses `computeHeadingAnchors` rather than a separate heading scan so this
- * can never drift from what the auto-TOC itself considers "a heading"
- * (fenced code blocks excluded, the first H1 excluded as the note's own
- * title) -- and, since `computeHeadingAnchors` never mutates, gating on it
- * doesn't create any risk of this cheap-check-on-every-save path
- * accidentally rewriting note content just by being called.
- */
-export function headingsChanged(oldText: string, newText: string): boolean {
-  const oldHeadings = computeHeadingAnchors(oldText)
-  const newHeadings = computeHeadingAnchors(newText)
-  if (oldHeadings.length !== newHeadings.length) return true
-  return oldHeadings.some((heading, index) => (
-    heading.level !== newHeadings[index].level || heading.label !== newHeadings[index].label
-  ))
-}

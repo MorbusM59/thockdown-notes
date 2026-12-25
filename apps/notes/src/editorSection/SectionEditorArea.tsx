@@ -431,13 +431,10 @@ export const SectionEditorArea = memoWithStableCallbacks(function SectionEditorA
   // next viewed (EditorSection.tsx's activateNote), so nothing typed here
   // would survive a round trip away and back -- same editorReadOnly
   // mechanism (EditorView.editable) already used for Time Machine snapshot
-  // preview, not a new one. Open Items: it's not regenerated on every view
-  // like the TOC (see noteLifecycleService.ts's regenerateOpenItemsGroup),
-  // but it exists purely to be a read/click-through view of state you
-  // manage in the corresponding chapter, not a place to edit directly --
-  // any edit made here would just be silently overwritten (or left stale)
-  // by the next real checklist change anywhere in the family, which would
-  // be a confusing way to lose typed text.
+  // preview, not a new one. Open Items: the same, and also by the next real
+  // checklist change anywhere in the family (see noteLifecycleService.ts's
+  // refreshOpenItemsGroup): it is a read/click-through view of state you
+  // manage in the corresponding chapter, not a place to edit directly.
   return (
     <div
       className="editor-viewer-frame"

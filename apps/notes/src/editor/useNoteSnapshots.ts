@@ -1,36 +1,25 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useUnchanged } from '../shared/stableProps'
+import type { NoteSnapshotEntry } from '../shared/noteLifecycle'
+import { contentKeyMatcher } from '../shared/snapshotFacts'
 import {
   type PlacedSnapshot,
-  type SnapshotLike,
   computeSnapshotPlacements,
 } from './SnapshotTimelineCurve'
 
-export type NoteSnapshotRecord = {
-  id: number
-  noteId: string
-  content: string
-  timestamp: string
-  isManual: boolean
-  /** Recorded what the FILE held, for an external note. */
-  isFromDisk?: boolean
-}
-
-const NO_SNAPSHOTS: NoteSnapshotRecord[] = []
+const NO_SNAPSHOTS: NoteSnapshotEntry[] = []
 
 export type UseNoteSnapshotsResult = {
   /** All snapshots for the note, placed on the 0..1 rail. Empty while loading or if noteId is null. */
   placements: PlacedSnapshot[]
-  /** Raw records, newest first -- keyed lookup for previewing a specific snapshot's content. */
-  snapshotsById: Map<number, NoteSnapshotRecord>
-  /** Snapshot ids whose content exactly matches the current live present text. */
+  /** Raw records, newest first -- what the timeline shows of each mark, without its text. */
+  snapshotsById: Map<number, NoteSnapshotEntry>
+  /** Snapshot ids whose content matches the current live present text (contentKey). */
   snapshotIdsMatchingPresent: Set<number>
   /** True while the initial fetch for the current noteId is in flight. */
   isLoading: boolean
-  /** Content of the most recent *manual* snapshot, or null if none exists yet. */
-  latestManualContent: string | null
-  /** Content of the most recent snapshot, whether manual or automatic. */
-  latestSnapshotContent: string | null
+  /** The content key of the most recent snapshot, whether manual or automatic; null if there is none. */
+  latestContentKey: string | null
   /** Whether the live text differs from the latest manual snapshot (or there is no manual snapshot at all). */
   hasPendingManualChanges: boolean
   /** Re-fetches from the DB -- call after a save or a branch so the rail reflects the new snapshot immediately. */
@@ -66,7 +55,7 @@ export function useNoteSnapshots(
 ): UseNoteSnapshotsResult {
   void sectionId
   // With the note they are of: another note's are not shown while this one's load.
-  const [loaded, setLoaded] = useState<{ noteId: string | null; rows: NoteSnapshotRecord[] }>({ noteId: null, rows: NO_SNAPSHOTS })
+  const [loaded, setLoaded] = useState<{ noteId: string | null; rows: NoteSnapshotEntry[] }>({ noteId: null, rows: NO_SNAPSHOTS })
   const snapshots = loaded.noteId === noteId ? loaded.rows : NO_SNAPSHOTS
   const noteIdRef = useRef(noteId)
   const [isLoading, setIsLoading] = useState(false)
@@ -79,12 +68,12 @@ export function useNoteSnapshots(
     const requestId = ++requestIdRef.current
     setIsLoading(true)
     try {
-      const rows = await notesApi.getNoteSnapshots({ id: noteId })
+      const rows = await notesApi.listNoteSnapshots({ id: noteId })
       if (requestIdRef.current === requestId) {
         setLoaded({ noteId, rows })
       }
     } catch (error) {
-      // Previously uncaught: a rejected getNoteSnapshots call (e.g. a
+      // Previously uncaught: a rejected listNoteSnapshots call (e.g. a
       // database/IPC failure) surfaced as an "Uncaught (in promise)" that no
       // user would ever see, and just left the timeline silently empty.
       console.error('[useNoteSnapshots] failed to fetch snapshots for note', noteId, error)
@@ -104,48 +93,20 @@ export function useNoteSnapshots(
   }, [fetchSnapshots, noteId])
 
   const placements = useMemo(() => {
-    const likeSnapshots: SnapshotLike[] = snapshots.map((s) => ({
-      id: s.id,
-      timestamp: s.timestamp,
-      isManual: s.isManual,
-      isFromDisk: s.isFromDisk,
-    }))
-    return computeSnapshotPlacements(likeSnapshots, Date.now(), { curveConstant })
+    return computeSnapshotPlacements(snapshots, Date.now(), { curveConstant })
   }, [curveConstant, snapshots])
 
   const snapshotsById = useMemo(() => {
-    const map = new Map<number, NoteSnapshotRecord>()
+    const map = new Map<number, NoteSnapshotEntry>()
     for (const snap of snapshots) map.set(snap.id, snap)
     return map
   }, [snapshots])
 
-  const latestManualContent = useMemo(() => {
-    const manualOnes = snapshots.filter((s) => s.isManual)
-    if (manualOnes.length === 0) return null
-    // snapshots come back newest-first from getNoteSnapshots
-    return manualOnes[0].content
-  }, [snapshots])
+  // snapshots come back newest first
+  const latestManualContentKey = snapshots.find((snapshot) => snapshot.isManual)?.contentKey ?? null
 
-  // Snapshot content is immutable once fetched -- normalizing it only
-  // depends on `snapshots`, never on the live text. Without this, every
-  // snapshot's content was re-normalized from scratch on every keystroke
-  // (the live text changes every edit), an O(document length x snapshot count)
-  // cost for work whose actual result never changes between keystrokes.
-  // This useMemo is still keyed on `snapshots` itself, so a fresh fetch
-  // (even one returning identical records) still recomputes the whole map
-  // once -- the win is specifically eliminating the *per-keystroke*
-  // re-normalization, not caching across refetches. Keyed by id internally
-  // so snapshotIdsMatchingPresent's own lookup below is O(1) per snapshot.
-  const normalizedSnapshotContentById = useMemo(() => {
-    const map = new Map<number, string>()
-    for (const snapshot of snapshots) {
-      map.set(snapshot.id, normalizeForComparison(snapshot.content))
-    }
-    return map
-  }, [snapshots])
-
-  // Debounced rather than tracking every edit: normalizeForComparison is an
-  // O(document length) regex-replace pass, and snapshotIdsMatchingPresent/
+  // Debounced rather than tracking every edit: the comparison
+  // goes through the whole text, and snapshotIdsMatchingPresent/
   // hasPendingManualChanges below (its only consumers) purely drive the Time
   // Machine timeline's "present" dot -- a passive display, not editor state or
   // save logic -- so recomputing it synchronously on every keystroke (measured
@@ -160,34 +121,22 @@ export function useNoteSnapshots(
     return () => window.clearTimeout(timeoutId)
   }, [liveTextVersion])
 
-  const normalizedLatestManualContent = useMemo(() => {
-    return latestManualContent !== null ? normalizeForComparison(latestManualContent) : null
-  }, [latestManualContent])
-
-  // Both answers come out of one pass so the normalized live text is only
-  // ever a local of this factory: held in a variable of the hook's scope it
-  // would be captured, and retained, the way the raw text would.
+  // Both answers come out of one pass so the matcher, which holds the live
+  // text, is only ever a local of this factory: held in a variable of the
+  // hook's scope it would be captured, and retained, the way the raw text would.
   const { snapshotIdsMatchingPresent, hasPendingManualChanges } = useMemo(() => {
-    const normalizedLiveText = normalizeForComparison(readLiveText())
-    const matching = new Set<number>()
-    for (const snapshot of snapshots) {
-      if (normalizedSnapshotContentById.get(snapshot.id) === normalizedLiveText) {
-        matching.add(snapshot.id)
-      }
-    }
+    const liveText = contentKeyMatcher(readLiveText())
     return {
-      snapshotIdsMatchingPresent: matching,
+      snapshotIdsMatchingPresent: new Set(snapshots.filter((snapshot) => liveText.matches(snapshot.contentKey)).map((snapshot) => snapshot.id)),
       // Nothing to be "on" yet when there is no manual snapshot.
-      hasPendingManualChanges: normalizedLatestManualContent === null || normalizedLiveText !== normalizedLatestManualContent,
+      hasPendingManualChanges: latestManualContentKey === null || !liveText.matches(latestManualContentKey),
     }
     // settledLiveTextVersion is not read: it is the signal that the text
     // readLiveText returns has settled on a new value.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [snapshots, normalizedSnapshotContentById, normalizedLatestManualContent, readLiveText, settledLiveTextVersion])
+  }, [snapshots, latestManualContentKey, readLiveText, settledLiveTextVersion])
 
-  const latestSnapshotContent = useMemo(() => {
-    return snapshots.length > 0 ? snapshots[0].content : null
-  }, [snapshots])
+  const latestContentKey = snapshots[0]?.contentKey ?? null
 
   const createManualSnapshot = useCallback(async () => {
     if (!noteId || !window.thockdownNotes) return
@@ -200,16 +149,9 @@ export function useNoteSnapshots(
     snapshotsById,
     snapshotIdsMatchingPresent,
     isLoading,
-    latestManualContent,
     hasPendingManualChanges,
-    latestSnapshotContent,
+    latestContentKey,
     refresh: fetchSnapshots,
     createManualSnapshot,
   })
-}
-
-// Trailing-whitespace/line-ending differences shouldn't make the present
-// indicator flicker "pending" for content that's semantically identical.
-function normalizeForComparison(text: string): string {
-  return text.replace(/\r\n/g, '\n').replace(/[ \t]+$/gm, '')
 }

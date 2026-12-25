@@ -200,10 +200,9 @@ describe('NoteLifecycleService auto-TOC chapter', () => {
   })
 
   it('throws regenerating a parent with no auto-TOC chapter', async () => {
-    // skipAutoToc: true is an internal-only escape hatch (see createNote's
-    // own doc comment) -- the only way to get a parent without one at all.
-    const parent = await lifecycle.createNote({ initialText: '# Book' }, { skipAutoToc: true })
-    await expect(lifecycle.regenerateAutoTocChapter(parent.id)).rejects.toThrow()
+    // Every note gets one: only a database from before that holds a note without.
+    db.upsertNoteContent({ id: 'old-note', title: 'Book', text: '# Book', createdAtMs: 0, updatedAtMs: 0 })
+    await expect(lifecycle.regenerateAutoTocChapter('old-note')).rejects.toThrow()
   })
 
   it('never walks the auto-Open-Items chapter as a real chapter (regression: previously produced duplicate, malformed entries for its own group headings)', async () => {
@@ -212,7 +211,7 @@ describe('NoteLifecycleService auto-TOC chapter', () => {
     const features = await lifecycle.createChapterNote(parent.id)
     // createNote already gave the parent an auto-TOC chapter at birth --
     // the auto-Open-Items chapter only ever gets created once an auto-TOC
-    // chapter already exists (regenerateOpenItemsGroup's own precondition).
+    // chapter already exists (refreshOpenItemsGroup's own precondition).
 
     await lifecycle.saveNote({ id: bugs.id, text: '## Bugs\n\n- [ ] Fix the thing' })
     await lifecycle.saveNote({ id: features.id, text: '## Features\n\n- [ ] Ship the thing' })
@@ -239,57 +238,27 @@ describe('NoteLifecycleService auto-TOC chapter', () => {
     expect((created.text.match(/^- \[Features\]/gm) ?? []).length).toBe(1)
   })
 
-  it('regenerates the TOC automatically as a side effect of saving a chapter with an edited heading', async () => {
+  it('is rebuilt when it is opened, and not by a save', async () => {
     const parent = await lifecycle.createNote({ initialText: '# Book' })
     const ch1 = await lifecycle.createChapterNote(parent.id)
-    await lifecycle.saveNote({ id: ch1.id, text: '## Chapter One\n\n### First\n\nBody.' })
+    const tocId = db.getAutoTocChapterNoteId(parent.id)!
+    const text = '## Chapter One\n\n### First\n\nBody.\n\n### Second\n\nMore.'
+    await lifecycle.saveNote({ id: ch1.id, text })
+    expect((await lifecycle.loadNote({ id: tocId })).text).not.toContain('- [Second]')
 
-    // No explicit regenerateAutoTocChapter call -- saveNote itself should
-    // pick up the new heading and refresh the TOC chapter on this save.
-    await lifecycle.saveNote({ id: ch1.id, text: '## Chapter One\n\n### First\n\nBody.\n\n### Second\n\nMore.' })
-
-    const tocChapterNoteId = db.getAutoTocChapterNoteId(parent.id)!
-    const tocDoc = await lifecycle.loadNote({ id: tocChapterNoteId })
-    expect(tocDoc.text).toContain('- [Second]')
-
-    // The chapter's own heading source is exactly what the user typed,
-    // untouched by the TOC refresh that just ran.
-    const ch1Doc = await lifecycle.loadNote({ id: ch1.id })
-    expect(ch1Doc.text).toBe('## Chapter One\n\n### First\n\nBody.\n\n### Second\n\nMore.')
+    const opened = await lifecycle.loadNote({ id: tocId, refreshGenerated: true })
+    expect((opened.text.match(/^\s*- \[Second\]/gm) ?? []).length).toBe(1)
+    // The chapter's own heading source is exactly what the user typed.
+    expect((await lifecycle.loadNote({ id: ch1.id })).text).toBe(text)
   })
 
-  it('does not regenerate the TOC when a save does not touch any heading', async () => {
+  it('is current when its family is frozen, after which nothing rebuilds it', async () => {
     const parent = await lifecycle.createNote({ initialText: '# Book' })
     const ch1 = await lifecycle.createChapterNote(parent.id)
-    await lifecycle.saveNote({ id: ch1.id, text: '## Chapter One\n\n### First\n\nBody.' })
-
-    const tocChapterNoteId = db.getAutoTocChapterNoteId(parent.id)!
-    const before = await lifecycle.loadNote({ id: tocChapterNoteId })
-
-    await new Promise((resolve) => setTimeout(resolve, 5))
-    await lifecycle.saveNote({ id: ch1.id, text: '## Chapter One\n\n### First\n\nDifferent body text, no heading change.' })
-
-    const after = await lifecycle.loadNote({ id: tocChapterNoteId })
-    expect(after.updatedAtMs).toBe(before.updatedAtMs)
-  })
-
-  it('does not recurse or duplicate-regenerate when a save-triggered TOC refresh saves the TOC chapter\'s own text', async () => {
-    const parent = await lifecycle.createNote({ initialText: '# Book' })
-    const ch1 = await lifecycle.createChapterNote(parent.id)
-    await lifecycle.saveNote({ id: ch1.id, text: '## Chapter One\n\n### First\n\nBody.' })
-
-    // A new heading triggers headingsChanged's save-time gate, which saves
-    // the TOC chapter's own (skipAutoChapterHooks-guarded) text -- exactly
-    // the path that could recurse into itself without that guard.
-    await expect(
-      lifecycle.saveNote({ id: ch1.id, text: '## Chapter One\n\n### First\n\nBody.\n\n### Second\n\nMore.' }),
-    ).resolves.toBeTruthy()
-
-    const tocChapterNoteId = db.getAutoTocChapterNoteId(parent.id)!
-    const tocDoc = await lifecycle.loadNote({ id: tocChapterNoteId })
-    // Exactly one entry for the new heading, not duplicated by a second
-    // recursive regeneration pass.
-    expect((tocDoc.text.match(/^\s*- \[Second\]/gm) ?? []).length).toBe(1)
+    await lifecycle.saveNote({ id: ch1.id, text: '## Chapter One\n\n### First' })
+    await lifecycle.setNoteTimeless({ id: ch1.id, value: true })
+    const opened = await lifecycle.loadNote({ id: db.getAutoTocChapterNoteId(parent.id)!, refreshGenerated: true })
+    expect(opened.text).toContain('- [First]')
   })
 
   it('never derives a chapter\'s "title" from its level-2 heading -- chapters have no title concept, only a chapterId (titleFromText stays level-1-only)', async () => {

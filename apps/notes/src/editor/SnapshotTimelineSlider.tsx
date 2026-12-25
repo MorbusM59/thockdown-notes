@@ -3,7 +3,7 @@ import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { PlacedSnapshot } from './SnapshotTimelineCurve'
 import { clusterPlacements } from './SnapshotTimelineCurve'
 import { SnapshotMark } from './SnapshotMark'
-import type { NoteSnapshotRecord } from './useNoteSnapshots'
+import type { NoteSnapshotEntry } from '../shared/noteLifecycle'
 import { useNonPassiveWheel } from '@thockdown/interaction/useNonPassiveWheel'
 
 // Reuses the same rail visual language as CompactScrollbarSlider (the
@@ -24,7 +24,7 @@ import { useNonPassiveWheel } from '@thockdown/interaction/useNonPassiveWheel'
 export type SnapshotTimelineSliderProps = {
   sourceNoteId: string
   placements: PlacedSnapshot[]
-  snapshotsById: Map<number, NoteSnapshotRecord>
+  snapshotsById: Map<number, NoteSnapshotEntry>
   /** null = viewing the live present text. A snapshot id = previewing history (read-only). */
   activeSnapshotId: number | null
   onNavigate: (snapshotId: number | null) => void

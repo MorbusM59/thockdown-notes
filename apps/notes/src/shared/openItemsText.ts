@@ -8,6 +8,11 @@ import { computeHeadingAnchors, formatHeadingAnchorFragment, formatOutlineEntryL
 
 const CHECKLIST_LINE_RE = /^\s*(?:>\s*)*[-*+]\s+\[([ xX])\]\s+(.*)$/
 
+/** False only for a text without a checklist item, without going through its lines. */
+export function mayHoldChecklist(text: string): boolean {
+  return /\[[ xX]\]/.test(text)
+}
+
 /**
  * The ordered sequence of checked/unchecked states for every checklist line
  * in `text`, ignoring item text entirely. Two texts with the same sequence
@@ -185,7 +190,7 @@ export function parseOpenItemsGroups(text: string): OpenItemsGroup[] {
 }
 
 /** Reassembles the full Open Items chapter text from an ordered list of groups. Returns null when `groups` is empty -- signals the caller to remove the chapter entirely rather than leave a title with nothing under it. */
-export function assembleOpenItemsText(groups: OpenItemsGroup[]): string | null {
+export function assembleOpenItemsText(groups: readonly OpenItemsGroup[]): string | null {
   if (groups.length === 0) return null
 
   const lines = ['# Open Items', '']

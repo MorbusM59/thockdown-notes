@@ -89,7 +89,7 @@ async function main() {
       throw new Error(`FAIL: Enter did not produce two correct lines. Got: ${JSON.stringify(lineTexts)}`)
     }
     const savedAfterEnter = await page.evaluate(async () => {
-      const notes = await window.thockdownNotes.listNotes()
+      const { notes } = await window.thockdownNotes.listNotes()
       const sorted = [...notes].sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0))
       const target = sorted[0]
       if (!target) return null
@@ -119,7 +119,7 @@ async function main() {
     await page.keyboard.type('item two')
     await page.waitForTimeout(500)
     const savedAfterListEnter = await page.evaluate(async () => {
-      const notes = await window.thockdownNotes.listNotes()
+      const { notes } = await window.thockdownNotes.listNotes()
       const sorted = [...notes].sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0))
       const target = sorted[0]
       if (!target) return null

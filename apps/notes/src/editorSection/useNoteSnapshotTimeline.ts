@@ -1,14 +1,19 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { MutableRefObject } from 'react'
-import { useNoteSnapshots, type NoteSnapshotRecord } from '../editor/useNoteSnapshots'
+import { useNoteSnapshots } from '../editor/useNoteSnapshots'
+import { contentKeyMatcher } from '../shared/snapshotFacts'
+import type { PreviewedSnapshot } from './usePreviewedSnapshot'
+import type { NoteSnapshotEntry } from '../shared/noteLifecycle'
 import type { PlacedSnapshot } from '../editor/SnapshotTimelineCurve'
 import { ZERO_EDITOR_SELECTION, ZERO_PERSISTED_VIEWPORT, type EditRestoreSnapshot } from '../editor/EditRestoreMath'
 import { DEFAULT_EDITOR_SECTION_ID } from '../shared/sections'
 
 const MERGE_ADJACENCY_THRESHOLD_PX = 10
 
-function normalizeForComparison(text: string): string {
-  return text.replace(/\r\n/g, '\n').replace(/[ \t]+$/gm, '')
+/** A snapshot with its text, or null for the live text: asked for as null, or deleted meanwhile. */
+async function readSnapshot(entry: NoteSnapshotEntry | undefined): Promise<PreviewedSnapshot | null> {
+  const content = entry ? await window.thockdownNotes?.readNoteSnapshot({ snapshotId: entry.id }) : null
+  return entry && typeof content === 'string' ? { id: entry.id, noteId: entry.noteId, content } : null
 }
 
 /**
@@ -90,10 +95,10 @@ export interface UseNoteSnapshotTimelineOptions {
    * showing the live note). Owned by the caller because
    * useEditorSectionMount, declared before this hook, reads it too.
    */
-  previewedSnapshotRef: MutableRefObject<NoteSnapshotRecord | null>
+  previewedSnapshotRef: MutableRefObject<PreviewedSnapshot | null>
   /** usePreviewedSnapshot's. */
-  previewedSnapshot: NoteSnapshotRecord | null
-  showSnapshot: (snapshot: NoteSnapshotRecord | null, ready?: Promise<void>) => void
+  previewedSnapshot: PreviewedSnapshot | null
+  showSnapshot: (snapshot: null | Promise<PreviewedSnapshot | null>) => void
   letGoOfSnapshots: (snapshotIds: readonly number[]) => void
   /** Saves where the reader is in what is shown, the live text or a snapshot, before it is left. */
   persistActiveNoteEditModeStateNow: () => Promise<void>
@@ -105,7 +110,7 @@ export interface UseNoteSnapshotTimelineOptions {
     options?: { restoreFullSelection?: boolean; focusAfterApply?: boolean; onComplete?: () => void },
   ) => void
   editModeSnapshotByNoteIdRef: MutableRefObject<Map<string, EditRestoreSnapshot>>
-  refreshNotes: (preferredId?: string | null) => Promise<string | null>
+  refreshNotes: () => Promise<void>
   activateNote: (noteId: string, overrideCursorPos?: number) => Promise<void>
   /** True while viewing the auto-TOC or auto-Open-Items chapter -- their content is a materialized view regenerated from live state (EditorSection.tsx's handleManualSaveOrRefresh), not something a person edits, so a snapshot history for it is meaningless. Suppresses the periodic automatic-snapshot capture and both auto-compaction passes below; the manual-save button stays live but is rewired by the caller to trigger a regeneration instead of a snapshot. */
   isViewingEphemeralAutoChapter: boolean
@@ -138,7 +143,7 @@ export function useNoteSnapshotTimeline({
   const [timelineCurveConstant, setTimelineCurveConstant] = useState(10)
   const [timelineTrackLengthPx, setTimelineTrackLengthPx] = useState(0)
   const noteSnapshots = useNoteSnapshots(DEFAULT_EDITOR_SECTION_ID, activeNoteId, readEditorText, editorTextVersion, timelineCurveConstant)
-  const { latestSnapshotContent, refresh: refreshSnapshots } = noteSnapshots
+  const { latestContentKey, refresh: refreshSnapshots } = noteSnapshots
   const lastAutoCompactNoteIdRef = useRef<string | null>(null)
 
   useEffect(() => {
@@ -167,8 +172,7 @@ export function useNoteSnapshotTimeline({
 
   const { snapshotsById } = noteSnapshots
   const handleNavigateSnapshot = useCallback((snapshotId: number | null) => {
-    const snapshot = snapshotId === null ? null : snapshotsById.get(snapshotId)
-    if (snapshot === undefined) return
+    if (snapshotId !== null && !snapshotsById.has(snapshotId)) return
     // Where the reader is in what is shown now, the live text or another
     // snapshot, is saved before it is replaced: afterwards the editor no
     // longer knows, and the note may be left from the snapshot. For the live
@@ -176,7 +180,8 @@ export function useNoteSnapshotTimeline({
     const positionSaved = persistActiveNoteEditModeStateNow()
       .catch((error: unknown) => console.warn('Failed to save the position before showing a snapshot', error))
     // So is an edit not yet written -- browsing history never drops one.
-    showSnapshot(snapshot, Promise.all([positionSaved, flushPendingSaveNow()]).then(() => undefined))
+    const saved = Promise.all([positionSaved, flushPendingSaveNow()])
+    showSnapshot(readSnapshot(snapshotsById.get(snapshotId ?? -1)).then((snapshot) => saved.then(() => snapshot)))
   }, [flushPendingSaveNow, persistActiveNoteEditModeStateNow, showSnapshot, snapshotsById])
 
   const compactAutomaticSnapshots = useCallback(async () => {
@@ -185,9 +190,7 @@ export function useNoteSnapshotTimeline({
     const compactDeletes = computeSnapshotsToDelete(noteSnapshots.placements, timelineTrackLengthPx, true)
     if (compactDeletes.length === 0) return
 
-    for (const snapshotId of compactDeletes) {
-      await window.thockdownNotes.deleteNoteSnapshot({ snapshotId })
-    }
+    await window.thockdownNotes.deleteNoteSnapshots({ snapshotIds: compactDeletes })
 
     await noteSnapshots.refresh()
     letGoOfSnapshots(compactDeletes)
@@ -205,9 +208,7 @@ export function useNoteSnapshotTimeline({
 
     const toDelete = computeSnapshotsToDelete(noteSnapshots.placements, timelineTrackLengthPx, false)
 
-    for (const snapshotId of toDelete) {
-      await window.thockdownNotes.deleteNoteSnapshot({ snapshotId })
-    }
+    await window.thockdownNotes.deleteNoteSnapshots({ snapshotIds: toDelete })
 
     await noteSnapshots.refresh()
     letGoOfSnapshots(toDelete)
@@ -220,20 +221,16 @@ export function useNoteSnapshotTimeline({
 
     const takeAutomaticSnapshot = async () => {
       const currentText = readEditorText()
-      const normalizedLatestSnapshot = latestSnapshotContent ? normalizeForComparison(latestSnapshotContent) : null
-      const normalizedCurrent = normalizeForComparison(currentText)
 
       if (noteSnapshots.placements.length >= 2 && timelineTrackLengthPx > 0) {
         const automaticDeletes = computeSnapshotsToDelete(noteSnapshots.placements, timelineTrackLengthPx, true)
-        for (const snapshotId of automaticDeletes) {
-          await notesApi.deleteNoteSnapshot({ snapshotId })
-        }
         if (automaticDeletes.length > 0) {
+          await notesApi.deleteNoteSnapshots({ snapshotIds: automaticDeletes })
           await refreshSnapshots()
         }
       }
 
-      if (normalizedLatestSnapshot !== normalizedCurrent) {
+      if (latestContentKey === null || !contentKeyMatcher(currentText).matches(latestContentKey)) {
         await notesApi.saveNoteSnapshot({ id: activeNoteId, content: currentText, isManual: false })
         await refreshSnapshots()
       }
@@ -260,7 +257,7 @@ export function useNoteSnapshotTimeline({
     }
     // editorTextVersion is not read: listing it restarts the minute on every
     // edit, so an automatic snapshot waits for a minute without one.
-  }, [activeNoteId, editorTextVersion, latestSnapshotContent, noteSnapshots.placements, refreshSnapshots, isPreviewingSnapshot, timelineTrackLengthPx, readEditorText, isViewingEphemeralAutoChapter, isViewingTimelessNote])
+  }, [activeNoteId, editorTextVersion, latestContentKey, noteSnapshots.placements, refreshSnapshots, isPreviewingSnapshot, timelineTrackLengthPx, readEditorText, isViewingEphemeralAutoChapter, isViewingTimelessNote])
 
   const handleReturnToPresent = useCallback(() => {
     if (isPreviewingSnapshot) {
@@ -292,7 +289,7 @@ export function useNoteSnapshotTimeline({
 
   const handleBranchOpened = useCallback(async (newNoteId: string) => {
     showSnapshot(null)
-    await refreshNotes(newNoteId)
+    await refreshNotes()
     void activateNote(newNoteId)
   }, [activateNote, refreshNotes, showSnapshot])
 

@@ -441,7 +441,7 @@ export function usePreviewMarkdownRendering({
   // block tree, so it survives that.
   //
   // Reset whenever the displayed text itself changes, not just on note
-  // switch: a manual refresh (the present-state circle's regenerateAllOpenItems)
+  // switch: a manual refresh (the present-state circle's, for an Open Items chapter)
   // rewrites this very note's own text WITHOUT switching notes, dropping
   // whatever lines got checked off -- but every OTHER line's own line
   // number shifts up to fill the gap. Stale line-number entries left over

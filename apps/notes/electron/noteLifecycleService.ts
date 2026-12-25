@@ -7,8 +7,11 @@ import type {
   BranchNoteFromSnapshotInput,
   CreateNoteInput,
   DeleteNoteInput,
-  DeleteNoteSnapshotInput,
+  ListNotesInput,
   LoadNoteInput,
+  NoteListing,
+  NoteSnapshotEntry,
+  OpenNoteInput,
   NoteDocument,
   NoteSummary,
   NoteSummaryWithContent,
@@ -18,13 +21,12 @@ import type {
   RemoveTagInput,
   RenameTagInput,
   SaveNoteInput,
-  TagSummary,
 } from '../src/shared/noteLifecycle';
 import { leadLineOf } from '../src/shared/tabLabels';
-import { sanitizeDocumentText, sanitizedFirstLine, truncateTitle } from '@thockdown/visualizer/shared/textSanitization';
-import { computeHeadingAnchors, formatHeadingAnchorFragment, formatOutlineEntryLine, formatOutlineRootTitleLine, headingsChanged, parseMarkdownHeading, stripMarkdownInlineFormatting } from '../src/shared/tableOfContentsText';
+import { sanitizeDocumentText, sanitizedFirstLine, truncateTitle, type CanonicalText } from '@thockdown/visualizer/shared/textSanitization';
+import { computeHeadingAnchors, formatHeadingAnchorFragment, formatOutlineEntryLine, formatOutlineRootTitleLine, parseMarkdownHeading, stripMarkdownInlineFormatting } from '../src/shared/tableOfContentsText';
 import { normalizeChapterHeadings } from '../src/shared/markdownHeadings';
-import { assembleOpenItemsText, buildOpenItemsGroupMarkdown, checklistStateChanged, parseOpenItemsGroups, toggleChecklistItem, type OpenItemSource } from '../src/shared/openItemsText';
+import { assembleOpenItemsText, buildOpenItemsGroupMarkdown, checklistStateChanged, mayHoldChecklist, type OpenItemsGroup, parseOpenItemsGroups, toggleChecklistItem, type OpenItemSource } from '../src/shared/openItemsText';
 import { resolveIdentityLabel } from '../src/shared/tabLabels';
 import { isSealedNoteId } from '../src/shared/helpGuide';
 import { formatInternalNoteLink } from '../src/shared/internalNoteLinks';
@@ -33,18 +35,7 @@ import type { ChapterEntry } from '../src/shared/chapters';
 
 const EXTERNAL_TAG = 'EXTERNAL';
 
-/**
- * A summary without the note's content. A save's caller is the renderer, which
- * already holds the text it just saved; sending it back cost a structured
- * clone of the whole note on every save (2 MB per save on a 2 MB note) for the
- * renderer to store what it had.
- */
-function withoutContent(summary: NoteSummaryWithContent): NoteSummary {
-  const { contentText: _contentText, ...rest } = summary;
-  return rest;
-}
-
-function normalizeText(text: string): string {
+function normalizeText(text: string): CanonicalText {
   return sanitizeDocumentText(text);
 }
 
@@ -112,6 +103,31 @@ export class NoteLifecycleService {
     this.onNoteDeleted = options.onNoteDeleted ?? (() => {});
   }
 
+  /** How many `change` calls are running, one inside the other. */
+  private changeDepth = 0;
+  /** Notes deleted by the change now running. */
+  private readonly deletedIds: string[] = [];
+
+  /**
+   * One change to the notes, however many rows it writes: stored whole or not
+   * at all, with one write to the disk. A change inside a change that fails
+   * takes back only its own part. The notes it deleted are announced once it
+   * is stored.
+   */
+  private change<T>(work: () => T): T {
+    const deletedBefore = this.deletedIds.length;
+    this.changeDepth += 1;
+    try {
+      return this.databaseService.transact(work);
+    } catch (error) {
+      this.deletedIds.length = deletedBefore;
+      throw error;
+    } finally {
+      this.changeDepth -= 1;
+      if (this.changeDepth === 0) for (const id of this.deletedIds.splice(0)) this.announceDeleted(id);
+    }
+  }
+
   /**
    * The name a note is listed and searched under: the outside file's own
    * name for a note opened from a file, and `<id>.md` for every other --
@@ -121,82 +137,80 @@ export class NoteLifecycleService {
     return record.externalPath ? path.basename(record.externalPath) : idToFileName(record.id);
   }
 
-  private async readSummary(record: NoteRecord): Promise<NoteSummaryWithContent | null> {
+  private summaryOf(noteId: string): NoteSummaryWithContent | null {
+    const record = this.databaseService.getNoteRecord(noteId);
+    if (!record) return null;
     // The database is the only store of a note's text (see
     // DatabaseService.retireNotesFolder for where the files went).
-    let text: string;
-    try {
-      text = this.databaseService.readStoredNoteContent(record.id) ?? '';
-    } catch {
-      return null;
-    }
-    return this.summaryFrom(text, record);
+    const text = normalizeText(this.databaseService.readStoredNoteContent(noteId) ?? '');
+    return this.summaryFrom(text, record, this.databaseService.getNoteTags(noteId));
   }
 
-  /**
-   * The summary of a note whose text is in hand. A save builds its summary
-   * from the text it has just written rather than reading it back.
-   */
-  private summaryFrom(text: string, record: NoteRecord): NoteSummaryWithContent | null {
-    try {
-      const contentText = normalizeText(text);
-
-      const tags = this.databaseService.getNoteTags(record.id);
-      return {
-        id: record.id,
-        fileName: this.fileNameOf(record),
-        title: titleFromText(contentText),
-        leadLine: leadLineOf(contentText),
-        tags,
-        contentText,
-        createdAtMs: record.createdAtMs,
-        updatedAtMs: record.updatedAtMs,
-        sizeBytes: Buffer.byteLength(text, 'utf8'),
-        isExternal: tags.includes(EXTERNAL_TAG),
-        externalPath: record.externalPath,
-        hasUnsavedChanges: record.hasUnsavedChanges,
-        isInSync: Boolean(record.syncMode && !record.hasUnsavedChanges),
-        assignedId: record.assignedId,
-        chapterOnly: record.chapterOnly,
-        isAutoToc: record.isAutoToc,
-        isAutoOpenItems: record.isAutoOpenItems,
-        isTimeless: record.isTimeless,
-        chapterParentId: record.chapterParentId,
-        chapterId: record.chapterId,
-        detachedChapterParentId: record.detachedChapterParentId,
-      };
-    } catch {
-      return null;
-    }
+  private summaryFrom(contentText: CanonicalText, record: NoteRecord, tags: string[]): NoteSummaryWithContent {
+    return {
+      id: record.id,
+      fileName: this.fileNameOf(record),
+      title: titleFromText(contentText),
+      leadLine: leadLineOf(contentText),
+      tags,
+      contentText,
+      createdAtMs: record.createdAtMs,
+      updatedAtMs: record.updatedAtMs,
+      sizeBytes: Buffer.byteLength(contentText, 'utf8'),
+      isExternal: tags.includes(EXTERNAL_TAG),
+      externalPath: record.externalPath,
+      hasUnsavedChanges: record.hasUnsavedChanges,
+      isInSync: Boolean(record.syncMode && !record.hasUnsavedChanges),
+      assignedId: record.assignedId,
+      chapterOnly: record.chapterOnly,
+      isAutoToc: record.isAutoToc,
+      isAutoOpenItems: record.isAutoOpenItems,
+      isTimeless: record.isTimeless,
+      chapterParentId: record.chapterParentId,
+      chapterId: record.chapterId,
+      detachedChapterParentId: record.detachedChapterParentId,
+    };
   }
 
-  async listNotes(): Promise<NoteSummaryWithContent[]> {
-    const records = this.databaseService.listNoteRecords();
-    const summaries = await Promise.all(records.map((record) => this.readSummary(record)));
-
-    return summaries
-      .filter((summary): summary is NoteSummaryWithContent => summary !== null)
-      .sort((a, b) => b.updatedAtMs - a.updatedAtMs);
+  async listNotes(input?: ListNotesInput): Promise<NoteListing> {
+    const { notes, ...listing } = this.databaseService.readNoteListing(input?.since);
+    return { ...listing, notes: notes.map(({ record, text, tags }) => this.summaryFrom(normalizeText(text), record, tags)) };
   }
 
-  async loadNote(input: LoadNoteInput): Promise<NoteDocument> {
-    const record = this.databaseService.getNoteRecord(input.id);
-    if (!record) {
-      // Whoever asked still believes in this note (a stale list entry, a
-      // restored slot). Announcing it as deleted lets the window let go of it
-      // everywhere, so the request is not repeated.
-      this.announceDeleted(input.id);
-      throw new Error(`Note ${input.id} does not exist`);
-    }
-    const fileName = this.fileNameOf(record);
-    let rawText = this.databaseService.readStoredNoteContent(input.id);
+  async loadNote(input: OpenNoteInput): Promise<NoteDocument> {
+    const record = this.recordOf(input.id);
+    const stored = this.databaseService.readStoredNoteContent(input.id);
     // A note opened from a file whose stored copy was never written: the
     // file is the only place its text is.
-    if (rawText === null && record.isTemp && record.externalPath) {
-      rawText = await readTextFile(record.externalPath);
+    const fileText = stored === null && record.isTemp && record.externalPath ? await readTextFile(record.externalPath) : null;
+    const parentNoteId = record.chapterParentId;
+    if (input.refreshGenerated && parentNoteId && !record.isTimeless && (record.isAutoToc || record.isAutoOpenItems)) {
+      this.change(() => {
+        if (record.isAutoToc) this.refreshAutoToc(parentNoteId);
+        else this.refreshOpenItems(parentNoteId);
+      });
+      // Read once that is stored: with no open item left, the chapter is gone.
+      return this.read(input.id);
     }
-    rawText ??= '';
+    return this.change(() => this.documentOf(record, stored ?? fileText ?? ''));
+  }
 
+  private recordOf(noteId: string): NoteRecord {
+    const record = this.databaseService.getNoteRecord(noteId);
+    if (record) return record;
+    // Whoever asked still believes in this note (a stale list entry, a
+    // restored slot). Announcing it as deleted lets the window let go of it
+    // everywhere, so the request is not repeated.
+    this.announceDeleted(noteId);
+    throw new Error(`Note ${noteId} does not exist`);
+  }
+
+  private read(noteId: string): NoteDocument {
+    return this.documentOf(this.recordOf(noteId), this.databaseService.readStoredNoteContent(noteId) ?? '');
+  }
+
+  /** A note with `rawText` as its text, cleaned up and stored again where it was not canonical. */
+  private documentOf(record: NoteRecord, rawText: string): NoteDocument {
     let text = rawText;
     let shouldSanitize = true;
 
@@ -227,8 +241,8 @@ export class NoteLifecycleService {
         // freshly sanitized content for display; it's only the persistence
         // that's skipped.
         if (shouldUpdateTempNote && !record.isTimeless) {
-          this.databaseService.upsertNoteContent({
-            id: input.id,
+          this.databaseService.writeNoteContent({
+            id: record.id,
             title: sanitizedTitle,
             externalPath: record.externalPath,
             text: sanitizedText,
@@ -241,8 +255,8 @@ export class NoteLifecycleService {
         }
       } else if (!record.isTimeless) {
         // Also refreshes a stale checksum, so the next load takes the fast path.
-        this.databaseService.upsertNoteContent({
-          id: input.id,
+        this.databaseService.writeNoteContent({
+          id: record.id,
           title: titleFromText(sanitizedText),
           text: sanitizedText,
           createdAtMs: record.createdAtMs,
@@ -253,15 +267,14 @@ export class NoteLifecycleService {
       }
     }
 
-    const tags = this.databaseService.getNoteTags(input.id);
+    const tags = this.databaseService.getNoteTags(record.id);
 
     return {
-      id: input.id,
-      fileName,
+      id: record.id,
+      fileName: this.fileNameOf(record),
       title: titleFromText(text),
       leadLine: leadLineOf(text),
       tags,
-      contentText: text,
       createdAtMs: record.createdAtMs,
       updatedAtMs: record.updatedAtMs,
       sizeBytes: Buffer.byteLength(text, 'utf8'),
@@ -280,153 +293,94 @@ export class NoteLifecycleService {
     };
   }
 
-  // `skipAutoToc` is internal-only (not part of the public CreateNoteInput
-  // IPC type), mirroring saveNote's own `skipAutoChapterHooks` -- set by
-  // every OTHER internal note-creation path in this file (createChapterNote,
-  // createAutoTocChapter's own inner createNote call, the auto-Open-Items
-  // chapter's inline creation, cloneNoteAsChapter) so that creating a
-  // chapter, the auto-TOC chapter itself, or the auto-Open-Items chapter
-  // never recursively creates a ToC-for-a-ToC. Every OTHER caller of
-  // createNote -- a genuine new standalone note, from any source (the
-  // renderer's own "new note" action, an imported/external file, a
-  // snapshot branch, ...) -- leaves this unset and gets a ToC chapter from
-  // the moment it exists, not just once it happens to gain its first real
-  // chapter (see createAutoTocChapter's own doc comment for why that used
-  // to be the only trigger, and the reactive backfill effect in
-  // useNoteChapters.ts that still exists for notes created before this).
-  // Failure here is swallowed rather than propagated -- the note itself is
-  // the essential thing this method promises; a note existing without its
-  // ToC yet (self-healing the moment it gains a real chapter, via that same
-  // backfill effect) is a far smaller problem than a failed ToC write
-  // taking the whole note-creation call down with it.
-  async createNote(input?: CreateNoteInput, options?: { skipAutoToc?: boolean; skipProvisionalId?: boolean }): Promise<NoteDocument> {
+  // Every note gets a contents chapter from the moment it exists, not just
+  // once it gains its first real chapter. Its failing is reported rather than
+  // thrown: the note itself is what this method promises, and a note without
+  // its contents chapter gets one as soon as it is opened with a chapter
+  // (the backfill effect in useNoteChapters.ts).
+  async createNote(input?: CreateNoteInput): Promise<NoteDocument> {
+    return this.change(() => {
+      const id = this.newNote(input);
+      if (input?.externalPath) {
+        this.databaseService.addTagToNote(id, EXTERNAL_TAG, 0);
+      } else {
+        input?.initialTags?.forEach((tag, position) => this.databaseService.addTagToNote(id, tag, position));
+        // Every note starts with a provisional id (NOTE-#n). It is written to the
+        // same column a user-chosen id uses -- the difference lives in the value's
+        // shape, not in a second field (shared/assignedIds.ts explains why).
+        this.databaseService.assignProvisionalNoteId(id);
+      }
+      try {
+        this.change(() => this.newAutoToc(id));
+      } catch (error) {
+        console.error(`Failed to create auto-TOC chapter for new note ${id}`, error);
+      }
+      return this.read(id);
+    });
+  }
+
+  /** Stores a new note's text, title and dates, and nothing else a note or a chapter has. */
+  private newNote(input?: CreateNoteInput): string {
     const id = buildNoteId(new Date());
     const text = normalizeText(input?.initialText ?? '');
-    const title = input?.title ? input.title.trim() || titleFromText(text) : titleFromText(text);
-    const createdAtMs = Date.now();
-    const updatedAtMs = createdAtMs;
-
-    if (input?.externalPath) {
-      const externalPath = input.externalPath;
-      this.databaseService.upsertNoteContent({
-        id,
-        title,
-        externalPath,
-        text,
-        createdAtMs,
-        updatedAtMs,
-        isTemp: true,
-        hasUnsavedChanges: false,
-        syncMode: true,
-      });
-      await this.databaseService.addTagToNote(id, EXTERNAL_TAG, 0);
-      if (!options?.skipAutoToc) {
-        await this.createAutoTocChapter(id).catch((error) => {
-          console.error(`Failed to create auto-TOC chapter for new note ${id}`, error);
-        });
-      }
-      return this.loadNote({ id });
-    }
-
-    this.databaseService.upsertNoteContent({
+    const nowMs = Date.now();
+    this.databaseService.writeNoteContent({
       id,
-      title,
+      title: input?.title?.trim() || titleFromText(text),
       text,
-      createdAtMs,
-      updatedAtMs,
+      createdAtMs: nowMs,
+      updatedAtMs: nowMs,
+      ...(input?.externalPath ? { externalPath: input.externalPath, isTemp: true, hasUnsavedChanges: false, syncMode: true } : {}),
     });
-    if (input?.initialTags?.length) {
-      for (const tag of input.initialTags) {
-        await this.databaseService.addTagToNote(id, tag, 0);
-      }
-    }
-    // Every note starts with a provisional id (NOTE-#n). It is written to the
-    // same column a user-chosen id uses -- the difference lives in the value's
-    // shape, not in a second field (shared/assignedIds.ts explains why).
-    // Chapters are notes underneath but carry no tab identity of their own,
-    // so they must not consume NOTE-#n numbers -- only real notes get one.
-    if (!options?.skipProvisionalId) {
-      this.databaseService.assignProvisionalNoteId(id);
-    }
-    if (!options?.skipAutoToc) {
-      await this.createAutoTocChapter(id).catch((error) => {
-        console.error(`Failed to create auto-TOC chapter for new note ${id}`, error);
-      });
-    }
-    return this.loadNote({ id });
+    return id;
   }
 
-  // Every chapter-creation path shares the same shape: createNote() (which
-  // awaits at least once internally -- the auto-TOC chapter and loadNote)
-  // followed by a synchronous link into parentNoteId's chapter list. That
-  // await gives a concurrent deletion of the same parent (e.g. the user
-  // deletes the whole chapter family from another section while this one's
-  // reactive "create the auto-TOC chapter" effect is still mid-flight) room
-  // to land first -- without this guard, the synchronous link step below
-  // would throw a raw SQLite FOREIGN KEY constraint error, and worse, leave
-  // the just-created note behind as a permanent, invisible orphan (a `notes`
-  // row nothing will ever reference or clean up again). Re-checks the parent still exists right
-  // before linking (nothing async happens between that check and `link()`,
-  // so no further interleaving is possible), and if it doesn't -- or `link`
-  // itself still throws for any other reason -- deletes `chapterNoteId`
-  // before surfacing the error, so a failed chapter-creation call never
-  // leaves debris behind.
-  private async linkChapterOrCleanUp<T>(parentNoteId: string, chapterNoteId: string, link: () => T): Promise<T> {
-    if (!this.databaseService.getNoteRecord(parentNoteId)) {
-      await this.deleteNote({ id: chapterNoteId }).catch(() => {});
-      throw new Error(`Parent note ${parentNoteId} not found`);
-    }
-    try {
-      return link();
-    } catch (error) {
-      await this.deleteNote({ id: chapterNoteId }).catch(() => {});
-      throw error;
-    }
+  /**
+   * A new note as the last chapter of `parentNoteId`. Chapters are notes with
+   * their own tags, text and snapshots; chapterOnly keeps them out of the menu
+   * views. They get no provisional note id (NOTE-#n), having no tab identity
+   * of their own, and no contents chapter.
+   */
+  private newChapter(parentNoteId: string, input?: CreateNoteInput, generated?: 'toc' | 'openItems'): string {
+    if (!this.databaseService.getNoteRecord(parentNoteId)) throw new Error(`Parent note ${parentNoteId} not found`);
+    const id = this.newNote(input);
+    this.databaseService.setNoteChapterOnly(id, true);
+    if (generated === 'toc') this.databaseService.setNoteAutoToc(id, true);
+    if (generated === 'openItems') this.databaseService.setNoteAutoOpenItems(id, true);
+    this.databaseService.addChapter(parentNoteId, id);
+    return id;
   }
 
-  // Creates a fresh empty note marked chapterOnly and appends it as
-  // parentNoteId's last chapter -- the chapter bar's "+" button. Chapters
-  // are otherwise full, independent notes (own tags, own text, own
-  // snapshots); chapterOnly only controls menu-view visibility.
-  async createChapterNote(parentNoteId: string): Promise<NoteDocument> {
-    const created = await this.createNote({ initialText: '## ' }, { skipAutoToc: true, skipProvisionalId: true });
-    this.databaseService.setNoteChapterOnly(created.id, true);
-    await this.linkChapterOrCleanUp(parentNoteId, created.id, () => this.databaseService.addChapter(parentNoteId, created.id));
-    return this.loadNote({ id: created.id });
+  // Without a text, the chapter bar's "+" button.
+  async createChapterNote(parentNoteId: string, initialText = '## '): Promise<NoteDocument> {
+    return this.change(() => this.read(this.newChapter(parentNoteId, { initialText })));
   }
 
-  // Creates the auto-generated Table of Contents chapter: an empty chapter
-  // pinned to position 0 (before every real chapter), then immediately
-  // populated by the same regeneration pass a later on-view refresh uses --
-  // see regenerateAutoTocChapter's own doc comment for what that actually
-  // does. Throws if one already exists for this parent. Called from two
-  // places: createNote() itself (every genuine new standalone note gets one
-  // from birth, by default -- see its own doc comment), and
-  // useNoteChapters.ts's reactive effect, which still backfills it for any
-  // note created before that became the default the moment it gains its
-  // first real chapter.
+  // Creates the auto-generated Table of Contents chapter, pinned to position 0
+  // (before every real chapter) and filled by the same pass a later refresh
+  // uses. Throws if one already exists for this parent. Every new note gets
+  // one (createNote); useNoteChapters.ts's effect asks for one for a note from
+  // before that, the moment it has a chapter.
   async createAutoTocChapter(parentNoteId: string): Promise<{ chapters: ChapterEntry[]; created: NoteDocument }> {
+    return this.change(() => {
+      const id = this.newAutoToc(parentNoteId);
+      return { chapters: this.databaseService.listChaptersForNote(parentNoteId), created: this.read(id) };
+    });
+  }
+
+  private newAutoToc(parentNoteId: string): string {
     if (this.databaseService.getAutoTocChapterNoteId(parentNoteId)) {
       throw new Error(`Parent ${parentNoteId} already has an auto-TOC chapter`);
     }
-
-    // skipAutoToc: true -- without it, every new note's own birth would
-    // recursively try to give its own auto-TOC chapter a TOC of its own,
-    // forever.
-    const created = await this.createNote({}, { skipAutoToc: true, skipProvisionalId: true });
-    this.databaseService.setNoteChapterOnly(created.id, true);
-    this.databaseService.setNoteAutoToc(created.id, true);
-    await this.linkChapterOrCleanUp(parentNoteId, created.id, () => {
-      this.databaseService.addChapter(parentNoteId, created.id);
-      this.databaseService.pinChapterToFront(parentNoteId, created.id);
-    });
-
-    return this.regenerateAutoTocChapter(parentNoteId);
+    const id = this.newChapter(parentNoteId, undefined, 'toc');
+    this.databaseService.pinChapterToFront(parentNoteId, id);
+    this.refreshAutoToc(parentNoteId);
+    return id;
   }
 
   // Refreshes the auto-TOC chapter's content from the *current* state of the
-  // parent and every real chapter -- called right before the auto-TOC
-  // chapter is actually displayed (EditorSection.tsx's activateNote), so
+  // parent and every real chapter -- done right before the auto-TOC
+  // chapter is actually displayed (loadNote's refreshGenerated), so
   // it's always accurate the moment it's looked at without ever being
   // eagerly kept in sync in the background.
   //
@@ -469,10 +423,17 @@ export class NoteLifecycleService {
   // wrapped in a `heading:` fragment (formatHeadingAnchorFragment) --
   // deliberately never rewriting the parent's or any chapter's own heading
   // source just because a second chapter came into existence. Neither the
-  // parent nor any chapter is ever read back through saveNote here; only the
+  // parent nor any chapter is ever written here; only the
   // TOC chapter's own content changes. See computeHeadingAnchors's doc
   // comment for the full rationale.
   async regenerateAutoTocChapter(parentNoteId: string): Promise<{ chapters: ChapterEntry[]; created: NoteDocument }> {
+    return this.change(() => {
+      const id = this.refreshAutoToc(parentNoteId);
+      return { chapters: this.databaseService.listChaptersForNote(parentNoteId), created: this.read(id) };
+    });
+  }
+
+  private refreshAutoToc(parentNoteId: string): string {
     const tocChapterNoteId = this.databaseService.getAutoTocChapterNoteId(parentNoteId);
     if (!tocChapterNoteId) {
       throw new Error(`Parent ${parentNoteId} has no auto-TOC chapter to regenerate`);
@@ -483,7 +444,7 @@ export class NoteLifecycleService {
       throw new Error(`Parent note ${parentNoteId} not found`);
     }
 
-    const parentDoc = await this.loadNote({ id: parentNoteId });
+    const parentDoc = this.read(parentNoteId);
     const parentHeadings = computeHeadingAnchors(parentDoc.text);
     const parentHref = formatInternalNoteLink(parentNoteId);
 
@@ -502,7 +463,7 @@ export class NoteLifecycleService {
 
     const chapterRows = this.getRealChapterRows(parentNoteId);
     for (const row of chapterRows) {
-      const chapterDoc = await this.loadNote({ id: row.chapterNoteId });
+      const chapterDoc = this.read(row.chapterNoteId);
       const [rootHeading, ...restHeadings] = computeHeadingAnchors(chapterDoc.text);
 
       const rootHref = formatInternalNoteLink(row.chapterNoteId);
@@ -518,14 +479,8 @@ export class NoteLifecycleService {
     }
 
     const tocText = lines.join('\n');
-    const currentTocDoc = await this.loadNote({ id: tocChapterNoteId });
-    if (tocText !== currentTocDoc.text) {
-      await this.saveNote({ id: tocChapterNoteId, text: tocText }, { skipAutoChapterHooks: true });
-    }
-
-    const chapters = this.databaseService.listChaptersForNote(parentNoteId);
-    const created = await this.loadNote({ id: tocChapterNoteId });
-    return { chapters, created };
+    if (tocText !== this.read(tocChapterNoteId).text) this.save({ id: tocChapterNoteId, text: tocText });
+    return tocChapterNoteId;
   }
 
   // The single canonical source of "real" chapters for parentNoteId --
@@ -550,65 +505,73 @@ export class NoteLifecycleService {
       });
   }
 
-  // The parent, then every *real* (non-auto) chapter, in current chapter-bar
-  // order -- the canonical ordering the auto-Open-Items chapter's own groups
-  // are kept sorted against, both when a group is (re)written
-  // (regenerateOpenItemsGroup) and when chapters are reordered with no text
-  // change at all (resyncOpenItemsOrder).
-  private openItemsFamilyOrder(parentNoteId: string): string[] {
-    const realChapterIds = this.getRealChapterRows(parentNoteId).map((chapter) => chapter.chapterNoteId);
-    return [parentNoteId, ...realChapterIds];
+  // The groups of the auto-Open-Items chapter: one per note of the family
+  // with an unchecked item, the parent first and then its real chapters in
+  // chapter-bar order. Groups are kept as they are where their note did not
+  // change, so a checklist edit rebuilds one group rather than the family's.
+  private readOpenItemsGroups(parentNoteId: string): { chapterNoteId: string | null; text: string; groups: OpenItemsGroup[] } {
+    const chapterNoteId = this.databaseService.getAutoOpenItemsChapterNoteId(parentNoteId);
+    const text = chapterNoteId ? this.read(chapterNoteId).text : '';
+    return { chapterNoteId, text, groups: chapterNoteId ? parseOpenItemsGroups(text) : [] };
   }
 
-  // Drops `noteIdToRemove`'s own group out of the auto-Open-Items chapter --
-  // used both when that note's checklist items all became empty/checked
-  // (regenerateOpenItemsGroup) and when the note itself is being permanently
-  // deleted (removeChapterAndSyncOpenItems). Removing the last remaining
-  // group deletes the whole Open-Items chapter, mirroring the "disappears
-  // when there are none left" requirement -- an empty title with nothing
-  // under it is never left behind.
-  private async dropOpenItemsGroup(parentNoteId: string, openItemsChapterNoteId: string, noteIdToRemove: string): Promise<void> {
-    const currentDoc = await this.loadNote({ id: openItemsChapterNoteId });
-    const remainingGroups = parseOpenItemsGroups(currentDoc.text).filter((group) => group.noteId !== noteIdToRemove);
-    const nextText = assembleOpenItemsText(remainingGroups);
-
+  /**
+   * Stores `groups` as the auto-Open-Items chapter: creates it for the first
+   * one, deletes it when none is left (an empty title with nothing under it is
+   * never left behind), and writes nothing when the text stays the same.
+   */
+  private writeOpenItemsGroups(
+    parentNoteId: string,
+    { chapterNoteId, text }: { chapterNoteId: string | null; text: string },
+    groups: readonly OpenItemsGroup[],
+    familyOrder: readonly string[] = this.openItemsFamilyOrder(parentNoteId),
+  ): void {
+    const places = new Map(familyOrder.map((id, index) => [id, index]));
+    const placeOf = (group: OpenItemsGroup) => places.get(group.noteId) ?? Number.MAX_SAFE_INTEGER;
+    const nextText = assembleOpenItemsText([...groups].sort((a, b) => placeOf(a) - placeOf(b)));
     if (nextText === null) {
-      this.databaseService.removeChapter(parentNoteId, openItemsChapterNoteId);
-      await this.deleteNote({ id: openItemsChapterNoteId });
+      if (chapterNoteId) {
+        this.databaseService.removeChapter(parentNoteId, chapterNoteId);
+        this.remove(chapterNoteId);
+      }
       return;
     }
-
-    if (nextText !== currentDoc.text) {
-      await this.saveNote({ id: openItemsChapterNoteId, text: nextText });
+    if (nextText === text) return;
+    let id = chapterNoteId;
+    if (!id) {
+      id = this.newChapter(parentNoteId, undefined, 'openItems');
+      this.databaseService.pinChapterAfterAutoToc(parentNoteId, id);
     }
+    this.save({ id, text: nextText });
   }
 
-  // Re-derives and patches *only* `changedNoteId`'s own group inside the
-  // auto-Open-Items chapter -- called from saveNote whenever a checklist
-  // item was created or its checked state flipped (see checklistStateChanged's
-  // own doc comment for exactly what does and doesn't count). Every other
-  // note's already-correct group markdown is left untouched, which is what
-  // makes this an incremental patch rather than a rescan of the whole
-  // chapter family: costs one read on the changed note (buildOpenItemsGroupMarkdown
-  // derives its heading anchors on the fly, same as the auto-TOC chapter --
-  // the changed note's own content is never written back just to build this
-  // group) and one read/write on the auto-Open-Items chapter itself.
-  //
-  // Requires the auto-TOC chapter to already exist -- same "at least one
-  // real chapter" precondition regenerateAutoTocChapter has, and TOC is
-  // always created first (its own reactive creation effect in
-  // useNoteChapters.ts fires the moment the first real chapter appears,
-  // before the user has had a chance to type a checklist item into it). If
-  // it's missing, this save landed in that brief window; the next
-  // checklist-changing save on any family member simply retries.
-  async regenerateOpenItemsGroup(parentNoteId: string, changedNoteId: string): Promise<void> {
+  private openItemsFamilyOrder(parentNoteId: string): string[] {
+    return [parentNoteId, ...this.getRealChapterRows(parentNoteId).map((chapter) => chapter.chapterNoteId)];
+  }
+
+  /** Takes a note's group out: the note is leaving the family. */
+  private dropOpenItemsGroup(parentNoteId: string, noteIdToRemove: string): void {
+    const current = this.readOpenItemsGroups(parentNoteId);
+    const remaining = current.groups.filter((group) => group.noteId !== noteIdToRemove);
+    if (remaining.length !== current.groups.length) this.writeOpenItemsGroups(parentNoteId, current, remaining);
+  }
+
+  // Rebuilds the group of one note whose checklist changed (see
+  // checklistStateChanged for what counts). Only in a note with a contents
+  // chapter, which every note with a chapter has; one from before that gets
+  // it when it is opened, and its next checklist change comes here again.
+  private refreshOpenItemsGroup(parentNoteId: string, changedNoteId: string): void {
     if (!this.databaseService.getAutoTocChapterNoteId(parentNoteId)) return;
+    const current = this.readOpenItemsGroups(parentNoteId);
+    const groups = current.groups.filter((group) => group.noteId !== changedNoteId);
+    const markdown = this.openItemsGroupMarkdown(parentNoteId, changedNoteId);
+    if (markdown !== null) groups.push({ noteId: changedNoteId, markdown });
+    this.writeOpenItemsGroups(parentNoteId, current, groups);
+  }
 
-    const changedDoc = await this.loadNote({ id: changedNoteId });
-    const parentRecord = this.databaseService.getNoteRecord(parentNoteId);
-    if (!parentRecord) return;
-
-    // Same internal-only `@noteId` addressing regenerateAutoTocChapter uses
+  private openItemsGroupMarkdown(parentNoteId: string, noteId: string): string | null {
+    const document = this.read(noteId);
+    // Same internal-only `@noteId` addressing refreshAutoToc uses
     // (formatInternalNoteLink, internalNoteLinks.ts) -- an Open Items entry
     // is always exactly as clickable as the TOC's own entry for the same
     // note/chapter, with or without any user-assigned id. The label shown
@@ -622,130 +585,54 @@ export class NoteLifecycleService {
     // `$BOOK§CH7`), and this list is read, not navigated by id. Only falls
     // back to the chapterId/derived-snippet label (resolveIdentityLabel) for
     // a chapter with no heading at all yet -- deliberately NOT
-    // computeHeadingAnchors' root-heading resolution (regenerateAutoTocChapter's
+    // computeHeadingAnchors' root-heading resolution (refreshAutoToc's
     // own approach): that helper treats a lone leading `#` (h1) line as the
     // note's own excluded "title," which would skip straight to a body
     // heading below it. A chapter's first line is its title regardless of
     // what level it happens to be (chapters are only ever *supposed* to
     // start at h2+, but nothing here should silently mislabel one that
     // doesn't), so this reads that line directly instead.
-    const linkPrefix = formatInternalNoteLink(changedNoteId);
     let groupLabel: string;
-    if (changedNoteId === parentNoteId) {
-      groupLabel = changedDoc.title || 'Untitled';
+    if (noteId === parentNoteId) {
+      groupLabel = document.title || 'Untitled';
     } else {
-      const firstLineHeading = parseMarkdownHeading(changedDoc.text.split('\n', 1)[0] ?? '');
-      if (firstLineHeading) {
-        groupLabel = stripMarkdownInlineFormatting(firstLineHeading.text);
-      } else {
-        const chapterId = this.databaseService.listChaptersForNote(parentNoteId).find((row) => row.chapterNoteId === changedNoteId)?.chapterId ?? null;
-        groupLabel = resolveIdentityLabel(chapterId, changedDoc.text).text;
-      }
+      const firstLineHeading = parseMarkdownHeading(document.text.split('\n', 1)[0] ?? '');
+      groupLabel = firstLineHeading
+        ? stripMarkdownInlineFormatting(firstLineHeading.text)
+        : resolveIdentityLabel(document.chapterId, document.text).text;
     }
-
-    const newGroupMarkdown = buildOpenItemsGroupMarkdown(changedDoc.text, linkPrefix, groupLabel);
-
-    let openItemsChapterNoteId = this.databaseService.getAutoOpenItemsChapterNoteId(parentNoteId);
-
-    if (newGroupMarkdown === null) {
-      if (openItemsChapterNoteId) {
-        await this.dropOpenItemsGroup(parentNoteId, openItemsChapterNoteId, changedNoteId);
-      }
-      return;
-    }
-
-    if (!openItemsChapterNoteId) {
-      const created = await this.createNote({}, { skipAutoToc: true, skipProvisionalId: true });
-      this.databaseService.setNoteChapterOnly(created.id, true);
-      this.databaseService.setNoteAutoOpenItems(created.id, true);
-      await this.linkChapterOrCleanUp(parentNoteId, created.id, () => {
-        this.databaseService.addChapter(parentNoteId, created.id);
-        this.databaseService.pinChapterAfterAutoToc(parentNoteId, created.id);
-      });
-      openItemsChapterNoteId = created.id;
-    }
-
-    const currentDoc = await this.loadNote({ id: openItemsChapterNoteId });
-    const existingGroups = parseOpenItemsGroups(currentDoc.text).filter((group) => group.noteId !== changedNoteId);
-    const familyOrder = this.openItemsFamilyOrder(parentNoteId);
-    const orderIndex = new Map(familyOrder.map((id, index) => [id, index]));
-    const nextGroups = [...existingGroups, { noteId: changedNoteId, markdown: newGroupMarkdown }]
-      .sort((a, b) => (orderIndex.get(a.noteId) ?? Number.MAX_SAFE_INTEGER) - (orderIndex.get(b.noteId) ?? Number.MAX_SAFE_INTEGER));
-
-    const nextText = assembleOpenItemsText(nextGroups);
-    if (nextText !== null && nextText !== currentDoc.text) {
-      await this.saveNote({ id: openItemsChapterNoteId, text: nextText });
-    }
+    return buildOpenItemsGroupMarkdown(document.text, formatInternalNoteLink(noteId), groupLabel);
   }
 
-  // Full-rescan refresh of the auto-Open-Items chapter -- the Open Items
-  // manual-save-button's own refresh action (see EditorSection.tsx's
-  // handleManualSaveOrRefresh), for a user who wants the list caught up with
-  // live checklist state without waiting for the next individual checklist
-  // edit to trigger regenerateOpenItemsGroup's usual incremental patch.
-  // Simply re-runs that same per-member patch for every family member in
-  // turn (openItemsFamilyOrder) rather than duplicating its
-  // build/merge/sort logic -- a no-op for any member whose group is already
-  // up to date, since regenerateOpenItemsGroup itself only writes when the
-  // text actually changed.
-  async regenerateAllOpenItems(parentNoteId: string): Promise<void> {
+  // Rebuilds the whole auto-Open-Items chapter from the family's checklists:
+  // when it is opened, by its own refresh button, and when a chapter comes
+  // back to the family.
+  private refreshOpenItems(parentNoteId: string): void {
+    if (!this.databaseService.getAutoTocChapterNoteId(parentNoteId)) return;
     const familyOrder = this.openItemsFamilyOrder(parentNoteId);
-    for (const noteId of familyOrder) {
-      await this.regenerateOpenItemsGroup(parentNoteId, noteId);
-    }
+    const groups = familyOrder.flatMap((noteId) => {
+      const markdown = this.openItemsGroupMarkdown(parentNoteId, noteId);
+      return markdown === null ? [] : [{ noteId, markdown }];
+    });
+    this.writeOpenItemsGroups(parentNoteId, this.readOpenItemsGroups(parentNoteId), groups, familyOrder);
   }
 
   // Flips the checklist item a click in the auto-Open-Items chapter stands
   // for, in its own source note, when that note is not open in any slot (an
   // open one is changed through the renderer's document store instead,
-  // src/editorSection/openItemToggle.ts). Written with skipAutoChapterHooks:
+  // src/editorSection/openItemToggle.ts). Only the source is written:
   // the Open Items chapter keeps listing the item, so checking it off does
   // not make it vanish out from under the reader. Only a real refresh
-  // (regenerateAllOpenItems) drops it from the list. Resolves to the item's
+  // (refreshOpenItems) drops it from the list. Resolves to the item's
   // place among all of its wording (OpenItemSource), or null when the source
   // no longer holds it.
-  //
-  // One at a time per source note: two toggles close together would both read
-  // the text from before either, and the second write would undo the first.
-  private readonly openItemToggleQueues = new Map<string, Promise<number | null>>();
-
   async toggleOpenItem(item: OpenItemSource): Promise<number | null> {
-    const previous = this.openItemToggleQueues.get(item.noteId) ?? Promise.resolve(null);
-    const run = previous.catch(() => null).then(async () => {
-      const source = await this.loadNote({ id: item.noteId });
-      const toggled = toggleChecklistItem(source.text, item);
+    return this.change(() => {
+      const toggled = toggleChecklistItem(this.read(item.noteId).text, item);
       if (toggled === null) return null;
-      await this.saveNote({ id: item.noteId, text: toggled.text }, { skipAutoChapterHooks: true });
+      this.save({ id: item.noteId, text: toggled.text });
       return toggled.index;
     });
-    this.openItemToggleQueues.set(item.noteId, run);
-    try {
-      return await run;
-    } finally {
-      if (this.openItemToggleQueues.get(item.noteId) === run) this.openItemToggleQueues.delete(item.noteId);
-    }
-  }
-
-  // Re-sorts the auto-Open-Items chapter's already-correct groups to match a
-  // fresh chapter order with no text regeneration at all -- the "reorder
-  // reorders the list without a rescan" half of the Open Items contract.
-  private async resyncOpenItemsOrder(parentNoteId: string): Promise<void> {
-    const openItemsChapterNoteId = this.databaseService.getAutoOpenItemsChapterNoteId(parentNoteId);
-    if (!openItemsChapterNoteId) return;
-
-    const currentDoc = await this.loadNote({ id: openItemsChapterNoteId });
-    const groups = parseOpenItemsGroups(currentDoc.text);
-    if (groups.length === 0) return;
-
-    const familyOrder = this.openItemsFamilyOrder(parentNoteId);
-    const orderIndex = new Map(familyOrder.map((id, index) => [id, index]));
-    const sorted = [...groups].sort((a, b) => (orderIndex.get(a.noteId) ?? Number.MAX_SAFE_INTEGER) - (orderIndex.get(b.noteId) ?? Number.MAX_SAFE_INTEGER));
-    if (sorted.every((group, index) => group.noteId === groups[index].noteId)) return;
-
-    const nextText = assembleOpenItemsText(sorted);
-    if (nextText !== null && nextText !== currentDoc.text) {
-      await this.saveNote({ id: openItemsChapterNoteId, text: nextText });
-    }
   }
 
   // Wraps databaseService.reorderChapters with the Open Items "smart reorder"
@@ -754,24 +641,24 @@ export class NoteLifecycleService {
   // goes through this single choke point (main.ts's CHAPTER_CHANNELS.reorder
   // handler), so callers never need to remember to sync it themselves.
   async reorderChaptersAndSyncOpenItems(parentNoteId: string, orderedChapterNoteIds: string[]): Promise<ChapterEntry[]> {
-    const chapters = this.databaseService.reorderChapters(parentNoteId, orderedChapterNoteIds);
-    await this.resyncOpenItemsOrder(parentNoteId);
-    return chapters;
+    return this.change(() => {
+      const chapters = this.databaseService.reorderChapters(parentNoteId, orderedChapterNoteIds);
+      const openItems = this.readOpenItemsGroups(parentNoteId);
+      if (openItems.groups.length > 0) this.writeOpenItemsGroups(parentNoteId, openItems, openItems.groups);
+      return chapters;
+    });
   }
 
   // Wraps databaseService.removeChapter with the Open Items "smart delete"
   // sync -- drops the removed chapter's own group (if any) before the
   // chapter row itself is deleted, same single-choke-point reasoning as
   // reorderChaptersAndSyncOpenItems (main.ts's CHAPTER_CHANNELS.remove
-  // handler). Guarded against `chapterNoteId` being the auto-Open-Items
-  // chapter itself (its own removal, via the chapter bar's reactive cleanup
-  // effect, has no "own group" to drop).
+  // handler).
   async removeChapterAndSyncOpenItems(parentNoteId: string, chapterNoteId: string): Promise<ChapterEntry[]> {
-    const openItemsChapterNoteId = this.databaseService.getAutoOpenItemsChapterNoteId(parentNoteId);
-    if (openItemsChapterNoteId && openItemsChapterNoteId !== chapterNoteId) {
-      await this.dropOpenItemsGroup(parentNoteId, openItemsChapterNoteId, chapterNoteId);
-    }
-    return this.databaseService.removeChapter(parentNoteId, chapterNoteId);
+    return this.change(() => {
+      this.dropOpenItemsGroup(parentNoteId, chapterNoteId);
+      return this.databaseService.removeChapter(parentNoteId, chapterNoteId);
+    });
   }
 
   // Chapter delete AND chapter archive's shared mechanic (the caller
@@ -783,16 +670,15 @@ export class NoteLifecycleService {
   // above and for the same reason: a chapter that's left the live family
   // (trashed OR archived) shouldn't keep cluttering the aggregated list.
   async detachChapter(parentNoteId: string, chapterNoteId: string): Promise<ChapterEntry[]> {
-    const openItemsChapterNoteId = this.databaseService.getAutoOpenItemsChapterNoteId(parentNoteId);
-    if (openItemsChapterNoteId && openItemsChapterNoteId !== chapterNoteId) {
-      await this.dropOpenItemsGroup(parentNoteId, openItemsChapterNoteId, chapterNoteId);
-    }
-    return this.databaseService.detachChapter(parentNoteId, chapterNoteId);
+    return this.change(() => {
+      this.dropOpenItemsGroup(parentNoteId, chapterNoteId);
+      return this.databaseService.detachChapter(parentNoteId, chapterNoteId);
+    });
   }
 
   // The restore half: reattaches (databaseService.restoreDetachedChapter),
   // then re-derives the chapter's own Open Items group from its current
-  // live checklist state -- regenerateAllOpenItems is a full family rescan,
+  // live checklist state -- refreshOpenItems is a full family rescan,
   // so simply being back in the family (getRealChapterRows, via
   // openItemsFamilyOrder) is enough to pick it back up, no separate "add it
   // back" call needed. Returns null (a no-op) if there was nothing to
@@ -800,10 +686,11 @@ export class NoteLifecycleService {
   // for when that happens (never detached in the first place, or its
   // remembered parent no longer exists).
   async restoreDetachedChapter(chapterNoteId: string): Promise<{ parentNoteId: string; chapters: ChapterEntry[] } | null> {
-    const result = this.databaseService.restoreDetachedChapter(chapterNoteId);
-    if (!result) return null;
-    await this.regenerateAllOpenItems(result.parentNoteId);
-    return result;
+    return this.change(() => {
+      const result = this.databaseService.restoreDetachedChapter(chapterNoteId);
+      if (result) this.refreshOpenItems(result.parentNoteId);
+      return result;
+    });
   }
 
   // Dragging a note from the sidebar onto a chapter bar: clones the dragged
@@ -823,12 +710,11 @@ export class NoteLifecycleService {
       throw new Error(`Cannot clone chapter-only note ${sourceNoteId} as a chapter -- only regular notes can be dragged onto a chapter bar`);
     }
 
-    const source = await this.loadNote({ id: sourceNoteId });
-    const created = await this.createNote({ initialText: normalizeChapterHeadings(source.text), title: source.title }, { skipAutoToc: true, skipProvisionalId: true });
-    this.databaseService.setNoteChapterOnly(created.id, true);
-    const chapters = await this.linkChapterOrCleanUp(parentNoteId, created.id, () => this.databaseService.addChapter(parentNoteId, created.id));
-    const createdDocument = await this.loadNote({ id: created.id });
-    return { chapters, created: createdDocument };
+    return this.change(() => {
+      const source = this.read(sourceNoteId);
+      const id = this.newChapter(parentNoteId, { initialText: normalizeChapterHeadings(source.text), title: source.title });
+      return { chapters: this.databaseService.listChaptersForNote(parentNoteId), created: this.read(id) };
+    });
   }
 
   // Clones a past snapshot of an existing note into a brand-new, independent
@@ -847,28 +733,36 @@ export class NoteLifecycleService {
     const branchLabel = formatBranchLabel(new Date(snapshot.timestamp));
     const newTitle = `${stripExistingBranchSuffix(sourceTitle)} [Branch: ${branchLabel}]`;
 
-    const created = await this.createNote({
-      initialText: snapshot.content,
-      title: newTitle,
-      initialTags: sourceTags,
-    });
-
-    return this.loadNote({ id: created.id });
+    return this.createNote({ initialText: snapshot.content, title: newTitle, initialTags: sourceTags });
   }
 
-  // `skipAutoChapterHooks` is internal-only (not part of the public
-  // SaveNoteInput IPC type) -- set by regenerateAutoTocChapter's own save of
-  // the TOC chapter's own freshly-rebuilt text, belt-and-suspenders on top
-  // of the `isAutoChapter` gate a few lines below (which already excludes
-  // auto-chapters from the checklist-diff/heading-diff hooks entirely, since
-  // an auto-chapter's own content is generated output, not something a
-  // regeneration pass should ever react to as if the user had edited it).
-  // Neither hook ever mutates the parent's or a real chapter's own content
-  // -- both auto-TOC and auto-Open-Items generation compute their heading
-  // anchors on the fly (computeHeadingAnchors) instead of rewriting heading
-  // source into the note itself, so there's no write-triggers-another-write
-  // recursion risk here to guard against on that side either.
-  async saveNote(input: SaveNoteInput, options?: { skipAutoChapterHooks?: boolean }): Promise<NoteSummary> {
+  async saveNote(input: SaveNoteInput): Promise<NoteSummary> {
+    return this.change(() => {
+      const { text, checklistFamily } = this.save(input);
+      if (checklistFamily) {
+        // Never blocks the save itself if it fails: the list catches up on
+        // the next checklist-changing save, or when it is opened.
+        try {
+          this.change(() => this.refreshOpenItemsGroup(checklistFamily, input.id));
+        } catch (error) {
+          console.error(`Failed to update the open items of note ${checklistFamily}`, error);
+        }
+      }
+      const { contentText: _contentText, ...summary } = this.summaryFrom(text, this.recordOf(input.id), this.databaseService.getNoteTags(input.id));
+      // Without the text: the caller is the renderer, which holds what it
+      // saved, and sending it back cost a clone of the whole note per save.
+      return summary;
+    });
+  }
+
+  /**
+   * Stores a note's text. `checklistFamily` is the root of the note's chapter
+   * family where the save changed its checklist (an item created or removed,
+   * or one checked or unchecked, never a mere rewording), which is when the
+   * family's Open Items chapter has to appear, change or go. The contents
+   * chapter needs nothing: it is rebuilt when it is opened (refreshAutoToc).
+   */
+  private save(input: SaveNoteInput): { text: CanonicalText; checklistFamily: string | null } {
     const record = this.databaseService.getNoteRecord(input.id);
     // A note is created by createNote and by nothing else. A save of an id
     // with no note is a write that outlived the note (a slot still showing
@@ -878,157 +772,51 @@ export class NoteLifecycleService {
     if (!record) throw new Error(`Note ${input.id} does not exist`);
     const text = normalizeText(input.text);
 
-    if (record?.isTemp) {
-      const nowMs = Date.now();
-      // Compared against the most recent record of what the FILE held, found
-      // by its own column. This used to be `snapshotRows.find(row =>
-      // !row.isManual) ?? snapshotRows[0]` -- a scan for any row that happened
-      // not to be manual, which stopped meaning "the original" the moment the
-      // ordinary save cadence wrote a second automatic snapshot, and which the
-      // newest-first ordering then made depend on timestamps too.
-      const diskSnapshot = this.databaseService.getLatestFromDiskSnapshot(input.id);
-      const originalSnapshotText = diskSnapshot ? normalizeText(diskSnapshot.content) : null;
-      const isCleanAgainstOriginal = originalSnapshotText !== null && originalSnapshotText === text;
-      const hasUnsavedChanges = !isCleanAgainstOriginal;
-      const syncMode = isCleanAgainstOriginal ? true : false;
-
-      this.databaseService.upsertNoteContent({
-        id: input.id,
-        title: titleFromText(text),
-        externalPath: record.externalPath,
-        text,
-        createdAtMs: record.createdAtMs,
-        updatedAtMs: nowMs,
-        isTemp: true,
-        hasUnsavedChanges,
-        syncMode,
-        cursorPos: input.cursorPos,
-        previewBlockCache: input.previewBlockCache ? JSON.stringify(input.previewBlockCache) : null,
-      });
-      this.databaseService.updateTempNoteState(input.id, hasUnsavedChanges, syncMode);
-      const summary = this.summaryFrom(text, this.databaseService.getNoteRecord(input.id) ?? {
-        id: input.id,
-        title: titleFromText(text),
-        createdAtMs: record.createdAtMs,
-        updatedAtMs: nowMs,
-        contentChecksum: null,
-        isTemp: true,
-        externalPath: record.externalPath,
-        hasUnsavedChanges,
-        syncMode,
-        assignedId: record.assignedId ?? null,
-        previewBlockCache: null,
-        chapterOnly: record.chapterOnly,
-        isAutoToc: record.isAutoToc,
-        isAutoOpenItems: record.isAutoOpenItems,
-        isTimeless: record.isTimeless,
-        chapterParentId: record.chapterParentId,
-        chapterId: record.chapterId,
-        detachedChapterParentId: record.detachedChapterParentId,
-      });
-
-      if (!summary) {
-        throw new Error(`Failed to read saved temp note summary for id=${input.id}`);
-      }
-
-      return withoutContent(summary);
-    }
-
-    // Cheap "is this note part of a chapter family" check up front (a
-    // handful of DB reads) so the stored-text read below -- needed only to
-    // diff checklist/heading state against the pre-save text -- is skipped
-    // entirely for the vast majority of saves, which touch a note with no
-    // chapters at all. Auto-generated chapters (TOC, Open Items) are
-    // excluded here even though they *are* chapters -- Open Items' own text
-    // contains literal `- [ ] ...` lines by design, and diffing those
-    // against themselves would otherwise regenerate the very group it just
-    // wrote; TOC's own text is all headings that just got rewritten, same
-    // problem. Shared between the checklist-diff (Open Items) and
-    // heading-diff (TOC) hooks below -- both need the same "which parent,
-    // what did it look like before this save" facts.
-    const isAutoChapter = Boolean(record.isAutoToc || record.isAutoOpenItems);
-    const chapterFamilyParentId = isAutoChapter
-      ? null
-      : (this.databaseService.getChapterParent(input.id) ?? (this.databaseService.listChaptersForNote(input.id).length > 0 ? input.id : null));
-    let oldTextForChapterFamilyDiff: string | null = null;
-    if (chapterFamilyParentId && !options?.skipAutoChapterHooks) {
-      oldTextForChapterFamilyDiff = this.databaseService.readStoredNoteContent(input.id);
-    }
-
-    const nowMs = Date.now();
-    this.databaseService.upsertNoteContent({
+    // Compared against the most recent record of what the FILE held, found by
+    // its own column: any automatic snapshot can be newer than it.
+    const isCleanAgainstFile = record.isTemp && this.isFileText(input.id, text);
+    const checklistFamily = record.isTemp ? null : this.familyOfChangedChecklist(record, text);
+    this.databaseService.writeNoteContent({
       id: input.id,
       title: titleFromText(text),
       text,
-      createdAtMs: record.createdAtMs ?? nowMs,
-      updatedAtMs: nowMs,
-      externalPath: record.externalPath ?? null,
-      hasUnsavedChanges: record.hasUnsavedChanges ?? false,
-      syncMode: record.syncMode ?? false,
+      createdAtMs: record.createdAtMs,
+      updatedAtMs: Date.now(),
+      externalPath: record.externalPath,
+      isTemp: record.isTemp,
+      hasUnsavedChanges: record.isTemp ? !isCleanAgainstFile : record.hasUnsavedChanges,
+      syncMode: record.isTemp ? isCleanAgainstFile : record.syncMode,
       cursorPos: input.cursorPos,
       previewBlockCache: input.previewBlockCache ? JSON.stringify(input.previewBlockCache) : null,
     });
-    const summary = this.summaryFrom(text, this.databaseService.getNoteRecord(input.id) ?? {
-      id: input.id,
-      title: titleFromText(text),
-      createdAtMs: record.createdAtMs ?? nowMs,
-      updatedAtMs: nowMs,
-      contentChecksum: null,
-      isTemp: false,
-      externalPath: null,
-      hasUnsavedChanges: false,
-      syncMode: false,
-      assignedId: record.assignedId ?? null,
-      previewBlockCache: null,
-      chapterOnly: record.chapterOnly ?? false,
-      isAutoToc: record.isAutoToc ?? false,
-      isAutoOpenItems: record.isAutoOpenItems ?? false,
-      isTimeless: record.isTimeless ?? false,
-      chapterParentId: record.chapterParentId ?? null,
-      chapterId: record.chapterId ?? null,
-      detachedChapterParentId: record.detachedChapterParentId ?? null,
-    });
+    return { text, checklistFamily };
+  }
 
-    if (!summary) {
-      throw new Error(`Failed to read saved note summary for id=${input.id}`);
-    }
+  private isFileText(noteId: string, text: CanonicalText): boolean {
+    const fileText = this.databaseService.getLatestFromDiskSnapshot(noteId)?.content;
+    // Stored in canonical form, except by an older build.
+    return fileText !== undefined && (fileText === text || normalizeText(fileText) === text);
+  }
 
-    // Only ever triggers on the two events the auto-Open-Items chapter is
-    // meant to update on -- a checklist item created/removed, or an existing
-    // one's checked state flipped (see checklistStateChanged) -- never on a
-    // plain text edit, and never blocks the save itself if it fails.
-    if (!options?.skipAutoChapterHooks && chapterFamilyParentId && oldTextForChapterFamilyDiff !== null && checklistStateChanged(oldTextForChapterFamilyDiff, text)) {
-      try {
-        await this.regenerateOpenItemsGroup(chapterFamilyParentId, input.id);
-      } catch {
-        // best-effort -- the list will catch up on the next checklist-changing save
-      }
-    }
-
-    // Same debounce-riding, best-effort pattern as the checklist-diff hook
-    // above, keyed on heading changes instead: a heading added/removed/
-    // relabeled/re-leveled in the parent or any real chapter refreshes the
-    // auto-TOC chapter immediately (on this save's own debounce) rather than
-    // waiting for the TOC chapter to actually be viewed.
-    if (!options?.skipAutoChapterHooks && chapterFamilyParentId && oldTextForChapterFamilyDiff !== null && headingsChanged(oldTextForChapterFamilyDiff, text)) {
-      const tocChapterNoteId = this.databaseService.getAutoTocChapterNoteId(chapterFamilyParentId);
-      if (tocChapterNoteId) {
-        try {
-          await this.regenerateAutoTocChapter(chapterFamilyParentId);
-        } catch {
-          // best-effort -- the TOC will catch up on the next heading-changing save, or the next time it's viewed
-        }
-      }
-    }
-
-    return withoutContent(summary);
+  /** Asked before `text` is stored: the text it replaces is what it is compared with. */
+  private familyOfChangedChecklist(record: NoteRecord, text: string): string | null {
+    // The generated chapters' own lists are output, not a checklist of the family.
+    if (record.isAutoToc || record.isAutoOpenItems) return null;
+    const family = record.chapterParentId ?? record.id;
+    // Without an item now, and none listed, there was none to take away.
+    if (!mayHoldChecklist(text) && !this.databaseService.getAutoOpenItemsChapterNoteId(family)) return null;
+    return checklistStateChanged(this.databaseService.readStoredNoteContent(record.id) ?? '', text) ? family : null;
   }
 
   // Chapters have no life outside their parent, so its deletion takes them
   // too, the ones in the trash or the archive included. Every note that went
   // is announced.
   async deleteNote(input: DeleteNoteInput): Promise<void> {
-    for (const id of this.databaseService.deleteNote(input.id)) this.announceDeleted(id);
+    this.change(() => this.remove(input.id));
+  }
+
+  private remove(noteId: string): void {
+    this.deletedIds.push(...this.databaseService.deleteNote(noteId));
   }
 
   private announceDeleted(id: string): void {
@@ -1071,10 +859,8 @@ export class NoteLifecycleService {
 
   async updateExternalNoteState(input: { id: string; hasUnsavedChanges: boolean; syncMode: boolean }): Promise<NoteSummaryWithContent> {
     this.databaseService.updateTempNoteState(input.id, input.hasUnsavedChanges, input.syncMode);
-    const summary = await this.readSummary(this.databaseService.getNoteRecord(input.id)!);
-    if (!summary) {
-      throw new Error(`Failed to read updated external note summary for id=${input.id}`);
-    }
+    const summary = this.summaryOf(input.id);
+    if (!summary) throw new Error(`Note ${input.id} does not exist`);
     return summary;
   }
 
@@ -1103,8 +889,12 @@ export class NoteLifecycleService {
     return row ? { content: row.content, timestamp: row.timestamp } : null;
   }
 
-  async getNoteSnapshots(input: LoadNoteInput): Promise<Array<{ id: number; noteId: string; content: string; timestamp: string; isManual: boolean; isFromDisk: boolean }>> {
-    return this.databaseService.getNoteSnapshots(input.id);
+  async listNoteSnapshots(input: LoadNoteInput): Promise<NoteSnapshotEntry[]> {
+    return this.databaseService.listNoteSnapshots(input.id);
+  }
+
+  async readNoteSnapshot(input: { snapshotId: number }): Promise<string | null> {
+    return this.databaseService.getSnapshotById(input.snapshotId)?.content ?? null;
   }
 
   async saveSnapshotAnchor(input: { snapshotId: number; anchorBlockIndex: number | null }): Promise<void> {
@@ -1115,10 +905,9 @@ export class NoteLifecycleService {
     return this.databaseService.getSnapshotAnchor(input.snapshotId);
   }
 
-  async deleteNoteSnapshot(input: DeleteNoteSnapshotInput): Promise<void> {
-    this.databaseService.deleteNoteSnapshot(input.snapshotId);
+  async deleteNoteSnapshots(input: { snapshotIds: readonly number[] }): Promise<void> {
+    this.databaseService.deleteNoteSnapshots(input.snapshotIds);
   }
-
 
   async syncExternalNoteToFile(input: { id: string; content: string }): Promise<boolean> {
     const record = this.databaseService.getNoteRecord(input.id);
@@ -1137,10 +926,6 @@ export class NoteLifecycleService {
 
   async getNoteIdByExternalPath(input: { externalPath: string }): Promise<string | null> {
     return this.databaseService.getTempNoteIdByExternalPath(input.externalPath);
-  }
-
-  async getNoteTags(input: LoadNoteInput): Promise<string[]> {
-    return this.databaseService.getNoteTags(input.id);
   }
 
   async addTagToNote(input: AddTagInput): Promise<string[]> {
@@ -1184,9 +969,7 @@ export class NoteLifecycleService {
    */
   async setNoteAssignedId(input: { id: string; requestedId: string }): Promise<NoteSummaryWithContent | null> {
     this.databaseService.setNoteAssignedId(input.id, input.requestedId);
-    const record = this.databaseService.getNoteRecord(input.id);
-    if (!record) return null;
-    return this.readSummary(record);
+    return this.summaryOf(input.id);
   }
 
   /**
@@ -1205,20 +988,20 @@ export class NoteLifecycleService {
     // Enforced in the main process, not just by a disabled button, so it holds
     // regardless of what the renderer sends.
     if (!input.value && (isSealedNoteId(rootNoteId) || isSealedNoteId(input.id))) {
-      const sealedRecord = this.databaseService.getNoteRecord(input.id);
-      return sealedRecord ? this.readSummary(sealedRecord) : null;
+      return this.summaryOf(input.id);
     }
-    if (input.value) {
-      this.databaseService.freezeNoteFamily(rootNoteId);
-    } else {
-      this.databaseService.unfreezeNoteFamily(rootNoteId);
-    }
-    const record = this.databaseService.getNoteRecord(input.id);
-    if (!record) return null;
-    return this.readSummary(record);
-  }
-
-  async listTags(): Promise<TagSummary[]> {
-    return this.databaseService.listTags();
+    return this.change(() => {
+      if (input.value) {
+        // Nothing rebuilds the generated chapters of a frozen family.
+        if (!this.databaseService.getNoteRecord(rootNoteId)?.isTimeless && this.databaseService.getAutoTocChapterNoteId(rootNoteId)) {
+          this.refreshAutoToc(rootNoteId);
+          this.refreshOpenItems(rootNoteId);
+        }
+        this.databaseService.freezeNoteFamily(rootNoteId);
+      } else {
+        this.databaseService.unfreezeNoteFamily(rootNoteId);
+      }
+      return this.summaryOf(input.id);
+    });
   }
 }

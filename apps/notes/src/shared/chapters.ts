@@ -15,8 +15,6 @@ export const CHAPTER_CHANNELS = {
   listChaptersIncludingArchived: 'chapters:list-including-archived',
   setChapterId: 'chapters:set-chapter-id',
   createAutoTocChapter: 'chapters:create-auto-toc',
-  regenerateAutoTocChapter: 'chapters:regenerate-auto-toc',
-  regenerateAllOpenItems: 'chapters:regenerate-auto-open-items',
   toggleOpenItem: 'chapters:toggle-open-item',
 } as const satisfies InvokeChannels<ChaptersApi>;
 
@@ -109,12 +107,8 @@ export interface ChaptersApi {
   listChaptersIncludingArchived(parentNoteId: string): Promise<ChapterEntry[]>;
   /** Assigns (or, given an empty string, clears) one chapter's label. Returns the final, collision-resolved id actually stored, or null if cleared. */
   setChapterId(parentNoteId: string, chapterNoteId: string, requestedId: string): Promise<string | null>;
-  /** Creates the auto-generated Table of Contents chapter, pinned to position 0, populated by the same regeneration pass regenerateAutoTocChapter uses. Throws if one already exists for this parent. */
+  /** Creates the auto-generated Table of Contents chapter, pinned to position 0, populated by the same pass that rebuilds it when it is opened (loadNote's refreshGenerated). Throws if one already exists for this parent. */
   createAutoTocChapter(parentNoteId: string): Promise<{ chapters: ChapterEntry[]; created: NoteDocument }>;
-  /** Refreshes the auto-TOC chapter's content from the current state of the parent and every real chapter -- see noteLifecycleService.ts's own doc comment for exactly what this does (anchor-linkifying headings that need it, rebuilding the master index). Throws if this parent has no auto-TOC chapter. */
-  regenerateAutoTocChapter(parentNoteId: string): Promise<{ chapters: ChapterEntry[]; created: NoteDocument }>;
-  /** Full-rescan refresh of the auto-Open-Items chapter: re-derives every family member's (parent + each real chapter's) own group from its current live checklist state, unlike the incremental single-note patch saveNote's checklist-diff hook normally applies. The Open Items manual-save-button's own refresh action. No-op if this parent has no auto-TOC chapter yet (regenerateOpenItemsGroup's own precondition). */
-  regenerateAllOpenItems(parentNoteId: string): Promise<void>;
   /** Flips a checklist item in its source note, which no slot has open (editorSection/openItemToggle.ts decides), leaving the Open Items chapter as it is. Resolves to its place among all items of its wording, or null, with nothing done, when the note no longer holds it. */
   toggleOpenItem(item: OpenItemSource): Promise<number | null>;
 }

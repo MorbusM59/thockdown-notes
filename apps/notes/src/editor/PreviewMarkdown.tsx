@@ -345,10 +345,10 @@ export interface OpenItemsToggleHandlers {
 // toggle.isChecked(sourceLine) is the only thing that can ever make the
 // glyph look checked, and it's deliberately never synced back into the Open
 // Items chapter's own text: the actual toggle write (toggle.onToggle) goes
-// straight to the real source note with skipAutoChapterHooks, so the Open
+// straight to the real source note and nowhere else, so the Open
 // Items chapter stays exactly as it was while this view is open, letting
 // the click be undone by clicking again. Only a real refresh (the
-// manual-save button's regenerateAllOpenItems) drops a checked-off item
+// manual-save button's, or opening the chapter again) drops a checked-off item
 // from the list for real.
 //
 // A regular note's own preview has no such indirection: `onToggleAtLine`

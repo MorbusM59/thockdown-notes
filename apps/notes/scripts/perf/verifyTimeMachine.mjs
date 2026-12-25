@@ -48,15 +48,17 @@ try {
     const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
     window.delays = { snapshots: 0, save: 0 }
     window.positions = []
-    notes.getNoteSnapshots = async ({ id }) => {
+    notes.listNoteSnapshots = async ({ id }) => {
       await wait(window.delays.snapshots)
       const first = id === firstId ? 100 : 200
       return [5, 300].map((minutes, index) => ({
         id: first + index, noteId: id, isManual: true, isFromDisk: false,
         timestamp: new Date(Date.now() - minutes * 60_000).toISOString(),
-        content: `old version ${first + index}\n\n${'old line\n\n'.repeat(200)}`,
+        contentKey: '',
+        wordCount: 402,
       }))
     }
+    notes.readNoteSnapshot = async ({ snapshotId }) => `old version ${snapshotId}\n\n${'old line\n\n'.repeat(200)}`
     const save = notes.saveNote.bind(notes)
     notes.saveNote = async (input) => { await wait(window.delays.save); return save(input) }
     const saveUi = notes.saveNoteUiState.bind(notes)

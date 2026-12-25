@@ -22,18 +22,19 @@ import type {
   CreateNoteInput,
   DeleteNoteInput,
   LoadNoteInput,
+  NoteListing,
+  NoteSnapshotEntry,
+  OpenNoteInput,
   NoteDocument,
   NoteSummary,
   NoteSummaryWithContent,
   NoteLifecycleApi,
-  NoteTagsInput,
   NoteUiState,
   NoteUiStatePayload,
   RemoveTagInput,
   RenameTagInput,
   ReorderTagsInput,
   SaveNoteInput,
-  TagSummary,
 } from '../shared/noteLifecycle'
 import type { NoteTabEntry, NoteTabsApi } from '../shared/tabs'
 import type { EditorSectionEntry, EditorSectionsApi, EditorSlotEntry } from '../shared/sections'
@@ -104,14 +105,14 @@ function deriveTitle(text: string): string {
 
 /**
  * A note as this mock stores it: a NoteDocument without the fields derived
- * from its text (`contentText`, `leadLine`), which are rebuilt on the way out
+ * from its text (`leadLine`), which is rebuilt on the way out
  * (toDocument, toSummary) rather than persisted -- the whole store is
  * re-serialised on every write, and the content twice over would double that.
  */
-type MockNote = Omit<NoteDocument, 'contentText' | 'leadLine'>
+type MockNote = Omit<NoteDocument, 'leadLine'>
 
 function toDocument(note: MockNote): NoteDocument {
-  return { ...note, contentText: note.text, leadLine: leadLineOf(note.text) }
+  return { ...note, leadLine: leadLineOf(note.text) }
 }
 
 function normalizeDocument(note: MockNote): MockNote {
@@ -600,11 +601,21 @@ function buildNotesBridge(storeRef: { current: BrowserMockStore }): NoteLifecycl
   }
 
   return {
-    async listNotes(): Promise<NoteSummaryWithContent[]> {
-      return sortNotesDesc(storeRef.current.notes).map((note) => toSummary(note))
+    // Always the whole list: the mock keeps no record of what changed.
+    async listNotes(): Promise<NoteListing> {
+      return { revision: 0, isWhole: true, notes: sortNotesDesc(storeRef.current.notes).map((note) => toSummary(note)), deletedIds: [] }
     },
 
-    async loadNote(input: LoadNoteInput): Promise<NoteDocument> {
+    async loadNote(input: OpenNoteInput): Promise<NoteDocument> {
+      const parentNoteId = getById(input.id)?.chapterParentId
+      if (input.refreshGenerated && parentNoteId) {
+        mutate((store) => {
+          const note = store.notes.find((entry) => entry.id === input.id)
+          if (note?.isTimeless) return
+          if (note?.isAutoToc) regenerateAutoTocInStore(store, parentNoteId)
+          if (note?.isAutoOpenItems) regenerateAllOpenItemsInStore(store, parentNoteId)
+        })
+      }
       const note = getById(input.id)
       if (!note) {
         throw new Error(`Note not found: ${input.id}`)
@@ -777,11 +788,15 @@ function buildNotesBridge(storeRef: { current: BrowserMockStore }): NoteLifecycl
       return fromDiskBaselineById.get(input.id) ?? null
     },
 
-    async getNoteSnapshots(_input: LoadNoteInput): Promise<Array<{ id: number; noteId: string; content: string; timestamp: string; isManual: boolean; isFromDisk: boolean }>> {
+    async listNoteSnapshots(_input: LoadNoteInput): Promise<NoteSnapshotEntry[]> {
       return []
     },
 
-    async deleteNoteSnapshot(_input: { snapshotId: number }): Promise<void> {
+    async readNoteSnapshot(_input: { snapshotId: number }): Promise<string | null> {
+      return null
+    },
+
+    async deleteNoteSnapshots(_input: { snapshotIds: readonly number[] }): Promise<void> {
       // Browser mock does not persist snapshots.
       return
     },
@@ -800,7 +815,7 @@ function buildNotesBridge(storeRef: { current: BrowserMockStore }): NoteLifecycl
     },
 
     async branchNoteFromSnapshot(_input: { sourceNoteId: string; snapshotId: number }): Promise<NoteDocument> {
-      // Browser mock has no real snapshot history to branch from (see getNoteSnapshots above).
+      // Browser mock has no real snapshot history to branch from (see listNoteSnapshots above).
       throw new Error('Branching from a snapshot is only available in the desktop app.')
     },
 
@@ -820,7 +835,7 @@ function buildNotesBridge(storeRef: { current: BrowserMockStore }): NoteLifecycl
     // Mirrors databaseService.ts's freezeNoteFamily/unfreezeNoteFamily --
     // stamps isTimeless on the family root + its live chapters. Clearing
     // snapshot history has nothing to do here: the browser mock never
-    // persists real snapshot history to begin with (see getNoteSnapshots).
+    // persists real snapshot history to begin with (see listNoteSnapshots).
     async setNoteTimeless(input: { id: string; value: boolean }): Promise<NoteSummaryWithContent | null> {
       return mutate((store) => {
         const note = store.notes.find((entry) => entry.id === input.id)
@@ -865,14 +880,6 @@ function buildNotesBridge(storeRef: { current: BrowserMockStore }): NoteLifecycl
       })
       // As the main process does: every deleted note, chapters included.
       for (const id of deleted) for (const listener of deletedListeners) listener({ id })
-    },
-
-    async getNoteTags(input: NoteTagsInput): Promise<string[]> {
-      const note = getById(input.id)
-      if (!note) {
-        throw new Error(`Note not found: ${input.id}`)
-      }
-      return [...note.tags]
     },
 
     async addTagToNote(input: AddTagInput): Promise<string[]> {
@@ -940,17 +947,6 @@ function buildNotesBridge(storeRef: { current: BrowserMockStore }): NoteLifecycl
       })
     },
 
-    async listTags(): Promise<TagSummary[]> {
-      const usage = new Map<string, number>()
-      for (const note of storeRef.current.notes) {
-        for (const tag of note.tags) {
-          usage.set(tag, (usage.get(tag) ?? 0) + 1)
-        }
-      }
-      return Array.from(usage.entries())
-        .map(([name, usageCount]) => ({ name, usageCount }))
-        .sort((a, b) => b.usageCount - a.usageCount || a.name.localeCompare(b.name))
-    },
   }
 }
 
@@ -1460,7 +1456,7 @@ function dropOpenItemsGroupInStore(store: BrowserMockStore, parentNoteId: string
 }
 
 /**
- * Dev-mode mirror of noteLifecycleService.ts's regenerateOpenItemsGroup --
+ * Dev-mode mirror of noteLifecycleService.ts's refreshOpenItemsGroup --
  * see that method's own doc comment for the full reasoning. Requires the
  * auto-TOC chapter to already exist, same precondition as the real backend.
  */
@@ -1475,7 +1471,7 @@ function regenerateOpenItemsGroupInStore(store: BrowserMockStore, parentNoteId: 
   if (!changedNote || !parentNote) return
 
   // Same internal-only `@noteId` addressing regenerateAutoTocInStore uses --
-  // see the real backend's regenerateOpenItemsGroup for the full rationale.
+  // see the real backend's refreshOpenItemsGroup for the full rationale.
   // The label shown is a separate, purely cosmetic concern: a chapter's own
   // title -- its literal first line, heading markers stripped -- never the
   // chapterId. Deliberately reads the first line directly rather than going
@@ -1561,7 +1557,11 @@ function regenerateOpenItemsGroupInStore(store: BrowserMockStore, parentNoteId: 
   }
 }
 
-/** Dev-mode mirror of noteLifecycleService.ts's private resyncOpenItemsOrder. */
+/** Dev-mode mirror of noteLifecycleService.ts's reorderChaptersAndSyncOpenItems. */
+function regenerateAllOpenItemsInStore(store: BrowserMockStore, parentNoteId: string): void {
+  for (const noteId of openItemsFamilyOrderInStore(store, parentNoteId)) regenerateOpenItemsGroupInStore(store, parentNoteId, noteId)
+}
+
 function resyncOpenItemsOrderInStore(store: BrowserMockStore, parentNoteId: string): void {
   const openItemsChapter = findOpenItemsChapterInStore(store, parentNoteId)
   if (!openItemsChapter) return
@@ -1833,10 +1833,7 @@ function buildChaptersBridge(storeRef: { current: BrowserMockStore }): ChaptersA
           note.detachedChapterParentId = null
         }
 
-        const familyOrder = openItemsFamilyOrderInStore(store, parentNoteId)
-        for (const noteId of familyOrder) {
-          regenerateOpenItemsGroupInStore(store, parentNoteId, noteId)
-        }
+        regenerateAllOpenItemsInStore(store, parentNoteId)
 
         return { parentNoteId, chapters: sorted(store, parentNoteId) }
       })
@@ -1877,34 +1874,6 @@ function buildChaptersBridge(storeRef: { current: BrowserMockStore }): ChaptersA
       })
     },
 
-    async regenerateAutoTocChapter(parentNoteId: string): Promise<{ chapters: ChapterEntry[]; created: NoteDocument }> {
-      return mutate((store) => {
-        const tocChapter = store.chapters.find((chapter) => (
-          chapter.parentNoteId === parentNoteId && store.notes.find((note) => note.id === chapter.chapterNoteId)?.isAutoToc
-        ))
-        if (!tocChapter) {
-          throw new Error(`Parent ${parentNoteId} has no auto-TOC chapter to regenerate`)
-        }
-
-        regenerateAutoTocInStore(store, parentNoteId)
-
-        const refreshed = store.notes.find((note) => note.id === tocChapter.chapterNoteId)
-        if (!refreshed) {
-          throw new Error(`Auto-TOC chapter note ${tocChapter.chapterNoteId} missing from store`)
-        }
-        return { chapters: sorted(store, parentNoteId), created: toDocument(clone(refreshed)) }
-      })
-    },
-
-    async regenerateAllOpenItems(parentNoteId: string): Promise<void> {
-      return mutate((store) => {
-        const familyOrder = openItemsFamilyOrderInStore(store, parentNoteId)
-        for (const noteId of familyOrder) {
-          regenerateOpenItemsGroupInStore(store, parentNoteId, noteId)
-        }
-      })
-    },
-
     async toggleOpenItem(item: OpenItemSource): Promise<number | null> {
       return mutate((store) => {
         const sourceNote = store.notes.find((note) => note.id === item.noteId)
@@ -1914,7 +1883,7 @@ function buildChaptersBridge(storeRef: { current: BrowserMockStore }): ChaptersA
         if (toggled === null) return null
 
         // Deliberately skip regenerateOpenItemsGroupInStore -- same
-        // skipAutoChapterHooks behavior as the real backend, so the Open
+        // behavior as the real backend, so the Open
         // Items chapter currently on screen doesn't change out from under
         // the click.
         sourceNote.text = toggled.text

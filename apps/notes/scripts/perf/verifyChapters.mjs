@@ -55,7 +55,7 @@ try {
   const shown = (index) => slot(index).locator('.chapter-pill[data-chapter-note-id]').evaluateAll((pills) => pills.map((pill) => pill.dataset.chapterNoteId))
   /** The parent's chapters of the reader's own, in the order stored. */
   const storedChapters = () => page.evaluate(async (parent) => {
-    const notes = await window.thockdownNotes.listNotes()
+    const { notes } = await window.thockdownNotes.listNotes()
     const own = new Set(notes.filter((note) => !note.isAutoToc && !note.isAutoOpenItems).map((note) => note.id))
     return (await window.thockdownChapters.listChapters(parent)).map((chapter) => chapter.chapterNoteId).filter((id) => own.has(id))
   }, ids.parent)
@@ -73,7 +73,7 @@ try {
   await page.waitForTimeout(300)
   await bothShowStored('at first', 2)
   check('the note got its contents chapter once', await page.evaluate(async (parent) => (
-    (await window.thockdownNotes.listNotes()).filter((note) => note.isAutoToc && note.chapterParentId === parent).length
+    (await window.thockdownNotes.listNotes()).notes.filter((note) => note.isAutoToc && note.chapterParentId === parent).length
   ), ids.parent), 1)
 
   // Every store call takes a moment, so that a second press comes while the first is at work.
@@ -123,7 +123,7 @@ try {
   await page.keyboard.press('Enter')
   await page.waitForTimeout(500)
   check('an id typed in a chapter is the note\'s', await page.evaluate(async ({ parent, two }) => {
-    const notes = await window.thockdownNotes.listNotes()
+    const { notes } = await window.thockdownNotes.listNotes()
     const idOf = (id) => notes.find((note) => note.id === id)?.assignedId ?? null
     return [idOf(parent), idOf(two)]
   }, ids), ['HOLIDAY', null])

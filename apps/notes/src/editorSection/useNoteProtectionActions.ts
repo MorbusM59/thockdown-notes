@@ -24,7 +24,7 @@ export interface UseNoteProtectionActionsOptions {
   wantsNote: (noteId: string) => boolean
   flushPendingSaveNow: () => Promise<void>
   persistenceReady: boolean
-  refreshNotes: (preferredId?: string | null) => Promise<string | null>
+  refreshNotes: () => Promise<void>
   noteTransitionLockRef: TransitionLock
   externalNoteOriginalTextByIdRef: MutableRefObject<Map<string, string>>
   /** The open notes' live documents (noteDocumentStore.ts). */
@@ -112,7 +112,7 @@ export function useNoteProtectionActions({
         await window.thockdownChapters.restoreDetachedChapter(noteId)
       }
 
-      await refreshNotes(activeNoteId ?? noteId)
+      await refreshNotes()
       if (wantsNote(noteId)) {
         await activateNote(noteId)
       }
@@ -121,7 +121,7 @@ export function useNoteProtectionActions({
     } finally {
       noteTransitionLockRef.current = false
     }
-  }, [activateNote, activeNoteId, flushPendingSaveNow, persistenceReady, refreshNotes, noteTransitionLockRef, notes, wantsNote])
+  }, [activateNote, flushPendingSaveNow, persistenceReady, refreshNotes, noteTransitionLockRef, notes, wantsNote])
 
   const closeExternalNoteWithoutSaving = useCallback(async (noteId: string) => {
     if (!window.thockdownNotes) return
@@ -179,7 +179,7 @@ export function useNoteProtectionActions({
     try {
       await flushPendingSaveNow()
       await applyProtectedNoteDestination(noteId, 'archived')
-      await refreshNotes(activeNoteId ?? noteId)
+      await refreshNotes()
       if (wantsNote(noteId)) {
         setActiveNoteId(null)
         commitEditorText('')
@@ -189,7 +189,7 @@ export function useNoteProtectionActions({
     } finally {
       noteTransitionLockRef.current = false
     }
-  }, [activeNoteId, applyProtectedNoteDestination, flushPendingSaveNow, persistenceReady, refreshNotes, noteTransitionLockRef, setActiveNoteId, commitEditorText, wantsNote])
+  }, [applyProtectedNoteDestination, flushPendingSaveNow, persistenceReady, refreshNotes, noteTransitionLockRef, setActiveNoteId, commitEditorText, wantsNote])
 
   const handleTrashClick = useCallback(async (noteId: string) => {
     if (!window.thockdownNotes || !persistenceReady) return
@@ -209,7 +209,7 @@ export function useNoteProtectionActions({
         await applyProtectedNoteDestination(noteId, 'deleted')
       }
 
-      await refreshNotes(activeNoteId ?? noteId)
+      await refreshNotes()
       if (wantsNote(noteId)) {
         setActiveNoteId(null)
         commitEditorText('')
@@ -219,7 +219,7 @@ export function useNoteProtectionActions({
     } finally {
       noteTransitionLockRef.current = false
     }
-  }, [activeNoteId, applyProtectedNoteDestination, flushPendingSaveNow, notes, persistenceReady, refreshNotes, noteTransitionLockRef, setActiveNoteId, commitEditorText, onNotePermanentlyDeleted, wantsNote])
+  }, [applyProtectedNoteDestination, flushPendingSaveNow, notes, persistenceReady, refreshNotes, noteTransitionLockRef, setActiveNoteId, commitEditorText, onNotePermanentlyDeleted, wantsNote])
 
   const purgeDeletedNotesPermanently = useCallback(async () => {
     if (!window.thockdownNotes) return
@@ -244,7 +244,7 @@ export function useNoteProtectionActions({
       }
 
       const activeDeleted = deletedNoteIds.some(wantsNote)
-      await refreshNotes(activeDeleted ? null : activeNoteId)
+      await refreshNotes()
 
       if (activeDeleted) {
         setActiveNoteId(null)
@@ -255,7 +255,7 @@ export function useNoteProtectionActions({
     } finally {
       noteTransitionLockRef.current = false
     }
-  }, [activeNoteId, flushPendingSaveNow, notes, persistenceReady, refreshNotes, noteTransitionLockRef, setActiveNoteId, commitEditorText, onNotePermanentlyDeleted, wantsNote])
+  }, [flushPendingSaveNow, notes, persistenceReady, refreshNotes, noteTransitionLockRef, setActiveNoteId, commitEditorText, onNotePermanentlyDeleted, wantsNote])
 
   /** The Trash section button: a held left press empties the trash. */
   const handleTrashViewButtonPointerDown = useCallback((event: PointerEvent<HTMLButtonElement>) => {

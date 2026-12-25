@@ -41,7 +41,7 @@ export interface UseSectionTabsOptions {
   /** Unloads this section's active note back to its blank, no-note-loaded state -- used whenever the active note's tab closes, instead of auto-selecting a neighboring tab. */
   clearActiveNote: () => Promise<void>
   flushPendingSaveNow: () => Promise<void>
-  refreshNotes: (preferredId?: string | null) => Promise<string | null>
+  refreshNotes: () => Promise<void>
   /** Shared across every note-mutating operation in the app, not owned by this hook -- guards against overlapping note transitions. */
   noteTransitionLockRef: TransitionLock
   scheduleFocusEditorInEditMode: () => void
@@ -224,7 +224,7 @@ export function useSectionTabs(options: UseSectionTabsOptions): UseSectionTabsRe
     try {
       await flushPendingSaveNow()
       await mutate(tabIdentityNoteId)
-      await refreshNotes(activeNoteId)
+      await refreshNotes()
       if (wantsNote(activeNoteId)) await activateNote(activeNoteId)
     } catch (error) {
       console.error('Failed to mutate active note tags', error)
@@ -427,7 +427,7 @@ export function useSectionTabs(options: UseSectionTabsOptions): UseSectionTabsRe
     try {
       await flushPendingSaveNow()
       await window.thockdownNotes.renameTag({ fromName: normalizedFrom, toName })
-      await refreshNotes(activeNoteId)
+      await refreshNotes()
       if (wantsNote(activeNoteId)) await activateNote(activeNoteId)
     } catch (error) {
       console.error('Failed to rename tag', error)

@@ -94,6 +94,10 @@ function normalizeBulletMarkers(input: string): string {
   );
 }
 
+declare const canonical: unique symbol
+/** Text in canonical form, which only `sanitizeDocumentText` makes: it need not be put through it again. */
+export type CanonicalText = string & { readonly [canonical]: true }
+
 /**
  * A note's text in the app's canonical form: line separators to \n, tabs to
  * spaces, then the single-cell rule (shared/singleCellText.ts). The same
@@ -101,9 +105,9 @@ function normalizeBulletMarkers(input: string): string {
  * is exactly what the editor shows. It must never remove anything else: this
  * runs on every save and load, where the reader does not see it happen.
  */
-export function sanitizeDocumentText(input: string): string {
+export function sanitizeDocumentText(input: string): CanonicalText {
   return singleCellText(normalizeLineSeparators(input)
-    .replace(TAB_CHARACTERS, SANITIZED_TAB_SPACES));
+    .replace(TAB_CHARACTERS, SANITIZED_TAB_SPACES)) as CanonicalText;
 }
 
 /**

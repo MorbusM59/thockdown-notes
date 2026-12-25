@@ -48,7 +48,7 @@ export interface UseNoteChaptersOptions {
   activateNote: (noteId: string, overrideCursorPos?: number) => Promise<void>
   /** Whether the slot is still to show that note (slotNoteRequests.ts), for what follows a wait. */
   wantsNote: (noteId: string) => boolean
-  refreshNotes: (preferredId?: string | null) => Promise<string | null>
+  refreshNotes: () => Promise<void>
   /** Held for the length of every change made to the notes, app-wide: a second press while one is under way does nothing. */
   noteTransitionLockRef: TransitionLock
   /** Whatever's actually loaded in the editor right now (parent or a chapter), read when an action runs -- never passed as a string (see editorSection/useDisplayedNoteText.ts). */
@@ -242,7 +242,7 @@ export function useNoteChapters(options: UseNoteChaptersOptions): UseNoteChapter
   // (splitChapterFamily) rather than a locally re-derived filter, so this
   // can never drift from ChapterBar.tsx's or the main process's own
   // exclusion logic again. Both are pinned at creation time (see
-  // createAutoTocChapter/regenerateOpenItemsGroup) and never moved after
+  // createAutoTocChapter/refreshOpenItemsGroup) and never moved after
   // that; drag-reorder below operates only on `reorderableChapters`
   // (everything else) so neither can ever be dragged, dropped onto, or
   // displaced by an ordinary reorder.
@@ -269,7 +269,7 @@ export function useNoteChapters(options: UseNoteChaptersOptions): UseNoteChapter
   // happened to gain a chapter, which is the gap this now closes.) The
   // auto-Open-Items chapter is different and unchanged: it has no reason to
   // exist without a chapter bar to aggregate across (see
-  // regenerateOpenItemsGroup's own doc comment), so it still appears with
+  // refreshOpenItemsGroup's own doc comment), so it still appears with
   // the first real chapter and is torn down with the last one, below.
   // Neither branch calls activateNote either way -- creation/removal
   // happens in the background, wherever the user already is/was headed
@@ -348,7 +348,7 @@ export function useNoteChapters(options: UseNoteChaptersOptions): UseNoteChapter
 
   /** Shows a chapter just made from the note on show, unless the reader has moved on meanwhile. */
   const showNewChapter = useCallback(async (madeFromNoteId: string | null, noteId: string, cursorPos?: number) => {
-    await refreshNotes(noteId)
+    await refreshNotes()
     if (madeFromNoteId === null || wantsNote(madeFromNoteId)) await activateNote(noteId, cursorPos)
   }, [refreshNotes, wantsNote, activateNote])
 
@@ -534,7 +534,7 @@ export function useNoteChapters(options: UseNoteChaptersOptions): UseNoteChapter
     await window.thockdownNotes.deleteNote({ id: currentChapterNoteId })
     onNotePermanentlyDeleted?.(currentChapterNoteId)
 
-    await refreshNotes(previousId)
+    await refreshNotes()
     // Caret at the end of the merged note.
     if (isStillWanted) await activateNote(previousId, mergedText.length)
   }), [changeChapters, wantsNote, menuIdentityNoteId, activeNoteId, autoTocChapterNoteId, autoOpenItemsChapterNoteId, reorderableChapters, readEditorText, refreshNotes, activateNote, onNotePermanentlyDeleted, noteDocuments])

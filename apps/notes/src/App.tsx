@@ -110,9 +110,9 @@ import {
 } from '@thockdown/look/loadouts'
 import { NEUTRAL_LOADOUT } from '@thockdown/look/presets'
 import type { NoteSummary } from './shared/noteLifecycle'
-import { isArchivedNote, isChapterOnlyNote, isDeletedNote, isExternalNote, isSameNoteSummary } from './shared/noteLifecycle'
+import { isArchivedNote, isChapterOnlyNote, isDeletedNote, isExternalNote } from './shared/noteLifecycle'
 import { noteById, notesByIdOf } from './shared/noteById'
-import { adoptNoteSummaries, keepIfUnchanged, withSavedNote } from './shared/noteContentStore'
+import { adoptNoteSummaries, keepIfUnchanged, mergeNoteListing, withSavedNote } from './shared/noteContentStore'
 import { applyNonOverlappingChanges, createNoteDocumentStore } from './editorSection/noteDocumentStore'
 import { DEFAULT_MUSIC_PLAYER_CONFIG, musicPlayerService, toMusicUrl } from '@thockdown/visualizer/sound/MusicPlayerService'
 import { sanitizeStereoWidth } from '@thockdown/audio/stereoWidth'
@@ -680,34 +680,6 @@ function titleFromFileBasename(fileName: string): string {
   const normalized = withoutExtension.replace(/[_-]+/g, ' ').replace(/\s+/g, ' ').trim()
   return normalized || FALLBACK_NEW_NOTE_TITLE
 }
-
-function mergeNoteSummaries(previous: NoteSummary[], next: NoteSummary[]): NoteSummary[] {
-  const previousById = new Map(previous.map((note) => [note.id, note]))
-  const merged: NoteSummary[] = []
-  let changed = previous.length !== next.length
-
-  for (let index = 0; index < next.length; index += 1) {
-    const nextNote = next[index]
-    const existing = previousById.get(nextNote.id)
-    const nextCandidate = (existing && existing.hasUnsavedChanges && !nextNote.hasUnsavedChanges && isExternalNote(existing))
-      ? { ...nextNote, hasUnsavedChanges: existing.hasUnsavedChanges }
-      : nextNote
-
-    if (existing && isSameNoteSummary(existing, nextCandidate)) {
-      merged.push(existing)
-      if (previous[index] !== existing) {
-        changed = true
-      }
-      continue
-    }
-
-    merged.push(nextCandidate)
-    changed = true
-  }
-
-  return changed ? merged : previous
-}
-
 
 /**
  * A saved font size, or `fallback` for anything that is not one. Only a finite
@@ -1379,6 +1351,8 @@ function App() {
    * listing taken before a deletion re-adds the deleted note.
    */
   const noteListingEpochRef = useRef(0)
+  /** What the last merged listing covers, so the next asks only for what changed after it. */
+  const noteListingRevisionRef = useRef<number | undefined>(undefined)
   // A deleted note is let go of wherever it is open, however it was deleted
   // (a purge, a chapter merged away, a parent taking its chapters with it, an
   // empty Open Items chapter removed by a save) -- and that includes the
@@ -4363,40 +4337,19 @@ ${markdownHtml}
     })
   }, [buildMenuStateSnapshot, getActiveSection])
 
-  const refreshNotesRef = useRef<() => Promise<unknown>>(async () => null)
-  const refreshNotes = useCallback(async (preferredId?: string | null) => {
-    if (!window.thockdownNotes) return null
+  const refreshNotesRef = useRef<() => Promise<void>>(async () => {})
+  /** Brings the notes list up to date with what the main process changed. */
+  const refreshNotes = useCallback(async () => {
+    if (!window.thockdownNotes) return
 
     const issued = ++noteListingEpochRef.current
-    const listed = await window.thockdownNotes.listNotes()
+    const listing = await window.thockdownNotes.listNotes({ since: noteListingRevisionRef.current })
     // A listing asked for before a deletion (or before a later listing) is
-    // stale, and merging it would put the deleted note back in the list.
-    if (issued === noteListingEpochRef.current) {
-      setNotes((previous) => mergeNoteSummaries(previous, listed))
-    }
-    if (listed.length === 0) {
-      return null
-    }
-
-    if (preferredId) {
-      const preferred = listed.find((note) => note.id === preferredId)
-      if (preferred) {
-        return preferred.id
-      }
-    }
-
-    // The User Guide's own family must never become the fallback "open
-    // this by default" note just because its fixed seed timestamp (or the
-    // auto-TOC chapter's own regenerate-on-seed timestamp) happens to sort
-    // first -- confirmed live: on a genuinely fresh install (no persisted
-    // preferredId yet), it otherwise wins this fallback and opens as a
-    // normal, editable note, defeating the whole "only reachable via the
-    // help button" design. listNotes() doesn't filter this family out itself
-    // (unlike the sidebar's own dateEligibleNotes etc., in App.tsx) since the
-    // guide's own cross-link resolution needs it present in the full notes
-    // array -- only this fallback selection needs it excluded.
-    const selectable = listed.filter((note) => !HELP_GUIDE_NOTE_IDS.has(note.id))
-    return selectable[0]?.id ?? null
+    // stale, and merging it would put the deleted note back in the list. What
+    // it brought is in the next one, whose `since` is still the earlier.
+    if (issued !== noteListingEpochRef.current) return
+    noteListingRevisionRef.current = listing.revision
+    setNotes((previous) => mergeNoteListing(previous, listing))
   }, [setNotes])
   refreshNotesRef.current = refreshNotes
 
@@ -4986,7 +4939,7 @@ ${markdownHtml}
     try {
       await section?.flushPendingSaveNow()
       const created = await window.thockdownNotes.createNote({ initialText })
-      await refreshNotes(created.id)
+      await refreshNotes()
       const previousNoteId = section?.activeNoteId ?? null
       await getActiveSection()?.activateNote(created.id, initialText.length)
       // Born undocked: this path never pins, so the note is genuinely absent
@@ -5045,7 +4998,7 @@ ${markdownHtml}
       const existingTempId = await notesApi.getNoteIdByExternalPath({ externalPath: filePath })
       if (existingTempId) {
         console.debug('[external-note] external file already tracked, activating existing temp note', { filePath, noteId: existingTempId })
-        await refreshNotes(existingTempId)
+        await refreshNotes()
         await targetSection?.activateNote(existingTempId)
         setSidebarMode('external')
         return
@@ -5089,9 +5042,7 @@ ${markdownHtml}
       console.debug('[external-note] saved from-disk baseline snapshot', {
         noteId, filePath, contentLength: normalizedContent.length, modifiedAtMs: diskSnapshot.modifiedAtMs,
       })
-      await notesApi.updateExternalNoteState({ id: noteId, hasUnsavedChanges: false, syncMode: true })
-      console.debug('[external-note] updated temp note sync state for imported external file', { noteId, hasUnsavedChanges: false, syncMode: true })
-      await refreshNotes(noteId)
+      await refreshNotes()
       await targetSection?.activateNote(noteId)
       // The one list that shows it.
       setSidebarMode('external')
@@ -5334,16 +5285,17 @@ ${markdownHtml}
 
       {
         try {
-          let listed = await thockdownNotes.listNotes()
+          let listing = await thockdownNotes.listNotes()
           if (disposed) return
 
-          if (listed.length === 0) {
+          if (listing.notes.length === 0) {
             await thockdownNotes.createNote({ initialText: NEW_NOTE_TEMPLATE })
-            listed = await thockdownNotes.listNotes()
-            if (listed.length === 0) {
+            listing = await thockdownNotes.listNotes()
+            if (listing.notes.length === 0) {
               throw new Error('Notes list remained empty after creating bootstrap note')
             }
           }
+          const listed = listing.notes
 
           const appState = window.thockdownState ? await window.thockdownState.loadAppState() : { selectedNoteId: null }
           if (disposed) return
@@ -5671,7 +5623,8 @@ ${markdownHtml}
 
           if (disposed) return
 
-          setNotes((previous) => mergeNoteSummaries(previous, listed))
+          noteListingRevisionRef.current = listing.revision
+          setNotes((previous) => mergeNoteListing(previous, listing))
 
           // Resolve which sections actually occupy a slot right now (sorted
           // left-to-right); fall back to the single default section if the

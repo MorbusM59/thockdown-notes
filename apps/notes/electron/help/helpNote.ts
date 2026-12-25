@@ -15,16 +15,9 @@ const HELP_NOTE_TITLE = 'Welcome to Thockdown Notes';
  * @param db The database service instance
  */
 export async function ensureHelpNote(db: DatabaseService): Promise<void> {
-  const notes = db.listNoteRecords();
-  const realNotes = notes.filter((note) => !HELP_GUIDE_NOTE_IDS.has(note.id));
-  console.log(`[ensureHelpNote] Database contains ${realNotes.length} real user notes (excluding built-in guide family)`);
-
   // Only create the welcome note if the database has no real user notes
   // beyond the app-owned User Guide family.
-  if (realNotes.length > 0) {
-    console.log(`[ensureHelpNote] Real user notes already present, skipping welcome note creation`);
-    return;
-  }
+  if (db.hasNotesOtherThan(HELP_GUIDE_NOTE_IDS)) return;
 
   console.log(`[ensureHelpNote] Creating welcome help note...`);
 

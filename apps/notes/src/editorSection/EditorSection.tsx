@@ -1,5 +1,5 @@
 import { noteById } from '../shared/noteById'
-import type { NoteSnapshotRecord } from '../editor/useNoteSnapshots'
+import type { PreviewedSnapshot } from './usePreviewedSnapshot'
 import type { SidebarMode } from '../shared/appState'
 import type { VisualizerFont } from '@thockdown/visualizer/shared/visualizerFont'
 import { useImagePreviewGestures } from './useImagePreviewGestures'
@@ -149,7 +149,7 @@ export interface EditorSectionProps extends Omit<SectionEditorAreaProps,
   updateActiveNoteTitlePreviewStable: (nextText: string) => void
 
   saveSelectedNoteState: (selectedNoteId: string | null) => Promise<void>
-  refreshNotes: (preferredId?: string | null) => Promise<string | null>
+  refreshNotes: () => Promise<void>
   noteTransitionLockRef: TransitionLock
   updateNoteAssignedId: (noteId: string, assignedId: string) => void
   /** Records the note/chapter this anchor lives in (as `$id`/`chapterId` labels, "" if unassigned) plus its own id, whenever an anchor is set anywhere in the app -- see App.tsx's `lastAnchorRef` doc comment. */
@@ -466,7 +466,7 @@ export const EditorSection = memoWithStableCallbacks(function EditorSection({
   const sectionContainerRef = useRef<HTMLDivElement | null>(null)
   const tabbarGridRef = useRef<HTMLElement | null>(null)
   /** See useEditorSectionMount's UseEditorSectionMountOptions doc comment -- written below, once useNoteSnapshotTimeline resolves the previewed snapshot's content. */
-  const previewedSnapshotRef = useRef<NoteSnapshotRecord | null>(null)
+  const previewedSnapshotRef = useRef<PreviewedSnapshot | null>(null)
 
   const publishText = useCallback((noteId: string, text: string, from?: { previousText: string; edits: readonly EditorTextEdit[] | null }) => {
     noteDocuments.publish(sectionId, noteId, text, from)
@@ -646,63 +646,26 @@ export const EditorSection = memoWithStableCallbacks(function EditorSection({
     // note's document cannot be dropped in between (rule 4).
     documentLoad = noteDocuments.beginLoad(noteId)
     const loadStart = performance.now()
-    const [loadedInitial, nextUiState] = await Promise.all([
-      window.thockdownNotes.loadNote({ id: noteId }),
+    const [loaded, nextUiState] = await Promise.all([
+      window.thockdownNotes.loadNote({ id: noteId, refreshGenerated: true }),
       window.thockdownNotes?.getNoteUiState({ id: noteId }) ?? Promise.resolve(null),
     ])
-    let loaded = loadedInitial
     logStep('load note + UI state', loadStart)
     if (!request.isCurrent()) return
 
-    // Refreshes the auto-TOC chapter's own content the instant it's about to
-    // be shown -- see noteLifecycleService.ts's regenerateAutoTocChapter doc
-    // comment for why this is a "materialized view, refreshed on read"
-    // rather than eagerly kept in sync in the background: zero cost while
-    // it's not being looked at, always accurate the moment it is. Every way
-    // of switching to a note funnels through this one function, so this is
-    // the single choke point that needs to know about it, not each
-    // individual navigation path (chapter-pill click, a link, session
-    // restore, ...).
+    // The generated chapters (contents, Open Items) are rebuilt by the load
+    // just above (refreshGenerated), so they are current whenever they are
+    // looked at and cost nothing while they are not. They open in the
+    // rendered view: edit mode shows `[Label]($noteId#anchor)` as the raw
+    // text it is, and a page that exists to be clicked through would look
+    // broken there. So does a timeless note, which cannot be edited
+    // (databaseService.ts's assertNotTimeless). Not undone on the way out,
+    // like every other change of view.
     //
-    // Checked off `loaded` itself (a fresh DB read, via the loadNote call
-    // just above), not the `notes` summaries array -- found live, not
-    // assumed: a brand-new note's own summary isn't guaranteed to be in
-    // `notes` yet at the moment some *other* in-flight callback's closure
-    // reads it (refreshNotes()'s setNotes() call schedules a re-render, it
-    // doesn't synchronously hand an already-running callback's own closure a
-    // fresh `notes` to read) -- a `notes.find(...)` check here can silently
-    // find nothing and skip regeneration entirely right after creation.
-    // `loaded`/`chapterParentId` carry no such staleness --
-    // they're both real DB reads.
-    let isForcedPreview = false
-    if (loaded.isAutoToc && loaded.chapterParentId && window.thockdownChapters) {
-      await window.thockdownChapters.regenerateAutoTocChapter(loaded.chapterParentId)
-      loaded = await window.thockdownNotes.loadNote({ id: noteId })
-      // Edit mode shows raw markdown text -- `[Label]($noteId#anchor)` isn't
-      // a real, clickable link there, only in the rendered preview pane (see
-      // PreviewMarkdown.tsx). A read-only page that exists purely to be
-      // clicked through would otherwise look broken (unclickable bracket
-      // syntax) to anyone who happens to be in edit mode when they open it,
-      // so force preview mode on entry. Not restored on the way back out --
-      // same as every other view-mode change, it's just where you land, not
-      // a special saved/restored state.
-      isForcedPreview = true
-    } else if (loaded.isAutoOpenItems && loaded.chapterParentId && window.thockdownChapters) {
-      // Same "its own links look broken as raw bracket syntax in edit mode"
-      // reasoning as the auto-TOC branch above, but Open Items also needs a
-      // pre-render refresh: it is materialized from live checklist state, not
-      // persisted as its own source of truth, so opening it must regenerate
-      // before the editor paints any stale version.
-      await window.thockdownChapters.regenerateAllOpenItems(loaded.chapterParentId)
-      loaded = await window.thockdownNotes.loadNote({ id: noteId })
-      isForcedPreview = true
-    } else if (loaded.isTimeless) {
-      // A timeless note is permanently frozen (databaseService.ts's
-      // assertNotTimeless) -- edit mode has nothing to offer it, so it's
-      // always shown in render/preview, exactly like the two auto-chapter
-      // kinds above. Not restored on the way out, same as those.
-      isForcedPreview = true
-    }
+    // Told from `loaded`, a fresh read, not from the `notes` summaries: a
+    // note created a moment ago may not be in the list this callback closed
+    // over.
+    const isForcedPreview = Boolean(((loaded.isAutoToc || loaded.isAutoOpenItems) && loaded.chapterParentId) || loaded.isTimeless)
     if (!request.isCurrent()) return
 
     const cacheRestoreStart = performance.now()
@@ -1083,7 +1046,7 @@ export const EditorSection = memoWithStableCallbacks(function EditorSection({
     if (!window.thockdownNotes || !persistenceReady) return
     const initialText = NEW_NOTE_TEMPLATE
     const created = await window.thockdownNotes.createNote({ initialText })
-    await refreshNotes(created.id)
+    await refreshNotes()
     await pinNoteAsRightmostTab(created.id)
     await activateNote(created.id, initialText.length)
   }, [persistenceReady, refreshNotes, pinNoteAsRightmostTab, activateNote])
@@ -1143,7 +1106,6 @@ export const EditorSection = memoWithStableCallbacks(function EditorSection({
     chapters,
     notes,
     menuIdentityNoteId,
-    activeNoteId,
     activateNote,
     wantsNote: slotRequests.wants,
     refreshNotes,
@@ -1358,25 +1320,13 @@ export const EditorSection = memoWithStableCallbacks(function EditorSection({
   // The manual-save button's actual click handler: for a real note, this is
   // just handleCreateManualSnapshot (a Time Machine save point). For the
   // auto-TOC/auto-Open-Items chapters, the button means something different
-  // -- there's no snapshot to take, so it instead re-runs that chapter's own
-  // regeneration pass against current live state and pushes the refreshed
-  // text into the (read-only) editor without a full note-switch. TOC
-  // regeneration already happens on every view (EditorSection.tsx's
-  // activateNote above); Open Items never does (only incrementally, on a
-  // checklist-changing save elsewhere) -- see noteLifecycleService.ts's
-  // regenerateAllOpenItems doc comment.
+  // -- there's no snapshot to take, so it instead loads that chapter again,
+  // rebuilt from its family's current text, into the (read-only) editor.
   const handleManualSaveOrRefresh = useCallback(async () => {
-    const parentNoteId = activeNoteSummary?.chapterParentId ?? null
     const noteIdAtClick = activeNoteId
-    if (!parentNoteId || !window.thockdownChapters || (!isViewingAutoTocChapter && !isViewingAutoOpenItemsChapter)) {
+    if (!activeNoteSummary?.chapterParentId || (!isViewingAutoTocChapter && !isViewingAutoOpenItemsChapter)) {
       await handleCreateManualSnapshot()
       return
-    }
-
-    if (isViewingAutoTocChapter) {
-      await window.thockdownChapters.regenerateAutoTocChapter(parentNoteId)
-    } else {
-      await window.thockdownChapters.regenerateAllOpenItems(parentNoteId)
     }
 
     if (!noteIdAtClick || !window.thockdownNotes) return
@@ -1384,9 +1334,9 @@ export const EditorSection = memoWithStableCallbacks(function EditorSection({
     // chapter takes the regenerated text, not only this one.
     const documentLoad = noteDocuments.beginLoad(noteIdAtClick)
     try {
-      const refreshed = await window.thockdownNotes.loadNote({ id: noteIdAtClick })
-      // The section may have switched to a different note while the two
-      // awaits above were in flight -- only commit the regenerated text if
+      const refreshed = await window.thockdownNotes.loadNote({ id: noteIdAtClick, refreshGenerated: true })
+      // The section may have switched to a different note while the
+      // load was in flight -- only commit the regenerated text if
       // it's still the note actually on screen, otherwise this would
       // silently overwrite whatever the user has since navigated to.
       if (activeNoteIdRef.current !== noteIdAtClick) return
@@ -1417,7 +1367,7 @@ export const EditorSection = memoWithStableCallbacks(function EditorSection({
     try {
       await flushPendingSaveNow()
       await window.thockdownNotes.setNoteTimeless({ id: activeNoteId, value: !isViewingTimelessNote })
-      await refreshNotes(activeNoteId)
+      await refreshNotes()
       if (slotRequests.wants(activeNoteId)) await activateNote(activeNoteId)
     } catch (error) {
       console.error('Failed to toggle timeless state', error)

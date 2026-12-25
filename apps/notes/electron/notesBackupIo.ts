@@ -252,10 +252,8 @@ export async function readBackup(
         errors.push(`${chapter.entry.file}: its note is frozen here and takes no new chapter`);
         continue;
       }
-      const created = await lifecycle.createNote({ initialText: chapterText }, { skipAutoToc: true, skipProvisionalId: true });
+      const created = await lifecycle.createChapterNote(parentId, chapterText);
       createdNoteIds.push(created.id);
-      db.setNoteChapterOnly(created.id, true);
-      db.addChapter(parentId, created.id);
       restore(created.id, chapter.entry.tags, chapterText, chapter.entry.createdAt, chapter.entry.updatedAt);
       // An archived chapter waits outside its note's chapter list, remembering
       // its place in it, before the next is added: a live chapter may have
@@ -263,7 +261,7 @@ export async function readBackup(
       if (chapter.entry.archived) db.detachChapter(parentId, created.id, chapterId ?? undefined);
       else if (chapterId) db.setChapterId(parentId, created.id, chapterId);
     }
-    if (note.entry.frozen && !existing) db.freezeNoteFamily(parentId);
+    if (note.entry.frozen && !existing) await lifecycle.setNoteTimeless({ id: parentId, value: true });
   };
   // A note without an id is recognised by its text alone.
   const recordWithText = (text: string) => records.find((record) => (

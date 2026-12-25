@@ -1,4 +1,4 @@
-import { isSameNoteSummary, type NoteSummary } from './noteLifecycle'
+import { isExternalNote, isSameNoteSummary, type NoteListing, type NoteSummary } from './noteLifecycle'
 
 /**
  * Moves every note's content out of a list of summaries bound for React state
@@ -66,4 +66,31 @@ export function keepIfUnchanged(adopted: NoteSummary[], previous: readonly NoteS
     if (!isSameNoteSummary(adopted[index], previous[index])) return adopted
   }
   return previous as NoteSummary[]
+}
+
+/**
+ * `previous` brought up to date with a listing: everything there is, or only
+ * what changed since an earlier one (NoteListing.isWhole). Newest first, as
+ * the main process orders a whole one, with every summary that did not change
+ * kept as it is, and `previous` itself when nothing did.
+ */
+export function mergeNoteListing(previous: readonly NoteSummary[], listing: NoteListing): NoteSummary[] {
+  const previousById = new Map(previous.map((note) => [note.id, note]))
+  const listed = listing.notes.map((note) => {
+    const existing = previousById.get(note.id)
+    if (!existing) return note
+    const next = existing.hasUnsavedChanges && !note.hasUnsavedChanges && isExternalNote(existing)
+      ? { ...note, hasUnsavedChanges: true }
+      : note
+    return isSameNoteSummary(existing, next) ? existing : next
+  })
+  let merged: NoteSummary[] = listed
+  if (!listing.isWhole) {
+    const replaced = new Set([...listing.deletedIds, ...listed.map((note) => note.id)])
+    if (replaced.size === 0) return previous as NoteSummary[]
+    merged = [...previous.filter((note) => !replaced.has(note.id)), ...listed].sort((a, b) => b.updatedAtMs - a.updatedAtMs)
+  }
+  return merged.length === previous.length && merged.every((note, index) => note === previous[index])
+    ? previous as NoteSummary[]
+    : merged
 }

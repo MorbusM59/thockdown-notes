@@ -39,16 +39,16 @@ describe('DatabaseService timeless notes', () => {
     db.addChapter('root', 'chapter-2')
     db.saveNoteSnapshot('root', 'root v1', true)
     db.saveNoteSnapshot('chapter-1', 'chapter-1 v1', true)
-    expect(db.getNoteSnapshots('root')).toHaveLength(1)
-    expect(db.getNoteSnapshots('chapter-1')).toHaveLength(1)
+    expect(db.listNoteSnapshots('root')).toHaveLength(1)
+    expect(db.listNoteSnapshots('chapter-1')).toHaveLength(1)
 
     db.freezeNoteFamily('root')
 
     expect(db.getNoteRecord('root')?.isTimeless).toBe(true)
     expect(db.getNoteRecord('chapter-1')?.isTimeless).toBe(true)
     expect(db.getNoteRecord('chapter-2')?.isTimeless).toBe(true)
-    expect(db.getNoteSnapshots('root')).toHaveLength(0)
-    expect(db.getNoteSnapshots('chapter-1')).toHaveLength(0)
+    expect(db.listNoteSnapshots('root')).toHaveLength(0)
+    expect(db.listNoteSnapshots('chapter-1')).toHaveLength(0)
   })
 
   it('unfreezeNoteFamily clears isTimeless on the root and every chapter, without restoring any history', () => {
@@ -61,7 +61,7 @@ describe('DatabaseService timeless notes', () => {
 
     expect(db.getNoteRecord('root')?.isTimeless).toBe(false)
     expect(db.getNoteRecord('chapter-1')?.isTimeless).toBe(false)
-    expect(db.getNoteSnapshots('root')).toHaveLength(0)
+    expect(db.listNoteSnapshots('root')).toHaveLength(0)
   })
 
   it('a timeless note rejects every content/tag/chapter/snapshot mutation until unfrozen -- real database-layer protection, not just a UI guard', () => {

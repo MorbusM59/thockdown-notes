@@ -58,16 +58,15 @@ describe('from-disk snapshots', () => {
       db.saveNoteSnapshot('n1', content, true, { isFromDisk: true, timestamp: `2026-01-01T00:00:00${at}Z` })
     }
     db.saveNoteSnapshot('n1', 'fourth', true, { isFromDisk: true, timestamp: '2026-01-01T00:00:00.900Z' })
-    expect(db.getNoteSnapshots('n1').map((row) => row.content)).toEqual(['fourth', 'third', 'second', 'first'])
+    expect(db.listNoteSnapshots('n1').map((row) => db.getSnapshotById(row.id)?.content)).toEqual(['fourth', 'third', 'second', 'first'])
   })
 
-  it('tells the note edited last within a second', () => {
+  it('lists notes edited within one second in the order they were edited', () => {
     // Later than the welcome note.
     const at = Date.parse('2030-01-01T00:00:00.000Z')
     for (const [id, ms] of [['a', 100], ['b', 900], ['c', 500]] as const) {
       db.upsertNoteContent({ id, title: id, text: id, createdAtMs: at, updatedAtMs: at + ms })
     }
-    expect(db.getLastEditedNoteId()).toBe('b')
     expect(db.listNoteRecords().map((record) => record.id).slice(0, 3)).toEqual(['b', 'c', 'a'])
   })
 
@@ -98,7 +97,7 @@ describe('from-disk snapshots', () => {
 
     // Two separate records that the file held this content at two different
     // times -- distinct events even though the bytes match.
-    const fromDisk = db.getNoteSnapshots('n1').filter((row) => row.isFromDisk)
+    const fromDisk = db.listNoteSnapshots('n1').filter((row) => row.isFromDisk)
     expect(fromDisk).toHaveLength(2)
   })
 
@@ -114,9 +113,7 @@ describe('from-disk snapshots', () => {
     db.saveNoteSnapshot('n1', 'disk', true, { isFromDisk: true, timestamp: '2026-01-01T00:00:00.000Z' })
     db.saveNoteSnapshot('n1', 'typed')
 
-    const rows = db.getNoteSnapshots('n1')
-    expect(rows.find((row) => row.content === 'disk')?.isFromDisk).toBe(true)
-    expect(rows.find((row) => row.content === 'typed')?.isFromDisk).toBe(false)
+    expect(db.listNoteSnapshots('n1').map((row) => row.isFromDisk)).toEqual([false, true])
   })
 })
 

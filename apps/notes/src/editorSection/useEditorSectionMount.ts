@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useRef, useEffect, useLayoutEffect } from 'react'
-import type { NoteSnapshotRecord } from '../editor/useNoteSnapshots'
+import type { PreviewedSnapshot } from './usePreviewedSnapshot'
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react'
 import type { PersistedViewportState } from '../shared/appState'
 import type { NoteSummary } from '../shared/noteLifecycle'
@@ -171,7 +171,7 @@ export interface UseEditorSectionMountOptions {
    * text and not the note's: a callback kept from an earlier render would
    * answer for the snapshot shown then.
    */
-  previewedSnapshotRef: MutableRefObject<NoteSnapshotRecord | null>
+  previewedSnapshotRef: MutableRefObject<PreviewedSnapshot | null>
   /**
    * Cache refs owned by EditorSection so useNoteSaveQueue (declared earlier
    * due to the hook-order rule) and useEditorSectionMount can share the same

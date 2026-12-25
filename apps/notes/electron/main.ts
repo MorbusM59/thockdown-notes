@@ -668,24 +668,23 @@ function registerIpcHandlers() {
   }
 
   registerInvokeHandlers<NoteLifecycleApi, IpcMainInvokeEvent>(NOTE_LIFECYCLE_CHANNELS, {
-    listNotes: async () => noteLifecycleService!.listNotes(),
+    listNotes: async (_event, input) => noteLifecycleService!.listNotes(input),
     loadNote: async (_event, input) => noteLifecycleService!.loadNote(input),
     createNote: async (_event, input) => noteLifecycleService!.createNote(input),
     saveNote: async (_event, input) => noteLifecycleService!.saveNote(input),
     deleteNote: async (_event, input) => noteLifecycleService!.deleteNote(input),
-    getNoteTags: async (_event, input) => noteLifecycleService!.getNoteTags(input),
     addTagToNote: async (_event, input) => noteLifecycleService!.addTagToNote(input),
     removeTagFromNote: async (_event, input) => noteLifecycleService!.removeTagFromNote(input),
     reorderNoteTags: async (_event, input) => noteLifecycleService!.reorderNoteTags(input),
     renameTag: async (_event, input) => noteLifecycleService!.renameTag(input),
-    listTags: async () => noteLifecycleService!.listTags(),
     saveNoteUiState: async (_event, input) => noteLifecycleService!.saveNoteUiState(input),
     getNoteUiState: async (_event, input) => noteLifecycleService!.getNoteUiState(input),
     updateExternalNoteState: async (_event, input) => noteLifecycleService!.updateExternalNoteState(input),
     saveNoteSnapshot: async (_event, input) => noteLifecycleService!.saveNoteSnapshot(input),
-    getNoteSnapshots: async (_event, input) => noteLifecycleService!.getNoteSnapshots(input),
+    listNoteSnapshots: async (_event, input) => noteLifecycleService!.listNoteSnapshots(input),
+    readNoteSnapshot: async (_event, input) => noteLifecycleService!.readNoteSnapshot(input),
     getFromDiskBaseline: async (_event, input) => noteLifecycleService!.getFromDiskBaseline(input),
-    deleteNoteSnapshot: async (_event, input) => noteLifecycleService!.deleteNoteSnapshot(input),
+    deleteNoteSnapshots: async (_event, input) => noteLifecycleService!.deleteNoteSnapshots(input),
     saveSnapshotAnchor: async (_event, input) => noteLifecycleService!.saveSnapshotAnchor(input),
     getSnapshotAnchor: async (_event, input) => noteLifecycleService!.getSnapshotAnchor(input),
     branchNoteFromSnapshot: async (_event, input) => noteLifecycleService!.branchNoteFromSnapshot(input),
@@ -1390,12 +1389,6 @@ function registerIpcHandlers() {
     },
     createAutoTocChapter: async (_event, parentNoteId: string) => {
       return noteLifecycleService!.createAutoTocChapter(parentNoteId);
-    },
-    regenerateAutoTocChapter: async (_event, parentNoteId: string) => {
-      return noteLifecycleService!.regenerateAutoTocChapter(parentNoteId);
-    },
-    regenerateAllOpenItems: async (_event, parentNoteId: string) => {
-      return noteLifecycleService!.regenerateAllOpenItems(parentNoteId);
     },
     toggleOpenItem: async (_event, item) => {
       return noteLifecycleService!.toggleOpenItem(item);

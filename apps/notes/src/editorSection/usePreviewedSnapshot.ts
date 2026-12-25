@@ -1,15 +1,21 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { NoteSnapshotRecord } from '../editor/useNoteSnapshots'
+
+/** A Time Machine snapshot as it is shown: with its text, which the timeline itself does without. */
+export interface PreviewedSnapshot {
+  id: number
+  noteId: string
+  content: string
+}
 
 export interface UsePreviewedSnapshotResult {
   /** The Time Machine snapshot this section shows in place of the live text; null shows the live text. */
-  previewedSnapshot: NoteSnapshotRecord | null
+  previewedSnapshot: PreviewedSnapshot | null
   /**
-   * Shows a snapshot, or the live text (null). With `ready`, once that is done
-   * and only if nothing else was asked for in the meantime: another snapshot,
-   * the live text, another note.
+   * Shows the snapshot a promise brings, or the live text for null, at once or
+   * in a promise. A promised one is shown only if nothing else was asked for in
+   * the meantime: another snapshot, the live text, another note.
    */
-  showSnapshot: (snapshot: NoteSnapshotRecord | null, ready?: Promise<void>) => void
+  showSnapshot: (snapshot: null | Promise<PreviewedSnapshot | null>) => void
   /** Snapshots that were deleted: back to the live text if one of them is shown, whatever was shown when they were chosen for deletion. */
   letGoOfSnapshots: (snapshotIds: readonly number[]) => void
 }
@@ -24,17 +30,17 @@ export interface UsePreviewedSnapshotResult {
  * saved. A snapshot of another note than the section's shows nothing.
  */
 export function usePreviewedSnapshot(activeNoteId: string | null): UsePreviewedSnapshotResult {
-  const [chosen, setChosen] = useState<NoteSnapshotRecord | null>(null)
+  const [chosen, setChosen] = useState<PreviewedSnapshot | null>(null)
   const requestRef = useRef(0)
 
-  const showSnapshot = useCallback((snapshot: NoteSnapshotRecord | null, ready?: Promise<void>) => {
+  const showSnapshot = useCallback((snapshot: null | Promise<PreviewedSnapshot | null>) => {
     const request = ++requestRef.current
-    if (!ready) {
-      setChosen(snapshot)
+    if (!snapshot) {
+      setChosen(null)
       return
     }
-    void ready.then(() => {
-      if (request === requestRef.current) setChosen(snapshot)
+    void snapshot.then((ready) => {
+      if (request === requestRef.current) setChosen(ready)
     })
   }, [])
 

@@ -41,7 +41,7 @@ try {
   check('the menu is up and says what failed', (await label.isVisible()) && (await label.innerText()) === message)
   check('in the circle itself, not in the box that names a cell', await page.locator('.editor-escape-hold-label-box').count() === 0)
   if (process.argv[2]) await page.screenshot({ path: process.argv[2] })
-  const noteCount = () => page.evaluate(async () => (await window.thockdownNotes.listNotes()).length)
+  const noteCount = () => page.evaluate(async () => (await window.thockdownNotes.listNotes()).notes.length)
   const notes = await noteCount()
   await page.keyboard.type('was a sad day and ')
   for (const key of ['Enter', 'Tab', 'Space', 'Enter']) await page.keyboard.press(key)

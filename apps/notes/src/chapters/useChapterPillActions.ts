@@ -23,11 +23,10 @@ export interface UseChapterPillActionsOptions {
   notes: NoteSummary[]
   /** The chapter-aware "menu identity" note -- every chapter this hook ever acts on belongs to it (a chapter has exactly one parent, ever), see useNoteChapters.ts's own doc comment. */
   menuIdentityNoteId: string | null
-  activeNoteId: string | null
   activateNote: (noteId: string, overrideCursorPos?: number) => Promise<void>
   /** Whether the slot is still to show that note (slotNoteRequests.ts), for what follows a wait. */
   wantsNote: (noteId: string) => boolean
-  refreshNotes: (preferredId?: string | null) => Promise<string | null>
+  refreshNotes: () => Promise<void>
   flushPendingSaveNow: () => Promise<void>
   persistenceReady: boolean
   noteTransitionLockRef: TransitionLock
@@ -73,7 +72,6 @@ export function useChapterPillActions({
   chapters,
   notes,
   menuIdentityNoteId,
-  activeNoteId,
   activateNote,
   wantsNote,
   refreshNotes,
@@ -153,8 +151,7 @@ export function useChapterPillActions({
         await applyProtectedTagDestination(chapterNoteId, summary?.tags ?? [], 'archived')
         await window.thockdownChapters!.detachChapter(menuIdentityNoteId, chapterNoteId)
 
-        const wasActive = wantsNote(chapterNoteId)
-        await refreshNotes(wasActive ? menuIdentityNoteId : activeNoteId)
+        await refreshNotes()
 
         // Same landing spot as delete: an archived chapter leaves the live
         // chapter bar too (see detachChapter), so there's nothing left here
@@ -168,7 +165,7 @@ export function useChapterPillActions({
         noteTransitionLockRef.current = false
       }
     })()
-  }, [persistenceReady, menuIdentityNoteId, noteTransitionLockRef, flushPendingSaveNow, notes, refreshNotes, activeNoteId, activateNote, wantsNote])
+  }, [persistenceReady, menuIdentityNoteId, noteTransitionLockRef, flushPendingSaveNow, notes, refreshNotes, activateNote, wantsNote])
 
   const handleDeleteChapterClick = useCallback((chapterNoteId: string) => {
     setSplitArmedChapter(null)
@@ -184,8 +181,7 @@ export function useChapterPillActions({
         await applyProtectedTagDestination(chapterNoteId, summary?.tags ?? [], 'deleted')
         await window.thockdownChapters!.detachChapter(menuIdentityNoteId, chapterNoteId)
 
-        const wasActive = wantsNote(chapterNoteId)
-        await refreshNotes(wasActive ? menuIdentityNoteId : activeNoteId)
+        await refreshNotes()
 
         // The deleted chapter can no longer be displayed -- fall back to its
         // parent, same as handleCollapseChapterIntoPrevious's own "nothing
@@ -199,7 +195,7 @@ export function useChapterPillActions({
         noteTransitionLockRef.current = false
       }
     })()
-  }, [persistenceReady, menuIdentityNoteId, noteTransitionLockRef, flushPendingSaveNow, notes, refreshNotes, activeNoteId, activateNote, wantsNote])
+  }, [persistenceReady, menuIdentityNoteId, noteTransitionLockRef, flushPendingSaveNow, notes, refreshNotes, activateNote, wantsNote])
 
   return {
     splitArmedChapter,

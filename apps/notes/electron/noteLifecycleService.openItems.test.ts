@@ -216,8 +216,8 @@ describe('NoteLifecycleService auto-Open-Items chapter', () => {
       expect(ch1After.text).toBe('# Chapter One\n\n- [x] world-building task')
 
       // The whole point: the list on screen doesn't change out from under
-      // the click -- skipAutoChapterHooks kept the checklist-diff hook from
-      // firing, so the item is still listed even though it's now checked.
+      // the click -- only the source is written, so the item is still
+      // listed even though it's now checked.
       const openItemsAfter = await lifecycle.loadNote({ id: openItemsId })
       expect(openItemsAfter.text).toBe(before.text)
     })
@@ -237,6 +237,24 @@ describe('NoteLifecycleService auto-Open-Items chapter', () => {
       const ch1After = await lifecycle.loadNote({ id: ch1.id })
       expect(ch1After.text).toBe('# Chapter One\n\n- [ ] world-building task')
       expect((await lifecycle.loadNote({ id: openItemsId })).text).toBe(openItemsDoc.text)
+    })
+
+    it('is rebuilt when it is opened, and goes when nothing is left open', async () => {
+      const deleted: string[] = []
+      lifecycle = new NoteLifecycleService(db, { onNoteDeleted: (id) => deleted.push(id) })
+      const parent = await lifecycle.createNote({ initialText: '# The Book' })
+      const ch1 = await lifecycle.createChapterNote(parent.id)
+      await lifecycle.saveNote({ id: ch1.id, text: '# Chapter One\n\n- [ ] one\n- [ ] two' })
+      const openItemsId = db.getAutoOpenItemsChapterNoteId(parent.id)!
+      const lineOf = async (item: string) => (await lifecycle.loadNote({ id: openItemsId })).text.split('\n').findIndex((line) => line.includes(item))
+
+      await toggleLine(openItemsId, await lineOf('one'))
+      expect((await lifecycle.loadNote({ id: openItemsId, refreshGenerated: true })).text).not.toContain('one')
+      await toggleLine(openItemsId, await lineOf('two'))
+      await expect(lifecycle.loadNote({ id: openItemsId, refreshGenerated: true })).rejects.toThrow(/does not exist/)
+      // Gone for good, not only refused.
+      expect(db.getNoteRecord(openItemsId)).toBeNull()
+      expect(new Set(deleted)).toEqual(new Set([openItemsId]))
     })
 
     it('serializes two concurrent toggles on the same line so a rapid double-click does not lose the second click', async () => {

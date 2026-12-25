@@ -1,12 +1,11 @@
-import { useCallback, useMemo } from 'react'
+import { useCallback } from 'react'
 import type { PlacedSnapshot } from './SnapshotTimelineCurve'
 import { useHoldToBranch } from './useHoldToBranch'
-import type { NoteSnapshotRecord } from './useNoteSnapshots'
-import { countWords } from './WordCount'
+import type { NoteSnapshotEntry } from '../shared/noteLifecycle'
 
 const ONE_DAY_MS = 24 * 60 * 60 * 1000
 
-function formatSnapshotTooltip(record: NoteSnapshotRecord): string {
+function formatSnapshotTooltip(record: NoteSnapshotEntry): string {
   const timestamp = new Date(record.timestamp)
   const now = new Date()
   const isSameDay =
@@ -18,15 +17,14 @@ function formatSnapshotTooltip(record: NoteSnapshotRecord): string {
   const days = Math.floor(elapsedMs / ONE_DAY_MS)
   const hours = String(timestamp.getHours()).padStart(2, '0')
   const minutes = String(timestamp.getMinutes()).padStart(2, '0')
-  const wordCount = countWords(record.content)
   const dayPrefix = isSameDay ? '' : `[${days}] `
-  return `${dayPrefix}${hours}:${minutes} (${wordCount})`
+  return `${dayPrefix}${hours}:${minutes} (${record.wordCount})`
 }
 
 type SnapshotMarkProps = {
   sourceNoteId: string
   placement: PlacedSnapshot
-  snapshotRecord?: NoteSnapshotRecord
+  snapshotRecord?: NoteSnapshotEntry
   isActive: boolean
   leftStyle: string
   onNavigate: (snapshotId: number | null) => void
@@ -56,22 +54,7 @@ export function SnapshotMark({
 
   const { isHolding, progress, handlers } = useHoldToBranch(doBranch)
 
-  // formatSnapshotTooltip runs a full regex word-count over the snapshot's
-  // entire content (up to the size of the whole note, e.g. ~1.5MB) -- inlined
-  // directly in the `title` attribute below, it was being recomputed on
-  // every render of this component, not just when a tooltip is actually
-  // shown. Every keystroke re-renders the whole editor tree (setActiveNoteText
-  // et al.), so this mark -- unrelated to the current edit -- was paying that
-  // cost on every single keystroke too. snapshotRecord is a stable object
-  // reference across re-renders unless the underlying snapshots list itself
-  // changes (see useNoteSnapshots.ts's snapshotsById, keyed on the same
-  // `snapshots` array), so memoizing on it is safe and exact -- not a
-  // caching heuristic with a hazard class, just avoiding redundant work on
-  // an unchanged input.
-  const tooltip = useMemo(
-    () => (snapshotRecord ? formatSnapshotTooltip(snapshotRecord) : undefined),
-    [snapshotRecord],
-  )
+  const tooltip = snapshotRecord ? formatSnapshotTooltip(snapshotRecord) : undefined
 
   return (
     <div
