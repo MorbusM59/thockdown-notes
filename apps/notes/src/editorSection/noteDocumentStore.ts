@@ -250,16 +250,21 @@ export function createNoteDocumentStore(options: NoteDocumentStoreOptions = {}):
     }
   }
 
-  const dropIfUnneeded = (entry: DocumentEntry) => {
-    if (documents.get(entry.noteId) !== entry) return
-    if (entry.views.size > 0 || entry.saveTimer !== null || entry.writesInFlight > 0) return
-    if ((loadsInProgress.get(entry.noteId) ?? 0) > 0) return
+  /** True when the document was dropped, so the open notes changed and the caller has to announce it. */
+  const dropWithoutTelling = (entry: DocumentEntry): boolean => {
+    if (documents.get(entry.noteId) !== entry) return false
+    if (entry.views.size > 0 || entry.saveTimer !== null || entry.writesInFlight > 0) return false
+    if ((loadsInProgress.get(entry.noteId) ?? 0) > 0) return false
     // Text no write has reached the database with (the last one failed)
     // stays, so reopening the note shows it and the next write or
     // `flushAll` carries it.
-    if (!entry.removed && entry.text !== entry.sentText) return
+    if (!entry.removed && entry.text !== entry.sentText) return false
     documents.delete(entry.noteId)
-    openNotesChanged()
+    return true
+  }
+
+  const dropIfUnneeded = (entry: DocumentEntry) => {
+    if (dropWithoutTelling(entry)) openNotesChanged()
   }
 
   /**
@@ -277,12 +282,13 @@ export function createNoteDocumentStore(options: NoteDocumentStoreOptions = {}):
     && loadedText !== entry.text
   )
 
-  const unbind = (viewId: string) => {
+  /** Takes a view off its note; true when that dropped the note's document. */
+  const detach = (viewId: string): boolean => {
     const noteId = boundNoteByView.get(viewId)
-    if (noteId === undefined) return
+    if (noteId === undefined) return false
     boundNoteByView.delete(viewId)
     const entry = documents.get(noteId)
-    if (!entry) return
+    if (!entry) return false
     entry.views.delete(viewId)
     // A write the departing view queued must not run that view's code after
     // it is gone (its caches, its callbacks); the store's own writer writes
@@ -290,7 +296,11 @@ export function createNoteDocumentStore(options: NoteDocumentStoreOptions = {}):
     if (entry.writer?.viewId === viewId && persist) {
       entry.writer = storeWriter(entry)
     }
-    dropIfUnneeded(entry)
+    return dropWithoutTelling(entry)
+  }
+
+  const unbind = (viewId: string) => {
+    if (detach(viewId)) openNotesChanged()
   }
 
   const entryOfView = (viewId: string): DocumentEntry | null => {
@@ -366,7 +376,7 @@ export function createNoteDocumentStore(options: NoteDocumentStoreOptions = {}):
         load.release()
         return null
       }
-      if (boundNoteByView.get(viewId) !== noteId) unbind(viewId)
+      let openChanged = boundNoteByView.get(viewId) !== noteId && detach(viewId)
       let entry = documents.get(noteId)
       if (!entry) {
         entry = {
@@ -382,7 +392,7 @@ export function createNoteDocumentStore(options: NoteDocumentStoreOptions = {}):
           removed: false,
         }
         documents.set(noteId, entry)
-        openNotesChanged()
+        openChanged = true
       } else {
         if (loadSupersedes(entry, load, loadedText)) {
           const previousText = entry.text
@@ -395,6 +405,9 @@ export function createNoteDocumentStore(options: NoteDocumentStoreOptions = {}):
       entry.views.set(viewId, listener)
       boundNoteByView.set(viewId, noteId)
       load.release()
+      // Once, when the view has moved: a switch drops one document and opens
+      // another, and what listens (the watched files) wants the outcome.
+      if (openChanged) openNotesChanged()
       return entry.text
     },
 

@@ -666,4 +666,18 @@ describe('noteDocumentStore', () => {
     await store.flushSave('n')
     expect(storeWrites).toEqual(['one two'])
   })
+
+  it('tells its listeners once of a view going from one note to another', () => {
+    const store = createNoteDocumentStore()
+    store.bind('a', store.beginLoad('one'), '1', () => {})
+    const told: string[][] = []
+    store.subscribeOpenNotes(() => told.push(store.openNoteIds()))
+    store.bind('a', store.beginLoad('two'), '2', () => {})
+    expect(told).toEqual([['two']])
+    // The same note again opens nothing.
+    store.bind('a', store.beginLoad('two'), '2', () => {})
+    expect(told).toHaveLength(1)
+    store.unbind('a')
+    expect(told).toEqual([['two'], []])
+  })
 })
