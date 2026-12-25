@@ -68,5 +68,10 @@ describe('readDocumentFactsInWindows', () => {
     parse.mockClear()
     read(lines.join('\n'), undefined, parse)
     expect(parse.mock.calls.length).toBe(0)
+
+    // Lines added: the windows after the edit begin where they did.
+    lines.splice(3001, 0, '', 'A new paragraph.')
+    read(lines.join('\n'), undefined, parse)
+    expect(parse.mock.calls.length).toBeLessThanOrEqual(3)
   })
 })
