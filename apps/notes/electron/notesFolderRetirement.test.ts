@@ -91,18 +91,72 @@ describe('the notes folder is retired', () => {
     expect((await lifecycle.loadNote({ id: frozen.id })).text).toBe('# Frozen\n\nAs frozen.')
   })
 
-  it('keeps the last three launches as backups, taken before the database is opened', async () => {
+  const backups = () => readdirSync(path.join(dataRoot, 'backups')).filter((name) => name.endsWith('.db')).sort()
+  const noteCountIn = (backup: string) => {
+    const handle = new Sqlite(path.join(dataRoot, 'backups', backup), { readonly: true })
+    const row = handle.prepare('SELECT COUNT(*) AS n FROM note_content').get() as { n: number }
+    handle.close()
+    return row.n
+  }
+  // As the first launch after an update finds it.
+  const openedByAnotherBuild = () => {
+    const handle = new Sqlite(path.join(dataRoot, 'thockdown-notes.db'))
+    handle.prepare("UPDATE app_meta SET value = 'another build' WHERE key = 'openedByBuild'").run()
+    handle.close()
+  }
+
+  it('keeps a backup of the last three launches that found something changed', async () => {
+    for (let i = 0; i < 4; i += 1) {
+      await lifecycle.createNote({ initialText: `# Note ${i}` })
+      await restart()
+      await db.backUpAfterLaunch()
+    }
+    expect(backups()).toEqual(['launch-1.db', 'launch-2.db', 'launch-3.db'])
+    const counts = backups().map(noteCountIn)
+    // A note and its table of contents.
+    expect(counts).toEqual([counts[0], counts[0] - 2, counts[0] - 4])
+
     await restart()
+    await db.backUpAfterLaunch()
     await restart()
+    await db.backUpAfterLaunch()
+    expect(backups().map(noteCountIn)).toEqual(counts)
+  })
+
+  it('takes the backup before another build opens the database, and only that one', async () => {
+    await lifecycle.createNote({ initialText: '# Before the update' })
+    db.close()
+    openedByAnotherBuild()
+    await launch()
+    const handle = new Sqlite(path.join(dataRoot, 'backups', 'launch-1.db'), { readonly: true })
+    expect(handle.prepare("SELECT value FROM app_meta WHERE key = 'openedByBuild'").get()).toEqual({ value: 'another build' })
+    handle.close()
+    await db.backUpAfterLaunch()
+    expect(backups()).toEqual(['launch-1.db'])
+  })
+
+  it('backs up a consistent database while notes are being written, and none that was closed on the way', async () => {
+    await lifecycle.createNote({ initialText: 'x'.repeat(3_000_000) })
     await restart()
+    const backingUp = db.backUpAfterLaunch()
+    for (let i = 0; i < 20; i += 1) await lifecycle.createNote({ initialText: 'y'.repeat(400_000) })
+    await backingUp
+    const handle = new Sqlite(path.join(dataRoot, 'backups', 'launch-1.db'), { readonly: true })
+    expect(handle.pragma('integrity_check')).toEqual([{ integrity_check: 'ok' }])
+    handle.close()
+
     await restart()
-    const backups = readdirSync(path.join(dataRoot, 'backups')).filter((name) => name.endsWith('.db')).sort()
-    expect(backups).toEqual(['launch-1.db', 'launch-2.db', 'launch-3.db'])
+    const interrupted = db.backUpAfterLaunch()
+    db.close()
+    await interrupted
+    expect(backups().filter((name) => name !== 'launch-pending.db')).toEqual(['launch-1.db'])
+    await launch()
   })
 
   it('keeps the backups of a database that opened when it no longer does, however often it is launched', async () => {
     const note = await lifecycle.createNote({ initialText: '# Safe' })
     await restart()
+    await db.backUpAfterLaunch()
     db.close()
     writeFileSync(path.join(dataRoot, 'thockdown-notes.db'), 'not a database '.repeat(1000))
     for (let i = 0; i < 4; i += 1) {
@@ -125,7 +179,9 @@ describe('the notes folder is retired', () => {
     rmSync(path.join(dataRoot, 'backups'), { recursive: true, force: true })
     writeFileSync(path.join(dataRoot, 'backups'), 'a file where the folder should be')
     const reported = vi.spyOn(console, 'error').mockImplementation(() => {})
+    openedByAnotherBuild()
     await launch()
+    await db.backUpAfterLaunch()
     expect(reported).toHaveBeenCalled()
     reported.mockRestore()
     expect((await lifecycle.loadNote({ id: note.id })).text).toBe('# Still here')

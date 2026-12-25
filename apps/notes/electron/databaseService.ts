@@ -1,9 +1,10 @@
 // verify: reads-temp (scripts/verify.mjs, "what a module reads from disk")
 import { applyObjectDiff, buildObjectDiff, formatPresetLine, formatPresetScalar, parsePresetLines, stableStringify } from '@thockdown/soundscape/presetFile';
 import { createHash, randomUUID } from 'node:crypto';
-import { promises as fs } from 'node:fs';
+import { constants as fsConstants, promises as fs } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { sanitizeDocumentText, type CanonicalText, sanitizedFirstLine, sanitizeForeignText, truncateTitle } from '@thockdown/visualizer/shared/textSanitization';
 import { buildNextAutoAssignedId, buildNextAutoChapterId, isAutoAssignedChapterId, isAutoAssignedId, isValidUserAssignedId, normalizeAssignedIdInput } from '../src/shared/assignedIds';
 import { SEALED_ROOT_NOTE_IDS } from '../src/shared/helpGuide';
@@ -177,6 +178,16 @@ const IMAGE_TRASHED = `
 const NOTES_FOLDER_RETIRED_KEY = 'notesFolderRetiredAt';
 const BACKUPS_DIR_NAME = 'backups';
 const LAUNCH_BACKUP_COUNT = 3;
+/** app_meta: the build that last opened the database (`thisBuild`). */
+const OPENED_BY_BUILD_KEY = 'openedByBuild';
+
+/**
+ * Names the build this code runs in by its own content, so that a changed
+ * migration is a new build during development too, where the version stays.
+ */
+async function thisBuild(): Promise<string> {
+  return createHash('sha256').update(await fs.readFile(fileURLToPath(import.meta.url))).digest('hex');
+}
 const EXTERNAL_TAG = 'EXTERNAL';
 const PROTECTED_TAGS = ['deleted', 'archived', EXTERNAL_TAG] as const;
 const META_PREFIX = '<!-- thockdown-meta:';
@@ -762,6 +773,8 @@ export class DatabaseService {
   private readonly dataRoot: string;
   private readonly dbPath: string;
   private db: SqliteDatabase | null = null;
+  /** Whether this launch has nothing left to back up (backUpAfterLaunch). */
+  private isLaunchBackedUp = false;
 
   constructor(dataRoot: string) {
     this.dataRoot = dataRoot;
@@ -783,7 +796,7 @@ export class DatabaseService {
 
   async initialize(): Promise<void> {
     await fs.mkdir(this.dataRoot, { recursive: true });
-    const hasLaunchCopy = await this.copyForLaunchBackup();
+    const isNewDatabase = !(await fs.stat(this.dbPath).then(() => true, () => false));
 
     const db = new BetterSqlite3(this.dbPath);
     db.pragma('journal_mode = WAL');
@@ -795,6 +808,11 @@ export class DatabaseService {
     db.pragma('synchronous = FULL');
 
     this.db = db;
+    const build = await thisBuild();
+    const isOpenedByNewBuild = this.readOpenedByBuild() !== build;
+    // Only another build can migrate it, and the copy is of before that.
+    const hasLaunchCopy = isOpenedByNewBuild && !isNewDatabase && await this.copyForLaunchBackup();
+
     const reset = await this.resetIncompatibleTables();
     if (!reset) this.ensureSchema();
     this.ensureImageReferenceIndex();
@@ -804,7 +822,15 @@ export class DatabaseService {
     this.legacyVisualizerByMode = this.readActiveLegacyVisualizers();
     this.ensureLoadoutsSeeded();
     this.trackNoteChanges();
+    if (isOpenedByNewBuild) this.setAppMeta(OPENED_BY_BUILD_KEY, build);
     if (hasLaunchCopy) await this.keepLaunchBackup();
+    this.isLaunchBackedUp = isNewDatabase || hasLaunchCopy;
+  }
+
+  /** The build that last opened this database, read before its tables are known to exist. */
+  private readOpenedByBuild(): string | null {
+    const hasMeta = this.requireDb().prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'app_meta'").get();
+    return hasMeta ? this.getAppMeta(OPENED_BY_BUILD_KEY) : null;
   }
 
   private async resetIncompatibleTables(): Promise<boolean> {
@@ -834,37 +860,67 @@ export class DatabaseService {
 
   /**
    * The database is the only store of every note, so it is the thing backed
-   * up. Before it is opened on each launch -- and so before any migration
-   * that launch runs -- the file is copied into `backups/`, and once it has
-   * opened the copy joins the last LAUNCH_BACKUP_COUNT launches kept there
-   * (`launch-1.db` the newest, `keepLaunchBackup`). Only then: a database
-   * that no longer opens must not push out the copies of one that did, a
-   * launch at a time.
+   * up: once a launch, into `backups/`, where the last LAUNCH_BACKUP_COUNT
+   * copies are kept (`launch-1.db` the newest, `keepLaunchBackup`).
    *
-   * Copying the closed file is consistent: the last close checkpointed the
-   * write-ahead log, and a log left by a crash is copied beside it, which is
-   * how SQLite itself recovers one.
+   * A launch of ANOTHER BUILD than the one that last opened the database may
+   * migrate it, so the copy is taken first, in `initialize`, and joins the
+   * kept ones only once the migrations are through: a database that no longer
+   * opens must not push out the copies of one that did, a launch at a time.
+   * Any other launch has nothing to be copied ahead of, so it is copied here,
+   * once the window is up, and the reader never waits for it.
+   */
+  async backUpAfterLaunch(): Promise<void> {
+    if (this.isLaunchBackedUp) return;
+    this.isLaunchBackedUp = true;
+    if (await this.copyForLaunchBackup()) await this.keepLaunchBackup();
+  }
+
+  /**
+   * Copies the open database file to `launch-pending.db`. False when there is
+   * no copy to keep: the newest kept one already holds this very state (a
+   * copy carries the modified time of the file it was taken from), the
+   * database was closed meanwhile, or it could not be made (a full disk),
+   * which is no reason to keep the reader from their notes.
    *
-   * False when there is no copy. That one could not be made (a full disk) is
-   * no reason to keep the reader from their notes.
+   * The file is copied off the main thread while the app goes on writing.
+   * That is consistent because writes go to the write-ahead log and reach the
+   * file only at a checkpoint: one is made first, and none until the copy is
+   * done. Closing makes one, so a copy it interrupted is not kept.
    */
   private async copyForLaunchBackup(): Promise<boolean> {
-    if (!(await fs.stat(this.dbPath).then(() => true, () => false))) return false;
+    const db = this.requireDb();
     const copy = this.launchBackupPath('pending');
     try {
+      const [{ busy }] = db.pragma('wal_checkpoint(TRUNCATE)') as Array<{ busy: number }>;
+      if (busy) throw new Error('another program is using the database');
+      const source = await fs.stat(this.dbPath);
+      const newest = await fs.stat(this.launchBackupPath(1)).catch(() => null);
+      if (newest && newest.size === source.size && Math.abs(newest.mtimeMs - source.mtimeMs) < 1) return false;
+
       await fs.mkdir(path.dirname(copy), { recursive: true });
       await fs.rm(`${copy}-wal`, { force: true });
-      await fs.copyFile(this.dbPath, copy);
-      const wal = `${this.dbPath}-wal`;
-      if (await fs.stat(wal).then((stat) => stat.size > 0, () => false)) {
-        await fs.copyFile(wal, `${copy}-wal`);
-      }
-      return true;
+      return await this.withoutCheckpoints(db, async () => {
+        await fs.copyFile(this.dbPath, copy, fsConstants.COPYFILE_FICLONE);
+        if (this.db !== db) return false;
+        await fs.utimes(copy, source.atime, source.mtime);
+        return true;
+      });
     } catch (error) {
-      console.error('[db] could not back up the database before opening it', error);
+      console.error('[db] could not back up the database', error);
       await fs.rm(copy, { force: true }).catch(() => undefined);
-      await fs.rm(`${copy}-wal`, { force: true }).catch(() => undefined);
       return false;
+    }
+  }
+
+  /** Runs `work` while nothing is moved from the write-ahead log into the database file. */
+  private async withoutCheckpoints<T>(db: SqliteDatabase, work: () => Promise<T>): Promise<T> {
+    const [{ wal_autocheckpoint: usual }] = db.pragma('wal_autocheckpoint') as Array<{ wal_autocheckpoint: number }>;
+    db.pragma('wal_autocheckpoint = 0');
+    try {
+      return await work();
+    } finally {
+      if (this.db === db) db.pragma(`wal_autocheckpoint = ${usual}`);
     }
   }
 
@@ -881,8 +937,9 @@ export class DatabaseService {
     try {
       for (let n = LAUNCH_BACKUP_COUNT; n >= 1; n -= 1) {
         const from = this.launchBackupPath(n > 1 ? n - 1 : 'pending');
-        // A log belongs to the copy it was taken with: one left beside the
-        // older copy being replaced would be replayed into the wrong database.
+        // A copy taken by a build before 2026-12-25 may have its log beside
+        // it, and a log belongs to its own copy: one left beside the copy
+        // being replaced would be replayed into the wrong database.
         await fs.rm(`${this.launchBackupPath(n)}-wal`, { force: true });
         await moveIfPresent(from, this.launchBackupPath(n));
         await moveIfPresent(`${from}-wal`, `${this.launchBackupPath(n)}-wal`);
@@ -1715,7 +1772,8 @@ export class DatabaseService {
   /** Records which note a section last showed -- independent of whether that note is pinned to its tab bar. */
   setEditorSectionActiveNote(sectionId: string, noteId: string | null): EditorSectionEntry[] {
     const db = this.requireDb();
-    db.prepare('UPDATE editor_sections SET lastActiveNoteId = ?, noteSlotInitialized = 1 WHERE id = ?').run(noteId, sectionId);
+    // Opening a note says this every time, mostly of what is already stored; the same goes for the tab's chapter and the note's place below.
+    db.prepare('UPDATE editor_sections SET lastActiveNoteId = ?, noteSlotInitialized = 1 WHERE id = ? AND (lastActiveNoteId IS NOT ? OR noteSlotInitialized IS NOT 1)').run(noteId, sectionId, noteId);
     return this.listEditorSections();
   }
 
@@ -1932,7 +1990,7 @@ export class DatabaseService {
   /** Records which chapter of `noteId` (or null, for the base note) this section's tab last showed -- called on every note activation, not just tab clicks, so switching tabs and back resumes wherever the user actually left off. A no-op if `noteId` isn't currently pinned as a tab in `sectionId` (no matching row to update). */
   setNoteTabLastActiveChapter(sectionId: string, noteId: string, chapterNoteId: string | null): NoteTabEntry[] {
     const db = this.requireDb();
-    db.prepare('UPDATE note_tabs SET lastActiveChapterNoteId = ? WHERE sectionId = ? AND noteId = ?').run(chapterNoteId, sectionId, noteId);
+    db.prepare('UPDATE note_tabs SET lastActiveChapterNoteId = ? WHERE sectionId = ? AND noteId = ? AND lastActiveChapterNoteId IS NOT ?').run(chapterNoteId, sectionId, noteId, chapterNoteId);
     return this.listNoteTabs();
   }
 
@@ -2541,8 +2599,11 @@ export class DatabaseService {
     const columns = (['anchorBlockIndex', 'cursorPos'] as const).filter((column) => payload[column] !== undefined);
     db.transaction(() => {
       if (columns.length > 0) {
-        db.prepare(`UPDATE notes SET ${columns.map((column) => `${column} = ?`).join(', ')} WHERE id = ?`)
-          .run(...columns.map((column) => payload[column]), noteId);
+        const values = columns.map((column) => payload[column]);
+        db.prepare(`
+          UPDATE notes SET ${columns.map((column) => `${column} = ?`).join(', ')}
+          WHERE id = ? AND (${columns.map((column) => `${column} IS NOT ?`).join(' OR ')})
+        `).run(...values, noteId, ...values);
       }
       if (payload.previewBlockCache) this.writeBlockMap(noteId, payload.previewBlockCache);
       else if (payload.previewBlockCache === null) db.prepare('DELETE FROM note_block_maps WHERE noteId = ?').run(noteId);
@@ -2551,7 +2612,10 @@ export class DatabaseService {
 
   /** Stores a note's block map (see note_block_maps), unless the note is gone. */
   private writeBlockMap(noteId: string, record: string): void {
-    this.requireDb().prepare('INSERT OR REPLACE INTO note_block_maps (noteId, record) SELECT id, ? FROM notes WHERE id = ?').run(record, noteId);
+    this.requireDb().prepare(`
+      INSERT INTO note_block_maps (noteId, record) SELECT id, ? FROM notes WHERE id = ?
+      ON CONFLICT(noteId) DO UPDATE SET record = excluded.record WHERE record IS NOT excluded.record
+    `).run(record, noteId);
   }
 
   getNoteUiState(noteId: string): {
@@ -2587,9 +2651,8 @@ export class DatabaseService {
     };
   }
 
-  // Records a new snapshot. Automatic snapshots accumulate (retention -- see
-  // runSnapshotRetention -- is responsible for thinning them, not this
-  // method); the only pruning done here is deduping unchanged content:
+  // Records a new snapshot. Automatic snapshots accumulate (the editor's
+  // timeline thins them, computeSnapshotsToDelete, not this method); the only pruning done here is deduping unchanged content:
   //  - if content is identical to the immediately preceding snapshot, no new
   //    row is written (nothing changed, nothing to record).
   //  - if that preceding snapshot was automatic and this save is manual, the

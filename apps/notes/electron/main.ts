@@ -2028,6 +2028,7 @@ app.whenReady().then(async () => {
   Menu.setApplicationMenu(null)
   await createWindow()
   startupComplete = true
+  void databaseService.backUpAfterLaunch()
 }).catch((error) => {
   console.error('[main] fatal startup failure', error)
   dialog.showErrorBox(
