@@ -234,6 +234,28 @@
   color: var(--color-text-80);
 }
 
+/* One line whatever room its pill is given: the row scrolls instead. */
+.chapter-bar-display > .escape-menu-narration > .escape-menu-narration-text {
+  white-space: pre;
+}
+
+/* What the highlighted choice would do: dashed, because it has not happened. */
+.escape-menu-narration.is-preview {
+  border-style: dashed;
+}
+
+/* A preview takes the enemy's box while that is empty: always where it is two
+   lists of effects, and where it is mirrored only in a row too narrow for it,
+   because in its own box it stands under the ring. */
+.chapter-bar-row[data-rows='1'] > .chapter-narration-well:has(.is-preview):not(:has(.escape-menu-mirrored)) ~ .escape-menu-vitals:empty {
+  display: none;
+}
+@container (max-width: 600px) {
+  .chapter-bar-row[data-rows='1'] > .chapter-narration-well:has(.escape-menu-mirrored) ~ .escape-menu-vitals:empty {
+    display: none;
+  }
+}
+
 /* The stage ends just above the chapter bar. Center the preview in the
    space between that edge and the lower edge of the ring. */
 .editor-stage .escape-menu-choice-preview {
@@ -263,52 +285,6 @@
 .escape-menu-choice-detail .escape-menu-narration-text {
   white-space: normal;
   overflow-wrap: anywhere;
-}
-
-.tag-pill.escape-menu-swap {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
-  grid-template-rows: auto auto;
-  align-items: stretch;
-  width: 100%;
-  text-align: left;
-}
-
-/* The icons between the two stand beside both rows. */
-.escape-menu-swap-icons {
-  grid-row: span 2;
-  display: flex;
-  align-items: center;
-  gap: var(--spacing-large);
-  font-size: 2em;
-}
-
-.escape-menu-swap-icons > span {
-  width: 1em;
-  line-height: 1;
-  text-align: center;
-}
-
-.escape-menu-swap-effects {
-  grid-row: span 2;
-  display: grid;
-  grid-template-rows: subgrid;
-  overflow-wrap: anywhere;
-  white-space: normal;
-}
-
-.escape-menu-swap-effects strong {
-  display: flex;
-  align-items: center;
-  gap: var(--spacing-regular);
-}
-
-.escape-menu-swap-effects:first-child {
-  text-align: right;
-}
-
-.escape-menu-swap-effects:first-child strong {
-  flex-direction: row-reverse;
 }
 
 /* State, in the tab bar's strip. The pills are the chapter bar's, unchanged;

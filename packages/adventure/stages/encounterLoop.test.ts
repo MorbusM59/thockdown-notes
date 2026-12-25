@@ -17,7 +17,7 @@ import { LEVEL_ENCOUNTER_COUNT } from '../model/encounterOffers'
 import { resolveProfile } from '../model/modifiers'
 import { lootStage } from './loot'
 import { encounterSelectStage } from './encounterSelect'
-import { narrationText, parseNarration } from '@thockdown/interaction/escapeMenu/narrationMarkup'
+import { narrationPills, narrationText, parseNarration } from '@thockdown/interaction/escapeMenu/narrationMarkup'
 import { sanitizeGameSave } from '../save'
 import { famePointsAvailable } from '../model/gold'
 import { omenHealAmount } from '../model/specialEvents'
@@ -287,11 +287,11 @@ describe('the level counts to ten', () => {
     const base = atEncounter(4)
     const pools = ['beasts', 'humanoids', 'undead', 'spirits', 'constructs', 'aberrations']
     const choices = pools.map((pool) => encounterSelectStage.present({ trackIds: [pool] }, base).choices[0])
-    const words = (glyphs: string[] = []) => glyphs.map((glyph) => narrationText(parseNarration(glyph))).join(' ')
-    const sides = Object.fromEntries(choices.map(({ id, detail }) => [id.split(':')[1], [words(detail?.balance?.up), words(detail?.balance?.down)]]))
-    expect(sides.beasts).toEqual(['Armor Crit Damage', 'Health'])
-    expect(sides.spirits).toEqual(['Actions Dodge', 'Damage Health'])
-    for (const [pool, [up, down]] of Object.entries(sides)) expect(up && down, pool).toBeTruthy()
+    const words = (entry = '') => narrationPills(entry).map(({ line }) => narrationText(parseNarration(line)))
+    const sides = Object.fromEntries(choices.map(({ id, detail }) => [id.split(':')[1], words(detail?.preview?.entry)]))
+    expect(sides.beasts).toEqual(['More', 'Armor Crit Damage', 'Beasts', 'Health', 'Less'])
+    expect(sides.spirits).toEqual(['More', 'Actions Dodge', 'Spirits', 'Damage Health', 'Less'])
+    for (const [pool, pills] of Object.entries(sides)) expect(pills.length === 5 && pills.every(Boolean), pool).toBe(true)
     expect(JSON.stringify(choices)).not.toMatch(/boss/i)
   })
 

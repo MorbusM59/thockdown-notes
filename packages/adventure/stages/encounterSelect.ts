@@ -27,6 +27,7 @@
 
 import { regionOf } from '../content'
 import type { JsonObject } from '../core/json'
+import { joinPills } from '@thockdown/interaction/escapeMenu/narrationMarkup'
 import type { StageContext, StageModule } from '../core/stage'
 import { ENCOUNTER_TRACKS, monsterPools, buildEncounterOffers, fixedTypeAt, LEVEL_ENCOUNTER_COUNT, mostSelectedEncounterPool, trackChoicesFor } from '../model/encounterOffers'
 import { poolTendencies, speciesInPool } from '../model/poolTraits'
@@ -92,15 +93,20 @@ type Track = (typeof ENCOUNTER_TRACKS)[number]
 
 /**
  * What following a track means: what its monsters tend to have more of and
- * less of, in glyphs. A host with room for one line reads `lines`.
+ * less of, in glyphs, either side of the track's own icon.
  */
 function trackPreview(track: Track, context: StageContext) {
   const species = speciesInPool(context.content.species, track.id)
   const { up, down } = poolTendencies(species)
   return {
     title: `Track ${track.label}`,
-    lines: [`[fa-solid fa-up-long|more] ${up.join(' ')}`, `[fa-solid fa-down-long|less] ${down.join(' ')}`],
-    balance: { icon: track.icon, up, down },
+    lines: [],
+    preview: {
+      entry: joinPills([
+        '[fa-solid fa-up-long|More]', up.join(' '), `[${track.icon}|${track.label}]`, down.join(' '), '[fa-solid fa-down-long|Less]',
+      ]),
+      mirrored: true,
+    },
   }
 }
 

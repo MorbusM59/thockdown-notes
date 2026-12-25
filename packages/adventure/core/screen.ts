@@ -17,24 +17,17 @@
 //     actually does, with numbers computed live rather than written down in
 //     advance (see model/modifiers.ts).
 
-interface ChoiceOption {
-  name: string
-  icon: string
-  lines: string[]
-}
-
 /** Details for the currently selected choice. */
 export interface ChoiceDetail {
   title: string
   /** One line per effect. Already rendered into words, already accurate. */
   lines: string[]
-  /** What the choice brings more of and less of, as glyphs in narration markup, either side of its own icon. */
-  balance?: { icon: string; up: string[]; down: string[] }
-  /** Expanded details for hosts with room below the ring and a separate comparison panel. */
+  /** The choice at a glance, as pills; see `EscapeMenuCellDetail`'s. */
+  preview?: { entry: string; mirrored?: boolean }
+  /** Expanded details for hosts with room below the ring and a separate panel for readouts. */
   split?: {
     lines: string[]
     more?: string[]
-    comparison?: readonly [ChoiceOption, ChoiceOption]
     readouts: { key: string; icon: string; label: string; value: string }[]
   }
   /**

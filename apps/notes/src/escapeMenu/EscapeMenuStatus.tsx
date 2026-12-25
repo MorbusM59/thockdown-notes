@@ -4,7 +4,6 @@ import { usePillStripScroll } from '../shared/usePillStripScroll'
 import { typingSoundManager } from '../sound/TypingSoundManager'
 import { TAB_KEY_VOICE } from '../sound/keyVoices'
 import { chapterBarRowsFor, nextChapterBarFit, type ChapterBarFit } from './chapterBarRows'
-import { ChoiceBalance } from '@thockdown/interaction/escapeMenu/ChoiceBalance'
 import { NarrationSpans } from '@thockdown/interaction/escapeMenu/NarrationSpans'
 import { DETAIL_SEPARATOR, narrationPills, narrationText, parseNarration } from '@thockdown/interaction/escapeMenu/narrationMarkup'
 import type { EscapeMenuCellDetail, EscapeMenuChromeMeter, EscapeMenuChromePill,
@@ -98,7 +97,7 @@ function ReadoutGroup({ entries, label, side }: { entries: EscapeMenuReadout[]; 
  * `is-inert` is the one difference from a chapter pill: a chapter pill is
  * something you press, and every gesture a mode has is in the ring.
  */
-function EscapeMenuNarrationPill({ line, detail }: { line: string; detail: readonly string[] }) {
+function EscapeMenuNarrationPill({ line, detail, isPreview }: { line: string; detail: readonly string[]; isPreview: boolean }) {
   // The pill shows the LINE; anything behind it is the arithmetic, and lands
   // in the tooltip under the words (narrationMarkup.ts's `narrationPills`).
   const words = narrationOf(line)
@@ -113,7 +112,7 @@ function EscapeMenuNarrationPill({ line, detail }: { line: string; detail: reado
     // that stands for several things -- the charm pill, which is one glyph
     // and a count -- can say which ones.
     <span
-      className="tag-pill escape-menu-narration is-inert"
+      className={`tag-pill escape-menu-narration is-inert${isPreview ? ' is-preview' : ''}`}
       aria-label={words}
       data-tooltip={[words, ...detail].join('\n')}
     >
@@ -122,39 +121,9 @@ function EscapeMenuNarrationPill({ line, detail }: { line: string; detail: reado
   )
 }
 
-/** The highlighted choice is independent of the result being reviewed. */
+/** The highlighted choice in words, below the ring. One with a `preview` is shown on the bar instead (EscapeMenuChromeBarRow). */
 export function EscapeMenuChoicePreview({ detail }: { detail: EscapeMenuCellDetail }) {
-  if (detail.comparison) {
-    const [held, incoming] = detail.comparison
-    const effects = (option: typeof held, action: 'Gain' | 'Drop') => (
-      <div className="escape-menu-swap-effects" role="group" aria-label={`${action} ${option.name}`}>
-        <strong>
-          <span className={option.icon} aria-hidden="true" />
-          {option.name}
-        </strong>
-        <NarrationSpans line={option.lines.join(DETAIL_SEPARATOR)} />
-      </div>
-    )
-    return (
-      <div className="escape-menu-choice-preview">
-        <div className="tag-pill escape-menu-choice-detail escape-menu-swap is-inert" role="status">
-          {effects(incoming, 'Gain')}
-          <div className="escape-menu-swap-icons" aria-hidden="true">
-            <span className="fa-solid fa-right-to-bracket fa-rotate-90" />
-            <span className="fa-solid fa-right-from-bracket fa-rotate-90" />
-          </div>
-          {effects(held, 'Drop')}
-        </div>
-      </div>
-    )
-  }
-  if (detail.balance) {
-    return (
-      <div className="escape-menu-choice-preview">
-        <ChoiceBalance balance={detail.balance} pillClass="tag-pill escape-menu-choice-detail is-inert" />
-      </div>
-    )
-  }
+  if (detail.preview) return null
   const lines = detail.lines.filter(line => line.trim())
   if (!lines.length) return null
   return (
@@ -171,11 +140,15 @@ export function EscapeMenuChoicePreview({ detail }: { detail: EscapeMenuCellDeta
   )
 }
 
-/** The middle well pages through whole actions. Horizontal scrolling
- * remains available for a single action wider than the well. */
-export function EscapeMenuChromeBarRow({ status, comparison }: {
+/**
+ * The middle well pages through whole actions, newest first, and the
+ * highlighted choice's preview, where it has one, is the page before them.
+ * Horizontal scrolling remains available for a page wider than the well.
+ */
+export function EscapeMenuChromeBarRow({ status, comparison, preview }: {
   status: EscapeMenuModeChrome
   comparison?: EscapeMenuReadout[]
+  preview?: EscapeMenuCellDetail['preview']
 }) {
   const { history, chapterReadouts } = status
   const trailing = comparison ?? chapterReadouts?.trailing ?? []
@@ -220,15 +193,18 @@ export function EscapeMenuChromeBarRow({ status, comparison }: {
       delete node.dataset.rows
     }
   }, [playerCount, enemyCount])
-  const [cursor, setCursor] = useState({ history, index: 0 })
-  const index = cursor.history === history ? cursor.index : 0
-  const entries = history?.[index - 1] ?? status.narration
+  const previewEntry = preview?.entry
+  const [cursor, setCursor] = useState({ history, previewEntry, index: 0 })
+  const index = cursor.history === history && cursor.previewEntry === previewEntry ? cursor.index : 0
+  const pages = [...(previewEntry ? [[previewEntry]] : []), status.narration, ...(history ?? [])]
+  const entries = pages[index] ?? status.narration
+  const isPreview = previewEntry !== undefined && index === 0
+  const oldest = pages.length - 1
   const strip = usePillStripScroll(JSON.stringify(entries))
   useEffect(() => {
     const node = row.current
     if (!node || !history) return
     const wheel = createWheelNotchState()
-    const oldest = history.length
     // Capture before the ordinary pill strip translates vertical wheel to horizontal.
     function browse(event: WheelEvent) {
       if (!(event.target instanceof Element) || !event.target.closest('.chapter-narration-well')) return
@@ -238,17 +214,17 @@ export function EscapeMenuChromeBarRow({ status, comparison }: {
       const step = -resolveWheelEventUnits(event, wheel, event.timeStamp)
       if (!step) return
       setCursor(previous => {
-        const current = previous.history === history ? previous.index : 0
-        return { history, index: Math.max(0, Math.min(oldest, current + step)) }
+        const current = previous.history === history && previous.previewEntry === previewEntry ? previous.index : 0
+        return { history, previewEntry, index: Math.max(0, Math.min(oldest, current + step)) }
       })
     }
     node.addEventListener('wheel', browse, { capture: true, passive: false })
     return () => node.removeEventListener('wheel', browse, true)
-  }, [history])
+  }, [history, previewEntry, oldest])
   useEffect(() => {
     const display = row.current?.querySelector('.chapter-bar-display')
     if (display) display.scrollLeft = 0
-  }, [history, index])
+  }, [history, previewEntry, index])
   return (
     <div className="chapter-bar-row" ref={row}>
       <div className="escape-menu-vitals-ruler" ref={ruler} aria-hidden="true"><div /></div>
@@ -256,7 +232,7 @@ export function EscapeMenuChromeBarRow({ status, comparison }: {
       <div className="chapter-tab-mode-shell chapter-narration-well">
         <div className={`chapter-bar-scroll-shell${strip.fadeClassName}`}>
           <div
-            className="chapter-bar-display"
+            className={`chapter-bar-display${isPreview && preview?.mirrored ? ' escape-menu-mirrored' : ''}`}
             role="status"
             aria-live="polite"
             aria-label={`${status.title} narration`}
@@ -264,7 +240,7 @@ export function EscapeMenuChromeBarRow({ status, comparison }: {
             onScroll={strip.onScroll}
           >
             {entries.flatMap(narrationPills).map(({ line, detail }, index) => (
-              <EscapeMenuNarrationPill key={`${index}:${line}`} line={line} detail={detail} />
+              <EscapeMenuNarrationPill key={`${index}:${line}`} line={line} detail={detail} isPreview={isPreview} />
             ))}
           </div>
         </div>

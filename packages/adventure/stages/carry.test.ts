@@ -5,9 +5,10 @@ import { buildContext } from '../core/director'
 import { createdRun, DEPS, NOW, withVectors } from '../testing/run'
 import { NO_ARMOR, totalArmor } from '../model/armor'
 import { applyEffects, emptySave } from '../model/gameState'
-import { describeModifier, resolveProfile } from '../model/modifiers'
+import { describeModifier, resolveProfile, type Modifier } from '../model/modifiers'
 import { createStatBlock } from '../model/stats'
 import type { StageContext } from '../core/stage'
+import { narrationPills, narrationText, parseNarration } from '@thockdown/interaction/escapeMenu/narrationMarkup'
 import { DROP_CANCEL, dropChoices, dropEffects } from './carry'
 
 const CATALOG = catalogFor(THOCKQUEST, 0)
@@ -52,26 +53,27 @@ describe('the question when your hands are full', () => {
       const to = totalArmor(after.armor)
       expect(all.filter((line) => line.startsWith('Armor ') && line.includes('→')))
         .toEqual(from === to ? [] : [`Armor ${from} → ${to}`])
-      expect(all).toContain(`Gain ${incoming.name}`)
       if (from !== to) changed += 1
     }
     expect(changed > 0).toBe(wearsArmor)
     expect(JSON.stringify(save)).toBe(original)
   })
 
-  it.each(['item', 'trait'] as const)('compares the held %s with its replacement on desktop', kind => {
-    const context = buildContext(createdRun(), DEPS)
-    const held = context.held.find(modifier => modifier.kind === kind)!
-    const pool = kind === 'item' ? context.items : context.traits
-    const incoming = pool.find(modifier => !context.held.includes(modifier))!
-    const choices = dropChoices(context, kind, incoming.id)
-    const preview = choices[0].detail!.split!
-    expect(preview.comparison).toEqual([held, incoming].map(modifier => ({
-      name: modifier.name, icon: modifier.icon, lines: describeModifier(modifier, context.describe),
-    })))
-    expect(preview.lines).toEqual([])
-    expect(preview.more).toEqual([])
-    expect(choices.at(-1)?.detail?.split).toBeUndefined()
+  it.each(['item', 'trait'] as const)('shows the %s gained and the one given up as six pills, in either style', kind => {
+    const verbose = buildContext(createdRun(), DEPS)
+    const incoming = (kind === 'item' ? verbose.items : verbose.traits).find(modifier => !verbose.held.includes(modifier))!
+    for (const describe of ['concise', 'verbose'] as const) {
+      const context: StageContext = { ...verbose, describe }
+      const held = context.held.find(modifier => modifier.kind === kind)!
+      const choices = dropChoices(context, kind, incoming.id)
+      const pills = narrationPills(choices[0].detail!.preview!.entry)
+      const words = pills.map(({ line }) => narrationText(parseNarration(line)))
+      const effects = (modifier: Modifier) => describeModifier(modifier, 'concise').map(line => narrationText(parseNarration(line))).join(' | ')
+      expect(words).toEqual([`Gain ${incoming.name}`, effects(incoming), 'Gain', 'Lose', effects(held), `Lose ${held.name}`])
+      expect(pills[1].detail).toEqual(describe === 'verbose' ? describeModifier(incoming, 'verbose') : [])
+      expect(pills[2].detail).toEqual(choices[0].detail!.lines)
+      expect(choices.at(-1)?.detail?.preview).toBeUndefined()
+    }
   })
 
   it('names the ACT, and the act differs by kind', () => {

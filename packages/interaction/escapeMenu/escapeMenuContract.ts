@@ -27,12 +27,6 @@
 // panel's own, which is what keeps a mode from having to reimplement the
 // dial to be usable.
 
-interface EscapeMenuComparisonSide {
-  name: string
-  icon: string
-  lines: string[]
-}
-
 /**
  * What one cell would DO, shown while that cell is the one you are about to
  * activate.
@@ -48,10 +42,13 @@ interface EscapeMenuComparisonSide {
  * tech and the tooltip need the lines attributed to something.
  */
 export interface EscapeMenuCellDetail {
-  /** Currently held option followed by its proposed replacement. */
-  comparison?: readonly [EscapeMenuComparisonSide, EscapeMenuComparisonSide]
-  /** What the choice brings more of and less of, as glyphs in narration markup, either side of its own icon (`ChoiceBalance`), in place of `lines`. */
-  balance?: { icon: string; up: string[]; down: string[] }
+  /**
+   * The choice at a glance: ONE NARRATION ENTRY (narrationMarkup.ts) whose
+   * pills stand in one row where the narration does, while this cell is the
+   * one you are about to activate. `mirrored` is for five pills read outward
+   * from the middle one: the second and the fourth are equally wide.
+   */
+  preview?: { entry: string; mirrored?: boolean }
   /** Live comparison figures for the trailing chapter panel while this cell is selected. */
   readouts?: EscapeMenuReadout[]
   title: string

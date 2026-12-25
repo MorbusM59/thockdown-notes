@@ -637,7 +637,7 @@ export const SectionEditorArea = memoWithStableCallbacks(function SectionEditorA
       </aside>
       <div className={`chapter-panel${isChapterPanelOpen ? ' is-open' : ''}`} aria-hidden={!isChapterPanelOpen}>
         {modeStatus ? (
-          <EscapeMenuChromeBarRow status={modeStatus} comparison={activeRingCellDetail?.readouts} />
+          <EscapeMenuChromeBarRow status={modeStatus} comparison={activeRingCellDetail?.readouts} preview={activeRingCellDetail?.preview} />
         ) : shownImageId ? (
           <ImageTagBar imageId={shownImageId} />
         ) : activeNoteId && menuIdentityNoteId ? (

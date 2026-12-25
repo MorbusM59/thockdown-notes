@@ -2750,16 +2750,26 @@ placed at 5, 9 and 10 and the level advancing after ten.
      separate kill pill they were handed is deleted.
 
      **A track shows what its monsters tend to have more of and less of**, as
-     five pills of one height: an up arrow, the glyphs of what is increased,
-     the track's own icon, the glyphs of what is decreased, a down arrow. The
-     glyphs stand in two rows, filled a column at a time, both sides as wide as
-     the fuller one (`model/poolTraits.ts`'s `poolTendencies`, drawn by
-     `ChoiceBalance` in both apps). It never says what boss it leads to. A pool
-     tends one way where a quarter of its species do, those going the other
-     way taken off; how far one goes is not weighed. The rule that the most tracked pool supplies the
-     bosses is unchanged. The verbose wording names no owner any more ("of
+     five pills in one row: an up arrow, the glyphs of what is increased, the
+     track's own icon, the glyphs of what is decreased, a down arrow
+     (`model/poolTraits.ts`'s `poolTendencies`). It never says what boss it leads
+     to. A pool tends one way where a quarter of its species do, those going
+     the other way taken off; how far one goes is not weighed. The rule that
+     the most tracked pool supplies the bosses is unchanged. The verbose wording names no owner any more ("of
      misses", "on the first action of a round"), because the same words
      describe a region's monsters.
+
+     **An exchange is six pills**: the icon of what is gained, its effects, the
+     arrow in, the arrow out, the effects of what is given up, its icon
+     (`stages/carry.ts`'s `swapPreview`). The effects are concise in either
+     style, the explanation and the figures it changes behind the pills.
+
+     **Both are a cell's `preview`**: one narration entry, drawn by whatever
+     draws the narration, on the desktop in the chapter bar while the ring
+     sits on the cell. It is dashed, having not happened, and is the page
+     before the narration in the well's history, so the wheel reaches what it
+     covers. It takes the enemy's empty box where it needs the width. The
+     phone draws the same pills under the choice.
 
      **A glyph never makes a pill taller**: `.escape-menu-narration-icon`'s
      box is exactly one line of the text (`interaction.css`), so a pill with

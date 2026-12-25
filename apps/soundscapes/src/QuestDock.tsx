@@ -33,7 +33,7 @@ import { AUTO_ADVANCE_LABELS, AUTO_ADVANCE_SCOPES, type AutoAdvanceScope } from 
 import { STAT_ICONS, STAT_KEYS, STAT_LABELS } from '@thockdown/adventure/model/stats'
 import type { EscapeMenuCell, EscapeMenuModeChrome } from '@thockdown/interaction/escapeMenu/escapeMenuContract'
 import { NarrationSpans } from '@thockdown/interaction/escapeMenu/NarrationSpans'
-import { DETAIL_SEPARATOR } from '@thockdown/interaction/escapeMenu/narrationMarkup'
+import { DETAIL_SEPARATOR, narrationPills } from '@thockdown/interaction/escapeMenu/narrationMarkup'
 
 export type QuestPage = 'adventure' | 'items' | 'traits' | 'character' | 'progress' | 'help'
 
@@ -262,6 +262,10 @@ export function QuestDock({ status, current, page, onPage, fold, onFold, index, 
   const openChoices = fold === 'stats' ? stats : fold === 'limits' ? limits : []
   const openToggle = fold === 'stats' ? 'leadLower' : 'trailLower'
 
+  // The choice in one line: its words, or its pills where it is glyphs alone.
+  const detail = current?.detail
+  const glance = detail?.lines.length || !detail?.preview ? detail?.lines ?? [] : narrationPills(detail.preview.entry).map(({ line }) => line)
+
   return (
     <div className="soundkeeper-dashboard-dock quest-dock" role="group" aria-label="ThockQuest">
       {bar('fame', 'fame', DOCK.leadSlider)}
@@ -316,7 +320,7 @@ export function QuestDock({ status, current, page, onPage, fold, onFold, index, 
 
       <div className="options-curve-cell options-curve-display soundkeeper-dock-sources" style={DOCK.line}>
         <span>
-          {current?.detail?.lines.map((line, at) => (
+          {glance.map((line, at) => (
             <span key={at}>{at > 0 ? DETAIL_SEPARATOR : null}<NarrationSpans line={line} /></span>
           ))}
         </span>

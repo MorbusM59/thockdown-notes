@@ -16,7 +16,6 @@ import { sanitizeGameSave } from '@thockdown/adventure/save'
 import { useAdventureEscapeMenu } from '@thockdown/adventure/useAdventureEscapeMenu'
 import type { EscapeMenuMode } from '@thockdown/interaction/escapeMenu/escapeMenuContract'
 import { narrationPills, narrationText, parseNarration } from '@thockdown/interaction/escapeMenu/narrationMarkup'
-import { ChoiceBalance } from '@thockdown/interaction/escapeMenu/ChoiceBalance'
 import { NarrationSpans } from '@thockdown/interaction/escapeMenu/NarrationSpans'
 import { CHIP } from '@thockdown/visualizer/soundkeeper/dockPieces'
 import { DividerEntry } from './DividerEntry'
@@ -236,8 +235,8 @@ function QuestDashboard({ mode, save, commit, failed, onLeave, backRef }: {
           {current && <OptionsFixedSection heading="Choices" iconClass="fa-circle-dot">
             <div aria-live="polite">
               <DividerEntry icon={current.icon} title={current.label}>
-                {current.detail?.balance ? <ChoiceBalance balance={current.detail.balance} pillClass="quest-pill" />
-                  : <Lines lines={[...(current.detail?.lines ?? []), ...(current.detail?.more ?? [])]} />}
+                {current.detail?.preview && <Pills pills={narrationPills(current.detail.preview.entry)} mirrored={current.detail.preview.mirrored} />}
+                <Lines lines={[...(current.detail?.lines ?? []), ...(current.detail?.more ?? [])]} />
               </DividerEntry>
             </div>
             <div className="quest-choices" role="group" aria-label="Choices">
@@ -289,9 +288,9 @@ function Lines({ lines }: { lines: readonly string[] | undefined }) {
 type Pill = ReturnType<typeof narrationPills>[number]
 
 /** One entry of the story: a line of prose as it is, an action as who acted and each thing that came of it. */
-function Pills({ pills }: { pills: readonly Pill[] }) {
+function Pills({ pills, mirrored }: { pills: readonly Pill[]; mirrored?: boolean }) {
   if (pills.length === 1) return <Line line={pills[0].line} />
-  return <div className="quest-pills">{pills.map(({ line }, i) => <div key={i} className="quest-pill"><Line line={line} /></div>)}</div>
+  return <div className={`quest-pills${mirrored ? ' escape-menu-mirrored' : ''}`}>{pills.map(({ line }, i) => <div key={i} className="quest-pill"><Line line={line} /></div>)}</div>
 }
 
 /** The arithmetic behind an entry. Several pills with some are told apart by the pill each belongs to. */

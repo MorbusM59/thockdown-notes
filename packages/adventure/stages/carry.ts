@@ -21,6 +21,7 @@
 // be able to disagree about what happens when the hands are full.
 
 import type { Choice } from '../core/screen'
+import { DETAIL_SEPARATOR, joinPills, withDetail } from '@thockdown/interaction/escapeMenu/narrationMarkup'
 import type { Effect } from '../model/effects'
 import type { StageContext } from '../core/stage'
 import { carryLimit, holdingsOfKind } from '../model/gameState'
@@ -28,31 +29,37 @@ import { describeModifier, type Modifier, type ModifierKind } from '../model/mod
 import { profileChanges } from './profileChanges'
 
 /**
- * How many of an exchange's changes the bar shows; the tooltip has them all.
- * One, because two do not fit beside the question (choiceWidth.contract.test.ts).
+ * What giving one up for the other comes to: what is gained and what is
+ * dropped as pills, the two arrows between them, and the figures the exchange
+ * changes. The pills are concise in either style; a reader who asked for the
+ * explanation has it behind them. Exported for choiceWidth.contract.test.ts.
  */
-const CHANGES_SHOWN = 1
-
-/** What giving one up for the other comes to. Exported for choiceWidth.contract.test.ts. */
 export function swapPreview(context: StageContext, kind: ModifierKind, outgoingId: string, incomingId: string) {
   const outgoing = context.catalog.get(outgoingId)
   const incoming = context.catalog.get(incomingId)
   const effects = dropEffects(kind, DROP_PREFIX + outgoingId, incomingId)
   const found = effects && profileChanges(context, effects)
   if (!found || !incoming || !outgoing) return null
-  const option = (modifier: Modifier) => ({
-    name: modifier.name, icon: modifier.icon, lines: describeModifier(modifier, context.describe),
-  })
-  const comparison = [option(outgoing), option(incoming)] as const
   const changes = [...found.health, ...found.armor, ...found.derived, ...found.stats]
+  const explained = (modifier: Modifier) => (context.describe === 'verbose' ? describeModifier(modifier, 'verbose') : [])
+  const effectsOf = (modifier: Modifier) =>
+    withDetail(describeModifier(modifier, 'concise').join(DETAIL_SEPARATOR), explained(modifier))
   return {
-    split: { comparison, lines: [], more: [], readouts: [] },
-    lines: changes.length > 0 ? changes.slice(0, CHANGES_SHOWN) : ['Compare effects'],
-    more: [
-      ...changes.slice(CHANGES_SHOWN),
-      `Lose ${outgoing.name}`, ...comparison[0].lines,
-      `Gain ${incoming.name}`, ...comparison[1].lines,
-    ],
+    preview: {
+      entry: joinPills([
+        `[${incoming.icon}|Gain ${incoming.name}]`,
+        effectsOf(incoming),
+        withDetail('[fa-solid fa-right-to-bracket fa-rotate-90|Gain]', changes),
+        withDetail('[fa-solid fa-right-from-bracket fa-rotate-270|Lose]', changes),
+        effectsOf(outgoing),
+        `[${outgoing.icon}|Lose ${outgoing.name}]`,
+      ]),
+    },
+    lines: changes,
+    more: [incoming, outgoing].flatMap((modifier) => {
+      const lines = explained(modifier)
+      return lines.length > 0 ? [`**${modifier.name}**`, ...lines] : []
+    }),
   }
 }
 

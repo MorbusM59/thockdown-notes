@@ -49,6 +49,7 @@
 
 import { describe, expect, it } from 'vitest'
 import { CHAPTER_BAR_METRICS, stripWidth } from './chapterBarWidth'
+import { narrationPills } from '@thockdown/interaction/escapeMenu/narrationMarkup'
 import { THOCKQUEST, catalogFor } from '@thockdown/adventure/content'
 import { describeModifier } from '@thockdown/adventure/model/modifiers'
 import { describeBuild, MONSTER_TYPE_WORD } from '@thockdown/adventure/model/vectors'
@@ -56,7 +57,7 @@ import { CREATION_NARRATION, moveNameLines, speciesPreview } from '@thockdown/ad
 import { REGION_SELECT_NARRATION } from '@thockdown/adventure/stages/regionSelect'
 import { omenLeadIn, restLines } from '@thockdown/adventure/stages/encounterSelect'
 import { moreToSearch } from '@thockdown/adventure/stages/loot'
-import { dropNarration, swapPreview } from '@thockdown/adventure/stages/carry'
+import { swapPreview } from '@thockdown/adventure/stages/carry'
 import { pointsWaiting } from '@thockdown/adventure/stages/statPoints'
 import { buildContext, currentScreen, enterInterlude } from '@thockdown/adventure/core/director'
 import { applyEffects } from '@thockdown/adventure/model/gameState'
@@ -134,7 +135,9 @@ describe('choice previews fit the chapter bar at the reference layout', () => {
     for (let might = 0; might <= 20; might += 1) expect(fits(OMEN_LEAD_IN, restLines(omenHealAmount(might))), `Might ${might}`).toBe(true)
   })
 
-  it('fits what every exchange comes to beside the question, whatever is given up', () => {
+  // Both sides of an exchange rarely fit at once: what is gained is first and
+  // fits whole; what is given up is named by the ring and may need the scroll.
+  it('fits what every exchange gains, its icon, effects and arrow', () => {
     const over = new Set<string>()
     for (const kind of ['item', 'trait'] as const) {
       const context = buildContext(createdRun(), DEPS)
@@ -142,8 +145,8 @@ describe('choice previews fit the chapter bar at the reference layout', () => {
       const held = context.held.find((modifier) => modifier.kind === kind)!
       for (const incoming of all) {
         if (incoming.id === held.id) continue
-        const preview = swapPreview(context, kind, held.id, incoming.id)!
-        if (!fits(dropNarration(incoming.name), preview.lines)) over.add(`${incoming.id}: ${preview.lines.join(' | ')}`)
+        const gained = narrationPills(swapPreview(context, kind, held.id, incoming.id)!.preview.entry).slice(0, 3).map(({ line }) => line)
+        if (stripWidth(gained, []) > STRIP) over.add(`${incoming.id}: ${gained[1]}`)
       }
     }
     expect([...over]).toEqual([])

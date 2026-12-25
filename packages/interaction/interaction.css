@@ -1511,43 +1511,18 @@
   vertical-align: top;
 }
 
-/* What a choice brings more of and less of (escapeMenu/ChoiceBalance.tsx):
-   five pills as tall as one another, which is two rows of glyphs. A mark
-   stands over both rows at twice a glyph's size. */
-.escape-menu-balance {
-  --balance-cell: 1.5em;
-  display: flex;
-  justify-content: center;
-  align-items: stretch;
-  gap: var(--spacing-regular);
-}
-
-.escape-menu-balance > div {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  margin: 0;
-  padding: var(--spacing-small) var(--spacing-regular);
-}
-
-.escape-menu-balance > .escape-menu-balance-mark > span {
-  min-width: 1.25em;
-  font-size: 2em;
-  line-height: 1;
-  text-align: center;
-}
-
-/* Filled a column at a time; both sides keep the fuller one's width. */
-.escape-menu-balance-glyphs {
+/* A preview's five pills read outward from the middle one, which stays in the
+   middle: the two either side of it are as wide as the wider, where there is
+   room, and never narrower than what they hold. */
+.escape-menu-mirrored.escape-menu-mirrored {
   display: grid;
-  grid-template-rows: repeat(2, var(--balance-cell));
-  grid-auto-flow: column;
-  grid-auto-columns: var(--balance-cell);
-  place-content: center;
-  place-items: center;
-  width: calc(var(--balance-columns) * var(--balance-cell));
+  grid-template-columns: auto minmax(max-content, 1fr) auto minmax(max-content, 1fr) auto;
+  width: max-content;
+  max-width: 100%;
+  margin-inline: auto;
 }
 
-.escape-menu-balance-glyphs > :only-child {
-  grid-row: span 2;
+.escape-menu-mirrored > * {
+  justify-content: center;
+  text-align: center;
 }
