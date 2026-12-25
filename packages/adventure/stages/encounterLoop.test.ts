@@ -283,23 +283,16 @@ describe('the level counts to ten', () => {
     expect(new Set(ways.map((choice) => choice.id)).size).toBe(2)
   })
 
-  it('says what the monsters of a track bring to a fight, and nothing about the boss', () => {
+  it('says what the monsters of a track tend to have more and less of, and nothing about the boss', () => {
     const base = atEncounter(4)
-    const [undead, spirits] = encounterSelectStage.present({ trackIds: ['undead', 'spirits'] }, base).choices
-    expect(spirits.detail?.lines).toEqual(['All: low Damage, low Health'])
-    expect(undead.detail?.lines[0]).toMatch(/^Often: low Health/)
-    // Every monster of the pool by name, with everything it does.
-    const words = (lines: readonly string[] = []) => lines.map((line) => narrationText(parseNarration(line)))
-    expect(words(undead.detail?.more).map((line) => line.split(' ')[0])).toEqual(['Wraith', 'Ghoul', 'Shade', 'Lich'])
-    expect(words(spirits.detail?.split?.lines)).toEqual(['All: low Damage, low Health', 'Imp +75% Actions', 'Wisp +60% to Dodge'])
-    expect(JSON.stringify([undead, spirits])).not.toMatch(/boss/i)
-  })
-
-  it('leads every monster with something it is good at, which is what sets it apart', () => {
-    for (const species of THOCKQUEST.species.filter((one) => !one.playable)) {
-      const first = species.effects[0]
-      expect('percent' in first ? first.percent : 'amount' in first ? first.amount : 0, species.id).toBeGreaterThan(0)
-    }
+    const pools = ['beasts', 'humanoids', 'undead', 'spirits', 'constructs', 'aberrations']
+    const choices = pools.map((pool) => encounterSelectStage.present({ trackIds: [pool] }, base).choices[0])
+    const words = (line = '') => narrationText(parseNarration(line))
+    const sides = Object.fromEntries(choices.map(({ id, detail }) => [id.split(':')[1], [words(detail?.balance?.up), words(detail?.balance?.down)]]))
+    expect(sides.beasts).toEqual(['Armor Crit Damage', 'Health'])
+    expect(sides.spirits).toEqual(['Actions Dodge', 'Damage Health'])
+    for (const [pool, [up, down]] of Object.entries(sides)) expect(up && down, pool).toBeTruthy()
+    expect(JSON.stringify(choices)).not.toMatch(/boss/i)
   })
 
   it("offers only as many track choices as the player's perception allows", () => {

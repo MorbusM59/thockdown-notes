@@ -9,7 +9,7 @@ import { activeGame, emptySave, type GameSave } from '../model/gameState'
 import { ROOT_STAGE_ID, STAGES } from '.'
 import { narrationPills, narrationText, parseNarration } from '@thockdown/interaction/escapeMenu/narrationMarkup'
 import { addStats, createStatBlock } from '../model/stats'
-import { actionEntry, blowEvents, counterEvent, killEntry, monsterBlowEvent, playerBlowEvent, statusPill } from './combatLog'
+import { actionEntry, blowEvents, counterEvent, fatalEntry, monsterBlowEvent, playerBlowEvent, statusPill } from './combatLog'
 import { defencesOffered, type Blow, type Defence } from '../model/combat'
 import { defenceRank } from './combat'
 import { monsterDetail } from './encounter'
@@ -81,41 +81,41 @@ describe('a combat pill', () => {
   const answered = (defence: Defence, blow: Blow | null, escaped = false) =>
     actionEntry('monster', monsterOf('regular'), [monsterBlowEvent(defence, blow, escaped)])
 
-  it('says who acts once, on the left, then each event with no side on it', () => {
+  it('says who acts on the left and at whom on the right, once, with each event between them', () => {
     const entry = actionEntry('player', monsterOf('regular'), blowEvents([HIT, { ...HIT, crit: true, damage: 16 }, MISS], playerBlowEvent), 'Flurry')
-    expect(pillsOf(entry)).toEqual(['you', 'hit 8', 'hit 16', 'missed'])
-    expect(glyphs(entry)).toEqual(['fa-solid fa-user-shield', 'fa-solid fa-gavel', 'fa-solid fa-burst', 'fa-solid fa-wind'])
+    expect(pillsOf(entry)).toEqual(['you', 'hit 8', 'hit 16', 'missed', 'it'])
+    expect(glyphs(entry)).toEqual(['fa-solid fa-user-shield', 'fa-solid fa-gavel', 'fa-solid fa-burst', 'fa-solid fa-wind', 'fa-solid fa-skull'])
     // The move is one fact about the action, so it is named once.
-    expect(narrationPills(entry).map(({ detail }) => detail.includes('Flurry'))).toEqual([true, false, false, false])
+    expect(narrationPills(entry).map(({ detail }) => detail.includes('Flurry'))).toEqual([true, false, false, false, false])
   })
 
   it('carries NO number on a miss, so nothing reads as a quantity', () => {
     expect(figures(attack(MISS))).toEqual([])
-    expect(glyphs(attack(MISS))).toEqual(['fa-solid fa-user-shield', 'fa-solid fa-wind'])
+    expect(glyphs(attack(MISS))).toEqual(['fa-solid fa-user-shield', 'fa-solid fa-wind', 'fa-solid fa-skull'])
   })
 
   it('leads with the monster when the monster is the one swinging, a boss as something else than a bigger skull', () => {
-    expect(glyphs(answered('defend', HIT))).toEqual(['fa-solid fa-skull', 'fa-solid fa-shield'])
-    expect(glyphs(actionEntry('monster', monsterOf('boss'), []))).toEqual(['fa-solid fa-dragon'])
+    expect(glyphs(answered('defend', HIT))).toEqual(['fa-solid fa-skull', 'fa-solid fa-shield', 'fa-solid fa-user-shield'])
+    expect(glyphs(actionEntry('monster', monsterOf('boss'), []))).toEqual(['fa-solid fa-dragon', 'fa-solid fa-user-shield'])
   })
 
   it('reads from whoever is SWINGING -- a blow that beat a block is not a block', () => {
-    expect(pillsOf(answered('defend', HIT))).toEqual(['it', 'got through 8'])
-    expect(pillsOf(answered('defend', MISS))).toEqual(['it', 'missed'])
-    expect(pillsOf(answered('dodge', { ...MISS, dodged: true }))).toEqual(['it', 'was dodged'])
-    expect(pillsOf(answered('flee', null, true))).toEqual(['it', 'lost'])
+    expect(pillsOf(answered('defend', HIT))).toEqual(['it', 'got through 8', 'you'])
+    expect(pillsOf(answered('defend', MISS))).toEqual(['it', 'missed', 'you'])
+    expect(pillsOf(answered('dodge', { ...MISS, dodged: true }))).toEqual(['it', 'was dodged', 'you'])
+    expect(pillsOf(answered('flee', null, true))).toEqual(['it', 'lost', 'you'])
   })
 
   it('shows a counter in the entry of the action it answers, under the reply arrow', () => {
     const entry = (blow: Blow) => actionEntry('monster', monsterOf('regular'), [monsterBlowEvent('defend', HIT, false), counterEvent(blow, 'Riposte')])
-    expect(glyphs(entry(HIT))).toEqual(['fa-solid fa-skull', 'fa-solid fa-shield', 'fa-solid fa-reply'])
-    expect(pillsOf(entry({ ...HIT, damage: 5 })).at(-1)).toBe('countered 5')
-    expect(pillsOf(entry(MISS)).at(-1)).toBe('counter missed')
+    expect(glyphs(entry(HIT))).toEqual(['fa-solid fa-skull', 'fa-solid fa-shield', 'fa-solid fa-reply', 'fa-solid fa-user-shield'])
+    expect(pillsOf(entry({ ...HIT, damage: 5 })).at(-2)).toBe('countered 5')
+    expect(pillsOf(entry(MISS)).at(-2)).toBe('counter missed')
   })
 
   it('puts the thorns a blow drew right behind that blow', () => {
     expect(pillsOf(actionEntry('player', monsterOf('regular'), blowEvents([{ ...HIT, recoil: 2 }, HIT], playerBlowEvent))))
-      .toEqual(['you', 'hit 8', 'thorns 2', 'hit 8'])
+      .toEqual(['you', 'hit 8', 'thorns 2', 'hit 8', 'it'])
   })
 
   it('opens a round mirrored around the clash, each side outward from it', () => {
@@ -323,10 +323,18 @@ describe('what the ring opens on', () => {
 })
 
 describe('the blow that ended it', () => {
-  it('reads in the same shape every other action does', () => {
-    const entry = killEntry(monsterOf('regular'), 12)
-    expect(glyphs(entry)).toEqual(['fa-solid fa-user-shield', 'fa-solid fa-cross'])
-    expect(pillsOf(entry)).toEqual(['you', 'killed 12'])
+  it('closes on a cross with no figure, and whoever fell', () => {
+    const attack = actionEntry('player', monsterOf('regular'), [playerBlowEvent(HIT)], 'Flurry')
+    const entry = fatalEntry(attack, 'monster', monsterOf('regular'))
+    expect(pillsOf(entry)).toEqual(['you', 'hit 8', 'died', 'it'])
+    expect(glyphs(entry).at(-2)).toBe('fa-solid fa-cross')
+    // The working behind the pills before it is untouched.
+    expect(narrationPills(entry).slice(0, 2)).toEqual(narrationPills(attack).slice(0, 2))
+  })
+
+  it('names the one who fell where that is the one who attacked', () => {
+    const answered = actionEntry('monster', monsterOf('regular'), [monsterBlowEvent('defend', MISS, false), counterEvent(HIT)])
+    expect(pillsOf(fatalEntry(answered, 'monster', monsterOf('regular')))).toEqual(['it', 'missed', 'countered 8', 'died', 'it'])
   })
 
   it('lands on the SPOILS screen, in place of its opening line', () => {
@@ -340,14 +348,14 @@ describe('the blow that ended it', () => {
       armor: NO_ARMOR, profile: null, held: [], describe: 'verbose' as const,
     }
     const entered = lootStage.enter(
-      { encounterIndex: 2, screensLeft: 1, motes: 1, offersLoot: true, killPill: '[fa-solid fa-user-shield|you] x' },
+      { encounterIndex: 2, screensLeft: 1, motes: 1, offersLoot: true, finalAction: ['the kill', 'before it'] },
       context,
       7,
     )
-    expect(entered.narration).toBe('[fa-solid fa-user-shield|you] x')
+    expect(entered.narration).toEqual(['the kill', 'before it'])
   })
 
-  it('is absent when nothing was killed', () => {
+  it('stands behind the opening line when nothing was killed', () => {
     const context = {
       save: emptySave(1), game: null, content: THOCKQUEST, catalog: CATALOG,
       items: ITEMS,
@@ -355,11 +363,11 @@ describe('the blow that ended it', () => {
       armor: NO_ARMOR, profile: null, held: [], describe: 'verbose' as const,
     }
     const fled = lootStage.enter(
-      { encounterIndex: 2, screensLeft: 1, motes: 1, offersLoot: false, killPill: null },
+      { encounterIndex: 2, screensLeft: 1, motes: 1, offersLoot: false, finalAction: ['the last blow'] },
       context,
       7,
     )
-    expect(fled.narration).toBe('It fled, leaving little.')
+    expect(fled.narration).toEqual(['It fled, leaving little.', 'the last blow'])
   })
 })
 

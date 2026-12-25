@@ -50,6 +50,8 @@ interface EscapeMenuComparisonSide {
 export interface EscapeMenuCellDetail {
   /** Currently held option followed by its proposed replacement. */
   comparison?: readonly [EscapeMenuComparisonSide, EscapeMenuComparisonSide]
+  /** What the choice brings more of and less of, as narration markup, drawn as two sides (`ChoiceBalance`) in place of `lines`. */
+  balance?: { up: string; down: string }
   /** Live comparison figures for the trailing chapter panel while this cell is selected. */
   readouts?: EscapeMenuReadout[]
   title: string

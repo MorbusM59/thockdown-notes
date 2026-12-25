@@ -3,6 +3,7 @@ import { createWheelNotchState, resolveWheelEventUnits } from '@thockdown/intera
 import { usePillStripScroll } from '../shared/usePillStripScroll'
 import { typingSoundManager } from '../sound/TypingSoundManager'
 import { TAB_KEY_VOICE } from '../sound/keyVoices'
+import { ChoiceBalance } from '@thockdown/interaction/escapeMenu/ChoiceBalance'
 import { NarrationSpans } from '@thockdown/interaction/escapeMenu/NarrationSpans'
 import { DETAIL_SEPARATOR, narrationPills, narrationText, parseNarration } from '@thockdown/interaction/escapeMenu/narrationMarkup'
 import type { EscapeMenuCellDetail, EscapeMenuChromeMeter, EscapeMenuChromePill,
@@ -142,6 +143,15 @@ export function EscapeMenuChoicePreview({ detail }: { detail: EscapeMenuCellDeta
             <span className="fa-solid fa-right-from-bracket fa-rotate-90" />
           </div>
           {effects(held, 'Drop')}
+        </div>
+      </div>
+    )
+  }
+  if (detail.balance) {
+    return (
+      <div className="escape-menu-choice-preview">
+        <div className="tag-pill escape-menu-choice-detail is-inert" role="status">
+          <ChoiceBalance balance={detail.balance} />
         </div>
       </div>
     )

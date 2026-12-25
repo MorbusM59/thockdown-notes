@@ -16,6 +16,7 @@ import { sanitizeGameSave } from '@thockdown/adventure/save'
 import { useAdventureEscapeMenu } from '@thockdown/adventure/useAdventureEscapeMenu'
 import type { EscapeMenuMode } from '@thockdown/interaction/escapeMenu/escapeMenuContract'
 import { narrationPills, narrationText, parseNarration } from '@thockdown/interaction/escapeMenu/narrationMarkup'
+import { ChoiceBalance } from '@thockdown/interaction/escapeMenu/ChoiceBalance'
 import { NarrationSpans } from '@thockdown/interaction/escapeMenu/NarrationSpans'
 import { CHIP } from '@thockdown/visualizer/soundkeeper/dockPieces'
 import { DividerEntry } from './DividerEntry'
@@ -235,7 +236,8 @@ function QuestDashboard({ mode, save, commit, failed, onLeave, backRef }: {
           {current && <OptionsFixedSection heading="Choices" iconClass="fa-circle-dot">
             <div aria-live="polite">
               <DividerEntry icon={current.icon} title={current.label}>
-                <Lines lines={[...(current.detail?.lines ?? []), ...(current.detail?.more ?? [])]} />
+                {current.detail?.balance ? <ChoiceBalance balance={current.detail.balance} />
+                  : <Lines lines={[...(current.detail?.lines ?? []), ...(current.detail?.more ?? [])]} />}
               </DividerEntry>
             </div>
             <div className="quest-choices" role="group" aria-label="Choices">

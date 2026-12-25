@@ -1,12 +1,13 @@
 // What a fight SAYS, as pills. One action is one narration entry:
 //
-//     [who acted]  [what came of it, and how much]  [and the next] ...
+//     [who acted]  [what came of it, and how much]  [and the next] ...  [at whom]
 //
 // The one who acts is a pill of its own on the left, once, however many blows
 // the action had; each event after it is a glyph and, where something was
-// taken, a number, in the order they happened. An event never repeats who is
-// involved: it happened TO the other side, unless it leads with a reply arrow,
-// which is the other side answering.
+// taken, a number, in the order they happened. The one it was aimed at closes
+// the entry. An event never repeats who is involved: it happened to that
+// target, unless it leads with a reply arrow, which is the target answering.
+// An action somebody died of closes on a cross and whoever fell.
 //
 // A round is read at a glance or it is not read at all. Prose ("Your blow
 // lands home for 8") is one line the reader parses word by word, every
@@ -34,7 +35,7 @@ import type { Blow, BlowMath, Defence, RoundState } from '../model/combat'
 import { monsterActionsLeft, playerActionsLeft } from '../model/combat'
 import type { Monster } from '../model/monsters'
 import type { Roll } from '../core/rng'
-import { joinPills, withDetail } from '@thockdown/interaction/escapeMenu/narrationMarkup'
+import { joinPills, narrationPills, withDetail } from '@thockdown/interaction/escapeMenu/narrationMarkup'
 import type { Spell } from '../model/spells'
 import { CHARM_ICON, type CharmEffect } from '../model/charm'
 import { PREPARE_ICON } from '../model/prepare'
@@ -61,7 +62,7 @@ function landedIcon(blow: Blow | null): string {
 const NOTHING = 'fa-solid fa-wind'
 const DEFENDED = 'fa-solid fa-shield'
 const FLED = 'fa-solid fa-person-running'
-/** The blow that ended it. Not a hit -- hits have their own glyph. */
+/** Somebody died. Not a hit -- hits have their own glyph. */
 const KILLED = 'fa-solid fa-cross'
 const ACTIONS = 'fa-solid fa-bolt'
 const HEALTH = 'fa-solid fa-heart'
@@ -213,9 +214,10 @@ function event(mark: { icon: string; word: string }, damage: number | null, deta
 }
 
 /**
- * ONE ACTION, as one entry: who acted, then the events in the order they
- * happened. The only place an attacker is drawn, so every kind of action has
- * the same shape.
+ * ONE ACTION, as one entry: who acted, the events in the order they happened,
+ * and who it was aimed at -- the other side, but for a blow turned on its own
+ * owner. The only place either is drawn, so every kind of action has the same
+ * shape.
  *
  * A CLASS MOVE'S NAME goes on the attacker's detail, not on a glyph. The
  * event icons are the vocabulary the reader has already learned -- a hit, a
@@ -223,9 +225,29 @@ function event(mark: { icon: string; word: string }, damage: number | null, deta
  * make every class a new alphabet. Named once, because it is one action
  * however many times it strikes.
  */
-export function actionEntry(side: Side, monster: Monster, events: readonly string[], moveName?: string): string {
-  const who = side === 'player' ? icon(PLAYER, 'you') : icon(monsterIcon(monster), 'it')
-  return joinPills([withDetail(who, moveName ? [moveName] : []), ...events])
+export function actionEntry(
+  side: Side,
+  monster: Monster,
+  events: readonly string[],
+  moveName?: string,
+  target: Side = side === 'player' ? 'monster' : 'player',
+): string {
+  return joinPills([withDetail(sideIcon(side, monster), moveName ? [moveName] : []), ...events, sideIcon(target, monster)])
+}
+
+function sideIcon(side: Side, monster: Monster): string {
+  return side === 'player' ? icon(PLAYER, 'you') : icon(monsterIcon(monster), 'it')
+}
+
+/**
+ * The entry of an action somebody died of: it closes on the cross and whoever
+ * fell, in place of its target. They are the same one unless a counter, thorns
+ * or a spell's fire killed the one who acted. No figure, because the events
+ * before it already say what the blows took.
+ */
+export function fatalEntry(entry: string, fallen: Side, monster: Monster): string {
+  const pills = narrationPills(entry).slice(0, -1).map(({ line, detail }) => withDetail(line, detail))
+  return joinPills([...pills, icon(KILLED, 'died'), sideIcon(fallen, monster)])
 }
 
 /** One of the player's own strikes. */
@@ -280,22 +302,6 @@ export function blowEvents(blows: readonly Blow[], eventOf: (blow: Blow) => stri
     ...(blow.recoil > 0
       ? [event({ icon: THORNS, word: 'thorns' }, blow.recoil, [`Damage: ${blow.recoil}, thrown back by the Armor that stopped the blow`])]
       : []),
-  ])
-}
-
-/**
- * THE BLOW THAT ENDED IT, in the same shape every other action has, so the
- * kill reads as the last line of the fight rather than as an announcement in
- * a different voice.
- *
- * It is shown on the SPOILS screen, behind that screen's own line, because
- * that is where the reader is by the time the fight is over: the round's log
- * is spent at the boundary, and the one thing worth carrying across it is how
- * the thing died.
- */
-export function killEntry(monster: Monster, damage: number): string {
-  return actionEntry('player', monster, [
-    event({ icon: KILLED, word: 'killed' }, damage, [`The blow that finished it: ${damage}`]),
   ])
 }
 
@@ -379,22 +385,21 @@ export function charmStatusPill(effects: readonly CharmEffect[], checkChance: nu
  * was the thing that went wrong for it.
  *
  * A lost action has nothing beside the mask, a confusion has the number the
- * monster did to itself, and a doom ends at the cross.
+ * monster did to itself, and a doom closes as every death does (`fatalEntry`).
  */
 export function charmEntry(effect: CharmEffect, monster: Monster, damage: number, roll: Roll): string {
   const mask = { icon: CHARM_ICON, word: effect.name }
   const detail = [rollLine('Charm', roll)!, effect.line]
-  const said = () => {
-    switch (effect.outcome) {
-      case 'lostAction':
-        return [event(mask, null, detail)]
-      case 'turnedOnItself':
-        return [event(mask, damage, [...detail, `Damage: ${damage}, its own blow, and it cannot miss itself`])]
-      case 'died':
-        return [event(mask, null, detail), event({ icon: KILLED, word: 'died' }, null, [`It had ${damage} left`])]
-    }
+  switch (effect.outcome) {
+    case 'lostAction':
+      return actionEntry('monster', monster, [event(mask, null, detail)])
+    case 'turnedOnItself':
+      return actionEntry('monster', monster, [
+        event(mask, damage, [...detail, `Damage: ${damage}, its own blow, and it cannot miss itself`]),
+      ], undefined, 'monster')
+    case 'died':
+      return actionEntry('monster', monster, [event(mask, null, [...detail, `It had ${damage} left`])], undefined, 'monster')
   }
-  return actionEntry('monster', monster, said())
 }
 
 /** TAKING AIM: the one action that does nothing now. */

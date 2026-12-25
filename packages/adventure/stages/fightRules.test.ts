@@ -278,7 +278,7 @@ describe('a fight between two questions', () => {
     const { round, log } = after(state, 'combat:attack', context, 7)
     expect(round?.roundNumber).toBe(2)
     const cascade = log.map(narrationPills).find(([attacker]) => attacker.detail.includes('Cascade'))
-    expect(cascade?.slice(1)).toHaveLength(4)
+    expect(cascade?.slice(1, -1)).toHaveLength(4)
   })
 
   it('rolls the next Dodge with the Health the last blow left', () => {
@@ -310,7 +310,8 @@ describe('a fight between two questions', () => {
       playerActionsSpent: context.profile!.derived.actionsPerRound - 1, monsterActionsSpent: 99, monsterDamageTaken: taken,
       tallies: { player: { ...tally, poison: 5 }, monster: { ...tally, poison: 20 } },
     }), 'combat:prepare', context, 1)).find((next) => next.kind === 'replace')
-    expect(killed?.kind === 'replace' && killed.input?.killPill).toContain('**5**')
+    const [last] = killed?.kind === 'replace' ? killed.input?.finalAction as string[] : []
+    expect(narrationPills(last).map(({ line }) => narrationText(parseNarration(line)))).toEqual(['you', 'poisoned 5', 'died', 'it'])
   })
 
   it('goes on where a save rested with nobody asked', () => {
@@ -347,15 +348,15 @@ describe('the bar of a fight', () => {
 })
 
 describe('a fight that ended before its first question', () => {
-  it('says so, and pays out with the blow that ended it', () => {
-    const over = asked('player', { monsterDamageTaken: 10_000 }, { actor: null, struck: 77 })
+  it('says so, and pays out with what ended it', () => {
+    const over = asked('player', { monsterDamageTaken: 10_000 }, { actor: null, log: ['the end', 'the start'] })
     const context = fighter([])
     const [cell, ...others] = combatStage.present(over, context).choices
     expect(others).toEqual([])
     expect(cell.label).toBe('Look it over')
     const next = combatStage.resolve(over, cell.id, context, 1)
     expect(next).toMatchObject({ kind: 'replace', stageId: 'loot', input: { offersLoot: true } })
-    expect(next.kind === 'replace' && next.input?.killPill).toContain('**77**')
+    expect(next.kind === 'replace' && next.input?.finalAction).toEqual(['the end'])
   })
 })
 

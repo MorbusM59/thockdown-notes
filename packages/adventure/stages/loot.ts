@@ -89,12 +89,11 @@ export const lootStage: StageModule = {
     const offersLoot = input.offersLoot !== false
     const rolled = offersLoot ? rollItemOffers(context, rng) : { offerIds: [] as string[], rng }
     const opening = offersLoot ? 'You search the remains.' : 'It fled, leaving little.'
-    // THE KILL, IN PLACE OF THE OPENING LINE. The round's log is spent when
-    // the fight ends, and the one thing worth carrying over is how the thing
-    // died -- in the same shape every combat entry has
-    // (stages/combatLog.ts). It says what this screen is by itself, and a
-    // line beside it saying so again was width the item previews needed.
-    const kill = typeof input.killPill === 'string' ? input.killPill : null
+    // HOW THE FIGHT ENDED, IN PLACE OF THE OPENING LINE where it ended in a
+    // kill: the round's log is spent with the fight, and entries that close
+    // on a cross (stages/combatLog.ts) say what this screen is by themselves.
+    // A monster that ran has no such mark, so the line stands before them.
+    const finalAction = readIds(input.finalAction)
     return {
       state: {
         screensLeft: Math.max(1, readNumber(input.screensLeft, 1)),
@@ -102,11 +101,8 @@ export const lootStage: StageModule = {
         offersLoot,
         offerIds: rolled.offerIds,
         shownIds: rolled.offerIds,
-        // The desktop chapter bar can expand the final blow into its individual hits.
-        finalAction: readIds(input.finalAction),
-        opening: kill ?? opening,
       } satisfies JsonObject,
-      narration: kill ?? opening,
+      narration: offersLoot && finalAction.length > 0 ? finalAction : [opening, ...finalAction],
       rng: rolled.rng,
     }
   },

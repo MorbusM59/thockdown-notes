@@ -55,7 +55,7 @@ import { poisonDamage } from '../model/tactics'
 import { damageFrom } from '../model/monsters'
 import { PREPARE_ICON, prepareLines, resolvePreparedAttack, riderToCome } from '../model/prepare'
 import {
-  actionEntry, blowDetail, blowEvents, charmEntry, charmStatusPill, counterEvent, ENCOUNTER_INTRO, killEntry,
+  actionEntry, blowDetail, blowEvents, charmEntry, charmStatusPill, counterEvent, ENCOUNTER_INTRO, fatalEntry,
   monsterBlowEvent, playerBlowEvent, poisonEntry, prepareEvent, spellEvent, statusPill, stunEvent,
 } from './combatLog'
 import type { Monster } from '../model/monsters'
@@ -147,12 +147,6 @@ interface CombatState extends JsonObject {
    */
   playerMove: string | null
   defenceMoves: JsonObject
-  /**
-   * What the last thing to hurt the monster took off it. Read only where the
-   * fight ended before its first question (see `SETTLED_CELL`): the kill pill
-   * is written on the press after, which itself hurts nothing.
-   */
-  struck: number
   /** This round's pills, newest first. Cut back to the status pill each round. */
   log: string[]
   /** Number of leading pills produced since the last choice, including any round opening. */
@@ -172,7 +166,6 @@ function readState(state: JsonObject): CombatState {
     defenceMoves: (typeof state.defenceMoves === 'object' && state.defenceMoves !== null && !Array.isArray(state.defenceMoves)
       ? state.defenceMoves
       : {}) as JsonObject,
-    struck: typeof state.struck === 'number' && Number.isFinite(state.struck) ? state.struck : 0,
     latestCount: typeof state.latestCount === 'number' ? state.latestCount : 1,
     log: Array.isArray(state.log) ? state.log.filter((entry): entry is string => typeof entry === 'string') : [],
   }
@@ -185,7 +178,7 @@ function readState(state: JsonObject): CombatState {
 type Armed =
   | ArmedQuestion & { kind: 'armed'; rng: RngState }
   /** A charm fired: the action is SPENT, the round moved, and nobody was asked. */
-  | { kind: 'charmed'; round: RoundState; entry: string; damage: number; rng: RngState }
+  | { kind: 'charmed'; round: RoundState; entry: string; rng: RngState }
 
 interface ArmedQuestion {
       actor: 'player' | 'monster' | null
@@ -341,7 +334,6 @@ function armNextAction(
         kind: 'charmed',
         round: state,
         entry: charmEntry(effect, monster, damage, roll),
-        damage,
         rng: charmed.rng,
       }
     }
@@ -534,7 +526,7 @@ const MAX_AUTOMATIC_STEPS = 64
 function payPoison(
   round: RoundState,
   monster: Monster,
-): { round: RoundState; pills: string[]; damage: number } {
+): { round: RoundState; pills: string[] } {
   const onMonster = poisonDamage(round.tallies.player)
   const onPlayer = poisonDamage(round.tallies.monster)
   let next = round
@@ -547,8 +539,10 @@ function payPoison(
     next = { ...next, playerHitPoints: Math.max(0, next.playerHitPoints - onPlayer) }
     pills.push(poisonEntry(monster, onPlayer, 'monster'))
   }
-  // Newest first, as every other end-of-round payout reads.
-  return { round: next, pills: pills.reverse(), damage: onMonster }
+  // Newest first, as every other end-of-round payout reads -- and where the
+  // player's is what ended it, that one is the news.
+  const killed = next.playerHitPoints > 0 && next.monsterDamageTaken >= monster.maxHitPoints
+  return { round: next, pills: killed ? pills : pills.reverse() }
 }
 
 /**
@@ -639,8 +633,6 @@ interface FightStep {
   armed: ArmedQuestion
   log: string[]
   fresh: string[]
-  /** What the last thing to hurt the monster took off it, for the kill pill. */
-  struck: number
   rng: RngState
 }
 
@@ -662,9 +654,6 @@ function advanceFight(options: FightAction): FightStep {
     derived = context.profile?.derived
   }
   let rng = options.rng
-  // Everything this action took off it, whichever way: a blow, a counter, a
-  // spell riding along, or the Thorns it swung into.
-  let struck = round.monsterDamageTaken - options.before.monsterDamageTaken
   let log = [...options.entries, ...state.log]
   /**
    * What THIS step said, newest first -- the round's log without what the
@@ -702,13 +691,20 @@ function advanceFight(options: FightAction): FightStep {
     if (!burned.tick) return
     round = burned.state
     say([actionEntry('player', monster, [spellEvent(burned.tick.spell, burned.tick.damage, burned.tick.detail)])])
-    struck = burned.tick.damage
   }
 
   if (options.monsterActed) burn()
 
-  const at = (ending: FightStep['ending'], armed: ArmedQuestion = NO_QUESTION): FightStep =>
-    ({ ending, round, armed, log, fresh, struck, rng })
+  const at = (ending: FightStep['ending'], armed: ArmedQuestion = NO_QUESTION): FightStep => {
+    // The newest entry is what killed them, so it is the one that says so.
+    const fallen = ending === 'monstersDefeated' ? 'monster' : ending === 'playerDefeated' ? 'player' : null
+    if (fallen && fresh.length > 0) {
+      const last = fatalEntry(fresh[0], fallen, monster)
+      log = [last, ...log.slice(1)]
+      fresh = [last, ...fresh.slice(1)]
+    }
+    return { ending, round, armed, log, fresh, rng }
+  }
 
   for (let step = 0; step < MAX_AUTOMATIC_STEPS; step += 1) {
     look()
@@ -739,7 +735,6 @@ function advanceFight(options: FightAction): FightStep {
       if (bitten.pills.length > 0) {
         round = bitten.round
         say(bitten.pills)
-        if (bitten.damage > 0) struck = bitten.damage
         look()
         if (!derived || combatStatus(round, monster, derived) !== 'roundOver') continue
       }
@@ -767,7 +762,6 @@ function advanceFight(options: FightAction): FightStep {
             .map((tick) => actionEntry('player', monster, [spellEvent(tick.spell, tick.damage, tick.detail)]))
             .reverse()
           say(pills)
-          struck = ticked.ticks[ticked.ticks.length - 1].damage
           look()
           // PAID ONCE, like the poison above: going back round the loop with
           // the round still over re-entered this branch and paid every tick
@@ -807,7 +801,6 @@ function advanceFight(options: FightAction): FightStep {
     // action it lost is still an action it took, so the fire bites for it.
     round = armed.round
     say([armed.entry])
-    struck = armed.damage
     burn()
   }
 
@@ -829,7 +822,6 @@ function restingState(state: CombatState, step: FightStep): CombatState {
     // and the resolve would apply a move the ring had stopped showing.
     playerMove: playerMove ?? null,
     defenceMoves: defenceMoves ?? {},
-    struck: step.struck,
     log: step.log,
     latestCount: step.round.roundNumber !== roundFromJson(state.round).roundNumber || !state.log.length
       ? step.log.length
@@ -852,7 +844,7 @@ function stepFight(action: FightAction): Transition {
 }
 
 function settleFight({ state, before, monster, context }: FightAction, step: FightStep): Transition {
-  const { ending, round, log, fresh, struck, rng } = step
+  const { ending, round, log, fresh, rng } = step
   const effects = recordChanges(before, round)
 
   if (ending === 'playerDefeated') {
@@ -895,10 +887,9 @@ function settleFight({ state, before, monster, context }: FightAction, step: Fig
         // A monster that ran is beaten but not searched: the gold branch and
         // no choice at all (see the design plan's payout table).
         offersLoot: ending === 'monstersDefeated',
-        // The last blow, carried across the boundary that spends the round's
-        // log -- the spoils screen shows it behind its own line.
-        finalAction: fresh,
-        killPill: ending === 'monstersDefeated' && struck > 0 ? killEntry(monster, struck) : null,
+        // How it ended, carried across the boundary that spends the round's
+        // log. A fight found already over (`SETTLE_CHOICE`) said it before.
+        finalAction: fresh.length > 0 ? fresh : log.slice(0, 1),
       },
       effects,
       rng: reward.rng,
@@ -1022,7 +1013,6 @@ export const combatStage: StageModule = {
       dodgeRoll: null,
       playerMove: null,
       defenceMoves: {},
-      struck: 0,
       log: [],
       latestCount: 0,
     }
@@ -1214,9 +1204,7 @@ export const combatStage: StageModule = {
     if (monster && choiceId === SETTLE_CHOICE) {
       // Nothing new happened; the fight is simply asked again where it stands,
       // and the loop takes it where it was already going.
-      const action: FightAction = { state, before: round, round, monster, context, entries: [], rng }
-      const step = advanceFight(action)
-      return settleFight(action, step.struck > 0 ? step : { ...step, struck: state.struck })
+      return stepFight({ state, before: round, round, monster, context, entries: [], rng })
     }
 
     if (!monster || choiceId === 'combat:flee') {

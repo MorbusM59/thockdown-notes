@@ -225,18 +225,9 @@
   text-align: left;
 }
 
-.escape-menu-swap-icons {
+/* The icons between the two (interaction.css) stand beside both rows. */
+.escape-menu-swap > .escape-menu-swap-icons {
   grid-row: span 2;
-  display: flex;
-  align-items: center;
-  gap: var(--spacing-large);
-  font-size: 2em;
-}
-
-.escape-menu-swap-icons > span {
-  width: 1em;
-  line-height: 1;
-  text-align: center;
 }
 
 .escape-menu-swap-effects {

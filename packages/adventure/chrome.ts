@@ -7,7 +7,7 @@ import { desktopCombatLog } from './stages/combatLog'
 import { monsterReadouts } from './stages/encounter'
 import { combatVitals } from './stages/combat'
 import { roundFromJson } from './model/combat'
-import { COMBAT_STAGE_ID, LOOT_STAGE_ID } from './stages/ids'
+import { COMBAT_STAGE_ID } from './stages/ids'
 import type { EscapeMenuChromeGauge, EscapeMenuChromePill, EscapeMenuModeChrome, EscapeMenuReadout } from '@thockdown/interaction/escapeMenu/escapeMenuContract'
 import { moteBalance, statPointProgress, statPointsAvailable, statPointStanding } from './model/motes'
 import { famePointProgress, famePointsAvailable, famePointStanding, goldBalance } from './model/gold'
@@ -325,9 +325,6 @@ export function desktopNarration(save: GameSave): readonly string[] {
   if (!frame) return narration
   const { state } = frame
   if (returnLines) return narration.slice(0, returnLines)
-  if (frame.stageId === LOOT_STAGE_ID && narration[0] === state.opening && Array.isArray(state.finalAction)) {
-    return [...narration, ...state.finalAction.filter((line): line is string => typeof line === 'string')]
-  }
   if (frame.stageId !== COMBAT_STAGE_ID) return narration
   const count = typeof state.latestCount === 'number' ? state.latestCount : 1
   const round = roundFromJson(state.round).roundNumber

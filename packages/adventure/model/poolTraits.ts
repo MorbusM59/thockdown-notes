@@ -1,70 +1,56 @@
-// WHAT A KIND OF MONSTER BRINGS TO A FIGHT, for the screen that asks which
-// kind to follow. Read off the species themselves (content/species.ts), so it
-// cannot describe a pool other than the one the hunt draws from.
-//
-// Two answers, because the player has two questions. What its members SHARE
-// says what following it will be like; each member's SIGNATURE says what
-// makes that one different. A species' signature is its first effect: the
-// content leads with what the creature is known for.
+// WHAT A KIND OF MONSTER TENDS TO BE LIKE, for the screen that asks which
+// kind to follow: what its members have more of than an ordinary fighter, and
+// what they have less of. Read off the species themselves
+// (content/species.ts), so it cannot describe a pool other than the one the
+// hunt draws from.
 
-import { describeEffect, type DescriptionStyle, type ModifierEffect } from './modifiers'
-import { DERIVED_LABELS } from './stats'
+import type { ModifierEffect } from './modifiers'
+import { DERIVED_ICONS, DERIVED_LABELS } from './stats'
 import type { EncounterPoolId, Species } from './vectors'
 
-/** How many shared traits a summary names, the most widely shared first. */
-const SHARED_SHOWN = 3
+/** The share of a pool that must lean one way, those leaning the other taken off, for the pool to. */
+const TENDENCY_SHARE = 1 / 4
 
-/** The direction an effect pushes one quantity, in words, or null where it pushes none a player compares monsters by. */
-function leaning(effect: ModifierEffect): string | null {
+const ARMOR = '[fa-solid fa-shield-halved|Armor]'
+
+/** The quantity an effect moves, as its glyph, and which way; null where it moves none monsters are compared by. */
+function leaning(effect: ModifierEffect): { term: string; push: number } | null {
   switch (effect.kind) {
     case 'derivedPercent':
     case 'derivedPercentOnAction':
     case 'derivedPercentWhileHealth':
-      return effect.percent === 0 ? null : `${effect.percent > 0 ? 'high' : 'low'} ${DERIVED_LABELS[effect.derived]}`
+      return { term: `[${DERIVED_ICONS[effect.derived]}|${DERIVED_LABELS[effect.derived]}]`, push: effect.percent }
     case 'naturalArmor':
-      return 'Natural Armor'
+      return { term: ARMOR, push: effect.amount }
     case 'noDecayingArmor':
-      return 'no Armor'
+      return { term: ARMOR, push: -1 }
     default:
       return null
   }
 }
 
 /**
- * What at least half of these species, and never fewer than two, have in
- * common: `All: ...` for what every one has and `Often: ...` for the rest.
+ * What these species tend to have more of and less of, each as a glyph in
+ * narration markup, the most widely shared first.
  */
-export function sharedTraits(species: readonly Species[]): string[] {
-  const counts = new Map<string, number>()
+export function poolTendencies(species: readonly Species[]): { up: string[]; down: string[] } {
+  const net = new Map<string, number>()
   for (const one of species) {
-    const own = new Set(one.effects.map(leaning).filter((trait): trait is string => trait !== null))
-    for (const trait of own) counts.set(trait, (counts.get(trait) ?? 0) + 1)
+    // A species has one say per quantity, however many effects move it.
+    const own = new Map<string, number>()
+    for (const effect of one.effects) {
+      const lean = leaning(effect)
+      if (lean) own.set(lean.term, (own.get(lean.term) ?? 0) + lean.push)
+    }
+    for (const [term, push] of own) net.set(term, (net.get(term) ?? 0) + Math.sign(push))
   }
-  const shared = [...counts]
-    .filter(([, count]) => count >= 2 && count * 2 >= species.length)
-    .sort((left, right) => right[1] - left[1])
-    .slice(0, SHARED_SHOWN)
-  const named = (word: string, of: typeof shared) => (of.length > 0 ? [`${word}: ${of.map(([trait]) => trait).join(', ')}`] : [])
-  return [
-    ...named('All', shared.filter(([, count]) => count === species.length)),
-    ...named('Often', shared.filter(([, count]) => count < species.length)),
-  ]
+  const tending = (direction: 1 | -1) => [...net]
+    .filter(([, count]) => count * direction >= species.length * TENDENCY_SHARE)
+    .sort((left, right) => (right[1] - left[1]) * direction)
+    .map(([term]) => term)
+  return { up: tending(1), down: tending(-1) }
 }
 
 export function speciesInPool(species: readonly Species[], pool: EncounterPoolId): Species[] {
   return species.filter((one) => !one.playable && one.encounterPool === pool)
-}
-
-/** One species and what sets it apart. */
-export function signatureLine(species: Species, style: DescriptionStyle): string {
-  return speciesLine(species, species.effects.slice(0, 1), style)
-}
-
-/** One species and everything it does. */
-export function fullLine(species: Species, style: DescriptionStyle): string {
-  return speciesLine(species, species.effects, style)
-}
-
-function speciesLine(species: Species, effects: readonly ModifierEffect[], style: DescriptionStyle): string {
-  return `[${species.icon}|] **${species.name}** ${effects.map((effect) => describeEffect(effect, style)).join(', ')}`
 }

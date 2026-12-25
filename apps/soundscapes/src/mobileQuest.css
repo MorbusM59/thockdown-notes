@@ -29,6 +29,8 @@
   gap: var(--spacing-regular);
 }
 .quest-pill {
+  /* Its border is not height: a row of pills is as tall as a row of text. */
+  margin-block: -1px;
   padding: 0 var(--spacing-regular);
   border: 1px solid color-mix(in srgb, currentColor 30%, transparent);
   border-radius: var(--border-radius-small);

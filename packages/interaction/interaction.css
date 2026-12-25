@@ -1499,3 +1499,40 @@
 .escape-menu-narration-em {
   font-style: italic;
 }
+
+/* A glyph takes the text's line, never a taller one of its own: its ink is
+   larger than the letters beside it, and a pill with one would otherwise be
+   taller than a pill without. At a line height of 0 its box sits inside the
+   text's line whatever that is, and the ink stays on the same baseline. */
+.escape-menu-narration-text > .escape-menu-narration-icon {
+  line-height: 0;
+}
+
+/* The two marks an exchange or a balance is laid out around. */
+.escape-menu-swap-icons {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-large);
+  font-size: 2em;
+}
+
+.escape-menu-swap-icons > span {
+  width: 1em;
+  line-height: 1;
+  text-align: center;
+}
+
+/* What a choice brings more of and less of (escapeMenu/ChoiceBalance.tsx),
+   the marks in the middle whatever stands on either side. */
+.escape-menu-balance {
+  flex: 1 1 100%;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--spacing-large);
+  text-align: left;
+}
+
+.escape-menu-balance > :first-child {
+  text-align: right;
+}

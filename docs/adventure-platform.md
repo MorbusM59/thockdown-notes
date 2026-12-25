@@ -646,8 +646,8 @@ permanent cell.
 `stages/hunt.ts`): every monster species belongs to one of six ENCOUNTER
 POOLS (`ENCOUNTER_POOL_IDS` in `model/vectors.ts`), the hub offers as many
 tracks as the profile's encounter choices, each previewing what its
-species share and what sets each one apart (entry 116; never what boss it
-leads to), and following one records the
+monsters tend to have more and less of (entry 116; never what boss it leads
+to), and following one records the
 pool on the run (`trackedPools`, cleared per level) and draws the hunt from
 that pool alone. The level's mini bosses and boss come from the pool tracked
 MOST, ties broken at random — so what a player hunts decides what they
@@ -1389,8 +1389,7 @@ placed at 5, 9 and 10 and the level advancing after ten.
     long time unchallenged.
 
 73. **THE KILL IS THE LAST LINE OF THE FIGHT, and it is shown on the SPOILS
-    screen** -- you, then the cross and the damage, in the same shape every
-    other action has, behind that screen's own opening line. The
+    screen** -- the action that did it, closed on a cross (entry 116), behind that screen's own opening line. The
     round's log is spent at the boundary (see 61), so the one thing worth
     carrying across it travels as the loot stage's input rather than as
     narration the next stage would overwrite.
@@ -2725,26 +2724,38 @@ placed at 5, 9 and 10 and the level advancing after ten.
      gear both ask it, so build, species and gear are in the figure. A stat at
      its cap is not offered.
 
-116. **AN ACTION IS ONE ATTACKER AND THEN WHAT CAME OF IT, A TRACK SHOWS ITS
-     MONSTERS, AND NOTHING CARRIED IS OFFERED** (Joe, 2026-12-25).
+116. **AN ACTION IS WHO, WHAT CAME OF IT, AND AT WHOM; A TRACK SHOWS WHAT ITS
+     MONSTERS TEND TO; AND NOTHING CARRIED IS OFFERED** (Joe, 2026-12-25).
 
-     **The attacker is said once.** Every hit of a multi hit carried both
-     fighters' icons, so four blows repeated eight icons that never changed.
-     An action is now one entry of pills (`stages/combatLog.ts`'s
-     `actionEntry`): the attacker's icon, then each event in the order it
-     happened, a glyph and its figure with no fighter in it. What the other
-     side answers with is led by an arrow: the reply arrow for a counter, the
-     double one for thorns. The move's name is on the attacker's tooltip, and
-     each event keeps its own arithmetic. Entries stay newest first; inside one,
-     time runs left to right.
+     **Attacker, events, target, each said once.** Every hit of a multi hit
+     carried both fighters' icons, so four blows repeated eight icons that
+     never changed. An action is now one entry of pills (`stages/combatLog.ts`'s
+     `actionEntry`): the attacker's icon, each event in the order it happened (a
+     glyph and its figure with no fighter in it), and the target's icon. What
+     the target answers with is led by an arrow: the reply arrow for a counter,
+     the double one for thorns. The move's name is on the attacker's tooltip,
+     and each event keeps its own arithmetic. Entries stay newest first; inside
+     one, time runs left to right.
 
-     **A track says what its monsters bring, never what boss it leads to**
-     (`model/poolTraits.ts`): what at least half of the pool share, and what
-     each species is known for, which is its FIRST effect in
-     `content/species.ts`, so a monster leads with what it is good at. The rule
-     that the most tracked pool supplies the bosses is unchanged. The verbose
-     wording names no owner any more ("of misses", "on the first action of a
-     round"), because the same words now describe a monster.
+     **A death closes the entry it happened in** on a cross, without a figure,
+     and whoever fell (`fatalEntry`), the player included. It is put there
+     where the fight comes to rest (`advanceFight`), so every way to die says
+     it the same way, and the spoils show those entries themselves: the
+     separate kill pill they were handed is deleted.
+
+     **A track shows what its monsters tend to have more of and less of**, as
+     glyphs either side of two carets, in the layout of a gear exchange
+     (`model/poolTraits.ts`'s `poolTendencies`, drawn by `ChoiceBalance` in both
+     apps), and never what boss it leads to. A pool tends one way where a
+     quarter of its species do, those going the other way taken off; how far
+     one goes is not weighed. The rule that the most tracked pool supplies the
+     bosses is unchanged. The verbose wording names no owner any more ("of
+     misses", "on the first action of a round"), because the same words
+     describe a region's monsters.
+
+     **A glyph never makes a pill taller**: `.escape-menu-narration-icon` takes
+     no line of its own (`interaction.css`), so a pill with one is as tall as a
+     pill without.
 
      **The screen after a pick is rolled for the hands as they are after it**
      (`contextAfter` in `stages/profileChanges.ts`). The spoils' next screen

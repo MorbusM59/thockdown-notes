@@ -29,7 +29,7 @@ import { regionOf } from '../content'
 import type { JsonObject } from '../core/json'
 import type { StageContext, StageModule } from '../core/stage'
 import { ENCOUNTER_TRACKS, monsterPools, buildEncounterOffers, fixedTypeAt, LEVEL_ENCOUNTER_COUNT, mostSelectedEncounterPool, trackChoicesFor } from '../model/encounterOffers'
-import { fullLine, sharedTraits, signatureLine, speciesInPool } from '../model/poolTraits'
+import { poolTendencies, speciesInPool } from '../model/poolTraits'
 import { ENCOUNTER_POOL_IDS, MONSTER_TYPE_WORD } from '../model/vectors'
 import {
   iconFor, monsterCellLabel, monsterDetail, monsterFor, offerFromJson, offerToJson,
@@ -91,19 +91,17 @@ export function restLines(heal: number): string[] {
 type Track = (typeof ENCOUNTER_TRACKS)[number]
 
 /**
- * What following a track means: what its monsters have in common, and what
- * each of them does. A host with room below the ring names every monster's
- * signature there; everything each one does is behind it.
+ * What following a track means: what its monsters tend to have more of and
+ * less of, in glyphs. A host with room for one line reads `lines`.
  */
 function trackPreview(track: Track, context: StageContext) {
   const species = speciesInPool(context.content.species, track.id)
-  const lines = sharedTraits(species)
-  const more = species.map((one) => fullLine(one, context.describe))
+  const { up, down } = poolTendencies(species)
+  const balance = { up: up.join(' '), down: down.join(' ') }
   return {
     title: `Track ${track.label}`,
-    lines,
-    more,
-    split: { lines: [...lines, ...species.map((one) => signatureLine(one, 'concise'))], more, readouts: [] },
+    lines: [`[fa-solid fa-caret-up|more] ${balance.up}`, `[fa-solid fa-caret-down|less] ${balance.down}`],
+    balance,
   }
 }
 
