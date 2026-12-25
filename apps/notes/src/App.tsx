@@ -219,7 +219,7 @@ import { FieldActionButton } from '@thockdown/interaction/FieldActionButton'
 import { Pager } from './components/Pager'
 import { pagerFigure } from './shared/pagerFigure'
 import { useFieldDraft } from './shared/useFieldDraft'
-import { MAX_FIND_HITS } from './editor/FindReplaceEngine'
+import { findSnippetOf, MAX_FIND_HITS } from './editor/FindReplaceEngine'
 import { DEFAULT_VISUALIZER, defaultVisualizerColors, sanitizeVisualizerColors, type VisualizerColors, type VisualizerSettings } from '@thockdown/look/visualizer'
 import { EditorSection } from './editorSection/EditorSection'
 import type { EscapeMenuContribution } from '@thockdown/interaction/escapeMenu/escapeMenuContract'
@@ -8725,6 +8725,7 @@ function App() {
                           const isInView = visibleRange !== null
                             && index >= visibleRange.from
                             && index < visibleRange.to
+                          const snippet = findSnippetOf(getActiveSection()?.readEditorText() ?? '', hit)
                           return (
                           <button
                             key={hit.id}
@@ -8741,11 +8742,11 @@ function App() {
                               : `Jump to occurrence ${index + 1}`}
                           >
                             <span className="find-hit-snippet">
-                              {hit.hasSnippetPrefixEllipsis ? '... ' : ''}
-                              {hit.snippetBefore}
-                              <span className="find-hit-match">{hit.snippetMatch}</span>
-                              {hit.snippetAfter}
-                              {hit.hasSnippetSuffixEllipsis ? ' ...' : ''}
+                              {snippet.hasSnippetPrefixEllipsis ? '... ' : ''}
+                              {snippet.snippetBefore}
+                              <span className="find-hit-match">{snippet.snippetMatch}</span>
+                              {snippet.snippetAfter}
+                              {snippet.hasSnippetSuffixEllipsis ? ' ...' : ''}
                             </span>
                           </button>
                           )

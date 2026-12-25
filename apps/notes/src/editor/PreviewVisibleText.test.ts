@@ -10,7 +10,7 @@ import {
   projectionNeedsWholeDocumentParse,
 } from './PreviewVisibleText'
 import { buildPreviewVisibleTextProjection, mapVisibleOffsetToSourceOffset } from './PreviewVisibleText'
-import { buildDocumentFindHits, buildPreviewVisibleDocumentFindHits, findSourceMatches, findVisibleMatches, MAX_FIND_HITS, replaceMatches } from './FindReplaceEngine'
+import { buildDocumentFindHits, buildPreviewVisibleDocumentFindHits, findSnippetOf, findSourceMatches, findVisibleMatches, MAX_FIND_HITS, replaceMatches } from './FindReplaceEngine'
 import {
   createPreviewSearchHighlightRehypePlugin, createPreviewSourceAnchorRehypePlugin, PREVIEW_MARKDOWN_REMARK_PLUGINS, type RehypeAstNode,
 } from './PreviewMarkdown'
@@ -145,7 +145,8 @@ describe('buildPreviewVisibleDocumentFindHits', () => {
   it('builds snippets out of rendered text, without markdown syntax', () => {
     const source = 'The **quick** [anchor](#anchor) jumped.\n'
     const [hit] = buildPreviewVisibleDocumentFindHits(source, 'anchor', { caseSensitive: false, wholeWord: false })
-    expect(`${hit.snippetBefore}${hit.snippetMatch}${hit.snippetAfter}`.trim()).toBe('The quick anchor jumped.')
+    const snippet = findSnippetOf(source, hit)
+    expect(`${snippet.snippetBefore}${snippet.snippetMatch}${snippet.snippetAfter}`.trim()).toBe('The quick anchor jumped.')
   })
 
   it('respects case sensitivity', () => {

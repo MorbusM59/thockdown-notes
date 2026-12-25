@@ -195,6 +195,7 @@ export function useDocumentFind(options: UseDocumentFindOptions): UseDocumentFin
    * This was one `useMemo` covering both views. In edit mode that is right
    * and stays: `buildDocumentFindHits` is an indexOf scan over the raw text,
    * cheap enough to run in render and needed in the same frame as the query.
+   * It keeps no snippets: the cards on screen make their own (`findSnippetOf`).
    *
    * In render view it was a full remark parse of the whole document, run
    * synchronously during React's render phase -- the same shape, in a third

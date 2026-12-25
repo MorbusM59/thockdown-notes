@@ -70,6 +70,7 @@ import {
 import { tagsIn, type PoolTag } from '@thockdown/visualizer/shared/songTags'
 import { loadMusicLibrary, type NativeMusicPlugin, type ScannedSong } from './nativeMusic'
 import { scanFolder } from './folderScan'
+import { createRestingWrite } from './restingWrite'
 import { describeSongs } from './songFacts'
 import { playOrderOf, type PlayMode } from '@thockdown/visualizer/shared/musicPool'
 
@@ -116,13 +117,20 @@ function showStep(songId: number | null): void {
 const VOLUME_KEY = 'thockdown:music-volume'
 let levels: SoundLevels = { volume: loadVolume(), reverb: 0, room: 0 }
 
-export function followCarVolume(percent: number): void {
-  levels = { ...levels, volume: percent / 100 }
+/** The slider is heard at every step and stored where it rests. */
+const whenRested = createRestingWrite()
+
+function storeVolume(): void {
   try {
     localStorage.setItem(VOLUME_KEY, String(levels.volume))
   } catch {
     // The session keeps the setting even if storage is unavailable.
   }
+}
+
+export function followCarVolume(percent: number): void {
+  levels = { ...levels, volume: percent / 100 }
+  storeVolume()
   if (plugin) publish()
 }
 
@@ -574,11 +582,7 @@ const actions = {
     if (level !== 'volume') return
     levels = { ...levels, volume: fraction }
     void plugin?.setVolume({ volume: heardGain() })
-    try {
-      localStorage.setItem(VOLUME_KEY, String(fraction))
-    } catch {
-      // Storage refused: the volume holds until the app is closed.
-    }
+    whenRested('', storeVolume)
     publish()
   },
 }

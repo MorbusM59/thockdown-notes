@@ -653,7 +653,7 @@ export function usePreviewMarkdownRendering({
    *
    * While the pane is HIDDEN the split does not run at all -- with one
    * exception worth naming, since the sentence above read as absolute and is
-   * not: `hiddenSplitKey` is SEEDED with the text present at mount, so the
+   * not: the key is SEEDED with the text present at mount, so the
    * first note a freshly-mounted section shows does get split even in edit
    * mode. That is not waste (the map is wanted anyway -- for the anchor, for
    * the toggle, and to persist) and it is not on the main thread, but it is
@@ -685,17 +685,17 @@ export function usePreviewMarkdownRendering({
    * cost that remains is a real one and is the next thing to fix -- see the
    * handover doc -- but it belongs at a mode toggle, not between keystrokes.
    */
-  const [hiddenSplitKey, setHiddenSplitKey] = useState(displayedTextKey)
-  useEffect(() => {
-    if (!isPreviewMode) return
-    setHiddenSplitKey(displayedTextKey)
-  }, [displayedTextKey, isPreviewMode])
-  const splitSourceKey = isPreviewMode ? displayedTextKey : hiddenSplitKey
   // The text for that key, read once, in the first render that names the
   // key, and held in a ref rather than a variable: everything below that
   // needs it reads the ref, so no closure in this hook captures the text
   // (see useDisplayedNoteText.ts).
+  //
+  // While the pane is hidden the key is the one the ref already holds: the
+  // last text shown, or the one present at mount. A ref rather than state,
+  // which had to be brought up to date after every new text and so rendered
+  // the Reader a second time for it.
   const splitSourceRef = useRef<{ key: string; text: string } | null>(null)
+  const splitSourceKey = isPreviewMode ? displayedTextKey : splitSourceRef.current?.key ?? displayedTextKey
   if (splitSourceRef.current?.key !== splitSourceKey) {
     splitSourceRef.current = { key: splitSourceKey, text: readDisplayedText() }
   }

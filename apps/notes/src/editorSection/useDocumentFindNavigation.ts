@@ -5,7 +5,7 @@ import { normalizeInternalText } from '../editor/TextPolicy'
 import {
   resolveDocumentFindDirective,
   applyPreserveCase,
-  createFindScanner,
+  createFindScanner, findSnippetOf,
   isWholeWordMatch,
   type FindMatching,
   type DocumentFindDirective,
@@ -677,13 +677,13 @@ export function useDocumentFindNavigation({
       ? scanner.fold(selectedText) === scanner.fold(directive.findText)
         && (!findMatching.wholeWord || isWholeWordMatch(sourceText, hit.index, directive.findText))
       // A Reader hit may be written otherwise than it is shown.
-      : hit.written === selectedText && scanner.fold(hit.snippetMatch) === scanner.fold(directive.findText.replace(/\s+/g, ' '))
+      : hit.written === selectedText && scanner.fold(findSnippetOf(sourceText, hit).snippetMatch) === scanner.fold(directive.findText.replace(/\s+/g, ' '))
     if (!isStillMatch) {
       handleJumpToDocumentFindHit(hit)
       return
     }
 
-    const replacementText = preserveCase ? applyPreserveCase(hit.visibleIndex === undefined ? selectedText : hit.snippetMatch, directive.replaceText) : directive.replaceText
+    const replacementText = preserveCase ? applyPreserveCase(hit.visibleIndex === undefined ? selectedText : findSnippetOf(sourceText, hit).snippetMatch, directive.replaceText) : directive.replaceText
     const nextText = `${sourceText.slice(0, hit.index)}${replacementText}${sourceText.slice(hit.index + hit.matchLength)}`
     const replacementEnd = hit.index + replacementText.length
     markedHitRef.current = { ...hit, index: replacementEnd, matchLength: 0 }

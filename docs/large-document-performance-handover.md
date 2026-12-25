@@ -4302,7 +4302,12 @@ changed on this document's paths:
 - **A window move in the Reader measures its blocks once**, and the thumb and
   texture are written only when they moved.
 
-Left for a later session: the Reader renders twice per text change
-(`hiddenSplitKey`), which the settle gate listens to; a find in edit view runs
-again on every keystroke; notes with reference definitions are still parsed
+- **A new text renders the Reader once**: the key of the text it splits is
+  derived (`splitSourceKey`) instead of state brought up to date afterwards.
+- **A find in edit view costs the search alone**, on every keystroke while the
+  find panel is up: about 1ms on 2MB, from 9 to 41ms. Snippets are cut for the
+  page of cards on screen (`findSnippetOf`), and the text, canonical since it
+  entered the editor, is not made so again.
+
+Left for a later session: notes with reference definitions are still parsed
 whole after each split, for their first find.

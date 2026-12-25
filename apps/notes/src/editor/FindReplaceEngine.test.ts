@@ -2,10 +2,12 @@ import { describe, expect, it } from 'vitest';
 import {
   applyPreserveCase,
   buildDocumentFindHits,
+  findSnippetOf,
   buildPreviewVisibleDocumentFindHits,
   MAX_FIND_HITS,
   resolveDocumentFindDirective,
 } from './FindReplaceEngine';
+import { normalizeInternalText } from './TextPolicy';
 
 describe('buildDocumentFindHits', () => {
   it('returns no hits for an empty query without throwing on a large document', () => {
@@ -23,8 +25,8 @@ describe('buildDocumentFindHits', () => {
     expect(hits.map((hit) => hit.index)).toEqual([6]);
   });
 
-  it('normalizes CRLF line endings in the searched text before matching', () => {
-    const hits = buildDocumentFindHits('line one\r\nline two', 'one\nline', { caseSensitive: false, wholeWord: false });
+  it('matches across a line break of a note written with CRLF, made canonical as it is opened', () => {
+    const hits = buildDocumentFindHits(normalizeInternalText('line one\r\nline two'), 'one\nline', { caseSensitive: false, wholeWord: false });
     expect(hits).toHaveLength(1);
   });
 
@@ -139,5 +141,20 @@ describe('applyPreserveCase', () => {
 
   it('capitalizes the first letter of a replacement that opens with punctuation', () => {
     expect(applyPreserveCase('Foo', '(bar')).toBe('(Bar');
+  });
+});
+
+describe('findSnippetOf', () => {
+  it('cuts an edit-mode hit\'s card from the text it was found in', () => {
+    const text = `${'x'.repeat(80)}\nbefore  Match after`;
+    const [hit] = buildDocumentFindHits(text, 'match', { caseSensitive: false, wholeWord: false });
+    expect(hit.snippet).toBeUndefined();
+    expect(findSnippetOf(text, hit)).toEqual({
+      snippetBefore: `${'x'.repeat(41)} before `,
+      snippetMatch: 'Match',
+      snippetAfter: ' after',
+      hasSnippetPrefixEllipsis: true,
+      hasSnippetSuffixEllipsis: false,
+    });
   });
 });

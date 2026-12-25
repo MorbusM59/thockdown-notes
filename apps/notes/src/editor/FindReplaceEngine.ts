@@ -15,7 +15,8 @@ const DEFAULT_SNIPPET_RADIUS = 50;
  */
 export const MAX_FIND_HITS = 9_999;
 
-type BuildSnippetResult = {
+/** What a hit's card shows of the text around the match. */
+export type FindSnippet = {
   snippetBefore: string;
   snippetMatch: string;
   snippetAfter: string;
@@ -134,12 +135,22 @@ export type DocumentFindHit = {
    * where the match has no stretch of it to itself ("wor**d**").
    */
   written?: string;
-  snippetBefore: string;
-  snippetMatch: string;
-  snippetAfter: string;
-  hasSnippetPrefixEllipsis: boolean;
-  hasSnippetSuffixEllipsis: boolean;
+  /**
+   * Carried by preview-mode hits only: it is cut from the visible text, which
+   * lives in the worker. An edit-mode hit's is cut from the note when its card
+   * is drawn (`findSnippetOf`).
+   */
+  snippet?: FindSnippet;
 };
+
+/**
+ * The snippet of a hit in `text`, the canonical text it was found in. Made for
+ * the cards on screen rather than for every hit: the edit view finds again on
+ * every keystroke, up to MAX_FIND_HITS hits, and shows one page of them.
+ */
+export function findSnippetOf(text: string, hit: DocumentFindHit): FindSnippet {
+  return hit.snippet ?? buildSnippet(text, hit.index, hit.matchLength, DEFAULT_SNIPPET_RADIUS);
+}
 
 export function resolveDocumentFindDirective(
   findQuery: string,
@@ -204,44 +215,41 @@ function capitalizeFirstLetter(text: string): string {
   return text.slice(0, firstLetterIndex) + text[firstLetterIndex].toUpperCase() + text.slice(firstLetterIndex + 1).toLowerCase();
 }
 
+/**
+ * The edit view's hits in `text`, which is canonical (TextPolicy.ts): a note's
+ * text is made so wherever it enters the editor. Not made so again here, since
+ * this runs on every keystroke while the find panel is up, and on a long note
+ * that took ten times as long as the search.
+ */
 export function buildDocumentFindHits(
   text: string,
   query: string,
   matching: FindMatching,
-  snippetRadius = DEFAULT_SNIPPET_RADIUS,
   limit = MAX_FIND_HITS + 1,
 ): DocumentFindHit[] {
-  // Check the (short) query before touching `text` -- this recomputes on
-  // every keystroke via useDocumentFind's useMemo regardless of whether the
-  // find bar is even open, so normalizing the full document here whenever
-  // there's no query to search for was a real, avoidable per-keystroke
-  // O(document length) cost. The query is taken raw (see
-  // resolveDocumentFindDirective): only an empty one means nothing to search.
+  // The query is taken raw (see resolveDocumentFindDirective): only an empty
+  // one means nothing to search.
   const normalizedQuery = normalizeInternalText(query);
   if (!normalizedQuery) {
     return [];
   }
 
-  const normalizedText = normalizeInternalText(text);
-
   const scanner = createFindScanner(normalizedQuery, matching);
-  const haystack = scanner.fold(normalizedText);
+  const haystack = scanner.fold(text);
 
   const hits: DocumentFindHit[] = [];
   let searchStart = 0;
 
   while (hits.length < limit) {
-    const foundIndex = scanner.next(normalizedText, haystack, searchStart);
+    const foundIndex = scanner.next(text, haystack, searchStart);
     if (foundIndex < 0) {
       break;
     }
 
-    const snippet = buildSnippet(normalizedText, foundIndex, normalizedQuery.length, snippetRadius);
     hits.push({
       id: `${foundIndex}-${hits.length}`,
       index: foundIndex,
       matchLength: normalizedQuery.length,
-      ...snippet,
     });
 
     searchStart = foundIndex + Math.max(1, normalizedQuery.length);
@@ -263,7 +271,6 @@ export function buildPreviewVisibleDocumentFindHits(
   text: string,
   query: string,
   matching: FindMatching,
-  snippetRadius = DEFAULT_SNIPPET_RADIUS,
   limit = MAX_FIND_HITS + 1,
 ): DocumentFindHit[] {
   // Same query-first ordering as buildDocumentFindHits, and for a stronger
@@ -293,14 +300,13 @@ export function buildPreviewVisibleDocumentFindHits(
 
     const written = locate(foundIndex);
     const sourceRange = written ?? mapVisibleRangeToSourceRange(projection, foundIndex, foundIndex + normalizedQuery.length);
-    const snippet = buildSnippet(visibleText, foundIndex, normalizedQuery.length, snippetRadius);
     hits.push({
       id: `${sourceRange.start}-${hits.length}`,
       index: sourceRange.start,
       matchLength: Math.max(1, sourceRange.end - sourceRange.start),
       visibleIndex: foundIndex,
       ...(written ? { written: normalizedText.slice(written.start, written.end) } : {}),
-      ...snippet,
+      snippet: buildSnippet(visibleText, foundIndex, normalizedQuery.length, DEFAULT_SNIPPET_RADIUS),
     });
 
     searchStart = foundIndex + Math.max(1, normalizedQuery.length);
@@ -385,7 +391,7 @@ export function replaceMatches(
   return first && { text: parts.join(''), first };
 }
 
-function buildSnippet(text: string, index: number, matchLength: number, snippetRadius: number): BuildSnippetResult {
+function buildSnippet(text: string, index: number, matchLength: number, snippetRadius: number): FindSnippet {
   const snippetStart = Math.max(0, index - snippetRadius);
   const snippetEnd = Math.min(text.length, index + matchLength + snippetRadius);
 
