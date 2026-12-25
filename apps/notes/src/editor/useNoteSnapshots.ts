@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useUnchanged } from '../shared/stableProps'
 import {
   type PlacedSnapshot,
   type SnapshotLike,
@@ -194,7 +195,7 @@ export function useNoteSnapshots(
     await fetchSnapshots()
   }, [fetchSnapshots, readLiveText, noteId])
 
-  return {
+  return useUnchanged({
     placements,
     snapshotsById,
     snapshotIdsMatchingPresent,
@@ -204,7 +205,7 @@ export function useNoteSnapshots(
     latestSnapshotContent,
     refresh: fetchSnapshots,
     createManualSnapshot,
-  }
+  })
 }
 
 // Trailing-whitespace/line-ending differences shouldn't make the present

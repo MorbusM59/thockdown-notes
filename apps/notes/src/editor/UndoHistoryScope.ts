@@ -1,5 +1,5 @@
 import { Compartment, EditorState, type Extension, type StateEffect, type Text } from '@codemirror/state';
-import { history, historyField } from '@codemirror/commands';
+import { history, historyField, redoDepth, undoDepth } from '@codemirror/commands';
 import { EditorView } from '@codemirror/view';
 
 /**
@@ -60,8 +60,9 @@ export function undoHistoryExtension(scope: UndoHistoryScope): Extension {
  */
 export function detachUndoHistory(scope: UndoHistoryScope, state: EditorState, previousKey: string | null): StateEffect<unknown> {
   const recorded = state.field(historyField, false);
-  if (previousKey !== null && recorded !== undefined) {
-    scope.archive.delete(previousKey);
+  if (previousKey !== null) scope.archive.delete(previousKey);
+  // Nothing to undo or redo is what a missing entry already means.
+  if (previousKey !== null && recorded !== undefined && (undoDepth(state) > 0 || redoDepth(state) > 0)) {
     scope.archive.set(previousKey, { doc: state.doc, history: recorded });
     while (scope.archive.size > UNDO_HISTORY_ARCHIVE_LIMIT) {
       const oldest = scope.archive.keys().next().value;

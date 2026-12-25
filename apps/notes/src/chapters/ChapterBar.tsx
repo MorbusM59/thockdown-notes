@@ -1,3 +1,5 @@
+import { memoWithStableCallbacks } from '../shared/stableProps'
+import { noteById } from '../shared/noteById'
 import { useMemo } from 'react'
 import type { DragEvent, MouseEvent, ReactNode } from 'react'
 import type { NoteSummary } from '../shared/noteLifecycle'
@@ -145,7 +147,7 @@ export interface ChapterBarProps {
  * unmount/remount instead of patching in place, so the plain pill's final
  * style is just painted once, correctly, with nothing to transition from.
  */
-export function ChapterBar({
+export const ChapterBar = memoWithStableCallbacks(function ChapterBar({
   parentNoteId,
   chapters,
   archivedMergedChapterIds,
@@ -177,7 +179,7 @@ export function ChapterBar({
   toggleTagBarMode,
   tagBar,
 }: ChapterBarProps) {
-  const parentNote = notes.find((note) => note.id === parentNoteId)
+  const parentNote = noteById(notes, parentNoteId)
   const isParentActive = activeNoteId === parentNoteId
   const hasCurrentChapter = !isParentActive
 
@@ -253,7 +255,7 @@ export function ChapterBar({
       {isTagBarMode && !isLocked ? tagBar : (<>
       {autoOpenItemsChapter ? (() => {
         const isActive = autoOpenItemsChapter.chapterNoteId === activeNoteId
-        const note = notes.find((entry) => entry.id === autoOpenItemsChapter.chapterNoteId)
+        const note = noteById(notes, autoOpenItemsChapter.chapterNoteId)
         return (
           <button
             type="button"
@@ -268,7 +270,7 @@ export function ChapterBar({
       })() : null}
       {autoTocChapter ? (() => {
         const isActive = autoTocChapter.chapterNoteId === activeNoteId
-        const note = notes.find((entry) => entry.id === autoTocChapter.chapterNoteId)
+        const note = noteById(notes, autoTocChapter.chapterNoteId)
         return (
           <button
             type="button"
@@ -325,7 +327,7 @@ export function ChapterBar({
               const isInteractionDisabled = isGhost || isLocked
               const isEditing = !isInteractionDisabled && editingChapterNoteId === chapter.chapterNoteId
               const isActive = chapter.chapterNoteId === activeNoteId
-              const note = notes.find((entry) => entry.id === chapter.chapterNoteId)
+              const note = noteById(notes, chapter.chapterNoteId)
               const { text: label, isAssigned } = resolveIdentityLabel(chapter.chapterId, note?.leadLine, 'chapter')
               const isSplitArmed = !isInteractionDisabled && splitArmedChapter?.chapterNoteId === chapter.chapterNoteId
 
@@ -422,4 +424,4 @@ export function ChapterBar({
       </>)}
     </div>
   )
-}
+})

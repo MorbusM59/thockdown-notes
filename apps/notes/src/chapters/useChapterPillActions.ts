@@ -1,3 +1,4 @@
+import { noteById } from '../shared/noteById'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { MouseEvent } from 'react'
 import type { ChapterEntry } from '../shared/chapters'
@@ -148,7 +149,7 @@ export function useChapterPillActions({
       try {
         await flushPendingSaveNow()
 
-        const summary = notes.find((note) => note.id === chapterNoteId)
+        const summary = noteById(notes, chapterNoteId)
         await applyProtectedTagDestination(chapterNoteId, summary?.tags ?? [], 'archived')
         await window.thockdownChapters!.detachChapter(menuIdentityNoteId, chapterNoteId)
 
@@ -179,7 +180,7 @@ export function useChapterPillActions({
       try {
         await flushPendingSaveNow()
 
-        const summary = notes.find((note) => note.id === chapterNoteId)
+        const summary = noteById(notes, chapterNoteId)
         await applyProtectedTagDestination(chapterNoteId, summary?.tags ?? [], 'deleted')
         await window.thockdownChapters!.detachChapter(menuIdentityNoteId, chapterNoteId)
 

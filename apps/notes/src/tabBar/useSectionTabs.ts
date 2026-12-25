@@ -1,3 +1,4 @@
+import { noteById } from '../shared/noteById'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { Dispatch, DragEvent, KeyboardEvent, MouseEvent, RefObject, SetStateAction } from 'react'
 import type { NoteSummary } from '../shared/noteLifecycle'
@@ -171,7 +172,7 @@ export function useSectionTabs(options: UseSectionTabsOptions): UseSectionTabsRe
   // loaded) -- see this hook's own doc comment on that option.
   const tagIdentityNoteSummary = useMemo(() => {
     if (!tabIdentityNoteId) return null
-    return notes.find((note) => note.id === tabIdentityNoteId) ?? null
+    return noteById(notes, tabIdentityNoteId) ?? null
   }, [tabIdentityNoteId, notes])
 
   const orderedActiveTags = useMemo(() => tagIdentityNoteSummary?.tags ?? [], [tagIdentityNoteSummary])
@@ -660,7 +661,7 @@ export function useSectionTabs(options: UseSectionTabsOptions): UseSectionTabsRe
       return
     }
     // The same resolution a tab click makes: resume the chapter it last showed.
-    const targetNoteId = next.lastActiveChapterNoteId && notes.some((note) => note.id === next.lastActiveChapterNoteId)
+    const targetNoteId = next.lastActiveChapterNoteId && noteById(notes, next.lastActiveChapterNoteId)
       ? next.lastActiveChapterNoteId
       : next.noteId
     await activateNote(targetNoteId)
@@ -750,7 +751,7 @@ export function useSectionTabs(options: UseSectionTabsOptions): UseSectionTabsRe
   const commitTabIdEditValue = useCallback(async (noteId: string, draft: string) => {
     if (!window.thockdownNotes) return
     const trimmed = draft.trim()
-    const note = notes.find((entry) => entry.id === noteId)
+    const note = noteById(notes, noteId)
     if (trimmed === (note?.assignedId ?? '')) return
     // Per-tab, not activeNoteIsTimeless -- a pinned tab being renamed isn't
     // necessarily the active note.
@@ -776,7 +777,7 @@ export function useSectionTabs(options: UseSectionTabsOptions): UseSectionTabsRe
   } = useInlinePillEdit<string>({ commit: commitTabIdEditValue, keyExists: editingTabNoteIdExists })
 
   const startEditingTabId = useCallback((noteId: string) => {
-    const note = notes.find((entry) => entry.id === noteId)
+    const note = noteById(notes, noteId)
     // A provisional id (NOTE-#n) is not something the user chose, so editing
     // starts from empty rather than making them clear it first. A real id is
     // prefilled, since editing one is usually a tweak, not a replacement.
@@ -813,7 +814,7 @@ export function useSectionTabs(options: UseSectionTabsOptions): UseSectionTabsRe
     // effect above for why a locally-cached stale id can otherwise persist
     // between refetches).
     const tab = pinnedTabs.find((entry) => entry.noteId === noteId)
-    const targetNoteId = tab?.lastActiveChapterNoteId && notes.some((note) => note.id === tab.lastActiveChapterNoteId)
+    const targetNoteId = tab?.lastActiveChapterNoteId && noteById(notes, tab.lastActiveChapterNoteId)
       ? tab.lastActiveChapterNoteId
       : noteId
     void activateNote(targetNoteId)

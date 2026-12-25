@@ -1,3 +1,5 @@
+import { memoWithStableCallbacks } from '../shared/stableProps'
+import { noteById } from '../shared/noteById'
 import { encodeTooltip } from '@thockdown/interaction/tooltipContent'
 import { useState } from 'react'
 import type { MouseEvent } from 'react'
@@ -30,7 +32,7 @@ export interface TagBarProps {
  * note-id pill is deliberately the same treatment as the section-identity
  * pill one bar up: same gesture (right-click to assign), one layer down.
  */
-export function TagBar({ tabs, persistenceReady, activeNoteId, identityNoteId, notes, updateNoteAssignedId }: TagBarProps) {
+export const TagBar = memoWithStableCallbacks(function TagBar({ tabs, persistenceReady, activeNoteId, identityNoteId, notes, updateNoteAssignedId }: TagBarProps) {
   // Copied from the section-identity tab's own shape (SectionTabBar), not
   // routed through useInlinePillEdit: that hook's `keyExists` guard requires
   // the note to be pinned as a tab, so an unpinned note's edit was cancelled
@@ -72,7 +74,7 @@ export function TagBar({ tabs, persistenceReady, activeNoteId, identityNoteId, n
   const commitNoteId = async (noteId: string, draft: string) => {
     if (!window.thockdownNotes) return
     const trimmed = draft.trim()
-    const note = notes.find((entry) => entry.id === noteId)
+    const note = noteById(notes, noteId)
     // Clearing the field is how a user gives an id BACK rather than how they
     // ask for no id: no note is ever without one. An emptied field falls back
     // to a fresh provisional NOTE-#n, computed here rather than handed to
@@ -97,7 +99,7 @@ export function TagBar({ tabs, persistenceReady, activeNoteId, identityNoteId, n
     }
   }
 
-  const identityNote = identityNoteId ? notes.find((entry) => entry.id === identityNoteId) : undefined
+  const identityNote = identityNoteId ? noteById(notes, identityNoteId) : undefined
   const { text: identityLabel, isAssigned } = resolveIdentityLabel(identityNote?.assignedId, identityNote?.leadLine)
   // Provisional until the user commits to an id of their own -- see
   // isAutoAssignedId for why this is derived from the value rather than stored.
@@ -312,4 +314,4 @@ export function TagBar({ tabs, persistenceReady, activeNoteId, identityNoteId, n
       </div>
     </>
   )
-}
+})

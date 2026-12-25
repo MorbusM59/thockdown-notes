@@ -1,3 +1,5 @@
+import { memoWithStableCallbacks } from '../shared/stableProps'
+import { noteById } from '../shared/noteById'
 import { encodeTooltip } from '@thockdown/interaction/tooltipContent'
 import { ImageOriginPill } from '../imageLibrary/ImageOriginPill'
 import type { CSSProperties, MouseEvent, RefObject } from 'react'
@@ -116,7 +118,7 @@ export interface SectionTabBarProps {
  * entirely prop-driven (the hooks it depends on are called in App.tsx and
  * handed down as `tabs`); becoming section-scoped internally is a later step.
  */
-export function SectionTabBar({
+export const SectionTabBar = memoWithStableCallbacks(function SectionTabBar({
   tabs,
   tabbarGridRef,
   isSidebarVisible,
@@ -347,7 +349,7 @@ export function SectionTabBar({
                     <span className="fa-solid fa-file" aria-hidden="true" />
                   </div>
                   {tempTabNoteId ? (() => {
-                    const note = notes.find((entry) => entry.id === tempTabNoteId)
+                    const note = noteById(notes, tempTabNoteId)
                     const { text: label, isAssigned } = resolveIdentityLabel(note?.assignedId, note?.leadLine)
                     const isGhost = note ? (isArchivedNote(note) || isDeletedNote(note)) : true
                     const isPrimed = unpinPrimedTabNoteId === tempTabNoteId
@@ -400,7 +402,7 @@ export function SectionTabBar({
                     )
                   })() : null}
                   {pinnedTabs.map((tab, index) => {
-                    const note = notes.find((entry) => entry.id === tab.noteId)
+                    const note = noteById(notes, tab.noteId)
                     const { text: label, isAssigned } = resolveIdentityLabel(note?.assignedId, note?.leadLine)
                     const isGhost = note ? (isArchivedNote(note) || isDeletedNote(note)) : true
                     const isActive = tab.noteId === tabIdentityNoteId
@@ -517,4 +519,4 @@ export function SectionTabBar({
       ) : null}
     </section>
   )
-}
+})

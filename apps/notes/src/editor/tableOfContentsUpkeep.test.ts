@@ -201,7 +201,7 @@ describe('an edit above it or beside it', () => {
     other = deletion.state
     const mine = EditorState.create({ doc: other.doc, extensions: [createTableOfContentsUpkeep(() => LEVELS, () => true)] })
     const typed = mine.update({ changes: { from: mine.doc.length, insert: 's' } })
-    // What CM6Editor.tsx's readTextEdits hands to the other views.
+    // What textEdits.ts's readTextEdits hands to the other views.
     const edits: Array<{ from: number; to: number; insert: string }> = []
     typed.changes.iterChanges((from, to, _fromB, _toB, inserted) => edits.push({ from, to, insert: inserted.toString() }))
     expect(edits).toHaveLength(2)

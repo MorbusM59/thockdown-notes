@@ -1,6 +1,8 @@
+import { memoWithStableCallbacks } from '../shared/stableProps'
 import { SCROLL_TRACK_EDGE_GAP_PX } from '@thockdown/interaction/scrollTrackGeometry';
 import { useBoxBevelImages } from '@thockdown/visualizer/shared/boxBevelStore';
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { registerQuitParticipant } from '../shared/quitParticipants';
 import { createPortal } from 'react-dom';
 import { Annotation, Compartment, EditorState, EditorSelection, MapMode, Prec, RangeSetBuilder, Transaction, type ChangeSet, type TransactionSpec } from '@codemirror/state';
 import type { Extension } from '@codemirror/state';
@@ -11,7 +13,8 @@ import { matchShortcut, type ShortcutId } from '../shared/keyboardShortcuts';
 import { buildTokenPresentation } from '../editor/MarkdownLineClassification';
 import { suppressNextPlainTypingSoundOnce, typingSoundManager } from '../sound/TypingSoundManager';
 import { typingTrail } from '../typingTrail/typingTrail';
-import { spellCheckExtension } from '../spellCheck/spellCheckExtension';
+import { applyTextEdits, readTextEdits } from '../editor/textEdits';
+import { spellCheckExtension, textMovedByPadding } from '../spellCheck/spellCheckExtension';
 import { liveStyleTarget } from '@thockdown/visualizer/shared/liveStyle';
 import { caretFaceOpacity, registerCaretFace } from '@thockdown/visualizer/shared/caretBlink';
 
@@ -37,7 +40,6 @@ import { cancelSmoothScroll, isSmoothScrollActive, onSmoothScrollArrival } from 
 import { beginScrollTrackHold } from '../scroll/scrollTrackHold';
 import { countWrappedLines, resolveThumbLineRatio } from '../scroll/scrollThumbMetrics';
 import { resolveCagedScrollTarget } from '../editor/CageMath';
-import { subscribeTouchModifiers, touchModifiers } from '@thockdown/interaction/touchInput';
 import { attachRowGridGuard, resolveRowGridCorrection, resolveRowGridDirection, type RowGridGuard } from '../editor/rowGridGuard';
 import { registerScrollBridge } from '../scroll/scrollBridge';
 import { createThumbRubberBand } from '@thockdown/interaction/scrollThumbRubberBand';
@@ -54,7 +56,7 @@ import { caretSideAfterEdit } from '../editor/caretSideAfterEdit';
 import { rowEdgeKeymap } from '../editor/rowEdges';
 import type { TableOfContentsLevels } from '../editor/noteTableOfContents';
 import { createCanonicalTextFilter } from '../editor/CanonicalTextFilter';
-import type { EditorClickOutcome, EditorTextEdit, EditorTransformResult } from '../editor/EditorContract';
+import type { EditorClickOutcome, EditorTransformResult } from '../editor/EditorContract';
 import { ScrollTransitionController } from '../editor/ScrollTransitionController';
 import type { ReviewFlagEntry, ReviewFlagRemap, ReviewFlagSeverity } from '../shared/reviewFlags';
 import { hashLineText, reviewFlagSeverityRank } from '../shared/reviewFlags';
@@ -68,7 +70,11 @@ import type {
   EditorViewportLines,
   EditorViewportState,
 } from '../editor/EditorContract';
-import { resolveGlyphWidthPx } from '../editor/EditorTypography';
+import { createDrawnValue, isSameRows } from '../shared/drawnValue';
+import { BoundaryHandles } from './BoundaryHandles';
+import { EditorGutter } from './EditorGutter';
+import { EMPTY_GUTTER_LAYOUT, isSameGutterLayout, type GutterFlag, type GutterLayout, type LineLayoutRow } from './editorGutterLayout';
+import { SelectionBoxes, type HighlightRect } from './SelectionBoxes';
 import { SpeedReadingEditOverlay } from '../speedReading/SpeedReadingEditOverlay';
 import { inputLagLog, traceInputLag } from '../shared/inputLagTrace';
 import { cageTraceLog } from '../editor/cageTrace';
@@ -385,19 +391,6 @@ const REWRITE_USER_EVENT = 'input.rewrite';
 // and is published to no one, and kept out of this editor's undo history,
 // which maps its own entries through it instead.
 const ExternalChangeAnnotation = Annotation.define<true>();
-
-/**
- * The `{from, to, insert}` ranges a transaction made, in the coordinates of
- * the text before it. Costs O(what was edited): iterChanges walks the
- * ChangeSet's own range list, not the document.
- */
-function readTextEdits(changes: ChangeSet): EditorTextEdit[] {
-  const edits: EditorTextEdit[] = [];
-  changes.iterChanges((fromA, toA, _fromB, _toB, inserted) => {
-    edits.push({ from: fromA, to: toA, insert: inserted.toString() });
-  });
-  return edits;
-}
 
 /**
  * Applies a transform's result -- the CM6 equivalent of
@@ -783,35 +776,6 @@ function clampBoundaryLines(
   return { topLines, bottomLines };
 }
 
-interface HighlightRect {
-  top: number;
-  left: number;
-  width: number;
-  height: number;
-}
-
-// One entry per document line currently in the viewport, for the review
-// gutter (see updateLineLayout). heightPx spans the line's full wrapped
-// height (all its visual rows) -- CM6's own view.viewportLineBlocks already
-// reports one block per document line under lineWrapping, covering every
-// wrapped row, so this needs no separate visual-row bookkeeping.
-interface LineLayoutRow {
-  line: number;
-  topPx: number;
-  heightPx: number;
-}
-
-// The review gutter's static top/bottom "jump arrow" box slots -- see
-// updateLineLayout's own doc comment on why these are resolved via
-// view.lineBlockAtHeight against fixed, editor-height-derived pixel
-// positions rather than read off whichever rows happen to be rendered.
-interface ReviewGutterEdgeLines {
-  topLine: number;
-  bottomLine: number;
-  topBoxTopPx: number;
-  bottomBoxTopPx: number;
-}
-
 const lineTokenPlugin = ViewPlugin.fromClass(class {
   decorations: DecorationSet;
   constructor(view: EditorView) {
@@ -957,6 +921,15 @@ function insertImageMarkdown(view: EditorView, pos: number, markdown: string): v
   view.dispatch({ changes: { from: at, insert }, selection: { anchor: at + before.length + markdown.length }, userEvent: 'input.drop' });
 }
 
+/** A box placed in the editor's overlay layer. */
+type CaretBox = { transform: string; width: number; height: number };
+
+function writeCaretBox(el: HTMLElement, box: CaretBox): void {
+  el.style.transform = box.transform;
+  el.style.width = `${box.width}px`;
+  el.style.height = `${box.height}px`;
+}
+
 function readNoSelection(): EditorSelectionState | null {
   return null;
 }
@@ -965,7 +938,7 @@ function readNoText(): string {
   return '';
 }
 
-export function CM6Editor({
+export const CM6Editor = memoWithStableCallbacks(function CM6Editor({
   bindings,
   adapterRef,
   onSurfaceReady,
@@ -1045,12 +1018,12 @@ export function CM6Editor({
     documentKeyRef.current = `${noteId ?? ''}\u0000${historyKey ?? ''}`;
   }, [noteId, historyKey]);
   const previousTextRef = useRef('');
-  // The text an external change is known to produce, handed from
-  // applyExternalChange to the updateListener so the listener reports that
-  // exact string rather than rebuilding an equal one: the section and the
-  // note's document then hold one string, and the next change from another
-  // view is recognised as following on from it by identity.
-  const pendingExternalTextRef = useRef<string | null>(null);
+  // The text a change is known to produce (a document handed over, another
+  // view's edit), set just before it is dispatched so the updateListener
+  // reports that exact string rather than building an equal one: the section
+  // and the note's document then hold one string, and the next change from
+  // another view is recognised as following on from it by identity.
+  const pendingTextRef = useRef<string | null>(null);
   const previousSelectionRef = useRef<EditorSelectionState>({ anchor: 0, focus: 0, start: 0, end: 0, isCollapsed: true });
   // Real-usage input-lag diagnostics -- opt-in via Options > Debugging,
   // Input lag, read at mount (so: switch on, then reopen the note). Logs
@@ -1122,7 +1095,11 @@ export function CM6Editor({
   const isImmersiveRef = useRef(isImmersive);
   // Immersive mode's painted scroll column -- see paintScrollThumb.
   const gridScrollPaintRef = useRef<HTMLDivElement | null>(null);
-  const [caretStyle, setCaretStyle] = useState<React.CSSProperties | null>(null);
+  // Whether the caret is drawn, and where it and its cell stand. The place is
+  // written to the elements (writeCaretPlace), never held as state: it changes
+  // with every key and scroll step, and nothing else is drawn from it.
+  const [isCaretPlaced, setIsCaretPlaced] = useState(false);
+  const caretPlaceRef = useRef<{ caret: CaretBox; cell: CaretBox } | null>(null);
   const caretAnimationFrameRef = useRef<number | null>(null);
   // scrollerRect/layerRect don't change on a plain text keystroke -- only
   // the selection Range rect does. Cached across updateCaret calls and only
@@ -1135,7 +1112,13 @@ export function CM6Editor({
   // frame that computed it. See applyCaretStyle below for why that matters.
   const caretElRef = useRef<HTMLDivElement | null>(null);
   // The caret reads the holds and the music's dip, set on it rather than on <html> (shared/liveStyle.ts).
-  const [caretElLiveRef] = useState(() => liveStyleTarget(caretElRef, ['--caret-typing-hold', '--beat-caret', '--beat-caret-hold']));
+  const [caretElLiveRef] = useState(() => {
+    const live = liveStyleTarget(caretElRef, ['--caret-typing-hold', '--beat-caret', '--beat-caret-hold']);
+    return (el: HTMLDivElement | null) => {
+      live(el);
+      if (el && caretPlaceRef.current) writeCaretBox(el, caretPlaceRef.current.caret);
+    };
+  });
   // The caret's face: its opacity is the blink, drawn by shared/caretBlink.ts.
   const caretFaceRef = useRef<HTMLDivElement | null>(null);
   const [caretFaceCallbackRef] = useState(() => {
@@ -1148,12 +1131,15 @@ export function CM6Editor({
   });
   // The typing trail's SOURCE: the caret's grid cell, all four 1px grid
   // lines, in the trail colour at the strength the next mark would start at
-  // (--typing-trail-source, typingTrail/typingTrail.ts). Placed with the
-  // caret, as state beside caretStyle and written straight to the element
-  // like the caret's own transform (applyCaretStyle).
-  const [trailSourceStyle, setTrailSourceStyle] = useState<{ transform: string; width: number; height: number } | null>(null);
+  // (--typing-trail-source, typingTrail/typingTrail.ts). Placed with the caret.
   const trailSourceElRef = useRef<HTMLDivElement | null>(null);
-  const [trailSourceElLiveRef] = useState(() => liveStyleTarget(trailSourceElRef, ['--typing-trail-source']));
+  const [trailSourceElLiveRef] = useState(() => {
+    const live = liveStyleTarget(trailSourceElRef, ['--typing-trail-source']);
+    return (el: HTMLDivElement | null) => {
+      live(el);
+      if (el && caretPlaceRef.current) writeCaretBox(el, caretPlaceRef.current.cell);
+    };
+  });
   /**
    * The typing trail (typingTrail/typingTrail.ts): a clip box over the scroller
    * and, inside it, a layer moved by -scrollTop, so a box placed in SCROLL
@@ -1179,19 +1165,19 @@ export function CM6Editor({
   // with assoc 1 so text inserted exactly there pushes it along. A box whose
   // character is deleted stops being tracked and stays where it was.
   const typingTrailAnchorsRef = useRef<Array<{ el: HTMLElement; pos: number; fresh: boolean }>>([]);
-  const [highlightRects, setHighlightRects] = useState<HighlightRect[]>([]);
+  const [selectionRects] = useState(() => createDrawnValue<readonly HighlightRect[]>([], isSameRows));
   // A dragged table cell's drop target: the range of the note it covers,
   // while a drag is over one, drawn in the selection's own highlight
   // (layoutRangeHighlight) so the reader sees where the release will put
   // the cell. Kept as a range rather than as rects so it is re-laid out on
   // every scroll and resize the selection highlight is.
   const dropTargetRangeRef = useRef<{ from: number; to: number } | null>(null);
-  const [dropTargetRects, setDropTargetRects] = useState<HighlightRect[]>([]);
+  const [dropTargetRects] = useState(() => createDrawnValue<readonly HighlightRect[]>([], isSameRows));
   const highlightAnimationFrameRef = useRef<number | null>(null);
 
   // Review/warning-flag gutter state. reviewFlagsRef holds the flags (the
   // id/severity truth, from the DB). It is a ref and not React state because
-  // nothing renders from it directly: the gutter renders from flagsByLineRef,
+  // nothing renders from it directly: the gutter renders from gutterLayout,
   // which updateLineLayout derives from it in an imperative pass. Every write
   // goes through commitReviewFlags, which updates the ref and schedules that
   // pass together. (It used to be state mirrored into the ref by an effect;
@@ -1205,21 +1191,14 @@ export function CM6Editor({
   // of truth for "where is this flag now" while a note is open.
   const reviewFlagsRef = useRef<ReviewFlagEntry[]>([]);
   const flagPositionsRef = useRef<Map<number, number>>(new Map());
-  const [lineLayoutRows, setLineLayoutRows] = useState<LineLayoutRow[]>([]);
-  // The review gutter's static top/bottom "jump arrow" box positions and the
-  // document line currently resolved at each (see updateLineLayout) --
-  // pinned purely by editor height, independent of which rows
-  // viewportLineBlocks happens to render this pass. reviewGutterEdgeLinesRef
-  // mirrors the state for navigateToFlaggedLine, called from the
-  // Ctrl+ArrowUp/Down keymap handler via a stable ref (registered once at
-  // view-construction time, so it can't see fresh render-scoped state) --
-  // same reasoning as flagsByLineRef.
-  const [reviewGutterEdgeLines, setReviewGutterEdgeLines] = useState<ReviewGutterEdgeLines | null>(null);
-  const reviewGutterEdgeLinesRef = useRef<ReviewGutterEdgeLines | null>(null);
-  const [totalLineCount, setTotalLineCount] = useState(1);
-  // line number -> {id, severity} for the CURRENT (post-remap) document,
-  // recomputed in lockstep with lineLayoutRows -- see updateLineLayout.
-  const flagsByLineRef = useRef<Map<number, { id: number; severity: ReviewFlagSeverity }>>(new Map());
+  // What the gutter draws, measured by updateLineLayout while it is shown and
+  // drawn by EditorGutter alone, so a scroll with line numbers on renders the
+  // gutter and not the editor around it.
+  const [gutterLayout] = useState(() => createDrawnValue<GutterLayout>(EMPTY_GUTTER_LAYOUT, isSameGutterLayout));
+  const isGutterShown = showLineNumbers || showReviewFlags;
+  const isGutterShownRef = useRef(isGutterShown);
+  // The digits of the document's last line number: the line-number column's width in cells.
+  const [lineNumberDigits, setLineNumberDigits] = useState(1);
   const reviewFlagSyncTimeoutRef = useRef<number | null>(null);
   // The updateListener closure below is registered once at mount (see its
   // own "mount-once" comment) and can't see prop changes directly -- kept in
@@ -1253,7 +1232,6 @@ export function CM6Editor({
   // manages empty-document UX without a separate React state mirror.
   const [isDraggingTop, setIsDraggingTop] = useState(false);
   const [isDraggingBottom, setIsDraggingBottom] = useState(false);
-  const [isCtrlHeldForBoundaryDrag, setIsCtrlHeldForBoundaryDrag] = useState(false);
   // Bumped once, right after the mount-once effect below (re)creates the CM6
   // EditorView (viewRef.current = view). Exists purely so effects that
   // imperatively mutate view.contentDOM/view.scrollDOM (the padding effect
@@ -1303,16 +1281,9 @@ export function CM6Editor({
   // One in flight when this unmounts would otherwise fire its snap into a
   // torn-down editor.
   useEffect(() => () => { trackHoldCancelRef.current?.(); }, []);
-  const [scrollThumbTopPx, setScrollThumbTopPx] = useState(0);
-  const [scrollThumbHeightPx, setScrollThumbHeightPx] = useState(0);
-  // Mirrors of the two above, plus the element itself.
-  //
-  // The rubber band writes the thumb's DOM directly for the length of a
-  // journey rather than going through state: that is sixty updates in half a
-  // second, and this component is large enough that re-rendering it that often
-  // would cost frames precisely when the animation is running. The preview's
-  // scrollbar avoids state for the same reason. State stays the source of
-  // truth everywhere else, and the band hands back to it on landing.
+  // The thumb and where it stands. Its place is written to the element
+  // (paintScrollThumb), never held as state: it changes on every scroll
+  // frame, and nothing else is drawn from it.
   const scrollThumbElRef = useRef<HTMLDivElement | null>(null);
   const scrollThumbTopPxRef = useRef(0);
   const scrollThumbHeightPxRef = useRef(0);
@@ -1423,7 +1394,7 @@ export function CM6Editor({
       return { documentLines: cached.documentLines, lineHeightPx };
     }
 
-    const documentLines = countWrappedLines(view.state.doc.toString(), charsPerLine);
+    const documentLines = countWrappedLines(previousTextRef.current, charsPerLine);
     documentLineCacheRef.current = { noteId: currentNoteId, charsPerLine, docLength, documentLines };
     return { documentLines, lineHeightPx };
   }, []);
@@ -1577,6 +1548,13 @@ export function CM6Editor({
     onSettled: () => syncCustomScrollbarRef.current?.({ force: true }),
   }));
 
+  /** Puts the thumb where it now belongs, as opposed to a journey's passing stretch of it. */
+  const placeScrollThumb = useCallback((topPx: number, heightPx: number) => {
+    scrollThumbTopPxRef.current = topPx;
+    scrollThumbHeightPxRef.current = heightPx;
+    paintScrollThumb(topPx, heightPx);
+  }, [paintScrollThumb]);
+
   const syncCustomScrollbar = useCallback((options?: { force?: boolean }) => {
     // A drag and a bridged journey both own the thumb outright while they run;
     // a sync reading the real scroll position mid-cut says nothing anybody
@@ -1589,9 +1567,7 @@ export function CM6Editor({
       // Whether there is anything to scroll is not known here, so the flag
       // keeps its last answer: immersive mode hides the scrollbar on it, and
       // a transition or a restore must not blink the column out.
-      setScrollThumbHeightPx(0);
-      setScrollThumbTopPx(0);
-      paintScrollThumb(0, 0);
+      placeScrollThumb(0, 0);
       return;
     }
 
@@ -1600,18 +1576,14 @@ export function CM6Editor({
     if (!scroller || !geometry) return;
 
     if (geometry.viewportHeight <= 0 || geometry.contentHeight <= 0 || geometry.trackHeight <= 0) {
-      setScrollThumbHeightPx(0);
-      setScrollThumbTopPx(0);
       setIsScrollThumbActive(false);
-      paintScrollThumb(0, 0);
+      placeScrollThumb(0, 0);
       return;
     }
 
     if (geometry.contentHeight <= geometry.viewportHeight) {
-      setScrollThumbHeightPx(geometry.usableTrackHeight);
-      setScrollThumbTopPx(resolveTrackEdgeGapPx(isImmersiveRef.current));
       setIsScrollThumbActive(false);
-      paintScrollThumb(resolveTrackEdgeGapPx(isImmersiveRef.current), geometry.usableTrackHeight);
+      placeScrollThumb(resolveTrackEdgeGapPx(isImmersiveRef.current), geometry.usableTrackHeight);
       return;
     }
 
@@ -1629,22 +1601,9 @@ export function CM6Editor({
       )
       : derivedThumbTop;
 
-    setScrollThumbHeightPx(geometry.thumbHeightPx);
-    setScrollThumbTopPx(nextThumbTop);
     setIsScrollThumbActive(true);
-
-    // The rubber band writes this element's style DIRECTLY, so React's style
-    // prop is not necessarily what is on screen. Setting state is therefore
-    // not enough to take the thumb back from it: if the values come back
-    // unchanged React skips the re-render, nothing rewrites the style, and
-    // the band's last frame stays on the thumb permanently. Measured after a
-    // journey: 29.8935px on a thumb whose real height is 28px, and it never
-    // recovered. This used to hide behind a thumb height that drifted on
-    // every sync -- the state always differed, so React always re-rendered.
-    // Now that the height is committed and stable, the handoff has to be
-    // explicit.
-    paintScrollThumb(nextThumbTop, geometry.thumbHeightPx);
-  }, [isEditScrollInteractionBlocked, readScrollbarGeometry, paintScrollThumb, rubberBand]);
+    placeScrollThumb(nextThumbTop, geometry.thumbHeightPx);
+  }, [isEditScrollInteractionBlocked, readScrollbarGeometry, placeScrollThumb, rubberBand]);
 
   useEffect(() => {
     syncCustomScrollbarRef.current = syncCustomScrollbar;
@@ -1673,14 +1632,14 @@ export function CM6Editor({
     const minThumbTop = resolveTrackEdgeGapPx(isImmersiveRef.current);
     const maxThumbTop = resolveTrackEdgeGapPx(isImmersiveRef.current) + maxThumbTravel;
     const clampedTop = Math.max(minThumbTop, Math.min(thumbTopPx, maxThumbTop));
-    setScrollThumbTopPx(clampedTop);
+    placeScrollThumb(clampedTop, geometry.thumbHeightPx);
 
     const maxScrollTop = geometry.maxScrollTopPx;
     const ratio = maxThumbTravel > 0 ? (clampedTop - resolveTrackEdgeGapPx(isImmersiveRef.current)) / maxThumbTravel : 0;
     const targetScrollTop = ratio * maxScrollTop;
     const quantizedScrollTop = Math.max(0, Math.min(maxScrollTop, Math.round(targetScrollTop / lineHeightPxRef.current) * lineHeightPxRef.current));
     scroller.scrollTop = quantizedScrollTop;
-  }, [readScrollbarGeometry]);
+  }, [placeScrollThumb, readScrollbarGeometry]);
 
   useEffect(() => {
     bindingsRef.current = bindings;
@@ -1689,11 +1648,6 @@ export function CM6Editor({
   useEffect(() => {
     isDraggingScrollThumbRef.current = isDraggingScrollThumb;
   }, [isDraggingScrollThumb]);
-
-  useEffect(() => {
-    scrollThumbTopPxRef.current = scrollThumbTopPx;
-    scrollThumbHeightPxRef.current = scrollThumbHeightPx;
-  }, [scrollThumbTopPx, scrollThumbHeightPx]);
 
   useEffect(() => {
     lineHeightPxRef.current = lineHeightPx;
@@ -1730,34 +1684,6 @@ export function CM6Editor({
     topBoundaryPxRef.current = topBoundaryPxDisplay;
     bottomBoundaryPxRef.current = bottomBoundaryPxDisplay;
   }, [topBoundaryPxDisplay, bottomBoundaryPxDisplay]);
-
-  useEffect(() => {
-    // Ctrl is held when the keyboard holds it OR a resting finger does
-    // (touchInput.ts): the two sources are tracked apart so that releasing
-    // one does not clear the other.
-    let keyboardCtrl = false;
-    const publish = () => setIsCtrlHeldForBoundaryDrag(keyboardCtrl || touchModifiers().ctrlKey);
-    const syncCtrlState = (event: KeyboardEvent) => {
-      keyboardCtrl = event.ctrlKey;
-      publish();
-    };
-    const clearCtrlState = () => {
-      keyboardCtrl = false;
-      publish();
-    };
-
-    window.addEventListener('keydown', syncCtrlState);
-    window.addEventListener('keyup', syncCtrlState);
-    window.addEventListener('blur', clearCtrlState);
-    const unsubscribeTouch = subscribeTouchModifiers(publish);
-
-    return () => {
-      unsubscribeTouch();
-      window.removeEventListener('keydown', syncCtrlState);
-      window.removeEventListener('keyup', syncCtrlState);
-      window.removeEventListener('blur', clearCtrlState);
-    };
-  }, []);
 
   // Matches Editor.tsx's own cleanup for its snapshotRestoreRafRef -- avoids
   // a setState-after-unmount if a note switch/section teardown races the
@@ -1831,26 +1757,13 @@ export function CM6Editor({
   // it, so there's no overflow region left for anything to scroll into in
   // the first place.
   const glyphCenteringShiftPx = (cellWidthPx - glyphWidthPx) / 2;
-  // Line-number glyphs render smaller than the body text (see the gutter
-  // JSX below) but still have to land one-per-box in the same cellWidthPx
-  // grid column as everything else -- the same x-box letter-spacing +
-  // translateX centering trick .editor-text uses for the body text
-  // (index.css), just re-derived against the smaller font's OWN measured
-  // glyph width instead of the body glyph's. Re-measuring per render is
-  // cheap (a single canvas measureText call) and avoids a second metrics
-  // pipeline; memoizing on fontFamily/fontSizePx would save nothing since
-  // both already only change when the user edits typography settings,
-  // which re-renders this component regardless.
-  const lineNumberFontSizePx = Math.max(1, Math.round(fontSizePx * 0.67));
-  const lineNumberGlyphWidthPx = resolveGlyphWidthPx(fontFamily, lineNumberFontSizePx);
-  const lineNumberLetterSpacingPx = cellWidthPx - lineNumberGlyphWidthPx;
   // Review gutter widths: one grid cell reserved per digit of the highest
   // line number currently in the document (dynamically reserved, per the
   // spec) for the line-number column, plus exactly one cell for the single
   // flag column. Zero when the gutter is toggled off -- additive-only
   // against the existing padding math below, so a user who never enables
   // this feature sees byte-identical layout to before it existed.
-  const reviewGutterLeftPx = showLineNumbers ? String(Math.max(1, totalLineCount)).length * cellWidthPx : 0;
+  const reviewGutterLeftPx = showLineNumbers ? lineNumberDigits * cellWidthPx : 0;
   // The flag column can't be a flat one-cell width: the grid's box columns
   // are anchored from the LEFT (halfCellWidthPx + n*cellWidthPx) and are
   // never phase-corrected against the right edge -- same "cut-off boxes at
@@ -1903,15 +1816,6 @@ export function CM6Editor({
     ? Math.max(0, Math.floor((scrollerClientHeightPx - halfLineHeightPx) / lineHeightPx))
     : 0;
   const hasImmersiveTrack = immersiveScrollColumnLeftPx !== null && immersiveTrackRows > 0;
-  // Whether the gutter's static top/bottom edge box (see
-  // ReviewGutterEdgeLines) should show an up/down-long "jump" arrow -- true
-  // iff a flagged line exists strictly past that edge (above
-  // reviewGutterEdgeLines.topLine, below .bottomLine). Recomputed every
-  // render off flagsByLineRef (all flags, not just visible ones).
-  const reviewGutterHasFlagAboveTop = reviewGutterEdgeLines !== null
-    && Array.from(flagsByLineRef.current.keys()).some((line) => line < reviewGutterEdgeLines.topLine);
-  const reviewGutterHasFlagBelowBottom = reviewGutterEdgeLines !== null
-    && Array.from(flagsByLineRef.current.keys()).some((line) => line > reviewGutterEdgeLines.bottomLine);
   // topBoundaryPxDisplay/bottomBoundaryPxDisplay are phase-0 (plain multiples
   // of lineHeightPx) because that's what the scroll-cage math needs them to
   // stay as -- see CageMath.ts's own doc comment on why its screen-anchored
@@ -1956,7 +1860,6 @@ export function CM6Editor({
   // sub-pixel amount during a continuous window resize is exactly what reads
   // as jitter; deriving every position from this single integer removes the
   // second system entirely.
-  const middleRegionZoneHeightPx = middleRegionHeightPx + (bottomBoundaryVisualPx - bottomBoundaryVisualPx);
   const bottomZoneTopPx = Math.max(0, scrollerClientHeightPx - bottomBoundaryVisualPx);
   const alignmentPaddingBottomPx = lineHeightPx > 0
     ? (((scrollerClientHeightPx - halfLineHeightPx) % lineHeightPx) + lineHeightPx) % lineHeightPx
@@ -2008,7 +1911,10 @@ export function CM6Editor({
   useLayoutEffect(() => {
     const view = viewRef.current;
     if (!view) return;
+    const { style } = view.contentDOM;
+    const paddingBefore = `${style.paddingLeft} ${style.paddingTop}`;
     applyContentPaddingRef.current(view);
+    if (`${style.paddingLeft} ${style.paddingTop}` !== paddingBefore) view.dispatch({ effects: textMovedByPadding.of(null) });
     // Same reasoning as the lineHeightPx/cellWidthPx metrics-change effect
     // further down: an external padding mutation grows/shrinks scrollHeight
     // outside CM6's own dispatch/transaction system, so its scrollTop
@@ -2056,7 +1962,7 @@ export function CM6Editor({
     // hydration finishing) while geometry stays unchanged, the thumb would
     // otherwise stay hidden at 0/0. This effect closes that race by re-syncing
     // the moment the gate itself flips.
-  }, [syncCustomScrollbar, scrollerClientHeightPx, textKey, topBoundaryPxDisplay, bottomBoundaryPxDisplay, hasViewportLines, isSnapshotRestorePending]);
+  }, [syncCustomScrollbar, scrollerClientHeightPx, noteId, historyKey, topBoundaryPxDisplay, bottomBoundaryPxDisplay, hasViewportLines, isSnapshotRestorePending]);
 
   const buildViewport = (view: EditorView): EditorViewportState => ({
     topBoundaryPx: topBoundaryPxRef.current,
@@ -2092,47 +1998,22 @@ export function CM6Editor({
    *   matters here; not assumed to.
    */
   /**
-   * Moves the caret now, and tells React where it went.
-   *
-   * `updateCaret` runs inside a requestAnimationFrame, i.e. before that
-   * frame's paint. A `setState` from there does NOT make that frame: React
-   * schedules the re-render as its own task, so the commit -- and the paint
-   * that shows it -- land on the frame AFTER the one that already had the
-   * answer in hand. Measured on a 400,000-character note, one Enter:
-   * keydown -> caret painted was 46.5ms, of which the rAF callback itself was
-   * 0.1ms. The caret was not slow to compute, it was slow to be allowed out.
-   *
-   * That extra frame is what the reader hears as the caret trailing the
-   * typing sound, which is dispatched inside the keydown handler ~2ms in.
-   *
-   * So the position is written straight onto the node as well. React state
-   * stays the source of truth -- every subsequent render still positions the
-   * caret from `caretStyle`, and this writes exactly the values that state is
-   * about to carry, so the two cannot disagree. If some other render lands
-   * first with the old style, React's own diff (previous props against next
-   * props, never against the DOM) sees no change and writes nothing, leaving
-   * this value in place rather than fighting it.
-   *
-   * Only the move case takes this path. Hiding the caret (`null`) unmounts
-   * the element, which nothing here can do sooner than React can.
+   * Moves the caret and its cell's frame, in the frame that computed the
+   * place. Written to the elements rather than kept as state: a render asked
+   * for from a requestAnimationFrame lands on the frame AFTER the one that
+   * already had the answer (measured on a 400,000-character note, one Enter:
+   * keydown to caret painted was 46.5ms, 0.1ms of it this computation), and
+   * the reader hears that frame as the caret trailing the typing sound. A
+   * caret being shown again is placed by its own ref as it mounts.
    */
-  const applyCaretStyle = useCallback((style: { transform: string; width: number; height: number }, cell: { transform: string; width: number; height: number }) => {
-    const sourceEl = trailSourceElRef.current;
-    if (sourceEl) {
-      sourceEl.style.transform = cell.transform;
-      sourceEl.style.width = `${cell.width}px`;
-      sourceEl.style.height = `${cell.height}px`;
+  const placeCaret = useCallback((caret: CaretBox, cell: CaretBox) => {
+    const previous = caretPlaceRef.current;
+    if (!previous || !isSameRows([previous.caret, previous.cell], [caret, cell])) {
+      caretPlaceRef.current = { caret, cell };
+      if (caretElRef.current) writeCaretBox(caretElRef.current, caret);
+      if (trailSourceElRef.current) writeCaretBox(trailSourceElRef.current, cell);
     }
-    setTrailSourceStyle(cell);
-    const caretEl = caretElRef.current;
-    if (caretEl) {
-      caretEl.style.transform = style.transform;
-      // Explicit units: React appends `px` to a bare number for these
-      // properties, the CSSOM does not.
-      caretEl.style.width = `${style.width}px`;
-      caretEl.style.height = `${style.height}px`;
-    }
-    setCaretStyle(style);
+    setIsCaretPlaced(true);
   }, []);
 
   /**
@@ -2232,24 +2113,24 @@ export function CM6Editor({
 
     const selectionRange = view.state.selection.main;
     if (!selectionRange.empty) {
-      setCaretStyle(null);
+      setIsCaretPlaced(false);
       return;
     }
 
     const domSelection = window.getSelection();
     if (!domSelection || domSelection.rangeCount === 0) {
-      setCaretStyle(null);
+      setIsCaretPlaced(false);
       return;
     }
 
     if (document.activeElement !== view.contentDOM) {
-      setCaretStyle(null);
+      setIsCaretPlaced(false);
       return;
     }
 
     const caretRect = readSelectionRect(domSelection, lineHeightPxRef.current, view.contentDOM);
     if (!caretRect) {
-      setCaretStyle(null);
+      setIsCaretPlaced(false);
       return;
     }
 
@@ -2277,7 +2158,7 @@ export function CM6Editor({
     const topInViewport = quantizedRowTopInScroll - scroller.scrollTop;
 
     if (topInViewport < 0 || topInViewport > scroller.clientHeight - lineHeightPxNow) {
-      setCaretStyle(null);
+      setIsCaretPlaced(false);
       return;
     }
 
@@ -2298,7 +2179,7 @@ export function CM6Editor({
     const caretWidthPx = Math.max(1, runtimeCellWidthPx - CARET_INSET_PX + (caretSizeDeviation * 2));
     const caretHeightPx = Math.max(1, lineHeightPxNow - CARET_INSET_PX + (caretSizeDeviation * 2));
 
-    applyCaretStyle({
+    placeCaret({
       // translate(), not translate3d(): a 3D transform is a compositing
       // trigger on its own, and this element must stay OFF the compositor --
       // see .thockdown-block-caret's own comment in index.css for the black
@@ -2314,7 +2195,7 @@ export function CM6Editor({
       width: runtimeCellWidthPx + 1,
       height: lineHeightPxNow + 1,
     });
-  }, [applyCaretStyle, syncScrollFollowingLayer]);
+  }, [placeCaret, syncScrollFollowingLayer]);
 
   const scheduleCaretUpdate = useCallback(() => {
     if (caretAnimationFrameRef.current !== null) {
@@ -2341,20 +2222,14 @@ export function CM6Editor({
    * Reads CM6's own analytical line-block layout (view.viewportLineBlocks) --
    * not a DOM measurement -- so it's exact under wrapping and viewport
    * virtualization for free, the same primitive resolveSourceLineAtHeight
-   * already relies on elsewhere in this file. Deliberately NOT gated on
-   * showLineNumbers/showReviewFlags: flagsByLineRef must stay current even
-   * while the columns are hidden, since toggling them back on must show
-   * up-to-date flags immediately, not a stale snapshot from before the toggle.
+   * already relies on elsewhere in this file. Measured while the gutter is
+   * shown, when it is switched on, and for a jump between flags, which works
+   * with the gutter hidden too.
    */
   const updateLineLayout = useCallback(() => {
     const view = viewRef.current;
     const layerEl = layerRef.current;
-    if (!view || !layerEl) {
-      setLineLayoutRows([]);
-      setReviewGutterEdgeLines(null);
-      reviewGutterEdgeLinesRef.current = null;
-      return;
-    }
+    if (!view || !layerEl) return;
 
     const scroller = view.scrollDOM;
     const scrollerRect = scroller.getBoundingClientRect();
@@ -2397,13 +2272,12 @@ export function CM6Editor({
         heightPx: block.height,
       });
     }
-    setLineLayoutRows(rows);
-    setTotalLineCount(view.state.doc.lines);
+    setLineNumberDigits(String(view.state.doc.lines).length);
 
     // Static top/bottom "jump arrow" box positions -- pinned purely by
     // editor height (scroller.clientHeight / lineHeightPx), NOT by which
     // rows viewportLineBlocks happens to include this render. Found live:
-    // anchoring the arrow to lineLayoutRows[0]/[length-1] instead put it on
+    // anchoring the arrow to the first/last rendered row instead put it on
     // whatever line CM6's virtualization buffer (which extends beyond the
     // actually-visible pixels, both above and below) happened to report
     // first/last that render, so the arrow visibly jittered between rows
@@ -2429,10 +2303,8 @@ export function CM6Editor({
       topBoxTopPx,
       bottomBoxTopPx,
     };
-    setReviewGutterEdgeLines(edgeLines);
-    reviewGutterEdgeLinesRef.current = edgeLines;
 
-    const flagsByLine = new Map<number, { id: number; severity: ReviewFlagSeverity }>();
+    const flagsByLine = new Map<number, GutterFlag>();
     for (const flag of reviewFlagsRef.current) {
       const pos = flagPositionsRef.current.get(flag.id);
       if (pos == null) continue;
@@ -2443,8 +2315,13 @@ export function CM6Editor({
         flagsByLine.set(line, { id: flag.id, severity: flag.severity });
       }
     }
-    flagsByLineRef.current = flagsByLine;
-  }, []);
+    gutterLayout.set({ rows, edges: edgeLines, flagsByLine });
+  }, [gutterLayout]);
+
+  useLayoutEffect(() => {
+    isGutterShownRef.current = isGutterShown;
+    if (isGutterShown) updateLineLayout();
+  }, [isGutterShown, updateLineLayout]);
 
   /**
    * The highlight rects for a DOM range: one per visual row, covering the
@@ -2528,7 +2405,7 @@ export function CM6Editor({
    * drifting out of sync with it.
    */
   const updateSelectionHighlight = useCallback(() => {
-    updateLineLayout();
+    if (isGutterShownRef.current) updateLineLayout();
 
     const view = viewRef.current;
     const layerEl = layerRef.current;
@@ -2548,7 +2425,7 @@ export function CM6Editor({
         // Out of the rendered DOM (scrolled far away mid-drag): nothing to draw.
       }
     }
-    setDropTargetRects(dropRects);
+    dropTargetRects.set(dropRects);
 
     const domSelection = window.getSelection();
     const rootEl = view.contentDOM;
@@ -2556,11 +2433,11 @@ export function CM6Editor({
       !domSelection || domSelection.rangeCount === 0 || domSelection.isCollapsed
       || !rootEl.contains(domSelection.anchorNode) || !rootEl.contains(domSelection.focusNode)
     ) {
-      setHighlightRects([]);
+      selectionRects.set([]);
       return;
     }
-    setHighlightRects(layoutRangeHighlight(view, layerEl, domSelection.getRangeAt(0)));
-  }, [layoutRangeHighlight, updateLineLayout]);
+    selectionRects.set(layoutRangeHighlight(view, layerEl, domSelection.getRangeAt(0)));
+  }, [dropTargetRects, layoutRangeHighlight, selectionRects, updateLineLayout]);
 
   const scheduleSelectionHighlightUpdate = useCallback(() => {
     if (highlightAnimationFrameRef.current !== null) {
@@ -2674,7 +2551,7 @@ export function CM6Editor({
    * rendering correct is exact and synchronous already; this only needs to
    * catch the DB up periodically plus once before a note switch/unmount.
    */
-  const runReviewFlagSync = useCallback(() => {
+  const runReviewFlagSync = useCallback(async () => {
     const view = viewRef.current;
     const noteId = noteIdRef.current;
     if (!view || !noteId || flagPositionsRef.current.size === 0) return;
@@ -2693,10 +2570,35 @@ export function CM6Editor({
         });
       }
     }
-    window.thockdownReviewFlags?.syncReviewFlags(noteId, Array.from(winners.values(), (w) => w.remap))
-      .then((flags) => commitReviewFlags(flags))
-      .catch((error) => console.error('[review-flags] syncing flags after an edit failed', error));
+    const remaps = Array.from(winners.values(), (winner) => winner.remap);
+    // Typing below the flags, or on lines without one, moves none of them.
+    const stored = new Map(reviewFlagsRef.current.map((flag) => [flag.id, flag]));
+    if (remaps.length === stored.size && remaps.every((remap) => {
+      const flag = stored.get(remap.id);
+      return flag?.lineNumber === remap.lineNumber && flag.lineHash === remap.lineHash;
+    })) return;
+    try {
+      const flags = await window.thockdownReviewFlags?.syncReviewFlags(noteId, remaps);
+      if (flags && noteIdRef.current === noteId) commitReviewFlags(flags);
+    } catch (error) {
+      console.error('[review-flags] syncing flags after an edit failed', error);
+    }
   }, [commitReviewFlags]);
+
+  const cancelReviewFlagSync = useCallback(() => {
+    if (reviewFlagSyncTimeoutRef.current !== null) window.clearTimeout(reviewFlagSyncTimeoutRef.current);
+    reviewFlagSyncTimeoutRef.current = null;
+  }, []);
+
+  /** Sends a sync still waiting now, while the note it is about is the one shown. */
+  const flushReviewFlagSync = useCallback(async () => {
+    if (reviewFlagSyncTimeoutRef.current === null) return;
+    cancelReviewFlagSync();
+    await runReviewFlagSync();
+  }, [cancelReviewFlagSync, runReviewFlagSync]);
+
+  const quitName = useId();
+  useEffect(() => registerQuitParticipant(`review flags ${quitName}`, flushReviewFlagSync), [flushReviewFlagSync, quitName]);
 
   const scheduleReviewFlagSync = useCallback(() => {
     if (reviewFlagSyncTimeoutRef.current !== null) {
@@ -2704,7 +2606,7 @@ export function CM6Editor({
     }
     reviewFlagSyncTimeoutRef.current = window.setTimeout(() => {
       reviewFlagSyncTimeoutRef.current = null;
-      runReviewFlagSync();
+      void runReviewFlagSync();
     }, 800);
   }, [runReviewFlagSync]);
 
@@ -2722,7 +2624,7 @@ export function CM6Editor({
     const noteId = noteIdRef.current;
     if (!view || !noteId || line < 1 || line > view.state.doc.lines) return;
     const lineObj = view.state.doc.line(line);
-    const existing = flagsByLineRef.current.get(line);
+    const existing = gutterLayout.read().flagsByLine.get(line);
     const nextSeverity: ReviewFlagSeverity = !existing || existing.severity === 'warning' ? 'review' : 'warning';
     window.thockdownReviewFlags?.setReviewFlag(noteId, {
       lineNumber: line,
@@ -2732,7 +2634,7 @@ export function CM6Editor({
       if (noteIdRef.current !== noteId) return;
       commitReviewFlags(flags, reviewFlagPositions(flags));
     }).catch((error) => console.error('[review-flags] setting a flag failed', error));
-  }, [commitReviewFlags, reviewFlagPositions]);
+  }, [commitReviewFlags, gutterLayout, reviewFlagPositions]);
 
   /** The sole, deliberate clear-a-flag action -- distinct from the click-cycle above. */
   const handleGutterFlagContextMenu = useCallback((line: number, event: React.MouseEvent<HTMLDivElement>) => {
@@ -2757,9 +2659,9 @@ export function CM6Editor({
    * settles with the exact same viewport-virtualization-aware retry
    * behavior a search jump gets.
    *
-   * Refreshes reviewGutterEdgeLinesRef synchronously before reading it,
-   * rather than trusting whatever updateLineLayout last happened to leave
-   * there: this fires from a plain click/keydown, which can land before this
+   * Measures the gutter's layout before reading it, rather than trusting
+   * whatever updateLineLayout last happened to leave there (nothing, while
+   * the gutter is hidden): this fires from a plain click/keydown, which can land before this
    * section's own next scheduled layout pass (e.g. right after a click
    * elsewhere in the section -- the toolbar, the tab bar -- made it the
    * active section for the first time, with no intervening scroll/viewport
@@ -2773,11 +2675,10 @@ export function CM6Editor({
   const navigateToFlaggedLine = useCallback((direction: 'up' | 'down'): boolean => {
     const view = viewRef.current;
     updateLineLayout();
-    const edgeLines = reviewGutterEdgeLinesRef.current;
+    const { edges: edgeLines, flagsByLine: flaggedLines } = gutterLayout.read();
     if (!view || !edgeLines) return false;
 
     const edgeLine = direction === 'up' ? edgeLines.topLine : edgeLines.bottomLine;
-    const flaggedLines = flagsByLineRef.current;
 
     let targetLine: number | null;
     if (flaggedLines.has(edgeLine)) {
@@ -2802,7 +2703,7 @@ export function CM6Editor({
     view.dispatch({ selection: EditorSelection.cursor(linePos) });
     reconcileSelectionJumpScrollRef.current?.(view);
     return true;
-  }, [updateLineLayout]);
+  }, [gutterLayout, updateLineLayout]);
 
   // isSectionActive tracked via a ref (not read directly in requestFlagJump
   // below) because requestFlagJump has to see the value as of the exact
@@ -2818,8 +2719,6 @@ export function CM6Editor({
     isSectionActiveRef.current = isSectionActive;
   }, [isSectionActive]);
 
-  const topFlagArrowElRef = useRef<HTMLDivElement | null>(null);
-  const bottomFlagArrowElRef = useRef<HTMLDivElement | null>(null);
   const pendingFlagJumpElementRef = useRef<HTMLDivElement | null>(null);
 
   /**
@@ -2847,7 +2746,7 @@ export function CM6Editor({
    * ever runs against whatever is live at the moment it's actually called,
    * exactly like a genuine click always did.
    */
-  const requestFlagJump = useCallback((direction: 'up' | 'down', element: HTMLDivElement | null) => {
+  const requestFlagJump = useCallback((direction: 'up' | 'down', element: HTMLDivElement) => {
     if (!isSectionActiveRef.current) {
       pendingFlagJumpElementRef.current = element;
       return;
@@ -3544,6 +3443,8 @@ export function CM6Editor({
       createTableOfContentsUpkeep(
         () => tableOfContentsLevelsRef.current,
         (tr) => !tr.annotation(ProgrammaticHydrationAnnotation) && !tr.annotation(ExternalChangeAnnotation),
+        // The second of two edits applied together starts from a text no string was built for.
+        ({ startState: { doc } }) => (doc === viewRef.current?.state.doc ? previousTextRef.current : doc.toString()),
       ),
       createCanonicalTextFilter(ProgrammaticHydrationAnnotation),
       undoHistoryExtension(undoHistoryScopeRef.current),
@@ -3560,7 +3461,7 @@ export function CM6Editor({
       gridCellGuardCompartmentRef.current.of(gridCellGuard({ family: fontFamily, sizePx: fontSizePx, ready: fontReady })),
       // CM6's own drawSelection() extension is deliberately NOT included --
       // both the cursor (block-grid caret overlay below) and the
-      // non-collapsed selection background (highlightRects overlay below)
+      // non-collapsed selection background (SelectionBoxes below)
       // are this app's own custom rendering now, matching Lexical's
       // BlockCaretPlugin/BlockSelectionPlugin split. Native ::selection is
       // already suppressed for `.editor-text` in index.css (can't stay
@@ -3985,12 +3886,7 @@ export function CM6Editor({
           const clickOffset = resolveBoxAtCoords(view, event.clientX, event.clientY);
           if (clickOffset === null) return true;
 
-          // Full-document string, same as Lexical's readCanonicalRootText
-          // call at this same call site -- resolveScopeRange's text scan
-          // needs it. O(document length), but this only runs on a
-          // user-initiated right-click, not per keystroke, so it doesn't
-          // compete with the hot paths this file otherwise guards closely.
-          const text = view.state.doc.toJSON().join('\n');
+          const text = previousTextRef.current;
           const currentSelection = toSelectionState(view.state.selection.main);
 
           // In a table the ladder is word, cell, row, table instead
@@ -4173,11 +4069,6 @@ export function CM6Editor({
             smartPasteRequested = false;
             return false;
           }
-          const plainText = event.clipboardData.getData('text/plain');
-          if (typeof plainText !== 'string') {
-            smartPasteRequested = false;
-            return false;
-          }
 
           event.preventDefault();
 
@@ -4185,8 +4076,8 @@ export function CM6Editor({
           smartPasteRequested = false;
 
           const sanitized = useSmartSanitization
-            ? sanitizeForeignTextExtended(plainText)
-            : sanitizeDocumentText(plainText);
+            ? sanitizeForeignTextExtended(pastedText)
+            : sanitizeDocumentText(pastedText);
 
           const selection = view.state.selection.main;
 
@@ -4266,7 +4157,7 @@ export function CM6Editor({
           // mechanism CM6 uses internally to reposition marks/decorations/
           // selections across an edit, not a heuristic. Runs on every
           // docChanged transaction (cheap: O(flag count), no DOM/DB work) so
-          // flagsByLineRef (read by updateLineLayout, thus by rendering) is
+          // the gutter's flags (updateLineLayout) are
           // never stale; the DB write itself is debounced separately below.
           if (flagPositionsRef.current.size > 0) {
             const remappedPositions = new Map<number, number>();
@@ -4276,34 +4167,15 @@ export function CM6Editor({
             flagPositionsRef.current = remappedPositions;
             scheduleReviewFlagSync();
           }
-          // doc.toJSON() (public, documented CodeMirror API -- collects each
-          // line via direct array pushes, Text.flatten) + one native
-          // .join('\n') call, instead of doc.toString() (equivalent to
-          // sliceString(0), which builds the result via repeated `+=` across
-          // every child/leaf -- a classic V8 ConsString-chain pattern).
-          // Found via HeapProfiler sampling against a 1.5M-char note: a
-          // single character-index access into a toString()-produced string
-          // (deriveTypingSoundKeyId's `event.text[i]`, the first thing
-          // bindings.onTextChange does) triggered a ~38-45MB flatten of the
-          // whole ConsString on that one keystroke -- see the handover doc's
-          // "what (program) really is" section. join('\n') on an
-          // already-flat-per-line array produces the same string in one
-          // pass, no lazy ConsString to flatten later. Provably equivalent
-          // output (CodeMirror's own toJSON() doc comment: the array is
-          // reconstructable via Text.of(), i.e. exactly the '\n'-joined
-          // lines toString() itself returns), so no fuzz test needed --
-          // verified with a live A/B (git-diff-isolated, 3 runs each): total
-          // heap allocation dropped ~2.3x (45MB->19MB per 30-keystroke
-          // burst), GC time in the CDP profile dropped a clean ~20% (every
-          // fixed run below every baseline run, no overlap).
           const isExternalChange = update.transactions.some((tr) => tr.annotation(ExternalChangeAnnotation));
-          const knownText = isExternalChange ? pendingExternalTextRef.current : null;
-          pendingExternalTextRef.current = null;
-          const nextText = knownText !== null && knownText.length === update.state.doc.length
-            ? knownText
-            : update.state.doc.toJSON().join('\n');
-          debugCheckpoint('after doc.toJSON().join');
           const previousText = previousTextRef.current;
+          const length = update.state.doc.length;
+          const handedOver = pendingTextRef.current?.length === length ? pendingTextRef.current : null;
+          pendingTextRef.current = null;
+          const edits = readTextEdits(update.changes, handedOver);
+          const nextText = handedOver
+            ?? (previousText.length === update.startState.doc.length ? applyTextEdits(previousText, edits) : update.state.doc.toString());
+          debugCheckpoint('after building the text');
           const nextSelection = toSelectionState(update.state.selection.main);
           previousTextRef.current = nextText;
           previousSelectionRef.current = nextSelection;
@@ -4324,7 +4196,7 @@ export function CM6Editor({
             previousText,
             selection: nextSelection,
             physicalKeyCode,
-            edits: readTextEdits(update.changes),
+            edits,
             isRewrite: update.transactions.some((tr) => tr.isUserEvent(REWRITE_USER_EVENT)),
           };
           debugCheckpoint('before bindings.onTextChange');
@@ -4349,7 +4221,8 @@ export function CM6Editor({
           scheduleSelectionHighlightUpdate();
           debugCheckpoint('after scheduleSelectionHighlightUpdate');
         }
-        if (update.geometryChanged) {
+        // An edit that leaves the document's height alone leaves the thumb alone.
+        if (update.heightChanged || (update.geometryChanged && !update.docChanged)) {
           syncCustomScrollbar();
           debugCheckpoint('after syncCustomScrollbar');
         }
@@ -4777,7 +4650,7 @@ export function CM6Editor({
           const cellWidthPxNow = Math.max(1, cellWidthPxRef.current);
           const usableWidthPx = Math.max(1, view.scrollDOM.clientWidth - paddingLeftPx - paddingRightPx);
           return {
-            text: view.state.doc.toString(),
+            text: previousTextRef.current,
             charsPerLine: Math.max(1, Math.floor(usableWidthPx / cellWidthPxNow)),
             lineHeightPx: lineHeightPxNow,
             fontPx,
@@ -4857,7 +4730,9 @@ export function CM6Editor({
     // split-view section) -- same gap BlockCaretPlugin.tsx's own comment
     // documents. Without this, switching away leaves the caret frozen on
     // screen instead of disappearing.
-    const handleFocusChange = () => {
+    const handleFocusChange = (event: FocusEvent) => {
+      const isHere = (node: EventTarget | null) => node instanceof Node && view.contentDOM.contains(node);
+      if (!isHere(event.target) && !isHere(event.relatedTarget)) return;
       scheduleCaretUpdate();
       scheduleSelectionHighlightUpdate();
     };
@@ -4886,7 +4761,17 @@ export function CM6Editor({
     // logging the DOM selection's own focusNode across the switch: DIV
     // (.cm-scroller's content child) at the moment the caret was measured,
     // #text inside .cm-line 20ms later.
+    //
+    // The event is the document's, so a selection that neither is in this
+    // editor nor just left it belongs to another slot or a field.
+    let wasSelectionHere = false;
     const handleDomSelectionChange = () => {
+      const selection = document.getSelection();
+      const isSelectionHere = selection !== null
+        && (view.contentDOM.contains(selection.anchorNode) || view.contentDOM.contains(selection.focusNode));
+      const concernsThisEditor = isSelectionHere || wasSelectionHere;
+      wasSelectionHere = isSelectionHere;
+      if (!concernsThisEditor) return;
       scheduleCaretUpdate();
       scheduleSelectionHighlightUpdate();
     };
@@ -5005,6 +4890,7 @@ export function CM6Editor({
       if (pageKeysRef.current === pageKeys) pageKeysRef.current = null;
       endPointerDragSelection();
       bindingsRef.current?.onLifecycle?.({ phase: 'destroyed' });
+      void flushReviewFlagSync();
       view.destroy();
       viewRef.current = null;
       reconcileSelectionJumpScrollRef.current = null;
@@ -5103,6 +4989,9 @@ export function CM6Editor({
     const isHistorySwitch = previousHistoryKey !== nextHistoryKey;
     if (!isNoteSwitch && !isHistorySwitch && currentText === initialText) return;
 
+    // Read off the outgoing note's own text, which the replace below takes away.
+    if (isNoteSwitch) void flushReviewFlagSync();
+
     lastHydratedNoteIdRef.current = noteId ?? null;
     activeHistoryKeyRef.current = nextHistoryKey;
 
@@ -5123,6 +5012,8 @@ export function CM6Editor({
     const historyDetach = isHistorySwitch
       ? detachUndoHistory(undoHistoryScopeRef.current, view.state, previousHistoryKey)
       : undefined;
+
+    pendingTextRef.current = initialText;
 
     const debugSwitchStartedAt = debugInputLagEnabled && isNoteSwitch ? performance.now() : null;
 
@@ -5179,7 +5070,12 @@ export function CM6Editor({
         annotations: [ProgrammaticHydrationAnnotation.of(true), Transaction.addToHistory.of(false)],
       });
     }
+    // A document already showing the text dispatches no change to take it.
+    pendingTextRef.current = null;
     previousTextRef.current = initialText;
+    // The replace carried the outgoing note's flags through a change that is
+    // not an edit of it; the new note's are loaded by the next effect.
+    if (isNoteSwitch) cancelReviewFlagSync();
 
     if (isHistorySwitch) {
       view.dispatch({ effects: attachUndoHistory(undoHistoryScopeRef.current, view.state, nextHistoryKey) });
@@ -5192,22 +5088,16 @@ export function CM6Editor({
       });
     }
     // textKey is not read: it is the signal that readText's answer changed.
-  }, [noteId, historyKey, textKey, readText, debugInputLagEnabled]);
+  }, [noteId, historyKey, textKey, readText, debugInputLagEnabled, flushReviewFlagSync, cancelReviewFlagSync]);
 
   // Review-flag load on note switch. Declared textually AFTER the hydration
   // effect above so React runs it after: it needs view.state.doc to already
   // hold the NEW note's text (to resolve each flag's stored lineNumber to a
   // document position), and effects run in declaration order within a
-  // commit. Cancels any pending debounced sync from the outgoing note first
-  // -- otherwise a sync queued just before the switch would still fire
-  // ~800ms later against noteIdRef.current (already repointed to the new
-  // note by then), silently writing the old note's remapped flags onto the
-  // new note.
+  // commit. A sync still waiting for the outgoing note was sent by that
+  // effect, before its text went. Fired later it would have written the old
+  // note's flags onto the new note.
   useEffect(() => {
-    if (reviewFlagSyncTimeoutRef.current !== null) {
-      window.clearTimeout(reviewFlagSyncTimeoutRef.current);
-      reviewFlagSyncTimeoutRef.current = null;
-    }
     noteIdRef.current = noteId ?? null;
     commitReviewFlags([], new Map());
     if (!noteId) return;
@@ -5533,9 +5423,9 @@ export function CM6Editor({
       cancelSmoothScroll(scroller);
     }
     // Grabbing the thumb mid-journey: the rubber band has to let go here and
-    // now, and the drag has to start from where the thumb actually IS. State
-    // still holds the pre-journey position -- the band writes the DOM
-    // directly -- and it will not catch up until after this handler returns.
+    // now, and the drag has to start from where the thumb actually IS: the
+    // band writes the element, and scrollThumbTopPxRef still holds the
+    // place before the journey.
     rubberBand.stop();
     const liveThumbTopPx = scrollThumbElRef.current
       ? parseFloat(scrollThumbElRef.current.style.top)
@@ -5543,7 +5433,7 @@ export function CM6Editor({
     setIsDraggingScrollThumb(true);
     scrollThumbDragOriginRef.current = {
       pointerY: event.clientY,
-      thumbTopPx: Number.isFinite(liveThumbTopPx) ? liveThumbTopPx : scrollThumbTopPx,
+      thumbTopPx: Number.isFinite(liveThumbTopPx) ? liveThumbTopPx : scrollThumbTopPxRef.current,
     };
   };
 
@@ -5576,7 +5466,7 @@ export function CM6Editor({
           scrollTopLines: Math.round(view.scrollDOM.scrollTop / lineHeightPxRef.current),
         };
         return {
-          text: view.state.doc.toString(),
+          text: previousTextRef.current,
           selection: toSelectionState(view.state.selection.main),
           viewport: buildViewport(view),
           viewportLines,
@@ -5785,7 +5675,7 @@ export function CM6Editor({
         const changes = change.edits && currentText === change.previousText
           ? [...change.edits]
           : computeMinimalTextReplacement(currentText, change.text);
-        pendingExternalTextRef.current = change.text;
+        pendingTextRef.current = change.text;
         view.dispatch({
           changes,
           annotations: [ExternalChangeAnnotation.of(true), Transaction.addToHistory.of(false)],
@@ -5795,7 +5685,7 @@ export function CM6Editor({
       applyEdit(changes, expectedText, selection) {
         const view = viewRef.current;
         if (!view || view.state.readOnly) return false;
-        if (view.state.doc.length !== expectedText.length || view.state.doc.toString() !== expectedText) return false;
+        if (previousTextRef.current !== expectedText) return false;
         view.dispatch({
           changes: [...changes],
           ...(selection ? { selection: EditorSelection.single(selection.anchor, selection.focus) } : {}),
@@ -5864,15 +5754,12 @@ export function CM6Editor({
   // substitute.
   const boundaryHandleSliverPx = Math.min(lineHeightPx, 8);
   const topHandleTopPx = topBoundaryVisualPx - boundaryHandleSliverPx / 2;
-  const topHandleHeightPx = boundaryHandleSliverPx;
   const bottomHandleBottomPx = bottomBoundaryVisualPx - boundaryHandleSliverPx / 2;
-  const bottomHandleHeightPx = boundaryHandleSliverPx;
-  const boundaryDragHandlesEnabled = isCtrlHeldForBoundaryDrag || isDraggingTop || isDraggingBottom;
   // Same top-anchored positioning as bottomZoneTopPx above, and for the same
   // reason: a `bottom: Npx` inset here would resolve against the overlay
   // layer's own live (possibly fractional, possibly one tick stale) box
   // height instead of this render's own scrollerClientHeightPx.
-  const bottomHandleTopPx = Math.max(0, scrollerClientHeightPx - bottomHandleBottomPx - bottomHandleHeightPx);
+  const bottomHandleTopPx = Math.max(0, scrollerClientHeightPx - bottomHandleBottomPx - boundaryHandleSliverPx);
 
   // The custom scrollbar rail -- ported from Editor.tsx verbatim (same
   // classes, same CSS in index.css). Rendered via a portal into
@@ -5891,10 +5778,6 @@ export function CM6Editor({
         <div
           ref={scrollThumbElRef}
           className={`thockdown-scroll-thumb${isDraggingScrollThumb ? ' is-dragging' : ''}${isScrollThumbActive ? '' : ' is-inactive'}`}
-          style={{
-            top: `${scrollThumbTopPx}px`,
-            height: `${Math.max(0, scrollThumbHeightPx)}px`,
-          }}
           onPointerDown={handleThumbPointerDown}
         />
       </div>
@@ -6031,7 +5914,7 @@ export function CM6Editor({
             className="absolute pointer-events-none"
             style={{
               top: topBoundaryVisualPx,
-              height: middleRegionZoneHeightPx,
+              height: middleRegionHeightPx,
               left: 0,
               right: 0,
               backgroundColor: 'var(--color-bg-regular)',
@@ -6046,19 +5929,14 @@ export function CM6Editor({
             className="absolute left-0 right-0 pointer-events-none"
             style={{ top: bottomZoneTopPx, height: bottomBoundaryVisualPx, backgroundColor: 'var(--color-bg-trailing)', zIndex: 2 }}
           />
-          <div
-            className="absolute left-0 right-0 z-20 bg-transparent cursor-ns-resize"
-            style={{ top: topHandleTopPx, height: topHandleHeightPx, touchAction: 'none', pointerEvents: boundaryDragHandlesEnabled ? 'auto' : 'none' }}
-            data-typography-surface="edit"
+          <BoundaryHandles
+            isDragging={isDraggingTop || isDraggingBottom}
+            topHandleTopPx={topHandleTopPx}
+            bottomHandleTopPx={bottomHandleTopPx}
+            heightPx={boundaryHandleSliverPx}
             onWheel={handWheelToEditor}
-            onPointerDown={(e) => { if (e.button === 0) setIsDraggingTop(true); }}
-          />
-          <div
-            className="absolute left-0 right-0 z-20 bg-transparent cursor-ns-resize"
-            style={{ top: bottomHandleTopPx, height: bottomHandleHeightPx, touchAction: 'none', pointerEvents: boundaryDragHandlesEnabled ? 'auto' : 'none' }}
-            data-typography-surface="edit"
-            onWheel={handWheelToEditor}
-            onPointerDown={(e) => { if (e.button === 0) setIsDraggingBottom(true); }}
+            onGrabTop={() => setIsDraggingTop(true)}
+            onGrabBottom={() => setIsDraggingBottom(true)}
           />
         </>
       )}
@@ -6086,210 +5964,28 @@ export function CM6Editor({
           />
         </>
       )}
-      {/* Line-number + review-flag gutter -- reuses the exact grid units
-          (cellWidthPx/lineHeightPx) and half-cell phase offset as the box
-          grid above, so it reads as columns of that same grid rather than a
-          separate visual system. Per-note-line entries (lineLayoutRows) come
-          from updateLineLayout, CM6's own analytical line-block layout, kept
-          in lockstep with everything else that resyncs on doc/viewport/
-          scroll/resize. Deliberately NOT gated on hasViewportLines/fontReady
-          the way the grid/boundary zones are -- reviewGutterLeftPx/RightPx
-          are already 0 when off, so this renders nothing (not a wrong-pitch
-          flash) until those are ready either way. */}
-      {(showLineNumbers || showReviewFlags) && (reviewGutterLeftPx > 0 || rightEdgeReservePx > 0) && (
-        <>
-          {/* left starts at halfCellWidthPx, not 0 -- the same "infinity
-              grid" breathing-room shift the content's own paddingLeft gets,
-              so this column's boundaries land exactly on the grid's real box
-              boundaries (backgroundPosition ${halfCellWidthPx}px below)
-              instead of straddling two of them. Leaves the same half-box
-              sliver at the container's own left edge that the un-gated
-              content always has -- "cut-off boxes at the far edges expected
-              and fine," same as the grid overlay's own doc comment. */}
-          {reviewGutterLeftPx > 0 && (
-            <div
-              className="absolute pointer-events-none"
-              style={{ top: 0, bottom: 0, left: halfCellWidthPx, width: reviewGutterLeftPx, backgroundColor: 'var(--color-gutter-bg)', zIndex: 2 }}
-            />
-          )}
-          {reviewGutterFlagBoxWidthPx > 0 && scrollerClientWidthPx > 0 && (
-            <div
-              className="absolute pointer-events-none"
-              style={{ top: 0, bottom: 0, left: reviewGutterRightLeftPx, width: reviewGutterFlagBoxWidthPx, backgroundColor: 'var(--color-gutter-bg)', zIndex: 2 }}
-            />
-          )}
-          {/* Full-width row tint for every flagged line -- "all boxes that
-              belong to that line," not just the flag-column cell. Sits below
-              the grid-line overlays (zIndex 6/7) and text (10) so it reads as
-              a background tint layered under the existing coloring, same
-              tier as the top/bottom boundary zones (zIndex 2) but one step
-              above them since a flag is a more specific, later-applied
-              signal than the ambient zone color. */}
-          {lineLayoutRows.map((row) => {
-            const flag = flagsByLineRef.current.get(row.line);
-            if (!flag) return null;
-            return (
-              <div
-                key={`tint-${row.line}`}
-                className="absolute pointer-events-none"
-                style={{
-                  top: row.topPx,
-                  left: 0,
-                  right: 0,
-                  height: row.heightPx,
-                  zIndex: 3,
-                  backgroundColor: flag.severity === 'warning' ? 'var(--color-warning-line)' : 'var(--color-review-line)',
-                }}
-              />
-            );
-          })}
-          {reviewGutterLeftPx > 0 && lineLayoutRows.map((row) => (
-            <div
-              key={`line-${row.line}`}
-              className="absolute pointer-events-none select-none editor-text"
-              style={{
-                top: row.topPx,
-                left: halfCellWidthPx,
-                width: reviewGutterLeftPx,
-                height: lineHeightPx,
-                zIndex: 11,
-                textAlign: 'right',
-                lineHeight: `${lineHeightPx}px`,
-                // editor-text's own text-shadow (the regular editor emboss)
-                // is left untouched -- only the glyph color is forced
-                // opaque, with the user's chosen color's alpha applied as
-                // `opacity` on the whole element instead. Coloring by rgba
-                // directly (or applying alpha to color and shadow
-                // separately) let the two fade independently and looked
-                // muddy/inconsistent; opacity composites the already-
-                // shadowed glyph as one unit and fades that.
-                color: 'var(--color-line-number)',
-                opacity: 'var(--line-number-opacity)',
-                // Smaller than the body text, deliberately overriding
-                // editor-text's own font-size/letter-spacing/transform --
-                // those three are calibrated for the full-size body glyph
-                // width and wrong at a different size (see editor-text's
-                // doc comment in index.css). lineNumberLetterSpacingPx/
-                // lineNumberGlyphWidthPx above re-derive the same x-box
-                // spacing trick against this smaller font's own measured
-                // glyph width instead, so each digit still fills exactly
-                // one cellWidthPx grid box like the body text's glyphs do.
-                // The line-height above still spans the full row's box
-                // height, so the smaller glyph still centers vertically
-                // too.
-                fontSize: `${lineNumberFontSizePx}px`,
-                letterSpacing: `${lineNumberLetterSpacingPx}px`,
-                transform: `translateX(${lineNumberLetterSpacingPx / 2}px)`,
-              }}
-            >
-              {row.line}
-            </div>
-          ))}
-          {reviewGutterFlagBoxWidthPx > 0 && scrollerClientWidthPx > 0 && lineLayoutRows.map((row) => {
-            const flag = flagsByLineRef.current.get(row.line);
-            return (
-              <div
-                key={`flag-${row.line}`}
-                className="absolute editor-text select-none"
-                style={{
-                  top: row.topPx,
-                  left: reviewGutterRightLeftPx,
-                  width: reviewGutterFlagBoxWidthPx,
-                  height: row.heightPx,
-                  zIndex: 11,
-                  textAlign: 'center',
-                  lineHeight: `${lineHeightPx}px`,
-                  cursor: 'pointer',
-                }}
-                onClick={() => handleGutterFlagClick(row.line)}
-                data-secondary-press="action"
-                onContextMenu={(event) => handleGutterFlagContextMenu(row.line, event)}
-              >
-                {flag ? (flag.severity === 'warning' ? '!' : '?') : ''}
-              </div>
-            );
-          })}
-          {/* Off-screen-flag indicators: two boxes pinned at fixed,
-              editor-height-derived pixel slots -- the gutter's static top
-              and bottom edge (see ReviewGutterEdgeLines) -- NOT tied to any
-              particular rendered row, so they never jitter as CM6's
-              virtualization window shifts (see updateLineLayout's own doc
-              comment on why lineLayoutRows[0]/[length-1] was the wrong
-              anchor). Rendered on top of (z-index above) whatever line
-              happens to sit at that slot, replacing its normal flag-glyph
-              content, whenever a flagged line exists past that edge. A
-              click reuses the exact same centering pass a search-hit jump
-              uses (navigateToFlaggedLine); if the edge slot's own line is
-              already flagged, the click centers that line instead of
-              skipping past it -- see navigateToFlaggedLine's own doc
-              comment. */}
-          {reviewGutterFlagBoxWidthPx > 0 && scrollerClientWidthPx > 0 && reviewGutterEdgeLines && reviewGutterHasFlagAboveTop && (
-            <div
-              ref={topFlagArrowElRef}
-              className="absolute editor-text select-none"
-              style={{
-                top: reviewGutterEdgeLines.topBoxTopPx,
-                left: reviewGutterRightLeftPx,
-                width: reviewGutterFlagBoxWidthPx,
-                height: lineHeightPx,
-                zIndex: 12,
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                fontSize: '0.7em',
-                cursor: 'pointer',
-                backgroundColor: 'var(--color-gutter-bg)',
-                color: 'var(--color-editor-edit-text)',
-              }}
-              onClick={() => requestFlagJump('up', topFlagArrowElRef.current)}
-              data-secondary-press="action"
-              onContextMenu={(event) => handleGutterFlagContextMenu(reviewGutterEdgeLines.topLine, event)}
-            >
-              <span className="fa-solid fa-up-long" aria-hidden="true" />
-            </div>
-          )}
-          {reviewGutterFlagBoxWidthPx > 0 && scrollerClientWidthPx > 0 && reviewGutterEdgeLines && reviewGutterHasFlagBelowBottom && (
-            <div
-              ref={bottomFlagArrowElRef}
-              className="absolute editor-text select-none"
-              style={{
-                top: reviewGutterEdgeLines.bottomBoxTopPx,
-                left: reviewGutterRightLeftPx,
-                width: reviewGutterFlagBoxWidthPx,
-                height: lineHeightPx,
-                zIndex: 12,
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                fontSize: '0.7em',
-                cursor: 'pointer',
-                backgroundColor: 'var(--color-gutter-bg)',
-                color: 'var(--color-editor-edit-text)',
-              }}
-              onClick={() => requestFlagJump('down', bottomFlagArrowElRef.current)}
-              data-secondary-press="action"
-              onContextMenu={(event) => handleGutterFlagContextMenu(reviewGutterEdgeLines.bottomLine, event)}
-            >
-              <span className="fa-solid fa-down-long" aria-hidden="true" />
-            </div>
-          )}
-        </>
-      )}
-      {hasViewportLines && fontReady && !caretHidden && [...highlightRects, ...dropTargetRects].map((rect, index) => (
-        <div
-          key={index}
-          className="thockdown-block-selection"
-          style={{
-            position: 'absolute',
-            pointerEvents: 'none',
-            zIndex: 4,
-            top: rect.top,
-            left: rect.left,
-            width: rect.width,
-            height: rect.height,
-          }}
+      {/* The line-number and review-flag gutter. Deliberately NOT gated on
+          hasViewportLines/fontReady the way the grid and the boundary zones
+          are: its widths are 0 when it is off, so it draws nothing (not a
+          wrong-pitch flash) until those are ready either way. */}
+      {isGutterShown && (reviewGutterLeftPx > 0 || rightEdgeReservePx > 0) && (
+        <EditorGutter
+          layout={gutterLayout}
+          lineNumbersLeftPx={halfCellWidthPx}
+          lineNumbersWidthPx={reviewGutterLeftPx}
+          flagsLeftPx={reviewGutterRightLeftPx}
+          flagsWidthPx={scrollerClientWidthPx > 0 ? reviewGutterFlagBoxWidthPx : 0}
+          lineHeightPx={lineHeightPx}
+          cellWidthPx={cellWidthPx}
+          fontFamily={fontFamily}
+          fontSizePx={fontSizePx}
+          onFlagClick={handleGutterFlagClick}
+          onFlagContextMenu={handleGutterFlagContextMenu}
+          onJump={requestFlagJump}
         />
-      ))}
+      )}
+      {hasViewportLines && fontReady && !caretHidden && <SelectionBoxes drawn={selectionRects} />}
+      {hasViewportLines && fontReady && !caretHidden && <SelectionBoxes drawn={dropTargetRects} />}
       {/* Always mounted, so a fading trail outlives the caret hiding. Below
           the caret (8) and the text (10). */}
       <div
@@ -6303,7 +5999,7 @@ export function CM6Editor({
           <div ref={spellOutlinesRef} style={{ position: 'absolute', top: 0, left: 0 }} />
         </div>
       </div>
-      {hasViewportLines && fontReady && !caretHidden && caretStyle && (
+      {hasViewportLines && fontReady && !caretHidden && isCaretPlaced && (
         <div
           ref={caretElLiveRef}
           className="thockdown-block-caret"
@@ -6324,18 +6020,17 @@ export function CM6Editor({
             // (shared/caretBlink.ts) changes a layer property and never
             // paints -- measured at zero paints against an editor-sized
             // repaint every frame for the colour keyframes it replaced.
-            ...caretStyle,
           }}
         >
           <div ref={caretFaceCallbackRef} className="thockdown-block-caret-face" />
         </div>
       )}
-      {hasViewportLines && fontReady && !caretHidden && caretStyle && trailSourceStyle && (
+      {hasViewportLines && fontReady && !caretHidden && isCaretPlaced && (
         <div
           ref={trailSourceElLiveRef}
           className="typing-trail-source"
           // Above the caret (8), below the text (10).
-          style={{ position: 'absolute', pointerEvents: 'none', zIndex: 9, top: 0, left: 0, ...trailSourceStyle }}
+          style={{ position: 'absolute', pointerEvents: 'none', zIndex: 9, top: 0, left: 0 }}
         />
       )}
     </div>
@@ -6349,4 +6044,4 @@ export function CM6Editor({
       {scrollbarHost && !isImmersive ? createPortal(scrollbarRail, scrollbarHost) : null}
     </>
   );
-}
+})

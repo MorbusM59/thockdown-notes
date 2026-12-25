@@ -128,8 +128,7 @@ export interface UseEditorSectionMountOptions {
   readEditorText: () => string
   editorTextVersion: number
   commitEditorText: (text?: string) => void
-  editorSelection: EditorSelectionState
-  setEditorSelection: Dispatch<SetStateAction<EditorSelectionState>>
+  setEditorSelection: (selection: EditorSelectionState) => void
   isPreviewMode: boolean
   setIsPreviewMode: Dispatch<SetStateAction<boolean>>
   previewedSnapshotId: number | null
@@ -293,7 +292,6 @@ export function useEditorSectionMount(options: UseEditorSectionMountOptions): Us
     readEditorText,
     editorTextVersion,
     commitEditorText,
-    editorSelection,
     setEditorSelection,
     isPreviewMode,
     setIsPreviewMode,
@@ -1481,19 +1479,6 @@ export function useEditorSectionMount(options: UseEditorSectionMountOptions): Us
   }, [])
 
   /**
-   * The app-state half of applying a transform, shared by all five of them.
-   *
-   * Every transform binding below did these same seven writes inline; they
-   * are one operation ("this transform's result is now the document"), not
-   * five independently maintained copies of it, and keeping them apart is
-   * how one of them ends up missing a write.
-   *
-   * Returns the result so a binding can `return commitTransformResult(next)`
-   * -- the editor receives the same object, and applies `next.edit` directly
-   * rather than rediscovering the changed range by diffing two whole
-   * documents (see EditorTransformResult's doc comment).
-   */
-  /**
    * Advances the section's shared markdown inline-state cache to `text`.
    *
    * Called on every text change with the edit that produced it, so the cache
@@ -1530,22 +1515,6 @@ export function useEditorSectionMount(options: UseEditorSectionMountOptions): Us
     sectionRequiresScrollUpdateRef.current = true
     commitEditorText()
   }, [advanceMarkdownInlineCache, commitEditorText, latestEditorTextRef])
-
-  const commitTransformResult = useCallback((next: EditorTransformResult): EditorTransformResult => {
-    // The inline-state cache is deliberately NOT advanced here. A transform's
-    // result is dispatched to the editor by applyTransformResult after this
-    // returns, which produces a docChanged transaction and therefore an
-    // onTextChange carrying the same edit -- so onTextChange is the cache's
-    // single writer, and advancing it here as well would only mean two
-    // places to keep in step.
-    commitEditorText(next.text)
-    updateActiveNoteTitlePreview(next.text)
-    queueSave(next.selection.end)
-
-    latestEditorSelectionRef.current = next.selection
-    setEditorSelection(next.selection)
-    return next
-  }, [commitEditorText, latestEditorSelectionRef, queueSave, setEditorSelection, updateActiveNoteTitlePreview])
 
   /**
    * The table transforms' code-block check, bound to one text. Reads the
@@ -1729,7 +1698,6 @@ export function useEditorSectionMount(options: UseEditorSectionMountOptions): Us
         return
       }
 
-      latestEditorSelectionRef.current = event.selection
       setEditorSelection(event.selection)
       recordLiveSelectionInSnapshotCache(event.selection)
     },
@@ -1746,7 +1714,7 @@ export function useEditorSectionMount(options: UseEditorSectionMountOptions): Us
       // `selection` indexes the un-normalized document.
       const sourceText = text
       const tableNext = resolveTableTabTransform({ shiftKey, text: sourceText, selection }, isInFence(sourceText))
-      if (tableNext) return commitTransformResult(tableNext)
+      if (tableNext) return tableNext
 
       const lineContext = resolveMarkdownSelectionContext(sourceText, selection).line
 
@@ -1782,7 +1750,7 @@ export function useEditorSectionMount(options: UseEditorSectionMountOptions): Us
             const nextAnchor = Math.max(0, Math.min(nextLength, remapSelectionOffset(selection.anchor)))
             const nextFocus = Math.max(0, Math.min(nextLength, remapSelectionOffset(selection.focus)))
 
-            return commitTransformResult(buildTransformResult(
+            return buildTransformResult(
               sourceText,
               { from: lineContext.lineStart, to: lineContext.lineEndExclusive, insert: nextLineText },
               {
@@ -1792,7 +1760,7 @@ export function useEditorSectionMount(options: UseEditorSectionMountOptions): Us
                 end: Math.max(nextAnchor, nextFocus),
                 isCollapsed: nextAnchor === nextFocus,
               },
-            ))
+            )
           }
         }
       }
@@ -1809,7 +1777,7 @@ export function useEditorSectionMount(options: UseEditorSectionMountOptions): Us
         return null
       }
 
-      return commitTransformResult(next)
+      return next
     },
     onMarkdownShortcutTransform: ({ shortcut, text, selection }) => {
       if (previewedSnapshotId !== null) {
@@ -1837,7 +1805,7 @@ export function useEditorSectionMount(options: UseEditorSectionMountOptions): Us
 
       if (!next) return null
 
-      return commitTransformResult(next)
+      return next
     },
     onCharacterInsertTransform: ({ char, text, selection }) => {
       if (previewedSnapshotId !== null) {
@@ -1861,7 +1829,7 @@ export function useEditorSectionMount(options: UseEditorSectionMountOptions): Us
         return null
       }
 
-      return commitTransformResult(next)
+      return next
     },
     onCaretClickTransform: ({ text, selection, clickOffset }) => {
       if (previewedSnapshotId !== null) {
@@ -1878,8 +1846,8 @@ export function useEditorSectionMount(options: UseEditorSectionMountOptions): Us
       const divider = resolveTableDividerPress({ text: sourceText, clickOffset }, isInFence(sourceText))
       if (divider) {
         return {
-          click: () => commitTransformResult(divider.click),
-          hold: () => commitTransformResult(divider.hold),
+          click: () => divider.click,
+          hold: () => divider.hold,
         }
       }
       const next = resolveMarkdownChecklistCaretClickToggleTransform({
@@ -1887,7 +1855,7 @@ export function useEditorSectionMount(options: UseEditorSectionMountOptions): Us
         selection,
         clickOffset,
       })
-      return next ? { click: () => commitTransformResult(next) } : null
+      return next ? { click: () => next } : null
     },
     onEnterTransform: (event) => {
       if (previewedSnapshotId !== null) {
@@ -1907,7 +1875,7 @@ export function useEditorSectionMount(options: UseEditorSectionMountOptions): Us
         return null
       }
 
-      return commitTransformResult(next)
+      return next
     },
     onModifiedBackspaceTransform: ({ modifier, text, selection }) => {
       if (previewedSnapshotId !== null) {
@@ -1918,7 +1886,7 @@ export function useEditorSectionMount(options: UseEditorSectionMountOptions): Us
         ? resolveTableDeleteColumnTransform({ text, selection }, isInFence(text))
         : resolveTableDeleteTransform({ modifier, text, selection }, isInFence(text))
           ?? (modifier === 'shift' ? resolveImageClearLayoutTransform({ text, selection }, isInFence(text)) : null)
-      return next ? commitTransformResult(next) : null
+      return next ? next : null
     },
     onTableCellDropTransform: ({ text, selection, targetOffset }) => {
       if (previewedSnapshotId !== null) {
@@ -1926,7 +1894,7 @@ export function useEditorSectionMount(options: UseEditorSectionMountOptions): Us
       }
       if (!activeNoteId) return null
       const drop = resolveTableCellDrop({ text, selection, targetOffset }, isInFence(text))
-      return drop ? commitTransformResult(drop.result) : null
+      return drop ? drop.result : null
     },
     onModifiedArrowTransform: ({ direction, text, selection }) => {
       if (previewedSnapshotId !== null) {
@@ -1937,7 +1905,7 @@ export function useEditorSectionMount(options: UseEditorSectionMountOptions): Us
       // shaped in the preview, and its row and column still move here.
       const next = resolveTableMoveTransform({ direction, text, selection }, isInFence(text))
         ?? resolveImageArrowTransform({ direction, text, selection }, isInFence(text))
-      return next ? commitTransformResult(next) : null
+      return next ? next : null
     },
     importImageFiles: async (files) => {
       if (previewedSnapshotId !== null) return null
@@ -2035,7 +2003,6 @@ export function useEditorSectionMount(options: UseEditorSectionMountOptions): Us
     recordLiveSelectionInSnapshotCache,
     activeNoteId,
     advanceMarkdownInlineCache,
-    commitTransformResult,
     isInFence,
     markdownInlineCacheRef,
     isPreviewMode,
@@ -2057,10 +2024,6 @@ export function useEditorSectionMount(options: UseEditorSectionMountOptions): Us
     shouldPlayReverseTypingSound,
     shouldPlayTypingSound,
   ])
-
-  useEffect(() => {
-    latestEditorSelectionRef.current = editorSelection
-  }, [editorSelection, latestEditorSelectionRef])
 
   useEffect(() => {
     if (!hasPreviewModeBaselineRef.current) {
@@ -3103,7 +3066,6 @@ export function useEditorSectionMount(options: UseEditorSectionMountOptions): Us
 
       // Keep local selection state in sync with programmatic transforms so
       // subsequent operations never remap from stale offsets.
-      latestEditorSelectionRef.current = nextSelection
       setEditorSelection(nextSelection)
 
       requestAnimationFrame(() => {

@@ -1,6 +1,6 @@
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react'
 import type { NoteSummary } from '../shared/noteLifecycle'
-import type { EditorSelectionState } from '../editor/EditorContract'
+import type { DisplayedNoteSelection } from './useDisplayedNoteSelection'
 import type { UseMarkdownFormattingToolbarResult } from './useMarkdownFormattingToolbar'
 import type { UseNoteProtectionActionsResult } from './useNoteProtectionActions'
 import type { UseDocumentFindResult } from '../find/useDocumentFind'
@@ -40,11 +40,7 @@ export interface SectionHandle extends
    * once per keystroke (editorSection/useDisplayedNoteText.ts).
    */
   readEditorText: () => string
-  /**
-   * Bumped on every text commit. Part of the handle so that App -- which
-   * learns about a section by shallow-comparing successive handles -- sees a
-   * new handle whenever the text changes.
-   */
+  /** Bumped on every text commit. */
   editorTextVersion: number
   activeNoteSummary: NoteSummary | null
   /**
@@ -63,7 +59,9 @@ export interface SectionHandle extends
    */
   menuIdentityNoteId: string | null
   menuIdentityNoteSummary: NoteSummary | null
-  editorSelection: EditorSelectionState
+  /** The note's caret and selection, read when acted on or followed (useDisplayedNoteSelection.ts). */
+  latestEditorSelectionRef: DisplayedNoteSelection['latestEditorSelectionRef']
+  subscribeEditorSelection: DisplayedNoteSelection['subscribeEditorSelection']
   previewedSnapshotId: number | null
   isPreviewMode: boolean
   /** True while the active note is a synthetic auto-TOC/Open Items chapter -- hard-locked to render view, toggle disabled. */
@@ -88,6 +86,47 @@ export interface SectionHandle extends
   wantsNote: (noteId: string) => boolean
   /** Unloads whatever this section is showing, returning it to its empty state. Already published by EditorSection; declared here so callers outside it (closing the User Guide in a slot that was empty) can reach it. */
   clearActiveNote: () => Promise<void>
+}
+
+/**
+ * What App itself DRAWS of the active slot: the values whose change renders
+ * it. Everything else on the handle is read when it is acted on, through
+ * `getActiveSectionHandle`, so a caret move or a typed character, which change
+ * the handle every time, do not render the app around the slot.
+ */
+const SECTION_VIEW_KEYS = [
+  'activeNoteId',
+  'menuIdentityNoteId',
+  'isPreviewMode',
+  'isForcedPreviewNote',
+  'isDocumentReplaceMode',
+  'documentFindQuery',
+  'documentReplaceQuery',
+  'isDocumentFindWholeWord',
+  'isDocumentFindCaseSensitive',
+  'documentFindHits',
+  'markedFindHitPosition',
+  'visibleDocumentFindHitRange',
+  'isDocumentFindTruncated',
+  'isDocumentFindSearching',
+  'activeDecorationFormats',
+  'activeHeadingLevel',
+  'isChecklistActive',
+  'isBulletedListActive',
+  'isNumberedListActive',
+  'isBlockquoteActive',
+  'isCodeBlockActive',
+  'isInlineCodeActive',
+  'isTableOfContentsActive',
+  'isTableActive',
+] as const satisfies readonly (keyof SectionHandle)[]
+
+export type SectionView = Pick<SectionHandle, (typeof SECTION_VIEW_KEYS)[number]>
+
+/** That part of the handle, or `previous` while nothing in it changed. */
+export function sectionViewOf(handle: SectionHandle, previous: SectionView | undefined): SectionView {
+  if (previous && SECTION_VIEW_KEYS.every((key) => Object.is(previous[key], handle[key]))) return previous
+  return Object.fromEntries(SECTION_VIEW_KEYS.map((key) => [key, handle[key]])) as unknown as SectionView
 }
 
 export type SectionRegistry = MutableRefObject<Map<string, SectionHandle>>

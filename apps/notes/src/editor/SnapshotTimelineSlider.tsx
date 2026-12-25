@@ -1,3 +1,4 @@
+import { memoWithStableCallbacks } from '../shared/stableProps'
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { PlacedSnapshot } from './SnapshotTimelineCurve'
 import { clusterPlacements } from './SnapshotTimelineCurve'
@@ -117,7 +118,7 @@ function formatTimescaleLabel(curveConstant: number): string {
   return `${minutes} minute${minutes === 1 ? '' : 's'}`
 }
 
-export function SnapshotTimelineSlider({
+export const SnapshotTimelineSlider = memoWithStableCallbacks(function SnapshotTimelineSlider({
   sourceNoteId,
   placements,
   snapshotsById,
@@ -292,7 +293,7 @@ export function SnapshotTimelineSlider({
       </div>
     </div>
   )
-}
+})
 
 type SnapshotMarkProps = {
   sourceNoteId: string

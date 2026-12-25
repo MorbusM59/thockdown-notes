@@ -1,3 +1,4 @@
+import { memoWithStableCallbacks } from '../shared/stableProps'
 import { useCallback, useState } from 'react'
 import { WordCountOrPace } from './WordCountOrPace'
 import { useBeatGridMirror } from '@thockdown/visualizer/beat/useBeatGridMirror'
@@ -193,7 +194,7 @@ export interface SectionEditorAreaProps {
  * per-section component (see SectionTabBar for the first). Still entirely
  * prop-driven; the hooks it depends on stay called in App.tsx for now.
  */
-export function SectionEditorArea({
+export const SectionEditorArea = memoWithStableCallbacks(function SectionEditorArea({
   sectionId,
   isSectionActive,
   isPreviewMode,
@@ -797,4 +798,4 @@ export function SectionEditorArea({
       </div>
     </div>
   )
-}
+})

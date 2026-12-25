@@ -24,7 +24,7 @@ import { purgeImage, setImageTrashed, useImageLibrary } from './imageLibraryStor
 // proportions, in a tree the image opens beneath the row), and a second one,
 // or expanding another, folds it again.
 
-interface ImageLibraryListProps {
+export interface ImageLibraryListProps {
   view: ImageLibraryView
   searchQuery: string
   /** The current note's images (shared/images.ts's imageUsesIn). */
@@ -158,6 +158,14 @@ function actionsForUse(card: ImageUseCard, onOpen: (id: string) => void, onRemov
   return [
     ...(image ? [{ icon: 'fa-pen-to-square', label: 'Edit image', onHold: () => onOpen(image.id) }] : []),
     removeAction(card.use, onRemove),
+  ]
+}
+
+function trashActions(image: StoredImageSummary): HoverAction[] {
+  // A trashed image a note still uses cannot be deleted: that note would break.
+  return [
+    { icon: 'fa-rotate-left', label: 'Take out of the trash', onHold: () => { void setImageTrashed(image.id, false) } },
+    ...(image.useCount > 0 ? [] : [{ icon: 'fa-trash-can', label: 'Delete for good', onHold: () => { void purgeImage(image.id) } }]),
   ]
 }
 
@@ -296,6 +304,12 @@ export const ImageLibraryList = memo(function ImageLibraryList({ view, searchQue
     onRightTap: () => toggleExpanded(id),
   }), [onOpen, toggleExpanded])
 
+  // Built per card once per list, so a caret moving between images renders the two cards it concerns.
+  const pressByCard = useMemo(() => new Map(cards.map((card) => [card, { press: pressFor(card), actions: actionsForUse(card, onOpen, onRemove) }])), [cards, onOpen, onRemove, pressFor])
+  const pressByImage = useMemo(() => new Map(libraryImages.map((image) => [image, {
+    press: libraryPress(image.id),
+    actions: view === 'trash' ? trashActions(image) : [{ icon: 'fa-trash-can', label: 'Put in the trash', onHold: () => { void setImageTrashed(image.id, true) } }],
+  }])), [libraryImages, libraryPress, view])
   const sectionGroups = useMemo(() => (view === 'category' ? groupCardsBySection(cards) : null), [cards, view])
   // The archive is the notes' tree: an image sits in one place, by the order of its tags.
   const tagGroups = useMemo(() => (view === 'archive' ? buildTagHierarchy(libraryImages, (image) => image.tags) : null), [libraryImages, view])
@@ -311,10 +325,9 @@ export const ImageLibraryList = memo(function ImageLibraryList({ view, searchQue
       use={card.use}
       isActive={isActiveUse(card)}
       expanded={expandedKey === card.key}
-      press={pressFor(card)}
-      actions={actionsForUse(card, onOpen, onRemove)}
+      {...pressByCard.get(card)!}
     />
-  ), [expandedKey, isActiveUse, onOpen, onRemove, pressFor])
+  ), [expandedKey, isActiveUse, pressByCard])
   const renderImageTreeCard = useCallback((image: StoredImageSummary) => (
     <ImageTreeCard
       key={image.id}
@@ -322,10 +335,9 @@ export const ImageLibraryList = memo(function ImageLibraryList({ view, searchQue
       use={null}
       isActive={image.id === shownImageId}
       expanded={expandedKey === image.id}
-      press={libraryPress(image.id)}
-      actions={[{ icon: 'fa-trash-can', label: 'Put in the trash', onHold: () => { void setImageTrashed(image.id, true) } }]}
+      {...pressByImage.get(image)!}
     />
-  ), [expandedKey, libraryPress, shownImageId])
+  ), [expandedKey, pressByImage, shownImageId])
 
   if (!loaded) return null
   if ((isNoteView ? cards.length : libraryImages.length) === 0) {
@@ -345,8 +357,7 @@ export const ImageLibraryList = memo(function ImageLibraryList({ view, searchQue
             use={card.use}
             isActive={isActiveUse(card)}
             expanded={expandedKey === card.key}
-            press={pressFor(card)}
-            actions={actionsForUse(card, onOpen, onRemove)}
+            {...pressByCard.get(card)!}
           />
         ))}
       </>
@@ -355,26 +366,17 @@ export const ImageLibraryList = memo(function ImageLibraryList({ view, searchQue
   if (view === 'trash') {
     return (
       <>
-        {libraryImages.map((image) => {
-          // A trashed image a note still uses cannot be deleted: that note would break.
-          const isUsed = image.useCount > 0
-          const actions: HoverAction[] = [
-            { icon: 'fa-rotate-left', label: 'Take out of the trash', onHold: () => { void setImageTrashed(image.id, false) } },
-            ...(isUsed ? [] : [{ icon: 'fa-trash-can', label: 'Delete for good', onHold: () => { void purgeImage(image.id) } }]),
-          ]
-          return (
-            <ImageCard
-              key={image.id}
-              image={image}
-              use={null}
-              isActive={image.id === shownImageId}
-              expanded={expandedKey === image.id}
-              press={libraryPress(image.id)}
-              actions={actions}
-              nameFirst
-            />
-          )
-        })}
+        {libraryImages.map((image) => (
+          <ImageCard
+            key={image.id}
+            image={image}
+            use={null}
+            isActive={image.id === shownImageId}
+            expanded={expandedKey === image.id}
+            {...pressByImage.get(image)!}
+            nameFirst
+          />
+        ))}
       </>
     )
   }

@@ -23,7 +23,7 @@
  * by a CSS border-radius, which the compositor draws through a mask layer.
  */
 
-import { useEffect, useRef, useState, type MutableRefObject, type RefObject } from 'react'
+import { memo, useEffect, useRef, useState, type MutableRefObject, type RefObject } from 'react'
 import { kickSpring, springOmega, springSettled, stepSpring, type SpringState } from './solidSpring'
 import { createSolidDrawScratch, drawSolidScene, emptyStateSolid, type SolidPlacement, type SolidScene } from './EmptyStateScene'
 import { createSolidShader } from './solidShader'
@@ -76,10 +76,10 @@ const reducedMotion = typeof window !== 'undefined' && typeof window.matchMedia 
   ? window.matchMedia('(prefers-reduced-motion: reduce)')
   : null
 
-export function SolidCanvas(props: SolidCanvasProps) {
+export const SolidCanvas = memo(function SolidCanvas(props: SolidCanvasProps) {
   const [useShader] = useState(canUseShaderSolid)
   return useShader ? <SolidCanvasGL {...props} /> : <SolidCanvas2D {...props} />
-}
+})
 
 /** What the draw loop reads from the component: the seed's scene, a swap in flight, and how to wake the loop. */
 type Motion = {

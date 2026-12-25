@@ -31,10 +31,24 @@ function couldChangeHeadings(tr: Transaction): boolean {
   return could
 }
 
-/** The document's lines, or null when it cannot have a table of contents (which rules out nearly every note without splitting it). */
+/** The document's lines, or null when it cannot have a table of contents. */
 function linesWithTableOfContents(doc: Text): string[] | null {
   const lines = doc.toJSON()
   return lines.some((line) => line.includes(TABLE_OF_CONTENTS_LABEL)) ? lines : null
+}
+
+/**
+ * Whether the edited document can have a table of contents: the text before
+ * the edit names one, or a line the edit left does. Rules out nearly every
+ * note without splitting it into lines, which costs the whole document.
+ */
+function couldHaveTableOfContents(tr: Transaction, textBefore: string): boolean {
+  if (textBefore.includes(TABLE_OF_CONTENTS_LABEL)) return true
+  let could = false
+  tr.changes.iterChangedRanges((_fromA, _toA, fromB, toB) => {
+    could ||= tr.newDoc.sliceString(tr.newDoc.lineAt(fromB).from, tr.newDoc.lineAt(toB).to).includes(TABLE_OF_CONTENTS_LABEL)
+  }, true)
+  return could
 }
 
 /**
@@ -90,15 +104,19 @@ function blockToUpdate(tr: Transaction, lines: readonly string[], levels: TableO
  * `isOwnEdit` says whether the edit was made in this editor. A document being
  * handed over, or another view's edit (which carries its own upkeep), is taken
  * as it is; so are undo and redo, whose recorded changes include the list.
+ *
+ * `readTextBefore` gives the text the edit was made to, where the caller
+ * already holds it as a string.
  */
 export function createTableOfContentsUpkeep(
   readLevels: () => TableOfContentsLevels | null,
   isOwnEdit: (tr: Transaction) => boolean,
+  readTextBefore: (tr: Transaction) => string = (tr) => tr.startState.doc.toString(),
 ): Extension {
   return EditorState.transactionFilter.of((tr) => {
     if (!tr.docChanged || tr.isUserEvent('undo') || tr.isUserEvent('redo') || !isOwnEdit(tr)) return tr
     const levels = readLevels()
-    if (!levels || !couldChangeHeadings(tr)) return tr
+    if (!levels || !couldChangeHeadings(tr) || !couldHaveTableOfContents(tr, readTextBefore(tr))) return tr
     const lines = linesWithTableOfContents(tr.newDoc)
     const block = lines && blockToUpdate(tr, lines, levels)
     if (!block) return tr

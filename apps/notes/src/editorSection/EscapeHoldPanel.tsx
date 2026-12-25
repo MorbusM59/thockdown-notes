@@ -1,3 +1,4 @@
+import { memoWithStableCallbacks } from '../shared/stableProps'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties, KeyboardEvent } from 'react'
 import {
@@ -297,7 +298,7 @@ interface PanelCell {
  * rotating ring (toolbar assumes a static linear layout), but closer than
  * grid.
  */
-export function EscapeHoldPanel({
+export const EscapeHoldPanel = memoWithStableCallbacks(function EscapeHoldPanel({
   isOpen,
   isSectionActive,
   activeNoteId,
@@ -1378,4 +1379,4 @@ export function EscapeHoldPanel({
       })}
     </div>
   )
-}
+})

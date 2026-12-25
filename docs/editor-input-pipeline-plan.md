@@ -659,6 +659,24 @@ the big string -- the variable names identify the hooks directly.
   document. Whoever takes the floor on next is optimizing **app render cost**,
   which is a different problem from the one this document was written about.
 
+  **Taken on (session 6).** In the real app with 2,000 notes, script time per
+  key went from 16.7 to 5.7 ms, per caret move from 12.4 to 1.7 ms, per
+  wheel notch from 4.8 to 2.5 ms. What holds it there:
+
+  - A slot's components render for a changed VALUE, never for a new function:
+    `memoWithStableCallbacks` and `useStableBundle` (`shared/stableProps.tsx`).
+    A function prop is something the component calls, never something whose
+    answer it draws.
+  - What moves per key or per frame is not React state of the editor. The caret
+    and the scrollbar thumb are written to their elements; the gutter and the
+    selection boxes are a `DrawnValue` (`shared/drawnValue.ts`) only their own
+    component renders for. The selection is a ref with subscribers.
+  - The note's string is spliced from the edit (`editor/textEdits.ts`), not
+    rebuilt from the document's lines.
+
+  `scripts/perf/verifyRenderScope.mjs` fails when a caret move renders the
+  editor or a key renders the app.
+
 * **Q6 -- the 1,319 orphaned lines: DONE.** All nine files deleted, consumer
   lists re-verified first rather than taken from the write-up. The comments in
   live files that named them are kept, with the dangling filenames removed --

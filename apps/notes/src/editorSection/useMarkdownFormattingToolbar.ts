@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { MutableRefObject } from 'react'
 import { isOffsetInFencedCodeBlock, resolveMarkdownSelectionContextIncremental, type InlineStateLineCache } from '../editor/MarkdownContext'
 import { isTableLine } from '../editor/MarkdownTable'
@@ -16,6 +16,8 @@ import {
   type ListKind,
   type TextDecorationFormat,
 } from '../editor/ToolbarTransforms'
+import { hasSameFields, useUnchanged } from '../shared/stableProps'
+import type { DisplayedNoteSelection } from './useDisplayedNoteSelection'
 import { slugifyAnchorId } from '../shared/tableOfContentsText'
 import { insertTableOfContentsBlock, noteHasTableOfContents, removeTableOfContents, type TableOfContentsLevels } from '../editor/noteTableOfContents'
 
@@ -24,7 +26,7 @@ export interface UseMarkdownFormattingToolbarOptions {
   /** The section's live text, read when needed, and its version -- never the string itself (see useDisplayedNoteText.ts). */
   readEditorText: () => string
   editorTextVersion: number
-  editorSelection: EditorSelectionState
+  subscribeEditorSelection: DisplayedNoteSelection['subscribeEditorSelection']
   latestEditorSelectionRef: MutableRefObject<EditorSelectionState>
   applyProgrammaticEditorText: (nextText: string, selectionStart?: number, selectionEnd?: number) => void
   /** The section's shared markdown inline-state cache and the edit that produced the current text -- see EditorSection.tsx, which owns them, and useEditorSectionMount, which writes them. */
@@ -41,7 +43,7 @@ export interface UseMarkdownFormattingToolbarOptions {
 }
 
 export interface UseMarkdownFormattingToolbarResult {
-  activeDecorationFormats: Set<TextDecorationFormat>
+  activeDecorationFormats: ReadonlySet<TextDecorationFormat>
   activeHeadingLevel: number
   isChecklistActive: boolean
   isBulletedListActive: boolean
@@ -71,6 +73,17 @@ export interface UseMarkdownFormattingToolbarResult {
   toggleTableOfContents: () => void
 }
 
+const decorationFormatSets = new Map<string, ReadonlySet<TextDecorationFormat>>()
+
+/** The set of those formats: the same object for the same formats, so a caret that moves within them changes nothing. */
+function decorationFormats(bold: boolean, italic: boolean, strikethrough: boolean): ReadonlySet<TextDecorationFormat> {
+  const active: TextDecorationFormat[] = [...(bold ? ['bold' as const] : []), ...(italic ? ['italic' as const] : []), ...(strikethrough ? ['strikethrough' as const] : [])]
+  const key = active.join()
+  const known = decorationFormatSets.get(key) ?? new Set(active)
+  decorationFormatSets.set(key, known)
+  return known
+}
+
 /**
  * The markdown formatting toolbar's logic (bold/italic/strikethrough,
  * headings, lists, checklist, blockquote, code, link, horizontal rule): which
@@ -81,7 +94,7 @@ export function useMarkdownFormattingToolbar({
   activeNoteId,
   readEditorText,
   editorTextVersion,
-  editorSelection,
+  subscribeEditorSelection,
   latestEditorSelectionRef,
   applyProgrammaticEditorText,
   markdownInlineCacheRef,
@@ -114,59 +127,49 @@ export function useMarkdownFormattingToolbar({
   // it is verified against the text by every reader, so a render React later
   // discards only leaves a valid cache for some other text behind.
   const pendingInlineCacheRef = useRef<InlineStateLineCache | null>(null)
-  const selectionFlags = useMemo(
-    () => {
-      const { context, cache } = resolveMarkdownSelectionContextIncremental(
-        readEditorText(),
-        editorSelection,
-        markdownInlineCacheRef.current,
-        markdownEditRef.current,
-      )
-      pendingInlineCacheRef.current = cache
-      const { inline, line } = context
-      const isChecklistActive = /^\s*(?:>\s*)*[-*+]\s+\[[ xX]\]\s+/.test(line.lineText)
-      return {
-        inBold: inline.inBold,
-        inItalic: inline.inItalic,
-        inStrikethrough: inline.inStrikethrough,
-        activeHeadingLevel: line.headingLevel,
-        isChecklistActive,
-        isBulletedListActive: line.listKind === 'unordered' && !isChecklistActive,
-        isNumberedListActive: line.listKind === 'ordered',
-        isBlockquoteActive: line.blockquoteDepth > 0,
-        isCodeBlockActive: inline.inFencedCodeBlock,
-        isInlineCodeActive: inline.inInlineCode,
-        isTableActive: isTableLine(line.lineText) && !inline.inFencedCodeBlock,
-      }
-    },
-    // markdownInlineCacheRef/markdownEditRef are refs on purpose: they are
-    // caches, not inputs. Their contents never change what this computes,
-    // only how fast it gets there, so re-running on their identity would be
-    // noise. The cache is verified against the text inside the resolver and
-    // falls back when it does not match. editorTextVersion is not read: it is
-    // the signal that readEditorText's answer changed.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [readEditorText, editorTextVersion, editorSelection],
-  )
+  // markdownInlineCacheRef/markdownEditRef are caches, not inputs: their
+  // contents never change what this computes, only how fast it gets there.
+  // The cache is verified against the text inside the resolver and falls back
+  // when it does not match.
+  const readSelectionFlags = useCallback(() => {
+    const { context, cache } = resolveMarkdownSelectionContextIncremental(
+      readEditorText(),
+      latestEditorSelectionRef.current,
+      markdownInlineCacheRef.current,
+      markdownEditRef.current,
+    )
+    pendingInlineCacheRef.current = cache
+    const { inline, line } = context
+    const isChecklistActive = /^\s*(?:>\s*)*[-*+]\s+\[[ xX]\]\s+/.test(line.lineText)
+    return {
+      inBold: inline.inBold,
+      inItalic: inline.inItalic,
+      inStrikethrough: inline.inStrikethrough,
+      activeHeadingLevel: line.headingLevel,
+      isChecklistActive,
+      isBulletedListActive: line.listKind === 'unordered' && !isChecklistActive,
+      isNumberedListActive: line.listKind === 'ordered',
+      isBlockquoteActive: line.blockquoteDepth > 0,
+      isCodeBlockActive: inline.inFencedCodeBlock,
+      isInlineCodeActive: inline.inInlineCode,
+      isTableActive: isTableLine(line.lineText) && !inline.inFencedCodeBlock,
+    }
+  }, [latestEditorSelectionRef, markdownEditRef, markdownInlineCacheRef, readEditorText])
+  // Computed again for a new text, and for a caret move that changes one of
+  // the flags; any other caret move renders nothing (see
+  // useDisplayedNoteSelection.ts). Neither version is read, they are the
+  // signal that readSelectionFlags' answer changed.
+  const [flagsVersion, setFlagsVersion] = useState(0)
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const selectionFlags = useUnchanged(useMemo(() => readSelectionFlags(), [readSelectionFlags, editorTextVersion, flagsVersion]))
+  useEffect(() => subscribeEditorSelection(() => {
+    if (!hasSameFields(selectionFlags, readSelectionFlags())) setFlagsVersion((version) => version + 1)
+  }), [readSelectionFlags, selectionFlags, subscribeEditorSelection])
   useLayoutEffect(() => {
     if (pendingInlineCacheRef.current) markdownInlineCacheRef.current = pendingInlineCacheRef.current
-  }, [markdownInlineCacheRef, selectionFlags])
+  }, [markdownInlineCacheRef, selectionFlags, editorTextVersion])
 
-  const activeDecorationFormats = useMemo(() => {
-    const active = new Set<TextDecorationFormat>()
-
-    if (selectionFlags.inBold) {
-      active.add('bold')
-    }
-    if (selectionFlags.inItalic) {
-      active.add('italic')
-    }
-    if (selectionFlags.inStrikethrough) {
-      active.add('strikethrough')
-    }
-
-    return active
-  }, [selectionFlags])
+  const activeDecorationFormats = decorationFormats(selectionFlags.inBold, selectionFlags.inItalic, selectionFlags.inStrikethrough)
 
   const {
     activeHeadingLevel,
@@ -220,20 +223,20 @@ export function useMarkdownFormattingToolbar({
   const insertImagePlaceholder = useCallback(() => {
     if (!activeNoteId) return
     const sourceText = readEditorText()
-    const { start, end } = editorSelection
+    const { start, end } = latestEditorSelectionRef.current
     const alt = sourceText.slice(start, end).replace(/[[\]\n]/g, ' ')
     const caret = start + alt.length + 4
     applyProgrammaticEditorText(`${sourceText.slice(0, start)}![${alt}]()${sourceText.slice(end)}`, caret, caret)
-  }, [activeNoteId, applyProgrammaticEditorText, editorSelection, readEditorText])
+  }, [activeNoteId, applyProgrammaticEditorText, latestEditorSelectionRef, readEditorText])
 
   const applyAnchor = useCallback(() => {
     if (!activeNoteId) return
     // Nothing selected to derive a label/anchor id from -- unlike applyLink,
     // there's no sensible placeholder to fall back to here.
-    if (editorSelection.isCollapsed) return
+    const { start, end, isCollapsed } = latestEditorSelectionRef.current
+    if (isCollapsed) return
 
     const sourceText = readEditorText()
-    const { start, end } = editorSelection
     const selectedText = sourceText.slice(start, end)
     const anchorId = slugifyAnchorId(selectedText)
     if (!anchorId) return
@@ -243,7 +246,7 @@ export function useMarkdownFormattingToolbar({
     const nextEnd = nextStart + selectedText.length
     applyProgrammaticEditorText(nextText, nextStart, nextEnd)
     onAnchorCreated?.(anchorId)
-  }, [activeNoteId, applyProgrammaticEditorText, readEditorText, editorSelection, onAnchorCreated])
+  }, [activeNoteId, applyProgrammaticEditorText, readEditorText, latestEditorSelectionRef, onAnchorCreated])
 
   const applyInlineCode = useCallback(() => (
     applyTransform((text, selection) => toggleWrappedMarker(text, selection, '`', '`', 'code'))
@@ -256,12 +259,12 @@ export function useMarkdownFormattingToolbar({
 
     const sourceText = readEditorText()
     const next = resolveTableToolbarTransform(
-      { text: sourceText, selection: editorSelection },
+      { text: sourceText, selection: latestEditorSelectionRef.current },
       (offset) => isOffsetInFencedCodeBlock(sourceText, offset, markdownInlineCacheRef.current),
     )
     if (!next) return
     applyProgrammaticEditorText(next.text, next.selection.anchor, next.selection.focus)
-  }, [activeNoteId, applyProgrammaticEditorText, editorSelection, markdownInlineCacheRef, readEditorText])
+  }, [activeNoteId, applyProgrammaticEditorText, latestEditorSelectionRef, markdownInlineCacheRef, readEditorText])
 
   // NOT debounced, and not a candidate for it. This looks like a passive
   // display -- it draws the is-active class on one toolbar button -- but it

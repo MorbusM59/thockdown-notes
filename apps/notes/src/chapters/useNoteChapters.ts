@@ -1,5 +1,6 @@
+import { noteById } from '../shared/noteById'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { Dispatch, DragEvent, SetStateAction } from 'react'
+import type { Dispatch, DragEvent, MutableRefObject, SetStateAction } from 'react'
 import type { ChapterEntry } from '../shared/chapters'
 import { splitChapterFamily } from '../shared/chapters'
 import { isArchivedNote, type NoteSummary } from '../shared/noteLifecycle'
@@ -56,7 +57,7 @@ export interface UseNoteChaptersOptions {
   isForcedPreviewNote: boolean
   setIsPreviewMode: Dispatch<SetStateAction<boolean>>
   toggleRenderViewMode: () => void
-  editorSelection: EditorSelectionState
+  latestEditorSelectionRef: MutableRefObject<EditorSelectionState>
   /** Mutates the currently-displayed note's live text (and optionally its selection) -- see useEditorSectionMount.ts's own doc comment; used here to cut a selection out of whatever's currently open. */
   applyProgrammaticEditorText: (nextText: string, selectionStart?: number, selectionEnd?: number) => void
   /** Cancels any pending debounced autosave and writes immediately -- awaited after cutting a selection so the cut can't be lost to a crash/reload racing the normal 350ms debounce before the new chapter is created. */
@@ -163,7 +164,7 @@ export function useNoteChapters(options: UseNoteChaptersOptions): UseNoteChapter
     isForcedPreviewNote,
     setIsPreviewMode,
     toggleRenderViewMode,
-    editorSelection,
+    latestEditorSelectionRef,
     applyProgrammaticEditorText,
     flushPendingSaveNow,
     noteDocuments,
@@ -196,7 +197,7 @@ export function useNoteChapters(options: UseNoteChaptersOptions): UseNoteChapter
   // of those to safely operate against. The merged view assembled below is
   // purely a display-time overlay on top of it.
   const menuIdentityNoteSummary = useMemo(() => (
-    menuIdentityNoteId ? (notes.find((note) => note.id === menuIdentityNoteId) ?? null) : null
+    menuIdentityNoteId ? (noteById(notes, menuIdentityNoteId) ?? null) : null
   ), [notes, menuIdentityNoteId])
   const isMenuIdentityArchived = menuIdentityNoteSummary ? isArchivedNote(menuIdentityNoteSummary) : false
 
@@ -425,6 +426,7 @@ export function useNoteChapters(options: UseNoteChaptersOptions): UseNoteChapter
     if (activeNoteId === autoTocChapterNoteId || activeNoteId === autoOpenItemsChapterNoteId) return
 
     const liveText = readEditorText()
+    const editorSelection = latestEditorSelectionRef.current
     const start = Math.max(0, Math.min(editorSelection.start, liveText.length))
     // A collapsed selection is just a caret -- there's nothing to highlight,
     // so it extracts from the caret to the end of the document instead of
@@ -484,7 +486,7 @@ export function useNoteChapters(options: UseNoteChaptersOptions): UseNoteChapter
     activeNoteId,
     autoTocChapterNoteId,
     autoOpenItemsChapterNoteId,
-    editorSelection,
+    latestEditorSelectionRef,
     readEditorText,
     applyProgrammaticEditorText,
     flushPendingSaveNow,

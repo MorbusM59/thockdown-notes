@@ -73,15 +73,17 @@ export function registerScrollBridge(scroller: HTMLElement, surface: ScrollBridg
     readTile: (widthPx) => {
       const style = surface.readStyle()
       if (!style) return null
+      const rhythm = sampleDocumentLineRhythm({ text: style.text, charsPerLine: style.charsPerLine })
       return {
         key: [
           widthPx, style.lineHeightPx, style.fontPx, style.fontFamily,
           style.color, style.paddingLeftPx, style.paddingRightPx, style.charsPerLine,
           style.cellWidthPx,
-          style.text.length,
+          // What the tile shows of the text, so an edit that leaves it alone draws nothing again.
+          rhythm.join(','),
         ].join('|'),
         draw: () => drawBridgeTile({
-          rhythm: sampleDocumentLineRhythm({ text: style.text, charsPerLine: style.charsPerLine }),
+          rhythm,
           widthPx,
           lineHeightPx: style.lineHeightPx,
           fontPx: style.fontPx,

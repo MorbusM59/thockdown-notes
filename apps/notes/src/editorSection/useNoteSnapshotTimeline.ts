@@ -218,9 +218,7 @@ export function useNoteSnapshotTimeline({
     const notesApi = window.thockdownNotes
     if (!notesApi) return
 
-    const intervalId = window.setInterval(async () => {
-      if (!activeNoteId || !notesApi || isPreviewingSnapshot || isViewingEphemeralAutoChapter || isViewingTimelessNote) return
-
+    const takeAutomaticSnapshot = async () => {
       const currentText = readEditorText()
       const normalizedLatestSnapshot = latestSnapshotContent ? normalizeForComparison(latestSnapshotContent) : null
       const normalizedCurrent = normalizeForComparison(currentText)
@@ -239,15 +237,29 @@ export function useNoteSnapshotTimeline({
         await notesApi.saveNoteSnapshot({ id: activeNoteId, content: currentText, isManual: false })
         await refreshSnapshots()
       }
-    }, 60 * 1000)
+    }
+    // Once, a minute after the last change to anything it reads: a second
+    // look at the same text and the same marks could only find the same
+    // answer, at the cost of two passes over the whole note. A failed one is
+    // tried again.
+    let timeoutId: number
+    let isStopped = false
+    const arm = () => {
+      timeoutId = window.setTimeout(() => {
+        takeAutomaticSnapshot().catch((error) => {
+          console.error('[time-machine] taking an automatic snapshot failed', error)
+          if (!isStopped) arm()
+        })
+      }, 60 * 1000)
+    }
+    arm()
 
     return () => {
-      window.clearInterval(intervalId)
+      isStopped = true
+      window.clearTimeout(timeoutId)
     }
-    // editorTextVersion is not read: listing it restarts the 60s interval on
-    // every commit, so an automatic snapshot is taken only after a minute
-    // without an edit -- which is how this has always behaved, since the
-    // text used to be a dependency itself.
+    // editorTextVersion is not read: listing it restarts the minute on every
+    // edit, so an automatic snapshot waits for a minute without one.
   }, [activeNoteId, editorTextVersion, latestSnapshotContent, noteSnapshots.placements, refreshSnapshots, isPreviewingSnapshot, timelineTrackLengthPx, readEditorText, isViewingEphemeralAutoChapter, isViewingTimelessNote])
 
   const handleReturnToPresent = useCallback(() => {

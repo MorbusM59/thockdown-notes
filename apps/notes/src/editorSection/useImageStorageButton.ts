@@ -67,7 +67,7 @@ export function useImageStorageButton({
     const text = readEditorText()
     const asking = ++askedForRef.current
     if (!activeNoteId || !text.includes('![')) {
-      setFacts({ noteId: activeNoteId, images: [] })
+      setFacts((shown) => (shown.noteId === activeNoteId && shown.images.length === 0 ? shown : { noteId: activeNoteId, images: [] }))
       return
     }
     const answer = () => {

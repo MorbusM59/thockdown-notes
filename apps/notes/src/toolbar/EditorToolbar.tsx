@@ -1,6 +1,7 @@
 import { encodeTooltip } from '@thockdown/interaction/tooltipContent'
 import { useLayoutEffect, useRef, useState } from 'react'
 import type { RefObject } from 'react'
+import { memoWithStableCallbacks } from '../shared/stableProps'
 import type { UseMarkdownFormattingToolbarResult } from '../editorSection/useMarkdownFormattingToolbar'
 
 /**
@@ -25,12 +26,9 @@ import type { UseMarkdownFormattingToolbarResult } from '../editorSection/useMar
 function useFormattingToolbarCompact(toolbarRef: RefObject<HTMLDivElement | null>) {
   const [isCompact, setIsCompact] = useState(false)
 
-  // Deliberately no dependency array: this re-measures after every render as
-  // well as on every resize. The ResizeObserver alone would be enough in a
-  // steady state, but at mount the toolbar hasn't been given its final grid
-  // width yet, so the first measurement is against a width that's about to
-  // change -- and anything that changes the spacing tokens re-renders without
-  // necessarily resizing this element.
+  // The toolbar's own size is one input and the probe's the other: a change of
+  // the spacing tokens resizes the probe even where it leaves the toolbar as
+  // wide as it was. The buttons themselves never come or go.
   useLayoutEffect(() => {
     const el = toolbarRef.current
     if (!el) return
@@ -68,8 +66,10 @@ function useFormattingToolbarCompact(toolbarRef: RefObject<HTMLDivElement | null
     measure()
     const observer = new ResizeObserver(measure)
     observer.observe(el)
+    const probeEl = el.querySelector('.markdown-toolbar-size-probe')
+    if (probeEl) observer.observe(probeEl)
     return () => observer.disconnect()
-  })
+  }, [toolbarRef])
 
   return isCompact
 }
@@ -106,7 +106,7 @@ export interface EditorToolbarProps extends UseMarkdownFormattingToolbarResult {
  * rather than being hidden or inert: the first click gets you somewhere the
  * button can actually work, the second click does the formatting.
  */
-export function EditorToolbar({
+export const EditorToolbar = memoWithStableCallbacks(function EditorToolbar({
   isPreviewMode,
   isForcedPreview,
   activeNoteId,
@@ -311,4 +311,4 @@ export function EditorToolbar({
       </div>
     </section>
   )
-}
+})

@@ -1,3 +1,4 @@
+import { noteById } from '../shared/noteById'
 import type { NoteSnapshotRecord } from '../editor/useNoteSnapshots'
 import type { SidebarMode } from '../shared/appState'
 import type { VisualizerFont } from '@thockdown/visualizer/shared/visualizerFont'
@@ -28,7 +29,7 @@ import { SectionEditorArea, type SectionEditorAreaProps } from './SectionEditorA
 import { useDisplayedNoteRenderMode } from './useDisplayedNoteRenderMode'
 import { useActiveNoteId } from './useActiveNoteId'
 import { useDisplayedNoteText } from './useDisplayedNoteText'
-import { useStableCallbacks } from '../shared/useStableCallbacks'
+import { hasSameFields, memoWithStableCallbacks, useStableBundle, useUnchanged } from '../shared/stableProps'
 import { usePreviewedSnapshot } from './usePreviewedSnapshot'
 import { useDisplayedNoteSelection } from './useDisplayedNoteSelection'
 import { useNoteSaveQueue } from './useNoteSaveQueue'
@@ -224,10 +225,7 @@ function documentListener(
  * in window.thockdownSections.listSections() (Phase 4c), side by side in
  * a plain flex row -- no divider/drag/create/close UI yet (Phase 6).
  */
-export function EditorSection(rawProps: EditorSectionProps) {
-  // Callback props go through stable wrappers so this component's memoized
-  // callbacks never capture an App render scope (see useStableCallbacks.ts).
-  const {
+export const EditorSection = memoWithStableCallbacks(function EditorSection({
   sectionId,
   slotOverlay,
   reportSlotOccupancy,
@@ -308,7 +306,7 @@ export function EditorSection(rawProps: EditorSectionProps) {
   onDeleteSection,
   unpinNoteFromSection,
   noteDocuments,
-} = useStableCallbacks(rawProps)
+}: EditorSectionProps) {
   // Local, not a prop: the scrollbar-slot DOM node lives entirely within
   // this section's own SectionEditorArea render, so each section needs its
   // own -- sharing one across instances would have every section but the
@@ -420,7 +418,7 @@ export function EditorSection(rawProps: EditorSectionProps) {
   } = useDisplayedNoteText(sectionId)
   const { previewedSnapshot, showSnapshot, letGoOfSnapshots } = usePreviewedSnapshot(activeNoteId)
   const previewedSnapshotId = previewedSnapshot?.id ?? null
-  const { editorSelection, setEditorSelection, latestEditorSelectionRef } = useDisplayedNoteSelection(sectionId)
+  const { setEditorSelection, latestEditorSelectionRef, subscribeEditorSelection } = useDisplayedNoteSelection()
   const [isCaretSuspended, setIsCaretSuspended] = useState(false)
   // Owned here so useNoteSaveQueue (which must be declared earlier) and
   // useEditorSectionMount share the same preview-block split cache.
@@ -500,7 +498,6 @@ export function EditorSection(rawProps: EditorSectionProps) {
     readEditorText,
     editorTextVersion,
     commitEditorText,
-    editorSelection,
     setEditorSelection,
     isPreviewMode,
     setIsPreviewMode,
@@ -966,7 +963,7 @@ export function EditorSection(rawProps: EditorSectionProps) {
 
   const activeNoteSummary = useMemo(() => {
     if (!activeNoteId) return null
-    return notes.find((note) => note.id === activeNoteId) ?? null
+    return noteById(notes, activeNoteId) ?? null
   }, [activeNoteId, notes])
 
   // See sectionRegistry.ts's SectionHandle doc comment: the note identity
@@ -992,7 +989,7 @@ export function EditorSection(rawProps: EditorSectionProps) {
   const menuIdentityNoteSummary = useMemo(() => {
     if (!menuIdentityNoteId) return null
     if (menuIdentityNoteId === activeNoteId) return activeNoteSummary
-    return notes.find((note) => note.id === menuIdentityNoteId) ?? null
+    return noteById(notes, menuIdentityNoteId) ?? null
   }, [menuIdentityNoteId, activeNoteId, activeNoteSummary, notes])
 
   const {
@@ -1122,11 +1119,11 @@ export function EditorSection(rawProps: EditorSectionProps) {
     refreshNotes,
     noteTransitionLockRef,
     readEditorText,
+    latestEditorSelectionRef,
     isPreviewMode,
     isForcedPreviewNote,
     setIsPreviewMode,
     toggleRenderViewMode,
-    editorSelection,
     applyProgrammaticEditorText,
     flushPendingSaveNow,
     noteDocuments,
@@ -1197,7 +1194,7 @@ export function EditorSection(rawProps: EditorSectionProps) {
    * permanently, with no further prompting anywhere.
    */
   const restingChapterBarMode: 'tags' | 'tabs' = useMemo(() => {
-    const note = menuIdentityNoteId ? notes.find((entry) => entry.id === menuIdentityNoteId) : undefined
+    const note = menuIdentityNoteId ? noteById(notes, menuIdentityNoteId) : undefined
     return isAutoAssignedId(note?.assignedId) ? 'tags' : 'tabs'
   }, [menuIdentityNoteId, notes])
 
@@ -1325,14 +1322,14 @@ export function EditorSection(rawProps: EditorSectionProps) {
 
   const canRewriteImages = !isViewingTimelessNote && !isPreviewingSnapshot && !isViewingEphemeralAutoChapter && !isSealedNoteId(activeNoteId)
   useImagePreviewGestures({ activeNoteId, scrollerRef: previewScrollRef, adapterRef, readEditorText, canEdit: canRewriteImages && isPreviewMode })
-  const imageStorage = useImageStorageButton({
+  const imageStorage = useStableBundle(useImageStorageButton({
     activeNoteId,
     readEditorText,
     editorTextVersion,
     adapterRef,
     canRewrite: canRewriteImages,
     createSnapshot: handleCreateManualSnapshot,
-  })
+  }))
 
   // Plain render-time mutation, not an effect -- lets
   // handleManualSaveOrRefresh's own async closure below check, once its
@@ -1443,19 +1440,23 @@ export function EditorSection(rawProps: EditorSectionProps) {
   const [activeNoteDocumentStats, setActiveNoteDocumentStats] = useState({ wordCount: 0, characterCount: 0 })
   const documentWordCountBaselineRef = useRef<{ noteId: string | null; text: string; wordCount: number } | null>(null)
   useEffect(() => {
-    const timeoutId = window.setTimeout(() => {
+    let timeoutId: number | undefined
+    const count = () => {
       const liveText = readEditorText()
-      const hasSelection = !editorSelection.isCollapsed && editorSelection.end > editorSelection.start
-      const selectionStart = Math.max(0, Math.min(liveText.length, editorSelection.start))
-      const selectionEnd = Math.max(selectionStart, Math.min(liveText.length, editorSelection.end))
+      const { start, end, isCollapsed } = latestEditorSelectionRef.current
+      const selectionStart = Math.max(0, Math.min(liveText.length, start))
+      const selectionEnd = Math.max(selectionStart, Math.min(liveText.length, end))
+      const show = (stats: { wordCount: number; characterCount: number }) => (
+        setActiveNoteDocumentStats((shown) => (hasSameFields(shown, stats) ? shown : stats))
+      )
 
-      if (hasSelection) {
+      if (!isCollapsed && end > start) {
         // Bounded by the selection's own size, not the document's -- no
         // baseline to track against (the selection can jump anywhere), and
         // a full scan of a user-selected range is never the O(document)
         // per-keystroke cost this was built to eliminate.
         const text = liveText.slice(selectionStart, selectionEnd)
-        setActiveNoteDocumentStats({ wordCount: countWords(text), characterCount: text.length })
+        show({ wordCount: countWords(text), characterCount: text.length })
         return
       }
 
@@ -1464,12 +1465,25 @@ export function EditorSection(rawProps: EditorSectionProps) {
         ? trackWordCount(baseline.text, baseline.wordCount, liveText)
         : countWords(liveText)
       documentWordCountBaselineRef.current = { noteId: activeNoteId, text: liveText, wordCount }
-
-      setActiveNoteDocumentStats({ wordCount, characterCount: liveText.length })
-    }, 200)
-    return () => window.clearTimeout(timeoutId)
+      show({ wordCount, characterCount: liveText.length })
+    }
+    const schedule = () => {
+      window.clearTimeout(timeoutId)
+      timeoutId = window.setTimeout(count, 200)
+    }
+    schedule()
+    // A caret moving with nothing selected changes no count.
+    let wasCollapsed = latestEditorSelectionRef.current.isCollapsed
+    const unsubscribe = subscribeEditorSelection((selection) => {
+      if (!selection.isCollapsed || !wasCollapsed) schedule()
+      wasCollapsed = selection.isCollapsed
+    })
+    return () => {
+      window.clearTimeout(timeoutId)
+      unsubscribe()
+    }
     // editorTextVersion is not read: it is what schedules a recount.
-  }, [activeNoteId, readEditorText, editorTextVersion, editorSelection.end, editorSelection.isCollapsed, editorSelection.start])
+  }, [activeNoteId, readEditorText, editorTextVersion, latestEditorSelectionRef, subscribeEditorSelection])
 
   /**
    * Whether find is actually being looked at.
@@ -1663,12 +1677,12 @@ export function EditorSection(rawProps: EditorSectionProps) {
   // The heading levels the app writes this note's table of contents at. An
   // external note's structure isn't this app's to assume, and the auto-TOC and
   // Open Items chapters are generated output nobody edits.
-  const tableOfContentsLevels = useMemo(() => {
+  const tableOfContentsLevels = useUnchanged(useMemo(() => {
     if (!activeNoteSummary || activeNoteSummary.isAutoToc || activeNoteSummary.isAutoOpenItems || isExternalNote(activeNoteSummary)) {
       return tableOfContentsLevelsOf(null)
     }
     return tableOfContentsLevelsOf(activeNoteSummary.chapterOnly ? CHAPTER_HEADLINE_LEVEL_RULE : NOTE_HEADLINE_LEVEL_RULE)
-  }, [activeNoteSummary])
+  }, [activeNoteSummary]))
 
   const {
     activeDecorationFormats,
@@ -1700,10 +1714,10 @@ export function EditorSection(rawProps: EditorSectionProps) {
     activeNoteId,
     readEditorText,
     editorTextVersion,
-    editorSelection,
     markdownInlineCacheRef,
     markdownEditRef,
     latestEditorSelectionRef,
+    subscribeEditorSelection,
     applyProgrammaticEditorText,
     lastHeadlineLevelRef,
     getLinkTargetPrefill,
@@ -1758,6 +1772,8 @@ export function EditorSection(rawProps: EditorSectionProps) {
 
   const currentSectionHandle: SectionHandle = {
     ...editorSectionMountRest,
+    latestEditorSelectionRef,
+    subscribeEditorSelection,
     // Destructured out of editorSectionMountRest above (activateNote writes
     // it), so the spread no longer carries it -- put it back by hand.
     pendingRenderViewSourceAnchorRef,
@@ -1873,7 +1889,6 @@ export function EditorSection(rawProps: EditorSectionProps) {
     activeNoteSummary,
     menuIdentityNoteId,
     menuIdentityNoteSummary,
-    editorSelection,
     previewedSnapshotId,
     isPreviewMode,
     setIsPreviewMode,
@@ -2126,7 +2141,7 @@ export function EditorSection(rawProps: EditorSectionProps) {
 
   // One bundle, two consumers: the tab bar and the tag bar (which now lives
   // on the chapter bar -- see ChapterBar's `tagBar` prop).
-  const sectionTabsBundle: UseSectionTabsResult = {
+  const sectionTabsBundle: UseSectionTabsResult = useStableBundle({
           tagInputRef,
           tagInputValue,
           setTagInputValue,
@@ -2188,7 +2203,19 @@ export function EditorSection(rawProps: EditorSectionProps) {
           closeActiveTab,
           pinNoteAsRightmostTab,
           applyTabsUpdate,
-  }
+  })
+
+  // One element while nothing in it changed: it is a prop of the memoized chapter bar.
+  const tagBar = useMemo(() => (
+    <TagBar
+      tabs={sectionTabsBundle}
+      persistenceReady={persistenceReady}
+      activeNoteId={activeNoteId}
+      identityNoteId={menuIdentityNoteId}
+      notes={notes}
+      updateNoteAssignedId={updateNoteAssignedId}
+    />
+  ), [sectionTabsBundle, persistenceReady, activeNoteId, menuIdentityNoteId, notes, updateNoteAssignedId])
 
   return (
     <div
@@ -2308,16 +2335,7 @@ export function EditorSection(rawProps: EditorSectionProps) {
         isViewingAutoOpenItemsChapter={isViewingAutoOpenItemsChapter}
         isTagBarMode={chapterBarMode === 'tags'}
         toggleTagBarMode={toggleChapterBarMode}
-        tagBar={(
-          <TagBar
-            tabs={sectionTabsBundle}
-            persistenceReady={persistenceReady}
-            activeNoteId={activeNoteId}
-            identityNoteId={menuIdentityNoteId}
-            notes={notes}
-            updateNoteAssignedId={updateNoteAssignedId}
-          />
-        )}
+        tagBar={tagBar}
         isViewingTimelessNote={isViewingTimelessNote}
         onToggleTimeless={onToggleTimeless}
         previewMarkdownElement={previewMarkdownElement}
@@ -2368,4 +2386,4 @@ export function EditorSection(rawProps: EditorSectionProps) {
       />
     </div>
   )
-}
+})

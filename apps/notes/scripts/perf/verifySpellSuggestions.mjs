@@ -58,6 +58,22 @@ try {
   }
   const outlines = page.locator('.thockdown-spell-outline')
   check('the misspelled words are outlined', await outlines.count() > 0, `${await outlines.count()}`)
+  // The number column pushes the text aside with no edit and nothing scrolled.
+  const outlineOffset = () => page.evaluate(() => {
+    const walker = document.createTreeWalker(document.querySelector('.editor-text'), NodeFilter.SHOW_TEXT)
+    while (walker.nextNode() && !walker.currentNode.data.includes('walkk'));
+    const range = document.createRange()
+    range.selectNode(walker.currentNode)
+    return document.querySelector('.thockdown-spell-outline').getBoundingClientRect().left - range.getBoundingClientRect().left
+  })
+  const offsetBefore = await outlineOffset()
+  const numbers = page.getByLabel('Toggle line numbers and review flags').first()
+  await numbers.click()
+  await page.waitForTimeout(400)
+  const offsetWith = await outlineOffset()
+  check('the outlines move with the text when line numbers are shown', Math.abs(offsetWith - offsetBefore) <= 1, `${offsetBefore} then ${offsetWith}`)
+  await numbers.click()
+  await page.waitForTimeout(400)
   await page.locator(`${EDITABLE_SELECTOR} .cm-line`).filter({ hasText: '## Day walkk' }).click()
   await page.keyboard.press('End')
   const seen = []

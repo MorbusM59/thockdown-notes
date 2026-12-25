@@ -1,3 +1,4 @@
+import { noteById } from '../shared/noteById'
 import { saveExternalNote } from './externalFileSync'
 import { useCallback, useEffect, useRef } from 'react'
 import type { MutableRefObject, PointerEvent } from 'react'
@@ -65,7 +66,7 @@ export function useNoteProtectionActions({
   }, [])
 
   const applyProtectedNoteDestination = useCallback(async (noteId: string, destination: 'archived' | 'deleted') => {
-    const summary = notes.find((note) => note.id === noteId)
+    const summary = noteById(notes, noteId)
     await applyProtectedTagDestination(noteId, summary?.tags ?? [], destination)
 
     // Trashing a parent un-archives any of its own archived chapters: an
@@ -89,7 +90,7 @@ export function useNoteProtectionActions({
 
   /** Out of the Trash or the Archive, back where it was (a chapter into its parent's family). */
   const restoreNote = useCallback(async (noteId: string) => {
-    const restored = notes.find((note) => note.id === noteId)
+    const restored = noteById(notes, noteId)
     if (!restored || (!isDeletedNote(restored) && !isArchivedNote(restored))) return
     const action: ProtectedQuickReleaseAction = isDeletedNote(restored) ? 'remove-deleted' : 'remove-archived'
     if (!window.thockdownNotes) return
@@ -105,7 +106,7 @@ export function useNoteProtectionActions({
       // Whichever protected tag was just cleared, a chapter carrying it was
       // detached (see detachChapter) -- reattach it at its remembered
       // position.
-      const summary = notes.find((note) => note.id === noteId)
+      const summary = noteById(notes, noteId)
       const isChapterOnly = summary ? isChapterOnlyNote(summary) : false
       if (isChapterOnly && window.thockdownChapters) {
         await window.thockdownChapters.restoreDetachedChapter(noteId)
@@ -145,7 +146,7 @@ export function useNoteProtectionActions({
   }, [noteDocuments, externalNoteOriginalTextByIdRef, setNotes, setActiveNoteId, commitEditorText, onNotePermanentlyDeleted, wantsNote])
 
   const handleSaveButtonClick = useCallback(async (noteId: string) => {
-    const summary = notes.find((note) => note.id === noteId)
+    const summary = noteById(notes, noteId)
     if (!summary || !isExternalNote(summary)) return
     if (!window.thockdownNotes || !window.thockdownExternalFiles) return
 
@@ -194,7 +195,7 @@ export function useNoteProtectionActions({
     if (!window.thockdownNotes || !persistenceReady) return
     if (noteTransitionLockRef.current) return
 
-    const summary = notes.find((note) => note.id === noteId)
+    const summary = noteById(notes, noteId)
     const isCurrentlyDeleted = summary ? isDeletedNote(summary) : false
 
     noteTransitionLockRef.current = true

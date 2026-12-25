@@ -1,4 +1,5 @@
 import type { EventChannels, InvokeChannels } from '@thockdown/visualizer/shared/ipcContract';
+import { noteById } from './noteById'
 import type { NoteDocument, NoteSummary } from './noteLifecycle'
 import type { OpenItemSource } from './openItemsText'
 
@@ -69,13 +70,12 @@ export interface ChapterFamilySplit {
  * different shapes, but the *rule* must never drift between them).
  */
 export function splitChapterFamily(chapters: ChapterEntry[], notes: NoteSummary[]): ChapterFamilySplit {
-  const noteById = new Map(notes.map((note) => [note.id, note]));
   let autoTocChapter: ChapterEntry | null = null;
   let autoOpenItemsChapter: ChapterEntry | null = null;
   const realChapters: ChapterEntry[] = [];
 
   for (const chapter of chapters) {
-    const note = noteById.get(chapter.chapterNoteId);
+    const note = noteById(notes, chapter.chapterNoteId);
     if (note?.isAutoToc) {
       autoTocChapter = chapter;
       continue;

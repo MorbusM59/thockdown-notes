@@ -111,6 +111,7 @@ import {
 import { NEUTRAL_LOADOUT } from '@thockdown/look/presets'
 import type { NoteSummary } from './shared/noteLifecycle'
 import { isArchivedNote, isChapterOnlyNote, isDeletedNote, isExternalNote, isSameNoteSummary } from './shared/noteLifecycle'
+import { noteById, notesByIdOf } from './shared/noteById'
 import { adoptNoteSummaries, keepIfUnchanged, withSavedNote } from './shared/noteContentStore'
 import { applyNonOverlappingChanges, createNoteDocumentStore } from './editorSection/noteDocumentStore'
 import { DEFAULT_MUSIC_PLAYER_CONFIG, musicPlayerService, toMusicUrl } from '@thockdown/visualizer/sound/MusicPlayerService'
@@ -263,7 +264,7 @@ import {
   resolveUiFontFamily,
   type UiFontKey,
 } from '@thockdown/look/uiTypography'
-import { getActiveSectionHandle, type SectionHandle } from './editorSection/sectionRegistry'
+import { getActiveSectionHandle, sectionViewOf, type SectionHandle, type SectionView } from './editorSection/sectionRegistry'
 import type { TextDecorationFormat } from './editor/ToolbarTransforms'
 import {
   createPreviewMarkdownComponents,
@@ -272,7 +273,7 @@ import {
   previewUrlTransform,
 } from './editor/PreviewMarkdown'
 import { setRemoteImagesAllowed, useRemoteImagesAllowed } from './shared/remoteImages'
-import { imageUsesIn, isImageFile, type NoteImageUse } from './shared/images'
+import { isImageFile, type NoteImageUse } from './shared/images'
 import { storeImageSources } from './shared/storedImages'
 import { dismissActionFailure, readActionFailure, reportActionFailure, subscribeActionFailure } from '@thockdown/interaction/actionFailures'
 import { imageSourcesToStore, rewriteToStored } from './editor/ImageStorageRewrite'
@@ -364,7 +365,7 @@ import { lookTextureRequests, useLookTextures } from '@thockdown/look/textures/u
 import { armHold, HOLD_COMMIT_MS, onPressLeave } from '@thockdown/interaction/holdTiming'
 import { HoverActions, type HoverAction } from '@thockdown/interaction/HoverActions'
 import { WorkIndicatorGlyph } from './components/WorkIndicatorGlyph'
-import { ImageLibraryList } from './imageLibrary/ImageLibraryList'
+import { NoteImageLibraryList, type FollowedNote } from './imageLibrary/NoteImageLibraryList'
 import { CategoryTree, type CategoryTreeFolds } from './components/CategoryTree'
 import { areStringArraysEqual } from './shared/stringArrays'
 import { buildTagHierarchy, type TagPrimaryGroup } from './shared/tagHierarchy'
@@ -535,8 +536,6 @@ type EditorTextColorTargetKey = 'editorEditText' | 'editorRenderText'
 // section has registered -- never actually hit in practice (registration
 // happens earlier in the same render this is read in), but keeps the read
 // side honest about what "no active section yet" looks like.
-const noop = () => {}
-const noopAsync = async () => {}
 const EMPTY_DECORATION_FORMATS = new Set<TextDecorationFormat>()
 
 type DarkModeKey = 'none' | 'mono' | 'red' | 'dusk' | 'neon' | 'matrix'
@@ -572,7 +571,6 @@ type SidebarViewState = {
 
 type SidebarViewStateByMode = Record<SidebarMode, SidebarViewState>
 
-const NO_IMAGE_USES: NoteImageUse[] = []
 /** The sidebar's pool list is never asked to show a song (the phone's dashboard asks after a pick). */
 /** The desktop's soundscape volume needs no resting-value hold (the phone's renderer does). */
 const noVolumeDragging = () => {}
@@ -1355,10 +1353,10 @@ function App() {
    */
   const noteContentByIdRef = useRef(new Map<string, string>())
   const setNotes = useCallback((next: SetStateAction<NoteSummary[]>) => {
-    setNoteSummaries((previous) => keepIfUnchanged(adoptNoteSummaries(
-      typeof next === 'function' ? next(previous) : next,
-      noteContentByIdRef.current,
-    ), previous))
+    setNoteSummaries((previous) => {
+      const entries = typeof next === 'function' ? next(previous) : next
+      return entries === previous ? previous : keepIfUnchanged(adoptNoteSummaries(entries, noteContentByIdRef.current), previous)
+    })
   }, [])
   const readNoteContent = useCallback((noteId: string) => noteContentByIdRef.current.get(noteId) ?? '', [])
   /**
@@ -2144,23 +2142,24 @@ function App() {
     void sectionRegistryRef.current.get(sectionId)?.unpinNoteTab(noteId)
   }, [])
 
-  // Reactive counterpart to the plain registry above: each <EditorSection>
-  // instance calls this from its own effect every render (see its
-  // reportSectionHandle prop). A plain Map read during the parent's render
-  // body only works when the hooks producing the data live in the same
-  // component; once they live in a child, the parent can only learn about a
-  // change via an effect -- a shallow-equality guard here (not a dependency
-  // array) is what keeps that from looping forever.
-  const [activeSectionSnapshot, setActiveSectionSnapshot] = useState<SectionHandle | undefined>(undefined)
-  const lastReportedSectionHandleRef = useRef<SectionHandle | undefined>(undefined)
+  // The part of the active slot that App draws (sectionRegistry.ts's
+  // SectionView), told by the slot after each of its renders. App renders
+  // when that part changed and not for every caret move and typed character.
+  const [activeSection, setActiveSection] = useState<SectionView | undefined>(undefined)
+  const activeSectionViewRef = useRef<SectionView | undefined>(undefined)
+  // Told after every render of the active slot, for what follows its text without App rendering for it (NoteImageLibraryList).
+  const activeSectionListenersRef = useRef(new Set<() => void>())
+  const subscribeActiveSection = useCallback((listener: () => void) => {
+    activeSectionListenersRef.current.add(listener)
+    return () => { activeSectionListenersRef.current.delete(listener) }
+  }, [])
   const reportSectionHandle = useCallback((sectionId: string, handle: SectionHandle) => {
     if (sectionId !== activeSectionId) return
-    const previous = lastReportedSectionHandleRef.current
-    const changed = !previous || (Object.keys(handle) as (keyof SectionHandle)[])
-      .some((key) => previous[key] !== handle[key])
-    if (!changed) return
-    lastReportedSectionHandleRef.current = handle
-    setActiveSectionSnapshot(handle)
+    for (const listener of activeSectionListenersRef.current) listener()
+    const view = sectionViewOf(handle, activeSectionViewRef.current)
+    if (view === activeSectionViewRef.current) return
+    activeSectionViewRef.current = view
+    setActiveSection(view)
   }, [activeSectionId])
   useEffect(() => {
     window.windowControls?.setSectionCount?.(editorSections.length)
@@ -2669,7 +2668,7 @@ function App() {
     filterColorize,
     filterColorizeHue,
   }, {
-    isPreviewMode: activeSectionSnapshot?.isPreviewMode ?? false,
+    isPreviewMode: activeSection?.isPreviewMode ?? false,
     colorGrading: features.colorGrading,
   }), [
     features.colorGrading,
@@ -2688,7 +2687,7 @@ function App() {
     filterSaturate,
     filterColorize,
     filterColorizeHue,
-    activeSectionSnapshot?.isPreviewMode,
+    activeSection?.isPreviewMode,
   ])
 
   useEffect(() => {
@@ -4856,11 +4855,18 @@ ${markdownHtml}
   }, [guideSectionId, activeSectionId, openGuideViewHere])
 
 
+  const askedTitleRef = useRef<{ noteId: string; title: string } | null>(null)
   const updateActiveNoteTitlePreview = useCallback((nextText: string) => {
     const activeNoteId = getActiveSection()?.activeNoteId
     if (!activeNoteId) return
 
     const nextTitle = deriveNoteTitleFromText(nextText)
+    // Both the list as last rendered and the title last asked for: an edit
+    // may follow another before React has rendered the first one's title.
+    const asked = askedTitleRef.current
+    if (noteById(notesRef.current, activeNoteId)?.title === nextTitle
+      && (asked?.noteId !== activeNoteId || asked.title === nextTitle)) return
+    askedTitleRef.current = { noteId: activeNoteId, title: nextTitle }
 
     setNotes((previous) => {
       const index = previous.findIndex((note) => note.id === activeNoteId)
@@ -6867,8 +6873,8 @@ ${markdownHtml}
   // exactly when one of the values it reads changes, which is what makes it
   // the trigger.
   useEffect(() => {
-    queueAppStateSave(activeSectionSnapshot?.activeNoteId ?? null)
-  }, [activeSectionSnapshot?.activeNoteId, buildMenuStateSnapshot, queueAppStateSave])
+    queueAppStateSave(activeSection?.activeNoteId ?? null)
+  }, [activeSection?.activeNoteId, buildMenuStateSnapshot, queueAppStateSave])
 
   useEffect(() => {
     if (!persistenceReady) return
@@ -6985,15 +6991,15 @@ ${markdownHtml}
   // On the Dashboard the search field IS the pool filter (poolFilterDraft.ts): followed as typed, handed to playback when left.
   const isDashboardSearchMode = sidebarMode === 'dashboard'
   const shownPoolFilter = useSyncExternalStore(subscribePoolFilterDraft, readShownPoolFilter)
-  const isReplaceMode = isFindMode && Boolean(activeSectionSnapshot?.isDocumentReplaceMode)
+  const isReplaceMode = isFindMode && Boolean(activeSection?.isDocumentReplaceMode)
   // Which of the search bar's two fields holds the keyboard: their action
   // buttons (FieldActionButton) submit while it does and clear while it
   // does not.
   const [focusedSidebarField, setFocusedSidebarField] = useState<'search' | 'replace' | null>(null)
   // The find and replace terms live in the active slot and reach App a render
   // late; the two fields show their own drafts while typed in (useFieldDraft).
-  const [findFieldValue, setFindFieldDraft] = useFieldDraft(activeSectionSnapshot?.documentFindQuery ?? '', isFindMode && focusedSidebarField === 'search')
-  const [replaceFieldValue, setReplaceFieldDraft] = useFieldDraft(activeSectionSnapshot?.documentReplaceQuery ?? '', focusedSidebarField === 'replace')
+  const [findFieldValue, setFindFieldDraft] = useFieldDraft(activeSection?.documentFindQuery ?? '', isFindMode && focusedSidebarField === 'search')
+  const [replaceFieldValue, setReplaceFieldDraft] = useFieldDraft(activeSection?.documentReplaceQuery ?? '', focusedSidebarField === 'replace')
   const sidebarSearchValue = isFindMode ? findFieldValue : isIconPickMode ? iconPickQuery : isDictionarySearchMode ? dictionarySearchQuery : isOptionsSearchMode ? optionsSearchQuery : isSongsSearchMode ? songsSearchQuery : isSoundscapesSearchMode ? soundscapesSearchQuery : isDashboardSearchMode ? shownPoolFilter.query : searchQuery
 
   /**
@@ -7091,9 +7097,7 @@ ${markdownHtml}
 
   const isSidebarSearchActive = isNoteSearchQueryActive(searchQuery)
 
-  const notesById = useMemo(() => {
-    return new Map(notes.map((note) => [note.id, note]))
-  }, [notes])
+  const notesById = notesByIdOf(notes)
 
   const dateEligibleNotes = useMemo(() => {
     return searchedNotes.filter((note) => {
@@ -7242,20 +7246,20 @@ ${markdownHtml}
   // Whether the two pages controls are needed at all: only the Date, Trash
   // and External sections of the Notes view are paged.
   // The list turns to the page of the marked hit, however it was marked.
-  const markedFindHitPosition = isFindMode ? (activeSectionSnapshot?.markedFindHitPosition ?? null) : null
+  const markedFindHitPosition = isFindMode ? (activeSection?.markedFindHitPosition ?? null) : null
   useEffect(() => {
     if (markedFindHitPosition !== null) setFindPage(Math.floor(markedFindHitPosition / FIND_HITS_PER_PAGE) + 1)
   }, [markedFindHitPosition])
   // A new search term starts on its first page. A change of matching alone
   // (case, whole word, find vs. replace) keeps the mark where it was, and the
   // page follows the mark above.
-  const findPageResetKey = `${activeSectionId}|${activeSectionSnapshot?.documentFindQuery ?? ''}`
+  const findPageResetKey = `${activeSectionId}|${activeSection?.documentFindQuery ?? ''}`
   useEffect(() => {
     setFindPage(1)
   }, [findPageResetKey])
   // The find view pages its hits as the note sections page their notes, with
   // the same control: whichever list is up drives it.
-  const findHitCount = isFindMode ? (activeSectionSnapshot?.documentFindHits.length ?? 0) : 0
+  const findHitCount = isFindMode ? (activeSection?.documentFindHits.length ?? 0) : 0
   const findTotalPages = Math.max(1, Math.ceil(findHitCount / FIND_HITS_PER_PAGE))
   const effectiveFindPage = Math.min(Math.max(1, findPage), findTotalPages)
   const showPagination = !isImageLibraryShown && isPagedNoteSection(sidebarMode) && totalPages > 1
@@ -7318,13 +7322,11 @@ ${markdownHtml}
   }, [
     archiveTree,
     categoryTree,
-    activeSectionSnapshot?.documentFindHits.length,
+    activeSection?.documentFindHits.length,
     getSidebarScrollerForMode,
     pagedVisibleNotes.length,
     sidebarMode,
   ])
-
-  const activeSection = activeSectionSnapshot
 
   // The note the image views follow: the active slot's, or -- while that
   // slot shows an image rather than a note -- the last note it showed, so
@@ -7338,18 +7340,11 @@ ${markdownHtml}
   }, [activeSectionNoteId])
   const imageViewsNoteId = activeSectionNoteId ?? (shownImageId ? lastImageViewsNoteId : null)
   const imageViewsFollowLiveText = activeSectionNoteId !== null && activeSectionNoteId === imageViewsNoteId
-  const activeSectionTextVersion = activeSection?.editorTextVersion
-  const readActiveSectionText = activeSection?.readEditorText
-  const imageUses = useMemo(() => {
-    if (!isImageLibraryShown) return NO_IMAGE_USES
-    if (imageViewsFollowLiveText && readActiveSectionText) return imageUsesIn(readActiveSectionText())
-    return imageViewsNoteId ? imageUsesIn(readNoteContent(imageViewsNoteId)) : NO_IMAGE_USES
-    // activeSectionTextVersion is not read: it is what says the text changed.
-  }, [isImageLibraryShown, imageViewsFollowLiveText, readActiveSectionText, activeSectionTextVersion, imageViewsNoteId, readNoteContent]) // eslint-disable-line react-hooks/exhaustive-deps
-  const caretOffset = imageViewsFollowLiveText ? (activeSection?.editorSelection.start ?? null) : null
-  const caretUseFrom = useMemo(() => (
-    caretOffset === null ? null : imageUses.find((use) => caretOffset > use.from && caretOffset <= use.to)?.from ?? null
-  ), [caretOffset, imageUses])
+  const imageViewsNote = useMemo<FollowedNote | null>(() => (imageViewsNoteId === null ? null : {
+    noteId: imageViewsNoteId,
+    readSection: imageViewsFollowLiveText ? getActiveSection : null,
+    subscribe: subscribeActiveSection,
+  }), [getActiveSection, imageViewsFollowLiveText, imageViewsNoteId, subscribeActiveSection])
   // The note views' cards act on the note in the active slot, and only on
   // the text they were listed from: a use whose `![` is no longer where it
   // was belongs to a list one keystroke stale, and is left alone.
@@ -7475,10 +7470,10 @@ ${markdownHtml}
           ariaLabel={sidebarShowsImages ? 'Image sections' : 'Note sections'}
           buttonProps={sidebarShowsImages ? undefined : (section) => (section === 'trash' ? {
             'data-tooltip': 'Trash',
-            onPointerDown: activeSection?.handleTrashViewButtonPointerDown,
-            onPointerUp: activeSection?.clearTrashButtonHold,
-            onPointerCancel: activeSection?.clearTrashButtonHold,
-            onPointerLeave: onPressLeave(() => activeSection?.leaveTrashViewButton()),
+            onPointerDown: (event) => getActiveSection()?.handleTrashViewButtonPointerDown(event),
+            onPointerUp: () => getActiveSection()?.clearTrashButtonHold(),
+            onPointerCancel: () => getActiveSection()?.clearTrashButtonHold(),
+            onPointerLeave: onPressLeave(() => getActiveSection()?.leaveTrashViewButton()),
           } : undefined)}
         />
       ) : isSoundkeeperSection(sidebarMode) ? (
@@ -7945,7 +7940,7 @@ ${markdownHtml}
       const isEditorTarget = Boolean(target?.closest('.editor-stage'))
       const isSearchField = target === sidebarSearchInputRef.current
       const isReplaceField = target === documentReplaceInputRef.current
-      const isTagField = target === activeSection?.tagInputRef.current
+      const isTagField = target === getActiveSection()?.tagInputRef.current
       const isPagerField = Boolean(target?.closest('.pager-field'))
       const isGlazeLinearSeedField = target === glazeLinearSeedInputRef.current
       const isGlazeRadialSeedField = target === glazeRadialSeedInputRef.current
@@ -7979,7 +7974,7 @@ ${markdownHtml}
       if (isReplaceField && isReplaceMode && matchShortcut(event, 'replaceAll')) {
         event.preventDefault()
         event.stopImmediatePropagation()
-        activeSection?.replaceAllDocumentFindHits()
+        getActiveSection()?.replaceAllDocumentFindHits()
         return
       }
 
@@ -7994,13 +7989,13 @@ ${markdownHtml}
         // Leave the field NOW (see submitSidebarField for why the editor's
         // scheduled focus alone is not enough).
         if (document.activeElement === target) target?.blur()
-        activeSection?.scheduleFocusEditorInEditMode()
+        getActiveSection()?.scheduleFocusEditorInEditMode()
         return
       }
 
       if (isFindMode && matchShortcut(event, 'replaceAll')) {
         event.preventDefault()
-        activeSection?.replaceAllDocumentFindHits()
+        getActiveSection()?.replaceAllDocumentFindHits()
         return
       }
 
@@ -8046,7 +8041,7 @@ ${markdownHtml}
         const isSidebarFocused = Boolean(target?.closest('.notes-sidebar'))
         if (isSidebarShown && isFindMode && isReplaceMode === wantsReplace && isSidebarFocused) {
           toggleSidebarVisible()
-          activeSection?.scheduleFocusEditorInEditMode()
+          getActiveSection()?.scheduleFocusEditorInEditMode()
           return
         }
         getActiveSection()?.setIsDocumentReplaceMode(wantsReplace)
@@ -8066,7 +8061,7 @@ ${markdownHtml}
         const wasSidebarFocused = Boolean(target?.closest('.notes-sidebar'))
         toggleSidebarVisible()
         if (isSidebarShown && wasSidebarFocused) {
-          activeSection?.scheduleFocusEditorInEditMode()
+          getActiveSection()?.scheduleFocusEditorInEditMode()
         }
         return
       }
@@ -8117,11 +8112,12 @@ ${markdownHtml}
         }
       }
 
-      if (!isEditorControlField && !activeSection?.isPreviewMode && activeSection?.activeNoteId
+      const section = getActiveSection()
+      if (!isEditorControlField && !section?.isPreviewMode && section?.activeNoteId
         && matchShortcut(event, 'jumpVertical')) {
         event.preventDefault()
-        const adapter = activeSection.adapterRef.current
-        const targetOffset = event.key === 'ArrowUp' ? 0 : activeSection.readEditorText().length
+        const adapter = section.adapterRef.current
+        const targetOffset = event.key === 'ArrowUp' ? 0 : section.readEditorText().length
         adapter?.applySnapshot({
           selection: {
             anchor: targetOffset,
@@ -8138,23 +8134,23 @@ ${markdownHtml}
       // F9 switches the active slot's speed reading mode on and off: on, it
       // reads from the caret in the edit view and from what is on screen in
       // the render view (speedReading/useSpeedReading.ts).
-      if (!isEditorControlField && activeSection?.activeNoteId
+      if (!isEditorControlField && section?.activeNoteId
         && matchShortcut(event, 'speedReading')) {
         event.preventDefault()
-        if (!event.repeat) activeSection.toggleSpeedReading()
+        if (!event.repeat) section.toggleSpeedReading()
         return
       }
 
-      if (isEditorTarget && activeSection?.activeNoteId) {
+      if (isEditorTarget && section?.activeNoteId) {
         const editorShortcuts: Array<[ShortcutId, () => void]> = [
-          ['bold', () => activeSection.applyTextDecoration('bold')],
-          ['italic', () => activeSection.applyTextDecoration('italic')],
-          ['strikethrough', () => activeSection.applyTextDecoration('strikethrough')],
-          ['heading', () => activeSection.toggleCurrentLineHeading()],
-          ['link', () => activeSection.applyLink()],
-          ['anchor', () => activeSection.applyAnchor()],
-          ['numberedList', () => activeSection.toggleNumberedList()],
-          ['bulletedList', () => activeSection.toggleBulletedList()],
+          ['bold', () => section.applyTextDecoration('bold')],
+          ['italic', () => section.applyTextDecoration('italic')],
+          ['strikethrough', () => section.applyTextDecoration('strikethrough')],
+          ['heading', () => section.toggleCurrentLineHeading()],
+          ['link', () => section.applyLink()],
+          ['anchor', () => section.applyAnchor()],
+          ['numberedList', () => section.toggleNumberedList()],
+          ['bulletedList', () => section.toggleBulletedList()],
         ]
         const hit = editorShortcuts.find(([id]) => matchShortcut(event, id))
         if (hit) {
@@ -8260,16 +8256,17 @@ ${markdownHtml}
       // (`isEscapeRingUp`), and this Escape already lowered it above -- which
       // ends the mode through `onDismiss`. Same key, same position, same
       // outcome, by two paths that meet rather than by two rules.
-      if (activeSection?.exitSlotOverlay) {
+      const section = getActiveSection()
+      if (section?.exitSlotOverlay) {
         event.preventDefault()
-        activeSection.exitSlotOverlay()
+        section.exitSlotOverlay()
         return
       }
 
-      if (activeSection?.isForcedPreviewNote) return
+      if (section?.isForcedPreviewNote) return
 
       event.preventDefault()
-      void activeSection?.toggleRenderViewMode()
+      void section?.toggleRenderViewMode()
     }
 
     // An Escape pressed in a text field outside the editor is the FIELD's:
@@ -8297,7 +8294,6 @@ ${markdownHtml}
       window.removeEventListener('keyup', onKeyUp)
     }
   }, [
-    activeSection,
     activeSectionId,
     clearEscapeHoldTimer,
     createNote,
@@ -9127,12 +9123,13 @@ ${markdownHtml}
                         aria-label="Image library"
                       >
                         <div className="notes-list-rows" role="listbox" aria-label="Images">
-                        <ImageLibraryList
+                        <NoteImageLibraryList
                           view={sidebarMode as ImageLibraryView}
+                          // Only the first two views are about the note (imageLibraryViews.ts).
+                          note={sidebarMode === 'date' || sidebarMode === 'category' ? imageViewsNote : null}
+                          readNoteContent={readNoteContent}
                           searchQuery={searchQuery}
-                          uses={imageUses}
                           shownImageId={shownImageId}
-                          caretUseFrom={caretUseFrom}
                           onReveal={revealImageUse}
                           onRemove={removeImageUse}
                           onStore={storeImageUse}
@@ -9711,7 +9708,7 @@ ${markdownHtml}
               isPreviewMode={activeSection?.isPreviewMode ?? false}
               isForcedPreview={activeSection?.isForcedPreviewNote ?? false}
               activeNoteId={activeSection?.activeNoteId ?? null}
-              toggleRenderViewMode={activeSection?.isForcedPreviewNote ? noopAsync : (activeSection?.toggleRenderViewMode ?? noopAsync)}
+              toggleRenderViewMode={() => { if (!activeSection?.isForcedPreviewNote) void getActiveSection()?.toggleRenderViewMode() }}
               isSpellCheckOn={features.spellCheck}
               toggleSpellCheck={toggleSpellCheck}
               isDoubleSizeMode={isDoubleSizeMode}
@@ -9727,22 +9724,22 @@ ${markdownHtml}
               isInlineCodeActive={activeSection?.isInlineCodeActive ?? false}
               isTableOfContentsActive={activeSection?.isTableOfContentsActive ?? false}
               isTableActive={activeSection?.isTableActive ?? false}
-              applyTextDecoration={activeSection?.applyTextDecoration ?? noop}
-              applyHeading={activeSection?.applyHeading ?? noop}
-              toggleCurrentLineHeading={activeSection?.toggleCurrentLineHeading ?? noop}
-              toggleBulletedList={activeSection?.toggleBulletedList ?? noop}
-              toggleNumberedList={activeSection?.toggleNumberedList ?? noop}
-              toggleChecklistList={activeSection?.toggleChecklistList ?? noop}
-              toggleBlockquote={activeSection?.toggleBlockquote ?? noop}
-              applyLink={activeSection?.applyLink ?? noop}
-              insertImagePlaceholder={activeSection?.insertImagePlaceholder ?? noop}
+              applyTextDecoration={(...args) => getActiveSection()?.applyTextDecoration(...args)}
+              applyHeading={(...args) => getActiveSection()?.applyHeading(...args)}
+              toggleCurrentLineHeading={() => getActiveSection()?.toggleCurrentLineHeading()}
+              toggleBulletedList={() => getActiveSection()?.toggleBulletedList()}
+              toggleNumberedList={() => getActiveSection()?.toggleNumberedList()}
+              toggleChecklistList={() => getActiveSection()?.toggleChecklistList()}
+              toggleBlockquote={() => getActiveSection()?.toggleBlockquote()}
+              applyLink={() => getActiveSection()?.applyLink()}
+              insertImagePlaceholder={() => getActiveSection()?.insertImagePlaceholder()}
               showImageLibrary={showImageLibrary}
-              applyAnchor={activeSection?.applyAnchor ?? noop}
-              applyInlineCode={activeSection?.applyInlineCode ?? noop}
-              applyCodeBlock={activeSection?.applyCodeBlock ?? noop}
-              insertHorizontalRule={activeSection?.insertHorizontalRule ?? noop}
-              applyTable={activeSection?.applyTable ?? noop}
-              toggleTableOfContents={activeSection?.toggleTableOfContents ?? noop}
+              applyAnchor={() => getActiveSection()?.applyAnchor()}
+              applyInlineCode={() => getActiveSection()?.applyInlineCode()}
+              applyCodeBlock={() => getActiveSection()?.applyCodeBlock()}
+              insertHorizontalRule={() => getActiveSection()?.insertHorizontalRule()}
+              applyTable={() => getActiveSection()?.applyTable()}
+              toggleTableOfContents={() => getActiveSection()?.toggleTableOfContents()}
             />
 
             <div className="editor-sections-row">
@@ -9840,7 +9837,7 @@ ${markdownHtml}
                   isEscapeHoldPanelOpen={isEscapeRingUp}
                   onEscapeHoldPanelClose={handleEscapeHoldPanelClose}
                   onEscapeHoldCreateNote={createNote}
-                  onEscapeHoldCreateChapter={activeSection?.handleCreateChapter ?? noopAsync}
+                  onEscapeHoldCreateChapter={async () => { await getActiveSection()?.handleCreateChapter() }}
                   onEscapeHoldExportPdf={handleExportPdf}
                   onEscapeHoldExportMd={handleExportMd}
                   onEscapeHoldOpenHelp={() => void handleHelpModeOpen()}

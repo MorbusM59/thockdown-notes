@@ -47,13 +47,21 @@
  * unrecognised word before the caret in its paragraph, the word being typed
  * included: that one is not outlined yet, and is the word most often meant.
  */
-import { Annotation, Prec, type Extension } from '@codemirror/state';
+import { Annotation, Prec, StateEffect, type Extension } from '@codemirror/state';
 import { EditorView, ViewPlugin, type ViewUpdate } from '@codemirror/view';
 import { matchShortcut } from '../shared/keyboardShortcuts';
 import { isOffsetInFencedCodeBlock } from '../editor/MarkdownContext';
 import { spellCheckClient } from './spellCheckClient';
 import { addToUserDictionary } from './dictionaryStore';
 import { inFenceAfter, isFenceLine, wordsOnLine } from './spellCheckWords';
+
+/**
+ * The text moved sideways or down inside the editor with no edit and no
+ * change CM6 reports: the content's padding, which makes room for the line
+ * numbers, is a style this app writes, and CM6's `geometryChanged` leaves
+ * horizontal padding out.
+ */
+export const textMovedByPadding = StateEffect.define<null>();
 
 export type SpellCheckGrid = { lineHeightPx: number; cellWidthPx: number };
 
@@ -91,6 +99,10 @@ export function spellCheckExtension(options: SpellCheckExtensionOptions): Extens
     fenceAt = new Map<number, boolean>();
     unsubscribe: () => void;
     boxes: HTMLElement[] = [];
+    /** What each element of `boxes` was last drawn as. */
+    drawn: Box[] = [];
+    /** Where each outline already measured stands, until an edit or a change of layout. */
+    placed = new Map<string, Box>();
     readonly measureKey = {};
 
     constructor(readonly view: EditorView) {
@@ -110,9 +122,11 @@ export function spellCheckExtension(options: SpellCheckExtensionOptions): Extens
         let firstChange = Infinity;
         update.changes.iterChangedRanges((fromA) => { firstChange = Math.min(firstChange, fromA); });
         for (const lineFrom of [...this.fenceAt.keys()]) {
-          if (lineFrom >= firstChange) this.fenceAt.delete(lineFrom);
+          // An edit at a line's start leaves what is above it, and so its answer, alone.
+          if (lineFrom > firstChange) this.fenceAt.delete(lineFrom);
         }
       }
+      const wasTypingAWord = this.editedAt >= 0;
       // Only the reader's own typing makes a word "being typed"; any other
       // change (another slot's edit, a transform) just moves the mark along.
       if (update.docChanged) {
@@ -125,9 +139,13 @@ export function spellCheckExtension(options: SpellCheckExtensionOptions): Extens
       if (this.editedAt >= 0 && update.selectionSet && !this.inSameWord(update.state.selection.main.head, this.editedAt)) {
         this.editedAt = -1;
       }
-      const moved = update.docChanged || update.viewportChanged || update.geometryChanged;
+      // The boxes stand in the scrolled content's own coordinates, so only an
+      // edit or a change of layout moves one; a scroll brings other words in.
+      const moved = update.docChanged || update.geometryChanged
+        || update.transactions.some((tr) => tr.effects.some((effect) => effect.is(textMovedByPadding)));
+      if (moved) this.placed.clear();
       // A caret move alone changes only which word is exempt as being typed.
-      if (moved || update.selectionSet) this.recompute(moved);
+      if (moved || update.viewportChanged || (update.selectionSet && (wasTypingAWord || this.editedAt >= 0))) this.recompute(moved);
     }
 
     /** True when nothing but letters and inner apostrophes lies between the two positions. */
@@ -319,7 +337,7 @@ export function spellCheckExtension(options: SpellCheckExtensionOptions): Extens
           && range.suggestion === this.misspelled[index].suggestion);
       this.misspelled = misspelled;
       // Positions can move without the ranges changing (an edit above, a
-      // scroll, a resize), so an unchanged list is redrawn on those too, and
+      // resize), so an unchanged list is redrawn on those too, and
       // only on those: a caret move that exempts no other word draws nothing.
       if (unchanged && (!moved || (misspelled.length === 0 && this.boxes.length === 0))) return;
       this.view.requestMeasure({ key: this.measureKey, read: () => this.measure(), write: (boxes) => this.draw(boxes) });
@@ -335,6 +353,12 @@ export function spellCheckExtension(options: SpellCheckExtensionOptions): Extens
       const boxes: Box[] = [];
       for (const range of this.misspelled) {
         const { from, to } = range;
+        const key = `${from}:${to}`;
+        const placed = this.placed.get(key);
+        if (placed) {
+          boxes.push(placed.suggestion === (range.suggestion === true) ? placed : { ...placed, suggestion: range.suggestion === true });
+          continue;
+        }
         const start = view.coordsAtPos(from, 1);
         const end = view.coordsAtPos(to, -1);
         if (!start || !end) continue;
@@ -345,7 +369,9 @@ export function spellCheckExtension(options: SpellCheckExtensionOptions): Extens
         const top = quantizeToPhase(start.top - scrollerRect.top + scroller.scrollTop, lineHeightPx, Math.round(lineHeightPx / 2));
         // One pixel past the far cell edge, so the border lands on the grid
         // line on both sides rather than inside the last cell.
-        boxes.push({ left, top, width: right - left + 1, height: lineHeightPx + 1, suggestion: range.suggestion === true });
+        const box = { left, top, width: right - left + 1, height: lineHeightPx + 1, suggestion: range.suggestion === true };
+        this.placed.set(key, box);
+        boxes.push(box);
       }
       return boxes;
     }
@@ -360,7 +386,11 @@ export function spellCheckExtension(options: SpellCheckExtensionOptions): Extens
         this.boxes.push(element);
       }
       while (this.boxes.length > boxes.length) this.boxes.pop()?.remove();
+      const before = this.drawn;
+      this.drawn = boxes;
       boxes.forEach((box, index) => {
+        const was = before[index];
+        if (was && was.left === box.left && was.top === box.top && was.width === box.width && was.height === box.height && was.suggestion === box.suggestion) return;
         const element = this.boxes[index];
         element.classList.toggle('is-suggestion', box.suggestion);
         const { style } = element;
