@@ -9,7 +9,7 @@ import type { ProgressiveSplitChunk } from './PreviewBlockSplit'
 // Collected from the same parse the block split already runs in the
 // document-facts worker (documentFacts.worker.ts), so asking costs a walk of
 // a tree that exists anyway; documentImagesIn is the stand-alone form for the
-// worker's own cache miss and the client's no-worker fallback.
+// client's no-worker fallback.
 
 export interface DocumentImage {
   /** Source offsets of the whole image, `!` through `)`. */

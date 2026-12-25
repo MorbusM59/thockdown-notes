@@ -253,6 +253,11 @@ export function buildPreviewVisibleTextProjection(markdown: string): PreviewVisi
 const PROJECTION_MEMO_SIZE = 3
 const projectionMemo = new Map<string, PreviewVisibleTextProjection>()
 
+/** Whether a find in `markdown` would be answered without parsing it. */
+export function hasPreviewVisibleTextProjection(markdown: string): boolean {
+  return projectionMemo.has(markdown)
+}
+
 export function getPreviewVisibleTextProjection(markdown: string): PreviewVisibleTextProjection {
   const cached = projectionMemo.get(markdown)
   if (cached) {

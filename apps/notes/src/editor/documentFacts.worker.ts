@@ -18,14 +18,14 @@
 // construction and needs to be synchronous to keep a keystroke's result in
 // the same frame as the keystroke. Only whole-document work comes here.
 
-import { splitPreviewBlockRangesProgressively, type PreviewBlockRange } from './PreviewBlockSplit'
+import type { PreviewBlockRange } from './PreviewBlockSplit'
 import { buildPreviewVisibleDocumentFindHits, findVisibleMatches, type FindMatching } from './FindReplaceEngine'
-import { collectDocumentImages, documentImagesIn, type DocumentImage } from './DocumentImages'
+import type { DocumentImage } from './DocumentImages'
+import { readDocumentFactsInWindows } from './documentFactsWindows'
 import {
-  appendProjectionNodes,
-  buildPreviewVisibleTextProjection,
-  createPreviewVisibleTextAccumulator,
   finishPreviewVisibleTextProjection,
+  getPreviewVisibleTextProjection,
+  hasPreviewVisibleTextProjection,
   projectionNeedsWholeDocumentParse,
   rememberPreviewVisibleTextProjection,
 } from './PreviewVisibleText'
@@ -65,24 +65,15 @@ function handleSplit(id: number, text: string): void {
   // note should get the top of it in a few milliseconds rather than the
   // whole of it in seconds. See splitPreviewBlockRangesProgressively for why
   // a chunk discards its own last range and why the windows grow and then stop, and why deliveries are batched.
-  // A document carrying reference definitions cannot be projected window by
-  // window -- see projectionNeedsWholeDocumentParse. Decided BEFORE the loop
-  // so such a document does not pay for a walk whose result is discarded.
-  const projection = projectionNeedsWholeDocumentParse(text)
-    ? null
-    : createPreviewVisibleTextAccumulator()
-
-  const images: DocumentImage[] = []
+  //
   // Windows are parsed at a bounded size, but each delivery costs the main
   // thread a pass over the whole document, so they are delivered in batches
   // that double: the first window at once, then whenever the undelivered
   // lines reach the size of everything delivered so far.
   let batch: PreviewBlockRange[] = []
   let deliveredLines = 0
-  for (const chunk of splitPreviewBlockRangesProgressively(text)) {
-    if (projection) appendProjectionNodes(projection, chunk.nodes, chunk.sourceOffset)
-    collectDocumentImages(chunk.nodes, chunk.sourceOffset, images)
-    batch = batch.length === 0 ? chunk.ranges : batch.concat(chunk.ranges)
+  readFacts(text, (ranges) => {
+    batch = batch.length === 0 ? ranges : batch.concat(ranges)
     const reached = batch[batch.length - 1].rangeEndLine1
     if (deliveredLines === 0 || reached - deliveredLines >= deliveredLines) {
       const partial: DocumentFactsResponse = { kind: 'split', id, ranges: batch, done: false }
@@ -90,19 +81,38 @@ function handleSplit(id: number, text: string): void {
       deliveredLines = reached
       batch = []
     }
-  }
+  })
 
-  rememberedImages = { text, images }
-  rememberPreviewVisibleTextProjection(
-    text,
-    projection ? finishPreviewVisibleTextProjection(projection) : buildPreviewVisibleTextProjection(text),
-  )
   // A separate terminal message rather than a flag on the last chunk: the
   // generator cannot know which chunk is last until it has tried to produce
   // another. It carries whatever the last batch held, which no partial
   // delivered.
   const complete: DocumentFactsResponse = { kind: 'split', id, ranges: batch, done: true }
   workerScope.postMessage(complete)
+
+  // A document carrying reference definitions is projected by a whole parse
+  // of its own (projectionNeedsWholeDocumentParse), which the block map does
+  // not wait for: this builds it for the first find.
+  getPreviewVisibleTextProjection(text)
+}
+
+/** The one parse behind every fact: hands out the block ranges as they come and remembers the images and, where the windows can give it, the projection. */
+function readFacts(text: string, onRanges: (ranges: PreviewBlockRange[]) => void): void {
+  const facts = readDocumentFactsInWindows(text, onRanges)
+  rememberedImages = { text, images: facts.images }
+  if (projectionNeedsWholeDocumentParse(text)) return
+  rememberPreviewVisibleTextProjection(text, finishPreviewVisibleTextProjection(facts.projection))
+}
+
+/**
+ * Has the projection a search reads built from the windows. A note opened from
+ * its stored block map was never split here, and its first find would
+ * otherwise parse the document whole, which costs several times the same lines
+ * in windows (PROGRESSIVE_MAX_CHUNK_LINES).
+ */
+function ensureProjection(text: string): void {
+  if (hasPreviewVisibleTextProjection(text) || projectionNeedsWholeDocumentParse(text)) return
+  readFacts(text, () => {})
 }
 
 function handleFind(id: number, text: string, query: string, matching: FindMatching): void {
@@ -111,6 +121,7 @@ function handleFind(id: number, text: string, query: string, matching: FindMatch
   // That memo is the reason searching feels instant after the first term --
   // and, when it lived on the main thread and held exactly one document, the
   // reason switching notes and coming back froze the app all over again.
+  ensureProjection(text)
   const hits = buildPreviewVisibleDocumentFindHits(text, query, matching)
   const response: DocumentFactsResponse = { kind: 'find', id, hits }
   workerScope.postMessage(response)
@@ -121,8 +132,8 @@ function handleFind(id: number, text: string, query: string, matching: FindMatch
 let rememberedImages: { text: string; images: DocumentImage[] } | null = null
 
 function handleImages(id: number, text: string): void {
-  if (rememberedImages?.text !== text) rememberedImages = { text, images: documentImagesIn(text, splitPreviewBlockRangesProgressively) }
-  const response: DocumentFactsResponse = { kind: 'images', id, images: rememberedImages.images }
+  if (rememberedImages?.text !== text) readFacts(text, () => {})
+  const response: DocumentFactsResponse = { kind: 'images', id, images: rememberedImages?.images ?? [] }
   workerScope.postMessage(response)
 }
 
@@ -138,6 +149,7 @@ workerScope.onmessage = (event: MessageEvent<DocumentFactsRequest>) => {
   }
   if (request.kind === 'visible-matches') {
     // The same projection as a find's, so already built by the search that led here.
+    ensureProjection(request.text)
     const matches = findVisibleMatches(request.text, request.query, request.matching)
     workerScope.postMessage({ kind: 'visible-matches', id: request.id, matches } satisfies DocumentFactsResponse)
     return

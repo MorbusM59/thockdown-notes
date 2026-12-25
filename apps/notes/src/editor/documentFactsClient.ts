@@ -99,6 +99,12 @@ const pendingByText = new Map<string, Pending>()
 const splitQueue: Pending[] = []
 let runningSplit: Pending | null = null
 
+function countLines(text: string): number {
+  let count = 1
+  for (let at = text.indexOf('\n'); at !== -1; at = text.indexOf('\n', at + 1)) count += 1
+  return count
+}
+
 function pumpSplits(active: Worker): void {
   if (runningSplit) return
   const next = splitQueue.shift()
@@ -182,6 +188,10 @@ function ensureWorker(): Worker | null {
         ? request.ranges[request.ranges.length - 1].rangeEndLine1
         : 0
       request.work.report(request.totalLines > 0 ? reached / request.totalLines : null)
+      // Materializing the blocks slices the whole document, so an instalment
+      // nobody watches (the background prewarm wants only the finished map)
+      // is only added to the ranges.
+      if (!done && request.listeners.size === 0) return
       const cache = restorePreviewBlockSplitCacheFromRanges(request.text, request.ranges)
       if (!done) {
         for (const listener of request.listeners) listener(cache)
@@ -284,7 +294,7 @@ export function requestFullBlockSplit(
     ranges: [],
     listeners: new Set(),
     work: beginBackgroundWork('document-split'),
-    totalLines: text.length === 0 ? 0 : text.split('\n').length,
+    totalLines: text.length === 0 ? 0 : countLines(text),
     id,
     askers: 0,
     posted: false,

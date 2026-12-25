@@ -222,6 +222,52 @@ export function* splitPreviewBlockRangesProgressively(
   /** Overridden only by tests, to drive many boundaries through small corpora. */
   firstChunkLines: number = PROGRESSIVE_FIRST_CHUNK_LINES,
 ): Generator<ProgressiveSplitChunk, void, undefined> {
+  for (const { ranges, facts, sourceOffset } of splitInWindows(text, parseKeptWindow, firstChunkLines)) {
+    yield { ranges, nodes: facts, sourceOffset }
+  }
+}
+
+/** One window's finished ranges, relative to the window, and whatever the parser derived from their nodes. */
+export interface ParsedPreviewWindow<Facts> {
+  ranges: PreviewBlockRange[]
+  facts: Facts
+}
+
+/** `isFinalWindow`: nothing follows the window, so its last range is finished too. */
+export type PreviewWindowParser<Facts> = (
+  windowText: string,
+  windowLineCount: number,
+  isFinalWindow: boolean,
+) => ParsedPreviewWindow<Facts>
+
+/**
+ * Parses one window and keeps what is finished in it. The nodes travel with
+ * their ranges: a discarded last range's node is discarded too, because it is
+ * exactly the one the cut may have mis-parsed, and the next window re-parses
+ * it with more context.
+ */
+export function parseKeptWindow(
+  windowText: string,
+  windowLineCount: number,
+  isFinalWindow: boolean,
+): ParsedPreviewWindow<MdastAstNode[]> {
+  const window = parseStructuralWindow(windowText, windowLineCount)
+  // The final window has no cut after it, so nothing there is suspect.
+  if (isFinalWindow) return { ranges: window.ranges, facts: window.nodes }
+  const ranges = window.ranges.slice(0, -1)
+  return { ranges, facts: window.nodes.slice(0, ranges.length) }
+}
+
+/**
+ * The windowing of splitPreviewBlockRangesProgressively with the parse of a
+ * window left to the caller, so that the worker can answer a window it has
+ * parsed before from memory (documentFactsWindows.ts).
+ */
+export function* splitInWindows<Facts>(
+  text: string,
+  parseWindow: PreviewWindowParser<Facts>,
+  firstChunkLines: number = PROGRESSIVE_FIRST_CHUNK_LINES,
+): Generator<ParsedPreviewWindow<Facts> & { sourceOffset: number }, void, undefined> {
   const lines = text.split('\n')
   const totalLines = lines.length
   let startLine0 = 0
@@ -237,23 +283,18 @@ export function* splitPreviewBlockRangesProgressively(
       const endLine0 = Math.min(totalLines, startLine0 + windowLines)
       const isFinalWindow = endLine0 >= totalLines
       const windowLineCount = endLine0 - startLine0
-      const window = parseStructuralWindow(
+      const { ranges: keep, facts } = parseWindow(
         lines.slice(startLine0, endLine0).join('\n'),
         windowLineCount,
+        isFinalWindow,
       )
-      // The final window has no cut after it, so nothing there is suspect.
-      const keep = isFinalWindow ? window.ranges : window.ranges.slice(0, -1)
       if (keep.length === 0) {
         windowLines *= 2
         continue
       }
-      // The nodes travel with their ranges: a discarded last range's node is
-      // discarded too, because it is exactly the one the cut may have
-      // mis-parsed, and the next window re-parses it with more context.
-      const keptNodes = isFinalWindow ? window.nodes : window.nodes.slice(0, keep.length)
       yield {
         ranges: keep.map((range) => shiftRange(range, startLine0)),
-        nodes: keptNodes,
+        facts,
         sourceOffset: startOffset,
       }
       const advanceLines = keep[keep.length - 1].rangeEndLine1

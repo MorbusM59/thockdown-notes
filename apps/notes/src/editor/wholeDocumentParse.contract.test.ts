@@ -49,7 +49,10 @@ const WHOLE_DOCUMENT_PARSE_EXPORTS: Record<string, string[]> = {
     'splitMarkdownIntoPreviewBlocks',
     'splitMarkdownIntoPreviewBlocksIncremental',
     'splitPreviewBlockRangesProgressively',
+    'parseKeptWindow',
+    'splitInWindows',
   ],
+  './documentFactsWindows': ['readDocumentFactsInWindows'],
   './PreviewVisibleText': [
     'buildPreviewVisibleTextProjection',
     'getPreviewVisibleTextProjection',
@@ -76,6 +79,8 @@ const FORBIDDEN_IMPORTS = new Set(Object.values(WHOLE_DOCUMENT_PARSE_EXPORTS).fl
 const ALLOWED = new Set([
   'editor/documentFacts.worker.ts',
   'editor/documentFactsClient.ts',
+  // The worker's parse, kept apart from its message handling.
+  'editor/documentFactsWindows.ts',
   // The two modules whose own whole-document entry points are listed above.
   'editor/PreviewBlockSplit.ts',
   'editor/PreviewVisibleText.ts',
