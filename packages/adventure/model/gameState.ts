@@ -498,6 +498,31 @@ export function holdingsOf(save: GameSave, gameId: string): HoldingRow[] {
   return save.holdings.filter((row) => row.gameId === gameId).sort((left, right) => left.seq - right.seq)
 }
 
+/**
+ * What was last derived for a run's record: its profile and its armor.
+ *
+ * One press asks for both about a dozen times (every effect compares the
+ * health before and after it, then the stage, the bars and the strip read
+ * them), and both are functions of the record, the holdings and the content
+ * alone. A save is never written in place, so the same three objects are the
+ * same answer. The entry goes with the record it belongs to.
+ */
+interface RunDerivations {
+  holdings: readonly HoldingRow[]
+  content: Content
+  profile?: EffectiveProfile
+  armor?: Armor
+}
+const RUN_DERIVATIONS = new WeakMap<GameRecord, RunDerivations>()
+
+function derivationsOf(save: GameSave, game: GameRecord, content: Content): RunDerivations {
+  const known = RUN_DERIVATIONS.get(game)
+  if (known && known.holdings === save.holdings && known.content === content) return known
+  const fresh: RunDerivations = { holdings: save.holdings, content }
+  RUN_DERIVATIONS.set(game, fresh)
+  return fresh
+}
+
 /** Held modifiers, resolved against content. Ids content no longer has are dropped. */
 export function heldModifiers(save: GameSave, gameId: string, catalog: ReadonlyMap<string, Modifier>): Modifier[] {
   return holdingsOf(save, gameId).flatMap((row) => {
@@ -517,6 +542,11 @@ export function heldModifiers(save: GameSave, gameId: string, catalog: ReadonlyM
  * copy could only ever disagree with the traits that granted it.
  */
 export function armorOf(save: GameSave, game: GameRecord, content: Content): Armor {
+  const derivations = derivationsOf(save, game, content)
+  return derivations.armor ??= assembleArmor(save, game, content)
+}
+
+function assembleArmor(save: GameSave, game: GameRecord, content: Content): Armor {
   const catalog = catalogFor(content, game.seed)
   const pieces: ArmorPiece[] = []
   for (const row of holdingsOf(save, game.id)) {
@@ -746,12 +776,14 @@ export function resolveRunProfile(
 }
 
 export function profileOf(save: GameSave, game: GameRecord, content: Content): EffectiveProfile {
-  const held = heldModifiers(save, game.id, catalogFor(content, game.seed))
+  const derivations = derivationsOf(save, game, content)
   // The record's own hit points ride along, so a conditional effect ("harder
   // to kill with their back to the wall") is already in every number every
   // caller reads. The record is written after each blow, so this is current
   // inside a fight as well as outside one.
-  return resolveRunProfile(game, content, held, { hitPoints: game.hitPoints })
+  return derivations.profile ??= resolveRunProfile(
+    game, content, heldModifiers(save, game.id, catalogFor(content, game.seed)), { hitPoints: game.hitPoints },
+  )
 }
 
 function nextSeq(rows: readonly { gameId: string; seq: number }[], gameId: string): number {

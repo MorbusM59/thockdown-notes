@@ -153,10 +153,18 @@ export function catalogFor(content: Content, runSeed: RngState): ReadonlyMap<str
   return built
 }
 
-/** One pool this run, rolled, in content's own order. The ordered half of `catalogFor`. */
-export function rolledPool(content: Content, runSeed: RngState, kind: 'item' | 'trait'): Modifier[] {
+const POOL_CACHE = new WeakMap<ReadonlyMap<string, Modifier>, Partial<Record<'item' | 'trait', readonly Modifier[]>>>()
+
+/**
+ * One pool this run, rolled, in content's own order. The ordered half of
+ * `catalogFor`, built once per rolled catalog: every context the director
+ * builds carries both pools, and most screens read neither.
+ */
+export function rolledPool(content: Content, runSeed: RngState, kind: 'item' | 'trait'): readonly Modifier[] {
   const catalog = catalogFor(content, runSeed)
-  return (kind === 'item' ? content.items : content.traits).flatMap((template) => {
+  let pools = POOL_CACHE.get(catalog)
+  if (!pools) POOL_CACHE.set(catalog, pools = {})
+  return pools[kind] ??= (kind === 'item' ? content.items : content.traits).flatMap((template) => {
     const rolled = catalog.get(template.id)
     return rolled ? [rolled] : []
   })

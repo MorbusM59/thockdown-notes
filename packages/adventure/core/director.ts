@@ -33,7 +33,7 @@ import type { Content } from '../content'
 import type { JsonObject } from './json'
 import type { RngState } from './rng'
 import type { Screen } from './screen'
-import type { Narration, StageContext, StageModule, StageRegistry, Transition } from './stage'
+import type { Narration, StageContext, StageModule, StagePresentation, StageRegistry, Transition } from './stage'
 
 export interface DirectorDeps {
   stages: StageRegistry
@@ -277,6 +277,30 @@ export function enterInterlude(save: GameSave, stageId: string, deps: DirectorDe
 }
 
 /**
+ * The presentation of the screen a save is on, kept with that save.
+ *
+ * A stage presents a pure function of the save, and a save is never written
+ * in place. The save a choice answers is the one its screen was drawn from, so
+ * `choose` checks the pressed id against that same presentation rather than
+ * composing every cell and description a second time.
+ */
+interface Presented {
+  deps: DirectorDeps
+  context: StageContext
+  presentation: StagePresentation
+}
+const PRESENTED = new WeakMap<GameSave, Presented>()
+
+function presentedOn(save: GameSave, stage: StageModule, frame: StageFrame, deps: DirectorDeps): Presented {
+  const known = PRESENTED.get(save)
+  if (known?.deps === deps) return known
+  const context = buildContext(save, deps)
+  const fresh: Presented = { deps, context, presentation: stage.present(frame.state, context) }
+  PRESENTED.set(save, fresh)
+  return fresh
+}
+
+/**
  * What to show right now. Pure: no rolls, no writes, no effects. Safe to
  * call on every render, which is exactly why it has to be.
  */
@@ -286,8 +310,7 @@ export function currentScreen(save: GameSave, deps: DirectorDeps): Screen | null
   const stage = stageOf(deps, frame.stageId)
   if (!stage) return null
 
-  const context = buildContext(save, deps)
-  const presentation = stage.present(frame.state, context)
+  const { presentation } = presentedOn(save, stage, frame, deps)
 
   return {
     stageId: frame.stageId,
@@ -389,14 +412,13 @@ export function choose(save: GameSave, choiceId: string, deps: DirectorDeps, now
   const frame = topFrame(save)
   if (!frame) return { save, hostAction: null }
 
-  const context = buildContext(save, deps)
   const depth = save.director.stack.length - 1
 
   const stage = stageOf(deps, frame.stageId)
   if (!stage) return { save, hostAction: null }
 
-  const offered = stage.present(frame.state, context).choices
-  if (!offered.some((choice) => choice.id === choiceId)) return { save, hostAction: null }
+  const { context, presentation } = presentedOn(save, stage, frame, deps)
+  if (!presentation.choices.some((choice) => choice.id === choiceId)) return { save, hostAction: null }
 
   const transition = stage.resolve(frame.state, choiceId, context, save.director.rng)
   return applyTransition(save, transition, depth, deps, nowMs)
