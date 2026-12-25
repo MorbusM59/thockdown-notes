@@ -49,7 +49,7 @@ import { useDocumentFindNavigation } from './useDocumentFindNavigation'
 import { useMarkdownFormattingToolbar } from './useMarkdownFormattingToolbar'
 import type { PreviewMarkdownBlock, PreviewBlockSplitCache } from '../editor/PreviewBlockSplit'
 import type { SectionHandle } from './sectionRegistry'
-import { buildPersistedBlockMap, restorePersistedBlockMap } from '../editor/persistedBlockMap'
+import { buildUnstoredBlockMap, markBlockMapStored, restorePersistedBlockMap } from '../editor/persistedBlockMap'
 import { requestFullBlockSplit } from '../editor/documentFactsClient'
 import { sanitizeDocumentText } from '@thockdown/visualizer/shared/textSanitization'
 import { inputLagLog, traceInputLag } from '../shared/inputLagTrace'
@@ -539,6 +539,61 @@ export const EditorSection = memoWithStableCallbacks(function EditorSection({
    */
   const documentEventHandlerRef = useRef<(noteId: string, event: NoteDocumentEvent) => void>(() => {})
 
+  /** The writes of `persistLeavingNote` still under way, by note. */
+  const leavingNoteWritesRef = useRef(new Map<string, Promise<void>>())
+
+  /**
+   * Stores where the reader was in the note this slot is leaving. Everything
+   * the slot knows about that note is read before the first wait, because the
+   * slot shows the next note before the write is done.
+   */
+  const persistLeavingNote = useCallback((noteId: string) => {
+    const write = async () => {
+      if (previewedSnapshotRef.current) {
+        await savePreviewedSnapshotPosition()
+        return
+      }
+      const anchor = captureCurrentAnchorBlockIndex()
+      const cursorPos = readCurrentEditUiPayload()?.cursorPos
+        ?? editModeSnapshotByNoteIdRef.current.get(noteId)?.fullSelection.end
+      const leavingText = readEditorText()
+      const blockSplit = previewBlockSplitCacheRef.current
+
+      const anchorBlockIndex = await anchor
+      if (anchorBlockIndex === null) return
+      const previewBlockMap = await buildUnstoredBlockMap(blockSplit, leavingText, noteId)
+      // Whether the note being LEFT stays warm: its map is carried here, or stored already.
+      if (inputLagLog.isOn()) {
+        traceInputLag('[preview-block-cache] persisting out', {
+          noteId,
+          leavingLength: leavingText.length,
+          cacheLength: blockSplit?.text.length ?? null,
+          carried: !!previewBlockMap,
+        })
+      }
+      // Absent, never null: an omitted field keeps whatever is on disk,
+      // and what is on disk is either provably good or discarded on read.
+      const payload: NoteUiStatePayload = { anchorBlockIndex }
+      if (cursorPos !== undefined) payload.cursorPos = cursorPos
+      if (previewBlockMap) payload.previewBlockCache = previewBlockMap
+      await window.thockdownNotes?.saveNoteUiState({ id: noteId, payload })
+      if (blockSplit && previewBlockMap) markBlockMapStored(blockSplit, noteId)
+    }
+    const writes = leavingNoteWritesRef.current
+    const writing = write().catch((error) => {
+      console.error('Failed to store where a note was left', { noteId, error })
+    }).finally(() => {
+      if (writes.get(noteId) === writing) writes.delete(noteId)
+    })
+    writes.set(noteId, writing)
+  }, [captureCurrentAnchorBlockIndex, editModeSnapshotByNoteIdRef, readCurrentEditUiPayload, readEditorText, savePreviewedSnapshotPosition])
+
+  const { persistActiveNoteEditModeStateNow } = editorSectionMountRest
+  /** The slot's position and those of the notes it has just left; the quit routine waits for this. */
+  const persistPositionsNow = useCallback(async () => {
+    await Promise.all([persistActiveNoteEditModeStateNow(), ...leavingNoteWritesRef.current.values()])
+  }, [persistActiveNoteEditModeStateNow])
+
   /**
    * `overrideSourceAnchorLine` opens the note *at* that line instead of
    * resuming it where it was last left -- used when an anchor/TOC link is
@@ -576,10 +631,10 @@ export const EditorSection = memoWithStableCallbacks(function EditorSection({
     // note-activation effect (useEditorSectionMount.ts) deliberately skips
     // re-restoring when noteId hasn't changed ("Avoid re-restoring on plain
     // edit-mode re-renders or same-note updates"), so nothing would ever
-    // clear the flag again for a same-note reactivation (e.g. tag
-    // add/remove/rename re-calling activateNote(activeNoteId) to refresh
-    // note metadata) -- leaving the caret permanently hidden until a real
-    // note switch happens to clear it.
+    // clear the flag again for a same-note reactivation (e.g. a note made
+    // timeless, activated again because what may be shown of it changed)
+    // -- leaving the caret permanently hidden until a real note switch
+    // happens to clear it.
     if (previousNoteId !== noteId) {
       setIsCaretSuspended(true)
     }
@@ -607,35 +662,12 @@ export const EditorSection = memoWithStableCallbacks(function EditorSection({
     }
     let documentLoad: NoteDocumentLoad | null = null
     try {
-    const persistOutStart = performance.now()
-    if (persistenceReady && previousNoteId && previousNoteId !== noteId) {
-      const anchorBlockIndex = await savePreviewedSnapshotPosition() ? null : await captureCurrentAnchorBlockIndex()
-      if (anchorBlockIndex !== null) {
-        const cursorPos = readCurrentEditUiPayload()?.cursorPos
-          ?? editModeSnapshotByNoteIdRef.current.get(previousNoteId)?.fullSelection.end
-        const leavingText = readEditorText()
-        const previewBlockMap = await buildPersistedBlockMap(previewBlockSplitCacheRef.current, leavingText)
-        // Whether the note being LEFT stays warm. Silent until it was
-        // measured: this used to hand-roll the record with a hardcoded
-        // `v: 1` while its three siblings used the version constant, which
-        // is the drift the constant exists to prevent.
-        if (inputLagLog.isOn()) {
-          traceInputLag('[preview-block-cache] persisting out', {
-            noteId: previousNoteId,
-            leavingLength: leavingText.length,
-            cacheLength: previewBlockSplitCacheRef.current?.text.length ?? null,
-            carried: !!previewBlockMap,
-          })
-        }
-        // Absent, never null: an omitted field keeps whatever is on disk,
-        // and what is on disk is either provably good or discarded on read.
-        const payload: NoteUiStatePayload = { anchorBlockIndex }
-        if (cursorPos !== undefined) payload.cursorPos = cursorPos
-        if (previewBlockMap) payload.previewBlockCache = previewBlockMap
-        await window.thockdownNotes.saveNoteUiState({ id: previousNoteId, payload })
-      }
-    }
-    logStep('persist outgoing UI state', persistOutStart)
+    // Not waited for: where the reader was is read from the slot here and now,
+    // and what remains (a parse when the note's block map is not in memory, a
+    // digest, the write) concerns the note being left, not the one opening.
+    if (persistenceReady && previousNoteId && previousNoteId !== noteId) persistLeavingNote(previousNoteId)
+    // Unless it is the note now being opened again: its position is read below.
+    await leavingNoteWritesRef.current.get(noteId)
     if (!request.isCurrent()) return
 
     // Begun immediately before the request, so the store's clock orders this
@@ -671,7 +703,7 @@ export const EditorSection = memoWithStableCallbacks(function EditorSection({
     // database is behind it by whatever is still debouncing -- and what was
     // loaded otherwise (noteDocumentStore.ts's `bind`).
     const hydratedText = noteDocuments.textToShow(documentLoad, normalizeInternalText(loaded.text))
-    const restored = await restorePersistedBlockMap(nextUiState?.previewBlockCache, hydratedText)
+    const restored = await restorePersistedBlockMap(nextUiState?.previewBlockCache, hydratedText, noteId)
     let blockSplit: PreviewBlockSplitCache | null = restored.cache
       ?? (previewBlockSplitCacheRef.current?.text === hydratedText ? previewBlockSplitCacheRef.current : null)
     if (!blockSplit) {
@@ -739,7 +771,9 @@ export const EditorSection = memoWithStableCallbacks(function EditorSection({
 
     const externalStart = performance.now()
 
-    if (isExternalNote(loaded)) {
+    // Once a session: from then on whatever records a newer version of the
+    // file (externalFileSync.ts) sets the baseline here as well.
+    if (isExternalNote(loaded) && !externalNoteOriginalTextByIdRef.current.has(loaded.id)) {
       // The newest record of what the file held, fetched on its own. This
       // used to load EVERY snapshot of the note, each a full copy of its text,
       // over IPC, just to pick this one row out of them.
@@ -852,21 +886,17 @@ export const EditorSection = memoWithStableCallbacks(function EditorSection({
     noteDocuments,
     slotRequests,
     activeNoteId,
-    captureCurrentAnchorBlockIndex,
-    savePreviewedSnapshotPosition,
+    persistLeavingNote,
     editorSectionMountRest.previewSettleGateRef,
     persistenceReady,
     sectionId,
     updateEditModeSnapshotCache,
     commitEditorText,
-    editModeSnapshotByNoteIdRef,
     externalNoteOriginalTextByIdRef,
     latestEditViewportRef,
     latestViewportRef,
     pendingEditRestoreSnapshotRef,
     pendingRenderViewSourceAnchorRef,
-    readCurrentEditUiPayload,
-    readEditorText,
     setActiveNoteId,
     setIsForcedPreviewNote,
   ])
@@ -1716,6 +1746,7 @@ export const EditorSection = memoWithStableCallbacks(function EditorSection({
 
   const currentSectionHandle: SectionHandle = {
     ...editorSectionMountRest,
+    persistActiveNoteEditModeStateNow: persistPositionsNow,
     latestEditorSelectionRef,
     subscribeEditorSelection,
     // Destructured out of editorSectionMountRest above (activateNote writes

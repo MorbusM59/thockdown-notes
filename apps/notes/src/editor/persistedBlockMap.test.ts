@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildPersistedBlockMap, restorePersistedBlockMap } from './persistedBlockMap'
+import { buildPersistedBlockMap, buildUnstoredBlockMap, markBlockMapStored, restorePersistedBlockMap } from './persistedBlockMap'
 import { splitMarkdownIntoPreviewBlocksIncremental } from './PreviewBlockSplit'
 
 const TEXT = '# Title\n\nSome prose.\n\n- one\n- two\n'
@@ -13,7 +13,7 @@ describe('the persisted block map', () => {
     return (async () => {
       const built = await buildPersistedBlockMap(splitOf(TEXT), TEXT)
       expect(built).toBeDefined()
-      const restored = await restorePersistedBlockMap(built, TEXT)
+      const restored = await restorePersistedBlockMap(built, TEXT, 'note')
       expect(restored.reason).toBe('restored')
       expect(restored.cache?.ranges).toEqual(splitOf(TEXT).ranges)
     })()
@@ -26,8 +26,8 @@ describe('the persisted block map', () => {
     // old version onto new-format data and this check waving it through.
     const built = await buildPersistedBlockMap(splitOf(TEXT), TEXT)
     const fromTheFuture = { ...built!, v: built!.v + 1 }
-    expect((await restorePersistedBlockMap(fromTheFuture, TEXT)).reason).toBe('wrong-version')
-    expect((await restorePersistedBlockMap(fromTheFuture, TEXT)).cache).toBeNull()
+    expect((await restorePersistedBlockMap(fromTheFuture, TEXT, 'note')).reason).toBe('wrong-version')
+    expect((await restorePersistedBlockMap(fromTheFuture, TEXT, 'note')).cache).toBeNull()
   })
 
   it('refuses a record whose text has changed underneath it', async () => {
@@ -36,7 +36,7 @@ describe('the persisted block map', () => {
     // the wrong place -- so this must fail closed.
     const built = await buildPersistedBlockMap(splitOf(TEXT), TEXT)
     const edited = TEXT.replace('Some prose.', 'Some prose.\n\nAnd more.')
-    const restored = await restorePersistedBlockMap(built, edited)
+    const restored = await restorePersistedBlockMap(built, edited, 'note')
     expect(restored.reason).toBe('text-changed')
     expect(restored.cache).toBeNull()
   })
@@ -49,9 +49,28 @@ describe('the persisted block map', () => {
     expect(await buildPersistedBlockMap(null, TEXT)).toBeUndefined()
   })
 
+  it('is not built again for the note whose row holds it', async () => {
+    const split = splitOf(TEXT)
+    const built = await buildUnstoredBlockMap(split, TEXT, 'note')
+    expect(built).toBeDefined()
+    // Not until the write has returned: one that failed stored nothing.
+    expect(await buildUnstoredBlockMap(split, TEXT, 'note')).toBeDefined()
+    markBlockMapStored(split, 'note')
+    expect(await buildUnstoredBlockMap(split, TEXT, 'note')).toBeUndefined()
+    // Another note with the same text has a row of its own.
+    expect(await buildUnstoredBlockMap(split, TEXT, 'other')).toBeDefined()
+
+    const restored = (await restorePersistedBlockMap(built, TEXT, 'note')).cache
+    expect(await buildUnstoredBlockMap(restored, TEXT, 'note')).toBeUndefined()
+    // An edit makes a new split, and that one is not stored yet.
+    const edited = `${TEXT}\nMore.\n`
+    const next = splitMarkdownIntoPreviewBlocksIncremental(edited, restored)
+    expect((await buildUnstoredBlockMap(next, edited, 'note'))?.textHash).not.toBe(built!.textHash)
+  })
+
   it('treats an absent record as absent rather than as an error', async () => {
-    expect((await restorePersistedBlockMap(null, TEXT)).reason).toBe('absent')
-    expect((await restorePersistedBlockMap(undefined, TEXT)).reason).toBe('absent')
+    expect((await restorePersistedBlockMap(null, TEXT, 'note')).reason).toBe('absent')
+    expect((await restorePersistedBlockMap(undefined, TEXT, 'note')).reason).toBe('absent')
   })
 
   it('carries no layout in the record at all', async () => {

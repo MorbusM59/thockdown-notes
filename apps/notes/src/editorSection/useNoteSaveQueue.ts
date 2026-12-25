@@ -4,7 +4,7 @@ import type { NoteSummary } from '../shared/noteLifecycle'
 import { isExternalNote } from '../shared/noteLifecycle'
 import { withSavedNote } from '../shared/noteContentStore'
 import type { PreviewBlockSplitCache } from '../editor/PreviewBlockSplit'
-import { buildPersistedBlockMap } from '../editor/persistedBlockMap'
+import { buildUnstoredBlockMap, markBlockMapStored } from '../editor/persistedBlockMap'
 import type { NoteDocumentStore } from './noteDocumentStore'
 import { inputLagLog, traceInputLag } from '../shared/inputLagTrace'
 
@@ -57,7 +57,8 @@ export function useNoteSaveQueue(options: UseNoteSaveQueueOptions): UseNoteSaveQ
     // here cost the whole document on every save (~10 ms on a 2 MB note
     // since the single-cell rule joined the canonical form), and the main
     // process applies the same rule on save regardless (sanitizeDocumentText).
-    const previewBlockCache = await buildPersistedBlockMap(previewBlockSplitCacheRef.current, text)
+    const blockSplit = previewBlockSplitCacheRef.current
+    const previewBlockCache = await buildUnstoredBlockMap(blockSplit, text, noteId)
 
     if (inputLagLog.isOn()) {
       traceInputLag('[preview-block-cache] piggybacking on saveNote', {
@@ -74,6 +75,7 @@ export function useNoteSaveQueue(options: UseNoteSaveQueueOptions): UseNoteSaveQ
       cursorPos,
       previewBlockCache,
     })
+    if (blockSplit && previewBlockCache) markBlockMapStored(blockSplit, noteId)
 
     if (isExternal) {
       await window.thockdownNotes.saveNoteSnapshot({ id: noteId, content: text, isManual: false })

@@ -58,6 +58,44 @@ import {
 const PERSISTED_BLOCK_MAP_VERSION = 1
 
 /**
+ * The text digest of each split, once something asked for it. A split is never
+ * changed in place (an edit makes a new one), so its digest is a fact about
+ * the object, and hashing a large note again for every write of an unchanged
+ * map would cost the whole document each time.
+ */
+const textHashBySplit = new WeakMap<PreviewBlockSplitCache, Promise<string>>()
+
+function textHashOf(cache: PreviewBlockSplitCache): Promise<string> {
+  let hash = textHashBySplit.get(cache)
+  if (!hash) {
+    hash = hashNormalizedText(cache.text)
+    textHashBySplit.set(cache, hash)
+  }
+  return hash
+}
+
+/** The note whose row is known to hold each split's record, because it was read from there or written there. */
+const storedNoteBySplit = new WeakMap<PreviewBlockSplitCache, string>()
+
+/** Called once a write carrying `cache`'s record to `noteId`'s row has returned. */
+export function markBlockMapStored(cache: PreviewBlockSplitCache, noteId: string): void {
+  storedNoteBySplit.set(cache, noteId)
+}
+
+/**
+ * `buildPersistedBlockMap`, and `undefined` as well when the note's row holds
+ * this very record already: the omitted field keeps it.
+ */
+export async function buildUnstoredBlockMap(
+  cache: PreviewBlockSplitCache | null,
+  text: string,
+  noteId: string,
+): Promise<PersistedPreviewBlockCache | undefined> {
+  if (cache && storedNoteBySplit.get(cache) === noteId) return undefined
+  return buildPersistedBlockMap(cache, text)
+}
+
+/**
  * The record to persist for `text`, or `undefined` when there is nothing
  * worth persisting -- which the caller must express by OMITTING the field,
  * never by writing null. See the module comment on why that difference
@@ -74,7 +112,7 @@ export async function buildPersistedBlockMap(
   if (!cache || cache.text !== text) return undefined
   return {
     v: PERSISTED_BLOCK_MAP_VERSION,
-    textHash: await hashNormalizedText(text),
+    textHash: await textHashOf(cache),
     ranges: cache.ranges.map(({ type, rangeStartLine1, rangeEndLine1 }) => ({
       type,
       rangeStartLine1,
@@ -99,13 +137,20 @@ export interface RestoredBlockMap {
  * discards it instead of handing out a block map that points at the wrong
  * lines. A wrong map is not a slow note; it is a caret landing in the wrong
  * place.
+ *
+ * `noteId` is the note the record was read from; its row is then known to hold
+ * what the returned split would be stored as (`buildUnstoredBlockMap`).
  */
 export async function restorePersistedBlockMap(
   record: PersistedPreviewBlockCache | null | undefined,
   text: string,
+  noteId: string,
 ): Promise<RestoredBlockMap> {
   if (!record) return { cache: null, reason: 'absent' }
   if (record.v !== PERSISTED_BLOCK_MAP_VERSION) return { cache: null, reason: 'wrong-version' }
   if ((await hashNormalizedText(text)) !== record.textHash) return { cache: null, reason: 'text-changed' }
-  return { cache: restorePreviewBlockSplitCacheFromRanges(text, record.ranges), reason: 'restored' }
+  const cache = restorePreviewBlockSplitCacheFromRanges(text, record.ranges)
+  textHashBySplit.set(cache, Promise.resolve(record.textHash))
+  storedNoteBySplit.set(cache, noteId)
+  return { cache, reason: 'restored' }
 }
