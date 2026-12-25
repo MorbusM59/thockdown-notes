@@ -8449,6 +8449,7 @@ ${markdownHtml}
                   onClick={openOptionsHome}
                 >
                   <WorkIndicatorGlyph
+                    isShown={isSidebarShown}
                     speedX={customCursorClickSpeedX}
                     ramp={customCursorClickRamp}
                     skew={customCursorClickSkew}
