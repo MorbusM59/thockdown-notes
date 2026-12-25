@@ -150,9 +150,7 @@ export function EscapeMenuChoicePreview({ detail }: { detail: EscapeMenuCellDeta
   if (detail.balance) {
     return (
       <div className="escape-menu-choice-preview">
-        <div className="tag-pill escape-menu-choice-detail is-inert" role="status">
-          <ChoiceBalance balance={detail.balance} />
-        </div>
+        <ChoiceBalance balance={detail.balance} pillClass="tag-pill escape-menu-choice-detail is-inert" />
       </div>
     )
   }

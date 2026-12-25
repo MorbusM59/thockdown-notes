@@ -236,7 +236,7 @@ function QuestDashboard({ mode, save, commit, failed, onLeave, backRef }: {
           {current && <OptionsFixedSection heading="Choices" iconClass="fa-circle-dot">
             <div aria-live="polite">
               <DividerEntry icon={current.icon} title={current.label}>
-                {current.detail?.balance ? <ChoiceBalance balance={current.detail.balance} />
+                {current.detail?.balance ? <ChoiceBalance balance={current.detail.balance} pillClass="quest-pill" />
                   : <Lines lines={[...(current.detail?.lines ?? []), ...(current.detail?.more ?? [])]} />}
               </DividerEntry>
             </div>

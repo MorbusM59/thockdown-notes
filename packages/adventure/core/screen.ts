@@ -28,8 +28,8 @@ export interface ChoiceDetail {
   title: string
   /** One line per effect. Already rendered into words, already accurate. */
   lines: string[]
-  /** What the choice brings more of and less of, a row of glyphs each, for hosts that draw the two sides. */
-  balance?: { up: string; down: string }
+  /** What the choice brings more of and less of, as glyphs in narration markup, either side of its own icon. */
+  balance?: { icon: string; up: string[]; down: string[] }
   /** Expanded details for hosts with room below the ring and a separate comparison panel. */
   split?: {
     lines: string[]

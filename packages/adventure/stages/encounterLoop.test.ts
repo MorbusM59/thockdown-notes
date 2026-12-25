@@ -287,7 +287,7 @@ describe('the level counts to ten', () => {
     const base = atEncounter(4)
     const pools = ['beasts', 'humanoids', 'undead', 'spirits', 'constructs', 'aberrations']
     const choices = pools.map((pool) => encounterSelectStage.present({ trackIds: [pool] }, base).choices[0])
-    const words = (line = '') => narrationText(parseNarration(line))
+    const words = (glyphs: string[] = []) => glyphs.map((glyph) => narrationText(parseNarration(glyph))).join(' ')
     const sides = Object.fromEntries(choices.map(({ id, detail }) => [id.split(':')[1], [words(detail?.balance?.up), words(detail?.balance?.down)]]))
     expect(sides.beasts).toEqual(['Armor Crit Damage', 'Health'])
     expect(sides.spirits).toEqual(['Actions Dodge', 'Damage Health'])

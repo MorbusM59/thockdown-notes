@@ -97,11 +97,10 @@ type Track = (typeof ENCOUNTER_TRACKS)[number]
 function trackPreview(track: Track, context: StageContext) {
   const species = speciesInPool(context.content.species, track.id)
   const { up, down } = poolTendencies(species)
-  const balance = { up: up.join(' '), down: down.join(' ') }
   return {
     title: `Track ${track.label}`,
-    lines: [`[fa-solid fa-caret-up|more] ${balance.up}`, `[fa-solid fa-caret-down|less] ${balance.down}`],
-    balance,
+    lines: [`[fa-solid fa-up-long|more] ${up.join(' ')}`, `[fa-solid fa-down-long|less] ${down.join(' ')}`],
+    balance: { icon: track.icon, up, down },
   }
 }
 

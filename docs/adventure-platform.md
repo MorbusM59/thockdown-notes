@@ -1389,8 +1389,8 @@ placed at 5, 9 and 10 and the level advancing after ten.
     long time unchallenged.
 
 73. **THE KILL IS THE LAST LINE OF THE FIGHT, and it is shown on the SPOILS
-    screen** -- the action that did it, closed on a cross (entry 116), behind that screen's own opening line. The
-    round's log is spent at the boundary (see 61), so the one thing worth
+    screen** -- the action that did it, closed on a cross (entry 116), in place of
+    that screen's own opening line. The round's log is spent at the boundary (see 61), so the one thing worth
     carrying across it travels as the loot stage's input rather than as
     narration the next stage would overwrite.
 
@@ -2744,11 +2744,13 @@ placed at 5, 9 and 10 and the level advancing after ten.
      separate kill pill they were handed is deleted.
 
      **A track shows what its monsters tend to have more of and less of**, as
-     glyphs either side of two carets, in the layout of a gear exchange
-     (`model/poolTraits.ts`'s `poolTendencies`, drawn by `ChoiceBalance` in both
-     apps), and never what boss it leads to. A pool tends one way where a
-     quarter of its species do, those going the other way taken off; how far
-     one goes is not weighed. The rule that the most tracked pool supplies the
+     five pills of one height: an up arrow, the glyphs of what is increased,
+     the track's own icon, the glyphs of what is decreased, a down arrow. The
+     glyphs stand in two rows, filled a column at a time, both sides as wide as
+     the fuller one (`model/poolTraits.ts`'s `poolTendencies`, drawn by
+     `ChoiceBalance` in both apps). It never says what boss it leads to. A pool
+     tends one way where a quarter of its species do, those going the other
+     way taken off; how far one goes is not weighed. The rule that the most tracked pool supplies the
      bosses is unchanged. The verbose wording names no owner any more ("of
      misses", "on the first action of a round"), because the same words
      describe a region's monsters.
