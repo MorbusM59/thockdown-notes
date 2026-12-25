@@ -15,7 +15,7 @@ import type { EditorAdapter, EditorBindings, EditorSelectionState } from '../edi
 import type { EditorRuntimeMetrics } from '../editor/EditorTypography'
 import { monoFontFamily } from '@thockdown/visualizer/visualizer/visualizerFonts'
 import type { UseNoteSnapshotsResult } from '../editor/useNoteSnapshots'
-import { resolvePreviewEdgePaddingPx } from '../exportStyles'
+import { resolvePreviewEdgePaddingPx } from '../editor/previewEdgePadding'
 import type { NoteSummary } from '../shared/noteLifecycle'
 import type { ChapterEntry } from '../shared/chapters'
 import { ChapterBar } from '../chapters/ChapterBar'

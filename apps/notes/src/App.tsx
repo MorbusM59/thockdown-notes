@@ -14,9 +14,7 @@ import { IS_LINUX_DESKTOP } from './shared/platform'
 import { useTypographyWheel } from './editorSection/typographyWheel'
 import { installScrollTrackTokens, scrollTrackSizeFor } from '@thockdown/interaction/scrollTrackGeometry'
 import { flushSync } from 'react-dom'
-import { renderToStaticMarkup } from 'react-dom/server'
 import type { CSSProperties, DragEvent, KeyboardEvent, MouseEvent, PointerEvent, SetStateAction } from 'react'
-import ReactMarkdown from 'react-markdown'
 import { ColorPickerRow } from './colorPicker/ColorPickerRow'
 import { SidebarOptionsPanel } from './sidebar/SidebarOptionsPanel'
 import { AudioControls } from './components/AudioControls'
@@ -78,8 +76,7 @@ import { DragLayer } from '@thockdown/interaction/DragLayer'
 import { DEFAULT_TOOLTIP_SETTINGS, sanitizeTooltipSettings, type TooltipSettings } from './shared/tooltipSettings'
 import { useWindowDragRegion } from './window/useWindowDragRegion'
 import './App.css'
-import { buildExportCss, type ExportViewStyle } from './exportStyles'
-import { exportPageScript } from './exportTableFit'
+import type { ExportViewStyle } from './exportStyles'
 import {
   typingSoundManager,
 } from './sound/TypingSoundManager'
@@ -265,12 +262,6 @@ import {
 } from '@thockdown/look/uiTypography'
 import { getActiveSectionHandle, sectionViewOf, type SectionHandle, type SectionView } from './editorSection/sectionRegistry'
 import type { TextDecorationFormat } from './editor/ToolbarTransforms'
-import {
-  createPreviewMarkdownComponents,
-  PREVIEW_MARKDOWN_REMARK_PLUGINS,
-  PREVIEW_MARKDOWN_NOOP_NAVIGATE,
-  previewUrlTransform,
-} from './editor/PreviewMarkdown'
 import { setRemoteImagesAllowed, useRemoteImagesAllowed } from './shared/remoteImages'
 import { isImageFile, type NoteImageUse } from './shared/images'
 import { storeImageSources } from './shared/storedImages'
@@ -4090,35 +4081,10 @@ function App() {
   }, [getActiveSection, noteDocuments, notes])
 
   const buildExportHtmlContent = useCallback(async (markdownText: string, title: string) => {
-    const exportCss = await buildExportCss(viewStyle as ExportViewStyle, viewFontSize, viewSpacing, viewLetterSpacingEm)
-
-    const markdownHtml = renderToStaticMarkup(
-      <div className="pdf-exporter-page">
-        <div className={`pdf-exporter-markdown-preview markdown-preview style-${viewStyle}`}>
-          <ReactMarkdown
-            remarkPlugins={PREVIEW_MARKDOWN_REMARK_PLUGINS}
-            components={createPreviewMarkdownComponents(PREVIEW_MARKDOWN_NOOP_NAVIGATE, PREVIEW_MARKDOWN_NOOP_NAVIGATE)}
-            urlTransform={previewUrlTransform}
-          >
-            {markdownText}
-          </ReactMarkdown>
-        </div>
-      </div>,
-    )
-
-    return `<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-${renderToStaticMarkup(<title>{title}</title>)}
-<base href="${document.location.href}">
-<style>${exportCss}</style>
-</head>
-<body>
-${markdownHtml}
-<script>${exportPageScript()}</script>
-</body>
-</html>`
+    // Loaded by the first export: with it come React's server renderer and the
+    // export's styles, which nothing else in the app uses.
+    const { buildExportHtml } = await import('./exportHtml')
+    return buildExportHtml(markdownText, title, { viewStyle: viewStyle as ExportViewStyle, viewFontSize, viewSpacing, viewLetterSpacingEm })
   }, [viewFontSize, viewSpacing, viewLetterSpacingEm, viewStyle])
 
   const refreshNotesRef = useRef<() => Promise<void>>(async () => {})

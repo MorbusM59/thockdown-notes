@@ -1,0 +1,58 @@
+// The page a PDF export prints: the note rendered to static HTML with the
+// view's own styles written into it. Imported on demand by the export
+// (App.tsx), never statically: React's server renderer and the export's styles
+// are parsed at every start otherwise, for a step most sessions never take.
+
+import { renderToStaticMarkup } from 'react-dom/server'
+import ReactMarkdown from 'react-markdown'
+import {
+  createPreviewMarkdownComponents,
+  PREVIEW_MARKDOWN_NOOP_NAVIGATE,
+  PREVIEW_MARKDOWN_REMARK_PLUGINS,
+  previewUrlTransform,
+} from './editor/PreviewMarkdown'
+import { buildExportCss, type ExportFontSize, type ExportSpacing, type ExportViewStyle } from './exportStyles'
+import { exportPageScript } from './exportTableFit'
+
+export interface ExportView {
+  viewStyle: ExportViewStyle
+  viewFontSize: ExportFontSize
+  viewSpacing: ExportSpacing
+  viewLetterSpacingEm: number
+}
+
+export async function buildExportHtml(
+  markdownText: string,
+  title: string,
+  { viewStyle, viewFontSize, viewSpacing, viewLetterSpacingEm }: ExportView,
+): Promise<string> {
+  const exportCss = await buildExportCss(viewStyle, viewFontSize, viewSpacing, viewLetterSpacingEm)
+
+  const markdownHtml = renderToStaticMarkup(
+    <div className="pdf-exporter-page">
+      <div className={`pdf-exporter-markdown-preview markdown-preview style-${viewStyle}`}>
+        <ReactMarkdown
+          remarkPlugins={PREVIEW_MARKDOWN_REMARK_PLUGINS}
+          components={createPreviewMarkdownComponents(PREVIEW_MARKDOWN_NOOP_NAVIGATE, PREVIEW_MARKDOWN_NOOP_NAVIGATE)}
+          urlTransform={previewUrlTransform}
+        >
+          {markdownText}
+        </ReactMarkdown>
+      </div>
+    </div>,
+  )
+
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+${renderToStaticMarkup(<title>{title}</title>)}
+<base href="${document.location.href}">
+<style>${exportCss}</style>
+</head>
+<body>
+${markdownHtml}
+<script>${exportPageScript()}</script>
+</body>
+</html>`
+}
