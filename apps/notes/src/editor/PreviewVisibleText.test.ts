@@ -7,7 +7,6 @@ import {
   appendProjectionNodes,
   createPreviewVisibleTextAccumulator,
   finishPreviewVisibleTextProjection,
-  projectionNeedsWholeDocumentParse,
 } from './PreviewVisibleText'
 import { buildPreviewVisibleTextProjection, mapVisibleOffsetToSourceOffset } from './PreviewVisibleText'
 import { buildDocumentFindHits, buildPreviewVisibleDocumentFindHits, findSnippetOf, findSourceMatches, findVisibleMatches, MAX_FIND_HITS, replaceMatches } from './FindReplaceEngine'
@@ -172,13 +171,6 @@ describe('a projection assembled from the block split\'s own windows', () => {
    * exactly as the range-tiling test does.
    */
   function expectChunkedMatchesWhole(markdown: string, label: string) {
-    // The one documented exception. A document with reference definitions is
-    // NOT assembled from windows -- the worker parses it whole -- so the
-    // property to hold here is that the detector says so, not that the
-    // chunked assembly happens to agree (it does not, and cannot).
-    if (projectionNeedsWholeDocumentParse(markdown)) {
-      throw new Error(`${label}: use expectNeedsWholeDocumentParse for a document with definitions`)
-    }
     const whole = buildPreviewVisibleTextProjection(markdown)
     for (const firstChunkLines of [1, 3, 7, 64]) {
       const accumulator = createPreviewVisibleTextAccumulator()
@@ -213,24 +205,7 @@ describe('a projection assembled from the block split\'s own windows', () => {
     expectChunkedMatchesWhole('A paragraph\n===\n\nAnother\n---\n\nEnd.\n', 'setext')
     expectChunkedMatchesWhole('> quoted\n> continued\nlazy tail\n\nOut.\n', 'lazy blockquote')
     expectChunkedMatchesWhole('- a\n- b\n\nText **bold** and `code` and [link](#x).\n\n', 'inline runs')
-    // Definitions are the exception, asserted as such below.
-  })
-
-  it('refuses to assemble a document whose references resolve document-wide', () => {
-    // `[ref]` is the word "ref" when the definition exists and the literal
-    // text "[ref]" when it does not, so a window parsed before reaching the
-    // definition projects text the reader never sees. Caught by this suite,
-    // not by reasoning: the projection was believed to have no document-wide
-    // dependency at all.
-    const withDefinition = 'See [ref] and [^fn].\n\nBody.\n\n[ref]: https://example.com\n\n[^fn]: A note.\n'
-    expect(projectionNeedsWholeDocumentParse(withDefinition)).toBe(true)
-    expect(buildPreviewVisibleTextProjection(withDefinition).visibleText).toContain('See ref and')
-
-    expect(projectionNeedsWholeDocumentParse('Plain text with [an inline link](#x).\n')).toBe(false)
-    expect(projectionNeedsWholeDocumentParse('# Heading\n\nBody.\n')).toBe(false)
-    // Conservative on purpose: a definition-shaped line inside a fence is not
-    // a definition, and costing a whole parse for it is the safe direction.
-    expect(projectionNeedsWholeDocumentParse('```\n[ref]: not really\n```\n')).toBe(true)
+    // Definitions: documentFactsWindows.test.ts.
   })
 
   it('matches on a randomized mixed corpus', () => {
@@ -245,8 +220,7 @@ describe('a projection assembled from the block split\'s own windows', () => {
       else if (roll < 0.72) out.push(`\`\`\`js\nconst x = ${i}\n\`\`\``)
       else if (roll < 0.8) out.push(`> quoted ${i}\n> more`)
       else if (roll < 0.88) out.push(`Setext ${i}\n===`)
-      // No reference definitions in this corpus: they are the documented
-      // exception and have their own case.
+      // No reference definitions in this corpus: documentFactsWindows.test.ts has them.
       else out.push(`| a | b |\n| - | - |\n| ${i} | ${i + 1} |`)
     }
     expectChunkedMatchesWhole(`${out.join('\n\n')}\n`, 'mixed corpus')

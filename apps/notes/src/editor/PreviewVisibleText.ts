@@ -106,10 +106,9 @@ export function createPreviewVisibleTextAccumulator(): PreviewVisibleTextAccumul
  * parse, which is why the two paths are the same code rather than two
  * implementations that have to agree.
  *
- * The projection has no document-wide dependency of its own -- unlike the
- * block split, which appends every link/footnote definition to every block --
- * so nodes can be appended in document order and the result is the same as a
- * single pass. `PreviewVisibleText.test.ts` holds that to an exact match
+ * Nodes can be appended in document order and the result is the same as a
+ * single pass, provided their references were resolved against the whole
+ * document's definitions (documentFactsWindows.ts). `PreviewVisibleText.test.ts` holds that to an exact match
  * against a whole-document parse at several chunk sizes rather than taking
  * this paragraph's word for it.
  */
@@ -185,43 +184,6 @@ export function finishPreviewVisibleTextProjection(
   accumulator: PreviewVisibleTextAccumulator,
 ): PreviewVisibleTextProjection {
   return { visibleText: accumulator.parts.join(''), segments: accumulator.segments }
-}
-
-/**
- * Whether this document has to be parsed WHOLE for its projection to be right.
- *
- * The projection can otherwise be assembled from the block split's own
- * windows, which is free -- the parse is already happening. There is exactly
- * one thing that breaks that, and it is not obvious enough to have been
- * reasoned out in advance; a test found it:
- *
- *   `[ref]` renders as the word "ref" if a `[ref]: url` definition exists
- *   ANYWHERE in the document, and as the literal text "[ref]" if it does
- *   not. A window parsed before it reaches the definition therefore projects
- *   different visible text than the whole document does -- so find would
- *   search "[ref]" where the reader sees "ref". Same for `[^fn]` footnotes.
- *
- * The test is deliberately CONSERVATIVE: it matches anything shaped like a
- * definition, including one inside a code fence, where remark would not treat
- * it as one. A false positive costs a whole-document parse for that note; a
- * false negative would silently project text the reader cannot see. Those are
- * not comparable, so the cheap side is the wrong side to be clever on.
- */
-const REFERENCE_DEFINITION_LINE = /^ {0,3}\[[^\]]*\]:/
-
-export function projectionNeedsWholeDocumentParse(markdown: string): boolean {
-  let lineStart = 0
-  while (lineStart <= markdown.length) {
-    let lineEnd = markdown.indexOf('\n', lineStart)
-    if (lineEnd === -1) lineEnd = markdown.length
-    // Only the first few characters can carry the shape, so this never slices
-    // a long line out to test it.
-    if (REFERENCE_DEFINITION_LINE.test(markdown.slice(lineStart, Math.min(lineEnd, lineStart + 256)))) {
-      return true
-    }
-    lineStart = lineEnd + 1
-  }
-  return false
 }
 
 export function buildPreviewVisibleTextProjection(markdown: string): PreviewVisibleTextProjection {

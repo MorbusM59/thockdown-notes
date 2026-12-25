@@ -21,12 +21,10 @@
 import type { PreviewBlockRange } from './PreviewBlockSplit'
 import { buildPreviewVisibleDocumentFindHits, findVisibleMatches, type FindMatching } from './FindReplaceEngine'
 import type { DocumentImage } from './DocumentImages'
-import { readDocumentFactsInWindows } from './documentFactsWindows'
+import { readDocumentFactsInWindows, type DocumentFactsInWindows } from './documentFactsWindows'
 import {
   finishPreviewVisibleTextProjection,
-  getPreviewVisibleTextProjection,
   hasPreviewVisibleTextProjection,
-  projectionNeedsWholeDocumentParse,
   rememberPreviewVisibleTextProjection,
 } from './PreviewVisibleText'
 import type {
@@ -72,7 +70,7 @@ function handleSplit(id: number, text: string): void {
   // lines reach the size of everything delivered so far.
   let batch: PreviewBlockRange[] = []
   let deliveredLines = 0
-  readFacts(text, (ranges) => {
+  const facts = readFacts(text, (ranges) => {
     batch = batch.length === 0 ? ranges : batch.concat(ranges)
     const reached = batch[batch.length - 1].rangeEndLine1
     if (deliveredLines === 0 || reached - deliveredLines >= deliveredLines) {
@@ -90,18 +88,20 @@ function handleSplit(id: number, text: string): void {
   const complete: DocumentFactsResponse = { kind: 'split', id, ranges: batch, done: true }
   workerScope.postMessage(complete)
 
-  // A document carrying reference definitions is projected by a whole parse
-  // of its own (projectionNeedsWholeDocumentParse), which the block map does
-  // not wait for: this builds it for the first find.
-  getPreviewVisibleTextProjection(text)
+  // For the first find. After the block map, which does not wait for it:
+  // the windows of a document with reference definitions are read again here.
+  rememberProjection(text, facts)
 }
 
-/** The one parse behind every fact: hands out the block ranges as they come and remembers the images and, where the windows can give it, the projection. */
-function readFacts(text: string, onRanges: (ranges: PreviewBlockRange[]) => void): void {
+/** The one parse behind every fact: hands out the block ranges as they come and remembers the images. */
+function readFacts(text: string, onRanges: (ranges: PreviewBlockRange[]) => void): DocumentFactsInWindows {
   const facts = readDocumentFactsInWindows(text, onRanges)
   rememberedImages = { text, images: facts.images }
-  if (projectionNeedsWholeDocumentParse(text)) return
-  rememberPreviewVisibleTextProjection(text, finishPreviewVisibleTextProjection(facts.projection))
+  return facts
+}
+
+function rememberProjection(text: string, facts: DocumentFactsInWindows): void {
+  rememberPreviewVisibleTextProjection(text, finishPreviewVisibleTextProjection(facts.projection()))
 }
 
 /**
@@ -111,8 +111,8 @@ function readFacts(text: string, onRanges: (ranges: PreviewBlockRange[]) => void
  * in windows (PROGRESSIVE_MAX_CHUNK_LINES).
  */
 function ensureProjection(text: string): void {
-  if (hasPreviewVisibleTextProjection(text) || projectionNeedsWholeDocumentParse(text)) return
-  readFacts(text, () => {})
+  if (hasPreviewVisibleTextProjection(text)) return
+  rememberProjection(text, readFacts(text, () => {}))
 }
 
 function handleFind(id: number, text: string, query: string, matching: FindMatching): void {

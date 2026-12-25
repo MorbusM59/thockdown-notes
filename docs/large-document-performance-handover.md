@@ -4222,6 +4222,9 @@ anywhere in the document, and as literal `[ref]` when it does not. A window
 parsed before reaching the definition therefore projects text the reader never
 sees — silently, since nothing else reads these coordinates. Same for `[^fn]`.
 
+(Superseded: `documentFactsWindows.ts` now reads such a document's windows a
+second time under its definitions, and the detector below is deleted.)
+
 So `projectionNeedsWholeDocumentParse` decides, by a line scan, before the
 loop runs. It is deliberately conservative: it matches a definition-shaped
 line inside a code fence too, where remark would not. A false positive costs
@@ -4309,5 +4312,7 @@ changed on this document's paths:
   page of cards on screen (`findSnippetOf`), and the text, canonical since it
   entered the editor, is not made so again.
 
-Left for a later session: notes with reference definitions are still parsed
-whole after each split, for their first find.
+- **A note with reference definitions is no longer parsed whole for its first
+  find.** Its block map comes from the windows as any other's; the visible text
+  is then read again only in the windows holding a bracket, each parsed under
+  all the note's definitions, and remembered like the rest.
