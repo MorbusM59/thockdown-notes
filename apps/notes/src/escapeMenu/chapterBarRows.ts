@@ -1,19 +1,18 @@
 // How many rows a mode's chapter bar takes in the slot it is drawn in.
 //
-// The bar holds three boxes: the player's vitals, the narration well and the
-// enemy's vitals. Both vitals boxes have one width (the widest stat of either,
-// EscapeMenuStatus.tsx), and the narration well is never narrower than that.
+// The narration has the top row to itself at every width. Under it stand the
+// player's and the enemy's vitals, which have one width (the widest stat of
+// either, EscapeMenuStatus.tsx):
 //
-//   1  player | narration | enemy
 //   2  narration, then player | enemy sharing the width
 //   3  narration, then enemy, then player, each on the full width
+//
+// A mode with no vitals to show has the narration's row alone.
 
-export type ChapterBarRows = 1 | 2 | 3
+export type ChapterBarRows = 2 | 3
 
 export function chapterBarRowsFor(availablePx: number, vitalsPx: number, gapPx: number): ChapterBarRows {
-  if (availablePx >= 3 * vitalsPx + 2 * gapPx) return 1
-  if (availablePx >= 2 * vitalsPx + gapPx) return 2
-  return 3
+  return availablePx >= 2 * vitalsPx + gapPx ? 2 : 3
 }
 
 export interface ChapterBarFit {

@@ -141,9 +141,11 @@ export function EscapeMenuChoicePreview({ detail }: { detail: EscapeMenuCellDeta
 }
 
 /**
- * The middle well pages through whole actions, newest first, and the
+ * The narration on top, the player's and the enemy's vitals under it.
+ *
+ * The narration pages through whole actions, newest first, and the
  * highlighted choice's preview, where it has one, is the page before them.
- * Horizontal scrolling remains available for a page wider than the well.
+ * Horizontal scrolling remains available for a page wider than the bar.
  */
 export function EscapeMenuChromeBarRow({ status, comparison, preview }: {
   status: EscapeMenuModeChrome
@@ -228,7 +230,6 @@ export function EscapeMenuChromeBarRow({ status, comparison, preview }: {
   return (
     <div className="chapter-bar-row" ref={row}>
       <div className="escape-menu-vitals-ruler" ref={ruler} aria-hidden="true"><div /></div>
-      {status.chapterReadouts && <ReadoutGroup side="leading" entries={status.chapterReadouts.leading} label="Player" />}
       <div className="chapter-tab-mode-shell chapter-narration-well">
         <div className={`chapter-bar-scroll-shell${strip.fadeClassName}`}>
           <div
@@ -245,6 +246,7 @@ export function EscapeMenuChromeBarRow({ status, comparison, preview }: {
           </div>
         </div>
       </div>
+      {chapterReadouts && <ReadoutGroup side="leading" entries={chapterReadouts.leading} label="Player" />}
       {chapterReadouts?.leading.length ? <ReadoutGroup side="trailing" entries={trailing} label="Enemy" /> : null}
     </div>
   )

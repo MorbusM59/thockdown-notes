@@ -146,10 +146,9 @@ therefore not shown anywhere right now** — the counter has the level, and
 where you are has no surface. Worth a decision when region actually means
 something mechanically; not worth reinstating a pill for.
 
-On the desktop the narration stands between the player's and the enemy's
-vitals, both one width, and is never narrower than either. A slot too narrow
-for the three puts the narration on top and shares the width below between the
-vitals; one too narrow for both vitals stacks narration, enemy, player
+On the desktop the narration has a row of its own at every width, with the
+player's and the enemy's vitals under it sharing the width. A slot too narrow
+for both stacks narration, enemy, player
 (`apps/notes/src/escapeMenu/chapterBarRows.ts`).
 
 Both rows below the editor are laid out on the TAG BAR's anatomy, one
@@ -2768,8 +2767,7 @@ placed at 5, 9 and 10 and the level advancing after ten.
      draws the narration, on the desktop in the chapter bar while the ring
      sits on the cell. It is dashed, having not happened, and is the page
      before the narration in the well's history, so the wheel reaches what it
-     covers. It takes the enemy's empty box where it needs the width. The
-     phone draws the same pills under the choice.
+     covers. The phone draws the same pills under the choice.
 
      **A glyph never makes a pill taller**: `.escape-menu-narration-icon`'s
      box is exactly one line of the text (`interaction.css`), so a pill with

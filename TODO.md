@@ -48,6 +48,7 @@
 - [x] **Mobile schedule: assign by MARKING a soundscape.** Built as PICKING UP: a long press on a soundscape picks it up without playing it, and every slot tap fills a slot with it until a tap on it puts it down (`SoundscapeControls`' `onPickPreset`, `ScheduleGrid.tsx`).
 - [ ] **Visualizer glaze: radial sources shake on the kick (Joe, 2026-10-31, "could").** The linear stacks are endless and take drift and snare pushes; the radial sources deliberately stay in place and only sway softly. A small shake on the kick tracker's hits is the one response Joe floated for them.
 
+- [ ] **ThockQuest's text-width metrics are out of date.** `apps/notes/src/escapeMenu/chapterBarMetrics.json` was measured in another interface font, with the strip at 492px; a run of `calibrateChapterBar.ts` on 2026-12-25 found the default font changed, the strip at 653px, and the width estimate up to 53% off for pills holding several icons. Recalibrate, fix the estimate for those, and revisit the ceilings in `choiceWidth.contract.test.ts`.
 
 ## Code flaw sweep (2026-12-23), worst first
 
