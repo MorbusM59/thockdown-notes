@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { connectToOutput, holdOutputAlone, outputContext } from '@thockdown/soundscape/audioOutputBus'
 import { volumeGain } from '@thockdown/audio/volumeLaw'
-import type { MusicSongEntry } from '../shared/audioPlayer'
+import type { ListedSong } from '../shared/audioPlayer'
 
 /** One local library file, with no queue, auto-advance or saved playback state. */
 export function useSongPreview(open: boolean, url: (path: string) => string, volume: number) {
@@ -12,7 +12,7 @@ export function useSongPreview(open: boolean, url: (path: string) => string, vol
     return () => current.current?.()
   }, [open])
 
-  const previewSong = useCallback((song: MusicSongEntry) => {
+  const previewSong = useCallback((song: ListedSong) => {
     if (!open) return
     current.current?.()
     const ctx = outputContext()

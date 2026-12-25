@@ -18,6 +18,7 @@ export const AUDIO_PLAYER_CHANNELS = {
   removeSong:           'audio-player:remove-song',
   nextSong:             'audio-player:next-song',
   getPool:              'audio-player:get-pool',
+  poolIsEmpty:          'audio-player:pool-is-empty',
   chooseSong:           'audio-player:choose-song',
   stepBackTo:           'audio-player:step-back-to',
   purgeSong:            'audio-player:purge-song',
@@ -123,6 +124,9 @@ export type MusicSongEntry = {
   embeddedTags?: EmbeddedTags;
 };
 
+/** A song as a list of songs holds it: without its sets, which only the song playing is asked for. */
+export type ListedSong = Omit<MusicSongEntry, 'setIds'>;
+
 export type IndexedMusicFile = Pick<MusicSongEntry, 'filePath' | 'title' | 'artist' | 'album' | 'durationSec' | 'embeddedTags'> & {
   /** The file is there but could not be read (locked by another program, a failing drive): its facts are unknown, not empty. */
   unread?: true;
@@ -152,9 +156,9 @@ export type AudioPlayerApi = {
   /** Add files and folders alike (a drop from the file manager), each folder searched through; returns the number of audio files found. */
   addPaths(slot: PlaylistSlot, paths: string[]): Promise<number>;
     /** Return all songs belonging to the given set. */
-  getPlaylist(slot: PlaylistSlot): Promise<MusicSongEntry[]>;
+  getPlaylist(slot: PlaylistSlot): Promise<ListedSong[]>;
     /** Add files to the given set. */
-  addSongs(slot: PlaylistSlot, filePaths: string[]): Promise<MusicSongEntry[]>;
+  addSongs(slot: PlaylistSlot, filePaths: string[]): Promise<void>;
   /** Remove a set's memberships and permanently purge songs with no remaining memberships. */
   clearPlaylist(slot: PlaylistSlot): Promise<void>;
   /** Take one song out of one set; a song left in no set leaves the library, as clearing a set does. */
@@ -168,7 +172,9 @@ export type AudioPlayerApi = {
    */
   nextSong(query: MusicPoolQuery, currentId: number | null): Promise<MusicSongEntry | null>;
   /** Every song in the pool `query` describes, in queue order (`shared/musicPool.ts`). */
-  getPool(query: MusicPoolQuery): Promise<MusicSongEntry[]>;
+  getPool(query: MusicPoolQuery): Promise<ListedSong[]>;
+  /** Whether no song is in the pool `query` describes. */
+  poolIsEmpty(query: MusicPoolQuery): Promise<boolean>;
   /**
    * A song chosen from the list (`musicPool.ts`'s `choose`): `id` goes to the
    * head and `currentId` back in as NEXT would put it. Returns the song, or
@@ -379,7 +385,9 @@ export const EMPTY_POOL_FILTER: MusicPoolFilter = { query: '', enabled: false };
  */
 /** What decides the pool: its sets, filter and tags, and the library choice narrowing it (an artist, album or folder; none when absent). */
 /** The pool: the sets, the filter, the tags every song must carry (each of its kind, `songTags.ts`), the play order and the library choice. */
-export type MusicPoolQuery = { slots: PlaylistSlot[]; filter: MusicPoolFilter; tags?: readonly PoolTag[]; mode?: PlayMode; choice?: LibraryChoice | null };
+export type MusicPoolQuery = { slots: PlaylistSlot[]; filter: MusicPoolFilter; tags?: readonly PoolTag[]; mode?: PlayMode; choice?: LibraryChoice | null;
+  /** Every copy of a recording rather than one: for a reader that applies a filter of its own (`poolQueue.ts`), since the copy left out may be the one it admits. */
+  everyCopy?: boolean };
 
 /** Whether the filter lets every song through: switched off, or with nothing to match. */
 export function poolFilterPassesAll(filter: MusicPoolFilter): boolean {
@@ -476,20 +484,30 @@ function poolSearchFor(query: string): { fields: PoolSearchField[]; terms: strin
   return { fields, terms };
 }
 
-export function createPoolFilterMatcher(filter: MusicPoolFilter): (song: Pick<MusicSongEntry, 'title' | 'artist' | 'album' | 'filePath'>) => boolean {
+type SearchedSong = Pick<MusicSongEntry, 'title' | 'artist' | 'album' | 'filePath'>
+type PoolSearchText = (song: SearchedSong, field: PoolSearchField) => string
+
+/** One field of a song as a filter searches it: as the lists show it, in lower case. */
+function poolSearchText(song: SearchedSong, field: PoolSearchField): string {
+  const text = field === 'path' ? song.filePath : field === 'title' ? songListTitleText(song) : songTagText(song[field]);
+  return text.toLowerCase();
+}
+
+/** `poolSearchText` kept per song, for a list filtered again with every letter typed. */
+export function rememberedPoolSearchText(): PoolSearchText {
+  const texts = new WeakMap<SearchedSong, Partial<Record<PoolSearchField, string>>>();
+  return (song, field) => {
+    let known = texts.get(song);
+    if (!known) texts.set(song, known = {});
+    return known[field] ??= poolSearchText(song, field);
+  };
+}
+
+export function createPoolFilterMatcher(filter: MusicPoolFilter, textOf: PoolSearchText = poolSearchText): (song: SearchedSong) => boolean {
   if (!filter.enabled) return () => true;
   const { fields, terms } = poolSearchFor(filter.query);
   if (terms.length === 0) return () => true;
-  return (song) => {
-    const textByField = {
-      artist: songTagText(song.artist),
-      album: songTagText(song.album),
-      title: songListTitleText(song),
-      path: song.filePath,
-    };
-    const searchableText = fields.map((field) => textByField[field].toLowerCase());
-    return terms.every((term) => searchableText.some((text) => text.includes(term)));
-  };
+  return (song) => terms.every((term) => fields.some((field) => textOf(song, field).includes(term)));
 }
 
 export function matchesPoolFilter(song: Pick<MusicSongEntry, 'title' | 'artist' | 'album' | 'filePath'>, filter: MusicPoolFilter): boolean {

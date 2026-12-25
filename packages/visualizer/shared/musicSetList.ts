@@ -1,4 +1,4 @@
-import { createPoolFilterMatcher, songAlbumText, songArtistText, songListTitleText, songPathParts, type MusicSongEntry } from '@thockdown/visualizer/shared/audioPlayer'
+import { createPoolFilterMatcher, rememberedPoolSearchText, songAlbumText, songArtistText, songListTitleText, songPathParts, type ListedSong } from '@thockdown/visualizer/shared/audioPlayer'
 
 /**
  * The SET LIST: one music set's songs, as the Music Library shows them in the
@@ -21,7 +21,7 @@ export function sanitizeMusicSetListGrouping(value: unknown): MusicSetListGroupi
     : DEFAULT_MUSIC_SET_LIST_GROUPING
 }
 
-export type MusicSetListDivider = { label: string; songs: MusicSongEntry[] }
+export type MusicSetListDivider = { label: string; songs: ListedSong[] }
 
 /** A subsection: `key` is unique (a folder's whole path), `label` is what the heading shows. */
 export type MusicSetListGroup = { key: string; label: string; dividers: MusicSetListDivider[] }
@@ -54,24 +54,32 @@ function bucket<T>(items: readonly T[], keyOf: (item: T) => string): Map<string,
   return buckets
 }
 
-/** The songs matching `query` (the visualizer's pool-filter syntax), grouped for the set list. */
-export function groupMusicSetList(songs: readonly MusicSongEntry[], grouping: MusicSetListGrouping, query: string): MusicSetListGroup[] {
-  const matches = createPoolFilterMatcher({ query, enabled: true })
-  const titles = new Map<MusicSongEntry, string>()
-  const shown = songs.filter(matches)
-  for (const song of shown) titles.set(song, songListTitleText(song))
-  const byTitle = (a: MusicSongEntry, b: MusicSongEntry) => collator.compare(titles.get(a)!, titles.get(b)!)
+/** A set's songs made ready to be listed: by title, with what a filter reads of each kept from one letter to the next. */
+export type MusicSetSongs = { songs: readonly ListedSong[]; textOf: ReturnType<typeof rememberedPoolSearchText> }
 
-  const groupKey = grouping === 'folder' ? (song: MusicSongEntry) => folderOf(song.filePath) : songArtistText
+export function musicSetSongs(songs: readonly ListedSong[]): MusicSetSongs {
+  return {
+    songs: songs.map((song) => ({ song, title: songListTitleText(song) }))
+      .sort((a, b) => collator.compare(a.title, b.title))
+      .map(({ song }) => song),
+    textOf: rememberedPoolSearchText(),
+  }
+}
+
+/** The songs matching `query` (the visualizer's pool-filter syntax), grouped for the set list. */
+export function groupMusicSetList({ songs, textOf }: MusicSetSongs, grouping: MusicSetListGrouping, query: string): MusicSetListGroup[] {
+  const shown = songs.filter(createPoolFilterMatcher({ query, enabled: true }, textOf))
+  const groupKey = grouping === 'folder' ? (song: ListedSong) => folderOf(song.filePath) : songArtistText
   const dividerKey = grouping === 'folder'
-    ? (song: MusicSongEntry) => extensionOf(song.filePath) || 'no file type'
+    ? (song: ListedSong) => extensionOf(song.filePath) || 'no file type'
     : songAlbumText
 
+  // Grouping keeps the songs' order, so each divider's are by title already.
   const groups: MusicSetListGroup[] = [...bucket(shown, groupKey)].map(([key, members]) => ({
     key,
     label: grouping === 'folder' ? lastFolderLevel(key) : key,
     dividers: [...bucket(members, dividerKey)]
-      .map(([label, dividerSongs]) => ({ label, songs: dividerSongs.sort(byTitle) }))
+      .map(([label, dividerSongs]) => ({ label, songs: dividerSongs }))
       .sort((a, b) => collator.compare(a.label, b.label)),
   }))
   return groups.sort((a, b) => collator.compare(a.label, b.label) || collator.compare(a.key, b.key))

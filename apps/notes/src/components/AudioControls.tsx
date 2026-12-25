@@ -221,6 +221,8 @@ export const AudioControls = memo(function AudioControls({
   const [isPlaying, setIsPlaying] = useState(false)
   const [currentSong, setCurrentSong] = useState<MusicSongEntry | null>(null)
   const [counts, setCounts] = useState<PlaylistCountsResult>(emptyPlaylistCounts)
+  /** The counts as last read; null until the first read, when `counts` says nothing about the library. */
+  const countsRef = useRef<PlaylistCountsResult | null>(null)
   const activeSlotsRef = useRef(activeSlots)
   activeSlotsRef.current = activeSlots
   // THE CUE: where a song that is not playing starts when it is next played.
@@ -255,7 +257,11 @@ export const AudioControls = memo(function AudioControls({
     void window.thockdownAudioPlayer?.setSongTags(songId, [...tags]).then(setSongTagPairs)
   }, [])
   useEffect(() => {
-    void window.thockdownAudioPlayer?.getSongTags().then(setSongTagPairs)
+    if (countsRef.current === null) return
+    // The same tags keep their identity: new ones make every list read the pool again.
+    void window.thockdownAudioPlayer?.getSongTags().then((next) => {
+      setSongTagPairs((current) => (JSON.stringify(current) === JSON.stringify(next) ? current : next))
+    })
   }, [counts])
   const songTags = useMemo<SongTags | null>(() => {
     if (songTagPairs === null) return null
@@ -305,7 +311,6 @@ export const AudioControls = memo(function AudioControls({
   // the rule is applied here, against the counts before and after, and
   // nowhere else. The first read (on mount) has no "before": it only takes
   // the empty sets out of what the last session left active.
-  const countsRef = useRef<PlaylistCountsResult | null>(null)
   const onActiveSlotsChangeRef = useRef(onActiveSlotsChange)
   onActiveSlotsChangeRef.current = onActiveSlotsChange
   const refreshCountsRef = useRef(async () => {
@@ -685,12 +690,12 @@ export const AudioControls = memo(function AudioControls({
    * scheduled run is heard) is played as given: the song playing belongs to
    * the pool while it plays, and the next song comes from the pool as usual.
    */
-  const playFromPool = useCallback(async (id: number, entry?: MusicSongEntry) => {
+  const playFromPool = useCallback(async (id: number) => {
     if (isCrossingSongRef.current || currentSongRef.current?.id === id) return
     isCrossingSongRef.current = true
     try {
       const song = await window.thockdownAudioPlayer?.chooseSong(playedPool(), currentSongRef.current?.id ?? null, id)
-        ?? entry ?? await window.thockdownAudioPlayer?.getSongById(id)
+        ?? await window.thockdownAudioPlayer?.getSongById(id)
       tracePool(() => `pick #${id} (playing ${traceSong(currentSongRef.current)}, ${poolQueryText()}): ${traceSong(song)}`)
       if (!song) return
       try {
@@ -813,13 +818,13 @@ export const AudioControls = memo(function AudioControls({
     const customTags = songTags ? [...songTags.bySong.get(song.id) ?? []] : song.customTags
     if (createPoolMatcher(query)({ ...song, customTags })) return
     void (async () => {
-      const pool = await window.thockdownAudioPlayer?.getPool(query) ?? []
+      const isPoolEmpty = await window.thockdownAudioPlayer?.poolIsEmpty(query) ?? true
       // Read now: the pause that comes with a run's end falls between the change and this answer.
       const playing = isPlayingRef.current
       const stillPlaying = currentSongRef.current?.id === song.id
-      tracePool(() => `follow: ${traceSong(song)} (artist ${JSON.stringify(song.artist)}, album ${JSON.stringify(song.album)}) is outside the pool (${poolQueryText()}); pool ${pool.length}, ${pool.length === 0 ? 'empty: nothing done' : !stillPlaying ? 'song changed meanwhile: nothing done' : playing ? 'moving on' : 'letting it go (paused)'}`)
+      tracePool(() => `follow: ${traceSong(song)} (artist ${JSON.stringify(song.artist)}, album ${JSON.stringify(song.album)}) is outside the pool (${poolQueryText()}); pool ${isPoolEmpty ? 'empty: nothing done' : !stillPlaying ? 'song changed meanwhile: nothing done' : playing ? 'moving on' : 'letting it go (paused)'}`)
       if (!stillPlaying) return
-      if (pool.length === 0) {
+      if (isPoolEmpty) {
         if (scheduleRef.current.heard) pauseMusic(FADE_LONG_SEC)
         return
       }
@@ -1065,7 +1070,7 @@ export const AudioControls = memo(function AudioControls({
   // now-playing strip (sound/nowPlaying.ts). Through the ref, so the action
   // published once stays current.
   const publishedJumpSong = useCallback((direction: -1 | 1) => { void mediaActionsRef.current.jumpSong(direction) }, [])
-  const publishedPlayFromPool = useCallback((id: number, entry?: MusicSongEntry) => { void mediaActionsRef.current.playFromPool(id, entry) }, [])
+  const publishedPlayFromPool = useCallback((id: number) => { void mediaActionsRef.current.playFromPool(id) }, [])
   const publishedSelectSlot = useCallback((slot: PlaylistSlot, selection: SetSelection) => {
     void mediaActionsRef.current.selectSlot(slot, selection)
   }, [])
@@ -1112,15 +1117,15 @@ export const AudioControls = memo(function AudioControls({
   // every commit: the wrong kind for the play order, or no song of the active sets under it.
   useEffect(() => {
     const choice = libraryChoice
-    if (!choice) return
+    if (!choice || countsRef.current === null) return
     if (!libraryChoiceFitsPlayMode(choice, playMode)) {
       tracePool(() => `choice ${JSON.stringify(choice)} dropped: it does not fit the play order ${playMode}`)
       narrowPool(null)
       return
     }
     let current = true
-    void window.thockdownAudioPlayer?.getPool({ slots: activeSlots, filter: { query: '', enabled: false }, mode: playMode, choice }).then((pool) => {
-      if (current && pool.length === 0 && choiceRef.current === choice) {
+    void window.thockdownAudioPlayer?.poolIsEmpty({ slots: activeSlots, filter: EMPTY_POOL_FILTER, mode: playMode, choice }).then((isPoolEmpty) => {
+      if (current && isPoolEmpty && choiceRef.current === choice) {
         tracePool(() => `choice ${JSON.stringify(choice)} dropped: no song of the active sets under it`)
         narrowPool(null)
       }

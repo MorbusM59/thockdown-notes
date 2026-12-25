@@ -1272,7 +1272,7 @@ function registerIpcHandlers() {
     },
     addSongs: async (_event, slot: PlaylistSlot, filePaths: string[]) => {
       const indexedFiles = await indexMusicPaths(filePaths)
-      return databaseService!.addMusicSongs(slot, indexedFiles)
+      databaseService!.addMusicSongs(slot, indexedFiles)
     },
     getSongTags: async () => databaseService!.getMusicSongTags(),
     setSongTags: async (_event, id: number, tags: string[]) => databaseService!.setMusicSongTags(id, tags),
@@ -1291,6 +1291,7 @@ function registerIpcHandlers() {
     getPool: async (_event, query: MusicPoolQuery) => {
       return databaseService!.getMusicPool(query);
     },
+    poolIsEmpty: async (_event, query: MusicPoolQuery) => databaseService!.isMusicPoolEmpty(query),
     chooseSong: async (_event, query: MusicPoolQuery, currentId: number | null, id: number) => {
       return databaseService!.chooseMusicSong(query, currentId, id);
     },

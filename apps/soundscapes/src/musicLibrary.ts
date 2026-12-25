@@ -652,10 +652,20 @@ function pooledId(pool: readonly MusicSongEntry[], catalog: MusicCatalog, songId
   return (key !== null && pool.find((entry) => twinKeyOf(entry) === key)?.id) || songId;
 }
 
-/** Every catalog song with its place in the mix; a song not placed yet comes last. */
-export function libraryOf(catalog: MusicCatalog, rotation: MusicRotation): MusicSongEntry[] {
+/** `songs` with their places in the mix; a song not placed yet comes last. */
+export function libraryOf(songs: readonly CatalogSong[], rotation: MusicRotation): MusicSongEntry[] {
   const dues = new Map(rotation.map((entry) => [entry.id, entry.due]));
-  return catalog.songs.map((song) => ({ ...song, due: dues.get(song.id) ?? Number.POSITIVE_INFINITY }));
+  return songs.map((song) => ({ ...song, due: dues.get(song.id) ?? Number.POSITIVE_INFINITY }));
+}
+
+/** Every song the active sets, the filter, the tags and the library choice admit. */
+function admittedBy(catalog: MusicCatalog): CatalogSong[] {
+  const inPool = createPoolMatcher({ slots: catalog.activeSetIds, filter: catalog.filter });
+  const choice = catalog.libraryChoice;
+  return catalog.songs.filter(song => {
+    if (!inPool(song) || (catalog.tagFilters?.length && !matchesTags(song, catalog.tagFilters))) return false;
+    return !choice || matchesLibraryChoice(song, choice);
+  });
 }
 
 /**
@@ -670,12 +680,7 @@ const poolMembers = new WeakMap<MusicCatalog, CatalogSong[]>();
 function membersOf(catalog: MusicCatalog): CatalogSong[] {
   const cached = poolMembers.get(catalog);
   if (cached) return cached;
-  const inPool = createPoolMatcher({ slots: catalog.activeSetIds, filter: catalog.filter });
-  const choice = catalog.libraryChoice;
-  const matches = catalog.songs.filter(song => {
-    if (!inPool(song) || (catalog.tagFilters?.length && !matchesTags(song, catalog.tagFilters))) return false;
-    return !choice || matchesLibraryChoice(song, choice);
-  });
+  const matches = admittedBy(catalog);
   const members = catalog.playMode === 'folder' ? matches : oneEntryPerRecording(matches);
   poolMembers.set(catalog, members);
   return members;
@@ -687,10 +692,14 @@ let lastPool: { catalog: MusicCatalog; rotation: MusicRotation; pool: MusicSongE
 /** The pool in queue order: the active sets' songs that pass the filter, as the play mode orders them. */
 export function poolOf(catalog: MusicCatalog, rotation: MusicRotation): MusicSongEntry[] {
   if (lastPool && lastPool.catalog === catalog && lastPool.rotation === rotation) return lastPool.pool;
-  const dues = new Map(rotation.map((entry) => [entry.id, entry.due]));
-  const pool = queueOrder(membersOf(catalog).map((song) => ({ ...song, due: dues.get(song.id) ?? Number.POSITIVE_INFINITY })), catalog.playMode);
+  const pool = queueOrder(libraryOf(membersOf(catalog), rotation), catalog.playMode);
   lastPool = { catalog, rotation, pool };
   return pool;
+}
+
+/** The pool as `poolOf` orders it, with every copy of a recording (`MusicPoolQuery.everyCopy`). */
+export function poolWithEveryCopy(catalog: MusicCatalog, rotation: MusicRotation): MusicSongEntry[] {
+  return queueOrder(libraryOf(admittedBy(catalog), rotation), catalog.playMode);
 }
 
 /**
@@ -754,7 +763,7 @@ export function adjacentGroup(catalog: MusicCatalog, rotation: MusicRotation, cu
 export function chooseSong(catalog: MusicCatalog, rotation: MusicRotation, currentId: number | null, songId: number): RotationMove {
   const pool = poolOf(catalog, rotation);
   const move = applied(choose(pool, catalog.playMode, pooledId(pool, catalog, currentId), pooledId(pool, catalog, songId)!), rotation);
-  return move.song ? move : { ...move, song: libraryOf(catalog, rotation).find((song) => song.id === songId) ?? null };
+  return move.song ? move : { ...move, song: libraryOf(catalog.songs.filter((song) => song.id === songId), rotation)[0] ?? null };
 }
 
 /** PREVIOUS: the rotation once `currentId` was interrupted to go back to `previousId` (`musicPool.ts`'s `stepBack`). */

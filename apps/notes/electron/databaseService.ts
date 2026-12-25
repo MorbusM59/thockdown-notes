@@ -73,6 +73,7 @@ import type {
   IndexedMusicFile,
   MusicPoolQuery,
   MusicSet,
+  ListedSong,
   MusicSongEntry,
   PlaylistSlot,
   PlaylistCountsResult,
@@ -89,6 +90,9 @@ function songTagsOf(stored: unknown): { customTags?: string[] } {
   const customTags = sanitizeTags(parsed);
   return customTags.length ? { customTags } : {};
 }
+
+/** A row of `music_songs`, its tags still as stored. */
+type PoolRow = Omit<ListedSong, 'customTags' | 'embeddedTags'> & Record<string, unknown>
 
 /** A stored `embeddedTags` column (the file's genre, subgenre, mood and grouping) as the song entry's field: absent when it has none. */
 function fileTagsOf(stored: unknown): { embeddedTags?: MusicSongEntry['embeddedTags'] } {
@@ -3482,11 +3486,17 @@ export class DatabaseService {
   private rowToSongEntry(row: Record<string, unknown>): MusicSongEntry {
     const storedSetIds = row['setIds'];
     return {
-      id:           row['id'] as number,
-      filePath:     row['filePath'] as string,
+      ...this.rowToListedSong(row),
       setIds:       typeof storedSetIds === 'string'
         ? storedSetIds.split(',').map(Number).filter(isPlaylistSlot)
         : [],
+    };
+  }
+
+  private rowToListedSong(row: Record<string, unknown>): ListedSong {
+    return {
+      id:           row['id'] as number,
+      filePath:     row['filePath'] as string,
       due:          row['due'] as number,
       likes:        row['likes'] as number,
       title:        row['title'] as string,
@@ -3498,11 +3508,11 @@ export class DatabaseService {
     };
   }
 
-  private musicSongSelectColumns(alias = 'music_songs'): string {
-    return `${alias}.*,
+  private musicSongSelectColumns(): string {
+    return `music_songs.*,
       COALESCE((
         SELECT GROUP_CONCAT(setId)
-        FROM (SELECT setId FROM music_set_songs WHERE songId = ${alias}.id ORDER BY setId)
+        FROM (SELECT setId FROM music_set_songs WHERE songId = music_songs.id ORDER BY setId)
       ), '') AS setIds`;
   }
 
@@ -3605,15 +3615,15 @@ export class DatabaseService {
     return this.getMusicSets();
   }
 
-  getMusicPlaylist(slot: PlaylistSlot): MusicSongEntry[] {
+  getMusicPlaylist(slot: PlaylistSlot): ListedSong[] {
     const db = this.requireDb();
     const rows = db.prepare(
-      `SELECT ${this.musicSongSelectColumns()}
+      `SELECT *
        FROM music_songs
        WHERE id IN (SELECT songId FROM music_set_songs WHERE setId = ?)
        ORDER BY due ASC, id ASC`
     ).all(slot) as Record<string, unknown>[];
-    return rows.map((r) => this.rowToSongEntry(r));
+    return rows.map((r) => this.rowToListedSong(r));
   }
 
   getMusicSongById(id: number): MusicSongEntry | null {
@@ -3624,7 +3634,7 @@ export class DatabaseService {
     return row ? this.rowToSongEntry(row) : null;
   }
 
-  addMusicSongs(slot: PlaylistSlot, indexedFiles: IndexedMusicFile[]): MusicSongEntry[] {
+  addMusicSongs(slot: PlaylistSlot, indexedFiles: IndexedMusicFile[]): void {
     const db = this.requireDb();
     const songs = indexedFiles.filter(({ filePath }) =>
       AUDIO_EXTENSIONS.has(path.extname(filePath).toLowerCase()),
@@ -3648,7 +3658,6 @@ export class DatabaseService {
     });
     tx();
     this.settleMusicQueue();
-    return this.getMusicPlaylist(slot);
   }
 
   clearMusicPlaylist(slot: PlaylistSlot): void {
@@ -3697,52 +3706,65 @@ export class DatabaseService {
   }
 
   /**
-   * THE POOL, in queue order (`shared/musicPool.ts`), as rows with their
-   * entries: the songs of the active slots that pass the filter and carry
-   * every Thockdown Tag the query names (`shared/songTags.ts`), under the
-   * library choice it names when that fits the play order. The ONE
-   * definition of which songs are in it: the next song, the list the
-   * visualizer draws and a chosen song all read it. It searches title,
-   * artist and album tags, so the filter is applied here rather than in SQL;
-   * with no filter nothing is tested. The pool comes back in the query's play
-   * order (`musicPool.ts`'s `queueOrder`).
+   * THE POOL (`shared/musicPool.ts`): the songs of the active slots that pass
+   * the filter and carry every Thockdown Tag the query names
+   * (`shared/songTags.ts`), under the library choice it names when that fits
+   * the play order. The ONE definition of which songs are in it: the next
+   * song, the list the visualizer draws and a chosen song all read it. It
+   * searches title, artist and album tags, so the filter is applied here
+   * rather than in SQL; with no filter nothing is tested. Lowest due first;
+   * the other play orders are `queueOrder`'s.
    */
-  private musicPool(query: MusicPoolQuery): MusicSongEntry[] {
+  private *poolRows(query: MusicPoolQuery): Generator<PoolRow> {
     const slots = query.slots.filter(isPlaylistSlot);
-    if (slots.length === 0) return [];
+    if (slots.length === 0) return;
     const filter = sanitizePoolFilter(query.filter);
-    const placeholders = slots.map(() => '?').join(',');
-    const rows = this.requireDb().prepare(
-      `SELECT ${this.musicSongSelectColumns()}
-       FROM music_songs
-       WHERE id IN (
-         SELECT songId FROM music_set_songs WHERE setId IN (${placeholders})
-       )
-       ORDER BY due ASC, id ASC`
-    ).all(...slots) as Record<string, unknown>[];
-    const songs = rows.map((row) => this.rowToSongEntry(row));
     const matches = poolFilterPassesAll(filter) ? null : createPoolFilterMatcher(filter);
     const tags = sanitizePoolTags(query.tags);
-    const mode = sanitizePlayMode(query.mode);
     const named = sanitizeLibraryChoice(query.choice);
-    const choice = named && libraryChoiceFitsPlayMode(named, mode) ? named : null;
-    const admitted = matches || tags.length || choice
-      ? songs.filter((song) => (!matches || matches(song)) && carriesPoolTags(song, tags) && (!choice || matchesLibraryChoice(song, choice)))
-      : songs;
+    const choice = named && libraryChoiceFitsPlayMode(named, sanitizePlayMode(query.mode)) ? named : null;
+    const rows = this.requireDb().prepare(
+      `SELECT *
+       FROM music_songs
+       WHERE id IN (
+         SELECT songId FROM music_set_songs WHERE setId IN (${slots.map(() => '?').join(',')})
+       )
+       ORDER BY due ASC, id ASC`
+    ).iterate(...slots) as IterableIterator<PoolRow>;
+    for (const row of rows) {
+      if (matches && !matches(row)) continue;
+      if (choice && !matchesLibraryChoice(row, choice)) continue;
+      if (tags.length > 0 && !carriesPoolTags(this.rowToListedSong(row), tags)) continue;
+      yield row;
+    }
+  }
+
+  /** The pool's songs for a move through the queue, which reads neither their tags nor their sets. */
+  private queuedSongs(query: MusicPoolQuery): PoolRow[] {
+    const songs = [...this.poolRows(query)];
     // One entry per recording, as on the phone; folder order plays every file where it lies.
-    return queueOrder(mode === 'folder' ? admitted : oneEntryPerRecording(admitted), mode);
+    return sanitizePlayMode(query.mode) === 'folder' ? songs : oneEntryPerRecording(songs);
   }
 
   /** `songId` as `pool` holds it: a copy left out of the pool stands as the copy that is in (`twinKeyOf`). */
-  private pooledId(pool: readonly MusicSongEntry[], songId: number | null): number | null {
+  private pooledId(pool: readonly PoolRow[], songId: number | null): number | null {
     if (songId === null || pool.some((song) => song.id === songId)) return songId;
-    const row = this.requireDb().prepare(`SELECT ${this.musicSongSelectColumns()} FROM music_songs WHERE id = ?`).get(songId) as Record<string, unknown> | undefined;
-    const key = row ? twinKeyOf(this.rowToSongEntry(row)) : null;
+    const row = this.requireDb().prepare('SELECT * FROM music_songs WHERE id = ?').get(songId) as PoolRow | undefined;
+    const key = row ? twinKeyOf(row) : null;
     return (key !== null && pool.find((song) => twinKeyOf(song) === key)?.id) || songId;
   }
 
-  getMusicPool(query: MusicPoolQuery): MusicSongEntry[] {
-    return this.musicPool(query);
+  /** The pool in the query's play order (`musicPool.ts`'s `queueOrder`), for the views that list it. */
+  getMusicPool(query: MusicPoolQuery): ListedSong[] {
+    const songs = Array.from(this.poolRows(query), (row) => this.rowToListedSong(row));
+    const mode = sanitizePlayMode(query.mode);
+    return queueOrder(mode === 'folder' || query.everyCopy ? songs : oneEntryPerRecording(songs), mode);
+  }
+
+  isMusicPoolEmpty(query: MusicPoolQuery): boolean {
+    // A `for` rather than one `next()`: leaving it closes the statement, which would keep the database busy.
+    for (const _ of this.poolRows(query)) return false;
+    return true;
   }
 
   private writeDues(changes: DueChanges): void {
@@ -3754,6 +3776,7 @@ export class DatabaseService {
   /** Dues for the songs that have none (`musicPool.ts`'s `settleDues`): run on open and after songs are added. */
   settleMusicQueue(): void {
     const db = this.requireDb();
+    if (!db.prepare('SELECT 1 FROM music_songs WHERE due IS NULL LIMIT 1').get()) return;
     db.transaction(() => {
       const library = db.prepare('SELECT id, likes, due FROM music_songs').all() as Array<{ id: number; likes: number; due: number | null }>;
       this.writeDues(settleDues(library));
@@ -3764,10 +3787,10 @@ export class DatabaseService {
   nextMusicSong(query: MusicPoolQuery, currentId: number | null): MusicSongEntry | null {
     let song: MusicSongEntry | null = null;
     this.requireDb().transaction(() => {
-      const pool = this.musicPool(query);
+      const pool = this.queuedSongs(query);
       const move = advance(pool, sanitizePlayMode(query.mode), this.pooledId(pool, currentId));
       this.writeDues(move.changes);
-      song = move.song;
+      song = move.song && this.getMusicSongById(move.song.id);
     })();
     return song;
   }
@@ -3776,10 +3799,10 @@ export class DatabaseService {
   chooseMusicSong(query: MusicPoolQuery, currentId: number | null, id: number): MusicSongEntry | null {
     let song: MusicSongEntry | null = null;
     this.requireDb().transaction(() => {
-      const pool = this.musicPool(query);
+      const pool = this.queuedSongs(query);
       const move = choose(pool, sanitizePlayMode(query.mode), this.pooledId(pool, currentId), id);
       this.writeDues(move.changes);
-      song = move.song;
+      song = move.song && this.getMusicSongById(move.song.id);
     })();
     return song;
   }
@@ -3787,7 +3810,7 @@ export class DatabaseService {
   /** PREVIOUS (`musicPool.ts`'s `stepBack`). */
   stepBackMusicQueue(query: MusicPoolQuery, currentId: number | null, previousId: number): void {
     this.requireDb().transaction(() => {
-      const pool = this.musicPool(query);
+      const pool = this.queuedSongs(query);
       this.writeDues(stepBack(pool, sanitizePlayMode(query.mode), this.pooledId(pool, currentId), previousId));
     })();
   }

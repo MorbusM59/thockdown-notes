@@ -43,6 +43,7 @@ import {
   moveSet,
   namedSong,
   poolOf,
+  poolWithEveryCopy,
   purgeSet,
   removeFromSet,
   holdSources,
@@ -257,9 +258,15 @@ function writeCatalog(): void {
 const SCAN_SHOW_MS = 250
 const SCAN_WRITE_MS = 1000
 
+/** The entry last made, handed out again while the song and its place are the same: a new one reads as a change of song. */
+let lastEntry: { song: MusicCatalog['songs'][number]; entry: MusicSongEntry } | null = null
+
 function entryOf(songId: number | null): MusicSongEntry | null {
-  if (songId === null) return null
-  return libraryOf(catalog, rotation).find((song) => song.id === songId) ?? null
+  const song = songId === null ? undefined : catalog.songs.find((each) => each.id === songId)
+  if (!song) return null
+  const due = rotation.find((each) => each.id === songId)?.due ?? Number.POSITIVE_INFINITY
+  if (lastEntry?.song !== song || lastEntry.entry.due !== due) lastEntry = { song, entry: { ...song, due } }
+  return lastEntry.entry
 }
 
 /** The folders and files the app may read, as the system last told (`keepSources`, the pickers). */
@@ -590,14 +597,24 @@ function songTagsOf(): SongTags {
   return tags
 }
 
+/** NowPlaying's pool, made again only when the library or the queue's order changes, so a volume step reads no list again. */
+let poolFor: { catalog: MusicCatalog; rotation: MusicRotation; pool: NonNullable<NowPlaying['pool']> } | null = null
+function publishedPool(): NonNullable<NowPlaying['pool']> {
+  if (poolFor?.catalog === catalog && poolFor.rotation === rotation) return poolFor.pool
+  const tags = poolTagsOf(catalog)
+  const pool = { active: catalog.activeSetIds, counts: setCounts(catalog), filter: catalog.filter, playMode: catalog.playMode, playOrder: playOrderOf(catalog.playMode), tags,
+    narrowing: { choice: catalog.libraryChoice ?? null, tags, sources: poolSourcesOf(catalog) } }
+  poolFor = { catalog, rotation, pool }
+  return pool
+}
+
 function publish(): void {
   publishNowPlaying({
     ...actions,
     songTags: songTagsOf(),
     song: shownSongEntry(),
     songUnopened: unopenedSongId !== null && shownSongId() === unopenedSongId,
-    pool: { active: catalog.activeSetIds, counts: setCounts(catalog), filter: catalog.filter, playMode: catalog.playMode, playOrder: playOrderOf(catalog.playMode), tags: poolTagsOf(catalog),
-      narrowing: { choice: catalog.libraryChoice ?? null, tags: poolTagsOf(catalog), sources: poolSourcesOf(catalog) } },
+    pool: publishedPool(),
     musicSets: catalog.sets,
     levels,
     setPlayMode,
@@ -639,8 +656,9 @@ export async function startMobileMusicPlayer(native: NativeMusicPlugin): Promise
   catalog = stored.catalog
   rotation = stored.rotation
   setMusicLibraryReads({
-    getPlaylist: async (slot) => libraryOf(catalog, rotation).filter((song) => song.setIds.includes(slot)),
-    getPool: async (query) => poolOf({ ...catalog, activeSetIds: query.slots, filter: query.filter }, rotation),
+    getPlaylist: async (slot) => libraryOf(catalog.songs.filter((song) => song.setIds.includes(slot)), rotation),
+    // The list asks for the pool the catalog names, under its filter or under none (poolQueue.ts).
+    getPool: async (query) => (query.everyCopy ? poolWithEveryCopy({ ...catalog, filter: query.filter }, rotation) : poolOf(catalog, rotation)),
   })
   // The visualizer reads the native music (its clock, its file and its
   // spectrum, nativeMusicListening.ts) and the native soundscape (its

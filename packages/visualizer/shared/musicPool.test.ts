@@ -15,6 +15,7 @@ import {
   type DueChanges,
   type QueuedSong,
 } from './musicPool'
+import { songAlbumText, songArtistText, songListTitleText, songPathParts } from './audioPlayer'
 
 /** A seeded generator, so a run is the same run every time. */
 function seeded(seed: number): () => number {
@@ -195,6 +196,22 @@ describe('folder order', () => {
 })
 
 describe('artist and album order', () => {
+  it('orders a library as comparing song by song does', () => {
+    const random = seeded(7)
+    const pick = (values: string[]) => values[Math.floor(random() * values.length)]
+    const pool = Array.from({ length: 400 }, (_, index) => ({
+      id: index + 1, due: index, likes: 0,
+      filePath: `/m/${pick(['a', 'A', 'b 2', 'b 10'])}/${pick(['1', '01', '10', '9'])} ${pick(['x', 'X'])}.mp3`,
+      artist: pick(['', 'Zed', 'zed', 'Ann 2', 'Ann 10']), album: pick(['', 'One', 'ONE']), title: pick(['', 'T1', 't01', 'T10']),
+    }))
+    const text = (a: string, b: string) => comparePaths(a, b) || (a < b ? -1 : a > b ? 1 : 0)
+    const byPath = (a: QueuedSong, b: QueuedSong) => text(songPathParts(a.filePath).join('/'), songPathParts(b.filePath).join('/')) || a.id - b.id
+    const byArtist = (a: typeof pool[0], b: typeof pool[0]) => text(songArtistText(a), songArtistText(b)) || text(songAlbumText(a), songAlbumText(b))
+      || text(songListTitleText(a), songListTitleText(b)) || byPath(a, b)
+    expect(queueOrder(pool, 'folder')).toEqual([...pool].sort(byPath))
+    expect(queueOrder(pool, 'artist')).toEqual([...pool].sort(byArtist))
+  })
+
   it('orders by displayed artist, album and title, with natural numeric comparison', () => {
     const pool = [
       { id: 1, filePath: '/m/z.mp3', due: 0, likes: 0, artist: 'Zed', album: 'One', title: 'Track 1' },

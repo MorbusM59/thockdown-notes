@@ -31,10 +31,9 @@ export type NowPlaying = {
   /**
    * What the pool is drawn from: the active slots, the filter the next pick
    * applies (`matchesPoolFilter`), and the slot counts, a new
-   * object whenever songs were added or removed. A reader of the pool's ORDER
-   * (`getPool`) re-reads it when this or `song` changes, which covers every
-   * write to it: a song finishing, being skipped or (un)favourited always
-   * hands over a new `song`.
+   * object whenever songs were added or removed. Which of these changes the
+   * pool's songs or their ORDER is `shared/poolQueue.ts`'s rule: a song
+   * finishing, being skipped or (un)favourited always hands over a new `song`.
    */
   pool: { active: readonly PlaylistSlot[]; counts: PlaylistCountsResult; filter: MusicPoolFilter; playMode: PlayMode; playOrder: PlayOrder
     /**
@@ -68,7 +67,7 @@ export type NowPlaying = {
   /** The user's ordered sets; the first five are quick access in the player. */
   musicSets: readonly MusicSet[]
   /** Play a song of the pool now: it goes to the queue's head, the other songs keeping their places (`shared/musicPool.ts`'s `choose`). */
-  playFromPool: (id: number, entry?: MusicSongEntry) => void
+  playFromPool: (id: number) => void
   /** Change the activated sets (`SetSelection`), as the music bar does. */
   selectSlot: (slot: PlaylistSlot, selection: SetSelection) => void
   /** Create a set at the end of the list; the new set's slot, or null when none could be made. */

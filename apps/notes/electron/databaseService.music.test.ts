@@ -4,8 +4,14 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { DatabaseService } from './databaseService'
-import { EMPTY_POOL_FILTER, FACTORY_MUSIC_SETS } from '@thockdown/visualizer/shared/audioPlayer'
+import { EMPTY_POOL_FILTER, FACTORY_MUSIC_SETS, type IndexedMusicFile, type PlaylistSlot } from '@thockdown/visualizer/shared/audioPlayer'
 import type { PoolTag } from '@thockdown/visualizer/shared/songTags'
+
+/** Adds `files` and returns the set's songs. */
+function addSongs(db: DatabaseService, slot: PlaylistSlot, files: IndexedMusicFile[]) {
+  db.addMusicSongs(slot, files)
+  return db.getMusicPlaylist(slot)
+}
 
 const indexedFile = (filePath: string) => ({ filePath, title: '', artist: '', album: '', durationSec: 0 })
 
@@ -27,7 +33,7 @@ describe('DatabaseService music sets', () => {
     db = new DatabaseService(dataRoot)
     await db.initialize()
     const slot = FACTORY_MUSIC_SETS[0].slot
-    const [a, b, c] = db.addMusicSongs(slot, ['/m/a.mp3', '/m/b.mp3', '/m/c.mp3'].map(indexedFile)).sort((x, y) => x.id - y.id)
+    const [a, b, c] = addSongs(db, slot, ['/m/a.mp3', '/m/b.mp3', '/m/c.mp3'].map(indexedFile)).sort((x, y) => x.id - y.id)
     db.setMusicSongTags(a.id, ['Calm', 'calm', ' Night '])
     expect(db.setMusicSongTags(b.id, ['Calm'])).toEqual([[a.id, ['Calm', 'Night']], [b.id, ['Calm']]])
     const pool = (names: string[]) => db.getMusicPool({ slots: [slot], filter: EMPTY_POOL_FILTER, tags: names.map((name) => ({ kind: 'soundkeeper' as const, name })) }).map((song) => song.id).sort()
@@ -47,7 +53,7 @@ describe('DatabaseService music sets', () => {
     db = new DatabaseService(dataRoot)
     await db.initialize()
     const slot = FACTORY_MUSIC_SETS[0].slot
-    const [a, b] = db.addMusicSongs(slot, [
+    const [a, b] = addSongs(db, slot, [
       { ...indexedFile('/m/a.mp3'), embeddedTags: { genre: ['Jazz', 'jazz'], mood: ['Calm'] } },
       indexedFile('/m/b.mp3'),
     ]).sort((x, y) => x.id - y.id)
@@ -73,7 +79,7 @@ describe('DatabaseService music sets', () => {
     const slot = FACTORY_MUSIC_SETS[0].slot
     const there = path.join(dataRoot, 'there.mp3')
     writeFileSync(there, '')
-    const [kept, gone] = db.addMusicSongs(slot, [there, path.join(dataRoot, 'gone.mp3')].map(indexedFile)).sort((x, y) => x.id - y.id)
+    const [kept, gone] = addSongs(db, slot, [there, path.join(dataRoot, 'gone.mp3')].map(indexedFile)).sort((x, y) => x.id - y.id)
     expect(await db.purgeMissingMusicSong(kept.id)).toBe(false)
     expect(await db.purgeMissingMusicSong(gone.id)).toBe(true)
     expect(db.getMusicSongById(kept.id)).not.toBeNull()
@@ -86,7 +92,7 @@ describe('DatabaseService music sets', () => {
     const slot = FACTORY_MUSIC_SETS[0].slot
     const mountPoint = path.join(dataRoot, 'mounted')
     mkdirSync(mountPoint)
-    const songs = db.addMusicSongs(slot, ['/no-such-drive-here/album/a.mp3', path.join(mountPoint, 'b.mp3')].map(indexedFile))
+    const songs = addSongs(db, slot, ['/no-such-drive-here/album/a.mp3', path.join(mountPoint, 'b.mp3')].map(indexedFile))
     expect(songs).toHaveLength(2)
     for (const song of songs) {
       expect(await db.purgeMissingMusicSong(song.id)).toBe(false)
@@ -98,7 +104,7 @@ describe('DatabaseService music sets', () => {
     db = new DatabaseService(dataRoot)
     await db.initialize()
     const slot = FACTORY_MUSIC_SETS[0].slot
-    const [known, locked] = db.addMusicSongs(slot, [
+    const [known, locked] = addSongs(db, slot, [
       { ...indexedFile('/m/known.mp3'), title: 'Known' },
       { ...indexedFile('/m/locked.mp3'), unread: true },
     ]).sort((x, y) => x.id - y.id)
@@ -126,7 +132,7 @@ describe('DatabaseService music sets', () => {
     await db.initialize()
     const slot = FACTORY_MUSIC_SETS[0].slot
     const file = (filePath: string, artist: string, album: string) => ({ filePath, title: filePath, artist, album, durationSec: 0 })
-    const [a, b, c] = db.addMusicSongs(slot, [
+    const [a, b, c] = addSongs(db, slot, [
       file('/m/one/a.mp3', 'Ann', 'First'),
       file('/m/one/deep/b.mp3', 'Ann', 'Second'),
       file('/m/two/c.mp3', 'Bob', 'First'),
@@ -191,14 +197,14 @@ describe('DatabaseService music sets', () => {
 
     db.addMusicSongs(factorySet.slot, [indexedFile('/music/shared.mp3'), indexedFile('/music/factory.mp3')])
     const sharedInFactory = db.getMusicPlaylist(factorySet.slot).find((song) => song.filePath.endsWith('shared.mp3'))!
-    const userSongs = db.addMusicSongs(userSet.slot, [
+    const userSongs = addSongs(db, userSet.slot, [
       indexedFile('/music/shared.mp3'),
       indexedFile('/music/user.mp3'),
     ])
     const sharedInUserSet = userSongs.find((song) => song.filePath.endsWith('shared.mp3'))!
 
     expect(sharedInUserSet.id).toBe(sharedInFactory.id)
-    expect(sharedInUserSet.setIds).toEqual(expect.arrayContaining([factorySet.slot, userSet.slot]))
+    expect(db.getMusicSongById(sharedInUserSet.id)?.setIds).toEqual(expect.arrayContaining([factorySet.slot, userSet.slot]))
     expect(db.getMusicPlaylistCounts()).toMatchObject({
       [factorySet.slot]: 2,
       [userSet.slot]: 2,
@@ -264,7 +270,48 @@ describe('DatabaseService music sets', () => {
     await db.initialize()
     const slot = db.getMusicSets()[0].slot
     db.addMusicSongs(slot, [indexedFile('/music/a.mp3'), indexedFile('/music/b.mp3')])
-    const songs = db.addMusicSongs(slot, [indexedFile('/music/c.mp3')])
+    const songs = addSongs(db, slot, [indexedFile('/music/c.mp3')])
     expect(songs.every((song) => Number.isFinite(song.due) && song.likes === 0)).toBe(true)
+  })
+
+  it('lists one copy of a recording, or every copy for a reader with a filter of its own', async () => {
+    db = new DatabaseService(dataRoot)
+    await db.initialize()
+    const slot = db.getMusicSets()[0].slot
+    const [first, second] = addSongs(db, slot, ['/a/x.mp3', '/b/x.mp3'].map((filePath) => ({ ...indexedFile(filePath), title: 'X', durationSec: 60 })))
+      .sort((a, b) => a.id - b.id)
+    const ids = (query: object) => db.getMusicPool({ slots: [slot], filter: EMPTY_POOL_FILTER, ...query }).map((song) => song.id).sort()
+    expect(ids({})).toEqual([first.id])
+    expect(ids({ everyCopy: true })).toEqual([first.id, second.id])
+    expect(ids({ filter: { query: '/b/', enabled: true } })).toEqual([second.id])
+    // The copy left out stands as the one that is in, so leaving it moves on.
+    expect(db.nextMusicSong({ slots: [slot], filter: EMPTY_POOL_FILTER }, second.id)?.id).toBe(first.id)
+  })
+
+  it('says whether a pool is empty, and leaves the library free for the next call', async () => {
+    db = new DatabaseService(dataRoot)
+    await db.initialize()
+    const slot = db.getMusicSets()[0].slot
+    const pool = (query: string) => ({ slots: [slot], filter: { query, enabled: true } })
+    expect(db.isMusicPoolEmpty(pool(''))).toBe(true)
+    db.addMusicSongs(slot, [indexedFile('/m/a.mp3'), indexedFile('/m/b.mp3')])
+    expect(db.isMusicPoolEmpty(pool(''))).toBe(false)
+    expect(db.isMusicPoolEmpty(pool('b.mp3'))).toBe(false)
+    expect(db.isMusicPoolEmpty(pool('nothing'))).toBe(true)
+    db.addMusicSongs(slot, [indexedFile('/m/c.mp3')])
+    expect(db.getMusicPool(pool(''))).toHaveLength(3)
+  })
+
+  it('hands the next song over whole, with its sets, its tags and its new place', async () => {
+    db = new DatabaseService(dataRoot)
+    await db.initialize()
+    const slot = db.getMusicSets()[0].slot
+    db.addMusicSongs(slot, ['a', 'b', 'c'].map((name) => indexedFile(`/m/${name}.mp3`)))
+    const query = { slots: [slot], filter: EMPTY_POOL_FILTER }
+    const [head, second] = db.getMusicPool(query)
+    db.setMusicSongTags(second.id, ['Calm'])
+    const next = db.nextMusicSong(query, head.id)
+    expect(next).toMatchObject({ id: second.id, setIds: [slot], customTags: ['Calm'] })
+    expect(db.chooseMusicSong(query, second.id, head.id)).toEqual(db.getMusicSongById(head.id))
   })
 })

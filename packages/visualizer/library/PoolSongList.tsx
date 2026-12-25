@@ -37,7 +37,7 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type RefObject } from 'react'
 import { readNowPlaying, subscribeNowPlaying } from '@thockdown/visualizer/sound/nowPlaying'
 import { playFromPoolList, poolFromPlaying, readPoolQueue, subscribePoolQueue } from '@thockdown/visualizer/shared/poolQueue'
-import { songListTitleText, type MusicSongEntry } from '@thockdown/visualizer/shared/audioPlayer'
+import { songListTitleText, type ListedSong } from '@thockdown/visualizer/shared/audioPlayer'
 import { SongLikes } from '@thockdown/visualizer/library/MusicLibraryPanel'
 import { songCardHoldProps } from './songTagsEdit'
 import { formatSongDuration } from '@thockdown/visualizer/library/songDuration'
@@ -54,7 +54,7 @@ import { poolListGroups, poolSectionChoice, poolSectionText, poolSubsectionChoic
 const OVERSCAN = 6
 
 interface SliceProps {
-  song: MusicSongEntry
+  song: ListedSong
   playing: boolean
   kind: number
   /** Not the list's first container: the gap between containers stands above it. */
@@ -64,7 +64,7 @@ interface SliceProps {
   mode: 'mix' | 'folder' | 'artist'
   folderDepth: number
   /** Module-level (stable), so a slice whose song is unchanged is not re-rendered (`memo`). */
-  onPlay?: (song: MusicSongEntry) => void
+  onPlay?: (song: ListedSong) => void
   /** Narrows the pool to a divider's choice, or widens it back (NowPlaying's `narrowPool`); absent where the app has none. */
   onNarrow?: (choice: LibraryChoice) => void
   /** The library choice narrowing the pool, if any: its divider is drawn dashed. */
