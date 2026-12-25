@@ -35,6 +35,12 @@
  * hold, so a restore transforms them again -- the same arithmetic on the
  * same samples, so the same spectra -- rather than every snapshot holding
  * a block's worth of spectra.
+ *
+ * While nobody hears the output (`absorb`: the music at a reverb of 0) only
+ * the input is taken in: each complete window's spectrum is still kept, and
+ * what the output alone needs, the head history and the window's tail
+ * output, is left undone until `process` asks for it. It is then computed
+ * from the same samples, so the output is the one it would have been.
  */
 import { FftPlan } from './fft';
 
@@ -55,10 +61,10 @@ interface Filter {
   tail: Spectrum[];
 }
 
-/** A response being heard, with its tail output for the window under way (recomputed at each window start). */
+/** A response being heard, with its tail output for the window under way, or null while nothing has asked for it in this window. */
 interface ActiveFilter {
   filter: Filter;
-  tailOut: Float64Array;
+  tailOut: Float64Array | null;
 }
 
 /** The convolver's state at one block; opaque outside this module. */
@@ -95,6 +101,8 @@ export class PartitionedConvolver {
 
   // Spectra of past input frames, newest first. The tail's are replaced, never written (see the header).
   private readonly headHistory: Spectrum[];
+  /** The head history is behind the input (after `absorb` or `restore`): `process` transforms it again from the windows. */
+  private headStale = false;
   private tailHistory: readonly Spectrum[];
 
   private readonly maxImpulseFrames: number;
@@ -137,7 +145,12 @@ export class PartitionedConvolver {
     this.tailHistory = snapshot.tailHistory;
     this.current = snapshot.current;
     this.fading = snapshot.fading ? { ...snapshot.fading } : null;
-    // The head history again, from the input the windows hold (see the header).
+    this.headStale = true;
+  }
+
+  /** The head history again, from the input the windows hold (see the header). */
+  private rebuildHeadHistory(): void {
+    this.headStale = false;
     const blocks = this.lastBlocks(BLOCKS_PER_WINDOW + 1);
     for (let age = 0; age < BLOCKS_PER_WINDOW; age += 1) {
       this.headRe.set(blocks[age + 1], 0);
@@ -169,8 +182,8 @@ export class PartitionedConvolver {
    */
   setImpulse(impulse: Float32Array | PreparedImpulse, crossfadeFrames: number): void {
     const filter = impulse instanceof Float32Array ? this.prepareImpulse(impulse) : impulse;
-    // Its tail output for the window under way, so it joins mid-window.
-    const active = { filter, tailOut: this.windowsComplete > 0 ? this.computeTail(filter) : new Float64Array(TAIL_BLOCK) };
+    // Its tail output for the window under way is computed by the next `process`, so it joins mid-window.
+    const active = { filter, tailOut: null };
     if (this.current && crossfadeFrames > 0) {
       this.fading = { active: this.current, total: crossfadeFrames, elapsed: 0 };
       // A fade still running is cut short: the newest response fades in
@@ -193,6 +206,7 @@ export class PartitionedConvolver {
 
   /** Convolve one BLOCK of input into `output` (overwritten). */
   process(input: Float32Array, output: Float32Array): void {
+    if (this.headStale) this.rebuildHeadHistory();
     if (this.blockInWindow === 0 && this.windowsComplete > 0) this.startWindow();
 
     // Head: the frame [previous block, this block], newest first in history.
@@ -208,23 +222,38 @@ export class PartitionedConvolver {
     output.fill(0);
     const offset = this.blockInWindow * BLOCK;
     if (this.current) {
-      this.computeHead(this.current.filter);
+      const currentTail = this.tailOf(this.current);
       const fade = this.fading;
+      const fadingTail = fade ? this.tailOf(fade.active) : null;
+      this.computeHead(this.current.filter);
       for (let index = 0; index < BLOCK; index += 1) {
         const weight = fade ? Math.min(1, (fade.elapsed + index + 1) / fade.total) : 1;
-        output[index] = weight * (this.headOut[index] + this.current.tailOut[offset + index]);
+        output[index] = weight * (this.headOut[index] + currentTail[offset + index]);
       }
-      if (fade) {
+      if (fade && fadingTail) {
         this.computeHead(fade.active.filter);
         for (let index = 0; index < BLOCK; index += 1) {
           const weight = 1 - Math.min(1, (fade.elapsed + index + 1) / fade.total);
-          output[index] += weight * (this.headOut[index] + fade.active.tailOut[offset + index]);
+          output[index] += weight * (this.headOut[index] + fadingTail[offset + index]);
         }
-        // Replaced, not advanced: a snapshot may hold this one.
-        this.fading = fade.elapsed + BLOCK >= fade.total ? null : { ...fade, elapsed: fade.elapsed + BLOCK };
       }
     }
+    this.advance();
+  }
 
+  /** Take one BLOCK of input whose output nobody hears: `process` later carries on as if it had run here too. */
+  absorb(input: Float32Array): void {
+    if (this.blockInWindow === 0 && this.windowsComplete > 0) this.startWindow();
+    this.window.set(input.subarray(0, BLOCK), this.blockInWindow * BLOCK);
+    this.headStale = true;
+    this.advance();
+  }
+
+  /** One block is done: a crossfade and the window move on by it. */
+  private advance(): void {
+    const fade = this.fading;
+    // Replaced, not advanced: a snapshot may hold this one.
+    if (fade) this.fading = fade.elapsed + BLOCK >= fade.total ? null : { ...fade, elapsed: fade.elapsed + BLOCK };
     this.blockInWindow += 1;
     if (this.blockInWindow === BLOCKS_PER_WINDOW) {
       this.blockInWindow = 0;
@@ -232,7 +261,13 @@ export class PartitionedConvolver {
     }
   }
 
-  /** A window just completed: record its frame and compute every active response's tail for the next one. */
+  /** `active`'s tail output for the window under way. It depends only on the windows complete, so filling it in is right for a snapshot holding `active` too. */
+  private tailOf(active: ActiveFilter): Float64Array {
+    active.tailOut ??= this.computeTail(active.filter);
+    return active.tailOut;
+  }
+
+  /** A window just completed: record its frame. Every active response's tail output is another one from here (`tailOf`). */
   private startWindow(): void {
     this.tailRe.set(this.previousWindow, 0);
     this.tailRe.set(this.window, TAIL_BLOCK);
@@ -245,9 +280,9 @@ export class PartitionedConvolver {
     }
     this.previousWindow = this.window;
     this.window = new Float32Array(TAIL_BLOCK);
-    if (this.current) this.current = { filter: this.current.filter, tailOut: this.computeTail(this.current.filter) };
+    if (this.current) this.current = { filter: this.current.filter, tailOut: null };
     if (this.fading) {
-      this.fading = { ...this.fading, active: { filter: this.fading.active.filter, tailOut: this.computeTail(this.fading.active.filter) } };
+      this.fading = { ...this.fading, active: { filter: this.fading.active.filter, tailOut: null } };
     }
   }
 
@@ -264,7 +299,7 @@ export class PartitionedConvolver {
     for (let index = 0; index < BLOCK; index += 1) this.headOut[index] = this.headRe[BLOCK + index];
   }
 
-  /** `filter`'s tail output for the window starting, from the windows complete. */
+  /** `filter`'s tail output for the window under way, from the windows complete. */
   private computeTail(filter: Filter): Float64Array {
     const tailOut = new Float64Array(TAIL_BLOCK);
     if (filter.tail.length === 0) return tailOut;
