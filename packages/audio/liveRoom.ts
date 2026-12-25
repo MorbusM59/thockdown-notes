@@ -19,11 +19,11 @@
  * waits for its end (`fadeEnd`), because until then BOTH convolvers are heard
  * and neither can take a new buffer.
  *
- * Costs: two ConvolverNodes, of which only one carries signal outside a
- * crossfade (a convolver fed silence by a zero gain still runs, but its
- * output is silence; the browser keeps the tail on a background thread). The
- * output gain is 0 or 1 except during the crossfade, so an idle consumer
- * should zero its own send rather than rely on this to be free.
+ * Costs: one convolution, two during a crossfade. The convolver faded out is
+ * then cut from the input and gives its room back: left connected it went on
+ * convolving everything played, into a gain of zero, until the app closed. The
+ * live one runs whatever its consumer does with the return, so an idle
+ * consumer should zero its own send rather than rely on this to be free.
  */
 import { buildRoomImpulseResponse, roomKey, ROOM_CROSSFADE_SEC, type RoomShape } from './room';
 
@@ -55,7 +55,6 @@ export class LiveRoom {
       convolver.normalize = false;
       const gain = context.createGain();
       gain.gain.value = 0;
-      this.input.connect(convolver);
       convolver.connect(gain);
       gain.connect(this.output);
       return { convolver, gain };
@@ -89,6 +88,9 @@ export class LiveRoom {
     source.onended = () => {
       source.disconnect();
       this.fadeEnd = null;
+      const silent = this.rooms[1 - this.liveRoom].convolver;
+      this.input.disconnect(silent);
+      silent.buffer = null;
       const next = this.waiting;
       this.waiting = null;
       if (next) this.install(next.shape, next.key);
@@ -108,6 +110,7 @@ export class LiveRoom {
     const incoming = first ? this.liveRoom : 1 - this.liveRoom;
     const now = context.currentTime;
     this.rooms[incoming].convolver.buffer = buffer;
+    this.input.connect(this.rooms[incoming].convolver);
     for (const [index, room] of this.rooms.entries()) {
       const target = index === incoming ? 1 : 0;
       room.gain.gain.cancelScheduledValues(now);

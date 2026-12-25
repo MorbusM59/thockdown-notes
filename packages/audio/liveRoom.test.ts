@@ -22,15 +22,18 @@ class FakeContext {
       setValueAtTime: (value: number) => set(value),
       linearRampToValueAtTime: (value: number, at: number) => { from = { value: read(), at: this.currentTime }; to = { value, at } },
     }
-    return { gain, connect: () => {}, disconnect: () => {} }
+    const targets = new Set<unknown>()
+    return { gain, to: targets, connect: (node: unknown) => { targets.add(node) }, disconnect: (node?: unknown) => { if (node) targets.delete(node); else targets.clear() } }
   }
 
   createConvolver() {
     const swaps = this.swaps
     let output: { gain: { value: number } } | null = null
+    let held: unknown = null
     return {
       normalize: true,
-      set buffer(_: unknown) { swaps.push(output?.gain.value ?? 0) },
+      get buffer() { return held },
+      set buffer(buffer: unknown) { held = buffer; swaps.push(output?.gain.value ?? 0) },
       connect: (node: { gain: { value: number } }) => { output = node },
       disconnect: () => {},
     }
@@ -81,6 +84,22 @@ describe('LiveRoom', () => {
     context.advance(ROOM_CROSSFADE_SEC * 3)
     expect(context.swaps.length).toBeGreaterThan(3)
     for (const gain of context.swaps.slice(1)) expect(gain).toBeCloseTo(0, 6)
+  })
+
+  it('feeds one convolver between crossfades, two during one, and keeps no room it does not play', () => {
+    const fed = () => [...(live.input as unknown as { to: Set<{ buffer: unknown }> }).to]
+    const rooms = () => (live as unknown as { rooms: Array<{ convolver: { buffer: unknown } }> }).rooms.map((room) => room.convolver)
+    expect(fed()).toHaveLength(1)
+    for (const size of [0.4, 0.7]) {
+      const before = fed()[0]
+      live.setRoom(room(size))
+      context.advance(ROOM_REBUILD_DELAY_MS / 1000 + ROOM_CROSSFADE_SEC / 2)
+      expect(fed()).toHaveLength(2)
+      context.advance(ROOM_CROSSFADE_SEC)
+      expect(fed()).toHaveLength(1)
+      expect(fed()[0]).not.toBe(before)
+      expect(rooms().filter((convolver) => convolver.buffer !== null)).toEqual(fed())
+    }
   })
 
   it('ends on the last room asked for, and on the first again if that is where the control returned', () => {
