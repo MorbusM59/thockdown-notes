@@ -59,4 +59,13 @@ describe('NoteLifecycleService external baseline', () => {
     const note = await lifecycle.createNote({ initialText: text })
     expect((await lifecycle.loadNote({ id: note.id })).text).toBe(text)
   })
+
+  it('knows the file of an external note and that a note of the app\'s own has none', async () => {
+    const filePath = path.join(dataRoot, 'file.md')
+    const external = await lifecycle.createNote({ initialText: 'text', externalPath: filePath })
+    const own = await lifecycle.createNote({ initialText: 'text' })
+    expect(db.getExternalPathOfNote(external.id)).toBe(filePath)
+    expect(db.getExternalPathOfNote(own.id)).toBeNull()
+    expect(db.getExternalPathOfNote('gone')).toBeNull()
+  })
 })

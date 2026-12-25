@@ -2852,6 +2852,13 @@ export class DatabaseService {
     `).run(new Date().toISOString(), noteId);
   }
 
+  /** The file behind an external note, or null for any other note. */
+  getExternalPathOfNote(noteId: string): string | null {
+    const row = this.requireDb().prepare('SELECT externalPath FROM notes WHERE id = ? AND isTemp = 1')
+      .get(noteId) as { externalPath: string | null } | undefined;
+    return row?.externalPath ?? null;
+  }
+
   getTempNoteIdByExternalPath(externalPath: string): string | null {
     const db = this.requireDb();
     const row = db.prepare(`

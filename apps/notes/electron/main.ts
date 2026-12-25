@@ -1015,18 +1015,18 @@ function registerIpcHandlers() {
     },
     readNoteFile: async (_event, noteId: unknown) => {
       if (typeof noteId !== 'string' || !databaseService) return null;
-      const record = databaseService.getNoteRecord(noteId);
-      if (!record?.isTemp || !record.externalPath || !isOpenableExternalFile(record.externalPath)) return null;
-      return readExternalFileSnapshot(normalizeExternalFilePath(record.externalPath));
+      const externalPath = databaseService.getExternalPathOfNote(noteId);
+      if (!externalPath || !isOpenableExternalFile(externalPath)) return null;
+      return readExternalFileSnapshot(normalizeExternalFilePath(externalPath));
     },
     watchNoteFiles: async (_event, noteIds: unknown) => {
       if (!Array.isArray(noteIds) || !databaseService) return;
       const entries: Array<{ noteId: string; filePath: string }> = [];
       for (const noteId of noteIds) {
         if (typeof noteId !== 'string') continue;
-        const record = databaseService.getNoteRecord(noteId);
-        if (!record?.isTemp || !record.externalPath || !isOpenableExternalFile(record.externalPath)) continue;
-        entries.push({ noteId, filePath: normalizeExternalFilePath(record.externalPath) });
+        const externalPath = databaseService.getExternalPathOfNote(noteId);
+        if (!externalPath || !isOpenableExternalFile(externalPath)) continue;
+        entries.push({ noteId, filePath: normalizeExternalFilePath(externalPath) });
       }
       externalFileWatcher.setWatched(entries);
     },
