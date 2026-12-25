@@ -92,4 +92,32 @@ describe('typing sounds', () => {
       expect(intlBackslashPan).toBeLessThan(keyZPan)
     })
   })
+
+  it('makes a flipped or reversed sample when a press first asks for it, and once', () => {
+    class FakeBuffer {
+      private readonly data: Float32Array[]
+      constructor(readonly numberOfChannels: number, readonly length: number, readonly sampleRate: number) {
+        this.data = Array.from({ length: numberOfChannels }, () => new Float32Array(length))
+      }
+      getChannelData(channel: number) { return this.data[channel] }
+    }
+    let made = 0
+    const context = { createBuffer: (channels: number, length: number, rate: number) => { made += 1; return new FakeBuffer(channels, length, rate) } }
+    const plain = new FakeBuffer(2, 3, 48000)
+    plain.getChannelData(0).set([1, 2, 3])
+    plain.getChannelData(1).set([4, 5, 6])
+    const set = { plain: [plain], flipped: [], reversed: [], reversedFlipped: [] }
+    const manager = new TypingSoundManager() as unknown as {
+      sampleBuffer: (buffers: typeof set, index: number, reverse: boolean, flip: boolean, target: typeof context) => FakeBuffer
+    }
+    const sidesOf = (buffer: FakeBuffer) => [0, 1].map((channel) => [...buffer.getChannelData(channel)])
+    expect(manager.sampleBuffer(set, 0, false, false, context)).toBe(plain)
+    expect(made).toBe(0)
+    expect(sidesOf(manager.sampleBuffer(set, 0, false, true, context))).toEqual([[4, 5, 6], [1, 2, 3]])
+    expect(sidesOf(manager.sampleBuffer(set, 0, true, true, context))).toEqual([[6, 5, 4], [3, 2, 1]])
+    expect(sidesOf(manager.sampleBuffer(set, 0, true, false, context))).toEqual([[3, 2, 1], [6, 5, 4]])
+    expect(made).toBe(3)
+    expect(manager.sampleBuffer(set, 0, true, true, context)).toBe(manager.sampleBuffer(set, 0, true, true, context))
+    expect(made).toBe(3)
+  })
 })

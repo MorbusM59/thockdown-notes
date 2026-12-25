@@ -128,12 +128,17 @@ interface KeyCharacter {
   flip: Record<KeystrokeChannelId, boolean>
 }
 
-/** Every channel's buffers, in the four forms a press can ask for, decoded or computed once at load. */
+/**
+ * A channel's samples in the four forms a press can ask for. The plain ones
+ * are decoded at load; each of the others is made from them by the first
+ * press that plays it (`sampleBuffer`) and kept, because most are never
+ * played: a key keeps one sample and one side, and few voices are reversed.
+ */
 interface ChannelBuffers {
   plain: AudioBuffer[]
-  flipped: AudioBuffer[]
-  reversed: AudioBuffer[]
-  reversedFlipped: AudioBuffer[]
+  flipped: Array<AudioBuffer | undefined>
+  reversed: Array<AudioBuffer | undefined>
+  reversedFlipped: Array<AudioBuffer | undefined>
 }
 
 const OFF_CHANNEL: KeystrokeChannelSettings = { on: false, volume: 0, jitter: 0, pitch: 0 }
@@ -217,13 +222,7 @@ export class TypingSoundManager {
 
       const decoded = await Promise.all(KEYSTROKE_CHANNEL_IDS.map(async (id) => {
         const plain = await Promise.all(KEYSTROKE_CHANNEL_ASSETS[id].map((url) => this.loadSingleBuffer(url, context)))
-        const reversed = plain.map((buffer) => this.createReversedBuffer(buffer, context))
-        const channel: ChannelBuffers = {
-          plain,
-          flipped: plain.map((buffer) => this.createFlippedBuffer(buffer, context)),
-          reversed,
-          reversedFlipped: reversed.map((buffer) => this.createFlippedBuffer(buffer, context)),
-        }
+        const channel: ChannelBuffers = { plain, flipped: [], reversed: [], reversedFlipped: [] }
         return [id, channel] as const
       }))
       this.buffers = Object.fromEntries(decoded)
@@ -312,7 +311,7 @@ export class TypingSoundManager {
       const count = set.plain.length
       const index = options?.assetIndex !== undefined && count > 1 ? ((options.assetIndex % count) + count) % count : character.sample[id] % count
       const flip = character.flip[id]
-      const buffer = (reverse ? (flip ? set.reversedFlipped : set.reversed) : (flip ? set.flipped : set.plain))[index]
+      const buffer = this.sampleBuffer(set, index, reverse, flip, context)
       if (!buffer) continue
 
       // A fresh draw per press and per channel: the layers drift against
@@ -518,8 +517,13 @@ export class TypingSoundManager {
   }
   private unsubscribeSink: (() => void) | null = null
 
+  /**
+   * The room of the reverb as it is set. None is built while the reverb is
+   * off: nothing is sent to it (`connectToOutput`), and turning it on is a
+   * change of its strength, which builds it.
+   */
   private updateReverbImpulseResponse(): void {
-    if (!this.audioContext || !this.reverbNode) return
+    if (!this.audioContext || !this.reverbNode || this.reverbStrength === 0) return
 
     const durationSec = 0.8 + this.reverbStrength * 1.7
     const decay = 1 + this.reverbStrength * 3
@@ -545,6 +549,14 @@ export class TypingSoundManager {
       }
     }
     return impulse
+  }
+
+  private sampleBuffer(set: ChannelBuffers, index: number, reverse: boolean, flip: boolean, context: AudioContext): AudioBuffer | undefined {
+    const plain = set.plain[index]
+    if (!plain || (!reverse && !flip)) return plain
+    if (!reverse) return (set.flipped[index] ??= this.createFlippedBuffer(plain, context))
+    const reversed = (set.reversed[index] ??= this.createReversedBuffer(plain, context))
+    return flip ? (set.reversedFlipped[index] ??= this.createFlippedBuffer(reversed, context)) : reversed
   }
 
   private createReversedBuffer(buffer: AudioBuffer, context: AudioContext): AudioBuffer {
