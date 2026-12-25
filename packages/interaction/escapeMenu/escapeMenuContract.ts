@@ -377,13 +377,6 @@ export interface EscapeMenuModeChrome {
   /** Current stage, shown in place of the title on the desktop tab bar. */
   identity?: string
   /**
-   * The button at the head of the CHAPTER BAR, where a note's
-   * tags/chapters toggle sits. Omitted leaves it EMPTY, for the same reason
-   * `toggle` does -- that button switches between a note's two layers, and a
-   * mode has neither.
-   */
-  barToggle?: EscapeMenuChromeToggle
-  /**
    * The two boxes flanking the strip, in the positions a note's word count
    * occupies. What a mode SPENDS goes here, beside what it has spent it on:
    * the strip between them is what the run is carrying, and a currency read

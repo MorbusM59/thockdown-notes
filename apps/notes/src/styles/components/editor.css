@@ -83,22 +83,44 @@
   max-width: min(32vw, 260px);
 }
 
+/* --vitals-width is the one width both vitals boxes have beside the narration,
+   and the narration's minimum there: three pills, the gaps between them, the
+   well's padding and its border. The cqw in it resolves where it is used, on
+   the row's children, so against the row. */
 .chapter-bar-row:has(.escape-menu-vitals) {
+  --vital-gap: clamp(1px, 0.35cqw, 4px);
+  --vital-width: calc(var(--vital-content-width, 0px) + var(--vital-gap) + 2 * var(--spacing-regular) + 2px);
+  --vitals-width: calc(3 * var(--vital-width) + 4 * var(--spacing-small) + 2px);
   container-type: inline-size;
+  position: relative;
+}
+
+/* What EscapeMenuStatus.tsx measures to choose the number of rows: the row's
+   inner width, and in it one vitals box's width. */
+.escape-menu-vitals-ruler {
+  position: absolute;
+  left: 0;
+  right: var(--spacing-regular);
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+}
+.escape-menu-vitals-ruler > div {
+  width: var(--vitals-width, 0);
 }
 
 .chapter-tab-mode-shell.escape-menu-vitals {
-  --vital-gap: clamp(1px, 0.35cqw, 4px);
-  --vital-width: calc(var(--vital-content-width, 0px) + var(--vital-gap) + 2 * var(--spacing-regular) + 2px);
   display: grid;
-  grid-template-columns: repeat(3, var(--vital-width));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   flex: none;
-  width: max-content;
+  width: var(--vitals-width);
+  min-height: var(--ui-pill-bar-size);
   align-items: stretch;
   font-size: clamp(9px, 1.65cqw, 12px);
 }
 
 .chapter-tab-mode-shell.chapter-narration-well {
+  min-width: min(100%, var(--vitals-width, 0px));
   min-height: var(--ui-pill-bar-size);
   flex: 1 1 0;
   overflow: hidden;
@@ -106,6 +128,33 @@
 
 .chapter-narration-well .chapter-bar-display {
   justify-content: safe center;
+}
+
+/* Too narrow for all three boxes side by side (chapterBarRows.ts): the
+   narration goes on top and the vitals share the width below it, or stack,
+   the player's at the bottom, where they do not fit beside each other. */
+.chapter-bar-row:is([data-rows='2'], [data-rows='3']) {
+  flex-wrap: wrap;
+}
+.chapter-bar-row:is([data-rows='2'], [data-rows='3']) > .chapter-narration-well {
+  order: -2;
+  flex-basis: 100%;
+}
+.chapter-bar-row[data-rows='2'] > .escape-menu-vitals {
+  flex: 1 1 0;
+}
+.chapter-bar-row[data-rows='3'] > .escape-menu-vitals {
+  flex: 1 1 100%;
+}
+.chapter-bar-row[data-rows='3'] > .escape-menu-vitals.is-trailing {
+  order: -1;
+}
+/* The editor above ends where the panel begins, however many rows it has. */
+.editor-viewer-frame:has(> .chapter-panel > .chapter-bar-row[data-rows='2']) {
+  --chapter-bar-rows: 2;
+}
+.editor-viewer-frame:has(> .chapter-panel > .chapter-bar-row[data-rows='3']) {
+  --chapter-bar-rows: 3;
 }
 
 .escape-menu-vitals .escape-menu-readout {
@@ -607,7 +656,7 @@
    should simply appear settled on their first frame, so the margin change is
    deliberately instant -- no transition here or on the base rule. */
 .editor-shell.chapter-panel-is-open{
-  margin: 0 0 calc(var(--bottom-utility-bar-height) + var(--chapter-panel-clearance-estimate)) var(--spacing-regular);
+  margin: 0 0 calc(var(--bottom-utility-bar-height) + var(--chapter-bar-rows, 1) * var(--chapter-panel-clearance-estimate)) var(--spacing-regular);
 }
 
 .editor-shell::after {

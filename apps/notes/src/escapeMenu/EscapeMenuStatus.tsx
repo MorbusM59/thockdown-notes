@@ -3,6 +3,7 @@ import { createWheelNotchState, resolveWheelEventUnits } from '@thockdown/intera
 import { usePillStripScroll } from '../shared/usePillStripScroll'
 import { typingSoundManager } from '../sound/TypingSoundManager'
 import { TAB_KEY_VOICE } from '../sound/keyVoices'
+import { chapterBarRowsFor, nextChapterBarFit, type ChapterBarFit } from './chapterBarRows'
 import { ChoiceBalance } from '@thockdown/interaction/escapeMenu/ChoiceBalance'
 import { NarrationSpans } from '@thockdown/interaction/escapeMenu/NarrationSpans'
 import { DETAIL_SEPARATOR, narrationPills, narrationText, parseNarration } from '@thockdown/interaction/escapeMenu/narrationMarkup'
@@ -179,26 +180,45 @@ export function EscapeMenuChromeBarRow({ status, comparison }: {
   const { history, chapterReadouts } = status
   const trailing = comparison ?? chapterReadouts?.trailing ?? []
   const row = useRef<HTMLDivElement>(null)
+  const ruler = useRef<HTMLDivElement>(null)
+  const fit = useRef<ChapterBarFit | null>(null)
   // Measure only the intrinsic icon and value widths. Observing the stretched
   // pills themselves would prevent both panels from shrinking again.
+  //
+  // The same pass decides how many rows the bar takes (chapterBarRows.ts) and
+  // writes it as `data-rows`, which editor.css lays out and reserves height
+  // for. It reads the ruler rather than the row: the ruler has no height, so
+  // the rows changing never re-triggers the observer that chose them. Both
+  // the layout effect and the observer run before the frame is painted.
   const playerCount = status.chapterReadouts?.leading.length
   const enemyCount = trailing.length
   useLayoutEffect(() => {
     const node = row.current
-    if (!node || (!playerCount && !enemyCount)) return
+    const width = ruler.current
+    if (!node || !width || !playerCount) return
     const pills = Array.from(node.querySelectorAll<HTMLElement>('.escape-menu-vitals .escape-menu-readout'))
     const measure = () => {
       const widths = pills.map(pill =>
         Array.from(pill.children).reduce((sum, child) => sum + child.getBoundingClientRect().width, 0),
       )
       node.style.setProperty('--vital-content-width', `${Math.max(0, ...widths)}px`)
+      const available = width.getBoundingClientRect().width
+      const vitals = width.firstElementChild?.getBoundingClientRect().width ?? 0
+      const gap = parseFloat(getComputedStyle(node).columnGap) || 0
+      const iconSize = pills[0]?.firstElementChild ? getComputedStyle(pills[0].firstElementChild).fontSize : ''
+      fit.current = nextChapterBarFit(fit.current, `${available}|${gap}|${iconSize}`, chapterBarRowsFor(available, vitals, gap))
+      node.dataset.rows = String(fit.current.rows)
     }
     measure()
     const observer = new ResizeObserver(measure)
+    observer.observe(width)
     for (const pill of pills) {
       for (const child of pill.children) observer.observe(child)
     }
-    return () => observer.disconnect()
+    return () => {
+      observer.disconnect()
+      delete node.dataset.rows
+    }
   }, [playerCount, enemyCount])
   const [cursor, setCursor] = useState({ history, index: 0 })
   const index = cursor.history === history ? cursor.index : 0
@@ -231,7 +251,7 @@ export function EscapeMenuChromeBarRow({ status, comparison }: {
   }, [history, index])
   return (
     <div className="chapter-bar-row" ref={row}>
-      {status.barToggle ? <EscapeMenuChromeButton control={status.barToggle} shape="chapter-auto-button" /> : null}
+      <div className="escape-menu-vitals-ruler" ref={ruler} aria-hidden="true"><div /></div>
       {status.chapterReadouts && <ReadoutGroup side="leading" entries={status.chapterReadouts.leading} label="Player" />}
       <div className="chapter-tab-mode-shell chapter-narration-well">
         <div className={`chapter-bar-scroll-shell${strip.fadeClassName}`}>
@@ -254,15 +274,12 @@ export function EscapeMenuChromeBarRow({ status, comparison }: {
   )
 }
 
-export function EscapeMenuChromeButton({ control, shape = 'chapter-toggle-button' }: {
-  control: EscapeMenuChromeToggle
-  shape?: 'chapter-toggle-button' | 'chapter-auto-button'
-}) {
+export function EscapeMenuChromeButton({ control }: { control: EscapeMenuChromeToggle }) {
   if (!control.onActivate) return null
   return (
     <button
       type="button"
-      className={`${shape} btn-icon${control.isActive ? ' is-active' : ''}`}
+      className={`chapter-toggle-button btn-icon${control.isActive ? ' is-active' : ''}`}
       aria-label={control.label}
       aria-pressed={control.isActive}
       data-tooltip={control.label}

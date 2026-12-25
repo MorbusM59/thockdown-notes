@@ -146,6 +146,12 @@ therefore not shown anywhere right now** — the counter has the level, and
 where you are has no surface. Worth a decision when region actually means
 something mechanically; not worth reinstating a pill for.
 
+On the desktop the narration stands between the player's and the enemy's
+vitals, both one width, and is never narrower than either. A slot too narrow
+for the three puts the narration on top and shares the width below between the
+vitals; one too narrow for both vitals stacks narration, enemy, player
+(`apps/notes/src/escapeMenu/chapterBarRows.ts`).
+
 Both rows below the editor are laid out on the TAG BAR's anatomy, one
 position at a time. The chapter bar takes its head from it exactly: the
 layer toggle, the id pill saying which one this is, then the strip. The
