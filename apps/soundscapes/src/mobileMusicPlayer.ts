@@ -31,6 +31,7 @@ import { createNativeMusicListening } from './nativeMusicListening'
 import { installNativeSoundscapeVisuals } from './nativeSoundscapeVisuals'
 import { nativeSoundscape } from './backgroundAudioHost'
 import {
+  catalogChange,
   addScanToSet,
   fileKeyOf,
   createSet,
@@ -250,10 +251,28 @@ function commit(next: MusicCatalog): void {
   publish()
 }
 
-/** The catalog to the native side, which plays from it and stores it. */
+/**
+ * The catalog as the native side holds it, or null when that is not known for
+ * certain: before the first write (what was loaded was put in order on the
+ * way) and after a change made there, which may have crossed one made here.
+ */
+let nativeCatalog: MusicCatalog | null = null
+
+/** The catalog to the native side, which plays from it and stores it: what changed in it, or all of it. */
 function writeCatalog(): void {
+  if (!plugin) return
   catalog = withTagRegistry(catalog)
-  void plugin?.setCatalog({ catalog: JSON.stringify(catalog) })
+  const change = nativeCatalog && catalogChange(nativeCatalog, catalog)
+  nativeCatalog = catalog
+  if (!change) {
+    void plugin.setCatalog({ catalog: JSON.stringify(catalog) })
+    return
+  }
+  void plugin.changeCatalog({ change: JSON.stringify(change) }).catch((error: unknown) => {
+    console.error('[music] the catalog change was refused; writing it whole', error)
+    nativeCatalog = null
+    writeCatalog()
+  })
 }
 
 /**
@@ -669,6 +688,7 @@ async function backfillSongTags(native: NativeMusicPlugin, stopped: () => boolea
  */
 export async function startMobileMusicPlayer(native: NativeMusicPlugin): Promise<() => void> {
   plugin = native
+  nativeCatalog = null
   const stored = await loadMusicLibrary(native)
   catalog = stored.catalog
   rotation = stored.rotation
@@ -714,6 +734,7 @@ export async function startMobileMusicPlayer(native: NativeMusicPlugin): Promise
   cancelMusicRecovery = () => recovery.cancel()
   // The car or a preset changed what plays: followed in this page's copy, and not written back.
   const edited = await native.addListener('catalog', (change) => {
+    nativeCatalog = null
     catalog = 'selection' in change ? withSelection(catalog, JSON.parse(change.selection)) : sanitizeCatalog(JSON.parse(change.catalog))
     publish()
   })

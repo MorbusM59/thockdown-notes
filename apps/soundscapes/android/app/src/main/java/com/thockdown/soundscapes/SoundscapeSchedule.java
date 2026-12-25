@@ -151,12 +151,24 @@ final class SoundscapeSchedule {
         return switchedOn && exactAlarms;
     }
 
+    /** The schedule last parsed, with the text it came from; neither ever changes. */
+    private static volatile java.util.Map.Entry<String, SoundscapeSchedule> lastParsed = null;
+
+    /** `stored` parsed, once for as long as it stays the stored text: every report, redraw and countdown step reads it. */
+    private static SoundscapeSchedule parsed(String stored) throws Exception {
+        java.util.Map.Entry<String, SoundscapeSchedule> last = lastParsed;
+        if (last != null && last.getKey().equals(stored)) return last.getValue();
+        SoundscapeSchedule schedule = fromJson(new JSONObject(stored));
+        lastParsed = new java.util.AbstractMap.SimpleImmutableEntry<>(stored, schedule);
+        return schedule;
+    }
+
     /** The stored schedule, switched off while it cannot be in force (inForce). */
     static SoundscapeSchedule load(Context context) {
         String stored = preferences(context).getString(KEY, null);
         if (stored != null) {
             try {
-                SoundscapeSchedule schedule = fromJson(new JSONObject(stored));
+                SoundscapeSchedule schedule = parsed(stored);
                 return inForce(schedule.enabled, canArm(context)) == schedule.enabled ? schedule
                     : new SoundscapeSchedule(false, schedule.masterVolume, schedule.events, schedule.musicEvents, schedule.entries);
             } catch (Exception ignored) {

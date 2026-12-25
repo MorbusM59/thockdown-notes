@@ -61,6 +61,44 @@ final class CatalogDocument {
         return songs;
     }
 
+    /** `json` with its fields in an object of its own, for a caller that replaces some; the values are shared, for reading only. */
+    static JSONObject shallowCopy(JSONObject json) throws JSONException {
+        JSONObject copy = new JSONObject();
+        for (Iterator<String> keys = json.keys(); keys.hasNext(); ) {
+            String key = keys.next();
+            copy.put(key, json.get(key));
+        }
+        return copy;
+    }
+
+    /**
+     * This catalog after `change` (musicLibrary.ts's CatalogChange): `fields`
+     * replaced, `without` removed, and each of `songs` in place of the one
+     * with its id. Songs are neither added, removed nor moved by a change.
+     */
+    CatalogDocument change(JSONObject change) throws JSONException {
+        JSONObject next = shallowCopy(json());
+        JSONObject fields = change.getJSONObject("fields");
+        for (Iterator<String> keys = fields.keys(); keys.hasNext(); ) {
+            String key = keys.next();
+            next.put(key, fields.get(key));
+        }
+        JSONArray without = change.getJSONArray("without");
+        for (int at = 0; at < without.length(); at += 1) next.remove(without.getString(at));
+        JSONArray changed = change.getJSONArray("songs");
+        if (changed.length() == 0) return new CatalogDocument(null, next, songs());
+        Map<Integer, JSONObject> byId = new HashMap<>(songs());
+        for (int at = 0; at < changed.length(); at += 1) {
+            JSONObject song = changed.getJSONObject(at);
+            byId.put(song.getInt("id"), song);
+        }
+        JSONArray list = new JSONArray();
+        JSONArray before = json().getJSONArray("songs");
+        for (int at = 0; at < before.length(); at += 1) list.put(byId.get(before.getJSONObject(at).getInt("id")));
+        next.put("songs", list);
+        return new CatalogDocument(null, next, byId);
+    }
+
     /** Which songs play, and in what order (ListeningPresets.selection). */
     JSONObject selection() throws JSONException {
         return ListeningPresets.selection(json());
@@ -73,12 +111,7 @@ final class CatalogDocument {
      */
     CatalogDocument select(JSONObject selection) throws JSONException {
         if (selection().toString().equals(selection.toString())) return this;
-        JSONObject from = json();
-        JSONObject next = new JSONObject();
-        for (Iterator<String> keys = from.keys(); keys.hasNext(); ) {
-            String key = keys.next();
-            next.put(key, from.get(key));
-        }
+        JSONObject next = shallowCopy(json());
         for (String key : ListeningPresets.SELECTION) {
             next.remove(key);
             if (selection.has(key)) next.put(key, selection.get(key));

@@ -428,6 +428,17 @@ public class MusicPlugin extends Plugin {
         call.resolve();
     }
 
+    /** `{ change }`: what the page changed in the catalog since it last wrote it (musicLibrary.ts's CatalogChange), as JSON text. */
+    @PluginMethod
+    public void changeCatalog(PluginCall call) {
+        try {
+            session.changeCatalog(call.getString("change", ""));
+            call.resolve();
+        } catch (org.json.JSONException unreadable) {
+            call.reject("Could not change the catalog: " + unreadable);
+        }
+    }
+
     /** `{ stage }`: play (or carry on) with this soundstage, a MusicStage as JSON text. */
     @PluginMethod
     public void play(PluginCall call) {

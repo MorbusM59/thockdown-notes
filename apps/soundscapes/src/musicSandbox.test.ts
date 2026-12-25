@@ -1,4 +1,5 @@
 // verify: reads-repository (scripts/verify.mjs, "what a test reads from disk")
+import { catalogChange, likeSong, sanitizeCatalog } from './musicLibrary';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -34,8 +35,9 @@ function sandbox() {
     musicStep(playedFrame: number, maxChunks: number): string;
     musicCatalog(json: string): string;
     musicSelect(json: string): string;
+    musicCatalogChange(json: string): string;
     musicRotation(json: string): string;
-    musicRotationJson(): string;
+    musicRotationChanged(): string;
     musicNext(previousId: number): string;
     musicJump(currentId: number, direction: number, grouping?: 'folder' | 'artist'): string;
     musicChoose(songId: number, currentId: number): string;
@@ -118,7 +120,7 @@ describe('the music sandbox', () => {
     music.musicRotation(JSON.stringify([{ id: 1, priority: 4, favorability: 1 }]));
     const id = (json: string) => (JSON.parse(json) as { id: number } | null)?.id ?? null;
     const first = id(music.musicNext(-1))!;
-    const order = (JSON.parse(music.musicRotationJson()) as Array<{ id: number; due: number }>).sort((a, b) => a.due - b.due).map((entry) => entry.id);
+    const order = (JSON.parse(music.musicRotationChanged()) as Array<{ id: number; due: number }>).sort((a, b) => a.due - b.due).map((entry) => entry.id);
     expect(order).toHaveLength(4);
     expect(first).toBe(order[0]);
     const second = id(music.musicNext(first))!;
@@ -184,6 +186,38 @@ describe('the car\'s view of the library', () => {
     music.musicSelect(JSON.stringify(selected));
     expect(music.musicQueueJson(30)).toBe(whole.musicQueueJson(30));
     expect(JSON.parse(music.musicQueueJson(30)).songs.map((song: { id: number }) => song.id)).toEqual([3]);
+  });
+
+  it('takes what the page changed as the whole catalog with that change', () => {
+    const before = sanitizeCatalog({ songs, sets, folders: [], activeSetIds: [1], filter: { query: '', enabled: false }, playMode: 'mix' });
+    const after = likeSong({ ...before, activeSetIds: [1, 2] }, 3, 2);
+    const music = sandbox();
+    music.musicCatalog(JSON.stringify(before));
+    music.musicCatalogChange(JSON.stringify(catalogChange(before, after)));
+    // An edit that changes nothing hands out the catalog the sandbox holds.
+    expect(JSON.parse(music.musicEditCatalog('{}'))).toEqual(after);
+  });
+
+  it('hands the rotation out only after a move that changed it', () => {
+    const music = sandbox();
+    music.musicCatalog(JSON.stringify({ songs, sets, activeSetIds: [1, 2], playMode: 'folder' }));
+    music.musicRotation('[]');
+    music.musicNext(-1);
+    // Placing the songs for the first time is a change; moving on in folder order is none.
+    const placed = music.musicRotationChanged();
+    expect(JSON.parse(placed)).toHaveLength(3);
+    music.musicNext(1);
+    expect(music.musicRotationChanged()).toBe('');
+    music.musicEditCatalog(JSON.stringify({ order: 'mix' }));
+    // In the mix the song left goes back into the queue.
+    music.musicNext(JSON.parse(music.musicNext(-1)).id);
+    expect(music.musicRotationChanged()).not.toBe('');
+
+    const again = sandbox();
+    again.musicCatalog(JSON.stringify({ songs, sets, activeSetIds: [1, 2], playMode: 'folder' }));
+    again.musicRotation(placed);
+    again.musicNext(1);
+    expect(again.musicRotationChanged()).toBe('');
   });
 
   it('queues the pool and edits the sets and the filter by the page\'s rules', () => {

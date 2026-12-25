@@ -19,6 +19,11 @@ public final class SoundkeeperApplication extends Application {
         connection.getType().observeForever(this::connectionChanged);
     }
 
+    /** Whether a car shows the app (Android Auto): the phone's own settings are put aside exactly that long (connectionChanged). */
+    static boolean isInCar(Context context) {
+        return storage(context).contains(PHONE);
+    }
+
     private static SharedPreferences storage(Context context) {
         return context.getSharedPreferences("listening", MODE_PRIVATE);
     }

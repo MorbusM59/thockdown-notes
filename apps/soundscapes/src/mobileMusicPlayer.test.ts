@@ -49,11 +49,12 @@ it('adds picked files a showing at a time, those already in the library joining 
     playMode: 'mix',
   }
   const setCatalog = vi.fn()
+  const changeCatalog = vi.fn(async (_options: { change: string }) => {})
   const native = {
     getLibrary: async () => ({ catalog: JSON.stringify(catalog), rotation: '[]' }),
     getState: async () => ({ playing: false, channel: false }),
     addListener: async () => ({ remove: vi.fn() }),
-    setVolume: vi.fn(), closeSongs: vi.fn(), releaseFolder: vi.fn(), setCatalog,
+    setVolume: vi.fn(), closeSongs: vi.fn(), releaseFolder: vi.fn(), setCatalog, changeCatalog,
     keepSources: async () => ({ held: uris, leftOut: 0, limit: 512 }),
     pickFiles: async () => ({ files: uris.map((uri) => ({ uri, name: uri.split('/').pop()! })), held: uris }),
     readSongRanges: async ({ reads }: { reads: unknown[] }) => ({ results: reads.map(() => ({ size: -1 })) }),
@@ -67,6 +68,20 @@ it('adds picked files a showing at a time, those already in the library joining 
     expect(new Set(stored.songs.map((song) => song.id)).size).toBe(uris.length)
     expect(stored.folders.filter((folder) => folder.setId === 2)).toHaveLength(uris.length)
     expect(readNowPlaying().pool!.counts[2]).toBe(uris.length)
+
+    // The library written, a like sends the one song.
+    setCatalog.mockClear()
+    readNowPlaying().likeSong!(1, 1)
+    expect(setCatalog).not.toHaveBeenCalled()
+    const change = JSON.parse(changeCatalog.mock.lastCall![0].change) as { songs: { id: number; likes: number }[]; fields: object }
+    expect(change.songs.map((song) => [song.id, song.likes])).toEqual([[1, 1]])
+    expect(change.fields).toEqual({})
+    // A change the native side cannot take is written whole.
+    changeCatalog.mockRejectedValueOnce(new Error('unreadable'))
+    const reported = vi.spyOn(console, 'error').mockImplementation(() => {})
+    readNowPlaying().likeSong!(1, 1)
+    await vi.waitFor(() => expect(setCatalog).toHaveBeenCalledOnce())
+    reported.mockRestore()
   } finally {
     stop()
   }

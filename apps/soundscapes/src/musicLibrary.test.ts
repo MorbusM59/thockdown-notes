@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { namedSong, withTagRegistry, addScanToSet, fileKeyOf, chooseSong, createSet, deleteSet, likeSong, indexSources, mergeSources, reachPick, nextSong, poolOf, removeFromSet, sanitizeCatalog, sanitizeRotation, setCounts, withPoolFilter, withPoolTag, withoutPoolTags, withSongTags, poolTagsOf, RECENT_FILTER_LIMIT, settleRotation, stepBackRotation, type CatalogSong, type MusicCatalog } from './musicLibrary';
+import { catalogChange, withCatalogChange, namedSong, withTagRegistry, addScanToSet, fileKeyOf, chooseSong, createSet, deleteSet, likeSong, indexSources, mergeSources, reachPick, nextSong, poolOf, removeFromSet, sanitizeCatalog, sanitizeRotation, setCounts, withPoolFilter, withPoolTag, withoutPoolTags, withSongTags, poolTagsOf, RECENT_FILTER_LIMIT, settleRotation, stepBackRotation, type CatalogSong, type MusicCatalog } from './musicLibrary';
 
 /** Every source the catalog records, as when all of them can be read. */
 const sourcesOf = (catalog: MusicCatalog) => catalog.folders.map((folder) => folder.uri);
@@ -223,6 +223,33 @@ it('takes songs out of a library of thousands of files at once', () => {
   expect(removed.released).toEqual([uri(0)]);
   // Every source against every song took seconds; the bound only tells the two apart.
   expect(performance.now() - before).toBeLessThan(500);
+});
+
+describe('what changed in the catalog', () => {
+  const song = (id: number): CatalogSong => ({ id, filePath: `content://music/${id}.ogg`, setIds: [1], title: `Song ${id}`, artist: 'Ada', album: '', durationSec: 60 + id, likes: 0, embeddedTags: { genre: ['Jazz'] } });
+  const base = withTagRegistry({ ...sanitizeCatalog({ songs: [song(1), song(2), song(3)], sets: [{ slot: 1, name: 'One', icon: null }], activeSetIds: [1] }) });
+  const edits: Array<[string, (catalog: MusicCatalog) => MusicCatalog, number, string[]]> = [
+    ['a like', (catalog) => likeSong(catalog, 2, 1), 1, []],
+    ['a filter', (catalog) => withPoolFilter(catalog, { query: 'Song 2', enabled: true }), 0, ['filter', 'recentFilters']],
+    ['a tag', (catalog) => withPoolTag(catalog, { kind: 'genre', name: 'Jazz' }), 0, ['tagFilters']],
+    ['nothing', (catalog) => catalog, 0, []],
+  ];
+  it.each(edits)('is %s and no more, and makes the same catalog', (_, edit, songs, fields) => {
+    const after = withTagRegistry(edit(base));
+    const change = catalogChange(base, after)!;
+    expect(change.songs).toHaveLength(songs);
+    expect(Object.keys(change.fields).sort()).toEqual(fields);
+    // As it arrives: through JSON, on the native side's own copy.
+    const copy = JSON.parse(JSON.stringify(base)) as MusicCatalog;
+    expect(JSON.parse(JSON.stringify(withCatalogChange(copy, JSON.parse(JSON.stringify(change)))))).toEqual(JSON.parse(JSON.stringify(after)));
+    // And back again, a field that is no longer there included.
+    expect(JSON.parse(JSON.stringify(withCatalogChange(after, catalogChange(after, base)!)))).toEqual(JSON.parse(JSON.stringify(base)));
+  });
+
+  it('is a new catalog when songs came, went or moved', () => {
+    expect(catalogChange(base, { ...base, songs: base.songs.slice(1) })).toBeNull();
+    expect(catalogChange(base, { ...base, songs: [...base.songs].reverse() })).toBeNull();
+  });
 });
 
 describe('recent filters', () => {

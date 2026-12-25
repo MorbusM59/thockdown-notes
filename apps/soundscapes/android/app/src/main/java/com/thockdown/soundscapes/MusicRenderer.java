@@ -230,6 +230,15 @@ final class MusicRenderer {
         });
     }
 
+    /** A change to the catalog given last (musicLibrary.ts's CatalogChange as JSON). */
+    void changeCatalog(String changeJson) {
+        post(() -> {
+            isolate.evaluateJavaScriptAsync("musicCatalogChange(" + JSONObject.quote(changeJson) + ")").get();
+            queued();
+            followPool();
+        });
+    }
+
     /**
      * Which songs play (musicSandbox.ts's musicSelect, null to leave them)
      * and the soundstage (null to leave it), changed away from the page AS ONE
@@ -734,7 +743,9 @@ final class MusicRenderer {
         }
         if (rotationOwed) {
             rotationOwed = false;
-            listener.onRotation(isolate.evaluateJavaScriptAsync("musicRotationJson()").get());
+            // Empty when the move left every song in its place, as each one in folder or artist order does.
+            String rotation = isolate.evaluateJavaScriptAsync("musicRotationChanged()").get();
+            if (!rotation.isEmpty()) listener.onRotation(rotation);
             return true;
         }
         if (queueOwed) {
@@ -1035,14 +1046,16 @@ final class MusicRenderer {
         return thread;
     });
 
-    /** The last song whose tag read was queued (by prepareNext ahead of time, or by startSong). */
-    private Song tagsQueued = null;
+    /** How many reads the session still has when another arrives: its `covers` keeps three. */
+    private static final int TAGS_KEPT = 3;
+    /** The songs whose tag reads were queued last: the one decoding and the next are asked for on every seek and restart. */
+    private final java.util.ArrayDeque<Song> tagsQueued = new java.util.ArrayDeque<>();
 
-    /** Queues `song`'s tag and cover read on the TAGS thread, unless it is the read queued last. */
+    /** Queues `song`'s tag and cover read on the TAGS thread, unless it is one of the reads queued last. */
     private void readTags(Song song) {
-        Song queued = tagsQueued;
-        if (queued != null && queued.id == song.id && queued.uri.equals(song.uri)) return;
-        tagsQueued = song;
+        for (Song queued : tagsQueued) if (queued.id == song.id && queued.uri.equals(song.uri)) return;
+        tagsQueued.add(song);
+        if (tagsQueued.size() > TAGS_KEPT) tagsQueued.remove();
         TAGS.execute(() -> {
             android.graphics.Bitmap[] cover = new android.graphics.Bitmap[1];
             JSONObject tags = fileTags(song.uri, cover);
