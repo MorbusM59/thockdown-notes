@@ -233,6 +233,8 @@ export function CompactScrollbarSlider({
     })
   }, [inert])
 
+  // Reads the value through the ref too: the native listener is bound again
+  // whenever this callback changes, which was at every step of a drag.
   const handleWheel = useCallback((event: WheelEvent) => {
     if (inert) return
     const dominantDelta = Math.abs(event.deltaY) >= Math.abs(event.deltaX) ? event.deltaY : event.deltaX
@@ -241,9 +243,10 @@ export function CompactScrollbarSlider({
     event.preventDefault()
     event.stopPropagation()
     // Shift moves ten steps at a time, as PageUp/PageDown do.
-    const stepSize = event.shiftKey ? step * 10 : step
-    nudgeBy(dominantDelta > 0 ? -stepSize : stepSize)
-  }, [inert, nudgeBy, step])
+    const { value: current, step: baseStep, commit } = stepperStateRef.current
+    const stepSize = event.shiftKey ? baseStep * 10 : baseStep
+    commit(current + (dominantDelta > 0 ? -stepSize : stepSize))
+  }, [inert])
 
   const commitEntry = (text: string) => {
     setEntry(null)

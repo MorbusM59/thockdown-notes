@@ -13,12 +13,27 @@ export function CursorIdle() {
   useEffect(() => {
     const root = document.documentElement
     let timer = 0
-    const arm = () => {
-      root.classList.remove('is-cursor-idle')
-      window.clearTimeout(timer)
-      timer = window.setTimeout(() => root.classList.add('is-cursor-idle'), IDLE_MS)
+    let idle = false
+    let lastInputAt = performance.now()
+    // One timeout per stretch of stillness, not one per pointer event: a move
+    // only notes its time, and the timeout, when it runs out, waits on for
+    // what is left of the last one.
+    const wait = (ms: number) => {
+      timer = window.setTimeout(() => {
+        const left = lastInputAt + IDLE_MS - performance.now()
+        if (left > 0) { wait(left); return }
+        idle = true
+        root.classList.add('is-cursor-idle')
+      }, ms)
     }
-    arm()
+    const arm = () => {
+      lastInputAt = performance.now()
+      if (!idle) return
+      idle = false
+      root.classList.remove('is-cursor-idle')
+      wait(IDLE_MS)
+    }
+    wait(IDLE_MS)
     window.addEventListener('pointermove', arm, true)
     window.addEventListener('pointerdown', arm, true)
     return () => {
