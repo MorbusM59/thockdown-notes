@@ -14,12 +14,13 @@ import {
 } from '@thockdown/soundscape/soundscape'
 import { sanitizeSchedule, type Schedule } from '@thockdown/visualizer/schedule/schedule'
 import { DEFAULT_TIMER, sanitizeTimer, type TimerSettings } from '@thockdown/visualizer/schedule/timer'
+import { readStored, writeStored } from './storedText'
 
 const STORAGE_KEY = 'thockdown:soundscape-preferences'
 
 export function loadPreferences(): SoundscapePreferences {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY)
+    const raw = readStored(STORAGE_KEY)
     if (raw === null) return DEFAULT_SOUNDSCAPE_PREFERENCES
     return sanitizeSoundscapePreferences(JSON.parse(raw))
   } catch {
@@ -29,7 +30,7 @@ export function loadPreferences(): SoundscapePreferences {
 
 export function savePreferences(preferences: SoundscapePreferences): void {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(preferences))
+    writeStored(STORAGE_KEY, JSON.stringify(preferences))
   } catch (error) {
     console.error('Failed to save soundscape preferences', error)
   }
@@ -40,7 +41,7 @@ const SCHEDULE_STORAGE_KEY = 'thockdown:soundscape-schedule'
 /** The daily schedule (schedule.ts), checked against the soundscapes that exist. */
 export function loadSchedule(presets: readonly SoundscapePreset[]): Schedule {
   try {
-    const raw = localStorage.getItem(SCHEDULE_STORAGE_KEY)
+    const raw = readStored(SCHEDULE_STORAGE_KEY)
     return sanitizeSchedule(raw === null ? null : JSON.parse(raw), presets)
   } catch {
     return sanitizeSchedule(null, presets)
@@ -49,7 +50,7 @@ export function loadSchedule(presets: readonly SoundscapePreset[]): Schedule {
 
 export function saveSchedule(schedule: Schedule): void {
   try {
-    localStorage.setItem(SCHEDULE_STORAGE_KEY, JSON.stringify(schedule))
+    writeStored(SCHEDULE_STORAGE_KEY, JSON.stringify(schedule))
   } catch (error) {
     console.error('Failed to save the schedule', error)
   }
@@ -77,7 +78,7 @@ function presetIndex(value: unknown, fallback: number): number {
 
 export function loadLook(): MobileLook {
   try {
-    const raw = localStorage.getItem(LOOK_STORAGE_KEY)
+    const raw = readStored(LOOK_STORAGE_KEY)
     if (raw === null) return DEFAULT_LOOK
     const parsed = JSON.parse(raw) as Partial<MobileLook> | null
     return {
@@ -94,7 +95,7 @@ export function loadLook(): MobileLook {
 
 export function saveLook(look: MobileLook): void {
   try {
-    localStorage.setItem(LOOK_STORAGE_KEY, JSON.stringify(look))
+    writeStored(LOOK_STORAGE_KEY, JSON.stringify(look))
   } catch (error) {
     console.error('Failed to save the look', error)
   }
@@ -105,7 +106,7 @@ const TIMER_STORAGE_KEY = 'thockdown:soundscape-timer'
 /** The timer's duration and whether it is on (timer.ts). */
 export function loadTimer(): TimerSettings {
   try {
-    const stored = localStorage.getItem(TIMER_STORAGE_KEY)
+    const stored = readStored(TIMER_STORAGE_KEY)
     return stored ? sanitizeTimer(JSON.parse(stored)) : DEFAULT_TIMER
   } catch {
     return DEFAULT_TIMER
@@ -114,7 +115,7 @@ export function loadTimer(): TimerSettings {
 
 export function saveTimer(timer: TimerSettings): void {
   try {
-    localStorage.setItem(TIMER_STORAGE_KEY, JSON.stringify(timer))
+    writeStored(TIMER_STORAGE_KEY, JSON.stringify(timer))
   } catch (error) {
     console.error('Failed to save the timer', error)
   }
@@ -127,7 +128,7 @@ const DEFAULT_CLIP_MINUTES = 5
 
 export function loadClipMinutes(): number {
   try {
-    const value = Number(localStorage.getItem(CLIP_STORAGE_KEY))
+    const value = Number(readStored(CLIP_STORAGE_KEY))
     return (CLIP_MINUTES as readonly number[]).includes(value) ? value : DEFAULT_CLIP_MINUTES
   } catch {
     return DEFAULT_CLIP_MINUTES
@@ -136,7 +137,7 @@ export function loadClipMinutes(): number {
 
 export function saveClipMinutes(minutes: number): void {
   try {
-    localStorage.setItem(CLIP_STORAGE_KEY, String(minutes))
+    writeStored(CLIP_STORAGE_KEY, String(minutes))
   } catch (error) {
     console.error('Failed to save the clip length', error)
   }
@@ -151,7 +152,7 @@ const UI_FONT_SCALE_STORAGE_KEY = 'thockdown:ui-font-scale'
 
 export function loadUiFontScale(): number {
   try {
-    const value = Number(localStorage.getItem(UI_FONT_SCALE_STORAGE_KEY))
+    const value = Number(readStored(UI_FONT_SCALE_STORAGE_KEY))
     return value >= UI_FONT_SCALE_MIN && value <= UI_FONT_SCALE_MAX ? roundUiFontScale(value) : DEFAULT_PHONE_UI_FONT_SCALE
   } catch {
     return DEFAULT_PHONE_UI_FONT_SCALE
@@ -160,7 +161,7 @@ export function loadUiFontScale(): number {
 
 export function saveUiFontScale(scale: number): void {
   try {
-    localStorage.setItem(UI_FONT_SCALE_STORAGE_KEY, String(scale))
+    writeStored(UI_FONT_SCALE_STORAGE_KEY, String(scale))
   } catch {
     // Storage unavailable: the size holds for this run.
   }
@@ -171,7 +172,7 @@ const UI_FONT_STYLE_STORAGE_KEY = 'thockdown:ui-font-style'
 /** The interface font (Options > UI Font), from the desktop's list (uiTypography.ts). */
 export function loadUiFontStyle(): UiFontKey {
   try {
-    const value = localStorage.getItem(UI_FONT_STYLE_STORAGE_KEY)
+    const value = readStored(UI_FONT_STYLE_STORAGE_KEY)
     return UI_FONT_OPTIONS.find((option) => option.key === value)?.key ?? DEFAULT_UI_FONT_KEY
   } catch {
     return DEFAULT_UI_FONT_KEY
@@ -180,7 +181,7 @@ export function loadUiFontStyle(): UiFontKey {
 
 export function saveUiFontStyle(key: UiFontKey): void {
   try {
-    localStorage.setItem(UI_FONT_STYLE_STORAGE_KEY, key)
+    writeStored(UI_FONT_STYLE_STORAGE_KEY, key)
   } catch {
     // Storage unavailable: the font holds for this run.
   }

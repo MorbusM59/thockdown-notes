@@ -570,9 +570,6 @@ type SidebarViewState = {
 
 type SidebarViewStateByMode = Record<SidebarMode, SidebarViewState>
 
-/** The sidebar's pool list is never asked to show a song (the phone's dashboard asks after a pick). */
-/** The desktop's soundscape volume needs no resting-value hold (the phone's renderer does). */
-const noVolumeDragging = () => {}
 /** Seconds since Monday 00:00 of this week, local time: the schedule's clock (schedule.ts's week minutes). */
 function secondOfWeekNow(): number {
   const now = new Date()
@@ -8556,7 +8553,6 @@ ${markdownHtml}
                             onSoundscapeChannel={setSoundscapeChannel}
                             soundscapeVolume={soundscapePreferences.masterVolume}
                             onSoundscapeVolume={(volume) => setSoundscapePreferences((current) => ({ ...current, masterVolume: volume }))}
-                            onSoundscapeVolumeDragging={noVolumeDragging}
                             schedule={schedule.enabled}
                             scheduleHeard={scheduleRunHeard}
                             onScheduleToggle={() => setSchedule((current) => ({ ...current, enabled: !current.enabled }))}

@@ -464,7 +464,7 @@ function CountdownFace({ ms }: { ms: number }) {
   )
 }
 
-export function DashboardDock({ page, onOpenPool, timeLeftMs, timer, onTimerToggle, stageChoices, phone, playPresets, soundscape, soundscapeHeard, onSoundscapeTransport, onPause, soundscapeChannel, onSoundscapeChannel, soundscapeVolume, onSoundscapeVolume, onSoundscapeVolumeDragging, schedule, scheduleHeard, onScheduleToggle, visualizer }: {
+export function DashboardDock({ page, onOpenPool, timeLeftMs, timer, onTimerToggle, stageChoices, phone, playPresets, soundscape, soundscapeHeard, onSoundscapeTransport, onPause, soundscapeChannel, onSoundscapeChannel, soundscapeVolume, onSoundscapeVolume, schedule, scheduleHeard, onScheduleToggle, visualizer }: {
   /** The dashboard's page (dashboardPage.ts), which the buttons opening one show as pressed. */
   page: DashboardPage
   onOpenPool: (songId: number | null) => void
@@ -502,8 +502,6 @@ export function DashboardDock({ page, onOpenPool, timeLeftMs, timer, onTimerTogg
   onSoundscapeChannel: (on: boolean) => void
   soundscapeVolume: number
   onSoundscapeVolume: (volume: number) => void
-  /** Told when a drag of the soundscape volume starts and ends, so what only needs the resting volume waits for it. */
-  onSoundscapeVolumeDragging: (dragging: boolean) => void
 }) {
   const musicPlaying = useNowPlaying((now) => now.musicPlaying)
   const musicChannel = useNowPlaying((now) => now.musicChannel)
@@ -637,7 +635,6 @@ export function DashboardDock({ page, onOpenPool, timeLeftMs, timer, onTimerTogg
             ariaLabel="Soundscape volume"
             formatValue={(value) => `${value}%`}
             onCommit={(value) => onSoundscapeVolume(value / 100)}
-            onDraggingChange={onSoundscapeVolumeDragging}
           />
         </div>
       </>}

@@ -100,6 +100,7 @@ import { PageScrollbar } from './PageScrollbar'
 import { installTouchScroll } from '@thockdown/interaction/touchScroll'
 import { armHold, HOLD_CONFIRM_MS, onPressLeave } from '@thockdown/interaction/holdTiming'
 import { installSoundscapeFiles } from './soundscapeFiles'
+import { createRestingWrite, watchPresses } from './restingWrite'
 import { useStepDrag } from './useStepDrag'
 // Its stylesheets stay in the launch bundle, in the order the scene imported them: the glaze on every tab reads them.
 import '@thockdown/visualizer/beat/beatLayers.css'
@@ -152,6 +153,17 @@ import { PoolTagPicker, SongTagEditor } from '@thockdown/visualizer/library/Song
 import { closeSongTags, readSongTagsEdit, subscribeSongTagsEdit } from '@thockdown/visualizer/library/songTagsEdit'
 
 installSoundscapeFiles()
+watchPresses(window)
+
+/** What the page stores and hands the native session, each once a drag rests (restingWrite.ts); what plays follows every step. */
+const restingWrites = {
+  savePreferences: createRestingWrite(),
+  publish: createRestingWrite(),
+  saveSchedule: createRestingWrite(),
+  setSchedule: createRestingWrite(),
+  saveSoundstages: createRestingWrite(),
+  setStageCycle: createRestingWrite(),
+}
 
 // The beat delay calibration plays its loop natively, where the music plays (nativeBeatLoop.ts); there is none in a browser.
 const beatLoopPlayer = nativeMusic ? createNativeBeatLoopPlayer(nativeMusic) : null
@@ -310,9 +322,9 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
     return car.stage ? withActiveSoundstage(saved, selectPreset(SOUNDSTAGE_KIND, saved, car.stage)) : saved
   })
   const activeStage = useMemo(() => activeSoundstage(soundstages).settings, [soundstages])
-  useEffect(() => {
-    saveSoundstages(soundstages)
-  }, [soundstages])
+  // Which stages there are and which plays, apart from how they are tuned (restingWrite.ts).
+  const stagesChosen = [soundstages.activeId, ...soundstages.custom.map(({ id }) => id)].join(' ')
+  useEffect(() => restingWrites.saveSoundstages(stagesChosen, () => saveSoundstages(soundstages)), [stagesChosen, soundstages])
   // The visualizer's solid steps through them as on desktop (soundstageControls.ts).
   useEffect(() => {
     publishSoundstageControls(soundstageControlsFor(soundstages, setSoundstages))
@@ -321,7 +333,7 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
     setMusicStage(JSON.stringify(musicStageOf(activeStage)))
   }, [activeStage])
   // Publish the full cycle so the car can reach every saved stage while the page sleeps.
-  useEffect(() => {
+  useEffect(() => restingWrites.setStageCycle(stagesChosen, () => {
     if (!nativeMusic) return
     const ids: string[] = [...FACTORY_SOUNDSTAGE_IDS, ...soundstages.custom.map(({ id }) => id)]
     const presets = presetsOf(SOUNDSTAGE_KIND, soundstages)
@@ -332,7 +344,7 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
     const names = ids.map((id) => presets.find((entry) => entry.id === id)?.name ?? '')
     const activeName = presets.find((entry) => entry.id === soundstages.activeId)?.name ?? ''
     void nativeMusic.setStageCycle({ ids, stages, names, activeId: soundstages.activeId, activeName })
-  }, [soundstages, activeStage])
+  }), [stagesChosen, soundstages, activeStage])
   useEffect(() => {
     if (!nativeMusic) return
     const handle = nativeMusic.addListener('stage', ({ id }) => {
@@ -437,16 +449,6 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
     void nativeSoundscape?.setChannel({ on })
   }, [])
   const sessionVolume = volumeGain(preferences.masterVolume)
-  // While the volume slider is dragged, only the engine follows it (its
-  // setVolume is one small native call a frame). Storing the preferences and
-  // handing the session its volume for runs without this page both carry
-  // every soundscape's configuration, so they wait for the slider to rest:
-  // sent every frame, they made the drag choppy.
-  const [volumeDragging, setVolumeDragging] = useState(false)
-  const [restingSessionVolume, setRestingSessionVolume] = useState(sessionVolume)
-  useEffect(() => {
-    if (!volumeDragging) setRestingSessionVolume(sessionVolume)
-  }, [sessionVolume, volumeDragging])
   // The gain the visualizer weighs the soundscape's signals at: its volume while it is heard. Here, because this page
   // is the one place that knows both its own play and pause and the session's (`follow`, below).
   // Heard means audible: a session playing with its channel switched out is
@@ -459,16 +461,18 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
   useEffect(() => {
     if (native !== null) soundscapeEngine.apply(!native && editingSoundscapes ? editorSoundscape : preferences)
   }, [preferences, native, editingSoundscapes, editorSoundscape])
-  useEffect(() => {
-    if (!volumeDragging) savePreferences(preferences)
-  }, [preferences, volumeDragging])
+  // Which soundscapes there are, which one is on and whether it plays, apart from how they are tuned (restingWrite.ts).
+  const soundscapesChosen = [preferences.enabled, activeSoundscape(preferences).id, ...presets.map((preset) => preset.id)].join(' ')
+  useEffect(() => restingWrites.savePreferences(soundscapesChosen, () => savePreferences(preferences)), [soundscapesChosen, preferences])
 
   // The daily schedule (schedule.ts). Its events are worked out here and
   // handed to the native session, which runs them with or without this page.
   const [schedule, setSchedule] = useState<Schedule>(() => loadSchedule(soundscapePresets(preferences)))
   // The schedule entry docked for editing (its name and delete), if any.
   const [editingEntryId, setEditingEntryId] = useState<string | null>(null)
-  useEffect(() => saveSchedule(schedule), [schedule])
+  // What the schedule holds and whether it is on, apart from its volumes and times (restingWrite.ts).
+  const scheduleChosen = [schedule.enabled, ...schedule.entries.map((entry) => `${entry.id}:${entry.presetId}:${entry.setId}:${entry.stageId}`)].join(' ')
+  useEffect(() => restingWrites.saveSchedule(scheduleChosen, () => saveSchedule(schedule)), [scheduleChosen, schedule])
   // A deleted soundscape leaves the schedule rows that held it empty.
   useEffect(() => setSchedule((current) => withKnownSoundscapes(current, presets)), [presets])
   // A deleted song set leaves the schedule rows that held it without one,
@@ -519,19 +523,20 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
     const named = new Set(events.map((event) => event.presetId))
     return JSON.stringify(sessionEntries(presets.filter((preset) => named.has(preset.id))))
   }, [events, presets])
-  useEffect(() => {
+  const canSendSchedule = native === true && hydrated
+  useEffect(() => restingWrites.setSchedule(`${canSendSchedule} ${scheduleChosen}`, () => {
     // Not before the page has followed the session: the session may have
     // switched the schedule off (a pause from the lock screen) while this
     // page was gone, and sending the stored copy first would switch it back on.
-    if (!native || !hydrated) return
+    if (!canSendSchedule) return
     void nativeSoundscape!.setSchedule({
       enabled: schedule.enabled,
-      masterVolume: restingSessionVolume,
+      masterVolume: sessionVolume,
       events: nativeEvents,
       musicEvents: nativeMusicEvents,
       entries: JSON.parse(scheduleEntriesKey) as SessionEntry[],
     })
-  }, [native, hydrated, schedule.enabled, nativeEvents, nativeMusicEvents, scheduleEntriesKey, restingSessionVolume])
+  }), [canSendSchedule, scheduleChosen, schedule.enabled, nativeEvents, nativeMusicEvents, scheduleEntriesKey, sessionVolume])
 
   // THE AUDITION: the entry docked for editing is heard as it would play
   // (the session's audition), and every edit of it at once; closing the dock
@@ -542,7 +547,7 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
   const auditionPreset = auditioned?.presetId == null ? null : presets.find((preset) => preset.id === auditioned.presetId) ?? null
   // The native audition holds the regular session without switching either channel.
   // For a song the page plays the selected library file, so both native lanes are quiet.
-  const auditionKey = previewing || editingSoundscapes ? JSON.stringify({
+  const auditionKey = useMemo(() => (previewing || editingSoundscapes ? JSON.stringify({
     entryId: tab,
     soundscape: editingSoundscapes ? sessionEntries([{ ...activeSoundscape(editorSoundscape), settings: editorSoundscape.settings }])[0] : null,
     soundscapeVolume: sessionVolume,
@@ -558,7 +563,7 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
     musicVolume: volumeGain(auditioned.mix.music),
     stage: scheduleStages[auditioned.stageId] ?? JSON.stringify(musicStageOf(NEUTRAL_SOUNDSTAGE)),
     deviceVolume: auditioned.mix.device ?? -1,
-  })
+  })), [previewing, editingSoundscapes, tab, editorSoundscape, sessionVolume, activeStage, auditioned, auditionPreset, scheduleStages])
   const auditioning = auditionKey === null ? null : tab
   useEffect(() => {
     if (!native || auditionKey === null) return
@@ -611,10 +616,10 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
   // session: at start-up it is every soundscape's configuration.
   const currentId = currentEntryId(preferences)
   const currentName = currentSoundscapeName(preferences)
-  useEffect(() => {
+  useEffect(() => restingWrites.publish(`${native} ${soundscapesChosen}`, () => {
     if (!native) return
-    void nativeSoundscape!.publish({ entries: sessionEntries(presets), currentId, currentName, masterVolume: restingSessionVolume })
-  }, [native, presets, currentId, currentName, restingSessionVolume])
+    void nativeSoundscape!.publish({ entries: sessionEntries(presets), currentId, currentName, masterVolume: sessionVolume })
+  }), [native, soundscapesChosen, presets, currentId, currentName, sessionVolume])
 
   // Follow the session: when a media control, the schedule or the system
   // changes it, on a stop's outcome, at startup, and on coming back to the
@@ -938,7 +943,6 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
                       onSoundscapeChannel={setSoundscapeChannel}
                       soundscapeVolume={preferences.masterVolume}
                       onSoundscapeVolume={(volume) => setPreferences((current) => ({ ...current, masterVolume: volume }))}
-                      onSoundscapeVolumeDragging={setVolumeDragging}
                       schedule={schedule.enabled}
                       scheduleHeard={source === 'schedule'}
                       onScheduleToggle={() => { void toggleSchedule() }}
