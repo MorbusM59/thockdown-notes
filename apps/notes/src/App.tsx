@@ -6352,6 +6352,14 @@ ${markdownHtml}
     readNowPlaying().setLevel('reverb', settings.reverb)
     readNowPlaying().setLevel('room', settings.size)
   }, [])
+  /** Write the live settings into the active stage, unless it holds them already. */
+  const keepInActiveStage = useCallback((settings: SoundstageSettings) => {
+    setSoundstagePreferences((previous) => (
+      sameSoundstage(activeSoundstage(previous).settings, settings)
+        ? previous
+        : { ...previous, ...editActivePreset(SOUNDSTAGE_KIND, previous, settings) }
+    ))
+  }, [])
   useEffect(() => {
     if (!persistenceReady) return
     if (!soundstageRestoredRef.current) {
@@ -6365,12 +6373,25 @@ ${markdownHtml}
       if (sameSoundstage(selection, liveSoundstage)) soundstageSelectionRef.current = null
       return
     }
-    setSoundstagePreferences((previous) => (
-      sameSoundstage(activeSoundstage(previous).settings, liveSoundstage)
-        ? previous
-        : { ...previous, ...editActivePreset(SOUNDSTAGE_KIND, previous, liveSoundstage) }
-    ))
-  }, [liveSoundstage, persistenceReady, applySoundstage])
+    keepInActiveStage(liveSoundstage)
+  }, [liveSoundstage, persistenceReady, applySoundstage, keepInActiveStage])
+  /**
+   * One step of a stage control: the live setting and the active stage's copy
+   * of it in ONE render. Left to the effect above, the copy was a second
+   * render of the app at every step of a drag; the effect still writes
+   * whatever changes a live setting another way.
+   */
+  const editSoundstage = useCallback((patch: Partial<SoundstageSettings>) => {
+    if (patch.eq !== undefined) setMusicEqCurve(patch.eq)
+    if (patch.width !== undefined) setMusicStereoWidth(patch.width)
+    if (patch.room !== undefined) setMusicReverbFoliage(patch.room)
+    if (patch.reverb !== undefined) setMusicReverbAmount(patch.reverb)
+    if (patch.size !== undefined) setMusicReverbRoom(patch.size)
+    // While a chosen stage's settings are still arriving they are not an edit.
+    if (soundstageRestoredRef.current && soundstageSelectionRef.current === null) keepInActiveStage({ ...liveSoundstageRef.current, ...patch })
+  }, [keepInActiveStage])
+  const editReverbAmount = useCallback((reverb: number) => editSoundstage({ reverb }), [editSoundstage])
+  const editReverbRoom = useCallback((size: number) => editSoundstage({ size }), [editSoundstage])
   /**
    * Every change to the soundstage list goes through here: the list changes,
    * and when the active stage or its settings changed, they are played.
@@ -8953,13 +8974,11 @@ ${markdownHtml}
                         soundscapePreferences={soundscapePreferences}
                         onSoundscapePreferencesChange={setSoundscapePreferences}
                         musicReverbFoliage={musicReverbFoliage}
-                        setMusicReverbFoliage={setMusicReverbFoliage}
                         musicStereoWidth={musicStereoWidth}
-                        setMusicStereoWidth={setMusicStereoWidth}
                         musicReverbAmount={musicReverbAmount}
                         musicReverbRoom={musicReverbRoom}
                         musicEqCurve={musicEqCurve}
-                        setMusicEqCurve={setMusicEqCurve}
+                        editSoundstage={editSoundstage}
                         soundstagePreferences={soundstagePreferences}
                         changeSoundstages={changeSoundstages}
                         allowRemoteImages={allowRemoteImages}
@@ -9099,9 +9118,9 @@ ${markdownHtml}
                 isMuted={musicMuted}
                 onMutedChange={setMusicMuted}
                 reverbAmount={playedSoundstage.reverb}
-                onReverbAmountChange={setMusicReverbAmount}
+                onReverbAmountChange={editReverbAmount}
                 reverbRoom={playedSoundstage.size}
-                onReverbRoomChange={setMusicReverbRoom}
+                onReverbRoomChange={editReverbRoom}
                 isReverbBypassed={runEntry === null && musicReverbBypassed}
                 onReverbBypassedChange={setMusicReverbBypassed}
                 activeSlots={musicActiveSlots}

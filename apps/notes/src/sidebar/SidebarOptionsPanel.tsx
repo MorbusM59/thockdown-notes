@@ -26,7 +26,7 @@ import { OptionsSliderRows } from '@thockdown/interaction/OptionsSliderRows'
 import { readNowPlaying } from '@thockdown/visualizer/sound/nowPlaying'
 import type { EqPoint } from '@thockdown/visualizer/shared/musicEqCurve'
 import { SoundstageControls } from '@thockdown/visualizer/soundstage/SoundstageControls'
-import { SOUNDSTAGE_KIND, type SoundstagePreferences } from '@thockdown/visualizer/shared/soundstages'
+import { SOUNDSTAGE_KIND, type SoundstagePreferences, type SoundstageSettings } from '@thockdown/visualizer/shared/soundstages'
 import { sanitizeBoxBevel, type BoxBevelSettings } from '@thockdown/look/boxBevel'
 
 /** The box bevel's sliders, top to bottom (packages/look/boxBevel.ts). */
@@ -532,13 +532,12 @@ export interface SidebarOptionsPanelProps {
   soundscapePreferences: SoundscapePreferences
   onSoundscapePreferencesChange: Dispatch<SetStateAction<SoundscapePreferences>>
   musicReverbFoliage: number
-  setMusicReverbFoliage: (value: number) => void
   musicStereoWidth: number
-  setMusicStereoWidth: (value: number) => void
   musicReverbAmount: number
   musicReverbRoom: number
   musicEqCurve: EqPoint[]
-  setMusicEqCurve: (value: EqPoint[]) => void
+  /** One step of a stage control: the live setting and the active stage together. */
+  editSoundstage: (patch: Partial<SoundstageSettings>) => void
   soundstagePreferences: SoundstagePreferences
   changeSoundstages: (next: SoundstagePreferences) => void
   allowRemoteImages: boolean
@@ -790,13 +789,11 @@ export function SidebarOptionsPanel({
   soundscapePreferences,
   onSoundscapePreferencesChange,
   musicReverbFoliage,
-  setMusicReverbFoliage,
   musicStereoWidth,
-  setMusicStereoWidth,
   musicReverbAmount,
   musicReverbRoom,
   musicEqCurve,
-  setMusicEqCurve,
+  editSoundstage,
   soundstagePreferences,
   changeSoundstages,
   allowRemoteImages,
@@ -2044,11 +2041,9 @@ export function SidebarOptionsPanel({
         <SoundstageControls
           stage={{ eq: musicEqCurve, width: musicStereoWidth, reverb: musicReverbAmount, size: musicReverbRoom, room: musicReverbFoliage }}
           onEdit={(field, value) => {
-            if (field === 'eq') setMusicEqCurve(value as EqPoint[])
-            else if (field === 'width') setMusicStereoWidth(value as number)
-            else if (field === 'reverb') readNowPlaying().setLevel('reverb', value as number)
+            if (field === 'reverb') readNowPlaying().setLevel('reverb', value as number)
             else if (field === 'size') readNowPlaying().setLevel('room', value as number)
-            else setMusicReverbFoliage(value as number)
+            else editSoundstage({ [field]: value })
           }}
         />
       </>) : null}
