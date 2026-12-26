@@ -220,7 +220,9 @@ export function useAdventureEscapeMenu(options: AdventureEscapeMenuOptions): Esc
       // it -- see EscapeMenuCellDetail.
       detail: desktop && choice.detail?.split
         ? { title: choice.detail.title, more: choice.detail.more, ...choice.detail.split }
-        : choice.detail,
+        : desktop && choice.detail?.desktopPreview
+          ? { ...choice.detail, preview: choice.detail.desktopPreview }
+          : choice.detail,
       // A way back sounds like a backspace rather than an Enter. Carried
       // through from the stage that authored the choice -- the ring never
       // guesses which cells mean back (escapeMenu/menuSounds.ts).

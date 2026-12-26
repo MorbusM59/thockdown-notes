@@ -24,6 +24,8 @@ export interface ChoiceDetail {
   lines: string[]
   /** The choice at a glance, as pills; see `EscapeMenuCellDetail`'s. */
   preview?: { entry: string; mirrored?: boolean }
+  /** Three central marks and two effect panels on hosts with a vitals row. */
+  desktopPreview?: { entry: string; panels: { leading: string[]; trailing: string[] } }
   /** Expanded details for hosts with room below the ring and a separate panel for readouts. */
   split?: {
     lines: string[]

@@ -47,6 +47,17 @@ export function swapPreview(context: StageContext, kind: ModifierKind, outgoingI
   const effectsOf = (modifier: Modifier) =>
     withDetail(describeModifier(modifier, 'concise').join(DETAIL_SEPARATOR), explained(modifier))
   return {
+    desktopPreview: {
+      entry: joinPills([
+        withDetail(`[${incoming.icon}|${take} ${incoming.name}]`, explained(incoming)),
+        withDetail('[tq-icon tq-controls-swap|Exchange]', changes),
+        withDetail(`[${outgoing.icon}|${drop} ${outgoing.name}]`, explained(outgoing)),
+      ]),
+      panels: {
+        leading: describeModifier(incoming, 'concise'),
+        trailing: describeModifier(outgoing, 'concise'),
+      },
+    },
     preview: {
       entry: joinPills([
         `[${incoming.icon}|${take} ${incoming.name}]`,

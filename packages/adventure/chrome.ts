@@ -4,6 +4,7 @@
 //
 import type { StageContext } from './core/stage'
 import { desktopCombatLog } from './stages/combatLog'
+import { TACTIC_KEYS, TACTIC_LABELS, TACTIC_EXPLANATIONS, poisonDamage, type SideTally, type Tactics } from './model/tactics'
 import { monsterReadouts } from './stages/encounter'
 import { combatVitals } from './stages/combat'
 import { roundFromJson } from './model/combat'
@@ -18,7 +19,7 @@ import type { Content } from './content'
 import { buildWeightInitials } from './model/vectors'
 import { describeModifier, descriptionStyleOf, type DescriptionStyle, type Modifier, type ModifierKind } from './model/modifiers'
 import { moveLine } from './model/moves'
-import { speciesModifier } from './model/monsters'
+import { damageFrom, speciesModifier } from './model/monsters'
 import { STAT_ICONS, STAT_KEYS, STAT_LABELS } from './model/stats'
 
 /**
@@ -331,7 +332,41 @@ export function desktopNarration(save: GameSave): readonly string[] {
   return desktopCombatLog(narration.slice(0, count), romanNumeral(round))
 }
 
-/** The phone keeps the saved round summary. Desktop has live panels instead. */
+type Fight = NonNullable<ReturnType<typeof combatVitals>>
+
+function combatStrip(fight: Fight): EscapeMenuModeChrome['strip'] {
+  const labels = { hit: 'Hit after dodge check', crit: 'Critical on hit', dodge: 'Dodge' }
+  const side = (name: string, icon: string, odds: Fight['playerOdds']) => [
+    { key: 'actor', icon, label: name },
+    ...(['hit', 'crit', 'dodge'] as const).map(key => ({
+      key, icon: `tq-icon tq-derived-${key}`, value: Math.round(odds[key] * 100) + '%',
+      label: `${name} · ${labels[key]}`,
+    })),
+  ]
+  const tactics = (owner: string, rules: Tactics, tally: SideTally) =>
+    TACTIC_KEYS.filter(key => rules[key] > 0).map(key => {
+      const rate = Math.round(rules[key] * 100) + '%'
+      const value = key === 'poison' ? String(poisonDamage(tally))
+        : key === 'combo' ? Math.round(rules.combo * tally.strikes * 100) + '%'
+        : key === 'mark' ? String(Math.round(rules.mark * (tally.firstBlow ?? 0)))
+        : key === 'setup' ? String(Math.round(rules.setup * tally.openingBlow))
+        : rate
+      return {
+        key: `${owner}-${key}`, icon: `tq-icon tq-tactics-${key}`, value,
+        label: `${owner} · ${TACTIC_LABELS[key]} (${rate})`, detail: [TACTIC_EXPLANATIONS[key]],
+      }
+    })
+  return {
+    label: 'Combat odds and tactics',
+    leading: side('Player', 'tq-icon tq-actors-player', fight.playerOdds),
+    center: [
+      ...tactics('Player', fight.playerTactics, fight.tallies.player),
+      ...tactics(fight.name, fight.monsterTactics, fight.tallies.monster),
+    ],
+    trailing: side(fight.name, fight.icon, fight.monsterOdds).reverse(),
+  }
+}
+
 export function desktopChrome(context: StageContext, status: EscapeMenuModeChrome): EscapeMenuModeChrome {
   const frame = context.save.director.stack.at(-1)
   const enemy = frame?.stageId === COMBAT_STAGE_ID ? combatVitals(frame.state, context) : null
@@ -340,13 +375,19 @@ export function desktopChrome(context: StageContext, status: EscapeMenuModeChrom
   const actions = (value: number): EscapeMenuReadout => ({
     key: 'actions', icon: 'tq-icon tq-derived-actions', label: 'Action points', value: String(value),
   })
-  if (context.profile) leading.push(actions(enemy?.playerActions ?? context.profile.derived.actionsPerRound))
+  if (context.profile) {
+    leading.push(actions(enemy?.playerActions ?? context.profile.derived.actionsPerRound))
+    leading.push({
+      key: 'damage', icon: 'tq-icon tq-derived-damage', label: 'Damage per ordinary blow before armor',
+      value: String(Math.round(enemy?.playerDamage ?? damageFrom(context.profile.derived.damageMultiplier))),
+    })
+  }
   const trailing = enemy ? monsterReadouts(enemy) : []
   return {
     ...status,
     readouts: status.readouts.filter(r => !leading.includes(r) && !center.includes(r)),
     chapterReadouts: { leading, trailing },
-    strip: status.strip && { ...status.strip, center },
+    strip: enemy ? combatStrip(enemy) : status.strip && { ...status.strip, center },
     narration: desktopNarration(context.save),
   }
 }

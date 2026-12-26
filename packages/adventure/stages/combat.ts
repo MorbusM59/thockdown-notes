@@ -32,7 +32,8 @@ import {
   UNTOUCHED_FIGHT, type CombatStatus, type Defence, type RoundState,
 } from '../model/combat'
 import type { EffectiveProfile } from '../model/modifiers'
-import type { DerivedStats } from '../model/stats'
+import { CHANCE_SPECS, type DerivedStats, type ChanceKey } from '../model/stats'
+import { resolveChanceWith, type ChanceSide } from '../model/chance'
 import { resolveRunProfile, runClass, runTuning } from '../model/gameState'
 
 /**
@@ -56,7 +57,7 @@ import { damageFrom } from '../model/monsters'
 import { PREPARE_ICON, prepareLines, resolvePreparedAttack, riderToCome } from '../model/prepare'
 import {
   actionEntry, blowDetail, blowEvents, charmEntry, charmStatusPill, counterEvent, ENCOUNTER_INTRO, fatalEntry,
-  monsterBlowEvent, playerBlowEvent, poisonEntry, prepareEvent, spellEvent, statusPill, stunEvent,
+  monsterIcon, monsterBlowEvent, playerBlowEvent, poisonEntry, prepareEvent, spellEvent, statusPill, stunEvent,
 } from './combatLog'
 import type { Monster } from '../model/monsters'
 import { monsterFor, monsterName, offerFromJson, offerToJson, vectorsOf } from './encounter'
@@ -968,7 +969,24 @@ export function combatVitals(raw: JsonObject, context: StageContext) {
   const round = storedRound(state, context)
   const monster = monsterInRound(offer, context, round)
   if (!monster) return null
+  const player = actingProfile(context, round, monster) ?? context.profile
+  // The two stages of accuracy stay separate. No hidden move is rolled to render the bar.
+  const odds = (side: ChanceSide) => {
+    const [actor, opponent] = side === 'player' ? [player, monster] : [monster, player]
+    const chance = (key: ChanceKey) => resolveChanceWith(CHANCE_SPECS[key], actor.stats, opponent.stats, {
+      adjustment: actor.chances[key], side, successAdjust: successAdjustOf(context),
+    })
+    return { hit: chance('hitChance'), crit: chance('critChance'), dodge: chance('dodgeChance') }
+  }
   return {
+    playerOdds: odds('player'),
+    monsterOdds: odds('monster'),
+    icon: monsterIcon(monster),
+    playerTactics: player.tactics,
+    monsterTactics: monster.tactics,
+    tallies: round.tallies,
+    playerDamage: damageFrom(player.derived.damageMultiplier),
+    damage: monster.damage,
     round: round.roundNumber,
     playerActions: playerActionsLeft(round, context.profile.derived),
     name: monsterName(offer, context.content),

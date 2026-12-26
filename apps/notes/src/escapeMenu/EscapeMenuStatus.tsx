@@ -154,6 +154,13 @@ export function EscapeMenuChromeBarRow({ status, comparison, preview }: {
 }) {
   const { history, chapterReadouts } = status
   const trailing = comparison ?? chapterReadouts?.trailing ?? []
+  const previewEntry = preview?.entry
+  const [cursor, setCursor] = useState({ history, previewEntry, index: 0 })
+  const index = cursor.history === history && cursor.previewEntry === previewEntry ? cursor.index : 0
+  const pages = [...(previewEntry ? [[previewEntry]] : []), status.narration, ...(history ?? [])]
+  const entries = pages[index] ?? status.narration
+  const isPreview = previewEntry !== undefined && index === 0
+  const panels = isPreview ? preview?.panels : undefined
   const row = useRef<HTMLDivElement>(null)
   const ruler = useRef<HTMLDivElement>(null)
   const fit = useRef<ChapterBarFit | null>(null)
@@ -173,6 +180,9 @@ export function EscapeMenuChromeBarRow({ status, comparison, preview }: {
     if (!node || !width || !playerCount) return
     const pills = Array.from(node.querySelectorAll<HTMLElement>('.escape-menu-vitals .escape-menu-readout'))
     const measure = () => {
+      node.style.setProperty('--vital-count', String(panels
+        ? Math.max(1, panels.leading.length, panels.trailing.length)
+        : Math.max(playerCount, enemyCount)))
       const widths = pills.map(pill =>
         Array.from(pill.children).reduce((sum, child) => sum + child.getBoundingClientRect().width, 0),
       )
@@ -194,13 +204,7 @@ export function EscapeMenuChromeBarRow({ status, comparison, preview }: {
       observer.disconnect()
       delete node.dataset.rows
     }
-  }, [playerCount, enemyCount])
-  const previewEntry = preview?.entry
-  const [cursor, setCursor] = useState({ history, previewEntry, index: 0 })
-  const index = cursor.history === history && cursor.previewEntry === previewEntry ? cursor.index : 0
-  const pages = [...(previewEntry ? [[previewEntry]] : []), status.narration, ...(history ?? [])]
-  const entries = pages[index] ?? status.narration
-  const isPreview = previewEntry !== undefined && index === 0
+  }, [playerCount, enemyCount, panels])
   const oldest = pages.length - 1
   const strip = usePillStripScroll(JSON.stringify(entries))
   useEffect(() => {
@@ -246,8 +250,19 @@ export function EscapeMenuChromeBarRow({ status, comparison, preview }: {
           </div>
         </div>
       </div>
-      {chapterReadouts && <ReadoutGroup side="leading" entries={chapterReadouts.leading} label="Player" />}
-      {chapterReadouts?.leading.length ? <ReadoutGroup side="trailing" entries={trailing} label="Enemy" /> : null}
+      {panels ? (['leading', 'trailing'] as const).map(side => (
+        <div key={side} className={`chapter-tab-mode-shell escape-menu-vitals is-exchange is-${side}`}
+          role="group" aria-label={side === 'leading' ? 'Gained effects' : 'Dropped effects'}>
+          {panels[side].map((line, i) => (
+            <span className="tag-pill escape-menu-readout" key={i} aria-label={narrationOf(line)} data-tooltip={narrationOf(line)}>
+              <NarrationSpans line={line} hidden />
+            </span>
+          ))}
+        </div>
+      )) : <>
+        {chapterReadouts && <ReadoutGroup side="leading" entries={chapterReadouts.leading} label="Player" />}
+        {chapterReadouts?.leading.length ? <ReadoutGroup side="trailing" entries={trailing} label="Enemy" /> : null}
+      </>}
     </div>
   )
 }
@@ -291,15 +306,18 @@ function EscapeMenuChromeStrip({ status }: { status: EscapeMenuModeChrome }) {
         // for a pill's height. Reusing the button geometry keeps the lane at
         // the height every margin around it was set against, and keeps one
         // visual language in the chrome instead of two.
-        const boxClassName = `ui-btn btn-icon chapter-toggle-button escape-menu-chrome-pill${pill.isActive ? ' is-active' : ''}`
-        const tooltip = tooltipOf(pill.label, pill.detail)
+        const boxClassName = strip.label
+          ? 'ui-btn escape-menu-chrome-pill'
+          : `ui-btn btn-icon chapter-toggle-button escape-menu-chrome-pill${pill.isActive ? ' is-active' : ''}`
+        const label = pill.value === undefined ? pill.label : `${pill.label} · ${pill.value}`
+        const tooltip = tooltipOf(label, pill.detail)
         // A real BUTTON only where there is something to press. A span that
         // listens for clicks is a button that keyboards and screen readers
         // cannot reach, and most pills here genuinely are readouts.
         if (!pill.onActivate) {
           return (
-            <span key={pill.key} className={boxClassName} data-tooltip={tooltip} aria-label={pill.label} role="listitem">
-              <span className={pill.icon} aria-hidden="true" />
+            <span key={pill.key} className={boxClassName} data-tooltip={tooltip} aria-label={label} role="listitem">
+              <span className={pill.icon} aria-hidden="true" />{pill.value}
             </span>
           )
         }
@@ -326,7 +344,7 @@ function EscapeMenuChromeStrip({ status }: { status: EscapeMenuModeChrome }) {
   )
 
   return (
-    <div className="escape-menu-chrome-strip" role="list" aria-label={`${status.title} holdings`}>
+    <div className={`escape-menu-chrome-strip${strip.label ? ' is-comparison' : ''}`} role="list" aria-label={strip.label ?? `${status.title} holdings`}>
       {group(strip.leading, 'escape-menu-chrome-strip-group is-leading')}
       {group(strip.center ?? [], 'escape-menu-chrome-strip-group is-center')}
       {group(strip.trailing, 'escape-menu-chrome-strip-group is-trailing')}

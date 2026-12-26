@@ -48,7 +48,11 @@ export interface EscapeMenuCellDetail {
    * one you are about to activate. `mirrored` is for five pills read outward
    * from the middle one: the second and the fourth are equally wide.
    */
-  preview?: { entry: string; mirrored?: boolean }
+  preview?: {
+    entry: string
+    mirrored?: boolean
+    panels?: { leading: string[]; trailing: string[] }
+  }
   /** Live comparison figures for the trailing chapter panel while this cell is selected. */
   readouts?: EscapeMenuReadout[]
   title: string
@@ -149,6 +153,7 @@ export interface EscapeMenuReadout {
 
 /** One pill on the chrome's strip. Its tooltip is where the detail goes. */
 export interface EscapeMenuChromePill {
+  value?: string
   key: string
   /** A CSS class string. */
   icon: string
@@ -391,6 +396,7 @@ export interface EscapeMenuModeChrome {
    * on every screen to reach.
    */
   strip?: {
+    label?: string
     leading: EscapeMenuChromePill[]
     center?: EscapeMenuChromePill[]
     trailing: EscapeMenuChromePill[]

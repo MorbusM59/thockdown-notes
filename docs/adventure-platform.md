@@ -153,6 +153,15 @@ player's and the enemy's vitals under it sharing the width, all of them across
 the whole slot: the gauges' rail ends above them. A slot too narrow for both stacks narration, enemy, player
 (`apps/notes/src/escapeMenu/chapterBarRows.ts`).
 
+The outside-to-inside order on each side is health, armor, actions and ordinary
+damage before armor. During combat the lower strip mirrors each actor's icon,
+Hit, Crit and Dodge. Hit is accuracy after the separate dodge check, and Crit
+is conditional on a hit. Both sides use the current action's profile and run
+tuning, without simulating moves. The center shows player tactics followed by
+enemy tactics. Hover a mark to identify its owner and rule. Combo shows its
+current bonus, Poison the next tick, Mark and Setup their stored damage,
+and Counter and Thorns their rates.
+
 Both rows below the editor are laid out on the TAG BAR's anatomy, one
 position at a time. The chapter bar takes its head from it exactly: the
 layer toggle, the id pill saying which one this is, then the strip. The
@@ -2748,16 +2757,12 @@ placed at 5, 9 and 10 and the level advancing after ten.
      misses", "on the first action of a round"), because the same words
      describe a region's monsters.
 
-     **An exchange is six pills**: the icon of what is gained, its effects, the
-     arrow in, the arrow out, the effects of what is given up, its icon
-     (`stages/carry.ts`'s `swapPreview`). The effects are concise in either
-     style, the explanation and the figures it changes behind the pills.
-
-     **Both are a cell's `preview`**: one narration entry, drawn by whatever
-     draws the narration, on the desktop in the chapter bar while the ring
-     sits on the cell. It is dashed, having not happened, and is the page
-     before the narration in the well's history, so the wheel reaches what it
-     covers. The phone draws the same pills under the choice.
+     **Desktop exchanges** center three pills in the chapter bar. The incoming
+     icon is on the left, the exchange mark in the middle and the outgoing icon
+     on the right. Hover the exchange mark for the net changes. The two vital
+     panels show only the corresponding concise effects. Browsing history
+     restores the ordinary panels. The phone retains its six-pill preview
+     with effects beside the two items or traits.
 
      **A glyph never makes a pill taller**: `.escape-menu-narration-icon`'s
      box is exactly one line of the text (`interaction.css`), so a pill with

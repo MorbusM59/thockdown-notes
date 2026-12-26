@@ -91,13 +91,13 @@
 /* The narration has the top row; the vitals share the width under it, or
    stack, the enemy's above the player's, where they do not fit beside each
    other (chapterBarRows.ts). --vitals-width is what one vitals box needs:
-   three pills, the gaps between them, the well's padding and its border. The
+   the visible pills, the gaps between them, the well's padding and its border. The
    cqw in it resolves where it is used, on the row's children, so against the
    row. */
 .chapter-bar-row:has(.escape-menu-vitals) {
   --vital-gap: clamp(1px, 0.35cqw, 4px);
   --vital-width: calc(var(--vital-content-width, 0px) + var(--vital-gap) + 2 * var(--spacing-regular) + 2px);
-  --vitals-width: calc(3 * var(--vital-width) + 4 * var(--spacing-small) + 2px);
+  --vitals-width: calc(var(--vital-count, 4) * var(--vital-width) + (var(--vital-count, 4) + 1) * var(--spacing-small) + 2px);
   container-type: inline-size;
   position: relative;
   flex-wrap: wrap;
@@ -129,11 +129,20 @@
 
 .chapter-tab-mode-shell.escape-menu-vitals {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(var(--vital-count, 4), minmax(0, 1fr));
   flex: 1 1 0;
   min-height: var(--ui-pill-bar-size);
   align-items: stretch;
   font-size: clamp(9px, 1.65cqw, 12px);
+}
+.chapter-tab-mode-shell.escape-menu-vitals.is-exchange {
+  display: flex;
+  justify-content: safe center;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.escape-menu-vitals.is-exchange .escape-menu-readout {
+  flex: 1 0 auto;
 }
 .chapter-bar-row[data-rows='3'] > .escape-menu-vitals {
   flex-basis: 100%;
@@ -1176,6 +1185,41 @@ html[data-beat-wash] .editor-section-column.is-active .editor-beat-wash.is-shown
   display: inline-flex;
   align-items:     center;
   justify-content: center;
+}
+
+/* Keep both actors at the outside edges. A long list of tactics scrolls
+   independently, so it cannot push either fighter's chances out of view. */
+.escape-menu-chrome-strip.is-comparison {
+  grid-template-columns: max-content minmax(3.5em, 1fr) max-content;
+  gap: var(--spacing-small);
+  overflow-x: auto;
+  scrollbar-width: none;
+  font-size: clamp(9px, 1.4vw, 12px);
+}
+.is-comparison .escape-menu-chrome-strip-group {
+  flex-direction: row;
+  overflow: visible;
+}
+.is-comparison .escape-menu-chrome-strip-group.is-center {
+  justify-content: safe center;
+  overflow-x: auto;
+  scrollbar-width: none;
+  min-width: 3.5em;
+}
+.is-comparison .escape-menu-chrome-pill {
+  height: var(--bottom-utility-bar-content-height);
+  flex: none;
+  max-width: none;
+  width: auto;
+  min-width: 1.6em;
+  padding-inline: 0.25em;
+  gap: 0.2em;
+  font-size: inherit;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.is-comparison .is-trailing .escape-menu-chrome-pill {
+  flex-direction: row-reverse;
 }
 
 button.escape-menu-chrome-pill {

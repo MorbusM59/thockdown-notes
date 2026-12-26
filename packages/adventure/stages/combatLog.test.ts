@@ -193,21 +193,26 @@ describe('a round, as the bar tells it', () => {
   it('splits a monster offer between the preview and the mirrored panel', () => {
     const monster = monsterOf('regular')
     const detail = monsterDetail(monster, 'Target', 'verbose')
-    expect(detail.split?.readouts.map(r => r.key)).toEqual(['actions', 'armor', 'hp'])
-    expect(detail.split?.readouts[0].value).toBe(String(monster.maxActions))
-    expect(detail.split?.readouts[2].value).toBe(`${monster.maxHitPoints}/${monster.maxHitPoints}`)
-    expect(glyphs(detail.split!.lines[0])).toEqual(['tq-icon tq-derived-damage'])
-    expect(detail.split?.lines[1]).toMatch(/to Hit you.*to Dodge/)
+    expect(detail.split?.readouts.map(r => r.key)).toEqual(['damage', 'actions', 'armor', 'hp'])
+    expect(detail.split?.readouts[0].value).toBe(String(Math.round(monster.damage)))
+    expect(detail.split?.readouts[1].value).toBe(String(monster.maxActions))
+    expect(detail.split?.readouts[3].value).toBe(`${monster.maxHitPoints}/${monster.maxHitPoints}`)
+    expect(detail.split?.lines[0]).toMatch(/to Hit you.*to Dodge/)
     expect(detail.lines[0]).toContain('tq-derived-health')
   })
 
-  it('flanks the desktop round flag with live vitals and centers the origin below it', () => {
+  it('flanks the desktop round flag with live vitals and mirrors the contested odds below it', () => {
     const save = intoCombat(4242)
     const first = desktop(save)
     expect(first.narration).toEqual(['[tq-icon tq-combat-round|Round] **I**'])
-    expect(first.chapterReadouts?.leading.map(r => r.key)).toEqual(['hp', 'armor', 'actions'])
-    expect(first.chapterReadouts?.trailing.map(r => r.key)).toEqual(['actions', 'armor', 'hp'])
-    expect(first.strip?.center?.map(r => r.key)).toEqual(['build', 'species', 'class'])
+    expect(first.chapterReadouts?.leading.map(r => r.key)).toEqual(['hp', 'armor', 'actions', 'damage'])
+    expect(first.chapterReadouts?.trailing.map(r => r.key)).toEqual(['damage', 'actions', 'armor', 'hp'])
+    expect(first.strip?.leading.map(r => r.key)).toEqual(['actor', 'hit', 'crit', 'dodge'])
+    expect(first.strip?.trailing.map(r => r.key)).toEqual(['dodge', 'crit', 'hit', 'actor'])
+    for (const pill of [...first.strip!.leading.slice(1), ...first.strip!.trailing.slice(0, 3)]) {
+      expect(pill.value).toMatch(/^\d+%$/)
+    }
+    expect(first.strip?.center?.every(pill => pill.icon.includes('tq-tactics-'))).toBe(true)
     expect(first.readouts.some(r => ['hp', 'armor', 'build', 'species', 'class'].includes(r.key))).toBe(false)
     expect(desktop(step(save)).chapterReadouts).not.toEqual(first.chapterReadouts)
   })

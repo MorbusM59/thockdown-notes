@@ -144,9 +144,10 @@ export function iconFor(offer: EncounterOffer, context: StageContext): string {
   return vectorsOf(offer, context.content).species?.icon ?? 'tq-icon tq-actors-monster'
 }
 
-/** The same three figures for a prospective opponent and a live one. */
-export function monsterReadouts(enemy: { name: string; actions: number; armor: Armor; health: number; maxHealth: number }) {
+/** The same four figures for a prospective opponent and a live one. */
+export function monsterReadouts(enemy: { name: string; damage: number; actions: number; armor: Armor; health: number; maxHealth: number }) {
   return [
+    { key: 'damage', icon: 'tq-icon tq-derived-damage', label: 'Damage per ordinary blow before armor', value: String(Math.round(enemy.damage)) },
     { key: 'actions', icon: 'tq-icon tq-derived-actions', label: 'Action points', value: String(enemy.actions) },
     { key: 'armor', icon: 'tq-icon tq-combat-armor', label: 'Armor (natural)', value: `${itemArmor(enemy.armor)}(${Math.max(0, enemy.armor.natural)})` },
     { key: 'hp', icon: 'tq-icon tq-derived-health', label: 'Health', value: `${enemy.health}/${enemy.maxHealth}` },
@@ -184,9 +185,9 @@ export function monsterDetail(monster: Monster, title: string, style: Descriptio
   const chances = `**${Math.round(monster.derived.hitChance * 100)}%** to Hit you, **${Math.round(monster.derived.dodgeChance * 100)}%** to Dodge`
   return {
     split: {
-      lines: [damage, chances],
+      lines: [chances],
       readouts: monsterReadouts({
-        name: title, actions, armor: monster.armor, health: monster.maxHitPoints, maxHealth: monster.maxHitPoints,
+        name: title, damage: monster.damage, actions, armor: monster.armor, health: monster.maxHitPoints, maxHealth: monster.maxHitPoints,
       }),
     },
     title,

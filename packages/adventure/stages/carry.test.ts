@@ -66,6 +66,11 @@ describe('the question when your hands are full', () => {
       const context: StageContext = { ...verbose, describe }
       const held = context.held.find(modifier => modifier.kind === kind)!
       const choices = dropChoices(context, kind, incoming.id)
+      const desktop = choices[0].detail!.desktopPreview!
+      expect(desktop.panels.leading).toEqual(describeModifier(incoming, 'concise'))
+      expect(desktop.panels.trailing).toEqual(describeModifier(held, 'concise'))
+      expect(narrationPills(desktop.entry).map(({ line }) => line.split('|')[0]))
+        .toEqual(['[' + incoming.icon, '[tq-icon tq-controls-swap', '[' + held.icon])
       const pills = narrationPills(choices[0].detail!.preview!.entry)
       const words = pills.map(({ line }) => narrationText(parseNarration(line)))
       const effects = (modifier: Modifier) => describeModifier(modifier, 'concise').map(line => narrationText(parseNarration(line))).join(' | ')
