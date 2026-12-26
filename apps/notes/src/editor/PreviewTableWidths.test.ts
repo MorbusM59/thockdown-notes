@@ -37,7 +37,7 @@ const long = 'some words that go on for quite a while '.repeat(8)
 describe('table column widths', () => {
   it.each([
     ['on its own', `| a | b |\n|----|------------|\n| ${long} | c |`],
-    ['with alignments', `| a | b |\n|:--:|-----------:|\n| ${long} | c |`],
+    ['with alignments', `| a | b |\n|:----:|------------:|\n| ${long} | c |`],
     ['without outer pipes', `a | b\n---- | ------------\n${long} | c`],
     ['with Windows line ends', `| a | b |\r\n|----|------------|\r\n| ${long} | c |`],
     ['below other text', `text\n\n| x |\n|---|\n\n| a | b |\n|----|------------|\n| ${long} | c |`],

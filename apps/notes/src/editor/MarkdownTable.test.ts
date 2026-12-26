@@ -5,9 +5,10 @@ import {
   findTableAt,
   isTableDividerLine,
   parseTableRow,
-  rowNeedsWholeTable,
+  rowStretchesTable,
   tidyRowText,
   tidyTableText,
+  withColumnTimesNarrowest,
 } from './MarkdownTable'
 
 describe('parseTableRow', () => {
@@ -85,11 +86,11 @@ describe('isTableDividerLine', () => {
 })
 
 describe('tidying', () => {
-  it('pads every column to its widest content and the divider to the column, keeping its markers', () => {
+  it("pads every column to its widest content and leaves the divider's dashes alone", () => {
     const table = findTableAt('| a | bbbb |\n|:-:|---|\n| cc | d |', 0)!
     expect(tidyTableText(table)).toBe([
       '| a  | bbbb |',
-      '|:-: |---   |',
+      '|:-:|---|',
       '| cc | d    |',
     ].join('\n'))
   })
@@ -135,30 +136,24 @@ describe('tidying', () => {
   })
 
   it('pads a row that fits to the existing column widths, adding missing cells', () => {
-    const table = findTableAt('| aaa | b |\n|---  |---|\n| c |', 0)!
-    expect(rowNeedsWholeTable(table, 2)).toBe(false)
+    const table = findTableAt('| aaa | b |\n|---|---|\n| c |', 0)!
+    expect(rowStretchesTable(table, 2)).toBe(false)
     expect(tidyRowText(table, 2)).toBe('| c   |   |')
   })
 
-  it('reports a row with a cell wider than its column as needing the whole table', () => {
+  it('reports a row with a cell wider than its column as stretching the table', () => {
     const table = findTableAt('| a | b |\n|---|---|\n| wide | c |', 0)!
-    expect(rowNeedsWholeTable(table, 2)).toBe(true)
+    expect(rowStretchesTable(table, 2)).toBe(true)
   })
 
-  it('reports a row with more cells than columns as needing the whole table', () => {
+  it('reports a row with more cells than columns as stretching the table', () => {
     const table = findTableAt('| a |\n|---|\n| b | c |', 0)!
-    expect(rowNeedsWholeTable(table, 2)).toBe(true)
+    expect(rowStretchesTable(table, 2)).toBe(true)
   })
 
-  it('reports a table whose divider was edited as needing the whole table', () => {
-    for (const divider of ['|------|---|', '|-|---|']) {
-      expect(rowNeedsWholeTable(findTableAt(`| a | b |\n${divider}\n| c | d |`, 0)!, 2)).toBe(true)
-    }
-  })
-
-  it('widens a column to its marker, so the pipes line up under a longer one', () => {
-    const table = findTableAt('| a | bbbb |\n|--------|--|\n| c | d |', 0)!
-    expect(tidyTableText(table)).toBe('| a      | bbbb |\n|--------|--    |\n| c      | d    |')
+  it('neither fits the dashes to the text nor the text to the dashes', () => {
+    const text = '| a | bbbb |\n|--------|--|\n| c | d    |'
+    expect(tidyTableText(findTableAt(text, 0)!)).toBe(text)
   })
 
   it('gives a new column an even share of the divider', () => {
@@ -168,15 +163,33 @@ describe('tidying', () => {
 })
 
 describe('columnSharesOf', () => {
-  it('leaves the widths to the content while no marker is longer than three', () => {
-    for (const divider of ['|---|---|', '| :-- | --- | :-: |', '|-|--|', '---|---']) {
+  it('leaves the widths to the content while no column has more than three dashes', () => {
+    for (const divider of ['|---|---|', '| :-- | --- | :-: |', '| :--- | :---: |', '---|---']) {
       expect(columnSharesOf(divider)).toBeNull()
     }
   })
 
-  it('shares the width out by marker length, padding and prefixes aside', () => {
+  it('shares the width out by the dashes alone', () => {
     expect(columnSharesOf('|----|------------|')).toEqual([0.25, 0.75])
-    expect(columnSharesOf('> | :---   |-----------:|')).toEqual([0.25, 0.75])
+    expect(columnSharesOf('> | :----   |------------:|')).toEqual([0.25, 0.75])
     expect(columnSharesOf('---- | ----')).toEqual([0.5, 0.5])
+  })
+})
+
+describe('withColumnTimesNarrowest', () => {
+  it('sets the widths asked for, from any dashes, and repeating it changes nothing', () => {
+    const counts = [1, 2, 3, 4, 7, 40]
+    for (const a of counts) for (const b of counts) for (const c of counts) for (let times = 1; times <= 9; times += 1) {
+      const next = withColumnTimesNarrowest([a, b, c], 1, times)
+      const label = `${a}|${b}|${c} x${times}`
+      expect(next[1] / Math.min(next[0], next[2]), label).toBe(times)
+      expect(columnSharesOf(`|${next.map((count) => '-'.repeat(count)).join('|')}|`), label).not.toBeNull()
+      expect(withColumnTimesNarrowest(next, 1, times), label).toEqual(next)
+    }
+  })
+
+  it('leaves the other columns alone where it can', () => {
+    expect(withColumnTimesNarrowest([4, 6, 9], 1, 2)).toEqual([4, 8, 9])
+    expect(withColumnTimesNarrowest([3, 3], 1, 2)).toEqual([3, 6])
   })
 })

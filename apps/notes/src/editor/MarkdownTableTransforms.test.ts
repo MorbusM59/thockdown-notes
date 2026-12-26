@@ -8,6 +8,7 @@ import {
   resolveTableCharacterTransform,
   resolveTableDeleteTransform,
   resolveTableDeleteColumnTransform,
+  resolveTableDividerDigitTransform,
   resolveTableDividerPress,
   resolveTableMoveTransform,
   resolveTableSelectionStep,
@@ -122,7 +123,7 @@ describe('Tab', () => {
   })
 
   it('tidies the whole table when the row it leaves stretches it, then starts a new row', () => {
-    expect(tab('| a | b |\n|---|---|\n| wide | c^ |')).toBe('| a    | b |\n|---   |---|\n| wide | c |\n| ^  |')
+    expect(tab('| a | b |\n|---|---|\n| wide | c^ |')).toBe('| a    | b |\n|---|---|\n| wide | c |\n| ^  |')
   })
 
   it('Shift+Tab tidies the row it leaves when going back to the previous row', () => {
@@ -153,13 +154,13 @@ describe('Tab', () => {
 describe('Enter', () => {
   it('turns a header into a table: divider, a new one-cell row, caret in it', () => {
     const result = enter('| name | age^ |')
-    expect(show(result)).toBe('| name | age |\n|---   |---  |\n| ^  |')
+    expect(show(result)).toBe('| name | age |\n|---|---|\n| ^  |')
   })
 
   it('tidies the header first, as its own undo step', () => {
     const result = enter('|name|  age^|')!
     expect(result.prelude?.text).toBe('| name | age |')
-    expect(show(result)).toBe('| name | age |\n|---   |---  |\n| ^  |')
+    expect(show(result)).toBe('| name | age |\n|---|---|\n| ^  |')
   })
 
   it('cancels a table that is one blank cell', () => {
@@ -178,8 +179,8 @@ describe('Enter', () => {
 
   it('tidies the whole table when the row stretches it', () => {
     const result = enter('| a | b |\n|---|---|\n| wide | c^ |')!
-    expect(result.prelude?.text).toBe('| a    | b |\n|---   |---|\n| wide | c |')
-    expect(show(result)).toBe('| a    | b |\n|---   |---|\n| wide | c |\n| ^  |')
+    expect(result.prelude?.text).toBe('| a    | b |\n|---|---|\n| wide | c |')
+    expect(show(result)).toBe('| a    | b |\n|---|---|\n| wide | c |\n| ^  |')
   })
 
   it('drops the leading spaces of the row it tidies, and starts the new row unindented', () => {
@@ -250,24 +251,24 @@ describe('divider clicks', () => {
   const cellFrom = table.indexOf('\n') + 2
 
   it('aligns left, centre or right from the part of the cell clicked', () => {
-    expect(click(table, cellFrom)).toContain('|:------|')
-    expect(click(table, cellFrom + 3)).toContain('|:-----:|')
-    expect(click(table, cellFrom + 6)).toContain('|------:|')
+    expect(click(table, cellFrom)).toContain('|:-------|')
+    expect(click(table, cellFrom + 3)).toContain('|:-------:|')
+    expect(click(table, cellFrom + 6)).toContain('|-------:|')
   })
 
   it('resets when the clicked part matches the current alignment', () => {
     const centred = '| aaaaa |\n|:-----:|'
-    expect(click(centred, cellFrom + 3)).toContain('|-------|')
-    expect(click(centred, cellFrom)).toContain('|:------|')
+    expect(click(centred, cellFrom + 3)).toContain('|-----|')
+    expect(click(centred, cellFrom)).toContain('|:-----|')
   })
 
-  it('fits the narrowest column: `---` becomes `:-:` from the middle', () => {
+  it('aligns the narrowest column: `---` becomes `:---:` from the middle', () => {
     const narrow = '| a |\n|---|'
-    expect(click(narrow, narrow.indexOf('\n') + 3)).toBe('| a |\n|:-:|')
+    expect(click(narrow, narrow.indexOf('\n') + 3)).toBe('| a |\n|:---:|')
   })
 
-  it('keeps the length of a marker shorter than its column', () => {
-    expect(click('| aaaaaaaa |\n|----      |', 13 + 1)).toBe('| aaaaaaaa |\n|:---      |')
+  it('leaves the spaces around the dashes', () => {
+    expect(click('| aaaaaaaa |\n|----      |', 13 + 1)).toBe('| aaaaaaaa |\n|:----      |')
   })
 
   it('ignores the divider\'s pipes and dividers that are not a table\'s second line', () => {
@@ -298,7 +299,7 @@ describe('toolbar button', () => {
   })
 
   it('tidies the table the caret is in and keeps the caret in its cell', () => {
-    expect(press('|a|bb^|\n|---|---|\n|ccc|d|')).toBe('| a   | bb^ |\n|---  |--- |\n| ccc | d  |')
+    expect(press('|a|bb^|\n|---|---|\n|ccc|d|')).toBe('| a   | bb^ |\n|---|---|\n| ccc | d  |')
   })
 })
 
@@ -421,7 +422,7 @@ describe('dragging a selected cell', () => {
 describe('divider dashes', () => {
   /** The dashes of each column by the column's header, which every edit below carries along. */
   const dashesByHeader = (text: string) => {
-    const [header, divider] = text.split('\n').map((line) => line.split('|').slice(1, -1).map((cell) => cell.trim()))
+    const [header, divider] = text.split('\n').map((line) => line.split('|').slice(1, -1).map((cell) => cell.replace(/[ :]/g, '')))
     return Object.fromEntries(header.map((name, column) => [name, divider[column].length]))
   }
 
@@ -446,5 +447,45 @@ describe('divider dashes', () => {
       text = result!.text
       expect(dashesByHeader(text), name).toEqual(dashes)
     }
+  })
+})
+
+describe('a digit on the divider', () => {
+  const digit = (marked: string, char: string) => {
+    const { text, selection } = parse(marked)
+    return show(resolveTableDividerDigitTransform({ char, text, selection }, fence(text)))
+  }
+
+  it('sets the column to that multiple of the narrowest other one, wider or narrower', () => {
+    expect(digit('| a | b | c |\n|----|---^|------|', '2')).toBe('| a | b | c |\n|----|---^-----|------|')
+    expect(digit('| a | b |\n|----|^--------------------|', '2')).toBe('| a | b |\n|----|^--------|')
+    expect(digit('| a | b |\n|----|------------^|', '1')).toBe('| a | b |\n|----|----^|')
+  })
+
+  it('gives the same result when repeated', () => {
+    const once = digit('| a | b |\n|---|-^--|', '3')!
+    expect(once).toBe('| a | b |\n|---|-^--------|')
+    expect(digit(once, '3')).toBe(once)
+  })
+
+  it('keeps the caret in its column when the columns before it grow', () => {
+    expect(digit('| a | b |\n| - | -^-- |', '1')).toBe('| a | b |\n|------|-^-----|')
+  })
+
+  it('keeps the alignment', () => {
+    expect(digit('| a | b |\n|----|:^-:|', '2')).toBe('| a | b |\n|----|:^--------:|')
+  })
+
+  it('is never written, even where there is nothing to set', () => {
+    expect(digit('| a | b |\n|---|-^--|', '0')).toBe('| a | b |\n|---|-^--|')
+    expect(digit('| a |\n|-^--|', '2')).toBe('| a |\n|-^--|')
+  })
+
+  it('is an ordinary character everywhere else', () => {
+    expect(digit('| a^ | b |\n|---|---|', '2')).toBeNull()
+    expect(digit('| a | b |\n^|---|---|', '2')).toBeNull()
+    expect(digit('| a | b |\n|---|---|^', '2')).toBeNull()
+    expect(digit('```\n| a | b |\n|---|-^--|\n```', '2')).toBeNull()
+    expect(digit('| a | b |\n|---|-^--|', '-')).toBeNull()
   })
 })

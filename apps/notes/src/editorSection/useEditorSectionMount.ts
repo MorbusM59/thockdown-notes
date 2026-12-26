@@ -50,6 +50,7 @@ import {
   resolveTableCharacterTransform,
   resolveTableDeleteTransform,
   resolveTableDeleteColumnTransform,
+  resolveTableDividerDigitTransform,
   resolveTableDividerPress,
   resolveTableEnterTransform,
   resolveTableMoveTransform,
@@ -1799,6 +1800,7 @@ export function useEditorSectionMount(options: UseEditorSectionMountOptions): Us
       // `selection` indexes the un-normalized document.
       const sourceText = text
       const next = resolveTableCharacterTransform({ char, text: sourceText, selection }, isInFence(sourceText))
+        ?? resolveTableDividerDigitTransform({ char, text: sourceText, selection }, isInFence(sourceText))
         ?? resolveMarkdownChecklistTypeoverTransform({
           char,
           text: sourceText,
