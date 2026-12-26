@@ -13,8 +13,8 @@
 // WHAT IT MEASURES: the strip's client width; each pill's empty chrome; the
 // gaps; the advance of every printable character in the four text styles a
 // line can carry (by canvas `measureText` in the pill's computed font, so
-// without kerning, which is also how the estimator adds them up); and every
-// `fa-solid` icon the adventure's sources name.
+// without kerning, which is also how the estimator adds them up); and the
+// shared width of the game's SVG masks.
 //
 // AND WHAT IT CHECKS: it then plays the game for a while through the ring and
 // compares the estimate for every pill on screen against the pill's real
@@ -23,7 +23,7 @@
 // rather than as a test that passes while the bar overflows.
 
 import { spawn } from 'node:child_process'
-import { readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
+import { writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright'
@@ -34,18 +34,6 @@ const APP_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../
 const OUT = path.join(APP_ROOT, 'src/escapeMenu/chapterBarMetrics.json')
 const PORT = 5317
 const REFERENCE = '1920px window, double size (960 CSS px at zoom 2), one slot, sidebar out'
-
-/** Every `fa-solid fa-...` literal under a directory -- the icon vocabulary narration can use. */
-function iconsUnder(dir: string, found = new Set<string>()): Set<string> {
-  for (const name of readdirSync(dir)) {
-    const full = path.join(dir, name)
-    if (statSync(full).isDirectory()) iconsUnder(full, found)
-    else if (/\.tsx?$/.test(name)) {
-      for (const match of readFileSync(full, 'utf8').matchAll(/fa-solid fa-[a-z0-9-]+/g)) found.add(match[0])
-    }
-  }
-  return found
-}
 
 async function waitForServer(url: string) {
   for (let attempt = 0; attempt < 100; attempt += 1) {
@@ -78,7 +66,8 @@ try {
   await page.waitForSelector('.chapter-bar-display .escape-menu-choice-detail, .chapter-bar-display .escape-menu-narration')
   await page.waitForTimeout(500)
 
-  const icons = [...iconsUnder(path.join(APP_ROOT, '../../packages/adventure'))].sort()
+  // All masks have the same box. Its measured width is the fallback for every key.
+  const icons = ['tq-icon tq-stats-might']
   const measured = await page.evaluate(({ icons }) => {
     const strip = document.querySelector('.chapter-bar-display') as HTMLElement
     const probe = (html: string) => {
@@ -155,9 +144,6 @@ try {
     icons: measured.iconWidths,
     fallbackIconPx: Math.max(...iconValues),
   }
-  writeFileSync(OUT, `${JSON.stringify(metrics, null, 2)}\n`)
-  console.log(`strip ${metrics.stripPx}px in ${metrics.font}; wrote ${path.relative(APP_ROOT, OUT)}`)
-
   // THE CHECK: play, and hold the estimate up against every pill on screen.
   // The pill's markup is not in the DOM, so it is rebuilt from the spans the
   // renderer made -- which tests the metrics and the structural model, the
@@ -198,6 +184,9 @@ try {
   }
   console.log(`estimate vs DOM over ${pills} pills: worst error ${(worst * 100).toFixed(2)}%`)
   await browser.close()
+  // Writing the imported JSON reloads the dev page. Finish measuring first.
+  writeFileSync(OUT, `${JSON.stringify(metrics, null, 2)}\n`)
+  console.log(`strip ${metrics.stripPx}px in ${metrics.font}; wrote ${path.relative(APP_ROOT, OUT)}`)
 } finally {
   server.kill()
 }
