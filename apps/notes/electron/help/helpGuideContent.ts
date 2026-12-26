@@ -281,7 +281,7 @@ const HELP_GUIDE_CHAPTER_CONTENTS: string[] = [
 - \`Tab\`/\`Shift+Tab\`: next or previous cell. \`Enter\`: new row; in an empty last row, ends the table.
 - **Align a column**: click the left, middle or right of its part of the divider line.
 - **Set column widths in the Reader**: change the number of dashes in the divider line. \`|----|--------|\` makes the second column twice as wide. With no more than three dashes in any column, the text decides.
-- **Set a width by number**: with the caret on a column's dashes, press \`2\` to make it twice as wide as the narrowest other column, \`3\` for three times, and so on.
+- **Set a width by number**: with the caret on a column's dashes, press \`2\` to make it twice as wide as the narrowest other column, \`3\` for three times, and so on. \`0\` makes it as narrow as its longest word.
 - **Select cell, row, table**: right-click repeatedly.
 - **Move rows and columns**: \`Ctrl+Shift+Arrows\`, or drag a selected cell.
 - **Delete a column**: \`Ctrl+Shift+Backspace\`, or hold its part of the divider.

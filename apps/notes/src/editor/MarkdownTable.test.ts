@@ -1,14 +1,17 @@
 import { describe, expect, it } from 'vitest'
 import {
   cellIndexAt,
-  columnSharesOf,
+  dividerColumnWidths,
   findTableAt,
   isTableDividerLine,
   parseTableRow,
+  renderDividerRow,
   rowStretchesTable,
   tidyRowText,
   tidyTableText,
-  withColumnTimesNarrowest,
+  withColumnTimes,
+  type TableAlignment,
+  type TableMarker,
 } from './MarkdownTable'
 
 describe('parseTableRow', () => {
@@ -162,34 +165,79 @@ describe('tidying', () => {
   })
 })
 
-describe('columnSharesOf', () => {
+describe('dividerColumnWidths', () => {
   it('leaves the widths to the content while no column has more than three dashes', () => {
-    for (const divider of ['|---|---|', '| :-- | --- | :-: |', '| :--- | :---: |', '---|---']) {
-      expect(columnSharesOf(divider)).toBeNull()
+    for (const divider of ['|---|---|', '|:--|---|:-:|', '| :--- | :---: |', '---|---', '|-|-|', '|:-:|:-:|']) {
+      expect(new Set(dividerColumnWidths(divider)), divider).toEqual(new Set(['content']))
     }
   })
 
   it('shares the width out by the dashes alone', () => {
-    expect(columnSharesOf('|----|------------|')).toEqual([0.25, 0.75])
-    expect(columnSharesOf('> | :----   |------------:|')).toEqual([0.25, 0.75])
-    expect(columnSharesOf('---- | ----')).toEqual([0.5, 0.5])
+    expect(dividerColumnWidths('|----|------------|')).toEqual([0.25, 0.75])
+    expect(dividerColumnWidths('> | :----   |------------:|')).toEqual([0.25, 0.75])
+    expect(dividerColumnWidths('---- | ----')).toEqual([0.5, 0.5])
+  })
+
+  it('makes a column of one dash minimal, whatever sizes the others', () => {
+    expect(dividerColumnWidths('|---|-|---|')).toEqual(['content', 'minimal', 'content'])
+    expect(dividerColumnWidths('|----|:-:|------------|')).toEqual([0.25, 'minimal', 0.75])
   })
 })
 
-describe('withColumnTimesNarrowest', () => {
-  it('sets the widths asked for, from any dashes, and repeating it changes nothing', () => {
+describe('withColumnTimes', () => {
+  const ALIGNMENTS = ['none', 'left', 'center'] as const
+  const markersOf = (dashes: number[], alignment: TableAlignment) => dashes.map((count, index) => ({
+    alignment: index === 1 ? alignment : 'none' as const, dashes: count,
+  }))
+  const widthsOf = (markers: TableMarker[]) => dividerColumnWidths(renderDividerRow(markers))
+  const cases = (check: (markers: TableMarker[], label: string) => void) => {
     const counts = [1, 2, 3, 4, 7, 40]
-    for (const a of counts) for (const b of counts) for (const c of counts) for (let times = 1; times <= 9; times += 1) {
-      const next = withColumnTimesNarrowest([a, b, c], 1, times)
-      const label = `${a}|${b}|${c} x${times}`
-      expect(next[1] / Math.min(next[0], next[2]), label).toBe(times)
-      expect(columnSharesOf(`|${next.map((count) => '-'.repeat(count)).join('|')}|`), label).not.toBeNull()
-      expect(withColumnTimesNarrowest(next, 1, times), label).toEqual(next)
+    for (const alignment of ALIGNMENTS) for (const a of counts) for (const b of counts) for (const c of counts) {
+      const markers = markersOf([a, b, c], alignment)
+      check(markers, renderDividerRow(markers))
     }
+  }
+
+  it('gives the column the multiple asked for, from any divider, and is a fixed point', () => {
+    cases((markers, label) => {
+      const before = widthsOf(markers)
+      for (let times = 1; times <= 9; times += 1) {
+        const next = withColumnTimes(markers, 1, times)
+        const widths = widthsOf(next)
+        const measured = [widths[0], widths[2]].filter((width) => typeof width === 'number')
+        expect(typeof widths[1], label).toBe('number')
+        if (measured.length > 0) expect((widths[1] as number) / Math.min(...measured), label).toBeCloseTo(times)
+        for (const other of [0, 2]) expect(widths[other] === 'minimal', label).toBe(before[other] === 'minimal')
+        expect(withColumnTimes(next, 1, times), label).toEqual(next)
+      }
+    })
   })
 
-  it('leaves the other columns alone where it can', () => {
-    expect(withColumnTimesNarrowest([4, 6, 9], 1, 2)).toEqual([4, 8, 9])
-    expect(withColumnTimesNarrowest([3, 3], 1, 2)).toEqual([3, 6])
+  it('makes the column minimal for 0, from any divider, and leaves the others sized as they were', () => {
+    cases((markers, label) => {
+      const before = widthsOf(markers)
+      const next = withColumnTimes(markers, 1, 0)
+      const widths = widthsOf(next)
+      expect(widths[1], label).toBe('minimal')
+      expect(withColumnTimes(next, 1, 0), label).toEqual(next)
+      if (before[0] === 'minimal' && before[2] === 'minimal') return
+      for (const other of [0, 2]) {
+        expect(typeof widths[other] === 'number', label).toBe(typeof before[other] === 'number')
+        expect(widths[other] === 'minimal', label).toBe(before[other] === 'minimal')
+      }
+      if (typeof before[0] === 'number' && typeof before[2] === 'number') {
+        expect((widths[0] as number) / (widths[2] as number), label).toBeCloseTo(before[0] / before[2])
+      }
+    })
+  })
+
+  it('leaves the other columns alone where it can, and never measures by a minimal one', () => {
+    const dashes = (counts: number[], times: number) => (
+      withColumnTimes(markersOf(counts, 'none'), 1, times).map((marker) => marker.dashes)
+    )
+    expect(dashes([4, 6, 9], 2)).toEqual([4, 8, 9])
+    expect(dashes([3, 3], 2)).toEqual([3, 6])
+    expect(dashes([1, 6, 4], 2)).toEqual([1, 8, 4])
+    expect(dashes([3, 3, 3], 0)).toEqual([3, 1, 3])
   })
 })

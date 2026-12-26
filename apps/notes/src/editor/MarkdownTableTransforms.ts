@@ -29,7 +29,7 @@ import {
   tableTo,
   tidyRowText,
   tidyTableText,
-  withColumnTimesNarrowest,
+  withColumnTimes,
   type MarkdownTable,
   type TableAlignment,
   type TableGrid,
@@ -286,9 +286,10 @@ export function resolveTableEnterTransform(
 
 /**
  * A digit typed with the caret in a divider cell makes that column so many
- * times as wide as the narrowest other one (withColumnTimesNarrowest). The
- * digit itself is never written: it would end the divider, and with it the
- * table. Zero, and any digit in a table of one column, therefore do nothing.
+ * times as wide as the narrowest other one, and 0 as narrow as its content
+ * allows (withColumnTimes). The digit itself is never written: it would end
+ * the divider, and with it the table. In a table of one column it therefore
+ * does nothing.
  */
 export function resolveTableDividerDigitTransform(
   event: { char: string; text: string; selection: EditorSelectionState },
@@ -302,11 +303,9 @@ export function resolveTableDividerDigitTransform(
   const { row, column } = located
   const caret = selection.focus
   if (caret < row.cells[0].from || caret > row.cells[row.cells.length - 1].to) return null
-  if (char === '0' || row.cells.length === 1) return moveCaret(text, caret)
+  if (row.cells.length === 1) return moveCaret(text, caret)
 
-  const markers = row.cells.map(markerOf)
-  const dashes = withColumnTimesNarrowest(markers.map((marker) => marker.dashes), column, Number(char))
-  const divider = renderDividerRow(markers.map((marker, index) => ({ ...marker, dashes: dashes[index] })))
+  const divider = renderDividerRow(withColumnTimes(row.cells.map((other) => markerOf(other.content)), column, Number(char)))
   const cell = parseTableRow(divider, row.lineFrom).cells[column]
   const inCell = Math.max(0, caret - row.cells[column].contentFrom)
   const selectionAfter = collapsedSelectionAt(Math.min(cell.from + inCell, cell.to))
@@ -416,8 +415,8 @@ export function resolveTableDividerPress(
   const position = clickOffset - cell.from
   const side = Math.max(1, Math.floor(length / 3))
   const target: TableAlignment = position < side ? 'left' : position >= length - side ? 'right' : 'center'
-  const next = alignmentOf(cell) === target ? 'none' : target
-  const insert = renderMarker({ ...markerOf(cell), alignment: next })
+  const next = alignmentOf(cell.content) === target ? 'none' : target
+  const insert = renderMarker({ ...markerOf(cell.content), alignment: next })
   const click = {
     ...buildTransformResult(
       text,

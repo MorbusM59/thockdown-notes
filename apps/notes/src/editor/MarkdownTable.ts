@@ -32,7 +32,7 @@
  *
  * The divider is not part of that layout: its dashes belong to the writer, and
  * their number sets the column widths in the Reader and in exports
- * (columnSharesOf). Nothing in the text says whether dashes were typed or
+ * (dividerColumnWidths). Nothing in the text says whether dashes were typed or
  * generated, so no tidy changes their number or pads them, and the divider's
  * pipes stand under the rows' only where the lengths happen to agree. A table
  * made here starts at DEFAULT_DASHES per column, which leaves the widths to
@@ -47,7 +47,7 @@ export interface TableMarker {
   dashes: number
 }
 
-/** The dashes of a new column, and the most that say nothing about widths (dashesSetWidths). */
+/** The dashes of a new column, and the most that set no width (dashesSetWidths). */
 export const DEFAULT_DASHES = 3
 
 export interface TableCell {
@@ -153,57 +153,103 @@ export function isBlankRow(row: TableRow): boolean {
   return row.cells.every((cell) => cell.content.length === 0)
 }
 
-export function alignmentOf(cell: TableCell): TableAlignment {
-  const starts = cell.content.startsWith(':')
-  const ends = cell.content.length > 1 && cell.content.endsWith(':')
+export function alignmentOf(marker: string): TableAlignment {
+  const starts = marker.startsWith(':')
+  const ends = marker.length > 1 && marker.endsWith(':')
   if (starts && ends) return 'center'
   if (starts) return 'left'
   if (ends) return 'right'
   return 'none'
 }
 
-export function markerOf(cell: TableCell): TableMarker {
-  const alignment = alignmentOf(cell)
-  const colons = alignment === 'center' ? 2 : alignment === 'none' ? 0 : 1
-  return { alignment, dashes: cell.content.length - colons }
+/** Reads a divider cell's content, which must be one (DIVIDER_CELL). */
+export function markerOf(content: string): TableMarker {
+  const colons = Number(content.startsWith(':')) + Number(content.endsWith(':'))
+  return { alignment: alignmentOf(content), dashes: content.length - colons }
 }
 
 /**
  * Whether a divider's dashes set the column widths. Dividers of up to three
  * dashes are how Markdown is written everywhere by people and tools that mean
- * no widths by them (`---`, `:--`, `:-:`), so those leave the widths to the
- * content; one longer column makes every column's dashes count.
+ * no widths by them, so those leave the widths to the content; one longer
+ * column makes every column's dashes count.
  */
-export function dashesSetWidths(dashes: readonly number[]): boolean {
-  return dashes.some((count) => count > DEFAULT_DASHES)
+function dashesSetWidths(markers: readonly TableMarker[]): boolean {
+  return markers.some(({ dashes }) => dashes > DEFAULT_DASHES)
 }
 
 /**
- * Each column's share of the table's width (adding up to 1), in proportion to
- * its dashes, or null when they set no widths. `divider` is the source line of
- * a divider the Markdown parser has accepted, with whatever list or quote
- * prefix it stands behind.
+ * Which columns are MINIMAL, as narrow as their content allows: those of one
+ * dash. Not where every column has one dash, and not in a divider written with
+ * three characters per column (`|:--|:-:|---|`), a common habit in which `:-:`
+ * says "centered" and nothing about width.
  */
-export function columnSharesOf(divider: string): number[] | null {
-  const dashes = (divider.match(/-+/g) ?? []).map((run) => run.length)
-  if (!dashesSetWidths(dashes)) return null
-  const total = dashes.reduce((sum, count) => sum + count, 0)
-  return dashes.map((count) => count / total)
+function minimalColumnsOf(markers: readonly TableMarker[]): boolean[] {
+  const saysNothing = markers.every(({ dashes }) => dashes === 1)
+    || markers.every((marker) => renderMarker(marker).length === 3)
+  return markers.map(({ dashes }) => !saysNothing && dashes === 1)
 }
 
 /**
- * The dashes of every column after setting `column` to `times` the narrowest
- * of the OTHER columns, wider or narrower than it was, so that the same call
- * twice changes nothing more. Dashes that set no widths yet count as equal.
- * Where the result would be too short to set widths, all of it is scaled up.
- * There must be another column.
+ * How wide a column is drawn: a share of the table's width (the shares add up
+ * to 1), as narrow as its content allows, or as its content asks.
  */
-export function withColumnTimesNarrowest(dashes: readonly number[], column: number, times: number): number[] {
-  const next = dashesSetWidths(dashes) ? [...dashes] : dashes.map(() => DEFAULT_DASHES)
-  next[column] = times * Math.min(...next.filter((_, index) => index !== column))
-  if (dashesSetWidths(next)) return next
-  const scale = Math.ceil((DEFAULT_DASHES + 1) / Math.max(...next))
-  return next.map((count) => count * scale)
+export type ColumnWidth = number | 'minimal' | 'content'
+
+/**
+ * The width each column's dashes give it. `divider` is the source line of a
+ * divider the Markdown parser has accepted, with whatever list or quote prefix
+ * it stands behind.
+ */
+export function dividerColumnWidths(divider: string): ColumnWidth[] {
+  const markers = (divider.match(/:?-+:?/g) ?? []).map(markerOf)
+  const minimal = minimalColumnsOf(markers)
+  const setsWidths = dashesSetWidths(markers)
+  const total = markers.reduce((sum, { dashes }, index) => sum + (minimal[index] ? 0 : dashes), 0)
+  return markers.map(({ dashes }, index) => {
+    if (minimal[index]) return 'minimal'
+    return setsWidths ? dashes / total : 'content'
+  })
+}
+
+/**
+ * The divider after making `column` so many times as wide as the narrowest of
+ * the OTHER columns, wider or narrower than it was, or minimal for 0. Minimal
+ * columns stay minimal and are not what the others are measured against.
+ * Doing the same twice changes nothing more. There must be another column.
+ *
+ * The other columns keep their dashes, except where the result would not read
+ * as what was asked for: dashes that set no widths yet count as equal, and
+ * dashes that would no longer set any are scaled up.
+ */
+export function withColumnTimes(markers: readonly TableMarker[], column: number, times: number): TableMarker[] {
+  const minimal = minimalColumnsOf(markers)
+  const setsWidths = dashesSetWidths(markers)
+  const change = (from: readonly TableMarker[], dashesOf: (dashes: number, index: number) => number) => (
+    from.map((marker, index) => ({ ...marker, dashes: dashesOf(marker.dashes, index) }))
+  )
+  const scaledToSetWidths = (from: readonly TableMarker[], fixed: readonly boolean[]) => {
+    if (dashesSetWidths(from)) return [...from]
+    const longest = Math.max(...from.map(({ dashes }) => dashes))
+    const scale = Math.ceil((DEFAULT_DASHES + 1) / longest)
+    return change(from, (dashes, index) => (fixed[index] ? dashes : dashes * scale))
+  }
+
+  if (times === 0) {
+    const reduced = change(markers, (dashes, index) => (index === column ? 1 : dashes))
+    const next = setsWidths ? scaledToSetWidths(reduced, minimal.map((isMinimal, index) => isMinimal || index === column)) : reduced
+    if (minimalColumnsOf(next)[column]) return next
+    // One dash does not read as minimal beside these, so the others, which
+    // the content sizes either way, get a number of dashes beside which it does.
+    const [three, two] = [DEFAULT_DASHES, 2].map((count) => change(next, (_, index) => (index === column ? 1 : count)))
+    return minimalColumnsOf(three)[column] ? three : two
+  }
+
+  const equalized = setsWidths ? markers : change(markers, (dashes, index) => (minimal[index] ? dashes : DEFAULT_DASHES))
+  const measured = equalized.filter((_, index) => index !== column && !minimal[index]).map(({ dashes }) => dashes)
+  const narrowest = measured.length > 0 ? Math.min(...measured) : DEFAULT_DASHES
+  const next = change(equalized, (dashes, index) => (index === column ? times * narrowest : dashes))
+  return scaledToSetWidths(next, minimal.map((isMinimal, index) => isMinimal && index !== column))
 }
 
 /**
@@ -356,7 +402,7 @@ export function gridOf(table: MarkdownTable): TableGrid {
   const rows = table.rows
     .filter((_, rowIndex) => isContentRow(table, rowIndex))
     .map((row) => row.cells.map((cell) => cell.content))
-  return { rows, markers: table.hasDivider ? table.rows[1].cells.map(markerOf) : null }
+  return { rows, markers: table.hasDivider ? table.rows[1].cells.map((cell) => markerOf(cell.content)) : null }
 }
 
 /** The table row index of a grid row: the divider sits between grid rows 0 and 1. */
@@ -396,12 +442,14 @@ function columnCountOfGrid(grid: TableGrid): number {
 
 /**
  * A marker for a column the divider does not have yet: as long as the others
- * are on average, so a new column gets an even share of a table whose widths
+ * are on average, minimal ones aside, so a new column gets an even share of a table whose widths
  * are set, and leaves the widths to the content in one whose are not.
  */
 function newColumnMarker(markers: readonly TableMarker[]): TableMarker {
-  const total = markers.reduce((sum, marker) => sum + marker.dashes, 0)
-  return { alignment: 'none', dashes: Math.round(total / markers.length) }
+  const minimal = minimalColumnsOf(markers)
+  const measured = markers.filter((_, index) => !minimal[index])
+  const total = measured.reduce((sum, marker) => sum + marker.dashes, 0)
+  return { alignment: 'none', dashes: Math.round(total / measured.length) }
 }
 
 /** Every row and the divider extended to the full column count, so a column exists everywhere before it is moved. */

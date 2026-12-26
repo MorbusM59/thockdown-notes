@@ -17,7 +17,7 @@ import { useStoredImage } from '../shared/storedImages'
 import { parseInternalNoteLink, type ParsedInternalNoteLink } from '../shared/internalNoteLinks'
 import { GROUP_MARKER_PREFIX, GROUP_MARKER_SUFFIX } from '../shared/openItemsText'
 import { createFindScanner, MAX_FIND_HITS, type FindMatching } from './FindReplaceEngine'
-import { columnSharesOf } from './MarkdownTable'
+import { dividerColumnWidths } from './MarkdownTable'
 
 // The rehype plugins below walk/splice hast trees generically across
 // root/element/text nodes without narrowing to hast's discriminated union,
@@ -274,10 +274,10 @@ function remarkHtmlAsText() {
 }
 
 /**
- * Gives a table's columns the widths its divider's dashes set (columnSharesOf),
- * as percentages on the header's cells. Under the table's automatic layout a
- * percentage is a preference: a column still never gets narrower than its
- * longest word. A remark plugin, because the divider is not part of the tree
+ * Gives a table's columns the widths its divider's dashes set
+ * (dividerColumnWidths), on the header's cells. Under the table's automatic
+ * layout a width is a preference: a column never gets narrower than its
+ * longest word, which is what makes a 1px column a minimal one. A remark plugin, because the divider is not part of the tree
  * and is read from the source, on the line below the header, and because the
  * Reader and the exports share this plugin list.
  */
@@ -290,10 +290,12 @@ function remarkTableColumnWidths() {
       if (headerEnd === undefined) return
       const dividerFrom = source.indexOf('\n', headerEnd) + 1
       const dividerTo = source.indexOf('\n', dividerFrom)
-      const shares = columnSharesOf(source.slice(dividerFrom, dividerTo === -1 ? undefined : dividerTo))
-      if (!shares) return
+      const widths = dividerColumnWidths(source.slice(dividerFrom, dividerTo === -1 ? undefined : dividerTo))
       header.children.forEach((cell, column) => {
-        cell.data = { ...cell.data, hProperties: { style: `width: ${(shares[column] * 100).toFixed(3)}%` } }
+        const width = widths[column]
+        if (width === 'content') return
+        const style = `width: ${width === 'minimal' ? '1px' : `${(width * 100).toFixed(3)}%`}`
+        cell.data = { ...cell.data, hProperties: { style } }
       })
     })
   }

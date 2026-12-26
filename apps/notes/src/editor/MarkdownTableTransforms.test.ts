@@ -469,15 +469,18 @@ describe('a digit on the divider', () => {
   })
 
   it('keeps the caret in its column when the columns before it grow', () => {
-    expect(digit('| a | b |\n| - | -^-- |', '1')).toBe('| a | b |\n|------|-^-----|')
+    expect(digit('| a | b |\n| -- | -^-- |', '1')).toBe('| a | b |\n|------|-^-----|')
   })
 
   it('keeps the alignment', () => {
     expect(digit('| a | b |\n|----|:^-:|', '2')).toBe('| a | b |\n|----|:^--------:|')
   })
 
+  it('makes the column minimal for 0', () => {
+    expect(digit('| a | b |\n|---|--^-|', '0')).toBe('| a | b |\n|---|-^|')
+  })
+
   it('is never written, even where there is nothing to set', () => {
-    expect(digit('| a | b |\n|---|-^--|', '0')).toBe('| a | b |\n|---|-^--|')
     expect(digit('| a |\n|-^--|', '2')).toBe('| a |\n|-^--|')
   })
 

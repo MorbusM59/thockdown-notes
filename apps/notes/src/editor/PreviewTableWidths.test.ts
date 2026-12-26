@@ -53,6 +53,17 @@ describe('table column widths', () => {
     expect(narrow).toBeGreaterThan(11 * 9)
   })
 
+  it.each([
+    ['beside widths that are set', '|----|-|------------|'],
+    ['beside columns the content sizes', '|---|-|---|'],
+  ])('are as narrow as the longest word for one dash, %s', async (_, divider) => {
+    const table = (cell: string) => `| a | b | c |\n${divider}\n| ${long} | ${cell} | ${long} |`
+    const [[a, several, c], [, one]] = await Promise.all([columnWidths(table('two words here')), columnWidths(table('words'))])
+    expect(several).toBeCloseTo(one)
+    expect(one).toBeLessThan(5 * 10 + 20)
+    expect(c / a).toBeCloseTo(divider.includes('----') ? 3 : 1, 0)
+  })
+
   it('are left to the content by three dashes or fewer', () => {
     expect(markup('| a | b |\n|:--|---|\n| c | d |')).not.toContain('width')
   })
