@@ -17,6 +17,7 @@ import { useStoredImage } from '../shared/storedImages'
 import { parseInternalNoteLink, type ParsedInternalNoteLink } from '../shared/internalNoteLinks'
 import { GROUP_MARKER_PREFIX, GROUP_MARKER_SUFFIX } from '../shared/openItemsText'
 import { createFindScanner, MAX_FIND_HITS, type FindMatching } from './FindReplaceEngine'
+import { columnSharesOf } from './MarkdownTable'
 
 // The rehype plugins below walk/splice hast trees generically across
 // root/element/text nodes without narrowing to hast's discriminated union,
@@ -272,9 +273,35 @@ function remarkHtmlAsText() {
   return (tree: MdastRoot) => { convert(tree as MdastAstNode, true) }
 }
 
+/**
+ * Gives a table's columns the widths its divider's dashes set (columnSharesOf),
+ * as percentages on the header's cells. Under the table's automatic layout a
+ * percentage is a preference: a column still never gets narrower than its
+ * longest word. A remark plugin, because the divider is not part of the tree
+ * and is read from the source, on the line below the header, and because the
+ * Reader and the exports share this plugin list.
+ */
+function remarkTableColumnWidths() {
+  return (tree: MdastRoot, file: { value: unknown }) => {
+    const source = String(file.value)
+    visit(tree, 'table', (table) => {
+      const header = table.children[0]
+      const headerEnd = header?.position?.end.offset
+      if (headerEnd === undefined) return
+      const dividerFrom = source.indexOf('\n', headerEnd) + 1
+      const dividerTo = source.indexOf('\n', dividerFrom)
+      const shares = columnSharesOf(source.slice(dividerFrom, dividerTo === -1 ? undefined : dividerTo))
+      if (!shares) return
+      header.children.forEach((cell, column) => {
+        cell.data = { ...cell.data, hProperties: { style: `width: ${(shares[column] * 100).toFixed(3)}%` } }
+      })
+    })
+  }
+}
+
 // Stable references for ReactMarkdown so per-frame App re-renders (e.g. from
 // scroll-driven thumb state updates) don't force a full markdown reconciliation.
-export const PREVIEW_MARKDOWN_REMARK_PLUGINS = [remarkGfm, remarkHtmlAsText]
+export const PREVIEW_MARKDOWN_REMARK_PLUGINS = [remarkGfm, remarkHtmlAsText, remarkTableColumnWidths]
 
 // The PDF-export render path (renderToStaticMarkup) never dispatches click
 // events, so it gets a no-op navigator instead of threading live app state

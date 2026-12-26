@@ -2,6 +2,7 @@ import type { EditorSelectionState, EditorTransformResult } from './EditorContra
 import { buildTransformResult, collapsedSelectionAt } from './TransformResult'
 import { resolveWordRange } from './ContractBridgeRangeUtils'
 import {
+  DEFAULT_MARKER_LENGTH,
   EMPTY_TABLE_ROW,
   alignmentOf,
   cellIndexAt,
@@ -20,7 +21,7 @@ import {
   renderContentRow,
   renderDividerCell,
   renderDividerRow,
-  rowStretchesTable,
+  rowNeedsWholeTable,
   tableFrom,
   tableRowOfGridRow,
   tableTo,
@@ -109,9 +110,9 @@ function locate(text: string, selection: EditorSelectionState, isInFencedCodeBlo
 /**
  * The tidy done when the caret LEAVES a row of a real table -- by Enter, or
  * by Tab / Shift+Tab crossing into another row. One rule for all three: the
- * row alone is padded to the table's columns, unless it stretches the table
- * (more cells than it has columns, or a cell wider than its column), in which
- * case the whole table is re-laid out. Returns that step (null when it would
+ * row alone is padded to the table's columns, unless the table no longer lines
+ * up (rowNeedsWholeTable: this row stretches it, or its divider's dashes were
+ * edited), in which case the whole table is re-laid out. Returns that step (null when it would
  * change nothing, so no empty undo entry is made) and the table read again
  * from the tidied text, since the tidy may have moved every line of it; a
  * tidy never adds or removes rows, so row indices carry across.
@@ -126,7 +127,7 @@ function tidyRowBeingLeft(
 ): { prelude: EditorTransformResult | null; table: MarkdownTable } | null {
   if (!table.hasDivider || !isContentRow(table, rowIndex)) return { prelude: null, table }
   const row = table.rows[rowIndex]
-  const prelude = rowStretchesTable(table, rowIndex)
+  const prelude = rowNeedsWholeTable(table, rowIndex)
     ? replaceIfChanged(text, tableFrom(table), tableTo(table), tidyTableText(table))
     : replaceIfChanged(text, row.lineFrom, row.lineTo, tidyRowText(table, rowIndex))
   if (!prelude) return { prelude: null, table }
@@ -225,7 +226,7 @@ function replaceIfChanged(text: string, from: number, to: number, insert: string
  * Enter in a table.
  *
  * On a header with no divider yet: a single blank cell cancels the table
- * (the line is emptied); anything else gets a divider sized to it and a new
+ * (the line is emptied); anything else gets a divider lined up with it and a new
  * one-cell row below, the caret in that cell. Two or more blank cells make a
  * headless table, which is simply a table whose header is blank.
  *
@@ -253,12 +254,13 @@ export function resolveTableEnterTransform(
     if (row.cells.length === 1 && isBlankRow(row)) {
       return buildTransformResult(text, { from: row.lineFrom, to: row.lineTo, insert: '' }, collapsedSelectionAt(row.lineFrom))
     }
+    const markers = row.cells.map(() => ({ alignment: 'none' as const, length: DEFAULT_MARKER_LENGTH }))
     const widths = columnWidthsOf(table, row.cells.length)
     const header = renderContentRow(row.cells.map((cell) => cell.content), widths)
     const prelude = replaceIfChanged(text, row.lineFrom, row.lineTo, header)
     const afterPrelude = prelude ? prelude.text : text
     const headerEnd = row.lineFrom + header.length
-    const divider = renderDividerRow(row.cells.map((): TableAlignment => 'none'), widths)
+    const divider = renderDividerRow(markers, widths)
     const insert = `\n${divider}\n${EMPTY_TABLE_ROW}`
     const main = buildTransformResult(
       afterPrelude,
@@ -380,7 +382,8 @@ export function resolveTableDividerPress(
   const side = Math.max(1, Math.floor(length / 3))
   const target: TableAlignment = position < side ? 'left' : position >= length - side ? 'right' : 'center'
   const next = alignmentOf(cell) === target ? 'none' : target
-  const insert = renderDividerCell(next, length)
+  // The marker keeps its length, which is the column's width in the Reader.
+  const insert = renderDividerCell(next, cell.content.length).padEnd(length)
   const click = {
     ...buildTransformResult(
       text,

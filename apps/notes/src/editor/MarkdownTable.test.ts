@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import {
   cellIndexAt,
+  columnSharesOf,
   findTableAt,
   isTableDividerLine,
   parseTableRow,
-  rowStretchesTable,
+  rowNeedsWholeTable,
   tidyRowText,
   tidyTableText,
 } from './MarkdownTable'
@@ -84,11 +85,11 @@ describe('isTableDividerLine', () => {
 })
 
 describe('tidying', () => {
-  it('pads every column to its widest content and fits the divider to it, keeping alignment', () => {
+  it('pads every column to its widest content and the divider to the column, keeping its markers', () => {
     const table = findTableAt('| a | bbbb |\n|:-:|---|\n| cc | d |', 0)!
     expect(tidyTableText(table)).toBe([
       '| a  | bbbb |',
-      '|:--:|------|',
+      '|:-: |---   |',
       '| cc | d    |',
     ].join('\n'))
   })
@@ -134,18 +135,48 @@ describe('tidying', () => {
   })
 
   it('pads a row that fits to the existing column widths, adding missing cells', () => {
-    const table = findTableAt('| aaa | b |\n|---|---|\n| c |', 0)!
-    expect(rowStretchesTable(table, 2)).toBe(false)
+    const table = findTableAt('| aaa | b |\n|---  |---|\n| c |', 0)!
+    expect(rowNeedsWholeTable(table, 2)).toBe(false)
     expect(tidyRowText(table, 2)).toBe('| c   |   |')
   })
 
-  it('reports a row with a cell wider than its column as stretching the table', () => {
+  it('reports a row with a cell wider than its column as needing the whole table', () => {
     const table = findTableAt('| a | b |\n|---|---|\n| wide | c |', 0)!
-    expect(rowStretchesTable(table, 2)).toBe(true)
+    expect(rowNeedsWholeTable(table, 2)).toBe(true)
   })
 
-  it('reports a row with more cells than columns as stretching the table', () => {
+  it('reports a row with more cells than columns as needing the whole table', () => {
     const table = findTableAt('| a |\n|---|\n| b | c |', 0)!
-    expect(rowStretchesTable(table, 2)).toBe(true)
+    expect(rowNeedsWholeTable(table, 2)).toBe(true)
+  })
+
+  it('reports a table whose divider was edited as needing the whole table', () => {
+    for (const divider of ['|------|---|', '|-|---|']) {
+      expect(rowNeedsWholeTable(findTableAt(`| a | b |\n${divider}\n| c | d |`, 0)!, 2)).toBe(true)
+    }
+  })
+
+  it('widens a column to its marker, so the pipes line up under a longer one', () => {
+    const table = findTableAt('| a | bbbb |\n|--------|--|\n| c | d |', 0)!
+    expect(tidyTableText(table)).toBe('| a      | bbbb |\n|--------|--    |\n| c      | d    |')
+  })
+
+  it('gives a new column an even share of the divider', () => {
+    const table = findTableAt('| a | b |\n|----|--------|\n| c | d | e |', 0)!
+    expect(tidyTableText(table).split('\n')[1]).toBe('|----|--------|------|')
+  })
+})
+
+describe('columnSharesOf', () => {
+  it('leaves the widths to the content while no marker is longer than three', () => {
+    for (const divider of ['|---|---|', '| :-- | --- | :-: |', '|-|--|', '---|---']) {
+      expect(columnSharesOf(divider)).toBeNull()
+    }
+  })
+
+  it('shares the width out by marker length, padding and prefixes aside', () => {
+    expect(columnSharesOf('|----|------------|')).toEqual([0.25, 0.75])
+    expect(columnSharesOf('> | :---   |-----------:|')).toEqual([0.25, 0.75])
+    expect(columnSharesOf('---- | ----')).toEqual([0.5, 0.5])
   })
 })

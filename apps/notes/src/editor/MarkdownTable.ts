@@ -27,15 +27,30 @@
  * spaces are dropped: indenting a table means nothing in Markdown), then is
  * `| ` + each cell's content padded with
  * trailing spaces to its column width, joined by ` | `, + ` |`. A column's
- * width is the longest content in it, at least 1. The divider fills each
- * cell's whole segment (width + 2) with dashes, with a colon at the left end,
- * the right end, or both for left, right and centre alignment, so the divider
- * lines up with the rows and a minimum-width column still has room for `:-:`.
- * An empty cell in a width-1 column is therefore `|   |`, which is exactly
- * what the toolbar inserts.
+ * width is the longest content in it, at least 1, and wide enough for its
+ * divider marker. A divider cell is its marker padded with trailing spaces to
+ * the cell's whole segment (width + 2), so the pipes line up whatever the
+ * marker's length. An empty cell in a width-1 column is therefore `|   |`,
+ * which is exactly what the toolbar inserts.
+ *
+ * Markers belong to the writer. A divider cell's MARKER is its dashes with the
+ * alignment colons at their ends, and the marker lengths set the column widths
+ * in the Reader and in exports (columnSharesOf). Nothing in the text says
+ * whether a marker was typed or generated, so no tidy ever changes one's
+ * length: a table made here starts at DEFAULT_MARKER_LENGTH per column, which
+ * leaves the widths to the content, and only the writer goes beyond that.
  */
 
 export type TableAlignment = 'none' | 'left' | 'center' | 'right'
+
+/** A divider cell: its alignment, and its marker's length with the colons counted. */
+export interface TableMarker {
+  alignment: TableAlignment
+  length: number
+}
+
+/** The marker of a new column, and the longest one that sets no width. */
+export const DEFAULT_MARKER_LENGTH = 3
 
 export interface TableCell {
   /** Offset just after the pipe that opens this cell. */
@@ -149,6 +164,24 @@ export function alignmentOf(cell: TableCell): TableAlignment {
   return 'none'
 }
 
+function markerOf(cell: TableCell): TableMarker {
+  return { alignment: alignmentOf(cell), length: cell.content.length }
+}
+
+/**
+ * Each column's share of the table's width (adding up to 1), read from the
+ * divider's marker lengths, or null when no marker is longer than
+ * DEFAULT_MARKER_LENGTH: such a divider only marks the table, and the content
+ * decides the widths. `divider` is the source line of a divider the Markdown
+ * parser has accepted, with whatever list or quote prefix it stands behind.
+ */
+export function columnSharesOf(divider: string): number[] | null {
+  const lengths = (divider.match(/:?-+:?/g) ?? []).map((marker) => marker.length)
+  if (lengths.every((length) => length <= DEFAULT_MARKER_LENGTH)) return null
+  const total = lengths.reduce((sum, length) => sum + length, 0)
+  return lengths.map((length) => length / total)
+}
+
 /**
  * Whether the line is a real table's divider, given the two lines above it:
  * the table's header must be directly above and must not itself be preceded
@@ -223,18 +256,21 @@ export function columnCountOf(table: MarkdownTable): number {
 }
 
 /**
- * Column widths over the content rows, for `columnCount` columns: the longest
- * content in each, at least 1.
+ * The one statement of how wide columns are laid out: the longest content in
+ * each, at least 1, and enough for its marker to fit between the pipes, where
+ * a content cell has a space on either side.
  */
+function fitWidths(rows: readonly (readonly string[])[], markers: readonly TableMarker[] | null, columnCount: number): number[] {
+  return Array.from({ length: columnCount }, (_, column) => rows.reduce(
+    (width, row) => Math.max(width, row[column]?.length ?? 0),
+    Math.max(1, (markers?.[column]?.length ?? 0) - 2),
+  ))
+}
+
+/** Column widths of the table as it stands, for its first `columnCount` columns. */
 export function columnWidthsOf(table: MarkdownTable, columnCount: number): number[] {
-  const widths = new Array<number>(columnCount).fill(1)
-  table.rows.forEach((row, rowIndex) => {
-    if (!isContentRow(table, rowIndex)) return
-    row.cells.forEach((cell, column) => {
-      if (column < columnCount) widths[column] = Math.max(widths[column], cell.content.length)
-    })
-  })
-  return widths
+  const { rows, markers } = gridOf(table)
+  return fitWidths(rows, markers, columnCount)
 }
 
 export function renderContentRow(contents: readonly string[], widths: readonly number[]): string {
@@ -242,43 +278,44 @@ export function renderContentRow(contents: readonly string[], widths: readonly n
   return `| ${cells.join(' | ')} |`
 }
 
-/** One divider cell filling a segment of `length` characters. */
+/** A marker of `length` characters. */
 export function renderDividerCell(alignment: TableAlignment, length: number): string {
   // A colon needs a dash beside it, and centring needs one between two
-  // colons, so a segment too short for the alignment grows to fit it.
+  // colons, so a length too short for the alignment grows to fit it.
   if (alignment === 'none') return '-'.repeat(Math.max(1, length))
   if (alignment === 'left') return `:${'-'.repeat(Math.max(1, length - 1))}`
   if (alignment === 'right') return `${'-'.repeat(Math.max(1, length - 1))}:`
   return `:${'-'.repeat(Math.max(1, length - 2))}:`
 }
 
-export function renderDividerRow(alignments: readonly TableAlignment[], widths: readonly number[]): string {
-  return `|${widths.map((width, column) => renderDividerCell(alignments[column] ?? 'none', width + 2)).join('|')}|`
+export function renderDividerRow(markers: readonly TableMarker[], widths: readonly number[]): string {
+  const cells = widths.map((width, column) => {
+    const { alignment, length } = markers[column]
+    return renderDividerCell(alignment, length).padEnd(width + 2)
+  })
+  return `|${cells.join('|')}|`
 }
 
 /**
- * Whether the content row at `rowIndex` stretches the table: more cells than
- * the table has columns, or a cell wider than its column is without this row.
- * Only then does tidying the row have to re-lay out the whole table.
+ * Whether tidying the content row at `rowIndex` has to re-lay out the whole
+ * table: it has more cells than the table has columns, or the header and the
+ * divider do not both line up with the columns' widths. They stop doing so
+ * when this row stretches a column, and when the divider's dashes were edited:
+ * fewer leave the divider short, more leave the header short.
  */
-export function rowStretchesTable(table: MarkdownTable, rowIndex: number): boolean {
+export function rowNeedsWholeTable(table: MarkdownTable, rowIndex: number): boolean {
   const columnCount = columnCountOf(table)
-  const row = table.rows[rowIndex]
-  if (row.cells.length > columnCount) return true
-  const widthsWithout = new Array<number>(columnCount).fill(1)
-  table.rows.forEach((other, index) => {
-    if (index === rowIndex || !isContentRow(table, index)) return
-    other.cells.forEach((cell, column) => {
-      if (column < columnCount) widthsWithout[column] = Math.max(widthsWithout[column], cell.content.length)
-    })
-  })
-  return row.cells.some((cell, column) => cell.content.length > widthsWithout[column])
+  if (table.rows[rowIndex].cells.length > columnCount) return true
+  const widths = columnWidthsOf(table, columnCount)
+  return [table.rows[0], table.rows[1]].some((row) => (
+    row.cells.some((cell, column) => cell.to - cell.from !== widths[column] + 2)
+  ))
 }
 
 /**
  * The row at `rowIndex` padded to the table's columns and widths, with missing
- * cells added. Only for a row that does not stretch the table
- * (rowStretchesTable), whose cells therefore all fit the existing columns.
+ * cells added. Only for a row of a table that lines up
+ * (rowNeedsWholeTable), whose cells therefore all fit the existing columns.
  */
 export function tidyRowText(table: MarkdownTable, rowIndex: number): string {
   const columnCount = columnCountOf(table)
@@ -289,21 +326,21 @@ export function tidyRowText(table: MarkdownTable, rowIndex: number): string {
 
 /**
  * A table as data: the content of every content row (header first, divider
- * excluded), and the divider's alignments -- null when the table has no
+ * excluded), and the divider's markers -- null when the table has no
  * divider yet. What the structural edits (move a row or a column, delete a
  * column) operate on, and what every whole-table rewrite is rendered from,
  * so a restructure and a tidy lay a table out in exactly the same way.
  */
 export interface TableGrid {
   rows: string[][]
-  alignments: TableAlignment[] | null
+  markers: TableMarker[] | null
 }
 
 export function gridOf(table: MarkdownTable): TableGrid {
   const rows = table.rows
     .filter((_, rowIndex) => isContentRow(table, rowIndex))
     .map((row) => row.cells.map((cell) => cell.content))
-  return { rows, alignments: table.hasDivider ? table.rows[1].cells.map(alignmentOf) : null }
+  return { rows, markers: table.hasDivider ? table.rows[1].cells.map(markerOf) : null }
 }
 
 /** The table row index of a grid row: the divider sits between grid rows 0 and 1. */
@@ -318,17 +355,16 @@ export function gridRowOfTableRow(table: MarkdownTable, rowIndex: number): numbe
 
 /**
  * The grid laid out as table text: every row given the widest cell count,
- * every column padded to its widest content, the divider (when there is one)
- * under the first row, fitted to the widths with its alignments kept. Joined
+ * every column padded to its width (fitWidths), the divider (when there is
+ * one) under the first row with its markers as they were. Joined
  * with `\n`, to replace the table from its first row's start to its last
  * row's end.
  */
 export function renderGrid(grid: TableGrid): string {
-  const columnCount = grid.rows.reduce((count, row) => Math.max(count, row.length), 0)
-  const widths = new Array<number>(columnCount).fill(1)
-  for (const row of grid.rows) row.forEach((content, column) => { widths[column] = Math.max(widths[column], content.length) })
-  const lines = grid.rows.map((row) => renderContentRow(row, widths))
-  if (grid.alignments) lines.splice(1, 0, renderDividerRow(grid.alignments, widths))
+  const { rows, markers } = squared(grid)
+  const widths = fitWidths(rows, markers, columnCountOfGrid(grid))
+  const lines = rows.map((row) => renderContentRow(row, widths))
+  if (markers) lines.splice(1, 0, renderDividerRow(markers, widths))
   return lines.join('\n')
 }
 
@@ -341,18 +377,29 @@ function columnCountOfGrid(grid: TableGrid): number {
   return grid.rows.reduce((count, row) => Math.max(count, row.length), 0)
 }
 
-/** Every row padded to the full column count, so a column exists in every row before it is moved. */
+/**
+ * A marker for a column the divider does not have yet: as long as the others
+ * are on average, so a new column gets an even share of a table whose widths
+ * are set, and leaves the widths to the content in one whose are not.
+ */
+function newColumnMarker(markers: readonly TableMarker[]): TableMarker {
+  const total = markers.reduce((sum, marker) => sum + marker.length, 0)
+  return { alignment: 'none', length: Math.round(total / markers.length) }
+}
+
+/** Every row and the divider extended to the full column count, so a column exists everywhere before it is moved. */
 function squared(grid: TableGrid): TableGrid {
   const columnCount = columnCountOfGrid(grid)
+  const { rows, markers } = grid
   return {
-    rows: grid.rows.map((row) => [...row, ...new Array<string>(columnCount - row.length).fill('')]),
-    alignments: grid.alignments
-      ? [...grid.alignments, ...new Array<TableAlignment>(Math.max(0, columnCount - grid.alignments.length)).fill('none')]
-      : null,
+    rows: rows.map((row) => [...row, ...new Array<string>(columnCount - row.length).fill('')]),
+    markers: markers && markers.length < columnCount
+      ? [...markers, ...new Array<TableMarker>(columnCount - markers.length).fill(newColumnMarker(markers))]
+      : markers,
   }
 }
 
-/** The grid with column `from` moved to position `to`, its alignment going with it. */
+/** The grid with column `from` moved to position `to`, its marker going with it. */
 export function moveGridColumn(grid: TableGrid, from: number, to: number): TableGrid {
   const full = squared(grid)
   const move = <T>(items: T[]) => {
@@ -361,7 +408,7 @@ export function moveGridColumn(grid: TableGrid, from: number, to: number): Table
     next.splice(to, 0, moved)
     return next
   }
-  return { rows: full.rows.map(move), alignments: full.alignments ? move(full.alignments) : null }
+  return { rows: full.rows.map(move), markers: full.markers ? move(full.markers) : null }
 }
 
 /** The grid with row `from` moved to position `to`. Row 0 is the header, so moving a row there makes it the header. */
@@ -369,7 +416,7 @@ export function moveGridRow(grid: TableGrid, from: number, to: number): TableGri
   const rows = [...grid.rows]
   const [moved] = rows.splice(from, 1)
   rows.splice(to, 0, moved)
-  return { rows, alignments: grid.alignments }
+  return { rows, markers: grid.markers }
 }
 
 /** The grid without column `column`, or null when that was its only column. */
@@ -378,7 +425,7 @@ export function deleteGridColumn(grid: TableGrid, column: number): TableGrid | n
   if (columnCountOfGrid(full) <= 1) return null
   return {
     rows: full.rows.map((row) => row.filter((_, index) => index !== column)),
-    alignments: full.alignments ? full.alignments.filter((_, index) => index !== column) : null,
+    markers: full.markers ? full.markers.filter((_, index) => index !== column) : null,
   }
 }
 

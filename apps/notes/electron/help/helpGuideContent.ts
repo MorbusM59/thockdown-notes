@@ -280,6 +280,7 @@ const HELP_GUIDE_CHAPTER_CONTENTS: string[] = [
 - **Start or tidy a table**: the table button, or type \`|\`.
 - \`Tab\`/\`Shift+Tab\`: next or previous cell. \`Enter\`: new row; in an empty last row, ends the table.
 - **Align a column**: click the left, middle or right of its part of the divider line.
+- **Set column widths in the Reader**: type more dashes in the divider line. Each column is as wide as its share of the dashes, so \`|----|--------|\` makes the second twice as wide. With three dashes or fewer in every column, the text decides.
 - **Select cell, row, table**: right-click repeatedly.
 - **Move rows and columns**: \`Ctrl+Shift+Arrows\`, or drag a selected cell.
 - **Delete a column**: \`Ctrl+Shift+Backspace\`, or hold its part of the divider.

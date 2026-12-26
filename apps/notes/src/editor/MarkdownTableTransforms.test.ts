@@ -122,7 +122,7 @@ describe('Tab', () => {
   })
 
   it('tidies the whole table when the row it leaves stretches it, then starts a new row', () => {
-    expect(tab('| a | b |\n|---|---|\n| wide | c^ |')).toBe('| a    | b |\n|------|---|\n| wide | c |\n| ^  |')
+    expect(tab('| a | b |\n|---|---|\n| wide | c^ |')).toBe('| a    | b |\n|---   |---|\n| wide | c |\n| ^  |')
   })
 
   it('Shift+Tab tidies the row it leaves when going back to the previous row', () => {
@@ -153,13 +153,13 @@ describe('Tab', () => {
 describe('Enter', () => {
   it('turns a header into a table: divider, a new one-cell row, caret in it', () => {
     const result = enter('| name | age^ |')
-    expect(show(result)).toBe('| name | age |\n|------|-----|\n| ^  |')
+    expect(show(result)).toBe('| name | age |\n|---   |---  |\n| ^  |')
   })
 
   it('tidies the header first, as its own undo step', () => {
     const result = enter('|name|  age^|')!
     expect(result.prelude?.text).toBe('| name | age |')
-    expect(show(result)).toBe('| name | age |\n|------|-----|\n| ^  |')
+    expect(show(result)).toBe('| name | age |\n|---   |---  |\n| ^  |')
   })
 
   it('cancels a table that is one blank cell', () => {
@@ -178,8 +178,8 @@ describe('Enter', () => {
 
   it('tidies the whole table when the row stretches it', () => {
     const result = enter('| a | b |\n|---|---|\n| wide | c^ |')!
-    expect(result.prelude?.text).toBe('| a    | b |\n|------|---|\n| wide | c |')
-    expect(show(result)).toBe('| a    | b |\n|------|---|\n| wide | c |\n| ^  |')
+    expect(result.prelude?.text).toBe('| a    | b |\n|---   |---|\n| wide | c |')
+    expect(show(result)).toBe('| a    | b |\n|---   |---|\n| wide | c |\n| ^  |')
   })
 
   it('drops the leading spaces of the row it tidies, and starts the new row unindented', () => {
@@ -266,6 +266,10 @@ describe('divider clicks', () => {
     expect(click(narrow, narrow.indexOf('\n') + 3)).toBe('| a |\n|:-:|')
   })
 
+  it('keeps the length of a marker shorter than its column', () => {
+    expect(click('| aaaaaaaa |\n|----      |', 13 + 1)).toBe('| aaaaaaaa |\n|:---      |')
+  })
+
   it('ignores the divider\'s pipes and dividers that are not a table\'s second line', () => {
     expect(click(table, cellFrom - 1)).toBeNull()
     expect(click('| a |\n| b |\n|---|', 13)).toBeNull()
@@ -294,7 +298,7 @@ describe('toolbar button', () => {
   })
 
   it('tidies the table the caret is in and keeps the caret in its cell', () => {
-    expect(press('|a|bb^|\n|---|---|\n|ccc|d|')).toBe('| a   | bb^ |\n|-----|----|\n| ccc | d  |')
+    expect(press('|a|bb^|\n|---|---|\n|ccc|d|')).toBe('| a   | bb^ |\n|---  |--- |\n| ccc | d  |')
   })
 })
 
@@ -411,5 +415,36 @@ describe('dragging a selected cell', () => {
     expect(resolveTableCellDrop({ text, selection, targetOffset: selection.start }, fence(text))).toBeNull()
     const withProse = `${text}\n\nprose`
     expect(resolveTableCellDrop({ text: withProse, selection, targetOffset: withProse.indexOf('prose') }, fence(withProse))).toBeNull()
+  })
+})
+
+describe('divider dashes', () => {
+  /** The dashes of each column by the column's header, which every edit below carries along. */
+  const dashesByHeader = (text: string) => {
+    const [header, divider] = text.split('\n').map((line) => line.split('|').slice(1, -1).map((cell) => cell.trim()))
+    return Object.fromEntries(header.map((name, column) => [name, divider[column].length]))
+  }
+
+  it('survive every edit of the table around them', () => {
+    let text = '| id | text | due |\n|----|------------|--|\n| 1 | a much longer text than its dashes | x |'
+    const dashes = { id: 4, text: 12, due: 2 }
+    const at = (needle: string) => {
+      const offset = text.indexOf(needle)
+      return { anchor: offset, focus: offset, start: offset, end: offset, isCollapsed: true }
+    }
+    const steps: Array<[string, () => EditorTransformResult | null]> = [
+      ['tidy', () => resolveTableToolbarTransform({ text, selection: at('much') }, fence(text))],
+      ['new row', () => resolveTableEnterTransform({ text, selection: at('much') }, fence(text))],
+      ['next row', () => resolveTableTabTransform({ shiftKey: false, text, selection: at('x ') }, fence(text))],
+      ['column moved', () => resolveTableMoveTransform({ direction: 'right', text, selection: at('id') }, fence(text))],
+      ['aligned', () => resolveTableDividerPress({ text, clickOffset: text.indexOf('----') }, fence(text))!.click],
+      ['column moved back', () => resolveTableMoveTransform({ direction: 'left', text, selection: at('id') }, fence(text))],
+    ]
+    for (const [name, step] of steps) {
+      const result = step()
+      expect(result, name).not.toBeNull()
+      text = result!.text
+      expect(dashesByHeader(text), name).toEqual(dashes)
+    }
   })
 })
