@@ -393,19 +393,51 @@
 .markdown-preview ol ol       { list-style-type: lower-alpha; }
 .markdown-preview ol ol ol    { list-style-type: lower-roman; }
 
+/* Borders are separate, because a table with collapsed borders ignores its
+   border-radius and its cells' square corners would be cut off at the rounded
+   ones. Each cell draws its right and bottom line, the first column and the
+   header the outer left and top, and the four corner cells round the outline.
+   The outline is the cells' rather than the table's so that a table printed
+   over several pages is closed on each: the exported page's tables are drawn
+   the same way (exportStyles.ts). */
 .markdown-preview table {
   width:            100%;
-  border-collapse:  collapse;
+  border-collapse:  separate;
+  border-spacing:   0;
   background:       var(--color-background-light);
   border-radius:    var(--border-radius-regular);
-  overflow:         hidden;
 }
 
 .markdown-preview th,
 .markdown-preview td {
-  border:     1px solid var(--color-border-dark-20);
-  padding:    var(--spacing-regular) var(--spacing-large);
-  text-align: left;
+  border:       1px solid var(--color-border-dark-20);
+  border-width: 0 1px 1px 0;
+  padding:      var(--spacing-regular) var(--spacing-large);
+  text-align:   left;
+}
+
+.markdown-preview :is(th, td):first-child {
+  border-left-width: 1px;
+}
+
+.markdown-preview thead th {
+  border-top-width: 1px;
+}
+
+.markdown-preview thead th:first-child {
+  border-top-left-radius: var(--border-radius-regular);
+}
+
+.markdown-preview thead th:last-child {
+  border-top-right-radius: var(--border-radius-regular);
+}
+
+.markdown-preview table > :last-child > tr:last-child > :first-child {
+  border-bottom-left-radius: var(--border-radius-regular);
+}
+
+.markdown-preview table > :last-child > tr:last-child > :last-child {
+  border-bottom-right-radius: var(--border-radius-regular);
 }
 
 /* An image sits in a frame drawn like any other surface of the app. The

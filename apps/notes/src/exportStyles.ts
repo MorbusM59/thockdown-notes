@@ -621,17 +621,42 @@ body {
 
 .markdown-preview table {
   width: 100%;
-  border-collapse: collapse;
+  border-collapse: separate;
+  border-spacing: 0;
   background: ${tokens.bodyBackground};
   border-radius: ${tokens.codeRadius};
-  overflow: hidden;
 }
 
 .markdown-preview th,
 .markdown-preview td {
   border: 1px solid ${tokens.codeBorderColor};
+  border-width: 0 1px 1px 0;
   padding: 6px 8px;
   text-align: left;
+}
+
+.markdown-preview :is(th, td):first-child {
+  border-left-width: 1px;
+}
+
+.markdown-preview thead th {
+  border-top-width: 1px;
+}
+
+.markdown-preview thead th:first-child {
+  border-top-left-radius: ${tokens.codeRadius};
+}
+
+.markdown-preview thead th:last-child {
+  border-top-right-radius: ${tokens.codeRadius};
+}
+
+.markdown-preview table > :last-child > tr:last-child > :first-child {
+  border-bottom-left-radius: ${tokens.codeRadius};
+}
+
+.markdown-preview table > :last-child > tr:last-child > :last-child {
+  border-bottom-right-radius: ${tokens.codeRadius};
 }
 
 .markdown-preview img {
