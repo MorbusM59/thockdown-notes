@@ -32,83 +32,85 @@
 
 ## Builds
 
+Each build has a distinct emblem. The stable asset key identifies the stat mix for saved games. The weights beside each emblem describe the build independently of its artwork.
+
 | Mark | Meaning | Key |
 | --- | --- | --- |
-| <img src="../packages/adventure/icons/builds-might-agility.svg" width="48" alt=""> | Balanced (might ×1 · agility ×1) | `builds-might-agility` |
-| <img src="../packages/adventure/icons/builds-might-perception.svg" width="48" alt=""> | Measured (might ×1 · perception ×1) | `builds-might-perception` |
-| <img src="../packages/adventure/icons/builds-might-intellect.svg" width="48" alt=""> | Steadfast (might ×1 · intellect ×1) | `builds-might-intellect` |
-| <img src="../packages/adventure/icons/builds-might-charisma.svg" width="48" alt=""> | Commanding (might ×1 · charisma ×1) | `builds-might-charisma` |
-| <img src="../packages/adventure/icons/builds-might-luck.svg" width="48" alt=""> | Destined (might ×1 · luck ×1) | `builds-might-luck` |
-| <img src="../packages/adventure/icons/builds-agility-perception.svg" width="48" alt=""> | Nimble (agility ×1 · perception ×1) | `builds-agility-perception` |
-| <img src="../packages/adventure/icons/builds-agility-intellect.svg" width="48" alt=""> | Spry (agility ×1 · intellect ×1) | `builds-agility-intellect` |
-| <img src="../packages/adventure/icons/builds-agility-charisma.svg" width="48" alt=""> | Vivacious (agility ×1 · charisma ×1) | `builds-agility-charisma` |
-| <img src="../packages/adventure/icons/builds-agility-luck.svg" width="48" alt=""> | Cunning (agility ×1 · luck ×1) | `builds-agility-luck` |
-| <img src="../packages/adventure/icons/builds-perception-intellect.svg" width="48" alt=""> | Observant (perception ×1 · intellect ×1) | `builds-perception-intellect` |
-| <img src="../packages/adventure/icons/builds-perception-charisma.svg" width="48" alt=""> | Dignified (perception ×1 · charisma ×1) | `builds-perception-charisma` |
-| <img src="../packages/adventure/icons/builds-perception-luck.svg" width="48" alt=""> | Learned (perception ×1 · luck ×1) | `builds-perception-luck` |
-| <img src="../packages/adventure/icons/builds-intellect-charisma.svg" width="48" alt=""> | Mirthful (intellect ×1 · charisma ×1) | `builds-intellect-charisma` |
-| <img src="../packages/adventure/icons/builds-intellect-luck.svg" width="48" alt=""> | Incandescent (intellect ×1 · luck ×1) | `builds-intellect-luck` |
-| <img src="../packages/adventure/icons/builds-charisma-luck.svg" width="48" alt=""> | Glorious (charisma ×1 · luck ×1) | `builds-charisma-luck` |
-| <img src="../packages/adventure/icons/builds-might-agility-perception.svg" width="48" alt=""> | Brutal (might ×2 · agility ×2 · perception ×1) | `builds-might-agility-perception` |
-| <img src="../packages/adventure/icons/builds-might-agility-intellect.svg" width="48" alt=""> | Ferocious (might ×2 · agility ×2 · intellect ×1) | `builds-might-agility-intellect` |
-| <img src="../packages/adventure/icons/builds-might-agility-charisma.svg" width="48" alt=""> | Dashing (might ×2 · agility ×2 · charisma ×1) | `builds-might-agility-charisma` |
-| <img src="../packages/adventure/icons/builds-might-agility-luck.svg" width="48" alt=""> | Fortunate (might ×2 · agility ×2 · luck ×1) | `builds-might-agility-luck` |
-| <img src="../packages/adventure/icons/builds-might-perception-agility.svg" width="48" alt=""> | Grim (might ×2 · perception ×2 · agility ×1) | `builds-might-perception-agility` |
-| <img src="../packages/adventure/icons/builds-might-perception-intellect.svg" width="48" alt=""> | Vigilant (might ×2 · perception ×2 · intellect ×1) | `builds-might-perception-intellect` |
-| <img src="../packages/adventure/icons/builds-might-perception-charisma.svg" width="48" alt=""> | Imposing (might ×2 · perception ×2 · charisma ×1) | `builds-might-perception-charisma` |
-| <img src="../packages/adventure/icons/builds-might-perception-luck.svg" width="48" alt=""> | Propitious (might ×2 · perception ×2 · luck ×1) | `builds-might-perception-luck` |
-| <img src="../packages/adventure/icons/builds-might-intellect-agility.svg" width="48" alt=""> | Stoic (might ×2 · intellect ×2 · agility ×1) | `builds-might-intellect-agility` |
-| <img src="../packages/adventure/icons/builds-might-intellect-perception.svg" width="48" alt=""> | Sagacious (might ×2 · intellect ×2 · perception ×1) | `builds-might-intellect-perception` |
-| <img src="../packages/adventure/icons/builds-might-intellect-charisma.svg" width="48" alt=""> | Imperial (might ×2 · intellect ×2 · charisma ×1) | `builds-might-intellect-charisma` |
-| <img src="../packages/adventure/icons/builds-might-intellect-luck.svg" width="48" alt=""> | Blessed (might ×2 · intellect ×2 · luck ×1) | `builds-might-intellect-luck` |
-| <img src="../packages/adventure/icons/builds-might-charisma-agility.svg" width="48" alt=""> | Valiant (might ×2 · charisma ×2 · agility ×1) | `builds-might-charisma-agility` |
-| <img src="../packages/adventure/icons/builds-might-charisma-perception.svg" width="48" alt=""> | Persuasive (might ×2 · charisma ×2 · perception ×1) | `builds-might-charisma-perception` |
-| <img src="../packages/adventure/icons/builds-might-charisma-intellect.svg" width="48" alt=""> | Noble (might ×2 · charisma ×2 · intellect ×1) | `builds-might-charisma-intellect` |
-| <img src="../packages/adventure/icons/builds-might-charisma-luck.svg" width="48" alt=""> | Fortuitous (might ×2 · charisma ×2 · luck ×1) | `builds-might-charisma-luck` |
-| <img src="../packages/adventure/icons/builds-might-luck-agility.svg" width="48" alt=""> | Rugged (might ×2 · luck ×2 · agility ×1) | `builds-might-luck-agility` |
-| <img src="../packages/adventure/icons/builds-might-luck-perception.svg" width="48" alt=""> | Canny (might ×2 · luck ×2 · perception ×1) | `builds-might-luck-perception` |
-| <img src="../packages/adventure/icons/builds-might-luck-intellect.svg" width="48" alt=""> | Regal (might ×2 · luck ×2 · intellect ×1) | `builds-might-luck-intellect` |
-| <img src="../packages/adventure/icons/builds-might-luck-charisma.svg" width="48" alt=""> | Lucky (might ×2 · luck ×2 · charisma ×1) | `builds-might-luck-charisma` |
-| <img src="../packages/adventure/icons/builds-agility-perception-might.svg" width="48" alt=""> | Lithe (agility ×2 · perception ×2 · might ×1) | `builds-agility-perception-might` |
-| <img src="../packages/adventure/icons/builds-agility-perception-intellect.svg" width="48" alt=""> | Keen (agility ×2 · perception ×2 · intellect ×1) | `builds-agility-perception-intellect` |
-| <img src="../packages/adventure/icons/builds-agility-perception-charisma.svg" width="48" alt=""> | Poised (agility ×2 · perception ×2 · charisma ×1) | `builds-agility-perception-charisma` |
-| <img src="../packages/adventure/icons/builds-agility-perception-luck.svg" width="48" alt=""> | Favored (agility ×2 · perception ×2 · luck ×1) | `builds-agility-perception-luck` |
-| <img src="../packages/adventure/icons/builds-agility-intellect-might.svg" width="48" alt=""> | Swift (agility ×2 · intellect ×2 · might ×1) | `builds-agility-intellect-might` |
-| <img src="../packages/adventure/icons/builds-agility-intellect-perception.svg" width="48" alt=""> | Precise (agility ×2 · intellect ×2 · perception ×1) | `builds-agility-intellect-perception` |
-| <img src="../packages/adventure/icons/builds-agility-intellect-charisma.svg" width="48" alt=""> | Graceful (agility ×2 · intellect ×2 · charisma ×1) | `builds-agility-intellect-charisma` |
-| <img src="../packages/adventure/icons/builds-agility-intellect-luck.svg" width="48" alt=""> | Serendipitous (agility ×2 · intellect ×2 · luck ×1) | `builds-agility-intellect-luck` |
-| <img src="../packages/adventure/icons/builds-agility-charisma-might.svg" width="48" alt=""> | Wily (agility ×2 · charisma ×2 · might ×1) | `builds-agility-charisma-might` |
-| <img src="../packages/adventure/icons/builds-agility-charisma-perception.svg" width="48" alt=""> | Dapper (agility ×2 · charisma ×2 · perception ×1) | `builds-agility-charisma-perception` |
-| <img src="../packages/adventure/icons/builds-agility-charisma-intellect.svg" width="48" alt=""> | Elegant (agility ×2 · charisma ×2 · intellect ×1) | `builds-agility-charisma-intellect` |
-| <img src="../packages/adventure/icons/builds-agility-charisma-luck.svg" width="48" alt=""> | Bountiful (agility ×2 · charisma ×2 · luck ×1) | `builds-agility-charisma-luck` |
-| <img src="../packages/adventure/icons/builds-agility-luck-might.svg" width="48" alt=""> | Elusive (agility ×2 · luck ×2 · might ×1) | `builds-agility-luck-might` |
-| <img src="../packages/adventure/icons/builds-agility-luck-perception.svg" width="48" alt=""> | Furtive (agility ×2 · luck ×2 · perception ×1) | `builds-agility-luck-perception` |
-| <img src="../packages/adventure/icons/builds-agility-luck-intellect.svg" width="48" alt=""> | Lustrous (agility ×2 · luck ×2 · intellect ×1) | `builds-agility-luck-intellect` |
-| <img src="../packages/adventure/icons/builds-agility-luck-charisma.svg" width="48" alt=""> | Fateful (agility ×2 · luck ×2 · charisma ×1) | `builds-agility-luck-charisma` |
-| <img src="../packages/adventure/icons/builds-perception-intellect-might.svg" width="48" alt=""> | Astute (perception ×2 · intellect ×2 · might ×1) | `builds-perception-intellect-might` |
-| <img src="../packages/adventure/icons/builds-perception-intellect-agility.svg" width="48" alt=""> | Calculated (perception ×2 · intellect ×2 · agility ×1) | `builds-perception-intellect-agility` |
-| <img src="../packages/adventure/icons/builds-perception-intellect-charisma.svg" width="48" alt=""> | Refined (perception ×2 · intellect ×2 · charisma ×1) | `builds-perception-intellect-charisma` |
-| <img src="../packages/adventure/icons/builds-perception-intellect-luck.svg" width="48" alt=""> | Sage (perception ×2 · intellect ×2 · luck ×1) | `builds-perception-intellect-luck` |
-| <img src="../packages/adventure/icons/builds-perception-charisma-might.svg" width="48" alt=""> | Composed (perception ×2 · charisma ×2 · might ×1) | `builds-perception-charisma-might` |
-| <img src="../packages/adventure/icons/builds-perception-charisma-agility.svg" width="48" alt=""> | Courteous (perception ×2 · charisma ×2 · agility ×1) | `builds-perception-charisma-agility` |
-| <img src="../packages/adventure/icons/builds-perception-charisma-intellect.svg" width="48" alt=""> | Majestic (perception ×2 · charisma ×2 · intellect ×1) | `builds-perception-charisma-intellect` |
-| <img src="../packages/adventure/icons/builds-perception-charisma-luck.svg" width="48" alt=""> | Auspicious (perception ×2 · charisma ×2 · luck ×1) | `builds-perception-charisma-luck` |
-| <img src="../packages/adventure/icons/builds-perception-luck-might.svg" width="48" alt=""> | Watchful (perception ×2 · luck ×2 · might ×1) | `builds-perception-luck-might` |
-| <img src="../packages/adventure/icons/builds-perception-luck-agility.svg" width="48" alt=""> | Wary (perception ×2 · luck ×2 · agility ×1) | `builds-perception-luck-agility` |
-| <img src="../packages/adventure/icons/builds-perception-luck-intellect.svg" width="48" alt=""> | Immaculate (perception ×2 · luck ×2 · intellect ×1) | `builds-perception-luck-intellect` |
-| <img src="../packages/adventure/icons/builds-perception-luck-charisma.svg" width="48" alt=""> | Opportune (perception ×2 · luck ×2 · charisma ×1) | `builds-perception-luck-charisma` |
-| <img src="../packages/adventure/icons/builds-intellect-charisma-might.svg" width="48" alt=""> | Scholarly (intellect ×2 · charisma ×2 · might ×1) | `builds-intellect-charisma-might` |
-| <img src="../packages/adventure/icons/builds-intellect-charisma-agility.svg" width="48" alt=""> | Polished (intellect ×2 · charisma ×2 · agility ×1) | `builds-intellect-charisma-agility` |
-| <img src="../packages/adventure/icons/builds-intellect-charisma-perception.svg" width="48" alt=""> | Erudite (intellect ×2 · charisma ×2 · perception ×1) | `builds-intellect-charisma-perception` |
-| <img src="../packages/adventure/icons/builds-intellect-charisma-luck.svg" width="48" alt=""> | Provident (intellect ×2 · charisma ×2 · luck ×1) | `builds-intellect-charisma-luck` |
-| <img src="../packages/adventure/icons/builds-intellect-luck-might.svg" width="48" alt=""> | Arcane (intellect ×2 · luck ×2 · might ×1) | `builds-intellect-luck-might` |
-| <img src="../packages/adventure/icons/builds-intellect-luck-agility.svg" width="48" alt=""> | Omniscient (intellect ×2 · luck ×2 · agility ×1) | `builds-intellect-luck-agility` |
-| <img src="../packages/adventure/icons/builds-intellect-luck-perception.svg" width="48" alt=""> | Sly (intellect ×2 · luck ×2 · perception ×1) | `builds-intellect-luck-perception` |
-| <img src="../packages/adventure/icons/builds-intellect-luck-charisma.svg" width="48" alt=""> | Premonitory (intellect ×2 · luck ×2 · charisma ×1) | `builds-intellect-luck-charisma` |
-| <img src="../packages/adventure/icons/builds-charisma-luck-might.svg" width="48" alt=""> | Gilded (charisma ×2 · luck ×2 · might ×1) | `builds-charisma-luck-might` |
-| <img src="../packages/adventure/icons/builds-charisma-luck-agility.svg" width="48" alt=""> | Radiant (charisma ×2 · luck ×2 · agility ×1) | `builds-charisma-luck-agility` |
-| <img src="../packages/adventure/icons/builds-charisma-luck-perception.svg" width="48" alt=""> | Golden (charisma ×2 · luck ×2 · perception ×1) | `builds-charisma-luck-perception` |
-| <img src="../packages/adventure/icons/builds-charisma-luck-intellect.svg" width="48" alt=""> | Splendid (charisma ×2 · luck ×2 · intellect ×1) | `builds-charisma-luck-intellect` |
+| <img src="../packages/adventure/icons/builds-might-agility.svg" width="48" alt=""> | Balanced · balance scales (might ×1 · agility ×1) | `builds-might-agility` |
+| <img src="../packages/adventure/icons/builds-might-perception.svg" width="48" alt=""> | Measured · measuring dividers (might ×1 · perception ×1) | `builds-might-perception` |
+| <img src="../packages/adventure/icons/builds-might-intellect.svg" width="48" alt=""> | Steadfast · anchor (might ×1 · intellect ×1) | `builds-might-intellect` |
+| <img src="../packages/adventure/icons/builds-might-charisma.svg" width="48" alt=""> | Commanding · pointing gauntlet (might ×1 · charisma ×1) | `builds-might-charisma` |
+| <img src="../packages/adventure/icons/builds-might-luck.svg" width="48" alt=""> | Destined · star above mountain (might ×1 · luck ×1) | `builds-might-luck` |
+| <img src="../packages/adventure/icons/builds-agility-perception.svg" width="48" alt=""> | Nimble · leaping hare (agility ×1 · perception ×1) | `builds-agility-perception` |
+| <img src="../packages/adventure/icons/builds-agility-intellect.svg" width="48" alt=""> | Spry · grasshopper (agility ×1 · intellect ×1) | `builds-agility-intellect` |
+| <img src="../packages/adventure/icons/builds-agility-charisma.svg" width="48" alt=""> | Vivacious · hummingbird (agility ×1 · charisma ×1) | `builds-agility-charisma` |
+| <img src="../packages/adventure/icons/builds-agility-luck.svg" width="48" alt=""> | Cunning · fox head (agility ×1 · luck ×1) | `builds-agility-luck` |
+| <img src="../packages/adventure/icons/builds-perception-intellect.svg" width="48" alt=""> | Observant · owl head (perception ×1 · intellect ×1) | `builds-perception-intellect` |
+| <img src="../packages/adventure/icons/builds-perception-charisma.svg" width="48" alt=""> | Dignified · laurel wreath (perception ×1 · charisma ×1) | `builds-perception-charisma` |
+| <img src="../packages/adventure/icons/builds-perception-luck.svg" width="48" alt=""> | Learned · open book (perception ×1 · luck ×1) | `builds-perception-luck` |
+| <img src="../packages/adventure/icons/builds-intellect-charisma.svg" width="48" alt=""> | Mirthful · laughing mask (intellect ×1 · charisma ×1) | `builds-intellect-charisma` |
+| <img src="../packages/adventure/icons/builds-intellect-luck.svg" width="48" alt=""> | Incandescent · flame (intellect ×1 · luck ×1) | `builds-intellect-luck` |
+| <img src="../packages/adventure/icons/builds-charisma-luck.svg" width="48" alt=""> | Glorious · winged sun (charisma ×1 · luck ×1) | `builds-charisma-luck` |
+| <img src="../packages/adventure/icons/builds-might-agility-perception.svg" width="48" alt=""> | Brutal · spiked mace (might ×2 · agility ×2 · perception ×1) | `builds-might-agility-perception` |
+| <img src="../packages/adventure/icons/builds-might-agility-intellect.svg" width="48" alt=""> | Ferocious · roaring lion (might ×2 · agility ×2 · intellect ×1) | `builds-might-agility-intellect` |
+| <img src="../packages/adventure/icons/builds-might-agility-charisma.svg" width="48" alt=""> | Dashing · plumed helmet (might ×2 · agility ×2 · charisma ×1) | `builds-might-agility-charisma` |
+| <img src="../packages/adventure/icons/builds-might-agility-luck.svg" width="48" alt=""> | Fortunate · horseshoe (might ×2 · agility ×2 · luck ×1) | `builds-might-agility-luck` |
+| <img src="../packages/adventure/icons/builds-might-perception-agility.svg" width="48" alt=""> | Grim · grim skull (might ×2 · perception ×2 · agility ×1) | `builds-might-perception-agility` |
+| <img src="../packages/adventure/icons/builds-might-perception-intellect.svg" width="48" alt=""> | Vigilant · watchtower (might ×2 · perception ×2 · intellect ×1) | `builds-might-perception-intellect` |
+| <img src="../packages/adventure/icons/builds-might-perception-charisma.svg" width="48" alt=""> | Imposing · fortress gate (might ×2 · perception ×2 · charisma ×1) | `builds-might-perception-charisma` |
+| <img src="../packages/adventure/icons/builds-might-perception-luck.svg" width="48" alt=""> | Propitious · rising sun (might ×2 · perception ×2 · luck ×1) | `builds-might-perception-luck` |
+| <img src="../packages/adventure/icons/builds-might-intellect-agility.svg" width="48" alt=""> | Stoic · carved stone face (might ×2 · intellect ×2 · agility ×1) | `builds-might-intellect-agility` |
+| <img src="../packages/adventure/icons/builds-might-intellect-perception.svg" width="48" alt=""> | Sagacious · ancient oak (might ×2 · intellect ×2 · perception ×1) | `builds-might-intellect-perception` |
+| <img src="../packages/adventure/icons/builds-might-intellect-charisma.svg" width="48" alt=""> | Imperial · imperial crown (might ×2 · intellect ×2 · charisma ×1) | `builds-might-intellect-charisma` |
+| <img src="../packages/adventure/icons/builds-might-intellect-luck.svg" width="48" alt=""> | Blessed · halo with wings (might ×2 · intellect ×2 · luck ×1) | `builds-might-intellect-luck` |
+| <img src="../packages/adventure/icons/builds-might-charisma-agility.svg" width="48" alt=""> | Valiant · sword upright in shield (might ×2 · charisma ×2 · agility ×1) | `builds-might-charisma-agility` |
+| <img src="../packages/adventure/icons/builds-might-charisma-perception.svg" width="48" alt=""> | Persuasive · speaking lips with sound rays (might ×2 · charisma ×2 · perception ×1) | `builds-might-charisma-perception` |
+| <img src="../packages/adventure/icons/builds-might-charisma-intellect.svg" width="48" alt=""> | Noble · fleur de lis (might ×2 · charisma ×2 · intellect ×1) | `builds-might-charisma-intellect` |
+| <img src="../packages/adventure/icons/builds-might-charisma-luck.svg" width="48" alt=""> | Fortuitous · wishbone (might ×2 · charisma ×2 · luck ×1) | `builds-might-charisma-luck` |
+| <img src="../packages/adventure/icons/builds-might-luck-agility.svg" width="48" alt=""> | Rugged · craggy peaks (might ×2 · luck ×2 · agility ×1) | `builds-might-luck-agility` |
+| <img src="../packages/adventure/icons/builds-might-luck-perception.svg" width="48" alt=""> | Canny · raven head (might ×2 · luck ×2 · perception ×1) | `builds-might-luck-perception` |
+| <img src="../packages/adventure/icons/builds-might-luck-intellect.svg" width="48" alt=""> | Regal · royal scepter (might ×2 · luck ×2 · intellect ×1) | `builds-might-luck-intellect` |
+| <img src="../packages/adventure/icons/builds-might-luck-charisma.svg" width="48" alt=""> | Lucky · four leaf clover (might ×2 · luck ×2 · charisma ×1) | `builds-might-luck-charisma` |
+| <img src="../packages/adventure/icons/builds-agility-perception-might.svg" width="48" alt=""> | Lithe · bending willow (agility ×2 · perception ×2 · might ×1) | `builds-agility-perception-might` |
+| <img src="../packages/adventure/icons/builds-agility-perception-intellect.svg" width="48" alt=""> | Keen · falcon head (agility ×2 · perception ×2 · intellect ×1) | `builds-agility-perception-intellect` |
+| <img src="../packages/adventure/icons/builds-agility-perception-charisma.svg" width="48" alt=""> | Poised · crane balancing on one foot (agility ×2 · perception ×2 · charisma ×1) | `builds-agility-perception-charisma` |
+| <img src="../packages/adventure/icons/builds-agility-perception-luck.svg" width="48" alt=""> | Favored · hand holding star (agility ×2 · perception ×2 · luck ×1) | `builds-agility-perception-luck` |
+| <img src="../packages/adventure/icons/builds-agility-intellect-might.svg" width="48" alt=""> | Swift · diving swallow (agility ×2 · intellect ×2 · might ×1) | `builds-agility-intellect-might` |
+| <img src="../packages/adventure/icons/builds-agility-intellect-perception.svg" width="48" alt=""> | Precise · arrow in bullseye (agility ×2 · intellect ×2 · perception ×1) | `builds-agility-intellect-perception` |
+| <img src="../packages/adventure/icons/builds-agility-intellect-charisma.svg" width="48" alt=""> | Graceful · swan (agility ×2 · intellect ×2 · charisma ×1) | `builds-agility-intellect-charisma` |
+| <img src="../packages/adventure/icons/builds-agility-intellect-luck.svg" width="48" alt=""> | Serendipitous · shooting star (agility ×2 · intellect ×2 · luck ×1) | `builds-agility-intellect-luck` |
+| <img src="../packages/adventure/icons/builds-agility-charisma-might.svg" width="48" alt=""> | Wily · coiled snake (agility ×2 · charisma ×2 · might ×1) | `builds-agility-charisma-might` |
+| <img src="../packages/adventure/icons/builds-agility-charisma-perception.svg" width="48" alt=""> | Dapper · feathered cavalier hat (agility ×2 · charisma ×2 · perception ×1) | `builds-agility-charisma-perception` |
+| <img src="../packages/adventure/icons/builds-agility-charisma-intellect.svg" width="48" alt=""> | Elegant · ornate goblet (agility ×2 · charisma ×2 · intellect ×1) | `builds-agility-charisma-intellect` |
+| <img src="../packages/adventure/icons/builds-agility-charisma-luck.svg" width="48" alt=""> | Bountiful · overflowing cornucopia (agility ×2 · charisma ×2 · luck ×1) | `builds-agility-charisma-luck` |
+| <img src="../packages/adventure/icons/builds-agility-luck-might.svg" width="48" alt=""> | Elusive · wisp of smoke (agility ×2 · luck ×2 · might ×1) | `builds-agility-luck-might` |
+| <img src="../packages/adventure/icons/builds-agility-luck-perception.svg" width="48" alt=""> | Furtive · hooded face (agility ×2 · luck ×2 · perception ×1) | `builds-agility-luck-perception` |
+| <img src="../packages/adventure/icons/builds-agility-luck-intellect.svg" width="48" alt=""> | Lustrous · shining pearl in shell (agility ×2 · luck ×2 · intellect ×1) | `builds-agility-luck-intellect` |
+| <img src="../packages/adventure/icons/builds-agility-luck-charisma.svg" width="48" alt=""> | Fateful · hourglass (agility ×2 · luck ×2 · charisma ×1) | `builds-agility-luck-charisma` |
+| <img src="../packages/adventure/icons/builds-perception-intellect-might.svg" width="48" alt=""> | Astute · lynx head (perception ×2 · intellect ×2 · might ×1) | `builds-perception-intellect-might` |
+| <img src="../packages/adventure/icons/builds-perception-intellect-agility.svg" width="48" alt=""> | Calculated · abacus (perception ×2 · intellect ×2 · agility ×1) | `builds-perception-intellect-agility` |
+| <img src="../packages/adventure/icons/builds-perception-intellect-charisma.svg" width="48" alt=""> | Refined · cut diamond (perception ×2 · intellect ×2 · charisma ×1) | `builds-perception-intellect-charisma` |
+| <img src="../packages/adventure/icons/builds-perception-intellect-luck.svg" width="48" alt=""> | Sage · bearded wizard (perception ×2 · intellect ×2 · luck ×1) | `builds-perception-intellect-luck` |
+| <img src="../packages/adventure/icons/builds-perception-charisma-might.svg" width="48" alt=""> | Composed · lotus flower (perception ×2 · charisma ×2 · might ×1) | `builds-perception-charisma-might` |
+| <img src="../packages/adventure/icons/builds-perception-charisma-agility.svg" width="48" alt=""> | Courteous · handshake (perception ×2 · charisma ×2 · agility ×1) | `builds-perception-charisma-agility` |
+| <img src="../packages/adventure/icons/builds-perception-charisma-intellect.svg" width="48" alt=""> | Majestic · spread-wing eagle (perception ×2 · charisma ×2 · intellect ×1) | `builds-perception-charisma-intellect` |
+| <img src="../packages/adventure/icons/builds-perception-charisma-luck.svg" width="48" alt=""> | Auspicious · sunrise behind crescent moon (perception ×2 · charisma ×2 · luck ×1) | `builds-perception-charisma-luck` |
+| <img src="../packages/adventure/icons/builds-perception-luck-might.svg" width="48" alt=""> | Watchful · open eye (perception ×2 · luck ×2 · might ×1) | `builds-perception-luck-might` |
+| <img src="../packages/adventure/icons/builds-perception-luck-agility.svg" width="48" alt=""> | Wary · upright ears of wary deer (perception ×2 · luck ×2 · agility ×1) | `builds-perception-luck-agility` |
+| <img src="../packages/adventure/icons/builds-perception-luck-intellect.svg" width="48" alt=""> | Immaculate · white lily (perception ×2 · luck ×2 · intellect ×1) | `builds-perception-luck-intellect` |
+| <img src="../packages/adventure/icons/builds-perception-luck-charisma.svg" width="48" alt=""> | Opportune · key in lock (perception ×2 · luck ×2 · charisma ×1) | `builds-perception-luck-charisma` |
+| <img src="../packages/adventure/icons/builds-intellect-charisma-might.svg" width="48" alt=""> | Scholarly · quill and inkwell (intellect ×2 · charisma ×2 · might ×1) | `builds-intellect-charisma-might` |
+| <img src="../packages/adventure/icons/builds-intellect-charisma-agility.svg" width="48" alt=""> | Polished · shining mirror (intellect ×2 · charisma ×2 · agility ×1) | `builds-intellect-charisma-agility` |
+| <img src="../packages/adventure/icons/builds-intellect-charisma-perception.svg" width="48" alt=""> | Erudite · scroll unfurled (intellect ×2 · charisma ×2 · perception ×1) | `builds-intellect-charisma-perception` |
+| <img src="../packages/adventure/icons/builds-intellect-charisma-luck.svg" width="48" alt=""> | Provident · squirrel holding acorn (intellect ×2 · charisma ×2 · luck ×1) | `builds-intellect-charisma-luck` |
+| <img src="../packages/adventure/icons/builds-intellect-luck-might.svg" width="48" alt=""> | Arcane · crescent magic wand (intellect ×2 · luck ×2 · might ×1) | `builds-intellect-luck-might` |
+| <img src="../packages/adventure/icons/builds-intellect-luck-agility.svg" width="48" alt=""> | Omniscient · eye in triangle (intellect ×2 · luck ×2 · agility ×1) | `builds-intellect-luck-agility` |
+| <img src="../packages/adventure/icons/builds-intellect-luck-perception.svg" width="48" alt=""> | Sly · grinning cat (intellect ×2 · luck ×2 · perception ×1) | `builds-intellect-luck-perception` |
+| <img src="../packages/adventure/icons/builds-intellect-luck-charisma.svg" width="48" alt=""> | Premonitory · crystal ball (intellect ×2 · luck ×2 · charisma ×1) | `builds-intellect-luck-charisma` |
+| <img src="../packages/adventure/icons/builds-charisma-luck-might.svg" width="48" alt=""> | Gilded · ornate gold leaf (charisma ×2 · luck ×2 · might ×1) | `builds-charisma-luck-might` |
+| <img src="../packages/adventure/icons/builds-charisma-luck-agility.svg" width="48" alt=""> | Radiant · sunburst (charisma ×2 · luck ×2 · agility ×1) | `builds-charisma-luck-agility` |
+| <img src="../packages/adventure/icons/builds-charisma-luck-perception.svg" width="48" alt=""> | Golden · stack of coins (charisma ×2 · luck ×2 · perception ×1) | `builds-charisma-luck-perception` |
+| <img src="../packages/adventure/icons/builds-charisma-luck-intellect.svg" width="48" alt=""> | Splendid · peacock displaying tail (charisma ×2 · luck ×2 · intellect ×1) | `builds-charisma-luck-intellect` |
 
 ## Charms
 

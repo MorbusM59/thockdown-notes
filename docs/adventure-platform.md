@@ -2618,9 +2618,9 @@ placed at 5, 9 and 10 and the level advancing after ten.
      vocabularies, an item naming the DESTINATION and a move naming the
      TRANSITION, so a player holding both was reading one mechanism described
      two ways with no way to tell the two would compose. `describeMove` now
-     calls `describePercent`, and there is one form.
+     calls `describePercent` for its signed shares.
 
-     **THE PREPOSITION CARRIES THE KIND.** `+20% to Crit` for a chance,
+     **In verbose descriptions and moves** `+20% to Crit` for a chance,
      `+20% Damage` for a quantity — which is the game's two kinds of
      arithmetic said in one word: a quantity takes its percentage additively,
      a chance takes a share of what is LEFT and so converts one outcome into
@@ -2634,11 +2634,9 @@ placed at 5, 9 and 10 and the level advancing after ten.
      player already has, where "Accuracy" has to be learned. One label, so the
      description and the readout name one quantity.
 
-     **The per-holding describer was the one that got away**, printing
-     `+10% Crit per trait` because it built its own head instead of calling
-     `describePercent`. The format contract caught it the moment the rule was
-     stated as a PROPERTY rather than applied by hand, which is the argument
-     for stating it that way.
+     **Concise modifiers** use the percentage and one icon. A positive Crit
+     bonus shows `20%` beside the Crit mark. A penalty keeps its minus sign.
+     The same convention applies to timing, health and per-holding effects.
 
      **VENGEANCE WAS COUNTER UNDER A PRIVATE NAME** (entry 111) and is
      deleted: `CombatMove.riposteShare` is `counter`, and a move's share ADDS

@@ -478,33 +478,18 @@ export function descriptionStyleOf(settings: { verboseDescriptions: boolean }): 
   return settings.verboseDescriptions ? 'verbose' : 'concise'
 }
 
-/**
- * A percentage of a derived value, in words -- and, when verbose, what it is
- * a percentage OF.
- *
- * "+20% Hit" is read as twenty points by everybody, and for a chance it
- * is a fifth of the misses instead. The complement is named rather than left
- * to be inferred (stats.ts's CHANCE_COMPLEMENTS). Concise drops the
- * parenthesis and nothing else: the quantity and its name are what changed,
- * and the rest was the explanation.
- */
-/**
- * A PERCENTAGE OF A CHANCE SAYS "to", AND A PERCENTAGE OF A QUANTITY DOES NOT.
- *
- * `+20% to Crit` against `+20% Damage`, and the preposition is carrying the
- * difference between the game's two kinds of arithmetic (model/chance.ts): a
- * quantity takes its percentage additively, while a chance takes a share of
- * what is LEFT and so converts one outcome INTO another. "to Crit" is a
- * direction up that ladder -- ordinary hits becoming crits -- which is what
- * the number actually does, and a MINUS is then the same ladder downwards:
- * `-30% to Crit` turns three crits in ten back into ordinary hits.
- *
- * This is also the one form, for an item's effect and for a class move's
- * share alike. They were always the same arithmetic to the line and had two
- * vocabularies -- an item named the destination (`+20% Crit`) and a move named
- * the transition (`20% hit to crit`) -- so a player holding both was reading
- * one mechanism described two ways, with no way to tell they would compose.
- */
+// Moves keep their signed shares. Concise modifier icons already name the affected quantity.
+function compactPercent(fraction: number): string {
+  return `${Math.round(fraction * 100)}%`
+}
+
+function modifierPercent(key: DerivedKey, percent: number, style: DescriptionStyle): string {
+  return style === 'concise'
+    ? `${compactPercent(percent)} ${derivedTerm(key, style)}`
+    : describePercent(key, percent, style)
+}
+
+/** Verbose chance shares also spell out the outcome they convert. */
 export function describePercent(key: DerivedKey, percent: number, style: DescriptionStyle): string {
   const head = isChanceKey(key)
     ? `${signedPercent(percent)} to ${derivedTerm(key, style)}`
@@ -531,7 +516,7 @@ export const ROUND_POSITION_WORD: Readonly<Record<'first' | 'last', string>> = {
 function qualifiedPercent(key: DerivedKey, percent: number, pattern: string, label: string): string {
   const stat = DERIVED_ICONS[key].split('tq-derived-')[1]
   const term = `[tq-icon tq-${pattern.replace('{stat}', stat)}|${label}]`
-  return `${signedPercent(percent)}${isChanceKey(key) ? ' to' : ''} ${term}`
+  return `${compactPercent(percent)} ${term}`
 }
 
 /**
@@ -547,7 +532,7 @@ export function describeEffect(effect: ModifierEffect, style: DescriptionStyle):
     case 'statDelta':
       return `${signed(effect.amount)} ${statTerm(effect.stat, style)}`
     case 'derivedPercent':
-      return describePercent(effect.derived, effect.percent, style)
+      return modifierPercent(effect.derived, effect.percent, style)
     case 'derivedPercentPerHolding': {
       // THE RULE, and never the running total. The total was shown beside it
       // once -- "+15% per item (2 held: +30%)" -- and it is wrong in the one
@@ -555,18 +540,12 @@ export function describeEffect(effect: ModifierEffect, style: DescriptionStyle):
       // a real effect announced itself as +0% and looked like nothing. What
       // an offer IS does not depend on what you happen to be carrying when
       // you look at it, and the carried count is on the bar anyway.
-      //
-      // THROUGH `describePercent` like every other percentage, which is what
-      // gives a chance its "to". It built its own head once and so was the one
-      // effect that printed "+10% Crit per trait" where everything else said
-      // "to Crit" -- the format contract caught it the moment the rule was
-      // stated as a property rather than applied by hand.
       const noun = effect.holding === 'item' ? 'item' : 'trait'
       if (concise) return qualifiedPercent(effect.derived, effect.percentPer, `holdings-{stat}-per-${noun}`, `${DERIVED_LABELS[effect.derived]} per ${noun}`)
       return `${describePercent(effect.derived, effect.percentPer, style)} per ${noun}`
     }
     case 'derivedPercentWhileHealth': {
-      const head = describePercent(effect.derived, effect.percent, style)
+      const head = modifierPercent(effect.derived, effect.percent, style)
       const target = effect.subject === 'target'
       const band = effect.band
       if (concise) {
@@ -585,7 +564,7 @@ export function describeEffect(effect: ModifierEffect, style: DescriptionStyle):
       if (concise) {
         const position = ROUND_POSITION_WORD[effect.position]
         if (!isChanceKey(effect.derived) && effect.derived !== 'damageMultiplier') {
-          return `${signedPercent(effect.percent)} ${position} ${derivedTerm(effect.derived, style)}`
+          return `${compactPercent(effect.percent)} ${position} ${derivedTerm(effect.derived, style)}`
         }
         return qualifiedPercent(effect.derived, effect.percent, `timing-${position.toLowerCase()}-{stat}`,
           `${position} ${DERIVED_LABELS[effect.derived]}`)

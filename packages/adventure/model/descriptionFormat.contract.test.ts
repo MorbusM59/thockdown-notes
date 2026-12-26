@@ -23,7 +23,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { THOCKQUEST, catalogFor } from '../content'
-import { ROUND_POSITION_WORD, describeModifier, type DescriptionStyle } from './modifiers'
+import { ROUND_POSITION_WORD, describeEffect, describeModifier, type DescriptionStyle } from './modifiers'
 import { MOVE_TERMS, describeMove } from './moves'
 import { DERIVED_LABELS, STAT_LABELS } from './stats'
 import { TACTIC_LABELS } from './tactics'
@@ -140,14 +140,17 @@ describe('how a description is written', () => {
 })
 
 describe('a percentage of a chance', () => {
-  it('says "to" wherever it appears, and a quantity never does', () => {
-    // ONE FORM for an item's effect and a class move's share alike: they were
-    // always the same arithmetic and had two vocabularies, which is what made
-    // a player unable to tell that "+20% Crit" and "20% hit to crit" would
-    // compose. The preposition marks the ladder a chance moves an outcome
-    // along; a quantity is added and has no direction to name.
+  it.each([[0.2, '20%'], [-0.2, '-20%']] as const)('shows %s beside the modifier icon', (percent, expected) => {
+    expect(describeEffect({ kind: 'derivedPercent', derived: 'critChance', percent }, 'concise'))
+      .toBe(`${expected} [tq-icon tq-derived-crit|Crit]`)
+    expect(describeEffect({ kind: 'derivedPercentOnAction', derived: 'hitChance', position: 'last', percent }, 'concise'))
+      .toBe(`${expected} [tq-icon tq-timing-final-hit|Final Hit]`)
+  })
+
+  it('keeps the preposition for chance shares in moves and verbose text', () => {
     for (const style of STYLES) {
       for (const { line, where } of everyDescription(style)) {
+        if (style === 'concise' && /^(item|trait|species) /.test(where)) continue
         if (!/^[+-]\d+%/.test(line)) continue
         if (/\b(Hit|Crit|Dodge)\b/.test(line)) {
           // A round-position adjective may sit between the preposition and
@@ -160,15 +163,16 @@ describe('a percentage of a chance', () => {
     }
   })
 
-  it('tells a MODIFIER from an ATTACK by the sign, and never says "of a blow"', () => {
-    // The two forms differ by one character and mean different things:
-    // `+50% Damage` is a modifier on top of an attack, `300% Damage` IS the
-    // attack. A signed percentage is therefore always a modifier, and an
-    // unsigned one is always a whole quantity -- so nothing in the game may
-    // write a bare percentage of something that is not.
+  it('pairs compact percentages with their icon and keeps move totals distinct', () => {
+    for (const { line, where } of everyMarkedDescription('concise')) {
+      if (/^(item|trait|species) /.test(where) && /^[+-]?\d+%/.test(line)) {
+        expect(line, where).toMatch(/^-?\d+% \[tq-icon tq-/)
+      }
+    }
     for (const style of STYLES) {
       for (const { line, where } of everyDescription(style)) {
         expect(line, where).not.toContain('% of a blow')
+        if (style === 'concise' && /^(item|trait|species) /.test(where)) continue
         const unsigned = /^(\d+)% (\w+)/.exec(line)
         // `25% chance` is the trigger, not a quantity: it says how often the
         // move comes up at all, which is the one bare percentage that is not
