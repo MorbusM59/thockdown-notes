@@ -34,22 +34,14 @@ export const STAT_LABELS: Readonly<Record<StatKey, string>> = {
   luck: 'Luck',
 }
 
-/**
- * The tab bar's icon per stat, per the design document's status line.
- *
- * Charisma is the one that is not the design document's own choice: it asks
- * for `fa-lips`, which is Font Awesome PRO and so does not exist in the free
- * set shipped here (@fortawesome/fontawesome-free). `fa-masks-theater` was
- * chosen over the nearest lips-forward free glyph (`fa-face-kiss`) because
- * it matches what charisma DOES rather than what the original icon depicts.
- */
+/** Shared by the readouts, stat choices and concise narration. */
 export const STAT_ICONS: Readonly<Record<StatKey, string>> = {
-  might: 'fa-solid fa-hand-fist',
-  agility: 'fa-solid fa-feather-pointed',
-  perception: 'fa-solid fa-eye',
-  intellect: 'fa-solid fa-brain',
-  charisma: 'fa-solid fa-masks-theater',
-  luck: 'fa-solid fa-clover',
+  might: 'tq-stat tq-might',
+  agility: 'tq-stat tq-agility',
+  perception: 'tq-stat tq-perception',
+  intellect: 'tq-stat tq-intellect',
+  charisma: 'tq-stat tq-charisma',
+  luck: 'tq-stat tq-luck',
 }
 
 export function createStatBlock(fill = 0): StatBlock {
@@ -139,7 +131,7 @@ export const DERIVED_ICONS: Readonly<Record<DerivedKey, string>> = {
  * HOW A DESCRIPTION NAMES A STAT OR A DERIVED VALUE, decided once.
  *
  * Verbose names it in words. Concise names it by its GLYPH, in narration
- * markup that carries the word with it (`[fa-solid fa-eye|Perception]`), so
+ * markup that carries the word with it (`[tq-stat tq-perception|Perception]`), so
  * the pill shows the glyph and its tooltip and accessible name still say
  * "Perception" in full. A preview sits on a strip of about sixty characters
  * at the tightest layout a reader plays at (escapeMenu/chapterBarWidth.ts),

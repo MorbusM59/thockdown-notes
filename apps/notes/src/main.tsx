@@ -18,6 +18,7 @@ import { installFieldRightClickSelection } from './shared/fieldRightClickSelecti
 import './fonts.css'
 import './index.css'
 import '@fortawesome/fontawesome-free/css/all.min.css'
+import '@thockdown/adventure/statIcons/icons.css'
 import './styles/glyphs.css'
 
 installBrowserMockBridges()

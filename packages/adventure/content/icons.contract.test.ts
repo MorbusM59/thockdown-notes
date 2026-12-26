@@ -5,6 +5,8 @@ import { describe, expect, it } from 'vitest'
 
 import { readdirSync, readFileSync } from 'node:fs'
 
+import { parseNarration } from '@thockdown/interaction/escapeMenu/narrationMarkup'
+import { STAT_ICONS, STAT_KEYS, STAT_LABELS, statTerm } from '../model/stats'
 import { THOCKQUEST } from './thockquest'
 import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
@@ -62,6 +64,17 @@ function collectIcons(): { icon: string; where: string }[] {
 }
 
 describe('every icon the adventure names', () => {
+  it.each(STAT_KEYS)('ships the %s initial and preserves its name in narration', (key) => {
+    const css = readFileSync(path.join(PACKAGE, 'statIcons/icons.css'), 'utf8')
+    expect(css).toContain(`.tq-${key} { --tq-stat-icon: url('./${key}.svg'); }`)
+    expect(existsSync(path.join(PACKAGE, 'statIcons', key + '.svg'))).toBe(true)
+    expect(STAT_ICONS[key]).toBe(`tq-stat tq-${key}`)
+    expect(parseNarration(statTerm(key, 'concise'))).toEqual([
+      { kind: 'icon', icon: STAT_ICONS[key], label: STAT_LABELS[key] },
+    ])
+  })
+
+
   it('exists in the free set that ships', () => {
     const missing = collectIcons()
       .filter(({ icon }) => {

@@ -17,6 +17,7 @@ import { installAudioRoute } from './audioRoute'
 // unchanged, and each package carries the rules for what it renders.
 import './app.css'
 import '@fortawesome/fontawesome-free/css/fontawesome.min.css'
+import '@thockdown/adventure/statIcons/icons.css'
 import '@fortawesome/fontawesome-free/css/solid.min.css'
 import './mobile.css'
 

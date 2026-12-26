@@ -61,8 +61,8 @@ export type NarrationSpan =
   | { kind: 'text'; text: string; bold: boolean; italic: boolean }
   | { kind: 'icon'; icon: string; label: string }
 
-/** `[fa-solid fa-burst|hit]`: Font Awesome classes, a pipe, and what it means. */
-const ICON_PATTERN = /^(fa-[a-z0-9- ]+)\|([^\]]*)$/
+/** `[fa-solid fa-burst|hit]`: icon classes, a pipe, and what it means. */
+const ICON_PATTERN = /^(fa-[a-z0-9- ]+|tq-stat tq-[a-z]+)\|([^\]]*)$/
 
 export function parseNarration(text: string): NarrationSpan[] {
   const spans: NarrationSpan[] = []
