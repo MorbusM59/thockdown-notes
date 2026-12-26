@@ -11,7 +11,7 @@ import type { EncounterPoolId, Species } from './vectors'
 /** The share of a pool that must lean one way, those leaning the other taken off, for the pool to. */
 const TENDENCY_SHARE = 1 / 4
 
-const ARMOR = '[fa-solid fa-shield-halved|Armor]'
+const ARMOR = '[tq-icon tq-combat-armor|Armor]'
 
 /** The quantity an effect moves, as its glyph, and which way; null where it moves none monsters are compared by. */
 function leaning(effect: ModifierEffect): { term: string; push: number } | null {

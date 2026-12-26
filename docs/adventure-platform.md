@@ -1,5 +1,7 @@
 # The adventure platform — design contract
 
+[ThockQuest icon catalog](thockquest-icons.md)
+
 The game reached by right-clicking the User Guide window control. This
 document is the source of truth for HOW THE GAME IS BUILT;
 `packages/interaction/escapeMenu/escapeMenuContract.ts` is the source of truth for how it
@@ -129,11 +131,11 @@ round's story where the round itself is.
 
 An entry's markup is small and is not Markdown (`escapeMenu/narrationMarkup.ts`):
 bold for the action, italic for the outcome, both for a figure, and
-`[fa-solid fa-burst|hit]` where one glyph says what a sentence would. **A
+`[tq-icon tq-combat-landed-blow|hit]` where one glyph says what a sentence would. **A
 glyph carries its own word** — the parser will not open an icon without the
 pipe — because a table here mapping icons to nouns is the same
 hand-maintained drift the icon contract test exists to remove. An empty word
-(`[fa-solid fa-left-long|]`) is a DECISION that the glyph adds nothing to
+(`[tq-icon tq-controls-back|]`) is a DECISION that the glyph adds nothing to
 say, not an omission. An entry may hold SEVERAL PILLS (`joinPills`, read back with
 `narrationPills`), each with its own words and its own detail: a combat action
 is one entry and a pill for each thing that came of it (entry 116).
@@ -731,9 +733,7 @@ These block a playable game and want answers rather than guesses.
    the tooltip and the accessible name instead.
 2. **Readouts have no icons — ANSWERED.** `EscapeMenuReadout.icon` is
    required, and the tab bar draws an icon and a value with the name in the
-   tooltip. The six stats use `STAT_ICONS`; charisma is `fa-masks-theater`
-   and agility `fa-feather-pointed` (the design's `fa-lips` is Font Awesome
-   PRO and does not exist in the free set shipped here). Fame and stat points
+   tooltip. The six stats use the illuminated initials in `STAT_ICONS`. Fame and stat points
    take the crown and the star from the rail's own gauges, so one quantity
    never wears two glyphs on one chrome. Gold and motes left the bar entirely
    for the stats row, beside the strip they buy.
@@ -1196,13 +1196,7 @@ placed at 5, 9 and 10 and the level advancing after ten.
     −1 is −4 before class. Nothing says a monster's stats have a floor (see
     46) and nothing yet says they have a ceiling either.
 
-59. **`fa-swords` shipped as an empty box** before a test caught it — it is
-    Font Awesome PRO, like `fa-lips` before it. A Pro icon does not fail
-    loudly; it renders as a blank square that reads as a rendering fault.
-    `content/icons.contract.test.ts` now parses both the content and the
-    STAGE SOURCES (where the broken one was written inline) against the free
-    set that actually ships. Nothing is open here — it is recorded because it
-    is the second time.
+59. **Icon coverage.** `content/icons.contract.test.ts` checks the [icon catalog](thockquest-icons.md), assets, CSS masks, content, descriptions and stage references together.
 
 60. **Narration spans had to become ONE flex item.** `.tag-pill` is
     `inline-flex`, so a span per formatted run made every run a flex ITEM,
@@ -2596,11 +2590,7 @@ placed at 5, 9 and 10 and the level advancing after ten.
      within one.
      **THE GLYPH SAYS WHICH CELL THE MOVE STANDS IN FOR**, which is the fact a
      player needs and the one thing the prose never said: a move does not add
-     a choice, it replaces one. `fa-gavel` for the attack cell and `fa-shield`
-     for a defensive one — the marks the fight already uses (entry 112, and
-     `DEFENDED`), so this teaches no new alphabet. **`fa-mallet` is Pro** and
-     was asked for; the icons contract would have caught it, and a Pro icon
-     does not fail, it renders as an empty box.
+     a choice, it replaces one. The two markers are `rules-offensive-move` and `rules-defensive-move`.
      **ONE DETAIL LINE, not one per move.** The detail pill puts
      `DETAIL_SEPARATOR` between its lines, and that is the APP's rule rather
      than this screen's; handing it a single line leaves the separator

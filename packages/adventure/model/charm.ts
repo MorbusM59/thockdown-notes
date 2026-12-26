@@ -45,6 +45,7 @@ import type { RoundState } from './combat'
 export type CharmOutcome = 'lostAction' | 'turnedOnItself' | 'died'
 
 export interface CharmEffect {
+  icon: string
   /** Its place in the table, and the number its availability is rolled against. */
   level: number
   name: string
@@ -65,26 +66,26 @@ export interface CharmEffect {
 export const CHARM_EFFECTS: readonly CharmEffect[] = [
   {
     level: 0,
-    name: 'Distraction',
+    name: 'Distraction', icon: 'tq-icon tq-charms-distraction',
     outcome: 'lostAction',
     line: 'It may forget what it was doing',
   },
   {
     level: 2,
-    name: 'Confusion',
+    name: 'Confusion', icon: 'tq-icon tq-charms-confusion',
     outcome: 'turnedOnItself',
     line: 'It may turn on itself, and never misses when it does',
   },
   {
     level: 4,
-    name: 'Doom',
+    name: 'Doom', icon: 'tq-icon tq-charms-doom',
     outcome: 'died',
     line: 'It may simply give up and die',
   },
 ]
 
 /** The glyph for all three. One mark, so the reader learns it once. */
-export const CHARM_ICON = 'fa-solid fa-masks-theater'
+export const CHARM_ICON = 'tq-icon tq-charms-charm'
 
 /** `(charisma - level) / 12`, clamped -- the same divisor a spell's reach uses. */
 export function charmChance(charisma: number, level: number): number {

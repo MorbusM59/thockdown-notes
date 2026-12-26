@@ -119,7 +119,7 @@ describe('magic, as the ring offers it', () => {
     const cast = choose(save, spellCell, DEPS, NOW).save
     const head = currentScreen(cast, DEPS)!.narration[0]
     // you -- the spell -- (a number, if it dealt any) -- it
-    expect(glyphs(head)[0]).toBe('fa-solid fa-user-shield')
+    expect(glyphs(head)[0]).toBe('tq-icon tq-actors-player')
     expect(glyphs(head)[1]).toBe(spell.icon)
   })
 
@@ -175,9 +175,9 @@ describe('magic, as the ring offers it', () => {
       if (!after || after.stageId !== 'combat') break
       // A freshly opened round: the status pill at the head. Anything behind
       // it is carried over from the round that just closed.
-      const opened = after.narration.length > 1 && after.narration[0].includes('fa-explosion')
+      const opened = after.narration.length > 1 && after.narration[0].includes('tq-combat-versus')
       if (opened && after.narration.slice(1).some(
-        (entry) => glyphs(entry).includes('fa-solid fa-disease'),
+        (entry) => glyphs(entry).includes('tq-icon tq-spells-plague'),
       )) sawTick = true
     }
     expect(sawTick).toBe(true)
@@ -202,7 +202,7 @@ describe('magic, as the ring offers it', () => {
       const after = currentScreen(save, DEPS)
       if (!after) break
       const ticks = after.narration.filter(
-        (entry) => glyphs(entry).includes('fa-solid fa-disease') && narrationPills(entry).some(({ line }) => line.includes('fa-disease') && /\*\*\d+\*\*/.test(line)),
+        (entry) => glyphs(entry).includes('tq-icon tq-spells-plague') && narrationPills(entry).some(({ line }) => line.includes('tq-spells-plague') && /\*\*\d+\*\*/.test(line)),
       ).length
       worst = Math.max(worst, ticks)
     }
@@ -250,8 +250,8 @@ describe('the fire answers the monster, not the round', () => {
       // charm spent the action and the fire answered it.
       const head = after.narration[0] ?? ''
       const behind = after.narration[1] ?? ''
-      if (glyphs(head).includes('fa-solid fa-fire-flame-curved')
-        && glyphs(behind).includes('fa-solid fa-masks-theater')) burnedAfterCharm = true
+      if (glyphs(head).includes('tq-icon tq-spells-ignite')
+        && /tq-charms-(doom|confusion|distraction)/.test(behind)) burnedAfterCharm = true
     }
     expect(burnedAfterCharm).toBe(true)
   })

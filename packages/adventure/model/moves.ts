@@ -161,7 +161,7 @@ export function describeMove(move: CombatMove, style: DescriptionStyle): string[
   if (total !== 1 || strikes > 1) lines.push(`${pct(total)}% Damage`)
   if (strikes > 1) {
     lines.push(concise
-      ? `Split (${strikes})`
+      ? `[tq-icon tq-rules-split|Split] (${strikes})`
       : `Split (${strikes}): spent as ${strikes} separate blows, each rolled on its own`)
   }
 
@@ -178,10 +178,10 @@ export function describeMove(move: CombatMove, style: DescriptionStyle): string[
   if (move.critShare) lines.push(describePercent('critChance', move.critShare, style))
   // MAGICAL, because that is already the game's word for a blow armor does
   // not reduce -- the same rule spells say aloud.
-  if (move.ignoresArmor) lines.push(concise ? 'Magical' : 'Armor does not see it')
+  if (move.ignoresArmor) lines.push(concise ? '[tq-icon tq-rules-magical|Magical]' : 'Armor does not see it')
   if (move.stealsActions) {
     lines.push(concise
-      ? `Stun (${move.stealsActions})`
+      ? `[tq-icon tq-combat-stun|Stun] (${move.stealsActions})`
       : `costs them ${move.stealsActions} Action${move.stealsActions === 1 ? '' : 's'}`)
   }
   // COUNTER, in the tactic's own notation (model/tactics.ts), because it IS
@@ -189,7 +189,7 @@ export function describeMove(move: CombatMove, style: DescriptionStyle): string[
   // "Vengeance" was this same rule under a private name, and a second name
   // for one mechanism is the thing a player cannot tell will compose.
   if (move.counter) lines.push(describeCounter(move.counter, style))
-  if (move.guard) lines.push(concise ? `${move.guard} Block` : `${move.guard} Armor, this blow only`)
+  if (move.guard) lines.push(concise ? `${move.guard} [tq-icon tq-combat-block|Block]` : `${move.guard} Armor, this blow only`)
 
   // THE TRIGGER, and in concise an unconditional one says NOTHING: "every
   // time" is the absence of a condition, and printing it makes the reader
@@ -229,15 +229,15 @@ function whenWords(move: CombatMove, style: DescriptionStyle): string {
   const concise = style === 'concise'
   switch (move.when.kind) {
     case 'always': return concise ? '' : 'every time'
-    case 'firstActionOfEncounter': return concise ? 'on Engage' : 'on the first action of a fight'
-    case 'firstActionOfRound': return concise ? 'Initial' : 'on the first action of a round'
-    case 'lastActionOfRound': return concise ? 'Final' : 'on the last action of a round'
+    case 'firstActionOfEncounter': return concise ? '[tq-icon tq-rules-engage|on Engage]' : 'on the first action of a fight'
+    case 'firstActionOfRound': return concise ? '[tq-icon tq-rules-initial|Initial]' : 'on the first action of a round'
+    case 'lastActionOfRound': return concise ? '[tq-icon tq-rules-final|Final]' : 'on the last action of a round'
     case 'chance': return `${Math.round(move.when.chance * 100)}% chance`
     case 'health': return concise
-      ? move.when.band
+      ? `[tq-icon tq-health-bands-${move.when.band}|${move.when.band}]`
       : `while ${move.when.band} (${HEALTH_BAND_BOUNDS[move.when.band]})`
     case 'targetHealth': return concise
-      ? `vs ${move.when.band}`
+      ? `[tq-icon tq-health-bands-target-${move.when.band}|vs ${move.when.band}]`
       : `against ${bandWithArticle(move.when.band)} foe (${HEALTH_BAND_BOUNDS[move.when.band]})`
   }
 }
@@ -256,6 +256,6 @@ function whenWords(move: CombatMove, style: DescriptionStyle): string {
 export function describeCounter(share: number, style: DescriptionStyle): string {
   const pct = (fraction: number) => Math.round(fraction * 100)
   return style === 'concise'
-    ? `${TACTIC_LABELS.counter} (${pct(share)})`
+    ? `[tq-icon tq-tactics-counter|${TACTIC_LABELS.counter}] (${pct(share)})`
     : `${TACTIC_LABELS.counter} (${pct(share)}): a free attack at ${pct(share)}% Damage`
 }

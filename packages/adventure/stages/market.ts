@@ -134,7 +134,7 @@ export const marketStage: StageModule = {
               }]
             })
           : []),
-        { id: 'market:leave', label: 'Take your leave', icon: 'fa-solid fa-rotate-left', isBack: true },
+        { id: 'market:leave', label: 'Take your leave', icon: 'tq-icon tq-controls-back', isBack: true },
       ],
     }
   },

@@ -103,7 +103,7 @@ function trackPreview(track: Track, context: StageContext) {
     lines: [],
     preview: {
       entry: joinPills([
-        '[fa-solid fa-up-long|More]', up.join(' '), `[${track.icon}|${track.label}]`, down.join(' '), '[fa-solid fa-down-long|Less]',
+        '[tq-icon tq-controls-more|More]', up.join(' '), `[${track.icon}|${track.label}]`, down.join(' '), '[tq-icon tq-controls-less|Less]',
       ]),
       mirrored: true,
     },
@@ -168,7 +168,7 @@ export const encounterSelectStage: StageModule = {
         choices: [{
           id: ADVANCE_CHOICE,
           label: 'Press on',
-          icon: 'fa-solid fa-flag-checkered',
+          icon: 'tq-icon tq-journey-press-on',
           detail: { title: 'The road again', lines: ['A new region, and ten more encounters'] },
         }],
       }
@@ -202,7 +202,7 @@ export const encounterSelectStage: StageModule = {
           {
             id: OMEN_HEAL_CHOICE,
             label: 'Rest a while',
-            icon: 'fa-solid fa-campground',
+            icon: 'tq-icon tq-journey-rest',
             detail: {
               title: 'Rest a while',
               // The number, not the formula: a player deciding between this

@@ -26,22 +26,22 @@ import './mobileQuest.css'
 const SAVE_KEY = 'thockdown:mobile-thockquest'
 
 const TABS: readonly { page: QuestPage; label: string; icon: string }[] = [
-  { page: 'adventure', label: 'Adventure', icon: 'dice-d20' },
-  { page: 'items', label: 'Items', icon: 'suitcase' },
-  { page: 'traits', label: 'Traits', icon: 'feather' },
-  { page: 'character', label: 'Character', icon: 'user' },
-  { page: 'progress', label: 'Progress', icon: 'chart-line' },
+  { page: 'adventure', label: 'Adventure', icon: 'tq-icon tq-journey-adventure' },
+  { page: 'items', label: 'Items', icon: 'tq-icon tq-journey-items' },
+  { page: 'traits', label: 'Traits', icon: 'tq-icon tq-journey-traits' },
+  { page: 'character', label: 'Character', icon: 'tq-icon tq-controls-character' },
+  { page: 'progress', label: 'Progress', icon: 'tq-icon tq-controls-progress' },
 ]
 
 /** The dock's icon for each gauge. */
-const GAUGE_ICONS: Readonly<Record<string, string>> = { fame: 'fa-solid fa-crown', statPoint: 'fa-solid fa-star' }
+const GAUGE_ICONS: Readonly<Record<string, string>> = { fame: 'tq-icon tq-journey-fame', statPoint: 'tq-icon tq-controls-stat-point' }
 
 const HELP: readonly (readonly [icon: string, title: string, lines: readonly string[]])[] = [
-  ['fa-circle-dot', 'Choose', ['**Drag away:** Steps through the choices. Drag back towards the button to return, all the way to the first.', '**Tap:** Takes the choice shown.']],
-  ['fa-play', 'Play', ['It shows the icon of the choice.', '**Tap:** Takes the choice shown.', '**Hold:** Plays on until you let go or the limit is reached.']],
-  ['fa-hand', 'Auto play limit', ['**Tap:** Shows how far a hold of play may carry.']],
-  ['fa-crown', 'Fame and stat points', ['The crown and the star open where they are spent. They are dimmed while there is nothing to spend.']],
-  ['fa-dragon', 'The level', ['The bar on the right, climbed from the bottom: the road, the outpost and ten encounters, with mini bosses at five and nine and the boss at the top. The handle marks where you are.']],
+  ['tq-icon tq-controls-choose', 'Choose', ['**Drag away:** Steps through the choices. Drag back towards the button to return, all the way to the first.', '**Tap:** Takes the choice shown.']],
+  ['tq-icon tq-controls-auto-play', 'Play', ['It shows the icon of the choice.', '**Tap:** Takes the choice shown.', '**Hold:** Plays on until you let go or the limit is reached.']],
+  ['tq-icon tq-controls-stop', 'Auto play limit', ['**Tap:** Shows how far a hold of play may carry.']],
+  ['tq-icon tq-journey-fame', 'Fame and stat points', ['The crown and the star open where they are spent. They are dimmed while there is nothing to spend.']],
+  ['tq-icon tq-actors-boss', 'The level', ['The bar on the right, climbed from the bottom: the road, the outpost and ten encounters, with mini bosses at five and nine and the boss at the top. The handle marks where you are.']],
 ]
 
 /**
@@ -218,21 +218,21 @@ function QuestDashboard({ mode, save, commit, failed, onLeave, backRef }: {
       {TABS.map((tab) => <button key={tab.page} type="button" role="tab" aria-selected={tab.page === page} aria-label={tab.label}
         className={`toggle-btn notes-mode-button icon-btn btn-glyph${tab.page === page ? ' is-active' : ''}`}
         onClick={() => setPage(tab.page)}>
-        <span className={`view-toggle-glyph fa-solid fa-${tab.icon}`} aria-hidden="true" />
+        <span className={`view-toggle-glyph ${tab.icon}`} aria-hidden="true" />
       </button>)}
       <button type="button" aria-label="Leave ThockQuest" className="toggle-btn notes-mode-button icon-btn btn-glyph" onClick={onLeave}>
-        <span className="view-toggle-glyph fa-solid fa-xmark" aria-hidden="true" />
+        <span className="view-toggle-glyph tq-icon tq-controls-leave-game" aria-hidden="true" />
       </button>
     </div>
     <SidebarFrame panelMode contentRef={scroll} dock={dock} scrollbar={<QuestTrack track={track} />}>
       <div className="options-content sidebar-options-content mobile-tab-content quest-content">
         {failed && <strong role="alert">Could not save. Your last action was cancelled.</strong>}
         {page === 'adventure' && <>
-          {story.length > 0 && <OptionsFixedSection className="quest-story" heading={status.identity || status.title} iconClass="fa-scroll">
+          {story.length > 0 && <OptionsFixedSection className="quest-story" heading={status.identity || status.title} iconClass="tq-icon tq-journey-adventure">
             {story.length === 1 && story[0].length === 1 && story[0][0].detail.length === 0 ? <Lines lines={[story[0][0].line]} />
               : story.map((pills, i) => <DividerEntry key={i} title={<Pills pills={pills} />}><Working pills={pills} /></DividerEntry>)}
           </OptionsFixedSection>}
-          {current && <OptionsFixedSection heading="Choices" iconClass="fa-circle-dot">
+          {current && <OptionsFixedSection heading="Choices" iconClass="tq-icon tq-controls-choose">
             <div aria-live="polite">
               <DividerEntry icon={current.icon} title={current.label}>
                 {current.detail?.preview && <Pills pills={narrationPills(current.detail.preview.entry)} mirrored={current.detail.preview.mirrored} />}
@@ -246,32 +246,32 @@ function QuestDashboard({ mode, save, commit, failed, onLeave, backRef }: {
             </div>
           </OptionsFixedSection>}
         </>}
-        {(page === 'items' || page === 'traits') && <OptionsFixedSection heading={tab!.label} iconClass={`fa-${tab!.icon}`}>
+        {(page === 'items' || page === 'traits') && <OptionsFixedSection heading={tab!.label} iconClass={tab!.icon}>
           {holdings?.length ? holdings.map((pill) => <DividerEntry key={pill.key} icon={pill.icon} title={pill.label}>
             <Lines lines={pill.detail} />
             {pill.onActivate && <TextButton pressed={pill.isActive === true} onPress={pill.onActivate}>
-              <span className="fa-solid fa-thumbtack" aria-hidden="true" />{pill.isActive ? 'Kept' : 'Keep'}
+              <span className="tq-icon tq-controls-keep" aria-hidden="true" />{pill.isActive ? 'Kept' : 'Keep'}
             </TextButton>}
           </DividerEntry>) : <div className="quest-lines">None held</div>}
         </OptionsFixedSection>}
-        {page === 'character' && <OptionsFixedSection heading={tab!.label} iconClass={`fa-${tab!.icon}`}>
+        {page === 'character' && <OptionsFixedSection heading={tab!.label} iconClass={tab!.icon}>
           {readouts.map((readout) => <DividerEntry key={readout.key} icon={readout.icon} title={[readout.label, readout.value].filter(Boolean).join(' ')}>
             <Lines lines={readout.detail} />
           </DividerEntry>)}
         </OptionsFixedSection>}
-        {page === 'progress' && <OptionsFixedSection heading={tab!.label} iconClass={`fa-${tab!.icon}`}>
-          {gauges?.map((gauge) => <DividerEntry key={gauge.key} icon={GAUGE_ICONS[gauge.key] ?? 'fa-solid fa-gauge'} title={[gauge.label, gauge.count].filter(Boolean).join(' ')}>
+        {page === 'progress' && <OptionsFixedSection heading={tab!.label} iconClass={tab!.icon}>
+          {gauges?.map((gauge) => <DividerEntry key={gauge.key} icon={GAUGE_ICONS[gauge.key] ?? 'tq-icon tq-controls-progress'} title={[gauge.label, gauge.count].filter(Boolean).join(' ')}>
             <Lines lines={gauge.detail} />
             {gauge.action && <TextButton pressed={false} onPress={() => { setPage('adventure'); gauge.action?.onActivate() }}>
-              <span className="fa-solid fa-arrow-right" aria-hidden="true" />{gauge.action.label}
+              <span className="tq-icon tq-controls-spend" aria-hidden="true" />{gauge.action.label}
             </TextButton>}
           </DividerEntry>)}
-          <DividerEntry icon="fa-solid fa-trophy" title="All games">
+          <DividerEntry icon="tq-icon tq-journey-record" title="All games">
             <Lines lines={[`Games started ${save.profile.gamesStarted}`, `Best fame ${save.profile.bestFame}`]} />
           </DividerEntry>
         </OptionsFixedSection>}
-        {page === 'help' && <OptionsFixedSection heading="ThockQuest" iconClass="fa-circle-question">
-          {HELP.map(([icon, title, lines]) => <DividerEntry key={title} icon={`fa-solid ${icon}`} title={title}>
+        {page === 'help' && <OptionsFixedSection heading="ThockQuest" iconClass="tq-icon tq-controls-help">
+          {HELP.map(([icon, title, lines]) => <DividerEntry key={title} icon={icon} title={title}>
             <Lines lines={lines} />
           </DividerEntry>)}
         </OptionsFixedSection>}

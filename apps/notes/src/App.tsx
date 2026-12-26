@@ -9184,7 +9184,7 @@ function App() {
                         button, because they are the same promise -- a lit
                         toggle goes out when pressed, whichever press lit
                         it. */}
-                    <span className={adventureSectionId ? 'fa-solid fa-fire' : 'fa-solid fa-graduation-cap'} aria-hidden="true" />
+                    <span className={adventureSectionId ? 'tq-icon tq-journey-adventure' : 'fa-solid fa-graduation-cap'} aria-hidden="true" />
                   </button>
                   <button
                     type="button"

@@ -143,12 +143,12 @@ const DRAW_ATTEMPTS = 24
  * pool, so the type fails the build when a pool is added without one.
  */
 const ENCOUNTER_TRACK_LOOKS: Readonly<Record<EncounterPoolId, { label: string; icon: string }>> = {
-  beasts: { label: 'Beasts', icon: 'fa-solid fa-paw' },
-  humanoids: { label: 'Humanoids', icon: 'fa-solid fa-user' },
-  undead: { label: 'Undead', icon: 'fa-solid fa-skull-crossbones' },
-  aberrations: { label: 'Aberrations', icon: 'fa-solid fa-bugs' },
-  constructs: { label: 'Constructs', icon: 'fa-solid fa-cubes-stacked' },
-  spirits: { label: 'Spirits', icon: 'fa-solid fa-ghost' },
+  beasts: { label: 'Beasts', icon: 'tq-icon tq-tracks-beasts' },
+  humanoids: { label: 'Humanoids', icon: 'tq-icon tq-tracks-humanoids' },
+  undead: { label: 'Undead', icon: 'tq-icon tq-tracks-undead' },
+  aberrations: { label: 'Aberrations', icon: 'tq-icon tq-tracks-aberrations' },
+  constructs: { label: 'Constructs', icon: 'tq-icon tq-tracks-constructs' },
+  spirits: { label: 'Spirits', icon: 'tq-icon tq-tracks-spirits' },
 }
 
 /** The tracks a player can follow, one per encounter pool, in pool order. */

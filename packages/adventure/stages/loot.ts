@@ -122,7 +122,7 @@ export const lootStage: StageModule = {
         {
           id: GOLD_CHOICE,
           label: `${GOLD_PER_LOOT_SCREEN} gold`,
-          icon: 'fa-solid fa-coins',
+          icon: 'tq-icon tq-journey-gold',
         },
         ...offerIds.flatMap((id) => {
           const item = typeof id === 'string' ? context.catalog.get(id) : undefined

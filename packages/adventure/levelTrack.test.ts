@@ -64,9 +64,9 @@ describe('the level as a line of stops', () => {
     const save = { ...run, games: run.games.map((game) => ({ ...game, trackedPools: pools, encounterIndex: 7 })) }
     const icons = levelTrack(save).stops.slice(2).map((stop) => stop.icon)
     const [a, b, c, d, e] = ENCOUNTER_TRACKS.map((track) => track.icon)
-    expect(icons.slice(0, 6)).toEqual([a, b, c, d, 'fa-solid fa-skull', e])
-    expect(icons[8]).toBe('fa-solid fa-skull')
-    expect(icons[9]).toBe('fa-solid fa-dragon')
+    expect(icons.slice(0, 6)).toEqual([a, b, c, d, 'tq-icon tq-actors-mini-boss', e])
+    expect(icons[8]).toBe('tq-icon tq-actors-mini-boss')
+    expect(icons[9]).toBe('tq-icon tq-actors-boss')
   })
 
   it('leaves the run where it is while a gauge has a screen up over it', () => {

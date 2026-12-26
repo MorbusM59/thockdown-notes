@@ -75,14 +75,14 @@ export const SPELLS: readonly Spell[] = [
     id: 'singe',
     level: 0,
     name: 'Singe',
-    icon: 'fa-solid fa-fire-flame-simple',
+    icon: 'tq-icon tq-spells-singe',
     lines: ['Never misses', 'Through armor'],
   },
   {
     id: 'plague',
     level: 1,
     name: 'Plague',
-    icon: 'fa-solid fa-disease',
+    icon: 'tq-icon tq-spells-plague',
     lines: ['A fifth of what it has left each round, at most a Singe', 'Stacks'],
   },
   {
@@ -90,7 +90,7 @@ export const SPELLS: readonly Spell[] = [
     level: 2,
     // Singe already holds the plain flame, and these two must not read as one
     // spell at a glance: the curved flame is the one that keeps burning.
-    icon: 'fa-solid fa-fire-flame-curved',
+    icon: 'tq-icon tq-spells-ignite',
     name: 'Ignite',
     lines: ['Burns it for every action it takes', 'Stacks'],
   },
@@ -98,21 +98,21 @@ export const SPELLS: readonly Spell[] = [
     id: 'lightningBolt',
     level: 3,
     name: 'Lightning Bolt',
-    icon: 'fa-solid fa-bolt-lightning',
+    icon: 'tq-icon tq-spells-lightning-bolt',
     lines: ['Never misses', 'Leaps again while Luck checks pass'],
   },
   {
     id: 'lightningStorm',
     level: 4,
     name: 'Lightning Storm',
-    icon: 'fa-solid fa-cloud-bolt',
+    icon: 'tq-icon tq-spells-lightning-storm',
     lines: ['A bolt at the end of every round', 'Stacks'],
   },
   {
     id: 'meteor',
     level: 5,
     name: 'Meteor Strike',
-    icon: 'fa-solid fa-meteor',
+    icon: 'tq-icon tq-spells-meteor-strike',
     lines: ['Double damage, through armor', 'Ends the round for both of you'],
   },
 ]

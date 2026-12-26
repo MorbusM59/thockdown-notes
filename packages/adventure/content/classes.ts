@@ -25,12 +25,12 @@ export const COMBAT_CLASSES: readonly CombatClass[] = [
   {
     id: 'bruiser',
     name: 'Bruiser',
-    icon: 'fa-solid fa-hammer',
+    icon: 'tq-icon tq-classes-bruiser',
     moves: [
       {
         id: 'bruiser:haymaker',
         name: 'Haymaker',
-        icon: 'fa-solid fa-hand-back-fist',
+        icon: 'tq-icon tq-moves-bruiser-haymaker',
         replaces: 'attack',
         when: { kind: 'chance', chance: 0.25 },
         damageShare: 2,
@@ -40,7 +40,7 @@ export const COMBAT_CLASSES: readonly CombatClass[] = [
       {
         id: 'bruiser:shrugoff',
         name: 'Shrug It Off',
-        icon: 'fa-solid fa-person-walking',
+        icon: 'tq-icon tq-moves-bruiser-shrugoff',
         replaces: 'tradeBlows',
         when: { kind: 'health', band: 'healthy' },
         guard: 6,
@@ -52,7 +52,7 @@ export const COMBAT_CLASSES: readonly CombatClass[] = [
   {
     id: 'assassin',
     name: 'Assassin',
-    icon: 'fa-solid fa-user-ninja',
+    icon: 'tq-icon tq-classes-assassin',
     moves: [
       {
         // FIRST DECLARED, so it takes the cell whenever it qualifies: an
@@ -62,7 +62,7 @@ export const COMBAT_CLASSES: readonly CombatClass[] = [
         // field to keep in step.
         id: 'assassin:execute',
         name: 'Execute',
-        icon: 'fa-solid fa-skull-crossbones',
+        icon: 'tq-icon tq-moves-assassin-execute',
         replaces: 'attack',
         when: { kind: 'targetHealth', band: 'maimed' },
         damageShare: 3,
@@ -72,7 +72,7 @@ export const COMBAT_CLASSES: readonly CombatClass[] = [
       {
         id: 'assassin:ambush',
         name: 'Ambush',
-        icon: 'fa-solid fa-user-secret',
+        icon: 'tq-icon tq-moves-assassin-ambush',
         replaces: 'attack',
         when: { kind: 'firstActionOfEncounter' },
         damageShare: 2.5,
@@ -83,7 +83,7 @@ export const COMBAT_CLASSES: readonly CombatClass[] = [
       {
         id: 'assassin:backstab',
         name: 'Backstab',
-        icon: 'fa-solid fa-khanda',
+        icon: 'tq-icon tq-moves-assassin-backstab',
         replaces: 'attack',
         when: { kind: 'chance', chance: 0.35 },
         damageShare: 1.5,
@@ -92,7 +92,7 @@ export const COMBAT_CLASSES: readonly CombatClass[] = [
       {
         id: 'assassin:fade',
         name: 'Fade',
-        icon: 'fa-solid fa-ghost',
+        icon: 'tq-icon tq-moves-assassin-fade',
         replaces: 'dodge',
         when: { kind: 'health', band: 'injured' },
         counter: 1.2,
@@ -103,7 +103,7 @@ export const COMBAT_CLASSES: readonly CombatClass[] = [
   {
     id: 'juggler',
     name: 'Juggler',
-    icon: 'fa-solid fa-circle-nodes',
+    icon: 'tq-icon tq-classes-juggler',
     moves: [
       // CASCADE FIRST: the rarer move has to be declared above the
       // unconditional one or it can never fire, since the first declared
@@ -111,7 +111,7 @@ export const COMBAT_CLASSES: readonly CombatClass[] = [
       {
         id: 'juggler:cascade',
         name: 'Cascade',
-        icon: 'fa-solid fa-water',
+        icon: 'tq-icon tq-moves-juggler-cascade',
         replaces: 'attack',
         when: { kind: 'chance', chance: 0.15 },
         strikes: 4,
@@ -121,7 +121,7 @@ export const COMBAT_CLASSES: readonly CombatClass[] = [
       {
         id: 'juggler:flurry',
         name: 'Flurry',
-        icon: 'fa-solid fa-shuffle',
+        icon: 'tq-icon tq-moves-juggler-flurry',
         replaces: 'attack',
         when: { kind: 'always' },
         strikes: 2,
@@ -132,7 +132,7 @@ export const COMBAT_CLASSES: readonly CombatClass[] = [
       {
         id: 'juggler:deflect',
         name: 'Deflect',
-        icon: 'fa-solid fa-arrows-spin',
+        icon: 'tq-icon tq-moves-juggler-deflect',
         replaces: 'dodge',
         when: { kind: 'chance', chance: 0.5 },
         counter: 0.9,
@@ -143,12 +143,12 @@ export const COMBAT_CLASSES: readonly CombatClass[] = [
   {
     id: 'warlock',
     name: 'Warlock',
-    icon: 'fa-solid fa-book-skull',
+    icon: 'tq-icon tq-classes-warlock',
     moves: [
       {
         id: 'warlock:hex',
         name: 'Hex',
-        icon: 'fa-solid fa-wand-sparkles',
+        icon: 'tq-icon tq-moves-warlock-hex',
         replaces: 'attack',
         when: { kind: 'always' },
         damageShare: 0.85,
@@ -158,7 +158,7 @@ export const COMBAT_CLASSES: readonly CombatClass[] = [
       {
         id: 'warlock:sap',
         name: 'Sap Will',
-        icon: 'fa-solid fa-hourglass-half',
+        icon: 'tq-icon tq-moves-warlock-sap',
         replaces: 'defend',
         when: { kind: 'always' },
         guard: 2,
@@ -170,12 +170,12 @@ export const COMBAT_CLASSES: readonly CombatClass[] = [
   {
     id: 'bard',
     name: 'Bard',
-    icon: 'fa-solid fa-guitar',
+    icon: 'tq-icon tq-classes-bard',
     moves: [
       {
         id: 'bard:mockery',
         name: 'Mockery',
-        icon: 'fa-solid fa-face-laugh-wink',
+        icon: 'tq-icon tq-moves-bard-mockery',
         replaces: 'attack',
         when: { kind: 'chance', chance: 0.35 },
         damageShare: 0.7,
@@ -185,7 +185,7 @@ export const COMBAT_CLASSES: readonly CombatClass[] = [
       {
         id: 'bard:bladedance',
         name: 'Blade Dance',
-        icon: 'fa-solid fa-fan',
+        icon: 'tq-icon tq-moves-bard-bladedance',
         replaces: 'defend',
         when: { kind: 'chance', chance: 0.25 },
         counter: 1.5,
@@ -197,12 +197,12 @@ export const COMBAT_CLASSES: readonly CombatClass[] = [
   {
     id: 'pyromancer',
     name: 'Pyromancer',
-    icon: 'fa-solid fa-fire',
+    icon: 'tq-icon tq-classes-pyromancer',
     moves: [
       {
         id: 'pyromancer:scorch',
         name: 'Scorch',
-        icon: 'fa-solid fa-fire-flame-curved',
+        icon: 'tq-icon tq-moves-pyromancer-scorch',
         replaces: 'attack',
         when: { kind: 'always' },
         damageShare: 1.4,
@@ -213,7 +213,7 @@ export const COMBAT_CLASSES: readonly CombatClass[] = [
       {
         id: 'pyromancer:backdraft',
         name: 'Backdraft',
-        icon: 'fa-solid fa-explosion',
+        icon: 'tq-icon tq-moves-pyromancer-backdraft',
         replaces: 'tradeBlows',
         when: { kind: 'always' },
         counter: 1.2,
@@ -224,12 +224,12 @@ export const COMBAT_CLASSES: readonly CombatClass[] = [
   {
     id: 'duelist',
     name: 'Duelist',
-    icon: 'fa-solid fa-khanda',
+    icon: 'tq-icon tq-classes-duelist',
     moves: [
       {
         id: 'duelist:riposte',
         name: 'Riposte',
-        icon: 'fa-solid fa-reply',
+        icon: 'tq-icon tq-moves-duelist-riposte',
         replaces: 'defend',
         when: { kind: 'always' },
         guard: 1,
@@ -239,7 +239,7 @@ export const COMBAT_CLASSES: readonly CombatClass[] = [
       {
         id: 'duelist:lunge',
         name: 'Lunge',
-        icon: 'fa-solid fa-arrow-right-long',
+        icon: 'tq-icon tq-moves-duelist-lunge',
         replaces: 'attack',
         when: { kind: 'firstActionOfRound' },
         damageShare: 1.4,
@@ -250,12 +250,12 @@ export const COMBAT_CLASSES: readonly CombatClass[] = [
   {
     id: 'skirmisher',
     name: 'Skirmisher',
-    icon: 'fa-solid fa-person-running',
+    icon: 'tq-icon tq-classes-skirmisher',
     moves: [
       {
         id: 'skirmisher:harry',
         name: 'Harry',
-        icon: 'fa-solid fa-angles-right',
+        icon: 'tq-icon tq-moves-skirmisher-harry',
         replaces: 'attack',
         when: { kind: 'always' },
         strikes: 2,
@@ -265,7 +265,7 @@ export const COMBAT_CLASSES: readonly CombatClass[] = [
       {
         id: 'skirmisher:dirtyfighting',
         name: 'Dirty Fighting',
-        icon: 'fa-solid fa-mask',
+        icon: 'tq-icon tq-moves-skirmisher-dirtyfighting',
         replaces: 'defend',
         when: { kind: 'chance', chance: 0.8 },
         guard: 2,
@@ -277,12 +277,12 @@ export const COMBAT_CLASSES: readonly CombatClass[] = [
   {
     id: 'sentinel',
     name: 'Sentinel',
-    icon: 'fa-solid fa-shield-halved',
+    icon: 'tq-icon tq-classes-sentinel',
     moves: [
       {
         id: 'sentinel:bulwark',
         name: 'Bulwark',
-        icon: 'fa-solid fa-shield',
+        icon: 'tq-icon tq-moves-sentinel-bulwark',
         replaces: 'defend',
         when: { kind: 'always' },
         guard: 4,
@@ -291,7 +291,7 @@ export const COMBAT_CLASSES: readonly CombatClass[] = [
       {
         id: 'sentinel:brace',
         name: 'Brace',
-        icon: 'fa-solid fa-anchor',
+        icon: 'tq-icon tq-moves-sentinel-brace',
         replaces: 'tradeBlows',
         when: { kind: 'always' },
         guard: 2,
@@ -302,12 +302,12 @@ export const COMBAT_CLASSES: readonly CombatClass[] = [
   {
     id: 'brawler',
     name: 'Brawler',
-    icon: 'fa-solid fa-hand-fist',
+    icon: 'tq-icon tq-classes-brawler',
     moves: [
       {
         id: 'brawler:grapple',
         name: 'Grapple',
-        icon: 'fa-solid fa-handshake-angle',
+        icon: 'tq-icon tq-moves-brawler-grapple',
         replaces: 'attack',
         when: { kind: 'chance', chance: 0.3 },
         damageShare: 1,
@@ -317,7 +317,7 @@ export const COMBAT_CLASSES: readonly CombatClass[] = [
       {
         id: 'brawler:secondwind',
         name: 'Second Wind',
-        icon: 'fa-solid fa-lungs',
+        icon: 'tq-icon tq-moves-brawler-secondwind',
         replaces: 'attack',
         when: { kind: 'health', band: 'maimed' },
         strikes: 3,
@@ -327,7 +327,7 @@ export const COMBAT_CLASSES: readonly CombatClass[] = [
       {
         id: 'brawler:clinch',
         name: 'Clinch',
-        icon: 'fa-solid fa-people-pulling',
+        icon: 'tq-icon tq-moves-brawler-clinch',
         replaces: 'defend',
         when: { kind: 'always' },
         counter: 0.8,
@@ -338,12 +338,12 @@ export const COMBAT_CLASSES: readonly CombatClass[] = [
   {
     id: 'trickster',
     name: 'Trickster',
-    icon: 'fa-solid fa-dice',
+    icon: 'tq-icon tq-classes-trickster',
     moves: [
       {
         id: 'trickster:sleight',
         name: 'Sleight',
-        icon: 'fa-solid fa-hand-sparkles',
+        icon: 'tq-icon tq-moves-trickster-sleight',
         replaces: 'attack',
         when: { kind: 'chance', chance: 0.4 },
         damageShare: 0.9,
@@ -353,7 +353,7 @@ export const COMBAT_CLASSES: readonly CombatClass[] = [
       {
         id: 'trickster:vanish',
         name: 'Vanish',
-        icon: 'fa-solid fa-eye-slash',
+        icon: 'tq-icon tq-moves-trickster-vanish',
         replaces: 'dodge',
         when: { kind: 'always' },
         counter: 0.6,
@@ -364,12 +364,12 @@ export const COMBAT_CLASSES: readonly CombatClass[] = [
   {
     id: 'reaver',
     name: 'Reaver',
-    icon: 'fa-solid fa-gavel',
+    icon: 'tq-icon tq-classes-reaver',
     moves: [
       {
         id: 'reaver:cleave',
         name: 'Cleave',
-        icon: 'fa-solid fa-burst',
+        icon: 'tq-icon tq-moves-reaver-cleave',
         replaces: 'attack',
         when: { kind: 'lastActionOfRound' },
         damageShare: 1.8,
@@ -379,7 +379,7 @@ export const COMBAT_CLASSES: readonly CombatClass[] = [
       {
         id: 'reaver:bloodguard',
         name: 'Blood Guard',
-        icon: 'fa-solid fa-droplet',
+        icon: 'tq-icon tq-moves-reaver-bloodguard',
         replaces: 'defend',
         when: { kind: 'health', band: 'injured' },
         guard: 3,
@@ -391,12 +391,12 @@ export const COMBAT_CLASSES: readonly CombatClass[] = [
   {
     id: 'warden',
     name: 'Warden',
-    icon: 'fa-solid fa-tree',
+    icon: 'tq-icon tq-classes-warden',
     moves: [
       {
         id: 'warden:entangle',
         name: 'Entangle',
-        icon: 'fa-solid fa-seedling',
+        icon: 'tq-icon tq-moves-warden-entangle',
         replaces: 'attack',
         when: { kind: 'firstActionOfEncounter' },
         damageShare: 0.5,
@@ -406,7 +406,7 @@ export const COMBAT_CLASSES: readonly CombatClass[] = [
       {
         id: 'warden:rootstand',
         name: 'Rootstand',
-        icon: 'fa-solid fa-mound',
+        icon: 'tq-icon tq-moves-warden-rootstand',
         replaces: 'defend',
         when: { kind: 'always' },
         guard: 3,
@@ -419,12 +419,12 @@ export const COMBAT_CLASSES: readonly CombatClass[] = [
     // 25% chance to replace regular attack with stunning blow".
     id: 'mauler',
     name: 'Mauler',
-    icon: 'fa-solid fa-gavel',
+    icon: 'tq-icon tq-classes-mauler',
     moves: [
       {
         id: 'mauler:stunningBlow',
         name: 'Stunning Blow',
-        icon: 'fa-solid fa-star-of-life',
+        icon: 'tq-icon tq-moves-mauler-stunning-blow',
         replaces: 'attack',
         when: { kind: 'chance', chance: 0.25 },
         damageShare: 2.4,
@@ -435,7 +435,7 @@ export const COMBAT_CLASSES: readonly CombatClass[] = [
       {
         id: 'mauler:roll',
         name: 'Roll With It',
-        icon: 'fa-solid fa-person-falling',
+        icon: 'tq-icon tq-moves-mauler-roll',
         replaces: 'tradeBlows',
         when: { kind: 'chance', chance: 0.35 },
         guard: 2,
@@ -447,12 +447,12 @@ export const COMBAT_CLASSES: readonly CombatClass[] = [
   {
     id: 'monk',
     name: 'Monk',
-    icon: 'fa-solid fa-hands',
+    icon: 'tq-icon tq-classes-monk',
     moves: [
       {
         id: 'monk:hundredhands',
         name: 'Hundred Hands',
-        icon: 'fa-solid fa-hand-dots',
+        icon: 'tq-icon tq-moves-monk-hundredhands',
         replaces: 'attack',
         when: { kind: 'always' },
         strikes: 3,
@@ -463,7 +463,7 @@ export const COMBAT_CLASSES: readonly CombatClass[] = [
       {
         id: 'monk:flow',
         name: 'Flow',
-        icon: 'fa-solid fa-water',
+        icon: 'tq-icon tq-moves-monk-flow',
         replaces: 'dodge',
         when: { kind: 'always' },
         counter: 0.7,
@@ -474,7 +474,7 @@ export const COMBAT_CLASSES: readonly CombatClass[] = [
   {
     id: 'templar',
     name: 'Templar',
-    icon: 'fa-solid fa-place-of-worship',
+    icon: 'tq-icon tq-classes-templar',
     moves: [
       {
         // AGAINST A FOE STILL WHOLE, which is the mirror of the Assassin's
@@ -482,7 +482,7 @@ export const COMBAT_CLASSES: readonly CombatClass[] = [
         // build that opens enormous and has to finish what it started.
         id: 'templar:condemn',
         name: 'Condemn',
-        icon: 'fa-solid fa-scale-balanced',
+        icon: 'tq-icon tq-moves-templar-condemn',
         replaces: 'attack',
         when: { kind: 'targetHealth', band: 'healthy' },
         damageShare: 1.9,
@@ -493,7 +493,7 @@ export const COMBAT_CLASSES: readonly CombatClass[] = [
       {
         id: 'templar:absolve',
         name: 'Absolve',
-        icon: 'fa-solid fa-hands-praying',
+        icon: 'tq-icon tq-moves-templar-absolve',
         replaces: 'tradeBlows',
         when: { kind: 'always' },
         guard: 5,
@@ -503,7 +503,7 @@ export const COMBAT_CLASSES: readonly CombatClass[] = [
       {
         id: 'templar:smite',
         name: 'Smite',
-        icon: 'fa-solid fa-bolt',
+        icon: 'tq-icon tq-moves-templar-smite',
         replaces: 'attack',
         when: { kind: 'firstActionOfRound' },
         damageShare: 1.3,
@@ -514,12 +514,12 @@ export const COMBAT_CLASSES: readonly CombatClass[] = [
   {
     id: 'corsair',
     name: 'Corsair',
-    icon: 'fa-solid fa-anchor',
+    icon: 'tq-icon tq-classes-corsair',
     moves: [
       {
         id: 'corsair:broadside',
         name: 'Broadside',
-        icon: 'fa-solid fa-sailboat',
+        icon: 'tq-icon tq-moves-corsair-broadside',
         replaces: 'attack',
         when: { kind: 'lastActionOfRound' },
         strikes: 2,
@@ -528,7 +528,7 @@ export const COMBAT_CLASSES: readonly CombatClass[] = [
       {
         id: 'corsair:gotcha',
         name: 'Gotcha!',
-        icon: 'fa-solid fa-handcuffs',
+        icon: 'tq-icon tq-moves-corsair-gotcha',
         replaces: 'defend',
         when: { kind: 'chance', chance: 0.25 },
         guard: 50,
@@ -540,12 +540,12 @@ export const COMBAT_CLASSES: readonly CombatClass[] = [
   {
     id: 'shieldbreaker',
     name: 'Shieldbreaker',
-    icon: 'fa-solid fa-shield-virus',
+    icon: 'tq-icon tq-classes-shieldbreaker',
     moves: [
       {
         id: 'shieldbreaker:sunder',
         name: 'Sunder',
-        icon: 'fa-solid fa-hammer',
+        icon: 'tq-icon tq-moves-shieldbreaker-sunder',
         replaces: 'attack',
         when: { kind: 'chance', chance: 0.3 },
         damageShare: 1.5,
@@ -555,7 +555,7 @@ export const COMBAT_CLASSES: readonly CombatClass[] = [
       {
         id: 'shieldbreaker:pry',
         name: 'Pry',
-        icon: 'fa-solid fa-screwdriver',
+        icon: 'tq-icon tq-moves-shieldbreaker-pry',
         replaces: 'attack',
         when: { kind: 'always' },
         damageShare: 1,
@@ -565,7 +565,7 @@ export const COMBAT_CLASSES: readonly CombatClass[] = [
       {
         id: 'shieldbreaker:bash',
         name: 'Shield Bash',
-        icon: 'fa-solid fa-circle-dot',
+        icon: 'tq-icon tq-moves-shieldbreaker-bash',
         replaces: 'defend',
         when: { kind: 'targetHealth', band: 'healthy' },
         guard: 2,
@@ -577,12 +577,12 @@ export const COMBAT_CLASSES: readonly CombatClass[] = [
   {
     id: 'falconer',
     name: 'Falconer',
-    icon: 'fa-solid fa-crow',
+    icon: 'tq-icon tq-classes-falconer',
     moves: [
       {
         id: 'falconer:stoop',
         name: 'Stoop',
-        icon: 'fa-solid fa-feather-pointed',
+        icon: 'tq-icon tq-moves-falconer-stoop',
         replaces: 'attack',
         when: { kind: 'firstActionOfEncounter' },
         strikes: 2,
@@ -593,7 +593,7 @@ export const COMBAT_CLASSES: readonly CombatClass[] = [
       {
         id: 'falconer:harass',
         name: 'Harass',
-        icon: 'fa-solid fa-dove',
+        icon: 'tq-icon tq-moves-falconer-harass',
         replaces: 'attack',
         when: { kind: 'chance', chance: 0.35 },
         damageShare: 0.6,
@@ -602,7 +602,7 @@ export const COMBAT_CLASSES: readonly CombatClass[] = [
       {
         id: 'falconer:screen',
         name: 'Screen',
-        icon: 'fa-solid fa-feather',
+        icon: 'tq-icon tq-moves-falconer-screen',
         replaces: 'dodge',
         when: { kind: 'firstActionOfRound' },
         counter: 1.2,
@@ -613,12 +613,12 @@ export const COMBAT_CLASSES: readonly CombatClass[] = [
   {
     id: 'alchemist',
     name: 'Alchemist',
-    icon: 'fa-solid fa-flask',
+    icon: 'tq-icon tq-classes-alchemist',
     moves: [
       {
         id: 'alchemist:vitriol',
         name: 'Vitriol',
-        icon: 'fa-solid fa-flask-vial',
+        icon: 'tq-icon tq-moves-alchemist-vitriol',
         replaces: 'attack',
         when: { kind: 'chance', chance: 0.4 },
         damageShare: 1.3,
@@ -628,7 +628,7 @@ export const COMBAT_CLASSES: readonly CombatClass[] = [
       {
         id: 'alchemist:smoke',
         name: 'Smoke',
-        icon: 'fa-solid fa-smog',
+        icon: 'tq-icon tq-moves-alchemist-smoke',
         replaces: 'defend',
         when: { kind: 'always' },
         guard: 3,
@@ -640,12 +640,12 @@ export const COMBAT_CLASSES: readonly CombatClass[] = [
   {
     id: 'revenantKnight',
     name: 'Revenant',
-    icon: 'fa-solid fa-skull',
+    icon: 'tq-icon tq-classes-revenant-knight',
     moves: [
       {
         id: 'revenant:grudge',
         name: 'Grudge',
-        icon: 'fa-solid fa-hourglass-end',
+        icon: 'tq-icon tq-moves-revenant-grudge',
         replaces: 'attack',
         when: { kind: 'health', band: 'injured' },
         damageShare: 1.9,
@@ -655,7 +655,7 @@ export const COMBAT_CLASSES: readonly CombatClass[] = [
       {
         id: 'revenant:endure',
         name: 'Endure',
-        icon: 'fa-solid fa-bone',
+        icon: 'tq-icon tq-moves-revenant-endure',
         replaces: 'defend',
         when: { kind: 'always' },
         guard: 2,
@@ -671,13 +671,13 @@ export const COMBAT_CLASSES: readonly CombatClass[] = [
     // THEY FIGHT -- they do not defend, and the not-defending is the damage.
     id: 'berserker',
     name: 'Berserker',
-    icon: 'fa-solid fa-fire-flame-curved',
+    icon: 'tq-icon tq-classes-berserker',
     requiresUnlock: 'berserker',
     moves: [
       {
         id: 'berserker:frenzy',
         name: 'Frenzy',
-        icon: 'fa-solid fa-burst',
+        icon: 'tq-icon tq-moves-berserker-frenzy',
         replaces: 'attack',
         when: { kind: 'health', band: 'injured' },
         strikes: 3,
@@ -687,7 +687,7 @@ export const COMBAT_CLASSES: readonly CombatClass[] = [
       {
         id: 'berserker:reckless',
         name: 'Reckless Swing',
-        icon: 'fa-solid fa-hammer',
+        icon: 'tq-icon tq-moves-berserker-reckless',
         replaces: 'attack',
         when: { kind: 'always' },
         damageShare: 1.6,
@@ -696,7 +696,7 @@ export const COMBAT_CLASSES: readonly CombatClass[] = [
       {
         id: 'berserker:rage',
         name: 'Rage',
-        icon: 'fa-solid fa-face-angry',
+        icon: 'tq-icon tq-moves-berserker-rage',
         replaces: 'defend',
         when: { kind: 'always' },
         counter: 1.5,

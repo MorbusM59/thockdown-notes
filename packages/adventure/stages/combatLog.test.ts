@@ -84,19 +84,20 @@ describe('a combat pill', () => {
   it('says who acts on the left and at whom on the right, once, with each event between them', () => {
     const entry = actionEntry('player', monsterOf('regular'), blowEvents([HIT, { ...HIT, crit: true, damage: 16 }, MISS], playerBlowEvent), 'Flurry')
     expect(pillsOf(entry)).toEqual(['you', 'hit 8', 'hit 16', 'missed', 'it'])
-    expect(glyphs(entry)).toEqual(['fa-solid fa-user-shield', 'fa-solid fa-gavel', 'fa-solid fa-burst', 'fa-solid fa-wind', 'fa-solid fa-skull'])
+    expect(glyphs(entry)).toEqual(['tq-icon tq-actors-player', 'tq-icon tq-combat-landed-blow', 'tq-icon tq-derived-crit', 'tq-icon tq-combat-miss', 'tq-icon tq-actors-monster'])
     // The move is one fact about the action, so it is named once.
     expect(narrationPills(entry).map(({ detail }) => detail.includes('Flurry'))).toEqual([true, false, false, false, false])
   })
 
   it('carries NO number on a miss, so nothing reads as a quantity', () => {
+    expect(glyphs(attack({ ...MISS, dodged: true }))[1]).toBe('tq-icon tq-derived-dodge')
     expect(figures(attack(MISS))).toEqual([])
-    expect(glyphs(attack(MISS))).toEqual(['fa-solid fa-user-shield', 'fa-solid fa-wind', 'fa-solid fa-skull'])
+    expect(glyphs(attack(MISS))).toEqual(['tq-icon tq-actors-player', 'tq-icon tq-combat-miss', 'tq-icon tq-actors-monster'])
   })
 
   it('leads with the monster when the monster is the one swinging, a boss as something else than a bigger skull', () => {
-    expect(glyphs(answered('defend', HIT))).toEqual(['fa-solid fa-skull', 'fa-solid fa-shield', 'fa-solid fa-user-shield'])
-    expect(glyphs(actionEntry('monster', monsterOf('boss'), []))).toEqual(['fa-solid fa-dragon', 'fa-solid fa-user-shield'])
+    expect(glyphs(answered('defend', HIT))).toEqual(['tq-icon tq-actors-monster', 'tq-icon tq-combat-defend', 'tq-icon tq-actors-player'])
+    expect(glyphs(actionEntry('monster', monsterOf('boss'), []))).toEqual(['tq-icon tq-actors-boss', 'tq-icon tq-actors-player'])
   })
 
   it('reads from whoever is SWINGING -- a blow that beat a block is not a block', () => {
@@ -108,7 +109,7 @@ describe('a combat pill', () => {
 
   it('shows a counter in the entry of the action it answers, under the reply arrow', () => {
     const entry = (blow: Blow) => actionEntry('monster', monsterOf('regular'), [monsterBlowEvent('defend', HIT, false), counterEvent(blow, 'Riposte')])
-    expect(glyphs(entry(HIT))).toEqual(['fa-solid fa-skull', 'fa-solid fa-shield', 'fa-solid fa-reply', 'fa-solid fa-user-shield'])
+    expect(glyphs(entry(HIT))).toEqual(['tq-icon tq-actors-monster', 'tq-icon tq-combat-defend', 'tq-icon tq-tactics-counter', 'tq-icon tq-actors-player'])
     expect(pillsOf(entry({ ...HIT, damage: 5 })).at(-2)).toBe('countered 5')
     expect(pillsOf(entry(MISS)).at(-2)).toBe('counter missed')
   })
@@ -130,16 +131,16 @@ describe('a combat pill', () => {
     })
     const pill = statusPill(round, monster, { ...monster.derived, actionsPerRound: 2 })
     expect(glyphs(pill)).toEqual([
-      'fa-solid fa-bolt', 'fa-solid fa-user-shield', 'fa-solid fa-heart',
-      'fa-solid fa-explosion',
-      'fa-solid fa-heart', 'fa-solid fa-skull', 'fa-solid fa-bolt',
+      'tq-icon tq-derived-actions', 'tq-icon tq-actors-player', 'tq-icon tq-derived-health',
+      'tq-icon tq-combat-versus',
+      'tq-icon tq-derived-health', 'tq-icon tq-actors-monster', 'tq-icon tq-derived-actions',
     ])
     expect(figures(pill)).toEqual(['2', '80', String(monster.maxHitPoints), String(monster.maxActions)])
   })
 })
 
 /** The status pill is the only entry carrying the clash glyph. */
-const isRoundHead = (entry: string) => entry.includes('fa-explosion')
+const isRoundHead = (entry: string) => entry.includes('tq-combat-versus')
 
 /**
  * Plays a new run forward until a fight starts, forcing the Journeyman build.
@@ -195,15 +196,15 @@ describe('a round, as the bar tells it', () => {
     expect(detail.split?.readouts.map(r => r.key)).toEqual(['actions', 'armor', 'hp'])
     expect(detail.split?.readouts[0].value).toBe(String(monster.maxActions))
     expect(detail.split?.readouts[2].value).toBe(`${monster.maxHitPoints}/${monster.maxHitPoints}`)
-    expect(glyphs(detail.split!.lines[0])).toEqual(['fa-solid fa-gavel'])
+    expect(glyphs(detail.split!.lines[0])).toEqual(['tq-icon tq-derived-damage'])
     expect(detail.split?.lines[1]).toMatch(/to Hit you.*to Dodge/)
-    expect(detail.lines[0]).toContain('fa-heart')
+    expect(detail.lines[0]).toContain('tq-derived-health')
   })
 
   it('flanks the desktop round flag with live vitals and centers the origin below it', () => {
     const save = intoCombat(4242)
     const first = desktop(save)
-    expect(first.narration).toEqual(['[fa-solid fa-flag|Round] **I**'])
+    expect(first.narration).toEqual(['[tq-icon tq-combat-round|Round] **I**'])
     expect(first.chapterReadouts?.leading.map(r => r.key)).toEqual(['hp', 'armor', 'actions'])
     expect(first.chapterReadouts?.trailing.map(r => r.key)).toEqual(['actions', 'armor', 'hp'])
     expect(first.strip?.center?.map(r => r.key)).toEqual(['build', 'species', 'class'])
@@ -261,10 +262,10 @@ describe('a round, as the bar tells it', () => {
     }
     expect(sawTurnover).toBe(true)
     expect(nextRound).not.toBeNull()
-    expect(desktop(save).narration).toEqual(['[fa-solid fa-flag|Round] **II**', ...nextRound!.slice(1)])
+    expect(desktop(save).narration).toEqual(['[tq-icon tq-combat-round|Round] **II**', ...nextRound!.slice(1)])
     expect(isRoundHead(nextRound![0])).toBe(true)
     expect(nextRound![1]).toBeDefined()
-    expect(nextRound![1]).not.toContain('fa-explosion')
+    expect(nextRound![1]).not.toContain('tq-combat-versus')
   })
 
   it('cuts the round back to its status pill when the next one opens', () => {
@@ -327,7 +328,7 @@ describe('the blow that ended it', () => {
     const attack = actionEntry('player', monsterOf('regular'), [playerBlowEvent(HIT)], 'Flurry')
     const entry = fatalEntry(attack, 'monster', monsterOf('regular'))
     expect(pillsOf(entry)).toEqual(['you', 'hit 8', 'died', 'it'])
-    expect(glyphs(entry).at(-2)).toBe('fa-solid fa-cross')
+    expect(glyphs(entry).at(-2)).toBe('tq-icon tq-combat-slain')
     // The working behind the pills before it is untouched.
     expect(narrationPills(entry).slice(0, 2)).toEqual(narrationPills(attack).slice(0, 2))
   })

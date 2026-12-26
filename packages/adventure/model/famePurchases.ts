@@ -72,10 +72,10 @@ export interface FamePurchase {
  * only thing that compounds across a run.
  */
 export const FAME_PURCHASES: readonly FamePurchase[] = [
-  { id: 'strongBack', name: 'Strong Back', icon: 'fa-solid fa-hand-back-fist', cost: 1, rule: 'carry', kind: 'item', step: 1 },
-  { id: 'largeCoffers', name: 'Large Coffers', icon: 'fa-solid fa-vault', cost: 2, rule: 'keep', kind: 'item', step: 1 },
-  { id: 'experienced', name: 'Experienced', icon: 'fa-solid fa-hat-wizard', cost: 1, rule: 'carry', kind: 'trait', step: 1 },
-  { id: 'stubborn', name: 'Stubborn', icon: 'fa-solid fa-anchor', cost: 2, rule: 'keep', kind: 'trait', step: 1 },
+  { id: 'strongBack', name: 'Strong Back', icon: 'tq-icon tq-unlocks-strong-back', cost: 1, rule: 'carry', kind: 'item', step: 1 },
+  { id: 'largeCoffers', name: 'Large Coffers', icon: 'tq-icon tq-unlocks-large-coffers', cost: 2, rule: 'keep', kind: 'item', step: 1 },
+  { id: 'experienced', name: 'Experienced', icon: 'tq-icon tq-unlocks-experienced', cost: 1, rule: 'carry', kind: 'trait', step: 1 },
+  { id: 'stubborn', name: 'Stubborn', icon: 'tq-icon tq-unlocks-stubborn', cost: 2, rule: 'keep', kind: 'trait', step: 1 },
   // THE THIRD RULE, and the only one that buys what a character IS rather
   // than what they may hold: five tier points, which the build's weights then
   // split (model/vectors.ts). One point each and five of them, so a fully
@@ -86,7 +86,7 @@ export const FAME_PURCHASES: readonly FamePurchase[] = [
   // was five stat points for the price of an extra carrying slot, a lookahead
   // player bought it 62% of the times it could, and it was the late game's
   // snowball -- five of them is twenty-five tier on top of everything else.
-  { id: 'ascendant', name: 'Ascendant', icon: 'fa-solid fa-arrow-up-right-dots', cost: 2, rule: 'tier', kind: null, step: TIER_PER_FAME_POINT },
+  { id: 'ascendant', name: 'Ascendant', icon: 'tq-icon tq-unlocks-ascendant', cost: 2, rule: 'tier', kind: null, step: TIER_PER_FAME_POINT },
 ]
 
 export function famePurchaseById(id: string): FamePurchase | undefined {

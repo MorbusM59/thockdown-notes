@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 110" width="120" height="110" fill="currentColor"><title>Dashing</title><g transform="translate(31 35) scale(0.51) translate(-60 -55)">
+<path d="M60 52L50 29Q46 18 51 9Q32 17 13 10L23 22C11 39 13 64 29 77C18 58 20 40 27 26C43 44 43 73 28 87Q12 78 5 51Q6 81 28 94Q38 86 42 69Q45 88 36 101Q47 97 57 101L44 39L60 81Z"/>
+<path transform="translate(120 0) scale(-1 1)" d="M60 52L50 29Q46 18 51 9Q32 17 13 10L23 22C11 39 13 64 29 77C18 58 20 40 27 26C43 44 43 73 28 87Q12 78 5 51Q6 81 28 94Q38 86 42 69Q45 88 36 101Q47 97 57 101L44 39L60 81Z"/>
+</g><g transform="translate(89 35) scale(0.51) translate(-60 -55)">
+<path d="M60 6C49 19 28 31 37 44Q24 78 9 100C28 95 39 110 57 97C43 100 36 90 27 93Q39 62 52 55L42 46L55 52V57L60 59V46L45 37Q45 32 60 19Z M54 60Q51 83 39 94Q42 77 54 60Z"/>
+<path transform="translate(120 0) scale(-1 1)" d="M60 6C49 19 28 31 37 44Q24 78 9 100C28 95 39 110 57 97C43 100 36 90 27 93Q39 62 52 55L42 46L55 52V57L60 59V46L45 37Q45 32 60 19Z M54 60Q51 83 39 94Q42 77 54 60Z"/>
+</g><g transform="translate(60 84) scale(0.41) translate(-60 -55)">
+<g transform="translate(5.5 0) skewX(-5.71)"><path d="M102 9C83 20 74 9 53 10C3 13 4 100 55 101C79 101 87 95 105 101L95 73Q83 90 62 88C20 88 21 24 59 23C73 22 83 30 92 25Q83 34 61 29Q43 28 34 47Q54 28 92 39Z"/><path fill="none" stroke="currentColor" stroke-width="4.6" d="M49 35V89M63 32V93M77 34V90"/></g>
+</g></svg>

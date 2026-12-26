@@ -125,8 +125,8 @@ export const CREATION_NARRATION: Readonly<Record<Step, string>> = {
 }
 
 /** What a move REPLACES, as a glyph: the attack cell, or a defensive one. */
-const OFFENSIVE_MARK = 'fa-solid fa-gavel'
-const DEFENSIVE_MARK = 'fa-solid fa-shield'
+const OFFENSIVE_MARK = 'tq-icon tq-rules-offensive-move'
+const DEFENSIVE_MARK = 'tq-icon tq-rules-defensive-move'
 
 /**
  * A CLASS'S MOVES, one detail line per move:
@@ -148,10 +148,7 @@ const DEFENSIVE_MARK = 'fa-solid fa-shield'
  * tightest layout a reader plays at (escapeMenu/chapterBarWidth.ts).
  *
  * The GLYPH says which cell the move stands in for, which is the fact a
- * player actually needs and the one thing the prose never said. They are the
- * marks the fight already uses -- `fa-gavel` is an ordinary attack in the log
- * and on the attack cell, `fa-shield` is Defend -- so this teaches no new
- * alphabet.
+ * player needs before choosing a class.
  */
 export function moveLines(combatClass: CombatClass, style: DescriptionStyle): string[] {
   return combatClass.moves.map((move) => {

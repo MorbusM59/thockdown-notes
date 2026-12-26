@@ -96,6 +96,8 @@ import {
   CHANCE_SPECS,
   isChanceKey,
   derivedTerm,
+  DERIVED_ICONS,
+  DERIVED_LABELS,
   statTerm,
 } from './stats'
 
@@ -525,6 +527,13 @@ export const ROUND_POSITION_WORD: Readonly<Record<'first' | 'last', string>> = {
   last: 'Final',
 }
 
+// Keep the full condition in the accessible label when a single mark replaces it.
+function qualifiedPercent(key: DerivedKey, percent: number, pattern: string, label: string): string {
+  const stat = DERIVED_ICONS[key].split('tq-derived-')[1]
+  const term = `[tq-icon tq-${pattern.replace('{stat}', stat)}|${label}]`
+  return `${signedPercent(percent)}${isChanceKey(key) ? ' to' : ''} ${term}`
+}
+
 /**
  * One effect, in words, computed from the SAME declaration the resolver
  * reads -- which is the whole reason effects are data. An effect that
@@ -553,55 +562,54 @@ export function describeEffect(effect: ModifierEffect, style: DescriptionStyle):
       // "to Crit" -- the format contract caught it the moment the rule was
       // stated as a property rather than applied by hand.
       const noun = effect.holding === 'item' ? 'item' : 'trait'
+      if (concise) return qualifiedPercent(effect.derived, effect.percentPer, `holdings-{stat}-per-${noun}`, `${DERIVED_LABELS[effect.derived]} per ${noun}`)
       return `${describePercent(effect.derived, effect.percentPer, style)} per ${noun}`
     }
     case 'derivedPercentWhileHealth': {
       const head = describePercent(effect.derived, effect.percent, style)
-      // The band's WORD is the concise form: it is a term the game uses
-      // everywhere, so it needs no gloss once it has been met. Verbose says
-      // where the line actually falls, which is the only place to find out.
-      if (effect.subject === 'target') {
-        // "vs maimed" -- the preposition is the whole difference, and it is
-        // the same word in both styles because there is no shorter way to say
-        // "theirs, not mine" and no reader who could guess it.
-        return concise
-          ? `${head} vs ${effect.band}`
-          : `${head} against ${bandWithArticle(effect.band)} foe (${HEALTH_BAND_BOUNDS[effect.band]})`
+      const target = effect.subject === 'target'
+      const band = effect.band
+      if (concise) {
+        const label = `${DERIVED_LABELS[effect.derived]}${target ? ' vs' : ''} ${band}`
+        if (['maxHitPoints', 'encounterChoices', 'offerChoices'].includes(effect.derived)) {
+          return `${head}${target ? ' vs' : ''} ${band}`
+        }
+        return qualifiedPercent(effect.derived, effect.percent,
+          target ? `target-health-{stat}-vs-${band}` : `own-health-{stat}-while-${band}`, label)
       }
-      return concise ? `${head} ${effect.band}` : `${head} while ${effect.band} (${HEALTH_BAND_BOUNDS[effect.band]})`
+      return target
+        ? `${head} against ${bandWithArticle(band)} foe (${HEALTH_BAND_BOUNDS[band]})`
+        : `${head} while ${band} (${HEALTH_BAND_BOUNDS[band]})`
     }
     case 'derivedPercentOnAction': {
       if (concise) {
-        // The position becomes an ADJECTIVE on the quantity rather than a
-        // trailing clause: "+30% Initial Damage", not "+30% Damage on your
-        // first action of a round".
-        // The "to" of a chance stays in front of the whole thing, so the
-        // adjective sits on the quantity and not between the preposition and
-        // its object: "+40% to Final Hit", never "+40% Final to Hit".
-        return isChanceKey(effect.derived)
-          ? `${signedPercent(effect.percent)} to ${ROUND_POSITION_WORD[effect.position]} ${derivedTerm(effect.derived, style)}`
-          : `${signedPercent(effect.percent)} ${ROUND_POSITION_WORD[effect.position]} ${derivedTerm(effect.derived, style)}`
+        const position = ROUND_POSITION_WORD[effect.position]
+        if (!isChanceKey(effect.derived) && effect.derived !== 'damageMultiplier') {
+          return `${signedPercent(effect.percent)} ${position} ${derivedTerm(effect.derived, style)}`
+        }
+        return qualifiedPercent(effect.derived, effect.percent, `timing-${position.toLowerCase()}-{stat}`,
+          `${position} ${DERIVED_LABELS[effect.derived]}`)
       }
       return `${describePercent(effect.derived, effect.percent, style)} on the ${effect.position} action of a round`
     }
     case 'armorSlot':
-      return concise ? `${effect.amount} Armor` : `${effect.amount} Armor, worn down as it absorbs`
+      return concise ? `${effect.amount} [tq-icon tq-combat-armor|Armor]` : `${effect.amount} Armor, worn down as it absorbs`
     case 'armorRepairAfterCombat':
       return concise
-        ? `${signed(effect.amount)} Mending`
+        ? `${signed(effect.amount)} [tq-icon tq-combat-mending|Mending]`
         : `${signed(effect.amount)} Armor to every item after each fight`
     case 'noDecayingArmor':
-      return concise ? 'no Armor' : 'worn Armor counts for nothing'
+      return concise ? '[tq-icon tq-rules-no-worn-armor|no Armor]' : 'worn Armor counts for nothing'
     case 'naturalArmor':
       return concise
-        ? `${signed(effect.amount)} Natural Armor`
+        ? `${signed(effect.amount)} [tq-icon tq-combat-natural-armor|Natural Armor]`
         : `${signed(effect.amount)} Armor that cannot decay`
     case 'tactic': {
       // The design writes these as "Combo (5)", so the concise form is
       // exactly that -- the six names ARE the vocabulary, and a reader who
       // knows what Combo is needs only the number.
       const figure = `${TACTIC_LABELS[effect.tactic]} (${Math.round(effect.percent * 100)})`
-      return concise ? figure : `${figure}: ${TACTIC_EXPLANATIONS[effect.tactic]}`
+      return concise ? `[tq-icon tq-tactics-${effect.tactic}|${TACTIC_LABELS[effect.tactic]}] (${Math.round(effect.percent * 100)})` : `${figure}: ${TACTIC_EXPLANATIONS[effect.tactic]}`
     }
   }
 }

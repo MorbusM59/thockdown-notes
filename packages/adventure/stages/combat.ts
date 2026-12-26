@@ -71,17 +71,13 @@ import { COMBAT_STAGE_ID, ENCOUNTER_SELECT_STAGE_ID, LOOT_STAGE_ID, WELCOME_STAG
 
 
 /**
- * The four answers, with the SAME glyphs the round's pills use for them: the
- * cell you pressed and the pill it produced are the one vocabulary, so a
- * reader learns each mark once. `fa-wind` on Dodge is the clearest case -- it
- * is "nothing arrives", both as the thing you chose and as the thing that
- * happened.
+ * The action names the choice. The log can show a different outcome, such as a miss.
  */
 const DEFENCE_LABELS: Readonly<Record<Defence, { label: string; icon: string }>> = {
-  dodge: { label: 'Dodge', icon: 'fa-solid fa-wind' },
-  defend: { label: 'Defend', icon: 'fa-solid fa-shield' },
-  flee: { label: 'Flee', icon: 'fa-solid fa-person-running' },
-  tradeBlows: { label: 'Trade Blows', icon: 'fa-solid fa-people-arrows' },
+  dodge: { label: 'Dodge', icon: 'tq-icon tq-derived-dodge' },
+  defend: { label: 'Defend', icon: 'tq-icon tq-combat-defend' },
+  flee: { label: 'Flee', icon: 'tq-icon tq-combat-flee' },
+  tradeBlows: { label: 'Trade Blows', icon: 'tq-icon tq-combat-trade-blows' },
 }
 
 /**
@@ -95,7 +91,7 @@ export function defenceRank(defence: Defence, move: { id: string } | null): numb
   return move ? 1 : 2
 }
 
-const ATTACK_ICON = 'fa-solid fa-gavel'
+const ATTACK_ICON = 'tq-icon tq-combat-attack'
 
 const PREPARE_CHOICE = 'combat:prepare'
 
@@ -908,10 +904,10 @@ function settleFight({ state, before, monster, context }: FightAction, step: Fig
  * over a corpse is the one thing this screen must not say.
  */
 const SETTLED_CELL: Readonly<Record<string, { label: string; icon: string }>> = {
-  monstersDefeated: { label: 'Look it over', icon: 'fa-solid fa-magnifying-glass' },
-  monsterFled: { label: 'Let it go', icon: 'fa-solid fa-person-running' },
-  playerDefeated: { label: 'Darkness', icon: 'fa-solid fa-skull' },
-  playerFled: { label: 'Keep running', icon: 'fa-solid fa-person-running' },
+  monstersDefeated: { label: 'Look it over', icon: 'tq-icon tq-journey-search-remains' },
+  monsterFled: { label: 'Let it go', icon: 'tq-icon tq-combat-enemy-fled' },
+  playerDefeated: { label: 'Darkness', icon: 'tq-icon tq-combat-death' },
+  playerFled: { label: 'Keep running', icon: 'tq-icon tq-combat-player-fled' },
 }
 
 const SETTLE_CHOICE = 'combat:settle'
@@ -1058,7 +1054,7 @@ export const combatStage: StageModule = {
     // No monster, or nobody to roll an action for: the fight cannot proceed
     // and says so with the one cell that gets the player out of it.
     if (!monster) {
-      return { screenKey: 'combat:void', choices: [{ id: 'combat:flee', label: 'Withdraw', icon: 'fa-solid fa-rotate-left' }] }
+      return { screenKey: 'combat:void', choices: [{ id: 'combat:flee', label: 'Withdraw', icon: 'tq-icon tq-combat-withdraw' }] }
     }
 
     const settled = context.profile ? SETTLED_CELL[combatStatus(round, monster, context.profile.derived)] : undefined
@@ -1073,7 +1069,7 @@ export const combatStage: StageModule = {
         screenKey: 'combat:void',
         choices: [
           ...(context.profile ? [{ id: SETTLE_CHOICE, label: 'Fight on', icon: ATTACK_ICON }] : []),
-          { id: 'combat:flee', label: 'Withdraw', icon: 'fa-solid fa-rotate-left' },
+          { id: 'combat:flee', label: 'Withdraw', icon: 'tq-icon tq-combat-withdraw' },
         ],
       }
     }

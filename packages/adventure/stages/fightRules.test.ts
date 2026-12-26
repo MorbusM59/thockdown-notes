@@ -97,7 +97,7 @@ describe('a character\'s fight rules', () => {
   it('Counter swings back at a blow taken on the defensive', () => {
     const answered = (effects: ModifierEffect[]) => SEEDS.some((seed) => lines(
       combatStage.resolve(asked('monster'), 'defence:defend', fighter(effects), seed),
-    ).some((entry) => entry.includes('fa-solid fa-reply|countered')))
+    ).some((entry) => entry.includes('tq-icon tq-tactics-counter|countered')))
     expect(answered([])).toBe(false)
     expect(answered([{ kind: 'tactic', tactic: 'counter', percent: 1 }])).toBe(true)
   })

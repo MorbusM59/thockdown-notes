@@ -117,15 +117,15 @@ describe('charm, as the bar tells it', () => {
         if (!screen || screen.stageId !== 'combat') break
         save = choose(save, screen.choices[0].id, DEPS, NOW).save
         const after = currentScreen(save, DEPS)
-        fired = after?.narration.find((entry) => glyphs(entry).includes(CHARM_ICON) && !isCharmStatus(entry)) ?? null
+        fired = after?.narration.find((entry) => /tq-charms-(doom|confusion|distraction)/.test(entry)) ?? null
       }
       if (fired) break
     }
     expect(fired).not.toBeNull()
     // The MONSTER leads -- its own action was the thing that went wrong for
     // it -- and the mask stands where the action glyph would.
-    expect(glyphs(fired!)[0]).toMatch(/fa-skull|fa-dragon/)
-    expect(glyphs(fired!)[1]).toBe(CHARM_ICON)
+    expect(glyphs(fired!)[0]).toMatch(/tq-enemies-|tq-actors-/)
+    expect(glyphs(fired!)[1]).toMatch(/tq-charms-(doom|confusion|distraction)/)
   })
 
   it('finishes the fight on a Doom, and pays out for it', () => {
@@ -141,7 +141,7 @@ describe('charm, as the bar tells it', () => {
     }
     expect(landed).toBe('loot')
     const spoils = currentScreen(save, DEPS)!
-    expect(spoils.narration.some((entry) => glyphs(entry).includes('fa-solid fa-cross'))).toBe(true)
+    expect(spoils.narration.some((entry) => glyphs(entry).includes('tq-icon tq-combat-slain'))).toBe(true)
   })
 
   it('leaves a fight with no charm in it exactly as it was', () => {

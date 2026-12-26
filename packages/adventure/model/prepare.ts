@@ -50,7 +50,7 @@ import type { CombatMove } from './vectors'
 /** What one point of any stat is worth to a prepared attack. One number, five uses. */
 export const PREPARE_PER_POINT = 0.1
 
-export const PREPARE_ICON = 'fa-solid fa-crosshairs'
+export const PREPARE_ICON = 'tq-icon tq-combat-prepare'
 
 /**
  * What a prepared attack would do, in the words the ring's detail pill shows.

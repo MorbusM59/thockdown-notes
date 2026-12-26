@@ -70,7 +70,7 @@ export const outpostStage: StageModule = {
         ? [{
             id: 'outpost:trader',
             label: 'The trader',
-            icon: 'fa-solid fa-scale-balanced',
+            icon: 'tq-icon tq-journey-trader',
             detail: { title: 'The trader', lines: [`Items, ${MARKET_PRICE} gold each`] },
           }]
         : []),
@@ -78,11 +78,11 @@ export const outpostStage: StageModule = {
         ? [{
             id: 'outpost:oracle',
             label: 'The Oracle',
-            icon: 'fa-solid fa-hat-wizard',
+            icon: 'tq-icon tq-journey-oracle',
             detail: { title: 'The Oracle', lines: [`Traits, ${MARKET_PRICE} motes each`] },
           }]
         : []),
-      { id: 'outpost:camp', label: 'Move to camp', icon: 'fa-solid fa-campground' },
+      { id: 'outpost:camp', label: 'Move to camp', icon: 'tq-icon tq-journey-camp' },
     ],
   }),
 

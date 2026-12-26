@@ -49,8 +49,8 @@ export function swapPreview(context: StageContext, kind: ModifierKind, outgoingI
       entry: joinPills([
         `[${incoming.icon}|Gain ${incoming.name}]`,
         effectsOf(incoming),
-        withDetail('[fa-solid fa-right-to-bracket fa-rotate-90|Gain]', changes),
-        withDetail('[fa-solid fa-right-from-bracket fa-rotate-270|Lose]', changes),
+        withDetail('[tq-icon tq-controls-gain|Gain]', changes),
+        withDetail('[tq-icon tq-controls-lose|Lose]', changes),
         effectsOf(outgoing),
         `[${outgoing.icon}|Lose ${outgoing.name}]`,
       ]),
@@ -115,7 +115,7 @@ export function dropChoices(context: StageContext, kind: ModifierKind, incomingI
     {
       id: DROP_CANCEL,
       label: incoming ? `Leave ${incoming.name}` : 'Leave it',
-      icon: 'fa-solid fa-rotate-left',
+      icon: 'tq-icon tq-controls-back',
       isBack: true,
       detail: { title: 'Change your mind', lines: ['Nothing given up or taken'] },
     },

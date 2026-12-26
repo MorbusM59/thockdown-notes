@@ -41,11 +41,11 @@ export type QuestPage = 'adventure' | 'items' | 'traits' | 'character' | 'progre
 export type QuestFold = 'none' | 'stats' | 'limits'
 
 const LIMIT_ICONS: Readonly<Record<AutoAdvanceScope, string>> = {
-  nothing: 'fa-hand',
-  round: 'fa-rotate',
-  combat: 'fa-khanda',
-  stage: 'fa-door-open',
-  level: 'fa-flag-checkered',
+  nothing: 'tq-icon tq-controls-stop',
+  round: 'tq-icon tq-combat-round',
+  combat: 'tq-icon tq-combat-versus',
+  stage: 'tq-icon tq-journey-press-on',
+  level: 'tq-icon tq-journey-tier',
 }
 
 /** The three things a character is, in the order creation asks them. */
@@ -111,7 +111,7 @@ function ChooseButton({ index, count, label, onChoose, onTake }: {
         onTake()
       }}
     >
-      <span className="fa-solid fa-circle-dot" aria-hidden="true" />
+      <span className="tq-icon tq-controls-choose" aria-hidden="true" />
     </button>
   )
 }
@@ -120,7 +120,7 @@ function ChooseButton({ index, count, label, onChoose, onTake }: {
 function FreePlace({ style, full = false }: { style?: CSSProperties; full?: boolean }) {
   return (
     <button type="button" className={`${CHIP} is-dimmed${full ? ' soundkeeper-dock-full' : ''}`} style={style} aria-label="Free" disabled>
-      <span className="fa-solid fa-ban" aria-hidden="true" />
+      <span className="tq-icon tq-journey-locked" aria-hidden="true" />
     </button>
   )
 }
@@ -195,7 +195,7 @@ export function QuestDock({ status, current, page, onPage, fold, onFold, index, 
           gauge?.action?.onActivate()
         }}
       >
-        <span className={`fa-solid ${icon}`} aria-hidden="true" />
+        <span className={icon} aria-hidden="true" />
       </button>
     )
   }
@@ -210,7 +210,7 @@ export function QuestDock({ status, current, page, onPage, fold, onFold, index, 
         aria-label={`${meter ? `${meter.label}: ${meter.value}. ` : ''}Show the ${opens}`}
         onClick={() => togglePage(opens)}
       >
-        <Figure icon={meter?.icon ?? `fa-solid ${icon}`} value={meter?.value} stacked />
+        <Figure icon={meter?.icon ?? icon} value={meter?.value} stacked />
       </button>
     )
   }
@@ -225,7 +225,7 @@ export function QuestDock({ status, current, page, onPage, fold, onFold, index, 
         aria-label={entry ? `${entry.label}: ${entry.value}` : label}
         onClick={() => toggleMiddle(opens)}
       >
-        <Figure icon={entry?.icon ?? `fa-solid ${icon}`} value={entry?.value} />
+        <Figure icon={entry?.icon ?? icon} value={entry?.value} />
       </button>
     )
   }
@@ -256,7 +256,7 @@ export function QuestDock({ status, current, page, onPage, fold, onFold, index, 
     id: scope,
     label: `Auto play: ${AUTO_ADVANCE_LABELS[scope]}`,
     active: limit === scope,
-    face: <span className={`fa-solid ${LIMIT_ICONS[scope]}`} aria-hidden="true" />,
+    face: <span className={LIMIT_ICONS[scope]} aria-hidden="true" />,
     onPick: () => onLimit(scope),
   }))
   const openChoices = fold === 'stats' ? stats : fold === 'limits' ? limits : []
@@ -269,20 +269,20 @@ export function QuestDock({ status, current, page, onPage, fold, onFold, index, 
   return (
     <div className="soundkeeper-dashboard-dock quest-dock" role="group" aria-label="ThockQuest">
       {bar('fame', 'fame', DOCK.leadSlider)}
-      {spend('fame', 'fa-crown', 'Fame', DOCK.leadTop)}
-      {spend('statPoint', 'fa-star', 'Stat points', DOCK.trailTop)}
+      {spend('fame', 'tq-icon tq-journey-fame', 'Fame', DOCK.leadTop)}
+      {spend('statPoint', 'tq-icon tq-controls-stat-point', 'Stat points', DOCK.trailTop)}
       {bar('statPoint', 'stats', DOCK.trailSlider)}
 
-      {purse('leading', 'fa-coins', 'items', DOCK.leadFull)}
+      {purse('leading', 'tq-icon tq-journey-gold', 'items', DOCK.leadFull)}
       <DockTitle
         title={current?.label ?? status.title}
         detail={[status.identity, current ? `${index + 1}/${count}` : ''].filter(Boolean).join('  ')}
         style={DOCK.title}
         onTap={() => onPage('adventure')}
       />
-      {purse('trailing', 'fa-book', 'traits', DOCK.trailFull)}
+      {purse('trailing', 'tq-icon tq-journey-motes', 'traits', DOCK.trailFull)}
 
-      {chipFold('free', 'armor', 'fa-shield-halved', 'Armor', DOCK.leadChip)}
+      {chipFold('free', 'armor', 'tq-icon tq-combat-armor', 'Armor', DOCK.leadChip)}
       {middle === 'health' ? (
         <div className="soundkeeper-dock-slider" style={DOCK.middle}>
           <CompactScrollbarSlider
@@ -308,7 +308,7 @@ export function QuestDock({ status, current, page, onPage, fold, onFold, index, 
                   id: key,
                   label: plate ? `${label}: ${plate.label}` : `${label}: not chosen yet`,
                   active: false,
-                  face: <span className={plate?.icon ?? 'fa-solid fa-question'} aria-hidden="true" />,
+                  face: <span className={plate?.icon ?? 'tq-icon tq-controls-help'} aria-hidden="true" />,
                   onPick: () => onPage('character'),
                 }}
               />
@@ -316,7 +316,7 @@ export function QuestDock({ status, current, page, onPage, fold, onFold, index, 
           })}
         </div>
       )}
-      {chipFold('vectors', 'tier', 'fa-arrow-up-right-dots', 'Tier', DOCK.trailChip)}
+      {chipFold('vectors', 'tier', 'tq-icon tq-journey-tier', 'Tier', DOCK.trailChip)}
 
       <div className="options-curve-cell options-curve-display soundkeeper-dock-sources" style={DOCK.line}>
         <span>
@@ -334,7 +334,7 @@ export function QuestDock({ status, current, page, onPage, fold, onFold, index, 
         onTake={onConfirm}
       />
       <FreePlace style={DOCK.leadUpper} />
-      {fold === 'limits' ? null : bottomToggle('stats', 'Stats', <span className="fa-solid fa-chart-simple" aria-hidden="true" />, DOCK.leadLower)}
+      {fold === 'limits' ? null : bottomToggle('stats', 'Stats', <span className="tq-icon tq-controls-character" aria-hidden="true" />, DOCK.leadLower)}
       <TapHoldButton
         hold="confirm"
         className="soundkeeper-dock-transport"
@@ -344,10 +344,10 @@ export function QuestDock({ status, current, page, onPage, fold, onFold, index, 
         onTap={onConfirm}
         onHold={auto.onHold}
       >
-        <span className={page === 'adventure' ? current?.icon ?? 'fa-solid fa-play' : 'fa-solid fa-dice-d20'} aria-hidden="true" />
+        <span className={page === 'adventure' ? current?.icon ?? 'tq-icon tq-controls-auto-play' : 'tq-icon tq-journey-adventure'} aria-hidden="true" />
       </TapHoldButton>
       <FreePlace style={DOCK.trailUpper} />
-      {fold === 'stats' ? null : bottomToggle('limits', `Auto play limit: ${AUTO_ADVANCE_LABELS[limit]}`, <span className={`fa-solid ${LIMIT_ICONS[limit]}`} aria-hidden="true" />, DOCK.trailLower)}
+      {fold === 'stats' ? null : bottomToggle('limits', `Auto play limit: ${AUTO_ADVANCE_LABELS[limit]}`, <span className={LIMIT_ICONS[limit]} aria-hidden="true" />, DOCK.trailLower)}
       {fold !== 'none' ? Array.from({ length: DOCK_FOLD_SLOTS }, (_, slot) => {
         const choice = openChoices[slot]
         const style = foldChoice(openToggle, slot)
@@ -361,7 +361,7 @@ export function QuestDock({ status, current, page, onPage, fold, onFold, index, 
         aria-label={page === 'help' ? 'Close help' : 'Help'}
         onClick={() => togglePage('help')}
       >
-        <span className="fa-solid fa-circle-info" aria-hidden="true" />
+        <span className="tq-icon tq-controls-help" aria-hidden="true" />
       </button>
     </div>
   )

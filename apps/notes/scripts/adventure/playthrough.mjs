@@ -50,8 +50,8 @@ async function readChrome(page) {
       identity: document.querySelector('.escape-menu-identity-tab')?.textContent ?? null,
       pills: pills.map((pill) => ({
         label: pill.getAttribute('aria-label'),
-        icons: [...pill.querySelectorAll('span[class*="fa-"]')]
-          .map((glyph) => (glyph.className.match(/fa-[a-z0-9-]+(?!.*fa-)/) ? glyph.className.split(' ')[1] : null))
+        icons: [...pill.querySelectorAll('span.tq-icon, span[class*="fa-"]')]
+          .map((glyph) => (glyph.classList.contains("tq-icon") || glyph.className.match(/fa-[a-z0-9-]+(?!.*fa-)/) ? glyph.className.split(' ')[1] : null))
           .filter(Boolean),
       })),
       cells: [...document.querySelectorAll('.editor-escape-hold-panel-btn')].map((cell) => ({
@@ -59,7 +59,7 @@ async function readChrome(page) {
         // An empty box is what a Font Awesome PRO icon renders as, and it is
         // invisible to every check that reads the class name instead. Its
         // laid-out width: the painted one is 0 while a new screen is dealt.
-        glyphWidth: cell.querySelector('span[class*="fa-"]')?.offsetWidth ?? 0,
+        glyphWidth: cell.querySelector('span.tq-icon, span[class*="fa-"]')?.offsetWidth ?? 0,
       })),
       readouts: [...document.querySelectorAll('.escape-menu-readout')].map((readout) => readout.getAttribute('aria-label')),
     }
@@ -103,7 +103,7 @@ async function main() {
   // design (src/shared/slotOverlay.ts). Matched on the icon rather than on
   // the label, which says three different things depending on what the slot
   // is already holding.
-  const guide = page.locator('button.window-control-btn:has(.fa-graduation-cap), button.window-control-btn:has(.fa-fire)')
+  const guide = page.locator('button.window-control-btn:has(.fa-graduation-cap), button.window-control-btn:has(.tq-journey-adventure)')
   await guide.first().waitFor({ timeout: 30_000 })
   await guide.first().click({ button: 'right' })
   await page.waitForTimeout(900)

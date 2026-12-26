@@ -105,7 +105,7 @@ export const statPointStage: StageModule = {
     const back = {
       id: BACK_CHOICE,
       label: 'Turn back',
-      icon: 'fa-solid fa-rotate-left',
+      icon: 'tq-icon tq-controls-back',
       isBack: true,
       detail: { title: 'Turn back', lines: ['Nothing is spent'] },
     }

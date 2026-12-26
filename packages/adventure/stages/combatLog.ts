@@ -26,11 +26,6 @@
 // round's worth of history, oldest at the right -- the fight so far, not the
 // fight ever, which no bar could hold.
 //
-// Every icon here is a `'fa-solid fa-...'` string LITERAL because
-// content/icons.contract.test.ts parses these sources for that shape: a Pro
-// icon renders as an empty box rather than failing, and two have shipped that
-// way already.
-
 import type { Blow, BlowMath, Defence, RoundState } from '../model/combat'
 import { monsterActionsLeft, playerActionsLeft } from '../model/combat'
 import type { Monster } from '../model/monsters'
@@ -41,40 +36,40 @@ import { CHARM_ICON, type CharmEffect } from '../model/charm'
 import { PREPARE_ICON } from '../model/prepare'
 import type { DerivedStats } from '../model/stats'
 
-const PLAYER = 'fa-solid fa-user-shield'
-const MONSTER = 'fa-solid fa-skull'
+const PLAYER = 'tq-icon tq-actors-player'
+const MONSTER = 'tq-icon tq-actors-monster'
 /** A boss is not a bigger skull. It is a different thing arriving. */
-const BOSS = 'fa-solid fa-dragon'
+const BOSS = 'tq-icon tq-actors-boss'
 /**
  * A BLOW THAT ARRIVED, and a blow that arrived HARD. Two marks rather than
  * one: a crit is the thing a whole build can be about, and a reader scanning
  * the log for how a fight went should be able to see them without reading the
  * figures. The burst is the rarer of the two and so keeps the louder glyph.
  */
-const LANDED = 'fa-solid fa-gavel'
-const CRIT = 'fa-solid fa-burst'
+const LANDED = 'tq-icon tq-combat-landed-blow'
+const CRIT = 'tq-icon tq-derived-crit'
 
 /** Which of the two a blow earned. A blow that is not a crit is an ordinary hit. */
 function landedIcon(blow: Blow | null): string {
   return blow?.crit === true ? CRIT : LANDED
 }
-/** Nothing arrived: a miss, a dodge, a blow turned aside. */
-const NOTHING = 'fa-solid fa-wind'
-const DEFENDED = 'fa-solid fa-shield'
-const FLED = 'fa-solid fa-person-running'
+const DODGE = 'tq-icon tq-derived-dodge'
+const MISS = 'tq-icon tq-combat-miss'
+const DEFENDED = 'tq-icon tq-combat-defend'
+const FLED = 'tq-icon tq-combat-flee'
 /** Somebody died. Not a hit -- hits have their own glyph. */
-const KILLED = 'fa-solid fa-cross'
-const ACTIONS = 'fa-solid fa-bolt'
-const HEALTH = 'fa-solid fa-heart'
+const KILLED = 'tq-icon tq-combat-slain'
+const ACTIONS = 'tq-icon tq-derived-actions'
+const HEALTH = 'tq-icon tq-derived-health'
 /** The clash the round's two sides are mirrored around. */
-const VERSUS = 'fa-solid fa-explosion'
+const VERSUS = 'tq-icon tq-combat-versus'
 export const ENCOUNTER_INTRO = '*It has seen you.*'
 
 /** Keep the shared saved log intact for hosts without persistent combat readouts. */
 export function desktopCombatLog(lines: readonly string[], round: string): string[] {
   const versus = icon(VERSUS, 'versus')
   return lines.filter(line => !line.endsWith(ENCOUNTER_INTRO))
-    .map(line => line.includes(versus) ? `${icon('fa-solid fa-flag', 'Round')} **${round}**` : line)
+    .map(line => line.includes(versus) || line.includes('[fa-solid fa-explosion|versus]') ? `${icon('tq-icon tq-combat-round', 'Round')} **${round}**` : line)
 }
 
 
@@ -89,7 +84,9 @@ function figure(value: number): string {
 }
 
 export function monsterIcon(monster: Monster): string {
-  return monster.type === 'miniBoss' || monster.type === 'boss' ? BOSS : MONSTER
+  if (monster.speciesIcon) return monster.speciesIcon
+  if (monster.type === 'miniBoss') return 'tq-icon tq-actors-mini-boss'
+  return monster.type === 'boss' ? BOSS : MONSTER
 }
 
 /**
@@ -106,24 +103,25 @@ export function monsterIcon(monster: Monster): string {
  * never "it blocked you".
  */
 function playerActionIcon(action: 'attack' | Defence, blow: Blow | null, escaped: boolean): { icon: string; word: string } {
+  if (blow?.dodged) return { icon: DODGE, word: 'was dodged' }
   const landed = blow?.hit === true
   switch (action) {
     case 'attack':
-      return landed ? { icon: landedIcon(blow), word: 'hit' } : { icon: NOTHING, word: 'missed' }
+      return landed ? { icon: landedIcon(blow), word: 'hit' } : { icon: MISS, word: 'missed' }
     case 'defend':
       // The words read from the ATTACKER, because the pill does: the monster
       // is the subject on every one of these and the player's choice is the
       // verb's shape. "it blocked you" said the opposite of what happened.
       // When the monster misses, the defence still owns the pill -- the miss is
       // in the word slot instead of a number in the damage slot.
-      return landed ? { icon: DEFENDED, word: 'got through' } : { icon: DEFENDED, word: 'missed' }
+      return landed ? { icon: DEFENDED, word: 'got through' } : { icon: MISS, word: 'missed' }
     case 'dodge':
-      return { icon: NOTHING, word: 'was dodged' }
+      return { icon: DODGE, word: 'was dodged' }
     case 'tradeBlows':
       return { icon: landedIcon(blow), word: 'hit' }
     case 'flee':
       if (escaped) return { icon: FLED, word: 'lost' }
-      return landed ? { icon: landedIcon(blow), word: 'caught' } : { icon: NOTHING, word: 'missed' }
+      return landed ? { icon: landedIcon(blow), word: 'caught' } : { icon: MISS, word: 'missed' }
   }
 }
 
@@ -271,9 +269,9 @@ export function monsterBlowEvent(
 }
 
 /** The other side answering: what follows this arrow went back at the attacker. */
-const REPLY = 'fa-solid fa-reply'
+const REPLY = 'tq-icon tq-tactics-counter'
 /** Thorns' own mark: armour that stopped a blow throwing part of it back. */
-const THORNS = 'fa-solid fa-reply-all'
+const THORNS = 'tq-icon tq-tactics-thorns'
 
 /**
  * THE COUNTER STRUCK BACK, in the entry of the action it answers.
@@ -288,7 +286,7 @@ export function counterEvent(blow: Blow, moveName?: string): string {
   const reply = { icon: REPLY, word: 'countered' }
   return blow.hit
     ? event(reply, blow.damage, detail)
-    : withDetail(`${icon(REPLY, 'counter')} ${icon(NOTHING, 'missed')}`, detail)
+    : withDetail(`${icon(REPLY, 'counter')} ${icon(MISS, 'missed')}`, detail)
 }
 
 /**
@@ -345,7 +343,7 @@ export function spellEvent(spell: Spell, damage: number | null, detail: readonly
 }
 
 /** Poison's own mark. One glyph for both directions; the entry says which. */
-const POISON = 'fa-solid fa-skull-crossbones'
+const POISON = 'tq-icon tq-tactics-poison'
 
 /**
  * POISON BITING when the round turns over. `source` is who LAID it, so a
@@ -388,7 +386,7 @@ export function charmStatusPill(effects: readonly CharmEffect[], checkChance: nu
  * monster did to itself, and a doom closes as every death does (`fatalEntry`).
  */
 export function charmEntry(effect: CharmEffect, monster: Monster, damage: number, roll: Roll): string {
-  const mask = { icon: CHARM_ICON, word: effect.name }
+  const mask = { icon: effect.icon, word: effect.name }
   const detail = [rollLine('Charm', roll)!, effect.line]
   switch (effect.outcome) {
     case 'lostAction':
@@ -412,7 +410,7 @@ export function prepareEvent(detail: readonly string[] = []): string {
  * side. ONE glyph for all of them, because they are one thing happening.
  * `isReply` where the side that was attacked took them from the attacker.
  */
-export const STUN_ICON = 'fa-solid fa-ban'
+export const STUN_ICON = 'tq-icon tq-combat-stun'
 
 export function stunEvent(loser: Side, taken: number, roundOver: boolean, isReply = false): string {
   const glyph = icon(STUN_ICON, roundOver ? 'ended the round' : 'stunned')

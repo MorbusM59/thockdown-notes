@@ -64,9 +64,9 @@ export const welcomeStage: StageModule = {
 
     return {
       choices: [
-        { id: CHOICE.start, label: 'Start new adventure', icon: 'fa-solid fa-flag' },
+        { id: CHOICE.start, label: 'Start new adventure', icon: 'tq-icon tq-journey-start' },
         ...(resumable
-          ? [{ id: CHOICE.continue, label: 'Continue previous adventure', icon: 'fa-solid fa-play' }]
+          ? [{ id: CHOICE.continue, label: 'Continue previous adventure', icon: 'tq-icon tq-controls-continue' }]
           : []),
         // THE SETTINGS CELL IS GONE, and so is the stage behind it. It held
         // one choice -- a difficulty preset out of four -- and that is a
@@ -74,7 +74,7 @@ export const welcomeStage: StageModule = {
         // (model/difficulty.ts). Two ways to set one number is the overlap
         // the vectors were separated to end, and a screen inside the game
         // could not show a continuous value anyway.
-        { id: CHOICE.leave, label: 'Leave the game', icon: 'fa-solid fa-xmark' },
+        { id: CHOICE.leave, label: 'Leave the game', icon: 'tq-icon tq-controls-leave-game' },
       ],
     }
   },

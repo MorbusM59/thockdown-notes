@@ -24,7 +24,7 @@
 // somewhere ahead, so a stray asterisk stays a stray asterisk instead of
 // italicising the rest of the line.
 //
-// AN ICON CARRIES ITS OWN WORD -- `[fa-solid fa-burst|hit]` -- and the parser
+// AN ICON CARRIES ITS OWN WORD -- `[tq-icon tq-combat-landed-blow|hit]` -- and the parser
 // will not open one without the pipe. A glyph is nothing to a screen reader,
 // and the alternative to writing the word beside it is a table here mapping
 // every icon the game might ever use to a noun: the same hand-maintained
@@ -32,7 +32,7 @@
 // are each a standing complaint about. The author of the pill knows the word;
 // nobody downstream does.
 //
-// The word may be EMPTY -- `[fa-solid fa-left-long|]` -- and that is a
+// The word may be EMPTY -- `[tq-icon tq-controls-back|]` -- and that is a
 // DECISION rather than an omission, in the same spirit as a control declaring
 // `data-secondary-press="none"`: the second half of a mirrored pair of arrows
 // adds nothing a reader needs to hear, and saying so is not the same as
@@ -61,8 +61,8 @@ export type NarrationSpan =
   | { kind: 'text'; text: string; bold: boolean; italic: boolean }
   | { kind: 'icon'; icon: string; label: string }
 
-/** `[fa-solid fa-burst|hit]`: icon classes, a pipe, and what it means. */
-const ICON_PATTERN = /^(fa-[a-z0-9- ]+|tq-stat tq-[a-z]+)\|([^\]]*)$/
+/** `[tq-icon tq-combat-landed-blow|hit]`: icon classes, a pipe, and what it means. */
+const ICON_PATTERN = /^(fa-[a-z0-9- ]+|tq-stat tq-[a-z]+|tq-icon tq-[a-z0-9-]+)\|([^\]]*)$/
 
 export function parseNarration(text: string): NarrationSpan[] {
   const spans: NarrationSpan[] = []

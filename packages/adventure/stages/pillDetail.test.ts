@@ -119,7 +119,7 @@ describe('what a pill says when you hover it', () => {
       if (plague && pressed.id === 'spell:plague') {
         // Not always the head: cast on a round's last action, the next round's
         // pill is ahead of it, and so is its first bite.
-        const landed = currentScreen(save, DEPS)!.narration.filter((entry) => entry.includes('fa-disease')).pop()
+        const landed = currentScreen(save, DEPS)!.narration.filter((entry) => entry.includes('tq-spells-plague')).pop()
         expect(landed).toBeDefined()
         applied = detailOf(landed!)
         // No number on the pill itself.
@@ -127,7 +127,7 @@ describe('what a pill says when you hover it', () => {
         expect(applied.some((row) => row.includes('stack(s)'))).toBe(true)
         continue
       }
-      const tick = currentScreen(save, DEPS)?.narration.find((entry) => entry.includes('fa-disease') && /\*\*\d+\*\*/.test(entry))
+      const tick = currentScreen(save, DEPS)?.narration.find((entry) => entry.includes('tq-spells-plague') && /\*\*\d+\*\*/.test(entry))
       if (applied && tick) bit = detailOf(tick)
     }
     expect(applied).not.toBeNull()
@@ -144,7 +144,7 @@ describe('what a pill says when you hover it', () => {
       // two happens to be on the bar and then asserts the wrong detail
       // against it. The fired one is checked on its own terms below.
       const status = currentScreen(save, DEPS)!.narration
-        .find((entry) => entry.includes('fa-masks-theater') && !entry.includes('fa-skull'))
+        .find((entry) => entry.includes('tq-charms-charm'))
       if (status) {
         expect(detailOf(status).some((row) => /^Each of its actions: \d+% to be taken$/.test(row))).toBe(true)
       }
@@ -153,7 +153,7 @@ describe('what a pill says when you hover it', () => {
         if (!screen || screen.stageId !== 'combat') break
         save = choose(save, screen.choices[0].id, DEPS, NOW).save
         const fired = currentScreen(save, DEPS)?.narration
-          .find((entry) => entry.includes('fa-masks-theater') && entry.includes('fa-skull'))
+          .find((entry) => /tq-charms-(doom|confusion|distraction)/.test(entry))
         if (!fired) continue
         expect(detailOf(fired)[0]).toMatch(/^Charm: \d+\|\d+$/)
         return
@@ -175,7 +175,7 @@ describe('what a pill says when you hover it', () => {
         for (const entry of screen.narration) {
           // The status pill's words ARE its numbers, and a line of prose is
           // not a pill of glyphs at all.
-          if (entry.includes('fa-explosion') || !entry.includes('[')) continue
+          if (entry.includes('tq-combat-versus') || !entry.includes('[')) continue
           expect(detailOf(entry).length).toBeGreaterThan(0)
           checked += 1
         }
@@ -229,7 +229,7 @@ describe('the damage line shows the band it was drawn from', () => {
         // The PLAYER's own blow: the monster has its own Perception and its
         // own band, so only a pill the player is the subject of says anything
         // about theirs.
-        if (!head.startsWith('[fa-solid fa-user-shield')) continue
+        if (!head.startsWith('[tq-icon tq-actors-player')) continue
         const damage = detailOf(head).find((row) => row.startsWith('Damage:'))
         if (!damage) continue
         expect(damage).not.toContain('best of')

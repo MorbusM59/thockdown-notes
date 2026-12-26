@@ -67,7 +67,7 @@
   line-height: 1.2;
   text-align: left;
 }
-.quest-text-button > .fa-solid {
+.quest-text-button > .tq-icon {
   flex: none;
   width: 1.25em;
   text-align: center;
@@ -129,5 +129,5 @@
   font-size: calc(var(--canonical-scroll-thickness) * 0.5);
 }
 .quest-track-stop > .thockdown-scroll-thumb { top: 0; bottom: 0; }
-.quest-track-stop > .fa-solid { position: relative; }
-.quest-track-stop.is-ahead > .fa-solid { opacity: var(--opacity-dimmed); }
+.quest-track-stop > .tq-icon { position: relative; }
+.quest-track-stop.is-ahead > .tq-icon { opacity: var(--opacity-dimmed); }

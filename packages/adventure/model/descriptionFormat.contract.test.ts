@@ -186,7 +186,7 @@ describe('a percentage of a chance', () => {
       for (const move of combatClass.moves) {
         const strikes = move.strikes ?? 1
         if (strikes <= 1) continue
-        const lines = describeMove(move, 'concise')
+        const lines = describeMove(move, 'concise').map(line => narrationText(parseNarration(line)))
         expect(lines, move.id).toContain(`Split (${strikes})`)
         expect(lines.some((line) => /^\d+% Damage$/.test(line)), move.id).toBe(true)
         expect(lines.join(' '), move.id).not.toContain('x')

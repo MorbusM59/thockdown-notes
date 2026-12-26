@@ -52,6 +52,7 @@ export { MONSTER_TYPES, MONSTER_TYPE_CHARISMA_RESISTANCE, type MonsterType } fro
 export interface Monster {
   buildId: string
   speciesId: string
+  speciesIcon?: string
   classId: string
   type: MonsterType
   /** What the four vectors add up to, before anything is derived. */
@@ -165,7 +166,7 @@ export function speciesModifier(species: Species | null): Modifier | null {
  */
 export function regionHazardModifier(hazard: RegionHazard | null | undefined): Modifier | null {
   if (!hazard) return null
-  return { id: `hazard:${hazard.name}`, kind: 'trait', name: hazard.name, icon: 'fa-solid fa-triangle-exclamation', effects: hazard.effects }
+  return { id: `hazard:${hazard.name}`, kind: 'trait', name: hazard.name, icon: hazard.icon ?? 'tq-icon tq-rules-hazard', effects: hazard.effects }
 }
 
 /**
@@ -283,6 +284,7 @@ export function buildMonster(options: {
   }
   return {
     buildId: options.build?.id ?? '',
+    speciesIcon: options.species?.icon,
     speciesId: options.species?.id ?? '',
     classId: options.combatClass?.id ?? '',
     type: options.type,

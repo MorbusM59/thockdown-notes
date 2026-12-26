@@ -1,5 +1,4 @@
 // verify: reads-repository (scripts/verify.mjs, "what a test reads from disk")
-import { existsSync } from 'node:fs'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 
@@ -7,31 +6,14 @@ import { readdirSync, readFileSync } from 'node:fs'
 
 import { parseNarration } from '@thockdown/interaction/escapeMenu/narrationMarkup'
 import { STAT_ICONS, STAT_KEYS, STAT_LABELS, statTerm } from '../model/stats'
-import { THOCKQUEST } from './thockquest'
-import { createRequire } from 'node:module'
+import { describeEffect } from '../model/modifiers'
+import { describeMove } from '../model/moves'
+import { THOCKQUEST, catalogFor } from './index'
 import { fileURLToPath } from 'node:url'
 
-/**
- * Every Font Awesome class the adventure names has to exist in the FREE set
- * this app ships. `fa-solid fa-swords` is Pro, and a Pro icon does not fail:
- * it renders as an EMPTY BOX in the ring, which reads as a rendering fault
- * rather than as a missing dependency. Two of them shipped that way already
- * (`fa-lips` for charisma, and this one), which is why the check is a test
- * and not a habit.
- *
- * Read off the shipped package rather than a list, so it cannot go stale.
- */
-const SOLID = path.join(
-  path.dirname(createRequire(import.meta.url).resolve('@fortawesome/fontawesome-free/package.json')),
-  'svgs/solid',
-)
-// The package's own folder, whichever directory the tests are run from.
-const PACKAGE = fileURLToPath(new URL('..', import.meta.url))
-
-function nameOf(iconClass: string): string | null {
-  const match = /fa-([a-z0-9-]+)\s*$/.exec(iconClass.trim())
-  return match ? match[1] : null
-}
+const PACKAGE = fileURLToPath(new URL('../', import.meta.url))
+const icons = path.join(PACKAGE, 'icons')
+const keys = readdirSync(icons).filter(file => file.endsWith('.svg')).map(file => file.slice(0, -4)).sort()
 
 /** Every non-test source under a directory, however deep. */
 function sourcesUnder(dir: string): string[] {
@@ -65,51 +47,40 @@ function collectIcons(): { icon: string; where: string }[] {
 
 describe('every icon the adventure names', () => {
   it.each(STAT_KEYS)('ships the %s initial and preserves its name in narration', (key) => {
-    const css = readFileSync(path.join(PACKAGE, 'statIcons/icons.css'), 'utf8')
-    expect(css).toContain(`.tq-${key} { --tq-stat-icon: url('./${key}.svg'); }`)
-    expect(existsSync(path.join(PACKAGE, 'statIcons', key + '.svg'))).toBe(true)
-    expect(STAT_ICONS[key]).toBe(`tq-stat tq-${key}`)
+    expect(STAT_ICONS[key]).toBe(`tq-icon tq-stats-${key}`)
     expect(parseNarration(statTerm(key, 'concise'))).toEqual([
       { kind: 'icon', icon: STAT_ICONS[key], label: STAT_LABELS[key] },
     ])
   })
 
-
-  it('exists in the free set that ships', () => {
-    const missing = collectIcons()
-      .filter(({ icon }) => {
-        const name = nameOf(icon)
-        return name === null || !existsSync(path.join(SOLID, `${name}.svg`))
-      })
-      .map(({ icon, where }) => `${where}: ${icon}`)
-    expect(missing).toEqual([])
+  it('keeps the catalog, masks and assets in one-to-one correspondence', () => {
+    const css = readFileSync(path.join(icons, 'icons.css'), 'utf8')
+    const doc = readFileSync(path.join(PACKAGE, '../../docs/thockquest-icons.md'), 'utf8')
+    expect([...css.matchAll(/\.tq-([a-z0-9-]+) \{ --tq-icon: url\('\.\/\1\.svg\?inline'\);/g)].map(m => m[1]).sort()).toEqual(keys)
+    expect([...doc.matchAll(/src="\.\.\/packages\/adventure\/icons\/([a-z0-9-]+)\.svg".*?`\1`/g)].map(m => m[1]).sort()).toEqual(keys)
+    for (const key of keys) {
+      const svg = readFileSync(path.join(icons, key + '.svg'), 'utf8')
+      expect(svg, key).toContain('viewBox="0 0 120 110"')
+      expect(svg, key).toContain('currentColor')
+    }
   })
 
-  it('covers every icon the MODULE names inline, wherever in it they live', () => {
-    // Stages write their icons into `present` rather than into content, so a
-    // scan of content alone would have missed `fa-swords` -- the one that
-    // actually shipped as an empty box. The sources are parsed for the same
-    // reason pressTracking.contract.test.ts parses JSX: a hand-kept list of
-    // where icons live is the drift hazard the check exists to remove.
-    //
-    // It scanned `stages/` ALONE at first, which was a list of where icons
-    // live wearing a different hat -- and it went stale the moment the spell
-    // table and the charm effects put six new glyphs in `model/`. The whole
-    // module is walked now, so a glyph named in a file nobody thought of is
-    // still checked.
-    const missing: string[] = []
-    for (const file of sourcesUnder(PACKAGE)) {
-      const source = readFileSync(file, 'utf8')
-      // Unquoted on purpose: an icon also appears inside a narration token
-      // (`[fa-solid fa-burst|hit]`, see escapeMenu/narrationMarkup.ts), which
-      // is built in a template literal and would slip past a pattern that
-      // insisted on its own quotes. A false positive here would be a comment
-      // naming a real free icon, which costs nothing.
-      for (const match of source.matchAll(/fa-(?:solid|regular|brands) (fa-[a-z0-9-]+)/g)) {
-        const name = match[1].slice('fa-'.length)
-        if (!existsSync(path.join(SOLID, `${name}.svg`))) missing.push(`${path.relative(PACKAGE, file)}: ${match[0]}`)
+  it('resolves content and inline narration to shipped assets', () => {
+    const classes = new Set(keys.map(key => 'tq-icon tq-' + key))
+    for (const { icon, where } of collectIcons()) expect(classes.has(icon), where + ': ' + icon).toBe(true)
+    const lines = [
+      ...[...catalogFor(THOCKQUEST, 1234).values(), ...THOCKQUEST.species, ...THOCKQUEST.regions.map(r => r.hazard)]
+        .flatMap(row => row.effects.map(effect => describeEffect(effect, 'concise'))),
+      ...THOCKQUEST.combatClasses.flatMap(cls => cls.moves.flatMap(move => describeMove(move, 'concise'))),
+    ]
+    for (const line of lines) {
+      for (const span of parseNarration(line)) {
+        if (span.kind === 'icon') expect(classes.has(span.icon), line).toBe(true)
       }
     }
-    expect(missing).toEqual([])
+    for (const file of sourcesUnder(PACKAGE)) {
+      const source = readFileSync(file, 'utf8')
+      for (const [icon] of source.matchAll(/tq-icon tq-[a-z0-9-]+(?=['"|`])/g)) expect(classes.has(icon), file + ': ' + icon).toBe(true)
+    }
   })
 })

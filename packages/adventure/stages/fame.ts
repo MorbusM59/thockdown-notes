@@ -130,7 +130,7 @@ export const fameStage: StageModule = {
     const back = {
       id: BACK_CHOICE,
       label: 'Turn back',
-      icon: 'fa-solid fa-rotate-left',
+      icon: 'tq-icon tq-controls-back',
       isBack: true,
       detail: game
         ? {

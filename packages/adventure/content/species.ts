@@ -30,7 +30,7 @@ export const SPECIES: readonly Species[] = [
   {
     id: 'masurian',
     name: 'Masurian',
-    icon: 'fa-solid fa-chess-rook',
+    icon: 'tq-icon tq-peoples-masurian',
     playable: true,
     effects: [
       // Builders and besiegers: they carry their walls with them.
@@ -42,7 +42,7 @@ export const SPECIES: readonly Species[] = [
   {
     id: 'davalian',
     name: 'Davalian',
-    icon: 'fa-solid fa-dove',
+    icon: 'tq-icon tq-peoples-davalian',
     playable: true,
     effects: [
       // Duellists. Everything happens in the first exchange or not at all.
@@ -54,7 +54,7 @@ export const SPECIES: readonly Species[] = [
   {
     id: 'mertok',
     name: 'Mertok',
-    icon: 'fa-solid fa-hand-fist',
+    icon: 'tq-icon tq-peoples-mertok',
     playable: true,
     effects: [
       // They do not wear armour; they are armour, and they are worse for it
@@ -68,7 +68,7 @@ export const SPECIES: readonly Species[] = [
   {
     id: 'ysmari',
     name: 'Ysmari',
-    icon: 'fa-solid fa-moon',
+    icon: 'tq-icon tq-peoples-ysmari',
     playable: true,
     effects: [
       // Scholars of the long game: everything they own makes them sharper.
@@ -80,7 +80,7 @@ export const SPECIES: readonly Species[] = [
   {
     id: 'korrun',
     name: 'Korrun',
-    icon: 'fa-solid fa-fire',
+    icon: 'tq-icon tq-peoples-korrun',
     playable: true,
     effects: [
       // Cornered is where they want to be, and they never quite manage to be
@@ -93,7 +93,7 @@ export const SPECIES: readonly Species[] = [
   {
     id: 'thessil',
     name: 'Thessil',
-    icon: 'fa-solid fa-clover',
+    icon: 'tq-icon tq-peoples-thessil',
     playable: true,
     effects: [
       // Fortune's own, and fortune is a late-round thing: the last action of
@@ -108,7 +108,7 @@ export const SPECIES: readonly Species[] = [
   {
     id: 'brannoch',
     name: 'Brannoch',
-    icon: 'fa-solid fa-hammer',
+    icon: 'tq-icon tq-peoples-brannoch',
     playable: true,
     effects: [
       // Smiths. What they carry lasts, and they mend it between fights.
@@ -124,7 +124,7 @@ export const SPECIES: readonly Species[] = [
   {
     id: 'saoric',
     name: 'Saoric',
-    icon: 'fa-solid fa-wind',
+    icon: 'tq-icon tq-peoples-saoric',
     playable: true,
     effects: [
       // They act more often than anyone and each act is worth less.
@@ -136,7 +136,7 @@ export const SPECIES: readonly Species[] = [
   {
     id: 'velkar',
     name: 'Velkar',
-    icon: 'fa-solid fa-eye',
+    icon: 'tq-icon tq-peoples-velkar',
     playable: true,
     effects: [
       // They see what is coming and what is worth taking.
@@ -155,7 +155,7 @@ export const SPECIES: readonly Species[] = [
   {
     id: 'goblin',
     name: 'Goblin',
-    icon: 'fa-solid fa-child-reaching',
+    icon: 'tq-icon tq-enemies-goblin',
     encounterPool: 'humanoids',
     effects: [
       { kind: 'derivedPercent', derived: 'actionsPerRound', percent: 0.5 },
@@ -166,7 +166,7 @@ export const SPECIES: readonly Species[] = [
   {
     id: 'orc',
     name: 'Orc',
-    icon: 'fa-solid fa-hand-fist',
+    icon: 'tq-icon tq-enemies-orc',
     encounterPool: 'humanoids',
     effects: [
       { kind: 'derivedPercent', derived: 'damageMultiplier', percent: 0.4 },
@@ -177,7 +177,7 @@ export const SPECIES: readonly Species[] = [
   {
     id: 'wolf',
     name: 'Wolf',
-    icon: 'fa-solid fa-paw',
+    icon: 'tq-icon tq-enemies-wolf',
     encounterPool: 'beasts',
     effects: [
       { kind: 'derivedPercentOnAction', derived: 'damageMultiplier', percent: 0.6, position: 'first' },
@@ -191,7 +191,7 @@ export const SPECIES: readonly Species[] = [
   {
     id: 'bear',
     name: 'Bear',
-    icon: 'fa-solid fa-otter',
+    icon: 'tq-icon tq-enemies-bear',
     encounterPool: 'beasts',
     effects: [
       { kind: 'derivedPercent', derived: 'maxHitPoints', percent: 0.5 },
@@ -202,7 +202,7 @@ export const SPECIES: readonly Species[] = [
   {
     id: 'spider',
     name: 'Spider',
-    icon: 'fa-solid fa-spider',
+    icon: 'tq-icon tq-enemies-spider',
     encounterPool: 'beasts',
     effects: [
       { kind: 'derivedPercent', derived: 'hitChance', percent: 0.3 },
@@ -213,7 +213,7 @@ export const SPECIES: readonly Species[] = [
   {
     id: 'troll',
     name: 'Troll',
-    icon: 'fa-solid fa-hill-rockslide',
+    icon: 'tq-icon tq-enemies-troll',
     encounterPool: 'humanoids',
     effects: [
       { kind: 'derivedPercent', derived: 'maxHitPoints', percent: 0.8 },
@@ -224,7 +224,7 @@ export const SPECIES: readonly Species[] = [
   {
     id: 'wraith',
     name: 'Wraith',
-    icon: 'fa-solid fa-ghost',
+    icon: 'tq-icon tq-enemies-wraith',
     encounterPool: 'undead',
     effects: [
       // Nothing to hit and nothing to armour.
@@ -236,7 +236,7 @@ export const SPECIES: readonly Species[] = [
   {
     id: 'kobold',
     name: 'Kobold',
-    icon: 'fa-solid fa-user-ninja',
+    icon: 'tq-icon tq-enemies-kobold',
     encounterPool: 'humanoids',
     effects: [
       { kind: 'derivedPercent', derived: 'actionsPerRound', percent: 0.25 },
@@ -247,7 +247,7 @@ export const SPECIES: readonly Species[] = [
   {
     id: 'harpy',
     name: 'Harpy',
-    icon: 'fa-solid fa-crow',
+    icon: 'tq-icon tq-enemies-harpy',
     encounterPool: 'beasts',
     effects: [
       { kind: 'derivedPercent', derived: 'dodgeChance', percent: 0.3 },
@@ -258,7 +258,7 @@ export const SPECIES: readonly Species[] = [
   {
     id: 'ogre',
     name: 'Ogre',
-    icon: 'fa-solid fa-hammer',
+    icon: 'tq-icon tq-enemies-ogre',
     encounterPool: 'humanoids',
     effects: [
       { kind: 'derivedPercent', derived: 'damageMultiplier', percent: 0.9 },
@@ -270,7 +270,7 @@ export const SPECIES: readonly Species[] = [
   {
     id: 'imp',
     name: 'Imp',
-    icon: 'fa-solid fa-fire-flame-simple',
+    icon: 'tq-icon tq-enemies-imp',
     encounterPool: 'spirits',
     effects: [
       { kind: 'derivedPercent', derived: 'actionsPerRound', percent: 0.75 },
@@ -281,7 +281,7 @@ export const SPECIES: readonly Species[] = [
   {
     id: 'serpent',
     name: 'Serpent',
-    icon: 'fa-solid fa-staff-snake',
+    icon: 'tq-icon tq-enemies-serpent',
     encounterPool: 'beasts',
     effects: [
       { kind: 'derivedPercent', derived: 'critChance', percent: 0.45 },
@@ -293,7 +293,7 @@ export const SPECIES: readonly Species[] = [
   {
     id: 'golem',
     name: 'Golem',
-    icon: 'fa-solid fa-cubes-stacked',
+    icon: 'tq-icon tq-enemies-golem',
     encounterPool: 'constructs',
     effects: [
       { kind: 'naturalArmor', amount: 5 },
@@ -305,7 +305,7 @@ export const SPECIES: readonly Species[] = [
   {
     id: 'ghoul',
     name: 'Ghoul',
-    icon: 'fa-solid fa-skull-crossbones',
+    icon: 'tq-icon tq-enemies-ghoul',
     encounterPool: 'undead',
     effects: [
       { kind: 'derivedPercentWhileHealth', derived: 'damageMultiplier', percent: 0.8, band: 'injured', subject: 'self' },
@@ -316,7 +316,7 @@ export const SPECIES: readonly Species[] = [
   {
     id: 'boar',
     name: 'Boar',
-    icon: 'fa-solid fa-hippo',
+    icon: 'tq-icon tq-enemies-boar',
     encounterPool: 'beasts',
     effects: [
       { kind: 'derivedPercentOnAction', derived: 'damageMultiplier', percent: 1.2, position: 'first' },
@@ -327,7 +327,7 @@ export const SPECIES: readonly Species[] = [
   {
     id: 'drake',
     name: 'Drake',
-    icon: 'fa-solid fa-dragon',
+    icon: 'tq-icon tq-enemies-drake',
     encounterPool: 'beasts',
     effects: [
       { kind: 'derivedPercent', derived: 'damageMultiplier', percent: 0.5 },
@@ -339,7 +339,7 @@ export const SPECIES: readonly Species[] = [
   {
     id: 'basilisk',
     name: 'Basilisk',
-    icon: 'fa-solid fa-eye',
+    icon: 'tq-icon tq-enemies-basilisk',
     encounterPool: 'aberrations',
     effects: [
       { kind: 'derivedPercent', derived: 'hitChance', percent: 0.5 },
@@ -350,7 +350,7 @@ export const SPECIES: readonly Species[] = [
   {
     id: 'gargoyle',
     name: 'Gargoyle',
-    icon: 'fa-solid fa-chess-rook',
+    icon: 'tq-icon tq-enemies-gargoyle',
     encounterPool: 'constructs',
     effects: [
       { kind: 'naturalArmor', amount: 4 },
@@ -362,7 +362,7 @@ export const SPECIES: readonly Species[] = [
   {
     id: 'slime',
     name: 'Slime',
-    icon: 'fa-solid fa-droplet',
+    icon: 'tq-icon tq-enemies-slime',
     encounterPool: 'aberrations',
     effects: [
       // Nothing to cut, and nothing much to hit you with.
@@ -374,7 +374,7 @@ export const SPECIES: readonly Species[] = [
   {
     id: 'manticore',
     name: 'Manticore',
-    icon: 'fa-solid fa-dragon',
+    icon: 'tq-icon tq-enemies-manticore',
     encounterPool: 'beasts',
     effects: [
       { kind: 'derivedPercent', derived: 'actionsPerRound', percent: 0.5 },
@@ -386,7 +386,7 @@ export const SPECIES: readonly Species[] = [
   {
     id: 'wisp',
     name: 'Wisp',
-    icon: 'fa-solid fa-star',
+    icon: 'tq-icon tq-enemies-wisp',
     encounterPool: 'spirits',
     effects: [
       // Almost impossible to touch, and almost nothing when you do.
@@ -398,7 +398,7 @@ export const SPECIES: readonly Species[] = [
   {
     id: 'minotaur',
     name: 'Minotaur',
-    icon: 'fa-solid fa-khanda',
+    icon: 'tq-icon tq-enemies-minotaur',
     encounterPool: 'humanoids',
     effects: [
       { kind: 'derivedPercentOnAction', derived: 'damageMultiplier', percent: 1.5, position: 'first' },
@@ -409,7 +409,7 @@ export const SPECIES: readonly Species[] = [
   {
     id: 'shade',
     name: 'Shade',
-    icon: 'fa-solid fa-user-secret',
+    icon: 'tq-icon tq-enemies-shade',
     encounterPool: 'undead',
     effects: [
       { kind: 'derivedPercentOnAction', derived: 'critChance', percent: 0.8, position: 'first' },
@@ -421,7 +421,7 @@ export const SPECIES: readonly Species[] = [
   {
     id: 'lich',
     name: 'Lich',
-    icon: 'fa-solid fa-book-skull',
+    icon: 'tq-icon tq-enemies-lich',
     encounterPool: 'undead',
     effects: [
       { kind: 'derivedPercent', derived: 'damageMultiplier', percent: 0.6 },
@@ -432,7 +432,7 @@ export const SPECIES: readonly Species[] = [
   {
     id: 'swarm',
     name: 'Swarm',
-    icon: 'fa-solid fa-bugs',
+    icon: 'tq-icon tq-enemies-swarm',
     encounterPool: 'aberrations',
     effects: [
       // Many small things at once, which is what the action pool is for.

@@ -36,12 +36,12 @@ export const STAT_LABELS: Readonly<Record<StatKey, string>> = {
 
 /** Shared by the readouts, stat choices and concise narration. */
 export const STAT_ICONS: Readonly<Record<StatKey, string>> = {
-  might: 'tq-stat tq-might',
-  agility: 'tq-stat tq-agility',
-  perception: 'tq-stat tq-perception',
-  intellect: 'tq-stat tq-intellect',
-  charisma: 'tq-stat tq-charisma',
-  luck: 'tq-stat tq-luck',
+  might: 'tq-icon tq-stats-might',
+  agility: 'tq-icon tq-stats-agility',
+  perception: 'tq-icon tq-stats-perception',
+  intellect: 'tq-icon tq-stats-intellect',
+  charisma: 'tq-icon tq-stats-charisma',
+  luck: 'tq-icon tq-stats-luck',
 }
 
 export function createStatBlock(fill = 0): StatBlock {
@@ -117,21 +117,21 @@ export const DERIVED_LABELS: Readonly<Record<DerivedKey, string>> = {
  * burst for a crit, the wind for a dodge), so this teaches no new alphabet.
  */
 export const DERIVED_ICONS: Readonly<Record<DerivedKey, string>> = {
-  maxHitPoints: 'fa-solid fa-heart',
-  damageMultiplier: 'fa-solid fa-gavel',
-  dodgeChance: 'fa-solid fa-wind',
-  actionsPerRound: 'fa-solid fa-bolt',
-  encounterChoices: 'fa-solid fa-route',
-  hitChance: 'fa-solid fa-bullseye',
-  offerChoices: 'fa-solid fa-store',
-  critChance: 'fa-solid fa-burst',
+  maxHitPoints: 'tq-icon tq-derived-health',
+  damageMultiplier: 'tq-icon tq-derived-damage',
+  dodgeChance: 'tq-icon tq-derived-dodge',
+  actionsPerRound: 'tq-icon tq-derived-actions',
+  encounterChoices: 'tq-icon tq-derived-encounter-choices',
+  hitChance: 'tq-icon tq-derived-hit',
+  offerChoices: 'tq-icon tq-derived-offers',
+  critChance: 'tq-icon tq-derived-crit',
 }
 
 /**
  * HOW A DESCRIPTION NAMES A STAT OR A DERIVED VALUE, decided once.
  *
  * Verbose names it in words. Concise names it by its GLYPH, in narration
- * markup that carries the word with it (`[tq-stat tq-perception|Perception]`), so
+ * markup that carries the word with it (`[tq-icon tq-stats-perception|Perception]`), so
  * the pill shows the glyph and its tooltip and accessible name still say
  * "Perception" in full. A preview sits on a strip of about sixty characters
  * at the tightest layout a reader plays at (escapeMenu/chapterBarWidth.ts),

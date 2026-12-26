@@ -73,7 +73,7 @@ export interface EscapeMenuCell {
   id: string
   /** Shown in the ring's centre while this cell is focused or hovered. */
   label: string
-  /** A Font Awesome class string, e.g. `fa-solid fa-fire`. */
+  /** A CSS class string, e.g. `tq-icon tq-journey-start`. */
   icon: string
   /**
    * Whether activating this cell leaves the menu up. The ring's default is
@@ -115,7 +115,7 @@ export interface EscapeMenuReadout {
   /** Stable identity for React keys. */
   key: string
   /**
-   * A Font Awesome class string. REQUIRED, not optional: a strip where some
+   * A CSS class string. REQUIRED, not optional: a strip where some
    * readouts are named by a glyph and others by a word is two strips, and the
    * words are what crowd the bar -- eight abbreviations read as a code the
    * player has to learn, where eight icons read as a status line at a glance.
@@ -150,7 +150,7 @@ export interface EscapeMenuReadout {
 /** One pill on the chrome's strip. Its tooltip is where the detail goes. */
 export interface EscapeMenuChromePill {
   key: string
-  /** A Font Awesome class string. */
+  /** A CSS class string. */
   icon: string
   /** Read out for assistive tech, and the tooltip's first line. */
   label: string
@@ -192,7 +192,7 @@ export interface EscapeMenuChromePill {
  */
 export interface EscapeMenuChromeMeter {
   key: string
-  /** A Font Awesome class string, drawn beside the value as a bare label. */
+  /** A CSS class string, drawn beside the value as a bare label. */
   icon: string
   /** Read out for assistive tech, and the tooltip. */
   label: string
@@ -229,7 +229,7 @@ export interface EscapeMenuChromeGaugeAction {
 /** One subdivision of the chrome's rail: a track, with its icon at the foot. */
 export interface EscapeMenuChromeGauge {
   key: string
-  /** A Font Awesome class string, drawn at the foot of the track. */
+  /** A CSS class string, drawn at the foot of the track. */
   icon: string
   /**
    * How full, 0..1. Clamped by the host; a value outside it is a caller bug,
@@ -298,7 +298,7 @@ export interface EscapeMenuChromeGauge {
  * worse than an empty frame.
  */
 export interface EscapeMenuChromeToggle {
-  /** A Font Awesome class string. Omitted on a reserved position. */
+  /** A CSS class string. Omitted on a reserved position. */
   icon?: string
   label: string
   isActive: boolean
@@ -350,7 +350,7 @@ export interface EscapeMenuModeChrome {
    * decision -- the host neither trims it nor remembers it.
    *
    * Each entry is narrationMarkup.ts's small vocabulary: bold action, italic
-   * outcome, and `[fa-solid fa-burst|hit]` where one glyph says what a
+   * outcome, and `[tq-icon tq-combat-landed-blow|hit]` where one glyph says what a
    * sentence would. An entry may hold several pills (`joinPills`), and a host
    * draws each one with `narrationPills`.
    */

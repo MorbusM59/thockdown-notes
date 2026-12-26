@@ -141,15 +141,15 @@ export function monsterFor(
  * an adjective and the class is a job; neither is a picture of a creature.
  */
 export function iconFor(offer: EncounterOffer, context: StageContext): string {
-  return vectorsOf(offer, context.content).species?.icon ?? 'fa-solid fa-paw'
+  return vectorsOf(offer, context.content).species?.icon ?? 'tq-icon tq-actors-monster'
 }
 
 /** The same three figures for a prospective opponent and a live one. */
 export function monsterReadouts(enemy: { name: string; actions: number; armor: Armor; health: number; maxHealth: number }) {
   return [
-    { key: 'actions', icon: 'fa-solid fa-bolt', label: 'Action points', value: String(enemy.actions) },
-    { key: 'armor', icon: 'fa-solid fa-shield-halved', label: 'Armor (natural)', value: `${itemArmor(enemy.armor)}(${Math.max(0, enemy.armor.natural)})` },
-    { key: 'hp', icon: 'fa-solid fa-heart', label: 'Health', value: `${enemy.health}/${enemy.maxHealth}` },
+    { key: 'actions', icon: 'tq-icon tq-derived-actions', label: 'Action points', value: String(enemy.actions) },
+    { key: 'armor', icon: 'tq-icon tq-combat-armor', label: 'Armor (natural)', value: `${itemArmor(enemy.armor)}(${Math.max(0, enemy.armor.natural)})` },
+    { key: 'hp', icon: 'tq-icon tq-derived-health', label: 'Health', value: `${enemy.health}/${enemy.maxHealth}` },
   ].map(r => ({ ...r, label: `${enemy.name} · ${r.label}` }))
 }
 
@@ -180,7 +180,7 @@ export function monsterReadouts(enemy: { name: string; actions: number; armor: A
 export function monsterDetail(monster: Monster, title: string, style: DescriptionStyle): ChoiceDetail {
   const armor = totalArmor(monster.armor)
   const actions = monster.maxActions
-  const damage = `[fa-solid fa-gavel|Damage a blow] **${Math.round(monster.damage)}**`
+  const damage = `[tq-icon tq-derived-damage|Damage a blow] **${Math.round(monster.damage)}**`
   const chances = `**${Math.round(monster.derived.hitChance * 100)}%** to Hit you, **${Math.round(monster.derived.dodgeChance * 100)}%** to Dodge`
   return {
     split: {
@@ -192,10 +192,10 @@ export function monsterDetail(monster: Monster, title: string, style: Descriptio
     title,
     lines: [
       [
-        `[fa-solid fa-heart|Health] **${monster.maxHitPoints}**`,
-        `[fa-solid fa-bolt|Action${actions === 1 ? '' : 's'} a round] **${actions}**`,
+        `[tq-icon tq-derived-health|Health] **${monster.maxHitPoints}**`,
+        `[tq-icon tq-derived-actions|Action${actions === 1 ? '' : 's'} a round] **${actions}**`,
         damage,
-        ...(armor > 0 ? [`[fa-solid fa-shield-halved|Armor, which magic goes through] **${armor}**`] : []),
+        ...(armor > 0 ? [`[tq-icon tq-combat-armor|Armor, which magic goes through] **${armor}**`] : []),
       ].join('  '),
       // Its contested chances against THIS player (`derived` is resolved
       // against them), which is what makes two offers of one tier different

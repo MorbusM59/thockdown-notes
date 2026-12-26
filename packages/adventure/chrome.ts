@@ -38,11 +38,11 @@ import { STAT_ICONS, STAT_KEYS, STAT_LABELS } from './model/stats'
  * chrome is the thing the paragraph above is about.
  */
 const READOUT_ICONS = {
-  hp: 'fa-solid fa-heart',
-  armor: 'fa-solid fa-shield-halved',
-  fame: 'fa-solid fa-crown',
-  games: 'fa-solid fa-dice-d20',
-  tier: 'fa-solid fa-arrow-up-right-dots',
+  hp: 'tq-icon tq-derived-health',
+  armor: 'tq-icon tq-combat-armor',
+  fame: 'tq-icon tq-journey-fame',
+  games: 'tq-icon tq-journey-games-started',
+  tier: 'tq-icon tq-journey-tier',
 } as const
 
 /**
@@ -58,8 +58,8 @@ const READOUT_ICONS = {
  * beside a balance names what the balance is for.
  */
 const METER_ICONS = {
-  gold: 'fa-solid fa-coins',
-  motes: 'fa-solid fa-book',
+  gold: 'tq-icon tq-journey-gold',
+  motes: 'tq-icon tq-journey-motes',
 } as const
 
 export function statusReadouts(save: GameSave, content: Content): EscapeMenuReadout[] {
@@ -338,7 +338,7 @@ export function desktopChrome(context: StageContext, status: EscapeMenuModeChrom
   const leading = status.readouts.filter(r => r.key === 'hp' || r.key === 'armor')
   const center = status.readouts.filter(r => r.value === undefined)
   const actions = (value: number): EscapeMenuReadout => ({
-    key: 'actions', icon: 'fa-solid fa-bolt', label: 'Action points', value: String(value),
+    key: 'actions', icon: 'tq-icon tq-derived-actions', label: 'Action points', value: String(value),
   })
   if (context.profile) leading.push(actions(enemy?.playerActions ?? context.profile.derived.actionsPerRound))
   const trailing = enemy ? monsterReadouts(enemy) : []
@@ -395,7 +395,7 @@ export function chromeGauges(
   return [
     {
       key: 'fame',
-      icon: 'fa-solid fa-crown',
+      icon: 'tq-icon tq-journey-fame',
       ratio: famePointProgress(game.goldEarned, game.goldToNextFamePoint, game.famePointsSpent),
       count: fameWaiting,
       label: 'Next fame point',
@@ -408,7 +408,7 @@ export function chromeGauges(
     },
     {
       key: 'statPoint',
-      icon: 'fa-solid fa-star',
+      icon: 'tq-icon tq-controls-stat-point',
       ratio: statPointProgress(game.experienceEarned, game.experienceToNextStatPoint, game.statPointsSpent),
       count: statWaiting,
       label: 'Next stat point',

@@ -14,7 +14,7 @@ import {
 
 export interface LevelStop {
   key: string
-  /** A Font Awesome class string. */
+  /** Icon classes for the level marker. */
   icon: string
   label: string
   /** Behind the run: an encounter spent, or a stop the run has moved on from. */
@@ -32,10 +32,10 @@ const OUTPOST = 1
 /** The first encounter's place in the line. */
 const ENCOUNTERS = 2
 
-const MINI_BOSS_ICON = 'fa-solid fa-skull'
-const BOSS_ICON = 'fa-solid fa-dragon'
+const MINI_BOSS_ICON = 'tq-icon tq-actors-mini-boss'
+const BOSS_ICON = 'tq-icon tq-actors-boss'
 /** An open encounter whose track has not been chosen yet. */
-const OPEN_ICON = 'fa-solid fa-shoe-prints'
+const OPEN_ICON = 'tq-icon tq-journey-open-encounter'
 
 /**
  * Which stop a stage belongs to, or null for one that is not on the road:
@@ -86,8 +86,8 @@ export function levelTrack(save: GameSave): LevelTrack {
 
   return {
     stops: [
-      { key: 'road', icon: 'fa-solid fa-signs-post', label: 'The road', passed: current !== null && current > ROAD },
-      { key: 'outpost', icon: 'fa-solid fa-campground', label: 'Outpost', passed: current !== null && current > OUTPOST },
+      { key: 'road', icon: 'tq-icon tq-journey-the-road', label: 'The road', passed: current !== null && current > ROAD },
+      { key: 'outpost', icon: 'tq-icon tq-journey-outpost', label: 'Outpost', passed: current !== null && current > OUTPOST },
       ...encounters,
     ],
     current,

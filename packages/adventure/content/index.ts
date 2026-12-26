@@ -53,6 +53,7 @@ export interface Region {
    * be found here and, because a neighbour shares one of them, which way to
    * travel for more of it.
    */
+  borderIcons?: readonly string[]
   borders: readonly string[]
   /**
    * WHICH TRAITS THIS PLACE BREEDS -- the ten a special event here may offer
@@ -91,6 +92,7 @@ export interface Region {
 }
 
 export interface RegionHazard {
+  icon?: string
   /** The word the region's preview and a monster's tooltip use for it. */
   name: string
   effects: readonly ModifierEffect[]

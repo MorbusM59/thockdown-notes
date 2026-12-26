@@ -43,13 +43,13 @@ describe('a class\'s moves, on the screen that chooses one', () => {
     for (const combatClass of CLASSES) {
       for (const [index, line] of moveLines(combatClass, 'concise').entries()) {
         const move = combatClass.moves[index]
-        const expected = move.replaces === 'attack' ? 'fa-solid fa-gavel' : 'fa-solid fa-shield'
+        const expected = move.replaces === 'attack' ? 'tq-icon tq-rules-offensive-move' : 'tq-icon tq-rules-defensive-move'
         expect(line, `${combatClass.id}/${move.id}`).toMatch(new RegExp(`^\\[${expected}\\|`))
         marks.add(expected)
       }
     }
     // A guard on the guard: one mark used everywhere would pass every
     // assertion above and tell a player nothing.
-    expect(marks).toEqual(new Set(['fa-solid fa-gavel', 'fa-solid fa-shield']))
+    expect(marks).toEqual(new Set(['tq-icon tq-rules-offensive-move', 'tq-icon tq-rules-defensive-move']))
   })
 })

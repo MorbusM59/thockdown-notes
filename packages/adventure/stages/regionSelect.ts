@@ -43,7 +43,10 @@ export const regionSelectStage: StageModule = {
       // literally the groups the traits come from.
       detail: {
         title: region.name,
-        lines: [...region.borders],
+        lines: region.borders.map((name, i) => {
+          const icon = region.borderIcons?.[i]
+          return context.describe === 'concise' && icon ? `[${icon}|${name}]` : name
+        }),
         // The monsters it makes common and the hazard they all carry go in
         // the tooltip: beside the border names they push the preview past
         // the chapter bar's edge at the reference layout
@@ -52,7 +55,7 @@ export const regionSelectStage: StageModule = {
           .map((id) => context.content.species.find((species) => species.id === id)?.name)
           .filter((name): name is string => !!name)
           .join(', ')}`,
-          `Monsters here are ${region.hazard.name}: ${region.hazard.effects.map((effect) => describeEffect(effect, context.describe)).join(', ')}`],
+          `Monsters here are ${context.describe === 'concise' && region.hazard.icon ? `[${region.hazard.icon}|${region.hazard.name}]` : region.hazard.name}: ${region.hazard.effects.map((effect) => describeEffect(effect, context.describe)).join(', ')}`],
       },
     })),
   }),
