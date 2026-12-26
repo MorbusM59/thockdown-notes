@@ -250,19 +250,28 @@ describe('divider clicks', () => {
   const at = (divider: string) => `| aaaaa |\n|${divider}|\n| b     |`
   const cellFrom = at('').indexOf('\n') + 2
 
-  it('switch the colon at the end of the dashes that was clicked', () => {
-    expect(click(at('  ---  '), cellFrom + 2)).toBe(at('  :--  '))
-    expect(click(at('  :--  '), cellFrom + 4)).toBe(at('  :-:  '))
-    expect(click(at('  :-:  '), cellFrom + 2)).toBe(at('  --:  '))
-    expect(click(at('  --:  '), cellFrom + 4)).toBe(at('  ---  '))
+  it('align left from the first dash and right from the last, whatever the alignment was', () => {
+    for (const marker of ['-----', ':----', '----:', ':---:']) {
+      expect(click(at(` ${marker} `), cellFrom + 1), marker).toBe(at(' :---- '))
+      expect(click(at(` ${marker} `), cellFrom + 5), marker).toBe(at(' ----: '))
+    }
   })
 
-  it('only place the caret on the spaces and the dashes between', () => {
-    for (const offset of [0, 1, 3, 5, 6]) {
+  it('center from any dash between, and remove the alignment of a centered column', () => {
+    for (const offset of [2, 3, 4]) {
+      for (const marker of ['-----', ':----', '----:']) {
+        expect(click(at(` ${marker} `), cellFrom + offset), marker).toBe(at(' :---: '))
+      }
+      expect(click(at(' :---: '), cellFrom + offset)).toBe(at(' ----- '))
+    }
+  })
+
+  it('put the caret where they land, and on the spaces do nothing else', () => {
+    for (let offset = 0; offset < 7; offset += 1) {
       const text = at('  ---  ')
       const press = resolveTableDividerPress({ text, clickOffset: cellFrom + offset }, fence(text))!
-      expect(press.click.text).toBe(text)
       expect(press.click.selection.focus).toBe(cellFrom + offset)
+      if (offset < 2 || offset > 4) expect(press.click.text).toBe(text)
     }
   })
 

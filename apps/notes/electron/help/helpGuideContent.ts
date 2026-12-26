@@ -279,7 +279,7 @@ const HELP_GUIDE_CHAPTER_CONTENTS: string[] = [
 ### [Tables](#tables)
 - **Start or tidy a table**: the table button, or type \`|\`.
 - \`Tab\`/\`Shift+Tab\`: next or previous cell. \`Enter\`: new row; in an empty last row, ends the table.
-- **Align a column**: click the first or last dash of its part of the divider line. Both together center it, and a second click undoes it.
+- **Align a column**: click its dashes in the divider line. The first dash aligns left, the last right, any between them center. Clicking between them again removes the alignment.
 - **Set a column's width in the Reader**: with the caret on its dashes, press \`1\` to \`9\`. A \`2\` is twice as wide as a \`1\`. Columns start at \`1\`, so all are equally wide.
 - **Select cell, row, table**: right-click repeatedly.
 - **Move rows and columns**: \`Ctrl+Shift+Arrows\`, or drag a selected cell.

@@ -410,16 +410,15 @@ export function resolveTableDeleteTransform(
   return buildTransformResult(text, { from, to: target.contentTo, insert: '' }, collapsedSelectionAt(from))
 }
 
-const TOGGLED_LEFT: Record<TableAlignment, TableAlignment> = { none: 'left', left: 'none', right: 'center', center: 'right' }
-const TOGGLED_RIGHT: Record<TableAlignment, TableAlignment> = { none: 'right', right: 'none', left: 'center', center: 'left' }
-
 /**
- * A press on a table's divider. A click on the first or the last box of a
- * column's marker switches the colon there on or off: left, right, or with
- * both, centred. A click anywhere else between the pipes places the caret, so
- * that the dashes can be edited. A hold anywhere between them deletes the
- * column. Presses on the divider's pipes, and on dividers that are not a
- * table's second line, are ordinary presses.
+ * A press on a table's divider. A click on a column's marker sets that
+ * column's alignment by where on the marker it lands: the first box aligns
+ * left, the last box right, and any box between them centres, or removes the
+ * alignment of a column that is centred already. The caret goes to the clicked
+ * box, so a digit can follow (resolveTableDividerDigitTransform). A click on
+ * the spaces beside the marker only places the caret. A hold anywhere between
+ * the pipes deletes the column. Presses on the divider's pipes, and on
+ * dividers that are not a table's second line, are ordinary presses.
  */
 export function resolveTableDividerPress(
   event: { text: string; clickOffset: number },
@@ -434,11 +433,14 @@ export function resolveTableDividerPress(
   if (clickOffset < cell.from || clickOffset >= cell.to) return null
   if (isInFencedCodeBlock(clickOffset)) return null
 
-  const toggled = clickOffset === cell.contentFrom
-    ? TOGGLED_LEFT
-    : clickOffset === cell.contentTo - 1 ? TOGGLED_RIGHT : null
-  const click = toggled
-    ? changeMarker(text, table, column, clickOffset, (marker) => ({ ...marker, alignment: toggled[marker.alignment] }))
+  const onMarker = clickOffset >= cell.contentFrom && clickOffset < cell.contentTo
+  const alignmentAfter = (current: TableAlignment): TableAlignment => {
+    if (clickOffset === cell.contentFrom) return 'left'
+    if (clickOffset === cell.contentTo - 1) return 'right'
+    return current === 'center' ? 'none' : 'center'
+  }
+  const click = onMarker
+    ? changeMarker(text, table, column, clickOffset, (marker) => ({ ...marker, alignment: alignmentAfter(marker.alignment) }))
     : moveCaret(text, clickOffset)
   return { click, hold: deleteColumn(text, table, column, 0) }
 }
