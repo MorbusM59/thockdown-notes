@@ -1,1 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 110" width="120" height="110" fill="currentColor"><title>Continue</title><path fill-rule="evenodd" d="M30 10L103 55L30 100Z"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 110" width="120" height="110" fill="currentColor">
+<title>Continue previous adventure</title>
+<path fill-rule="evenodd" d="M56 23Q36 10 10 15L10 81Q34 77 56 91ZM22 16V56L32 46L42 56V17Q32 15 22 16Z"/>
+<path fill-rule="evenodd" d="M64 23Q84 10 110 15V81Q86 77 64 91ZM76 34V72L103 53Z"/>
+<path d="M2 32L6 35V87Q34 83 60 97Q86 83 114 87V35L118 32V96Q87 91 66 104H54Q33 91 2 96Z"/>
+</svg>

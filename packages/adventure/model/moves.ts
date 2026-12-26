@@ -144,10 +144,7 @@ export function describeMove(move: CombatMove, style: DescriptionStyle): string[
   const share = damageShareOf(move)
 
   // WHAT THE WHOLE ACTION IS WORTH, as a plain percentage of an ordinary
-  // attack: `300% Damage`. Not `+200%`, and not `300% of a blow` -- an
-  // absolute figure asks the reader for no arithmetic at all, and the SIGN is
-  // what separates the two kinds: an item's `+50% Damage` is a modifier on
-  // top of an attack, a move's `300% Damage` is the attack.
+  // attack. A move shows total damage. An item shows the modifier it grants.
   //
   // FOR A SPLIT IT IS THE TOTAL, which is the number the reader actually
   // wants -- `180% Damage | Split (4)` rather than a per-strike share they

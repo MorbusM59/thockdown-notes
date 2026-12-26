@@ -186,8 +186,8 @@ Each build has a distinct emblem. The stable asset key identifies the stat mix f
 
 | Mark | Meaning | Key |
 | --- | --- | --- |
-| <img src="../packages/adventure/icons/controls-continue.svg" width="48" alt=""> | Continue | `controls-continue` |
-| <img src="../packages/adventure/icons/controls-leave-game.svg" width="48" alt=""> | Leave game | `controls-leave-game` |
+| <img src="../packages/adventure/icons/controls-continue.svg" width="48" alt=""> | Continue previous adventure · bookmarked book with play mark | `controls-continue` |
+| <img src="../packages/adventure/icons/controls-leave-game.svg" width="48" alt=""> | Leave the game · exit through an arched doorway | `controls-leave-game` |
 | <img src="../packages/adventure/icons/controls-back.svg" width="48" alt=""> | Back | `controls-back` |
 | <img src="../packages/adventure/icons/controls-gain.svg" width="48" alt=""> | Gain | `controls-gain` |
 | <img src="../packages/adventure/icons/controls-lose.svg" width="48" alt=""> | Lose | `controls-lose` |

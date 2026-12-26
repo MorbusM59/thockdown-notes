@@ -77,5 +77,5 @@ export function powerMultiplier(level: number, progression: number = DEFAULT_PRO
 
 /** How the slider reads where it is shown: the curve, in the words it means. */
 export function describeProgression(progression: number): string {
-  return `+${Math.round((clampProgression(progression) - 1) * 100)}% monster hit points and damage, compounding each level`
+  return `${Math.round((clampProgression(progression) - 1) * 100)}% more monster hit points and damage, compounding each level`
 }

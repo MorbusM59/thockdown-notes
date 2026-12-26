@@ -442,19 +442,10 @@ export function resolveProfile(
   }
 }
 
-function signed(amount: number): string {
-  return amount >= 0 ? `+${amount}` : String(amount)
-}
-
-function signedPercent(fraction: number): string {
-  const percent = Math.round(fraction * 100)
-  return percent >= 0 ? `+${percent}%` : `${percent}%`
-}
-
 /**
  * HOW MUCH A DESCRIPTION EXPLAINS ITSELF.
  *
- * `verbose` says what changed AND what that means: "+20% to Hit (of
+ * `verbose` says what changed AND what that means: "20% to Hit (of
  * misses)" spells out that a chance takes a share of what is left rather
  * than twenty flat points, which is the difference between an item worth
  * taking and an item worth taking twice.
@@ -478,7 +469,7 @@ export function descriptionStyleOf(settings: { verboseDescriptions: boolean }): 
   return settings.verboseDescriptions ? 'verbose' : 'concise'
 }
 
-// Moves keep their signed shares. Concise modifier icons already name the affected quantity.
+// Only penalties carry a sign.
 function compactPercent(fraction: number): string {
   return `${Math.round(fraction * 100)}%`
 }
@@ -492,8 +483,8 @@ function modifierPercent(key: DerivedKey, percent: number, style: DescriptionSty
 /** Verbose chance shares also spell out the outcome they convert. */
 export function describePercent(key: DerivedKey, percent: number, style: DescriptionStyle): string {
   const head = isChanceKey(key)
-    ? `${signedPercent(percent)} to ${derivedTerm(key, style)}`
-    : `${signedPercent(percent)} ${derivedTerm(key, style)}`
+    ? `${compactPercent(percent)} to ${derivedTerm(key, style)}`
+    : `${compactPercent(percent)} ${derivedTerm(key, style)}`
   if (style === 'concise' || !isChanceKey(key)) return head
   const complement = CHANCE_COMPLEMENTS[key]
   return `${head} (of ${percent >= 0 ? complement.failure : complement.success})`
@@ -530,7 +521,7 @@ export function describeEffect(effect: ModifierEffect, style: DescriptionStyle):
   const concise = style === 'concise'
   switch (effect.kind) {
     case 'statDelta':
-      return `${signed(effect.amount)} ${statTerm(effect.stat, style)}`
+      return `${effect.amount} ${statTerm(effect.stat, style)}`
     case 'derivedPercent':
       return modifierPercent(effect.derived, effect.percent, style)
     case 'derivedPercentPerHolding': {
@@ -575,14 +566,14 @@ export function describeEffect(effect: ModifierEffect, style: DescriptionStyle):
       return concise ? `${effect.amount} [tq-icon tq-combat-armor|Armor]` : `${effect.amount} Armor, worn down as it absorbs`
     case 'armorRepairAfterCombat':
       return concise
-        ? `${signed(effect.amount)} [tq-icon tq-combat-mending|Mending]`
-        : `${signed(effect.amount)} Armor to every item after each fight`
+        ? `${effect.amount} [tq-icon tq-combat-mending|Mending]`
+        : `${effect.amount} Armor to every item after each fight`
     case 'noDecayingArmor':
       return concise ? '[tq-icon tq-rules-no-worn-armor|no Armor]' : 'worn Armor counts for nothing'
     case 'naturalArmor':
       return concise
-        ? `${signed(effect.amount)} [tq-icon tq-combat-natural-armor|Natural Armor]`
-        : `${signed(effect.amount)} Armor that cannot decay`
+        ? `${effect.amount} [tq-icon tq-combat-natural-armor|Natural Armor]`
+        : `${effect.amount} Armor that cannot decay`
     case 'tactic': {
       // The design writes these as "Combo (5)", so the concise form is
       // exactly that -- the six names ARE the vocabulary, and a reader who

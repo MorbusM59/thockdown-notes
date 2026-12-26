@@ -182,7 +182,7 @@ export const SPECIES_PILL_EFFECTS = 3
 export function speciesPreview(effectLines: readonly string[]): { lines: string[]; more: string[] } {
   const shown = effectLines.slice(0, SPECIES_PILL_EFFECTS)
   const rest = effectLines.slice(SPECIES_PILL_EFFECTS)
-  return { lines: rest.length > 0 ? [...shown, `+${rest.length} more`] : shown, more: rest }
+  return { lines: rest.length > 0 ? [...shown, `${rest.length} more`] : shown, more: rest }
 }
 
 export const characterCreationStage: StageModule = {

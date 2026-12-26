@@ -68,7 +68,7 @@ function ruleWords(purchase: FamePurchase): string {
 /** The same fact as prose, for the narration pill, where a readout's phrasing reads as broken English. */
 function gainWords(purchase: FamePurchase): string {
   if (purchase.rule === 'tier' || purchase.kind === null) {
-    return `Tier +${purchase.step}, split the way you are built.`
+    return `Gain ${purchase.step} tier points, split the way you are built.`
   }
   const noun = purchase.kind === 'item' ? 'item' : 'trait'
   return purchase.rule === 'carry' ? `One more ${noun} carried.` : `One more ${noun} kept.`

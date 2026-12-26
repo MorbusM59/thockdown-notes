@@ -2620,8 +2620,8 @@ placed at 5, 9 and 10 and the level advancing after ten.
      two ways with no way to tell the two would compose. `describeMove` now
      calls `describePercent` for its signed shares.
 
-     **In verbose descriptions and moves** `+20% to Crit` for a chance,
-     `+20% Damage` for a quantity — which is the game's two kinds of
+     **In verbose descriptions and moves** `20% to Crit` for a chance,
+     `20% Damage` for a quantity — which is the game's two kinds of
      arithmetic said in one word: a quantity takes its percentage additively,
      a chance takes a share of what is LEFT and so converts one outcome into
      another. A MINUS is then the same ladder downwards and needs no second
@@ -2633,6 +2633,8 @@ placed at 5, 9 and 10 and the level advancing after ten.
      **`Accuracy` is `Hit`**, per the author: "to hit" is the term every RPG
      player already has, where "Accuracy" has to be learned. One label, so the
      description and the readout name one quantity.
+
+     **Modifier signs** appear only on negative values, including base stat changes, armor and percentages.
 
      **Concise modifiers** use the percentage and one icon. A positive Crit
      bonus shows `20%` beside the Crit mark. A penalty keeps its minus sign.

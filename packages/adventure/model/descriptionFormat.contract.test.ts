@@ -151,10 +151,10 @@ describe('a percentage of a chance', () => {
     for (const style of STYLES) {
       for (const { line, where } of everyDescription(style)) {
         if (style === 'concise' && /^(item|trait|species) /.test(where)) continue
-        if (!/^[+-]\d+%/.test(line)) continue
+        if (!/^-?\d+%/.test(line)) continue
         if (/\b(Hit|Crit|Dodge)\b/.test(line)) {
           // A round-position adjective may sit between the preposition and
-          // its object -- "+50% to Initial Dodge" -- and nothing else may.
+          // its object -- "50% to Initial Dodge" -- and nothing else may.
           expect(line, `${where}: "${line}"`).toMatch(/% to (Initial |Final )?(Hit|Crit|Dodge)\b/)
         } else {
           expect(line, `${where}: "${line}"`).not.toContain('% to ')
@@ -163,21 +163,20 @@ describe('a percentage of a chance', () => {
     }
   })
 
-  it('pairs compact percentages with their icon and keeps move totals distinct', () => {
-    for (const { line, where } of everyMarkedDescription('concise')) {
-      if (/^(item|trait|species) /.test(where) && /^[+-]?\d+%/.test(line)) {
-        expect(line, where).toMatch(/^-?\d+% \[tq-icon tq-/)
-      }
-    }
+  it.each([2, 0, -2])('prints a stat delta of %s with only a negative sign', amount => {
+    const effect = { kind: 'statDelta', stat: 'might', amount } as const
+    expect(describeEffect(effect, 'concise')).toBe(`${amount} [tq-icon tq-stats-might|Might]`)
+    expect(describeEffect(effect, 'verbose')).toBe(`${amount} Might`)
+  })
+
+  it('omits leading plus signs and keeps concise modifier icons', () => {
     for (const style of STYLES) {
-      for (const { line, where } of everyDescription(style)) {
+      for (const { line, where } of everyMarkedDescription(style)) {
+        expect(line, where).not.toMatch(/^\+\d/)
         expect(line, where).not.toContain('% of a blow')
-        if (style === 'concise' && /^(item|trait|species) /.test(where)) continue
-        const unsigned = /^(\d+)% (\w+)/.exec(line)
-        // `25% chance` is the trigger, not a quantity: it says how often the
-        // move comes up at all, which is the one bare percentage that is not
-        // measuring anything.
-        if (unsigned) expect(['Damage', 'Armor', 'chance'], `${where}: "${line}"`).toContain(unsigned[2])
+        if (style === 'concise' && /^(item|trait|species) /.test(where) && /^-?\d+%/.test(line)) {
+          expect(line, where).toMatch(/^-?\d+% \[tq-icon tq-/)
+        }
       }
     }
   })

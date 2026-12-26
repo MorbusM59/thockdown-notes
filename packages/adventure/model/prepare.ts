@@ -59,7 +59,7 @@ export const PREPARE_ICON = 'tq-icon tq-combat-prepare'
  * promise what pressing it is actually worth rather than what one of them is.
  * Zero is the Prepare cell itself: what you would have after taking it.
  *
- * In the game's own terms (`+30% to Crit`, as an item says it) and WITHOUT
+ * In the game's own terms (`30% to Crit`, as an item says it) and WITHOUT
  * the terms worth nothing: a stat at zero adds nothing, and a line saying
  * `+0%` is a figure the eye stops on to learn that. The preview shares a strip
  * of about sixty characters with the fight's newest pill
@@ -75,7 +75,7 @@ export function prepareLines(stats: StatBlock, rider: Rider, banked = 1): string
     .map(([value, words]) => words.replace('#', String(value)))
     .join(', ')
   const lines = [
-    terms([damage, '+#% Damage'], [percent(stats.perception), '+#% to Hit'], [percent(stats.luck), '+#% to Crit']),
+    terms([damage, '#% Damage'], [percent(stats.perception), '#% to Hit'], [percent(stats.luck), '#% to Crit']),
     terms([percent(stats.agility), '#% to strike twice'], [percent(stats.charisma), '#% to end its round']),
     rider ? `${rider === 'undealt' ? 'The best spell dealt with it' : rider.name} rides along${stacks > 1 ? ` ×${stacks}` : ''}` : '',
   ].filter((line) => line.length > 0)

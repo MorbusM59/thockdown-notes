@@ -1,1 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 110" width="120" height="110" fill="currentColor"><title>Leave game</title><path fill-rule="evenodd" d="M19 27L32 14L60 44L88 14L101 27L72 55L101 83L88 96L60 66L32 96L19 83L48 55Z"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 110" width="120" height="110" fill="currentColor">
+<title>Leave the game</title>
+<path d="M4 98L11 91V50Q11 22 49 5Q83 19 88 43H74Q70 29 49 19Q24 31 24 51V98ZM75 85H88V91L95 98H75Z"/>
+<path fill-rule="evenodd" d="M31 98V51Q31 36 57 26V105ZM45 65A5 5 0 1 0 55 65A5 5 0 1 0 45 65Z"/>
+<path d="M64 57Q79 59 91 57L86 40L118 64L86 88L91 71Q79 69 64 71Z"/>
+</svg>
