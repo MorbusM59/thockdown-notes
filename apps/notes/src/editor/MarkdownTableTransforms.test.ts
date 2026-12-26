@@ -116,14 +116,14 @@ describe('Tab', () => {
   })
 
   it('tidies the row it leaves when going on to the next row, as its own undo step', () => {
-    const { text, selection } = parse('| name | age |\n|------|-----|\n| al | 3^ |\n| b | c |')
+    const { text, selection } = parse('| names | age |\n|  ---  | --- |\n| al | 3^ |\n| b | c |')
     const result = resolveTableTabTransform({ shiftKey: false, text, selection }, fence(text))!
-    expect(result.prelude?.text).toBe('| name | age |\n|------|-----|\n| al   | 3   |\n| b | c |')
-    expect(show(result)).toBe('| name | age |\n|------|-----|\n| al   | 3   |\n| b^ | c |')
+    expect(result.prelude?.text).toBe('| names | age |\n|  ---  | --- |\n| al    | 3   |\n| b | c |')
+    expect(show(result)).toBe('| names | age |\n|  ---  | --- |\n| al    | 3   |\n| b^ | c |')
   })
 
   it('tidies the whole table when the row it leaves stretches it, then starts a new row', () => {
-    expect(tab('| a | b |\n|---|---|\n| wide | c^ |')).toBe('| a    | b |\n|---|---|\n| wide | c |\n| ^  |')
+    expect(tab('| a | b |\n|---|---|\n| wide | c^ |')).toBe('| a     | b |\n|  ---  |---|\n| wide  | c |\n| ^  |')
   })
 
   it('Shift+Tab tidies the row it leaves when going back to the previous row', () => {
@@ -154,13 +154,13 @@ describe('Tab', () => {
 describe('Enter', () => {
   it('turns a header into a table: divider, a new one-cell row, caret in it', () => {
     const result = enter('| name | age^ |')
-    expect(show(result)).toBe('| name | age |\n|---|---|\n| ^  |')
+    expect(show(result)).toBe('| name  | age |\n|  ---  | --- |\n| ^  |')
   })
 
   it('tidies the header first, as its own undo step', () => {
     const result = enter('|name|  age^|')!
-    expect(result.prelude?.text).toBe('| name | age |')
-    expect(show(result)).toBe('| name | age |\n|---|---|\n| ^  |')
+    expect(result.prelude?.text).toBe('| name  | age |')
+    expect(show(result)).toBe('| name  | age |\n|  ---  | --- |\n| ^  |')
   })
 
   it('cancels a table that is one blank cell', () => {
@@ -172,15 +172,15 @@ describe('Enter', () => {
   })
 
   it('tidies the row just typed to the table, adding its missing cells, then starts a new row', () => {
-    const result = enter('| name | age |\n|------|-----|\n| al^ |')!
-    expect(result.prelude?.text).toBe('| name | age |\n|------|-----|\n| al   |     |')
-    expect(show(result)).toBe('| name | age |\n|------|-----|\n| al   |     |\n| ^  |')
+    const result = enter('| names | age |\n|  ---  | --- |\n| al^ |')!
+    expect(result.prelude?.text).toBe('| names | age |\n|  ---  | --- |\n| al    |     |')
+    expect(show(result)).toBe('| names | age |\n|  ---  | --- |\n| al    |     |\n| ^  |')
   })
 
   it('tidies the whole table when the row stretches it', () => {
     const result = enter('| a | b |\n|---|---|\n| wide | c^ |')!
-    expect(result.prelude?.text).toBe('| a    | b |\n|---|---|\n| wide | c |')
-    expect(show(result)).toBe('| a    | b |\n|---|---|\n| wide | c |\n| ^  |')
+    expect(result.prelude?.text).toBe('| a     | b |\n|  ---  |---|\n| wide  | c |')
+    expect(show(result)).toBe('| a     | b |\n|  ---  |---|\n| wide  | c |\n| ^  |')
   })
 
   it('drops the leading spaces of the row it tidies, and starts the new row unindented', () => {
@@ -247,32 +247,31 @@ describe('Ctrl+Backspace', () => {
 })
 
 describe('divider clicks', () => {
-  const table = '| aaaaa |\n|-------|\n| b     |'
-  const cellFrom = table.indexOf('\n') + 2
+  const at = (divider: string) => `| aaaaa |\n|${divider}|\n| b     |`
+  const cellFrom = at('').indexOf('\n') + 2
 
-  it('aligns left, centre or right from the part of the cell clicked', () => {
-    expect(click(table, cellFrom)).toContain('|:-------|')
-    expect(click(table, cellFrom + 3)).toContain('|:-------:|')
-    expect(click(table, cellFrom + 6)).toContain('|-------:|')
+  it('switch the colon at the end of the dashes that was clicked', () => {
+    expect(click(at('  ---  '), cellFrom + 2)).toBe(at('  :--  '))
+    expect(click(at('  :--  '), cellFrom + 4)).toBe(at('  :-:  '))
+    expect(click(at('  :-:  '), cellFrom + 2)).toBe(at('  --:  '))
+    expect(click(at('  --:  '), cellFrom + 4)).toBe(at('  ---  '))
   })
 
-  it('resets when the clicked part matches the current alignment', () => {
-    const centred = '| aaaaa |\n|:-----:|'
-    expect(click(centred, cellFrom + 3)).toContain('|-----|')
-    expect(click(centred, cellFrom)).toContain('|:-----|')
+  it('only place the caret on the spaces and the dashes between', () => {
+    for (const offset of [0, 1, 3, 5, 6]) {
+      const text = at('  ---  ')
+      const press = resolveTableDividerPress({ text, clickOffset: cellFrom + offset }, fence(text))!
+      expect(press.click.text).toBe(text)
+      expect(press.click.selection.focus).toBe(cellFrom + offset)
+    }
   })
 
-  it('aligns the narrowest column: `---` becomes `:---:` from the middle', () => {
-    const narrow = '| a |\n|---|'
-    expect(click(narrow, narrow.indexOf('\n') + 3)).toBe('| a |\n|:---:|')
+  it('line the table up', () => {
+    expect(click('| aaaaaaaa |\n|----|', 14)).toBe('| aaaaaaaa  |\n|   :----   |')
   })
 
-  it('leaves the spaces around the dashes', () => {
-    expect(click('| aaaaaaaa |\n|----      |', 13 + 1)).toBe('| aaaaaaaa |\n|:----      |')
-  })
-
-  it('ignores the divider\'s pipes and dividers that are not a table\'s second line', () => {
-    expect(click(table, cellFrom - 1)).toBeNull()
+  it('ignore the divider\'s pipes and dividers that are not a table\'s second line', () => {
+    expect(click(at('  ---  '), cellFrom - 1)).toBeNull()
     expect(click('| a |\n| b |\n|---|', 13)).toBeNull()
     expect(click('prose\n|---|', 8)).toBeNull()
   })
@@ -299,7 +298,7 @@ describe('toolbar button', () => {
   })
 
   it('tidies the table the caret is in and keeps the caret in its cell', () => {
-    expect(press('|a|bb^|\n|---|---|\n|ccc|d|')).toBe('| a   | bb^ |\n|---|---|\n| ccc | d  |')
+    expect(press('|a|bb^|\n|---|---|\n|ccc|d|')).toBe('| a   | bb^  |\n| --- | --- |\n| ccc | d   |')
   })
 })
 
@@ -422,13 +421,13 @@ describe('dragging a selected cell', () => {
 describe('divider dashes', () => {
   /** The dashes of each column by the column's header, which every edit below carries along. */
   const dashesByHeader = (text: string) => {
-    const [header, divider] = text.split('\n').map((line) => line.split('|').slice(1, -1).map((cell) => cell.replace(/[ :]/g, '')))
+    const [header, divider] = text.split('\n').map((line) => line.split('|').slice(1, -1).map((cell) => cell.trim()))
     return Object.fromEntries(header.map((name, column) => [name, divider[column].length]))
   }
 
   it('survive every edit of the table around them', () => {
-    let text = '| id | text | due |\n|----|------------|--|\n| 1 | a much longer text than its dashes | x |'
-    const dashes = { id: 4, text: 12, due: 2 }
+    let text = '| id | text | due |\n|-----|-------------|---|\n| 1 | a much longer text than its dashes | x |'
+    const dashes = { id: 5, text: 13, due: 3 }
     const at = (needle: string) => {
       const offset = text.indexOf(needle)
       return { anchor: offset, focus: offset, start: offset, end: offset, isCollapsed: true }
@@ -438,7 +437,7 @@ describe('divider dashes', () => {
       ['new row', () => resolveTableEnterTransform({ text, selection: at('much') }, fence(text))],
       ['next row', () => resolveTableTabTransform({ shiftKey: false, text, selection: at('x ') }, fence(text))],
       ['column moved', () => resolveTableMoveTransform({ direction: 'right', text, selection: at('id') }, fence(text))],
-      ['aligned', () => resolveTableDividerPress({ text, clickOffset: text.indexOf('----') }, fence(text))!.click],
+      ['aligned', () => resolveTableDividerPress({ text, clickOffset: text.indexOf('-----') }, fence(text))!.click],
       ['column moved back', () => resolveTableMoveTransform({ direction: 'left', text, selection: at('id') }, fence(text))],
     ]
     for (const [name, step] of steps) {
@@ -456,32 +455,25 @@ describe('a digit on the divider', () => {
     return show(resolveTableDividerDigitTransform({ char, text, selection }, fence(text)))
   }
 
-  it('sets the column to that multiple of the narrowest other one, wider or narrower', () => {
-    expect(digit('| a | b | c |\n|----|---^|------|', '2')).toBe('| a | b | c |\n|----|---^-----|------|')
-    expect(digit('| a | b |\n|----|^--------------------|', '2')).toBe('| a | b |\n|----|^--------|')
-    expect(digit('| a | b |\n|----|------------^|', '1')).toBe('| a | b |\n|----|----^|')
+  it('sets the dashes to 3 for 1, 5 for 2 and so on, whatever they and the others were', () => {
+    expect(digit('| a | b |\n|---|-^--|', '1')).toBe('| a | b |\n|---|-^--|')
+    expect(digit('| a | b |\n|---|-^--|', '3')).toBe('| a | b     |\n|---|-^------|')
+    expect(digit('| a | b |\n|---------|-------^--|', '2')).toBe('| a       | b   |\n|---------|----^-|')
+    for (let width = 1; width <= 9; width += 1) {
+      expect(digit('| a |\n|-^--|', String(width))!.split('\n')[1]).toHaveLength(2 * width + 1 + '||^'.length)
+    }
   })
 
-  it('gives the same result when repeated', () => {
-    const once = digit('| a | b |\n|---|-^--|', '3')!
-    expect(once).toBe('| a | b |\n|---|-^--------|')
-    expect(digit(once, '3')).toBe(once)
-  })
-
-  it('keeps the caret in its column when the columns before it grow', () => {
-    expect(digit('| a | b |\n| -- | -^-- |', '1')).toBe('| a | b |\n|------|-^-----|')
+  it('works from the spaces beside the dashes', () => {
+    expect(digit('| aaaaa |\n|^  ---  |', '2')).toBe('| aaaaa |\n| ^----- |')
   })
 
   it('keeps the alignment', () => {
-    expect(digit('| a | b |\n|----|:^-:|', '2')).toBe('| a | b |\n|----|:^--------:|')
+    expect(digit('| a | b |\n|---|:^-:|', '2')).toBe('| a | b   |\n|---|:^---:|')
   })
 
-  it('makes the column minimal for 0', () => {
-    expect(digit('| a | b |\n|---|--^-|', '0')).toBe('| a | b |\n|---|-^|')
-  })
-
-  it('is never written, even where there is nothing to set', () => {
-    expect(digit('| a |\n|-^--|', '2')).toBe('| a |\n|-^--|')
+  it('is never written, and 0 sets nothing', () => {
+    expect(digit('| a | b |\n|---|-^--|', '0')).toBe('| a | b |\n|---|-^--|')
   })
 
   it('is an ordinary character everywhere else', () => {
@@ -490,5 +482,15 @@ describe('a digit on the divider', () => {
     expect(digit('| a | b |\n|---|---|^', '2')).toBeNull()
     expect(digit('```\n| a | b |\n|---|-^--|\n```', '2')).toBeNull()
     expect(digit('| a | b |\n|---|-^--|', '-')).toBeNull()
+  })
+})
+
+describe('leaving the divider', () => {
+  it('lines the table up, as its own undo step', () => {
+    const { text, selection } = parse('| a | b |\n|----^|---|\n| c | d |')
+    const result = resolveTableTabTransform({ shiftKey: false, text, selection }, fence(text))!
+    expect(result.prelude?.text).toBe('| a   | b |\n|-----|---|\n| c   | d |')
+    expect(show(result)).toBe('| a   | b |\n|-----|---|\n| ^c   | d |'.replace('^c', 'c^'))
+    expect(tab('| a | b |\n|----^|---|\n| c | d |', true)).toBe('| a   | b^ |\n|-----|---|\n| c   | d |')
   })
 })

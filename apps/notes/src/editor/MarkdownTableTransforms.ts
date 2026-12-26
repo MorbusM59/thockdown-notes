@@ -2,9 +2,8 @@ import type { EditorSelectionState, EditorTransformResult } from './EditorContra
 import { buildTransformResult, collapsedSelectionAt } from './TransformResult'
 import { resolveWordRange } from './ContractBridgeRangeUtils'
 import {
-  DEFAULT_DASHES,
+  MIN_MARKER_LENGTH,
   EMPTY_TABLE_ROW,
-  alignmentOf,
   cellIndexAt,
   columnCountOf,
   columnWidthsOf,
@@ -15,25 +14,23 @@ import {
   isBlankRow,
   isContentRow,
   lineStartAt,
-  markerOf,
+  markerLengthFor,
   moveGridColumn,
   moveGridRow,
-  parseTableRow,
   renderGrid,
   renderContentRow,
   renderDividerRow,
-  renderMarker,
-  rowStretchesTable,
+  rowNeedsWholeTable,
   tableFrom,
   tableRowOfGridRow,
   tableTo,
   tidyRowText,
   tidyTableText,
-  withColumnTimes,
   type MarkdownTable,
   type TableAlignment,
   type TableGrid,
   type TableCell,
+  type TableMarker,
 } from './MarkdownTable'
 
 /**
@@ -113,9 +110,9 @@ function locate(text: string, selection: EditorSelectionState, isInFencedCodeBlo
 /**
  * The tidy done when the caret LEAVES a row of a real table -- by Enter, or
  * by Tab / Shift+Tab crossing into another row. One rule for all three: the
- * row alone is padded to the table's columns, unless it stretches the table
- * (more cells than it has columns, or a cell wider than its column), in which
- * case the whole table is re-laid out. Returns that step (null when it would
+ * row alone is padded to the table's columns, unless the table no longer lines
+ * up with it (rowNeedsWholeTable: it stretches the table, or it is the
+ * divider), in which case the whole table is re-laid out. Returns that step (null when it would
  * change nothing, so no empty undo entry is made) and the table read again
  * from the tidied text, since the tidy may have moved every line of it; a
  * tidy never adds or removes rows, so row indices carry across.
@@ -128,9 +125,9 @@ function tidyRowBeingLeft(
   table: MarkdownTable,
   rowIndex: number,
 ): { prelude: EditorTransformResult | null; table: MarkdownTable } | null {
-  if (!table.hasDivider || !isContentRow(table, rowIndex)) return { prelude: null, table }
+  if (!table.hasDivider) return { prelude: null, table }
   const row = table.rows[rowIndex]
-  const prelude = rowStretchesTable(table, rowIndex)
+  const prelude = rowNeedsWholeTable(table, rowIndex)
     ? replaceIfChanged(text, tableFrom(table), tableTo(table), tidyTableText(table))
     : replaceIfChanged(text, row.lineFrom, row.lineTo, tidyRowText(table, rowIndex))
   if (!prelude) return { prelude: null, table }
@@ -160,10 +157,13 @@ export function resolveTableTabTransform(
   const rowIndex = table.caretRow
 
   if (!isContentRow(table, rowIndex)) {
-    // On the divider: step to the header's last cell, or the first body row.
-    if (shiftKey) return caretTo(text, table, { row: 0, column: table.rows[0].cells.length - 1 })
+    // From the divider: to the header's last cell, or the first body row.
     const next = nextContentRow(table, rowIndex)
-    return next === null ? moveCaret(text, event.selection.focus) : caretTo(text, table, { row: next, column: 0 })
+    if (!shiftKey && next === null) return moveCaret(text, event.selection.focus)
+    const left = tidyRowBeingLeft(text, table, rowIndex)
+    if (!left) return null
+    const target = shiftKey ? { row: 0, column: table.rows[0].cells.length - 1 } : { row: next!, column: 0 }
+    return withPrelude(left.prelude, caretTo(left.prelude?.text ?? text, left.table, target))
   }
 
   if (shiftKey) {
@@ -257,13 +257,13 @@ export function resolveTableEnterTransform(
     if (row.cells.length === 1 && isBlankRow(row)) {
       return buildTransformResult(text, { from: row.lineFrom, to: row.lineTo, insert: '' }, collapsedSelectionAt(row.lineFrom))
     }
-    const markers = row.cells.map(() => ({ alignment: 'none' as const, dashes: DEFAULT_DASHES }))
+    const markers = row.cells.map(() => ({ alignment: 'none' as const, length: MIN_MARKER_LENGTH }))
     const widths = columnWidthsOf(table, row.cells.length)
     const header = renderContentRow(row.cells.map((cell) => cell.content), widths)
     const prelude = replaceIfChanged(text, row.lineFrom, row.lineTo, header)
     const afterPrelude = prelude ? prelude.text : text
     const headerEnd = row.lineFrom + header.length
-    const divider = renderDividerRow(markers)
+    const divider = renderDividerRow(markers, widths)
     const insert = `\n${divider}\n${EMPTY_TABLE_ROW}`
     const main = buildTransformResult(
       afterPrelude,
@@ -285,11 +285,39 @@ export function resolveTableEnterTransform(
 }
 
 /**
- * A digit typed with the caret in a divider cell makes that column so many
- * times as wide as the narrowest other one, and 0 as narrow as its content
- * allows (withColumnTimes). The digit itself is never written: it would end
- * the divider, and with it the table. In a table of one column it therefore
- * does nothing.
+ * The table re-laid out with one divider cell changed, the caret on the box of
+ * its marker that is as far from the marker's start as `offset` was, or on its
+ * last box where the marker is now shorter.
+ */
+function changeMarker(
+  text: string,
+  table: MarkdownTable,
+  column: number,
+  offset: number,
+  change: (marker: TableMarker) => TableMarker,
+): EditorTransformResult {
+  const grid = gridOf(table)
+  const markers = grid.markers!.map((marker, index) => (index === column ? change(marker) : marker))
+  const from = tableFrom(table)
+  const insert = renderGrid({ ...grid, markers })
+  const next = findTableAt(text.slice(0, from) + insert + text.slice(tableTo(table)), from)!
+  const cell = next.rows[1].cells[column]
+  const inMarker = Math.max(0, offset - table.rows[1].cells[column].contentFrom)
+  return {
+    ...buildTransformResult(
+      text,
+      { from, to: tableTo(table), insert },
+      collapsedSelectionAt(Math.min(cell.contentFrom + inMarker, cell.contentTo - 1)),
+    ),
+    isolated: true,
+  }
+}
+
+/**
+ * A digit typed with the caret in a divider cell sets that column's relative
+ * width in the Reader: 1 is three dashes, 2 is five, and so on
+ * (markerLengthFor). The digit itself is never written: it would end the
+ * divider, and with it the table. Zero therefore does nothing.
  */
 export function resolveTableDividerDigitTransform(
   event: { char: string; text: string; selection: EditorSelectionState },
@@ -300,19 +328,11 @@ export function resolveTableDividerDigitTransform(
   if (!/^[0-9]$/.test(char)) return null
   const located = locate(text, selection, isInFencedCodeBlock)
   if (!located || isContentRow(located.table, located.table.caretRow)) return null
-  const { row, column } = located
+  const { table, row, column } = located
   const caret = selection.focus
   if (caret < row.cells[0].from || caret > row.cells[row.cells.length - 1].to) return null
-  if (row.cells.length === 1) return moveCaret(text, caret)
-
-  const divider = renderDividerRow(withColumnTimes(row.cells.map((other) => markerOf(other.content)), column, Number(char)))
-  const cell = parseTableRow(divider, row.lineFrom).cells[column]
-  const inCell = Math.max(0, caret - row.cells[column].contentFrom)
-  const selectionAfter = collapsedSelectionAt(Math.min(cell.from + inCell, cell.to))
-  return {
-    ...buildTransformResult(text, { from: row.lineFrom, to: row.lineTo, insert: divider }, selectionAfter),
-    isolated: true,
-  }
+  if (char === '0') return moveCaret(text, caret)
+  return changeMarker(text, table, column, caret, (marker) => ({ ...marker, length: markerLengthFor(Number(char)) }))
 }
 
 /**
@@ -390,14 +410,16 @@ export function resolveTableDeleteTransform(
   return buildTransformResult(text, { from, to: target.contentTo, insert: '' }, collapsedSelectionAt(from))
 }
 
+const TOGGLED_LEFT: Record<TableAlignment, TableAlignment> = { none: 'left', left: 'none', right: 'center', center: 'right' }
+const TOGGLED_RIGHT: Record<TableAlignment, TableAlignment> = { none: 'right', right: 'none', left: 'center', center: 'left' }
+
 /**
- * A click on a table's divider sets that column's alignment from where in
- * the divider cell the click landed: the left part aligns left, the middle
- * centres, the right part aligns right. Clicking the part matching the
- * column's current alignment resets it. Decided from the divider's state,
- * not from click history, so the same click always does the same thing.
- * Clicks on the divider's pipes, and on dividers that are not a table's
- * second line, are ordinary clicks.
+ * A press on a table's divider. A click on the first or the last box of a
+ * column's marker switches the colon there on or off: left, right, or with
+ * both, centred. A click anywhere else between the pipes places the caret, so
+ * that the dashes can be edited. A hold anywhere between them deletes the
+ * column. Presses on the divider's pipes, and on dividers that are not a
+ * table's second line, are ordinary presses.
  */
 export function resolveTableDividerPress(
   event: { text: string; clickOffset: number },
@@ -407,25 +429,18 @@ export function resolveTableDividerPress(
   const table = findTableAt(text, clickOffset)
   if (!table || !table.hasDivider || table.caretRow !== 1) return null
   const row = table.rows[1]
-  const cell = row.cells[cellIndexAt(row, clickOffset)]
+  const column = cellIndexAt(row, clickOffset)
+  const cell = row.cells[column]
   if (clickOffset < cell.from || clickOffset >= cell.to) return null
   if (isInFencedCodeBlock(clickOffset)) return null
 
-  const length = cell.to - cell.from
-  const position = clickOffset - cell.from
-  const side = Math.max(1, Math.floor(length / 3))
-  const target: TableAlignment = position < side ? 'left' : position >= length - side ? 'right' : 'center'
-  const next = alignmentOf(cell.content) === target ? 'none' : target
-  const insert = renderMarker({ ...markerOf(cell.content), alignment: next })
-  const click = {
-    ...buildTransformResult(
-      text,
-      { from: cell.contentFrom, to: cell.contentTo, insert },
-      collapsedSelectionAt(Math.min(clickOffset, cell.contentFrom + insert.length - 1)),
-    ),
-    isolated: true,
-  }
-  return { click, hold: deleteColumn(text, table, cellIndexAt(row, clickOffset), 0) }
+  const toggled = clickOffset === cell.contentFrom
+    ? TOGGLED_LEFT
+    : clickOffset === cell.contentTo - 1 ? TOGGLED_RIGHT : null
+  const click = toggled
+    ? changeMarker(text, table, column, clickOffset, (marker) => ({ ...marker, alignment: toggled[marker.alignment] }))
+    : moveCaret(text, clickOffset)
+  return { click, hold: deleteColumn(text, table, column, 0) }
 }
 
 /**

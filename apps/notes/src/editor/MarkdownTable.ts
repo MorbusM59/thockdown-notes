@@ -27,28 +27,30 @@
  * spaces are dropped: indenting a table means nothing in Markdown), then is
  * `| ` + each cell's content padded with
  * trailing spaces to its column width, joined by ` | `, + ` |`. A column's
- * width is the longest content in it, at least 1. An empty cell in a width-1
- * column is therefore `|   |`, which is exactly what the toolbar inserts.
+ * width is always ODD: the longest content in it, or its divider marker less
+ * the two boxes a content cell spends on spaces, rounded up. An empty cell in a
+ * width-1 column is therefore `|   |`, which is exactly what the toolbar
+ * inserts.
  *
- * The divider is not part of that layout: its dashes belong to the writer, and
- * their number sets the column widths in the Reader and in exports
- * (dividerColumnWidths). Nothing in the text says whether dashes were typed or
- * generated, so no tidy changes their number or pads them, and the divider's
- * pipes stand under the rows' only where the lengths happen to agree. A table
- * made here starts at DEFAULT_DASHES per column, which leaves the widths to
- * the content.
+ * The divider. A divider cell's MARKER is its run of dashes, a colon standing
+ * in for the first, the last or both to align the column left, right or
+ * centre. Its LENGTH, colons counted, sets the column's width in the Reader and
+ * in exports (dividerColumnShares), so aligning a column never changes its
+ * width. A length is odd and at least MIN_MARKER_LENGTH (markerOf rounds
+ * anything else up), and so is the space between a tidied table's pipes, which
+ * is what lets the marker stand exactly in the middle of it.
  */
 
 export type TableAlignment = 'none' | 'left' | 'center' | 'right'
 
-/** A divider cell: its alignment (the colons) and its number of dashes. */
+/** A divider cell: its alignment, and its marker's length with the colons counted. */
 export interface TableMarker {
   alignment: TableAlignment
-  dashes: number
+  length: number
 }
 
-/** The dashes of a new column, and the most that set no width (dashesSetWidths). */
-export const DEFAULT_DASHES = 3
+/** The shortest marker, with room for both colons and a dash; what a new column gets. */
+export const MIN_MARKER_LENGTH = 3
 
 export interface TableCell {
   /** Offset just after the pipe that opens this cell. */
@@ -164,92 +166,29 @@ export function alignmentOf(marker: string): TableAlignment {
 
 /** Reads a divider cell's content, which must be one (DIVIDER_CELL). */
 export function markerOf(content: string): TableMarker {
-  const colons = Number(content.startsWith(':')) + Number(content.endsWith(':'))
-  return { alignment: alignmentOf(content), dashes: content.length - colons }
+  return { alignment: alignmentOf(content), length: Math.max(MIN_MARKER_LENGTH, roundedUpToOdd(content.length)) }
+}
+
+function roundedUpToOdd(value: number): number {
+  return value % 2 === 0 ? value + 1 : value
+}
+
+/** The length of a marker that makes a column `width` times as wide as one with the shortest marker. */
+export function markerLengthFor(width: number): number {
+  return 2 * width + 1
 }
 
 /**
- * Whether a divider's dashes set the column widths. Dividers of up to three
- * dashes are how Markdown is written everywhere by people and tools that mean
- * no widths by them, so those leave the widths to the content; one longer
- * column makes every column's dashes count.
+ * Each column's share of the table's width in the Reader, adding up to 1. A
+ * marker of length n counts (n - 1) / 2, so three dashes are 1, five are 2,
+ * and columns are equally wide until a marker is made longer. `divider` is the
+ * source line of a divider the Markdown parser has accepted, with whatever
+ * list or quote prefix it stands behind.
  */
-function dashesSetWidths(markers: readonly TableMarker[]): boolean {
-  return markers.some(({ dashes }) => dashes > DEFAULT_DASHES)
-}
-
-/**
- * Which columns are MINIMAL, as narrow as their content allows: those of one
- * dash. Not where every column has one dash, and not in a divider written with
- * three characters per column (`|:--|:-:|---|`), a common habit in which `:-:`
- * says "centered" and nothing about width.
- */
-function minimalColumnsOf(markers: readonly TableMarker[]): boolean[] {
-  const saysNothing = markers.every(({ dashes }) => dashes === 1)
-    || markers.every((marker) => renderMarker(marker).length === 3)
-  return markers.map(({ dashes }) => !saysNothing && dashes === 1)
-}
-
-/**
- * How wide a column is drawn: a share of the table's width (the shares add up
- * to 1), as narrow as its content allows, or as its content asks.
- */
-export type ColumnWidth = number | 'minimal' | 'content'
-
-/**
- * The width each column's dashes give it. `divider` is the source line of a
- * divider the Markdown parser has accepted, with whatever list or quote prefix
- * it stands behind.
- */
-export function dividerColumnWidths(divider: string): ColumnWidth[] {
-  const markers = (divider.match(/:?-+:?/g) ?? []).map(markerOf)
-  const minimal = minimalColumnsOf(markers)
-  const setsWidths = dashesSetWidths(markers)
-  const total = markers.reduce((sum, { dashes }, index) => sum + (minimal[index] ? 0 : dashes), 0)
-  return markers.map(({ dashes }, index) => {
-    if (minimal[index]) return 'minimal'
-    return setsWidths ? dashes / total : 'content'
-  })
-}
-
-/**
- * The divider after making `column` so many times as wide as the narrowest of
- * the OTHER columns, wider or narrower than it was, or minimal for 0. Minimal
- * columns stay minimal and are not what the others are measured against.
- * Doing the same twice changes nothing more. There must be another column.
- *
- * The other columns keep their dashes, except where the result would not read
- * as what was asked for: dashes that set no widths yet count as equal, and
- * dashes that would no longer set any are scaled up.
- */
-export function withColumnTimes(markers: readonly TableMarker[], column: number, times: number): TableMarker[] {
-  const minimal = minimalColumnsOf(markers)
-  const setsWidths = dashesSetWidths(markers)
-  const change = (from: readonly TableMarker[], dashesOf: (dashes: number, index: number) => number) => (
-    from.map((marker, index) => ({ ...marker, dashes: dashesOf(marker.dashes, index) }))
-  )
-  const scaledToSetWidths = (from: readonly TableMarker[], fixed: readonly boolean[]) => {
-    if (dashesSetWidths(from)) return [...from]
-    const longest = Math.max(...from.map(({ dashes }) => dashes))
-    const scale = Math.ceil((DEFAULT_DASHES + 1) / longest)
-    return change(from, (dashes, index) => (fixed[index] ? dashes : dashes * scale))
-  }
-
-  if (times === 0) {
-    const reduced = change(markers, (dashes, index) => (index === column ? 1 : dashes))
-    const next = setsWidths ? scaledToSetWidths(reduced, minimal.map((isMinimal, index) => isMinimal || index === column)) : reduced
-    if (minimalColumnsOf(next)[column]) return next
-    // One dash does not read as minimal beside these, so the others, which
-    // the content sizes either way, get a number of dashes beside which it does.
-    const [three, two] = [DEFAULT_DASHES, 2].map((count) => change(next, (_, index) => (index === column ? 1 : count)))
-    return minimalColumnsOf(three)[column] ? three : two
-  }
-
-  const equalized = setsWidths ? markers : change(markers, (dashes, index) => (minimal[index] ? dashes : DEFAULT_DASHES))
-  const measured = equalized.filter((_, index) => index !== column && !minimal[index]).map(({ dashes }) => dashes)
-  const narrowest = measured.length > 0 ? Math.min(...measured) : DEFAULT_DASHES
-  const next = change(equalized, (dashes, index) => (index === column ? times * narrowest : dashes))
-  return scaledToSetWidths(next, minimal.map((isMinimal, index) => isMinimal && index !== column))
+export function dividerColumnShares(divider: string): number[] {
+  const widths = (divider.match(/:?-+:?/g) ?? []).map((marker) => (markerOf(marker).length - 1) / 2)
+  const total = widths.reduce((sum, width) => sum + width, 0)
+  return widths.map((width) => width / total)
 }
 
 /**
@@ -325,19 +264,18 @@ export function columnCountOf(table: MarkdownTable): number {
   return table.rows[0].cells.length
 }
 
-/**
- * Column widths over the content rows, for `columnCount` columns: the longest
- * content in each, at least 1.
- */
+/** The one statement of how wide columns are laid out (see the tidy layout above). */
+function fitWidths(rows: readonly (readonly string[])[], markers: readonly TableMarker[] | null, columnCount: number): number[] {
+  return Array.from({ length: columnCount }, (_, column) => roundedUpToOdd(rows.reduce(
+    (width, row) => Math.max(width, row[column]?.length ?? 0),
+    (markers?.[column]?.length ?? MIN_MARKER_LENGTH) - 2,
+  )))
+}
+
+/** Column widths of the table as it stands, for its first `columnCount` columns. */
 export function columnWidthsOf(table: MarkdownTable, columnCount: number): number[] {
-  const widths = new Array<number>(columnCount).fill(1)
-  table.rows.forEach((row, rowIndex) => {
-    if (!isContentRow(table, rowIndex)) return
-    row.cells.forEach((cell, column) => {
-      if (column < columnCount) widths[column] = Math.max(widths[column], cell.content.length)
-    })
-  })
-  return widths
+  const { rows, markers } = gridOf(table)
+  return fitWidths(rows, markers, columnCount)
 }
 
 export function renderContentRow(contents: readonly string[], widths: readonly number[]): string {
@@ -345,39 +283,43 @@ export function renderContentRow(contents: readonly string[], widths: readonly n
   return `| ${cells.join(' | ')} |`
 }
 
-export function renderMarker({ alignment, dashes }: TableMarker): string {
-  const left = alignment === 'left' || alignment === 'center' ? ':' : ''
-  const right = alignment === 'right' || alignment === 'center' ? ':' : ''
-  return `${left}${'-'.repeat(dashes)}${right}`
+export function renderMarker({ alignment, length }: TableMarker): string {
+  const left = alignment === 'left' || alignment === 'center' ? ':' : '-'
+  const right = alignment === 'right' || alignment === 'center' ? ':' : '-'
+  return `${left}${'-'.repeat(length - 2)}${right}`
 }
 
-export function renderDividerRow(markers: readonly TableMarker[]): string {
-  return `|${markers.map(renderMarker).join('|')}|`
+/** The divider line: each marker in the middle of its column. */
+export function renderDividerRow(markers: readonly TableMarker[], widths: readonly number[]): string {
+  const cells = markers.map((marker, column) => {
+    const margin = ' '.repeat((widths[column] + 2 - marker.length) / 2)
+    return `${margin}${renderMarker(marker)}${margin}`
+  })
+  return `|${cells.join('|')}|`
 }
 
 /**
- * Whether the content row at `rowIndex` stretches the table: more cells than
- * the table has columns, or a cell wider than its column is without this row.
- * Only then does tidying the row have to re-lay out the whole table.
+ * Whether tidying the row at `rowIndex` has to re-lay out the whole table
+ * rather than that row alone: always for the divider, whose markers decide
+ * column widths; for a content row, when it has more cells than the table has
+ * columns, or when the header and the divider are not laid out to the
+ * columns' widths as they are now -- because this row stretches a column, or
+ * because the divider was edited.
  */
-export function rowStretchesTable(table: MarkdownTable, rowIndex: number): boolean {
+export function rowNeedsWholeTable(table: MarkdownTable, rowIndex: number): boolean {
+  if (!isContentRow(table, rowIndex)) return true
   const columnCount = columnCountOf(table)
-  const row = table.rows[rowIndex]
-  if (row.cells.length > columnCount) return true
-  const widthsWithout = new Array<number>(columnCount).fill(1)
-  table.rows.forEach((other, index) => {
-    if (index === rowIndex || !isContentRow(table, index)) return
-    other.cells.forEach((cell, column) => {
-      if (column < columnCount) widthsWithout[column] = Math.max(widthsWithout[column], cell.content.length)
-    })
-  })
-  return row.cells.some((cell, column) => cell.content.length > widthsWithout[column])
+  if (table.rows[rowIndex].cells.length > columnCount) return true
+  const [header, divider] = table.rows
+  const widths = columnWidthsOf(table, columnCount)
+  return header.cells.some((cell, column) => cell.to - cell.from !== widths[column] + 2)
+    || divider.text !== renderDividerRow(divider.cells.map((cell) => markerOf(cell.content)), widths)
 }
 
 /**
  * The row at `rowIndex` padded to the table's columns and widths, with missing
- * cells added. Only for a row that does not stretch the table
- * (rowStretchesTable), whose cells therefore all fit the existing columns.
+ * cells added. Only for a row that does not need the whole table
+ * re-laid out (rowNeedsWholeTable), whose cells therefore all fit the existing columns.
  */
 export function tidyRowText(table: MarkdownTable, rowIndex: number): string {
   const columnCount = columnCountOf(table)
@@ -417,17 +359,16 @@ export function gridRowOfTableRow(table: MarkdownTable, rowIndex: number): numbe
 
 /**
  * The grid laid out as table text: every row given the widest cell count,
- * every column padded to its widest content, the divider (when there is one)
- * under the first row with its markers as they were. Joined
+ * every column padded to its width (fitWidths), the divider (when there is
+ * one) under the first row with its markers centred. Joined
  * with `\n`, to replace the table from its first row's start to its last
  * row's end.
  */
 export function renderGrid(grid: TableGrid): string {
   const { rows, markers } = squared(grid)
-  const widths = new Array<number>(columnCountOfGrid(grid)).fill(1)
-  for (const row of rows) row.forEach((content, column) => { widths[column] = Math.max(widths[column], content.length) })
+  const widths = fitWidths(rows, markers, columnCountOfGrid(grid))
   const lines = rows.map((row) => renderContentRow(row, widths))
-  if (markers) lines.splice(1, 0, renderDividerRow(markers))
+  if (markers) lines.splice(1, 0, renderDividerRow(markers, widths))
   return lines.join('\n')
 }
 
@@ -440,18 +381,6 @@ function columnCountOfGrid(grid: TableGrid): number {
   return grid.rows.reduce((count, row) => Math.max(count, row.length), 0)
 }
 
-/**
- * A marker for a column the divider does not have yet: as long as the others
- * are on average, minimal ones aside, so a new column gets an even share of a table whose widths
- * are set, and leaves the widths to the content in one whose are not.
- */
-function newColumnMarker(markers: readonly TableMarker[]): TableMarker {
-  const minimal = minimalColumnsOf(markers)
-  const measured = markers.filter((_, index) => !minimal[index])
-  const total = measured.reduce((sum, marker) => sum + marker.dashes, 0)
-  return { alignment: 'none', dashes: Math.round(total / measured.length) }
-}
-
 /** Every row and the divider extended to the full column count, so a column exists everywhere before it is moved. */
 function squared(grid: TableGrid): TableGrid {
   const columnCount = columnCountOfGrid(grid)
@@ -459,7 +388,7 @@ function squared(grid: TableGrid): TableGrid {
   return {
     rows: rows.map((row) => [...row, ...new Array<string>(columnCount - row.length).fill('')]),
     markers: markers && markers.length < columnCount
-      ? [...markers, ...new Array<TableMarker>(columnCount - markers.length).fill(newColumnMarker(markers))]
+      ? [...markers, ...new Array<TableMarker>(columnCount - markers.length).fill({ alignment: 'none', length: MIN_MARKER_LENGTH })]
       : markers,
   }
 }

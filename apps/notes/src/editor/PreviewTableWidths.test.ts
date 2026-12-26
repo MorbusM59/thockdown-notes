@@ -36,13 +36,13 @@ const long = 'some words that go on for quite a while '.repeat(8)
 
 describe('table column widths', () => {
   it.each([
-    ['on its own', `| a | b |\n|----|------------|\n| ${long} | c |`],
-    ['with alignments', `| a | b |\n|:----:|------------:|\n| ${long} | c |`],
-    ['without outer pipes', `a | b\n---- | ------------\n${long} | c`],
-    ['with Windows line ends', `| a | b |\r\n|----|------------|\r\n| ${long} | c |`],
-    ['below other text', `text\n\n| x |\n|---|\n\n| a | b |\n|----|------------|\n| ${long} | c |`],
-    ['in a quote', `> | a | b |\n> |----|------------|\n> | ${long} | c |`],
-    ['in a list', `- | a | b |\n  |----|------------|\n  | ${long} | c |`],
+    ['on its own', `| a | b |\n|---|-------|\n| ${long} | c |`],
+    ['with alignments', `| a | b |\n|:-:|------:|\n| ${long} | c |`],
+    ['without outer pipes', `a | b\n--- | -------\n${long} | c`],
+    ['with Windows line ends', `| a | b |\r\n|---|-------|\r\n| ${long} | c |`],
+    ['below other text', `text\n\n| x |\n|---|\n\n| a | b |\n|---|-------|\n| ${long} | c |`],
+    ['in a quote', `> | a | b |\n> |---|-------|\n> | ${long} | c |`],
+    ['in a list', `- | a | b |\n  |---|-------|\n  | ${long} | c |`],
   ])('follow the dashes %s', async (_, source) => {
     const [a, b] = (await columnWidths(source)).slice(-2)
     expect(Math.abs(b / a - 3)).toBeLessThan(0.05)
@@ -53,18 +53,8 @@ describe('table column widths', () => {
     expect(narrow).toBeGreaterThan(11 * 9)
   })
 
-  it.each([
-    ['beside widths that are set', '|----|-|------------|'],
-    ['beside columns the content sizes', '|---|-|---|'],
-  ])('are as narrow as the longest word for one dash, %s', async (_, divider) => {
-    const table = (cell: string) => `| a | b | c |\n${divider}\n| ${long} | ${cell} | ${long} |`
-    const [[a, several, c], [, one]] = await Promise.all([columnWidths(table('two words here')), columnWidths(table('words'))])
-    expect(several).toBeCloseTo(one)
-    expect(one).toBeLessThan(5 * 10 + 20)
-    expect(c / a).toBeCloseTo(divider.includes('----') ? 3 : 1, 0)
-  })
-
-  it('are left to the content by three dashes or fewer', () => {
-    expect(markup('| a | b |\n|:--|---|\n| c | d |')).not.toContain('width')
+  it('are equal by default', async () => {
+    const [a, b] = await columnWidths(`| a | b |\n|---|---|\n| ${long} | c |`)
+    expect(a).toBeCloseTo(b, 0)
   })
 })
