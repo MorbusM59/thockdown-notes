@@ -235,6 +235,7 @@
 /* The stage ends just above the chapter bar. Center the preview in the
    space between that edge and the lower edge of the ring. */
 .editor-stage .escape-menu-choice-preview {
+  container-type: size;
   position: absolute;
   inset: calc(50% + var(--circle-diameter) / 2) var(--spacing-regular) 0;
   z-index: 10;
@@ -261,6 +262,25 @@
 .escape-menu-choice-detail .escape-menu-narration-text {
   white-space: normal;
   overflow-wrap: anywhere;
+}
+
+/* Each region shows two paired emblems. Use the space below the ring without
+   enlarging icons embedded in text or pushing the second emblem off screen. */
+.escape-menu-choice-detail .escape-menu-narration-text:has(> [class*="tq-borders-"]:only-child) {
+  display: flex;
+  font-size: clamp(1em, min(58cqh, 18cqw), 3em);
+}
+
+/* Both drawings occupy the middle half of the square SVG canvas. */
+.escape-menu-choice-detail .escape-menu-narration-text > [class*="tq-borders-"]:only-child {
+  width: 2.15em;
+  height: 1em;
+  mask-size: 100% auto;
+}
+
+.escape-menu-narration-icon:is(.tq-controls-gain, .tq-controls-lose) {
+  font-size: 1.35em;
+  height: 1em;
 }
 
 /* State, in the tab bar's strip. The pills are the chapter bar's, unchanged;

@@ -42,17 +42,19 @@ export function swapPreview(context: StageContext, kind: ModifierKind, outgoingI
   if (!found || !incoming || !outgoing) return null
   const changes = [...found.health, ...found.armor, ...found.derived, ...found.stats]
   const explained = (modifier: Modifier) => (context.describe === 'verbose' ? describeModifier(modifier, 'verbose') : [])
+  const take = kind === 'item' ? 'Pick up' : 'Gain'
+  const drop = kind === 'item' ? 'Drop' : 'Lose'
   const effectsOf = (modifier: Modifier) =>
     withDetail(describeModifier(modifier, 'concise').join(DETAIL_SEPARATOR), explained(modifier))
   return {
     preview: {
       entry: joinPills([
-        `[${incoming.icon}|Gain ${incoming.name}]`,
+        `[${incoming.icon}|${take} ${incoming.name}]`,
         effectsOf(incoming),
-        withDetail('[tq-icon tq-controls-gain|Gain]', changes),
-        withDetail('[tq-icon tq-controls-lose|Lose]', changes),
+        withDetail(`[tq-icon tq-controls-gain|${take}]`, changes),
+        withDetail(`[tq-icon tq-controls-lose|${drop}]`, changes),
         effectsOf(outgoing),
-        `[${outgoing.icon}|Lose ${outgoing.name}]`,
+        `[${outgoing.icon}|${drop} ${outgoing.name}]`,
       ]),
     },
     lines: changes,

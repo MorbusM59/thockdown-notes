@@ -189,8 +189,8 @@ Each build has a distinct emblem. The stable asset key identifies the stat mix f
 | <img src="../packages/adventure/icons/controls-continue.svg" width="48" alt=""> | Continue previous adventure · bookmarked book with play mark | `controls-continue` |
 | <img src="../packages/adventure/icons/controls-leave-game.svg" width="48" alt=""> | Leave the game · exit through an arched doorway | `controls-leave-game` |
 | <img src="../packages/adventure/icons/controls-back.svg" width="48" alt=""> | Back | `controls-back` |
-| <img src="../packages/adventure/icons/controls-gain.svg" width="48" alt=""> | Gain | `controls-gain` |
-| <img src="../packages/adventure/icons/controls-lose.svg" width="48" alt=""> | Lose | `controls-lose` |
+| <img src="../packages/adventure/icons/controls-gain.svg" width="48" alt=""> | Pick up / gain · hand gripping a rising gem | `controls-gain` |
+| <img src="../packages/adventure/icons/controls-lose.svg" width="48" alt=""> | Drop / lose · open hand releasing a falling gem | `controls-lose` |
 | <img src="../packages/adventure/icons/controls-more.svg" width="48" alt=""> | More | `controls-more` |
 | <img src="../packages/adventure/icons/controls-less.svg" width="48" alt=""> | Less | `controls-less` |
 | <img src="../packages/adventure/icons/controls-stat-point.svg" width="48" alt=""> | Stat point | `controls-stat-point` |

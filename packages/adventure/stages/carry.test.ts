@@ -69,7 +69,10 @@ describe('the question when your hands are full', () => {
       const pills = narrationPills(choices[0].detail!.preview!.entry)
       const words = pills.map(({ line }) => narrationText(parseNarration(line)))
       const effects = (modifier: Modifier) => describeModifier(modifier, 'concise').map(line => narrationText(parseNarration(line))).join(' | ')
-      expect(words).toEqual([`Gain ${incoming.name}`, effects(incoming), 'Gain', 'Lose', effects(held), `Lose ${held.name}`])
+      const [take, drop] = kind === 'item' ? ['Pick up', 'Drop'] : ['Gain', 'Lose']
+      expect(words).toEqual([`${take} ${incoming.name}`, effects(incoming), take, drop, effects(held), `${drop} ${held.name}`])
+      expect(pills[2].line).toContain('tq-controls-gain')
+      expect(pills[3].line).toContain('tq-controls-lose')
       expect(pills[1].detail).toEqual(describe === 'verbose' ? describeModifier(incoming, 'verbose') : [])
       expect(pills[2].detail).toEqual(choices[0].detail!.lines)
       expect(choices.at(-1)?.detail?.preview).toBeUndefined()

@@ -894,8 +894,8 @@ The third was real, and is answered:
     item/trait template rolled under fixed seeds) rather than played runs, so
     a change to which monsters or rewards appear cannot move it. No class
     or species overflows: a class pill names its moves (glyph and name) with
-    the clauses in the tooltip, and a species pill shows three effects and
-    counts the rest, which are in the tooltip. Item and trait rolls carry
+    the clauses in the tooltip, and a species preview shows every benefit followed by every
+    penalty. Stat-point previews show all changes. Item and trait rolls carry
     ceilings that may only come down.
     Monster offers, the first spoils screen (it opens with the kill) and
     combat previews (a fully stacked Prepare is the known wide one) are

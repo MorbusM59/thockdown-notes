@@ -24,7 +24,7 @@
 // - a class or species that overflows would be listed by id below; both lists
 //   are empty, and a listed id that has come to fit fails the test. A class
 //   pill names its moves and the tooltip spells them out; a species pill
-//   shows three effects and counts the rest, which are in the tooltip.
+//   groups every benefit and penalty.
 // - an item or trait roll may overflow beside an in-run lead-in in at most
 //   `MODIFIER_RESIDUAL` of rolls, a ceiling that may only come down; alone,
 //   every roll must fit.
@@ -72,7 +72,7 @@ const CATALOG_SEEDS = Array.from({ length: 24 }, (_, index) => index + 1)
 
 /** Classes whose preview overflows beside its screen's lead-in. None: a pill names the moves, the tooltip spells them out. */
 const CLASSES_OVER: readonly string[] = []
-/** Species whose preview overflows beside its screen's lead-in. None: past three effects the rest are counted and in the tooltip. */
+/** Species whose preview overflows beside its screen's lead-in. All effects are included. */
 const SPECIES_OVER: readonly string[] = []
 /**
  * The share of item and trait rolls allowed past the edge: on their own,
@@ -174,8 +174,20 @@ describe('choice previews fit the chapter bar at the reference layout', () => {
     expect(over.sort()).toEqual([...CLASSES_OVER].sort())
   })
 
+  it('shows all species effects with benefits before penalties', () => {
+    for (const species of playableSpecies) {
+      const expected = speciesLines(species)
+      const penalty = (line: string) => line.startsWith('-') || line.includes('tq-rules-no-worn-armor')
+      const { lines } = speciesPreview(species.effects, STYLE)
+      expect(lines, species.id).toEqual([
+        expected.filter(line => !penalty(line)).join(' · '),
+        expected.filter(penalty).join(' · '),
+      ].filter(Boolean))
+    }
+  })
+
   it('overflows only with the species it names, and names none that fit', () => {
-    const over = playableSpecies.filter((entry) => !fits(CREATION_NARRATION.species, speciesPreview(speciesLines(entry)).lines)).map((entry) => entry.id)
+    const over = playableSpecies.filter((entry) => !fits(CREATION_NARRATION.species, speciesPreview(entry.effects, STYLE).lines)).map((entry) => entry.id)
     expect(over.sort()).toEqual([...SPECIES_OVER].sort())
   })
 

@@ -28,7 +28,7 @@
 import { nextSample, type RngState } from '../core/rng'
 import type { JsonObject } from '../core/json'
 import type { StageContext, StageModule } from '../core/stage'
-import { describeModifier, type DescriptionStyle, type Modifier } from '../model/modifiers'
+import { describeEffect, describeModifier, type ModifierEffect, type DescriptionStyle, type Modifier } from '../model/modifiers'
 import { isUnlocked } from '../model/permanentUnlocks'
 import { moveLine } from '../model/moves'
 import { describeBuild, type CombatClass } from '../model/vectors'
@@ -171,18 +171,19 @@ export function moveNameLines(combatClass: CombatClass): string[] {
   })
 }
 
-/**
- * How many of a species' effects the pill shows before the rest go to the
- * tooltip, with a line saying how many are there. Three effects beside the
- * question fit the chapter bar at the reference layout; a fourth may not.
- */
-export const SPECIES_PILL_EFFECTS = 3
-
-/** A species preview: its first effects on the pill, the remainder in the tooltip and counted. */
-export function speciesPreview(effectLines: readonly string[]): { lines: string[]; more: string[] } {
-  const shown = effectLines.slice(0, SPECIES_PILL_EFFECTS)
-  const rest = effectLines.slice(SPECIES_PILL_EFFECTS)
-  return { lines: rest.length > 0 ? [...shown, `${rest.length} more`] : shown, more: rest }
+// Keep each group together in the wrapping preview, in content order within the group.
+export function speciesPreview(effects: readonly ModifierEffect[], style: DescriptionStyle) {
+  const benefits: string[] = []
+  const penalties: string[] = []
+  for (const effect of effects) {
+    const negative = 'percent' in effect ? effect.percent < 0
+      : 'percentPer' in effect ? effect.percentPer < 0
+      : 'amount' in effect ? effect.amount < 0
+      : effect.kind === 'noDecayingArmor'
+    const group = negative ? penalties : benefits
+    group.push(describeEffect(effect, style))
+  }
+  return { lines: [benefits, penalties].filter(group => group.length).map(group => group.join(' · ')) }
 }
 
 export const characterCreationStage: StageModule = {
@@ -244,13 +245,7 @@ export const characterCreationStage: StageModule = {
             icon: species.icon,
             detail: {
               title: species.name,
-              // Through the same describer an item's detail uses, which is
-              // the whole point of a species carrying the modifier
-              // vocabulary: "+25% hit points" needs no code here at all.
-              ...speciesPreview(describeModifier(
-                { id: species.id, kind: 'trait', name: species.name, icon: species.icon, effects: species.effects },
-                context.describe,
-              )),
+              ...speciesPreview(species.effects, context.describe),
             },
           })),
       }

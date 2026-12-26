@@ -40,12 +40,6 @@ import { profileChanges } from './profileChanges'
 
 const BACK_CHOICE = 'statPoint:back'
 
-/**
- * How many of a point's changes the bar shows beside the stat itself; the
- * tooltip has the rest (choiceWidth.contract.test.ts holds what fits).
- */
-const CHANGES_SHOWN = 2
-
 /** What spending the point does to the run, for its preview and for the spending alike. */
 function spendEffects(stat: StatKey): Effect[] {
   return [
@@ -60,15 +54,14 @@ function spendEffects(stat: StatKey): Effect[] {
  * spending it (stages/profileChanges.ts). The base stat's own line leads: it
  * is the figure the point goes into.
  */
-function pointPreview(stat: StatKey, base: number, context: StageContext): { lines: string[]; more: string[] } {
+function pointPreview(stat: StatKey, base: number, context: StageContext): { lines: string[] } {
   const found = profileChanges(context, spendEffects(stat))
   const changes = found ? [...found.maxHealth, ...found.armor, ...found.derived] : []
   // These two govern rolls no profile holds.
   if (stat === 'intellect') changes.push('Spell access and omen choices')
   if (stat === 'charisma') changes.push('Charm foes to disrupt their turns')
   return {
-    lines: [`${STAT_LABELS[stat]} ${base} → ${base + 1}`, ...changes.slice(0, CHANGES_SHOWN)],
-    more: changes.slice(CHANGES_SHOWN),
+    lines: [`${STAT_LABELS[stat]} ${base} → ${base + 1}`, ...changes],
   }
 }
 

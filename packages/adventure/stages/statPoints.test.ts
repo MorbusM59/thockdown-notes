@@ -28,7 +28,7 @@ describe('the stat point screen', () => {
         if (!stat) continue
         const spent = statPointStage.resolve({}, choice.id, context, save.director.rng)
         const after = buildContext(applyEffects(save, spent.effects ?? [], DEPS.content, NOW), DEPS)
-        const said = [...(choice.detail?.lines ?? []), ...(choice.detail?.more ?? [])].join('\n')
+        const said = (choice.detail?.lines ?? []).join('\n')
         for (const key of ['maxHitPoints', 'damageMultiplier', 'actionsPerRound'] as const) {
           const [from, to] = [context.profile!.derived[key], after.profile!.derived[key]].map((value) => formatDerived(key, value))
           const line = `${DERIVED_LABELS[key]} ${from} → ${to}`
