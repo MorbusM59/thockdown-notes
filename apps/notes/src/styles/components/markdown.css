@@ -410,7 +410,7 @@
 
 .markdown-preview th,
 .markdown-preview td {
-  border:       1px solid var(--color-border-dark-20);
+  border:       1px solid var(--color-border-table);
   border-width: 0 1px 1px 0;
   padding:      var(--spacing-regular) var(--spacing-large);
   text-align:   left;
