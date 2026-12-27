@@ -4,42 +4,34 @@
  * without music, and a hit takes away a share of what is missing to full: at a
  * share of 1 the text is drawn at full opacity.
  *
- * It is done as a FILTER over the painted page that multiplies its alpha, by
- * as much as brings the text's own alpha to full, so:
+ * It is a factor on the alpha of the COLORS the reader writes with
+ * (`--reader-text-lift`, markdown.css): the text, its shadow, links and
+ * quotes. The factor is what brings the text's own alpha to full, so:
  *
- * - whatever is opaque already (an image) does not change, where an opacity on
- *   the page would have to dim it;
+ * - only writing changes: a table's fill, an image or a line stays as it is,
+ *   and text over an opaque fill rises like any other;
  * - the shadow rises in the same proportion as the text, to full where its
  *   alpha is at least the text's, and one at zero stays away;
  * - a text at full opacity has nothing missing and no beat.
  *
- * The filters are defined once per share step (`ReaderTextLiftFilters.tsx`)
- * and the beat only picks one: picking is the compositor's work, while a
- * filter whose slope is rewritten, like a color, repaints the page every frame.
+ * It was a filter over the painted page first, which the compositor could
+ * switch without a repaint. But a page's pixels are opaque wherever anything
+ * opaque lies behind the letters, so headings (over their glow) and tables
+ * (over their fill) never moved.
  */
-
-/** Steps between the layout's opacity and full: at 200 of 255 each is one step of an 8-bit alpha. */
-export const READER_TEXT_LIFT_STEPS = 55
 
 /** Whether a text of this alpha has any opacity to gain, and is there at all. */
 export function canLiftReaderText(textAlpha: number): boolean {
   return textAlpha > 0 && textAlpha < 1
 }
 
-export function readerTextLiftId(step: number): string {
-  return `reader-text-lift-${step}`
-}
-
-/** What the page's alpha is multiplied by at a step: 1 at rest, and at the last step what brings the text to full. */
-export function readerTextLiftSlope(textAlpha: number, step: number): number {
-  return 1 + (1 / textAlpha - 1) * (step / READER_TEXT_LIFT_STEPS)
-}
-
 /**
- * The page's `filter` at a share (0..1) of the way to full, null with no
- * music. The first step, which changes nothing, is a filter as well: going
- * between a filter and none repaints the page.
+ * The factor at a share (0..1) of the way to full, null with no music. The
+ * text's alpha is rounded to the 1/255 a color resolves, so a step that no
+ * pixel would show is not a new value and repaints nothing.
  */
-export function readerTextLiftFilter(share: number | null): string | null {
-  return share === null ? null : `url(#${readerTextLiftId(Math.round(share * READER_TEXT_LIFT_STEPS))})`
+export function readerTextLift(textAlpha: number, share: number | null): string | null {
+  if (share === null || !canLiftReaderText(textAlpha)) return null
+  const shown = Math.round((textAlpha + (1 - textAlpha) * share) * 255) / 255
+  return (shown / textAlpha).toFixed(4)
 }

@@ -16,8 +16,8 @@
  *   (`.editor-beat-edge`, shown and promoted under `html[data-beat-edge]`).
  * - `--beat-pane`, the opacity of the editor pane (the box outlines' copy, `.editor-beat-pane.has-grid`
  *   in the edit view and over the visualizer scene; shown and promoted under `html[data-beat-pane]`).
- * - `--beat-reader-text`, the filter over the reader's page (`.reader-text-layer`, promoted under
- *   `html[data-beat-reader-text]`) that lifts its text from the layout's opacity toward full
+ * - `--beat-reader-text`, the factor on the alpha of the colors the active reader writes with
+ *   (`.reader-text-layer`, under `html[data-beat-reader-text]`), from the layout's opacity toward full
  *   (`readerTextLift.ts`); a layout whose text is at full opacity already subscribes nothing.
  *
  * Outside the visualizer mode they follow the grid beat (`VisualizerSettings.grid`);
@@ -43,7 +43,7 @@ import { setSpectrumFall, setSpectrumStripRows } from '@thockdown/visualizer/vis
 import { setSpectrumIncludesSoundscape } from '@thockdown/visualizer/visualizer/spectrumMix'
 import { setLiveStyle } from '../shared/liveStyle'
 import { setCaretBeatHeld } from '../shared/caretBlink'
-import { canLiftReaderText, readerTextLiftFilter } from './readerTextLift'
+import { canLiftReaderText, readerTextLift } from './readerTextLift'
 
 type BlockName = 'edge' | 'pane' | 'reader-text'
 
@@ -77,6 +77,8 @@ function useBeatBlock<T extends BlockSettings>(name: BlockName, channel: T, subs
   // slider moving retunes the band in place and keeps its measurements.
   const channelRef = useRef(channel)
   channelRef.current = channel
+  const valueOfRef = useRef(valueOf)
+  valueOfRef.current = valueOf
   const subscriptionRef = useRef<BlockSubscription<T> | null>(null)
 
   useEffect(() => {
@@ -86,7 +88,7 @@ function useBeatBlock<T extends BlockSettings>(name: BlockName, channel: T, subs
     const attribute = `data-beat-${name}`
     const show = (response: number) => {
       // setLiveStyle skips a value equal to the last.
-      setLiveStyle(variable, valueOf(musicListening().isPlaying ? blockOpacity(channelRef.current.effect, response) : null))
+      setLiveStyle(variable, valueOfRef.current(musicListening().isPlaying ? blockOpacity(channelRef.current.effect, response) : null))
     }
     const subscription = subscribeTo(channelRef.current, show, (present) => root.toggleAttribute(attribute, present))
     subscriptionRef.current = subscription
@@ -103,7 +105,7 @@ function useBeatBlock<T extends BlockSettings>(name: BlockName, channel: T, subs
       setLiveStyle(variable, null)
       root.removeAttribute(attribute)
     }
-  }, [name, active, subscribeTo, valueOf])
+  }, [name, active, subscribeTo])
 
   useEffect(() => {
     subscriptionRef.current?.update(channel)
@@ -163,7 +165,7 @@ export function useBeatFeedback(settings: BeatSettings, visualizer: VisualizerSe
   const shownText = isVisualizerMode || !canLiftReaderText(readerTextAlpha) ? OFF_CHANNEL : grid.readerText
   useBeatBlock('edge', shownEdge, subscribeMix, shownOpacity)
   useBeatBlock('pane', shownPane, subscribeMix, shownOpacity)
-  useBeatBlock('reader-text', shownText, subscribeMix, readerTextLiftFilter)
+  useBeatBlock('reader-text', shownText, subscribeMix, (share) => readerTextLift(readerTextAlpha, share))
   // Whether anything here reads the beat: the output device (whose delay
   // places it) is followed only then.
   const reading = isVisualizerMode || flash !== null || shownEdge.effect !== 0 || shownPane.effect !== 0 || shownText.effect !== 0

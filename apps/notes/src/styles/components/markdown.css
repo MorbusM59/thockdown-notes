@@ -54,24 +54,25 @@
   mask-position: 0 0;
 }
 
-/* The page alone, over the texture: the grid beat's filter in the reader
-   (beat/readerTextLift.ts, --beat-reader-text) is the compositor's work on a
-   layer of its own. On this box rather than on the scroller, which would
-   repaint. Registered as not inherited: an inherited value would restyle every
-   element of the page once a frame. */
-@property --beat-reader-text {
-  syntax: '*';
-  inherits: false;
+/* The page alone, over the texture. The grid beat lifts the active reader's
+   text by --reader-text-lift, a factor on the alpha of its colors
+   (beat/readerTextLift.ts): EVERY color the page writes text or its shadow
+   with is multiplied by it, 1 being the layout's own. A color left out does
+   not follow the beat (scripts/perf/verifyReaderTextBeat.mjs). */
+@property --reader-text-lift {
+  syntax:        '<number>';
+  inherits:      true;
+  initial-value: 1;
 }
 .reader-text-layer {
   position: relative;
   z-index:  2;
   width:    100%;
   height:   100%;
+  color:    rgb(from var(--color-editor-render-text) r g b / calc(alpha * var(--reader-text-lift)));
 }
 html[data-beat-reader-text] .editor-section-column.is-active .reader-text-layer {
-  filter:      var(--beat-reader-text, none);
-  will-change: filter;
+  --reader-text-lift: var(--beat-reader-text, 1);
 }
 
 .markdown-preview {
@@ -85,8 +86,8 @@ html[data-beat-reader-text] .editor-section-column.is-active .reader-text-layer 
   overflow-wrap:  break-word;
   padding:        var(--preview-edge-padding);
   text-shadow:
-    0 -1px 0px var(--text-shadow-emboss-render-secondary),
-    0 1px 0px var(--text-shadow-emboss-render-main);
+    0 -1px 0px rgb(from var(--text-shadow-emboss-render-secondary) r g b / calc(alpha * var(--reader-text-lift))),
+    0 1px 0px rgb(from var(--text-shadow-emboss-render-main) r g b / calc(alpha * var(--reader-text-lift)));
   /* The render view deliberately allows font synthesis for both slant and
      weight so every preview style can render bold text even when its bundled
      face only ships a normal weight. The rest of the app stays on the more
@@ -300,7 +301,7 @@ html[data-beat-reader-text] .editor-section-column.is-active .reader-text-layer 
 }
 
 .markdown-preview a {
-  color:                var(--color-text-link);
+  color:                rgb(from var(--color-text-link) r g b / calc(alpha * var(--reader-text-lift)));
   text-decoration:      underline;
   text-underline-offset: 2px;
   cursor: default;
@@ -340,7 +341,7 @@ html[data-beat-reader-text] .editor-section-column.is-active .reader-text-layer 
   padding-left:   var(--spacing-large);
   letter-spacing: 0.1em;
   font-size:      80%;
-  color:          var(--color-text-80);
+  color:          rgb(from var(--color-text-80) r g b / calc(alpha * var(--reader-text-lift)));
 }
 
 .markdown-preview hr {

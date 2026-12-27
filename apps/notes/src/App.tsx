@@ -204,7 +204,6 @@ import { DEFAULT_SPEED_READING_SETTINGS, sanitizeSpeedReadingSettings, type Spee
 import { onSpeedReadingSettingsCommit, setSpeedReadingSettings as applySpeedReadingSettings } from './speedReading/speedReadingStore'
 import { parseCssColorToRgba } from '@thockdown/look/colorMath'
 import { useBeatFeedback } from '@thockdown/visualizer/beat/useBeatFeedback'
-import { ReaderTextLiftFilters } from '@thockdown/visualizer/beat/ReaderTextLiftFilters'
 import { DEFAULT_BEAT_SETTINGS, sanitizeBeatSettings, type BeatSettings } from '@thockdown/visualizer/shared/beatSettings'
 import { DEFAULT_FEATURE_TOGGLES, sanitizeFeatureToggles, type FeatureId, type FeatureToggles } from './shared/features'
 import { DEFAULT_OPTIONS_SECTION, isOptionsPanelView, sanitizeOptionsSection, type OptionsSectionId, type PresetSubsectionId } from './shared/optionsSections'
@@ -8206,7 +8205,6 @@ function App() {
           </button>
         </div>
       ) : null}
-      <ReaderTextLiftFilters textAlpha={readerTextAlpha} />
       <div className="app-saturate-wrapper" style={{ ...theme.wrapperStyle, position: 'fixed', inset: 0 }}>
         {/* In the visualizer the linear and radial glaze sway, drawn by
             VisualizerGlaze at full count; gloom and sheen stay as they are. */}
