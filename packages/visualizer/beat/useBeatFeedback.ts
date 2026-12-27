@@ -16,9 +16,9 @@
  *   (`.editor-beat-edge`, shown and promoted under `html[data-beat-edge]`).
  * - `--beat-pane`, the opacity of the editor pane (the box outlines' copy, `.editor-beat-pane.has-grid`
  *   in the edit view and over the visualizer scene; shown and promoted under `html[data-beat-pane]`).
- * - `--beat-reader-text`, how much of its opacity a hit adds to the active reader's text
- *   (`.reader-text-layer`, under `html[data-beat-reader-text]`, markdown.css); a layout
- *   with its text at full opacity already subscribes nothing.
+ * - `--beat-reader-text`, how much of its opacity a hit takes from (light mode) or adds to (dark) the active reader's text
+ *   (`.reader-text-layer`, under `html[data-beat-reader-text]`, markdown.css), by `READER_TEXT_BEAT_POINTS`;
+ *   a layout whose text has no room to move that way subscribes nothing.
  *
  * Outside the visualizer mode they follow the grid beat (`VisualizerSettings.grid`);
  * inside it, the mode's own edge and pane.
@@ -34,7 +34,7 @@
 
 import { setGridWaveSettings } from '@thockdown/visualizer/visualizer/gridWaveTurn'
 import { useEffect, useRef } from 'react'
-import { blockOpacity, type VisualizerChannel, type VisualizerColors, type VisualizerSettings } from '@thockdown/look/visualizer'
+import { blockOpacity, READER_TEXT_BEAT_POINTS, type VisualizerChannel, type VisualizerColors, type VisualizerSettings } from '@thockdown/look/visualizer'
 import type { BeatSettings } from '../shared/beatSettings'
 import { musicListening, subscribeMusicPlaying } from '@thockdown/visualizer/sound/musicListening'
 import { setBeatVisualDelaySec, setBeatResponseHeadroomDb, setVisualizerTrackers, subscribeMusicClock, subscribeMusicMix, type FlashClock, type MusicClockSubscription } from '@thockdown/visualizer/sound/musicBeat'
@@ -139,7 +139,7 @@ function useFlashBeat(flash: FlashClock | null): void {
   }, [flash])
 }
 
-export function useBeatFeedback(settings: BeatSettings, visualizer: VisualizerSettings, colors: VisualizerColors, flash: FlashClock | null, isVisualizerMode: boolean, uiMode: 'light' | 'dark', readerTextLifts: boolean): void {
+export function useBeatFeedback(settings: BeatSettings, visualizer: VisualizerSettings, colors: VisualizerColors, flash: FlashClock | null, isVisualizerMode: boolean, uiMode: 'light' | 'dark', readerTextMoves: boolean): void {
   // Set before the blocks subscribe (effects run in order), so the first
   // analysis already listens to the trackers.
   const { trackers } = visualizer
@@ -156,7 +156,7 @@ export function useBeatFeedback(settings: BeatSettings, visualizer: VisualizerSe
   // analysis, and only while it is on.
   const shownEdge = isVisualizerMode ? visualizer.edge : grid.edge
   const shownPane = isVisualizerMode ? visualizer.pane[uiMode] : grid.editorPane
-  const shownText = isVisualizerMode || !readerTextLifts ? OFF_CHANNEL : grid.readerText
+  const shownText = isVisualizerMode || !readerTextMoves ? OFF_CHANNEL : grid.readerText
   useBeatBlock('edge', shownEdge, subscribeMix)
   useBeatBlock('pane', shownPane, subscribeMix)
   useBeatBlock('reader-text', shownText, subscribeMix)
@@ -180,6 +180,7 @@ export function useBeatFeedback(settings: BeatSettings, visualizer: VisualizerSe
     root.setProperty('--beat-edge-spread', `${edgeSpreadPx}px`)
     root.setProperty('--beat-edge-blur', `${edgeBlurPx}px`)
     root.setProperty('--beat-pane-color', paneColor)
+    root.setProperty('--beat-reader-text-points', String(READER_TEXT_BEAT_POINTS[uiMode]))
     root.setProperty('--visualizer-wave-color', waveColor)
     root.setProperty('--visualizer-wave-boxes', String(waveBoxes))
     root.setProperty('--visualizer-pulse-color', pulseColor)
@@ -189,7 +190,7 @@ export function useBeatFeedback(settings: BeatSettings, visualizer: VisualizerSe
     else root.removeProperty('--visualizer-accent-color')
     if (letterboxColor) root.setProperty('--visualizer-letterbox-color', letterboxColor)
     else root.removeProperty('--visualizer-letterbox-color')
-  }, [edgeColor, edgeSpreadPx, edgeBlurPx, paneColor, waveColor, waveBoxes, pulseColor, accentColor, letterboxColor])
+  }, [edgeColor, edgeSpreadPx, edgeBlurPx, paneColor, waveColor, waveBoxes, pulseColor, accentColor, letterboxColor, uiMode])
   const device = useOutputDevice(reading)
   const delayMs = settings.delayMsByDevice[device] ?? 0
   useEffect(() => setBeatVisualDelaySec(delayMs / 1000), [delayMs])

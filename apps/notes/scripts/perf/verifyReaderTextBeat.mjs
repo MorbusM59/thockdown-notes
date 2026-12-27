@@ -1,7 +1,8 @@
 #!/usr/bin/env node
-// A hit of the grid beat adds opacity to EVERY kind of text the reader writes: each is
-// photographed at the layout's own opacity and at a full hit, and its darkest
-// pixels must get darker. A block whose color does not take part, or that is
+// A hit of the grid beat moves the opacity of EVERY kind of text the reader
+// writes: each is photographed at the layout's own opacity and at a full hit,
+// and its darkest pixels must get lighter where a hit takes opacity (light
+// mode) and darker where it adds some (dark mode). A block whose color does not take part, or that is
 // painted over something the lift cannot get past, stays as it is and fails
 // (--reader-text-lift, markdown.css). The embossing must not move.
 //
@@ -12,7 +13,7 @@ import { startDevServer, seedLargeNoteAndReload, ensurePreviewMode } from './per
 const port = 5349
 /** The text's resting opacity here, low enough for a hit to be unmistakable. */
 const ALPHA = 0.4
-/** Levels of 255 the darkest pixels of a text must fall by. */
+/** Levels of 255 the darkest pixels of a text must move by. */
 const MIN_CHANGE = 20
 
 const words = 'mmmm wwww MMMM WWWW'
@@ -57,12 +58,18 @@ try {
       return levels.slice(0, count).reduce((sum, level) => sum + level, 0) / count
     }, shot)
   }
-  for (const [kind, selector] of Object.entries(KINDS)) {
-    const [rest, hit] = [await darkest(selector, 0), await darkest(selector, 1)]
-    // A link's own color rests near full, so it has less to gain.
-    const ok = rest - hit >= (kind === 'link' ? 4 : MIN_CHANGE)
-    failed ||= !ok
-    console.log(`${ok ? 'PASS' : 'FAIL'}  ${kind} (darkest ${rest.toFixed(0)}, on a hit ${hit.toFixed(0)})`)
+  const appPoints = await page.evaluate(() => document.documentElement.style.getPropertyValue('--beat-reader-text-points'))
+  failed ||= appPoints !== '-100'
+  console.log(`${appPoints === '-100' ? 'PASS' : 'FAIL'}  the app takes opacity in light mode (${appPoints})`)
+  for (const points of [-100, 100]) {
+    await page.evaluate((value) => document.documentElement.style.setProperty('--beat-reader-text-points', value), String(points))
+    for (const [kind, selector] of Object.entries(KINDS)) {
+      const [rest, hit] = [await darkest(selector, 0), await darkest(selector, 1)]
+      // A link's own color rests near full, so it has less to gain.
+      const ok = (hit - rest) * -Math.sign(points) >= (kind === 'link' ? 4 : MIN_CHANGE)
+      failed ||= !ok
+      console.log(`${ok ? 'PASS' : 'FAIL'}  ${points} ${kind} (darkest ${rest.toFixed(0)}, on a hit ${hit.toFixed(0)})`)
+    }
   }
   const embossing = await page.evaluate(() => {
     const layer = document.querySelector('.is-active .reader-text-layer')
