@@ -57,7 +57,12 @@ try {
   await page.locator('button[data-tooltip^="Layout"]').first().click()
   await page.waitForTimeout(400)
   if (!(await page.locator('#glaze-linear-spread').isVisible())) {
-    await page.locator('.sidebar-options-accordion button', { hasText: /glaze/i }).first().click()
+    for (const button of await page.locator('.sidebar-options-accordion button, .sidebar-options-accordion summary').all()) {
+      const words = await button.evaluate((el) => [el.textContent, el.getAttribute('aria-label'), el.getAttribute('data-tooltip')].join(' '))
+      if (!/glaze/i.test(words)) continue
+      await button.click()
+      break
+    }
     await page.waitForTimeout(400)
   }
   for (let layout = 0; layout < 5; layout += 1) {
