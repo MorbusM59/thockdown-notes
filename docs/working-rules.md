@@ -26,6 +26,8 @@ Cite a rule by its name ("test the property, not the step"), not only by its num
 
 Where a bug fix ends and the plan gate begins: restoring behaviour that is already specified (in a doc, a spec Joe approved, or the obvious intent of the existing code) needs no plan. A fix that changes the specification, or picks between two behaviours nobody has specified, does.
 
+**A question is not a go-ahead.** When Joe asks a question, answer it first, then settle a plan of action together, and only then execute. Nothing is built, changed or landed because of a question, even when the answer makes the next step look obvious.
+
 2.2 **Known failure areas and the failure log.** Some parts of the system have a history of regressions: a change there that looks harmless has broken things before, often in a way that only showed on a device. [docs/failure-log.md](failure-log.md) records every regression, grouped by the KIND of failure, with the commit that introduced it, the commit that fixed it and the paths involved.
 
 - **Before working**, look up the areas and paths you will touch in the failure log. If your work touches a known failure, do the research needed to stay safe before building: read the incident's details, name in your plan which past failure the change could repeat, and say which test or instrument would catch it if it did.
