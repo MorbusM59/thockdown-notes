@@ -9,9 +9,11 @@
  * 60% of the pixels and 4 on 40%), and added by `plus-lighter` AFTER the
  * color filter, so nothing rounds them again.
  *
- * On with localStorage `thockdown:proto-glare` = levels at full strength (25).
+ * On from the start on this branch. F10 switches between it and today's glare;
+ * Shift+F10 repaints the whole window for four seconds each way and shows the
+ * frame times of both.
  */
-import { useMemo, useRef } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { glazeRayFan, glazeRayScale, type GlazeSettings } from '@thockdown/look/glaze'
 import { buildLinearGlazeStacks } from '@thockdown/look/loadoutTheme'
 import { linkProgram } from '@thockdown/visualizer/visualizer/useWebGL2Canvas'
@@ -46,8 +48,64 @@ void main() {
 
 const LOOK = { style: { position: 'fixed', inset: 0, width: '100%', height: '100%', pointerEvents: 'none', mixBlendMode: 'plus-lighter', zIndex: 9998 } } as const
 
-export function protoGlareLevels(): number {
-  return Number(localStorage.getItem('thockdown:proto-glare')) || 0
+const KEY = 'thockdown:proto-glare'
+const LEVELS = 25
+const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+
+/** Frame times (ms) while everything under the glaze repaints every frame. */
+async function measureRepaint(): Promise<string> {
+  const under = document.createElement('div')
+  under.style.cssText = 'position:fixed;inset:0;z-index:1;opacity:.02;pointer-events:none'
+  document.querySelector('.app-saturate-wrapper')?.prepend(under)
+  const gaps: number[] = []
+  await new Promise<void>((resolve) => {
+    let start = 0, last = 0, n = 0
+    const frame = (t: number) => {
+      if (last) gaps.push(t - last); else start = t
+      last = t
+      under.style.background = (n += 1) & 1 ? '#111' : '#222'
+      if (t - start < 4000) requestAnimationFrame(frame); else resolve()
+    }
+    requestAnimationFrame(frame)
+  })
+  under.remove()
+  gaps.sort((x, y) => x - y)
+  const at = (share: number) => gaps[Math.floor((gaps.length - 1) * share)]?.toFixed(1)
+  return `${gaps.length} frames, median ${at(0.5)} ms, slowest 5% ${at(0.95)} ms`
+}
+
+/** Levels at full strength, 0 while today's glare is shown. `note` is what the corner says. */
+export function useProtoGlare(available: boolean): { levels: number; note: string } {
+  const [on, setOn] = useState(() => localStorage.getItem(KEY) !== '0')
+  const [note, setNote] = useState('')
+  const onRef = useRef(on)
+  const busyRef = useRef(false)
+  useEffect(() => {
+    const show = (next: boolean) => { onRef.current = next; localStorage.setItem(KEY, next ? '1' : '0'); setOn(next) }
+    const onKey = async (event: KeyboardEvent) => {
+      if (event.key !== 'F10' || event.repeat) return
+      event.preventDefault()
+      if (busyRef.current) return
+      if (!event.shiftKey) { show(!onRef.current); setNote(onRef.current ? 'glare: prototype' : 'glare: today'); return }
+      busyRef.current = true
+      const before = onRef.current
+      show(false); setNote('measuring today\'s glare'); await wait(500)
+      const today = await measureRepaint()
+      show(true); setNote('measuring the prototype'); await wait(500)
+      const proto = await measureRepaint()
+      show(before)
+      setNote(`today: ${today}  |  prototype: ${proto}  |  window ${window.innerWidth}x${window.innerHeight} at ${window.devicePixelRatio}`)
+      busyRef.current = false
+    }
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
+  }, [])
+  return { levels: available && on ? LEVELS : 0, note }
+}
+
+export function GlarePrototypeNote({ note }: { note: string }) {
+  if (!note) return null
+  return <div style={{ position: 'fixed', left: '50%', bottom: 8, transform: 'translateX(-50%)', zIndex: 10001, padding: '4px 10px', background: '#000', color: '#fff', font: '13px monospace', pointerEvents: 'none' }}>{note}</div>
 }
 
 export function GlarePrototype({ glaze, levels }: { glaze: GlazeSettings; levels: number }) {

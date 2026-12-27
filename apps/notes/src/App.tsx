@@ -195,7 +195,7 @@ import { applyDocumentTheme, FALLBACK_SPELL_CHECK_COLOR, themeFrame } from '@tho
 import { DEFAULT_SPELL_CHECK_DICTIONARIES } from './shared/spellCheck'
 import { spellCheckClient } from './spellCheck/spellCheckClient'
 import { ImageCorrectionFilter, ThemeColorizeOverlay, ThemeGlazeLayers, ThemeInvertOverlay } from '@thockdown/look/ThemeLayers'
-import { GlarePrototype, protoGlareLevels } from './dev/GlarePrototype'
+import { GlarePrototype, GlarePrototypeNote, useProtoGlare } from './dev/GlarePrototype'
 import { VisualizerGlaze } from '@thockdown/visualizer/visualizer/VisualizerGlaze'
 import { DEFAULT_TYPING_TRAIL_SETTINGS, sanitizeTypingTrailSettings, type TypingTrailSettings } from './shared/typingTrailSettings'
 import { typingTrail } from './typingTrail/typingTrail'
@@ -2577,7 +2577,7 @@ function App() {
   const textureVariables = useLookTextures(textureMaterials, textureEnabled && persistenceReady)
   // Everything the visual loadout decides about the look, in one place
   // (packages/look/loadoutTheme.ts), which the mobile app uses as well.
-  const protoGlare = filterInvert > 0.5 ? protoGlareLevels() : 0
+  const { levels: protoGlare, note: protoGlareNote } = useProtoGlare(filterInvert > 0.5)
   const theme = useMemo(() => themeFrame({
     borderRadiusRegularPx,
     spacingRegularPx,
@@ -9383,6 +9383,7 @@ function App() {
         <ImageCorrectionFilter theme={theme} />
       </div>
       <ThemeColorizeOverlay theme={theme} />
+      <GlarePrototypeNote note={protoGlareNote} />
       {protoGlare && !isVisualizerMode ? <GlarePrototype glaze={glazeSettings} levels={protoGlare} /> : null}
       {/* Mounted once, app-wide -- not scoped to the editor. See that
           component's own doc comment for why it's a sibling of
