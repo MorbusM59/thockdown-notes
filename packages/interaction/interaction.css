@@ -610,12 +610,20 @@
   transition: none;
 }
 
+/* A chip's fill is painted by layers (::before/::after) lying inside its 1px
+   border. A layer's edge has to follow the border's INNER curve, whose radius
+   is the button's less the border's width; with the button's own radius
+   (`inherit`) the layer curves away from the border and the panel shows
+   through at each corner. The button clips at its outer edge rather than its
+   inner one: clipping at the inner curve would anti-alias the layer's edge a
+   second time there and leave a fainter version of the same gap. */
 .options-element-grid .options-chip,
 .options-color-target,
 .options-color-picker-current {
-  position:   relative;
-  background: transparent;
-  overflow:   hidden;
+  position:             relative;
+  background:           transparent;
+  overflow:             clip;
+  overflow-clip-margin: 1px; /* the border's width */
 }
 
 .options-color-target::before,
@@ -627,7 +635,7 @@
   content:        '';
   position:       absolute;
   inset:          0;
-  border-radius:  inherit;
+  border-radius:  max(0px, calc(var(--border-radius-regular) - 1px));
   pointer-events: none;
   z-index:        0;
 }
