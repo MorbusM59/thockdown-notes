@@ -469,9 +469,9 @@ export const DEFAULT_VISUALIZER_PANE: VisualizerChannel = {
  */
 const DEFAULT_SAVED_EDGE: VisualizerEdgeChannel = { ...DEFAULT_VISUALIZER_EDGE, fallSec: 0.5, spreadPx: 10, blurPx: 200 }
 const DEFAULT_SAVED_PANE: VisualizerChannel = { ...DEFAULT_VISUALIZER_PANE, effect: 0.7, shape: -0.2, fallSec: 0.3 }
-/** The same in light and dark. The edge is inverted: it rests at half while music plays, and a hit takes it away. */
+/** The same in light and dark. */
 const DEFAULT_GRID_BEAT: VisualizerGridBeat = {
-  edge: { ...DEFAULT_SAVED_EDGE, effect: -0.5, shape: 0.5, fallSec: 1, spreadPx: 0, blurPx: 30 },
+  edge: { ...DEFAULT_SAVED_EDGE, effect: 0.5, shape: 0.5, fallSec: 1, spreadPx: 0, blurPx: 30 },
   editorPane: { ...DEFAULT_SAVED_PANE, effect: 0.2, shape: 0.5, fallSec: 0.5 },
   readerText: { ...DEFAULT_SAVED_PANE, effect: 0.5, shape: 0.5, fallSec: 0.5 },
 }
