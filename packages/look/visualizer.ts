@@ -159,12 +159,9 @@ export interface VisualizerGridBeat {
   edge: VisualizerEdgeChannel
   /** The edit view's pane: a copy of the box outlines over the grid's own. */
   editorPane: VisualizerChannel
-  /** The reader's text, which has no grid to light: the page (text, text shadow, images) dims and lights as one (`readerTextOpacity`). */
+  /** The reader's text, which has no grid to light: a hit lifts its opacity from the layout's toward full (`beat/readerTextLift.ts`). */
   readerText: VisualizerChannel
 }
-
-/** The least the reader's text is dimmed to, at an effect of 1 or -1: a setting never makes a page unreadable. */
-export const READER_TEXT_MIN_OPACITY = 0.4
 
 /**
  * How much of a block shows, 0..1, at a response (0..1) while music plays:
@@ -173,16 +170,6 @@ export const READER_TEXT_MIN_OPACITY = 0.4
  */
 export function blockOpacity(effect: number, response: number): number {
   return effect < 0 ? -effect * (1 - response) : effect * response
-}
-
-/**
- * The opacity of the reader's text at a response while music plays. Text is
- * there without the beat, so what follows the music is how far it is DIMMED,
- * which is a block turned over: a positive effect rests dimmed and a hit
- * lights it to full, a negative one rests at full and a hit dims it.
- */
-export function readerTextOpacity(effect: number, response: number): number {
-  return 1 - (1 - READER_TEXT_MIN_OPACITY) * blockOpacity(-effect, response)
 }
 
 export interface VisualizerPaneModes {
@@ -482,8 +469,8 @@ export const DEFAULT_VISUALIZER_PANE: VisualizerChannel = {
  */
 const DEFAULT_SAVED_EDGE: VisualizerEdgeChannel = { ...DEFAULT_VISUALIZER_EDGE, fallSec: 0.5, spreadPx: 10, blurPx: 200 }
 const DEFAULT_SAVED_PANE: VisualizerChannel = { ...DEFAULT_VISUALIZER_PANE, effect: 0.7, shape: -0.2, fallSec: 0.3 }
-/** The reader's text rests at 85% opacity between hits (`readerTextOpacity`), in light and dark alike. */
-const DEFAULT_READER_TEXT: VisualizerChannel = { ...DEFAULT_SAVED_PANE, effect: 0.25 }
+/** A full hit shows the reader's text at full opacity, in light and dark alike; how far that is from its rest is the layout's. */
+const DEFAULT_READER_TEXT: VisualizerChannel = { ...DEFAULT_SAVED_PANE, effect: 1 }
 
 export const DEFAULT_VISUALIZER: VisualizerSettings = {
   spectrumSoundscape: true,

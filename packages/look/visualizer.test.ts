@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { READER_TEXT_MIN_OPACITY, readerTextOpacity, DEFAULT_VISUALIZER_IMMERSIVE, DEFAULT_VISUALIZER_TRACKERS, IMMERSIVE_GLARE_STRENGTH_MAX, DEFAULT_VISUALIZER, defaultVisualizerColors, sanitizeVisualizerColors, FALL_MAX_SEC, FALL_MIN_SEC, pulseCurve, pulseRingStrength, roundedSquareGauge, pulseTimeToTravel, pulseTravelBoxes, sanitizeVisualizer, mixResponse, soleMix } from './visualizer'
+import { DEFAULT_VISUALIZER_IMMERSIVE, DEFAULT_VISUALIZER_TRACKERS, IMMERSIVE_GLARE_STRENGTH_MAX, DEFAULT_VISUALIZER, defaultVisualizerColors, sanitizeVisualizerColors, FALL_MAX_SEC, FALL_MIN_SEC, pulseCurve, pulseRingStrength, roundedSquareGauge, pulseTimeToTravel, pulseTravelBoxes, sanitizeVisualizer, mixResponse, soleMix } from './visualizer'
 
 describe('sanitizeVisualizer', () => {
   it('fills a save without a visualizer with the defaults', () => {
@@ -49,19 +49,6 @@ describe('the full-screen visualizer pane', () => {
 })
 
 describe('the grid beat', () => {
-  it('lights the reader\'s text on a hit from a dimmed rest, or the reverse, never below the least opacity', () => {
-    expect(readerTextOpacity(0.25, 0)).toBeCloseTo(0.85)
-    expect(readerTextOpacity(0.25, 1)).toBe(1)
-    expect(readerTextOpacity(-0.25, 0)).toBe(1)
-    expect(readerTextOpacity(-0.25, 1)).toBeCloseTo(0.85)
-    for (const effect of [-1, -0.4, 0, 0.4, 1]) {
-      for (const response of [0, 0.3, 1]) {
-        expect(readerTextOpacity(effect, response)).toBeGreaterThanOrEqual(READER_TEXT_MIN_OPACITY - 1e-9)
-        expect(readerTextOpacity(effect, response)).toBeLessThanOrEqual(1)
-      }
-    }
-  })
-
   it('copies an old save\'s edge and pane into both modes\' grid panes, then stands apart', () => {
     const v = sanitizeVisualizer({ edge: { effect: 0.7, spreadPx: 12 }, pane: { effect: 0.2 } })
     for (const mode of ['light', 'dark'] as const) {

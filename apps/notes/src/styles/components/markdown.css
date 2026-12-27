@@ -54,18 +54,14 @@
   mask-position: 0 0;
 }
 
-/* The page alone, over the texture: its opacity is the grid beat's in the
-   reader (beat/useBeatFeedback.ts, --beat-reader-text), so text, text shadow and
-   everything else on the page dim as one picture. Opacity on a layer of its
-   own is the compositor's work; the same dimming written into the text's
-   colours repaints the page every frame. On this box rather than on the
-   scroller, whose inline opacity is the settle gate's (previewSettleGate.ts).
-   The value is registered as not inherited: an inherited one would restyle
-   every element of the page once a frame. */
+/* The page alone, over the texture: the grid beat's filter in the reader
+   (beat/readerTextLift.ts, --beat-reader-text) is the compositor's work on a
+   layer of its own. On this box rather than on the scroller, which would
+   repaint. Registered as not inherited: an inherited value would restyle every
+   element of the page once a frame. */
 @property --beat-reader-text {
-  syntax: '<number>';
+  syntax: '*';
   inherits: false;
-  initial-value: 1;
 }
 .reader-text-layer {
   position: relative;
@@ -74,8 +70,8 @@
   height:   100%;
 }
 html[data-beat-reader-text] .editor-section-column.is-active .reader-text-layer {
-  opacity:     var(--beat-reader-text, 1);
-  will-change: opacity;
+  filter:      var(--beat-reader-text, none);
+  will-change: filter;
 }
 
 .markdown-preview {

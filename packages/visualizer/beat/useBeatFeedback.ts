@@ -16,8 +16,9 @@
  *   (`.editor-beat-edge`, shown and promoted under `html[data-beat-edge]`).
  * - `--beat-pane`, the opacity of the editor pane (the box outlines' copy, `.editor-beat-pane.has-grid`
  *   in the edit view and over the visualizer scene; shown and promoted under `html[data-beat-pane]`).
- * - `--beat-reader-text`, the opacity of the reader's page (`.reader-text-layer`: text, text
- *   shadow and images as one; promoted under `html[data-beat-reader-text]`), 1 while nothing plays.
+ * - `--beat-reader-text`, the filter over the reader's page (`.reader-text-layer`, promoted under
+ *   `html[data-beat-reader-text]`) that lifts its text from the layout's opacity toward full
+ *   (`readerTextLift.ts`); a layout whose text is at full opacity already subscribes nothing.
  *
  * Outside the visualizer mode they follow the grid beat (`VisualizerSettings.grid`);
  * inside it, the mode's own edge and pane.
@@ -33,7 +34,7 @@
 
 import { setGridWaveSettings } from '@thockdown/visualizer/visualizer/gridWaveTurn'
 import { useEffect, useRef } from 'react'
-import { blockOpacity, readerTextOpacity, type VisualizerChannel, type VisualizerColors, type VisualizerSettings } from '@thockdown/look/visualizer'
+import { blockOpacity, type VisualizerChannel, type VisualizerColors, type VisualizerSettings } from '@thockdown/look/visualizer'
 import type { BeatSettings } from '../shared/beatSettings'
 import { musicListening, subscribeMusicPlaying } from '@thockdown/visualizer/sound/musicListening'
 import { setBeatVisualDelaySec, setBeatResponseHeadroomDb, setVisualizerTrackers, subscribeMusicClock, subscribeMusicMix, type FlashClock, type MusicClockSubscription } from '@thockdown/visualizer/sound/musicBeat'
@@ -42,17 +43,18 @@ import { setSpectrumFall, setSpectrumStripRows } from '@thockdown/visualizer/vis
 import { setSpectrumIncludesSoundscape } from '@thockdown/visualizer/visualizer/spectrumMix'
 import { setLiveStyle } from '../shared/liveStyle'
 import { setCaretBeatHeld } from '../shared/caretBlink'
+import { canLiftReaderText, readerTextLiftFilter } from './readerTextLift'
 
 type BlockName = 'edge' | 'pane' | 'reader-text'
 
-/** A block's opacity at an effect and a response, and the one it has with no music: its variable's initial value, which removing the variable restores. */
-interface BlockOpacity {
-  of: (effect: number, response: number) => number
-  idle: number
-}
+/** A block's variable at a share shown (`blockOpacity`), null with no music; null removes it, which is the block off. */
+type BlockValue = (share: number | null) => string | null
 
-const SHOWN: BlockOpacity = { of: blockOpacity, idle: 0 }
-const READER_TEXT: BlockOpacity = { of: readerTextOpacity, idle: 1 }
+/** An opacity, quantized to the 1/255 an 8-bit color channel resolves: every step that can change a pixel, and nothing finer. */
+const shownOpacity: BlockValue = (share) => {
+  const steps = Math.round((share ?? 0) * 255)
+  return steps <= 0 ? null : (steps / 255).toFixed(4)
+}
 
 type BlockSettings = VisualizerChannel
 
@@ -69,7 +71,7 @@ const subscribeMix: Subscribe<VisualizerChannel> = (channel, listener, present) 
   return subscribeMusicMix(channel, listener)
 }
 
-function useBeatBlock<T extends BlockSettings>(name: BlockName, channel: T, subscribeTo: Subscribe<T>, opacity: BlockOpacity): void {
+function useBeatBlock<T extends BlockSettings>(name: BlockName, channel: T, subscribeTo: Subscribe<T>, valueOf: BlockValue): void {
   const active = channel.effect !== 0
   // The latest channel, read by the subscription without re-creating it: a
   // slider moving retunes the band in place and keeps its measurements.
@@ -83,18 +85,14 @@ function useBeatBlock<T extends BlockSettings>(name: BlockName, channel: T, subs
     const root = document.documentElement
     const attribute = `data-beat-${name}`
     const show = (response: number) => {
-      const value = musicListening().isPlaying ? opacity.of(channelRef.current.effect, response) : opacity.idle
-      // Quantized to the 1/255 an 8-bit colour channel resolves: every step
-      // that can change a pixel is written, and nothing finer (setLiveStyle
-      // skips a value equal to the last).
-      const steps = Math.round(value * 255)
-      setLiveStyle(variable, steps === opacity.idle * 255 ? null : (steps / 255).toFixed(4))
+      // setLiveStyle skips a value equal to the last.
+      setLiveStyle(variable, valueOf(musicListening().isPlaying ? blockOpacity(channelRef.current.effect, response) : null))
     }
     const subscription = subscribeTo(channelRef.current, show, (present) => root.toggleAttribute(attribute, present))
     subscriptionRef.current = subscription
-    // A block that rests away from its idle opacity (an inverted one, the
-    // reader's text) has to be put back when the music stops: a stop between
-    // hits leaves the response at 0, so nothing is published.
+    // An inverted block, which rests shown, has to be put back when the music
+    // stops: a stop between hits leaves the response at 0, so nothing is
+    // published.
     const unsubscribePlaying = subscribeMusicPlaying((playing) => {
       if (!playing) show(0)
     })
@@ -105,14 +103,14 @@ function useBeatBlock<T extends BlockSettings>(name: BlockName, channel: T, subs
       setLiveStyle(variable, null)
       root.removeAttribute(attribute)
     }
-  }, [name, active, subscribeTo, opacity])
+  }, [name, active, subscribeTo, valueOf])
 
   useEffect(() => {
     subscriptionRef.current?.update(channel)
   }, [channel])
 }
 
-/** A block that shows nothing: the reader's text while the visualizer mode is up, where it is not drawn. */
+/** A block that shows nothing: the reader's text where it is not drawn (the visualizer mode) or has nothing to gain. */
 const OFF_CHANNEL: VisualizerChannel = { effect: 0, mix: { thump: 0, pierce: 0, tick: 0 }, shape: 0, fallSec: 1 }
 
 /**
@@ -145,7 +143,7 @@ function useFlashBeat(flash: FlashClock | null): void {
   }, [flash])
 }
 
-export function useBeatFeedback(settings: BeatSettings, visualizer: VisualizerSettings, colors: VisualizerColors, flash: FlashClock | null, isVisualizerMode: boolean, uiMode: 'light' | 'dark'): void {
+export function useBeatFeedback(settings: BeatSettings, visualizer: VisualizerSettings, colors: VisualizerColors, flash: FlashClock | null, isVisualizerMode: boolean, uiMode: 'light' | 'dark', readerTextAlpha: number): void {
   // Set before the blocks subscribe (effects run in order), so the first
   // analysis already listens to the trackers.
   const { trackers } = visualizer
@@ -162,10 +160,10 @@ export function useBeatFeedback(settings: BeatSettings, visualizer: VisualizerSe
   // analysis, and only while it is on.
   const shownEdge = isVisualizerMode ? visualizer.edge : grid.edge
   const shownPane = isVisualizerMode ? visualizer.pane[uiMode] : grid.editorPane
-  const shownText = isVisualizerMode ? OFF_CHANNEL : grid.readerText
-  useBeatBlock('edge', shownEdge, subscribeMix, SHOWN)
-  useBeatBlock('pane', shownPane, subscribeMix, SHOWN)
-  useBeatBlock('reader-text', shownText, subscribeMix, READER_TEXT)
+  const shownText = isVisualizerMode || !canLiftReaderText(readerTextAlpha) ? OFF_CHANNEL : grid.readerText
+  useBeatBlock('edge', shownEdge, subscribeMix, shownOpacity)
+  useBeatBlock('pane', shownPane, subscribeMix, shownOpacity)
+  useBeatBlock('reader-text', shownText, subscribeMix, readerTextLiftFilter)
   // Whether anything here reads the beat: the output device (whose delay
   // places it) is followed only then.
   const reading = isVisualizerMode || flash !== null || shownEdge.effect !== 0 || shownPane.effect !== 0 || shownText.effect !== 0
