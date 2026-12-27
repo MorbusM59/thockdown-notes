@@ -667,46 +667,17 @@
    follows the music (`html[data-beat-edge]`, `html[data-beat-pane]`), and
    only then promoted (will-change), so the per-frame change is a compositor
    opacity rather than a repaint of the editor's area. The edge and the
-   pane's grid copy sit at the shell level (the pane's wash, behind the
-   stage, below), outside the edit pane's texture mask, which is what keeps the
+   pane's grid copy sit at the shell level, outside the edit pane's texture mask, which is what keeps the
    promotion from pulling the pane into a squashed overlap layer (the trap
    .thockdown-block-caret's note describes). Their colours are the layout's
    (--beat-edge-color, --beat-pane-color); the edge's geometry is the
    layout's too (--beat-edge-spread, --beat-edge-blur), written only when its
    slider moves, and a mode may scale it (--beat-edge-blur-scale,
-   --beat-edge-spread-extra; the visualizer does, visualizer.css), so a beat never changes anything but the opacity. */
-/* The two per-frame values are registered as NOT inherited. Each is set on
-   the one element that reads it, and an inherited custom property changing
-   there makes every descendant recompute its style once a frame, the pane's
-   masked pattern (::before) included, whose mask then repaints the page
-   (measured: one page repaint a frame while the pane followed the music,
-   none with these registered). */
-@property --beat-wash {
-  syntax: '<number>';
-  inherits: false;
-  initial-value: 0;
-}
-
-/* The pane in any view without a grid (render view, an empty slot, a mode
-   that empties it): a flat wash of its colour, one copy right after each
-   pane's texture layer and at the texture's z-index, so it paints OVER the
-   texture (a texture of high alpha hid a wash behind the stage) and under
-   the text (z-index 2 and up). Promoted while shown, so its opacity changing
-   repaints nothing. */
-.editor-beat-wash {
-  display:          none;
-  position:         absolute;
-  inset:            0;
-  border-radius:    var(--edge-inner-radius);
-  pointer-events:   none;
-  z-index:          1;
-  opacity:          var(--beat-wash, 0);
-  background-color: var(--beat-pane-color);
-}
-
+   --beat-edge-spread-extra; the visualizer does, visualizer.css), so a beat never changes anything but the opacity.
+   The reader has no grid: its text follows the beat instead
+   (.reader-text-layer, markdown.css). */
 html[data-beat-edge] .editor-section-column.is-active .editor-beat-edge,
-html[data-beat-pane] .editor-section-column.is-active .editor-beat-pane.has-grid,
-html[data-beat-wash] .editor-section-column.is-active .editor-beat-wash.is-shown {
+html[data-beat-pane] .editor-section-column.is-active .editor-beat-pane.has-grid {
   display:     block;
   will-change: opacity;
 }

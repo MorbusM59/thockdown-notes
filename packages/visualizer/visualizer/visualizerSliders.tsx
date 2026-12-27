@@ -102,6 +102,7 @@ export function beatChannelControls<C extends VisualizerChannel>(
       defaults: C,
       set: (patch: Partial<C>) => void,
       group: { iconClass: string, folds: boolean } = { iconClass: 'fa-sliders', folds: false },
+      effectTooltip = `How far ${effect} at a full response. Right of center a hit adds it; left of center it is inverted, resting at that much while music plays and a hit takes it away; the center turns it off`,
     ) {
       const edge = 'spreadPx' in channel ? (channel as unknown as VisualizerEdgeChannel) : null
       const edgeDefaults = defaults as unknown as VisualizerEdgeChannel
@@ -118,7 +119,7 @@ export function beatChannelControls<C extends VisualizerChannel>(
                 step={0.01}
                 value={channel.effect}
                 trackLabel="effect"
-                tooltipLabel={`How far ${effect} at a full response. Right of center a hit adds it; left of center it is inverted, resting at that much while music plays and a hit takes it away; the center turns it off`}
+                tooltipLabel={effectTooltip}
                 ariaLabel={`${label}: effect, negative inverts`}
                 defaultValue={defaults.effect}
                 onCommit={(value) => set({ effect: value } as Partial<C>)}

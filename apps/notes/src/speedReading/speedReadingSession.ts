@@ -238,12 +238,12 @@ export function startSpeedReadingSession(
   // scrollTop lands on whole device pixels, so a slow page would move in
   // visible one-pixel steps. The whole pixels go to scrollTop and the fraction
   // is drawn as a `translate` on the pane's content and its texture (the
-  // texture is a sibling that follows scrollTop through its mask), composited
+  // texture lies behind the page and follows scrollTop through its mask), composited
   // for the session's length so the shift costs no repaint. `translate`, not
   // `transform`, so whatever transform those elements carry is left alone.
   const shifted: HTMLElement[] = scroller
-    ? [...scroller.children, scroller.previousElementSibling].filter(
-      (el): el is HTMLElement => el instanceof HTMLElement && (el.parentElement === scroller || el.classList.contains('markdown-preview-texture')),
+    ? [...scroller.children, scroller.closest('.render-container')?.querySelector('.markdown-preview-texture')].filter(
+      (el): el is HTMLElement => el instanceof HTMLElement,
     )
     : []
   for (const el of shifted) el.style.willChange = 'translate'

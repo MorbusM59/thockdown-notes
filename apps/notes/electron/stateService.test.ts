@@ -468,7 +468,7 @@ describe('StateService app-state field round-trip', () => {
     await new StateService(dataRoot).saveAppState({ selectedNoteId: null, menu: { ...base, features: { visualizer: false }, visualizer } as unknown as PersistedMenuState })
     const off = (await new StateService(dataRoot).loadAppState()).menu?.visualizer
     for (const mode of ['light', 'dark'] as const) {
-      expect([off?.grid[mode].edge.effect, off?.grid[mode].editorPane.effect, off?.grid[mode].readerPane.effect]).toEqual([0, 0, 0])
+      expect([off?.grid[mode].edge.effect, off?.grid[mode].editorPane.effect, off?.grid[mode].readerText.effect]).toEqual([0, 0, 0])
       expect(off?.grid[mode].edge.fallSec).toBe(visualizer.grid[mode].edge.fallSec)
     }
     expect(off?.edge).toEqual(visualizer.edge)

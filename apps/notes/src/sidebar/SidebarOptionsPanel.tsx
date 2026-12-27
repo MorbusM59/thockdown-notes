@@ -3084,7 +3084,7 @@ export function SidebarOptionsPanel({
       >
           {beatChannelControls('grid-beat-edge', 'Edge', 'the active editor\'s edge shows', shownGrid.edge, gridDefaults.edge, setGrid('edge'))}
           {beatChannelControls('grid-beat-editor-pane', 'Editor Pane', 'the box outlines show in the editor', shownGrid.editorPane, gridDefaults.editorPane, setGrid('editorPane'))}
-          {beatChannelControls('grid-beat-reader-pane', 'Reader Pane', 'a flat wash of the pane color shows in the reader', shownGrid.readerPane, gridDefaults.readerPane, setGrid('readerPane'))}
+          {beatChannelControls('grid-beat-reader-text', 'Reader Text', 'the reader\'s text lights up', shownGrid.readerText, gridDefaults.readerText, setGrid('readerText'), undefined, 'How far the reader\'s text dims. Right of center it rests dimmed while music plays and a hit lights it up; left of center a hit dims it; the center turns it off')}
       </AccordionSection>
       </>) : null}
 

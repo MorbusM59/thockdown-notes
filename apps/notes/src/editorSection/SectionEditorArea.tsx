@@ -83,7 +83,7 @@ export interface SectionEditorAreaProps {
   tableOfContentsLevels: TableOfContentsLevels
   previewTextureRef: RefObject<HTMLDivElement>
   /** Where the long-journey bridge draws -- see scroll/scrollBridge.ts. */
-  previewBridgeHostRef: RefObject<HTMLDivElement>
+  previewBridgeHostRef: MutableRefObject<HTMLDivElement | null>
   previewScrollRef: RefObject<HTMLDivElement>
   viewStyle: string
   viewFontSize: number
@@ -311,18 +311,21 @@ export const SectionEditorArea = memoWithStableCallbacks(function SectionEditorA
 
   // The visualizer's edge reads --beat-edge, set on it alone (shared/liveStyle.ts).
   const [beatEdgeRef] = useState(() => liveStyleTarget<HTMLDivElement>({ current: null }, ['--beat-edge']))
-  // The visualizer's pane, two elements reading --beat-pane: in the edit view
-  // the box outlines' copy, on a layer of its own beside the edge's
-  // (beat/useBeatGridMirror.ts); in any view without a grid a flat wash
-  // OVER the texture and under the text: one copy right after each pane's
-  // texture layer (only the shown pane's is visible), because a wash behind
-  // the stage was hidden by any texture of high alpha.
+  // The visualizer's pane, reading --beat-pane: the box outlines' copy, on a
+  // layer of its own beside the edge's (beat/useBeatGridMirror.ts).
   // The visualizer's scene has a grid of its own, over the editor's, and the
   // pane copies that one instead (the editor's is not drawn meanwhile).
   const { gridRef: beatGridRef, mirrorRef: beatMirrorRef, hasGrid: beatPaneHasGrid } = useBeatGridMirror(!isPreviewMode || isVisualizerMode)
   const [beatPaneRef] = useState(() => liveStyleTarget<HTMLDivElement>({ current: null }, ['--beat-pane']))
-  const [beatWashEditRef] = useState(() => liveStyleTarget<HTMLDivElement>({ current: null }, ['--beat-wash']))
-  const [beatWashRenderRef] = useState(() => liveStyleTarget<HTMLDivElement>({ current: null }, ['--beat-wash']))
+  // The reader's page has no grid, so there the beat dims and lights the text
+  // itself: this layer holds the page and nothing behind it (the texture stays
+  // still), and is also the curtain's host (scrollCurtain.ts), whose spoof text
+  // has to dim with the real text it stands in for.
+  const [readerTextRef] = useState(() => liveStyleTarget<HTMLDivElement>({ current: null }, ['--beat-reader-text']))
+  const setReaderTextEl = useCallback((el: HTMLDivElement | null) => {
+    readerTextRef(el)
+    previewBridgeHostRef.current = el
+  }, [readerTextRef, previewBridgeHostRef])
   const setBeatPaneEl = useCallback((el: HTMLDivElement | null) => {
     beatPaneRef(el)
     beatMirrorRef(el)
@@ -481,7 +484,6 @@ export const SectionEditorArea = memoWithStableCallbacks(function SectionEditorA
             ) : null}
             <div className={`edit-container${isPreviewMode ? ' is-pane-hidden' : ''}`}>
               <div className="markdown-editor-texture" />
-              <div ref={beatWashEditRef} className={`editor-beat-wash${beatPaneHasGrid ? '' : ' is-shown'}`} aria-hidden="true" />
               {activeNoteId ? (
                 <CM6Editor
                   bindings={bindings}
@@ -513,26 +515,27 @@ export const SectionEditorArea = memoWithStableCallbacks(function SectionEditorA
                 />
               ) : null}
             </div>
-            <div ref={previewBridgeHostRef} className={`render-container${isPreviewMode ? '' : ' is-pane-hidden'}`} aria-hidden={!isPreviewMode}>
+            <div className={`render-container${isPreviewMode ? '' : ' is-pane-hidden'}`} aria-hidden={!isPreviewMode}>
               <div ref={previewTextureRef} className="markdown-preview-texture" />
-              <div ref={beatWashRenderRef} className={`editor-beat-wash${beatPaneHasGrid ? '' : ' is-shown'}`} aria-hidden="true" />
-              <div
-                ref={previewScrollRef}
-                onCopy={handlePreviewCopy}
-                data-typography-surface="render"
-                // Reader text is selectable: a press here keeps its native
-                // default (the selection drag), focusOwnership.ts.
-                data-selectable-text=""
-                className={`markdown-preview thockdown-custom-scrollbar style-${viewStyle}`}
-                style={{
-                  '--search-hit-color': highlightSearchColor,
-                  '--preview-edge-padding': `${resolvePreviewEdgePaddingPx(viewSpacing)}px`,
-                  fontSize: viewFontSize,
-                  lineHeight: viewSpacing,
-                  letterSpacing: `${viewLetterSpacingEm}em`,
-                } as CSSProperties}
-              >
-                {activeNoteId ? previewMarkdownElement : null}
+              <div ref={setReaderTextEl} className="reader-text-layer">
+                <div
+                  ref={previewScrollRef}
+                  onCopy={handlePreviewCopy}
+                  data-typography-surface="render"
+                  // Reader text is selectable: a press here keeps its native
+                  // default (the selection drag), focusOwnership.ts.
+                  data-selectable-text=""
+                  className={`markdown-preview thockdown-custom-scrollbar style-${viewStyle}`}
+                  style={{
+                    '--search-hit-color': highlightSearchColor,
+                    '--preview-edge-padding': `${resolvePreviewEdgePaddingPx(viewSpacing)}px`,
+                    fontSize: viewFontSize,
+                    lineHeight: viewSpacing,
+                    letterSpacing: `${viewLetterSpacingEm}em`,
+                  } as CSSProperties}
+                >
+                  {activeNoteId ? previewMarkdownElement : null}
+                </div>
               </div>
             </div>
             {/* The one shared "no note here" visual -- same node whether a
