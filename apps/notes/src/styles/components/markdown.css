@@ -55,9 +55,10 @@
 }
 
 /* The page alone, over the texture. A hit of the grid beat adds opacity to
-   what the active reader writes with (--reader-text-lift): 50 of 255 at a full
-   effect, the same for the text and its embossing and whatever they rest at,
-   an embossing at 0 included; full opacity is the end of it. The embossing's
+   what the active reader writes with (--reader-text-lift, --reader-emboss-lift): at a full
+   effect 100 of 255 to the text and 200 to its embossing, whose thin edges
+   show a change far less. Whatever they rest at, an embossing at 0 included;
+   full opacity is the end of it. The embossing's
    dark edge takes its own share of that, as it does at rest. EVERY color the
    page writes text with takes part; one left out does not follow the beat
    (scripts/perf/verifyReaderTextBeat.mjs). Whole steps of 255, so a change no
@@ -70,6 +71,11 @@
   inherits:      true;
   initial-value: 0;
 }
+@property --reader-emboss-lift {
+  syntax:        '<number>';
+  inherits:      true;
+  initial-value: 0;
+}
 .reader-text-layer {
   position: relative;
   z-index:  2;
@@ -78,7 +84,8 @@
   color:    rgb(from var(--color-editor-render-text) r g b / calc(alpha + var(--reader-text-lift)));
 }
 html[data-beat-reader-text] .editor-section-column.is-active .reader-text-layer {
-  --reader-text-lift: calc(round(var(--beat-reader-text, 0) * 50, 1) / 255);
+  --reader-text-lift:   calc(round(var(--beat-reader-text, 0) * 100, 1) / 255);
+  --reader-emboss-lift: calc(round(var(--beat-reader-text, 0) * 200, 1) / 255);
 }
 
 .markdown-preview {
@@ -92,8 +99,8 @@ html[data-beat-reader-text] .editor-section-column.is-active .reader-text-layer 
   overflow-wrap:  break-word;
   padding:        var(--preview-edge-padding);
   text-shadow:
-    0 -1px 0px rgb(from var(--text-shadow-emboss-render-secondary) r g b / calc(alpha + var(--text-shadow-emboss-secondary-alpha) * var(--reader-text-lift))),
-    0 1px 0px rgb(from var(--text-shadow-emboss-render-main) r g b / calc(alpha + var(--reader-text-lift)));
+    0 -1px 0px rgb(from var(--text-shadow-emboss-render-secondary) r g b / calc(alpha + var(--text-shadow-emboss-secondary-alpha) * var(--reader-emboss-lift))),
+    0 1px 0px rgb(from var(--text-shadow-emboss-render-main) r g b / calc(alpha + var(--reader-emboss-lift)));
   /* The render view deliberately allows font synthesis for both slant and
      weight so every preview style can render bold text even when its bundled
      face only ships a normal weight. The rest of the app stays on the more

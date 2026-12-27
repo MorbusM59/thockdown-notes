@@ -3,7 +3,7 @@
 // photographed at the layout's own opacity and at a full hit, and its darkest
 // pixels must get darker. A block whose color does not take part, or that is
 // painted over something the lift cannot get past, stays as it is and fails
-// (--reader-text-lift, markdown.css).
+// (--reader-text-lift, --reader-emboss-lift, markdown.css).
 //
 //   node apps/notes/scripts/perf/verifyReaderTextBeat.mjs
 import { chromium } from 'playwright'
@@ -64,7 +64,7 @@ try {
     failed ||= !ok
     console.log(`${ok ? 'PASS' : 'FAIL'}  ${kind} (darkest ${rest.toFixed(0)}, on a hit ${hit.toFixed(0)})`)
   }
-  // The embossing takes the same 50 of 255 whatever it rests at, 0 included, its dark edge in proportion.
+  // The embossing takes 200 of 255 whatever it rests at, 0 included, its dark edge in proportion.
   const shadowAlphas = (alpha) => page.evaluate((value) => {
     const layer = document.querySelector('.is-active .reader-text-layer')
     layer.style.setProperty('--text-shadow-emboss-render-main', `rgb(255 255 255 / ${value})`)
@@ -75,9 +75,9 @@ try {
       return [...shadow.matchAll(/\(([^)]*)\)/g)].map(([, color]) => color.includes('/') ? Number(color.split('/')[1]) : 1)
     })
   }, alpha)
-  for (const [alpha, expected] of [[0.5, [0.5, 0.598, 0.696]], [0, [0, 0.098, 0.196]], [0.9, [0.9, 0.998, 1]]]) {
+  for (const [alpha, expected] of [[0.5, [0.5, 0.892, 1]], [0, [0, 0.392, 0.784]], [0.9, [0.9, 1, 1]]]) {
     const shown = await shadowAlphas(alpha)
-    const ok = shown.every(([dark, light], at) => Math.abs(light - expected[at]) < 0.01 && Math.abs(dark - (alpha + at * 25 / 255) * 0.22) < 0.01)
+    const ok = shown.every(([dark, light], at) => Math.abs(light - expected[at]) < 0.01 && Math.abs(dark - (alpha + at * 100 / 255) * 0.22) < 0.01)
     failed ||= !ok
     console.log(`${ok ? 'PASS' : 'FAIL'}  embossing at ${alpha} (dark and light edge at no, half and full hit: ${JSON.stringify(shown)})`)
   }
