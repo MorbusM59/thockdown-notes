@@ -195,6 +195,8 @@ import { applyDocumentTheme, FALLBACK_SPELL_CHECK_COLOR, themeFrame } from '@tho
 import { DEFAULT_SPELL_CHECK_DICTIONARIES } from './shared/spellCheck'
 import { spellCheckClient } from './spellCheck/spellCheckClient'
 import { ImageCorrectionFilter, ThemeColorizeOverlay, ThemeGlazeLayers, ThemeInvertOverlay } from '@thockdown/look/ThemeLayers'
+import { GlareLight } from './components/GlareLight'
+import { drawsGlareAsLight } from './components/glareLightRows'
 import { VisualizerGlaze } from '@thockdown/visualizer/visualizer/VisualizerGlaze'
 import { DEFAULT_TYPING_TRAIL_SETTINGS, sanitizeTypingTrailSettings, type TypingTrailSettings } from './shared/typingTrailSettings'
 import { typingTrail } from './typingTrail/typingTrail'
@@ -2576,6 +2578,8 @@ function App() {
   const textureVariables = useLookTextures(textureMaterials, textureEnabled && persistenceReady)
   // Everything the visual loadout decides about the look, in one place
   // (packages/look/loadoutTheme.ts), which the mobile app uses as well.
+  // On a dark layout the still glare is light added after the filter (GlareLight.tsx).
+  const glareAsLight = drawsGlareAsLight(glazeSettings, filterInvert > 0.5)
   const theme = useMemo(() => themeFrame({
     borderRadiusRegularPx,
     spacingRegularPx,
@@ -8203,7 +8207,7 @@ function App() {
         {/* In the visualizer the linear and radial glaze sway, drawn by
             VisualizerGlaze at full count; gloom and sheen stay as they are. */}
         <ThemeGlazeLayers
-          glaze={isVisualizerMode ? { ...theme.glaze, linear: 'none', radial: 'none' } : theme.glaze}
+          glaze={isVisualizerMode ? { ...theme.glaze, linear: 'none', radial: 'none' } : glareAsLight ? { ...theme.glaze, linear: 'none' } : theme.glaze}
         />
         {isVisualizerMode && features.visualizerGlaze ? <VisualizerGlaze glaze={glazeSettings} immersive={visualizer.immersive} /> : null}
         {/* Mounted here (inside .app-saturate-wrapper, not as a sibling of
@@ -9381,6 +9385,7 @@ function App() {
         <ImageCorrectionFilter theme={theme} />
       </div>
       <ThemeColorizeOverlay theme={theme} />
+      {glareAsLight && !isVisualizerMode ? <GlareLight glaze={glazeSettings} /> : null}
       {/* Mounted once, app-wide -- not scoped to the editor. See that
           component's own doc comment for why it's a sibling of
           .app-saturate-wrapper (not nested inside it) and how it tracks the
