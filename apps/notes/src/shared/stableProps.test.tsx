@@ -30,4 +30,17 @@ describe('memoWithStableCallbacks', () => {
     expect(host.textContent).toBe('b')
     act(() => root.unmount())
   })
+
+  it('detaches a callback ref that is no longer passed, and attaches it again', () => {
+    const Child = memoWithStableCallbacks(({ boxRef }: { boxRef?: (el: HTMLDivElement | null) => void }) => <div ref={boxRef} />)
+    const seen: string[] = []
+    const boxRef = (el: HTMLDivElement | null) => { seen.push(el ? 'attached' : 'detached') }
+    const root = createRoot(document.createElement('div'))
+    act(() => root.render(<Child boxRef={boxRef} />))
+    act(() => root.render(<Child boxRef={undefined} />))
+    expect(seen).toEqual(['attached', 'detached'])
+    act(() => root.render(<Child boxRef={boxRef} />))
+    act(() => root.unmount())
+    expect(seen).toEqual(['attached', 'detached', 'attached', 'detached'])
+  })
 })
