@@ -125,6 +125,7 @@ A rule stated correctly in one place is not followed by a second branch, path or
 - **Tab handled by the wrong owner after find-and-replace opened.** A rule depended on listener registration order. Fixed by asking who holds the keyboard.
 
 ## The app goes blank on start or on opening a panel
+- **2026-12-27 · F5 blanked the window: `latestRef.current[key] is not a function`.** The editor gives up its grid's callback ref when the visualizer takes it over (`gridOutlineRef` becomes `undefined`), and React detaches a ref by calling it with null after that render; the stable wrapper looked the function up in the newest props, where it was gone. Introduced 5e8feb4 (memoized components with stable callbacks). Fixed by each wrapper keeping the last function passed under its name. Test: `stableProps.test.tsx`. Path: `shared/useStableCallbacks.ts`. Lesson: a wrapper around a callback must still answer after the callback stops being passed.
 - **Options blanks the window when an `OptionsSliderRows` rows list does not add up.** Usually a find-and-replace matching another section's identical list. Paths: `SidebarOptionsPanel.tsx`. Check: open Options in the real Electron app.
 - **Blank app after a hook change.** A `const` ref read before its declaration (temporal dead zone); `tsc` does not catch it. Check: smoke-load the app.
 
