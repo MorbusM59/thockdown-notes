@@ -202,7 +202,6 @@ import { DEFAULT_TYPING_TRAIL_SETTINGS, sanitizeTypingTrailSettings, type Typing
 import { typingTrail } from './typingTrail/typingTrail'
 import { DEFAULT_SPEED_READING_SETTINGS, sanitizeSpeedReadingSettings, type SpeedReadingSettings } from './speedReading/speedReadingSettings'
 import { onSpeedReadingSettingsCommit, setSpeedReadingSettings as applySpeedReadingSettings } from './speedReading/speedReadingStore'
-import { parseCssColorToRgba } from '@thockdown/look/colorMath'
 import { useBeatFeedback } from '@thockdown/visualizer/beat/useBeatFeedback'
 import { DEFAULT_BEAT_SETTINGS, sanitizeBeatSettings, type BeatSettings } from '@thockdown/visualizer/shared/beatSettings'
 import { DEFAULT_FEATURE_TOGGLES, sanitizeFeatureToggles, type FeatureId, type FeatureToggles } from './shared/features'
@@ -2216,8 +2215,7 @@ function App() {
     setKeystrokeSoundPreferences(list)
     setFeatures((previous) => (previous.keySounds ? previous : { ...previous, keySounds: true }))
   }, [])
-  const readerTextAlpha = useMemo(() => parseCssColorToRgba(editorTextColors.editorRenderText)?.a ?? 1, [editorTextColors.editorRenderText])
-  useBeatFeedback(beatSettings, visualizer, visualizerColors, flashClock, isVisualizerMode, uiMode, readerTextAlpha)
+  useBeatFeedback(beatSettings, visualizer, visualizerColors, flashClock, isVisualizerMode, uiMode)
   // The setting lives in a module store (the preview's img component and the
   // export read it there); App subscribes so the persisted snapshot follows it.
   const allowRemoteImages = useRemoteImagesAllowed()
