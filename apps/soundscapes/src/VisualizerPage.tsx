@@ -41,7 +41,7 @@ export const VisualizerPage = memo(function VisualizerPage({ onExit, colors, mod
 }) {
   // The phone's visualizer and beat settings (visualizerStore.ts) and the
   // look preset's own colors, fed exactly as the desktop feeds them.
-  useBeatFeedback(beatSettings, visualizer, colors, null, true, mode, 1)
+  useBeatFeedback(beatSettings, visualizer, colors, null, true, mode, false)
   // The beat's EDGE and PANE, as the desktop's editor shell draws them over
   // its scene (SectionEditorArea.tsx): the edge reads --beat-edge, the pane
   // --beat-pane and is a copy of the scene's grid outline (useBeatGridMirror).

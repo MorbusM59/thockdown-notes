@@ -159,7 +159,7 @@ export interface VisualizerGridBeat {
   edge: VisualizerEdgeChannel
   /** The edit view's pane: a copy of the box outlines over the grid's own. */
   editorPane: VisualizerChannel
-  /** The reader's text, which has no grid to light: a hit lifts its opacity from the layout's toward full (`beat/readerTextLift.ts`). */
+  /** The reader's text, which has no grid to light: a hit adds to the opacity of it and its embossing (`--reader-text-lift`, markdown.css). */
   readerText: VisualizerChannel
 }
 
@@ -469,7 +469,7 @@ export const DEFAULT_VISUALIZER_PANE: VisualizerChannel = {
  */
 const DEFAULT_SAVED_EDGE: VisualizerEdgeChannel = { ...DEFAULT_VISUALIZER_EDGE, fallSec: 0.5, spreadPx: 10, blurPx: 200 }
 const DEFAULT_SAVED_PANE: VisualizerChannel = { ...DEFAULT_VISUALIZER_PANE, effect: 0.7, shape: -0.2, fallSec: 0.3 }
-/** A full hit takes the reader's text half the way to full opacity, in light and dark alike; how far that is from its rest is the layout's. */
+/** The same in light and dark; the opacity a hit adds to is the layout's. */
 const DEFAULT_READER_TEXT: VisualizerChannel = { ...DEFAULT_SAVED_PANE, effect: 0.5, shape: 0.5 }
 
 export const DEFAULT_VISUALIZER: VisualizerSettings = {

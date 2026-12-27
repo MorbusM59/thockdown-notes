@@ -1,9 +1,9 @@
 #!/usr/bin/env node
-// A hit of the grid beat lifts EVERY kind of text the reader writes: each is
+// A hit of the grid beat adds opacity to EVERY kind of text the reader writes: each is
 // photographed at the layout's own opacity and at a full hit, and its darkest
 // pixels must get darker. A block whose color does not take part, or that is
 // painted over something the lift cannot get past, stays as it is and fails
-// (packages/visualizer/beat/readerTextLift.ts).
+// (--reader-text-lift, markdown.css).
 //
 //   node apps/notes/scripts/perf/verifyReaderTextBeat.mjs
 import { chromium } from 'playwright'
@@ -13,7 +13,7 @@ const port = 5349
 /** The text's resting opacity here, low enough for a hit to be unmistakable. */
 const ALPHA = 0.4
 /** Levels of 255 the darkest pixels of a text must fall by. */
-const MIN_CHANGE = 25
+const MIN_CHANGE = 20
 
 const words = 'mmmm wwww MMMM WWWW'
 const note = [
@@ -58,11 +58,28 @@ try {
     }, shot)
   }
   for (const [kind, selector] of Object.entries(KINDS)) {
-    const [rest, hit] = [await darkest(selector, 1), await darkest(selector, 1 / ALPHA)]
+    const [rest, hit] = [await darkest(selector, 0), await darkest(selector, 1)]
     // A link's own color rests near full, so it has less to gain.
     const ok = rest - hit >= (kind === 'link' ? 4 : MIN_CHANGE)
     failed ||= !ok
     console.log(`${ok ? 'PASS' : 'FAIL'}  ${kind} (darkest ${rest.toFixed(0)}, on a hit ${hit.toFixed(0)})`)
+  }
+  // The embossing takes the same 50 of 255 whatever it rests at, 0 included, its dark edge in proportion.
+  const shadowAlphas = (alpha) => page.evaluate((value) => {
+    const layer = document.querySelector('.is-active .reader-text-layer')
+    layer.style.setProperty('--text-shadow-emboss-render-main', `rgb(255 255 255 / ${value})`)
+    layer.style.setProperty('--text-shadow-emboss-render-secondary', `rgb(0 0 0 / ${value * 0.22})`)
+    return [0, 0.5, 1].map((lift) => {
+      layer.style.setProperty('--beat-reader-text', String(lift))
+      const shadow = getComputedStyle(layer.querySelector('p')).textShadow
+      return [...shadow.matchAll(/\(([^)]*)\)/g)].map(([, color]) => color.includes('/') ? Number(color.split('/')[1]) : 1)
+    })
+  }, alpha)
+  for (const [alpha, expected] of [[0.5, [0.5, 0.598, 0.696]], [0, [0, 0.098, 0.196]], [0.9, [0.9, 0.998, 1]]]) {
+    const shown = await shadowAlphas(alpha)
+    const ok = shown.every(([dark, light], at) => Math.abs(light - expected[at]) < 0.01 && Math.abs(dark - (alpha + at * 25 / 255) * 0.22) < 0.01)
+    failed ||= !ok
+    console.log(`${ok ? 'PASS' : 'FAIL'}  embossing at ${alpha} (dark and light edge at no, half and full hit: ${JSON.stringify(shown)})`)
   }
 } finally {
   await browser?.close()

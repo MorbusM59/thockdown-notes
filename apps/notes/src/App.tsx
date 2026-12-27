@@ -2216,8 +2216,9 @@ function App() {
     setKeystrokeSoundPreferences(list)
     setFeatures((previous) => (previous.keySounds ? previous : { ...previous, keySounds: true }))
   }, [])
-  const readerTextAlpha = useMemo(() => parseCssColorToRgba(editorTextColors.editorRenderText)?.a ?? 1, [editorTextColors.editorRenderText])
-  useBeatFeedback(beatSettings, visualizer, visualizerColors, flashClock, isVisualizerMode, uiMode, readerTextAlpha)
+  // Whether a hit has any opacity to add to the reader's text or its embossing.
+  const readerTextLifts = [editorTextColors.editorRenderText, highlightColors.textEmbossRender].some((css) => (parseCssColorToRgba(css)?.a ?? 1) < 1)
+  useBeatFeedback(beatSettings, visualizer, visualizerColors, flashClock, isVisualizerMode, uiMode, readerTextLifts)
   // The setting lives in a module store (the preview's img component and the
   // export read it there); App subscribes so the persisted snapshot follows it.
   const allowRemoteImages = useRemoteImagesAllowed()

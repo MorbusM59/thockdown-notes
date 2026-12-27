@@ -390,9 +390,12 @@ function textRamp(textBase: string): Record<string, string> {
   return ramp
 }
 
+/** An embossing's dark edge is this share as strong as its light one. */
+const EMBOSS_SECONDARY_ALPHA = 0.22
+
 function embossSecondary(primary: string): string {
   const rgba = parseCssColorToRgba(primary) ?? { r: 255, g: 255, b: 255, a: 1 }
-  return rgbaToCssColor(invertRgbaColor(rgba, 0.22))
+  return rgbaToCssColor(invertRgbaColor(rgba, EMBOSS_SECONDARY_ALPHA))
 }
 
 /**
@@ -458,6 +461,7 @@ export function themeFrame(loadout: ThemeLoadout, options: ThemeOptions): ThemeF
     '--text-shadow-emboss-edit-secondary': embossSecondary(colors.textEmbossEdit),
     '--text-shadow-emboss-render-main': colors.textEmbossRender,
     '--text-shadow-emboss-render-secondary': embossSecondary(colors.textEmbossRender),
+    '--text-shadow-emboss-secondary-alpha': String(EMBOSS_SECONDARY_ALPHA),
     '--color-text-base': colors.textBase,
     ...textRamp(colors.textBase),
   }
