@@ -393,51 +393,40 @@
 .markdown-preview ol ol       { list-style-type: lower-alpha; }
 .markdown-preview ol ol ol    { list-style-type: lower-roman; }
 
-/* Borders are separate, because a table with collapsed borders ignores its
-   border-radius and its cells' square corners would be cut off at the rounded
-   ones. Each cell draws its right and bottom line, the first column and the
-   header the outer left and top, and the four corner cells round the outline.
-   The outline is the cells' rather than the table's so that a table printed
-   over several pages is closed on each: the exported page's tables are drawn
-   the same way (exportStyles.ts). */
+/* The table draws its fill and its outline, so the two are one shape at every
+   corner radius and row height, and the cells draw only the lines between
+   them, clipped where a row is lower than the radius. Borders are separate,
+   because a table with collapsed borders ignores its border-radius. A fill
+   drawn by the cells instead shows seams between them at fractional display
+   scaling. The exported page draws its outline with the cells, for its page
+   breaks (exportStyles.ts). */
 .markdown-preview table {
   width:            100%;
   border-collapse:  separate;
   border-spacing:   0;
   background:       var(--color-background-light);
+  border:           1px solid var(--color-border-table);
   border-radius:    var(--border-radius-regular);
+  overflow:         hidden;
 }
 
 .markdown-preview th,
 .markdown-preview td {
-  border:       1px solid var(--color-border-table);
-  border-width: 0 1px 1px 0;
-  padding:      var(--spacing-regular) var(--spacing-large);
-  text-align:   left;
+  padding:    var(--spacing-regular) var(--spacing-large);
+  text-align: left;
 }
 
-.markdown-preview :is(th, td):first-child {
-  border-left-width: 1px;
+.markdown-preview :is(th, td) + :is(th, td) {
+  border-left: 1px solid var(--color-border-table);
 }
 
-.markdown-preview thead th {
-  border-top-width: 1px;
+.markdown-preview :is(thead + tbody > tr, tr + tr) > :is(th, td) {
+  border-top: 1px solid var(--color-border-table);
 }
 
-.markdown-preview thead th:first-child {
-  border-top-left-radius: var(--border-radius-regular);
-}
-
-.markdown-preview thead th:last-child {
-  border-top-right-radius: var(--border-radius-regular);
-}
-
-.markdown-preview table > :last-child > tr:last-child > :first-child {
-  border-bottom-left-radius: var(--border-radius-regular);
-}
-
-.markdown-preview table > :last-child > tr:last-child > :last-child {
-  border-bottom-right-radius: var(--border-radius-regular);
+/* A row of empty cells is as high as a row with one line of text. */
+.markdown-preview :is(th, td):empty::before {
+  content: '\200b';
 }
 
 /* An image sits in a frame drawn like any other surface of the app. The

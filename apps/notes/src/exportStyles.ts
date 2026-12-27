@@ -619,12 +619,13 @@ body {
 .markdown-preview ol ol { list-style-type: lower-alpha; }
 .markdown-preview ol ol ol { list-style-type: lower-roman; }
 
+/* The cells draw the outline here, not the table as in the Reader
+   (markdown.css), so that a table printed over several pages is closed on
+   each. */
 .markdown-preview table {
   width: 100%;
   border-collapse: separate;
   border-spacing: 0;
-  background: ${tokens.bodyBackground};
-  border-radius: ${tokens.codeRadius};
 }
 
 .markdown-preview th,
@@ -633,6 +634,11 @@ body {
   border-width: 0 1px 1px 0;
   padding: 6px 8px;
   text-align: left;
+}
+
+/* A row of empty cells is as high as a row with one line of text. */
+.markdown-preview :is(th, td):empty::before {
+  content: '\\200b';
 }
 
 .markdown-preview :is(th, td):first-child {
