@@ -54,12 +54,11 @@
   mask-position: 0 0;
 }
 
-/* The page alone, over the texture. A hit of the grid beat moves the
-   opacity of the active reader's text (--reader-text-lift) by up to
-   --beat-reader-text-points of 255, down in light mode and up in dark
-   (READER_TEXT_BEAT_POINTS, packages/look/visualizer.ts), whatever it rests
-   at. The embossing stays as the layout has it. EVERY color the page writes
-   text with takes part; one left out does not follow the beat
+/* The page alone, over the texture. A hit of the grid beat adds opacity to
+   the active reader's text (--reader-text-lift): 100 of 255 at a full effect,
+   whatever it rests at; full opacity is the end of it. The embossing stays
+   as the layout has it. EVERY color the
+   page writes text with takes part; one left out does not follow the beat
    (scripts/perf/verifyReaderTextBeat.mjs). Whole steps of 255, so a change no
    pixel would show repaints nothing.
    On the colors, not a filter over the painted page: a page's pixels are
@@ -78,7 +77,7 @@
   color:    rgb(from var(--color-editor-render-text) r g b / calc(alpha + var(--reader-text-lift)));
 }
 html[data-beat-reader-text] .editor-section-column.is-active .reader-text-layer {
-  --reader-text-lift: calc(round(var(--beat-reader-text, 0) * var(--beat-reader-text-points, 0), 1) / 255);
+  --reader-text-lift: calc(round(var(--beat-reader-text, 0) * 100, 1) / 255);
 }
 
 .markdown-preview {

@@ -223,7 +223,7 @@ import { Pager } from './components/Pager'
 import { pagerFigure } from './shared/pagerFigure'
 import { useFieldDraft } from './shared/useFieldDraft'
 import { findSnippetOf, MAX_FIND_HITS } from './editor/FindReplaceEngine'
-import { DEFAULT_VISUALIZER, READER_TEXT_BEAT_POINTS, defaultVisualizerColors, sanitizeVisualizerColors, type VisualizerColors, type VisualizerSettings } from '@thockdown/look/visualizer'
+import { DEFAULT_VISUALIZER, defaultVisualizerColors, sanitizeVisualizerColors, type VisualizerColors, type VisualizerSettings } from '@thockdown/look/visualizer'
 import { EditorSection } from './editorSection/EditorSection'
 import type { EscapeMenuContribution } from '@thockdown/interaction/escapeMenu/escapeMenuContract'
 import { EditorToolbar } from './toolbar/EditorToolbar'
@@ -2216,10 +2216,9 @@ function App() {
     setKeystrokeSoundPreferences(list)
     setFeatures((previous) => (previous.keySounds ? previous : { ...previous, keySounds: true }))
   }, [])
-  // Whether a hit has any opacity to move the reader's text by.
-  const readerTextAlpha = parseCssColorToRgba(editorTextColors.editorRenderText)?.a ?? 1
-  const readerTextMoves = READER_TEXT_BEAT_POINTS[uiMode] < 0 ? readerTextAlpha > 0 : readerTextAlpha < 1
-  useBeatFeedback(beatSettings, visualizer, visualizerColors, flashClock, isVisualizerMode, uiMode, readerTextMoves)
+  // Whether a hit has any opacity to add to the reader's text.
+  const readerTextLifts = (parseCssColorToRgba(editorTextColors.editorRenderText)?.a ?? 1) < 1
+  useBeatFeedback(beatSettings, visualizer, visualizerColors, flashClock, isVisualizerMode, uiMode, readerTextLifts)
   // The setting lives in a module store (the preview's img component and the
   // export read it there); App subscribes so the persisted snapshot follows it.
   const allowRemoteImages = useRemoteImagesAllowed()

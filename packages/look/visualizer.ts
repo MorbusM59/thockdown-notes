@@ -154,19 +154,12 @@ export interface VisualizerGridBeatModes {
   dark: VisualizerGridBeat
 }
 
-/**
- * How far a full hit at a full effect moves the opacity of the reader's text
- * from the layout's own, in points of 255: down on a light page, where the
- * text rests near full, up on a dark one (`--reader-text-lift`, markdown.css).
- */
-export const READER_TEXT_BEAT_POINTS = { light: -100, dark: 100 } as const
-
 export interface VisualizerGridBeat {
   /** The active editor's edge, an inner shadow. */
   edge: VisualizerEdgeChannel
   /** The edit view's pane: a copy of the box outlines over the grid's own. */
   editorPane: VisualizerChannel
-  /** The reader's text, which has no grid to light: a hit moves its opacity (`READER_TEXT_BEAT_POINTS`). */
+  /** The reader's text, which has no grid to light: a hit adds to its opacity (`--reader-text-lift`, markdown.css). */
   readerText: VisualizerChannel
 }
 
