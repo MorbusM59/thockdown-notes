@@ -431,7 +431,7 @@ export interface EscapeMenuModeChrome {
  * the reader gets until they ask for otherwise.
  */
 export interface EscapeMenuAutoAdvance {
-  /** Milliseconds between presses. */
+  /** Milliseconds between presses. The first after the reader's own waits out a hold at least (`heldRepeat.ts`). */
   intervalMs: number
   /** Changes when the chosen scope has been crossed. Opaque to the panel. */
   boundaryKey: string

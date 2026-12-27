@@ -2027,6 +2027,13 @@ placed at 5, 9 and 10 and the level advancing after ten.
     over means `preventDefault` on the keydown — which is also what stops the
     native click arriving on release and pressing one extra cell.
 
+    **A TAP IS ONE PRESS AT EVERY SPEED** (Joe, 2026-12-27). The first
+    advance after the reader's own press waits `HOLD_CONFIRM_MS` (250ms) or
+    the auto speed, whichever is longer (`packages/interaction/heldRepeat.ts`),
+    and the auto speed applies from there. The phone's play button needs no
+    such wait: its auto play begins only once the press has been held that
+    long, and a shorter press is a tap.
+
     **THE RING KNOWS NOTHING ABOUT ROUNDS OR LEVELS.** A mode hands it an
     `EscapeMenuAutoAdvance` — an interval and an opaque `boundaryKey` — and
     the hold ends when the key it started with stops matching. `boundaryKeyFor`

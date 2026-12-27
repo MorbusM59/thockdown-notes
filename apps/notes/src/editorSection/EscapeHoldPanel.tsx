@@ -1,6 +1,7 @@
 import { memoWithStableCallbacks } from '../shared/stableProps'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties, KeyboardEvent } from 'react'
+import { startHeldRepeat } from '@thockdown/interaction/heldRepeat'
 import {
   buildContinuationPlan,
   estimateVelocityAndAcceleration,
@@ -1100,18 +1101,17 @@ export const EscapeHoldPanel = memoWithStableCallbacks(function EscapeHoldPanel(
    * time after the hold has stopped.
    *
    * THE FIRST PRESS IS THE READER'S, not the timer's: the cell fires
-   * immediately and the interval only governs what follows, so a tap of
-   * space still means exactly what it meant before this existed.
+   * immediately and only what follows is timed. The first timed press waits
+   * out a hold whatever the interval (`startHeldRepeat`), so a tap of space
+   * is always one press.
    */
-  const autoAdvanceTimerRef = useRef<number | null>(null)
+  const autoAdvanceEndRef = useRef<(() => void) | null>(null)
   const autoAdvanceBoundaryRef = useRef<string | null>(null)
   const autoAdvanceReleaseRef = useRef<(() => void) | null>(null)
 
   const stopAutoAdvance = useCallback(() => {
-    if (autoAdvanceTimerRef.current !== null) {
-      window.clearInterval(autoAdvanceTimerRef.current)
-      autoAdvanceTimerRef.current = null
-    }
+    autoAdvanceEndRef.current?.()
+    autoAdvanceEndRef.current = null
     autoAdvanceReleaseRef.current?.()
     autoAdvanceReleaseRef.current = null
     autoAdvanceBoundaryRef.current = null
@@ -1176,7 +1176,7 @@ export const EscapeHoldPanel = memoWithStableCallbacks(function EscapeHoldPanel(
       if (!auto) return
       stopAutoAdvance()
       autoAdvanceBoundaryRef.current = auto.boundaryKey
-      autoAdvanceTimerRef.current = window.setInterval(() => {
+      autoAdvanceEndRef.current = startHeldRepeat(() => {
         const live = autoAdvanceRef.current
         const next = activeCellRef.current
         if (!live || !next || live.boundaryKey !== autoAdvanceBoundaryRef.current) {
@@ -1184,7 +1184,7 @@ export const EscapeHoldPanel = memoWithStableCallbacks(function EscapeHoldPanel(
           return
         }
         runCellRef.current(next)
-      }, Math.max(1, auto.intervalMs))
+      }, auto.intervalMs)
 
       // THE RELEASE IS A WINDOW-LEVEL FACT, not the ring's.
       //
