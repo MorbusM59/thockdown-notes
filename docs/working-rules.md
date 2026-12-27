@@ -24,6 +24,8 @@ Cite a rule by its name ("test the property, not the step"), not only by its num
 
 2.1 **The plan gate.** Any change that may alter what a user sees or hears is discussed with Joe as a plan before it is built. This includes performance work that is meant to "look identical", because whether it really does is exactly what can go wrong. Once Joe approves the plan, build it and land it on main; Joe tests the Android app from the `android-latest` APK, which every push to main republishes. A PR is never held open waiting for a device check.
 
+A question from Joe gets an answer, not a change. Work starts once he has agreed to a plan.
+
 Where a bug fix ends and the plan gate begins: restoring behaviour that is already specified (in a doc, a spec Joe approved, or the obvious intent of the existing code) needs no plan. A fix that changes the specification, or picks between two behaviours nobody has specified, does.
 
 2.2 **Known failure areas and the failure log.** Some parts of the system have a history of regressions: a change there that looks harmless has broken things before, often in a way that only showed on a device. [docs/failure-log.md](failure-log.md) records every regression, grouped by the KIND of failure, with the commit that introduced it, the commit that fixed it and the paths involved.
