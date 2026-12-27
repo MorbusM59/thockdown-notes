@@ -208,10 +208,6 @@
   border-color: var(--btn-border-hover);
   background: var(--bg-menu-card-active);
 }
-.find-hit-item:focus-visible {
-  outline: 1px solid var(--color-border-dark-90);
-  outline-offset: 1px;
-}
 .find-hit-snippet {
   min-width: 0;
   overflow-wrap: anywhere;
@@ -278,18 +274,6 @@
   padding:       var(--spacing-large);
   border-bottom: 1px solid #d2cec9;
 }
-
-.notes-mini-action {
-  flex:         1;
-  padding:      var(--spacing-large) var(--spacing-small);
-  background:   var(--color-toggle-default);
-  border:       1px solid var(--color-border-dark-20);
-  border-radius: var(--border-radius-regular);
-  transition:   background 0.2s, box-shadow 0.2s;
-}
-
-.notes-mini-action[data-hovered]    { background: var(--color-toggle-hover); }
-.notes-mini-action:disabled { opacity: var(--opacity-dimmed);}
 
 /* Notes mode button */
 .notes-mode-button {

@@ -130,6 +130,10 @@
      scene's invert then draws it black on a dark layout's black table. */
   --color-border-table:       #00000033;
 
+  /* The border of a small text field while it holds the keyboard. Its own
+     value for the same reason as the table's. */
+  --color-border-field-focus: #00000066;
+
   /* Note card colors */
   --bg-menu-card:           #FFFFFF44;
   --bg-menu-card-active:    #FFFFFF88;
