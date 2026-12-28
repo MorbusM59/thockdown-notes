@@ -6,6 +6,7 @@ import android.provider.DocumentsContract;
 import android.os.ParcelFileDescriptor;
 import android.util.AtomicFile;
 import android.util.Base64;
+import android.webkit.MimeTypeMap;
 import androidx.activity.result.ActivityResult;
 import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
@@ -26,6 +27,7 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -193,7 +195,7 @@ public class NotesPlugin extends Plugin {
         });
     }
 
-    /** A new file `name` holding `data` in the folder `folder` of the picked folder `source`, or in that itself. The provider gives it another name when that one is taken. */
+    /** A new file `name` holding `data` in the folder `folder` of the picked folder `source`, or in that itself: `{ id, name }`, another name when that one was taken. */
     @PluginMethod
     public void createFile(PluginCall call) {
         Uri tree = Uri.parse(call.getString("source", ""));
@@ -202,12 +204,38 @@ public class NotesPlugin extends Plugin {
         byte[] bytes = decoded(call.getString("data", ""));
         doing(call, "create the file", () -> {
             Uri parent = DocumentsContract.buildDocumentUriUsingTree(tree, folder == null ? DocumentsContract.getTreeDocumentId(tree) : folder);
-            // Known as plain data, the name is kept as it is; a provider may add the ending of a type it knows.
-            Uri file = DocumentsContract.createDocument(getContext().getContentResolver(), parent, "application/octet-stream", name);
+            Uri file = DocumentsContract.createDocument(getContext().getContentResolver(), parent, typeOf(name), name);
             if (file == null) throw new IOException("the folder takes no new files");
             write(file, bytes);
-            return new JSObject();
+            return named(file, name);
         });
+    }
+
+    /** Gives the document `document` of the picked folder `source` the name `name`: `{ id, name }`, as the provider then has them. */
+    @PluginMethod
+    public void renameFile(PluginCall call) {
+        Uri file = fileOf(call);
+        String name = call.getString("name", "");
+        doing(call, "rename the file", () -> {
+            Uri renamed = DocumentsContract.renameDocument(getContext().getContentResolver(), file, name);
+            if (renamed == null) throw new IOException("its provider refused");
+            return named(renamed, name);
+        });
+    }
+
+    /**
+     * The type Android has for the name's ending, or plain data. With any
+     * other, its storage takes the ending for part of the name: it adds one of
+     * the type's own, or numbers a taken name behind it ("New note.md (1)").
+     */
+    private static String typeOf(String name) {
+        String known = MimeTypeMap.getSingleton().getMimeTypeFromExtension(name.substring(name.lastIndexOf('.') + 1).toLowerCase(Locale.ROOT));
+        return known == null ? "application/octet-stream" : known;
+    }
+
+    private JSObject named(Uri document, String asked) {
+        String name = DocumentPicker.nameOf(getContext(), document);
+        return new JSObject().put("id", DocumentsContract.getDocumentId(document)).put("name", name.isEmpty() ? asked : name);
     }
 
     /** A new file `name` holding `data` in the app's own storage: `{ uri, name }`. Read and written as a picked one, until it is released. */

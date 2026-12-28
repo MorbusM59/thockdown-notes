@@ -26,7 +26,7 @@ import { reportActionFailure } from '@thockdown/interaction/actionFailures'
 import type { NoteSurroundings } from '@thockdown/notes/reader/besideNote'
 import { resolveAnchorSourceLine } from '@thockdown/notes/text/anchorLines'
 import { noteFiles, type FolderListing, type NoteFiles, type PickedSource, type StoredDraft } from './noteFiles'
-import { findNote, folderDocument, foldersOf, isNoteFileName, noteGroups, sanitizeLibrary, noteBeside, pictureBeside, scanNotes, SINGLE_FILES, withFiles, withFolder, withoutSources, type NoteLibrary } from './noteLibrary'
+import { fileNameFor, findNote, folderDocument, foldersOf, isNoteFileName, noteGroups, noteNamed, sanitizeLibrary, noteBeside, pictureBeside, scanNotes, SINGLE_FILES, withFiles, withFolder, withNewNote, withoutSources, withRenamed, type NoteFile, type NoteLibrary } from './noteLibrary'
 import { draftAddress, draftedFile, openDraft, openFile, type KeeperOptions, type NoteAddress, type NoteKeeper } from './noteSaving'
 import { readStored, writeStored } from './storedText'
 
@@ -159,13 +159,20 @@ export const showNotesNotice = (notice: string): void => publish({ notice })
 export const dismissNotesNotice = (): void => publish({ notice: null })
 
 const scans = new Map<string, Promise<void>>()
+/** Counts the files the app itself made or renamed: a scan begun before one may not know of it, and is made again. */
+let fileChanges = 0
 
 /** Reads a picked folder again. A folder that cannot be read now keeps the notes it had: a card or a cloud folder is away for a moment. */
 function scan(source: PickedSource): Promise<void> {
   const files = noteFiles()
   const running = scans.get(source.uri)
   if (running || !files) return running ?? Promise.resolve()
-  const run = scanNotes((folders) => files.list(source.uri, folders)).then((found) => {
+  const look = async (): Promise<NoteFile[]> => {
+    const before = fileChanges
+    const found = await scanNotes((folders) => files.list(source.uri, folders))
+    return before === fileChanges ? found : look()
+  }
+  const run = look().then((found) => {
     const known = state.library.folders.find((folder) => folder.uri === source.uri)
     // Removed while it was read, or nothing new: the list stays as it is.
     if (!known || JSON.stringify(known.files) === JSON.stringify(found)) return
@@ -235,6 +242,92 @@ export const addNoteFiles = (): Promise<void> => adding('Files', async () => {
   })
 })
 
+/** The picked folder a new note goes into: the open one, or the only one. */
+export const folderForNewNote = ({ library: { folders }, openGroup }: NotesState): PickedSource | undefined =>
+  folders.find(({ uri }) => uri === openGroup) ?? (openGroup === null && folders.length === 1 ? folders[0] : undefined)
+
+/** Makes an empty note in the open folder and opens it; false when there is none. */
+export async function createNote(): Promise<boolean> {
+  const files = noteFiles()
+  const folder = folderForNewNote(state)
+  if (!files || !folder) {
+    publish({ notice: 'Open one of your folders first. The new note goes into it.' })
+    return false
+  }
+  try {
+    // One of that name is there already: Android numbers the new one.
+    const made = await files.create(folder.uri, null, 'New note.md', new Uint8Array())
+    fileChanges += 1
+    const grown = withNewNote(state.library, folder.uri, made)
+    const note = noteGroups(grown).flatMap(({ notes }) => notes).find(({ source, document }) => source === folder.uri && document === made.id)
+    publish({ library: grown, openGroup: folder.uri, notice: null })
+    if (!note) return false
+    // An id is kept for a file that went, and this may be its name.
+    setNotePlace(note.id, START_OF_NOTE)
+    carets.delete(note.id)
+    openNote(note.id)
+    return true
+  } catch (error) {
+    reportActionFailure('New note not made', error)
+    publish({ notice: `No new note: ${folder.name} takes no new files.` })
+    return false
+  }
+}
+
+/** Whether the open note's file can be renamed. Says why not: Android gives a file picked by itself no other name. */
+export function canRenameOpenNote(): boolean {
+  const note = state.open && findNote(noteGroups(state.library), state.open.id)?.note
+  if (!note || state.open?.status !== 'ready') return false
+  if (note.document !== null) return true
+  publish({ notice: `${note.name} was added by itself. Only notes in a folder you added can be renamed.` })
+  return false
+}
+
+/** Gives the open note's file the name `title`, its ending kept. */
+export async function renameOpenNote(title: string): Promise<void> {
+  const files = noteFiles()
+  const groups = noteGroups(state.library)
+  const note = state.open && findNote(groups, state.open.id)?.note
+  const held = keeper
+  if (!files || !note || note.document === null || held?.address.id !== note.id) return
+  const { source, document } = note
+  const name = fileNameFor(note, title.trim())
+  if (title.trim() === '' || name === note.name) return
+  if (noteNamed(groups, note, name)) {
+    publish({ notice: `Not renamed: there is a note called ${name} in this folder already.` })
+    return
+  }
+  const run = held.move(async () => {
+    let named = { id: document, name: note.name }
+    const give = async (next: string) => {
+      const from = named.id
+      named = await files.rename(source, from, next)
+      fileChanges += 1
+      const { library: before } = state
+      const after = withRenamed(before, source, from, named)
+      publish({ library: after, notice: null })
+      const listed = new Set(after.files.map(({ uri }) => uri))
+      for (const { uri } of before.files) if (!listed.has(uri)) void files.release(uri)
+    }
+    if (name.toLowerCase() === note.name.toLowerCase()) {
+      // To Android's storage the name is taken, by this very file.
+      await give(fileNameFor(note, `${title.trim()}~`))
+      await give(name).catch((error: unknown) => {
+        reportActionFailure(`${named.name} not renamed`, error)
+        publish({ notice: `Android refused the last step of the new name. The note is called ${named.name} now.` })
+      })
+    } else {
+      await give(name)
+    }
+    return { ...held.address, document: named.id, name: named.name }
+  }).catch((error: unknown) => {
+    reportActionFailure(`${note.name} not renamed`, error)
+    publish({ notice: `${note.name} could not be renamed. Its folder may not allow it.` })
+  })
+  until(note.id, run)
+  await run
+}
+
 /** Takes a group off the list and gives its permissions back. The files stay where they are. */
 export function removeNoteGroup(key: string): void {
   const uris = key === SINGLE_FILES ? state.library.files.map(({ uri }) => uri) : [key]
@@ -286,11 +379,11 @@ let trail: string[] = []
 
 /** Saves the open note; null while its text is not read. */
 let keeper: NoteKeeper | null = null
-/** The notes left whose edits are on their way into their files. A note is not read again before that. */
+/** What is under way with a note's file: the edits of one that was left, a new name. A note is not read before that is through. */
 const leaving = new Map<string, Promise<void>>()
 
 function until(id: string, work: Promise<void>): void {
-  const done = work.finally(() => { if (leaving.get(id) === done) leaving.delete(id) })
+  const done = Promise.all([leaving.get(id), work]).then(() => {}).finally(() => { if (leaving.get(id) === done) leaving.delete(id) })
   leaving.set(id, done)
 }
 
@@ -355,24 +448,27 @@ async function settleDrafts(): Promise<void> {
     }
     // The open note takes its own up as it is read.
     if (state.open?.id === address.id || leaving.has(address.id)) continue
-    until(address.id, (async () => {
-      const options = keeperOptions(files)
-      try {
-        const file = await files.read(address.source, address.document).catch(() => null)
-        if (!file) return await rescueDraft(files, draft)
-        const opened = await openDraft(address, draft, file, () => '', options)
-        await opened?.keeper.finish(opened.text)
-      } catch (error) {
-        options.onFailure(address, error)
-      }
-    })())
+    until(address.id, settleDraft(files, address, draft))
+  }
+}
+
+async function settleDraft(files: NoteFiles, address: NoteAddress, draft: StoredDraft): Promise<void> {
+  const options = keeperOptions(files)
+  try {
+    const file = await files.read(address.source, address.document).catch(() => null)
+    if (!file) return await rescueDraft(files, draft)
+    const opened = await openDraft(address, draft, file, () => '', options)
+    await opened?.keeper.finish(opened.text)
+  } catch (error) {
+    options.onFailure(address, error)
   }
 }
 
 /** Reads the open note from its file. `reopened` keeps what is shown until the file's text is known to differ. */
 async function loadOpenNote(reopened: boolean): Promise<void> {
   const id = state.open?.id
-  const found = id === undefined ? null : findNote(noteGroups(state.library), id)
+  const listed = () => (id === undefined ? null : findNote(noteGroups(state.library), id))
+  let found = listed()
   const files = noteFiles()
   if (id === undefined || !found || !files) return
   loads += 1
@@ -380,32 +476,39 @@ async function loadOpenNote(reopened: boolean): Promise<void> {
   let status: OpenNote['status'] = 'failed'
   try {
     await leaving.get(id)
+    // It may have another name by now.
+    found = listed() ?? found
     if (ticket !== loads) return
     // Edits not in the file yet go there, where another program's version is noticed.
     if (reopened && keeper?.isUnsaved()) return void keeper.save()
     const { source, document } = found.note
-    // One of the same number from another list of notes is not this note's.
-    const isOfNote = (stored: StoredDraft) => {
-      const of = stored.key === id ? draftAddress(stored) : null
-      return of?.source === source && of.document === document
+    let draft = reopened && keeper ? undefined : (await files.drafts()).find(({ key }) => key === id)
+    const drafted = draft && draftAddress(draft)
+    if (draft && drafted && (drafted.source !== source || drafted.document !== document)) {
+      // For a file of another address: the app was closed in the middle of a
+      // rename, or the number is from another list of notes. This note's own
+      // edits would take its place.
+      await settleDraft(files, drafted, draft)
+      draft = undefined
     }
-    const draft = reopened && keeper ? undefined : (await files.drafts()).find(isOfNote)
     const file = await files.read(source, document).catch(async (error: unknown) => {
       if (draft && ticket === loads) await rescueDraft(files, draft)
       throw error
     })
+    // Its file was given another name meanwhile.
+    if (ticket === loads && (leaving.has(id) || listed()?.note.document !== document)) return void await loadOpenNote(reopened)
     // Another note was opened, this one asked for again, or edited, while the file was read.
     if (ticket !== loads || (reopened && keeper && (keeper.isUnsaved() || keeper.version() === file.version))) return
     const address = addressOf(found.note)
     const options = keeperOptions(files)
-    const drafted = draft ? await openDraft(address, draft, file, readNoteText, options) : null
+    const taken = draft ? await openDraft(address, draft, file, readNoteText, options) : null
     if (ticket !== loads) return
-    const opened = drafted ?? openFile(address, file, readNoteText, options)
+    const opened = taken ?? openFile(address, file, readNoteText, options)
     if (keeper) void keeper.finish(text)
     keeper = opened.keeper
     text = opened.text
     status = 'ready'
-    if (drafted) void keeper.save()
+    if (taken) void keeper.save()
     const line = linkedPlace === null ? null : resolveAnchorSourceLine(text, linkedPlace)
     linkedPlace = null
     if (line !== null) {

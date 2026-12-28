@@ -662,8 +662,8 @@ html[data-beat-pane] .visualizer-page > .editor-beat-pane.has-grid {
   white-space:   nowrap;
 }
 
-/* The notes' docks: the list's one row (a preset dock's), with what the last
-   pick has to say above it; the open note's on the dashboard's grid of
+/* The notes' docks: the list's one row (a preset dock's), with what there is
+   to say above it; the open note's on the dashboard's grid of
    twelve chip columns and two chip rows. */
 .mobile-notes-dock > .options-music-add-notice,
 .mobile-reader-dock > .options-music-add-notice {
@@ -677,6 +677,36 @@ html[data-beat-pane] .visualizer-page > .editor-beat-pane.has-grid {
 
 .mobile-app-shell .mobile-notes-dock .preset-dock-row > .options-loadout-btn {
   font-size: var(--mobile-button-icon-size);
+}
+
+/* The list's row, on the same grid: adding files over adding a folder, in one button's place. */
+.mobile-notes-dock {
+  container-type: inline-size;
+}
+
+.mobile-app-shell .preset-dock-row.mobile-notes-dock-row {
+  --dock-chip: calc((100cqw - (11 * var(--toolbar-options-gap))) / 12);
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  grid-template-rows:    repeat(2, var(--dock-chip));
+  gap:                   var(--toolbar-options-gap);
+}
+
+.mobile-app-shell .preset-dock-row.mobile-notes-dock-row > * {
+  width:        100%;
+  height:       100%;
+  min-width:    0;
+  aspect-ratio: auto;
+}
+
+.mobile-app-shell .mobile-notes-dock-row > .options-dock-entry-name  { grid-area: 1 / 1 / span 2 / span 4; }
+.mobile-app-shell .mobile-notes-dock-row > .mobile-notes-new         { grid-area: 1 / 5 / span 2 / span 2; }
+.mobile-app-shell .mobile-notes-dock-row > .mobile-notes-add-files   { grid-area: 1 / 7 / span 1 / span 2; }
+.mobile-app-shell .mobile-notes-dock-row > .mobile-notes-add-folder  { grid-area: 2 / 7 / span 1 / span 2; }
+.mobile-app-shell .mobile-notes-dock-row > .mobile-notes-remove      { grid-area: 1 / 9 / span 2 / span 2; }
+.mobile-app-shell .mobile-notes-dock-row > .soundkeeper-dock-info    { grid-area: 1 / 11 / span 2 / span 2; }
+
+.mobile-app-shell .mobile-notes-dock-row > [class*='mobile-notes-add-'] > .fa-solid {
+  font-size: calc(var(--mobile-button-icon-size) * 0.75);
 }
 
 .mobile-reader-dock {

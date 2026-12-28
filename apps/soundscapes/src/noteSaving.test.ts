@@ -215,3 +215,65 @@ describe('saving a note', () => {
     expect(on.disk.others).toEqual([])
   })
 })
+
+describe('a note whose file is renamed', () => {
+  it('is saved first, holds its writes meanwhile, and goes on under the new address', async () => {
+    const on = phone('one')
+    const written: Array<string | null> = []
+    const write = on.files.write
+    on.files.write = (source, document, ...rest) => {
+      written.push(document)
+      return write(source, document, ...rest)
+    }
+    const note = await open(on)
+    note.type('two')
+    let renamed = () => {}
+    const move = note.keeper.move(async () => {
+      expect(on.holds()).toBe('two')
+      await new Promise<void>((resolve) => { renamed = resolve })
+      return { ...address, document: 'b.md', name: 'b.md' }
+    })
+    await vi.advanceTimersByTimeAsync(0)
+    note.type('three')
+    await vi.advanceTimersByTimeAsync(SAVE_AFTER_MS)
+    expect(written).toEqual(['a.md'])
+    renamed()
+    await move
+    await vi.advanceTimersByTimeAsync(0)
+    expect(written).toEqual(['a.md', 'b.md'])
+    expect(on.holds()).toBe('three')
+    expect(JSON.parse(on.disk.drafts.get('n1')!.record).address.document).toBe('b.md')
+  })
+
+  it('is over only after the rename when it is left meanwhile, with no draft and no failure', async () => {
+    const on = phone('one')
+    const drop = on.files.dropDraft
+    const dropped: string[] = []
+    on.files.dropDraft = async (key) => {
+      dropped.push(JSON.parse(on.disk.drafts.get(key)!.record).address.document)
+      return drop(key)
+    }
+    const note = await open(on)
+    note.type('two')
+    const move = note.keeper.move(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 100))
+      return { ...address, document: 'b.md', name: 'b.md' }
+    })
+    const left = note.keeper.finish('two')
+    await vi.advanceTimersByTimeAsync(200)
+    await Promise.all([move, left])
+    expect(dropped).toEqual(['b.md'])
+    expect(on.disk.drafts.size).toBe(0)
+    expect(on.disk.failures).toBe(0)
+  })
+
+  it('keeps its address when the rename is refused', async () => {
+    const on = phone('one')
+    const note = await open(on)
+    await expect(note.keeper.move(() => Promise.reject(new Error('refused')))).rejects.toThrow('refused')
+    note.type('two')
+    await vi.advanceTimersByTimeAsync(SAVE_AFTER_MS)
+    expect(on.holds()).toBe('two')
+    expect(note.keeper.address.document).toBe('a.md')
+  })
+})
