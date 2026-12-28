@@ -154,6 +154,8 @@ export const setOpenNoteGroup = (openGroup: string | null): void => publish({ op
 
 // ---- Folders and files ----
 
+/** Says `notice` over the dock until it is tapped away. */
+export const showNotesNotice = (notice: string): void => publish({ notice })
 export const dismissNotesNotice = (): void => publish({ notice: null })
 
 const scans = new Map<string, Promise<void>>()

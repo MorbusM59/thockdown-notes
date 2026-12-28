@@ -557,18 +557,6 @@ public class MusicPlugin extends Plugin {
         call.resolve(out);
     }
 
-    /**
-     * Put `text` on the clipboard. The page's navigator.clipboard is refused
-     * when the write comes from a hold (a timer, not a user gesture), so the
-     * Debugging section copies through here.
-     */
-    @PluginMethod
-    public void copyText(PluginCall call) {
-        android.content.ClipboardManager clipboard = (android.content.ClipboardManager) getContext().getSystemService(android.content.Context.CLIPBOARD_SERVICE);
-        clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Thockdown log", call.getString("text", "")));
-        call.resolve();
-    }
-
     @PluginMethod
     public void clearPlaybackLog(PluginCall call) {
         PlaybackLog.clear();

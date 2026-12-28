@@ -20,13 +20,14 @@ import { CM6Editor } from '@thockdown/notes/editor/CM6Editor'
 import type { EditorAdapter, EditorBindings } from '@thockdown/notes/editor/EditorContract'
 import type { EditorHost } from '@thockdown/notes/editor/editorHost'
 import { createEditingRules } from '@thockdown/notes/editor/editingRules'
-import { pressCharacter } from '@thockdown/notes/editor/keyInput'
+import { pressKey } from '@thockdown/notes/editor/keyInput'
 import { createUndoHistoryScope } from '@thockdown/notes/editor/UndoHistoryScope'
 import { isTextEntryElement } from '@thockdown/interaction/focusOwnership'
 import { resolveEditorFontFamily, resolveEditorRuntimeMetrics } from '@thockdown/notes/editor/EditorTypography'
 import { offsetOfPlace, placeOfOffset } from '@thockdown/notes/reader/readerPlace'
 import '@thockdown/notes/editor/editor.css'
 import { takeComposedCharacters } from './composedCharacters'
+import { editorChanged, installEditorText } from './editorActions'
 import { editNote, installNotePage, noteCaret, notePlace, readNotes, readNoteText, setNoteCaret, setNotePlace, settleEdits, useNotes, type OpenNote } from './noteStore'
 
 /** How long the text has stood still before the place is remembered, as in the Reader. */
@@ -84,6 +85,8 @@ export default function MobileEditor({ note, dock, caretSizeDeviationPx }: { not
     if (!caretPlacedRef.current) adapter.applySnapshot({ selection: { anchor: offset, focus: offset, start: offset, end: offset, isCollapsed: true }, selectionScrollBehavior: 'preserve-scroll' })
     adapter.landOnPlaceOffset(offset)
     landedAtRef.current = adapter.readPlaceOffset()
+    // With the text came its undo history.
+    editorChanged()
   }, [id])
 
   const rememberPlace = useCallback(() => {
@@ -98,12 +101,13 @@ export default function MobileEditor({ note, dock, caretSizeDeviationPx }: { not
 
   const bindings = useMemo<EditorBindings>(() => ({
     onSelectionChange: ({ source, selection }) => {
+      editorChanged()
       if (source !== 'user-input') return
       caretPlacedRef.current = true
       setNoteCaret(id, selection)
     },
     ...RULES,
-    onTextChange: ({ source, text, selection }) => {
+    onTextChange: ({ source, text, previousText, selection, edits }) => {
       if (source !== 'initial-load') {
         editNote(text)
         caretPlacedRef.current = true
@@ -112,6 +116,7 @@ export default function MobileEditor({ note, dock, caretSizeDeviationPx }: { not
       }
       // The caret moves along with a text that changes under it.
       if (caretPlacedRef.current) setNoteCaret(id, selection)
+      editorChanged(edits?.length === 1 ? { previousText, edit: edits[0] } : null)
     },
     onViewportChange: () => {
       window.clearTimeout(restRef.current)
@@ -143,7 +148,14 @@ export default function MobileEditor({ note, dock, caretSizeDeviationPx }: { not
 
   useEffect(() => takeComposedCharacters((characters) => {
     const text = readTextElement()
-    if (text && document.activeElement === text) for (const character of characters) pressCharacter(text, character)
+    if (text && document.activeElement === text) for (const character of characters) pressKey(text, character)
+  }), [])
+
+  // What the dock's editing buttons work on.
+  useEffect(() => installEditorText(() => {
+    const adapter = adapterRef.current
+    const element = readTextElement()
+    return adapter && element ? { adapter, element } : null
   }), [])
 
   // An editor built anew under this page (React's strict mode does) stands at the top.

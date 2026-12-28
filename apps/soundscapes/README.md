@@ -377,10 +377,18 @@ connected keyboard switches between them.
   else (`packages/notes/editor/keyInput.ts`): a character goes through the
   editor's own input handlers, any other key through its keymaps, so the
   shortcuts and the rules for lists and tables are the desktop's. A keyboard
-  of the app's own is to come in by the same door (`pressCharacter`), as the
+  of the app's own is to come in by the same door (`pressKey`), as the
   accents typed with two keys do: Android puts those together for text fields
   alone, so `DeadKeys.java` does it while the Editor shows, taking the two
   keys before the page sees them (`composedCharacters.ts`).
+- EDITING BY FINGER: a hold selects what a right click does on the desktop,
+  word first, and the finger takes the selection with it from there
+  (`packages/notes/editor/fingerSelection.ts`; before the hold is through, it
+  scrolls). The dock's buttons work on the text the Editor installs in
+  `editorActions.ts`: undo and redo press the keyboard's keys on it, cut, copy
+  and paste send it the clipboard's events, with Android's clipboard behind
+  them (`clipboard.ts`, `ClipboardPlugin.java`: a WebView lets no page read
+  it), and the formats are the desktop toolbar's transforms.
 - SAVING (`noteSaving.ts`): half a second after an edit it is in the app's
   storage as a DRAFT, and two seconds after the last one, or when the note or
   the app is left, in the file, after which the draft goes. A draft found at

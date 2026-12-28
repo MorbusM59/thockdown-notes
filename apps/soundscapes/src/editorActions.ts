@@ -1,0 +1,192 @@
+/**
+ * WHAT THE DOCK DOES TO THE TEXT IN THE EDITOR, and what its buttons show of
+ * it: the Editor (MobileEditor.tsx) installs its text here while it is on
+ * screen, and the dock (NotesTab.tsx) works on whatever is installed.
+ *
+ * Undo and redo are the keyboard's own keys, pressed on the text, and the
+ * clipboard's three go through the text's own copy, cut and paste, so a button
+ * and a key cannot come to do different things.
+ */
+import { useEffect, useSyncExternalStore } from 'react'
+import { reportActionFailure } from '@thockdown/interaction/actionFailures'
+import type { EditorAdapter, EditorSelectionState, EditorTextEdit, EditorTransformResult } from '@thockdown/notes/editor/EditorContract'
+import { isOffsetInFencedCodeBlock, type InlineStateLineCache } from '@thockdown/notes/editor/MarkdownContext'
+import { resolveTableToolbarTransform } from '@thockdown/notes/editor/MarkdownTableTransforms'
+import { applyHeadingLevel, insertHorizontalRule, toggleBlockquoteLines, toggleCodeBlock, toggleList, toggleTextDecoration, toggleWrappedMarker } from '@thockdown/notes/editor/ToolbarTransforms'
+import { pressKey } from '@thockdown/notes/editor/keyInput'
+import { readSelectionFormats, type SelectionFormats } from '@thockdown/notes/editor/selectionFormats'
+import { hasSameFields } from '@thockdown/interaction/stableProps'
+import { readClipboard, writeClipboard } from './clipboard'
+import { showNotesNotice } from './noteStore'
+
+/** The text on screen. */
+export interface EditorText {
+  readonly adapter: EditorAdapter
+  readonly element: HTMLElement
+}
+
+export interface EditorActionsState {
+  readonly hasSelection: boolean
+  readonly canUndo: boolean
+  readonly canRedo: boolean
+}
+
+const NOTHING: EditorActionsState = { hasSelection: false, canUndo: false, canRedo: false }
+
+let readText: () => EditorText | null = () => null
+let state = NOTHING
+let formats: SelectionFormats | null = null
+/** How many show the formats: they are read off the text only while someone does. */
+let formatReaders = 0
+let cache: InlineStateLineCache | null = null
+const listeners = new Set<() => void>()
+
+/** The Editor's text changed, by `change` where that is one edit, or its selection or undo history did. */
+export function editorChanged(change: { previousText: string; edit: EditorTextEdit } | null = null): void {
+  const text = readText()
+  const snapshot = text?.adapter.getSnapshot() ?? null
+  const depths = text?.adapter.readUndoDepths()
+  const next = text && snapshot && depths
+    ? { hasSelection: !snapshot.selection.isCollapsed, canUndo: depths.undo > 0, canRedo: depths.redo > 0 }
+    : NOTHING
+  let nextFormats: SelectionFormats | null = null
+  if (snapshot && formatReaders > 0) {
+    const read = readSelectionFormats(snapshot.text, snapshot.selection, cache, change)
+    cache = read.cache
+    nextFormats = read.formats
+  } else {
+    cache = null
+  }
+  const sameFormats = formats === nextFormats || (formats !== null && nextFormats !== null && hasSameFields(formats, nextFormats))
+  if (hasSameFields(state, next) && sameFormats) return
+  if (!hasSameFields(state, next)) state = next
+  if (!sameFormats) formats = nextFormats
+  for (const listener of listeners) listener()
+}
+
+/** Installs the Editor's text for as long as it is on screen. */
+export function installEditorText(read: () => EditorText | null): () => void {
+  readText = read
+  editorChanged()
+  return () => {
+    if (readText !== read) return
+    readText = () => null
+    editorChanged()
+  }
+}
+
+const subscribe = (listener: () => void) => {
+  listeners.add(listener)
+  return () => { listeners.delete(listener) }
+}
+
+export const useEditorActions = (): EditorActionsState => useSyncExternalStore(subscribe, () => state)
+
+/** The formats the caret is in, read from here on for as long as this is shown. */
+export function useSelectionFormats(): SelectionFormats | null {
+  useEffect(() => {
+    formatReaders += 1
+    editorChanged()
+    return () => {
+      formatReaders -= 1
+      editorChanged()
+    }
+  }, [])
+  return useSyncExternalStore(subscribe, () => formats)
+}
+
+/** The text with the keyboard, which a tapped button has just taken: only the text that has it copies. */
+function focusedText(): EditorText | null {
+  const text = readText()
+  text?.element.focus({ preventScroll: true })
+  return text
+}
+
+const pressUndoKey = (key: 'z' | 'y') => {
+  const text = focusedText()
+  if (text) pressKey(text.element, key, { ctrlKey: true })
+}
+
+export const undo = (): void => pressUndoKey('z')
+export const redo = (): void => pressUndoKey('y')
+
+const clipboardEvent = (type: 'copy' | 'cut' | 'paste', data: DataTransfer) => new ClipboardEvent(type, { clipboardData: data, bubbles: true, cancelable: true })
+
+/** Puts the selected text on the clipboard; false when nothing is selected or it was not taken. */
+async function copySelection(text: EditorText): Promise<boolean> {
+  const data = new DataTransfer()
+  text.element.dispatchEvent(clipboardEvent('copy', data))
+  const selected = data.getData('text/plain')
+  if (selected === '') return false
+  try {
+    await writeClipboard(selected)
+    return true
+  } catch (error) {
+    reportActionFailure('Text not copied', error)
+    showNotesNotice('The text was not copied: the clipboard did not take it.')
+    return false
+  }
+}
+
+export async function copy(): Promise<void> {
+  const text = state.hasSelection ? focusedText() : null
+  if (text) await copySelection(text)
+}
+
+/** Takes the text out only once the clipboard has it. */
+export async function cut(): Promise<void> {
+  const text = state.hasSelection ? focusedText() : null
+  if (!text) return
+  const before = text.adapter.getSnapshot()
+  if (!await copySelection(text)) return
+  const now = readText()?.adapter === text.adapter ? text.adapter.getSnapshot() : null
+  if (!before || !now || now.text !== before.text || now.selection.start !== before.selection.start || now.selection.end !== before.selection.end) return
+  text.element.dispatchEvent(clipboardEvent('cut', new DataTransfer()))
+}
+
+export async function paste(): Promise<void> {
+  const text = focusedText()
+  if (!text) return
+  try {
+    const pasted = await readClipboard()
+    if (pasted === '' || readText()?.adapter !== text.adapter) return
+    const data = new DataTransfer()
+    data.setData('text/plain', pasted)
+    text.element.dispatchEvent(clipboardEvent('paste', data))
+  } catch (error) {
+    reportActionFailure('Text not pasted', error)
+    showNotesNotice('Nothing was pasted: the clipboard could not be read.')
+  }
+}
+
+type Transform = (text: string, selection: EditorSelectionState) => EditorTransformResult | null
+
+/** The text formats the dock offers, in its order. */
+export const FORMATS = {
+  bold: (text, selection) => toggleTextDecoration(text, selection, 'bold'),
+  italic: (text, selection) => toggleTextDecoration(text, selection, 'italic'),
+  strikethrough: (text, selection) => toggleTextDecoration(text, selection, 'strikethrough'),
+  inlineCode: (text, selection) => toggleWrappedMarker(text, selection, '`', '`', 'code'),
+  link: (text, selection) => toggleWrappedMarker(text, selection, '[', '](url)', 'link'),
+  heading1: (text, selection) => applyHeadingLevel(text, selection, 1),
+  heading2: (text, selection) => applyHeadingLevel(text, selection, 2),
+  heading3: (text, selection) => applyHeadingLevel(text, selection, 3),
+  blockquote: toggleBlockquoteLines,
+  codeBlock: toggleCodeBlock,
+  bulletedList: (text, selection) => toggleList(text, selection, 'bulleted'),
+  numberedList: (text, selection) => toggleList(text, selection, 'numbered'),
+  checklist: (text, selection) => toggleList(text, selection, 'checklist'),
+  table: (text, selection) => resolveTableToolbarTransform({ text, selection }, (offset) => isOffsetInFencedCodeBlock(text, offset, cache)),
+  horizontalRule: insertHorizontalRule,
+} satisfies Record<string, Transform>
+
+export type FormatName = keyof typeof FORMATS
+
+export function applyFormat(name: FormatName): void {
+  const text = focusedText()
+  const snapshot = text?.adapter.getSnapshot()
+  if (!text || !snapshot) return
+  const transform: Transform = FORMATS[name]
+  const next = transform(snapshot.text, snapshot.selection)
+  if (next) text.adapter.applyEdit([next.edit], snapshot.text, next.selection)
+}

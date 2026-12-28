@@ -23,7 +23,7 @@ await runPhoneNotesCheck(5395, async ({ page, check, settle, shot, button, start
     await settle(700)
   }
   const toList = async () => { await button('Back to').tap(); await settle(400) }
-  /** One key of a keyboard Playwright does not have, or a character Android's side put together (keyInput.ts, pressCharacter). */
+  /** One key of a keyboard Playwright does not have, or a character Android's side put together (keyInput.ts, pressKey). */
   const press = (character) => page.evaluate((key) => document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })), character)
   /** The note emptied and filled with `lines` by the keyboard, `Enter` between them. */
   const write = async (...lines) => {

@@ -9,7 +9,7 @@ import { EditorView, ViewPlugin } from '@codemirror/view'
  * character is put into the note from the `keydown` itself, through the same
  * input handlers, and every other key goes through the editor's keymaps as
  * ever. So `keydown` on the text is the one door, for a connected keyboard and
- * for any the app draws or composes itself (`pressCharacter`).
+ * for any the app draws or composes itself (`pressKey`).
  */
 
 type KeyPress = Pick<KeyboardEvent, 'key' | 'keyCode' | 'ctrlKey' | 'altKey' | 'metaKey' | 'getModifierState'>
@@ -75,7 +75,7 @@ export const keyInput: Extension = [
   Prec.lowest(typing((event) => !event.altKey)),
 ]
 
-/** Presses `character` on the text `target`, for a keyboard that is not one of the browser's. */
-export function pressCharacter(target: HTMLElement, character: string): void {
-  target.dispatchEvent(new KeyboardEvent('keydown', { key: character, bubbles: true, cancelable: true }))
+/** Presses `key` on the text `target`, for a keyboard that is not one of the browser's, or a button that is a key's twin. */
+export function pressKey(target: HTMLElement, key: string, modifiers: Pick<KeyboardEventInit, 'ctrlKey' | 'shiftKey'> = {}): void {
+  target.dispatchEvent(new KeyboardEvent('keydown', { key, ...modifiers, bubbles: true, cancelable: true }))
 }

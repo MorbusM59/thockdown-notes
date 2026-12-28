@@ -321,6 +321,8 @@ export interface EditorAdapter {
     expectedText: string,
     selection?: { anchor: number; focus: number },
   ): boolean;
+  /** How many steps there are to undo and to redo: what a button for either is lit by. */
+  readUndoDepths(): { undo: number; redo: number };
   /**
    * Applies a change another view of note `noteId` made (the note's document,
    * editorSection/noteDocumentStore.ts), outside this editor's undo history
