@@ -46,7 +46,9 @@ const page = await evaluate(`(() => {
   const pane = document.querySelector('.mobile-reader .markdown-preview')
   const rail = [...document.querySelectorAll('.mobile-scrollbar-slot')].pop()?.getBoundingClientRect()
   if (!pane || !rail) return null
-  const mark = new MutationObserver((changes) => { for (const { addedNodes, removedNodes } of changes) {
+  // The page outlives this script: a run before this one has left its observer there.
+  window.__journeyMarks?.disconnect()
+  const mark = window.__journeyMarks = new MutationObserver((changes) => { for (const { addedNodes, removedNodes } of changes) {
     for (const node of addedNodes) if (node.classList?.contains('scroll-bridge')) performance.mark('journey:begin')
     for (const node of removedNodes) if (node.classList?.contains('scroll-bridge')) performance.mark('journey:end')
   } })
