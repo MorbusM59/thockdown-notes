@@ -163,6 +163,7 @@ import {
   CURSOR_CLICK_BALANCE_MAX,
 } from '@thockdown/look/cursorSettings'
 import {
+  caretVariables,
   DEFAULT_CARET_SETTINGS,
   CARET_SIZE_DEVIATION_MIN_PX, CARET_SIZE_DEVIATION_MAX_PX,
   CARET_OUTLINE_WIDTH_MIN_PX, CARET_OUTLINE_WIDTH_MAX_PX,
@@ -3949,13 +3950,7 @@ function App() {
     const style: CSSProperties & Record<string, string> = {
       gridTemplateColumns: layout.gridTemplateColumns,
       ...theme.shellVariables,
-      // Caret outline/halo geometry + colours (Options > Caret), at full
-      // strength: the blink is the caret face's opacity (shared/caretBlink.ts).
-      '--caret-outline-width': `${caretOutlineWidthPx}px`,
-      '--caret-outline-color': caretOutlineColor,
-      '--caret-halo-spread': `${caretHaloSpreadPx}px`,
-      '--caret-halo-blur': `${caretHaloBlurPx}px`,
-      '--caret-halo-color': caretHaloColor,
+      ...caretVariables({ caretOutlineWidthPx, caretOutlineColor, caretHaloSpreadPx, caretHaloBlurPx, caretHaloColor }),
       ...textureVariables,
     }
     return style

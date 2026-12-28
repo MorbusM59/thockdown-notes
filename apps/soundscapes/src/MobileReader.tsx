@@ -35,7 +35,7 @@ import { keepScreenAwake } from './display'
 import { installFingerHold, installPageSwipe, installTextTaps } from './pageTouch'
 import { PageScrollbar } from './PageScrollbar'
 import { SpeedReadingRow } from './SpeedReadingRow'
-import { followNoteLink, installReaderPage, notePictures, notePlace, readNoteText, setNotePlace, setPageEdges, stepChapter, turnPage, useNotes, type OpenNote } from './noteStore'
+import { followNoteLink, installNotePage, notePictures, notePlace, readNoteText, setNotePlace, setPageEdges, stepChapter, turnPage, useNotes, type OpenNote } from './noteStore'
 
 /** How long the page has stood still before the place is remembered. */
 const PLACE_REST_MS = 250
@@ -157,7 +157,7 @@ export default function MobileReader({ note, dock, onTapMiddle }: { note: OpenNo
   }, [note.id])
 
   // What the dock's chapter steps ask of the page.
-  useEffect(() => installReaderPage({
+  useEffect(() => installNotePage({
     rememberPlace: () => { if (scrollerRef.current) rememberPlace(scrollerRef.current) },
     showsStartOf: (line) => {
       const scroller = scrollerRef.current

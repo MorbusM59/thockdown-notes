@@ -26,7 +26,7 @@ function createSlot(firstKey: string, firstText: string, readOnly = false) {
   const tick = () => Transaction.time.of((clock += 1000));
   let state = EditorState.create({
     doc: firstText,
-    extensions: [undoHistoryExtension(scope), readOnlyCompartment.of(readOnlyExtension(readOnly))],
+    extensions: [undoHistoryExtension(scope), readOnlyCompartment.of(readOnlyExtension(readOnly, true))],
   });
   return {
     get text() { return state.doc.toString(); },
@@ -44,7 +44,7 @@ function createSlot(firstKey: string, firstText: string, readOnly = false) {
         changes: { from: 0, to: state.doc.length, insert: nextText },
         // No addToHistory annotation: removing the field is what keeps the
         // replace out of the history, and this test is what checks that.
-        effects: [detach, readOnlyCompartment.reconfigure(readOnlyExtension(nextReadOnly))],
+        effects: [detach, readOnlyCompartment.reconfigure(readOnlyExtension(nextReadOnly, true))],
         annotations: tick(),
       }).state;
       key = nextKey;

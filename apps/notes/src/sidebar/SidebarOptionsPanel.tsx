@@ -1,5 +1,5 @@
 import type { ReaderStyleKey } from '@thockdown/notes/reader/readerStyles'
-import { readerFontControls, TEXT_LINE_HEIGHT, TEXT_SIZE_PX } from '@thockdown/notes/reader/readerFont'
+import { readerFontControls } from '@thockdown/notes/reader/readerFont'
 import { DebugLogPanel } from '@thockdown/interaction/DebugLogPanel'
 import { encodeTooltip } from '@thockdown/interaction/tooltipContent'
 import type { Dispatch, MouseEvent, MutableRefObject, PointerEvent, SetStateAction } from 'react'
@@ -104,21 +104,8 @@ import {
   type TextureMaterialsBySurface,
   type TextureMaterialSettings,
 } from '@thockdown/look/textureTypes'
-import {
-  EDITOR_GLYPH_PADDING_MIN_PX,
-  EDITOR_GLYPH_PADDING_MAX_PX,
-  EDITOR_GLYPH_PADDING_STEP_PX,
-  roundEditorGlyphPaddingPx,
-  DEFAULT_EDITOR_GLYPH_SIDE_GAP_PX,
-  EDITOR_FONT_SIZE_MIN_PX,
-  EDITOR_FONT_SIZE_MAX_PX,
-  EDITOR_FONT_SIZE_STEP_PX,
-  EDITOR_LINE_HEIGHT_MULTIPLIER_MIN,
-  EDITOR_LINE_HEIGHT_MULTIPLIER_MAX,
-  EDITOR_LINE_HEIGHT_MULTIPLIER_STEP,
-  DEFAULT_EDITOR_LINE_HEIGHT_MULTIPLIER,
-} from '@thockdown/notes/editor/EditorTypography'
-import { MONO_FONTS, monoFontFamily, type MonoFontKey } from '@thockdown/visualizer/visualizer/visualizerFonts'
+import { editorFontControls } from '@thockdown/notes/editor/editorFont'
+import { monoFontFamily, type MonoFontKey } from '@thockdown/visualizer/visualizer/visualizerFonts'
 import {
   UI_FONT_OPTIONS,
   UI_FONT_SCALE_MIN,
@@ -955,61 +942,17 @@ export function SidebarOptionsPanel({
         className="sidebar-options-section-editor-font"
         heading="Editor Font"
         icon="fa-keyboard"
-        pickerLabel="Editor typography"
-        options={MONO_FONTS}
-        activeKey={editorStyle}
-        onSelect={(key) => {
-          setEditorStyle(key)
-          scheduleFocusEditorInEditMode()
-        }}
-        sliders={[
-          {
-            id: 'typography-font-size',
-            min: EDITOR_FONT_SIZE_MIN_PX,
-            max: EDITOR_FONT_SIZE_MAX_PX,
-            step: EDITOR_FONT_SIZE_STEP_PX,
-            value: editorFontSize,
-            trackLabel: 'size',
-            ariaLabel: 'Editor font size',
-            defaultValue: fontSizeDefaults.editorFontSize,
-            onCommit: (value) => {
-              setEditorFontSize(TEXT_SIZE_PX.fit(value))
-              scheduleFocusEditorInEditMode()
-            },
+        {...editorFontControls(
+          { style: editorStyle, sizePx: editorFontSize, boxPaddingPx: editorGlyphPaddingPx, lineHeight: editorSpacing },
+          (change) => {
+            if (change.style !== undefined) setEditorStyle(change.style)
+            if (change.sizePx !== undefined) setEditorFontSize(change.sizePx)
+            if (change.boxPaddingPx !== undefined) setEditorGlyphPaddingPx(change.boxPaddingPx)
+            if (change.lineHeight !== undefined) setEditorSpacing(change.lineHeight)
+            scheduleFocusEditorInEditMode()
           },
-          {
-            id: 'editor-glyph-padding',
-            min: EDITOR_GLYPH_PADDING_MIN_PX,
-            max: EDITOR_GLYPH_PADDING_MAX_PX,
-            step: EDITOR_GLYPH_PADDING_STEP_PX,
-            value: editorGlyphPaddingPx,
-            trackLabel: 'x-box',
-            ariaLabel: 'Editor glyph box horizontal padding in pixels',
-            defaultValue: DEFAULT_EDITOR_GLYPH_SIDE_GAP_PX,
-            onCommit: (value) => {
-              setEditorGlyphPaddingPx(
-                clamp(roundEditorGlyphPaddingPx(value), EDITOR_GLYPH_PADDING_MIN_PX, EDITOR_GLYPH_PADDING_MAX_PX),
-              )
-              scheduleFocusEditorInEditMode()
-            },
-          },
-          {
-            id: 'typography-spacing',
-            min: EDITOR_LINE_HEIGHT_MULTIPLIER_MIN,
-            max: EDITOR_LINE_HEIGHT_MULTIPLIER_MAX,
-            step: EDITOR_LINE_HEIGHT_MULTIPLIER_STEP,
-            value: editorSpacing,
-            trackLabel: 'y-box',
-            ariaLabel: 'Editor spacing',
-            defaultValue: DEFAULT_EDITOR_LINE_HEIGHT_MULTIPLIER,
-            onCommit: (value) => {
-              setEditorSpacing(
-                TEXT_LINE_HEIGHT.fit(value),
-              )
-              scheduleFocusEditorInEditMode()
-            },
-          },
-        ]}
+          fontSizeDefaults.editorFontSize,
+        )}
       />
 
       <FontSection

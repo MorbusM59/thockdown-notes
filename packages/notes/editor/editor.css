@@ -1,6 +1,88 @@
 /* The Editor's own styles: its text, caret, selection, typing trail and
    Markdown colours. The colours themselves are variables the app sets. */
 
+/* The pane the Editor fills: its texture, and the editor over it. */
+.markdown-editor-texture {
+  content:          '';
+  position:         absolute;
+  inset:            0;
+  pointer-events:   none;
+  z-index:          1;
+  background-color: var(--texture-editor-edit-tint);
+  -webkit-mask-image:    var(--texture-editor-edit);
+  -webkit-mask-repeat:   repeat;
+  -webkit-mask-size:     var(--texture-tile-size) var(--texture-tile-size);
+  -webkit-mask-position: 0 0;
+  mask-image:    var(--texture-editor-edit);
+  mask-repeat:   repeat;
+  mask-size:     var(--texture-tile-size) var(--texture-tile-size);
+  mask-position: 0 0;
+}
+
+.edit-container {
+  position: relative;
+  width:    100%;
+  height:   100%;
+  /* Mirrors .render-container's true-alpha edge fade so edit mode text and
+     overlays taper out before hitting the frame edge, regardless of what
+     layers are currently painted underneath. */
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    transparent 0,
+    #000 var(--edit-edge-fade-size),
+    #000 calc(100% - var(--edit-edge-fade-size)),
+    transparent 100%
+  );
+  -webkit-mask-repeat:   no-repeat;
+  -webkit-mask-position: center;
+  -webkit-mask-size:     100% 100%;
+  mask-image: linear-gradient(
+    to bottom,
+    transparent 0,
+    #000 var(--edit-edge-fade-size),
+    #000 calc(100% - var(--edit-edge-fade-size)),
+    transparent 100%
+  );
+  mask-repeat:   no-repeat;
+  mask-position: center;
+  mask-size:     100% 100%;
+  --edit-edge-fade-size: 3px;
+  color: var(--color-editor-edit-text);
+  /* Pins this masked subtree to its own stable compositing layer. Without it
+     the whole edit pane renders SOLID BLACK on a real GPU at small
+     `--border-radius-regular` values (reported live at 1px, Electron 30 =
+     Chromium 124; not reproducible under Chromium ~140, so it can only be
+     bisected in the user's own build).
+
+     What the live bisection established (18 cases, run in the app's DevTools):
+     the black needs all three of
+
+       * a mask on THIS element -- removing it clears the black, and replacing
+         the gradient with a *solid* mask keeps it, so it is the mask itself,
+         not the fade;
+       * the rounded clip on `.editor-stage` (`border-radius` + `overflow:
+         hidden`) -- zeroing the radius or the overflow clears it, and swapping
+         the mask for an equivalent `clip-path` clears it too;
+       * editor FOCUS -- clicking into the console (i.e. blurring the
+         contenteditable) clears it instantly. The layer that only exists while
+         focused is Chromium's own native text-caret layer, visible as a
+         `1x18 [Caret]` entry in a CDP LayerTree dump.
+
+     So the corrupting layer is created and torn down as focus moves, and the
+     mask's render surface is rebuilt around it. Forcing a stable layer here
+     means that rebuild never happens. It is the same remedy already documented
+     on `.editor-empty-state` and `.editor-escape-hold-backdrop` in the desktop's editor.css.
+     `contain: paint` and `transform: translateZ(0)` here, and `will-change:
+     transform` on `.editor-stage`, also cleared it and are equivalent
+     fallbacks if this one ever has to go. `will-change: transform` on
+     `.cm-scroller` made it strictly WORSE (black even unfocused) -- do not.
+
+     Note the custom block caret is NOT involved: hiding it entirely does not
+     clear the black. See packages/notes/editor/editor.css's `.thockdown-block-caret` comment, and
+     docs/cm6-parity-hardening-plan.md. */
+  will-change: transform;
+}
+
 /* 
   The Magic Monospace Grid
 */
@@ -15,6 +97,13 @@
 
 .editor-text {
   caret-color: transparent; /* Hide the native OS caret */
+}
+
+/* Not a text field (EditorHost.input): the system's own selection, with its
+   handles and its bar, stays off the text. The editor's is drawn. */
+.editor-text.is-key-input {
+  user-select: none;
+  outline: none;
 }
 
 /* Custom retro block caret overlay (drawn by CM6Editor.tsx, not the browser's

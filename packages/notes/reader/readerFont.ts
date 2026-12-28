@@ -22,16 +22,20 @@ export interface TextMeasure {
   readonly initial: number
   /** On the nearest step, inside the range. */
   readonly fit: (value: number) => number
+  /** A stored value, whatever was stored. */
+  readonly sanitize: (stored: unknown) => number
 }
 
 /** `stepsPerUnit` rather than the step: a whole number divides without the noise 0.05 brings (1.6000000000000001). */
-function textMeasure(min: number, max: number, stepsPerUnit: number, initial: number): TextMeasure {
+export function textMeasure(min: number, max: number, stepsPerUnit: number, initial: number): TextMeasure {
+  const fit = (value: number) => Math.min(max, Math.max(min, Math.round(value * stepsPerUnit) / stepsPerUnit))
   return {
     min,
     max,
     step: 1 / stepsPerUnit,
     initial,
-    fit: (value) => Math.min(max, Math.max(min, Math.round(value * stepsPerUnit) / stepsPerUnit)),
+    fit,
+    sanitize: (stored) => (typeof stored === 'number' && Number.isFinite(stored) ? fit(stored) : initial),
   }
 }
 
@@ -49,12 +53,11 @@ export const DEFAULT_READER_FONT: ReaderFont = {
 /** A stored font, whatever was stored. */
 export function sanitizeReaderFont(stored: unknown): ReaderFont {
   const from = (typeof stored === 'object' && stored !== null ? stored : {}) as Partial<Record<keyof ReaderFont, unknown>>
-  const measure = (value: unknown, rule: TextMeasure) => (typeof value === 'number' && Number.isFinite(value) ? rule.fit(value) : rule.initial)
   return {
     style: isReaderStyleKey(from.style) ? from.style : DEFAULT_READER_FONT.style,
-    sizePx: measure(from.sizePx, TEXT_SIZE_PX),
-    letterSpacingEm: measure(from.letterSpacingEm, READER_LETTER_SPACING_EM),
-    lineHeight: measure(from.lineHeight, TEXT_LINE_HEIGHT),
+    sizePx: TEXT_SIZE_PX.sanitize(from.sizePx),
+    letterSpacingEm: READER_LETTER_SPACING_EM.sanitize(from.letterSpacingEm),
+    lineHeight: TEXT_LINE_HEIGHT.sanitize(from.lineHeight),
   }
 }
 

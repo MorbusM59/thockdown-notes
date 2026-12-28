@@ -1,7 +1,8 @@
 /**
- * THE NOTES TAB: the list of the notes in the picked folders and files, its
- * dock, the dock under an open note, and the tab's help. The note itself is
- * MobileReader.tsx's; what all of them show is noteStore.ts's.
+ * THE NOTES AND EDITOR TABS: the list of the notes in the picked folders and
+ * files, which both show, its dock, each tab's dock under the open note, and
+ * their help. The note itself is MobileReader.tsx's and MobileEditor.tsx's;
+ * what all of them show is noteStore.ts's.
  */
 import { Fragment, memo, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type RefObject } from 'react'
 import { AccordionCount, AccordionGroup, AccordionSection } from '@thockdown/interaction/AccordionSection'
@@ -11,12 +12,14 @@ import { TapHoldButton } from '@thockdown/interaction/TapHoldButton'
 import { RowWindowProvider, WindowedRows } from '@thockdown/visualizer/library/windowedRows'
 import { useRowWindowDriver } from '@thockdown/visualizer/library/rowWindow'
 import { DockInfoButton } from '@thockdown/visualizer/soundkeeper/InfoDock'
+import { DEFAULT_EDITOR_FONT, editorFontControls } from '@thockdown/notes/editor/editorFont'
 import { DEFAULT_READER_FONT, readerFontControls } from '@thockdown/notes/reader/readerFont'
 import { formatClock } from '@thockdown/notes/speedReading/speedReadingPace'
 import { getSpeedReadingDisplay, getSpeedReadingSettings, subscribeSpeedReadingDisplay } from '@thockdown/notes/speedReading/speedReadingStore'
 import { HelpSection } from './HelpSection'
+import type { NoteTab } from './mobileTabList'
 import { findNote, SINGLE_FILES, type NoteEntry, type NoteGroup } from './noteLibrary'
-import { addNoteFiles, addNoteFolder, changePace, closeNote, dismissNotesNotice, goToLine, hasChapters, openNote, removeNoteGroup, setOpenNoteGroup, setPaged, setReaderFont, setSpeedInRow, setSpeedReading, stepChapter, turnPage, useNoteGroups, useNotes } from './noteStore'
+import { addNoteFiles, addNoteFolder, changePace, closeNote, dismissNotesNotice, goToLine, hasChapters, openNote, removeNoteGroup, setEditorFont, setOpenNoteGroup, setPaged, setReaderFont, setSpeedInRow, setSpeedReading, stepChapter, turnPage, useNoteGroups, useNotes } from './noteStore'
 
 // ---- The list ----
 
@@ -210,62 +213,104 @@ function PaceButton({ direction, className }: { direction: 1 | -1; className: st
   )
 }
 
-export function ReaderDock({ fullScreen, onFullScreenToggle, contentsOpen, onContentsToggle, fontOpen, onFontToggle, info, onInfo }: { fullScreen: boolean; onFullScreenToggle: () => void; contentsOpen: boolean; onContentsToggle: () => void; fontOpen: boolean; onFontToggle: () => void; info: boolean; onInfo: () => void }) {
-  const { open, font, paged, pageEdges, speedReading, speedInRow } = useNotes()
-  const groups = useNoteGroups()
-  const found = open ? findNote(groups, open.id) : null
-  const title = found?.note.title ?? ''
-  const step = (to: NoteEntry | null | undefined, hasPage: boolean | undefined, direction: 1 | -1, className: string, icon: string, label: string) => (
+/** What the docks of the open note share: the font controls folded out above the row, the contents and the help in place of the text. */
+export interface NoteDockProps {
+  contentsOpen: boolean
+  onContentsToggle: () => void
+  fontOpen: boolean
+  onFontToggle: () => void
+  info: boolean
+  onInfo: () => void
+}
+
+function DockButton({ className, label, icon, active, onTap }: { className: string; label: string; icon: string; active?: boolean; onTap: () => void }) {
+  return (
+    <button type="button" className={`${CHIP} ${className}${active ? ' is-active' : ''}`} aria-label={label} aria-pressed={active} onClick={onTap}>
+      <span className={`fa-solid ${icon}`} aria-hidden="true" />
+    </button>
+  )
+}
+
+/** The chapter the reader is in, which opens the contents, or the name of a note without any. */
+function NoteName({ title, contentsOpen, onContentsToggle }: { title: string; contentsOpen: boolean; onContentsToggle: () => void }) {
+  const { open } = useNotes()
+  if (!open || !hasChapters(open)) {
+    return (
+      <div className="options-curve-cell options-curve-display mobile-reader-name">
+        <span className="options-dock-entry-title">{title}</span>
+      </div>
+    )
+  }
+  return (
+    <button type="button" className={`${CHIP} mobile-reader-name${contentsOpen ? ' is-active' : ''}`} aria-label={`Contents of ${title}`} aria-pressed={contentsOpen} onClick={onContentsToggle}>
+      <span className="fa-solid fa-bars-staggered" aria-hidden="true" />
+      <span className="options-dock-entry-title">{open.chapters[open.chapter].label ?? title}</span>
+    </button>
+  )
+}
+
+/** To the note beside the open one, or a page on while there are pages to turn; held, a chapter on. */
+function StepButton({ direction, to, pages }: { direction: 1 | -1; to: NoteEntry | null | undefined; pages: { more: boolean } | null }) {
+  const label = direction === 1 ? 'Next' : 'Previous'
+  return (
     <TapHoldButton
       hold="confirm"
-      className={className}
+      className={direction === 1 ? 'mobile-reader-next' : 'mobile-reader-previous'}
       active={false}
-      dimmed={paged ? !hasPage : !to}
-      label={`${paged ? `${label} page` : to ? `${label} note: ${to.title}` : `${label} note`}. Hold: ${label.toLowerCase()} chapter`}
-      onTap={() => { if (paged) turnPage(direction); else if (to) openNote(to.id) }}
+      dimmed={pages ? !pages.more : !to}
+      label={`${pages ? `${label} page` : to ? `${label} note: ${to.title}` : `${label} note`}. Hold: ${label.toLowerCase()} chapter`}
+      onTap={() => { if (pages) turnPage(direction); else if (to) openNote(to.id) }}
       onHold={() => stepChapter(direction)}
     >
-      <span className={`fa-solid ${icon}`} aria-hidden="true" />
+      <span className={`fa-solid ${direction === 1 ? 'fa-chevron-right' : 'fa-chevron-left'}`} aria-hidden="true" />
     </TapHoldButton>
   )
+}
+
+const useOpenNoteEntry = () => {
+  const { open } = useNotes()
+  const groups = useNoteGroups()
+  return open ? findNote(groups, open.id) : null
+}
+
+export function ReaderDock({ fullScreen, onFullScreenToggle, contentsOpen, onContentsToggle, fontOpen, onFontToggle, info, onInfo }: NoteDockProps & { fullScreen: boolean; onFullScreenToggle: () => void }) {
+  const { font, paged, pageEdges, speedReading, speedInRow } = useNotes()
+  const found = useOpenNoteEntry()
   return (
     <div className="mobile-reader-dock">
       <NotesNotice />
       {fontOpen ? <div className="mobile-reader-font"><FontControls {...readerFontControls(font, setReaderFont, DEFAULT_READER_FONT.sizePx)} /></div> : null}
       <div className="mobile-reader-dock-row">
-        <button type="button" className={`${CHIP} mobile-reader-font-button${fontOpen ? ' is-active' : ''}`} aria-label="Reader font" aria-pressed={fontOpen} onClick={onFontToggle}>
-          <span className="fa-solid fa-font" aria-hidden="true" />
-        </button>
-        {speedReading ? <PaceReadout inRow={speedInRow} /> : open && hasChapters(open) ? (
-          <button type="button" className={`${CHIP} mobile-reader-name${contentsOpen ? ' is-active' : ''}`} aria-label={`Contents of ${title}`} aria-pressed={contentsOpen} onClick={onContentsToggle}>
-            <span className="fa-solid fa-bars-staggered" aria-hidden="true" />
-            <span className="options-dock-entry-title">{open.chapters[open.chapter].label ?? title}</span>
-          </button>
-        ) : (
-          <div className="options-curve-cell options-curve-display mobile-reader-name">
-            <span className="options-dock-entry-title">{title}</span>
-          </div>
-        )}
-        <button type="button" className={`${CHIP} mobile-reader-full${fullScreen ? ' is-active' : ''}`} aria-label="Full screen" aria-pressed={fullScreen} onClick={onFullScreenToggle}>
-          <span className={`fa-solid ${fullScreen ? 'fa-compress' : 'fa-expand'}`} aria-hidden="true" />
-        </button>
-        <button type="button" className={`${CHIP} mobile-reader-back`} aria-label="Back to the list" onClick={closeNote}>
-          <span className="fa-solid fa-list" aria-hidden="true" />
-        </button>
-        {speedReading ? <PaceButton direction={-1} className="mobile-reader-previous" /> : step(found?.previous, pageEdges?.hasPrevious, -1, 'mobile-reader-previous', 'fa-chevron-left', 'Previous')}
-        {speedReading ? (
-          <button type="button" className={`${CHIP} mobile-reader-paged${speedInRow ? ' is-active' : ''}`} aria-label="Words in one row" aria-pressed={speedInRow} onClick={() => setSpeedInRow(!speedInRow)}>
-            <span className="fa-solid fa-ellipsis" aria-hidden="true" />
-          </button>
-        ) : (
-          <button type="button" className={`${CHIP} mobile-reader-paged${paged ? ' is-active' : ''}`} aria-label="Page by page" aria-pressed={paged} onClick={() => setPaged(!paged)}>
-            <span className="fa-solid fa-book-open" aria-hidden="true" />
-          </button>
-        )}
-        <button type="button" className={`${CHIP} mobile-reader-speed${speedReading ? ' is-active' : ''}`} aria-label="Speed reading" aria-pressed={speedReading} onClick={() => setSpeedReading(!speedReading)}>
-          <span className="fa-solid fa-book-open-reader" aria-hidden="true" />
-        </button>
-        {speedReading ? <PaceButton direction={1} className="mobile-reader-next" /> : step(found?.next, pageEdges?.hasNext, 1, 'mobile-reader-next', 'fa-chevron-right', 'Next')}
+        <DockButton className="mobile-reader-font-button" label="Reader font" icon="fa-font" active={fontOpen} onTap={onFontToggle} />
+        {speedReading ? <PaceReadout inRow={speedInRow} /> : <NoteName title={found?.note.title ?? ''} contentsOpen={contentsOpen} onContentsToggle={onContentsToggle} />}
+        <DockButton className="mobile-reader-full" label="Full screen" icon={fullScreen ? 'fa-compress' : 'fa-expand'} active={fullScreen} onTap={onFullScreenToggle} />
+        <DockButton className="mobile-reader-back" label="Back to the list" icon="fa-list" onTap={closeNote} />
+        {speedReading ? <PaceButton direction={-1} className="mobile-reader-previous" /> : <StepButton direction={-1} to={found?.previous} pages={paged ? { more: pageEdges?.hasPrevious ?? false } : null} />}
+        {speedReading
+          ? <DockButton className="mobile-reader-paged" label="Words in one row" icon="fa-ellipsis" active={speedInRow} onTap={() => setSpeedInRow(!speedInRow)} />
+          : <DockButton className="mobile-reader-paged" label="Page by page" icon="fa-book-open" active={paged} onTap={() => setPaged(!paged)} />}
+        <DockButton className="mobile-reader-speed" label="Speed reading" icon="fa-book-open-reader" active={speedReading} onTap={() => setSpeedReading(!speedReading)} />
+        {speedReading ? <PaceButton direction={1} className="mobile-reader-next" /> : <StepButton direction={1} to={found?.next} pages={paged ? { more: pageEdges?.hasNext ?? false } : null} />}
+        <DockInfoButton active={info} onToggle={onInfo} />
+      </div>
+    </div>
+  )
+}
+
+/** The open note's dock in the Editor: the Reader's, without its ways of reading. */
+export function EditorDock({ contentsOpen, onContentsToggle, fontOpen, onFontToggle, info, onInfo }: NoteDockProps) {
+  const { editorFont } = useNotes()
+  const found = useOpenNoteEntry()
+  return (
+    <div className="mobile-reader-dock">
+      <NotesNotice />
+      {fontOpen ? <div className="mobile-reader-font"><FontControls {...editorFontControls(editorFont, setEditorFont, DEFAULT_EDITOR_FONT.sizePx)} /></div> : null}
+      <div className="mobile-reader-dock-row is-editor">
+        <DockButton className="mobile-reader-font-button" label="Editor font" icon="fa-font" active={fontOpen} onTap={onFontToggle} />
+        <NoteName title={found?.note.title ?? ''} contentsOpen={contentsOpen} onContentsToggle={onContentsToggle} />
+        <DockButton className="mobile-reader-back" label="Back to the list" icon="fa-list" onTap={closeNote} />
+        <StepButton direction={-1} to={found?.previous} pages={null} />
+        <StepButton direction={1} to={found?.next} pages={null} />
         <DockInfoButton active={info} onToggle={onInfo} />
       </div>
     </div>
@@ -274,17 +319,26 @@ export function ReaderDock({ fullScreen, onFullScreenToggle, contentsOpen, onCon
 
 // ---- The help ----
 
-/** The tab's help, in place of the list or the note while info is on: what needs explaining is the docks, as on the dashboard (DashboardHelp.tsx). */
-export function NotesHelp() {
-  return (<>
-    <HelpSection heading="Notes" entries={[
-      ['fa-file-lines', 'Notes', 'The .md and .txt files of the folders and files you added. They stay where they are: nothing is copied, and a file another app changes shows its new text here. Notes are read here for now, not edited.'],
+/** The help of both tabs, in place of the list or the note while info is on, the shown one's part first: what needs explaining is the docks, as on the dashboard (DashboardHelp.tsx). */
+export function NotesHelp({ mode }: { mode: NoteTab }) {
+  const files = (
+    <HelpSection key="notes" heading="Notes" entries={[
+      ['fa-file-lines', 'Notes', 'The .md and .txt files of the folders and files you added. They stay where they are: nothing is copied, and a file another app changes shows its new text here.'],
       ['fa-folder', 'Folders', '***Tap:*** Opens a folder and closes the others. Notes in subfolders are listed too, with the subfolder under the name. Hidden folders are passed over.'],
       ['fa-file-circle-plus', 'Add files', '***Tap:*** Picks single files. They share one group at the end of the list.'],
       ['fa-folder-plus', 'Add a folder', '***Tap:*** Picks a folder and everything below it. New files in it join the list by themselves.'],
       ['fa-xmark', 'Remove', '***Hold:*** Takes the open folder off the list. Its files are not touched.'],
     ]} />
-    <HelpSection heading="Reading" entries={[
+  )
+  const editor = (
+    <HelpSection key="editor" heading="Editor" entries={[
+      ['fa-pen-to-square', 'One note, two tabs', 'This tab shows the open note as plain text in a grid of boxes, and the Notes tab (a sheet of paper) shows the same note as a page. Switching tabs, or Escape on a keyboard, stays at the text you are at. For now the note can be looked at here, not changed yet.'],
+      ['fa-i-cursor', 'Caret', '***Tap:*** Puts the caret on the box under your finger. The arrow keys of a connected keyboard move it.'],
+      ['fa-font', 'Editor font', '***Tap:*** Shows the fonts of the Editor, their size, and the width (x-box) and height (y-box) of the boxes. The Notes tab keeps its own font.'],
+    ]} />
+  )
+  const reading = (
+    <HelpSection key="reading" heading="Reading" entries={[
       ['fa-list', 'Back to the list', '***Tap:*** Closes the note. It opens again where you left it. The back gesture does the same, or returns to the note whose link you followed.'],
       ['fa-bars-staggered', 'Contents', 'Shows the chapter you are in. ***Tap:*** Lists the chapters, which are the note\'s headings, and the sections of this one. Tap one to go there. A note without chapters shows its title here.'],
       ['fa-chevron-left', 'Previous and next', '***Tap:*** Opens the note before or after this one in its folder. ***Hold:*** Goes to the next chapter, or back to the start of this one, and from there to the one before.'],
@@ -296,5 +350,6 @@ export function NotesHelp() {
       ['fa-font', 'Reader font', '***Tap:*** Shows the fonts, and the size, spacing and line height of the text. Tap again to hide them.'],
       ['fa-link', 'Pictures and links', 'A note in a folder you added shows the pictures in that folder, and its links to other notes there open them. A file added by itself has neither, because Android gives access to that file alone.'],
     ]} />
-  </>)
+  )
+  return <>{mode === 'editor' ? [editor, files, reading] : [files, reading, editor]}</>
 }

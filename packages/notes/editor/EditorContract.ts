@@ -268,6 +268,16 @@ export interface EditorAdapter {
   // sync can't happen right now," never as a resolved answer of 0.
   resolveSourceLineAtHeight(heightPx: number): number | null;
   resolveHeightForSourceLine(sourceLine: number): number | null;
+  /**
+   * Where the reader is, as an offset into the text: the start of the row one
+   * below the top of the caged middle, the row the Reader takes its place at
+   * (`RESTORE_OFFSET_LINES`, readerPlace.ts); 0 with the text scrolled to its
+   * top. `landOnPlaceOffset` is the way back, at once and without animation:
+   * it puts the row `offset` is on there. By offset rather than by line,
+   * because on a narrow screen one paragraph can be longer than the page.
+   */
+  readPlaceOffset(): number | null;
+  landOnPlaceOffset(offset: number): void;
   // Where the caret currently sits across the *visual* (wrapped) row it's
   // on: 0 at the row's start, 1 at its last column before an automatic
   // line-wrap (or the logical line end, whichever comes first). Backs the

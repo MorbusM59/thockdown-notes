@@ -525,7 +525,7 @@ html[data-beat-pane] .visualizer-page > .editor-beat-pane.has-grid {
 }
 
 
-/* THE OPEN NOTE (MobileReader.tsx) fills the panel, over the base the
+/* THE OPEN NOTE (MobileReader.tsx, MobileEditor.tsx) fills the panel, over the base the
    desktop's reader lies on (.visualizer-page above): the panel's own surface
    and texture are the sidebar's. */
 .mobile-reader {
@@ -629,6 +629,18 @@ html[data-beat-pane] .visualizer-page > .editor-beat-pane.has-grid {
   touch-action: pan-x;
 }
 
+/* The Editor's own scrollbar, taking a finger on its whole column as the page's does. */
+.mobile-editor-scrollbar {
+  position: absolute;
+  inset: 0;
+}
+
+.mobile-editor-scrollbar :is(.thockdown-scroll-track, .thockdown-scroll-thumb)::before {
+  content:  '';
+  position: absolute;
+  inset:    0 calc(-1 * var(--spacing-regular)) 0 calc(var(--canonical-scroll-thickness) - var(--canonical-scroll-handle-gap) - var(--sidebar-scrollbar-slot-width));
+}
+
 .mobile-reader-failed,
 .mobile-notes-empty {
   margin:      0;
@@ -705,6 +717,10 @@ html[data-beat-pane] .visualizer-page > .editor-beat-pane.has-grid {
 .mobile-app-shell .mobile-reader-dock-row > .mobile-reader-speed          { grid-area: 3 / 6 / span 1 / span 2; }
 .mobile-app-shell .mobile-reader-dock-row > .mobile-reader-next           { grid-area: 2 / 8 / span 2 / span 3; font-size: var(--mobile-button-icon-size); }
 .mobile-app-shell .mobile-reader-dock-row > .soundkeeper-dock-info        { grid-area: 2 / 11 / span 2 / span 2; font-size: var(--mobile-button-icon-size); }
+
+.mobile-app-shell .mobile-reader-dock-row.is-editor > .mobile-reader-name     { grid-column: 3 / span 10; }
+.mobile-app-shell .mobile-reader-dock-row.is-editor > .mobile-reader-previous { grid-column: 3 / span 4; }
+.mobile-app-shell .mobile-reader-dock-row.is-editor > .mobile-reader-next     { grid-column: 7 / span 4; }
 
 .mobile-app-shell .mobile-reader-name {
   display:         flex;

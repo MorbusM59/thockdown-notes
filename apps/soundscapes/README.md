@@ -347,6 +347,10 @@ again; nothing is written yet. The permissions are kept by `DocumentGrants`,
 the one owner of them, beside the music's: Android keeps at most 512 for an
 app, and a folder counts as one.
 
+The Editor tab beside it shows the same open note, and the same list while
+none is open: the two tabs are two modes of one note, and Escape on a
+connected keyboard switches between them.
+
 - `noteLibrary.ts` is the list (pure), `noteStore.ts` the state, `NotesTab.tsx`
   the list, the docks and the help.
 - Pictures and links a note gives relative to its own file work inside the
@@ -361,6 +365,15 @@ app, and a folder counts as one.
   a tap on it lists them in place of the text (`NoteContents`), and a hold on
   previous or next goes between them (`noteStore.ts`'s `stepChapter`). Both
   only move the note's place, so they work whether its page is mounted or not.
+- THE EDITOR (`MobileEditor.tsx`) is the desktop's own
+  (`packages/notes/editor/CM6Editor.tsx`) in the frame every tab has, with a
+  font setting of its own (`editorFont.ts`). It opens at the place the Reader
+  left and the Reader at the Editor's, through the one place the store keeps
+  (`notePlace`); the caret is kept apart, per note, while the app runs. **It
+  is not a text field** (`EditorHost.input` is `'keys'`), so Android's
+  keyboard never opens over it: the text only takes the focus, and a tap
+  places the caret by the editor's own hand, since a browser does that for
+  text fields alone. The text cannot be changed yet.
 - PAGE BY PAGE (`packages/notes/reader/readerPages.ts`, switched on here
   alone) is the same scrolled pane standing still at a line's top, with what
   has no room for a whole line left out by a `clip-path`. A page is worked out
@@ -376,7 +389,7 @@ app, and a folder counts as one.
   stays and through a swipe; or a few words at a time stand in one row
   (`SpeedReadingRow.tsx`), and a finger held there reads on. In one row the page
   behind stands where it was left, and the place is the words' own, kept as a
-  line of the note and a share of its element (`readerPlace.ts`'s
+  line of the note's source and a share of that line (`readerPlace.ts`'s
   `placeOfOffset`), where the page is put afterwards. The mode is `noteStore.ts`'s `speedReading`, the
   session `MobileReader.tsx`'s, started once the note stands at its place.
   Previous and next then change the pace. The screen is kept on
@@ -384,7 +397,8 @@ app, and a folder counts as one.
 - `noteFiles.ts` is what a platform must supply; `nativeNotes.ts` and
   `NotesPlugin.java` supply it here.
 - `node apps/notes/scripts/perf/verifyPhoneNotes.mjs` works the whole tab with
-  fingers in a browser, over files of its own, `verifyPhoneBook.mjs` reads a
+  fingers in a browser, over files of its own, `verifyPhoneEditor.mjs` the
+  Editor tab, `verifyPhoneBook.mjs` reads a
   book in it, and `verifyPhoneSpeedReading.mjs` speed reads one.
 
 ## Help

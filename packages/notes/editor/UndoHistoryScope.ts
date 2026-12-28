@@ -91,8 +91,10 @@ export function attachUndoHistory(scope: UndoHistoryScope, state: EditorState, n
  * What makes a document read-only. `editable` alone stops typing but not
  * commands: CM6's undo/redo (and every editing command) check
  * `EditorState.readOnly`, so without it Ctrl+Z still rewrote a read-only
- * document such as the User Guide.
+ * document such as the User Guide. Where the app hands the editor its keys
+ * (`EditorHost.input`), its text is never a text field, whether or not it may
+ * be changed.
  */
-export function readOnlyExtension(readOnly: boolean): Extension {
-  return [EditorView.editable.of(!readOnly), EditorState.readOnly.of(readOnly)];
+export function readOnlyExtension(readOnly: boolean, isTextField: boolean): Extension {
+  return [EditorView.editable.of(isTextField && !readOnly), EditorState.readOnly.of(readOnly)];
 }

@@ -42,6 +42,13 @@ export interface DroppedLibraryImage {
 }
 
 export interface EditorHost {
+  /**
+   * How the editor is typed into. As a text field, the default, the browser
+   * edits the text and the editor follows. With 'keys' the text is only
+   * something that holds the keyboard: nothing on it asks the system for an
+   * on-screen keyboard or its selection handles.
+   */
+  input?: 'text-field' | 'keys';
   keySounds?: EditorKeySounds;
   /** Where the flags beside the lines are kept, asked for at each use. */
   reviewFlags?: () => ReviewFlagsApi | undefined;

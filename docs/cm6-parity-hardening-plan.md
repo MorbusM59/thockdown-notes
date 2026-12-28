@@ -49,7 +49,7 @@ do once Phase 1/2 have stopped changing the code out from under it.
 ## RESOLVED: editor rendered black at small border radii
 
 **Status: fixed.** `.edit-container` now carries `will-change: transform` (see
-its comment in `apps/notes/src/styles/components/editorPanes.css`, which is the durable
+its comment in `packages/notes/editor/editor.css` (`.edit-container`), which is the durable
 record -- this section is the story of how it was found).
 
 ### The symptom

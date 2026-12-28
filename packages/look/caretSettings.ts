@@ -67,3 +67,20 @@ export const DEFAULT_CARET_SETTINGS: CaretSettings = {
   outlineColor: DEFAULT_CARET_OUTLINE_COLOR,
   haloColor: DEFAULT_CARET_HALO_COLOR,
 }
+
+/** What the caret's stylesheet (packages/notes/editor/editor.css) reads of a layout's caret, at full strength: the blink is its face's opacity (caretBlink.ts). */
+export function caretVariables({ caretOutlineWidthPx, caretOutlineColor, caretHaloSpreadPx, caretHaloBlurPx, caretHaloColor }: {
+  caretOutlineWidthPx: number
+  caretOutlineColor: string
+  caretHaloSpreadPx: number
+  caretHaloBlurPx: number
+  caretHaloColor: string
+}): Record<string, string> {
+  return {
+    '--caret-outline-width': `${caretOutlineWidthPx}px`,
+    '--caret-outline-color': caretOutlineColor,
+    '--caret-halo-spread': `${caretHaloSpreadPx}px`,
+    '--caret-halo-blur': `${caretHaloBlurPx}px`,
+    '--caret-halo-color': caretHaloColor,
+  }
+}

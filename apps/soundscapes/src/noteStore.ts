@@ -1,7 +1,8 @@
 /**
- * THE PHONE'S NOTES: the list (noteLibrary.ts), the note open in the Reader,
- * where the reader is in each note, and the Reader's font. One store, read by
- * the Notes tab's list, its docks and the Reader alike.
+ * THE PHONE'S NOTES: the list (noteLibrary.ts), the open note, where the
+ * reader is in each note, and the fonts of the Reader and the Editor, which
+ * are two modes of that one note. One store, read by the list, the docks, the
+ * Reader and the Editor alike.
  *
  * A note's text is never stored: it is read from its file when the note is
  * opened, and again whenever the app comes back, so a file changed by another
@@ -18,6 +19,8 @@ import { normalizeInternalText } from '@thockdown/notes/text/TextPolicy'
 import { sanitizeSpeedReadingSettings } from '@thockdown/notes/speedReading/speedReadingSettings'
 import { onSpeedReadingSettingsCommit, setSpeedReadingSettings } from '@thockdown/notes/speedReading/speedReadingStore'
 import { sanitizeReaderFont, type ReaderFont } from '@thockdown/notes/reader/readerFont'
+import { sanitizeEditorFont, type EditorFont } from '@thockdown/notes/editor/editorFont'
+import type { EditorSelectionState } from '@thockdown/notes/editor/EditorContract'
 import type { PageEdges } from '@thockdown/notes/reader/readerPages'
 import { sanitizeReaderPlace, START_OF_NOTE, type ReaderPlace } from '@thockdown/notes/reader/readerPlace'
 import { reportActionFailure } from '@thockdown/interaction/actionFailures'
@@ -47,6 +50,7 @@ export interface NotesState {
   library: NoteLibrary
   open: OpenNote | null
   font: ReaderFont
+  editorFont: EditorFont
   /** Whether notes are read page by page rather than scrolled, and which pages there are to turn to (null while none is shown). */
   paged: boolean
   pageEdges: PageEdges | null
@@ -66,6 +70,7 @@ const LIBRARY_KEY = 'thockdown:notes'
 const PLACES_KEY = 'thockdown:note-places'
 const OPEN_KEY = 'thockdown:open-note'
 const FONT_KEY = 'thockdown:reader-font'
+const EDITOR_FONT_KEY = 'thockdown:editor-font'
 const PAGED_KEY = 'thockdown:reader-paged'
 const SPEED_READING_KEY = 'thockdown:speed-reading'
 const SPEED_IN_ROW_KEY = 'thockdown:speed-reading-in-row'
@@ -104,6 +109,7 @@ let state: NotesState = {
   library,
   open: reopened ? unread(reopened.note.id) : null,
   font: sanitizeReaderFont(load(FONT_KEY)),
+  editorFont: sanitizeEditorFont(load(EDITOR_FONT_KEY)),
   paged: load(PAGED_KEY) === true,
   pageEdges: null,
   speedReading: false,
@@ -121,6 +127,7 @@ function publish(change: Partial<NotesState>): void {
   if (state.library !== before.library) store(LIBRARY_KEY, state.library)
   if (state.open?.id !== before.open?.id) store(OPEN_KEY, state.open?.id ?? null)
   if (state.font !== before.font) store(FONT_KEY, state.font)
+  if (state.editorFont !== before.editorFont) store(EDITOR_FONT_KEY, state.editorFont)
   if (state.paged !== before.paged) store(PAGED_KEY, state.paged)
   if (state.speedInRow !== before.speedInRow) store(SPEED_IN_ROW_KEY, state.speedInRow)
   for (const listener of listeners) listener()
@@ -284,7 +291,10 @@ async function loadOpenNote(reopened: boolean): Promise<void> {
       status = 'ready'
       const line = linkedPlace === null ? null : resolveAnchorSourceLine(read, linkedPlace)
       linkedPlace = null
-      if (line !== null) setNotePlace(id, { line, into: 0 })
+      if (line !== null) {
+        setNotePlace(id, { line, into: 0 })
+        carets.delete(id)
+      }
     }
   } catch (error) {
     if (ticket !== loads) return
@@ -304,6 +314,7 @@ export function openNote(id: string): void {
 
 function show(id: string, place: string | null): void {
   if (state.open?.id === id) return
+  page?.rememberPlace()
   text = ''
   linkedPlace = place
   publish({ open: unread(id) })
@@ -354,6 +365,7 @@ export function notePictures(id: string): NoteSurroundings['imageSrc'] {
 }
 
 export function closeNote(): void {
+  page?.rememberPlace()
   trail = []
   loads += 1
   text = ''
@@ -380,32 +392,47 @@ export function setNotePlace(id: string, place: ReaderPlace): void {
   if (chapter !== open.chapter) publish({ open: { ...open, chapter } })
 }
 
-/** The page of the open note while it is on screen (MobileReader.tsx). */
-export interface ReaderPage {
+/**
+ * Where the reader left the caret in each note opened in the Editor since the
+ * app started; without one it goes to the place. A caret counts for the text
+ * it was placed in: a file changed by another program has it at the place.
+ */
+const carets = new Map<string, { caret: EditorSelectionState; textLength: number }>()
+
+export function noteCaret(id: string): EditorSelectionState | null {
+  const left = carets.get(id)
+  return left?.textLength === text.length ? left.caret : null
+}
+
+export const setNoteCaret = (id: string, caret: EditorSelectionState): void => { carets.set(id, { caret, textLength: text.length }) }
+
+/** The page of the open note while it is on screen: the Reader's (MobileReader.tsx) or the Editor's (MobileEditor.tsx). */
+export interface NotePage {
   /** Remembers the place the page stands at now. */
   rememberPlace: () => void
   /** Whether the text of source line `line` begins on the page. */
   showsStartOf: (line: number) => boolean
   /** Goes to the note's place (`notePlace`). */
   goToPlace: () => void
-  /** Turns to the next page or the one before, page by page. */
-  turn: (direction: 1 | -1) => void
+  /** Turns to the next page or the one before, page by page. The Reader's alone, as is the next. */
+  turn?: (direction: 1 | -1) => void
   /** Speed reading goes one step slower (-1) or faster (1), and on until `null`. */
-  changePace: (direction: 1 | -1 | null) => void
+  changePace?: (direction: 1 | -1 | null) => void
 }
 
-let page: ReaderPage | null = null
+let page: NotePage | null = null
 
-/** The Reader hands its page over while it is mounted. Returns what takes it back. */
-export function installReaderPage(shown: ReaderPage): () => void {
+/** The Reader and the Editor hand their page over while they are mounted. Returns what takes it back. */
+export function installNotePage(shown: NotePage): () => void {
   page = shown
   return () => { if (page === shown) page = null }
 }
 
-/** Puts the reader at the start of source line `line` of the open note, on its page or for when it is next shown. */
+/** Puts the reader, and the caret, at the start of source line `line` of the open note, on its page or for when it is next shown. */
 export function goToLine(line: number): void {
   if (!state.open) return
   setNotePlace(state.open.id, { line, into: 0 })
+  carets.delete(state.open.id)
   page?.goToPlace()
 }
 
@@ -424,13 +451,13 @@ export function stepChapter(direction: 1 | -1): void {
   goToLine(chapters[onFirstPage ? Math.max(0, chapter - 1) : chapter].line)
 }
 
-export const turnPage = (direction: 1 | -1): void => page?.turn(direction)
+export const turnPage = (direction: 1 | -1): void => page?.turn?.(direction)
 
 export const setSpeedReading = (speedReading: boolean): void => publish({ speedReading })
 
 export const setSpeedInRow = (speedInRow: boolean): void => publish({ speedInRow })
 
-export const changePace = (direction: 1 | -1 | null): void => page?.changePace(direction)
+export const changePace = (direction: 1 | -1 | null): void => page?.changePace?.(direction)
 
 export const setPaged = (paged: boolean): void => publish({ paged })
 
@@ -441,3 +468,5 @@ export function setPageEdges(pageEdges: PageEdges | null): void {
 }
 
 export const setReaderFont = (change: Partial<ReaderFont>): void => publish({ font: { ...state.font, ...change } })
+
+export const setEditorFont = (change: Partial<EditorFont>): void => publish({ editorFont: { ...state.editorFont, ...change } })

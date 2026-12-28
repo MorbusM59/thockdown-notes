@@ -271,6 +271,8 @@ export interface CM6EditorProps {
    * purpose -- the ref and "the ref is worth reading" are one fact.
    */
   onSurfaceReady?: () => void;
+  /** Called once the text is on screen, from when on it can take the keyboard: hidden, as it is until a first snapshot and the font are there, it cannot. */
+  onTextShown?: () => void;
   /**
    * Receives the box-outline grid layer while it is mounted, so something
    * drawn outside the edit pane can line up with it (the beat pulse's
@@ -389,6 +391,10 @@ const REWRITE_USER_EVENT = 'input.rewrite';
 // and is published to no one, and kept out of this editor's undo history,
 // which maps its own entries through it instead.
 const ExternalChangeAnnotation = Annotation.define<true>();
+
+// Tags a selection `applySnapshot` set: reported as `source: 'programmatic'`,
+// since it is the app's and not where the reader put the caret.
+const ProgrammaticSelectionAnnotation = Annotation.define<true>();
 
 /**
  * Applies a transform's result -- the CM6 equivalent of
@@ -559,6 +565,9 @@ function resolveCM6CaretTopInScroll(
 }
 
 const CARET_INSET_PX = 1;
+
+/** How often a landing looks again at where its text has come to stand (`landOnPlaceOffset`). */
+const LANDING_PASSES = 8;
 
 /**
  * Alt-ArrowLeft/Right is reserved app-wide for switching editor sections
@@ -941,6 +950,7 @@ export const CM6Editor = memoWithStableCallbacks(function CM6Editor({
   bindings,
   adapterRef,
   onSurfaceReady,
+  onTextShown,
   gridOutlineRef,
   isSectionActive = true,
   isEditPaneVisible = true,
@@ -966,6 +976,7 @@ export const CM6Editor = memoWithStableCallbacks(function CM6Editor({
   isImmersive = false,
 }: CM6EditorProps) {
   const [host] = useState(givenHost);
+  const isTextField = host.input !== 'keys';
   const layerRef = useRef<HTMLDivElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<EditorView | null>(null);
@@ -3452,10 +3463,10 @@ export const CM6Editor = memoWithStableCallbacks(function CM6Editor({
       malformedImageTitlePlugin,
       pendingImageInsertionTracker,
       EditorView.lineWrapping,
-      readOnlyCompartmentRef.current.of(readOnlyExtension(editorReadOnly)),
+      readOnlyCompartmentRef.current.of(readOnlyExtension(editorReadOnly, isTextField)),
       // Chromium's own spell checker is off for good (spellcheck="false"):
       // spelling is checked by the app's own checker (editorHost.ts).
-      EditorView.contentAttributes.of({ class: 'editor-text', spellcheck: 'false' }),
+      EditorView.contentAttributes.of({ class: isTextField ? 'editor-text' : 'editor-text is-key-input', spellcheck: 'false', ...(isTextField ? null : { tabindex: '0' }) }),
       spellCheckCompartmentRef.current.of(spellCheckEnabled && spellCheckExtensionRef.current ? spellCheckExtensionRef.current : []),
       gridCellGuardCompartmentRef.current.of(gridCellGuard({ family: fontFamily, sizePx: fontSizePx, ready: fontReady })),
       // CM6's own drawSelection() extension is deliberately NOT included --
@@ -4194,7 +4205,10 @@ export const CM6Editor = memoWithStableCallbacks(function CM6Editor({
             || nextSelection.isCollapsed !== previous.isCollapsed;
           if (changed) {
             previousSelectionRef.current = nextSelection;
-            bindingsRef.current?.onSelectionChange?.({ source: 'user-input', selection: nextSelection });
+            bindingsRef.current?.onSelectionChange?.({
+              source: update.transactions.some((tr) => tr.annotation(ProgrammaticSelectionAnnotation)) ? 'programmatic' : 'user-input',
+              selection: nextSelection,
+            });
           }
         }
         if (update.docChanged || update.selectionSet || update.viewportChanged) {
@@ -4427,7 +4441,11 @@ export const CM6Editor = memoWithStableCallbacks(function CM6Editor({
     // A press of any kind -- mouse, pen or finger -- is a pointerdown; a
     // finger produces no mousedown until it lifts, so listening for that let
     // a coast run on under a finger laid on the text to stop it.
-    const cancelWheelSpinOnOtherInput = () => stopWheelSpin('other input');
+    let pressStoppedCoast = false;
+    const cancelWheelSpinOnOtherInput = (event: Event) => {
+      if (event.type === 'pointerdown') pressStoppedCoast = rowWheel.spinState.coast !== null;
+      stopWheelSpin('other input');
+    };
     view.scrollDOM.addEventListener('pointerdown', cancelWheelSpinOnOtherInput, { capture: true });
     view.scrollDOM.addEventListener('keydown', cancelWheelSpinOnOtherInput, { capture: true });
 
@@ -4464,6 +4482,19 @@ export const CM6Editor = memoWithStableCallbacks(function CM6Editor({
       rowWheel.startCoast(coast.direction, coast.averageGapMs);
     };
     view.scrollDOM.addEventListener('pointerdown', handleFingerPanDown);
+
+    // A finger's tap puts the caret on the box under it. In a text field the
+    // browser does that, and CM6 leaves every touch, a pen's too, to it; text that is no
+    // field (EditorHost.input) has only this. A tap that stopped a coasting
+    // text did just that.
+    const handleTap = (event: MouseEvent) => {
+      if ((event as PointerEvent).pointerType === 'mouse' || pressStoppedCoast) return;
+      const box = resolveBoxAtCoords(view, event.clientX, event.clientY);
+      if (box === null) return;
+      view.dispatch({ selection: EditorSelection.cursor(box), userEvent: 'select.pointer' });
+      view.contentDOM.focus({ preventScroll: true });
+    };
+    if (host.input === 'keys') view.scrollDOM.addEventListener('click', handleTap);
     window.addEventListener('pointermove', handleFingerPanMove);
     window.addEventListener('pointerup', handleFingerPanEnd);
     window.addEventListener('pointercancel', handleFingerPanEnd);
@@ -4854,6 +4885,7 @@ export const CM6Editor = memoWithStableCallbacks(function CM6Editor({
       view.scrollDOM.removeEventListener('wheel', handleWheel);
       view.scrollDOM.removeEventListener('pointerdown', cancelWheelSpinOnOtherInput, { capture: true });
       view.scrollDOM.removeEventListener('pointerdown', handleFingerPanDown);
+      view.scrollDOM.removeEventListener('click', handleTap);
       window.removeEventListener('pointermove', handleFingerPanMove);
       window.removeEventListener('pointerup', handleFingerPanEnd);
       window.removeEventListener('pointercancel', handleFingerPanEnd);
@@ -4884,6 +4916,9 @@ export const CM6Editor = memoWithStableCallbacks(function CM6Editor({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  const isTextShown = hasViewportLines && fontReady;
+  useEffect(() => { if (isTextShown) onTextShown?.(); }, [isTextShown, onTextShown]);
+
   // editorReadOnly reconfiguration. Found live, not assumed: `extensions`
   // above bakes `EditorView.editable.of(!editorReadOnly)` into the one-time
   // `EditorState.create()` call in the mount effect, with no Compartment --
@@ -4898,8 +4933,8 @@ export const CM6Editor = memoWithStableCallbacks(function CM6Editor({
   useEffect(() => {
     const view = viewRef.current;
     if (!view) return;
-    view.dispatch({ effects: readOnlyCompartmentRef.current.reconfigure(readOnlyExtension(editorReadOnly)) });
-  }, [editorReadOnly]);
+    view.dispatch({ effects: readOnlyCompartmentRef.current.reconfigure(readOnlyExtension(editorReadOnly, isTextField)) });
+  }, [editorReadOnly, isTextField]);
 
   useEffect(() => {
     const view = viewRef.current;
@@ -5551,7 +5586,7 @@ export const CM6Editor = memoWithStableCallbacks(function CM6Editor({
           const docLength = view.state.doc.length;
           const anchor = Math.max(0, Math.min(docLength, snapshot.selection.anchor));
           const focus = Math.max(0, Math.min(docLength, snapshot.selection.focus));
-          view.dispatch({ selection: EditorSelection.single(anchor, focus) });
+          view.dispatch({ selection: EditorSelection.single(anchor, focus), annotations: ProgrammaticSelectionAnnotation.of(true) });
 
           // Scroll the new selection into the caged middle -- mirrors
           // Editor.tsx's old centerSelectionInCagedMiddle call. Skipped when
@@ -5597,6 +5632,40 @@ export const CM6Editor = memoWithStableCallbacks(function CM6Editor({
         const clampedHeight = Math.max(0, Math.min(view.contentHeight, heightPx));
         const block = view.lineBlockAtHeight(clampedHeight);
         return view.state.doc.lineAt(block.from).number - 1;
+      },
+      readPlaceOffset(): number | null {
+        const view = viewRef.current;
+        if (!view) return null;
+        const scroller = view.scrollDOM;
+        if (scroller.scrollTop <= 0) return 0;
+        const content = view.contentDOM.getBoundingClientRect();
+        return view.posAtCoords({
+          x: content.left + parseFloat(view.contentDOM.style.paddingLeft) + 1,
+          y: scroller.getBoundingClientRect().top + parseFloat(view.contentDOM.style.paddingTop) + (1.5 * lineHeightPxRef.current),
+        }, false);
+      },
+      landOnPlaceOffset(offset: number): void {
+        const view = viewRef.current;
+        if (!view) return;
+        const scroller = view.scrollDOM;
+        const position = Math.max(0, Math.min(view.state.doc.length, offset));
+        cancelSmoothScroll(scroller);
+        rubberBand.stop();
+        // The height of the text above is an estimate until it has been laid
+        // out, which is what landing on it does: go, measure, and look again.
+        for (let pass = 0; pass < LANDING_PASSES; pass += 1) {
+          const lineHeightNow = lineHeightPxRef.current;
+          const drawn = view.coordsAtPos(position, 1);
+          const topPx = drawn
+            ? (drawn.top + drawn.bottom - lineHeightNow) / 2 - scroller.getBoundingClientRect().top + scroller.scrollTop - parseFloat(view.contentDOM.style.paddingTop)
+            : view.lineBlockAt(position).top;
+          const maxScrollTopPx = Math.max(0, scroller.scrollHeight - scroller.clientHeight);
+          const target = Math.max(0, Math.min(maxScrollTopPx, (Math.round(topPx / lineHeightNow) - 1) * lineHeightNow));
+          if (drawn && Math.abs(target - scroller.scrollTop) < 0.5) break;
+          scroller.scrollTo({ top: target, behavior: 'auto' });
+          view.requestMeasure();
+        }
+        syncCustomScrollbarRef.current?.({ force: true });
       },
       resolveHeightForSourceLine(sourceLine: number): number | null {
         const view = viewRef.current;
@@ -5716,6 +5785,7 @@ export const CM6Editor = memoWithStableCallbacks(function CM6Editor({
   }, [
     adapterRef,
     onSurfaceReady,
+    rubberBand,
     beginScrollTransition,
     extendScrollTransitionSettle,
     registerProgrammaticScrollEvent,
