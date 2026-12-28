@@ -2,7 +2,7 @@
  * A right press held on a scrollbar track pages towards the press for as long
  * as the button is held, exactly like holding PageUp/PageDown, and lets go by
  * itself once the thumb has reached the pointer. The same for every scrollbar
- * that has page keys (scroll/pageKeys.ts): it presses and releases them
+ * that has page keys (pageKeys.ts): it presses and releases them
  * directly, never through a synthesized key event, which would reach every
  * other scroller listening on the window.
  *

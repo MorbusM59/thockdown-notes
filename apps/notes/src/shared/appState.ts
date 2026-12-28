@@ -13,7 +13,7 @@ import type { PoolTag } from '@thockdown/visualizer/shared/songTags';
 import type { LibraryChoice } from '@thockdown/visualizer/shared/poolSources';
 import type { PlayPresetSlot } from '@thockdown/visualizer/soundkeeper/playPresetSlots';
 import type { FeatureToggles } from './features';
-import type { TypingTrailSettings } from './typingTrailSettings';
+import type { TypingTrailSettings } from '@thockdown/notes/editor/typingTrailSettings';
 import type { VisualizerFont } from '@thockdown/visualizer/shared/visualizerFont';
 import type { VisualizerSettings } from '@thockdown/look/visualizer';
 import type { VisualizerPresetPreferences } from '@thockdown/visualizer/shared/visualizerPresets';
@@ -261,7 +261,7 @@ export interface PersistedMenuState {
   features?: FeatureToggles;
   /** The spell checker's active dictionaries by id (Options > Spell Checking; on/off is `features.spellCheck`); see shared/spellCheck.ts. Absent: `DEFAULT_SPELL_CHECK_DICTIONARIES`. */
   spellCheckDictionaries?: string[];
-  /** The typing trail's tuning (Options > Typing Trail; on/off is `features.typingTrail`); see typingTrail/typingTrail.ts. Saved as `flow` before 0.7.4, read from there by `sanitizeMenu`. */
+  /** The typing trail's tuning (Options > Typing Trail; on/off is `features.typingTrail`); see packages/notes/editor/typingTrail.ts. Saved as `flow` before 0.7.4, read from there by `sanitizeMenu`. */
   typingTrail?: TypingTrailSettings;
   speedReading?: SpeedReadingSettings;
   /** The visualizer's per-device delay (Soundkeeper > Visualization); see sound/musicBeat.ts. */

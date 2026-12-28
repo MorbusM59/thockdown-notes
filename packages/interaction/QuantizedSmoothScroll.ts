@@ -133,7 +133,7 @@ export function scrollToQuantizedSmooth(
   const releaseScrollBehavior = borrowAutoScrollBehavior(scroller);
 
   // Every write in this engine goes through here. The row grid is the whole
-  // point of the edit view (see editor/rowGridGuard.ts), and a bridged journey
+  // point of the edit view (see packages/notes/editor/rowGridGuard.ts), and a bridged journey
   // writes from three different places -- it would be a matter of time before
   // one of them forgot.
   const step = (nextPx: number) => {

@@ -1,4 +1,4 @@
-import type { EditorSelectionState, EditorViewportLines } from './EditorContract'
+import type { EditorSelectionState, EditorViewportLines } from '@thockdown/notes/editor/EditorContract'
 import { RESTORE_OFFSET_LINES } from '@thockdown/notes/reader/readerPlace'
 import { type PreviewMarkdownBlock } from '@thockdown/notes/text/PreviewBlockSplit'
 import { resolveSourceLineForAnchorBlockIndex } from '@thockdown/notes/text/PreviewBlockIndex'

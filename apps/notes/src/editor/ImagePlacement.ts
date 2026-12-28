@@ -1,4 +1,4 @@
-import { imagesOnLine } from './MarkdownImageTransforms'
+import { imagesOnLine } from '@thockdown/notes/editor/MarkdownImageTransforms'
 import { EMPTY_IMAGE_LAYOUT, formatImageLayout, parseImageTitle, type ImageAlignment, type ImageLayout } from '@thockdown/notes/images/imageLayout'
 
 // WHERE AN IMAGE IN THE RENDER VIEW IS IN THE TEXT, and the two edits the

@@ -4,7 +4,7 @@ import type { Dispatch, DragEvent, MutableRefObject, SetStateAction } from 'reac
 import type { ChapterEntry } from '../shared/chapters'
 import { splitChapterFamily } from '../shared/chapters'
 import { isArchivedNote, type NoteSummary } from '../shared/noteLifecycle'
-import type { EditorSelectionState } from '../editor/EditorContract'
+import type { EditorSelectionState } from '@thockdown/notes/editor/EditorContract'
 import type { NoteDocumentStore } from '../editorSection/noteDocumentStore'
 import { collapseSurgerySite, trimBlankLines } from './chapterExtraction'
 import { useChapterList } from './chapterLists'

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { EditorSelectionState } from './EditorContract'
 import { resolveMarkdownEnterTransform, type EnterTransformEvent } from './EnterTransformPolicy'
-import { normalizeInternalText } from '@thockdown/notes/text/TextPolicy'
+import { normalizeInternalText } from '../text/TextPolicy'
 
 function collapsedSelection(offset: number): EditorSelectionState {
   return {

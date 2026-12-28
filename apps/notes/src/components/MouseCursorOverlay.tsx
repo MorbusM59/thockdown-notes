@@ -440,7 +440,7 @@ export function MouseCursorOverlay({
       }
       const half = halfExtentRef.current
       // Drawn exactly at the pointer, everywhere. Editor click accuracy is the
-      // editor's own business (editor/boxPointer.ts). The layer's corner is
+      // editor's own business (packages/notes/editor/boxPointer.ts). The layer's corner is
       // snapped to a whole DEVICE pixel, so the backing store maps 1:1 onto
       // the screen (no resampling blur); the pointer's sub-pixel remainder
       // and its offset from the canvas centre go into the drawing's centre.

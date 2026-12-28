@@ -1,4 +1,4 @@
-import { memoWithStableCallbacks } from '../shared/stableProps'
+import { memoWithStableCallbacks } from '@thockdown/interaction/stableProps'
 import { noteById } from '../shared/noteById'
 import { useMemo } from 'react'
 import type { DragEvent, MouseEvent, ReactNode } from 'react'

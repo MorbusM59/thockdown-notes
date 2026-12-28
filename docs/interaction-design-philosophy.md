@@ -491,7 +491,7 @@ any of them is a defect.
   thumb drag, a resize, a mid-flight animation frame. There is no moment,
   however brief, at which a line is allowed to sit half a row off its box.
 - This is a hard guard, not a convention: every engine that writes `scrollTop`
-  quantizes on the way out, and `apps/notes/src/editor/rowGridGuard.ts` is the net beneath
+  quantizes on the way out, and `packages/notes/editor/rowGridGuard.ts` is the net beneath
   them for the writes the app does not make (chiefly CodeMirror adjusting
   `scrollTop` as its own height estimates firm up). Two correctors never run on
   one scroller at once; the guard stands down while a drag-selection owns the
@@ -506,7 +506,7 @@ any of them is a defect.
   own and which put every right-half click one box too far. A drag selects
   every box it covers, the box under the pointer included; double and triple
   clicks keep CodeMirror's word and line selection. One rule for every editor
-  click, in `apps/notes/src/editor/boxPointer.ts`: plain presses and drags, right-click
+  click, in `packages/notes/editor/boxPointer.ts`: plain presses and drags, right-click
   scope cycling and the checkbox caret-click all resolve their position there.
 - The drawn mouse cursor sits exactly on the pointer, everywhere. It used to
   be drawn 5px right of it to make editor clicks feel accurate, which made
@@ -532,7 +532,7 @@ any of them is a defect.
   to a row, as every edit-view scroll is. The thumb is a whole number of rows
   (decided where its size is decided, not only where it is drawn), and its
   two edges are each rounded to their own nearest row boundary
-  (`apps/notes/src/scroll/immersiveScrollColumn.ts`). That is what keeps it steady while
+  (`packages/notes/editor/immersiveScrollColumn.ts`). That is what keeps it steady while
   it moves, makes it always cover the box that was clicked (pinned against
   either end of the track included), and keeps a journey's stretch from ever
   colouring a box past where it lands -- rounding a size and a start

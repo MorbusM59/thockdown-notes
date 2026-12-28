@@ -4,7 +4,7 @@ import {
   EDITOR_GLYPH_PADDING_MIN_PX,
   EDITOR_GLYPH_PADDING_STEP_PX,
   roundEditorGlyphPaddingPx,
-} from '../editor/EditorTypography'
+} from '@thockdown/notes/editor/EditorTypography'
 import { READER_LETTER_SPACING_EM, TEXT_LINE_HEIGHT, TEXT_SIZE_PX, type TextMeasure } from '@thockdown/notes/reader/readerFont'
 import { createWheelNotchState, resolveWheelEventUnits } from '@thockdown/interaction/wheelNotch'
 

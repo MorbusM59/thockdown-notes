@@ -19,6 +19,7 @@
 @import './styles/components/controls.css';
 @import './styles/components/shortcutReference.css';
 @import './styles/components/editor.css';
+@import '@thockdown/notes/speedReading/speedReadingRow.css';
 @import '@thockdown/notes/reader/reader.css';
 @import './styles/components/editorPanes.css';
 @import './styles/components/audio.css';

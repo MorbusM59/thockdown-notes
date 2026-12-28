@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { SectionHandle } from '../editorSection/sectionRegistry'
-import { hasSameFields } from '../shared/stableProps'
+import { hasSameFields } from '@thockdown/interaction/stableProps'
 import { imageUsesIn, type NoteImageUse } from '@thockdown/notes/images/images'
 import { ImageLibraryList, type ImageLibraryListProps } from './ImageLibraryList'
 

@@ -1,5 +1,5 @@
-import { computeMinimalTextReplacement } from './MinimalTextDiff'
-import { isWhitespaceAt } from './textScanning'
+import { computeMinimalTextReplacement } from '@thockdown/notes/editor/MinimalTextDiff'
+import { isWhitespaceAt } from '@thockdown/notes/editor/textScanning'
 
 // Character count needs no equivalent module: JS strings already track their
 // own length in O(1) (`text.length`), so there's nothing to establish or

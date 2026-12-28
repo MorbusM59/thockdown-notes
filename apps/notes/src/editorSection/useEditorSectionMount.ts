@@ -8,10 +8,9 @@ import type {
   EditorSelectionState,
   EditorTextChangeEvent,
   EditorTextEdit,
-  EditorTransformResult,
   EditorViewportChangeEvent,
   EditorViewportLines,
-} from '../editor/EditorContract'
+} from '@thockdown/notes/editor/EditorContract'
 import {
   type EditRestoreSnapshot,
   type EditViewportTelemetry,
@@ -25,8 +24,7 @@ import {
   ZERO_VIEWPORT_LINES,
 } from '../editor/EditRestoreMath'
 import { normalizeInternalText } from '@thockdown/notes/text/TextPolicy'
-import { computeMinimalTextReplacement } from '../editor/MinimalTextDiff'
-import { buildTransformResult } from '../editor/TransformResult'
+import { computeMinimalTextReplacement } from '@thockdown/notes/editor/MinimalTextDiff'
 import { readPreviewEdgePaddingPx, readPreviewLineHeightPx } from '@thockdown/notes/reader/previewBlockGeometry'
 import {
   type PreviewMarkdownBlock,
@@ -35,28 +33,10 @@ import {
 import { resolvePreviewBlockIndexForSourceLine, resolveSourceLineForAnchorBlockIndex } from '@thockdown/notes/text/PreviewBlockIndex'
 import { readElementAtPlace, RESTORE_OFFSET_LINES } from '@thockdown/notes/reader/readerPlace'
 import {
-  indentSelectionByStep,
-  isOffsetInFencedCodeBlock,
-  resolveMarkdownSelectionContext,
   resolveMarkdownSelectionContextIncremental,
   type InlineStateLineCache,
-} from '../editor/MarkdownContext'
-import { resolveMarkdownEnterTransform } from '../editor/EnterTransformPolicy'
-import { resolveMarkdownChecklistTypeoverTransform } from '../editor/ChecklistTypingTransformPolicy'
-import { resolveMarkdownChecklistCaretClickToggleTransform } from '../editor/ChecklistCaretClickTogglePolicy'
-import {
-  resolveTableCellDrop,
-  resolveTableCharacterTransform,
-  resolveTableDeleteTransform,
-  resolveTableDeleteColumnTransform,
-  resolveTableDividerDigitTransform,
-  resolveTableDividerPress,
-  resolveTableEnterTransform,
-  resolveTableMoveTransform,
-  resolveTableTabTransform,
-} from '../editor/MarkdownTableTransforms'
-import { resolveImageArrowTransform, resolveImageClearLayoutTransform } from '../editor/MarkdownImageTransforms'
-import { toggleLineHeading, toggleList, toggleTextDecoration } from '../editor/ToolbarTransforms'
+} from '@thockdown/notes/editor/MarkdownContext'
+import { createEditingRules } from '@thockdown/notes/editor/editingRules'
 import { importImageFilesAsMarkdown } from '../shared/importImageFiles'
 import {
   shouldSuppressPlainTypingSoundForInsertion,
@@ -64,7 +44,7 @@ import {
   typingSoundManager,
 } from '../sound/TypingSoundManager'
 import { ENTER_KEY_VOICE } from '../sound/keyVoices'
-import { ScrollTransitionController } from '../editor/ScrollTransitionController'
+import { ScrollTransitionController } from '@thockdown/notes/editor/ScrollTransitionController'
 import type { PreviewScrollToSourceLineFn } from '@thockdown/notes/reader/useReaderPane'
 import { createPreviewSettleGate, type PreviewSettleGate } from '@thockdown/notes/reader/previewSettleGate'
 import { traceSettle } from '@thockdown/notes/reader/previewSettleTrace'
@@ -1465,16 +1445,6 @@ export function useEditorSectionMount(options: UseEditorSectionMountOptions): Us
     commitEditorText()
   }, [advanceMarkdownInlineCache, commitEditorText, latestEditorTextRef])
 
-  /**
-   * The table transforms' code-block check, bound to one text. Reads the
-   * section's inline-state cache, which makes it a scan of the caret's own
-   * line when the cache is current and falls back to the whole-document
-   * ground truth when it is not -- the same rule Enter's fence check follows.
-   */
-  const isInFence = useCallback((text: string) => (offset: number) => (
-    isOffsetInFencedCodeBlock(text, offset, markdownInlineCacheRef.current)
-  ), [markdownInlineCacheRef])
-
   // The note's cached position follows its live caret, whatever moved it.
   // The cache is what an editor rebuilt for the open note is restored from
   // (onLifecycle's 'ready' branch below) and what returning from a Time
@@ -1650,213 +1620,15 @@ export function useEditorSectionMount(options: UseEditorSectionMountOptions): Us
       setEditorSelection(event.selection)
       recordLiveSelectionInSnapshotCache(event.selection)
     },
-    onTabIndentTransform: ({ shiftKey, text, selection }) => {
-      if (previewedSnapshotId !== null) {
-        return null
-      }
-      if (!activeNoteId) return null
-
-      // Canonical by construction -- CM6Editor.tsx's canonicalTextFilter is
-      // the document's ingress invariant. Re-normalizing here would cost the
-      // whole document on every keypress, and (see that filter's doc comment)
-      // would be unsound in exactly the case where it did anything, since
-      // `selection` indexes the un-normalized document.
-      const sourceText = text
-      const tableNext = resolveTableTabTransform({ shiftKey, text: sourceText, selection }, isInFence(sourceText))
-      if (tableNext) return tableNext
-
-      const lineContext = resolveMarkdownSelectionContext(sourceText, selection).line
-
-      if (lineContext.headingLevel > 0) {
-        const nextHeadingLevel = shiftKey
-          ? Math.max(1, lineContext.headingLevel - 1)
-          : Math.min(6, lineContext.headingLevel + 1)
-
-        if (nextHeadingLevel !== lineContext.headingLevel) {
-          const nextLineText = lineContext.lineText.replace(
-            /^(\s*(?:>\s*)*)#{1,6}(?=\s|$)/,
-            `$1${'#'.repeat(nextHeadingLevel)}`,
-          )
-
-          if (nextLineText !== lineContext.lineText) {
-            const markerMatch = lineContext.lineText.match(/^(\s*(?:>\s*)*)#{1,6}/)
-            const markerStart = lineContext.lineStart + (markerMatch ? markerMatch[1].length : 0)
-            const oldMarkerEnd = markerStart + lineContext.headingLevel
-            const headingDelta = nextHeadingLevel - lineContext.headingLevel
-
-            const remapSelectionOffset = (offset: number) => {
-              if (offset <= markerStart) return offset
-              if (offset <= oldMarkerEnd) {
-                const relative = offset - markerStart
-                return markerStart + Math.min(relative, nextHeadingLevel)
-              }
-              return offset + headingDelta
-            }
-
-            // The edit is the heading line and nothing else, so its length
-            // delta is the whole difference the remap has to account for.
-            const nextLength = sourceText.length + (nextLineText.length - lineContext.lineText.length)
-            const nextAnchor = Math.max(0, Math.min(nextLength, remapSelectionOffset(selection.anchor)))
-            const nextFocus = Math.max(0, Math.min(nextLength, remapSelectionOffset(selection.focus)))
-
-            return buildTransformResult(
-              sourceText,
-              { from: lineContext.lineStart, to: lineContext.lineEndExclusive, insert: nextLineText },
-              {
-                anchor: nextAnchor,
-                focus: nextFocus,
-                start: Math.min(nextAnchor, nextFocus),
-                end: Math.max(nextAnchor, nextFocus),
-                isCollapsed: nextAnchor === nextFocus,
-              },
-            )
-          }
-        }
-      }
-
-      const direction = shiftKey ? 'outdent' : 'indent'
-      const next = indentSelectionByStep(sourceText, selection, direction, 3)
-
-      const didTextChange = next.text !== sourceText
-      const didSelectionChange =
-        next.selection.anchor !== selection.anchor ||
-        next.selection.focus !== selection.focus
-
-      if (!didTextChange && !didSelectionChange) {
-        return null
-      }
-
-      return next
-    },
-    onMarkdownShortcutTransform: ({ shortcut, text, selection }) => {
-      if (previewedSnapshotId !== null) {
-        return null
-      }
-      if (!activeNoteId) return null
-
-      // Canonical by construction -- CM6Editor.tsx's canonicalTextFilter is
-      // the document's ingress invariant. Re-normalizing here would cost the
-      // whole document on every keypress, and (see that filter's doc comment)
-      // would be unsound in exactly the case where it did anything, since
-      // `selection` indexes the un-normalized document.
-      const sourceText = text
-      let next: EditorTransformResult | null = null
-
-      if (shortcut === 'bold' || shortcut === 'italic' || shortcut === 'strikethrough') {
-        next = toggleTextDecoration(sourceText, selection, shortcut)
-      } else if (shortcut === 'heading-toggle') {
-        next = toggleLineHeading(sourceText, selection, lastHeadlineLevelRef.current)
-      } else if (shortcut === 'unordered-list') {
-        next = toggleList(sourceText, selection, 'bulleted')
-      } else if (shortcut === 'ordered-list') {
-        next = toggleList(sourceText, selection, 'numbered')
-      }
-
-      if (!next) return null
-
-      return next
-    },
-    onCharacterInsertTransform: ({ char, text, selection }) => {
-      if (previewedSnapshotId !== null) {
-        return null
-      }
-      if (!activeNoteId) return null
-
-      // Canonical by construction -- CM6Editor.tsx's canonicalTextFilter is
-      // the document's ingress invariant. Re-normalizing here would cost the
-      // whole document on every keypress, and (see that filter's doc comment)
-      // would be unsound in exactly the case where it did anything, since
-      // `selection` indexes the un-normalized document.
-      const sourceText = text
-      const next = resolveTableCharacterTransform({ char, text: sourceText, selection }, isInFence(sourceText))
-        ?? resolveTableDividerDigitTransform({ char, text: sourceText, selection }, isInFence(sourceText))
-        ?? resolveMarkdownChecklistTypeoverTransform({
-          char,
-          text: sourceText,
-          selection,
-        })
-      if (!next) {
-        return null
-      }
-
-      return next
-    },
-    onCaretClickTransform: ({ text, selection, clickOffset }) => {
-      if (previewedSnapshotId !== null) {
-        return null
-      }
-      if (!activeNoteId) return null
-
-      // Canonical by construction -- CM6Editor.tsx's canonicalTextFilter is
-      // the document's ingress invariant. Re-normalizing here would cost the
-      // whole document on every keypress, and (see that filter's doc comment)
-      // would be unsound in exactly the case where it did anything, since
-      // `selection` indexes the un-normalized document.
-      const sourceText = text
-      const divider = resolveTableDividerPress({ text: sourceText, clickOffset }, isInFence(sourceText))
-      if (divider) {
-        return {
-          click: () => divider.click,
-          hold: () => divider.hold,
-        }
-      }
-      const next = resolveMarkdownChecklistCaretClickToggleTransform({
-        text: sourceText,
-        selection,
-        clickOffset,
-      })
-      return next ? { click: () => next } : null
-    },
-    onEnterTransform: (event) => {
-      if (previewedSnapshotId !== null) {
-        return null
-      }
-      if (!activeNoteId) return null
-      suppressNextPlainTypingSoundOnce()
-      void typingSoundManager.playRandomClick(ENTER_KEY_VOICE)
-      // The section's shared inline-state cache turns Enter's fenced-code
-      // check from a scan of everything before the caret into a scan of the
-      // caret's own line. Verified against the text inside applyMarkdownEnter,
-      // so a cache that has fallen behind costs correctness nothing.
-      const isPlainEnter = !event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey
-      const next = (isPlainEnter ? resolveTableEnterTransform(event, isInFence(event.text)) : null)
-        ?? resolveMarkdownEnterTransform(event, markdownInlineCacheRef.current)
-      if (!next) {
-        return null
-      }
-
-      return next
-    },
-    onModifiedBackspaceTransform: ({ modifier, text, selection }) => {
-      if (previewedSnapshotId !== null) {
-        return null
-      }
-      if (!activeNoteId) return null
-      const next = modifier === 'ctrl-shift'
-        ? resolveTableDeleteColumnTransform({ text, selection }, isInFence(text))
-        : resolveTableDeleteTransform({ modifier, text, selection }, isInFence(text))
-          ?? (modifier === 'shift' ? resolveImageClearLayoutTransform({ text, selection }, isInFence(text)) : null)
-      return next ? next : null
-    },
-    onTableCellDropTransform: ({ text, selection, targetOffset }) => {
-      if (previewedSnapshotId !== null) {
-        return null
-      }
-      if (!activeNoteId) return null
-      const drop = resolveTableCellDrop({ text, selection, targetOffset }, isInFence(text))
-      return drop ? drop.result : null
-    },
-    onModifiedArrowTransform: ({ direction, text, selection }) => {
-      if (previewedSnapshotId !== null) {
-        return null
-      }
-      if (!activeNoteId) return null
-      // A table's keys win over an image's: an image inside a table cell is
-      // shaped in the preview, and its row and column still move here.
-      const next = resolveTableMoveTransform({ direction, text, selection }, isInFence(text))
-        ?? resolveImageArrowTransform({ direction, text, selection }, isInFence(text))
-      return next ? next : null
-    },
+    ...createEditingRules({
+      isEditable: () => previewedSnapshotId === null && Boolean(activeNoteId),
+      inlineCache: () => markdownInlineCacheRef.current,
+      lastHeadingLevel: () => lastHeadlineLevelRef.current,
+      onEnter: () => {
+        suppressNextPlainTypingSoundOnce()
+        void typingSoundManager.playRandomClick(ENTER_KEY_VOICE)
+      },
+    }),
     importImageFiles: async (files) => {
       if (previewedSnapshotId !== null) return null
       if (!activeNoteId) return null
@@ -1951,7 +1723,6 @@ export function useEditorSectionMount(options: UseEditorSectionMountOptions): Us
     recordLiveSelectionInSnapshotCache,
     activeNoteId,
     advanceMarkdownInlineCache,
-    isInFence,
     markdownInlineCacheRef,
     isPreviewMode,
     persistenceReady,

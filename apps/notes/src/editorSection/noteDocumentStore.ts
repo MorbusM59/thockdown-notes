@@ -1,4 +1,4 @@
-import type { EditorTextEdit } from '../editor/EditorContract'
+import type { EditorTextEdit } from '@thockdown/notes/editor/EditorContract'
 
 /**
  * `text` with `changes` applied -- each `from`..`to` replaced by `insert`, all

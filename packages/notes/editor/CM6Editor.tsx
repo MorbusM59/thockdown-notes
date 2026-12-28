@@ -1,65 +1,61 @@
-import { memoWithStableCallbacks } from '../shared/stableProps'
+import { memoWithStableCallbacks } from '@thockdown/interaction/stableProps'
 import { SCROLL_TRACK_EDGE_GAP_PX } from '@thockdown/interaction/scrollTrackGeometry';
 import { useBoxBevelImages } from '@thockdown/visualizer/shared/boxBevelStore';
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
-import { registerQuitParticipant } from '../shared/quitParticipants';
 import { createPortal } from 'react-dom';
 import { Annotation, Compartment, EditorState, EditorSelection, MapMode, Prec, RangeSetBuilder, Transaction, type ChangeSet, type TransactionSpec } from '@codemirror/state';
 import type { Extension } from '@codemirror/state';
 import { EditorView, Decoration, ViewPlugin, keymap, type DecorationSet, type ViewUpdate } from '@codemirror/view';
 import { defaultKeymap, historyKeymap, isolateHistory, selectAll as selectWholeDocument } from '@codemirror/commands';
-import { attachUndoHistory, createUndoHistoryScope, detachUndoHistory, readOnlyExtension, undoHistoryExtension } from '../editor/UndoHistoryScope';
-import { matchShortcut, type ShortcutId } from '../shared/keyboardShortcuts';
-import { buildTokenPresentation } from '../editor/MarkdownLineClassification';
-import { suppressNextPlainTypingSoundOnce, typingSoundManager } from '../sound/TypingSoundManager';
-import { typingTrail } from '../typingTrail/typingTrail';
-import { applyTextEdits, readTextEdits } from '../editor/textEdits';
-import { spellCheckExtension, textMovedByPadding } from '../spellCheck/spellCheckExtension';
+import { attachUndoHistory, createUndoHistoryScope, detachUndoHistory, readOnlyExtension, undoHistoryExtension } from './UndoHistoryScope';
+import { matchEditorShortcut, type EditorShortcutId } from './editorShortcuts';
+import { buildTokenPresentation } from './MarkdownLineClassification';
+import { typingTrail } from './typingTrail';
+import { applyTextEdits, readTextEdits } from './textEdits';
+import { NO_EDITOR_HOST, textMovedByPadding, type EditorHost } from './editorHost';
 import { liveStyleTarget } from '@thockdown/visualizer/shared/liveStyle';
 import { caretFaceOpacity, registerCaretFace } from '@thockdown/visualizer/shared/caretBlink';
 
-import { ARROW_KEY_VOICES, SHIFT_TAB_KEY_VOICE, TAB_KEY_VOICE } from '../sound/keyVoices';
-import { readSelectionRect, type SelectionRect } from '../editor/CaretRect';
-import { readSelectionLineRects } from '../editor/SelectionRects';
+import { readSelectionRect, type SelectionRect } from './CaretRect';
+import { readSelectionLineRects } from './SelectionRects';
 import { armHold, HOLD_CONFIRM_MS } from '@thockdown/interaction/holdTiming';
-import { isOffsetInFencedCodeBlock } from '../editor/MarkdownContext';
-import { isTableCellDragStart, resolveTableCellDrop, resolveTableSelectionStep } from '../editor/MarkdownTableTransforms';
-import { imageMarkdown, isImageFile } from '@thockdown/notes/images/images';
-import { droppedLibraryImage } from '../imageLibrary/imageLibraryStore';
-import { malformedImageTitlesOnLine, resolveImageSelectionStep } from '../editor/MarkdownImageTransforms';
+import { isOffsetInFencedCodeBlock } from './MarkdownContext';
+import { isTableCellDragStart, resolveTableCellDrop, resolveTableSelectionStep } from './MarkdownTableTransforms';
+import { imageMarkdown, isImageFile } from '../images/images';
+import { malformedImageTitlesOnLine, resolveImageSelectionStep } from './MarkdownImageTransforms';
 import { hasTravelledDragThreshold } from '@thockdown/interaction/pointerDrag';
 import { createRowWheel, fingerCoastMinGapMs } from '@thockdown/visualizer/scroll/rowWheel';
-import { appendWheelTrace, isWheelTraceOn } from '../scroll/wheelTrace';
+import { appendWheelTrace, isWheelTraceOn } from '@thockdown/interaction/wheelTrace';
 import { getWheelSpinEffectiveThresholdMs } from '@thockdown/visualizer/scroll/wheelSpin';
 import { beginFingerPan, moveFingerPan, releaseFingerPan, type FingerPan } from '@thockdown/visualizer/scroll/fingerPan';
 import { TOUCH_SLOP_PX } from '@thockdown/interaction/touchGesture';
-import { handWheelTo } from '../scroll/handWheelTo';
-import { createPageKeys, type PageKeys } from '../scroll/pageKeys';
-import { quantizeScrollTopToRow, scrollToQuantizedSmooth } from '../scroll/QuantizedSmoothScroll';
+import { handWheelTo } from '@thockdown/interaction/handWheelTo';
+import { createPageKeys, type PageKeys } from '@thockdown/interaction/pageKeys';
+import { quantizeScrollTopToRow, scrollToQuantizedSmooth } from '@thockdown/interaction/QuantizedSmoothScroll';
 import { cancelSmoothScroll, isSmoothScrollActive, onSmoothScrollArrival } from '@thockdown/interaction/smoothScrollRegistry';
-import { beginScrollTrackHold } from '../scroll/scrollTrackHold';
+import { beginScrollTrackHold } from '@thockdown/interaction/scrollTrackHold';
 import { countWrappedLines, resolveThumbLineRatio } from '@thockdown/interaction/scrollThumbMetrics';
-import { resolveCagedScrollTarget } from '../editor/CageMath';
-import { attachRowGridGuard, resolveRowGridCorrection, resolveRowGridDirection, type RowGridGuard } from '../editor/rowGridGuard';
-import { registerScrollBridge } from '@thockdown/notes/reader/scrollBridge';
+import { resolveCagedScrollTarget } from './CageMath';
+import { attachRowGridGuard, resolveRowGridCorrection, resolveRowGridDirection, type RowGridGuard } from './rowGridGuard';
+import { registerScrollBridge } from '../reader/scrollBridge';
 import { createThumbRubberBand } from '@thockdown/interaction/scrollThumbRubberBand';
-import { createTrackRightHold } from '../scroll/trackRightHold';
-import { boxMouseSelection, resolveBoxAtCoords } from '../editor/boxPointer';
-import { computeRightEdgeReservePx, quantizeThumbHeightToRows, resolveScrollColumnLeftPx, snapThumbSpanToRows } from '../scroll/immersiveScrollColumn';
+import { createTrackRightHold } from '@thockdown/interaction/trackRightHold';
+import { boxMouseSelection, resolveBoxAtCoords } from './boxPointer';
+import { computeRightEdgeReservePx, quantizeThumbHeightToRows, resolveScrollColumnLeftPx, snapThumbSpanToRows } from './immersiveScrollColumn';
 import { createCommittedThumbHeight } from '@thockdown/interaction/scrollThumbMetrics';
 import { sanitizeDocumentText, sanitizeForeignTextExtended } from '@thockdown/visualizer/shared/textSanitization';
-import { gridCellGuard } from '../editor/gridCellGuard';
-import { resolveScopeRange, isSameRange, type SelectionScope } from '../editor/ContractBridgeRangeUtils';
-import { computeMinimalTextReplacement } from '../editor/MinimalTextDiff';
-import { createTableOfContentsUpkeep } from '../editor/tableOfContentsUpkeep';
-import { caretSideAfterEdit } from '../editor/caretSideAfterEdit';
-import { rowEdgeKeymap } from '../editor/rowEdges';
-import type { TableOfContentsLevels } from '../editor/noteTableOfContents';
-import { createCanonicalTextFilter } from '../editor/CanonicalTextFilter';
-import type { EditorClickOutcome, EditorTransformResult } from '../editor/EditorContract';
-import { ScrollTransitionController } from '../editor/ScrollTransitionController';
-import type { ReviewFlagEntry, ReviewFlagRemap, ReviewFlagSeverity } from '../shared/reviewFlags';
-import { hashLineText, reviewFlagSeverityRank } from '../shared/reviewFlags';
+import { gridCellGuard } from './gridCellGuard';
+import { resolveScopeRange, isSameRange, type SelectionScope } from './ContractBridgeRangeUtils';
+import { computeMinimalTextReplacement } from './MinimalTextDiff';
+import { createTableOfContentsUpkeep } from './tableOfContentsUpkeep';
+import { caretSideAfterEdit } from './caretSideAfterEdit';
+import { rowEdgeKeymap } from './rowEdges';
+import type { TableOfContentsLevels } from './noteTableOfContents';
+import { createCanonicalTextFilter } from './CanonicalTextFilter';
+import type { EditorClickOutcome, EditorTransformResult } from './EditorContract';
+import { ScrollTransitionController } from './ScrollTransitionController';
+import type { ReviewFlagEntry, ReviewFlagRemap, ReviewFlagSeverity } from './reviewFlags';
+import { hashLineText, reviewFlagSeverityRank } from './reviewFlags';
 import type {
   EditorAdapter,
   EditorBindings,
@@ -69,15 +65,15 @@ import type {
   EditorTextChangeEvent,
   EditorViewportLines,
   EditorViewportState,
-} from '../editor/EditorContract';
-import { createDrawnValue, isSameRows } from '../shared/drawnValue';
+} from './EditorContract';
+import { createDrawnValue, isSameRows } from '@thockdown/interaction/drawnValue';
 import { BoundaryHandles } from './BoundaryHandles';
 import { EditorGutter } from './EditorGutter';
 import { EMPTY_GUTTER_LAYOUT, isSameGutterLayout, type GutterFlag, type GutterLayout, type LineLayoutRow } from './editorGutterLayout';
 import { SelectionBoxes, type HighlightRect } from './SelectionBoxes';
 import { SpeedReadingEditOverlay } from '../speedReading/SpeedReadingEditOverlay';
-import { inputLagLog, traceInputLag } from '@thockdown/notes/text/inputLagTrace';
-import { cageTraceLog } from '../editor/cageTrace';
+import { inputLagLog, traceInputLag } from '../text/inputLagTrace';
+import { cageTraceLog } from './cageTrace';
 
 /**
  * Phase 2, slice 1 of the CM6 migration spike (see
@@ -260,6 +256,8 @@ import { cageTraceLog } from '../editor/cageTrace';
  * identically and which this pass didn't touch.
  */
 export interface CM6EditorProps {
+  /** The app's services around the editor: one constant object per app, read when the editor mounts (editorHost.ts). */
+  host?: EditorHost;
   bindings?: EditorBindings;
   adapterRef?: React.MutableRefObject<EditorAdapter | null>;
   /**
@@ -302,7 +300,7 @@ export interface CM6EditorProps {
    * Which document the undo history belongs to; defaults to `noteId`. A
    * section passes a different key while it shows a Time Machine snapshot,
    * because the snapshot is a different document from the live note even
-   * though the note id is the same. See `editor/UndoHistoryScope.ts`.
+   * though the note id is the same. See `UndoHistoryScope.ts`.
    */
   historyKey?: string | null;
   /**
@@ -331,7 +329,7 @@ export interface CM6EditorProps {
   cellWidthPx?: number;
   editorReadOnly?: boolean;
   spellCheckEnabled?: boolean;
-  /** The heading levels of the note shown, for keeping its table of contents (editor/tableOfContentsUpkeep.ts); omitted, it is left alone. */
+  /** The heading levels of the note shown, for keeping its table of contents (tableOfContentsUpkeep.ts); omitted, it is left alone. */
   tableOfContentsLevels?: TableOfContentsLevels | null;
   // True once the editor font has loaded and glyph metrics (cellWidthPx,
   // glyphWidthPx) have been measured against the real font face -- same
@@ -356,7 +354,7 @@ export interface CM6EditorProps {
   showLineNumbers?: boolean;
   showReviewFlags?: boolean;
   // Immersive mode (App.tsx isImmersiveMode): the scroll track moves into the
-  // grid's last full box column -- see scroll/immersiveScrollColumn.ts.
+  // grid's last full box column -- see immersiveScrollColumn.ts.
   isImmersive?: boolean;
 }
 
@@ -590,7 +588,7 @@ const CARET_INSET_PX = 1;
  * for. Link and anchor are not here: those are App.tsx's (they open a
  * prompt rather than transform the text).
  */
-const MARKDOWN_SHORTCUTS: ReadonlyArray<readonly [ShortcutId, 'bold' | 'italic' | 'strikethrough' | 'heading-toggle' | 'unordered-list' | 'ordered-list']> = [
+const MARKDOWN_SHORTCUTS: ReadonlyArray<readonly [EditorShortcutId, 'bold' | 'italic' | 'strikethrough' | 'heading-toggle' | 'unordered-list' | 'ordered-list']> = [
   ['bold', 'bold'],
   ['italic', 'italic'],
   ['strikethrough', 'strikethrough'],
@@ -683,7 +681,7 @@ const quantizeToPhase = (value: number, unit: number, phase: number) => (
 
 /*
  * The right-edge reservation -- the review-flag column, and in immersive mode
- * the grid scrollbar's column -- is scroll/immersiveScrollColumn.ts's
+ * the grid scrollbar's column -- is immersiveScrollColumn.ts's
  * computeRightEdgeReservePx, a pure function called from TWO triggers: render,
  * and the resize-observer callback below, which applies it synchronously the
  * instant it measures a new scroller width. Applying
@@ -939,6 +937,7 @@ function readNoText(): string {
 }
 
 export const CM6Editor = memoWithStableCallbacks(function CM6Editor({
+  host: givenHost = NO_EDITOR_HOST,
   bindings,
   adapterRef,
   onSurfaceReady,
@@ -966,6 +965,7 @@ export const CM6Editor = memoWithStableCallbacks(function CM6Editor({
   showReviewFlags = false,
   isImmersive = false,
 }: CM6EditorProps) {
+  const [host] = useState(givenHost);
   const layerRef = useRef<HTMLDivElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<EditorView | null>(null);
@@ -988,8 +988,8 @@ export const CM6Editor = memoWithStableCallbacks(function CM6Editor({
   // One extension per editor, reused by every reconfigure: a compartment
   // handed an equal extension keeps its plugin rather than rebuilding it.
   const spellCheckExtensionRef = useRef<Extension | null>(null);
-  if (!spellCheckExtensionRef.current) {
-    spellCheckExtensionRef.current = spellCheckExtension({
+  if (!spellCheckExtensionRef.current && host.spellCheck) {
+    spellCheckExtensionRef.current = host.spellCheck({
       readGrid: () => ({ lineHeightPx: lineHeightPxRef.current, cellWidthPx: cellWidthPxRef.current }),
       host: () => spellOutlinesRef.current,
     });
@@ -1130,7 +1130,7 @@ export const CM6Editor = memoWithStableCallbacks(function CM6Editor({
   });
   // The typing trail's SOURCE: the caret's grid cell, all four 1px grid
   // lines, in the trail colour at the strength the next mark would start at
-  // (--typing-trail-source, typingTrail/typingTrail.ts). Placed with the caret.
+  // (--typing-trail-source, typingTrail.ts). Placed with the caret.
   const trailSourceElRef = useRef<HTMLDivElement | null>(null);
   const [trailSourceElLiveRef] = useState(() => {
     const live = liveStyleTarget(trailSourceElRef, ['--typing-trail-source']);
@@ -1140,7 +1140,7 @@ export const CM6Editor = memoWithStableCallbacks(function CM6Editor({
     };
   });
   /**
-   * The typing trail (typingTrail/typingTrail.ts): a clip box over the scroller
+   * The typing trail (typingTrail.ts): a clip box over the scroller
    * and, inside it, a layer moved by -scrollTop, so a box placed in SCROLL
    * coordinates stays on its cell however the view scrolls. Both are written
    * imperatively by updateCaret, and boxes are plain DOM appended per
@@ -1347,7 +1347,7 @@ export const CM6Editor = memoWithStableCallbacks(function CM6Editor({
     scrollTransitionControllerRef.current.registerProgrammaticScrollEvent(transitionId);
   }, []);
 
-  // This editor's page keys (scroll/pageKeys.ts), for the scrollbar's
+  // This editor's page keys (@thockdown/interaction/pageKeys.ts), for the scrollbar's
   // right-hold, which pages through the same press and release.
   const pageKeysRef = useRef<PageKeys | null>(null);
   const isEditScrollInteractionBlocked = useCallback(() => {
@@ -1517,7 +1517,7 @@ export const CM6Editor = memoWithStableCallbacks(function CM6Editor({
    * bridged-journey stretch both draw through here, so the two presentations
    * can never disagree about where the thumb is. The ordinary track moves its
    * thumb element; immersive mode's grid track colours whole rows instead
-   * (scroll/immersiveScrollColumn.ts), as two custom properties the painted
+   * (immersiveScrollColumn.ts), as two custom properties the painted
    * column's own background reads -- two style writes per frame, however long
    * the journey.
    */
@@ -1807,7 +1807,7 @@ export const CM6Editor = memoWithStableCallbacks(function CM6Editor({
   const reviewGutterFlagBoxWidthPx = showReviewFlags ? cellWidthPx : 0;
   // Immersive mode's grid scrollbar: the last full box column, over exactly
   // the whole rows the viewport shows -- the half row the grid opens with and
-  // the sliver it closes with stay out. See scroll/immersiveScrollColumn.ts.
+  // the sliver it closes with stay out. See immersiveScrollColumn.ts.
   const immersiveScrollColumnLeftPx = isImmersive && scrollerClientWidthPx > 0 && cellWidthPx > 0
     ? resolveScrollColumnLeftPx(reviewGutterRightLeftPx, cellWidthPx, showReviewFlags)
     : null;
@@ -2577,12 +2577,12 @@ export const CM6Editor = memoWithStableCallbacks(function CM6Editor({
       return flag?.lineNumber === remap.lineNumber && flag.lineHash === remap.lineHash;
     })) return;
     try {
-      const flags = await window.thockdownReviewFlags?.syncReviewFlags(noteId, remaps);
+      const flags = await host.reviewFlags?.()?.syncReviewFlags(noteId, remaps);
       if (flags && noteIdRef.current === noteId) commitReviewFlags(flags);
     } catch (error) {
       console.error('[review-flags] syncing flags after an edit failed', error);
     }
-  }, [commitReviewFlags]);
+  }, [commitReviewFlags, host]);
 
   const cancelReviewFlagSync = useCallback(() => {
     if (reviewFlagSyncTimeoutRef.current !== null) window.clearTimeout(reviewFlagSyncTimeoutRef.current);
@@ -2597,7 +2597,7 @@ export const CM6Editor = memoWithStableCallbacks(function CM6Editor({
   }, [cancelReviewFlagSync, runReviewFlagSync]);
 
   const quitName = useId();
-  useEffect(() => registerQuitParticipant(`review flags ${quitName}`, flushReviewFlagSync), [flushReviewFlagSync, quitName]);
+  useEffect(() => host.registerQuitParticipant?.(`review flags ${quitName}`, flushReviewFlagSync), [flushReviewFlagSync, host, quitName]);
 
   const scheduleReviewFlagSync = useCallback(() => {
     if (reviewFlagSyncTimeoutRef.current !== null) {
@@ -2625,7 +2625,7 @@ export const CM6Editor = memoWithStableCallbacks(function CM6Editor({
     const lineObj = view.state.doc.line(line);
     const existing = gutterLayout.read().flagsByLine.get(line);
     const nextSeverity: ReviewFlagSeverity = !existing || existing.severity === 'warning' ? 'review' : 'warning';
-    window.thockdownReviewFlags?.setReviewFlag(noteId, {
+    host.reviewFlags?.()?.setReviewFlag(noteId, {
       lineNumber: line,
       severity: nextSeverity,
       lineHash: hashLineText(lineObj.text),
@@ -2633,18 +2633,18 @@ export const CM6Editor = memoWithStableCallbacks(function CM6Editor({
       if (noteIdRef.current !== noteId) return;
       commitReviewFlags(flags, reviewFlagPositions(flags));
     }).catch((error) => console.error('[review-flags] setting a flag failed', error));
-  }, [commitReviewFlags, gutterLayout, reviewFlagPositions]);
+  }, [commitReviewFlags, gutterLayout, host, reviewFlagPositions]);
 
   /** The sole, deliberate clear-a-flag action -- distinct from the click-cycle above. */
   const handleGutterFlagContextMenu = useCallback((line: number, event: React.MouseEvent<HTMLDivElement>) => {
     event.preventDefault();
     const noteId = noteIdRef.current;
     if (!noteId) return;
-    window.thockdownReviewFlags?.clearReviewFlag(noteId, line).then((flags) => {
+    host.reviewFlags?.()?.clearReviewFlag(noteId, line).then((flags) => {
       if (noteIdRef.current !== noteId) return;
       commitReviewFlags(flags, reviewFlagPositions(flags));
     }).catch((error) => console.error('[review-flags] clearing a flag failed', error));
-  }, [commitReviewFlags, reviewFlagPositions]);
+  }, [commitReviewFlags, host, reviewFlagPositions]);
 
   /**
    * Jumps to the nearest flagged line above ('up') or below ('down') the
@@ -2841,7 +2841,7 @@ export const CM6Editor = memoWithStableCallbacks(function CM6Editor({
     // that reconcile system isn't here yet, clearCagedRefocusState() has
     // nothing to clear and is correctly omitted from the wheel handler
     // below (matching what it would be once ported: a no-op today).
-    // PageUp/PageDown, on the row grid (scroll/pageKeys.ts, shared with
+    // PageUp/PageDown, on the row grid (@thockdown/interaction/pageKeys.ts, shared with
     // every other scroller). One page is the caged middle's rows.
     // Created once the view exists, below.
     let pageKeys: PageKeys | null = null;
@@ -3454,7 +3454,7 @@ export const CM6Editor = memoWithStableCallbacks(function CM6Editor({
       EditorView.lineWrapping,
       readOnlyCompartmentRef.current.of(readOnlyExtension(editorReadOnly)),
       // Chromium's own spell checker is off for good (spellcheck="false"):
-      // the app checks spelling itself, spellCheck/spellCheckExtension.ts.
+      // spelling is checked by the app's own checker (editorHost.ts).
       EditorView.contentAttributes.of({ class: 'editor-text', spellcheck: 'false' }),
       spellCheckCompartmentRef.current.of(spellCheckEnabled && spellCheckExtensionRef.current ? spellCheckExtensionRef.current : []),
       gridCellGuardCompartmentRef.current.of(gridCellGuard({ family: fontFamily, sizePx: fontSizePx, ready: fontReady })),
@@ -3556,7 +3556,7 @@ export const CM6Editor = memoWithStableCallbacks(function CM6Editor({
       // convention, since that's a deliberate product choice, not a bug.
       Prec.highest(keymap.of([{
         any: (view, event) => {
-          if (matchShortcut(event, 'smartPaste')) {
+          if (matchEditorShortcut(event, 'smartPaste')) {
             smartPasteRequested = true;
           }
 
@@ -3564,7 +3564,7 @@ export const CM6Editor = memoWithStableCallbacks(function CM6Editor({
             pendingCageIntent = true;
           }
 
-          if (matchShortcut(event, 'tableMove')) {
+          if (matchEditorShortcut(event, 'tableMove')) {
             // Ctrl+Shift+Arrow is offered to the bindings first (in an image
             // it aligns or resizes it, in a table it moves the caret's row or
             // column); null leaves it to the default keymap's selection
@@ -3583,7 +3583,7 @@ export const CM6Editor = memoWithStableCallbacks(function CM6Editor({
             }
           }
 
-          if (matchShortcut(event, 'jumpVertical')) {
+          if (matchEditorShortcut(event, 'jumpVertical')) {
             // Ctrl+Up/Down jumps to the nearest flagged line off the top/
             // bottom of the currently rendered gutter range -- the keyboard
             // equivalent of clicking the gutter's own up/down-arrow flag
@@ -3614,17 +3614,8 @@ export const CM6Editor = memoWithStableCallbacks(function CM6Editor({
             // Same click sound/echo as ContractBridgePlugin.tsx's own
             // KEY_TAB_COMMAND handler -- played unconditionally like the
             // original, not gated on the transform actually changing
-            // anything. Suppress the generic text-change click that follows
-            // the tab transform, because the dedicated tab burst is already
-            // the intended sound for this keystroke.
-            suppressNextPlainTypingSoundOnce();
-            // The voice is NAMED, not spelled out here -- the escape-hold
-            // ring plays the same one for a menu arriving from outside, and
-            // two copies of these numbers is one of them getting tuned
-            // (src/sound/keyVoices.ts).
-            void typingSoundManager.playRandomClick(
-              event.shiftKey ? SHIFT_TAB_KEY_VOICE : TAB_KEY_VOICE,
-            );
+            // anything.
+            host.keySounds?.tab(event.shiftKey);
 
             // previousTextRef.current is guaranteed to already equal a fresh
             // view.state.doc.toString() here: this is a pre-commit handler
@@ -3654,9 +3645,9 @@ export const CM6Editor = memoWithStableCallbacks(function CM6Editor({
             return true;
           }
 
-          const backspaceModifier = matchShortcut(event, 'tableDeleteColumn') ? 'ctrl-shift'
-            : matchShortcut(event, 'tableEmptyCell') ? 'shift'
-            : matchShortcut(event, 'deleteWord') ? 'ctrl'
+          const backspaceModifier = matchEditorShortcut(event, 'tableDeleteColumn') ? 'ctrl-shift'
+            : matchEditorShortcut(event, 'tableEmptyCell') ? 'shift'
+            : matchEditorShortcut(event, 'deleteWord') ? 'ctrl'
             : null;
           if (backspaceModifier) {
             // Shift+Backspace, Ctrl+Backspace and Ctrl+Shift+Backspace,
@@ -3699,7 +3690,7 @@ export const CM6Editor = memoWithStableCallbacks(function CM6Editor({
 
           const shortcutCallback = bindingsRef.current?.onMarkdownShortcutTransform;
           if (shortcutCallback) {
-            const shortcut = MARKDOWN_SHORTCUTS.find(([id]) => matchShortcut(event, id))?.[1] ?? null;
+            const shortcut = MARKDOWN_SHORTCUTS.find(([id]) => matchEditorShortcut(event, id))?.[1] ?? null;
 
             if (shortcut) {
               // See the Tab handler above for why previousTextRef.current is
@@ -3731,7 +3722,7 @@ export const CM6Editor = memoWithStableCallbacks(function CM6Editor({
       EditorView.domEventObservers({
         keydown: (event, view) => {
           lastPhysicalKeyCodeRef.current = event.code;
-          // The typing trail (typingTrail/typingTrail.ts) hears every key
+          // The typing trail (typingTrail.ts) hears every key
           // typed into an editable note; a read-only one (the User Guide)
           // types nothing, and an IME composition is not keystrokes.
           if (!view.state.readOnly && !event.isComposing) {
@@ -3810,23 +3801,15 @@ export const CM6Editor = memoWithStableCallbacks(function CM6Editor({
             case 'ArrowRight':
             case 'ArrowUp':
             case 'ArrowDown':
-              // The TUNING is named (src/sound/keyVoices.ts) so the ring's
-              // dial, which is also moved by arrows, sounds like this one
-              // rather than like a second opinion about it. The keyId stays
-              // the locally computed one, which carries the modifiers:
-              // shift+arrow is a selection rather than a move and has always
-              // had its own sample pinned to `key:Shift:ArrowUp`.
-              void typingSoundManager.playRandomClick({ ...ARROW_KEY_VOICES[event.key], keyId });
+              // The keyId carries the modifiers: shift+arrow is a selection
+              // rather than a move and has always had its own sound.
+              host.keySounds?.arrow(event.key, keyId);
               break;
             case 'z':
-              if (event.ctrlKey || event.metaKey) {
-                void typingSoundManager.playRandomClick({ keyId, reverse: true, detune: -1200, gain: 0.7 });
-              }
+              if (event.ctrlKey || event.metaKey) host.keySounds?.undo(keyId);
               break;
             case 'y':
-              if (event.ctrlKey || event.metaKey) {
-                void typingSoundManager.playRandomClick({ keyId, detune: -1200, gain: 0.7 });
-              }
+              if (event.ctrlKey || event.metaKey) host.keySounds?.redo(keyId);
               break;
             default:
               break;
@@ -4021,7 +4004,7 @@ export const CM6Editor = memoWithStableCallbacks(function CM6Editor({
         // editor). Anything else dropped keeps CM6's handling.
         drop: (event, view) => {
           // An image card from the library: already stored, so only referenced.
-          const library = droppedLibraryImage(event.dataTransfer);
+          const library = host.droppedLibraryImage?.(event.dataTransfer);
           if (library) {
             event.preventDefault();
             if (view.state.readOnly) return true;
@@ -4301,7 +4284,7 @@ export const CM6Editor = memoWithStableCallbacks(function CM6Editor({
           selectionHead: head,
           selectionEmpty: view.state.selection.main.empty,
           // Which side of a wrap point the caret belongs to
-          // (editor/caretSideAfterEdit.ts); it has no DOM equivalent to read.
+          // (caretSideAfterEdit.ts); it has no DOM equivalent to read.
           selectionAssoc: view.state.selection.main.assoc,
           rowGridCorrectionCount: rowGridGuardRef.current?.correctionCount() ?? 0,
         };
@@ -4364,7 +4347,7 @@ export const CM6Editor = memoWithStableCallbacks(function CM6Editor({
     // precisely where a swallowed notch hides, and the `blocked` line has
     // already saved one session from mistaking a settle gate for a scroll
     // bug. Buffered as the Wheel log of Options > Debugging (last 400).
-    // Flag and buffer live in scroll/wheelTrace.ts: the render view runs the
+    // Flag and buffer live in @thockdown/interaction/wheelTrace.ts: the render view runs the
     // same feature through the same trace, and a gesture that crosses panes
     // has to read as one story.
     const wheelTraceOn = isWheelTraceOn;
@@ -4601,7 +4584,7 @@ export const CM6Editor = memoWithStableCallbacks(function CM6Editor({
         if (!isPrimaryPointerDown) return;
 
         const currentScrollTopPx = scroller.scrollTop;
-        // Same rule the general guard runs (editor/rowGridGuard.ts), asked
+        // Same rule the general guard runs (rowGridGuard.ts), asked
         // for directionally: this one is correcting a position the reader's
         // own drag is driving, and rounding to the nearest row would pull
         // back against it half the time.
@@ -4688,7 +4671,7 @@ export const CM6Editor = memoWithStableCallbacks(function CM6Editor({
       })
       : null;
 
-    // The general row-grid guard (editor/rowGridGuard.ts). Everything this
+    // The general row-grid guard (rowGridGuard.ts). Everything this
     // file writes to scrollTop is already quantized; this is the net for the
     // writes it does NOT make -- chiefly CM6 shifting scrollTop by an
     // arbitrary amount as its own height estimates firm up, which measured
@@ -5102,7 +5085,7 @@ export const CM6Editor = memoWithStableCallbacks(function CM6Editor({
     if (!noteId) return;
 
     let cancelled = false;
-    window.thockdownReviewFlags?.listReviewFlags(noteId).then((flags) => {
+    host.reviewFlags?.()?.listReviewFlags(noteId).then((flags) => {
       if (cancelled) return;
       const view = viewRef.current;
       const positions = new Map<number, number>();
@@ -5126,7 +5109,7 @@ export const CM6Editor = memoWithStableCallbacks(function CM6Editor({
     }).catch((error) => console.error('[review-flags] loading flags failed', error));
 
     return () => { cancelled = true; };
-  }, [noteId, commitReviewFlags]);
+  }, [noteId, commitReviewFlags, host]);
 
   // Boundary drag-handle global listeners -- ported from Editor.tsx's own
   // "Global Mouse listeners for Dragging" effect. Deliberately re-binds only
@@ -5240,7 +5223,7 @@ export const CM6Editor = memoWithStableCallbacks(function CM6Editor({
 
   // Right-click-and-hold on the track pages in the clicked direction for as
   // long as the button is held, exactly like holding PageUp/PageDown: it
-  // presses and releases this editor's page keys (scroll/pageKeys.ts)
+  // presses and releases this editor's page keys (@thockdown/interaction/pageKeys.ts)
   // directly. A synthesized key event would reach every other scroller
   // listening on the window.
   const [trackRightHold] = useState(() => createTrackRightHold({
@@ -5939,7 +5922,7 @@ export const CM6Editor = memoWithStableCallbacks(function CM6Editor({
           />
         </>
       )}
-      {/* Immersive mode's grid scrollbar -- see scroll/immersiveScrollColumn.ts.
+      {/* Immersive mode's grid scrollbar -- see immersiveScrollColumn.ts.
           Two elements over the same boxes: the painted column under the grid
           lines (zIndex 2, like the gutter), so it reads as boxes of the grid;
           and a transparent hit target above the text layer, which would
@@ -5994,7 +5977,7 @@ export const CM6Editor = memoWithStableCallbacks(function CM6Editor({
         <div ref={typingTrailLayerRef} style={{ position: 'absolute', top: 0, left: 0 }}>
           <div ref={typingTrailBoxesRef} style={{ position: 'absolute', top: 0, left: 0 }} />
           {/* Spell checking's outlines share the trail's scroll-following
-              layer (spellCheck/spellCheckExtension.ts). */}
+              layer (EditorHost.spellCheck, editorHost.ts). */}
           <div ref={spellOutlinesRef} style={{ position: 'absolute', top: 0, left: 0 }} />
         </div>
       </div>

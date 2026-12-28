@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { MutableRefObject } from 'react'
-import { isOffsetInFencedCodeBlock, resolveMarkdownSelectionContextIncremental, type InlineStateLineCache } from '../editor/MarkdownContext'
+import { isOffsetInFencedCodeBlock, resolveMarkdownSelectionContextIncremental, type InlineStateLineCache } from '@thockdown/notes/editor/MarkdownContext'
 import { isTableLine } from '@thockdown/notes/text/MarkdownTable'
-import { resolveTableToolbarTransform } from '../editor/MarkdownTableTransforms'
-import type { EditorSelectionState, EditorTextEdit, EditorTransformResult } from '../editor/EditorContract'
+import { resolveTableToolbarTransform } from '@thockdown/notes/editor/MarkdownTableTransforms'
+import type { EditorSelectionState, EditorTextEdit, EditorTransformResult } from '@thockdown/notes/editor/EditorContract'
 import {
   applyHeadingLevel,
   insertHorizontalRule as horizontalRuleTransform,
@@ -15,11 +15,11 @@ import {
   toggleWrappedMarker,
   type ListKind,
   type TextDecorationFormat,
-} from '../editor/ToolbarTransforms'
-import { hasSameFields, useUnchanged } from '../shared/stableProps'
+} from '@thockdown/notes/editor/ToolbarTransforms'
+import { hasSameFields, useUnchanged } from '@thockdown/interaction/stableProps'
 import type { DisplayedNoteSelection } from './useDisplayedNoteSelection'
 import { slugifyAnchorId } from '@thockdown/notes/text/tableOfContentsText'
-import { insertTableOfContentsBlock, noteHasTableOfContents, removeTableOfContents, type TableOfContentsLevels } from '../editor/noteTableOfContents'
+import { insertTableOfContentsBlock, noteHasTableOfContents, removeTableOfContents, type TableOfContentsLevels } from '@thockdown/notes/editor/noteTableOfContents'
 
 export interface UseMarkdownFormattingToolbarOptions {
   activeNoteId: string | null
@@ -38,7 +38,7 @@ export interface UseMarkdownFormattingToolbarOptions {
   getLinkTargetPrefill?: () => string
   /** Fired with the freshly-generated anchor id whenever applyAnchor sets one, so the caller can remember where it lives for later link prefills. */
   onAnchorCreated?: (anchorId: string) => void
-  /** The active note's title level and the level its table of contents is headed at (editor/noteTableOfContents.ts). */
+  /** The active note's title level and the level its table of contents is headed at (packages/notes/editor/noteTableOfContents.ts). */
   tableOfContentsLevels: TableOfContentsLevels
 }
 
@@ -88,7 +88,7 @@ function decorationFormats(bold: boolean, italic: boolean, strikethrough: boolea
  * The markdown formatting toolbar's logic (bold/italic/strikethrough,
  * headings, lists, checklist, blockquote, code, link, horizontal rule): which
  * formats the caret is in, and the buttons' actions, each a transform of
- * editor/ToolbarTransforms.ts applied to the note.
+ * packages/notes/editor/ToolbarTransforms.ts applied to the note.
  */
 export function useMarkdownFormattingToolbar({
   activeNoteId,

@@ -36,7 +36,7 @@ export interface RowWheelOptions {
   scrollRows: (rows: number, traceLabel: string) => boolean
   /** True while the surface may not scroll; a wheel then scrolls nothing and ends any coast. */
   isBlocked: () => boolean
-  /** An optional trace (scroll/wheelTrace.ts), read live. */
+  /** An optional trace (@thockdown/interaction/wheelTrace.ts), read live. */
   trace?: { isOn: () => boolean; append: (line: string) => void } | null
 }
 
@@ -266,7 +266,7 @@ export function attachRowFingerPan(surface: HTMLElement, wheel: RowWheel, scroll
 /**
  * The fastest a finger's coast may start, as the gap between rows (ms): one
  * row per row height at the speed a held PageDown reaches over a page of
- * `pagePx` (scroll/pageKeys.ts's release ramp), so a flick never sends a
+ * `pagePx` (@thockdown/interaction/pageKeys.ts's release ramp), so a flick never sends a
  * surface off faster than the reader's own top scroll speed.
  */
 export function fingerCoastMinGapMs(rowPx: number, pagePx: number): number {

@@ -1,6 +1,6 @@
 import { useEffect, useRef, type MutableRefObject } from 'react'
 import { useCanonicalScroller } from '../editorSection/useCanonicalScroller'
-import { handWheelTo } from '../scroll/handWheelTo'
+import { handWheelTo } from '@thockdown/interaction/handWheelTo'
 
 /**
  * The app's scrollbar (`.thockdown-scroll-rail`) for a scroll box that is

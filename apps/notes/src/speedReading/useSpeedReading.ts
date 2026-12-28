@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type MutableRefObject } from 'react'
-import type { EditorAdapter, EditorSelectionState } from '../editor/EditorContract'
+import type { EditorAdapter, EditorSelectionState } from '@thockdown/notes/editor/EditorContract'
 import { startSpeedReadingSession, type SpeedReadingSession } from '@thockdown/notes/speedReading/speedReadingSession'
 import { installSpeedReadingKeys } from './speedReadingKeys'
 

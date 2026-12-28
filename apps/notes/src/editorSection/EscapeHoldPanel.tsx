@@ -1,4 +1,4 @@
-import { memoWithStableCallbacks } from '../shared/stableProps'
+import { memoWithStableCallbacks } from '@thockdown/interaction/stableProps'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties, KeyboardEvent } from 'react'
 import { startHeldRepeat } from '@thockdown/interaction/heldRepeat'

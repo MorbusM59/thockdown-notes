@@ -3,16 +3,16 @@ import { isFoldMovingWithin, subscribeFoldSettled } from '@thockdown/interaction
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { MouseEvent, MutableRefObject, PointerEvent } from 'react'
 import type { PreviewDocumentPositionApi } from '@thockdown/notes/reader/useReaderPane'
-import { beginScrollTrackHold } from '../scroll/scrollTrackHold'
+import { beginScrollTrackHold } from '@thockdown/interaction/scrollTrackHold'
 import { readReaderBridgeStyle, prewarmScrollBridge, registerScrollBridge, type ScrollBridgeSurface } from '@thockdown/notes/reader/scrollBridge'
 import { createThumbRubberBand } from '@thockdown/interaction/scrollThumbRubberBand'
 import { subscribeBridgedJourneys } from '@thockdown/interaction/journeyAnnouncements'
-import { createTrackRightHold } from '../scroll/trackRightHold'
+import { createTrackRightHold } from '@thockdown/interaction/trackRightHold'
 import { createCommittedThumbHeight } from '@thockdown/interaction/scrollThumbMetrics'
 import { createContinuousWheel, type ContinuousWheel } from '../scroll/continuousWheel'
 import { borrowAutoScrollBehavior } from '@thockdown/interaction/scrollBehaviorLock'
 import { scrollToNonQuantizedSmooth } from '@thockdown/interaction/NonQuantizedSmoothScroll'
-import { createPageKeys, type PageKeys } from '../scroll/pageKeys'
+import { createPageKeys, type PageKeys } from '@thockdown/interaction/pageKeys'
 import { cancelSmoothScroll, isSmoothScrollActive, onSmoothScrollArrival } from '@thockdown/interaction/smoothScrollRegistry'
 import { clamp } from '@thockdown/interaction/clamp'
 import { syncTextureToScroll } from '@thockdown/interaction/scrollTexture'
@@ -81,7 +81,7 @@ export interface UseCanonicalScrollerOptions {
  * `documentPositionRef` and `bridgeHostRef`; a scroller without them is
  * driven by its pixels alone. The wheel and the page keys are the shared
  * drivers in scroll/ (continuousWheel.ts, pageKeys.ts), and the scrollbar's
- * right hold and rubber band are scroll/trackRightHold.ts and
+ * right hold and rubber band are @thockdown/interaction/trackRightHold.ts and
  * @thockdown/interaction/scrollThumbRubberBand.ts, which the editor's row-quantized
  * scrollbar uses too.
  *
@@ -546,7 +546,7 @@ export function useCanonicalScroller({
 
   // Right-click-and-hold on the track pages in the clicked direction for as
   // long as the button is held, exactly like holding PageUp/PageDown -- it's
-  // pressed through the same page keys (scroll/pageKeys.ts), published by the
+  // pressed through the same page keys (@thockdown/interaction/pageKeys.ts), published by the
   // key effect below. The track hold calls them directly rather than dispatching
   // a key on window: a window key would also reach every other scroller and
   // the editor, and would be refused here whenever this scroller does not
@@ -760,7 +760,7 @@ export function useCanonicalScroller({
   }, [isBlocked, stopWheelSpin])
 
   /**
-   * The page keys (scroll/pageKeys.ts): one page is 90% of the scroller's
+   * The page keys (@thockdown/interaction/pageKeys.ts): one page is 90% of the scroller's
    * height, written sub-pixel on the reader's own engine. A windowed
    * scroller's edge is the document's only where the window says so.
    */

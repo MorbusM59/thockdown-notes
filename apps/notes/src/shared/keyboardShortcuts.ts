@@ -1,8 +1,9 @@
 // Every keyboard shortcut the app binds, declared once.
 //
 // The handlers that act on a shortcut (App.tsx's window keydown, CM6Editor's
-// highest-precedence keymap) ask `matchShortcut` whether an event is one of
-// these declarations; the quick reference (`components/ShortcutReference.tsx`)
+// highest-precedence keymap) ask whether an event is one of these declarations
+// (the editor's own chords come from the shared editor's `editorShortcuts.ts`,
+// so they are the same in every app); the quick reference (`components/ShortcutReference.tsx`)
 // and the User Guide's shortcut table (`electron/help/helpGuideContent.ts`)
 // render the same declarations. A binding changed here therefore changes the
 // key that does it AND every place that tells the reader about it, and a
@@ -29,18 +30,10 @@
 // follow the platform, so those declarations say what a Mac reader presses
 // in `macChords`, and `meta` exists only to display them.
 
-/** One physical key combination. Absent modifiers must be UP. */
-export interface KeyChord {
-  /** `KeyboardEvent.key`; letters compare case-insensitively. */
-  key?: string
-  /** `KeyboardEvent.code`, for a key whose `key` changes with modifiers (Space). */
-  code?: string
-  ctrl?: true | 'or-meta'
-  /** Cmd. Display only -- see `macChords`. */
-  meta?: true
-  shift?: true
-  alt?: true
-}
+import { ARROWS_LR, ARROWS_UD, matchChord, withModifiers, type KeyChord, type KeyEventLike } from '@thockdown/interaction/shortcuts'
+import { EDITOR_SHORTCUTS } from '@thockdown/notes/editor/editorShortcuts'
+
+export type { KeyChord } from '@thockdown/interaction/shortcuts'
 
 /** How the chord is pressed, for the reader; a plain press when absent. */
 export type ShortcutPress = 'hold'
@@ -163,11 +156,6 @@ export const SHORTCUT_PANELS: readonly ShortcutPanel[] = [
   { title: 'Quick actions menu', icon: 'fa-solid fa-circle-notch', sections: [{ id: 'menu' }], inReference: false },
 ]
 
-const ARROWS_LR: readonly KeyChord[] = [{ key: 'ArrowLeft' }, { key: 'ArrowRight' }]
-const ARROWS_UD: readonly KeyChord[] = [{ key: 'ArrowUp' }, { key: 'ArrowDown' }]
-const withMods = (chords: readonly KeyChord[], mods: Omit<KeyChord, 'key' | 'code'>): KeyChord[] =>
-  chords.map((chord) => ({ ...chord, ...mods }))
-
 export const SHORTCUTS = {
   toggleView: { section: 'content', chords: [{ key: 'Escape' }], label: 'Edit / reader', matchedBy: 'escape-hold' },
   quickActions: { section: 'content', chords: [{ key: 'Escape' }], press: 'hold', label: 'Quick actions menu', matchedBy: 'escape-hold' },
@@ -189,10 +177,10 @@ export const SHORTCUTS = {
   visualizerSeekForward: { section: 'layout', chords: [{ key: 'ArrowRight' }], label: 'Seek forward / next song (visualizer)', matchedBy: 'visualizer-audio' },
   visualizerVolumeDown: { section: 'layout', chords: [{ key: 'ArrowDown' }], label: 'Lower music volume (visualizer)', matchedBy: 'visualizer-audio' },
   visualizerVolumeUp: { section: 'layout', chords: [{ key: 'ArrowUp' }], label: 'Raise music volume (visualizer)', matchedBy: 'visualizer-audio' },
-  switchSlot: { section: 'layout', chords: withMods(ARROWS_LR, { alt: true }), label: 'Previous / next slot' },
+  switchSlot: { section: 'layout', chords: withModifiers(ARROWS_LR, { alt: true }), label: 'Previous / next slot' },
   jumpVertical: {
     section: 'gutter',
-    chords: withMods(ARROWS_UD, { ctrl: true }),
+    chords: EDITOR_SHORTCUTS.jumpVertical,
     label: 'Nearest flagged line, else start / end',
   },
 
@@ -200,12 +188,12 @@ export const SHORTCUTS = {
   findReplace: { section: 'find', chords: [{ key: 'h', ctrl: true }], label: 'Find & replace' },
   replaceAll: { section: 'find', chords: [{ key: 'Enter', ctrl: true }], label: 'Replace all results' },
 
-  bold: { section: 'markdown', chords: [{ key: 'b', ctrl: true }], label: 'Bold' },
-  italic: { section: 'markdown', chords: [{ key: 'i', ctrl: true }], label: 'Italic' },
-  strikethrough: { section: 'markdown', chords: [{ key: 'x', ctrl: true, shift: true }], label: 'Strikethrough' },
-  heading: { section: 'markdown', chords: [{ key: 't', ctrl: true }], label: 'Cycle heading level' },
-  bulletedList: { section: 'markdown', chords: [{ key: 'u', ctrl: true }], label: 'Bulleted list' },
-  numberedList: { section: 'markdown', chords: [{ key: 'o', ctrl: true }], label: 'Numbered list' },
+  bold: { section: 'markdown', chords: EDITOR_SHORTCUTS.bold, label: 'Bold' },
+  italic: { section: 'markdown', chords: EDITOR_SHORTCUTS.italic, label: 'Italic' },
+  strikethrough: { section: 'markdown', chords: EDITOR_SHORTCUTS.strikethrough, label: 'Strikethrough' },
+  heading: { section: 'markdown', chords: EDITOR_SHORTCUTS.heading, label: 'Cycle heading level' },
+  bulletedList: { section: 'markdown', chords: EDITOR_SHORTCUTS.bulletedList, label: 'Bulleted list' },
+  numberedList: { section: 'markdown', chords: EDITOR_SHORTCUTS.numberedList, label: 'Numbered list' },
   link: { section: 'markdown', chords: [{ key: 'l', ctrl: true }], label: 'Link' },
   anchor: { section: 'markdown', chords: [{ key: 'l', ctrl: true, shift: true }], label: 'Anchor' },
 
@@ -214,12 +202,12 @@ export const SHORTCUTS = {
   // CodeMirror selects inside the editor; App.tsx takes the chord everywhere
   // else that is not a text field, for the active slot's note.
   selectAll: { section: 'native', chords: [{ key: 'a', ctrl: 'or-meta' }], label: 'Select the whole note' },
-  smartPaste: { section: 'native', chords: [{ key: 'v', ctrl: 'or-meta', shift: true }], label: 'Smart paste' },
+  smartPaste: { section: 'native', chords: EDITOR_SHORTCUTS.smartPaste, label: 'Smart paste' },
   // CodeMirror deletes the word; CM6Editor only offers this chord to a
   // table first (at the start of a cell it takes the previous cell's word).
   deleteWord: {
     section: 'native',
-    chords: [{ key: 'Backspace', ctrl: true }],
+    chords: EDITOR_SHORTCUTS.deleteWord,
     macChords: [{ key: 'Backspace', alt: true }],
     label: 'Delete previous word',
   },
@@ -231,12 +219,12 @@ export const SHORTCUTS = {
   // ALTERNATIVES for the same action, and Shift+Tab is not another Tab.
   tableNextCell: { section: 'tables', chords: [{ key: 'Tab' }], label: 'Next cell', matchedBy: 'codemirror' },
   tablePreviousCell: { section: 'tables', chords: [{ key: 'Tab', shift: true }], label: 'Previous cell', matchedBy: 'codemirror' },
-  tableEmptyCell: { section: 'tables', chords: [{ key: 'Backspace', shift: true }], label: 'Empty the cell' },
-  tableDeleteColumn: { section: 'tables', chords: [{ key: 'Backspace', ctrl: true, shift: true }], label: 'Delete the column' },
-  tableMove: { section: 'tables', chords: withMods([...ARROWS_LR, ...ARROWS_UD], { ctrl: true, shift: true }), label: 'Move row / column' },
+  tableEmptyCell: { section: 'tables', chords: EDITOR_SHORTCUTS.tableEmptyCell, label: 'Empty the cell' },
+  tableDeleteColumn: { section: 'tables', chords: EDITOR_SHORTCUTS.tableDeleteColumn, label: 'Delete the column' },
+  tableMove: { section: 'tables', chords: EDITOR_SHORTCUTS.tableMove, label: 'Move row / column' },
   tableLineBreak: { section: 'tables', chords: [{ key: 'Enter', shift: true }], label: 'Line break inside a row', matchedBy: 'codemirror' },
-  imageAlign: { section: 'images', chords: withMods(ARROWS_LR, { ctrl: true, shift: true }), label: 'Align left / center / right', matchedBy: 'table-keys' },
-  imageResize: { section: 'images', chords: withMods(ARROWS_UD, { ctrl: true, shift: true }), label: 'Grow / shrink', matchedBy: 'table-keys' },
+  imageAlign: { section: 'images', chords: withModifiers(ARROWS_LR, { ctrl: true, shift: true }), label: 'Align left / center / right', matchedBy: 'table-keys' },
+  imageResize: { section: 'images', chords: withModifiers(ARROWS_UD, { ctrl: true, shift: true }), label: 'Grow / shrink', matchedBy: 'table-keys' },
   imageClearLayout: { section: 'images', chords: [{ key: 'Backspace', shift: true }], label: 'Clear size and alignment', matchedBy: 'table-keys' },
 
   speedReading: { section: 'speedReading', chords: [{ key: 'F9' }], label: 'Speed reading on / off' },
@@ -259,37 +247,13 @@ export const SHORTCUTS = {
 
 export type ShortcutId = keyof typeof SHORTCUTS
 
-/** The keyboard facts a chord is matched against -- a `KeyboardEvent` satisfies it. */
-export interface KeyEventLike {
-  key: string
-  code?: string
-  ctrlKey: boolean
-  shiftKey: boolean
-  altKey: boolean
-  metaKey: boolean
-}
-
-function chordMatches(chord: KeyChord, event: KeyEventLike): boolean {
-  if (chord.code !== undefined && event.code !== chord.code) return false
-  if (chord.key !== undefined && event.key.toLowerCase() !== chord.key.toLowerCase()) return false
-  const ctrlOk = chord.ctrl === 'or-meta'
-    ? (event.ctrlKey || event.metaKey)
-    : event.ctrlKey === Boolean(chord.ctrl) && !event.metaKey
-  if (!ctrlOk) return false
-  if (event.shiftKey !== Boolean(chord.shift)) return false
-  return event.altKey === Boolean(chord.alt)
-}
-
 /**
  * Whether `event` is one of the shortcut's chords. Returns the chord that
  * matched, so a declaration with several (Alt+Left and Alt+Right) still
  * tells its handler which one was pressed.
  */
 export function matchShortcut(event: KeyEventLike, id: ShortcutId): KeyChord | null {
-  for (const chord of SHORTCUTS[id].chords as readonly KeyChord[]) {
-    if (chordMatches(chord, event)) return chord
-  }
-  return null
+  return matchChord(event, SHORTCUTS[id].chords)
 }
 
 const KEY_NAMES: Record<string, string> = {

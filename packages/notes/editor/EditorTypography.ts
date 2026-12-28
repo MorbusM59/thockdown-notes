@@ -1,4 +1,4 @@
-import { TEXT_LINE_HEIGHT, TEXT_SIZE_PX } from '@thockdown/notes/reader/readerFont';
+import { TEXT_LINE_HEIGHT, TEXT_SIZE_PX } from '../reader/readerFont';
 import { monoFontFamily, type MonoFontKey } from '@thockdown/visualizer/visualizer/visualizerFonts';
 
 export type EditorRuntimeMetrics = {

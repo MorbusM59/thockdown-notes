@@ -243,7 +243,7 @@ export interface EditorCapabilityMap {
 }
 
 // This is the stable contract app modules integrate against. CM6Editor.tsx
-// (src/components/CM6Editor.tsx) is the sole implementation as of 0.5.4's
+// (CM6Editor.tsx) is the sole implementation as of 0.5.4's
 // CM6 migration -- the prior Lexical-backed Editor.tsx and its rollback
 // path were removed once CM6 was confirmed production-ready (see
 // docs/document-scale-performance-philosophy.md and

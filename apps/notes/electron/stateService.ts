@@ -23,7 +23,7 @@ import { sanitizeEqCurve } from '@thockdown/visualizer/shared/musicEqCurve';
 import { sanitizeSoundstagePreferences } from '@thockdown/visualizer/shared/soundstages';
 import { sanitizeKeystrokeSoundPreferences } from '../src/shared/keystrokeSounds';
 import { resetMenuWithPreservedPresets } from '../src/shared/appStateReset';
-import { DEFAULT_TYPING_TRAIL_SETTINGS, sanitizeTypingTrailSettings } from '../src/shared/typingTrailSettings';
+import { DEFAULT_TYPING_TRAIL_SETTINGS, sanitizeTypingTrailSettings } from '@thockdown/notes/editor/typingTrailSettings';
 import { sanitizeVisualizerFont } from '@thockdown/visualizer/shared/visualizerFont';
 import { sanitizeVisualizer, withGridBeatOff } from '@thockdown/look/visualizer';
 import { sanitizeVisualizerPresetPreferences } from '@thockdown/visualizer/shared/visualizerPresets';

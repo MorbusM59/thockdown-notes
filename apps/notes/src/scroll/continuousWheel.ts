@@ -31,7 +31,7 @@ import { writeScrollTop } from '@thockdown/interaction/scrollWrites'
 import { createWheelNotchState, resolveWheelEventUnits } from '@thockdown/interaction/wheelNotch'
 import { getWheelStepLines } from '@thockdown/visualizer/scroll/wheelStep'
 import { createSidewaysWheel } from './sidewaysScroll'
-import { appendWheelTrace, isWheelTraceOn } from './wheelTrace'
+import { appendWheelTrace, isWheelTraceOn } from '@thockdown/interaction/wheelTrace'
 import {
   cancelWheelSpin,
   createWheelSpinState,

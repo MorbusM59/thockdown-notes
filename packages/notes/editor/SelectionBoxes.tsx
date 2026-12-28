@@ -1,4 +1,4 @@
-import { useDrawnValue, type DrawnValue } from '../shared/drawnValue';
+import { useDrawnValue, type DrawnValue } from '@thockdown/interaction/drawnValue';
 
 /** A stretch of one visual row, in the editor's overlay layer. */
 export interface HighlightRect {

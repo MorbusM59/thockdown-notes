@@ -1,7 +1,7 @@
 import { encodeTooltip } from '@thockdown/interaction/tooltipContent'
 import { useLayoutEffect, useRef, useState } from 'react'
 import type { RefObject } from 'react'
-import { memoWithStableCallbacks } from '../shared/stableProps'
+import { memoWithStableCallbacks } from '@thockdown/interaction/stableProps'
 import type { UseMarkdownFormattingToolbarResult } from '../editorSection/useMarkdownFormattingToolbar'
 
 /**

@@ -8,7 +8,7 @@ import {
   resolveMarkdownSelectionContextIncremental,
   type InlineStateLineCache,
 } from './MarkdownContext'
-import { normalizeInternalText } from '@thockdown/notes/text/TextPolicy'
+import { normalizeInternalText } from '../text/TextPolicy'
 
 function collapsedSelection(offset: number): EditorSelectionState {
   return {

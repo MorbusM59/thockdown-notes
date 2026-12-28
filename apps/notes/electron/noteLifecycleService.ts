@@ -25,7 +25,7 @@ import type {
 import { leadLineOf } from '../src/shared/tabLabels';
 import { sanitizeDocumentText, sanitizedFirstLine, truncateTitle, type CanonicalText } from '@thockdown/visualizer/shared/textSanitization';
 import { computeHeadingAnchors, formatHeadingAnchorFragment, formatOutlineEntryLine, formatOutlineRootTitleLine, parseMarkdownHeading, stripMarkdownInlineFormatting } from '@thockdown/notes/text/tableOfContentsText';
-import { normalizeChapterHeadings } from '../src/shared/markdownHeadings';
+import { normalizeChapterHeadings } from '@thockdown/notes/text/markdownHeadings';
 import { assembleOpenItemsText, buildOpenItemsGroupMarkdown, checklistStateChanged, mayHoldChecklist, type OpenItemsGroup, parseOpenItemsGroups, toggleChecklistItem, type OpenItemSource } from '@thockdown/notes/text/openItemsText';
 import { resolveIdentityLabel } from '../src/shared/tabLabels';
 import { isSealedNoteId } from '../src/shared/helpGuide';
@@ -450,7 +450,7 @@ export class NoteLifecycleService {
 
     const lines = ['# Table of Contents', '', formatOutlineRootTitleLine(parentRecord.title || 'Untitled', parentHref)];
     // Nested by level relative to the shallowest heading present, same
-    // formula outlineLines (src/editor/noteTableOfContents.ts)
+    // formula outlineLines (packages/notes/editor/noteTableOfContents.ts)
     // already uses for its own single-note TOC -- a flat depth-0 list here
     // regardless of a heading's own level (### under ##, #### under ###, ...)
     // was the bug: every heading rendered flush no matter how deeply nested
