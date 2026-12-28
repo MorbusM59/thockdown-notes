@@ -2,13 +2,14 @@
  * The visualizer's display switches (MainActivity, DisplayPlugin): the x n
  * mode -- the whole page drawn at 1/n of the screen's resolution and scaled
  * up n times, so everything is n times larger and costs n squared less to
- * draw, applied only while the visualizer is open. Native only; in a
- * browser it does not exist. The visualizer's orientation is not here: the
+ * draw, applied only while the visualizer is open -- the system's bars
+ * hidden for a page that has the whole screen, and the screen kept on.
+ * Native only; in a browser none of it exists. The visualizer's orientation is not here: the
  * page turns its own root (screenFrame.ts) and the activity is always
  * portrait.
  *
  * WHAT IS SHOWN is changed in one place only, `useDisplayMode.ts`, which
- * runs every change (visualizer in or out, double on or off) as one fixed
+ * runs every change (whole screen or not, double on or off) as one fixed
  * sequence; nothing else calls `setDisplayMode`.
  */
 import { Capacitor, registerPlugin } from '@capacitor/core'
@@ -26,18 +27,24 @@ export interface DisplayApplied {
 }
 
 interface DisplayPlugin {
-  setMode(options: { visualizer: boolean, scale: number }): Promise<DisplayApplied>
+  setMode(options: { fullScreen: boolean, scale: number }): Promise<DisplayApplied>
   ready(): Promise<void>
+  keepAwake(options: { on: boolean }): Promise<void>
 }
 
 const plugin = Capacitor.isNativePlatform() ? registerPlugin<DisplayPlugin>('Display') : null
 
-/** Freezes the screen if the scale changes, then applies the visualizer's open state and the WebView's size and scale. */
-export async function setDisplayMode(visualizer: boolean, scale: number): Promise<DisplayApplied> {
-  return plugin ? plugin.setMode({ visualizer, scale }) : { scale: MIN_DISPLAY_SCALE, width: -1 }
+/** Freezes the screen if the scale changes, then shows or hides the system's bars and applies the WebView's size and scale. */
+export async function setDisplayMode(fullScreen: boolean, scale: number): Promise<DisplayApplied> {
+  return plugin ? plugin.setMode({ fullScreen, scale }) : { scale: MIN_DISPLAY_SCALE, width: -1 }
 }
 
 /** The page has drawn what the new mode shows: the frozen copy goes in the frame the WebView first draws it. */
 export async function revealDisplay(): Promise<void> {
   if (plugin) await plugin.ready()
+}
+
+/** Keeps the screen on while the page is watched and not touched (speed reading). */
+export async function keepScreenAwake(on: boolean): Promise<void> {
+  if (plugin) await plugin.keepAwake({ on })
 }

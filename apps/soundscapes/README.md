@@ -366,10 +366,14 @@ app, and a folder counts as one.
   has no room for a whole line left out by a `clip-path`. A page is worked out
   when it is shown, from where it starts; there are no page numbers, since a
   book is never laid out whole. `pageTouch.ts` is its fingers.
+- FULL SCREEN goes through `useDisplayMode.ts` like the visualizer, and
+  Android's bars are hidden the same way; the dock then lies over the text,
+  which does not move, while a tap in the middle has it shown.
 - `noteFiles.ts` is what a platform must supply; `nativeNotes.ts` and
   `NotesPlugin.java` supply it here.
 - `node apps/notes/scripts/perf/verifyPhoneNotes.mjs` works the whole tab with
-  fingers in a browser, over files of its own.
+  fingers in a browser, over files of its own, and `verifyPhoneBook.mjs` reads
+  a book in it.
 
 ## Help
 The help button (Master row, third) puts the page in HELP MODE: under every

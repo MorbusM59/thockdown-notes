@@ -12,6 +12,7 @@ import android.os.Bundle;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.WindowManager;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import androidx.core.content.ContextCompat;
@@ -47,7 +48,7 @@ public class MainActivity extends BridgeActivity {
     static final int MIN_DISPLAY_SCALE = 1;
     static final int MAX_DISPLAY_SCALE = 2;
     /**
-     * The visualizer's x n mode (applied only while it is open): the WebView is laid out at 1/n of its parent and drawn n
+     * The visualizer's x n mode (1 whenever anything else is shown): the WebView is laid out at 1/n of its parent and drawn n
      * times larger, into a hardware layer of its own size. The page sees a
      * screen n times smaller, so everything on it is n times larger and
      * there are n squared fewer pixels to draw: every filter, mask and
@@ -63,7 +64,7 @@ public class MainActivity extends BridgeActivity {
      * root with CSS for a turned visualizer (packages/interaction/screenFrame.ts)
      * and keeps that choice itself, so Android never rotates the window.
      */
-    private boolean visualizerOpen = false;
+    private boolean fullScreen = false;
     /** The x n mode the WebView is laid out for now (applyDisplayScale). */
     private int appliedScale = MIN_DISPLAY_SCALE;
     /**
@@ -165,29 +166,37 @@ public class MainActivity extends BridgeActivity {
 
     /**
      * What the page shows next (src/useDisplayMode.ts, the one caller): the
-     * visualizer open or not, and its x n mode. `applied` receives the
+     * whole screen or not, and the x n mode. `applied` receives the
      * WebView's new width in pixels when the scale changed under a frozen
      * copy of the screen, -1 when the scale did not change.
      */
-    void setMode(boolean visualizer, int scale, IntConsumer applied) {
+    void setMode(boolean wholeScreen, int scale, IntConsumer applied) {
         runOnUiThread(() -> {
-            visualizerOpen = visualizer;
+            fullScreen = wholeScreen;
             displayScale = scale;
             applySystemBars();
             applyDisplayScale(applied);
         });
     }
 
+    /** Keeps the screen on while the app is in front, for a page that is watched and not touched. */
+    void keepAwake(boolean on) {
+        runOnUiThread(() -> {
+            if (on) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+            else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        });
+    }
+
     /**
-     * The visualizer is the whole screen: the status bar and the navigation
-     * bar are hidden while it is open. A swipe in from the screen's edge
-     * brings them back over the scene for a moment, and the system hides
+     * The visualizer and a note read full screen have the whole screen: the
+     * status bar and the navigation bar are hidden meanwhile. A swipe in from the screen's edge
+     * brings them back over the page for a moment, and the system hides
      * them again on its own (Android's immersive mode; how long they stay is
      * the system's, not the app's to set).
      */
     private void applySystemBars() {
         WindowInsetsControllerCompat bars = WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
-        if (visualizerOpen) {
+        if (fullScreen) {
             bars.setSystemBarsBehavior(WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
             bars.hide(WindowInsetsCompat.Type.systemBars());
         } else {
@@ -205,8 +214,7 @@ public class MainActivity extends BridgeActivity {
     private void applyDisplayScale(IntConsumer applied) {
         View webView = getBridge().getWebView();
         View parent = (View) webView.getParent();
-        // Only the visualizer is drawn at x n; the rest of the app always at x1.
-        int n = visualizerOpen ? displayScale : MIN_DISPLAY_SCALE;
+        int n = displayScale;
         int width = parent.getWidth();
         int height = parent.getHeight();
         if (applied == null || n == appliedScale || width == 0 || height == 0) {
@@ -228,7 +236,7 @@ public class MainActivity extends BridgeActivity {
         parent.getLocationInWindow(at);
         PixelCopy.request(getWindow(), new android.graphics.Rect(at[0], at[1], at[0] + width, at[1] + height), shot, (result) -> {
             // The mode may have moved on while the copy was taken: apply whatever is current.
-            int now = visualizerOpen ? displayScale : MIN_DISPLAY_SCALE;
+            int now = displayScale;
             trace("screen copied (" + (result == PixelCopy.SUCCESS ? "ok" : "FAILED " + result) + "), applying x" + now);
             if (result == PixelCopy.SUCCESS) {
                 ImageView cover = new ImageView(this);
