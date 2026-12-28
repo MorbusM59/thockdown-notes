@@ -78,3 +78,66 @@ export function sanitizeReaderPlace(stored: unknown): ReaderPlace | null {
   if (typeof line !== 'number' || !Number.isInteger(line) || line < 0) return null
   return { line, into: typeof into === 'number' && Number.isFinite(into) ? into : 0 }
 }
+
+/** The source of the element the place's line is in: from its line to the blank line or heading that ends it. */
+function sourceSpan(text: string, line: number): { start: number; end: number } {
+  let start = 0
+  for (let at = 0; at < line; at += 1) {
+    const next = text.indexOf('\n', start)
+    if (next < 0) return { start: text.length, end: text.length }
+    start = next + 1
+  }
+  return { start, end: spanEnd(text, start) }
+}
+
+const HEADING_AT = /#{1,6}[ \t]/y
+const BLANK_AT = /[ \t]*(?:\n|$)/y
+const matchesAt = (pattern: RegExp, text: string, at: number) => {
+  pattern.lastIndex = at
+  return pattern.test(text)
+}
+
+function spanEnd(text: string, start: number): number {
+  const isHeading = matchesAt(HEADING_AT, text, start)
+  for (let next = text.indexOf('\n', start); next >= 0; next = text.indexOf('\n', next + 1)) {
+    if (isHeading || matchesAt(HEADING_AT, text, next + 1) || matchesAt(BLANK_AT, text, next + 1)) return next
+  }
+  return text.length
+}
+
+/** Where in the note's source `place` is, as near as the share of its element says. */
+export function offsetOfPlace(text: string, { line, into }: ReaderPlace): number {
+  const { start, end } = sourceSpan(text, line)
+  return Math.round(start + Math.max(0, Math.min(1, into)) * (end - start))
+}
+
+/** The place of a source offset: the other way round. */
+export function placeOfOffset(text: string, offset: number): ReaderPlace {
+  const place = { line: 0, into: 0 }
+  let line = 0
+  let end = -1
+  for (let start = 0; start <= offset;) {
+    // A line that is not blank and past the last element's end begins another.
+    const next = text.indexOf('\n', start)
+    if (start > end && !matchesAt(BLANK_AT, text, start)) {
+      end = spanEnd(text, start)
+      place.line = line
+      place.into = end > start ? Math.min(1, (offset - start) / (end - start)) : 0
+    }
+    if (next < 0) break
+    start = next + 1
+    line += 1
+  }
+  return place
+}
+
+/**
+ * Where in the source the text at the TOP of the pane is: the place is taken
+ * a line below it (`RESTORE_OFFSET_LINES`), and reading on starts at the top.
+ */
+export function captureTopOffset(pane: HTMLElement, text: string): number {
+  const at = readElementAtPlace(pane)
+  if (!at) return 0
+  const height = at.bottom - at.top
+  return offsetOfPlace(text, { line: at.line, into: height > 0 ? -at.top / height : 0 })
+}

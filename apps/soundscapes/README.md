@@ -373,7 +373,11 @@ app, and a folder counts as one.
   only the native side still knows (`MainActivity.navigationBarPx`).
 - SPEED READING is the desktop's engine (`packages/notes/speedReading`): the
   page glides by itself, and a finger on the text holds it, for as long as it
-  stays and through a swipe. The mode is `noteStore.ts`'s `speedReading`, the
+  stays and through a swipe; or a few words at a time stand in one row
+  (`SpeedReadingRow.tsx`), and a finger held there reads on. In one row the page
+  behind stands where it was left, and the place is the words' own, kept as a
+  line of the note and a share of its element (`readerPlace.ts`'s
+  `placeOfOffset`), where the page is put afterwards. The mode is `noteStore.ts`'s `speedReading`, the
   session `MobileReader.tsx`'s, started once the note stands at its place.
   Previous and next then change the pace. The screen is kept on
   (`keepScreenAwake`) until the page has stood still for two minutes.

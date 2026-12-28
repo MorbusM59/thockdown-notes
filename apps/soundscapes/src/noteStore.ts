@@ -52,6 +52,8 @@ export interface NotesState {
   pageEdges: PageEdges | null
   /** Whether the open note is speed read, in place of either; over when the note is closed. */
   speedReading: boolean
+  /** Speed reading shows a few words at a time in one row, rather than the page gliding. */
+  speedInRow: boolean
   /** The picked folders being read for the first time. */
   reading: readonly string[]
   /** The group unfolded in the list, which its dock acts on (`NoteGroup.key`). */
@@ -66,6 +68,7 @@ const OPEN_KEY = 'thockdown:open-note'
 const FONT_KEY = 'thockdown:reader-font'
 const PAGED_KEY = 'thockdown:reader-paged'
 const SPEED_READING_KEY = 'thockdown:speed-reading'
+const SPEED_IN_ROW_KEY = 'thockdown:speed-reading-in-row'
 
 function load(key: string): unknown {
   try {
@@ -104,6 +107,7 @@ let state: NotesState = {
   paged: load(PAGED_KEY) === true,
   pageEdges: null,
   speedReading: false,
+  speedInRow: load(SPEED_IN_ROW_KEY) === true,
   reading: [],
   openGroup: reopened?.group.key ?? (library.folders.length === 1 ? library.folders[0].uri : null),
   notice: null,
@@ -118,6 +122,7 @@ function publish(change: Partial<NotesState>): void {
   if (state.open?.id !== before.open?.id) store(OPEN_KEY, state.open?.id ?? null)
   if (state.font !== before.font) store(FONT_KEY, state.font)
   if (state.paged !== before.paged) store(PAGED_KEY, state.paged)
+  if (state.speedInRow !== before.speedInRow) store(SPEED_IN_ROW_KEY, state.speedInRow)
   for (const listener of listeners) listener()
 }
 
@@ -422,6 +427,8 @@ export function stepChapter(direction: 1 | -1): void {
 export const turnPage = (direction: 1 | -1): void => page?.turn(direction)
 
 export const setSpeedReading = (speedReading: boolean): void => publish({ speedReading })
+
+export const setSpeedInRow = (speedInRow: boolean): void => publish({ speedInRow })
 
 export const changePace = (direction: 1 | -1 | null): void => page?.changePace(direction)
 

@@ -34,6 +34,7 @@ import { EditPacer } from './speedReadingPace'
 import {
   clampWpm,
   SPEED_READING_LETTERS_PER_WORD,
+  SPEED_READING_ROW_WIDTH_MIN,
   SPEED_READING_WPM_MAX,
   SPEED_READING_WPM_MIN,
   SPEED_READING_WPM_STEP,
@@ -181,11 +182,13 @@ function measuredDensity(scroller: HTMLElement): number | null {
 export function startSpeedReadingSession(
   target: SpeedReadingSessionTarget,
   handlers: SpeedReadingSessionHandlers,
+  /** The most letters the edit view's row has room for, where that may be fewer than the reader asked for. */
+  roomInRow = Number.POSITIVE_INFINITY,
 ): SpeedReadingSession | null {
   const startSettings = getSpeedReadingSettings()
   const wpmKey = target.view === 'edit' ? 'editWpm' : 'renderWpm'
   let wpm = startSettings[wpmKey]
-  const widthBoxes = startSettings.rowWidth
+  const widthBoxes = Math.max(SPEED_READING_ROW_WIDTH_MIN, Math.min(startSettings.rowWidth, roomInRow))
   const curve = (): SpeedCurve => {
     const s = getSpeedReadingSettings()
     return { ramp: s.curveRamp, shape: s.curveShape, speedSec: s.curveSpeedSec }

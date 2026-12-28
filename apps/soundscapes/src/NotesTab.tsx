@@ -16,7 +16,7 @@ import { formatClock } from '@thockdown/notes/speedReading/speedReadingPace'
 import { getSpeedReadingDisplay, getSpeedReadingSettings, subscribeSpeedReadingDisplay } from '@thockdown/notes/speedReading/speedReadingStore'
 import { HelpSection } from './HelpSection'
 import { findNote, SINGLE_FILES, type NoteEntry, type NoteGroup } from './noteLibrary'
-import { addNoteFiles, addNoteFolder, changePace, closeNote, dismissNotesNotice, goToLine, hasChapters, openNote, removeNoteGroup, setOpenNoteGroup, setPaged, setReaderFont, setSpeedReading, stepChapter, turnPage, useNoteGroups, useNotes } from './noteStore'
+import { addNoteFiles, addNoteFolder, changePace, closeNote, dismissNotesNotice, goToLine, hasChapters, openNote, removeNoteGroup, setOpenNoteGroup, setPaged, setReaderFont, setSpeedInRow, setSpeedReading, stepChapter, turnPage, useNoteGroups, useNotes } from './noteStore'
 
 // ---- The list ----
 
@@ -189,11 +189,12 @@ export function NoteContents({ onPick }: { onPick: () => void }) {
 }
 
 /** Words per minute | time left, in place of the note's name while it is speed read. */
-function PaceReadout() {
+function PaceReadout({ inRow }: { inRow: boolean }) {
   const display = useSyncExternalStore(subscribeSpeedReadingDisplay, getSpeedReadingDisplay)
+  const settings = getSpeedReadingSettings()
   return (
     <div className="options-curve-cell options-curve-display mobile-reader-name">
-      <span className="options-dock-entry-title">{`${display?.wpm ?? getSpeedReadingSettings().renderWpm}${display ? ` | ${formatClock(display.secondsLeft)}` : ''}`}</span>
+      <span className="options-dock-entry-title">{`${display?.wpm ?? (inRow ? settings.editWpm : settings.renderWpm)}${display ? ` | ${formatClock(display.secondsLeft)}` : ''}`}</span>
     </div>
   )
 }
@@ -210,7 +211,7 @@ function PaceButton({ direction, className }: { direction: 1 | -1; className: st
 }
 
 export function ReaderDock({ fullScreen, onFullScreenToggle, contentsOpen, onContentsToggle, fontOpen, onFontToggle, info, onInfo }: { fullScreen: boolean; onFullScreenToggle: () => void; contentsOpen: boolean; onContentsToggle: () => void; fontOpen: boolean; onFontToggle: () => void; info: boolean; onInfo: () => void }) {
-  const { open, font, paged, pageEdges, speedReading } = useNotes()
+  const { open, font, paged, pageEdges, speedReading, speedInRow } = useNotes()
   const groups = useNoteGroups()
   const found = open ? findNote(groups, open.id) : null
   const title = found?.note.title ?? ''
@@ -235,7 +236,7 @@ export function ReaderDock({ fullScreen, onFullScreenToggle, contentsOpen, onCon
         <button type="button" className={`${CHIP} mobile-reader-font-button${fontOpen ? ' is-active' : ''}`} aria-label="Reader font" aria-pressed={fontOpen} onClick={onFontToggle}>
           <span className="fa-solid fa-font" aria-hidden="true" />
         </button>
-        {speedReading ? <PaceReadout /> : open && hasChapters(open) ? (
+        {speedReading ? <PaceReadout inRow={speedInRow} /> : open && hasChapters(open) ? (
           <button type="button" className={`${CHIP} mobile-reader-name${contentsOpen ? ' is-active' : ''}`} aria-label={`Contents of ${title}`} aria-pressed={contentsOpen} onClick={onContentsToggle}>
             <span className="fa-solid fa-bars-staggered" aria-hidden="true" />
             <span className="options-dock-entry-title">{open.chapters[open.chapter].label ?? title}</span>
@@ -252,9 +253,15 @@ export function ReaderDock({ fullScreen, onFullScreenToggle, contentsOpen, onCon
           <span className="fa-solid fa-list" aria-hidden="true" />
         </button>
         {speedReading ? <PaceButton direction={-1} className="mobile-reader-previous" /> : step(found?.previous, pageEdges?.hasPrevious, -1, 'mobile-reader-previous', 'fa-chevron-left', 'Previous')}
-        <button type="button" className={`${CHIP} mobile-reader-paged${paged ? ' is-active' : ''}${speedReading ? ' is-dimmed' : ''}`} aria-label="Page by page" aria-pressed={paged} disabled={speedReading} onClick={() => setPaged(!paged)}>
-          <span className="fa-solid fa-book-open" aria-hidden="true" />
-        </button>
+        {speedReading ? (
+          <button type="button" className={`${CHIP} mobile-reader-paged${speedInRow ? ' is-active' : ''}`} aria-label="Words in one row" aria-pressed={speedInRow} onClick={() => setSpeedInRow(!speedInRow)}>
+            <span className="fa-solid fa-ellipsis" aria-hidden="true" />
+          </button>
+        ) : (
+          <button type="button" className={`${CHIP} mobile-reader-paged${paged ? ' is-active' : ''}`} aria-label="Page by page" aria-pressed={paged} onClick={() => setPaged(!paged)}>
+            <span className="fa-solid fa-book-open" aria-hidden="true" />
+          </button>
+        )}
         <button type="button" className={`${CHIP} mobile-reader-speed${speedReading ? ' is-active' : ''}`} aria-label="Speed reading" aria-pressed={speedReading} onClick={() => setSpeedReading(!speedReading)}>
           <span className="fa-solid fa-book-open-reader" aria-hidden="true" />
         </button>
@@ -283,6 +290,7 @@ export function NotesHelp() {
       ['fa-chevron-left', 'Previous and next', '***Tap:*** Opens the note before or after this one in its folder. ***Hold:*** Goes to the next chapter, or back to the start of this one, and from there to the one before.'],
       ['fa-book-open', 'Page by page', '***Tap:*** Shows the note a page at a time instead of scrolling it. Previous and next then turn the pages. So does a swipe to the side, or a tap on the left or right third of the text; a hold there moves by chapter. The scrollbar still works.'],
       ['fa-book-open-reader', 'Speed reading', '***Tap:*** The text glides up at your words per minute, which take the place of the chapter, with the time left at that pace. A finger on the text stops it for as long as it stays, and can move the text meanwhile. The screen stays on. The back gesture or another tap here ends it where you got to.'],
+      ['fa-ellipsis', 'Words in one row', 'In place of page by page while speed reading. ***Tap:*** Shows a few words at a time in one row instead of the gliding page, at a pace of its own. A finger held on the text reads on for as long as it stays. A tap shows the next words, one on the left third the words before.'],
       ['fa-plus-minus', 'Slower and faster', 'In place of previous and next while speed reading. ***Tap:*** 5 words per minute. ***Hold:*** Goes on changing.'],
       ['fa-expand', 'Full screen', '***Tap:*** Gives the text the whole screen. There, a tap in the middle of the text shows this dock, and another hides it. The back gesture leaves full screen; while speed reading it shows the dock first.'],
       ['fa-font', 'Reader font', '***Tap:*** Shows the fonts, and the size, spacing and line height of the text. Tap again to hide them.'],

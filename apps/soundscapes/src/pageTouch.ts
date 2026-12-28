@@ -33,7 +33,7 @@ export interface TextTaps {
 }
 
 /** Which side of the text a press is on: its left or right third, or null for the middle. */
-function sideOf(surface: HTMLElement, event: MouseEvent): 1 | -1 | null {
+function sideOf(surface: HTMLElement, event: { clientX: number }): 1 | -1 | null {
   const { left, width } = surface.getBoundingClientRect()
   const share = (event.clientX - left) / width
   return share < 1 / 3 ? -1 : share > 2 / 3 ? 1 : null
@@ -85,14 +85,41 @@ export function installTextTaps(surface: HTMLElement, { tapSide, holdSide, tapMi
  * `hold` while any finger is on `surface`, `release` once none is. By touch
  * events, which a finger keeps through a swipe: the pointer's are cancelled
  * when the page takes it (touchScroll.ts).
+ *
+ * With `tapLeft`, a press on the left third is a tap until it has lasted as
+ * long as a hold: the tap is `tapLeft`'s, and only the hold is `hold`'s.
  */
-export function installFingerHold(surface: HTMLElement, { hold, release }: { hold: () => void; release: () => void }): () => void {
-  const onLift = (event: TouchEvent) => { if (event.targetTouches.length === 0) release() }
-  surface.addEventListener('touchstart', hold, { passive: true })
+export function installFingerHold(surface: HTMLElement, { hold, release, tapLeft }: { hold: () => void; release: () => void; tapLeft?: () => void }): () => void {
+  let undecided: (() => void) | null = null
+  const forget = () => {
+    undecided?.()
+    undecided = null
+  }
+  const onLand = (event: TouchEvent) => {
+    if (event.touches.length === 1 && tapLeft && sideOf(surface, event.touches[0]) === -1) {
+      forget()
+      undecided = armHold(() => {
+        undecided = null
+        hold()
+      })
+      return
+    }
+    forget()
+    hold()
+  }
+  const onLift = (event: TouchEvent) => {
+    if (event.targetTouches.length > 0) return
+    if (undecided && event.type === 'touchend') tapLeft?.()
+    forget()
+    release()
+  }
+  surface.addEventListener('touchstart', onLand, { passive: true })
   surface.addEventListener('touchend', onLift, { passive: true })
   surface.addEventListener('touchcancel', onLift, { passive: true })
   return () => {
-    surface.removeEventListener('touchstart', hold)
+    forget()
+    release()
+    surface.removeEventListener('touchstart', onLand)
     surface.removeEventListener('touchend', onLift)
     surface.removeEventListener('touchcancel', onLift)
   }

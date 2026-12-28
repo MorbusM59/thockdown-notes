@@ -586,6 +586,42 @@ html[data-beat-pane] .visualizer-page > .editor-beat-pane.has-grid {
   height:  var(--reader-page-tail, 0);
 }
 
+/* Speed reading a few words at a time: the page stays laid out behind the row,
+   out of sight, for the place it is left at. The colors are the desktop's. */
+.is-speed-row > .render-container > :not(.mobile-speed-reading),
+.sidebar-frame-stack:has(.mobile-reader.is-speed-row) .sidebar-scrollbar-slot {
+  visibility: hidden;
+}
+
+.mobile-speed-reading {
+  position:       absolute;
+  inset:          0;
+  z-index:        3;
+  display:        grid;
+  grid-template-rows: 1fr auto 1fr;
+}
+
+.mobile-speed-reading::before,
+.mobile-speed-reading::after {
+  content:          '';
+  background-color: var(--color-bg-leading);
+}
+
+.mobile-speed-reading-row {
+  padding:          var(--spacing-large);
+  background-color: var(--color-bg-regular);
+  color:            var(--color-editor-render-text);
+  line-height:      1.6;
+  text-align:       center;
+}
+
+.mobile-speed-reading-row > span {
+  display:     inline-block;
+  min-height:  1.6em;
+  margin:      0 -100%;
+  white-space: pre;
+}
+
 /* A table or code block wider than the page is panned sideways by the
    browser; up and down stays the page's (sidewaysBox.ts). */
 .mobile-app-shell .mobile-reader :is(.markdown-table-box, pre),
