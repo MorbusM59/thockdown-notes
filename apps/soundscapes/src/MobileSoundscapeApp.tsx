@@ -90,7 +90,7 @@ import { lookTextureRequests, useLookTextures } from '@thockdown/look/textures/u
 import { InfoDock, DockInfoButton } from '@thockdown/visualizer/soundkeeper/InfoDock'
 import { DashboardHelp } from './DashboardHelp'
 import { EditorDock, NoteContents, NotesHelp, NotesList, NotesListDock, ReaderDock, type NoteDockProps } from './NotesTab'
-import { hasChapters, leaveNote, refreshNotes, reloadOpenNote, setSpeedReading, useNotes } from './noteStore'
+import { hasChapters, leaveNote, refreshNotes, reloadOpenNote, saveOpenNote, setSpeedReading, useNotes } from './noteStore'
 import { useInfoTarget } from '@thockdown/visualizer/soundkeeper/infoTarget'
 import { DashboardDock, type PlayPresetRow, DashboardSets, DashboardSoundscapes, DockInfoRow, CountdownDock } from '@thockdown/visualizer/soundkeeper/Dashboard'
 import type { DockChoice } from '@thockdown/visualizer/soundkeeper/dockPieces'
@@ -350,6 +350,12 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
     document.addEventListener('visibilitychange', readAgain)
     return () => document.removeEventListener('visibilitychange', readAgain)
   }, [notesShown])
+  // The app is left: an edited note goes into its file, whatever tab shows.
+  useEffect(() => {
+    const onHidden = () => { if (document.visibilityState === 'hidden') saveOpenNote() }
+    document.addEventListener('visibilitychange', onHidden)
+    return () => document.removeEventListener('visibilitychange', onHidden)
+  }, [])
   // A finger scrolls the page wherever it is not given to a control
   // (touchScroll.ts). An open note scrolls in its own frame, in this one's place.
   const pageShown = shownNote === null

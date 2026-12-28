@@ -85,10 +85,6 @@ await runPhoneNotesCheck(5394, async ({ page, check, settle, shot, button, start
   await page.keyboard.press('ArrowRight')
   await settle(200)
   check('the arrow keys move it on by a box', Math.abs((await caret()).x - placed.x - at.cell) < 1.5, `${JSON.stringify(placed)} ${JSON.stringify(await caret())}`)
-  await page.keyboard.type('x')
-  await settle(200)
-  check('nothing changes the text yet', await page.evaluate(async () => (await import('/src/noteStore.ts')).readNoteText() === window.__texts['long.md']) && !(await text.textContent()).includes('xx'))
-
   // The place, over and back without moving in between: it must not creep.
   const left = await look()
   const readerSaw = []

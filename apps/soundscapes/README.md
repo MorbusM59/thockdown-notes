@@ -341,9 +341,8 @@ listener picked, hidden folders passed over, and opens one in the Reader the
 desktop's render view uses (`MobileReader.tsx`, over
 `packages/notes/reader/useReaderPane.tsx`). Nothing is copied: a note is read
 from its file when it is opened and again whenever the app comes back to the
-tab, and only where the reader is in it is stored. A pick asks for reading AND
-writing at once, so that editing, when it comes, does not ask for every folder
-again; nothing is written yet. The permissions are kept by `DocumentGrants`,
+tab, and what is stored is where the reader is in it, and an edit until it is
+in the file. A pick asks for reading AND writing at once. The permissions are kept by `DocumentGrants`,
 the one owner of them, beside the music's: Android keeps at most 512 for an
 app, and a folder counts as one.
 
@@ -373,7 +372,28 @@ connected keyboard switches between them.
   is not a text field** (`EditorHost.input` is `'keys'`), so Android's
   keyboard never opens over it: the text only takes the focus, and a tap
   places the caret by the editor's own hand, since a browser does that for
-  text fields alone. The text cannot be changed yet.
+  text fields alone.
+- TYPING comes from a connected keyboard, as `keydown` on the text and nothing
+  else (`packages/notes/editor/keyInput.ts`): a character goes through the
+  editor's own input handlers, any other key through its keymaps, so the
+  shortcuts and the rules for lists and tables are the desktop's. A keyboard
+  of the app's own is to come in by the same door (`pressCharacter`), as the
+  accents typed with two keys do: Android puts those together for text fields
+  alone, so `DeadKeys.java` does it while the Editor shows, taking the two
+  keys before the page sees them (`composedCharacters.ts`).
+- SAVING (`noteSaving.ts`): half a second after an edit it is in the app's
+  storage as a DRAFT, and two seconds after the last one, or when the note or
+  the app is left, in the file, after which the draft goes. A draft found at
+  the next start is finished (`noteStore.ts`'s `settleDrafts`), a write that
+  was cut off included: the draft knows what was being written. The editor's
+  text has no emoji, wide characters or tabs (`singleCellText`), so what is
+  written is the file's own text with the edited lines put in
+  (`packages/notes/text/keepFileText.ts`). A write names the version it is
+  over, a digest of the content; if the file holds another by then, that one
+  is kept beside the note as "<name> (other version)", or for a file picked by
+  itself, which gives no access to its folder, in the app's storage and listed
+  with the single files, and the edit goes into the file. A file that can no longer be
+  read leaves its edits as such a note of the app's own (`rescueDraft`).
 - PAGE BY PAGE (`packages/notes/reader/readerPages.ts`, switched on here
   alone) is the same scrolled pane standing still at a line's top, with what
   has no room for a whole line left out by a `clip-path`. A page is worked out

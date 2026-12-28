@@ -92,7 +92,7 @@ function NoteGroups({ groups, scrollerRef }: { groups: readonly NoteGroup[]; scr
   )
 }
 
-const PROBE_NOTE: NoteEntry = { id: '', title: 'Probe', folder: 'Probe', source: '', document: null }
+const PROBE_NOTE: NoteEntry = { id: '', title: 'Probe', name: 'Probe.md', folder: 'Probe', source: '', document: null }
 
 /** One note: its title, and under it the subfolder it is in. Drawn as a song's card is (MusicLibraryPanel.tsx). */
 const NoteCard = memo(function NoteCard({ note, twoRows, onOpen }: { note: NoteEntry; twoRows: boolean; onOpen: ((id: string) => void) | undefined }) {
@@ -327,12 +327,14 @@ export function NotesHelp({ mode }: { mode: NoteTab }) {
       ['fa-folder', 'Folders', '***Tap:*** Opens a folder and closes the others. Notes in subfolders are listed too, with the subfolder under the name. Hidden folders are passed over.'],
       ['fa-file-circle-plus', 'Add files', '***Tap:*** Picks single files. They share one group at the end of the list.'],
       ['fa-folder-plus', 'Add a folder', '***Tap:*** Picks a folder and everything below it. New files in it join the list by themselves.'],
-      ['fa-xmark', 'Remove', '***Hold:*** Takes the open folder off the list. Its files are not touched.'],
+      ['fa-xmark', 'Remove', '***Hold:*** Takes the open folder off the list. Its files are not touched. With the single files go the ones the app itself kept, for a file that was gone or that another app had changed.'],
     ]} />
   )
   const editor = (
     <HelpSection key="editor" heading="Editor" entries={[
-      ['fa-pen-to-square', 'One note, two tabs', 'This tab shows the open note as plain text in a grid of boxes, and the Notes tab (a sheet of paper) shows the same note as a page. Switching tabs, or Escape on a keyboard, stays at the text you are at. For now the note can be looked at here, not changed yet.'],
+      ['fa-pen-to-square', 'One note, two tabs', 'This tab shows the open note as plain text in a grid of boxes, and the Notes tab (a sheet of paper) shows the same note as a page. Switching tabs, or Escape on a keyboard, stays at the text you are at.'],
+      ['fa-keyboard', 'Typing', 'With a connected keyboard you type at the caret, which a tap puts where you want it. The note saves itself: into its file two seconds after you stop typing, and whenever you leave the note or the app. If another app changed the file while you were editing, your text stays, and the other version is kept beside it as a note of its own, or among the single files if you picked the file by itself.'],
+      ['fa-table-list', 'Keys', '***Tab / Shift + Tab:*** Indents a line or a list item, or takes it back; in a table, goes to the next cell or the one before. ***Ctrl + B, I, Shift + X:*** Bold, italic, struck through. ***Ctrl + T, U, O:*** Heading, bulleted list, numbered list. ***Ctrl + Z, Y:*** Undo, redo. ***Shift + arrows:*** Selects. ***Ctrl + C, X, V:*** Copies, cuts, pastes.'],
       ['fa-i-cursor', 'Caret', '***Tap:*** Puts the caret on the box under your finger. The arrow keys of a connected keyboard move it.'],
       ['fa-font', 'Editor font', '***Tap:*** Shows the fonts of the Editor, their size, and the width (x-box) and height (y-box) of the boxes. The Notes tab keeps its own font.'],
     ]} />

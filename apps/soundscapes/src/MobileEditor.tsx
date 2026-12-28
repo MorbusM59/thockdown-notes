@@ -10,22 +10,35 @@
  * text here, so that looking in does not wear it away.
  *
  * The editor is no text field here (`EditorHost.input`): Android's keyboard
- * never opens over it. It does not change the text yet.
+ * never opens over it. It is typed into by a connected keyboard, which is the
+ * text's while this tab shows; what is typed goes to the store (`editNote`),
+ * which saves it.
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { SidebarFrame } from '@thockdown/interaction/SidebarFrame'
 import { CM6Editor } from '@thockdown/notes/editor/CM6Editor'
 import type { EditorAdapter, EditorBindings } from '@thockdown/notes/editor/EditorContract'
 import type { EditorHost } from '@thockdown/notes/editor/editorHost'
+import { createEditingRules } from '@thockdown/notes/editor/editingRules'
+import { pressCharacter } from '@thockdown/notes/editor/keyInput'
+import { createUndoHistoryScope } from '@thockdown/notes/editor/UndoHistoryScope'
+import { isTextEntryElement } from '@thockdown/interaction/focusOwnership'
 import { resolveEditorFontFamily, resolveEditorRuntimeMetrics } from '@thockdown/notes/editor/EditorTypography'
 import { offsetOfPlace, placeOfOffset } from '@thockdown/notes/reader/readerPlace'
 import '@thockdown/notes/editor/editor.css'
-import { installNotePage, noteCaret, notePlace, readNotes, readNoteText, setNoteCaret, setNotePlace, useNotes, type OpenNote } from './noteStore'
+import { takeComposedCharacters } from './composedCharacters'
+import { editNote, installNotePage, noteCaret, notePlace, readNotes, readNoteText, setNoteCaret, setNotePlace, settleEdits, useNotes, type OpenNote } from './noteStore'
 
 /** How long the text has stood still before the place is remembered, as in the Reader. */
 const PLACE_REST_MS = 250
 
 const HOST: EditorHost = { input: 'keys' }
+
+/** Outlives the tab: a look at the Reader takes no undo away. */
+const UNDO_HISTORY = createUndoHistoryScope()
+
+// The headings Ctrl+T makes, as deep as the desktop's before it has seen one.
+const RULES = createEditingRules({ isEditable: () => true, inlineCache: () => null, lastHeadingLevel: () => 1 })
 
 /** The family once its face is there to be measured; the grid's boxes are cut to its letters. */
 function useLoadedFont(family: string): string | null {
@@ -41,7 +54,7 @@ function useLoadedFont(family: string): string | null {
 
 export default function MobileEditor({ note, dock, caretSizeDeviationPx }: { note: OpenNote; dock: ReactNode; caretSizeDeviationPx: number }) {
   const { editorFont } = useNotes()
-  const { id, status, textKey } = note
+  const { id, status, fileKey } = note
   const { style, sizePx, lineHeight, boxPaddingPx } = editorFont
   const family = resolveEditorFontFamily(style)
   const loadedFont = useLoadedFont(family)
@@ -89,29 +102,72 @@ export default function MobileEditor({ note, dock, caretSizeDeviationPx }: { not
       caretPlacedRef.current = true
       setNoteCaret(id, selection)
     },
-    // The caret moves along with a text that changes under it.
-    onTextChange: ({ selection }) => { if (caretPlacedRef.current) setNoteCaret(id, selection) },
+    ...RULES,
+    onTextChange: ({ source, text, selection }) => {
+      if (source !== 'initial-load') {
+        editNote(text)
+        caretPlacedRef.current = true
+        // Where the text stands is the reader's doing now, wherever the landing was.
+        landedAtRef.current = -1
+      }
+      // The caret moves along with a text that changes under it.
+      if (caretPlacedRef.current) setNoteCaret(id, selection)
+    },
     onViewportChange: () => {
       window.clearTimeout(restRef.current)
       restRef.current = window.setTimeout(rememberPlace, PLACE_REST_MS)
     },
   }), [id, rememberPlace])
 
+  const readTextElement = () => paneRef.current?.querySelector<HTMLElement>('.editor-text') ?? null
   /** A connected keyboard is the text's as soon as it shows. */
-  const takeKeyboard = useCallback(() => paneRef.current?.querySelector<HTMLElement>('.editor-text')?.focus({ preventScroll: true }), [])
+  const takeKeyboard = useCallback(() => readTextElement()?.focus({ preventScroll: true }), [])
+
+  // And stays the text's: a button of the dock that was tapped gives it back.
+  useEffect(() => {
+    let frame = 0
+    const onFocusMoved = () => {
+      cancelAnimationFrame(frame)
+      frame = requestAnimationFrame(() => {
+        if (!isTextEntryElement(document.activeElement) && document.activeElement !== readTextElement()) takeKeyboard()
+      })
+    }
+    document.addEventListener('focusin', onFocusMoved)
+    document.addEventListener('focusout', onFocusMoved)
+    return () => {
+      cancelAnimationFrame(frame)
+      document.removeEventListener('focusin', onFocusMoved)
+      document.removeEventListener('focusout', onFocusMoved)
+    }
+  }, [takeKeyboard])
+
+  useEffect(() => takeComposedCharacters((characters) => {
+    const text = readTextElement()
+    if (text && document.activeElement === text) for (const character of characters) pressCharacter(text, character)
+  }), [])
+
+  // An editor built anew under this page (React's strict mode does) stands at the top.
+  const [rebuilds, setRebuilds] = useState(0)
+  const onEditorReady = useCallback(() => {
+    if (landedAtRef.current === null) return
+    landedAtRef.current = null
+    setRebuilds((count) => count + 1)
+  }, [])
 
   // At the place once there is text to stand in, and again for another text or
   // another font.
   useEffect(() => {
     if (status === 'ready' && fontReady) land()
-  }, [land, status, textKey, metrics, fontReady])
+  }, [land, status, fileKey, metrics, fontReady, rebuilds])
 
   useLayoutEffect(() => {
     const onHidden = () => { if (document.visibilityState === 'hidden') rememberPlace() }
     document.addEventListener('visibilitychange', onHidden)
     return () => {
       document.removeEventListener('visibilitychange', onHidden)
-      // Leaving the note or the tab: the text still stands where it was.
+      // Leaving the note or the tab: the Reader is to find the text as it is
+      // now, which still stands where it was.
+      settleEdits()
       rememberPlace()
     }
   }, [rememberPlace])
@@ -138,10 +194,12 @@ export default function MobileEditor({ note, dock, caretSizeDeviationPx }: { not
               bindings={bindings}
               adapterRef={adapterRef}
               onTextShown={takeKeyboard}
+              onSurfaceReady={onEditorReady}
               isSectionActive
               noteId={id}
               readText={readNoteText}
-              textKey={textKey}
+              textKey={fileKey}
+              undoHistory={UNDO_HISTORY}
               readInitialSelection={() => noteCaret(id)}
               scrollbarHost={scrollbarHost}
               fontFamily={family}
@@ -150,7 +208,6 @@ export default function MobileEditor({ note, dock, caretSizeDeviationPx }: { not
               glyphWidthPx={metrics.glyphWidthPx}
               cellWidthPx={metrics.cellWidthPx}
               fontReady={fontReady}
-              editorReadOnly
               caretSizeDeviationPx={caretSizeDeviationPx}
             />
           ) : null}
