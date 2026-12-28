@@ -17,7 +17,15 @@ function installFiles() {
     'short.md': '# Short\n\nA short note with **bold** text.\n\n- [ ] open\n- [x] done\n\n```js\nconst wide = "a line of code that is a good deal wider than the page of a phone is, so it pans";\n```\n\n![A plan](images/Plan.svg)\n\n![Gone](images/gone.png)\n\n[The middle of the long note](long.md#middle) and [a lost note](lost.md)\n',
     'sub/plan.txt': 'A plan in a subfolder.',
   }
-  window.__texts = texts
+  // What was written stays over a reload, as files and the app's storage do.
+  const kept = JSON.parse(localStorage.getItem('__phone') ?? 'null') ?? { texts, drafts: {}, own: {} }
+  const save = () => localStorage.setItem('__phone', JSON.stringify(kept))
+  const bytesOf = (text) => new TextEncoder().encode(text)
+  const textOf = (bytes) => new TextDecoder('utf-8', { ignoreBOM: true }).decode(bytes)
+  const holds = (source, document) => (document !== null ? kept.texts[document] : kept.own[source] ?? kept.texts['Single.md'] ?? 'A single file.')
+  window.__texts = kept.texts
+  window.__phone = kept
+  window.__savePhone = save
   window.__files = {
     pickFolder: async () => ({ uri: 'content://tree/notes', name: 'My notes' }),
     pickFiles: async () => [{ uri: 'content://file/song', name: 'song.mp3' }, { uri: 'content://file/single', name: 'Single.md' }],
@@ -25,9 +33,38 @@ function installFiles() {
     release: async (uri) => { (window.__released ??= []).push(uri) },
     pictureSrc: (_source, document) => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="120" height="80" id="${document}"><rect width="120" height="80" fill="teal"/></svg>`)}`,
     list: async (_uri, folders) => (folders.length === 0 ? [null] : folders).map((folder) => folder === null
-      ? { folders: [{ id: 'sub', name: 'sub' }, { id: 'hidden', name: '.trash' }, { id: 'images', name: 'images' }], files: [{ id: 'book.md', name: 'book.md' }, { id: 'long.md', name: 'long.md' }, { id: 'short.md', name: 'short.md' }, { id: 'pic', name: 'picture.png' }] }
+      ? { folders: [{ id: 'sub', name: 'sub' }, { id: 'hidden', name: '.trash' }, { id: 'images', name: 'images' }], files: [{ id: 'book.md', name: 'book.md' }, { id: 'long.md', name: 'long.md' }, { id: 'short.md', name: 'short.md' }, { id: 'pic', name: 'picture.png' }, ...Object.keys(kept.texts).filter((id) => id.includes('(other version)')).map((id) => ({ id, name: id }))] }
       : folder === 'images' ? { folders: [], files: [{ id: 'plan', name: 'plan.svg' }] } : { folders: [], files: [{ id: 'sub/plan.txt', name: 'plan.txt' }] }),
-    read: async (_source, document) => new TextEncoder().encode(document === null ? 'A single file.' : window.__texts[document]),
+    read: async (source, document) => ({ bytes: bytesOf(holds(source, document)), version: holds(source, document) }),
+    write: async (source, document, bytes, version) => {
+      if (window.__failWrites) throw new Error('refused')
+      const found = holds(source, document)
+      if (found !== version) return { found: { bytes: bytesOf(found), version: found } }
+      if (document === null && kept.own[source] !== undefined) kept.own[source] = textOf(bytes)
+      else kept.texts[document ?? 'Single.md'] = textOf(bytes)
+      window.__writes = (window.__writes ?? 0) + 1
+      save()
+      return { version: textOf(bytes) }
+    },
+    create: async (_source, folder, name, bytes) => {
+      kept.texts[folder === null ? name : `${folder}/${name}`] = textOf(bytes)
+      save()
+    },
+    createOwn: async (name, bytes) => {
+      const uri = `file:///own/${encodeURIComponent(name)}`
+      kept.own[uri] = textOf(bytes)
+      save()
+      return { uri, name }
+    },
+    keepDraft: async (key, record, base) => {
+      kept.drafts[key] = { record, base: base === null ? kept.drafts[key].base : textOf(base) }
+      save()
+    },
+    drafts: async () => Object.entries(kept.drafts).map(([key, { record, base }]) => ({ key, record, base: bytesOf(base) })),
+    dropDraft: async (key) => {
+      delete kept.drafts[key]
+      save()
+    },
   }
 }
 

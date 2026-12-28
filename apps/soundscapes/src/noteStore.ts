@@ -4,18 +4,17 @@
  * are two modes of that one note. One store, read by the list, the docks, the
  * Reader and the Editor alike.
  *
- * A note's text is never stored: it is read from its file when the note is
- * opened, and again whenever the app comes back, so a file changed by another
- * program shows its new text. The text is not part of the state either; the
+ * A note's text is read from its file when the note is opened, and again
+ * whenever the app comes back, so a file changed by another program shows its
+ * new text. An edited one is saved into the file by its keeper (noteSaving.ts),
+ * which keeps it in the app's storage until it is there. The text is not part of the state either; the
  * state names it (`textKey`) and `readNoteText` hands it out, because a text
  * kept in React state stays in memory once for every render that saw it
  * (docs/working-rules.md on document-size values; the desktop's
  * useDisplayedNoteText.ts does the same).
  */
 import { useMemo, useSyncExternalStore } from 'react'
-import { decodeTextFile } from '@thockdown/notes/text/textFileForm'
 import { chapterAt, lastLineOfText, listChapters, type NoteChapter } from '@thockdown/notes/text/chapters'
-import { normalizeInternalText } from '@thockdown/notes/text/TextPolicy'
 import { sanitizeSpeedReadingSettings } from '@thockdown/notes/speedReading/speedReadingSettings'
 import { onSpeedReadingSettingsCommit, setSpeedReadingSettings } from '@thockdown/notes/speedReading/speedReadingStore'
 import { sanitizeReaderFont, type ReaderFont } from '@thockdown/notes/reader/readerFont'
@@ -26,8 +25,9 @@ import { sanitizeReaderPlace, START_OF_NOTE, type ReaderPlace } from '@thockdown
 import { reportActionFailure } from '@thockdown/interaction/actionFailures'
 import type { NoteSurroundings } from '@thockdown/notes/reader/besideNote'
 import { resolveAnchorSourceLine } from '@thockdown/notes/text/anchorLines'
-import { noteFiles, type FolderListing, type PickedSource } from './noteFiles'
-import { findNote, isNoteFileName, noteGroups, sanitizeLibrary, noteBeside, pictureBeside, scanNotes, SINGLE_FILES, withFiles, withFolder, withoutSources, type NoteLibrary } from './noteLibrary'
+import { noteFiles, type FolderListing, type NoteFiles, type PickedSource } from './noteFiles'
+import { findNote, folderDocument, foldersOf, isNoteFileName, noteGroups, sanitizeLibrary, noteBeside, pictureBeside, scanNotes, SINGLE_FILES, withFiles, withFolder, withoutSources, type NoteLibrary } from './noteLibrary'
+import { draftAddress, openDraft, openFile, type KeeperOptions, type NoteAddress, type NoteKeeper } from './noteSaving'
 import { readStored, writeStored } from './storedText'
 
 export interface OpenNote {
@@ -35,6 +35,8 @@ export interface OpenNote {
   status: 'loading' | 'ready' | 'failed'
   /** Names the text `readNoteText` hands out: another key is another text. */
   textKey: string
+  /** Names the text as it last came out of the file; edits leave it. */
+  fileKey: string
   /** The chapters of that text (chapters.ts), and which of them the reader is in. */
   chapters: readonly NoteChapter[]
   chapter: number
@@ -44,7 +46,7 @@ export interface OpenNote {
 export const hasChapters = (open: OpenNote): boolean => open.chapters.length > 1 || (open.chapters[0]?.sections.length ?? 0) > 0
 
 /** A note whose text is not read yet. */
-const unread = (id: string): OpenNote => ({ id, status: 'loading', textKey: '', chapters: [], chapter: 0 })
+const unread = (id: string): OpenNote => ({ id, status: 'loading', textKey: '', fileKey: '', chapters: [], chapter: 0 })
 
 export interface NotesState {
   library: NoteLibrary
@@ -239,7 +241,8 @@ export function removeNoteGroup(key: string): void {
   for (const id of places.keys()) if (!kept.has(id)) places.delete(id)
   store(PLACES_KEY, Object.fromEntries(places))
   publish({ library: left, openGroup: state.openGroup === key ? null : state.openGroup })
-  for (const uri of uris) void noteFiles()?.release(uri)
+  // What is still on its way into them needs the permission.
+  void Promise.all(leaving.values()).then(() => { for (const uri of uris) void noteFiles()?.release(uri) })
 }
 
 let tidied = false
@@ -251,6 +254,7 @@ export function refreshNotes(): void {
   }
   if (tidied) return
   tidied = true
+  void settleDrafts()
   // A permission kept by a pick the app was closed in the middle of has nothing in the list.
   void noteFiles()?.keep([]).then(({ held }) => {
     const known = new Set([...state.library.folders, ...state.library.files].map(({ uri }) => uri))
@@ -272,29 +276,108 @@ let linkedPlace: string | null = null
 /** The notes followed from by a link, for the way back. */
 let trail: string[] = []
 
+/** Saves the open note; null while its text is not read. */
+let keeper: NoteKeeper | null = null
+/** The notes left whose edits are on their way into their files. A note is not read again before that. */
+const leaving = new Map<string, Promise<void>>()
+
+function until(id: string, work: Promise<void>): void {
+  const done = work.finally(() => { if (leaving.get(id) === done) leaving.delete(id) })
+  leaving.set(id, done)
+}
+
+const addressOf = ({ id, source, document, name, folder }: NoteAddress): NoteAddress => ({ id, source, document, name, folder })
+
+function keeperOptions(files: NoteFiles): KeeperOptions {
+  return {
+    files,
+    keepOther: (address, bytes) => keepOther(files, address, bytes),
+    onFailure: ({ name }, error) => {
+      reportActionFailure(`${name} not saved`, error)
+      publish({ notice: `${name} could not be saved into its file. Your changes are kept in the app, which tries again when you edit or open the note.` })
+    },
+  }
+}
+
+/** What another program wrote into an edited note's file, kept beside the note; in the app itself where its folder takes no new files, and for a file picked by itself, which has no folder. */
+async function keepOther(files: NoteFiles, address: NoteAddress, bytes: Uint8Array): Promise<void> {
+  const name = address.name.replace(/(\.[^.]*)?$/, ' (other version)$1')
+  publish({ notice: `${address.name} was changed by another program while you edited it. Its version is kept as ${name}.` })
+  if (address.document !== null) {
+    try {
+      const folder = await folderDocument(foldersOf(address), async (parent) => (await files.list(address.source, parent === null ? [] : [parent]))[0])
+      if (folder === undefined) throw new Error('its folder is gone')
+      await files.create(address.source, folder, name, bytes)
+      const source = state.library.folders.find(({ uri }) => uri === address.source)
+      if (source) void scan(source).catch(() => {})
+      return
+    } catch (error) {
+      reportActionFailure(`${name} kept in the app instead of the folder`, error)
+    }
+  }
+  publish({ library: withFiles(state.library, [await files.createOwn(name, bytes)]) })
+}
+
+/** The drafts the app was closed with are finished: each note's edits go into its file. */
+async function settleDrafts(): Promise<void> {
+  const files = noteFiles()
+  for (const draft of await files?.drafts() ?? []) {
+    const address = draftAddress(draft)
+    if (!files) return
+    if (!address) {
+      await files.dropDraft(draft.key)
+      continue
+    }
+    // The open note takes its own up as it is read.
+    if (state.open?.id === address.id || leaving.has(address.id)) continue
+    until(address.id, (async () => {
+      const options = keeperOptions(files)
+      try {
+        const opened = await openDraft(address, draft, await files.read(address.source, address.document), () => '', options)
+        await opened?.keeper.finish(opened.text)
+      } catch (error) {
+        options.onFailure(address, error)
+      }
+    })())
+  }
+}
+
 /** Reads the open note from its file. `reopened` keeps what is shown until the file's text is known to differ. */
 async function loadOpenNote(reopened: boolean): Promise<void> {
   const id = state.open?.id
   const found = id === undefined ? null : findNote(noteGroups(state.library), id)
-  if (id === undefined || !found) return
+  const files = noteFiles()
+  if (id === undefined || !found || !files) return
   loads += 1
   const ticket = loads
   let status: OpenNote['status'] = 'failed'
   try {
-    const bytes = await noteFiles()?.read(found.note.source, found.note.document)
-    // Another note was opened, or this one asked for again, while the file was read.
+    await leaving.get(id)
     if (ticket !== loads) return
-    if (bytes) {
-      const read = normalizeInternalText(decodeTextFile(bytes).text)
-      if (reopened && state.open?.status === 'ready' && read === text) return
-      text = read
-      status = 'ready'
-      const line = linkedPlace === null ? null : resolveAnchorSourceLine(read, linkedPlace)
-      linkedPlace = null
-      if (line !== null) {
-        setNotePlace(id, { line, into: 0 })
-        carets.delete(id)
-      }
+    // Edits not in the file yet go there, where another program's version is noticed.
+    if (reopened && keeper?.isUnsaved()) return void keeper.save()
+    const { source, document } = found.note
+    const file = await files.read(source, document)
+    const draft = reopened && keeper ? undefined : (await files.drafts()).find(({ key }) => key === id)
+    // Another note was opened, this one asked for again, or edited, while the file was read.
+    if (ticket !== loads || (reopened && keeper && (keeper.isUnsaved() || keeper.version() === file.version))) return
+    const address = addressOf(found.note)
+    const options = keeperOptions(files)
+    // One of the same number from another list of notes is not this note's.
+    const of = draft && draftAddress(draft)
+    const drafted = draft && of?.source === source && of.document === document ? await openDraft(address, draft, file, readNoteText, options) : null
+    if (ticket !== loads) return
+    const opened = drafted ?? openFile(address, file, readNoteText, options)
+    if (keeper) void keeper.finish(text)
+    keeper = opened.keeper
+    text = opened.text
+    status = 'ready'
+    if (drafted) void keeper.save()
+    const line = linkedPlace === null ? null : resolveAnchorSourceLine(text, linkedPlace)
+    linkedPlace = null
+    if (line !== null) {
+      setNotePlace(id, { line, into: 0 })
+      carets.delete(id)
     }
   } catch (error) {
     if (ticket !== loads) return
@@ -302,9 +385,52 @@ async function loadOpenNote(reopened: boolean): Promise<void> {
     // What is on screen is still what the file said; only a note with nothing to show has failed.
     if (reopened && state.open?.status === 'ready') return
   }
+  window.clearTimeout(editedTimer)
+  editedTimer = 0
   texts += 1
   const chapters = status === 'ready' ? listChapters(text) : []
-  publish({ open: { id, status, textKey: `${id}:${texts}`, chapters, chapter: chapterAt(chapters, notePlace(id).line) } })
+  const key = `${id}:${texts}`
+  publish({ open: { id, status, textKey: key, fileKey: key, chapters, chapter: chapterAt(chapters, notePlace(id).line) } })
+}
+
+let editedTimer = 0
+/** How long after an edit the note's chapters are worked out again. */
+const EDITED_REST_MS = 500
+
+/** The open note's text is now `edited`, by the Editor. What is worked out from the text follows once the typing rests (`settleEdits`). */
+export function editNote(edited: string): void {
+  if (!keeper || edited === text) return
+  text = edited
+  keeper.changed()
+  window.clearTimeout(editedTimer)
+  editedTimer = window.setTimeout(settleEdits, EDITED_REST_MS)
+}
+
+/** Gives the edited text its key, and the note its chapters: when typing rests, and when the Editor is left. */
+export function settleEdits(): void {
+  if (editedTimer === 0) return
+  window.clearTimeout(editedTimer)
+  editedTimer = 0
+  const { open } = state
+  if (open?.status !== 'ready') return
+  texts += 1
+  const chapters = listChapters(text)
+  publish({ open: { ...open, textKey: `${open.id}:${texts}`, chapters, chapter: chapterAt(chapters, notePlace(open.id).line) } })
+}
+
+/** The open note goes into its file now: the app is being left. */
+export function saveOpenNote(): void {
+  void keeper?.save()
+}
+
+/** The open note is left: what was edited goes into its file. */
+function leaveText(): void {
+  page?.rememberPlace()
+  window.clearTimeout(editedTimer)
+  editedTimer = 0
+  if (keeper) until(keeper.address.id, keeper.finish(text))
+  keeper = null
+  text = ''
 }
 
 export function openNote(id: string): void {
@@ -314,8 +440,7 @@ export function openNote(id: string): void {
 
 function show(id: string, place: string | null): void {
   if (state.open?.id === id) return
-  page?.rememberPlace()
-  text = ''
+  leaveText()
   linkedPlace = place
   publish({ open: unread(id) })
   void loadOpenNote(false)
@@ -365,10 +490,9 @@ export function notePictures(id: string): NoteSurroundings['imageSrc'] {
 }
 
 export function closeNote(): void {
-  page?.rememberPlace()
+  leaveText()
   trail = []
   loads += 1
-  text = ''
   publish({ open: null, speedReading: false })
 }
 

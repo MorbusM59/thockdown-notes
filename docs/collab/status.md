@@ -5,7 +5,7 @@ Claim an area here before touching it (see [README.md](README.md)). One line per
 ## Claimed
 | Area | Owner | Since | Branch | Note |
 |---|---|---|---|---|
-| Notes editor on the phone (`packages/notes/editor/`, `apps/soundscapes` notes tabs) | Claude | 2026-12-28 | claude/project-thread-68gs3z | Approved six-step plan; step 3 is the Editor tab, step 4 typing and saving. |
+| Notes editor on the phone (`packages/notes/editor/`, `apps/soundscapes` notes tabs) | Claude | 2026-12-28 | claude/project-thread-68gs3z | Approved six-step plan; step 4 (typing and saving) in a PR, step 5 is finger selection and the dock's buttons. |
 | `docs/collab/` setup | Claude | 2026-12-13 | main | This channel. |
 
 ## Ongoing (owned by Claude unless reassigned)

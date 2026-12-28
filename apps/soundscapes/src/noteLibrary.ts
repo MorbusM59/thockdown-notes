@@ -39,6 +39,8 @@ export interface NoteEntry {
   id: string
   /** The file's name without its ending. */
   title: string
+  /** The file's name. */
+  name: string
   folder: string
   source: string
   /** Null for a file picked by itself. */
@@ -67,11 +69,11 @@ const byName = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base'
 /** The list, by picked folder in the order they were added, then the single files. */
 export function noteGroups(library: NoteLibrary): NoteGroup[] {
   const shown = new Set<string>()
-  const entry = (key: string, note: Omit<NoteEntry, 'id' | 'title'>, name: string): NoteEntry[] => {
+  const entry = (key: string, note: Omit<NoteEntry, 'id' | 'title' | 'name'>, name: string): NoteEntry[] => {
     const id = library.ids[key]
     if (id === undefined || shown.has(key)) return []
     shown.add(key)
-    return [{ ...note, id, title: name.replace(NOTE_ENDING, '') }]
+    return [{ ...note, id, name, title: name.replace(NOTE_ENDING, '') }]
   }
   const sorted = (notes: NoteEntry[]) => notes.sort((a, b) => byName.compare(a.folder, b.folder) || byName.compare(a.title, b.title))
   const groups: NoteGroup[] = library.folders.map((source) => ({
@@ -154,16 +156,22 @@ export async function pictureBeside(note: NoteEntry, path: string, list: (folder
   const names = note.document === null ? null : namesBeside(foldersOf(note), path)
   const picture = names?.pop()
   if (!names || picture === undefined) return null
+  const folder = await folderDocument(names, list)
+  return folder === undefined ? null : sameName((await list(folder)).files, picture, (entry) => entry.name)?.id ?? null
+}
+
+/** The document of the folder `names` lead to from the picked one, which is null itself; undefined when there is none. */
+export async function folderDocument(names: readonly string[], list: (folder: string | null) => Promise<FolderListing>): Promise<string | null | undefined> {
   let folder: string | null = null
   for (const name of names) {
     const next: { id: string; name: string } | undefined = sameName((await list(folder)).folders, name, (entry) => entry.name)
-    if (!next) return null
+    if (!next) return undefined
     folder = next.id
   }
-  return sameName((await list(folder)).files, picture, (entry) => entry.name)?.id ?? null
+  return folder
 }
 
-const foldersOf = (note: NoteEntry): string[] => (note.folder === '' ? [] : note.folder.split('/'))
+export const foldersOf = (note: Pick<NoteEntry, 'folder'>): string[] => (note.folder === '' ? [] : note.folder.split('/'))
 
 /** The entry of that name, or else the one whose name differs in its capitals alone: a note written on Windows need not have them right. */
 function sameName<T>(entries: readonly T[], name: string, nameOf: (entry: T) => string): T | undefined {

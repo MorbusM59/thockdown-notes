@@ -25,7 +25,7 @@ import { spawnSync } from 'node:child_process'
 export const HIGH_IMPACT = [
   /^apps\/soundscapes\/android\//,
   /(^|\/)capacitor\.config\.ts$/,
-  /^apps\/soundscapes\/src\/(backgroundAudioHost|nativeSoundscapePlayback|nativeMusic|nativeMusicListening|nativeNotes|musicSandbox|launchHandover)\.ts$/,
+  /^apps\/soundscapes\/src\/(backgroundAudioHost|nativeSoundscapePlayback|nativeMusic|nativeMusicListening|nativeNotes|composedCharacters|musicSandbox|launchHandover)\.ts$/,
   /^packages\/soundscape\/(soundscapeRenderAhead|soundscapeSandbox|soundscapeGeneratorHost|halfScalePcm)\.ts$/,
   /^packages\/audio\/(renderAhead|musicVoice)\.ts$/,
   /(^|\/)package(-lock)?\.json$/,

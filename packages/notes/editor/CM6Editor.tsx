@@ -7,11 +7,12 @@ import { Annotation, Compartment, EditorState, EditorSelection, MapMode, Prec, R
 import type { Extension } from '@codemirror/state';
 import { EditorView, Decoration, ViewPlugin, keymap, type DecorationSet, type ViewUpdate } from '@codemirror/view';
 import { defaultKeymap, historyKeymap, isolateHistory, selectAll as selectWholeDocument } from '@codemirror/commands';
-import { attachUndoHistory, createUndoHistoryScope, detachUndoHistory, readOnlyExtension, undoHistoryExtension } from './UndoHistoryScope';
+import { attachUndoHistory, createUndoHistoryScope, detachUndoHistory, readOnlyExtension, undoHistoryExtension, type UndoHistoryScope } from './UndoHistoryScope';
 import { matchEditorShortcut, type EditorShortcutId } from './editorShortcuts';
 import { buildTokenPresentation } from './MarkdownLineClassification';
 import { typingTrail } from './typingTrail';
 import { applyTextEdits, readTextEdits } from './textEdits';
+import { keyInput } from './keyInput';
 import { NO_EDITOR_HOST, textMovedByPadding, type EditorHost } from './editorHost';
 import { liveStyleTarget } from '@thockdown/visualizer/shared/liveStyle';
 import { caretFaceOpacity, registerCaretFace } from '@thockdown/visualizer/shared/caretBlink';
@@ -273,6 +274,8 @@ export interface CM6EditorProps {
   onSurfaceReady?: () => void;
   /** Called once the text is on screen, from when on it can take the keyboard: hidden, as it is until a first snapshot and the font are there, it cannot. */
   onTextShown?: () => void;
+  /** Where each note's undo history is kept while no editor shows it, for an app that takes its editor down; else it ends with the editor. Constant. */
+  undoHistory?: UndoHistoryScope;
   /**
    * Receives the box-outline grid layer while it is mounted, so something
    * drawn outside the edit pane can line up with it (the beat pulse's
@@ -951,6 +954,7 @@ export const CM6Editor = memoWithStableCallbacks(function CM6Editor({
   adapterRef,
   onSurfaceReady,
   onTextShown,
+  undoHistory,
   gridOutlineRef,
   isSectionActive = true,
   isEditPaneVisible = true,
@@ -989,7 +993,8 @@ export const CM6Editor = memoWithStableCallbacks(function CM6Editor({
   // then re-added with that document's own history) whenever the document
   // changes, so an undo can only ever revert edits made to the document on
   // screen. See the hydration effect.
-  const undoHistoryScopeRef = useRef(createUndoHistoryScope());
+  const [ownUndoHistory] = useState(createUndoHistoryScope);
+  const undoHistoryScopeRef = useRef(undoHistory ?? ownUndoHistory);
   const activeHistoryKeyRef = useRef<string | null>(null);
   const spellCheckCompartmentRef = useRef(new Compartment());
   const tableOfContentsLevelsRef = useRef(tableOfContentsLevels);
@@ -1703,6 +1708,9 @@ export const CM6Editor = memoWithStableCallbacks(function CM6Editor({
       if (snapshotRestoreRafRef.current !== null) {
         cancelAnimationFrame(snapshotRestoreRafRef.current);
         snapshotRestoreRafRef.current = null;
+        // React's strict mode runs this without an unmount, and the restore is
+        // then never settled: caret hidden, page keys dead.
+        setIsSnapshotRestorePending(false);
       }
     };
   }, []);
@@ -3464,6 +3472,7 @@ export const CM6Editor = memoWithStableCallbacks(function CM6Editor({
       pendingImageInsertionTracker,
       EditorView.lineWrapping,
       readOnlyCompartmentRef.current.of(readOnlyExtension(editorReadOnly, isTextField)),
+      isTextField ? [] : keyInput,
       // Chromium's own spell checker is off for good (spellcheck="false"):
       // spelling is checked by the app's own checker (editorHost.ts).
       EditorView.contentAttributes.of({ class: isTextField ? 'editor-text' : 'editor-text is-key-input', spellcheck: 'false', ...(isTextField ? null : { tabindex: '0' }) }),
@@ -4263,6 +4272,11 @@ export const CM6Editor = memoWithStableCallbacks(function CM6Editor({
     applyContentPaddingRef.current(view);
     lastHydratedNoteIdRef.current = noteId ?? null;
     activeHistoryKeyRef.current = historyKey ?? noteId ?? null;
+    // An editor mounted again takes the note's history up where the last one left it.
+    if (undoHistory?.archive.has(activeHistoryKeyRef.current ?? '')) {
+      view.dispatch({ effects: detachUndoHistory(undoHistory, view.state, null) });
+      view.dispatch({ effects: attachUndoHistory(undoHistory, view.state, activeHistoryKeyRef.current) });
+    }
     setViewMountGeneration((generation) => generation + 1);
 
     if (debugCageStateEnabled) {
@@ -4905,6 +4919,7 @@ export const CM6Editor = memoWithStableCallbacks(function CM6Editor({
       endPointerDragSelection();
       bindingsRef.current?.onLifecycle?.({ phase: 'destroyed' });
       void flushReviewFlagSync();
+      if (undoHistory) detachUndoHistory(undoHistory, view.state, activeHistoryKeyRef.current);
       view.destroy();
       viewRef.current = null;
       reconcileSelectionJumpScrollRef.current = null;

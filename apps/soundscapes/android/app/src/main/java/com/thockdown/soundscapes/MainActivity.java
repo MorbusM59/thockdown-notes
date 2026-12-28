@@ -131,6 +131,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(BackgroundAudioPlugin.class);
         registerPlugin(MusicPlugin.class);
         registerPlugin(NotesPlugin.class);
+        registerPlugin(KeyboardPlugin.class);
         registerPlugin(LaunchPlugin.class);
         registerPlugin(DisplayPlugin.class);
         registerPlugin(AudioRoutePlugin.class);
@@ -163,6 +164,19 @@ public class MainActivity extends BridgeActivity {
             applyDisplayScale(null);
         });
         applyDisplayScale(null);
+    }
+
+    /** Takes a connected keyboard's keys first while a page asks for it (KeyboardPlugin); null for none. */
+    private volatile DeadKeys deadKeys;
+
+    void setDeadKeys(DeadKeys keys) {
+        deadKeys = keys;
+    }
+
+    @Override
+    public boolean dispatchKeyEvent(android.view.KeyEvent event) {
+        DeadKeys keys = deadKeys;
+        return (keys != null && keys.take(event)) || super.dispatchKeyEvent(event);
     }
 
     /** The x n mode in effect now. */

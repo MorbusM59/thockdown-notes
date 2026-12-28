@@ -2,7 +2,7 @@
  * WHERE THE PHONE'S NOTES COME FROM: the folders and files the reader picks.
  * The Notes tab asks for all of them here and never names a platform; the
  * app installs Android's (nativeNotes.ts), and a check in a browser its own.
- * Writing and creating files are asked for here too once notes are edited.
+ * What is asked for is done in the order it is asked in.
  */
 
 /** A picked folder or file: its address, kept as given, and its name. */
@@ -17,6 +17,19 @@ export interface FolderListing {
   files: Array<{ id: string; name: string }>
 }
 
+/** What a file holds, and the version of it that says so: another content is another version. */
+export interface FileContent {
+  bytes: Uint8Array
+  version: string
+}
+
+/** A note's unsaved text as the app's own storage keeps it (noteSaving.ts): `record`, and the bytes the file had when the note was first edited. */
+export interface StoredDraft {
+  key: string
+  record: string
+  base: Uint8Array
+}
+
 export interface NoteFiles {
   /** Null when the reader backs out. */
   pickFolder(): Promise<PickedSource | null>
@@ -29,7 +42,17 @@ export interface NoteFiles {
   /** The address the page loads the picture `document` in the picked folder `source` from. */
   pictureSrc(source: string, document: string): string
   /** The bytes of a document in the picked folder `source`, or of the picked file `source` (null). */
-  read(source: string, document: string | null): Promise<Uint8Array>
+  read(source: string, document: string | null): Promise<FileContent>
+  /** Replaces what the file holds, if that is still `version`; else changes nothing and answers with what it holds now. */
+  write(source: string, document: string | null, bytes: Uint8Array, version: string): Promise<{ version: string } | { found: FileContent }>
+  /** A new file in the folder `folder` (null: the picked folder itself) of the picked folder `source`; another name when that one is taken. */
+  create(source: string, folder: string | null, name: string, bytes: Uint8Array): Promise<void>
+  /** A new file in the app's own storage, read and written like a picked one, until it is released. */
+  createOwn(name: string, bytes: Uint8Array): Promise<PickedSource>
+  /** Keeps a draft past a restart. `base` is given with the first record of a key, null after that. */
+  keepDraft(key: string, record: string, base: Uint8Array | null): Promise<void>
+  drafts(): Promise<StoredDraft[]>
+  dropDraft(key: string): Promise<void>
 }
 
 let installed: NoteFiles | null = null
