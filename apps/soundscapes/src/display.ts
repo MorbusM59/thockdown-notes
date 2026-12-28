@@ -17,13 +17,16 @@ import { Capacitor, registerPlugin } from '@capacitor/core'
 export const MIN_DISPLAY_SCALE = 1
 
 /**
- * What a change of mode did: the x n mode now in effect, and the WebView's
+ * What a change of mode did: the x n mode now in effect, the WebView's
  * new width in device pixels when the change was made under a frozen copy
- * of the screen (MainActivity's scaleCover), -1 when the scale did not change.
+ * of the screen (MainActivity's scaleCover), -1 when the scale did not change,
+ * and the height of the system's navigation bar in CSS pixels, which the
+ * browser no longer says once the bar is hidden.
  */
 export interface DisplayApplied {
   scale: number
   width: number
+  navigationBarPx: number
 }
 
 interface DisplayPlugin {
@@ -36,7 +39,7 @@ const plugin = Capacitor.isNativePlatform() ? registerPlugin<DisplayPlugin>('Dis
 
 /** Freezes the screen if the scale changes, then shows or hides the system's bars and applies the WebView's size and scale. */
 export async function setDisplayMode(fullScreen: boolean, scale: number): Promise<DisplayApplied> {
-  return plugin ? plugin.setMode({ fullScreen, scale }) : { scale: MIN_DISPLAY_SCALE, width: -1 }
+  return plugin ? plugin.setMode({ fullScreen, scale }) : { scale: MIN_DISPLAY_SCALE, width: -1, navigationBarPx: 0 }
 }
 
 /** The page has drawn what the new mode shows: the frozen copy goes in the frame the WebView first draws it. */

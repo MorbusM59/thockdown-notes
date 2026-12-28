@@ -17,7 +17,7 @@ import type { TypingTrailSettings } from './typingTrailSettings';
 import type { VisualizerFont } from '@thockdown/visualizer/shared/visualizerFont';
 import type { VisualizerSettings } from '@thockdown/look/visualizer';
 import type { VisualizerPresetPreferences } from '@thockdown/visualizer/shared/visualizerPresets';
-import type { SpeedReadingSettings } from '../speedReading/speedReadingSettings';
+import type { SpeedReadingSettings } from '@thockdown/notes/speedReading/speedReadingSettings';
 import type { BeatSettings } from '@thockdown/visualizer/shared/beatSettings';
 import type { FlashShapePreferences } from '@thockdown/visualizer/shared/flashing';
 import type { TooltipSettings } from './tooltipSettings';

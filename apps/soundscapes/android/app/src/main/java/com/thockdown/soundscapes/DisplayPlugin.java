@@ -40,11 +40,12 @@ public class DisplayPlugin extends Plugin {
         call.resolve();
     }
 
-    /** What a change of x n mode did: the mode now, and the WebView's new width in pixels, -1 when nothing changed. */
+    /** What a change of mode did: the x n mode now, the WebView's new width in pixels, -1 when nothing changed, and the height of the navigation bar, hidden or not. */
     private static JSObject applied(MainActivity activity, int width) {
         JSObject result = new JSObject();
         result.put("scale", activity.appliedScale());
         result.put("width", width);
+        result.put("navigationBarPx", activity.navigationBarPx());
         return result;
     }
 }

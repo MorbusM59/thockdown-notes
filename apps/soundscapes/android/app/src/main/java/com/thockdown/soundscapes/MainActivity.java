@@ -17,6 +17,7 @@ import android.widget.FrameLayout;
 import android.widget.ImageView;
 import androidx.core.content.ContextCompat;
 import androidx.core.splashscreen.SplashScreen;
+import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
@@ -177,6 +178,13 @@ public class MainActivity extends BridgeActivity {
             applySystemBars();
             applyDisplayScale(applied);
         });
+    }
+
+    /** The height of the navigation bar in the page's pixels at x 1, whether or not it is hidden now. */
+    float navigationBarPx() {
+        WindowInsetsCompat insets = ViewCompat.getRootWindowInsets(getWindow().getDecorView());
+        if (insets == null) return 0;
+        return insets.getInsetsIgnoringVisibility(WindowInsetsCompat.Type.navigationBars()).bottom / getResources().getDisplayMetrics().density;
     }
 
     /** Keeps the screen on while the app is in front, for a page that is watched and not touched. */

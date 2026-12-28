@@ -3,18 +3,18 @@
  * session reads them, and what a session in progress shows.
  *
  * Settings follow the app's pattern for values a non-React engine reads
- * (`ScrollCurvePlan`'s `setRenderScrollSkew`): App owns them as state, pushes
- * every change in here, and the session reads the live value. The one write
- * in the other direction is a session's changed words per minute, handed back
- * once when the session ends (`commitSpeedReadingSettings`) rather than on
- * every step of a held arrow key, so a sweep from 300 to 600 is one persisted
- * write instead of sixty.
+ * (`ScrollCurvePlan`'s `setRenderScrollSkew`): the app owns and stores them,
+ * pushes every change in here, and the session reads the live value. The one
+ * write in the other direction is a session's changed words per minute, handed
+ * back when a change ends (`commitSpeedReadingSettings`) rather than on every
+ * step of it, so a sweep from 300 to 600 is one persisted write instead of
+ * sixty.
  *
- * There is at most one session in the window -- it holds the keyboard -- so a
- * session in progress is a single slot, not a map. The edit view's row is
- * drawn by the active slot's editor (`SpeedReadingEditOverlay`), which is the
- * slot the session belongs to: any key or click that could move the keyboard
- * to another slot ends the session first.
+ * There is at most one session in the window, so a session in progress is a
+ * single slot, not a map. On the desktop it holds the keyboard, and the edit
+ * view's row is drawn by the active slot's editor, which is the slot the
+ * session belongs to: any key or click that could move the keyboard to
+ * another slot ends the session first.
  */
 import { DEFAULT_SPEED_READING_SETTINGS, type SpeedReadingSettings } from './speedReadingSettings'
 
@@ -25,12 +25,12 @@ export function getSpeedReadingSettings(): SpeedReadingSettings {
   return settings
 }
 
-/** App's push of its persisted state. */
+/** The app's push of its persisted state. */
 export function setSpeedReadingSettings(next: SpeedReadingSettings): void {
   settings = next
 }
 
-/** App's one listener for a session's changes, persisted from there. */
+/** The app's one listener for a session's changes, persisted from there. */
 export function onSpeedReadingSettingsCommit(listener: (next: SpeedReadingSettings) => void): () => void {
   commitListener = listener
   return () => {

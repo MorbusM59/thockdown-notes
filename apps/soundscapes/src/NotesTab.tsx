@@ -3,17 +3,20 @@
  * dock, the dock under an open note, and the tab's help. The note itself is
  * MobileReader.tsx's; what all of them show is noteStore.ts's.
  */
-import { Fragment, memo, useLayoutEffect, useRef, useState, type RefObject } from 'react'
+import { Fragment, memo, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type RefObject } from 'react'
 import { AccordionCount, AccordionGroup, AccordionSection } from '@thockdown/interaction/AccordionSection'
 import { FontControls } from '@thockdown/interaction/FontControls'
+import { onPressLeave } from '@thockdown/interaction/holdTiming'
 import { TapHoldButton } from '@thockdown/interaction/TapHoldButton'
 import { RowWindowProvider, WindowedRows } from '@thockdown/visualizer/library/windowedRows'
 import { useRowWindowDriver } from '@thockdown/visualizer/library/rowWindow'
 import { DockInfoButton } from '@thockdown/visualizer/soundkeeper/InfoDock'
 import { DEFAULT_READER_FONT, readerFontControls } from '@thockdown/notes/reader/readerFont'
+import { formatClock } from '@thockdown/notes/speedReading/speedReadingPace'
+import { getSpeedReadingDisplay, getSpeedReadingSettings, subscribeSpeedReadingDisplay } from '@thockdown/notes/speedReading/speedReadingStore'
 import { HelpSection } from './HelpSection'
 import { findNote, SINGLE_FILES, type NoteEntry, type NoteGroup } from './noteLibrary'
-import { addNoteFiles, addNoteFolder, closeNote, dismissNotesNotice, goToLine, hasChapters, openNote, removeNoteGroup, setOpenNoteGroup, setPaged, setReaderFont, stepChapter, turnPage, useNoteGroups, useNotes } from './noteStore'
+import { addNoteFiles, addNoteFolder, changePace, closeNote, dismissNotesNotice, goToLine, hasChapters, openNote, removeNoteGroup, setOpenNoteGroup, setPaged, setReaderFont, setSpeedReading, stepChapter, turnPage, useNoteGroups, useNotes } from './noteStore'
 
 // ---- The list ----
 
@@ -185,8 +188,29 @@ export function NoteContents({ onPick }: { onPick: () => void }) {
   )
 }
 
+/** Words per minute | time left, in place of the note's name while it is speed read. */
+function PaceReadout() {
+  const display = useSyncExternalStore(subscribeSpeedReadingDisplay, getSpeedReadingDisplay)
+  return (
+    <div className="options-curve-cell options-curve-display mobile-reader-name">
+      <span className="options-dock-entry-title">{`${display?.wpm ?? getSpeedReadingSettings().renderWpm}${display ? ` | ${formatClock(display.secondsLeft)}` : ''}`}</span>
+    </div>
+  )
+}
+
+/** Slower or faster: a step at the press, and on from there while held. */
+function PaceButton({ direction, className }: { direction: 1 | -1; className: string }) {
+  const end = () => changePace(null)
+  useEffect(() => () => changePace(null), [])
+  return (
+    <button type="button" className={`${CHIP} ${className}`} aria-label={direction === 1 ? 'Faster' : 'Slower'} onPointerDown={() => changePace(direction)} onPointerUp={end} onPointerCancel={end} onPointerLeave={onPressLeave(end)}>
+      <span className={`fa-solid ${direction === 1 ? 'fa-plus' : 'fa-minus'}`} aria-hidden="true" />
+    </button>
+  )
+}
+
 export function ReaderDock({ fullScreen, onFullScreenToggle, contentsOpen, onContentsToggle, fontOpen, onFontToggle, info, onInfo }: { fullScreen: boolean; onFullScreenToggle: () => void; contentsOpen: boolean; onContentsToggle: () => void; fontOpen: boolean; onFontToggle: () => void; info: boolean; onInfo: () => void }) {
-  const { open, font, paged, pageEdges } = useNotes()
+  const { open, font, paged, pageEdges, speedReading } = useNotes()
   const groups = useNoteGroups()
   const found = open ? findNote(groups, open.id) : null
   const title = found?.note.title ?? ''
@@ -211,7 +235,7 @@ export function ReaderDock({ fullScreen, onFullScreenToggle, contentsOpen, onCon
         <button type="button" className={`${CHIP} mobile-reader-font-button${fontOpen ? ' is-active' : ''}`} aria-label="Reader font" aria-pressed={fontOpen} onClick={onFontToggle}>
           <span className="fa-solid fa-font" aria-hidden="true" />
         </button>
-        {open && hasChapters(open) ? (
+        {speedReading ? <PaceReadout /> : open && hasChapters(open) ? (
           <button type="button" className={`${CHIP} mobile-reader-name${contentsOpen ? ' is-active' : ''}`} aria-label={`Contents of ${title}`} aria-pressed={contentsOpen} onClick={onContentsToggle}>
             <span className="fa-solid fa-bars-staggered" aria-hidden="true" />
             <span className="options-dock-entry-title">{open.chapters[open.chapter].label ?? title}</span>
@@ -227,11 +251,14 @@ export function ReaderDock({ fullScreen, onFullScreenToggle, contentsOpen, onCon
         <button type="button" className={`${CHIP} mobile-reader-back`} aria-label="Back to the list" onClick={closeNote}>
           <span className="fa-solid fa-list" aria-hidden="true" />
         </button>
-        {step(found?.previous, pageEdges?.hasPrevious, -1, 'mobile-reader-previous', 'fa-chevron-left', 'Previous')}
-        <button type="button" className={`${CHIP} mobile-reader-paged${paged ? ' is-active' : ''}`} aria-label="Page by page" aria-pressed={paged} onClick={() => setPaged(!paged)}>
+        {speedReading ? <PaceButton direction={-1} className="mobile-reader-previous" /> : step(found?.previous, pageEdges?.hasPrevious, -1, 'mobile-reader-previous', 'fa-chevron-left', 'Previous')}
+        <button type="button" className={`${CHIP} mobile-reader-paged${paged ? ' is-active' : ''}${speedReading ? ' is-dimmed' : ''}`} aria-label="Page by page" aria-pressed={paged} disabled={speedReading} onClick={() => setPaged(!paged)}>
           <span className="fa-solid fa-book-open" aria-hidden="true" />
         </button>
-        {step(found?.next, pageEdges?.hasNext, 1, 'mobile-reader-next', 'fa-chevron-right', 'Next')}
+        <button type="button" className={`${CHIP} mobile-reader-speed${speedReading ? ' is-active' : ''}`} aria-label="Speed reading" aria-pressed={speedReading} onClick={() => setSpeedReading(!speedReading)}>
+          <span className="fa-solid fa-book-open-reader" aria-hidden="true" />
+        </button>
+        {speedReading ? <PaceButton direction={1} className="mobile-reader-next" /> : step(found?.next, pageEdges?.hasNext, 1, 'mobile-reader-next', 'fa-chevron-right', 'Next')}
         <DockInfoButton active={info} onToggle={onInfo} />
       </div>
     </div>
@@ -255,7 +282,9 @@ export function NotesHelp() {
       ['fa-bars-staggered', 'Contents', 'Shows the chapter you are in. ***Tap:*** Lists the chapters, which are the note\'s headings, and the sections of this one. Tap one to go there. A note without chapters shows its title here.'],
       ['fa-chevron-left', 'Previous and next', '***Tap:*** Opens the note before or after this one in its folder. ***Hold:*** Goes to the next chapter, or back to the start of this one, and from there to the one before.'],
       ['fa-book-open', 'Page by page', '***Tap:*** Shows the note a page at a time instead of scrolling it. Previous and next then turn the pages. So does a swipe to the side, or a tap on the left or right third of the text; a hold there moves by chapter. The scrollbar still works.'],
-      ['fa-expand', 'Full screen', '***Tap:*** Gives the text the whole screen. There, a tap in the middle of the text shows this dock, and another hides it. The back gesture leaves full screen.'],
+      ['fa-book-open-reader', 'Speed reading', '***Tap:*** The text glides up at your words per minute, which take the place of the chapter, with the time left at that pace. A finger on the text stops it for as long as it stays, and can move the text meanwhile. The screen stays on. The back gesture or another tap here ends it where you got to.'],
+      ['fa-plus-minus', 'Slower and faster', 'In place of previous and next while speed reading. ***Tap:*** 5 words per minute. ***Hold:*** Goes on changing.'],
+      ['fa-expand', 'Full screen', '***Tap:*** Gives the text the whole screen. There, a tap in the middle of the text shows this dock, and another hides it. The back gesture leaves full screen; while speed reading it shows the dock first.'],
       ['fa-font', 'Reader font', '***Tap:*** Shows the fonts, and the size, spacing and line height of the text. Tap again to hide them.'],
       ['fa-link', 'Pictures and links', 'A note in a folder you added shows the pictures in that folder, and its links to other notes there open them. A file added by itself has neither, because Android gives access to that file alone.'],
     ]} />

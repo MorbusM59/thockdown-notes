@@ -15,6 +15,8 @@ import { useMemo, useSyncExternalStore } from 'react'
 import { decodeTextFile } from '@thockdown/notes/text/textFileForm'
 import { chapterAt, lastLineOfText, listChapters, type NoteChapter } from '@thockdown/notes/text/chapters'
 import { normalizeInternalText } from '@thockdown/notes/text/TextPolicy'
+import { sanitizeSpeedReadingSettings } from '@thockdown/notes/speedReading/speedReadingSettings'
+import { onSpeedReadingSettingsCommit, setSpeedReadingSettings } from '@thockdown/notes/speedReading/speedReadingStore'
 import { sanitizeReaderFont, type ReaderFont } from '@thockdown/notes/reader/readerFont'
 import type { PageEdges } from '@thockdown/notes/reader/readerPages'
 import { sanitizeReaderPlace, START_OF_NOTE, type ReaderPlace } from '@thockdown/notes/reader/readerPlace'
@@ -48,6 +50,8 @@ export interface NotesState {
   /** Whether notes are read page by page rather than scrolled, and which pages there are to turn to (null while none is shown). */
   paged: boolean
   pageEdges: PageEdges | null
+  /** Whether the open note is speed read, in place of either; over when the note is closed. */
+  speedReading: boolean
   /** The picked folders being read for the first time. */
   reading: readonly string[]
   /** The group unfolded in the list, which its dock acts on (`NoteGroup.key`). */
@@ -61,6 +65,7 @@ const PLACES_KEY = 'thockdown:note-places'
 const OPEN_KEY = 'thockdown:open-note'
 const FONT_KEY = 'thockdown:reader-font'
 const PAGED_KEY = 'thockdown:reader-paged'
+const SPEED_READING_KEY = 'thockdown:speed-reading'
 
 function load(key: string): unknown {
   try {
@@ -79,6 +84,10 @@ function store(key: string, value: unknown): void {
   }
 }
 
+// The pace and the feel of speed reading, kept as the reader changes them.
+setSpeedReadingSettings(sanitizeSpeedReadingSettings(load(SPEED_READING_KEY)))
+onSpeedReadingSettingsCommit((settings) => store(SPEED_READING_KEY, settings))
+
 const library = sanitizeLibrary(load(LIBRARY_KEY))
 const storedOpen = load(OPEN_KEY)
 const places = new Map(Object.entries(load(PLACES_KEY) ?? {}).flatMap(([id, place]) => {
@@ -94,6 +103,7 @@ let state: NotesState = {
   font: sanitizeReaderFont(load(FONT_KEY)),
   paged: load(PAGED_KEY) === true,
   pageEdges: null,
+  speedReading: false,
   reading: [],
   openGroup: reopened?.group.key ?? (library.folders.length === 1 ? library.folders[0].uri : null),
   notice: null,
@@ -342,7 +352,7 @@ export function closeNote(): void {
   trail = []
   loads += 1
   text = ''
-  publish({ open: null })
+  publish({ open: null, speedReading: false })
 }
 
 /** The open note's file is read again: on the app's return, and for the note the app was closed in. */
@@ -375,6 +385,8 @@ export interface ReaderPage {
   goToPlace: () => void
   /** Turns to the next page or the one before, page by page. */
   turn: (direction: 1 | -1) => void
+  /** Speed reading goes one step slower (-1) or faster (1), and on until `null`. */
+  changePace: (direction: 1 | -1 | null) => void
 }
 
 let page: ReaderPage | null = null
@@ -408,6 +420,10 @@ export function stepChapter(direction: 1 | -1): void {
 }
 
 export const turnPage = (direction: 1 | -1): void => page?.turn(direction)
+
+export const setSpeedReading = (speedReading: boolean): void => publish({ speedReading })
+
+export const changePace = (direction: 1 | -1 | null): void => page?.changePace(direction)
 
 export const setPaged = (paged: boolean): void => publish({ paged })
 

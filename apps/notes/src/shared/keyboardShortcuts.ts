@@ -95,7 +95,7 @@ export interface ShortcutDeclaration {
    * with the same chords (`tableMove`, `tableEmptyCell`); the bindings try
    * the table first, so in a table cell they stay the table's.
    * `'speed-reading'`: the keys a speed reading session takes while it runs
-   * (`speedReading/speedReadingSession.ts`) in the window's capture phase,
+   * (`speedReading/speedReadingKeys.ts`) in the window's capture phase,
    * ahead of every other binding.
    */
   /**

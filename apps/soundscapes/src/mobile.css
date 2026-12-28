@@ -549,12 +549,14 @@ html[data-beat-pane] .visualizer-page > .editor-beat-pane.has-grid {
   display: none;
 }
 
-/* A note read full screen: its text alone, inside the camera's cutout. The
-   dock lies over the bottom of it while a tap has it shown, so the text
-   stays where it is. */
+/* A note read full screen: its text alone, between the camera's cutout and
+   where the dock ends, clear of the navigation buttons' place although they
+   are hidden (useDisplayMode.ts). The dock lies over the bottom of it while a
+   tap has it shown, so the text stays where it is. */
 .mobile-soundscape-shell.is-reader-full {
+  --reader-full-end: calc(max(env(safe-area-inset-bottom), var(--navigation-bar-height, 0px)) + var(--spacing-regular));
   position: relative;
-  padding:  env(safe-area-inset-top) 0 env(safe-area-inset-bottom);
+  padding:  env(safe-area-inset-top) 0 var(--reader-full-end);
 }
 
 .is-reader-full > .mobile-tab-selector,
@@ -571,7 +573,7 @@ html[data-beat-pane] .visualizer-page > .editor-beat-pane.has-grid {
   position:   absolute;
   inset:      auto 0 0;
   z-index:    4;
-  padding:    var(--spacing-regular) var(--spacing-regular) calc(env(safe-area-inset-bottom) + var(--spacing-regular)) 0;
+  padding:    var(--spacing-regular) var(--spacing-regular) var(--reader-full-end) 0;
   background:
     linear-gradient(var(--palette-parchment-lightest), var(--palette-parchment-lightest)),
     var(--background-color-root);
@@ -663,7 +665,8 @@ html[data-beat-pane] .visualizer-page > .editor-beat-pane.has-grid {
 .mobile-app-shell .mobile-reader-dock-row > .mobile-reader-full           { grid-area: 1 / 11 / span 1 / span 2; }
 .mobile-app-shell .mobile-reader-dock-row > .mobile-reader-back           { grid-area: 2 / 1 / span 2 / span 2; font-size: var(--mobile-button-icon-size); }
 .mobile-app-shell .mobile-reader-dock-row > .mobile-reader-previous       { grid-area: 2 / 3 / span 2 / span 3; font-size: var(--mobile-button-icon-size); }
-.mobile-app-shell .mobile-reader-dock-row > .mobile-reader-paged          { grid-area: 2 / 6 / span 2 / span 2; }
+.mobile-app-shell .mobile-reader-dock-row > .mobile-reader-paged          { grid-area: 2 / 6 / span 1 / span 2; }
+.mobile-app-shell .mobile-reader-dock-row > .mobile-reader-speed          { grid-area: 3 / 6 / span 1 / span 2; }
 .mobile-app-shell .mobile-reader-dock-row > .mobile-reader-next           { grid-area: 2 / 8 / span 2 / span 3; font-size: var(--mobile-button-icon-size); }
 .mobile-app-shell .mobile-reader-dock-row > .soundkeeper-dock-info        { grid-area: 2 / 11 / span 2 / span 2; font-size: var(--mobile-button-icon-size); }
 
