@@ -2,16 +2,19 @@
 
 import { SOUNDKEEPER_TABS, type SoundkeeperTab } from '@thockdown/visualizer/soundkeeper/soundkeeperTabs'
 
-type SharedTab = Exclude<SoundkeeperTab, 'schedules'>
+type SharedTab = Exclude<SoundkeeperTab, 'schedules' | 'soundstages'>
 export type MobileTab = SharedTab | 'notes'
 
 /**
  * Soundkeeper's, with the Notes (NotesTab.tsx) where its schedule is: on the
- * phone the schedule is a page of the Dashboard (its dock's schedule button),
- * and on the desktop notes are what the rest of the app is.
+ * phone the schedule and the soundstages are pages of the Dashboard (its
+ * dock's schedule button, and a hold on its soundstage button), and on the
+ * desktop notes are what the rest of the app is.
  */
-export const MOBILE_TABS: readonly { tab: MobileTab; label: string; icon: string }[] = SOUNDKEEPER_TABS.map((entry) =>
-  entry.tab === 'schedules' ? { tab: 'notes', label: 'Notes', icon: 'fa-solid fa-file-lines' } : entry)
+export const MOBILE_TABS = SOUNDKEEPER_TABS.flatMap((entry): { tab: MobileTab; label: string; icon: string }[] =>
+  entry.tab === 'soundstages' ? []
+  : entry.tab === 'schedules' ? [{ tab: 'notes', label: 'Notes', icon: 'fa-solid fa-file-lines' }]
+  : [entry])
 
 const TAB_KEY = 'thockdown:mobile-tab'
 

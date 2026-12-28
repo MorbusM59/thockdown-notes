@@ -406,6 +406,7 @@ function PlayPresetFace({ preset, row }: { preset: PlayPreset; row: PlayPresetRo
  * wide as before, and six chips in the rest of the row (the other toggle's
  * place included): the layout's light/dark switch and its five looks after
  * it, or the six factory soundstages before it (dashboardPage.ts's `bottom`).
+ * A hold on the soundstage button opens all of them to edit, as a page.
  *
  * SONG SETS and SOUNDSCAPES each open their choices as the dashboard's page
  * on a tap (pressed while it is open) and, on a hold, switch their channel
@@ -450,6 +451,8 @@ export interface PhoneDockRow {
   layoutChoices: readonly DockChoice[]
   stageFace: ReactNode
   stageLabel: string
+  /** A hold on the soundstage button: the soundstages, to edit. */
+  onStagesEdit: () => void
   info: boolean
   onInfoToggle: () => void
   onInfoHold?: () => void
@@ -823,16 +826,16 @@ export function DashboardDock({ page, onOpenPool, timeLeftMs, timer, onTimerTogg
               {phone.layoutFace}
             </button>}
             {bottomChoices.map((choice, index) => <ChoiceChip key={choice.id} choice={choice} style={foldChoice(folds.bottom === 'layouts' ? 'leadLower' : 'trailLower', index)} />)}
-            {folds.bottom === 'layouts' ? null : <button
-              type="button"
-              className={`${CHIP}${folds.bottom === 'soundstages' ? ' is-active' : ''}`}
+            {folds.bottom === 'layouts' ? null : <TapHoldButton
+              hold="confirm"
               style={DOCK.trailLower}
-              aria-pressed={folds.bottom === 'soundstages'}
-              aria-label={phone.stageLabel}
-              onClick={() => toggleDockBottom('soundstages')}
+              active={folds.bottom === 'soundstages'}
+              label={phone.stageLabel}
+              onTap={() => toggleDockBottom('soundstages')}
+              onHold={phone.onStagesEdit}
             >
               {phone.stageFace}
-            </button>}
+            </TapHoldButton>}
             {phone.onInfoHold ? (
               <TapHoldButton className="soundkeeper-dock-info" style={DOCK.trailCorner} active={phone.info}
                 label={phone.info ? 'Close help' : 'Help'}

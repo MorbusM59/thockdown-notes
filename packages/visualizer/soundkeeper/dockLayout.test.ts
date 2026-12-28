@@ -422,9 +422,11 @@ describe('the dashboard dock as drawn', () => {
 
   it('phone: the info dock', async () => {
     const page = await open(await serve('soundscapes', 'development'), { width: 412, height: 915 }, true)
-    // The info dock replaces another tab's dock while it is open (the
-    // dashboard's own info button shows its help in the content instead).
-    await page.locator('.mobile-tab-selector button[aria-label="Soundstages"]').click()
+    // The info dock replaces another page's dock while it is open (the
+    // dashboard's own info button shows its help in the content instead):
+    // here the soundstages', opened by what holding their button does.
+    await page.locator('.soundkeeper-dashboard-dock button[aria-label^="Soundstage "]').click({ button: 'right' })
+    await page.locator('.mobile-tab-content button[aria-label="Muted"]').waitFor()
     await page.locator('button.soundkeeper-dock-info').click()
     await page.locator('.soundkeeper-info-text').waitFor()
     await expectSound(page, 'phone info dock')

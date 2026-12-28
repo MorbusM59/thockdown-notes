@@ -293,11 +293,13 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
   // dashboard's place. Leaving the page closes the entry, so that coming back
   // does not start its audition.
   const scheduleShown = tab === 'dashboard' && dashboardPage === 'schedule'
+  // The SOUNDSTAGES to edit: a hold on the dock's soundstage button, their own dock in its place.
+  const stagesShown = tab === 'dashboard' && dashboardPage === 'soundstages'
   const [editingEntryId, setEditingEntryId] = useState<string | null>(null)
   useEffect(() => { if (!scheduleShown) setEditingEntryId(null) }, [scheduleShown])
   // Info on the dashboard explains its dock, in place of its page; on the
-  // schedule it explains the control touched, as on every other tab.
-  const dashboardHelp = tab === 'dashboard' && infoOpen && !scheduleShown
+  // schedule and the soundstages it explains the control touched, as on every other tab.
+  const dashboardHelp = tab === 'dashboard' && infoOpen && !scheduleShown && !stagesShown
   // THE NOTES TAB (NotesTab.tsx): its list, or the note open from it, in the
   // Reader's own frame. What was picked, and the open note, are read again
   // whenever the tab comes to be seen: nothing watches the files meanwhile.
@@ -456,7 +458,7 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
   // first, then an icon picker, then the open note's font controls, its full
   // screen (where it brings the dock first while speed reading), its speed
   // reading and the note itself, then a schedule entry open for editing, then
-  // the dock's play presets, then its layout or soundstage row, then a
+  // the soundstages, then the dock's play presets, then its layout or soundstage row, then a
   // dashboard page other than the song list, then any other tab returns to
   // the dashboard. The visualizer, over it all, takes the gesture itself. One
   // effect decides it, so the gesture is
@@ -476,6 +478,7 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
     : readNote ? leaveNote
     : tab === 'notes' && contentsOpen ? () => setContentsOpen(false)
     : scheduleShown && editingEntryId !== null ? () => setEditingEntryId(null)
+    : stagesShown ? () => showDashboardPage('songs')
     : dockPresetsOpen && tab === 'dashboard' ? () => setDockFolds({ presets: false })
     : dockBottomOpen && tab === 'dashboard' ? () => setDockFolds({ bottom: 'playback' })
     : dashboardPage !== 'songs' && tab === 'dashboard' ? () => showDashboardPage('songs')
@@ -672,7 +675,7 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
   const [countdown, setCountdown] = useState<{ endsAtMs: number }>({ endsAtMs: -1 })
   const editedId = activeSoundscape(editorSoundscape).id
   const pickingSoundscapeIcon = isPickingIconFor(iconPick, { kind: 'soundscape', id: editedId })
-  useEffect(() => closeIconPick(), [editedId, tab])
+  useEffect(() => closeIconPick(), [editedId, tab, dashboardPage])
 
   // What the media controls step through, published whenever it changes.
   // Built in the effect, after the frame is drawn, and only for the native
@@ -991,6 +994,7 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
   const renderDock = (timeLeftMs: number) => {
     const timeLeft = timeLeftMs >= 0 ? `(${remainingText(timeLeftMs)})` : null
     return scheduleShown && editingEntryId !== null ? <ScheduleDock schedule={schedule} editingId={editingEntryId} soundstages={soundstages} onChange={setSchedule} onEdit={setEditingEntryId} trailing={<DockInfoButton active={false} onToggle={toggleInfo} />} />
+                  : stagesShown ? <SoundstagesDock preferences={soundstages} onChange={setSoundstages} trailing={<DockInfoButton active={false} onToggle={toggleInfo} />} />
                   : tab === 'dashboard' ? (
                     <DashboardDock
                       page={dashboardPage}
@@ -1018,7 +1022,11 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
                         layoutLabel: `Layout ${PRESET_NAMES[look.mode][look.preset[look.mode]]}: tap to choose`,
                         layoutChoices: layoutChoices,
                         stageFace,
-                        stageLabel: `Soundstage ${activeStagePreset.name}: tap to choose`,
+                        stageLabel: `Soundstage ${activeStagePreset.name}: tap to choose, hold to edit`,
+                        onStagesEdit: () => {
+                          pageScrollerRef.current?.scrollTo({ top: 0 })
+                          showDashboardPage('soundstages')
+                        },
                         info: infoOpen,
                         onInfoToggle: toggleInfo,
                         onInfoHold: () => setQuestOpen(true),
@@ -1047,7 +1055,6 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
                   : tab === 'notes' ? (openedNote
                     ? <ReaderDock fullScreen={wantsReaderFull} onFullScreenToggle={toggleReaderFull} contentsOpen={contentsOpen && !infoOpen} onContentsToggle={() => { setInfoOpen(false); setContentsOpen((current) => !(current && !infoOpen)) }} fontOpen={readerFontOpen} onFontToggle={() => setReaderFontOpen((current) => !current)} info={infoOpen} onInfo={toggleInfo} />
                     : <NotesListDock info={infoOpen} onInfo={toggleInfo} />)
-                  : tab === 'soundstages' ? <SoundstagesDock preferences={soundstages} onChange={setSoundstages} trailing={<DockInfoButton active={false} onToggle={toggleInfo} />} />
                   : tab === 'visualizer' ? <PresetDock kind={VISUALIZER_PRESET_KIND} list={visualizerState.presets} onChange={setVisualizerPresets} pickKind="visualizer" resetTo={NEUTRAL_VISUALIZER_PRESET} trailing={<DockInfoButton active={false} onToggle={toggleInfo} />} />
                   : null
   }
@@ -1203,7 +1210,7 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
                   <VisualizerSceneControls visualizer={visualizer} setVisualizer={setVisualizer} uiMode={look.mode} folds spectrumSource={false} />
                 </AccordionGroup>
                 </> : null}
-                {tab === 'soundstages' ? <SoundstagesTab preferences={soundstages} onChange={setSoundstages} /> : null}
+                {stagesShown ? <SoundstagesTab preferences={soundstages} onChange={setSoundstages} /> : null}
               </div>
               </SidebarFrame>}
             </div>

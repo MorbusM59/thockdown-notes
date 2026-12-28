@@ -2,8 +2,9 @@
  * Which page the dashboard shows: the POOL'S SONG LIST (PoolSongList.tsx) by
  * default, the song sets or the soundscapes to pick from, its OPTIONS
  * (DashboardOptions in MobileTabs.tsx), the TIMER's lengths
- * (TimerPicker.tsx), the SCHEDULE's entries (ScheduleRows.tsx; the phone's
- * alone, the desktop has a section for them), the AUDIO OUTPUTS (OutputPicker.tsx), or the TAGS the
+ * (TimerPicker.tsx), the SCHEDULE's entries (ScheduleRows.tsx) or the SOUNDSTAGES
+ * to edit (SoundstagesTab.tsx; both the phone's alone, the desktop has a
+ * section for each), the AUDIO OUTPUTS (OutputPicker.tsx), or the TAGS the
  * pool can be narrowed by (SongTagsPage.tsx's PoolTagPicker, opened by the
  * pool line), each opened by its button in the dock (Dashboard.tsx).
  * One page at a time, so opening one closes the other. A store rather than
@@ -18,7 +19,7 @@
  */
 import { closeSongTags } from '../library/songTagsEdit'
 
-export type DashboardPage = 'songs' | 'sets' | 'soundscapes' | 'options' | 'timer' | 'schedule' | 'outputs' | 'tags'
+export type DashboardPage = 'songs' | 'sets' | 'soundscapes' | 'options' | 'timer' | 'schedule' | 'soundstages' | 'outputs' | 'tags'
 
 /** What the half row under the play button holds: nothing (the play button is two rows tall), or a preset row. */
 export type DockBottom = 'playback' | 'layouts' | 'soundstages'
