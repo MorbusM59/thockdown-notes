@@ -148,6 +148,11 @@ public class MainActivity extends BridgeActivity {
         // made letters larger than their boxes. The page sets its own sizes.
         getBridge().getWebView().getSettings().setMinimumFontSize(1);
         getBridge().getWebView().getSettings().setMinimumLogicalFontSize(1);
+        // Android's WebView also multiplies every font size and line height by
+        // the phone's own font size setting, but not letter spacing, canvas
+        // text or any length the page works out from a size, so letters left
+        // their boxes. The app's size settings are the only ones.
+        getBridge().getWebView().getSettings().setTextZoom(100);
         addLaunchOverlay();
         takeLaunchTarget(getIntent());
         View webView = getBridge().getWebView();
