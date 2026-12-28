@@ -5,6 +5,7 @@ import {
   insertHorizontalRule,
   toggleBlockquoteLines,
   toggleCodeBlock,
+  toggleInlineCode,
   toggleLineHeading,
   toggleList,
   toggleTextDecoration,
@@ -172,6 +173,29 @@ it('wraps, with a placeholder where nothing is selected', () => {
   expect(link('|')).toBe('[|link|](url)')
 })
 
+describe('inline code', () => {
+  it('goes around the selection, with a placeholder where there is none', () => {
+    expect(apply('a |b| c', toggleInlineCode)).toBe('a `|b|` c')
+    expect(apply('a | c', toggleInlineCode)).toBe('a `|code|` c')
+  })
+
+  it('comes off with the caret, or a part of it selected, inside', () => {
+    expect(apply('a `sh|ort` b', toggleInlineCode)).toBe('a sh|ort b')
+    expect(apply('a `|short|` b', toggleInlineCode)).toBe('a |short| b')
+    expect(apply('a `s|hor|t` b', toggleInlineCode)).toBe('a s|hor|t b')
+    expect(apply('- **x `sh|ort` y**', toggleInlineCode)).toBe('- **x sh|ort y**')
+    expect(apply('a `|` b', toggleInlineCode)).toBe('a | b')
+  })
+
+  it('takes the spaces with it that belong to longer marks', () => {
+    expect(apply('a `` `s|h` `` b', toggleInlineCode)).toBe('a `s|h` b')
+  })
+
+  it('takes no mark that is another\'s', () => {
+    expect(apply('`a`|x|`b`', toggleInlineCode)).toBe('`a``|x|``b`')
+  })
+})
+
 describe('a code block', () => {
   it('stands on lines of its own', () => {
     expect(apply('say |x = 1| here', toggleCodeBlock)).toBe('say \n```\n|x = 1|\n```\n here')
@@ -185,6 +209,19 @@ describe('a code block', () => {
 
   it('is taken away again', () => {
     expect(apply('a\n```\n|x|\n```\nb', toggleCodeBlock)).toBe('a\n|x|\nb')
+  })
+
+  it('is taken away with the caret, or a part of it selected, inside', () => {
+    expect(apply('a\n```js\nx\nlo|ng\n```\nb', toggleCodeBlock)).toBe('a\nx\nlo|ng\nb')
+    expect(apply('```\nx\n|lo|ng\n```', toggleCodeBlock)).toBe('x\n|lo|ng')
+    expect(apply('~~~\n```\na|\n~~~\nb', toggleCodeBlock)).toBe('```\na|\nb')
+    expect(apply('```\na\n```\n\nb|\n\n```\nc\n```', toggleCodeBlock)).toBe('```\na\n```\n\nb\n```\n|code|\n```\n\n```\nc\n```')
+  })
+
+  it('is taken away from its fences, and when it was never closed', () => {
+    expect(apply('```js|\nx\n```', toggleCodeBlock)).toBe('|x')
+    expect(apply('a\n```\nx|', toggleCodeBlock)).toBe('a\nx|')
+    expect(apply('```\n|', toggleCodeBlock)).toBe('|')
   })
 })
 

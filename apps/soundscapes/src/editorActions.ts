@@ -12,7 +12,7 @@ import { reportActionFailure } from '@thockdown/interaction/actionFailures'
 import type { EditorAdapter, EditorSelectionState, EditorTextEdit, EditorTransformResult } from '@thockdown/notes/editor/EditorContract'
 import { isOffsetInFencedCodeBlock, type InlineStateLineCache } from '@thockdown/notes/editor/MarkdownContext'
 import { resolveTableToolbarTransform } from '@thockdown/notes/editor/MarkdownTableTransforms'
-import { applyHeadingLevel, insertHorizontalRule, toggleBlockquoteLines, toggleCodeBlock, toggleList, toggleTextDecoration, toggleWrappedMarker } from '@thockdown/notes/editor/ToolbarTransforms'
+import { applyHeadingLevel, insertHorizontalRule, toggleBlockquoteLines, toggleCodeBlock, toggleInlineCode, toggleList, toggleTextDecoration, toggleWrappedMarker } from '@thockdown/notes/editor/ToolbarTransforms'
 import { pressKey } from '@thockdown/notes/editor/keyInput'
 import { readSelectionFormats, type SelectionFormats } from '@thockdown/notes/editor/selectionFormats'
 import { hasSameFields } from '@thockdown/interaction/stableProps'
@@ -175,7 +175,7 @@ export const FORMATS = {
   bold: (text, selection) => toggleTextDecoration(text, selection, 'bold'),
   italic: (text, selection) => toggleTextDecoration(text, selection, 'italic'),
   strikethrough: (text, selection) => toggleTextDecoration(text, selection, 'strikethrough'),
-  inlineCode: (text, selection) => toggleWrappedMarker(text, selection, '`', '`', 'code'),
+  inlineCode: toggleInlineCode,
   link: (text, selection) => toggleWrappedMarker(text, selection, '[', '](url)', 'link'),
   heading1: (text, selection) => applyHeadingLevel(text, selection, 1),
   heading2: (text, selection) => applyHeadingLevel(text, selection, 2),

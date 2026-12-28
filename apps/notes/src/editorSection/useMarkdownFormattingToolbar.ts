@@ -9,6 +9,7 @@ import {
   insertHorizontalRule as horizontalRuleTransform,
   toggleBlockquoteLines,
   toggleCodeBlock,
+  toggleInlineCode,
   toggleLineHeading,
   toggleList,
   toggleTextDecoration,
@@ -235,7 +236,7 @@ export function useMarkdownFormattingToolbar({
   }, [activeNoteId, applyProgrammaticEditorText, readEditorText, latestEditorSelectionRef, onAnchorCreated])
 
   const applyInlineCode = useCallback(() => (
-    applyTransform((text, selection) => toggleWrappedMarker(text, selection, '`', '`', 'code'))
+    applyTransform(toggleInlineCode)
   ), [applyTransform])
   const applyCodeBlock = useCallback(() => applyTransform(toggleCodeBlock), [applyTransform])
   const insertHorizontalRule = useCallback(() => applyTransform(horizontalRuleTransform), [applyTransform])

@@ -3,6 +3,7 @@ import { isOffsetInFencedCodeBlock, resolveLineBounds, resolveMarkdownSelectionC
 import { lineStartAt } from '../text/MarkdownTable'
 import type { MdastAstNode } from '../text/mdastShape'
 import { parsePreviewPassage, PREVIEW_PASSAGE_MAX } from '../text/previewParser'
+import { readFenceTokenAt } from './textScanning'
 import { buildTransformResult, collapsedSelectionAt } from './TransformResult'
 
 /**
@@ -116,8 +117,14 @@ function parseUnindented(text: string): { root: MdastAstNode; sourceOffset: (off
 
 interface MarkedPassage { from: number; contentFrom: number; contentTo: number; to: number }
 
+/** How long the marks of the passage at `from` are, on either side. */
+function markLength(text: string, from: number, format: TextDecorationFormat | 'inlineCode'): number {
+  if (format === 'inlineCode') return /^`+/.exec(text.slice(from, from + 100))?.[0].length ?? 1
+  return format === 'strikethrough' && text[from + 1] !== '~' ? 1 : DECORATION_MARKERS[format].length
+}
+
 /** The innermost passage of `format` that holds all of `[start, end)` between its marks, as the render view reads the paragraph. */
-function markedPassageAround(text: string, start: number, end: number, format: TextDecorationFormat): MarkedPassage | null {
+function markedPassageAround(text: string, start: number, end: number, format: TextDecorationFormat | 'inlineCode'): MarkedPassage | null {
   const paragraph = paragraphAround(text, start, end)
   const parsed = paragraph && parseUnindented(text.slice(paragraph.from, paragraph.to))
   if (!parsed || isOffsetInFencedCodeBlock(text, start, null)) return null
@@ -125,15 +132,15 @@ function markedPassageAround(text: string, start: number, end: number, format: T
   const visit = (node: MdastAstNode) => {
     const from = paragraph.from + parsed.sourceOffset(node.position?.start?.offset ?? 0)
     const to = paragraph.from + parsed.sourceOffset(node.position?.end?.offset ?? 0)
-    if (from > start || to < end || !node.children?.length) return
-    if (node.type === DECORATION_NODES[format]) {
+    if (from > start || to < end) return
+    if (node.type === (format === 'inlineCode' ? format : DECORATION_NODES[format])) {
       // Its marks' length, not its first child's position: an e-mail address found in the text has none.
-      const length = format === 'strikethrough' && text[from + 1] !== '~' ? 1 : DECORATION_MARKERS[format].length
+      const length = markLength(text, from, format)
       const contentFrom = from + length
       const contentTo = to - length
       if (contentFrom <= start && contentTo >= end) found = { from, contentFrom, contentTo, to }
     }
-    node.children.forEach(visit)
+    node.children?.forEach(visit)
   }
   visit(parsed.root)
   return found
@@ -172,6 +179,31 @@ export function toggleTextDecoration(text: string, selection: EditorSelectionSta
   }
   if (isMarkedAsTyped(text, start, end, format) && isWrappedBy(text, start, end, marker, marker)) return unwrapRange(text, start, end, marker.length, marker.length)
   return wrapRange(text, start, end, marker, marker)
+}
+
+/** Inline code: of the selection, or taken off the code around it. */
+export function toggleInlineCode(text: string, selection: EditorSelectionState): EditorTransformResult {
+  const { start, end } = selectionBounds(text, selection)
+  const passage = markedPassageAround(text, start, end, 'inlineCode')
+  if (!passage) {
+    // Two marks with nothing between them yet are the button's own; around
+    // text the paragraph would have read them as code.
+    return start === end ? toggleWrappedMarker(text, selection, '`', '`', 'code') : wrapRange(text, start, end, '`', '`')
+  }
+  const content = text.slice(passage.contentFrom, passage.contentTo)
+  return replaceKeepingPlace(text, passage, /^ [^]*[^ ][^]* $/.test(content) ? 1 : 0, selection)
+}
+
+/** `passage` without its marks, and without `padding` spaces inside them, which are theirs; the selection keeps its place in what is left. */
+function replaceKeepingPlace(text: string, passage: MarkedPassage, padding: number, selection: EditorSelectionState): EditorTransformResult {
+  const contentFrom = passage.contentFrom + padding
+  const contentTo = passage.contentTo - padding
+  const place = (offset: number) => passage.from + Math.max(contentFrom, Math.min(offset, contentTo)) - contentFrom
+  return buildTransformResult(
+    text,
+    { from: passage.from, to: passage.to, insert: text.slice(contentFrom, contentTo) },
+    selectionOf(place(selection.anchor), place(selection.focus)),
+  )
 }
 
 /** A change to how a line begins: `removed` characters after the first `keep` give way to `insert`. */
@@ -310,18 +342,42 @@ export function toggleBlockquoteLines(text: string, selection: EditorSelectionSt
   })
 }
 
+/** The fenced block whose code holds `[start, end)`, or whose fences the caret is in; one never closed runs to the end. */
+function fencedBlockAround(text: string, start: number, end: number): MarkedPassage | null {
+  let open: { from: number; contentFrom: number; char: string; length: number } | null = null
+  const holding = (contentTo: number, to: number): MarkedPassage | null => {
+    if (!open) return null
+    const block = { from: open.from, contentFrom: open.contentFrom, contentTo: Math.max(open.contentFrom, contentTo), to }
+    const holds = start === end ? start >= block.from && start <= block.to && isOffsetInFencedCodeBlock(text, start, null) : start >= block.contentFrom && end <= block.contentTo
+    return holds ? block : null
+  }
+  for (let line = 0; line <= text.length;) {
+    const next = text.indexOf('\n', line)
+    const lineEnd = next === -1 ? text.length : next
+    const token = readFenceTokenAt(text, line, lineEnd)
+    if (open === null) {
+      if (line > end) return null
+      if (token) open = { from: line, contentFrom: Math.min(lineEnd + 1, text.length), char: token.char, length: token.length }
+    } else if (token && token.isBare && token.char === open.char && token.length >= open.length) {
+      const block = holding(line - 1, lineEnd)
+      if (block) return block
+      open = null
+    }
+    line = lineEnd + 1
+  }
+  return holding(text.length, text.length)
+}
+
 /**
- * A fenced code block of the selection, or the selection freed from the one
+ * A fenced code block of the selection, or the code freed from the one
  * around it. The fences stand on lines of their own -- text behind the
  * closing one would keep it from closing, and the rest of the note would be
  * code -- and are longer than any fence in the code itself.
  */
 export function toggleCodeBlock(text: string, selection: EditorSelectionState): EditorTransformResult {
   const { start, end } = selectionBounds(text, selection)
-  const standing = /(?:^|\n)(`{3,})\n$/.exec(text.slice(lineStartAt(text, Math.max(0, start - 1)), start))?.[1]
-  if (standing && isWrappedBy(text, start, end, `${standing}\n`, `\n${standing}`)) {
-    return unwrapRange(text, start, end, standing.length + 1, standing.length + 1)
-  }
+  const block = fencedBlockAround(text, start, end)
+  if (block) return replaceKeepingPlace(text, block, 0, selection)
   const fences = text.slice(start, end).match(/`{3,}/g) ?? []
   const fence = '`'.repeat(fences.reduce((length, run) => Math.max(length, run.length + 1), 3))
   const before = start > 0 && text[start - 1] !== '\n' ? '\n' : ''
