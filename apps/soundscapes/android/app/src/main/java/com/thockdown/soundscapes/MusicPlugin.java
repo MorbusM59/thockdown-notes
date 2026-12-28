@@ -1,11 +1,6 @@
 package com.thockdown.soundscapes;
 
-import android.app.Activity;
-import android.content.ClipData;
-import android.content.Intent;
-import android.database.Cursor;
 import android.net.Uri;
-import android.provider.OpenableColumns;
 import androidx.activity.result.ActivityResult;
 import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
@@ -220,17 +215,14 @@ public class MusicPlugin extends Plugin {
     /** The system's folder picker; resolves `{ uri, held }`, without `uri` when the reader backs out. */
     @PluginMethod
     public void pickFolder(PluginCall call) {
-        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
-        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
-        startActivityForResult(call, intent, "folderPicked");
+        startActivityForResult(call, DocumentPicker.folder(false), "folderPicked");
     }
 
     @ActivityCallback
     private void folderPicked(PluginCall call, ActivityResult result) {
-        Intent data = result.getData();
-        Uri tree = result.getResultCode() == Activity.RESULT_OK && data != null ? data.getData() : null;
+        List<Uri> picked = DocumentPicker.picked(result);
         JSObject out = new JSObject();
-        if (tree != null) out.put("uri", tree.toString());
+        if (!picked.isEmpty()) out.put("uri", picked.get(0).toString());
         out.put("held", heldSources());
         call.resolve(out);
     }
@@ -244,34 +236,19 @@ public class MusicPlugin extends Plugin {
      */
     @PluginMethod
     public void pickFiles(PluginCall call) {
-        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
-        intent.addCategory(Intent.CATEGORY_OPENABLE);
         // Android knows no audio type for APE, WavPack, DSD and others, and offers them as plain data; the page keeps
         // the files whose name is a format the app plays.
-        intent.setType("*/*");
-        intent.putExtra(Intent.EXTRA_MIME_TYPES, new String[] { "audio/*", "application/ogg", "application/octet-stream" });
-        intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
-        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
-        startActivityForResult(call, intent, "filesPicked");
+        String[] types = { "audio/*", "application/ogg", "application/octet-stream" };
+        startActivityForResult(call, DocumentPicker.files(types, false), "filesPicked");
     }
 
     @ActivityCallback
     private void filesPicked(PluginCall call, ActivityResult result) {
-        Intent data = result.getData();
-        List<Uri> picked = new ArrayList<>();
-        if (result.getResultCode() == Activity.RESULT_OK && data != null) {
-            ClipData clip = data.getClipData();
-            if (clip != null) {
-                for (int index = 0; index < clip.getItemCount(); index += 1) picked.add(clip.getItemAt(index).getUri());
-            } else if (data.getData() != null) {
-                picked.add(data.getData());
-            }
-        }
         JSArray files = new JSArray();
-        for (Uri file : picked) {
+        for (Uri file : DocumentPicker.picked(result)) {
             JSObject entry = new JSObject();
             entry.put("uri", file.toString());
-            entry.put("name", displayNameOf(file));
+            entry.put("name", DocumentPicker.nameOf(getContext(), file));
             files.put(entry);
         }
         JSObject out = new JSObject();
@@ -280,78 +257,34 @@ public class MusicPlugin extends Plugin {
         call.resolve(out);
     }
 
-    /** How many read grants the system keeps for one app (Android's UriGrantsManagerService: 512 since Android 11, 128 before). */
-    private static final int GRANTS_KEPT = android.os.Build.VERSION.SDK_INT >= 30 ? 512 : 128;
-
     /**
      * Keep the permission for the picked folders and files `{ uris }` across
      * restarts, so their songs still play then; resolves `{ held, leftOut,
-     * limit }`, `held` all the app may read now. The system keeps at most `GRANTS_KEPT` grants per app and drops
-     * the OLDEST to make room for one more, without saying so: a source past
-     * that is left out rather than take the permission of songs added before
-     * it, and counted, for the page to tell the reader.
+     * limit }`, `held` all the music may read now. A source the system has no
+     * room for (DocumentGrants) is left out and counted, for the page to tell
+     * the reader.
      */
     @PluginMethod
     public void keepSources(PluginCall call) {
         JSArray uris = call.getArray("uris", new JSArray());
-        int leftOut = 0;
-        for (int index = 0; index < uris.length(); index += 1) {
-            Uri source = Uri.parse(uris.optString(index));
-            if (!roomForGrant(source)) {
-                leftOut += 1;
-                continue;
-            }
-            try {
-                getContext().getContentResolver().takePersistableUriPermission(source, Intent.FLAG_GRANT_READ_URI_PERMISSION);
-            } catch (SecurityException notOffered) {
-                PlaybackLog.add("source picked: its provider offers no lasting permission");
-            }
-        }
-        if (leftOut > 0) PlaybackLog.add("sources picked: " + leftOut + " left out, the system keeps no more than " + GRANTS_KEPT + " permissions");
+        List<Uri> sources = new ArrayList<>();
+        for (int index = 0; index < uris.length(); index += 1) sources.add(Uri.parse(uris.optString(index)));
         JSObject out = new JSObject();
+        out.put("leftOut", DocumentGrants.keep(getContext(), DocumentGrants.MUSIC, sources, false));
         out.put("held", heldSources());
-        out.put("leftOut", leftOut);
-        out.put("limit", GRANTS_KEPT);
+        out.put("limit", DocumentGrants.LIMIT);
         call.resolve(out);
     }
 
-    /** The folders and files the app may read now, as the page writes them. */
+    /** The folders and files the music may read now, as the page writes them. */
     private JSArray heldSources() {
-        JSArray held = new JSArray();
-        for (android.content.UriPermission grant : getContext().getContentResolver().getPersistedUriPermissions()) {
-            if (grant.isReadPermission()) held.put(grant.getUri().toString());
-        }
-        return held;
+        return new JSArray(DocumentGrants.held(getContext(), DocumentGrants.MUSIC));
     }
 
-    /** Whether a grant for `source` can be kept without the system dropping an older one: it is held already, or there is room. */
-    private boolean roomForGrant(Uri source) {
-        java.util.List<android.content.UriPermission> held = getContext().getContentResolver().getPersistedUriPermissions();
-        for (android.content.UriPermission grant : held) if (grant.getUri().equals(source)) return true;
-        return held.size() < GRANTS_KEPT;
-    }
-
-    /** A document's file name, "" when the provider gives none. */
-    private String displayNameOf(Uri document) {
-        try (Cursor cursor = getContext().getContentResolver().query(document, new String[] { OpenableColumns.DISPLAY_NAME }, null, null, null)) {
-            if (cursor != null && cursor.moveToFirst()) {
-                String name = cursor.getString(0);
-                return name == null ? "" : name;
-            }
-        } catch (RuntimeException unreadable) {
-            // No name: the page falls back on the document's id.
-        }
-        return "";
-    }
-
-    /** Give a folder or a file up: its grant is released. */
+    /** The music gives a folder or a file up. */
     @PluginMethod
     public void releaseFolder(PluginCall call) {
-        try {
-            getContext().getContentResolver().releasePersistableUriPermission(Uri.parse(call.getString("uri", "")), Intent.FLAG_GRANT_READ_URI_PERMISSION);
-        } catch (RuntimeException notHeld) {
-            // Nothing held for it: already released.
-        }
+        DocumentGrants.release(getContext(), DocumentGrants.MUSIC, Uri.parse(call.getString("uri", "")));
         call.resolve();
     }
 

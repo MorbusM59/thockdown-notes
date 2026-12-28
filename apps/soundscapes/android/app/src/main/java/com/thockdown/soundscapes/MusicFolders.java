@@ -1,31 +1,20 @@
 package com.thockdown.soundscapes;
 
-import android.content.ContentResolver;
 import android.content.Context;
-import android.database.Cursor;
 import android.net.Uri;
 import android.os.ParcelFileDescriptor;
 import android.system.Os;
 import android.util.Base64;
-import android.provider.DocumentsContract;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ExecutionException;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.Future;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
 /**
  * The reader's MUSIC FOLDERS, chosen through the system's folder picker
- * (the Storage Access Framework): the app is granted that folder tree and
- * nothing else, so it needs no media or storage permission. The grant is
- * made persistent when the folder is picked (BackgroundAudioPlugin), so the
- * songs stay playable after a restart.
+ * (DocumentPicker) and kept across restarts (DocumentGrants).
  *
  * A SCAN walks a tree, a few folders a call (`listFolders`), and lists its
  * audio files as the catalog's songs are written (apps/soundscapes/src/musicLibrary.ts, the desktop's
@@ -39,40 +28,6 @@ final class MusicFolders {
     private MusicFolders() {}
 
     /**
-     * How many folders are listed, or song ranges read, at once. Both are
-     * round trips to the documents provider (listing a folder, opening a
-     * song) that spend most of their time waiting rather than computing, so
-     * several at a time on separate threads divide the wall time by up to this
-     * much.
-     */
-    private static final int PARALLEL = 8;
-    private static final ExecutorService WORKERS = Executors.newFixedThreadPool(PARALLEL, (task) -> {
-        Thread thread = new Thread(task, "MusicFolderWork");
-        thread.setDaemon(true);
-        return thread;
-    });
-
-    /** `work` for each of `items`, PARALLEL at a time, the results in the items' order. */
-    private static <T, R> List<R> eachInParallel(List<T> items, ItemWork<T, R> work) throws Exception {
-        List<Future<R>> futures = new ArrayList<>(items.size());
-        for (T item : items) futures.add(WORKERS.submit(() -> work.apply(item)));
-        List<R> results = new ArrayList<>(items.size());
-        for (Future<R> future : futures) {
-            try {
-                results.add(future.get());
-            } catch (ExecutionException failed) {
-                Throwable cause = failed.getCause();
-                throw cause instanceof Exception ? (Exception) cause : failed;
-            }
-        }
-        return results;
-    }
-
-    private interface ItemWork<T, R> {
-        R apply(T item) throws Exception;
-    }
-
-    /**
      * One step of walking a tree: the children of the folders `folderIds`
      * (document ids within `treeUri`; none means the tree's own root), as the
      * subfolders found, `folders`, for a later step, and the audio files
@@ -83,20 +38,17 @@ final class MusicFolders {
      * long as that took.
      */
     static JSONObject listFolders(Context context, Uri treeUri, List<String> folderIds) throws Exception {
-        List<String> parents = folderIds.isEmpty()
-            ? Collections.singletonList(DocumentsContract.getTreeDocumentId(treeUri))
-            : folderIds;
         JSONArray folders = new JSONArray();
         JSONArray paths = new JSONArray();
         JSONArray names = new JSONArray();
-        for (JSONObject children : eachInParallel(parents, (parent) -> childrenOf(context, treeUri, parent))) {
-            JSONArray found = children.getJSONArray("folders");
-            for (int index = 0; index < found.length(); index += 1) folders.put(found.getString(index));
-            JSONArray files = children.getJSONArray("paths");
-            JSONArray named = children.getJSONArray("names");
-            for (int index = 0; index < files.length(); index += 1) {
-                paths.put(files.getString(index));
-                names.put(named.getString(index));
+        for (List<DocumentTree.Child> children : DocumentTree.children(context, treeUri, folderIds)) {
+            for (DocumentTree.Child child : children) {
+                if (child.isFolder()) {
+                    folders.put(child.id);
+                } else if (mayBeSong(child.mime)) {
+                    paths.put(child.uriIn(treeUri).toString());
+                    names.put(child.name);
+                }
             }
         }
         return new JSONObject().put("folders", folders).put("paths", paths).put("names", names);
@@ -112,37 +64,6 @@ final class MusicFolders {
      */
     static boolean mayBeSong(String mime) {
         return mime == null || !(mime.startsWith("image/") || mime.startsWith("video/") || mime.startsWith("text/"));
-    }
-
-    /** One folder's subfolders and files that may be songs, `{ folders, paths, names }`: one query to the documents provider. */
-    private static JSONObject childrenOf(Context context, Uri treeUri, String parent) throws Exception {
-        ContentResolver resolver = context.getContentResolver();
-        JSONArray folders = new JSONArray();
-        JSONArray paths = new JSONArray();
-        JSONArray names = new JSONArray();
-        String[] columns = {
-            DocumentsContract.Document.COLUMN_DOCUMENT_ID,
-            DocumentsContract.Document.COLUMN_MIME_TYPE,
-            DocumentsContract.Document.COLUMN_DISPLAY_NAME,
-        };
-        Uri children = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, parent);
-        try (Cursor cursor = resolver.query(children, columns, null, null, null)) {
-            if (cursor != null) {
-                while (cursor.moveToNext()) {
-                    String id = cursor.getString(0);
-                    String mime = cursor.getString(1);
-                    if (DocumentsContract.Document.MIME_TYPE_DIR.equals(mime)) {
-                        folders.put(id);
-                        continue;
-                    }
-                    if (!mayBeSong(mime)) continue;
-                    String name = cursor.getString(2);
-                    paths.put(DocumentsContract.buildDocumentUriUsingTree(treeUri, id).toString());
-                    names.put(name == null ? "" : name);
-                }
-            }
-        }
-        return new JSONObject().put("folders", folders).put("paths", paths).put("names", names);
     }
 
     /**
@@ -172,13 +93,13 @@ final class MusicFolders {
     private static final int MAX_READ_BYTES = 1 << 20;
 
     /**
-     * Each of `reads`, PARALLEL at a time, in their order: `{ size, data }`
+     * Each of `reads`, several at a time, in their order: `{ size, data }`
      * (the file's length and the bytes, base64, fewer at the end of the
      * file), or `{ size: -1 }` for a file that cannot be opened or read.
      */
     static JSONArray readSongs(Context context, List<SongRead> reads) throws Exception {
         JSONArray results = new JSONArray();
-        for (JSONObject result : eachInParallel(reads, (read) -> readSong(context, read))) results.put(result);
+        for (JSONObject result : DocumentTree.eachInParallel(reads, (read) -> readSong(context, read))) results.put(result);
         return results;
     }
 
