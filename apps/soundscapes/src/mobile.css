@@ -549,6 +549,34 @@ html[data-beat-pane] .visualizer-page > .editor-beat-pane.has-grid {
   display: none;
 }
 
+/* A note read full screen: its text alone, inside the camera's cutout. The
+   dock lies over the bottom of it while a tap has it shown, so the text
+   stays where it is. */
+.mobile-soundscape-shell.is-reader-full {
+  position: relative;
+  padding:  env(safe-area-inset-top) 0 env(safe-area-inset-bottom);
+}
+
+.is-reader-full > .mobile-tab-selector,
+.is-reader-full .sidebar-scrollbar-slot,
+.is-reader-full:not(.is-dock-shown) .sidebar-plain-dock {
+  display: none;
+}
+
+.is-reader-full .sidebar-scroll-frame {
+  border-color: transparent;
+}
+
+.is-reader-full .sidebar-plain-dock {
+  position:   absolute;
+  inset:      auto 0 0;
+  z-index:    4;
+  padding:    var(--spacing-regular) var(--spacing-regular) calc(env(safe-area-inset-bottom) + var(--spacing-regular)) 0;
+  background:
+    linear-gradient(var(--palette-parchment-lightest), var(--palette-parchment-lightest)),
+    var(--background-color-root);
+}
+
 /* Room below a last page shorter than the screen (readerPages.ts). */
 .mobile-reader.is-paged .markdown-preview::after {
   content: '';
@@ -631,7 +659,8 @@ html[data-beat-pane] .visualizer-page > .editor-beat-pane.has-grid {
 }
 
 .mobile-app-shell .mobile-reader-dock-row > .mobile-reader-font-button    { grid-area: 1 / 1 / span 1 / span 2; }
-.mobile-app-shell .mobile-reader-dock-row > .mobile-reader-name           { grid-area: 1 / 3 / span 1 / span 10; font-size: calc(15px * var(--ui-font-scale)); }
+.mobile-app-shell .mobile-reader-dock-row > .mobile-reader-name           { grid-area: 1 / 3 / span 1 / span 8; font-size: calc(15px * var(--ui-font-scale)); }
+.mobile-app-shell .mobile-reader-dock-row > .mobile-reader-full           { grid-area: 1 / 11 / span 1 / span 2; }
 .mobile-app-shell .mobile-reader-dock-row > .mobile-reader-back           { grid-area: 2 / 1 / span 2 / span 2; font-size: var(--mobile-button-icon-size); }
 .mobile-app-shell .mobile-reader-dock-row > .mobile-reader-previous       { grid-area: 2 / 3 / span 2 / span 3; font-size: var(--mobile-button-icon-size); }
 .mobile-app-shell .mobile-reader-dock-row > .mobile-reader-paged          { grid-area: 2 / 6 / span 2 / span 2; }

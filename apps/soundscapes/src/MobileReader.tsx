@@ -30,7 +30,7 @@ import { useReaderPane, type PreviewScrollToSourceLineFn, type ReaderPane } from
 import { resolveAnchorSourceLine } from '@thockdown/notes/text/anchorLines'
 import '@thockdown/notes/reader/reader.css'
 import '@thockdown/notes/reader/readerFonts.css'
-import { installPageTouch } from './pageTouch'
+import { installPageSwipe, installTextTaps } from './pageTouch'
 import { PageScrollbar } from './PageScrollbar'
 import { followNoteLink, installReaderPage, notePictures, notePlace, readNoteText, setNotePlace, setPageEdges, stepChapter, turnPage, useNotes, type OpenNote } from './noteStore'
 
@@ -40,7 +40,8 @@ const PLACE_REST_MS = 250
 // Notes are not searched on the phone yet: nothing is marked.
 const NO_HIGHLIGHTS = createPreviewSearchHighlightRehypePlugin('', { caseSensitive: false, wholeWord: false })
 
-export default function MobileReader({ note, dock }: { note: OpenNote; dock: ReactNode }) {
+/** `onTapMiddle` answers a tap in the middle of the text; full screen, it shows and hides the dock. */
+export default function MobileReader({ note, dock, onTapMiddle }: { note: OpenNote; dock: ReactNode; onTapMiddle?: () => void }) {
   const { font, paged } = useNotes()
   const frameRef = useRef<HTMLDivElement | null>(null)
   const scrollerRef = useRef<HTMLDivElement | null>(null)
@@ -227,7 +228,8 @@ export default function MobileReader({ note, dock }: { note: OpenNote; dock: Rea
   chapterLinesRef.current = useMemo(() => new Set(chapters.map(({ line }) => line)), [chapters])
   useLayoutEffect(() => {
     const scroller = scrollerRef.current
-    if (!scroller) return undefined
+    const frame = frameRef.current
+    if (!scroller || !frame) return undefined
     const isAtDocumentEdge = (direction: -1 | 1) => positionRef.current?.isAtDocumentEdge?.(direction) ?? true
     if (!paged) return installTouchScroll(scroller, { isAtDocumentEdge })
     const pages = createReaderPages({
@@ -239,7 +241,8 @@ export default function MobileReader({ note, dock }: { note: OpenNote; dock: Rea
     })
     pagesRef.current = pages
     if (landedRef.current) pages.settle()
-    const stopTouch = installPageTouch(scroller, { turn: turnPage, hold: stepChapter })
+    // On the frame: the part of the scroller a page leaves out takes no touch.
+    const stopTouch = installPageSwipe(frame, turnPage)
     // A picture that has only now arrived moves the lines below it.
     scroller.addEventListener('load', pages.refresh, true)
     return () => {
@@ -250,6 +253,9 @@ export default function MobileReader({ note, dock }: { note: OpenNote; dock: Rea
       setPageEdges(null)
     }
   }, [paged])
+  useEffect(() => (
+    frameRef.current ? installTextTaps(frameRef.current, { ...(paged ? { tapSide: turnPage, holdSide: stepChapter } : null), tapMiddle: onTapMiddle }) : undefined
+  ), [paged, onTapMiddle])
 
   // The stand-in text of a long journey, drawn before one needs it.
   useEffect(() => {

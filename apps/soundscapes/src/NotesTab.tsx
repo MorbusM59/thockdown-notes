@@ -185,7 +185,7 @@ export function NoteContents({ onPick }: { onPick: () => void }) {
   )
 }
 
-export function ReaderDock({ contentsOpen, onContentsToggle, fontOpen, onFontToggle, info, onInfo }: { contentsOpen: boolean; onContentsToggle: () => void; fontOpen: boolean; onFontToggle: () => void; info: boolean; onInfo: () => void }) {
+export function ReaderDock({ fullScreen, onFullScreenToggle, contentsOpen, onContentsToggle, fontOpen, onFontToggle, info, onInfo }: { fullScreen: boolean; onFullScreenToggle: () => void; contentsOpen: boolean; onContentsToggle: () => void; fontOpen: boolean; onFontToggle: () => void; info: boolean; onInfo: () => void }) {
   const { open, font, paged, pageEdges } = useNotes()
   const groups = useNoteGroups()
   const found = open ? findNote(groups, open.id) : null
@@ -221,6 +221,9 @@ export function ReaderDock({ contentsOpen, onContentsToggle, fontOpen, onFontTog
             <span className="options-dock-entry-title">{title}</span>
           </div>
         )}
+        <button type="button" className={`${CHIP} mobile-reader-full${fullScreen ? ' is-active' : ''}`} aria-label="Full screen" aria-pressed={fullScreen} onClick={onFullScreenToggle}>
+          <span className={`fa-solid ${fullScreen ? 'fa-compress' : 'fa-expand'}`} aria-hidden="true" />
+        </button>
         <button type="button" className={`${CHIP} mobile-reader-back`} aria-label="Back to the list" onClick={closeNote}>
           <span className="fa-solid fa-list" aria-hidden="true" />
         </button>
@@ -252,6 +255,7 @@ export function NotesHelp() {
       ['fa-bars-staggered', 'Contents', 'Shows the chapter you are in. ***Tap:*** Lists the chapters, which are the note\'s headings, and the sections of this one. Tap one to go there. A note without chapters shows its title here.'],
       ['fa-chevron-left', 'Previous and next', '***Tap:*** Opens the note before or after this one in its folder. ***Hold:*** Goes to the next chapter, or back to the start of this one, and from there to the one before.'],
       ['fa-book-open', 'Page by page', '***Tap:*** Shows the note a page at a time instead of scrolling it. Previous and next then turn the pages. So does a swipe to the side, or a tap on the left or right third of the text; a hold there moves by chapter. The scrollbar still works.'],
+      ['fa-expand', 'Full screen', '***Tap:*** Gives the text the whole screen. There, a tap in the middle of the text shows this dock, and another hides it. The back gesture leaves full screen.'],
       ['fa-font', 'Reader font', '***Tap:*** Shows the fonts, and the size, spacing and line height of the text. Tap again to hide them.'],
       ['fa-link', 'Pictures and links', 'A note in a folder you added shows the pictures in that folder, and its links to other notes there open them. A file added by itself has neither, because Android gives access to that file alone.'],
     ]} />

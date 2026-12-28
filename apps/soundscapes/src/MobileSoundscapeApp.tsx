@@ -309,6 +309,19 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
   const readNote = tab === 'notes' && !infoOpen && !contentsOpen ? openedNote : null
   const [readerFontOpen, setReaderFontOpen] = useState(false)
   if (readerFontOpen && openedNote === null) setReaderFontOpen(false)
+  // An open note read full screen, until it is closed; what takes the place
+  // of its text (the contents, the help) has the tabs and the dock back
+  // meanwhile. There, the dock is up only while a tap has it shown.
+  const [wantsReaderFull, setWantsReaderFull] = useState(false)
+  if (wantsReaderFull && openedNote === null) setWantsReaderFull(false)
+  const readerFull = wantsReaderFull && readNote !== null
+  const [readerDockShown, setReaderDockShown] = useState(false)
+  const toggleReaderDock = useCallback(() => setReaderDockShown((current) => !current), [])
+  const toggleReaderFull = () => {
+    setWantsReaderFull(!wantsReaderFull)
+    setReaderDockShown(false)
+    setReaderFontOpen(false)
+  }
   useEffect(() => {
     if (tab !== 'notes') return undefined
     void loadMobileReader()
@@ -419,7 +432,7 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
   useEffect(() => saveVisualizerOrientation(visualizerOrientation), [visualizerOrientation])
   // What the screen shows NOW, which follows the visualizer's open state and
   // double size through one fixed sequence (useDisplayMode.ts).
-  const display = useDisplayMode(visualizerOpen, visualizerDouble, loadVisualizerPage)
+  const display = useDisplayMode(visualizerOpen, visualizerDouble, readerFull, loadVisualizerPage)
   useEffect(() => saveBeatSettings(beatSettings), [beatSettings])
   useEffect(() => {
     if (!nativeMusic) return
@@ -438,8 +451,8 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
   // The system's back gesture steps back through what is up, and leaves the
   // app only from the dashboard: ThockQuest steps back through its own folds and
   // pages and then closes (MobileQuest.tsx); otherwise the info dock closes
-  // first, then an icon picker, then the open note's font controls and the
-  // note itself, then a schedule entry open for editing, then
+  // first, then an icon picker, then the open note's font controls, its full
+  // screen and the note itself, then a schedule entry open for editing, then
   // the dock's play presets, then its layout or soundstage row, then a
   // dashboard page other than the song list, then any other tab returns to
   // the dashboard. The visualizer, over it all, takes the gesture itself. One
@@ -454,6 +467,7 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
     : pickingIcon ? closeIconPick
     : editingTags ? closeSongTags
     : readNote && readerFontOpen ? () => setReaderFontOpen(false)
+    : readerFull ? toggleReaderFull
     : readNote ? leaveNote
     : tab === 'notes' && contentsOpen ? () => setContentsOpen(false)
     : scheduleShown && editingEntryId !== null ? () => setEditingEntryId(null)
@@ -1026,7 +1040,7 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
                     />
                   )
                   : tab === 'notes' ? (openedNote
-                    ? <ReaderDock contentsOpen={contentsOpen && !infoOpen} onContentsToggle={() => { setInfoOpen(false); setContentsOpen((current) => !(current && !infoOpen)) }} fontOpen={readerFontOpen} onFontToggle={() => setReaderFontOpen((current) => !current)} info={infoOpen} onInfo={toggleInfo} />
+                    ? <ReaderDock fullScreen={wantsReaderFull} onFullScreenToggle={toggleReaderFull} contentsOpen={contentsOpen && !infoOpen} onContentsToggle={() => { setInfoOpen(false); setContentsOpen((current) => !(current && !infoOpen)) }} fontOpen={readerFontOpen} onFontToggle={() => setReaderFontOpen((current) => !current)} info={infoOpen} onInfo={toggleInfo} />
                     : <NotesListDock info={infoOpen} onInfo={toggleInfo} />)
                   : tab === 'soundstages' ? <SoundstagesDock preferences={soundstages} onChange={setSoundstages} trailing={<DockInfoButton active={false} onToggle={toggleInfo} />} />
                   : tab === 'visualizer' ? <PresetDock kind={VISUALIZER_PRESET_KIND} list={visualizerState.presets} onChange={setVisualizerPresets} pickKind="visualizer" resetTo={NEUTRAL_VISUALIZER_PRESET} trailing={<DockInfoButton active={false} onToggle={toggleInfo} />} />
@@ -1073,11 +1087,11 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
             {questOpen && <Suspense fallback={null}>
               <MobileQuest onLeave={leaveQuest} backRef={questBackRef} />
             </Suspense>}
-            <div className="mobile-soundscape-shell notes-sidebar" style={questOpen ? { display: 'none' } : undefined}>
+            <div className={`mobile-soundscape-shell notes-sidebar${display.reader && readNote ? ` is-reader-full${readerDockShown ? ' is-dock-shown' : ''}` : ''}`} style={questOpen ? { display: 'none' } : undefined}>
               <MobileTabSelector tab={tab} onChange={selectTab} />
               {readNote ? (
                 <Suspense fallback={<SidebarFrame panelMode={false} dock={dock}>{null}</SidebarFrame>}>
-                  <MobileReader key={readNote.id} note={readNote} dock={dock} />
+                  <MobileReader key={readNote.id} note={readNote} dock={dock} onTapMiddle={readerFull ? toggleReaderDock : undefined} />
                 </Suspense>
               ) : <SidebarFrame
                 panelMode
