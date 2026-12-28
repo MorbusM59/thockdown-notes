@@ -185,4 +185,32 @@ await runPhoneNotesCheck(5395, async ({ page, check, settle, shot, button, start
   check('typing far down a long note leaves the page where it is, saving included', before > 500 && await top() === before, `${before} ${await top()}`)
   check('and is in the file', (await file('long.md')).includes('typed far down'))
   await shot('2-long')
+
+  // Selection, caret and flags are placed against the editor's own frame, so
+  // the frame may never scroll. How far something sticks out of it depends on
+  // the pane's height, so the check brings its own.
+  const moved = await page.evaluate(() => [...document.querySelectorAll('.cm6-editor-layer, .cm6-editor-root')].map((frame) => {
+    const probe = document.createElement('div')
+    probe.style.cssText = 'position: absolute; top: 100%; width: 1px; height: 50px'
+    frame.append(probe)
+    frame.scrollTop = 50
+    const { scrollTop } = frame
+    frame.scrollTop = 0
+    probe.remove()
+    return scrollTop
+  }))
+  check("nothing can scroll the editor's own frame", moved.length === 2 && moved.every((px) => px === 0), JSON.stringify(moved))
+  await keys.press('Control+End')
+  await settle(700)
+  for (let i = 0; i < 3; i += 1) await keys.press('Shift+ArrowUp')
+  await settle(500)
+  const offsets = await page.evaluate(() => {
+    const row = parseFloat(document.querySelector('.cm6-editor-layer').style.getPropertyValue('--editor-line-height'))
+    const line = document.querySelector('.mobile-reader .cm-line').getBoundingClientRect().top
+    return [...document.querySelectorAll('.mobile-reader .thockdown-block-selection')].map((element) => {
+      const off = (element.getBoundingClientRect().top - line) / row
+      return Math.abs(off - Math.round(off)) * row
+    })
+  })
+  check('a selection at the end of a long note lies on its rows', offsets.length > 0 && offsets.every((off) => off < 0.5), JSON.stringify(offsets))
 })

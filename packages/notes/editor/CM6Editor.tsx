@@ -5862,7 +5862,14 @@ export const CM6Editor = memoWithStableCallbacks(function CM6Editor({
       style={{
         position: 'absolute',
         inset: 0,
-        overflow: 'hidden',
+        // `clip`, never `hidden`: a hidden box cannot be scrolled by the
+        // reader but still can be by a script, and CodeMirror's
+        // scroll-into-view walks every ancestor whose content is taller than
+        // itself. The bottom boundary handle sticks out below by a few
+        // pixels, so a jump to a note's end moved this frame by that much:
+        // text and grid went up with it, and everything measured against the
+        // frame (selection, caret, flags) was drawn that much too high.
+        overflow: 'clip',
         cursor: (isDraggingTop || isDraggingBottom) ? 'ns-resize' : 'auto',
         // The SOURCE OF TRUTH for .editor-text's grid-alignment CSS (the
         // letter-spacing + translateX trick in index.css that pads/centers
@@ -5902,7 +5909,8 @@ export const CM6Editor = memoWithStableCallbacks(function CM6Editor({
           // `overflow: auto`, which was silently doing the real scrolling
           // instead of CM6's own scroller ever since slice 1 -- see the
           // EditorView.theme() comment above for how this was found.
-          overflow: 'hidden',
+          // `clip` for the same reason as the layer around it.
+          overflow: 'clip',
           // Matches Editor.tsx's own scroller (className "z-10"): above the
           // boundary zones (z2), selection highlight (z4), caret (z5), AND
           // the grid lines (z6/z7) below -- so text paints over the grid
