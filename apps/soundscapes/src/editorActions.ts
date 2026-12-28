@@ -41,17 +41,25 @@ let formatReaders = 0
 let cache: InlineStateLineCache | null = null
 const listeners = new Set<() => void>()
 
-/** The Editor's text changed, by `change` where that is one edit, or its selection or undo history did. */
-export function editorChanged(change: { previousText: string; edit: EditorTextEdit } | null = null): void {
+/** The text and selection an edit or a move of the caret led to. */
+export interface EditorNow {
+  readonly text: string
+  readonly selection: EditorSelectionState
+  /** The edit that led to `text`, where it was a single one. */
+  readonly change: { previousText: string; edit: EditorTextEdit } | null
+}
+
+/** The Editor's text changed, or its selection or undo history did. With every key: `now` spares asking the editor, which measures the page to answer. */
+export function editorChanged(now?: EditorNow): void {
   const text = readText()
-  const snapshot = text?.adapter.getSnapshot() ?? null
+  const snapshot = now ?? text?.adapter.getSnapshot() ?? null
   const depths = text?.adapter.readUndoDepths()
   const next = text && snapshot && depths
     ? { hasSelection: !snapshot.selection.isCollapsed, canUndo: depths.undo > 0, canRedo: depths.redo > 0 }
     : NOTHING
   let nextFormats: SelectionFormats | null = null
   if (snapshot && formatReaders > 0) {
-    const read = readSelectionFormats(snapshot.text, snapshot.selection, cache, change)
+    const read = readSelectionFormats(snapshot.text, snapshot.selection, cache, now?.change ?? null)
     cache = read.cache
     nextFormats = read.formats
   } else {
@@ -149,6 +157,7 @@ export async function paste(): Promise<void> {
   if (!text) return
   try {
     const pasted = await readClipboard()
+    if (pasted === '') showNotesNotice('Nothing was pasted: the clipboard holds no text.')
     if (pasted === '' || readText()?.adapter !== text.adapter) return
     const data = new DataTransfer()
     data.setData('text/plain', pasted)

@@ -25,9 +25,14 @@ public class ClipboardPlugin extends Plugin {
     /** Its text as `text`, empty where it holds none. */
     @PluginMethod
     public void read(PluginCall call) {
-        ClipData clip = clipboard().getPrimaryClip();
-        CharSequence text = clip == null || clip.getItemCount() == 0 ? null : clip.getItemAt(0).coerceToText(getContext());
-        call.resolve(new JSObject().put("text", text == null ? "" : text.toString()));
+        try {
+            ClipData clip = clipboard().getPrimaryClip();
+            CharSequence text = clip == null || clip.getItemCount() == 0 ? null : clip.getItemAt(0).coerceToText(getContext());
+            call.resolve(new JSObject().put("text", text == null ? "" : text.toString()));
+        } catch (RuntimeException error) {
+            // A file another app put there is read from that app, which may fail in any way it likes.
+            call.reject("The clipboard could not be read", error);
+        }
     }
 
     @PluginMethod

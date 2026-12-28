@@ -55,6 +55,7 @@ export function attachFingerSelection(view: EditorView, { rowPx, selectAt, selec
   let held: HeldRange | null = null
   let at = { x: 0, y: 0 }
   let heldAtY = 0
+  let heldIn = view.state.doc
   let moved = false
   let edgeTimer = 0
   /** The latest press was held: the click the browser makes of its lift is none. */
@@ -73,9 +74,10 @@ export function attachFingerSelection(view: EditorView, { rowPx, selectAt, selec
   const stepAtEdge = () => {
     edgeTimer = 0
     const pane = view.scrollDOM.getBoundingClientRect()
-    const edge = held && edgeScroll(at.y, pane.top, pane.bottom, rowPx())
-    // A hold that began near an edge does not scroll by standing there.
-    if (!edge || (at.y - heldAtY) * edge.direction <= 0) return
+    const edge = held && view.state.doc === heldIn && edgeScroll(at.y, pane.top, pane.bottom, rowPx())
+    // A hold that began near an edge selects along its row there: it scrolls
+    // once the finger has gone a row's height towards the edge.
+    if (!edge || (at.y - heldAtY) * edge.direction < rowPx()) return
     scrollRows(edge.direction)
     reach()
     edgeTimer = window.setTimeout(stepAtEdge, edge.stepMs)
@@ -93,6 +95,7 @@ export function attachFingerSelection(view: EditorView, { rowPx, selectAt, selec
       held = selectAt(at.x, at.y)
       if (!held) return
       heldAtY = at.y
+      heldIn = view.state.doc
       moved = false
       pressHeld = true
       onTaken()
@@ -102,6 +105,8 @@ export function attachFingerSelection(view: EditorView, { rowPx, selectAt, selec
     if (event.pointerId !== pointerId) return
     at = { x: event.clientX, y: event.clientY }
     if (!held) return
+    // Typed into meanwhile: what was held is no longer where it was.
+    if (view.state.doc !== heldIn) return end()
     // A resting finger wavers by a few pixels; that is no drag yet.
     if (!moved) {
       const box = resolveBoxAtCoords(view, at.x, at.y)
