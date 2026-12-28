@@ -675,7 +675,7 @@
    slider moves, and a mode may scale it (--beat-edge-blur-scale,
    --beat-edge-spread-extra; the visualizer does, visualizer.css), so a beat never changes anything but the opacity.
    The reader has no grid: its text follows the beat instead
-   (.reader-text-layer, markdown.css). */
+   (.reader-text-layer, reader.css). */
 html[data-beat-edge] .editor-section-column.is-active .editor-beat-edge,
 html[data-beat-pane] .editor-section-column.is-active .editor-beat-pane.has-grid {
   display:     block;
@@ -1094,7 +1094,7 @@ html[data-beat-pane] .editor-section-column.is-active .editor-beat-pane.has-grid
 }
 
 /* Preview mode edge fades: see .render-container's mask-image in
-   markdown.css for the true-alpha replacement of this old color-matched
+   reader.css for the true-alpha replacement of this old color-matched
    overlay. */
 
 /* --- A mode's chrome: the strip and the gauges -----------------------

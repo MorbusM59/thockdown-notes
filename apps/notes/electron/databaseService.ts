@@ -79,7 +79,7 @@ import type {
   PlaylistSlot,
   PlaylistCountsResult,
 } from '@thockdown/visualizer/shared/audioPlayer';
-import { autoImageNumber, buildNextAutoImageId, IMAGE_REFERENCE_SCANNER_VERSION, normalizeImageId, imageReferencesIn, MAX_STORED_IMAGE_BYTES, type ImageImportRequest, type ImageImportResult, type ImageRenameResult, type StoredImageSummary, renameImageReferences } from '../src/shared/images';
+import { autoImageNumber, buildNextAutoImageId, IMAGE_REFERENCE_SCANNER_VERSION, normalizeImageId, imageReferencesIn, MAX_STORED_IMAGE_BYTES, type ImageImportRequest, type ImageImportResult, type ImageRenameResult, type StoredImageSummary, renameImageReferences } from '@thockdown/notes/images/images';
 import { sniffImage } from './imageSniff';
 import { carriesPoolTags, sanitizeFileTags, sanitizePoolTags, sanitizeTags } from '@thockdown/visualizer/shared/songTags';
 
@@ -4152,7 +4152,7 @@ export class DatabaseService {
 
       CREATE INDEX IF NOT EXISTS idx_review_flags_note ON review_flags(noteId);
 
-      -- Stored images (src/shared/images.ts). The bytes are kept once per
+      -- Stored images (packages/notes/images/images.ts). The bytes are kept once per
       -- distinct image, addressed by their SHA-256; an id is a name a note
       -- uses for them, so two ids may share bytes. mime, width and height
       -- are read from the bytes (imageSniff.ts). origin is the file path or
@@ -4614,7 +4614,7 @@ export class DatabaseService {
     db.prepare('DELETE FROM image_refs WHERE noteId = ?').run(noteId);
   }
 
-  // Stored images (src/shared/images.ts) ----------------------------------
+  // Stored images (packages/notes/images/images.ts) ----------------------------------
 
   private indexImageReferences(noteId: string, content: string): void {
     const db = this.requireDb();
@@ -4711,7 +4711,7 @@ export class DatabaseService {
     return (this.requireDb().prepare('SELECT mime, data FROM image_blobs WHERE hash = ?').get(hash) as { mime: string; data: Buffer } | undefined) ?? null;
   }
 
-  /** Every stored image with its tags, use count and trash state, newest first (src/shared/images.ts StoredImageSummary, minus src). */
+  /** Every stored image with its tags, use count and trash state, newest first (packages/notes/images/images.ts StoredImageSummary, minus src). */
   listImages(): Array<Omit<StoredImageSummary, 'src'> & { hash: string }> {
     const db = this.requireDb();
     const rows = db.prepare(`

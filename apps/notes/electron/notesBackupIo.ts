@@ -8,7 +8,7 @@ import {
   BACKUP_MANIFEST_NAME, exportNoteText, IMAGE_IDS, importNoteText, NOTE_IDS, parseBackupManifest, planBackup,
   renameReferences, resolveImportIds, usedImagesIn, type ImportConflictMode, type ManifestChapter,
 } from '../src/shared/notesBackup';
-import { buildNextAutoImageId } from '../src/shared/images';
+import { buildNextAutoImageId } from '@thockdown/notes/images/images';
 import type { BackupImportResult } from '../src/shared/fileSync';
 import { isSealedNoteId } from '../src/shared/helpGuide';
 

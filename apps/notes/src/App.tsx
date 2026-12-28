@@ -1,3 +1,4 @@
+import type { ReaderStyleKey } from '@thockdown/notes/reader/readerStyles'
 import { volumeGain } from '@thockdown/audio/volumeLaw'
 import { playOrderOf, sanitizePlayMode, sanitizePlayOrder, type PlayMode, type PlayOrder } from '@thockdown/visualizer/shared/musicPool'
 import { useSoundscapeEditor } from '@thockdown/soundscape/soundscapePreview'
@@ -76,7 +77,6 @@ import { DragLayer } from '@thockdown/interaction/DragLayer'
 import { DEFAULT_TOOLTIP_SETTINGS, sanitizeTooltipSettings, type TooltipSettings } from './shared/tooltipSettings'
 import { useWindowDragRegion } from './window/useWindowDragRegion'
 import './App.css'
-import type { ExportViewStyle } from './exportStyles'
 import {
   typingSoundManager,
 } from './sound/TypingSoundManager'
@@ -118,7 +118,7 @@ import { createTransitionLock } from './shared/transitionLock'
 import { CLOCK_CHECK_MS, setWallClockTimeout } from './shared/wallClockTimeout'
 import { installExternalFileSync } from './editorSection/externalFileSync'
 import { getNoteListMetaKind } from './shared/noteListMeta'
-import { DEFAULT_CONTINUOUS_DOCUMENT_MAX_BLOCKS } from './editor/documentPosition'
+import { DEFAULT_CONTINUOUS_DOCUMENT_MAX_BLOCKS } from '@thockdown/notes/reader/documentPosition'
 import { resolveIdentityLabel } from './shared/tabLabels'
 import { formatIdWithSigil } from './shared/assignedIds'
 import { NOTE_DRAG_MIME_TYPE, serializeNoteDragPayload } from './shared/noteDrag'
@@ -222,7 +222,7 @@ import { FieldActionButton } from '@thockdown/interaction/FieldActionButton'
 import { Pager } from './components/Pager'
 import { pagerFigure } from './shared/pagerFigure'
 import { useFieldDraft } from './shared/useFieldDraft'
-import { findSnippetOf, MAX_FIND_HITS } from './editor/FindReplaceEngine'
+import { findSnippetOf, MAX_FIND_HITS } from '@thockdown/notes/text/FindReplaceEngine'
 import { DEFAULT_VISUALIZER, defaultVisualizerColors, sanitizeVisualizerColors, type VisualizerColors, type VisualizerSettings } from '@thockdown/look/visualizer'
 import { EditorSection } from './editorSection/EditorSection'
 import type { EscapeMenuContribution } from '@thockdown/interaction/escapeMenu/escapeMenuContract'
@@ -265,14 +265,14 @@ import {
 } from '@thockdown/look/uiTypography'
 import { getActiveSectionHandle, sectionViewOf, type SectionHandle, type SectionView } from './editorSection/sectionRegistry'
 import type { TextDecorationFormat } from './editor/ToolbarTransforms'
-import { setRemoteImagesAllowed, useRemoteImagesAllowed } from './shared/remoteImages'
-import { isImageFile, type NoteImageUse } from './shared/images'
-import { storeImageSources } from './shared/storedImages'
+import { setRemoteImagesAllowed, useRemoteImagesAllowed } from '@thockdown/notes/images/remoteImages'
+import { isImageFile, type NoteImageUse } from '@thockdown/notes/images/images'
+import { storeImageSources } from '@thockdown/notes/images/storedImages'
 import { dismissActionFailure, readActionFailure, reportActionFailure, subscribeActionFailure } from '@thockdown/interaction/actionFailures'
 import { imageSourcesToStore, rewriteToStored } from './editor/ImageStorageRewrite'
 import { parseImageMarkdown } from './editor/MarkdownImageTransforms'
 import { resolveSourceLineForOffset } from './editorSection/PreviewFindHitLocator'
-import { normalizeInternalText } from './editor/TextPolicy'
+import { normalizeInternalText } from '@thockdown/notes/text/TextPolicy'
 import { readPageZoomFactor } from './window/pageZoom'
 import { splitChapterFamily } from './shared/chapters'
 import { chapterLists } from './chapters/chapterLists'
@@ -509,19 +509,6 @@ const DEFAULT_EDITOR_TEXT_COLORS: Record<EditorTextColorTargetKey, string> = {
   editorRenderText: '#000000DD',
 }
 
-type ViewStyleKey =
-  | 'modern'
-  | 'narrow'
-  | 'cute'
-  | 'boogaloo'
-  | 'print'
-  | 'calibrilight'
-  | 'opensans'
-  | 'notoserif'
-  | 'neuton'
-  | 'faunaone'
-  | 'fredericka'
-  | 'bubblerone'
 type EditorTextColorTargetKey = 'editorEditText' | 'editorRenderText'
 
 
@@ -1514,7 +1501,7 @@ function App() {
   const [windowIsMaximized, setWindowIsMaximized] = useState(false)
   const [windowIsCollapsed, setWindowIsCollapsed] = useState(false)
   const [windowModeTransitionOverlayNonce, setWindowModeTransitionOverlayNonce] = useState(0)
-  const [viewStyle, setViewStyle] = useState<ViewStyleKey>('calibrilight')
+  const [viewStyle, setViewStyle] = useState<ReaderStyleKey>('calibrilight')
   const [viewSpacing, setViewSpacing] = useState<number>(DEFAULT_EDITOR_LINE_HEIGHT_MULTIPLIER)
   const [viewLetterSpacingEm, setViewLetterSpacingEm] = useState<number>(DEFAULT_VIEW_LETTER_SPACING_EM)
   const [editorStyle, setEditorStyle] = useState<MonoFontKey>(DEFAULT_EDITOR_STYLE)
@@ -2223,7 +2210,7 @@ function App() {
   // export read it there); App subscribes so the persisted snapshot follows it.
   const allowRemoteImages = useRemoteImagesAllowed()
   // Where a note stops being measured in pixels and its scrollbar counts
-  // characters instead (editor/documentPosition.ts), and whether every note
+  // characters instead (packages/notes/reader/documentPosition.ts), and whether every note
   // counts characters. These were reader settings and are fixed now, at the
   // largest threshold; they stay props so the line can be tuned here.
   const noteSizeThresholdBlocks = DEFAULT_CONTINUOUS_DOCUMENT_MAX_BLOCKS
@@ -4091,7 +4078,7 @@ function App() {
     // Loaded by the first export: with it come React's server renderer and the
     // export's styles, which nothing else in the app uses.
     const { buildExportHtml } = await import('./exportHtml')
-    return buildExportHtml(markdownText, title, { viewStyle: viewStyle as ExportViewStyle, viewFontSize, viewSpacing, viewLetterSpacingEm })
+    return buildExportHtml(markdownText, title, { viewStyle, viewFontSize, viewSpacing, viewLetterSpacingEm })
   }, [viewFontSize, viewSpacing, viewLetterSpacingEm, viewStyle])
 
   const refreshNotesRef = useRef<() => Promise<void>>(async () => {})
@@ -8528,6 +8515,7 @@ function App() {
                             onSoundscapeVolume={(volume) => setSoundscapePreferences((current) => ({ ...current, masterVolume: volume }))}
                             schedule={schedule.enabled}
                             scheduleHeard={scheduleRunHeard}
+                            onScheduleOpen={() => handleViewModeButtonClick('schedules')}
                             onScheduleToggle={() => setSchedule((current) => ({ ...current, enabled: !current.enabled }))}
                           />
                         )}

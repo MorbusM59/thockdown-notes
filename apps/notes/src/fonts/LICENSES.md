@@ -13,8 +13,8 @@ Kelly Slab, Kode Mono, Lekton, Neuton, Noto Serif, Nova Mono, Open Sans,
 Quicksand, Red Hat Mono, Roboto Condensed, Share Tech Mono, Sniglet,
 Sour Gummy, Syne Mono, Unica One, VT323, Victor Mono, Xanh Mono.
 
-Most are in this folder and ship with the DESKTOP app only (declared in
-`src/fonts.css`). Geo (`packages/look/fonts/`, the interface's default) and
+The reader's are in `packages/notes/reader/fonts/` and the ones only the desktop
+app has in this folder (declared in `src/fonts.css`). Geo (`packages/look/fonts/`, the interface's default) and
 the twelve monospace fonts the visualizer offers (`packages/visualizer/
 visualizer/fonts/`: Bytesized, Courier Prime, Iosevka Charon Mono, Kode Mono,
 Lekton, Nova Mono, Red Hat Mono, Share Tech Mono, Syne Mono, VT323, Victor

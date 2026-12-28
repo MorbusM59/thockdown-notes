@@ -34,7 +34,7 @@ was wrong by two orders of magnitude.** `readCanonicalRootText()` cost ~10–40m
 on a 12,000-line note — real, but not the dominant cost.
 
 The actual dominant cost was `splitMarkdownIntoPreviewBlocks()` in
-`apps/notes/src/editor/PreviewBlockSplit.ts`: a full remark structural parse of the **entire document**,
+`packages/notes/text/PreviewBlockSplit.ts`: a full remark structural parse of the **entire document**,
 run on every single keystroke (not gated by `deferPreviewOnRapidInput` at the per-call level — *(Superseded 2026-10-25: "Allow asynchronous input" and `documentCommitCoalescer.ts` were removed; the editor's change handler commits text and selection together, synchronously.)*
 that toggle only changes how *often per second* this fires, not its O(document length) cost
 per call). Measured on the 12,000-line note: **~1.6–4.6 seconds per call**. A 40-keystroke
@@ -211,7 +211,7 @@ updated:
 - `applyPreviewSourceAnchor` (`useEditorSectionMount.ts`, edit-mode/note-open scroll restore)
   and `scrollToAnchorInPreview` (`usePreviewMarkdownRendering.tsx`, `$anchor` link navigation)
   now resolve the target block's index (`resolvePreviewBlockIndexForSourceLine`, a new binary
-  search in `apps/notes/src/editor/PreviewBlockIndex.ts`, unit-tested) and call
+  search in `packages/notes/text/PreviewBlockIndex.ts`, unit-tested) and call
   `virtualizer.scrollToIndex` to force the target to mount *before* the existing DOM-anchor
   query runs, retrying that query across a few animation frames rather than assuming one frame
   is enough.
@@ -314,7 +314,7 @@ the category trace above independently confirms Layout itself was never the big 
 Don't retry CSS containment on the edit-mode editor as a fix for this without new evidence.
 
 **Concrete next step**: build incremental/cached versions of `normalizeInternalText`/
-`canonicalizeParagraphSegments` (`apps/notes/src/editor/TextPolicy.ts`) and `resolveMarkdownSelectionContext`
+`canonicalizeParagraphSegments` (`packages/notes/text/TextPolicy.ts`) and `resolveMarkdownSelectionContext`
 (`apps/notes/src/editor/MarkdownContext.ts`), the same pattern already proven twice in this effort
 (`ParagraphOffsetIndex`'s O(log n) treap for caret offsets, `PreviewBlockSplit`'s incremental
 reparse) — reuse prior work for whatever the edit didn't touch instead of a full-document pass
@@ -669,13 +669,13 @@ Per the previous round's own next-step framing (the "bigger... migration... requ
 
 1. **Genuinely-every-keystroke consumers still pay a redundant re-derivation cost.** `splitMarkdownIntoPreviewBlocksIncremental` (preview render) and `resolveMarkdownSelectionContextIncremental` (toolbar active-state) both already do real incremental work internally, but both take a flat `text: string` and detect "what changed" by comparing two full strings (`text === previous.text`, an internal `.split('\n')`) rather than being handed precise edit ranges. A rope could hand them exact edit locations directly — this is the part that still needs `EditorContract.ts` extended (its `EditorTextChangeEvent.text`/`previousText`, `EditorSnapshot.text`, and all four `on*Transform` shapes are flat `string` today, confirmed by reading the file in full) and is genuinely the bigger, riskier, not-yet-started effort.
 2. **Several consumers are hot for no good reason** — they recompute every keystroke regardless of whether their output is visible or about to be used. Three found, all fixable with zero contract change:
-   - `documentFindHits` (`apps/notes/src/find/useDocumentFind.ts`) ran a full-document `normalizeInternalText` on *every* keystroke via its `useMemo`, even when the find bar is closed and the query is empty — `buildDocumentFindHits` (`apps/notes/src/editor/FindReplaceEngine.ts`) normalized `text` unconditionally, before checking whether the (already-normalized) query was empty.
+   - `documentFindHits` (`apps/notes/src/find/useDocumentFind.ts`) ran a full-document `normalizeInternalText` on *every* keystroke via its `useMemo`, even when the find bar is closed and the query is empty — `buildDocumentFindHits` (`packages/notes/text/FindReplaceEngine.ts`) normalized `text` unconditionally, before checking whether the (already-normalized) query was empty.
    - The external-note "unsaved changes" hash effect (`App.tsx`) ran a full-document SHA-256 on every keystroke for file-backed notes, because it depends on the whole `activeSectionSnapshot` object and `App.tsx`'s `reportSectionHandle` does a shallow per-key diff across *all* of `SectionHandle`'s fields — since `activeNoteText`/`currentEditorText` are both fields on it, `activeSectionSnapshot` gets a new identity every keystroke, silently making everything keyed on the whole object hot. (Flagged, not fixed this round — see below.)
    - `activeNoteDocumentStats` (word/character count) — checked and left alone: it's displayed unconditionally whenever a note is open (`SectionEditorArea.tsx`, no visibility gate exists), so unlike the two above it's *correctly* hot, not accidentally hot. No incremental algorithm exists for word count; this is a genuine Phase-C "accept as floor" cost, not a Phase A target.
 
 **Two of the three Phase A fixes shipped this round, no contract change, no fuzz test needed (both are behavior-preserving reorders/timing changes, not new incremental algorithms — see below for why the doc's usual fuzz-testing bar doesn't apply here):**
 
-- **`buildDocumentFindHits`** (`apps/notes/src/editor/FindReplaceEngine.ts`): reordered to check the (short) query for emptiness *before* normalizing the full document, instead of after. Output is byte-identical for every input — the early-return path already existed, it just used to pay the expensive cost first. New `apps/notes/src/editor/FindReplaceEngine.test.ts` (this function had zero test coverage before) locks in the empty-query short-circuit plus basic case-sensitivity/CRLF-normalization behavior.
+- **`buildDocumentFindHits`** (`packages/notes/text/FindReplaceEngine.ts`): reordered to check the (short) query for emptiness *before* normalizing the full document, instead of after. Output is byte-identical for every input — the early-return path already existed, it just used to pay the expensive cost first. New `packages/notes/text/FindReplaceEngine.test.ts` (this function had zero test coverage before) locks in the empty-query short-circuit plus basic case-sensitivity/CRLF-normalization behavior.
 - **The external-note hash effect** (`App.tsx`, the `useEffect` around `currentExternalNoteHash`): wrapped the existing, byte-for-byte-unchanged `computeHash` async closure in a `window.setTimeout`/`clearTimeout` debounce on `SAVE_DEBOUNCE_MS` (imported from `useNoteSaveQueue.ts` — same cadence the save queue itself already uses), instead of running synchronously every time `activeSectionSnapshot` changes identity. Verified by reading (not guessing) what depends on `hasUnsavedChanges`/`currentExternalNoteHash`: `useNoteProtectionActions.ts`'s save/sync flows unconditionally set `hasUnsavedChanges: false` post-save rather than reading the debounced value, and — more importantly — `useEditorSectionMount.ts`'s `onTextChange` handler already has a *separate*, unmodified, synchronous `hasUnsavedChanges` update on every keystroke via a cheap string comparison (`canonicalText !== originalExternalText`), so the debounced SHA-256 path in `App.tsx` is a secondary reconciliation signal, not the only source of real-time feedback. This made the debounce safe to add without touching the more expensive-to-verify code path.
 
 **Verification:** `tsc --noEmit`, `npm run lint`, full suite (241/241, up from 235 — the 6 new `FindReplaceEngine.test.ts` tests). Live-browser check (Playwright, real Chromium, not the embedded pane) for the find-bar change specifically — case-insensitive/case-sensitive search, clearing the query back to the empty-state path this fix touches, a second query after clearing, and a live edit while the find bar was open, all producing correct hit counts with zero console errors. **The hash-debounce change was not live-verified** — stated explicitly rather than silently skipped: browser-mock mode (`installBrowserMockBridges.ts`) has no ready-made path to open a note as "external" (that flow requires `window.thockdownExternalFiles`, not mocked), and rigging one up was judged disproportionate to the risk given the change is a timing wrapper around unchanged logic, verified safe by reading every downstream consumer of the value it produces (above). If a future session touches this code path again, that live-verification gap is still open.
@@ -1523,7 +1523,7 @@ synthetic benchmark's shape and go get a live trace from the real report instead
 breakthrough was a real DevTools Performance-panel capture from the user's own machine, not
 another harness run.
 
-**Bug 1 — a real correctness/perf defect in `parseStructuralRanges` (`apps/notes/src/editor/PreviewBlockSplit.ts`),
+**Bug 1 — a real correctness/perf defect in `parseStructuralRanges` (`packages/notes/text/PreviewBlockSplit.ts`),
 predating all of this doc's incremental-caching work.** `parseStructuralRanges` absorbs leading
 blank lines *before* a top-level node into that node's own range (`rangeStartLine1 =
 previousEndLine1 + 1`), but had no equivalent for trailing blank lines *after the very last node* —
@@ -1877,7 +1877,7 @@ Second half of the Kindle idea, on top of the height model below. The model
 made the pixel substrate honest to ~0.4%; this makes the thumb exact by
 construction, and immune to layout entirely.
 
-**What it is** (`apps/notes/src/editorSection/previewCharPosition.ts`): the block list,
+**What it is** (`packages/notes/reader/previewCharPosition.ts`): the block list,
 prefix-summed into character offsets, plus the two conversions the scrollbar
 needs — pixel position → character position and back — each interpolating
 *inside* the block it lands in, using that block's own on-screen geometry.
@@ -2212,7 +2212,7 @@ that would make an implementation look finished and ship a regression:
    at −12 to −18px per block.
    A third, smaller one: block 0's leading `h1`/`h2` gets `margin-top: 0` from a
    `:first-child` rule the host can't match by position, so it is mirrored by
-   class (`.preview-prewarm-first-block`) in markdown.css. The two must stay in step.
+   class (`.preview-prewarm-first-block`) in reader.css. The two must stay in step.
 
 **Invalidation was initially wrong, and the first fix's own test hid it.** The
 sweep restarted on a new block list or a change in the scroller's `clientWidth`.
@@ -2276,8 +2276,8 @@ The background prewarm cache from the previous round only helped within a single
 
 **Source changes:**
 - `apps/notes/src/shared/noteLifecycle.ts`: added `PersistedPreviewBlockCache` type (`v`, `textHash`, `ranges`) and extended `SaveNoteInput`, `NoteUiStatePayload`, and `NoteUiState` to carry it.
-- `apps/notes/src/shared/hashText.ts`: new renderer-side `hashNormalizedText` (SHA-256) so the renderer can verify the persisted cache against the loaded note text.
-- `apps/notes/src/editor/PreviewBlockSplit.ts`: added `PREVIEW_BLOCK_CACHE_VERSION` and `restorePreviewBlockSplitCacheFromRanges(text, ranges)` to reconstruct a full `PreviewBlockSplitCache` from persisted ranges.
+- `packages/notes/text/hashText.ts`: new renderer-side `hashNormalizedText` (SHA-256) so the renderer can verify the persisted cache against the loaded note text.
+- `packages/notes/text/PreviewBlockSplit.ts`: added `PREVIEW_BLOCK_CACHE_VERSION` and `restorePreviewBlockSplitCacheFromRanges(text, ranges)` to reconstruct a full `PreviewBlockSplitCache` from persisted ranges.
 - `apps/notes/electron/databaseService.ts`: added `previewBlockCache TEXT` to the `notes` table; `upsertNoteContent` and `saveNoteUiState` accept/COALESCE the JSON blob; `getNoteUiState` returns it.
 - `apps/notes/electron/noteLifecycleService.ts`: serializes the cache JSON for `saveNote`/`saveNoteUiState` and deserializes it for `getNoteUiState`.
 - `apps/notes/src/editorSection/useEditorSectionMount.ts`: added `buildPersistedPreviewBlockCache(text)`; includes the cache in `persistEditUiState` and `persistActiveNoteEditModeStateNow`; the `previewBlockSplitCacheRef` and `previewBlocksCacheRef` are now owned by `EditorSection.tsx` and passed in as options so `useNoteSaveQueue` can read them.
@@ -2449,10 +2449,10 @@ path, the survey and the height model are all still there and untouched; the
 flag chooses which one the render view uses, so the two can be felt against each
 other on the same note without a rebuild.
 
-- `apps/notes/src/editorSection/previewWindow.ts` — pure window planning: how deep the
+- `packages/notes/reader/previewWindow.ts` — pure window planning: how deep the
   runway is, when to grow, when to trim, and the hysteresis between the two.
   16 unit tests.
-- `apps/notes/src/editorSection/usePreviewWindow.tsx` — the DOM half: renders the window in
+- `packages/notes/reader/usePreviewWindow.tsx` — the DOM half: renders the window in
   **ordinary flow** (each block in a `display: flow-root` wrapper, which is what
   reproduces the absolutely-positioned path's margin behaviour exactly),
   measures it, moves it, and answers position in character space.
@@ -2554,7 +2554,7 @@ reads "Measuring this document so jumps land where you aim".
 The section above describes the windowed preview living behind
 `thockdown:preview-window` alongside the chunked virtualizer. It does not any
 more. There are now exactly two strategies, chosen by the document's length and
-nothing else — the same boundary `editor/documentPosition.ts` already drew:
+nothing else — the same boundary `packages/notes/reader/documentPosition.ts` already drew:
 
 - **under `CONTINUOUS_DOCUMENT_MAX_CHARS` (50,000)** — continuous. Every block
   is measured by the survey, `scrollHeight` becomes a true total, and the
@@ -2689,7 +2689,7 @@ inferring capacity from where a short probe happened to wrap.
 Position was already character-based; size was not. It is now, and the two speak
 one unit.
 
-**Size.** `resolveViewportCharCapacity` (`editor/documentPosition.ts`) reads the
+**Size.** `resolveViewportCharCapacity` (`packages/notes/reader/documentPosition.ts`) reads the
 viewport as a character grid -- `floor(contentWidth / charWidth) x floor(height /
 lineHeight)` -- and halves it: `VIEWPORT_GRID_FILL_FACTOR`, because no real
 document fills its grid (lines end early, paragraphs break, spaces are cells
@@ -3827,7 +3827,7 @@ false as description. **None of it exists any more.**
 ### What the render view is now
 
 Exactly two strategies, both estimation-free, chosen by the reader's own paragraph threshold
-(Options > Performance, `editor/documentPosition.ts`):
+(Options > Performance, `packages/notes/reader/documentPosition.ts`):
 
 - **CONTINUOUS** (up to the threshold, default 100 blocks): every block is mounted, in normal
   flow. `scrollHeight` is true from the first frame because every block contributing to it is
@@ -3968,7 +3968,7 @@ every large note. Now 1.6s once, then ~8ms forever.
 
 ### The cold parse is off the main thread (done)
 
-`editor/documentFacts.worker.ts` + `documentFactsClient.ts`. Text in, line ranges
+`packages/notes/text/documentFacts.worker.ts` + `documentFactsClient.ts`. Text in, line ranges
 out — the split was already pure, so nothing had to be made safe to move it.
 Both cold-parse callers use it: `activateNote` (which awaits it, already
 being async and already behind the render view's fade) and the background
@@ -4294,7 +4294,7 @@ and an `initialText` prop: those are the pre-fix data flow. The text is now
 An audit of every system for reads, renders and lists nothing used. What it
 changed on this document's paths:
 
-- **A typing pause parses the windows the edit reached** (`editor/documentFactsWindows.ts`,
+- **A typing pause parses the windows the edit reached** (`packages/notes/text/documentFactsWindows.ts`,
   in the worker). On an 0.8MB prose note, in Node on a busy machine: 4556ms for
   the whole note, 77ms after a character, 197ms after a removed line. The first
   find in a note opened from its stored block map reads the same way, instead

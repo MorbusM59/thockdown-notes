@@ -73,7 +73,7 @@ interface NonQuantizedSmoothScrollOptions {
    * The distance to plan the journey's SHAPE from, when the real one is not a
    * pixel distance in this scroller.
    *
-   * The windowed preview (editorSection/previewWindow.ts) mounts only a few
+   * The windowed preview (packages/notes/reader/previewWindow.ts) mounts only a few
    * screenfuls at a time, so a destination twenty thousand blocks away is
    * simply not in its scroll space -- `targetScrollTopPx` can only be the far
    * edge of the current window. Left to itself this would read that as a short

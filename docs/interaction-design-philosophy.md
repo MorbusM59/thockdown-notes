@@ -86,7 +86,7 @@ any of them is a defect.
 ### 3c. The scrollbar describes the text, not the layout
 - A scrollbar asks one question of the document -- "where am I, as a fraction?"
   -- and gets it two different ways depending on size
-  (`apps/notes/src/editor/documentPosition.ts`). The scrollbar itself only ever deals in
+  (`packages/notes/reader/documentPosition.ts`). The scrollbar itself only ever deals in
   ratios and knows nothing about which answer it got.
 - **Under 50,000 characters**: ordinary pixel scrolling. The whole document is
   rendered, its height is genuinely known, and pretending otherwise would be
@@ -116,7 +116,7 @@ any of them is a defect.
 - A provisional answer is never committed. "Not yet" is not an answer, and a
   document entitled to an exact scrollbar must not be pinned to whatever
   estimate happened to be current the first time it could say anything
-  (`isThumbRatioSettled`, `apps/notes/src/editor/documentPosition.ts`).
+  (`isThumbRatioSettled`, `packages/notes/reader/documentPosition.ts`).
 - Where a thumb is written directly to the DOM for an animation, handing it
   back has to write the DOM directly too. A restore that only sets React state
   is silently conditional on that state having changed -- and once the size is
@@ -442,7 +442,7 @@ any of them is a defect.
   precomputed curve and measures it, the edit view reads its decayed interval
   -- so the gesture layer offers the rate and the animation layer decides.
 - **A coast ends at the document's edge, not the scroller's.** A windowed
-  render view (`editorSection/previewWindow.ts`) runs out of mounted content
+  render view (`packages/notes/reader/previewWindow.ts`) runs out of mounted content
   many times on the way through a large note. The edit view can read "it did
   not move" as the end of the document; this pane must ask
   `isAtDocumentEdge`, or a coast would die a third of the way down.

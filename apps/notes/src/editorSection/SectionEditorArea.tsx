@@ -1,3 +1,4 @@
+import type { ReaderStyleKey } from '@thockdown/notes/reader/readerStyles'
 import { memoWithStableCallbacks } from '../shared/stableProps'
 import { useCallback, useState } from 'react'
 import { WordCountOrPace } from './WordCountOrPace'
@@ -15,7 +16,7 @@ import type { EditorAdapter, EditorBindings, EditorSelectionState } from '../edi
 import type { EditorRuntimeMetrics } from '../editor/EditorTypography'
 import { monoFontFamily } from '@thockdown/visualizer/visualizer/visualizerFonts'
 import type { UseNoteSnapshotsResult } from '../editor/useNoteSnapshots'
-import { resolvePreviewEdgePaddingPx } from '../editor/previewEdgePadding'
+import { resolvePreviewEdgePaddingPx } from '@thockdown/notes/reader/previewEdgePadding'
 import type { NoteSummary } from '../shared/noteLifecycle'
 import type { ChapterEntry } from '../shared/chapters'
 import { ChapterBar } from '../chapters/ChapterBar'
@@ -85,7 +86,7 @@ export interface SectionEditorAreaProps {
   /** Where the long-journey bridge draws -- see scroll/scrollBridge.ts. */
   previewBridgeHostRef: MutableRefObject<HTMLDivElement | null>
   previewScrollRef: RefObject<HTMLDivElement>
-  viewStyle: string
+  viewStyle: ReaderStyleKey
   viewFontSize: number
   viewSpacing: number
   viewLetterSpacingEm: number

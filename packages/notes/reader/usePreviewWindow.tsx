@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import type { MutableRefObject, ReactNode } from 'react'
-import type { PreviewMarkdownBlock as PreviewBlock } from '../editor/PreviewBlockSplit'
+import type { PreviewMarkdownBlock as PreviewBlock } from '../text/PreviewBlockSplit'
 import { isSmoothScrollActive } from '@thockdown/interaction/smoothScrollRegistry'
 import { traceScroll } from '@thockdown/interaction/scrollTrace'
 import {
@@ -940,7 +940,7 @@ export function usePreviewWindow(options: UsePreviewWindowOptions): {
     // because nothing is mounted below it to scroll into, so asking for that
     // pixel clamps and lands short. Anything the scroller cannot reach is
     // re-anchored instead, which is the same rule the animated path follows
-    // (usePreviewMarkdownRendering's smoothScrollToChar).
+    // (useReaderPane's smoothScrollToChar).
     const px = resolveReachableCharPx(charOffset)
     if (px !== null) {
       // A window move asked for just before this landing needs nothing said
@@ -1019,7 +1019,7 @@ export function usePreviewWindow(options: UsePreviewWindowOptions): {
           key={index}
           data-index={index}
           // Marks the document's own edge blocks for the page-margin rule in
-          // markdown.css -- by class rather than by DOM position, because the
+          // reader.css -- by class rather than by DOM position, because the
           // window's first child is whichever block is mounted, not block 0.
           className={resolvePreviewEdgeBlockClass(index, previewBlocks.length)}
           style={{ display: 'flow-root' }}

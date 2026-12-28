@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react'
-import { beginBackgroundWork } from './backgroundWork'
+import { beginBackgroundWork } from '@thockdown/interaction/backgroundWork'
 import { reportActionFailure } from '@thockdown/interaction/actionFailures'
-import { describeImageFailure, imageMarkdown, normalizeImageId, type ImageImportRequest, type ImageImportResult, type ImageSourceRequest, type ImageSourceResult, type ResolvedImage } from './images'
+import { describeImageFailure, normalizeImageId, type ImageImportRequest, type ImageImportResult, type ImagesApi, type ImageSourceRequest, type ImageSourceResult, type ResolvedImage } from './images'
 
 // What each stored image id shows, as the renderer knows it: one module store
 // (like remoteImages.ts) because the preview's `img` component sits at the
@@ -134,27 +134,16 @@ function nameOfSource(source: string): string {
 }
 
 /** Tells the reader of the images that were not stored: the one and why, or how many. */
-function reportNotStored(images: ReadonlyArray<{ name: string; result: ImageImportResult | ImageSourceResult }>): void {
+export function reportNotStored(images: ReadonlyArray<{ name: string; result: ImageImportResult | ImageSourceResult }>): void {
   const failed = images.flatMap(({ name, result }) => (result.ok ? [] : [{ name, reason: describeImageFailure(result.reason) }]))
   if (failed.length === 1) reportActionFailure('not stored', { reason: failed[0].reason }, failed[0].name)
   else if (failed.length > 1) reportActionFailure(`${failed.length} images not stored`, failed.map(({ name, reason }) => `${name} ${reason}`).join(', '))
 }
 
-/**
- * Stores dropped or pasted image files and answers with the Markdown for
- * those stored, one line each. Null when there were none.
- */
-export async function importImageFilesAsMarkdown(files: File[]): Promise<string | null> {
-  const lines: string[] = []
-  const images: Array<{ name: string; result: ImageImportResult | ImageSourceResult }> = []
-  for (const file of files) {
-    const origin = window.thockdownExternalFiles?.getPathForFile(file) || null
-    const bytes = await file.arrayBuffer().catch(() => null)
-    const result = bytes ? await importStoredImage({ bytes: new Uint8Array(bytes), origin }) : { ok: false as const, reason: 'unreachable' as const }
-    const name = file.name || 'image'
-    images.push({ name, result })
-    if (result.ok) lines.push(imageMarkdown(name.replace(/\.[^.]+$/, ''), result.id))
+// The image store's port: the desktop's main process supplies it through the
+// preload. Without one, a stored image's id shows as not found.
+declare global {
+  interface Window {
+    thockdownImages?: ImagesApi;
   }
-  reportNotStored(images)
-  return lines.length > 0 ? lines.join('\n') : null
 }

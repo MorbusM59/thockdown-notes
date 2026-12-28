@@ -409,7 +409,7 @@ const MIX_ROWS: ReadonlyArray<ReadonlyArray<{ field: keyof ScheduleMix; label: s
 ]
 
 /**
- * The Schedules tab's dock while an entry is docked for editing (its EDIT
+ * The schedule's dock while an entry is docked for editing (its EDIT
  * button), where it is also heard (the audition, MobileSoundscapeApp): the
  * entry's name, renamed there as a song set's is, a hold on the bin to
  * delete it, and `trailing` (the help) last; then its MIX, in half-height

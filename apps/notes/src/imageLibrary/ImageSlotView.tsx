@@ -12,7 +12,7 @@ export function ImageSlotView({ imageId, onScroller }: { imageId: string; onScro
   return (
     <div ref={onScroller} className="image-slot-view thockdown-custom-scrollbar" aria-label={`Image ${imageId}`}>
       {image ? (
-        // Framed as the render view frames an image (markdown.css).
+        // Framed as the render view frames an image (reader.css).
         <span className="markdown-image-frame image-slot-view-frame">
           <img
             className="image-slot-view-image"

@@ -24,12 +24,12 @@ import type {
 } from '../src/shared/noteLifecycle';
 import { leadLineOf } from '../src/shared/tabLabels';
 import { sanitizeDocumentText, sanitizedFirstLine, truncateTitle, type CanonicalText } from '@thockdown/visualizer/shared/textSanitization';
-import { computeHeadingAnchors, formatHeadingAnchorFragment, formatOutlineEntryLine, formatOutlineRootTitleLine, parseMarkdownHeading, stripMarkdownInlineFormatting } from '../src/shared/tableOfContentsText';
+import { computeHeadingAnchors, formatHeadingAnchorFragment, formatOutlineEntryLine, formatOutlineRootTitleLine, parseMarkdownHeading, stripMarkdownInlineFormatting } from '@thockdown/notes/text/tableOfContentsText';
 import { normalizeChapterHeadings } from '../src/shared/markdownHeadings';
-import { assembleOpenItemsText, buildOpenItemsGroupMarkdown, checklistStateChanged, mayHoldChecklist, type OpenItemsGroup, parseOpenItemsGroups, toggleChecklistItem, type OpenItemSource } from '../src/shared/openItemsText';
+import { assembleOpenItemsText, buildOpenItemsGroupMarkdown, checklistStateChanged, mayHoldChecklist, type OpenItemsGroup, parseOpenItemsGroups, toggleChecklistItem, type OpenItemSource } from '@thockdown/notes/text/openItemsText';
 import { resolveIdentityLabel } from '../src/shared/tabLabels';
 import { isSealedNoteId } from '../src/shared/helpGuide';
-import { formatInternalNoteLink } from '../src/shared/internalNoteLinks';
+import { formatInternalNoteLink } from '@thockdown/notes/text/internalNoteLinks';
 import type { DatabaseService, NoteRecord } from './databaseService';
 import type { ChapterEntry } from '../src/shared/chapters';
 

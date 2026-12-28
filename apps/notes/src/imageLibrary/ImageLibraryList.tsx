@@ -3,10 +3,10 @@ import { armHold, HOLD_CONFIRM_MS, onPressLeave } from '@thockdown/interaction/h
 import { memo, useCallback, useMemo, useRef, useState, type CSSProperties, type DragEvent, type MouseEvent, type PointerEvent } from 'react'
 import { CategoryTree, type CategoryTreeFolds } from '../components/CategoryTree'
 import { HoverActions, type HoverAction } from '@thockdown/interaction/HoverActions'
-import { IMAGE_DRAG_MIME_TYPE, IMAGE_DRAG_TRASHED_MIME_TYPE, isImageTrashed, type NoteImageUse, type StoredImageSummary } from '../shared/images'
-import { cssInset, parseImageTitle, type ImageInset } from '../shared/imageLayout'
+import { IMAGE_DRAG_MIME_TYPE, IMAGE_DRAG_TRASHED_MIME_TYPE, isImageTrashed, type NoteImageUse, type StoredImageSummary } from '@thockdown/notes/images/images'
+import { cssInset, parseImageTitle, type ImageInset } from '@thockdown/notes/images/imageLayout'
 import { armPointerDrag } from '@thockdown/interaction/pointerDrag'
-import { externalImageSrc, useRemoteImagesAllowed } from '../shared/remoteImages'
+import { externalImageSrc, useRemoteImagesAllowed } from '@thockdown/notes/images/remoteImages'
 import { buildTagHierarchy } from '../shared/tagHierarchy'
 import { groupCardsBySection, imagesInView, imageUseCards, type ImageLibraryView, type ImageUseCard } from './imageLibraryViews'
 import { purgeImage, setImageTrashed, useImageLibrary } from './imageLibraryStore'
@@ -27,7 +27,7 @@ import { purgeImage, setImageTrashed, useImageLibrary } from './imageLibraryStor
 export interface ImageLibraryListProps {
   view: ImageLibraryView
   searchQuery: string
-  /** The current note's images (shared/images.ts's imageUsesIn). */
+  /** The current note's images (packages/notes/images/images.ts's imageUsesIn). */
   uses: readonly NoteImageUse[]
   /** The image the active slot shows, if it shows one. */
   shownImageId: string | null

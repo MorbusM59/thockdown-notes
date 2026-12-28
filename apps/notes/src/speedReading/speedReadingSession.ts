@@ -42,7 +42,7 @@ import { buildHoldRampPlan, holdFullTravelSec, quantizeHoldTravel, sampleHoldTra
 import { borrowAutoScrollBehavior } from '@thockdown/interaction/scrollBehaviorLock'
 import { cancelSmoothScroll } from '@thockdown/interaction/smoothScrollRegistry'
 import { RESTING, stepSpeedEnvelope, type SpeedCurve, type SpeedEnvelopeState } from './speedEnvelope'
-import { nextChunk, wordStartAt } from './speedReadingChunks'
+import { nextChunk, wordStartAt } from '@thockdown/notes/text/speedReadingChunks'
 import { EditPacer } from './speedReadingPace'
 import {
   clampWpm,

@@ -7,7 +7,7 @@
 //
 // Internal cross-references go through `guideLink` below, which addresses the
 // target chapter by its own permanent note id (`@noteId#anchor`, see
-// src/shared/internalNoteLinks.ts). They used to be written as ordinary
+// packages/notes/text/internalNoteLinks.ts). They used to be written as ordinary
 // user-facing `$HELP§CHAPTER-ID#anchor-id` links, which meant the guide was
 // reachable by name from any note the user wrote — a second route in,
 // competing with the one the User Guide window control owns, and the reason
@@ -15,7 +15,7 @@
 // The guide has no user-facing id now (see helpGuideNote.ts), so that syntax
 // would resolve to nothing; the `@noteId` scheme needs none.
 import { HELP_GUIDE_CHAPTER_IDS, helpGuideChapterNoteId, type HelpGuideChapterKey } from '../../src/shared/helpGuide'
-import { formatInternalNoteLink } from '../../src/shared/internalNoteLinks'
+import { formatInternalNoteLink } from '@thockdown/notes/text/internalNoteLinks'
 import { SHORTCUT_PANELS, formatShortcut, shortcutsInSection } from '../../src/shared/keyboardShortcuts'
 
 // The table is the shortcut declarations themselves (src/shared/
@@ -448,7 +448,7 @@ In the middle of the window's top bar.
 - **Skip forward**: right-click play/pause. **Next song**: hold right-click on it.
 - **Volume**: the **Music** and **Ambient** sliders.
 - **Soundkeeper**: the cogwheel opens its **Dashboard** in the sidebar.
-- **The Dashboard's dock**: the music and soundscape volumes with the **Timer** between them; the song playing (click it to find it in the list); its position, with **Mix** on its left and on its right the **order** it plays in otherwise (artist or folder; ***Click:*** switch them); the row naming what plays (its sets, tags and filter); then the visualizer, schedule playback (the clock), previous, play/pause and next (***Hold*** previous or next: the first song of the previous or next folder or artist, in folder or artist order), and the soundstages.
+- **The Dashboard's dock**: the music and soundscape volumes with the **Timer** between them; the song playing (click it to find it in the list); its position, with **Mix** on its left and on its right the **order** it plays in otherwise (artist or folder; ***Click:*** switch them); the row naming what plays (its sets, tags and filter); then the visualizer, schedule playback (the clock; dimmed while off, glowing while it plays; ***Click:*** open the **Schedules** section; ***Hold:*** switch it on or off), previous, play/pause and next (***Hold*** previous or next: the first song of the previous or next folder or artist, in folder or artist order), and the soundstages.
 - **Play presets**: ***Hold*** (or right-click) the Dashboard's play/pause: six numbered slots take the bottom rows. Each shows its soundstage, play order, music and soundscape (dimmed while out of what plays); the one matching your current settings shows pressed. A preset holds the sets, tags, filter and choice of artist or folder, the play order, the soundstage, the soundscape, both volumes and both switches, but no song. ***Click*** a preset: switch to it (nothing starts if nothing plays). ***Hold*** (or right-click) a preset: save your current settings over it. ***Click*** +: save your current settings in that empty slot. Click anywhere else to close them.
 - **Thockdown Tags**: ***Hold*** (or right-click) a song in the Dashboard's list or in Songs: its tags show in the sidebar; click the bin to remove one, a tag below to add it, or + to type a new one. Hold the song again to close them.
 - **Play only tagged songs**: ***Click*** the row naming what plays, under the song's position: the tags of the songs that play show in the sidebar, your own Thockdown Tags first and then the files' own genre, subgenre, mood and grouping; click one to play only songs with it and return to the song list; click the row again to narrow further, or to close them. ***Hold*** the row: remove every tag; the sets and the filter stay.

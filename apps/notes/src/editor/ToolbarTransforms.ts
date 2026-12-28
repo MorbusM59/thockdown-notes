@@ -1,8 +1,8 @@
 import type { EditorSelectionState, EditorTransformResult } from './EditorContract'
 import { isOffsetInFencedCodeBlock, resolveLineBounds, resolveMarkdownSelectionContext } from './MarkdownContext'
-import { lineStartAt } from './MarkdownTable'
-import type { MdastAstNode } from './mdastShape'
-import { parsePreviewPassage, PREVIEW_PASSAGE_MAX } from './previewParser'
+import { lineStartAt } from '@thockdown/notes/text/MarkdownTable'
+import type { MdastAstNode } from '@thockdown/notes/text/mdastShape'
+import { parsePreviewPassage, PREVIEW_PASSAGE_MAX } from '@thockdown/notes/text/previewParser'
 import { buildTransformResult, collapsedSelectionAt } from './TransformResult'
 
 /**

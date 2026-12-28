@@ -1,5 +1,5 @@
 import type { InvokeChannels } from '@thockdown/visualizer/shared/ipcContract'
-import { detachString } from './detachString'
+import { detachString } from '../text/detachString'
 import { imagesInLine } from './imageSyntax'
 
 // STORED IMAGES: the bytes of an image kept in the database, and the `&ID`
@@ -157,7 +157,7 @@ export type ImageRenameResult =
 // An id is `&` and at least one character that is not whitespace, `;`
 // (CommonMark would read `&NAME;` as a character entity), a bracket, a quote
 // or another `&`. The same rule as the `&NAME` token in an image's title
-// (shared/imageLayout.ts), which names an image before it is stored.
+// (packages/notes/images/imageLayout.ts), which names an image before it is stored.
 const IMAGE_ID = /^&([^\s;()"'&<>]+)$/
 
 /**
@@ -326,7 +326,7 @@ export interface NoteImageUse {
   /** Offset of the image's `!` in the note's text, and one past its `)`. */
   from: number
   to: number
-  /** The title as written, inside its quotes (the image's layout, shared/imageLayout.ts), or null. */
+  /** The title as written, inside its quotes (the image's layout, packages/notes/images/imageLayout.ts), or null. */
   title: string | null
   /** The `##` heading the use falls under, or null before the first. */
   section: string | null
@@ -343,7 +343,7 @@ const SECTION_HEADING = /^ {0,3}(#{2,3})[ \t]+(.*?)[ \t#]*$/
  * by Section" lists. A line scan rather than a parse, like imageReferencesIn,
  * so it is cheap enough to run as the note is typed; it skips fenced blocks
  * and inline code, so an example reference is not listed. Every string it
- * returns is detached from `rawText` (shared/detachString.ts), so a kept list
+ * returns is detached from `rawText` (packages/notes/text/detachString.ts), so a kept list
  * does not keep the note alive.
  */
 export function imageUsesIn(rawText: string): NoteImageUse[] {

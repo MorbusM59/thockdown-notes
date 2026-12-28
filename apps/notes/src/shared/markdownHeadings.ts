@@ -1,4 +1,4 @@
-import { parseMarkdownHeading } from './tableOfContentsText'
+import { parseMarkdownHeading } from '@thockdown/notes/text/tableOfContentsText'
 
 const FENCE_LINE = /^\s{0,3}(?:`{3,}|~{3,})/
 const ATX_HEADING_LINE = /^#{1,6}(?:\s.*)?$/

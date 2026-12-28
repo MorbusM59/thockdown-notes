@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { sanitizeDocumentText, sanitizedFirstLine, sanitizeForeignText, sanitizeForeignTextExtended } from '@thockdown/visualizer/shared/textSanitization';
-import { normalizeInternalText } from '../editor/TextPolicy';
+import { normalizeInternalText } from '@thockdown/notes/text/TextPolicy';
 
 describe('tab normalization protocol', () => {
   it('normalizes tab characters to three spaces in sanitizeDocumentText', () => {

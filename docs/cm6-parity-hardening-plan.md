@@ -49,7 +49,7 @@ do once Phase 1/2 have stopped changing the code out from under it.
 ## RESOLVED: editor rendered black at small border radii
 
 **Status: fixed.** `.edit-container` now carries `will-change: transform` (see
-its comment in `apps/notes/src/styles/components/markdown.css`, which is the durable
+its comment in `apps/notes/src/styles/components/editorPanes.css`, which is the durable
 record -- this section is the story of how it was found).
 
 ### The symptom
@@ -1148,7 +1148,7 @@ real-user-vs-synthetic input-lag gap tracked in `docs/large-document-performance
 `docs/document-scale-performance-philosophy.md` — three bugs, all fixed. Relevant here specifically
 because two of the three live in shared infrastructure, not `CM6Editor.tsx`:** the
 `parseStructuralRanges`/`splitMarkdownIntoPreviewBlocksIncremental` trailing-blank-line defect
-(`apps/notes/src/editor/PreviewBlockSplit.ts`) and the footer word-count establish/track rebuild
+(`packages/notes/text/PreviewBlockSplit.ts`) and the footer word-count establish/track rebuild
 (`apps/notes/src/editor/WordCount.ts`) both feed `usePreviewMarkdownRendering.tsx`/`EditorSection.tsx`, which
 per this doc's own Phase 3 notes are genuinely shared between the Lexical and CM6 paths (both
 editors route through `EditorSection.tsx` identically). So both fixes benefit the Lexical rollback
@@ -2852,7 +2852,7 @@ scroll until an async `getNoteUiState` round-trip resolves, several frames after
 already on screen -- and react-virtual then adds its own corrections as each block's real measured
 height replaces the 56px estimate.
 
-**The fix**: `apps/notes/src/editorSection/previewSettleGate.ts`, a framework-free controller that holds the
+**The fix**: `packages/notes/reader/previewSettleGate.ts`, a framework-free controller that holds the
 preview `visibility: hidden` (still laid out, so measurement and `scrollIntoView` behave normally)
 from the moment a note switch opens a *settle generation* until two conditions both hold: the
 restore has reported its scroll write applied for that same generation, and the container's

@@ -1,4 +1,4 @@
-import { detachString } from './detachString'
+import { detachString } from '@thockdown/notes/text/detachString'
 
 /**
  * What an identity label needs from a note's content: its first line, or

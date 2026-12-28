@@ -4,7 +4,7 @@
 // (editor/MarkdownImageTransforms.ts), the image button's store/restore
 // rewrite (editor/ImageStorageRewrite.ts), placing a library image
 // (editor/ImagePlacement.ts) and the sidebar's list of a note's images
-// (shared/images.ts's imageUsesIn). One reader, so they cannot disagree about
+// (packages/notes/images/images.ts's imageUsesIn). One reader, so they cannot disagree about
 // where an image ends.
 //
 // What it accepts, following CommonMark where this app's notes go: alt text

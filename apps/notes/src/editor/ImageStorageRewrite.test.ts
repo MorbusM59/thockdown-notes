@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { splitPreviewBlockRangesProgressively } from './PreviewBlockSplit'
-import { documentImagesIn } from './DocumentImages'
+import { splitPreviewBlockRangesProgressively } from '@thockdown/notes/text/PreviewBlockSplit'
+import { documentImagesIn } from '@thockdown/notes/text/DocumentImages'
 import { imageSourcesToStore, imageStorageState, rewriteToOrigins, rewriteToStored, shapeableImages } from './ImageStorageRewrite'
 
 const apply = (text: string, edit: { from: number; to: number; insert: string } | null) =>

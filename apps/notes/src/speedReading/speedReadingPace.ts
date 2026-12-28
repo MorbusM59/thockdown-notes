@@ -31,7 +31,7 @@
  * word, so the estimate is the same model the reading runs on and costs a
  * subtraction per step rather than a walk of the note.
  */
-import { countWordsFrom, nextChunk, type SpeedReadingChunk } from './speedReadingChunks'
+import { countWordsFrom, nextChunk, type SpeedReadingChunk } from '@thockdown/notes/text/speedReadingChunks'
 
 /** Chunks from the one on show onward that the per-letter time is solved over. */
 export const PACE_LOOKAHEAD_CHUNKS = 64

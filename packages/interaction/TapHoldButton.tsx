@@ -10,7 +10,7 @@
  * cannot be undone (saving over a play preset). Required, so a control
  * cannot inherit a threshold it never chose.
  *
- * `active` is the pressed look (a menu open, the schedule playing); `dimmed`
+ * `active` is the pressed look (a menu or page open); `dimmed`
  * fades the icon (a switch that is off, a log with no lines not yet shown).
  */
 import { type CSSProperties, type ReactNode, useEffect, useRef } from 'react'

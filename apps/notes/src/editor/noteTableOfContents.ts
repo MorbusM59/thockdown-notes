@@ -1,6 +1,6 @@
-import { normalizeInternalText } from './TextPolicy'
+import { normalizeInternalText } from '@thockdown/notes/text/TextPolicy'
 import { NOTE_HEADLINE_LEVEL_RULE, type HeadlineLevelRule } from '../shared/markdownHeadings'
-import { parseMarkdownHeading, stripMarkdownInlineFormatting } from '../shared/tableOfContentsText'
+import { parseMarkdownHeading, stripMarkdownInlineFormatting } from '@thockdown/notes/text/tableOfContentsText'
 
 /**
  * The table of contents the toolbar writes INTO a note: a heading and a plain

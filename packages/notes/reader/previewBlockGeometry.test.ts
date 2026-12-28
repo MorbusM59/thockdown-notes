@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { resolvePreviewEdgeBlockClass } from './previewBlockGeometry'
 
 describe('resolvePreviewEdgeBlockClass', () => {
-  // The page-margin rule in markdown.css strips the top margin of the first
+  // The page-margin rule in reader.css strips the top margin of the first
   // block and the bottom margin of the last. It must follow the block's place
   // in the DOCUMENT, not in the DOM: the windowed pane's first child is
   // whichever block is mounted, and a heading that loses its margin whenever

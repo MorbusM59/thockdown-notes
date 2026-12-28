@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { imageUsesIn } from './images'
+import { imageUsesIn } from '@thockdown/notes/images/images'
 
 describe('imageUsesIn', () => {
   it('lists images in order with their headings, skipping code', () => {

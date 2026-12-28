@@ -7,8 +7,8 @@ import {
   type ImageAlignment,
   type ImageLayout,
   type ImageLength,
-} from '../shared/imageLayout'
-import { imagesInLine } from '../shared/imageSyntax'
+} from '@thockdown/notes/images/imageLayout'
+import { imagesInLine } from '@thockdown/notes/images/imageSyntax'
 
 /**
  * The edit view's image keys: shaping an image the way the table keys shape a
@@ -17,7 +17,7 @@ import { imagesInLine } from '../shared/imageSyntax'
  * caret is inside an image (`![alt](destination "title")`, not in a code
  * block) and returns null everywhere else, so the key does what it does
  * anywhere else. What they write is the title grammar in
- * shared/imageLayout.ts, so nobody has to type it.
+ * packages/notes/images/imageLayout.ts, so nobody has to type it.
  *
  * An image whose title is an ordinary tooltip, or a malformed layout, is left
  * alone: rewriting it would throw away words the reader wrote.
@@ -40,7 +40,7 @@ export interface MarkdownImageSpan {
   title: string | null
 }
 
-/** Every image on the line holding `offset` (shared/imageSyntax.ts reads them); an empty `![]()` is not one to these keys. */
+/** Every image on the line holding `offset` (packages/notes/images/imageSyntax.ts reads them); an empty `![]()` is not one to these keys. */
 export function imagesOnLine(text: string, offset: number): MarkdownImageSpan[] {
   const lineFrom = text.lastIndexOf('\n', offset - 1) + 1
   const lineEndIndex = text.indexOf('\n', offset)

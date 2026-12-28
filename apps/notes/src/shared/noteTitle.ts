@@ -1,6 +1,6 @@
-import { normalizeInternalText } from '../editor/TextPolicy'
+import { normalizeInternalText } from '@thockdown/notes/text/TextPolicy'
 import { truncateTitle } from '@thockdown/visualizer/shared/textSanitization'
-import { detachString } from './detachString'
+import { detachString } from '@thockdown/notes/text/detachString'
 
 /**
  * Everything normalizeInternalText turns into a line break. The line and

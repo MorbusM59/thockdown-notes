@@ -28,6 +28,7 @@
     "@thockdown/audio": "*",
     "@thockdown/interaction": "*",
     "@thockdown/look": "*",
+    "@thockdown/notes": "*",
     "@thockdown/soundscape": "*",
     "@thockdown/visualizer": "*",
     "better-sqlite3": "13.0.3",

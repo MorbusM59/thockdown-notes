@@ -1,5 +1,5 @@
 import { EditorSelection, EditorState, Transaction, type AnnotationType, type Extension } from '@codemirror/state'
-import { isCanonicalInternalText, normalizeInternalText } from './TextPolicy'
+import { isCanonicalInternalText, normalizeInternalText } from '@thockdown/notes/text/TextPolicy'
 
 /**
  * The document's canonical-text invariant, enforced at the one place every

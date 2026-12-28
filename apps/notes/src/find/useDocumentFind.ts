@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { Dispatch, SetStateAction } from 'react'
-import type { DocumentFindDirective, DocumentFindHit, FindMatching } from '../editor/FindReplaceEngine'
+import type { DocumentFindDirective, DocumentFindHit, FindMatching } from '@thockdown/notes/text/FindReplaceEngine'
 import {
   MAX_FIND_HITS,
   resolveDocumentFindDirective,
   buildDocumentFindHits,
-} from '../editor/FindReplaceEngine'
-import { requestPreviewFindHits } from '../editor/documentFactsClient'
+} from '@thockdown/notes/text/FindReplaceEngine'
+import { requestPreviewFindHits } from '@thockdown/notes/text/documentFactsClient'
 
 /**
  * The one empty hit list, shared.

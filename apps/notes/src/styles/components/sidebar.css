@@ -549,7 +549,7 @@
 }
 
 /* A card shows the note's own picture, seen through the same scene filter
-   as the render view, so it takes the same correction (markdown.css,
+   as the render view, so it takes the same correction (reader.css,
    packages/look/imageCorrection.ts). */
 .image-list-thumbnail,
 .image-tree-card-preview {

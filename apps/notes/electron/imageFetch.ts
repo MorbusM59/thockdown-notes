@@ -3,10 +3,10 @@ import { session, type Session } from 'electron'
 import { promises as fs } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
-import { MAX_STORED_IMAGE_BYTES } from '../src/shared/images'
+import { MAX_STORED_IMAGE_BYTES } from '@thockdown/notes/images/images'
 
 // GETTING AN IMAGE'S BYTES FROM WHERE A NOTE POINTS, for storing it
-// (src/shared/images.ts). Runs only when the reader holds the image button,
+// (packages/notes/images/images.ts). Runs only when the reader holds the image button,
 // which is the consent, per image, at that moment -- so it works with remote
 // images turned off.
 //

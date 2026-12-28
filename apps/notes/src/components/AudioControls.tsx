@@ -43,7 +43,7 @@ import { poolSourcesText, type LibraryChoice } from '@thockdown/visualizer/share
 import { RESTORE_FADE_IN_SEC } from '@thockdown/soundscape/audioOutputBus'
 import { armHold, HOLD_CONFIRM_MS, onPressLeave } from '@thockdown/interaction/holdTiming'
 import { isTextEntryElement } from '@thockdown/interaction/focusOwnership'
-import { beginBackgroundWork } from '../shared/backgroundWork'
+import { beginBackgroundWork } from '@thockdown/interaction/backgroundWork'
 import { songLabel as traceSong, tracePool } from '@thockdown/visualizer/sound/poolTrace'
 
 /** Two routes (the media session's action, the window's keydown) answering one media-key press within this window are one press. */

@@ -257,7 +257,7 @@ export async function waitForAppReady(page, timeoutMs = MOUNT_TIMEOUT_MS) {
  * Resolves once a WRITABLE editor is actually on screen, toggling out of
  * render view if that is where the note opened.
  *
- * The two panes are dual-mounted and hidden with `visibility` (markdown.css's
+ * The two panes are dual-mounted and hidden with `visibility` (reader.css's
  * `.is-pane-hidden`), so "attached" and "visible" are genuinely different
  * questions here and only the second one means the editor is being shown.
  * Escape is the app's own mode toggle.

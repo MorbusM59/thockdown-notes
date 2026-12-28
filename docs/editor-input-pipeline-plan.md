@@ -592,7 +592,7 @@ derived from the text that a render scope would hold:
 * **A substring is the document.** V8 keeps a substring of 13+ characters as
   a slice pointing at its parent, so a title cut from the first line retained
   the whole note (+85MB over 40 keystrokes typed on line 1). Derived strings
-  that are KEPT go through `shared/detachString.ts`.
+  that are KEPT go through `packages/notes/text/detachString.ts`.
 * **A memo's value is a variable.** The formatting toolbar's memo returned the
   resolver's result -- the inline cache (whole text + line array) and the
   caret's line text -- and its callbacks captured it. It returns flags now.

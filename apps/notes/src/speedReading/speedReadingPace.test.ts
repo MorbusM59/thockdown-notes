@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { countWordsFrom, nextChunk } from './speedReadingChunks'
+import { countWordsFrom, nextChunk } from '@thockdown/notes/text/speedReadingChunks'
 import { chunkCost, EditPacer, formatClock, paceFor } from './speedReadingPace'
 import { syntheticNote } from './speedReadingTestNote'
 

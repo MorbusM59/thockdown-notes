@@ -2,10 +2,10 @@ import { useCallback } from 'react'
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react'
 import type { NoteSummary } from '../shared/noteLifecycle'
 import { withSavedNote } from '../shared/noteContentStore'
-import type { PreviewBlockSplitCache } from '../editor/PreviewBlockSplit'
-import { buildUnstoredBlockMap, markBlockMapStored } from '../editor/persistedBlockMap'
+import type { PreviewBlockSplitCache } from '@thockdown/notes/text/PreviewBlockSplit'
+import { buildUnstoredBlockMap, markBlockMapStored } from '@thockdown/notes/text/persistedBlockMap'
 import type { NoteDocumentStore } from './noteDocumentStore'
-import { inputLagLog, traceInputLag } from '../shared/inputLagTrace'
+import { inputLagLog, traceInputLag } from '@thockdown/notes/text/inputLagTrace'
 
 export interface UseNoteSaveQueueOptions {
   sectionId: string

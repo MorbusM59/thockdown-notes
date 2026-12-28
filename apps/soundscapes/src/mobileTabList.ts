@@ -2,9 +2,10 @@
 
 import { SOUNDKEEPER_TABS, type SoundkeeperTab } from '@thockdown/visualizer/soundkeeper/soundkeeperTabs'
 
-export const MOBILE_TABS = SOUNDKEEPER_TABS
+/** Soundkeeper's, except the schedule, which on the phone is a page of the Dashboard (its dock's schedule button). */
+export const MOBILE_TABS = SOUNDKEEPER_TABS.filter((entry): entry is Exclude<typeof entry, { tab: 'schedules' }> => entry.tab !== 'schedules')
 
-export type MobileTab = SoundkeeperTab
+export type MobileTab = Exclude<SoundkeeperTab, 'schedules'>
 
 const TAB_KEY = 'thockdown:mobile-tab'
 

@@ -19,7 +19,7 @@
 // per text node across the boundary, where a hit list is a few hundred small
 // objects.
 
-import type { PersistedPreviewBlockCache } from '../shared/noteLifecycle'
+import type { PersistedPreviewBlockCache } from './persistedBlockMap'
 import type { DocumentFindHit, FindMatching, SourceRange } from './FindReplaceEngine'
 import type { DocumentImage } from './DocumentImages'
 

@@ -31,7 +31,7 @@ import {
   type TableGrid,
   type TableCell,
   type TableMarker,
-} from './MarkdownTable'
+} from '@thockdown/notes/text/MarkdownTable'
 
 /**
  * The edit view's table input rules. Each is a pure transform of the note

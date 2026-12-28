@@ -1,4 +1,4 @@
-import { normalizeInternalText } from '../editor/TextPolicy'
+import { normalizeInternalText } from './TextPolicy'
 
 /**
  * Computes a SHA-256 hex digest of the normalized text. This is the same

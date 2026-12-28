@@ -6,7 +6,7 @@ import path from 'node:path'
 import { DatabaseService } from './databaseService'
 import { isAutoAssignedChapterId, isAutoAssignedId } from '../src/shared/assignedIds'
 import { NoteLifecycleService } from './noteLifecycleService'
-import { parseInternalNoteLink } from '../src/shared/internalNoteLinks'
+import { parseInternalNoteLink } from '@thockdown/notes/text/internalNoteLinks'
 
 describe('NoteLifecycleService auto-TOC chapter', () => {
   let dataRoot: string

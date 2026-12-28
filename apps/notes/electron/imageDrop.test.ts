@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import { imageTagsFromFolders } from '../src/shared/images'
+import { imageTagsFromFolders } from '@thockdown/notes/images/images'
 import { imageFilesIn } from './imageDrop'
 
 describe('images dropped from the file manager', () => {
