@@ -24,40 +24,29 @@ import { readPreviewLineHeightPx } from '@thockdown/notes/reader/previewBlockGeo
 import { createPreviewSettleGate } from '@thockdown/notes/reader/previewSettleGate'
 import { readerFontStyle } from '@thockdown/notes/reader/readerFont'
 import { createReaderPages, type ReaderPages } from '@thockdown/notes/reader/readerPages'
-import { captureReaderPlace, captureTopOffset, distanceToReaderPlace, placeOfOffset, RESTORE_OFFSET_LINES } from '@thockdown/notes/reader/readerPlace'
+import { captureReaderPlace, distanceToReaderPlace, RESTORE_OFFSET_LINES } from '@thockdown/notes/reader/readerPlace'
 import { readReaderBridgeStyle, prewarmScrollBridge, registerScrollBridge, type ScrollBridgeSurface } from '@thockdown/notes/reader/scrollBridge'
 import { useReaderPane, type PreviewScrollToSourceLineFn, type ReaderPane } from '@thockdown/notes/reader/useReaderPane'
+import { installSpeedReadingKeys } from '@thockdown/notes/speedReading/speedReadingKeys'
 import { startSpeedReadingSession, type SpeedReadingSession } from '@thockdown/notes/speedReading/speedReadingSession'
 import { resolveAnchorSourceLine } from '@thockdown/notes/text/anchorLines'
 import '@thockdown/notes/reader/reader.css'
 import '@thockdown/notes/reader/readerFonts.css'
-import { keepScreenAwake } from './display'
 import { installFingerHold, installPageSwipe, installTextTaps } from './pageTouch'
 import { PageScrollbar } from './PageScrollbar'
-import { SpeedReadingRow } from './SpeedReadingRow'
 import { followNoteLink, installNotePage, notePictures, notePlace, readNoteText, setNotePlace, setPageEdges, stepChapter, turnPage, useNotes, type OpenNote } from './noteStore'
+import { watchSpeedReading } from './speedReadingWatch'
 
 /** How long the page has stood still before the place is remembered. */
 const PLACE_REST_MS = 250
-
-/** How often the place is remembered while speed reading, which never rests. */
-const SPEED_PLACE_MS = 1000
-/** How many of those the place may stand still, held or at the note's end, before the screen may go dark as usual. */
-const AWAKE_STILL_PLACES = 120
-
-/** The width of a letter with its share of the spacing, in ems: how many fit in speed reading's row. */
-const LETTER_WIDTH_EM = 0.5
-/** The share of the page's width speed reading's row fills. */
-const ROW_SHARE = 0.85
 
 // Notes are not searched on the phone yet: nothing is marked.
 const NO_HIGHLIGHTS = createPreviewSearchHighlightRehypePlugin('', { caseSensitive: false, wholeWord: false })
 
 /** `onTapMiddle` answers a tap in the middle of the text, or anywhere on it while speed reading; full screen, it shows and hides the dock. */
 export default function MobileReader({ note, dock, onTapMiddle }: { note: OpenNote; dock: ReactNode; onTapMiddle?: () => void }) {
-  const { font, paged: wantsPages, speedReading, speedInRow } = useNotes()
+  const { font, paged: wantsPages, speedReading } = useNotes()
   const paged = wantsPages && !speedReading
-  const inRow = speedReading && speedInRow
   const frameRef = useRef<HTMLDivElement | null>(null)
   const scrollerRef = useRef<HTMLDivElement | null>(null)
   const textureRef = useRef<HTMLDivElement | null>(null)
@@ -115,8 +104,6 @@ export default function MobileReader({ note, dock, onTapMiddle }: { note: OpenNo
   /** Starts speed reading, while it is on and has not started yet. */
   const startSpeedReadingRef = useRef<(() => void) | null>(null)
   const sessionRef = useRef<SpeedReadingSession | null>(null)
-  /** Whether the place is where the words in one row have got to, and the page behind them stands elsewhere. */
-  const readInRowRef = useRef(false)
   const landingRef = useRef<AbortController | null>(null)
 
   const land = useCallback((onLanded: () => void) => {
@@ -148,10 +135,6 @@ export default function MobileReader({ note, dock, onTapMiddle }: { note: OpenNo
 
   const rememberPlace = useCallback((scroller: HTMLElement) => {
     if (!landedRef.current) return
-    if (readInRowRef.current) {
-      sessionRef.current?.leave()
-      return
-    }
     const place = captureReaderPlace(scroller)
     if (place) setNotePlace(note.id, place)
   }, [note.id])
@@ -251,63 +234,36 @@ export default function MobileReader({ note, dock, onTapMiddle }: { note: OpenNo
     }
   }, [])
 
-  // Speed reading: the page glides at the reader's pace, or a few words of the
-  // note at a time stand in one row over it. Ended before the pages below are
-  // cut again.
+  // Speed reading: the page glides at the reader's pace, as a connected
+  // keyboard's keys and the fingers below have it. Ended before the pages
+  // below are cut again.
   useLayoutEffect(() => {
     const scroller = scrollerRef.current
-    if (!scroller) return undefined
-    if (readInRowRef.current && !inRow) {
-      // The page catches up with the words.
-      readInRowRef.current = false
-      land(() => {})
-    }
-    if (!speedReading) return undefined
+    if (!scroller || !speedReading) return undefined
+    let removeKeys: (() => void) | null = null
     startSpeedReadingRef.current = () => {
       if (sessionRef.current) return
-      if (!inRow) {
-        sessionRef.current = startSpeedReadingSession({ view: 'render', scroller, readWordsBelow: () => paneRef.current?.readWordsBelowView() ?? null }, { onLeave: () => {} })
-        return
-      }
-      const text = readNoteText()
-      const { fontSize, letterSpacing } = getComputedStyle(scroller)
-      const letterPx = parseFloat(fontSize) * LETTER_WIDTH_EM + (parseFloat(letterSpacing) || 0)
-      sessionRef.current = startSpeedReadingSession(
-        { view: 'edit', text, from: captureTopOffset(scroller, text) },
-        { onLeave: (offset) => setNotePlace(note.id, placeOfOffset(text, offset)) },
-        Math.floor((scroller.clientWidth * ROW_SHARE) / letterPx),
-      )
-      readInRowRef.current = sessionRef.current !== null
+      const session = startSpeedReadingSession({ view: 'render', scroller, readWordsBelow: () => paneRef.current?.readWordsBelowView() ?? null }, { onLeave: () => {} })
+      sessionRef.current = session
+      if (session) removeKeys = installSpeedReadingKeys(session, 'render')
     }
     if (landedRef.current) startSpeedReadingRef.current()
-    void keepScreenAwake(true)
-    let stoodAt = notePlace(note.id)
-    let still = 0
-    const place = window.setInterval(() => {
-      rememberPlace(scroller)
-      still = notePlace(note.id) === stoodAt ? still + 1 : 0
-      stoodAt = notePlace(note.id)
-      if (still === AWAKE_STILL_PLACES) void keepScreenAwake(false)
-      else if (still === 0) void keepScreenAwake(true)
-    }, SPEED_PLACE_MS)
+    const stopWatching = watchSpeedReading(note.id, () => rememberPlace(scroller))
     return () => {
-      window.clearInterval(place)
-      void keepScreenAwake(false)
+      stopWatching()
+      removeKeys?.()
       startSpeedReadingRef.current = null
       rememberPlace(scroller)
       sessionRef.current?.end()
       sessionRef.current = null
     }
     // Another text is read by another session.
-  }, [speedReading, inRow, textKey, land, rememberPlace, note.id])
-  // A finger holds the gliding page, which it may move; in one row it is what
-  // reads on, except where it only puts the dock away.
-  const holdsText = speedReading && !(inRow && onTapMiddle)
-  useEffect(() => (holdsText && frameRef.current ? installFingerHold(frameRef.current, {
+  }, [speedReading, textKey, rememberPlace, note.id])
+  // A finger holds the gliding page, which it may move.
+  useEffect(() => (speedReading && frameRef.current ? installFingerHold(frameRef.current, {
     hold: () => sessionRef.current?.hold(),
     release: () => sessionRef.current?.release(),
-    tapLeft: inRow ? () => sessionRef.current?.back() : undefined,
-  }) : undefined), [holdsText, inRow])
+  }) : undefined), [speedReading])
 
   // A finger scrolls the text, or turns its pages.
   const { chapters } = note
@@ -364,7 +320,7 @@ export default function MobileReader({ note, dock, onTapMiddle }: { note: OpenNo
   const scrolledDocument = useMemo(() => ({ positionRef, layoutKey: `${textKey}|${layoutKey}` }), [textKey, layoutKey])
   return (
     <SidebarFrame panelMode={false} dock={dock} scrollbar={<PageScrollbar scrollerRef={scrollerRef} document={scrolledDocument} />}>
-      <div className={`mobile-reader${paged ? ' is-paged' : ''}${inRow ? ' is-speed-row' : ''}`}>
+      <div className={`mobile-reader${paged ? ' is-paged' : ''}`}>
         <div ref={frameRef} className="render-container">
           <div ref={textureRef} className="markdown-preview-texture" />
           <div className="reader-text-layer">
@@ -377,7 +333,6 @@ export default function MobileReader({ note, dock, onTapMiddle }: { note: OpenNo
               <NoteSurroundingsContext.Provider value={surroundings}>{pane.previewMarkdownElement}</NoteSurroundingsContext.Provider>
             </div>
           </div>
-          {inRow ? <SpeedReadingRow pageRef={scrollerRef} font={font} /> : null}
         </div>
         {status === 'failed' ? <p className="mobile-reader-failed" role="alert">This note could not be read. Its file may have been moved or deleted.</p> : null}
       </div>

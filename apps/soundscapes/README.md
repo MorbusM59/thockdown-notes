@@ -421,14 +421,18 @@ connected keyboard switches between them.
   only the native side still knows (`MainActivity.navigationBarPx`).
 - SPEED READING is the desktop's engine (`packages/notes/speedReading`): the
   page glides by itself, and a finger on the text holds it, for as long as it
-  stays and through a swipe; or a few words at a time stand in one row
-  (`SpeedReadingRow.tsx`), and a finger held there reads on. In one row the page
-  behind stands where it was left, and the place is the words' own, kept as a
-  line of the note's source and a share of that line (`readerPlace.ts`'s
-  `placeOfOffset`), where the page is put afterwards. The mode is `noteStore.ts`'s `speedReading`, the
-  session `MobileReader.tsx`'s, started once the note stands at its place.
-  Previous and next then change the pace. The screen is kept on
-  (`keepScreenAwake`) until the page has stood still for two minutes.
+  stays and through a swipe. Under the Editor tab it is the desktop's row of
+  boxes instead, drawn by the Editor itself on its own grid: a cover over the
+  text takes the fingers (one held there reads on), the text is read-only, and
+  the row is as wide as the reader has it or the screen has room for
+  (`boxesAcross`). The mode is `noteStore.ts`'s `speedReading` and belongs to
+  the open note: switching the tabs reads on in the other one from the note's
+  place, which the words keep as they go (`readerPlace.ts`'s `placeOfOffset`).
+  Its end leaves the caret after the last words shown. Each tab runs its own
+  session (`MobileReader.tsx`, `MobileEditor.tsx`), started once the note
+  stands at its place, with a connected keyboard's keys on it as on the desktop
+  (`speedReadingKeys.ts`). Previous and next then change the pace. The screen is
+  kept on until the place has stood still for two minutes (`speedReadingWatch.ts`).
 - `noteFiles.ts` is what a platform must supply; `nativeNotes.ts` and
   `NotesPlugin.java` supply it here.
 - `node apps/notes/scripts/perf/verifyPhoneNotes.mjs` works the whole tab with

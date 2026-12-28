@@ -16,9 +16,9 @@
  *   accelerates on the same press-and-hold curve the music player's volume
  *   uses (`packages/interaction/holdToAdjust.ts`).
  *
- * What presses these is each app's: keys on the desktop
- * (`apps/notes/src/speedReading/speedReadingKeys.ts`), fingers on the phone
- * (`apps/soundscapes/src/MobileReader.tsx`).
+ * What presses these: a keyboard's keys in either app (`speedReadingKeys.ts`),
+ * and fingers on the phone (`apps/soundscapes/src/MobileReader.tsx` and
+ * `MobileEditor.tsx`).
  *
  * One `requestAnimationFrame` loop drives everything that moves, and it runs
  * only while something does: always in the render view, and in the edit view
@@ -57,6 +57,8 @@ export interface SpeedReadingSession {
   release: () => void
   /** The edit view's chunk before this one. */
   back: () => void
+  /** The edit view's row has room for `roomInRow` letters now, or the reader's row width has changed: the words on show are cut to it from the same first word. */
+  refit: (roomInRow: number) => void
   /** One step slower (-1) or faster (1) at once, and on from there until `endPaceChange`. */
   startPaceChange: (direction: -1 | 1) => void
   endPaceChange: () => void
@@ -188,7 +190,8 @@ export function startSpeedReadingSession(
   const startSettings = getSpeedReadingSettings()
   const wpmKey = target.view === 'edit' ? 'editWpm' : 'renderWpm'
   let wpm = startSettings[wpmKey]
-  const widthBoxes = Math.max(SPEED_READING_ROW_WIDTH_MIN, Math.min(startSettings.rowWidth, roomInRow))
+  const rowWidth = (room: number) => Math.max(SPEED_READING_ROW_WIDTH_MIN, Math.min(getSpeedReadingSettings().rowWidth, room))
+  let widthBoxes = rowWidth(roomInRow)
   const curve = (): SpeedCurve => {
     const s = getSpeedReadingSettings()
     return { ramp: s.curveRamp, shape: s.curveShape, speedSec: s.curveSpeedSec }
@@ -277,6 +280,16 @@ export function startSpeedReadingSession(
     const start = history.pop()
     if (start === undefined) return
     pacer.back(start)
+    publish()
+  }
+
+  const refit = (room: number) => {
+    const width = rowWidth(room)
+    if (ended || !pacer || target.view !== 'edit' || width === widthBoxes) return
+    const here = nextChunk(target.text, pacer.current.start, width)
+    if (!here) return
+    widthBoxes = width
+    pacer = new EditPacer(target.text, here, width)
     publish()
   }
 
@@ -428,5 +441,5 @@ export function startSpeedReadingSession(
 
   publish()
   ensureFrames()
-  return { hold, release, back, startPaceChange, endPaceChange, leave, end }
+  return { hold, release, back, startPaceChange, endPaceChange, refit, leave, end }
 }

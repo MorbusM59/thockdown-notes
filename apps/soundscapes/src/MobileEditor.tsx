@@ -13,22 +13,32 @@
  * never opens over it. It is typed into by a connected keyboard, which is the
  * text's while this tab shows; what is typed goes to the store (`editNote`),
  * which saves it.
+ *
+ * SPEED READING shows the note here as on the desktop, a few words at a time in
+ * one row of the boxes (packages/notes/speedReading). A cover over the text
+ * takes the fingers, the text takes no edits meanwhile, and where reading
+ * stops the caret stands after the last words shown.
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { SidebarFrame } from '@thockdown/interaction/SidebarFrame'
 import { CM6Editor } from '@thockdown/notes/editor/CM6Editor'
-import type { EditorAdapter, EditorBindings } from '@thockdown/notes/editor/EditorContract'
+import type { EditorAdapter, EditorBindings, EditorSelectionState } from '@thockdown/notes/editor/EditorContract'
 import type { EditorHost } from '@thockdown/notes/editor/editorHost'
 import { createEditingRules } from '@thockdown/notes/editor/editingRules'
 import { pressKey } from '@thockdown/notes/editor/keyInput'
 import { createUndoHistoryScope } from '@thockdown/notes/editor/UndoHistoryScope'
 import { isTextEntryElement } from '@thockdown/interaction/focusOwnership'
-import { resolveEditorFontFamily, resolveEditorRuntimeMetrics } from '@thockdown/notes/editor/EditorTypography'
+import { boxesAcross, resolveEditorFontFamily, resolveEditorRuntimeMetrics } from '@thockdown/notes/editor/EditorTypography'
 import { offsetOfPlace, placeOfOffset } from '@thockdown/notes/reader/readerPlace'
+import { installSpeedReadingKeys } from '@thockdown/notes/speedReading/speedReadingKeys'
+import { startSpeedReadingSession, type SpeedReadingSession } from '@thockdown/notes/speedReading/speedReadingSession'
 import '@thockdown/notes/editor/editor.css'
+import '@thockdown/notes/speedReading/speedReadingRow.css'
 import { takeComposedCharacters } from './composedCharacters'
 import { editorChanged, installEditorText } from './editorActions'
 import { editNote, installNotePage, noteCaret, notePlace, readNotes, readNoteText, setNoteCaret, setNotePlace, settleEdits, useNotes, type OpenNote } from './noteStore'
+import { installFingerHold, installTextTaps } from './pageTouch'
+import { watchSpeedReading } from './speedReadingWatch'
 
 /** How long the text has stood still before the place is remembered, as in the Reader. */
 const PLACE_REST_MS = 250
@@ -40,6 +50,8 @@ const UNDO_HISTORY = createUndoHistoryScope()
 
 // The headings Ctrl+T makes, as deep as the desktop's before it has seen one.
 const RULES = createEditingRules({ isEditable: () => true, inlineCache: () => null, lastHeadingLevel: () => 1 })
+
+const caretAt = (offset: number): EditorSelectionState => ({ anchor: offset, focus: offset, start: offset, end: offset, isCollapsed: true })
 
 /** The family once its face is there to be measured; the grid's boxes are cut to its letters. */
 function useLoadedFont(family: string): string | null {
@@ -53,8 +65,15 @@ function useLoadedFont(family: string): string | null {
   return loaded
 }
 
-export default function MobileEditor({ note, dock, caretSizeDeviationPx }: { note: OpenNote; dock: ReactNode; caretSizeDeviationPx: number }) {
-  const { editorFont } = useNotes()
+function isOnScreen(pane: HTMLElement | null, selector: string): boolean {
+  const box = pane?.querySelector(selector)?.getBoundingClientRect()
+  const frame = pane?.getBoundingClientRect()
+  return !!box && !!frame && box.bottom > frame.top && box.top < frame.bottom
+}
+
+/** `onTap` answers a tap on the text while speed reading, in place of its fingers: full screen, it puts the dock away. */
+export default function MobileEditor({ note, dock, caretSizeDeviationPx, onTap }: { note: OpenNote; dock: ReactNode; caretSizeDeviationPx: number; onTap?: () => void }) {
+  const { editorFont, speedReading, speedRowWidth } = useNotes()
   const { id, status, fileKey } = note
   const { style, sizePx, lineHeight, boxPaddingPx } = editorFont
   const family = resolveEditorFontFamily(style)
@@ -75,6 +94,7 @@ export default function MobileEditor({ note, dock, caretSizeDeviationPx }: { not
   const restRef = useRef(0)
   /** Whether the caret is where the reader put it, rather than where a landing did. */
   const caretPlacedRef = useRef(false)
+  const sessionRef = useRef<SpeedReadingSession | null>(null)
 
   const land = useCallback(() => {
     const adapter = adapterRef.current
@@ -82,7 +102,7 @@ export default function MobileEditor({ note, dock, caretSizeDeviationPx }: { not
     const offset = offsetOfPlace(readNoteText(), notePlace(id))
     if (landedAtRef.current === null) adapter.applySnapshot({ viewportLines: { topBoundaryLines: 0, bottomBoundaryLines: 0, scrollTopLines: 0 } })
     caretPlacedRef.current = noteCaret(id) !== null
-    if (!caretPlacedRef.current) adapter.applySnapshot({ selection: { anchor: offset, focus: offset, start: offset, end: offset, isCollapsed: true }, selectionScrollBehavior: 'preserve-scroll' })
+    if (!caretPlacedRef.current) adapter.applySnapshot({ selection: caretAt(offset), selectionScrollBehavior: 'preserve-scroll' })
     adapter.landOnPlaceOffset(offset)
     landedAtRef.current = adapter.readPlaceOffset()
     // With the text came its undo history.
@@ -93,6 +113,11 @@ export default function MobileEditor({ note, dock, caretSizeDeviationPx }: { not
     window.clearTimeout(restRef.current)
     // A note that was closed took its text with it, and its place was remembered then (noteStore.ts).
     if (readNotes().open?.id !== id) return
+    // The text behind the words stands where it was left; the place is the words' own.
+    if (sessionRef.current) {
+      sessionRef.current.leave()
+      return
+    }
     const offset = landedAtRef.current === null ? null : adapterRef.current?.readPlaceOffset() ?? null
     if (offset === null || offset === landedAtRef.current) return
     landedAtRef.current = offset
@@ -184,6 +209,83 @@ export default function MobileEditor({ note, dock, caretSizeDeviationPx }: { not
     }
   }, [rememberPlace])
 
+  // ---- Speed reading ----
+
+  /** The whole boxes the grid has across, which the row of words cannot be wider than. */
+  const roomInRow = useCallback(() => {
+    const layer = paneRef.current?.querySelector('.cm6-editor-layer')
+    return layer ? boxesAcross(layer.clientWidth, metrics.cellWidthPx) : Number.POSITIVE_INFINITY
+  }, [metrics])
+  const roomInRowRef = useRef(roomInRow)
+  roomInRowRef.current = roomInRow
+  /** Whether reading goes on from the place: from the Notes tab, from behind the help, in a text read anew. */
+  const readsOnRef = useRef(true)
+  /** Where the words have got to, for the caret once reading stops. */
+  const readUpToRef = useRef<number | null>(null)
+
+  useEffect(() => {
+    const adapter = adapterRef.current
+    if (!adapter || status !== 'ready' || !fontReady) return undefined
+    if (!speedReading) {
+      readsOnRef.current = false
+      const offset = readUpToRef.current
+      readUpToRef.current = null
+      if (offset === null) return undefined
+      caretPlacedRef.current = true
+      adapter.applySnapshot({ selection: caretAt(offset), selectionScrollBehavior: 'bottom-caged-instant' })
+      // The Reader goes on from the words, unless the text is moved from here.
+      landedAtRef.current = adapter.readPlaceOffset()
+      return undefined
+    }
+    const text = readNoteText()
+    // Switched on here, it starts at the caret as on the desktop, or at the top of the text where the caret is out of sight.
+    const caret = noteCaret(id)
+    const start = readsOnRef.current ? offsetOfPlace(text, notePlace(id))
+      : caret && isOnScreen(paneRef.current, '.thockdown-block-caret') ? caret.start
+        : adapter.readPlaceOffset() ?? 0
+    readsOnRef.current = true
+    const session = startSpeedReadingSession({ view: 'edit', text, from: start }, {
+      onLeave: (offset) => {
+        readUpToRef.current = offset
+        setNoteCaret(id, caretAt(offset))
+        setNotePlace(id, placeOfOffset(text, offset))
+      },
+    }, roomInRowRef.current())
+    if (!session) return undefined
+    sessionRef.current = session
+    const removeKeys = installSpeedReadingKeys(session, 'edit')
+    const stopWatching = watchSpeedReading(id, () => session.leave())
+    return () => {
+      stopWatching()
+      removeKeys()
+      session.leave()
+      session.end()
+      sessionRef.current = null
+    }
+    // Another text is read by another session.
+  }, [speedReading, status, fontReady, fileKey, id])
+
+  // Its row follows the room there is, and the width the reader sets.
+  useEffect(() => {
+    const pane = paneRef.current
+    if (!speedReading || !pane) return undefined
+    const observer = new ResizeObserver(() => sessionRef.current?.refit(roomInRow()))
+    observer.observe(pane)
+    return () => observer.disconnect()
+  }, [speedReading, roomInRow, speedRowWidth])
+
+  // A finger held on the text reads on; a tap shows the next words, one on the left the words before.
+  const coverRef = useRef<HTMLDivElement | null>(null)
+  useEffect(() => {
+    if (!speedReading || !coverRef.current) return undefined
+    if (onTap) return installTextTaps(coverRef.current, { tapSide: onTap, tapMiddle: onTap })
+    return installFingerHold(coverRef.current, {
+      hold: () => sessionRef.current?.hold(),
+      release: () => sessionRef.current?.release(),
+      tapLeft: () => sessionRef.current?.back(),
+    })
+  }, [speedReading, onTap])
+
   // What the dock's chapter steps ask of the page.
   useEffect(() => installNotePage({
     rememberPlace,
@@ -193,11 +295,15 @@ export default function MobileEditor({ note, dock, caretSizeDeviationPx }: { not
       return top !== null && top >= (adapter?.getSnapshot()?.viewport.scrollTopPx ?? 0) - 1
     },
     goToPlace: land,
+    changePace: (direction) => {
+      if (direction === null) sessionRef.current?.endPaceChange()
+      else sessionRef.current?.startPaceChange(direction)
+    },
   }), [land, rememberPlace])
 
   return (
     <SidebarFrame panelMode={false} dock={dock} scrollbar={<div ref={setScrollbarHost} className="mobile-editor-scrollbar" />}>
-      <div className="mobile-reader">
+      <div className={`mobile-reader${speedReading ? ' is-speed-reading' : ''}`}>
         <div ref={paneRef} className="edit-container">
           <div className="markdown-editor-texture" />
           {status === 'ready' ? (
@@ -208,6 +314,7 @@ export default function MobileEditor({ note, dock, caretSizeDeviationPx }: { not
               onTextShown={takeKeyboard}
               onSurfaceReady={onEditorReady}
               isSectionActive
+              editorReadOnly={speedReading}
               noteId={id}
               readText={readNoteText}
               textKey={fileKey}
@@ -223,6 +330,7 @@ export default function MobileEditor({ note, dock, caretSizeDeviationPx }: { not
               caretSizeDeviationPx={caretSizeDeviationPx}
             />
           ) : null}
+          {speedReading ? <div ref={coverRef} className="mobile-speed-reading-cover" /> : null}
         </div>
         {status === 'failed' ? <p className="mobile-reader-failed" role="alert">This note could not be read. Its file may have been moved or deleted.</p> : null}
       </div>

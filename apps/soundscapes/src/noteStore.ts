@@ -16,7 +16,7 @@
 import { useMemo, useSyncExternalStore } from 'react'
 import { chapterAt, lastLineOfText, listChapters, type NoteChapter } from '@thockdown/notes/text/chapters'
 import { sanitizeSpeedReadingSettings } from '@thockdown/notes/speedReading/speedReadingSettings'
-import { onSpeedReadingSettingsCommit, setSpeedReadingSettings } from '@thockdown/notes/speedReading/speedReadingStore'
+import { commitSpeedReadingSettings, getSpeedReadingSettings, onSpeedReadingSettingsCommit, setSpeedReadingSettings } from '@thockdown/notes/speedReading/speedReadingStore'
 import { sanitizeReaderFont, type ReaderFont } from '@thockdown/notes/reader/readerFont'
 import { sanitizeEditorFont, type EditorFont } from '@thockdown/notes/editor/editorFont'
 import type { EditorSelectionState } from '@thockdown/notes/editor/EditorContract'
@@ -56,10 +56,10 @@ export interface NotesState {
   /** Whether notes are read page by page rather than scrolled, and which pages there are to turn to (null while none is shown). */
   paged: boolean
   pageEdges: PageEdges | null
-  /** Whether the open note is speed read, in place of either; over when the note is closed. */
+  /** Whether the open note is speed read: the Reader's page glides, the Editor shows a few words at a time in its boxes. Over when the note is closed. */
   speedReading: boolean
-  /** Speed reading shows a few words at a time in one row, rather than the page gliding. */
-  speedInRow: boolean
+  /** The most boxes speed reading's row in the Editor is wide (`SpeedReadingSettings.rowWidth`). */
+  speedRowWidth: number
   /** The picked folders being read for the first time. */
   reading: readonly string[]
   /** The group unfolded in the list, which its dock acts on (`NoteGroup.key`). */
@@ -75,7 +75,6 @@ const FONT_KEY = 'thockdown:reader-font'
 const EDITOR_FONT_KEY = 'thockdown:editor-font'
 const PAGED_KEY = 'thockdown:reader-paged'
 const SPEED_READING_KEY = 'thockdown:speed-reading'
-const SPEED_IN_ROW_KEY = 'thockdown:speed-reading-in-row'
 
 function load(key: string): unknown {
   try {
@@ -115,7 +114,7 @@ let state: NotesState = {
   paged: load(PAGED_KEY) === true,
   pageEdges: null,
   speedReading: false,
-  speedInRow: load(SPEED_IN_ROW_KEY) === true,
+  speedRowWidth: getSpeedReadingSettings().rowWidth,
   reading: [],
   openGroup: reopened?.group.key ?? (library.folders.length === 1 ? library.folders[0].uri : null),
   notice: null,
@@ -131,7 +130,6 @@ function publish(change: Partial<NotesState>): void {
   if (state.font !== before.font) store(FONT_KEY, state.font)
   if (state.editorFont !== before.editorFont) store(EDITOR_FONT_KEY, state.editorFont)
   if (state.paged !== before.paged) store(PAGED_KEY, state.paged)
-  if (state.speedInRow !== before.speedInRow) store(SPEED_IN_ROW_KEY, state.speedInRow)
   for (const listener of listeners) listener()
 }
 
@@ -674,7 +672,7 @@ export interface NotePage {
   showsStartOf: (line: number) => boolean
   /** Goes to the note's place (`notePlace`). */
   goToPlace: () => void
-  /** Turns to the next page or the one before, page by page. The Reader's alone, as is the next. */
+  /** Turns to the next page or the one before, page by page. The Reader's alone. */
   turn?: (direction: 1 | -1) => void
   /** Speed reading goes one step slower (-1) or faster (1), and on until `null`. */
   changePace?: (direction: 1 | -1 | null) => void
@@ -715,7 +713,10 @@ export const turnPage = (direction: 1 | -1): void => page?.turn?.(direction)
 
 export const setSpeedReading = (speedReading: boolean): void => publish({ speedReading })
 
-export const setSpeedInRow = (speedInRow: boolean): void => publish({ speedInRow })
+export function setSpeedRowWidth(speedRowWidth: number): void {
+  commitSpeedReadingSettings({ ...getSpeedReadingSettings(), rowWidth: speedRowWidth })
+  publish({ speedRowWidth })
+}
 
 export const changePace = (direction: 1 | -1 | null): void => page?.changePace?.(direction)
 

@@ -161,12 +161,3 @@ export function placeOfOffset(text: string, offset: number): ReaderPlace {
   const length = (next < 0 ? text.length : next) - start
   return { line, into: length > 0 ? (at - start) / length : 0 }
 }
-
-/**
- * Where in the source the text at the TOP of the pane is: the place is taken
- * a line below it (`RESTORE_OFFSET_LINES`), and reading on starts at the top.
- */
-export function captureTopOffset(pane: HTMLElement, text: string): number {
-  const place = placeAt(lineMarks(pane), 0)
-  return place ? offsetOfPlace(text, place) : 0
-}

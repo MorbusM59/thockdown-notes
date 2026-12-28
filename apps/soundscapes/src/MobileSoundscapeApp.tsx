@@ -315,12 +315,13 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
   const [contentsOpen, setContentsOpen] = useState(false)
   if (contentsOpen && !(openedNote && hasChapters(openedNote))) setContentsOpen(false)
   const shownNote = notesShown && !infoOpen && !contentsOpen ? openedNote : null
-  const readNote = noteTab === 'notes' ? shownNote : null
+  // What is read rather than edited: the note in the Reader, and in the Editor while it is speed read there.
+  const readNote = noteTab === 'notes' || speedReading ? shownNote : null
   const [readerFontOpen, setReaderFontOpen] = useState(false)
   if (readerFontOpen && openedNote === null) setReaderFontOpen(false)
   // The Editor's text formats fold out in the same place, one or the other.
   const [formatsOpen, setFormatsOpen] = useState(false)
-  if (formatsOpen && (openedNote === null || readerFontOpen)) setFormatsOpen(false)
+  if (formatsOpen && (openedNote === null || readerFontOpen || speedReading)) setFormatsOpen(false)
   // An open note read full screen, until it is closed; what takes the place
   // of its text (the contents, the help) has the tabs and the dock back
   // meanwhile. There, the dock is up only while a tap has it shown.
@@ -376,9 +377,9 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
   const selectTab = useCallback((next: MobileTab) => {
     // Also leaves a song's tags (songTagsEdit.ts).
     showDashboardPage('songs')
-    // The contents and speed reading belong to the mode the note was in.
+    // The contents belong to the mode the note was in; speed reading goes on in the other one.
     setContentsOpen(false)
-    if (next !== 'notes') setSpeedReading(false)
+    if (!isNoteTab(next)) setSpeedReading(false)
     setTab(next)
     saveTab(next)
     pageScrollerRef.current?.scrollTo({ top: 0 })
@@ -1101,8 +1102,8 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
                     />
                   )
                   : notesShown ? (openedNote === null ? <NotesListDock info={infoOpen} onInfo={toggleInfo} onNewNote={() => selectTab('editor')} />
-                    : noteTab === 'editor' ? <EditorDock {...noteDock} formatsOpen={formatsOpen} onFormatsToggle={() => { setReaderFontOpen(false); setFormatsOpen(!formatsOpen) }} />
-                    : <ReaderDock {...noteDock} fullScreen={wantsReaderFull} onFullScreenToggle={toggleReaderFull} />)
+                    : noteTab === 'editor' && !speedReading ? <EditorDock {...noteDock} formatsOpen={formatsOpen} onFormatsToggle={() => { setReaderFontOpen(false); setFormatsOpen(!formatsOpen) }} />
+                    : <ReaderDock {...noteDock} mode={noteTab ?? 'notes'} onModeSwitch={() => selectTab(noteTab === 'editor' ? 'notes' : 'editor')} fullScreen={wantsReaderFull} onFullScreenToggle={toggleReaderFull} />)
                   : tab === 'visualizer' ? <PresetDock kind={VISUALIZER_PRESET_KIND} list={visualizerState.presets} onChange={setVisualizerPresets} pickKind="visualizer" resetTo={NEUTRAL_VISUALIZER_PRESET} trailing={<DockInfoButton active={false} onToggle={toggleInfo} />} />
                   : null
   }
@@ -1152,7 +1153,7 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
               {shownNote ? (
                 <Suspense fallback={<SidebarFrame panelMode={false} dock={dock}>{null}</SidebarFrame>}>
                   {noteTab === 'editor'
-                    ? <MobileEditor key={shownNote.id} note={shownNote} dock={dock} caretSizeDeviationPx={loadout.caretSizeDeviationPx} />
+                    ? <MobileEditor key={shownNote.id} note={shownNote} dock={dock} caretSizeDeviationPx={loadout.caretSizeDeviationPx} onTap={onReaderTap} />
                     : <MobileReader key={shownNote.id} note={shownNote} dock={dock} onTapMiddle={onReaderTap} />}
                 </Suspense>
               ) : <SidebarFrame

@@ -16,13 +16,14 @@ import { DockInfoButton } from '@thockdown/visualizer/soundkeeper/InfoDock'
 import { DEFAULT_EDITOR_FONT, editorFontControls } from '@thockdown/notes/editor/editorFont'
 import { DEFAULT_READER_FONT, readerFontControls } from '@thockdown/notes/reader/readerFont'
 import { formatClock } from '@thockdown/notes/speedReading/speedReadingPace'
+import { DEFAULT_SPEED_READING_SETTINGS, SPEED_READING_ROW_WIDTH_MAX, SPEED_READING_ROW_WIDTH_MIN } from '@thockdown/notes/speedReading/speedReadingSettings'
 import { getSpeedReadingDisplay, getSpeedReadingSettings, subscribeSpeedReadingDisplay } from '@thockdown/notes/speedReading/speedReadingStore'
 import type { SelectionFormats } from '@thockdown/notes/editor/selectionFormats'
 import { applyFormat, copy, cut, paste, redo, undo, useEditorActions, useSelectionFormats, type FormatName } from './editorActions'
 import { HelpSection } from './HelpSection'
 import type { NoteTab } from './mobileTabList'
 import { findNote, SINGLE_FILES, type NoteEntry, type NoteGroup } from './noteLibrary'
-import { addNoteFiles, addNoteFolder, canRenameOpenNote, changePace, closeNote, createNote, dismissNotesNotice, folderForNewNote, goToLine, hasChapters, openNote, removeNoteGroup, renameOpenNote, setEditorFont, setOpenNoteGroup, setPaged, setReaderFont, setSpeedInRow, setSpeedReading, stepChapter, turnPage, useNoteGroups, useNotes } from './noteStore'
+import { addNoteFiles, addNoteFolder, canRenameOpenNote, changePace, closeNote, createNote, dismissNotesNotice, folderForNewNote, goToLine, hasChapters, openNote, removeNoteGroup, renameOpenNote, setEditorFont, setOpenNoteGroup, setPaged, setReaderFont, setSpeedReading, setSpeedRowWidth, stepChapter, turnPage, useNoteGroups, useNotes } from './noteStore'
 
 // ---- The list ----
 
@@ -199,12 +200,12 @@ export function NoteContents({ onPick }: { onPick: () => void }) {
 }
 
 /** Words per minute | time left, in place of the note's name while it is speed read. */
-function PaceReadout({ inRow }: { inRow: boolean }) {
+function PaceReadout({ mode }: { mode: NoteTab }) {
   const display = useSyncExternalStore(subscribeSpeedReadingDisplay, getSpeedReadingDisplay)
   const settings = getSpeedReadingSettings()
   return (
     <div className="options-curve-cell options-curve-display mobile-reader-name">
-      <span className="options-dock-entry-title">{`${display?.wpm ?? (inRow ? settings.editWpm : settings.renderWpm)}${display ? ` | ${formatClock(display.secondsLeft)}` : ''}`}</span>
+      <span className="options-dock-entry-title">{`${display?.wpm ?? (mode === 'editor' ? settings.editWpm : settings.renderWpm)}${display ? ` | ${formatClock(display.secondsLeft)}` : ''}`}</span>
     </div>
   )
 }
@@ -284,21 +285,22 @@ const useOpenNoteEntry = () => {
   return open ? findNote(groups, open.id) : null
 }
 
-export function ReaderDock({ fullScreen, onFullScreenToggle, contentsOpen, onContentsToggle, fontOpen, onFontToggle, info, onInfo }: NoteDockProps & { fullScreen: boolean; onFullScreenToggle: () => void }) {
-  const { font, paged, pageEdges, speedReading, speedInRow } = useNotes()
+/** The Reader's dock, and while a note is speed read the Editor's too: `mode` is the tab it is under. */
+export function ReaderDock({ mode, onModeSwitch, fullScreen, onFullScreenToggle, contentsOpen, onContentsToggle, fontOpen, onFontToggle, info, onInfo }: NoteDockProps & { mode: NoteTab; onModeSwitch: () => void; fullScreen: boolean; onFullScreenToggle: () => void }) {
+  const { font, paged, pageEdges, speedReading } = useNotes()
   const found = useOpenNoteEntry()
   return (
     <div className="mobile-reader-dock">
       <NotesNotice />
-      {fontOpen ? <div className="mobile-reader-font"><FontControls {...readerFontControls(font, setReaderFont, DEFAULT_READER_FONT.sizePx)} /></div> : null}
+      {!fontOpen ? null : mode === 'editor' ? <EditorFontControls /> : <div className="mobile-reader-font"><FontControls {...readerFontControls(font, setReaderFont, DEFAULT_READER_FONT.sizePx)} /></div>}
       <div className="mobile-reader-dock-row">
-        <DockButton className="mobile-reader-font-button" label="Reader font" icon="fa-font" active={fontOpen} onTap={onFontToggle} />
-        {speedReading ? <PaceReadout inRow={speedInRow} /> : <NoteName key={found?.note.id} title={found?.note.title ?? ''} contentsOpen={contentsOpen} onContentsToggle={onContentsToggle} />}
+        <DockButton className="mobile-reader-font-button" label={mode === 'editor' ? 'Editor font' : 'Reader font'} icon="fa-font" active={fontOpen} onTap={onFontToggle} />
+        {speedReading ? <PaceReadout mode={mode} /> : <NoteName key={found?.note.id} title={found?.note.title ?? ''} contentsOpen={contentsOpen} onContentsToggle={onContentsToggle} />}
         <DockButton className="mobile-reader-full" label="Full screen" icon={fullScreen ? 'fa-compress' : 'fa-expand'} active={fullScreen} onTap={onFullScreenToggle} />
         <DockButton className="mobile-reader-back" label="Back to the list" icon="fa-list" onTap={closeNote} />
         {speedReading ? <PaceButton direction={-1} className="mobile-reader-previous" /> : <StepButton direction={-1} to={found?.previous} pages={paged ? { more: pageEdges?.hasPrevious ?? false } : null} />}
         {speedReading
-          ? <DockButton className="mobile-reader-paged" label="Words in one row" icon="fa-ellipsis" active={speedInRow} onTap={() => setSpeedInRow(!speedInRow)} />
+          ? <DockButton className="mobile-reader-paged" label="Words in boxes" icon="fa-ellipsis" active={mode === 'editor'} onTap={onModeSwitch} />
           : <DockButton className="mobile-reader-paged" label="Page by page" icon="fa-book-open" active={paged} onTap={() => setPaged(!paged)} />}
         <DockButton className="mobile-reader-speed" label="Speed reading" icon="fa-book-open-reader" active={speedReading} onTap={() => setSpeedReading(!speedReading)} />
         {speedReading ? <PaceButton direction={1} className="mobile-reader-next" /> : <StepButton direction={1} to={found?.next} pages={paged ? { more: pageEdges?.hasNext ?? false } : null} />}
@@ -338,15 +340,35 @@ function FormatButtons() {
   )
 }
 
-/** The open note's dock in the Editor: the Reader's, with a row for editing in place of its ways of reading. */
+/** The Editor's font, and how many of its boxes speed reading's row is wide. */
+function EditorFontControls() {
+  const { editorFont, speedRowWidth } = useNotes()
+  const controls = editorFontControls(editorFont, setEditorFont, DEFAULT_EDITOR_FONT.sizePx)
+  return (
+    <div className="mobile-reader-font">
+      <FontControls {...controls} sliders={[...controls.sliders, {
+        id: 'speed-reading-row-width',
+        min: SPEED_READING_ROW_WIDTH_MIN,
+        max: SPEED_READING_ROW_WIDTH_MAX,
+        step: 1,
+        value: speedRowWidth,
+        trackLabel: 'row',
+        ariaLabel: 'Width of the speed reading row in boxes',
+        defaultValue: DEFAULT_SPEED_READING_SETTINGS.rowWidth,
+        onCommit: (value) => setSpeedRowWidth(Math.round(value)),
+      }]} />
+    </div>
+  )
+}
+
+/** The open note's dock in the Editor: the Reader's, with a row for editing in place of page by page. */
 export function EditorDock({ contentsOpen, onContentsToggle, fontOpen, onFontToggle, formatsOpen, onFormatsToggle, info, onInfo }: NoteDockProps & { formatsOpen: boolean; onFormatsToggle: () => void }) {
-  const { editorFont } = useNotes()
   const { hasSelection, canUndo, canRedo } = useEditorActions()
   const found = useOpenNoteEntry()
   return (
     <div className="mobile-reader-dock">
       <NotesNotice />
-      {fontOpen ? <div className="mobile-reader-font"><FontControls {...editorFontControls(editorFont, setEditorFont, DEFAULT_EDITOR_FONT.sizePx)} /></div> : null}
+      {fontOpen ? <EditorFontControls /> : null}
       {formatsOpen ? <FormatButtons /> : null}
       <div className="mobile-reader-dock-row is-editor">
         <DockButton className="mobile-reader-font-button" label="Editor font" icon="fa-font" active={fontOpen} onTap={onFontToggle} />
@@ -359,6 +381,7 @@ export function EditorDock({ contentsOpen, onContentsToggle, fontOpen, onFontTog
         <DockButton className="mobile-editor-format" label="Text formats" icon="fa-paragraph" active={formatsOpen} onTap={onFormatsToggle} />
         <DockButton className="mobile-reader-back" label="Back to the list" icon="fa-list" onTap={closeNote} />
         <StepButton direction={-1} to={found?.previous} pages={null} />
+        <DockButton className="mobile-reader-speed" label="Speed reading" icon="fa-book-open-reader" onTap={() => setSpeedReading(true)} />
         <StepButton direction={1} to={found?.next} pages={null} />
         <DockInfoButton active={info} onToggle={onInfo} />
       </div>
@@ -390,7 +413,7 @@ export function NotesHelp({ mode }: { mode: NoteTab }) {
       ['fa-hand-pointer', 'Selecting', '***Hold:*** Selects the word under your finger. Hold on it again for more: the clause, the sentence, the line, the paragraph; in a table, the cell, the row, the table. ***Hold, then drag:*** Selects from that word to your finger, and scrolls at the top and bottom edge. ***Tap:*** Lets go of the selection.'],
       ['fa-scissors', 'Editing', 'The row under the note\'s name undoes, redoes, cuts, copies and pastes. What has nothing to do right now is dimmed.'],
       ['fa-paragraph', 'Text formats', '***Tap:*** Shows the formats: bold, headings, lists, a table and more. Each works on the selection, or where the caret is. A format the caret is in is pressed in, and undo takes any of them back.'],
-      ['fa-font', 'Editor font', '***Tap:*** Shows the fonts of the Editor, their size, and the width (x-box) and height (y-box) of the boxes. The Notes tab keeps its own font.'],
+      ['fa-font', 'Editor font', '***Tap:*** Shows the fonts of the Editor, their size, the width (x-box) and height (y-box) of the boxes, and how many boxes the row of speed reading is wide (row), as far as the screen has room. The Notes tab keeps its own font.'],
     ]} />
   )
   const reading = (
@@ -399,9 +422,10 @@ export function NotesHelp({ mode }: { mode: NoteTab }) {
       ['fa-bars-staggered', 'Contents', 'Shows the chapter you are in. ***Tap:*** Lists the chapters, which are the note\'s headings, and the sections of this one. Tap one to go there. A note without chapters shows its title here.'],
       ['fa-chevron-left', 'Previous and next', '***Tap:*** Opens the note before or after this one in its folder. ***Hold:*** Goes to the next chapter, or back to the start of this one, and from there to the one before.'],
       ['fa-book-open', 'Page by page', '***Tap:*** Shows the note a page at a time instead of scrolling it. Previous and next then turn the pages. So does a swipe to the side, or a tap on the left or right third of the text; a hold there moves by chapter. The scrollbar still works.'],
-      ['fa-book-open-reader', 'Speed reading', '***Tap:*** The text glides up at your words per minute, which take the place of the chapter, with the time left at that pace. A finger on the text stops it for as long as it stays, and can move the text meanwhile. The screen stays on. The back gesture or another tap here ends it where you got to.'],
-      ['fa-ellipsis', 'Words in one row', 'In place of page by page while speed reading. ***Tap:*** Shows a few words at a time in one row instead of the gliding page, at a pace of its own. A finger held on the text reads on for as long as it stays. A tap shows the next words, one on the left third the words before.'],
+      ['fa-book-open-reader', 'Speed reading', '***Tap:*** The text glides up at your words per minute, which take the place of the chapter, with the time left at that pace. A finger on the text stops it for as long as it stays, and can move the text meanwhile. The screen stays on. The back gesture or another tap here ends it where you got to. In the Editor it shows the words in boxes instead.'],
+      ['fa-ellipsis', 'Words in boxes', 'In place of page by page while speed reading. ***Tap:*** Goes on in the Editor, a few words at a time in one row of its boxes, at a pace of its own; another tap goes back to the gliding page. A finger held on the text reads on for as long as it stays. A tap shows the next words, one on the left third the words before. When it ends you are in the Editor, with the caret after the last words.'],
       ['fa-plus-minus', 'Slower and faster', 'In place of previous and next while speed reading. ***Tap:*** 5 words per minute. ***Hold:*** Goes on changing.'],
+      ['fa-keyboard', 'Speed reading keys', 'On a connected keyboard. ***Space or down:*** Held, stops the gliding page, or reads on in the boxes. ***Up:*** The words before. ***Left / right:*** Slower, faster. ***Escape:*** The other way of the two, reading on.'],
       ['fa-expand', 'Full screen', '***Tap:*** Gives the text the whole screen. There, a tap in the middle of the text shows this dock, and another hides it. The back gesture leaves full screen; while speed reading it shows the dock first.'],
       ['fa-font', 'Reader font', '***Tap:*** Shows the fonts, and the size, spacing and line height of the text. Tap again to hide them.'],
       ['fa-link', 'Pictures and links', 'A note in a folder you added shows the pictures in that folder, and its links to other notes there open them. A file added by itself has neither, because Android gives access to that file alone.'],

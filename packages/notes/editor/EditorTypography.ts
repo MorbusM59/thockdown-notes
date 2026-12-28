@@ -82,6 +82,11 @@ export function cellWidthForGlyph(glyphWidthPx: number, glyphSideGapPx: number):
   return Math.max(1, Math.round(glyphWidthPx + (glyphSideGapPx * 2)));
 }
 
+/** How many whole boxes the grid has across a layer `widthPx` wide: they start half a box in from its left edge. */
+export function boxesAcross(widthPx: number, cellWidthPx: number): number {
+  return Math.max(1, Math.floor((widthPx - Math.round(cellWidthPx / 2)) / cellWidthPx));
+}
+
 export function resolveEditorRuntimeMetrics(
   style: MonoFontKey,
   fontSizePxInput: number = DEFAULT_EDITOR_FONT_SIZE_PX,

@@ -207,3 +207,22 @@ it('keeps a changed pace as the change ends', () => {
   expect(kept[1]).toBeLessThan(290)
   stop()
 })
+
+describe('the row given another width', () => {
+  it('cuts the words anew from the same first word, no wider than there is room for', () => {
+    const text = syntheticNote(200)
+    setSpeedReadingSettings({ ...DEFAULT_SPEED_READING_SETTINGS, rowWidth: 40 })
+    const session = startSpeedReadingSession({ view: 'edit', text, from: 0 }, { onLeave: () => {} })!
+    session.hold()
+    session.release()
+    const before = getSpeedReadingDisplay()!.row!
+    session.refit(12)
+    const narrow = getSpeedReadingDisplay()!.row!
+    expect(narrow.widthBoxes).toBe(12)
+    expect(narrow.text.length).toBeLessThanOrEqual(12)
+    expect(before.text.startsWith(narrow.text.split(' ')[0])).toBe(true)
+    session.refit(100)
+    expect(getSpeedReadingDisplay()!.row).toEqual(before)
+    session.end()
+  })
+})

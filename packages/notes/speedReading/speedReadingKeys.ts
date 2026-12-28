@@ -1,13 +1,13 @@
 /**
  * The keys a speed reading session is worked with
- * (`packages/notes/speedReading/speedReadingSession.ts`): Space or Down holds
+ * (`speedReadingSession.ts`), on the desktop and on the phone's connected keyboard: Space or Down holds
  * it, Up goes back, Left and Right change the pace.
  *
  * ## Which keys it takes
  * Its own keys are taken in the window's CAPTURE phase, before the editor or
  * the app's shortcuts see them: Space would otherwise type into the note and
  * the arrows move the caret. In the edit view the editor is read-only while
- * the session runs (`useSpeedReading.ts`), because the note under the reading
+ * the session runs (the desktop's `useSpeedReading.ts`, the phone's `MobileEditor.tsx`), because the note under the reading
  * row is hidden and an edit there would be made blind; plain typing keys are
  * swallowed besides, so they do not move the hidden caret. Everything else
  * passes through and does what it does anywhere: Escape switches modes (and
@@ -16,11 +16,11 @@
  * a field beside the note (search, a tag) is that field's.
  *
  * Escape's press is also the edit view's moment to hand its position over
- * (`leave`): App switches modes on Escape's RELEASE, and the caret has to be
+ * (`leave`): the desktop switches modes on Escape's RELEASE, and the caret has to be
  * where reading got to before then for the switch to carry it across.
  */
 import { isTextEntryElement } from '@thockdown/interaction/focusOwnership'
-import type { SpeedReadingSession } from '@thockdown/notes/speedReading/speedReadingSession'
+import type { SpeedReadingSession } from './speedReadingSession'
 
 /** A key that edits the note when pressed without a modifier. */
 function editsText(event: KeyboardEvent): boolean {

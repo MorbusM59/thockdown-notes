@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useRef, useState, type MutableRefObject } from 'react'
 import type { EditorAdapter, EditorSelectionState } from '@thockdown/notes/editor/EditorContract'
 import { startSpeedReadingSession, type SpeedReadingSession } from '@thockdown/notes/speedReading/speedReadingSession'
-import { installSpeedReadingKeys } from './speedReadingKeys'
+import { installSpeedReadingKeys } from '@thockdown/notes/speedReading/speedReadingKeys'
 
 /**
  * A slot's speed reading MODE
  * (`packages/notes/speedReading/speedReadingSession.ts`, worked with the keys
- * of `speedReadingKeys.ts`), published on its section handle so App's F9, the slot's toggle button and the escape menu
+ * of `speedReadingKeys.ts` beside it), published on its section handle so App's F9, the slot's toggle button and the escape menu
  * can switch it in whichever slot they speak for.
  *
  * The mode belongs to the slot, not to a view: switching modes keeps it and

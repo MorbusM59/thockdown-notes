@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it } from 'vitest'
-import type { SpeedReadingSession } from '@thockdown/notes/speedReading/speedReadingSession'
+import type { SpeedReadingSession } from './speedReadingSession'
 import { installSpeedReadingKeys } from './speedReadingKeys'
 
 function fakeSession() {
@@ -8,7 +8,7 @@ function fakeSession() {
   const log = (name: string) => (...args: unknown[]) => { calls.push([name, ...args].join(' ')) }
   const session: SpeedReadingSession = {
     hold: log('hold'), release: log('release'), back: log('back'), startPaceChange: log('pace'),
-    endPaceChange: log('paceEnd'), leave: log('leave'), end: log('end'),
+    endPaceChange: log('paceEnd'), leave: log('leave'), end: log('end'), refit: log('refit'),
   }
   return { session, calls }
 }

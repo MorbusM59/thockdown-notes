@@ -20,6 +20,7 @@
  * and not the editor.
  */
 import { useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { boxesAcross } from '../editor/EditorTypography'
 import { getSpeedReadingDisplay, subscribeSpeedReadingDisplay } from '@thockdown/notes/speedReading/speedReadingStore'
 
 interface SpeedReadingEditOverlayProps {
@@ -60,7 +61,7 @@ function SpeedReadingRowLayer({
 
   // The grid's boxes start half a cell in from the layer's top-left corner.
   const rows = size && lineHeightPx > 0 ? Math.max(1, Math.floor((size.height - halfLineHeightPx) / lineHeightPx)) : 0
-  const columns = size && cellWidthPx > 0 ? Math.max(1, Math.floor((size.width - halfCellWidthPx) / cellWidthPx)) : 0
+  const columns = size && cellWidthPx > 0 ? boxesAcross(size.width, cellWidthPx) : 0
   const boxes = Math.min(widthBoxes, columns)
   const row = Math.floor((rows - 1) / 2)
   const firstColumn = Math.floor((columns - boxes) / 2)
