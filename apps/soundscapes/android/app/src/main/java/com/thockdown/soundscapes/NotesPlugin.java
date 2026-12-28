@@ -172,18 +172,23 @@ public class NotesPlugin extends Plugin {
     /**
      * Puts `data` in place of what a file holds, if that is still `version`:
      * `{ version }`, the new one. Else nothing is changed, and the answer has
-     * what the file holds: `{ found, version }`.
+     * what the file holds: `{ found, version }`. The draft `key` holds
+     * `record` from then on, in the same step: an app closed right after the
+     * write must not take the draft for unfinished.
      */
     @PluginMethod
     public void writeFile(PluginCall call) {
         Uri file = fileOf(call);
         byte[] bytes = decoded(call.getString("data", ""));
         String expected = call.getString("version", "");
+        String key = call.getString("key", "");
+        String record = call.getString("record", "");
         doing(call, "write the file", () -> {
             byte[] found = read(getContext(), file);
             String version = versionOf(found);
             if (!version.equals(expected)) return new JSObject().put("found", encoded(found)).put("version", version);
             write(file, bytes);
+            writeWhole(new File(drafts(), key + RECORD), record.getBytes(StandardCharsets.UTF_8));
             return new JSObject().put("version", versionOf(bytes));
         });
     }

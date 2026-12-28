@@ -158,7 +158,10 @@ export function keepFileText(fileText: string, edited: string, lineEnding: strin
 
   let result = ''
   const write = (line: number, text: string, end: string | undefined) => {
-    result += text + (line === lines.length - 1 ? '' : end || lineEnding)
+    if (line === lines.length - 1) result += text
+    // An empty line after one that ends in a lone \r: a \n here would make the two endings one.
+    else if (text === '' && result.endsWith('\r') && (end || lineEnding) === '\n') result += '\r'
+    else result += text + (end || lineEnding)
   }
   let next = 0
   for (let line = 0; line < lines.length;) {

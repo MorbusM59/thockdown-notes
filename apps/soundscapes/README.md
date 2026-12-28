@@ -392,7 +392,8 @@ connected keyboard switches between them.
   over, a digest of the content; if the file holds another by then, that one
   is kept beside the note as "<name> (other version)", or for a file picked by
   itself, which gives no access to its folder, in the app's storage and listed
-  with the single files, and the edit goes into the file.
+  with the single files, and the edit goes into the file. A file that can no longer be
+  read leaves its edits as such a note of the app's own (`rescueDraft`).
 - PAGE BY PAGE (`packages/notes/reader/readerPages.ts`, switched on here
   alone) is the same scrolled pane standing still at a line's top, with what
   has no room for a whole line left out by a `clip-path`. A page is worked out

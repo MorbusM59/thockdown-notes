@@ -25,9 +25,9 @@ import { sanitizeReaderPlace, START_OF_NOTE, type ReaderPlace } from '@thockdown
 import { reportActionFailure } from '@thockdown/interaction/actionFailures'
 import type { NoteSurroundings } from '@thockdown/notes/reader/besideNote'
 import { resolveAnchorSourceLine } from '@thockdown/notes/text/anchorLines'
-import { noteFiles, type FolderListing, type NoteFiles, type PickedSource } from './noteFiles'
+import { noteFiles, type FolderListing, type NoteFiles, type PickedSource, type StoredDraft } from './noteFiles'
 import { findNote, folderDocument, foldersOf, isNoteFileName, noteGroups, sanitizeLibrary, noteBeside, pictureBeside, scanNotes, SINGLE_FILES, withFiles, withFolder, withoutSources, type NoteLibrary } from './noteLibrary'
-import { draftAddress, openDraft, openFile, type KeeperOptions, type NoteAddress, type NoteKeeper } from './noteSaving'
+import { draftAddress, draftedFile, openDraft, openFile, type KeeperOptions, type NoteAddress, type NoteKeeper } from './noteSaving'
 import { readStored, writeStored } from './storedText'
 
 export interface OpenNote {
@@ -242,7 +242,13 @@ export function removeNoteGroup(key: string): void {
   store(PLACES_KEY, Object.fromEntries(places))
   publish({ library: left, openGroup: state.openGroup === key ? null : state.openGroup })
   // What is still on its way into them needs the permission.
-  void Promise.all(leaving.values()).then(() => { for (const uri of uris) void noteFiles()?.release(uri) })
+  void Promise.all(leaving.values()).then(async () => {
+    const files = noteFiles()
+    if (!files) return
+    // An edit that could not be saved has no note in the list to come back to.
+    for (const draft of await files.drafts()) if (uris.includes(draftAddress(draft)?.source ?? '')) await rescueDraft(files, draft)
+    for (const uri of uris) void files.release(uri)
+  }).catch((error: unknown) => reportActionFailure('Unsaved changes not kept', error))
 }
 
 let tidied = false
@@ -315,7 +321,24 @@ async function keepOther(files: NoteFiles, address: NoteAddress, bytes: Uint8Arr
       reportActionFailure(`${name} kept in the app instead of the folder`, error)
     }
   }
-  publish({ library: withFiles(state.library, [await files.createOwn(name, bytes)]) })
+  await keepInApp(files, name, bytes)
+}
+
+async function keepInApp(files: NoteFiles, name: string, bytes: Uint8Array): Promise<void> {
+  const own = await files.createOwn(name, bytes)
+  // The list as it is by now.
+  publish({ library: withFiles(state.library, [own]) })
+}
+
+/** The edits of a note whose file is gone, or can no longer be reached, become a note of the app's own. */
+async function rescueDraft(files: NoteFiles, draft: StoredDraft): Promise<void> {
+  const edited = draftedFile(draft)
+  if (edited) {
+    const { name } = edited.address
+    await keepInApp(files, name, edited.bytes)
+    publish({ notice: `${name} can no longer be read, so the version with your changes is kept in the app, among the single files.` })
+  }
+  await files.dropDraft(draft.key)
 }
 
 /** The drafts the app was closed with are finished: each note's edits go into its file. */
@@ -333,7 +356,9 @@ async function settleDrafts(): Promise<void> {
     until(address.id, (async () => {
       const options = keeperOptions(files)
       try {
-        const opened = await openDraft(address, draft, await files.read(address.source, address.document), () => '', options)
+        const file = await files.read(address.source, address.document).catch(() => null)
+        if (!file) return await rescueDraft(files, draft)
+        const opened = await openDraft(address, draft, file, () => '', options)
         await opened?.keeper.finish(opened.text)
       } catch (error) {
         options.onFailure(address, error)
@@ -357,15 +382,21 @@ async function loadOpenNote(reopened: boolean): Promise<void> {
     // Edits not in the file yet go there, where another program's version is noticed.
     if (reopened && keeper?.isUnsaved()) return void keeper.save()
     const { source, document } = found.note
-    const file = await files.read(source, document)
-    const draft = reopened && keeper ? undefined : (await files.drafts()).find(({ key }) => key === id)
+    // One of the same number from another list of notes is not this note's.
+    const isOfNote = (stored: StoredDraft) => {
+      const of = stored.key === id ? draftAddress(stored) : null
+      return of?.source === source && of.document === document
+    }
+    const draft = reopened && keeper ? undefined : (await files.drafts()).find(isOfNote)
+    const file = await files.read(source, document).catch(async (error: unknown) => {
+      if (draft && ticket === loads) await rescueDraft(files, draft)
+      throw error
+    })
     // Another note was opened, this one asked for again, or edited, while the file was read.
     if (ticket !== loads || (reopened && keeper && (keeper.isUnsaved() || keeper.version() === file.version))) return
     const address = addressOf(found.note)
     const options = keeperOptions(files)
-    // One of the same number from another list of notes is not this note's.
-    const of = draft && draftAddress(draft)
-    const drafted = draft && of?.source === source && of.document === document ? await openDraft(address, draft, file, readNoteText, options) : null
+    const drafted = draft ? await openDraft(address, draft, file, readNoteText, options) : null
     if (ticket !== loads) return
     const opened = drafted ?? openFile(address, file, readNoteText, options)
     if (keeper) void keeper.finish(text)

@@ -327,7 +327,7 @@ export function NotesHelp({ mode }: { mode: NoteTab }) {
       ['fa-folder', 'Folders', '***Tap:*** Opens a folder and closes the others. Notes in subfolders are listed too, with the subfolder under the name. Hidden folders are passed over.'],
       ['fa-file-circle-plus', 'Add files', '***Tap:*** Picks single files. They share one group at the end of the list.'],
       ['fa-folder-plus', 'Add a folder', '***Tap:*** Picks a folder and everything below it. New files in it join the list by themselves.'],
-      ['fa-xmark', 'Remove', '***Hold:*** Takes the open folder off the list. Its files are not touched. With the single files goes a version the app kept itself after another app changed one you were editing.'],
+      ['fa-xmark', 'Remove', '***Hold:*** Takes the open folder off the list. Its files are not touched. With the single files go the ones the app itself kept, for a file that was gone or that another app had changed.'],
     ]} />
   )
   const editor = (

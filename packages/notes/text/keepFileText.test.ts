@@ -39,7 +39,7 @@ describe('keepFileText', () => {
     expect(edit('a\r\nb', (text) => `${text}\nc`, '\r\n')).toBe('a\r\nb\r\nc')
   })
   it('reads back as edited, whatever the edit', () => {
-    const pieces = ['a', 'b c', ' ', '\n', '\n', '🎉', '日本', '\t', '\r\n', 'e\u0301', '\u200d', '\u2028', 'x']
+    const pieces = ['a', 'b c', ' ', '\n', '\n', '🎉', '日本', '\t', '\r\n', '\r', 'e\u0301', '\u200d', '\u2028', 'x']
     let seed = 7
     const random = (below: number) => { seed = (seed * 1103515245 + 12345) % 2147483648; return Math.floor((seed / 2147483648) * below) }
     const some = (length: number) => Array.from({ length }, () => pieces[random(pieces.length)]).join('')

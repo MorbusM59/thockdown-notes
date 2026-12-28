@@ -43,8 +43,8 @@ export interface NoteFiles {
   pictureSrc(source: string, document: string): string
   /** The bytes of a document in the picked folder `source`, or of the picked file `source` (null). */
   read(source: string, document: string | null): Promise<FileContent>
-  /** Replaces what the file holds, if that is still `version`; else changes nothing and answers with what it holds now. */
-  write(source: string, document: string | null, bytes: Uint8Array, version: string): Promise<{ version: string } | { found: FileContent }>
+  /** Replaces what the file holds, if that is still `version`, and with it the record of the draft `after.key`; else changes nothing and answers with what the file holds now. */
+  write(source: string, document: string | null, bytes: Uint8Array, version: string, after: Pick<StoredDraft, 'key' | 'record'>): Promise<{ version: string } | { found: FileContent }>
   /** A new file in the folder `folder` (null: the picked folder itself) of the picked folder `source`; another name when that one is taken. */
   create(source: string, folder: string | null, name: string, bytes: Uint8Array): Promise<void>
   /** A new file in the app's own storage, read and written like a picked one, until it is released. */

@@ -140,9 +140,9 @@ function createKeeper(address: NoteAddress, base: Base, fileVersion: string, dra
   let draftTimer: ReturnType<typeof setTimeout> | null = null
   let saveTimer: ReturnType<typeof setTimeout> | null = null
 
+  const record = (edit: Edit): string => JSON.stringify({ address, edit, written, writing, aside } satisfies DraftRecord)
   const keep = (edit = editTo(base, read())) => {
-    const record: DraftRecord = { address, edit, written, writing, aside }
-    const kept = files.keepDraft(address.id, JSON.stringify(record), stored ? null : base.bytes)
+    const kept = files.keepDraft(address.id, record(edit), stored ? null : base.bytes)
     stored = true
     // The next record brings the base again.
     return kept.catch((error: unknown) => {
@@ -169,8 +169,12 @@ function createKeeper(address: NoteAddress, base: Base, fileVersion: string, dra
     // What the file may hold from before: a write that failed can have got part of the way.
     const left = { written, writing }
     writing = edit
+    const write = (over: string) => files.write(address.source, address.document, bytes, over, {
+      key: address.id,
+      record: JSON.stringify({ address, edit, written: edit, writing: null, aside } satisfies DraftRecord),
+    })
     try {
-      let [, answer] = await Promise.all([keep(edit), files.write(address.source, address.document, bytes, version)])
+      let [, answer] = await Promise.all([keep(edit), write(version)])
       if ('found' in answer && !sameBytes(answer.found.bytes, bytes)) {
         const { found } = answer
         if (found.version !== aside && !isOwn(base, left, found.bytes)) {
@@ -178,7 +182,7 @@ function createKeeper(address: NoteAddress, base: Base, fileVersion: string, dra
           aside = found.version
           await keep()
         }
-        answer = await files.write(address.source, address.document, bytes, found.version)
+        answer = await write(found.version)
         // Changed once more within the moment: the next save meets it.
         if ('found' in answer) throw new Error('the file is being changed by another program')
       }
@@ -186,7 +190,8 @@ function createKeeper(address: NoteAddress, base: Base, fileVersion: string, dra
       written = edit
       writing = null
       failed = false
-      await keep()
+      // The write left the draft's record right, unless there was typing since, or nothing to write.
+      if (edited || 'found' in answer) await keep()
     } catch (error) {
       edited = true
       throw error
@@ -264,6 +269,13 @@ export async function openDraft(address: NoteAddress, stored: StoredDraft, file:
     await options.files.keepDraft(address.id, JSON.stringify(known), null)
   }
   return { text: textAfter(base, record.edit), keeper: createKeeper(address, base, file.version, known, readText, options) }
+}
+
+/** The file as it would be with a draft's edits, for one that can no longer be read; null when the edits are in it. */
+export function draftedFile(stored: StoredDraft): { address: NoteAddress; bytes: Uint8Array } | null {
+  const record = readRecord(stored.record)
+  if (!record || (record.writing === null && sameEdit(record.edit, record.written ?? NO_EDIT))) return null
+  return { address: record.address, bytes: bytesAfter(baseOf(stored.base), record.edit) }
 }
 
 /** The note a stored draft is of; null for a damaged one. */

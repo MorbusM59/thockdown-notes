@@ -46,6 +46,8 @@ public class DeadKeysTest {
         keys.press(DEAD | ACUTE, false);
         assertFalse(keys.press('c', true));
         assertFalse(keys.press('e', false));
+        keys.press(DEAD | ACUTE, false);
+        assertFalse(keys.press('\n', false));
         assertEquals("", typed.toString());
     }
 }

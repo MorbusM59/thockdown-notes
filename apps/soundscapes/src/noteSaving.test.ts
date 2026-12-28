@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { NoteFiles, StoredDraft } from './noteFiles'
-import { DRAFT_AFTER_MS, openDraft, openFile, SAVE_AFTER_MS, type KeeperOptions, type NoteAddress } from './noteSaving'
+import { DRAFT_AFTER_MS, draftedFile, openDraft, openFile, SAVE_AFTER_MS, type KeeperOptions, type NoteAddress } from './noteSaving'
 
 const address: NoteAddress = { id: 'n1', source: 'tree', document: 'a.md', name: 'a.md', folder: '' }
 const encode = (text: string) => new TextEncoder().encode(text)
@@ -8,11 +8,11 @@ const decode = (bytes: Uint8Array) => new TextDecoder('utf-8', { ignoreBOM: true
 
 /** One file and the app's storage, as Android keeps them. */
 function phone(content: string) {
-  const disk = { file: encode(content) as Uint8Array, drafts: new Map<string, StoredDraft>(), others: [] as string[], writes: 0, failWrites: false, failures: 0, cutAfter: null as number | null }
+  const disk = { file: encode(content) as Uint8Array, drafts: new Map<string, StoredDraft>(), others: [] as string[], writes: 0, failWrites: false, failures: 0, cutAfter: null as number | null, killed: false }
   const version = () => decode(disk.file)
   const files: Pick<NoteFiles, 'read' | 'write' | 'keepDraft' | 'drafts' | 'dropDraft'> = {
     read: async () => ({ bytes: disk.file, version: version() }),
-    write: async (_source, _document, bytes, expected) => {
+    write: async (_source, _document, bytes, expected, { key, record }) => {
       if (disk.failWrites) throw new Error('refused')
       if (expected !== version()) return { found: { bytes: disk.file, version: version() } }
       disk.writes += 1
@@ -22,6 +22,9 @@ function phone(content: string) {
         throw new Error('the disk is full')
       }
       disk.file = bytes
+      const draft = disk.drafts.get(key)
+      if (draft) disk.drafts.set(key, { ...draft, record })
+      if (disk.killed) return new Promise(() => {})
       return { version: version() }
     },
     keepDraft: async (key, record, base) => {
@@ -175,6 +178,29 @@ describe('saving a note', () => {
     await last.keeper.finish(last.text())
     expect(on.holds()).toBe('ab')
     expect(on.disk.others).toEqual(['another'])
+  })
+
+  it('is done with a write the app did not live to hear of', async () => {
+    const on = phone('a')
+    const note = await open(on)
+    note.type('ab')
+    on.disk.killed = true
+    void note.keeper.save()
+    await vi.advanceTimersByTimeAsync(0)
+    on.disk.killed = false
+    on.disk.file = encode('ab, and more by another')
+    expect((await open(on)).text()).toBe('ab, and more by another')
+    expect(on.disk.others).toEqual([])
+  })
+
+  it('has the edited file ready for when the file is gone', async () => {
+    const on = phone('🎉\na')
+    const note = await open(on)
+    note.type(note.text().replace('a', 'ab'))
+    on.disk.failWrites = true
+    await note.keeper.finish(note.text())
+    const [draft] = await on.files.drafts()
+    expect(decode(draftedFile(draft)?.bytes ?? new Uint8Array())).toBe('🎉\nab')
   })
 
   it('has nothing to take up from a draft whose text is in the file', async () => {

@@ -45,7 +45,8 @@ final class DeadKeys {
 
     /** A key that makes `character` (KeyEvent.getUnicodeChar; 0 for none) is pressed, perhaps as a shortcut. */
     boolean press(int character, boolean shortcut) {
-        if (shortcut || character == 0) {
+        // Enter and Tab are characters to Android.
+        if (shortcut || (character >= 0 && character < ' ')) {
             accent = 0;
             return false;
         }

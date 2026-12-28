@@ -157,7 +157,21 @@ await runPhoneNotesCheck(5395, async ({ page, check, settle, shot, button, start
   check('and lets go of the draft', await drafts() === 0)
   check('the other version is a note in the list', await page.locator('.options-music-song-title', { hasText: 'short (other version)' }).count() === 1)
 
+  await open('book')
+  await keys.press('Control+End')
+  await keys.type(' Edited as the file went.')
+  await page.evaluate(() => { window.__gone = 'book.md' })
+  await toList()
+  await settle(300)
+  await page.locator('.options-music-song-title', { hasText: 'book' }).first().tap()
+  await settle(700)
+  check('the edits of a note whose file is gone are a note of the app\'s own', await page.evaluate(() => Object.values(window.__phone.own).some((own) => own.startsWith('# The book') && own.endsWith('Edited as the file went.'))) && await drafts() === 0)
+  await toList()
+  await shot('3-gone')
+  await page.evaluate(() => { window.__gone = undefined })
+
   // ---- A long note ----
+
 
   await open('long')
   for (let i = 0; i < 6; i += 1) { await keys.press('PageDown'); await settle(400) }

@@ -35,13 +35,17 @@ function installFiles() {
     list: async (_uri, folders) => (folders.length === 0 ? [null] : folders).map((folder) => folder === null
       ? { folders: [{ id: 'sub', name: 'sub' }, { id: 'hidden', name: '.trash' }, { id: 'images', name: 'images' }], files: [{ id: 'book.md', name: 'book.md' }, { id: 'long.md', name: 'long.md' }, { id: 'short.md', name: 'short.md' }, { id: 'pic', name: 'picture.png' }, ...Object.keys(kept.texts).filter((id) => id.includes('(other version)')).map((id) => ({ id, name: id }))] }
       : folder === 'images' ? { folders: [], files: [{ id: 'plan', name: 'plan.svg' }] } : { folders: [], files: [{ id: 'sub/plan.txt', name: 'plan.txt' }] }),
-    read: async (source, document) => ({ bytes: bytesOf(holds(source, document)), version: holds(source, document) }),
-    write: async (source, document, bytes, version) => {
-      if (window.__failWrites) throw new Error('refused')
+    read: async (source, document) => {
+      if (window.__gone === document) throw new Error('no such file')
+      return { bytes: bytesOf(holds(source, document)), version: holds(source, document) }
+    },
+    write: async (source, document, bytes, version, { key, record }) => {
+      if (window.__failWrites || window.__gone === document) throw new Error('refused')
       const found = holds(source, document)
       if (found !== version) return { found: { bytes: bytesOf(found), version: found } }
       if (document === null && kept.own[source] !== undefined) kept.own[source] = textOf(bytes)
       else kept.texts[document ?? 'Single.md'] = textOf(bytes)
+      if (kept.drafts[key]) kept.drafts[key].record = record
       window.__writes = (window.__writes ?? 0) + 1
       save()
       return { version: textOf(bytes) }
