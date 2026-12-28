@@ -5,6 +5,7 @@ Claim an area here before touching it (see [README.md](README.md)). One line per
 ## Claimed
 | Area | Owner | Since | Branch | Note |
 |---|---|---|---|---|
+| Notes on the phone: `packages/notes`, the phone's Schedules tab and schedule button, Android folder access | Claude | 2026-12-28 | claude/project-thread-75ljii | Moving the reader into a package, then the phone's Notes tab. |
 | `docs/collab/` setup | Claude | 2026-12-13 | main | This channel. |
 
 ## Ongoing (owned by Claude unless reassigned)

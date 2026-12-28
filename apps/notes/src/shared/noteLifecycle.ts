@@ -1,4 +1,5 @@
 import type { EventChannels, InvokeChannels } from '@thockdown/visualizer/shared/ipcContract';
+import type { PersistedPreviewBlockCache } from '@thockdown/notes/text/persistedBlockMap'
 import { isExternalTagName } from './tags'
 import type { SnapshotTextFacts } from './snapshotFacts'
 
@@ -181,21 +182,6 @@ export interface BranchNoteFromSnapshotInput {
   sourceNoteId: string;
   snapshotId: number;
 }
-
-export type PersistedPreviewBlockCache = {
-  /** Schema version of this cache blob. Bumped whenever the structural shape changes. */
-  v: number;
-  /** SHA-256 hex digest of the normalized note text this cache was computed from. */
-  textHash: string;
-  /** Structural ranges produced by PreviewBlockSplit.ts. */
-  ranges: Array<{
-    type: string;
-    /** 1-indexed, inclusive. */
-    rangeStartLine1: number;
-    /** 1-indexed, inclusive. */
-    rangeEndLine1: number;
-  }>;
-};
 
 export type NoteUiStatePayload = {
   /** The canonical mode-agnostic BLOCK -- an index into the note's current PreviewMarkdownBlock[] array. Never a pixel offset. */

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { Annotation, EditorState, Transaction } from '@codemirror/state'
 import { createCanonicalTextFilter } from './CanonicalTextFilter'
-import { isCanonicalInternalText, normalizeInternalText } from './TextPolicy'
+import { isCanonicalInternalText, normalizeInternalText } from '@thockdown/notes/text/TextPolicy'
 
 const HydrationAnnotation = Annotation.define<true>()
 

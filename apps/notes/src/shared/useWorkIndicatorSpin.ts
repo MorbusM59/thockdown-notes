@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, type RefObject } from 'react'
-import { subscribeToBackgroundWork } from './backgroundWork'
+import { subscribeToBackgroundWork } from '@thockdown/interaction/backgroundWork'
 import { WORK_INDICATOR_AT_REST, advanceWorkIndicator, resolveWorkIndicatorTiming } from './workIndicatorSpin'
 
 /**

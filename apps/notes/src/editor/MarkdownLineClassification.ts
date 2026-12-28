@@ -2,7 +2,7 @@
 // every editing surface so there is exactly one classifier.
 // Zero framework imports by design -- this must stay portable.
 
-import { isTableDividerLine, isTableLine } from './MarkdownTable';
+import { isTableDividerLine, isTableLine } from '@thockdown/notes/text/MarkdownTable';
 
 export type TokenPresentation = {
   tokenType: string;

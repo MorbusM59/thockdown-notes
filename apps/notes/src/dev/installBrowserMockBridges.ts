@@ -1,4 +1,4 @@
-import { buildNextAutoImageId, isImageTrashed, normalizeImageId, MAX_STORED_IMAGE_BYTES, type ImagesApi, type ResolvedImage } from '../shared/images'
+import { buildNextAutoImageId, isImageTrashed, normalizeImageId, MAX_STORED_IMAGE_BYTES, type ImagesApi, type ResolvedImage } from '@thockdown/notes/images/images'
 import type { AppState, AppStateApi, WindowState } from '../shared/appState'
 import type { UiLayoutLoadout, UiLoadoutApi, UiLoadoutEntry, UiLoadoutListResult, UiLoadoutMode } from '@thockdown/look/loadouts'
 import {
@@ -43,14 +43,14 @@ import type { ChapterEntry, ChapterListChange, ChaptersApi } from '../shared/cha
 import type { ReviewFlagEntry, ReviewFlagsApi } from '../shared/reviewFlags'
 import { normalizeChapterHeadings } from '../shared/markdownHeadings'
 import { leadLineOf, resolveIdentityLabel } from '../shared/tabLabels'
-import { computeHeadingAnchors, formatHeadingAnchorFragment, formatOutlineEntryLine, formatOutlineRootTitleLine, parseMarkdownHeading, stripMarkdownInlineFormatting } from '../shared/tableOfContentsText'
-import { formatInternalNoteLink } from '../shared/internalNoteLinks'
+import { computeHeadingAnchors, formatHeadingAnchorFragment, formatOutlineEntryLine, formatOutlineRootTitleLine, parseMarkdownHeading, stripMarkdownInlineFormatting } from '@thockdown/notes/text/tableOfContentsText'
+import { formatInternalNoteLink } from '@thockdown/notes/text/internalNoteLinks'
 import {
   HELP_GUIDE_CHAPTER_IDS,
   HELP_GUIDE_ROOT_ID,
 } from '../shared/helpGuide'
 import { buildNextAutoAssignedId, normalizeAssignedIdInput } from '../shared/assignedIds'
-import { assembleOpenItemsText, buildOpenItemsGroupMarkdown, checklistStateChanged, type OpenItemSource, parseOpenItemsGroups, toggleChecklistItem } from '../shared/openItemsText'
+import { assembleOpenItemsText, buildOpenItemsGroupMarkdown, checklistStateChanged, type OpenItemSource, parseOpenItemsGroups, toggleChecklistItem } from '@thockdown/notes/text/openItemsText'
 import { stableStringify } from '../shared/stableStringify'
 import { resetMenuWithPreservedPresets } from '../shared/appStateReset'
 

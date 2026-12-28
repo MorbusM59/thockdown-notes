@@ -16,7 +16,7 @@ let browser: Browser
 beforeAll(async () => { browser = await chromium.launch() })
 afterAll(async () => { await browser.close() })
 
-const readerCss = () => readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'styles/components/markdown.css'), 'utf8')
+const readerCss = () => readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../../../packages/notes/reader/reader.css'), 'utf8')
 
 describe.each([
   ['Reader', async () => readerCss()],

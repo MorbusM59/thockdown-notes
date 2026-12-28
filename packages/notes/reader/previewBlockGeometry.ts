@@ -17,7 +17,7 @@ export interface PreviewBlockGeometry {
  * 4 warns about: the two drifted apart at the one place they were allowed to,
  * and the landings computed from them disagreed by exactly one edge padding.
  *
- * THE CORRECTION: markdown.css gives every direct child of the scroller
+ * THE CORRECTION: reader.css gives every direct child of the scroller
  * `position: relative`, so a block wrapper's `offsetParent` may be that
  * container rather than the scroller, and its `offsetTop` is then measured from
  * IT -- short by the scroller's own top padding. `scrollTop` is measured from
@@ -51,7 +51,7 @@ export function measurePreviewBlockGeometry(container: HTMLElement): PreviewBloc
  *
  * Read from the element rather than recomputed from the typography settings:
  * `--preview-edge-padding` is set as an inline custom property by
- * SectionEditorArea and consumed by markdown.css, so the box itself is the only
+ * SectionEditorArea and consumed by reader.css, so the box itself is the only
  * place the two meet.
  */
 export function readPreviewEdgePaddingPx(scroller: HTMLElement): number {
@@ -85,7 +85,7 @@ export function readPreviewLineHeightPx(scroller: HTMLElement): number {
  *
  * Both render paths -- the continuous pane and the windowed one -- ask this
  * rather than each writing the index comparison themselves: it is one
- * statement about the document, and the markdown.css rule it feeds is one
+ * statement about the document, and the reader.css rule it feeds is one
  * statement about that document's margins.
  */
 export function resolvePreviewEdgeBlockClass(index: number, blockCount: number): string | undefined {

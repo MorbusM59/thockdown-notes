@@ -1,4 +1,4 @@
-import { findOpenItemSourceAtLine, toggleChecklistItem, type OpenItemSource } from '../shared/openItemsText'
+import { findOpenItemSourceAtLine, toggleChecklistItem, type OpenItemSource } from '@thockdown/notes/text/openItemsText'
 import type { NoteDocumentStore } from './noteDocumentStore'
 
 /**

@@ -1,6 +1,6 @@
 import { app, session, shell } from 'electron'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import { isOtherComputerPath } from '../src/shared/localImages'
+import { isOtherComputerPath } from '@thockdown/notes/images/localImages'
 
 // The desktop app makes no network requests of its own: every note, sound,
 // texture and font it shows is on the local disk. This module enforces that

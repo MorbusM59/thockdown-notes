@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { StoredImageSummary } from '../shared/images'
+import type { StoredImageSummary } from '@thockdown/notes/images/images'
 
 /** A main process that answers in order, each answer a turn later than the last. */
 function slowMain(tags: string[] = []) {

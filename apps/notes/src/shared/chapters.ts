@@ -1,7 +1,7 @@
 import type { EventChannels, InvokeChannels } from '@thockdown/visualizer/shared/ipcContract';
 import { noteById } from './noteById'
 import type { NoteDocument, NoteSummary } from './noteLifecycle'
-import type { OpenItemSource } from './openItemsText'
+import type { OpenItemSource } from '@thockdown/notes/text/openItemsText'
 
 export const CHAPTER_CHANNELS = {
   listChapters: 'chapters:list',

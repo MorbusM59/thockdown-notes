@@ -17,7 +17,7 @@
  * - `--beat-pane`, the opacity of the editor pane (the box outlines' copy, `.editor-beat-pane.has-grid`
  *   in the edit view and over the visualizer scene; shown and promoted under `html[data-beat-pane]`).
  * - `--beat-reader-text`, how much of its opacity a hit adds to the active reader's text
- *   (`.reader-text-layer`, under `html[data-beat-reader-text]`, markdown.css); a layout
+ *   (`.reader-text-layer`, under `html[data-beat-reader-text]`, reader.css); a layout
  *   with its text at full opacity already subscribes nothing.
  *
  * Outside the visualizer mode they follow the grid beat (`VisualizerSettings.grid`);

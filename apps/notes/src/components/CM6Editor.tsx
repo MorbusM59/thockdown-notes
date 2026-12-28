@@ -24,7 +24,7 @@ import { readSelectionLineRects } from '../editor/SelectionRects';
 import { armHold, HOLD_CONFIRM_MS } from '@thockdown/interaction/holdTiming';
 import { isOffsetInFencedCodeBlock } from '../editor/MarkdownContext';
 import { isTableCellDragStart, resolveTableCellDrop, resolveTableSelectionStep } from '../editor/MarkdownTableTransforms';
-import { imageMarkdown, isImageFile } from '../shared/images';
+import { imageMarkdown, isImageFile } from '@thockdown/notes/images/images';
 import { droppedLibraryImage } from '../imageLibrary/imageLibraryStore';
 import { malformedImageTitlesOnLine, resolveImageSelectionStep } from '../editor/MarkdownImageTransforms';
 import { hasTravelledDragThreshold } from '@thockdown/interaction/pointerDrag';
@@ -76,7 +76,7 @@ import { EditorGutter } from './EditorGutter';
 import { EMPTY_GUTTER_LAYOUT, isSameGutterLayout, type GutterFlag, type GutterLayout, type LineLayoutRow } from './editorGutterLayout';
 import { SelectionBoxes, type HighlightRect } from './SelectionBoxes';
 import { SpeedReadingEditOverlay } from '../speedReading/SpeedReadingEditOverlay';
-import { inputLagLog, traceInputLag } from '../shared/inputLagTrace';
+import { inputLagLog, traceInputLag } from '@thockdown/notes/text/inputLagTrace';
 import { cageTraceLog } from '../editor/cageTrace';
 
 /**

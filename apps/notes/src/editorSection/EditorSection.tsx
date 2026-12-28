@@ -1,3 +1,4 @@
+import type { ReaderStyleKey } from '@thockdown/notes/reader/readerStyles'
 import { noteById } from '../shared/noteById'
 import type { PreviewedSnapshot } from './usePreviewedSnapshot'
 import type { SidebarMode } from '../shared/appState'
@@ -11,7 +12,7 @@ import type { Dispatch, DragEvent, MouseEvent, MutableRefObject, SetStateAction 
 import type { NoteSummary, NoteUiStatePayload } from '../shared/noteLifecycle'
 import { isExternalNote } from '../shared/noteLifecycle'
 import { NOTE_DRAG_MIME_TYPE, parseNoteDragPayload } from '../shared/noteDrag'
-import { normalizeInternalText } from '../editor/TextPolicy'
+import { normalizeInternalText } from '@thockdown/notes/text/TextPolicy'
 import { tableOfContentsLevelsOf } from '../editor/noteTableOfContents'
 import { CHAPTER_HEADLINE_LEVEL_RULE, NOTE_HEADLINE_LEVEL_RULE } from '../shared/markdownHeadings'
 import { countWords, trackWordCount } from '../editor/WordCount'
@@ -43,34 +44,21 @@ import { useNoteProtectionActions } from './useNoteProtectionActions'
 import { useNoteSnapshotTimeline } from './useNoteSnapshotTimeline'
 import { useDocumentFind } from '../find/useDocumentFind'
 import { usePreviewMarkdownRendering } from './usePreviewMarkdownRendering'
-import type { PreviewDocumentPositionApi } from './usePreviewMarkdownRendering'
+import type { PreviewDocumentPositionApi } from '@thockdown/notes/reader/useReaderPane'
 import { useCanonicalScroller } from './useCanonicalScroller'
 import { useDocumentFindNavigation } from './useDocumentFindNavigation'
 import { useMarkdownFormattingToolbar } from './useMarkdownFormattingToolbar'
-import type { PreviewMarkdownBlock, PreviewBlockSplitCache } from '../editor/PreviewBlockSplit'
+import type { PreviewMarkdownBlock, PreviewBlockSplitCache } from '@thockdown/notes/text/PreviewBlockSplit'
 import type { SectionHandle } from './sectionRegistry'
-import { buildUnstoredBlockMap, markBlockMapStored, restorePersistedBlockMap } from '../editor/persistedBlockMap'
-import { requestFullBlockSplit } from '../editor/documentFactsClient'
+import { buildUnstoredBlockMap, markBlockMapStored, restorePersistedBlockMap } from '@thockdown/notes/text/persistedBlockMap'
+import { requestFullBlockSplit } from '@thockdown/notes/text/documentFactsClient'
 import { sanitizeDocumentText } from '@thockdown/visualizer/shared/textSanitization'
-import { inputLagLog, traceInputLag } from '../shared/inputLagTrace'
+import { inputLagLog, traceInputLag } from '@thockdown/notes/text/inputLagTrace'
 import type { TransitionLock } from '../shared/transitionLock'
 
 /** Same seed text as App.tsx's own NEW_NOTE_TEMPLATE (createNote) -- kept as its own local copy rather than a shared import to avoid a circular dependency (App.tsx is what mounts EditorSection). */
 const NEW_NOTE_TEMPLATE = '# '
 
-type ViewStyleKey =
-  | 'modern'
-  | 'narrow'
-  | 'cute'
-  | 'boogaloo'
-  | 'print'
-  | 'calibrilight'
-  | 'opensans'
-  | 'notoserif'
-  | 'neuton'
-  | 'faunaone'
-  | 'fredericka'
-  | 'bubblerone'
 export interface EditorSectionProps extends Omit<SectionEditorAreaProps,
   'sectionId' | 'isSectionActive' | 'activeNoteId' | 'isPreviewMode' | 'previewedSnapshotId' | 'bindings' | 'adapterRef' | 'sectionContainerRef'
   | 'onEditorSurfaceReady' | 'tableOfContentsLevels' | 'readEstablishedSelection'
@@ -169,7 +157,7 @@ export interface EditorSectionProps extends Omit<SectionEditorAreaProps,
   visualizerFont: VisualizerFont
   noteSizeThresholdBlocks: number
   forceCharacterScrollbarThumb: boolean
-  viewStyle: ViewStyleKey
+  viewStyle: ReaderStyleKey
   viewFontSize: number
   viewSpacing: number
   viewLetterSpacingEm: number
@@ -728,7 +716,7 @@ export const EditorSection = memoWithStableCallbacks(function EditorSection({
       // the first time -- is the one case that needs nothing at all.
       //
       // When it is needed, the parse happens OFF THE MAIN THREAD
-      // (editor/documentFactsClient.ts) and is awaited here: `activateNote` is
+      // (packages/notes/text/documentFactsClient.ts) and is awaited here: `activateNote` is
       // already async and already behind the render view's fade, so the wait
       // costs the same wall time and spends none of it frozen.
       //

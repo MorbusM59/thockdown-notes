@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Verifies the windowed preview (editorSection/previewWindow.ts) against the
+// Verifies the windowed preview (packages/notes/reader/previewWindow.ts) against the
 // virtualized path it is meant to replace, on the same document, in a real
 // browser.
 //

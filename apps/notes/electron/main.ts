@@ -38,14 +38,14 @@ import { computeWindowControlsWidthPx, DEFAULT_SPACING_REGULAR_PX } from '../src
 import { EDITOR_SECTIONS_CHANNELS, type EditorSectionsApi } from '../src/shared/sections'
 import { CHAPTER_CHANNELS, CHAPTER_EVENTS, type ChapterEvents, type ChaptersApi } from '../src/shared/chapters'
 import { REVIEW_FLAG_CHANNELS, type ReviewFlagsApi } from '../src/shared/reviewFlags'
-import { IMAGE_CHANNELS, IMAGE_SCHEME, imageTagsFromFolders, type ImageImportRequest, type ImageSourceRequest, type ImageSourceResult, type ImagesApi, type ResolvedImage } from '../src/shared/images'
+import { IMAGE_CHANNELS, IMAGE_SCHEME, imageTagsFromFolders, type ImageImportRequest, type ImageSourceRequest, type ImageSourceResult, type ImagesApi, type ResolvedImage } from '@thockdown/notes/images/images'
 import { fetchImageSource } from './imageFetch'
 import { EXPORT_CHANNELS, type ExportApi } from '../src/shared/exportApi'
 import type { ReviewFlagWrite, ReviewFlagRemap } from '../src/shared/reviewFlags'
 import { ensureHelpGuide } from './help/helpGuideNote'
 import { installedUserDataPath } from './installedUserData'
 import { areRemoteImagesAllowed, installNetworkIsolation, openExternalIfAllowed, setRemoteImagesAllowed } from './networkIsolation'
-import { isOtherComputerPath } from '../src/shared/localImages'
+import { isOtherComputerPath } from '@thockdown/notes/images/localImages'
 import { indexMusicPaths } from './musicIndexing'
 import { imageFilesIn } from './imageDrop'
 
@@ -514,7 +514,7 @@ if (!gotSingleInstanceLock) {
 // element asks for the file in CORS mode (MusicPlayerService's crossOrigin).
 //
 // thockdown-image:// serves stored images from the database by the SHA-256
-// of their bytes (`thockdown-image://stored/<hash>`; src/shared/images.ts).
+// of their bytes (`thockdown-image://stored/<hash>`; packages/notes/images/images.ts).
 // Unlike the music scheme it does NOT bypass the page's CSP: the policy's
 // img-src names it (contentSecurityPolicy.ts), so the policy stays the gate.
 // The bytes behind a hash never change, so a response may be cached forever.
@@ -1993,7 +1993,7 @@ app.whenReady().then(async () => {
     }
   });
 
-  // An image file a note names by its path (src/shared/localImages.ts):
+  // An image file a note names by its path (packages/notes/images/localImages.ts):
   // `thockdown-image://file/<the whole path, URI-encoded>`. Image types only,
   // so the scheme cannot be used to read any other file from disk.
   const LOCAL_IMAGE_MIME: Record<string, string> = {

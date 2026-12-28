@@ -25,16 +25,16 @@ import {
   ZERO_EDITOR_SELECTION,
   ZERO_VIEWPORT_LINES,
 } from '../editor/EditRestoreMath'
-import { normalizeInternalText } from '../editor/TextPolicy'
+import { normalizeInternalText } from '@thockdown/notes/text/TextPolicy'
 import { computeMinimalTextReplacement } from '../editor/MinimalTextDiff'
 import { buildTransformResult } from '../editor/TransformResult'
-import { readPreviewEdgePaddingPx, readPreviewLineHeightPx } from './previewBlockGeometry'
+import { readPreviewEdgePaddingPx, readPreviewLineHeightPx } from '@thockdown/notes/reader/previewBlockGeometry'
 import {
   type PreviewMarkdownBlock,
   type PreviewBlockSplitCache,
-} from '../editor/PreviewBlockSplit'
-import { resolvePreviewBlockIndexForSourceLine, resolveSourceLineForAnchorBlockIndex } from '../editor/PreviewBlockIndex'
-import { selectPreviewAnchorCandidate } from '../editor/PreviewAnchorSelection'
+} from '@thockdown/notes/text/PreviewBlockSplit'
+import { resolvePreviewBlockIndexForSourceLine, resolveSourceLineForAnchorBlockIndex } from '@thockdown/notes/text/PreviewBlockIndex'
+import { selectPreviewAnchorCandidate } from '@thockdown/notes/reader/PreviewAnchorSelection'
 import {
   indentSelectionByStep,
   isOffsetInFencedCodeBlock,
@@ -58,7 +58,7 @@ import {
 } from '../editor/MarkdownTableTransforms'
 import { resolveImageArrowTransform, resolveImageClearLayoutTransform } from '../editor/MarkdownImageTransforms'
 import { toggleLineHeading, toggleList, toggleTextDecoration } from '../editor/ToolbarTransforms'
-import { importImageFilesAsMarkdown } from '../shared/storedImages'
+import { importImageFilesAsMarkdown } from '../shared/importImageFiles'
 import {
   shouldSuppressPlainTypingSoundForInsertion,
   suppressNextPlainTypingSoundOnce,
@@ -66,16 +66,16 @@ import {
 } from '../sound/TypingSoundManager'
 import { ENTER_KEY_VOICE } from '../sound/keyVoices'
 import { ScrollTransitionController } from '../editor/ScrollTransitionController'
-import type { PreviewScrollToSourceLineFn } from './usePreviewMarkdownRendering'
-import { createPreviewSettleGate, type PreviewSettleGate } from './previewSettleGate'
-import { traceSettle } from './previewSettleTrace'
-import { buildPersistedBlockMap } from '../editor/persistedBlockMap'
+import type { PreviewScrollToSourceLineFn } from '@thockdown/notes/reader/useReaderPane'
+import { createPreviewSettleGate, type PreviewSettleGate } from '@thockdown/notes/reader/previewSettleGate'
+import { traceSettle } from '@thockdown/notes/reader/previewSettleTrace'
+import { buildPersistedBlockMap } from '@thockdown/notes/text/persistedBlockMap'
 import type { NoteUiStatePayload } from '../shared/noteLifecycle'
-import { requestFullBlockSplit } from '../editor/documentFactsClient'
+import { requestFullBlockSplit } from '@thockdown/notes/text/documentFactsClient'
 import type { NoteDocumentChange } from './noteDocumentStore'
 import { selectWholePane } from './wholePaneSelection'
 import { borrowAutoScrollBehavior } from '@thockdown/interaction/scrollBehaviorLock'
-import { inputLagLog, traceInputLag } from '../shared/inputLagTrace'
+import { inputLagLog, traceInputLag } from '@thockdown/notes/text/inputLagTrace'
 
 /**
  * Throwaway checkpoint logger for the commit-to-paint input-lag

@@ -3,6 +3,7 @@
 // (App.tsx), never statically: React's server renderer and the export's styles
 // are parsed at every start otherwise, for a step most sessions never take.
 
+import type { ReaderStyleKey } from '@thockdown/notes/reader/readerStyles'
 import { renderToStaticMarkup } from 'react-dom/server'
 import ReactMarkdown from 'react-markdown'
 import {
@@ -10,12 +11,12 @@ import {
   PREVIEW_MARKDOWN_NOOP_NAVIGATE,
   PREVIEW_MARKDOWN_REMARK_PLUGINS,
   previewUrlTransform,
-} from './editor/PreviewMarkdown'
-import { buildExportCss, type ExportFontSize, type ExportSpacing, type ExportViewStyle } from './exportStyles'
+} from '@thockdown/notes/reader/PreviewMarkdown'
+import { buildExportCss, type ExportFontSize, type ExportSpacing } from './exportStyles'
 import { exportPageScript } from './exportTableFit'
 
 export interface ExportView {
-  viewStyle: ExportViewStyle
+  viewStyle: ReaderStyleKey
   viewFontSize: ExportFontSize
   viewSpacing: ExportSpacing
   viewLetterSpacingEm: number

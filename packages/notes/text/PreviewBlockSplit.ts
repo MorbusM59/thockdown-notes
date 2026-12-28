@@ -1,6 +1,6 @@
 import { parsePreviewMarkdown } from './previewParser'
 import type { MdastAstNode } from './mdastShape'
-import { inputLagLog, traceInputLag } from '../shared/inputLagTrace'
+import { inputLagLog, traceInputLag } from './inputLagTrace'
 
 
 
@@ -15,7 +15,7 @@ export interface PreviewMarkdownBlock {
    * appended to `text` (see materializeBlocks). The blocks tile the source's
    * lines, so these lengths, one newline apart, are the blocks' true positions
    * in the source -- which is what the render view's character space
-   * (editorSection/previewCharPosition.ts) is built from.
+   * (packages/notes/reader/previewCharPosition.ts) is built from.
    */
   sourceLength: number
 }
@@ -370,7 +370,7 @@ function rangesAreContiguous(ranges: PreviewBlockRange[], totalLines: number): b
  *
  * This does a full remark parse of `text` every call -- O(document length)
  * with a real constant factor (measured: ~1.6-4.6s on a ~12,000-line note).
- * Called on every keystroke (see usePreviewMarkdownRendering.tsx), that
+ * Called on every keystroke (see packages/notes/reader/useReaderPane.tsx), that
  * makes this the dominant cost for editing large documents -- more so than
  * anything in ContractBridgePlugin.tsx. Prefer
  * splitMarkdownIntoPreviewBlocksIncremental for any call site that has a

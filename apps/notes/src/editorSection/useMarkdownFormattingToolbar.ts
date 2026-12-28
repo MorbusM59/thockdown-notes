@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { MutableRefObject } from 'react'
 import { isOffsetInFencedCodeBlock, resolveMarkdownSelectionContextIncremental, type InlineStateLineCache } from '../editor/MarkdownContext'
-import { isTableLine } from '../editor/MarkdownTable'
+import { isTableLine } from '@thockdown/notes/text/MarkdownTable'
 import { resolveTableToolbarTransform } from '../editor/MarkdownTableTransforms'
 import type { EditorSelectionState, EditorTextEdit, EditorTransformResult } from '../editor/EditorContract'
 import {
@@ -18,7 +18,7 @@ import {
 } from '../editor/ToolbarTransforms'
 import { hasSameFields, useUnchanged } from '../shared/stableProps'
 import type { DisplayedNoteSelection } from './useDisplayedNoteSelection'
-import { slugifyAnchorId } from '../shared/tableOfContentsText'
+import { slugifyAnchorId } from '@thockdown/notes/text/tableOfContentsText'
 import { insertTableOfContentsBlock, noteHasTableOfContents, removeTableOfContents, type TableOfContentsLevels } from '../editor/noteTableOfContents'
 
 export interface UseMarkdownFormattingToolbarOptions {

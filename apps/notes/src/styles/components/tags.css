@@ -450,7 +450,7 @@
 
 /* True alpha fade at the scroll edges, masking the shell itself rather than
    painting a color-matched gradient overlay on top -- see .render-container
-   in markdown.css for the original version of this technique. Unlike the
+   in reader.css for the original version of this technique. Unlike the
    preview's fade (always on), this one is conditional: the fade widths are
    registered custom properties (see @property below) so they can transition
    smoothly between 0 (no hidden tabs off that edge) and full width (edge

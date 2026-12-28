@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { buildEditRestoreSnapshotFromUiState, landScrollTopLines, readSourceAnchorLine, RESTORE_OFFSET_LINES } from './EditRestoreMath'
-import { splitMarkdownIntoPreviewBlocks } from './PreviewBlockSplit'
+import { splitMarkdownIntoPreviewBlocks } from '@thockdown/notes/text/PreviewBlockSplit'
 
 const text = [
   '# Title',            // line 0

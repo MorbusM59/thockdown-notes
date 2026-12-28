@@ -3,7 +3,7 @@
 // photographed at the layout's own opacity and at a full hit, and its darkest
 // pixels must get darker. A block whose color does not take part, or that is
 // painted over something the lift cannot get past, stays as it is and fails
-// (--reader-text-lift, markdown.css). The embossing must not move.
+// (--reader-text-lift, reader.css). The embossing must not move.
 //
 //   node apps/notes/scripts/perf/verifyReaderTextBeat.mjs
 import { chromium } from 'playwright'

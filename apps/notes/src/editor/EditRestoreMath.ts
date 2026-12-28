@@ -1,6 +1,6 @@
 import type { EditorSelectionState, EditorViewportLines } from './EditorContract'
-import { type PreviewMarkdownBlock } from './PreviewBlockSplit'
-import { resolveSourceLineForAnchorBlockIndex } from './PreviewBlockIndex'
+import { type PreviewMarkdownBlock } from '@thockdown/notes/text/PreviewBlockSplit'
+import { resolveSourceLineForAnchorBlockIndex } from '@thockdown/notes/text/PreviewBlockIndex'
 
 export type EditRestoreSnapshot = {
   noteId: string

@@ -3,21 +3,22 @@
    ReactMarkdown component-renderer factory) shared with the PDF/MD export
    path; none of the top-level exports is itself a component, so there's
    nothing here for Fast Refresh to preserve state across. */
-import { EMPTY_IMAGE_LAYOUT, imageLayoutStyles, parseImageTitle } from '../shared/imageLayout'
+import { EMPTY_IMAGE_LAYOUT, imageLayoutStyles, parseImageTitle } from '../images/imageLayout'
 import { useCallback, useState, useSyncExternalStore, type ReactNode } from 'react'
 import type { Root } from 'hast'
 import type { Root as MdastRoot } from 'mdast'
-import { isFlowParent, type MdastAstNode } from './mdastShape'
+import { isFlowParent, type MdastAstNode } from '../text/mdastShape'
 import { visit } from 'unist-util-visit'
 import remarkGfm from 'remark-gfm'
 import { defaultUrlTransform } from 'react-markdown'
-import { localImagePath } from '../shared/localImages'
-import { externalImageSrc, isRemoteImageSrc, useRemoteImagesAllowed } from '../shared/remoteImages'
-import { useStoredImage } from '../shared/storedImages'
-import { parseInternalNoteLink, type ParsedInternalNoteLink } from '../shared/internalNoteLinks'
-import { GROUP_MARKER_PREFIX, GROUP_MARKER_SUFFIX } from '../shared/openItemsText'
-import { createFindScanner, MAX_FIND_HITS, type FindMatching } from './FindReplaceEngine'
-import { dividerColumnShares } from './MarkdownTable'
+import { localImagePath } from '../images/localImages'
+import { externalImageSrc, isRemoteImageSrc, useRemoteImagesAllowed } from '../images/remoteImages'
+import { useStoredImage } from '../images/storedImages'
+import { parseInternalNoteLink, type ParsedInternalNoteLink } from '../text/internalNoteLinks'
+import { GROUP_MARKER_PREFIX, GROUP_MARKER_SUFFIX } from '../text/openItemsText'
+import { createFindScanner, MAX_FIND_HITS, type FindMatching } from '../text/FindReplaceEngine'
+import { openWebLink } from './webLinks'
+import { dividerColumnShares } from '../text/MarkdownTable'
 
 // The rehype plugins below walk/splice hast trees generically across
 // root/element/text nodes without narrowing to hast's discriminated union,
@@ -45,7 +46,7 @@ function isSafePreviewHref(href: string | undefined): boolean {
 /**
  * An image in a note: stored in the app, a file on this computer, or a remote
  * image. Remote images
- * load only while the reader has turned them on (src/shared/remoteImages.ts);
+ * load only while the reader has turned them on (packages/notes/images/remoteImages.ts);
  * otherwise the alt text says why the image is missing, since an image that
  * silently does not appear reads as a broken note.
  */
@@ -70,7 +71,7 @@ function ExternalPreviewImage({ src, alt, title, sourceLine }: PreviewImageProps
   return <span data-image-line={sourceLine}>{alt ? `[Remote images disabled in options]: ${alt}` : '[Remote images disabled in options]'}</span>
 }
 
-// An image stored in the database (shared/images.ts). It is local, so the
+// An image stored in the database (packages/notes/images/images.ts). It is local, so the
 // remote-images setting does not apply. Its intrinsic size arrives with its
 // address, so the frame is the right size before the bytes load.
 function StoredPreviewImage({ id, alt, title, sourceLine }: PreviewImageProps & { id: string }) {
@@ -84,7 +85,7 @@ function StoredPreviewImage({ id, alt, title, sourceLine }: PreviewImageProps & 
 }
 
 function FramedImage({ src, alt, title, width, height, sourceLine }: { src: string; alt?: string; title?: string; width: number; height: number; sourceLine?: string }) {
-  // The title carries the image's size and alignment (shared/imageLayout.ts);
+  // The title carries the image's size and alignment (packages/notes/images/imageLayout.ts);
   // a title that is not layout is the image's tooltip, drawn by TooltipLayer.
   const parsed = parseImageTitle(title)
   const layout = parsed.kind === 'layout' ? parsed.layout : EMPTY_IMAGE_LAYOUT
@@ -562,11 +563,7 @@ export function createPreviewMarkdownComponents(
       const handleExternalLinkClick = (event: React.MouseEvent<HTMLAnchorElement>) => {
         event.preventDefault()
         if (!normalizedHref) return
-        if (window.thockdownExport) {
-          void window.thockdownExport.openExternalUrl(normalizedHref)
-        } else {
-          window.open(normalizedHref, '_blank', 'noopener,noreferrer')
-        }
+        openWebLink(normalizedHref)
       }
 
       const handleInternalLinkClick = (event: React.MouseEvent<HTMLAnchorElement>) => {

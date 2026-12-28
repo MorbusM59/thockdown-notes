@@ -1,54 +1,10 @@
 /*
- * Every bundled font family, declared once, except the monospace fonts the
- * visualizer offers (and the editor with it), which its package carries
- * (packages/visualizer/visualizer/visualizer.css). Imported by the DESKTOP entry
- * (src/main.tsx) only: the mobile app (apps/soundscapes/src/main.tsx) imports
- * index.css for the shared panel's look but renders in the system font, so
- * declaring these there made Vite copy every font file into the APK for
- * nothing. Licences: ./fonts/LICENSES.md.
+ * The fonts only the desktop has. The reader's are its package's
+ * (packages/notes/reader/readerFonts.css), the interface's packages/look's,
+ * and the monospace fonts the visualizer offers (and the editor with it)
+ * packages/visualizer/visualizer/visualizer.css's.
+ * Licences: ./fonts/LICENSES.md.
  */
-
-@font-face {
-  font-family: 'Roboto Condensed';
-  src: url('./fonts/RobotoCondensed-Regular.woff2') format('woff2');
-  font-weight: 400;
-  font-style: normal;
-}
-
-@font-face {
-  font-family: 'Roboto Condensed';
-  src: url('./fonts/RobotoCondensed-Medium.woff2') format('woff2');
-  font-weight: 500;
-  font-style: normal;
-}
-
-@font-face {
-  font-family: 'Roboto Condensed';
-  src: url('./fonts/RobotoCondensed-Bold.woff2') format('woff2');
-  font-weight: 700;
-  font-style: normal;
-}
-
-@font-face {
-  font-family: 'Quicksand';
-  src: url('./fonts/Quicksand-Regular.woff2') format('woff2');
-  font-weight: 400;
-  font-style: normal;
-}
-
-@font-face {
-  font-family: 'Quicksand';
-  src: url('./fonts/Quicksand-Medium.woff2') format('woff2');
-  font-weight: 500;
-  font-style: normal;
-}
-
-@font-face {
-  font-family: 'Quicksand';
-  src: url('./fonts/Quicksand-Bold.woff2') format('woff2');
-  font-weight: 700;
-  font-style: normal;
-}
 
 @font-face {
   font-family: 'Alumni Sans';
@@ -56,60 +12,3 @@
   font-weight: 400;
   font-style: normal;
 }
-
-@font-face {
-  font-family: 'Big Shoulders';
-  src: url('./fonts/BigShoulders-ExtraLight.woff2') format('woff2');
-  font-weight: 200;
-  font-style: normal;
-}
-
-@font-face {
-  font-family: 'Open Sans';
-  src: url('./fonts/OpenSans-Regular.woff2') format('woff2');
-  font-weight: 400;
-  font-style: normal;
-}
-
-@font-face {
-  font-family: 'Noto Serif';
-  src: url('./fonts/NotoSerif-Regular.woff2') format('woff2');
-  font-weight: 400;
-  font-style: normal;
-}
-
-@font-face {
-  font-family: 'Neuton';
-  src: url('./fonts/Neuton-Regular.woff2') format('woff2');
-  font-weight: 400;
-  font-style: normal;
-}
-
-@font-face {
-  font-family: 'Fauna One';
-  src: url('./fonts/FaunaOne-Regular.woff2') format('woff2');
-  font-weight: 400;
-  font-style: normal;
-}
-
-@font-face {
-  font-family: 'Fredericka the Great';
-  src: url('./fonts/FrederickaTheGreat-Regular.woff2') format('woff2');
-  font-weight: 400;
-  font-style: normal;
-}
-
-@font-face {
-  font-family: 'Bubbler One';
-  src: url('./fonts/BubblerOne-Regular.woff2') format('woff2');
-  font-weight: 400;
-  font-style: normal;
-}
-
-@font-face {
-  font-family: 'Carlito';
-  src: url('./fonts/Carlito-Regular.woff2') format('woff2');
-  font-weight: 400;
-  font-style: normal;
-}
-

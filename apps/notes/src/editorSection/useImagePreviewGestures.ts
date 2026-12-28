@@ -1,9 +1,9 @@
 import { useEffect, useRef, type MutableRefObject, type RefObject } from 'react'
 import type { EditorAdapter } from '../editor/EditorContract'
 import { insertAtBlockStart, locateImage, insertBeside, moveImage, moveImageBeside, removeImage, reshapeImage, sameAlt, type ImageEdit } from '../editor/ImagePlacement'
-import { cssInset, type ImageAlignment, type ImageInset, type ImageLayout, type ImageLength } from '../shared/imageLayout'
-import { IMAGE_DRAG_MIME_TYPE, imageMarkdown, isImageFile } from '../shared/images'
-import { importImageFilesAsMarkdown } from '../shared/storedImages'
+import { cssInset, type ImageAlignment, type ImageInset, type ImageLayout, type ImageLength } from '@thockdown/notes/images/imageLayout'
+import { IMAGE_DRAG_MIME_TYPE, imageMarkdown, isImageFile } from '@thockdown/notes/images/images'
+import { importImageFilesAsMarkdown } from '../shared/importImageFiles'
 import { droppedLibraryImage } from '../imageLibrary/imageLibraryStore'
 
 // SHAPING AN IMAGE IN THE RENDER VIEW, with the pointer:
@@ -20,7 +20,7 @@ import { droppedLibraryImage } from '../imageLibrary/imageLibraryStore'
 //   Ctrl + Shift + drag  resize width and height separately
 //   Ctrl + drag on the   crop: within 1em of an edge, that edge moves in
 //     image's border     or out; within 1em of a corner, both of its edges
-//                        (the title's `inset(...)`, shared/imageLayout.ts)
+//                        (the title's `inset(...)`, packages/notes/images/imageLayout.ts)
 //   Ctrl + right-click   take the crop off
 //
 // A crop changes the image's own proportions, so a Shift resize after it

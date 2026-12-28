@@ -9,7 +9,7 @@ import { performance } from 'node:perf_hooks'
 import {
   splitMarkdownIntoPreviewBlocks,
   splitMarkdownIntoPreviewBlocksIncremental,
-} from '../../src/editor/PreviewBlockSplit.ts'
+} from '@thockdown/notes/text/PreviewBlockSplit.ts'
 import { generateSyntheticDocument } from './perfHarness.mjs'
 
 const CHARS = Number(process.argv.find((a) => a.startsWith('--chars='))?.split('=')[1]) || 1_500_000

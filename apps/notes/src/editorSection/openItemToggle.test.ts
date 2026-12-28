@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { toggleChecklistItem, type OpenItemSource } from '../shared/openItemsText'
+import { toggleChecklistItem, type OpenItemSource } from '@thockdown/notes/text/openItemsText'
 import { createNoteDocumentStore } from './noteDocumentStore'
 import { createOpenItemToggle } from './openItemToggle'
 

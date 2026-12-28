@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { resolvePreviewLandingScrollTop } from './previewLanding'
-import { selectPreviewAnchorCandidate } from '../editor/PreviewAnchorSelection'
+import { selectPreviewAnchorCandidate } from './PreviewAnchorSelection'
 
 const MAX_SCROLL = 1_000_000
 

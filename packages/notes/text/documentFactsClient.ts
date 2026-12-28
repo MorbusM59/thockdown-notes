@@ -33,9 +33,9 @@ import type {
   PreviewFindHitsMessage,
 } from './documentFactsMessages'
 import { buildPreviewVisibleDocumentFindHits, findVisibleMatches, type DocumentFindHit, type FindMatching, type SourceRange } from './FindReplaceEngine'
-import type { PersistedPreviewBlockCache } from '../shared/noteLifecycle'
+import type { PersistedPreviewBlockCache } from './persistedBlockMap'
 import { documentImagesIn, type DocumentImage } from './DocumentImages'
-import { beginBackgroundWork, type BackgroundWorkHandle } from '../shared/backgroundWork'
+import { beginBackgroundWork, type BackgroundWorkHandle } from '@thockdown/interaction/backgroundWork'
 
 type PartialListener = (cache: PreviewBlockSplitCache) => void
 

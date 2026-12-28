@@ -1,4 +1,4 @@
-import { createFindScanner, type DocumentFindHit, type FindMatching } from '../editor/FindReplaceEngine'
+import { createFindScanner, type DocumentFindHit, type FindMatching } from '@thockdown/notes/text/FindReplaceEngine'
 import { clamp } from '@thockdown/interaction/clamp'
 
 /**

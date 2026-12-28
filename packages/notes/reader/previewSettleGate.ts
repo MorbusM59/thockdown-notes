@@ -232,7 +232,7 @@ export interface PreviewSettleGate {
    * Exists so that machinery which reacts to the reader can tell that the
    * reader is not, in fact, there: nobody scrolls a pane they cannot see, so
    * a scroll event fired while this is true belongs to the restore, not to
-   * them. See usePreviewMarkdownRendering's scroll listener, where treating
+   * them. See useReaderPane's scroll listener, where treating
    * the restore's own scroll as the reader's made the measurement survey
    * stand aside for the whole quiet window at exactly the moment it most
    * needed to run.

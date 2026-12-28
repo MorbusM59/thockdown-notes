@@ -1,6 +1,6 @@
 import { useEffect, useSyncExternalStore } from 'react'
-import { IMAGE_DRAG_MIME_TYPE, IMAGE_DRAG_TRASHED_MIME_TYPE, imageReferenceRenameEdits, normalizeImageId, type ImageRenameResult, type StoredImageSummary } from '../shared/images'
-import { invalidateStoredImage, onStoredImagesChanged } from '../shared/storedImages'
+import { IMAGE_DRAG_MIME_TYPE, IMAGE_DRAG_TRASHED_MIME_TYPE, imageReferenceRenameEdits, normalizeImageId, type ImageRenameResult, type StoredImageSummary } from '@thockdown/notes/images/images'
+import { invalidateStoredImage, onStoredImagesChanged } from '@thockdown/notes/images/storedImages'
 import { reportActionFailure } from '@thockdown/interaction/actionFailures'
 import { referenceRenameEdits } from '../shared/notesBackup'
 import { isProtectedTagName } from '../shared/tags'
@@ -66,7 +66,7 @@ export function useLibraryImage(imageId: string | null): { image: StoredImageSum
  * Files and folders dropped from the file manager on the Images view (App.tsx's
  * drop handler, which also turns the view to the Image Vault): every image
  * among them stored, a folder searched through and its images tagged after
- * the folders they were found in (shared/images.ts's `imageTagsFromFolders`).
+ * the folders they were found in (packages/notes/images/images.ts's `imageTagsFromFolders`).
  */
 export async function importDroppedImageFiles(files: readonly File[]): Promise<void> {
   const paths = files.map((file) => window.thockdownExternalFiles?.getPathForFile(file) ?? '').filter(Boolean)

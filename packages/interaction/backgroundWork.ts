@@ -35,7 +35,7 @@
  * Named rather than free-form so the register can be read in a debugger and
  * mean something.
  */
-import { createTraceLog } from '@thockdown/interaction/debugLogs'
+import { createTraceLog } from './debugLogs'
 export type BackgroundWorkKind =
   | 'document-split'
   | 'document-find'

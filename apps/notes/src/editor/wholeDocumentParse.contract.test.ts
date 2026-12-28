@@ -44,23 +44,23 @@ import ts from 'typescript'
 /** Every function that can parse an entire document, by module. */
 const WHOLE_DOCUMENT_PARSE_EXPORTS: Record<string, string[]> = {
   // Not `parsePreviewPassage`, which declines a text longer than a paragraph is.
-  './previewParser': ['parsePreviewMarkdown'],
-  './PreviewBlockSplit': [
+  '@thockdown/notes/text/previewParser': ['parsePreviewMarkdown'],
+  '@thockdown/notes/text/PreviewBlockSplit': [
     'splitMarkdownIntoPreviewBlocks',
     'splitMarkdownIntoPreviewBlocksIncremental',
     'splitPreviewBlockRangesProgressively',
     'parseKeptWindow',
     'splitInWindows',
   ],
-  './documentFactsWindows': ['readDocumentFactsInWindows'],
-  './PreviewVisibleText': [
+  '@thockdown/notes/text/documentFactsWindows': ['readDocumentFactsInWindows'],
+  '@thockdown/notes/text/PreviewVisibleText': [
     'buildPreviewVisibleTextProjection',
     'getPreviewVisibleTextProjection',
     // Not the accumulator trio (createPreviewVisibleTextAccumulator,
     // appendProjectionNodes, finishPreviewVisibleTextProjection): those parse
     // nothing, they walk nodes somebody else parsed.
   ],
-  './FindReplaceEngine': [
+  '@thockdown/notes/text/FindReplaceEngine': [
     // Not the edit-mode sibling `buildDocumentFindHits`, which is an indexOf
     // scan over raw text and belongs on the main thread.
     'buildPreviewVisibleDocumentFindHits',
@@ -76,18 +76,19 @@ const FORBIDDEN_IMPORTS = new Set(Object.values(WHOLE_DOCUMENT_PARSE_EXPORTS).fl
  * why that fallback is a slow path rather than a broken one).
  */
 const ALLOWED = new Set([
-  'editor/documentFacts.worker.ts',
-  'editor/documentFactsClient.ts',
+  'packages/notes/text/documentFacts.worker.ts',
+  'packages/notes/text/documentFactsClient.ts',
   // The worker's parse, kept apart from its message handling.
-  'editor/documentFactsWindows.ts',
+  'packages/notes/text/documentFactsWindows.ts',
   // The two modules whose own whole-document entry points are listed above.
-  'editor/PreviewBlockSplit.ts',
-  'editor/PreviewVisibleText.ts',
+  'packages/notes/text/PreviewBlockSplit.ts',
+  'packages/notes/text/PreviewVisibleText.ts',
   // Its own module: PreviewVisibleText's projection is what the find builder
   // is built out of, and FindReplaceEngine runs only in the worker.
-  'editor/FindReplaceEngine.ts',
+  'packages/notes/text/FindReplaceEngine.ts',
 ])
 
+const ROOT = fileURLToPath(new URL('../../../..', import.meta.url))
 const SRC = fileURLToPath(new URL('..', import.meta.url))
 // The shared packages are renderer code too.
 const PACKAGES = fileURLToPath(new URL('../../../../packages', import.meta.url))
@@ -126,7 +127,7 @@ describe('the whole-document parse contract', () => {
   it('keeps every whole-document parse off the main thread', () => {
     const offenders: string[] = []
     for (const file of [...sourceFiles(SRC), ...sourceFiles(PACKAGES)]) {
-      const path = relative(SRC, file).split('\\').join('/')
+      const path = relative(ROOT, file).split('\\').join('/')
       if (ALLOWED.has(path)) continue
       for (const imported of wholeDocumentParseImports(file)) {
         offenders.push(`${path} imports ${imported}`)
@@ -142,7 +143,7 @@ describe('the whole-document parse contract', () => {
         expect(typeof module[name], `${specifier} -> ${name}`).toBe('function')
       }
     }
-    const split = await import('./PreviewBlockSplit')
+    const split = await import('@thockdown/notes/text/PreviewBlockSplit')
     expect(typeof split.splitPreviewBlocksWithoutFullParse).toBe('function')
   })
 })

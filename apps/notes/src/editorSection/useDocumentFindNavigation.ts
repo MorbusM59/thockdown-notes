@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { MutableRefObject } from 'react'
 import type { EditorAdapter } from '../editor/EditorContract'
-import { normalizeInternalText } from '../editor/TextPolicy'
+import { normalizeInternalText } from '@thockdown/notes/text/TextPolicy'
 import {
   resolveDocumentFindDirective,
   applyPreserveCase,
@@ -13,14 +13,14 @@ import {
   type SourceRange,
   findSourceMatches,
   replaceMatches,
-} from '../editor/FindReplaceEngine'
-import { requestVisibleMatches } from '../editor/documentFactsClient'
+} from '@thockdown/notes/text/FindReplaceEngine'
+import { requestVisibleMatches } from '@thockdown/notes/text/documentFactsClient'
 import { scrollToNonQuantizedSmooth } from '@thockdown/interaction/NonQuantizedSmoothScroll'
 import { isSmoothScrollActive } from '@thockdown/interaction/smoothScrollRegistry'
 import { revealSideways } from '../scroll/sidewaysScroll'
 import { resolvePreviewHitRange, resolveSourceLineForOffset } from './PreviewFindHitLocator'
 import { traceFindMarking } from './findMarkingTrace'
-import type { PreviewDocumentPositionApi, PreviewScrollToSourceLineFn } from './usePreviewMarkdownRendering'
+import type { PreviewDocumentPositionApi, PreviewScrollToSourceLineFn } from '@thockdown/notes/reader/useReaderPane'
 import { clamp } from '@thockdown/interaction/clamp'
 
 /**
@@ -53,7 +53,7 @@ export interface UseDocumentFindNavigationOptions {
    * until its own block is scrolled into range.
    */
   previewScrollToSourceLineRef: MutableRefObject<PreviewScrollToSourceLineFn | null>
-  /** The pane's position in ratios -- see editor/documentPosition.ts. */
+  /** The pane's position in ratios -- see packages/notes/reader/documentPosition.ts. */
   previewDocumentPositionRef: MutableRefObject<PreviewDocumentPositionApi | null>
   /**
    * The scrollbar's own journey, published by useCanonicalScroller. A hit

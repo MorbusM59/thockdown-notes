@@ -1,4 +1,5 @@
 // verify: reads-temp (scripts/verify.mjs, "what a module reads from disk")
+import { isReaderStyleKey, type ReaderStyleKey } from '@thockdown/notes/reader/readerStyles';
 import { sanitizePoolTags } from '@thockdown/visualizer/shared/songTags';
 import { sanitizeLibraryChoice } from '@thockdown/visualizer/shared/poolSources';
 import { writeFileDurably } from './durableWrite';
@@ -160,27 +161,9 @@ function sanitizeUiMode(input: unknown): 'light' | 'dark' {
   return DEFAULT_APP_STATE.menu!.uiMode ?? 'light';
 }
 
-const VALID_VIEW_STYLES = [
-  'modern',
-  'narrow',
-  'cute',
-  'boogaloo',
-  'print',
-  'calibrilight',
-  'opensans',
-  'notoserif',
-  'neuton',
-  'faunaone',
-  'fredericka',
-  'bubblerone',
-] as const;
-
-function sanitizeViewStyle(raw: unknown): (typeof VALID_VIEW_STYLES)[number] {
+function sanitizeViewStyle(raw: unknown): ReaderStyleKey {
   const input = renamedFontKey(raw);
-  if ((VALID_VIEW_STYLES as readonly unknown[]).includes(input)) {
-    return input as (typeof VALID_VIEW_STYLES)[number];
-  }
-  return DEFAULT_APP_STATE.menu!.viewStyle ?? 'modern';
+  return isReaderStyleKey(input) ? input : DEFAULT_APP_STATE.menu!.viewStyle ?? 'modern';
 }
 
 const EDITOR_FONT_SIZE_MIN_PX = 6;

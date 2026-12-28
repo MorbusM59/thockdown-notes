@@ -1,3 +1,4 @@
+import { READER_STYLES, type ReaderStyleKey } from '@thockdown/notes/reader/readerStyles'
 import { DebugLogPanel } from '@thockdown/interaction/DebugLogPanel'
 import { encodeTooltip } from '@thockdown/interaction/tooltipContent'
 import type { Dispatch, MouseEvent, MutableRefObject, PointerEvent, SetStateAction } from 'react'
@@ -273,39 +274,11 @@ import {
 // App.tsx, to avoid a circular module dependency (App.tsx renders this
 // component). Keep in sync with the equivalents in App.tsx if either changes.
 
-type ViewStyleKey =
-  | 'modern'
-  | 'narrow'
-  | 'cute'
-  | 'boogaloo'
-  | 'print'
-  | 'calibrilight'
-  | 'opensans'
-  | 'notoserif'
-  | 'neuton'
-  | 'faunaone'
-  | 'fredericka'
-  | 'bubblerone'
 type EditorTextColorTargetKey = 'editorEditText' | 'editorRenderText'
 // ── Panel-local option/lookup data ─────────────────────────────────────────
 // Only ever read by this panel, so these live here rather than in a shared
 // module (unlike the analogous MONO_FONTS etc., which App.tsx
 // also needs for the editor itself).
-
-const VIEW_STYLE_OPTIONS: Array<{ key: ViewStyleKey; label: string; family: string }> = [
-  { key: 'modern', label: 'Quicksand', family: "'Quicksand', 'Segoe UI', sans-serif" },
-  { key: 'narrow', label: 'Roboto Condensed', family: "'Roboto Condensed', 'Segoe UI', sans-serif" },
-  { key: 'cute', label: 'Sour Gummy', family: "'Sour Gummy', 'Quicksand', 'Segoe UI', sans-serif" },
-  { key: 'boogaloo', label: 'Boogaloo', family: "'Boogaloo', 'Comic Sans MS', 'Chalkboard SE', cursive" },
-  { key: 'print', label: 'Big Shoulders', family: "'Big Shoulders', 'Times New Roman', Georgia, serif" },
-  { key: 'calibrilight', label: 'Carlito', family: "'Carlito', 'Calibri Light', 'Segoe UI', sans-serif" },
-  { key: 'opensans', label: 'Open Sans', family: "'Open Sans', 'Segoe UI', sans-serif" },
-  { key: 'notoserif', label: 'Noto Serif', family: "'Noto Serif', Georgia, serif" },
-  { key: 'neuton', label: 'Neuton', family: "'Neuton', Georgia, serif" },
-  { key: 'faunaone', label: 'Fauna One', family: "'Fauna One', Georgia, serif" },
-  { key: 'fredericka', label: 'Fredericka', family: "'Fredericka the Great', 'Comic Sans MS', cursive" },
-  { key: 'bubblerone', label: 'Bubbler One', family: "'Bubbler One', 'Segoe UI', sans-serif" },
-]
 
 /** A dictionary's name, typed over in place: committed on Enter or leaving the field, put back on Escape or when left empty. */
 function DictionaryNameField({ label, onRename }: { label: string; onRename: (label: string) => void }) {
@@ -417,8 +390,8 @@ export interface SidebarOptionsPanelProps {
   /** The section the selector bar shows (shared/optionsSections.ts); a search looks through all of them. */
   optionsSection: OptionsSectionId
 
-  viewStyle: ViewStyleKey
-  setViewStyle: (key: ViewStyleKey) => void
+  viewStyle: ReaderStyleKey
+  setViewStyle: (key: ReaderStyleKey) => void
   viewFontSize: number
   setViewFontSize: (px: number) => void
   viewSpacing: number
@@ -1050,7 +1023,7 @@ export function SidebarOptionsPanel({
         heading="Reader Font"
         icon="fa-book-open"
         pickerLabel="Reader typography"
-        options={VIEW_STYLE_OPTIONS}
+        options={READER_STYLES}
         activeKey={viewStyle}
         onSelect={setViewStyle}
         sliders={[

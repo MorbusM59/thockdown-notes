@@ -3,7 +3,7 @@
 // generation actually happens) and anywhere in the renderer that might want
 // to reason about the same format. Framework-free, mirrors
 // tableOfContentsText.ts's own "no DOM/React/Node dependency" discipline.
-import { normalizeInternalText } from '../editor/TextPolicy'
+import { normalizeInternalText } from './TextPolicy'
 import { computeHeadingAnchors, formatHeadingAnchorFragment, formatOutlineEntryLine } from './tableOfContentsText'
 
 const CHECKLIST_LINE_RE = /^\s*(?:>\s*)*[-*+]\s+\[([ xX])\]\s+(.*)$/

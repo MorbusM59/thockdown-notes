@@ -19,7 +19,8 @@
 @import './styles/components/controls.css';
 @import './styles/components/shortcutReference.css';
 @import './styles/components/editor.css';
-@import './styles/components/markdown.css';
+@import '@thockdown/notes/reader/reader.css';
+@import './styles/components/editorPanes.css';
 @import './styles/components/audio.css';
 @import './styles/components/misc.css';
 @import './styles/components/pillbars.css';

@@ -183,7 +183,7 @@ button.is-active,
      Weight synthesis stays off by default (faked bold is far uglier than a
      skewed upright), so this is deliberately `style`, not `style weight` --
      individual display faces opt into weight synthesis themselves in
-     markdown.css. */
+     reader.css. */
   font-synthesis: style;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;

@@ -2,7 +2,7 @@ import { SCROLL_TRACK_EDGE_GAP_PX } from '@thockdown/interaction/scrollTrackGeom
 import { isFoldMovingWithin, subscribeFoldSettled } from '@thockdown/interaction/foldMotion'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { MouseEvent, MutableRefObject, PointerEvent } from 'react'
-import type { PreviewDocumentPositionApi } from './usePreviewMarkdownRendering'
+import type { PreviewDocumentPositionApi } from '@thockdown/notes/reader/useReaderPane'
 import { beginScrollTrackHold } from '../scroll/scrollTrackHold'
 import { registerScrollBridge } from '../scroll/scrollBridge'
 import { createThumbRubberBand } from '@thockdown/interaction/scrollThumbRubberBand'
@@ -215,7 +215,7 @@ export function useCanonicalScroller({
       return
     }
 
-    // Both numbers come from the document itself (editor/documentPosition.ts),
+    // Both numbers come from the document itself (packages/notes/reader/documentPosition.ts),
     // which answers in ratios and does not say whether this document is being
     // measured or modelled underneath. The pixel fallbacks below are for the
     // one frame before it can answer at all -- not a second opinion.

@@ -9,7 +9,7 @@ import {
   resolveLastScreenChars,
   resolveDocumentChars,
 } from './previewCharPosition'
-import { splitMarkdownIntoPreviewBlocks } from '../editor/PreviewBlockSplit'
+import { splitMarkdownIntoPreviewBlocks } from '../text/PreviewBlockSplit'
 import type { PreviewBlockMeasurement } from './previewCharPosition'
 
 const blocks = (lengths: number[]) => lengths.map((length) => ({ sourceLength: length }))

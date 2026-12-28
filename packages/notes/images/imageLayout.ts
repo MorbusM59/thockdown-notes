@@ -101,7 +101,7 @@ export function parseImageTitle(title: string | null | undefined): ImageTitle {
 
 /** Adds one token to `layout`; false when it does not parse or its kind is already set. */
 function applyToken(layout: ImageLayout, token: string): boolean {
-  // The id's rule is shared/images.ts's, so a name given here is one the
+  // The id's rule is packages/notes/images/images.ts's, so a name given here is one the
   // store accepts; it is kept normalized (`&logo` reads as `&LOGO`).
   const id = token.startsWith('&') ? normalizeImageId(token) : null
   if (id) {
@@ -203,7 +203,7 @@ export function cssInset(inset: ImageInset): string {
  * The inline styles that draw `layout`: the frame takes the width, the image
  * the height. With both, the image is drawn at exactly that size, stretched
  * if the two do not match its own proportions: giving both is how a reader
- * asks for that (Ctrl+Shift-drag in the render view). Alignment is a class, not a style (see markdown.css).
+ * asks for that (Ctrl+Shift-drag in the render view). Alignment is a class, not a style (see reader.css).
  */
 export function imageLayoutStyles(layout: ImageLayout): {
   frame: Record<string, string>

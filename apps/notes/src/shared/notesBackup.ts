@@ -1,5 +1,5 @@
 import { buildNextAutoAssignedId, formatIdWithSigil, isAutoAssignedId, resolveLinkedNoteId } from './assignedIds'
-import { buildNextAutoImageId, imageReferenceEditsBy, imageReferencesIn, normalizeImageId, withoutCodeSpans } from './images'
+import { buildNextAutoImageId, imageReferenceEditsBy, imageReferencesIn, normalizeImageId, withoutCodeSpans } from '@thockdown/notes/images/images'
 import { hierarchyFromTags } from './tagHierarchy'
 
 /**

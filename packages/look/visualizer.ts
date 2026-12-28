@@ -159,7 +159,7 @@ export interface VisualizerGridBeat {
   edge: VisualizerEdgeChannel
   /** The edit view's pane: a copy of the box outlines over the grid's own. */
   editorPane: VisualizerChannel
-  /** The reader's text, which has no grid to light: a hit adds to its opacity (`--reader-text-lift`, markdown.css). */
+  /** The reader's text, which has no grid to light: a hit adds to its opacity (`--reader-text-lift`, reader.css). */
   readerText: VisualizerChannel
 }
 

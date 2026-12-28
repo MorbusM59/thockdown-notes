@@ -40,12 +40,27 @@
 // way, and every writer used to take the wrong side of it -- erasing a good
 // record on disk because the in-memory copy happened to be missing.
 
-import type { PersistedPreviewBlockCache } from '../shared/noteLifecycle'
-import { hashNormalizedText } from '../shared/hashText'
+import { hashNormalizedText } from './hashText'
 import {
   restorePreviewBlockSplitCacheFromRanges,
   type PreviewBlockSplitCache,
 } from './PreviewBlockSplit'
+
+/** The block map as the note's record keeps it. */
+export type PersistedPreviewBlockCache = {
+  /** Schema version of this cache blob. Bumped whenever the structural shape changes. */
+  v: number;
+  /** SHA-256 hex digest of the normalized note text this cache was computed from. */
+  textHash: string;
+  /** Structural ranges produced by PreviewBlockSplit.ts. */
+  ranges: Array<{
+    type: string;
+    /** 1-indexed, inclusive. */
+    rangeStartLine1: number;
+    /** 1-indexed, inclusive. */
+    rangeEndLine1: number;
+  }>;
+};
 
 /**
  * Schema version of the persisted record. Bump when the range shape changes;

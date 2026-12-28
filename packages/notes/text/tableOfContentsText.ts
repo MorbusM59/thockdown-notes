@@ -6,7 +6,7 @@
 // trip. Originally lived only inside useMarkdownFormattingToolbar.ts;
 // extracted here so the two features can't produce different anchor ids for
 // the same heading text.
-import { normalizeInternalText } from '../editor/TextPolicy'
+import { normalizeInternalText } from './TextPolicy'
 
 export interface ParsedHeading {
   level: number
@@ -113,7 +113,7 @@ export interface HeadingAnchor {
  * silently rewrites a `## My Heading` into `## [My Heading](#my-heading)`.
  * Navigation into a heading-derived anchor is resolved the same way, on the
  * fly, at click time -- see `findHeadingAnchorLine` and
- * usePreviewMarkdownRendering.tsx's heading-anchor branch, which locates the
+ * useReaderPane.tsx's heading-anchor branch, which locates the
  * rendered heading element via the source-line data attributes every
  * preview block already carries (createPreviewSourceAnchorRehypePlugin),
  * rather than a literal `[Label](#id)` DOM marker the way a manual

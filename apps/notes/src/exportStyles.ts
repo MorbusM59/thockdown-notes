@@ -1,20 +1,8 @@
+import type { ReaderStyleKey } from '@thockdown/notes/reader/readerStyles'
 import { MONO_FONTS } from '@thockdown/visualizer/visualizer/visualizerFonts'
 import { MONO_FONT_URLS } from '@thockdown/visualizer/visualizer/visualizerFontFiles'
-import { resolvePreviewEdgePaddingPx } from './editor/previewEdgePadding'
+import { resolvePreviewEdgePaddingPx } from '@thockdown/notes/reader/previewEdgePadding'
 
-export type ExportViewStyle =
-  | 'modern'
-  | 'narrow'
-  | 'cute'
-  | 'boogaloo'
-  | 'print'
-  | 'calibrilight'
-  | 'opensans'
-  | 'notoserif'
-  | 'neuton'
-  | 'faunaone'
-  | 'fredericka'
-  | 'bubblerone'
 export type ExportFontSize = number
 export type ExportSpacing = number
 
@@ -212,25 +200,25 @@ async function fetchFontAsDataUri(url: string, mimeType: string): Promise<string
 /** Every font file an export can carry. The addresses are written out in full so the bundler finds them. */
 const EXPORT_FONT_FACES: ReadonlyArray<{ family: string; weight: number; url: string }> = [
   ...MONO_FONTS.map((font) => ({ family: font.face, weight: 400, url: MONO_FONT_URLS[font.key] })),
-  { family: 'Roboto Condensed', weight: 400, url: new URL('./fonts/RobotoCondensed-Regular.woff2', import.meta.url).href },
-  { family: 'Roboto Condensed', weight: 500, url: new URL('./fonts/RobotoCondensed-Medium.woff2', import.meta.url).href },
-  { family: 'Roboto Condensed', weight: 700, url: new URL('./fonts/RobotoCondensed-Bold.woff2', import.meta.url).href },
-  { family: 'Quicksand', weight: 400, url: new URL('./fonts/Quicksand-Regular.woff2', import.meta.url).href },
-  { family: 'Quicksand', weight: 500, url: new URL('./fonts/Quicksand-Medium.woff2', import.meta.url).href },
-  { family: 'Quicksand', weight: 700, url: new URL('./fonts/Quicksand-Bold.woff2', import.meta.url).href },
+  { family: 'Roboto Condensed', weight: 400, url: new URL('../../../packages/notes/reader/fonts/RobotoCondensed-Regular.woff2', import.meta.url).href },
+  { family: 'Roboto Condensed', weight: 500, url: new URL('../../../packages/notes/reader/fonts/RobotoCondensed-Medium.woff2', import.meta.url).href },
+  { family: 'Roboto Condensed', weight: 700, url: new URL('../../../packages/notes/reader/fonts/RobotoCondensed-Bold.woff2', import.meta.url).href },
+  { family: 'Quicksand', weight: 400, url: new URL('../../../packages/notes/reader/fonts/Quicksand-Regular.woff2', import.meta.url).href },
+  { family: 'Quicksand', weight: 500, url: new URL('../../../packages/notes/reader/fonts/Quicksand-Medium.woff2', import.meta.url).href },
+  { family: 'Quicksand', weight: 700, url: new URL('../../../packages/notes/reader/fonts/Quicksand-Bold.woff2', import.meta.url).href },
   { family: 'Sour Gummy', weight: 400, url: new URL('../../../packages/look/fonts/SourGummy-Regular.woff2', import.meta.url).href },
   { family: 'Sour Gummy', weight: 500, url: new URL('../../../packages/look/fonts/SourGummy-Medium.woff2', import.meta.url).href },
   { family: 'Sour Gummy', weight: 700, url: new URL('../../../packages/look/fonts/SourGummy-Bold.woff2', import.meta.url).href },
   { family: 'Alumni Sans', weight: 400, url: new URL('./fonts/AlumniSans-Regular.woff2', import.meta.url).href },
-  { family: 'Big Shoulders', weight: 200, url: new URL('./fonts/BigShoulders-ExtraLight.woff2', import.meta.url).href },
+  { family: 'Big Shoulders', weight: 200, url: new URL('../../../packages/notes/reader/fonts/BigShoulders-ExtraLight.woff2', import.meta.url).href },
   { family: 'Boogaloo', weight: 400, url: new URL('../../../packages/look/fonts/Boogaloo-Regular.woff2', import.meta.url).href },
-  { family: 'Open Sans', weight: 400, url: new URL('./fonts/OpenSans-Regular.woff2', import.meta.url).href },
-  { family: 'Noto Serif', weight: 400, url: new URL('./fonts/NotoSerif-Regular.woff2', import.meta.url).href },
-  { family: 'Neuton', weight: 400, url: new URL('./fonts/Neuton-Regular.woff2', import.meta.url).href },
-  { family: 'Fauna One', weight: 400, url: new URL('./fonts/FaunaOne-Regular.woff2', import.meta.url).href },
-  { family: 'Fredericka the Great', weight: 400, url: new URL('./fonts/FrederickaTheGreat-Regular.woff2', import.meta.url).href },
-  { family: 'Bubbler One', weight: 400, url: new URL('./fonts/BubblerOne-Regular.woff2', import.meta.url).href },
-  { family: 'Carlito', weight: 400, url: new URL('./fonts/Carlito-Regular.woff2', import.meta.url).href },
+  { family: 'Open Sans', weight: 400, url: new URL('../../../packages/notes/reader/fonts/OpenSans-Regular.woff2', import.meta.url).href },
+  { family: 'Noto Serif', weight: 400, url: new URL('../../../packages/notes/reader/fonts/NotoSerif-Regular.woff2', import.meta.url).href },
+  { family: 'Neuton', weight: 400, url: new URL('../../../packages/notes/reader/fonts/Neuton-Regular.woff2', import.meta.url).href },
+  { family: 'Fauna One', weight: 400, url: new URL('../../../packages/notes/reader/fonts/FaunaOne-Regular.woff2', import.meta.url).href },
+  { family: 'Fredericka the Great', weight: 400, url: new URL('../../../packages/notes/reader/fonts/FrederickaTheGreat-Regular.woff2', import.meta.url).href },
+  { family: 'Bubbler One', weight: 400, url: new URL('../../../packages/notes/reader/fonts/BubblerOne-Regular.woff2', import.meta.url).href },
+  { family: 'Carlito', weight: 400, url: new URL('../../../packages/notes/reader/fonts/Carlito-Regular.woff2', import.meta.url).href },
 ]
 
 /** The families a CSS `font-family` list names, unquoted. */
@@ -253,7 +241,7 @@ async function buildExportFontFaceCss(fontFamilyLists: readonly string[]): Promi
 }
 
 function createPreviewMeasurementNode(
-  viewStyle: ExportViewStyle,
+  viewStyle: ReaderStyleKey,
   viewFontSize: ExportFontSize,
   viewSpacing: ExportSpacing,
   viewLetterSpacingEm: number,
@@ -283,7 +271,7 @@ function createPreviewMeasurementNode(
 }
 
 function resolveExportTokens(
-  viewStyle: ExportViewStyle,
+  viewStyle: ReaderStyleKey,
   viewFontSize: ExportFontSize,
   viewSpacing: ExportSpacing,
   viewLetterSpacingEm: number,
@@ -416,7 +404,7 @@ function resolveExportTokens(
 }
 
 export async function buildExportCss(
-  viewStyle: ExportViewStyle,
+  viewStyle: ReaderStyleKey,
   viewFontSize: ExportFontSize,
   viewSpacing: ExportSpacing,
   viewLetterSpacingEm: number,
@@ -620,7 +608,7 @@ body {
 .markdown-preview ol ol ol { list-style-type: lower-roman; }
 
 /* The cells draw the outline here, not the table as in the Reader
-   (markdown.css), so that a table printed over several pages is closed on
+   (reader.css), so that a table printed over several pages is closed on
    each. */
 .markdown-preview table {
   width: 100%;

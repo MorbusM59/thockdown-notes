@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { SectionHandle } from '../editorSection/sectionRegistry'
 import { hasSameFields } from '../shared/stableProps'
-import { imageUsesIn, type NoteImageUse } from '../shared/images'
+import { imageUsesIn, type NoteImageUse } from '@thockdown/notes/images/images'
 import { ImageLibraryList, type ImageLibraryListProps } from './ImageLibraryList'
 
 const NO_USES: readonly NoteImageUse[] = []

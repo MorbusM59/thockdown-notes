@@ -30,7 +30,7 @@ export function localImagePath(src: string | undefined): string | null {
  * Whether a path names a file on ANOTHER COMPUTER: Windows reads any path
  * beginning with two slashes, of either kind, as `\\\\server\\share`, and
  * contacts that server, signing in with the reader's account. Such an image is
- * remote (shared/remoteImages.ts). A web address without its scheme
+ * remote (packages/notes/images/remoteImages.ts). A web address without its scheme
  * (`//host/a.png`) begins the same way, and is one too. Read the same on
  * every system, so a note shows the same wherever it is opened.
  */

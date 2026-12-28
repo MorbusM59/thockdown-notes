@@ -1,4 +1,4 @@
-import { isImageTrashed, type NoteImageUse, type StoredImageSummary } from '../shared/images'
+import { isImageTrashed, type NoteImageUse, type StoredImageSummary } from '@thockdown/notes/images/images'
 import { noteSearchOf, type NoteSearch } from '../shared/noteSearch'
 import { GENERAL_SECONDARY_NAME, type TagPrimaryGroup } from '../shared/tagHierarchy'
 

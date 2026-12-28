@@ -221,7 +221,7 @@ during the windowing build.
 
 ### `surveyByGeometryRef` — the completed-survey cache
 
-**What.** A 4-entry LRU in `usePreviewMarkdownRendering.tsx` keyed by geometry
+**What.** A 4-entry LRU in `packages/notes/reader/useReaderPane.tsx` keyed by geometry
 signature, holding every block height a completed survey measured, so returning
 to a geometry costs nothing.
 
@@ -252,7 +252,7 @@ in flight).
 
 ### `readLineMetrics`' `charsPerLine`, for the preview
 
-**What.** `readLineMetrics` in `usePreviewMarkdownRendering.tsx` derives a
+**What.** `readLineMetrics` in `packages/notes/reader/useReaderPane.tsx` derives a
 per-line character capacity from the typography probe as
 `probeTextLength / probeLines`, and `countWrappedLines` turns it into a per-block
 line estimate.
@@ -405,7 +405,7 @@ effect that dominated it was fixed.
 
 ### `documentFactsClient`'s main-thread fallback may have no reachable trigger
 
-**What.** `ensureWorker()` in `apps/notes/src/editor/documentFactsClient.ts` catches a failed
+**What.** `ensureWorker()` in `packages/notes/text/documentFactsClient.ts` catches a failed
 construction and installs an `onerror` handler; both routes resolve every
 pending request with `splitMarkdownIntoPreviewBlocksIncremental(text, null)` --
 a full remark parse, on the main thread, of the whole document.
@@ -437,7 +437,7 @@ last exception to a rule the rest of the codebase now holds by construction.
 
 ### `hiddenSplitKey`'s reasoning predates the split having a producer
 
-**What.** `usePreviewMarkdownRendering` keeps `hiddenSplitKey`, which freezes
+**What.** `useReaderPane` keeps `hiddenSplitKey`, which freezes
 which text is split while the render pane is hidden (it was `hiddenSplitText`,
 a copy of the text itself, until the text stopped being React state), so that typing in edit
 mode does not drive the split. Its long doc comment argues the case from a
@@ -566,3 +566,15 @@ the desktop is to get a music channel like the phone's (which pauses the
 music rather than silencing it, `MusicSession.setChannel`).
 
 **Noticed.** While making the phone's music channel pause the music (2026-11-26).
+
+## Alumni Sans and Alumni Sans Pinstripe
+
+`apps/notes/src/fonts/`. Alumni Sans has a face in `fonts.css` and one in
+`exportStyles.ts`, but no reader, editor or interface style names it;
+Alumni Sans Pinstripe is not even declared.
+
+**To remove.** Confirm no saved setting maps to them (`renamedFontKey` in
+`apps/notes/electron/stateService.ts`), then delete the files, both
+declarations and their names in `LICENSES.md`.
+
+**Noticed.** While moving the reader's fonts into `packages/notes` (2026-12-28).

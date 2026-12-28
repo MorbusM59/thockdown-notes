@@ -7,7 +7,7 @@
 //
 // Internal cross-references go through `guideLink` below, which addresses the
 // target chapter by its own permanent note id (`@noteId#anchor`, see
-// src/shared/internalNoteLinks.ts). They used to be written as ordinary
+// packages/notes/text/internalNoteLinks.ts). They used to be written as ordinary
 // user-facing `$HELP§CHAPTER-ID#anchor-id` links, which meant the guide was
 // reachable by name from any note the user wrote — a second route in,
 // competing with the one the User Guide window control owns, and the reason
@@ -15,7 +15,7 @@
 // The guide has no user-facing id now (see helpGuideNote.ts), so that syntax
 // would resolve to nothing; the `@noteId` scheme needs none.
 import { HELP_GUIDE_CHAPTER_IDS, helpGuideChapterNoteId, type HelpGuideChapterKey } from '../../src/shared/helpGuide'
-import { formatInternalNoteLink } from '../../src/shared/internalNoteLinks'
+import { formatInternalNoteLink } from '@thockdown/notes/text/internalNoteLinks'
 import { SHORTCUT_PANELS, formatShortcut, shortcutsInSection } from '../../src/shared/keyboardShortcuts'
 
 // The table is the shortcut declarations themselves (src/shared/
