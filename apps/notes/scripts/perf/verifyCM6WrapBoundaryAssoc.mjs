@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // A caret typed exactly to a wrap point belongs to the new row, where it is
-// drawn: typing sets that side in the edit itself (editor/caretSideAfterEdit.ts)
+// drawn: typing sets that side in the edit itself (packages/notes/editor/caretSideAfterEdit.ts)
 // and Home and End act on that row. Before, CodeMirror's own side for typing
 // (-1, the old row) stood, so End went past the row the caret was drawn on.
 import { chromium } from 'playwright'

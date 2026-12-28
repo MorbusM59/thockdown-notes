@@ -584,7 +584,7 @@ const CARET_INSET_PX = 1;
  */
 /**
  * The markdown shortcuts this keymap claims, by their declaration in
- * shared/keyboardShortcuts.ts and the transform each one asks the bindings
+ * editorShortcuts.ts and the transform each one asks the bindings
  * for. Link and anchor are not here: those are App.tsx's (they open a
  * prompt rather than transform the text).
  */

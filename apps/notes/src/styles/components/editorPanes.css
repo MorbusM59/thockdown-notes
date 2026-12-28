@@ -81,7 +81,7 @@ html[data-beat-reader-text] .editor-section-column.is-active .reader-text-layer 
      `.cm-scroller` made it strictly WORSE (black even unfocused) -- do not.
 
      Note the custom block caret is NOT involved: hiding it entirely does not
-     clear the black. See src/index.css's `.thockdown-block-caret` comment, and
+     clear the black. See packages/notes/editor/editor.css's `.thockdown-block-caret` comment, and
      docs/cm6-parity-hardening-plan.md. */
   will-change: transform;
 }

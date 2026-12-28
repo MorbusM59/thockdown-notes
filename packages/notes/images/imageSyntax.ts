@@ -1,7 +1,7 @@
 // THE ONE READER OF AN INLINE IMAGE'S MARKDOWN, `![alt](destination "title")`,
 // shared by everything that finds images in a note's text without a full
 // parse: the edit view's image keys and their caret checks
-// (editor/MarkdownImageTransforms.ts), the image button's store/restore
+// (../editor/MarkdownImageTransforms.ts), the image button's store/restore
 // rewrite (editor/ImageStorageRewrite.ts), placing a library image
 // (editor/ImagePlacement.ts) and the sidebar's list of a note's images
 // (packages/notes/images/images.ts's imageUsesIn). One reader, so they cannot disagree about
