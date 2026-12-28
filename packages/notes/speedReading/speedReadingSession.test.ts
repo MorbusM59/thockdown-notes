@@ -7,7 +7,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { startSpeedReadingSession } from './speedReadingSession'
-import { getSpeedReadingDisplay, setSpeedReadingSettings } from './speedReadingStore'
+import { getSpeedReadingDisplay, onSpeedReadingSettingsCommit, setSpeedReadingSettings } from './speedReadingStore'
 import { DEFAULT_SPEED_READING_SETTINGS } from './speedReadingSettings'
 import { syntheticNote } from './speedReadingTestNote'
 
@@ -43,15 +43,12 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-const key = (type: 'keydown' | 'keyup', code: string) =>
-  window.dispatchEvent(new KeyboardEvent(type, { key: code === 'Space' ? ' ' : code, code, bubbles: true, cancelable: true }))
-
 describe('edit view session', () => {
-  it.each([250, 300, 450])('holding Space reads at the figure shown: %i wpm', (wpm) => {
+  it.each([250, 300, 450])('held, it reads at the figure shown: %i wpm', (wpm) => {
     setSpeedReadingSettings({ ...DEFAULT_SPEED_READING_SETTINGS, editWpm: wpm })
     const text = syntheticNote(200)
     const session = startSpeedReadingSession({ view: 'edit', text, from: 0 }, { onLeave: () => {} })!
-    key('keydown', 'Space')
+    session.hold()
     runFor(5000) // past the ease in
     const startLeft = getSpeedReadingDisplay()!.secondsLeft
     let words = 0
@@ -66,7 +63,7 @@ describe('edit view session', () => {
     })
     const measured = (words / ((now - t0) / 1000)) * 60
     const endLeft = getSpeedReadingDisplay()!.secondsLeft
-    key('keyup', 'Space')
+    session.release()
     session.end()
     // Frames over the loop's 100ms stall clamp are not counted, by design; none occur here.
     expect(measured / wpm).toBeGreaterThan(0.98)
@@ -167,18 +164,46 @@ describe('render view session', () => {
     expect((left0 - left1) / ((now - t0) / 1000)).toBeGreaterThan(0.96)
     expect((left0 - left1) / ((now - t0) / 1000)).toBeLessThan(1.04)
   })
+
+  it('held, comes to a stop, follows what then moves the page, and goes on from there', () => {
+    setSpeedReadingSettings({ ...DEFAULT_SPEED_READING_SETTINGS, renderWpm: 600 })
+    const pane = fakePane(600)
+    const session = startSpeedReadingSession({ view: 'render', scroller: pane.scroller, readWordsBelow: () => null }, { onLeave: () => {} })!
+    runFor(4000)
+    session.hold()
+    runFor(2000)
+    const stopped = pane.scroll()
+    expect(stopped).toBeGreaterThan(0)
+    runFor(3000)
+    expect(pane.scroll()).toBe(stopped)
+    // A finger moves the page while it is held, by more and by less than the loop would notice.
+    pane.scroller.scrollTop = 40
+    runFor(500)
+    pane.scroller.scrollTop = 41
+    runFor(500)
+    expect(pane.scroll()).toBe(41)
+    session.release()
+    runFor(3000)
+    expect(pane.scroll()).toBeGreaterThan(41)
+    expect(pane.scroll()).toBeLessThan(41 + stopped)
+    session.end()
+  })
 })
 
-it('leaves the keys typed into a field to the field', () => {
-  const field = document.body.appendChild(document.createElement('input'))
+it('keeps a changed pace as the change ends', () => {
+  const kept: number[] = []
+  const stop = onSpeedReadingSettingsCommit(({ editWpm }) => { kept.push(editWpm) })
+  setSpeedReadingSettings({ ...DEFAULT_SPEED_READING_SETTINGS, editWpm: 300 })
   const session = startSpeedReadingSession({ view: 'edit', text: 'one two three', from: 0 }, { onLeave: () => {} })!
-  const press = (on: Element, pressed: string, code: string) => {
-    const event = new KeyboardEvent('keydown', { key: pressed, code, bubbles: true, cancelable: true })
-    on.dispatchEvent(event)
-    return event.defaultPrevented
-  }
-  expect([press(field, 'a', 'KeyA'), press(field, ' ', 'Space'), press(field, 'ArrowLeft', 'ArrowLeft')]).toEqual([false, false, false])
-  expect([press(document.body, 'a', 'KeyA'), press(document.body, 'ArrowLeft', 'ArrowLeft')]).toEqual([true, true])
+  session.startPaceChange(1)
+  expect(getSpeedReadingDisplay()!.wpm).toBe(305)
+  session.endPaceChange()
+  session.startPaceChange(-1)
+  runFor(1500)
+  expect(getSpeedReadingDisplay()!.wpm).toBeLessThan(290)
+  expect(kept).toEqual([305])
   session.end()
-  field.remove()
+  expect(kept).toHaveLength(2)
+  expect(kept[1]).toBeLessThan(290)
+  stop()
 })

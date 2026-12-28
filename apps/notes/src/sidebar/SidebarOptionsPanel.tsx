@@ -260,7 +260,7 @@ import {
   SPEED_READING_FIXATION_MAX_MS,
   SPEED_READING_WPM_STEP,
   type SpeedReadingSettings,
-} from '../speedReading/speedReadingSettings'
+} from '@thockdown/notes/speedReading/speedReadingSettings'
 
 
 // ── Locally-scoped types ───────────────────────────────────────────────────
@@ -2390,7 +2390,7 @@ export function SidebarOptionsPanel({
           and the one curve both views ease with -- the same three numbers as
           Animations above, kept apart from them because a reading pace's ease
           is seconds long where a page key's journey is a fraction of one
-          (speedReading/speedReadingSettings.ts). Grouped by where
+          (packages/notes/speedReading/speedReadingSettings.ts). Grouped by where
           each applies: the editor's, the reader's, and the curve both
           share. */}
       <AccordionSection

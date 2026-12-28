@@ -27,22 +27,30 @@ import { createReaderPages, type ReaderPages } from '@thockdown/notes/reader/rea
 import { captureReaderPlace, distanceToReaderPlace, RESTORE_OFFSET_LINES } from '@thockdown/notes/reader/readerPlace'
 import { readReaderBridgeStyle, prewarmScrollBridge, registerScrollBridge, type ScrollBridgeSurface } from '@thockdown/notes/reader/scrollBridge'
 import { useReaderPane, type PreviewScrollToSourceLineFn, type ReaderPane } from '@thockdown/notes/reader/useReaderPane'
+import { startSpeedReadingSession, type SpeedReadingSession } from '@thockdown/notes/speedReading/speedReadingSession'
 import { resolveAnchorSourceLine } from '@thockdown/notes/text/anchorLines'
 import '@thockdown/notes/reader/reader.css'
 import '@thockdown/notes/reader/readerFonts.css'
-import { installPageSwipe, installTextTaps } from './pageTouch'
+import { keepScreenAwake } from './display'
+import { installFingerHold, installPageSwipe, installTextTaps } from './pageTouch'
 import { PageScrollbar } from './PageScrollbar'
 import { followNoteLink, installReaderPage, notePictures, notePlace, readNoteText, setNotePlace, setPageEdges, stepChapter, turnPage, useNotes, type OpenNote } from './noteStore'
 
 /** How long the page has stood still before the place is remembered. */
 const PLACE_REST_MS = 250
 
+/** How often the place is remembered while the page glides, which never rests. */
+const GLIDE_PLACE_MS = 1000
+/** How many of those the page may stand still, held or at the note's end, before the screen may go dark as usual. */
+const AWAKE_STILL_PLACES = 120
+
 // Notes are not searched on the phone yet: nothing is marked.
 const NO_HIGHLIGHTS = createPreviewSearchHighlightRehypePlugin('', { caseSensitive: false, wholeWord: false })
 
-/** `onTapMiddle` answers a tap in the middle of the text; full screen, it shows and hides the dock. */
+/** `onTapMiddle` answers a tap in the middle of the text, or anywhere on it while speed reading; full screen, it shows and hides the dock. */
 export default function MobileReader({ note, dock, onTapMiddle }: { note: OpenNote; dock: ReactNode; onTapMiddle?: () => void }) {
-  const { font, paged } = useNotes()
+  const { font, paged: wantsPages, speedReading } = useNotes()
+  const paged = wantsPages && !speedReading
   const frameRef = useRef<HTMLDivElement | null>(null)
   const scrollerRef = useRef<HTMLDivElement | null>(null)
   const textureRef = useRef<HTMLDivElement | null>(null)
@@ -97,6 +105,9 @@ export default function MobileReader({ note, dock, onTapMiddle }: { note: OpenNo
 
   // ---- Where the reader is ----
 
+  /** Starts the page gliding, while speed reading is on and it is not yet. */
+  const startSpeedReadingRef = useRef<(() => void) | null>(null)
+  const sessionRef = useRef<SpeedReadingSession | null>(null)
   const landingRef = useRef<AbortController | null>(null)
 
   const land = useCallback((onLanded: () => void) => {
@@ -114,6 +125,7 @@ export default function MobileReader({ note, dock, onTapMiddle }: { note: OpenNo
       if (distance !== null && Math.abs(distance) >= 1) scroller.scrollTop += distance
       landedRef.current = true
       pagesRef.current?.settle()
+      startSpeedReadingRef.current?.()
       onLanded()
     }
     const accepted = readNoteText().trim() !== '' && scrollToLineRef.current?.(place.line, {
@@ -141,6 +153,10 @@ export default function MobileReader({ note, dock, onTapMiddle }: { note: OpenNo
     },
     goToPlace: () => land(() => {}),
     turn: (direction) => pagesRef.current?.turn(direction),
+    changePace: (direction) => {
+      if (direction === null) sessionRef.current?.endPaceChange()
+      else sessionRef.current?.startPaceChange(direction)
+    },
   }), [land, rememberPlace])
 
   const { status, textKey } = note
@@ -222,6 +238,44 @@ export default function MobileReader({ note, dock, onTapMiddle }: { note: OpenNo
     }
   }, [])
 
+  // Speed reading: the page glides at the reader's pace, and stands still under
+  // a finger, which may move it. Ended before the pages below are cut again.
+  useLayoutEffect(() => {
+    const scroller = scrollerRef.current
+    const frame = frameRef.current
+    if (!speedReading || !scroller || !frame) return undefined
+    startSpeedReadingRef.current = () => {
+      sessionRef.current ??= startSpeedReadingSession(
+        { view: 'render', scroller, readWordsBelow: () => paneRef.current?.readWordsBelowView() ?? null },
+        { onLeave: () => {} },
+      )
+    }
+    if (landedRef.current) startSpeedReadingRef.current()
+    const stopHolding = installFingerHold(frame, {
+      hold: () => sessionRef.current?.hold(),
+      release: () => sessionRef.current?.release(),
+    })
+    void keepScreenAwake(true)
+    let stoodAt = scroller.scrollTop
+    let still = 0
+    const place = window.setInterval(() => {
+      rememberPlace(scroller)
+      still = scroller.scrollTop === stoodAt ? still + 1 : 0
+      stoodAt = scroller.scrollTop
+      if (still === AWAKE_STILL_PLACES) void keepScreenAwake(false)
+      else if (still === 0) void keepScreenAwake(true)
+    }, GLIDE_PLACE_MS)
+    return () => {
+      window.clearInterval(place)
+      void keepScreenAwake(false)
+      stopHolding()
+      startSpeedReadingRef.current = null
+      sessionRef.current?.end()
+      sessionRef.current = null
+      rememberPlace(scroller)
+    }
+  }, [speedReading, rememberPlace])
+
   // A finger scrolls the text, or turns its pages.
   const { chapters } = note
   const chapterLinesRef = useRef<ReadonlySet<number>>(new Set())
@@ -254,8 +308,8 @@ export default function MobileReader({ note, dock, onTapMiddle }: { note: OpenNo
     }
   }, [paged])
   useEffect(() => (
-    frameRef.current ? installTextTaps(frameRef.current, { ...(paged ? { tapSide: turnPage, holdSide: stepChapter } : null), tapMiddle: onTapMiddle }) : undefined
-  ), [paged, onTapMiddle])
+    frameRef.current ? installTextTaps(frameRef.current, { ...(paged ? { tapSide: turnPage, holdSide: stepChapter } : speedReading ? { tapSide: onTapMiddle } : null), tapMiddle: onTapMiddle }) : undefined
+  ), [paged, speedReading, onTapMiddle])
 
   // The stand-in text of a long journey, drawn before one needs it.
   useEffect(() => {

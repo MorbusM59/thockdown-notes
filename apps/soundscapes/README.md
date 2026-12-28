@@ -368,12 +368,20 @@ app, and a folder counts as one.
   book is never laid out whole. `pageTouch.ts` is its fingers.
 - FULL SCREEN goes through `useDisplayMode.ts` like the visualizer, and
   Android's bars are hidden the same way; the dock then lies over the text,
-  which does not move, while a tap in the middle has it shown.
+  which does not move, while a tap in the middle has it shown. The text ends
+  where the dock does, clear of the hidden navigation buttons, whose height
+  only the native side still knows (`MainActivity.navigationBarPx`).
+- SPEED READING is the desktop's engine (`packages/notes/speedReading`): the
+  page glides by itself, and a finger on the text holds it, for as long as it
+  stays and through a swipe. The mode is `noteStore.ts`'s `speedReading`, the
+  session `MobileReader.tsx`'s, started once the note stands at its place.
+  Previous and next then change the pace. The screen is kept on
+  (`keepScreenAwake`) until the page has stood still for two minutes.
 - `noteFiles.ts` is what a platform must supply; `nativeNotes.ts` and
   `NotesPlugin.java` supply it here.
 - `node apps/notes/scripts/perf/verifyPhoneNotes.mjs` works the whole tab with
-  fingers in a browser, over files of its own, and `verifyPhoneBook.mjs` reads
-  a book in it.
+  fingers in a browser, over files of its own, `verifyPhoneBook.mjs` reads a
+  book in it, and `verifyPhoneSpeedReading.mjs` speed reads one.
 
 ## Help
 The help button (Master row, third) puts the page in HELP MODE: under every

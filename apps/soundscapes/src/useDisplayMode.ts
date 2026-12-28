@@ -69,6 +69,8 @@ export function useDisplayMode(visualizer: boolean, double: boolean, reader: boo
       // The page's code is loaded first, so the commit below renders it whole rather than a Suspense fallback.
       if (visualizer) await prepareRef.current()
       const applied = await setDisplayMode(visualizer || reader, scale)
+      // For what keeps clear of the navigation bar's place while the bar is hidden (mobile.css).
+      document.documentElement.style.setProperty('--navigation-bar-height', `${applied.navigationBarPx}px`)
       traceDisplay(`native applied x${applied.scale} width=${applied.width} after ${(performance.now() - t0).toFixed(1)}ms`)
       if (applied.width >= 0) {
         const reached = await viewportReaches(applied.width)

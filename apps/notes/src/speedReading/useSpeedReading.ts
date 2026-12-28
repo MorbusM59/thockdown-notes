@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useRef, useState, type MutableRefObject } from 'react'
 import type { EditorAdapter, EditorSelectionState } from '../editor/EditorContract'
-import { startSpeedReadingSession, type SpeedReadingSession } from './speedReadingSession'
+import { startSpeedReadingSession, type SpeedReadingSession } from '@thockdown/notes/speedReading/speedReadingSession'
+import { installSpeedReadingKeys } from './speedReadingKeys'
 
 /**
- * A slot's speed reading MODE (`speedReadingSession.ts`), published on its
- * section handle so App's F9, the slot's toggle button and the escape menu
+ * A slot's speed reading MODE
+ * (`packages/notes/speedReading/speedReadingSession.ts`, worked with the keys
+ * of `speedReadingKeys.ts`), published on its section handle so App's F9, the slot's toggle button and the escape menu
  * can switch it in whichever slot they speak for.
  *
  * The mode belongs to the slot, not to a view: switching modes keeps it and
@@ -64,18 +66,19 @@ export function useSpeedReading({
 
   useEffect(() => {
     if (!shouldRun) return
-    if (isPreviewMode) {
-      const scroller = previewScrollRef.current
-      if (!scroller) return
-      sessionRef.current = startSpeedReadingSession({ view: 'render', scroller, readWordsBelow: () => readWordsBelowRef.current() }, { onLeave: () => {} })
-    } else {
-      sessionRef.current = startSpeedReadingSession(
+    const scroller = previewScrollRef.current
+    if (isPreviewMode && !scroller) return
+    const session = isPreviewMode && scroller
+      ? startSpeedReadingSession({ view: 'render', scroller, readWordsBelow: () => readWordsBelowRef.current() }, { onLeave: () => {} })
+      : startSpeedReadingSession(
         { view: 'edit', text: readTextRef.current(), from: latestEditorSelectionRef.current.start },
         { onLeave: placeCaret },
       )
-    }
+    sessionRef.current = session
+    const removeKeys = session ? installSpeedReadingKeys(session, isPreviewMode ? 'render' : 'edit') : null
     return () => {
-      sessionRef.current?.end()
+      removeKeys?.()
+      session?.end()
       sessionRef.current = null
     }
   }, [shouldRun, isPreviewMode, activeNoteId, previewScrollRef, latestEditorSelectionRef, placeCaret])

@@ -89,7 +89,7 @@ import { lookTextureRequests, useLookTextures } from '@thockdown/look/textures/u
 import { InfoDock, DockInfoButton } from '@thockdown/visualizer/soundkeeper/InfoDock'
 import { DashboardHelp } from './DashboardHelp'
 import { NoteContents, NotesHelp, NotesList, NotesListDock, ReaderDock } from './NotesTab'
-import { hasChapters, leaveNote, refreshNotes, reloadOpenNote, useNotes } from './noteStore'
+import { hasChapters, leaveNote, refreshNotes, reloadOpenNote, setSpeedReading, useNotes } from './noteStore'
 import { useInfoTarget } from '@thockdown/visualizer/soundkeeper/infoTarget'
 import { DashboardDock, type PlayPresetRow, DashboardSets, DashboardSoundscapes, DockInfoRow, CountdownDock } from '@thockdown/visualizer/soundkeeper/Dashboard'
 import type { DockChoice } from '@thockdown/visualizer/soundkeeper/dockPieces'
@@ -301,7 +301,7 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
   // THE NOTES TAB (NotesTab.tsx): its list, or the note open from it, in the
   // Reader's own frame. What was picked, and the open note, are read again
   // whenever the tab comes to be seen: nothing watches the files meanwhile.
-  const openedNote = useNotes().open
+  const { open: openedNote, speedReading } = useNotes()
   const notesHelp = tab === 'notes' && infoOpen
   // The open note's contents take the place of its text.
   const [contentsOpen, setContentsOpen] = useState(false)
@@ -317,6 +317,8 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
   const readerFull = wantsReaderFull && readNote !== null
   const [readerDockShown, setReaderDockShown] = useState(false)
   const toggleReaderDock = useCallback(() => setReaderDockShown((current) => !current), [])
+  // While speed reading a tap on the text only puts the dock away: a finger there holds the text, and the back gesture brings the dock.
+  const onReaderTap = readerFull && (!speedReading || readerDockShown) ? toggleReaderDock : undefined
   const toggleReaderFull = () => {
     setWantsReaderFull(!wantsReaderFull)
     setReaderDockShown(false)
@@ -452,7 +454,8 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
   // app only from the dashboard: ThockQuest steps back through its own folds and
   // pages and then closes (MobileQuest.tsx); otherwise the info dock closes
   // first, then an icon picker, then the open note's font controls, its full
-  // screen and the note itself, then a schedule entry open for editing, then
+  // screen (where it brings the dock first while speed reading), its speed
+  // reading and the note itself, then a schedule entry open for editing, then
   // the dock's play presets, then its layout or soundstage row, then a
   // dashboard page other than the song list, then any other tab returns to
   // the dashboard. The visualizer, over it all, takes the gesture itself. One
@@ -467,7 +470,9 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
     : pickingIcon ? closeIconPick
     : editingTags ? closeSongTags
     : readNote && readerFontOpen ? () => setReaderFontOpen(false)
+    : readerFull && speedReading && !readerDockShown ? toggleReaderDock
     : readerFull ? toggleReaderFull
+    : readNote && speedReading ? () => setSpeedReading(false)
     : readNote ? leaveNote
     : tab === 'notes' && contentsOpen ? () => setContentsOpen(false)
     : scheduleShown && editingEntryId !== null ? () => setEditingEntryId(null)
@@ -1091,7 +1096,7 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
               <MobileTabSelector tab={tab} onChange={selectTab} />
               {readNote ? (
                 <Suspense fallback={<SidebarFrame panelMode={false} dock={dock}>{null}</SidebarFrame>}>
-                  <MobileReader key={readNote.id} note={readNote} dock={dock} onTapMiddle={readerFull ? toggleReaderDock : undefined} />
+                  <MobileReader key={readNote.id} note={readNote} dock={dock} onTapMiddle={onReaderTap} />
                 </Suspense>
               ) : <SidebarFrame
                 panelMode

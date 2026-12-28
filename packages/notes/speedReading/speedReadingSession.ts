@@ -1,48 +1,35 @@
 /**
- * One speed reading session: the speed reading mode (F9, `useSpeedReading.ts`)
- * running in one view over one note. The mode switching off, the view or the
- * note changing, or the escape ring coming up ends the session; nothing the
- * reader presses inside it does.
+ * One speed reading session: the mode running in one view over one note, in
+ * either app. Whoever starts it ends it, when the mode, the view or the note
+ * changes; nothing the reader does inside it does.
  *
- * ## Two views, one gesture vocabulary
+ * ## Two views, one set of controls
  * - **Render view** scrolls the page by itself at the reader's words per
- *   minute. Holding Space (or Down) eases the scroll to a stop and releasing
- *   it eases it back up -- the speed curve, `speedEnvelope.ts`.
- * - **Edit view** shows the note a chunk at a time in one row of the box grid
- *   (`speedReadingChunks.ts`, drawn by `SpeedReadingEditOverlay`). A press of
- *   Space (or Down) shows the next chunk at once; holding it carries on at the
- *   reader's words per minute, eased in on the same curve -- the way a held
- *   page key steps once and then travels. Up goes back a chunk.
- * - **Left and Right** lower and raise the words per minute in steps of five:
- *   a tap is one step, a hold accelerates on the same press-and-hold curve the
- *   music player's volume uses (`packages/interaction/holdToAdjust.ts`).
+ *   minute. While the session is HELD the scroll eases to a stop, and let go
+ *   it eases back up -- the speed curve, `speedEnvelope.ts`.
+ * - **Edit view** shows the note a chunk at a time in one row
+ *   (`../text/speedReadingChunks.ts`). A press shows the next chunk at once;
+ *   holding it carries on at the reader's words per minute, eased in on the
+ *   same curve -- the way a held page key steps once and then travels.
+ *   `back` goes back a chunk.
+ * - **The pace** goes up and down in steps of five: a tap is one step, a hold
+ *   accelerates on the same press-and-hold curve the music player's volume
+ *   uses (`packages/interaction/holdToAdjust.ts`).
  *
- * ## Which keys the session takes
- * Its own keys are taken in the window's CAPTURE phase, before the editor or
- * the app's shortcuts see them: Space would otherwise type into the note and
- * the arrows move the caret. In the edit view the editor is read-only while
- * the session runs (`useSpeedReading.ts`), because the note under the reading
- * row is hidden and an edit there would be made blind; plain typing keys are
- * swallowed besides, so they do not move the hidden caret. Everything else passes through and does
- * what it does anywhere: Escape switches modes (and the mode reads on in the
- * other one), F9 switches the mode off, a shortcut with a modifier is that
- * shortcut, a click is a click, and what is typed into a field beside the
- * note (search, a tag) is that field's.
- *
- * Escape's press is also the edit view's moment to hand its position over
- * (`onLeave`): App switches modes on Escape's RELEASE, and the caret has to
- * be where reading got to before then for the switch to carry it across.
+ * What presses these is each app's: keys on the desktop
+ * (`apps/notes/src/speedReading/speedReadingKeys.ts`), fingers on the phone
+ * (`apps/soundscapes/src/MobileReader.tsx`).
  *
  * One `requestAnimationFrame` loop drives everything that moves, and it runs
  * only while something does: always in the render view, and in the edit view
- * only while Space or an arrow is held.
+ * only while the session is held or the pace is changing.
  */
-import { isTextEntryElement } from '@thockdown/interaction/focusOwnership'
 import { buildHoldRampPlan, holdFullTravelSec, quantizeHoldTravel, sampleHoldTravel, type HoldRampPlan } from '@thockdown/interaction/holdToAdjust'
 import { borrowAutoScrollBehavior } from '@thockdown/interaction/scrollBehaviorLock'
-import { cancelSmoothScroll } from '@thockdown/interaction/smoothScrollRegistry'
+import { writeScrollTop } from '@thockdown/interaction/scrollWrites'
+import { cancelSmoothScroll, isSmoothScrollActive } from '@thockdown/interaction/smoothScrollRegistry'
 import { RESTING, stepSpeedEnvelope, type SpeedCurve, type SpeedEnvelopeState } from './speedEnvelope'
-import { nextChunk, wordStartAt } from '@thockdown/notes/text/speedReadingChunks'
+import { nextChunk, wordStartAt } from '../text/speedReadingChunks'
 import { EditPacer } from './speedReadingPace'
 import {
   clampWpm,
@@ -58,15 +45,24 @@ export type SpeedReadingSessionTarget =
   | {
     view: 'render'
     scroller: HTMLElement
-    /** Words of the note below the pane's bottom edge (`usePreviewMarkdownRendering`), or null before it can say. */
+    /** Words of the note below the pane's bottom edge (`ReaderPane.readWordsBelowView`), or null before it can say. */
     readWordsBelow: () => number | null
   }
 
 export interface SpeedReadingSession {
+  /** Pressed: the render view eases to a stop; the edit view shows the next chunk and reads on. */
+  hold: () => void
+  /** Let go: the render view moves on; the edit view stays on its chunk. */
+  release: () => void
+  /** The edit view's chunk before this one. */
+  back: () => void
+  /** One step slower (-1) or faster (1) at once, and on from there until `endPaceChange`. */
+  startPaceChange: (direction: -1 | 1) => void
+  endPaceChange: () => void
+  /** Hands the edit view's position over through `onLeave`, before something else takes its place. */
+  leave: () => void
   /** Stops the session; the mode, the view or the note changed. */
   end: () => void
-  /** Hands the edit view's position over through `onLeave`, as Escape's press does. */
-  leave: () => void
 }
 
 export interface SpeedReadingSessionHandlers {
@@ -76,20 +72,6 @@ export interface SpeedReadingSessionHandlers {
    */
   onLeave: (readOffset: number) => void
 }
-
-/** A key that edits the note when pressed without a modifier. */
-function editsText(event: KeyboardEvent): boolean {
-  return event.key.length === 1 || event.key === 'Enter' || event.key === 'Tab'
-    || event.key === 'Backspace' || event.key === 'Delete'
-}
-
-/** Whether a key goes to a field beside the note (search, a tag, a name), whose keys are its own. */
-function isTypedIntoField(target: EventTarget | null): boolean {
-  return target instanceof Element && isTextEntryElement(target) && !target.closest('.cm-editor')
-}
-
-const ADVANCE_CODES = new Set(['Space', 'ArrowDown'])
-const MODIFIER_KEYS = new Set(['Shift', 'Control', 'Alt', 'AltGraph', 'Meta', 'OS', 'CapsLock', 'Fn'])
 
 /** The longest frame the loop integrates over: a stall resumes rather than lurches. */
 const MAX_FRAME_SEC = 0.1
@@ -260,8 +242,8 @@ export function startSpeedReadingSession(
   let densitySampledAt = position
 
   let envelope: SpeedEnvelopeState = RESTING
-  const heldAdvance = new Set<string>()
-  let wpmHold: { key: string; direction: -1 | 1; from: number; plan: HoldRampPlan | null; startMs: number } | null = null
+  let held = false
+  let wpmHold: { direction: -1 | 1; from: number; plan: HoldRampPlan | null; startMs: number } | null = null
   let rafId: number | null = null
   let lastFrameMs: number | null = null
   let ended = false
@@ -295,7 +277,7 @@ export function startSpeedReadingSession(
     publish()
   }
 
-  const needsFrames = () => target.view === 'render' || heldAdvance.size > 0 || wpmHold !== null
+  const needsFrames = () => target.view === 'render' || held || wpmHold !== null
 
   const frame = (nowMs: number) => {
     rafId = null
@@ -314,7 +296,7 @@ export function startSpeedReadingSession(
       }
     }
 
-    if (target.view === 'edit' && heldAdvance.size > 0) {
+    if (target.view === 'edit' && held) {
       const step = stepSpeedEnvelope(curve(), envelope, 1, dtSec)
       envelope = step.state
       timeCredit += step.fullPaceSec
@@ -331,15 +313,22 @@ export function startSpeedReadingSession(
     }
 
     if (scroller) {
-      const step = stepSpeedEnvelope(curve(), envelope, heldAdvance.size > 0 ? 0 : 1, dtSec)
+      const step = stepSpeedEnvelope(curve(), envelope, held ? 0 : 1, dtSec)
       envelope = step.state
-      // Anything else that moved the page -- the wheel, the preview window
-      // re-anchoring above the reader -- is where reading now is.
+      // Anything else that moved the page -- the wheel, a finger, the preview
+      // window re-anchoring above the reader -- is where reading now is. A
+      // page moved while it is held is in the reader's hand, and stands still
+      // but for that; one on a journey or a coast is left to it.
       const actual = scroller.scrollTop
-      if (Math.abs(actual - written) > 2) {
+      const travelling = isSmoothScrollActive(scroller)
+      const moved = Math.abs(actual - written) > 2
+      if (moved || travelling) {
         position = actual
+        written = actual
         showFraction(0)
+        if (moved && held) envelope = RESTING
       }
+      const readSec = travelling || (moved && held) ? 0 : step.fullPaceSec
       const viewport = scroller.clientHeight
       if (Math.abs(position - densitySampledAt) >= viewport * DENSITY_SAMPLE_SPAN) {
         densitySampledAt = position
@@ -349,10 +338,12 @@ export function startSpeedReadingSession(
       density += (densityTarget - density) * Math.min(1, dtSec / DENSITY_SETTLE_SEC)
       const pxPerSec = (wpm / 60) / Math.max(minimumDensity, density)
       const max = Math.max(0, scroller.scrollHeight - viewport)
-      position = Math.min(max, position + pxPerSec * step.fullPaceSec)
-      scroller.scrollTop = Math.floor(position)
-      written = scroller.scrollTop
-      showFraction(Math.max(0, Math.min(0.999, position - written)))
+      if (readSec > 0) {
+        position = Math.min(max, position + pxPerSec * readSec)
+        writeScrollTop(scroller, Math.floor(position))
+        written = scroller.scrollTop
+        showFraction(Math.max(0, Math.min(0.999, position - written)))
+      }
       // Until the last line has scrolled into view: the words still below the
       // pane, at the words per minute. The page's pixels cannot say this,
       // because a long note's pane holds only a window of its blocks.
@@ -376,100 +367,63 @@ export function startSpeedReadingSession(
     if (rafId === null && !ended && needsFrames()) rafId = requestAnimationFrame(frame)
   }
 
-  const swallow = (event: KeyboardEvent) => {
-    event.preventDefault()
-    event.stopImmediatePropagation()
-  }
-
   const leave = () => {
     if (pacer) handlers.onLeave(pacer.current.words > 0 ? pacer.current.end : pacer.current.start)
   }
 
-  const onKeyDown = (event: KeyboardEvent) => {
-    if (event.isComposing || MODIFIER_KEYS.has(event.key) || isTypedIntoField(event.target)) return
-    const plain = !event.ctrlKey && !event.altKey && !event.metaKey
-    if (event.key === 'Escape') {
-      if (!event.repeat) leave()
-      return
+  const hold = () => {
+    if (held || ended) return
+    held = true
+    if (pacer) {
+      envelope = RESTING
+      timeCredit = 0
+      advance()
     }
-    const ownKey = plain && (ADVANCE_CODES.has(event.code) || event.key === 'ArrowLeft' || event.key === 'ArrowRight' || event.key === 'ArrowUp')
-    if (!ownKey) {
-      if (target.view === 'edit' && plain && editsText(event)) swallow(event)
-      return
-    }
-    swallow(event)
-    if (ADVANCE_CODES.has(event.code)) {
-      if (event.repeat || heldAdvance.has(event.code)) return
-      const wasHeld = heldAdvance.size > 0
-      heldAdvance.add(event.code)
-      if (target.view === 'edit' && !wasHeld) {
-        envelope = RESTING
-        timeCredit = 0
-        advance()
-      }
-      ensureFrames()
-      return
-    }
-    if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
-      if (event.repeat) return
-      const direction = event.key === 'ArrowRight' ? 1 : -1
-      const range = SPEED_READING_WPM_MAX - SPEED_READING_WPM_MIN
-      // The volume's feel per STEP: it crosses a hundred steps in one full
-      // travel, so a range of more steps takes proportionally longer.
-      const steps = range / SPEED_READING_WPM_STEP
-      wpmHold = { key: event.key, direction, from: wpm, plan: buildHoldRampPlan(range, holdFullTravelSec() * (steps / 100)), startMs: performance.now() }
-      const next = clampWpm(wpm + direction * SPEED_READING_WPM_STEP)
-      if (next !== wpm) {
-        wpm = next
-        publish()
-      }
-      ensureFrames()
-      return
-    }
-    if (!event.repeat) back()
+    ensureFrames()
   }
 
-  const onKeyUp = (event: KeyboardEvent) => {
-    if (heldAdvance.delete(event.code)) {
-      swallow(event)
-      if (target.view === 'edit' && heldAdvance.size === 0) timeCredit = 0
-      return
-    }
-    if (wpmHold && event.key === wpmHold.key) {
-      swallow(event)
-      wpmHold = null
-      return
-    }
-  }
-
-  const releaseAll = () => {
-    heldAdvance.clear()
-    wpmHold = null
+  const release = () => {
+    held = false
     timeCredit = 0
-    if (target.view === 'edit') envelope = RESTING
   }
 
-  const listeners: Array<[string, EventListener]> = [
-    ['keydown', onKeyDown as EventListener],
-    ['keyup', onKeyUp as EventListener],
-    ['blur', releaseAll],
-  ]
-  for (const [type, listener] of listeners) window.addEventListener(type, listener, true)
-
-  function end() {
+  const startPaceChange = (direction: -1 | 1) => {
     if (ended) return
+    const range = SPEED_READING_WPM_MAX - SPEED_READING_WPM_MIN
+    // The volume's feel per STEP: it crosses a hundred steps in one full
+    // travel, so a range of more steps takes proportionally longer.
+    const steps = range / SPEED_READING_WPM_STEP
+    wpmHold = { direction, from: wpm, plan: buildHoldRampPlan(range, holdFullTravelSec() * (steps / 100)), startMs: performance.now() }
+    const next = clampWpm(wpm + direction * SPEED_READING_WPM_STEP)
+    if (next !== wpm) {
+      wpm = next
+      publish()
+    }
+    ensureFrames()
+  }
+
+  // The pace is kept as each change of it ends, so a sweep is one write and
+  // an app closed in the middle of reading has it.
+  const endPaceChange = () => {
+    if (!wpmHold) return
+    wpmHold = null
+    const settings = getSpeedReadingSettings()
+    if (wpm !== settings[wpmKey]) commitSpeedReadingSettings({ ...settings, [wpmKey]: wpm })
+  }
+
+  const end = () => {
+    if (ended) return
+    endPaceChange()
     ended = true
-    for (const [type, listener] of listeners) window.removeEventListener(type, listener, true)
     if (rafId !== null) cancelAnimationFrame(rafId)
     rafId = null
     showFraction(0)
     for (const el of shifted) el.style.willChange = ''
     releaseScrollBehavior?.()
     setSpeedReadingDisplay(null)
-    if (wpm !== startSettings[wpmKey]) commitSpeedReadingSettings({ ...getSpeedReadingSettings(), [wpmKey]: wpm })
   }
 
   publish()
   ensureFrames()
-  return { end, leave }
+  return { hold, release, back, startPaceChange, endPaceChange, leave, end }
 }

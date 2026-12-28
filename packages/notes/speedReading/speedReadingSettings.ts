@@ -1,6 +1,6 @@
 /**
  * Speed reading: the reader's settings. The session that reads them is
- * `speedReading/speedReadingSession.ts`; this file is only the persisted
+ * `speedReadingSession.ts`; this file is only the persisted
  * shape, its ranges, its defaults and its sanitizer, kept free of the DOM so
  * the main process's `sanitizeMenu` can use the same sanitizer the renderer
  * does.

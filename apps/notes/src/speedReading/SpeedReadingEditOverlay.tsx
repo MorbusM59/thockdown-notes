@@ -20,7 +20,7 @@
  * and not the editor.
  */
 import { useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { getSpeedReadingDisplay, subscribeSpeedReadingDisplay } from './speedReadingStore'
+import { getSpeedReadingDisplay, subscribeSpeedReadingDisplay } from '@thockdown/notes/speedReading/speedReadingStore'
 
 interface SpeedReadingEditOverlayProps {
   isSectionActive: boolean

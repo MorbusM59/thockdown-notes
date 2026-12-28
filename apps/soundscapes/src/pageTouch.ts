@@ -2,10 +2,11 @@
  * A FINGER ON AN OPEN NOTE, beyond scrolling it. Read page by page, a swipe
  * to the side turns the page, and so does a tap on the right or left third of
  * the text, where a hold does what it does on the dock's buttons. A tap in
- * the middle is the full screen's. A link under the finger stays a link, and
+ * the middle is the full screen's. Speed read, a finger held on the text holds
+ * it. A link under the finger stays a link, and
  * a table wider than the page is still panned (touchScroll.ts).
  */
-import { armHold } from '@thockdown/interaction/holdTiming'
+import { armHold, HOLD_CONFIRM_MS } from '@thockdown/interaction/holdTiming'
 import { installTouchSwipe } from '@thockdown/interaction/touchScroll'
 
 /** The least sideways travel that turns a page. */
@@ -43,6 +44,7 @@ const isOnControl = (event: Event) => event.target instanceof Element && event.t
 export function installTextTaps(surface: HTMLElement, { tapSide, holdSide, tapMiddle }: TextTaps): () => void {
   let release: (() => void) | null = null
   let held = false
+  let downAt = 0
   const endHold = () => {
     release?.()
     release = null
@@ -50,6 +52,7 @@ export function installTextTaps(surface: HTMLElement, { tapSide, holdSide, tapMi
   const onDown = (event: PointerEvent) => {
     endHold()
     held = false
+    downAt = event.timeStamp
     const side = sideOf(surface, event)
     if (event.button !== 0 || !holdSide || side === null || isOnControl(event)) return
     release = armHold(() => {
@@ -59,8 +62,8 @@ export function installTextTaps(surface: HTMLElement, { tapSide, holdSide, tapMi
     })
   }
   const onClick = (event: MouseEvent) => {
-    // The click of the lift that ends a hold.
-    if (held || event.defaultPrevented || isOnControl(event)) return
+    // The click of the lift that ends a hold, whether or not anything was held for.
+    if (held || event.timeStamp - downAt >= HOLD_CONFIRM_MS || event.defaultPrevented || isOnControl(event)) return
     const side = sideOf(surface, event)
     if (side === null) tapMiddle?.()
     else tapSide?.(side)
@@ -75,5 +78,22 @@ export function installTextTaps(surface: HTMLElement, { tapSide, holdSide, tapMi
     surface.removeEventListener('pointerup', endHold)
     surface.removeEventListener('pointercancel', endHold)
     surface.removeEventListener('click', onClick)
+  }
+}
+
+/**
+ * `hold` while any finger is on `surface`, `release` once none is. By touch
+ * events, which a finger keeps through a swipe: the pointer's are cancelled
+ * when the page takes it (touchScroll.ts).
+ */
+export function installFingerHold(surface: HTMLElement, { hold, release }: { hold: () => void; release: () => void }): () => void {
+  const onLift = (event: TouchEvent) => { if (event.targetTouches.length === 0) release() }
+  surface.addEventListener('touchstart', hold, { passive: true })
+  surface.addEventListener('touchend', onLift, { passive: true })
+  surface.addEventListener('touchcancel', onLift, { passive: true })
+  return () => {
+    surface.removeEventListener('touchstart', hold)
+    surface.removeEventListener('touchend', onLift)
+    surface.removeEventListener('touchcancel', onLift)
   }
 }

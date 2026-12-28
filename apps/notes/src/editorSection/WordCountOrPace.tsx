@@ -1,6 +1,6 @@
 /**
  * The word count panel's two faces: the word count, and speed reading's pace
- * (`speedReading/speedReadingStore.ts`), in words per minute, while a session
+ * (`packages/notes/speedReading/speedReadingStore.ts`), in words per minute, while a session
  * runs in the active slot. The session holds the keyboard and Left / Right
  * change the figure, so this is where the reader sees it. The pace is a bare
  * figure: the unit is in the tooltip and the User Guide, never on screen.
@@ -10,8 +10,8 @@
  */
 
 import { useEffect, useRef, type ReactNode } from 'react'
-import { getSpeedReadingDisplay, subscribeSpeedReadingDisplay } from '../speedReading/speedReadingStore'
-import { formatClock } from '../speedReading/speedReadingPace'
+import { getSpeedReadingDisplay, subscribeSpeedReadingDisplay } from '@thockdown/notes/speedReading/speedReadingStore'
+import { formatClock } from '@thockdown/notes/speedReading/speedReadingPace'
 
 export function WordCountOrPace({ active, children }: { active: boolean; children: ReactNode }) {
   const countRef = useRef<HTMLSpanElement>(null)

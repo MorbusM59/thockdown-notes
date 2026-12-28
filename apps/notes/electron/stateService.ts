@@ -27,7 +27,7 @@ import { DEFAULT_TYPING_TRAIL_SETTINGS, sanitizeTypingTrailSettings } from '../s
 import { sanitizeVisualizerFont } from '@thockdown/visualizer/shared/visualizerFont';
 import { sanitizeVisualizer, withGridBeatOff } from '@thockdown/look/visualizer';
 import { sanitizeVisualizerPresetPreferences } from '@thockdown/visualizer/shared/visualizerPresets';
-import { sanitizeSpeedReadingSettings } from '../src/speedReading/speedReadingSettings';
+import { sanitizeSpeedReadingSettings } from '@thockdown/notes/speedReading/speedReadingSettings';
 import { DEFAULT_BEAT_SETTINGS, sanitizeBeatSettings } from '@thockdown/visualizer/shared/beatSettings';
 import { DEFAULT_TOOLTIP_SETTINGS, sanitizeTooltipSettings } from '../src/shared/tooltipSettings';
 import { FLASH_MATCHING_DEFAULT, sanitizeFlashMatching, sanitizeFlashShapePreferences } from '@thockdown/visualizer/shared/flashing';
