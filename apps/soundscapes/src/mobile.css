@@ -612,7 +612,7 @@ html[data-beat-pane] .visualizer-page > .editor-beat-pane.has-grid {
   --dock-chip: calc((100cqw - (11 * var(--toolbar-options-gap))) / 12);
   display:               grid;
   grid-template-columns: repeat(12, minmax(0, 1fr));
-  grid-template-rows:    repeat(2, var(--dock-chip));
+  grid-template-rows:    repeat(3, var(--dock-chip));
   gap:                   var(--toolbar-options-gap);
 }
 
@@ -623,13 +623,44 @@ html[data-beat-pane] .visualizer-page > .editor-beat-pane.has-grid {
   font-size: calc(var(--mobile-button-icon-size) * 0.75);
 }
 
-.mobile-app-shell .mobile-reader-dock-row > .mobile-reader-back           { grid-area: 1 / 1 / span 2 / span 2; font-size: var(--mobile-button-icon-size); }
-.mobile-app-shell .mobile-reader-dock-row > .mobile-reader-name           { grid-area: 1 / 3 / span 1 / span 8; font-size: calc(15px * var(--ui-font-scale)); }
-.mobile-app-shell .mobile-reader-dock-row > .mobile-reader-previous       { grid-area: 2 / 3 / span 1 / span 3; }
-.mobile-app-shell .mobile-reader-dock-row > .mobile-reader-font-button    { grid-area: 2 / 6 / span 1 / span 2; }
-.mobile-app-shell .mobile-reader-dock-row > .mobile-reader-next           { grid-area: 2 / 8 / span 1 / span 3; }
-.mobile-app-shell .mobile-reader-dock-row > .soundkeeper-dock-info        { grid-area: 1 / 11 / span 2 / span 2; font-size: var(--mobile-button-icon-size); }
+.mobile-app-shell .mobile-reader-dock-row > .mobile-reader-font-button    { grid-area: 1 / 1 / span 1 / span 2; }
+.mobile-app-shell .mobile-reader-dock-row > .mobile-reader-name           { grid-area: 1 / 3 / span 1 / span 10; font-size: calc(15px * var(--ui-font-scale)); }
+.mobile-app-shell .mobile-reader-dock-row > .mobile-reader-back           { grid-area: 2 / 1 / span 2 / span 2; font-size: var(--mobile-button-icon-size); }
+.mobile-app-shell .mobile-reader-dock-row > .mobile-reader-previous       { grid-area: 2 / 3 / span 2 / span 4; font-size: var(--mobile-button-icon-size); }
+.mobile-app-shell .mobile-reader-dock-row > .mobile-reader-next           { grid-area: 2 / 7 / span 2 / span 4; font-size: var(--mobile-button-icon-size); }
+.mobile-app-shell .mobile-reader-dock-row > .soundkeeper-dock-info        { grid-area: 2 / 11 / span 2 / span 2; font-size: var(--mobile-button-icon-size); }
+
+.mobile-app-shell .mobile-reader-name {
+  display:         flex;
+  align-items:     center;
+  justify-content: center;
+  gap:             var(--spacing-regular);
+  box-sizing:      border-box;
+}
 
 .mobile-reader-name > .options-dock-entry-title {
-  white-space: nowrap;
+  overflow:      hidden;
+  white-space:   nowrap;
+  text-overflow: ellipsis;
+}
+
+.mobile-note-contents {
+  display: grid;
+  gap:     var(--toolbar-options-gap);
+}
+
+.mobile-app-shell .mobile-note-contents > button {
+  display:         block;
+  width:           100%;
+  height:          auto;
+  aspect-ratio:    auto;
+  padding:         var(--spacing-regular) calc(2 * var(--spacing-regular));
+  font-size:       calc(15px * var(--ui-font-scale));
+  text-align:      left;
+  overflow-wrap:   anywhere;
+}
+
+.mobile-app-shell .mobile-note-contents > .is-section {
+  width:       calc(100% - 20px);
+  margin-left: 20px;
 }

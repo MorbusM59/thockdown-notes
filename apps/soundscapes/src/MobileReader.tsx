@@ -30,7 +30,7 @@ import { resolveAnchorSourceLine } from '@thockdown/notes/text/anchorLines'
 import '@thockdown/notes/reader/reader.css'
 import '@thockdown/notes/reader/readerFonts.css'
 import { PageScrollbar } from './PageScrollbar'
-import { followNoteLink, notePictures, notePlace, readNoteText, setNotePlace, useNotes, type OpenNote } from './noteStore'
+import { followNoteLink, installReaderPage, notePictures, notePlace, readNoteText, setNotePlace, useNotes, type OpenNote } from './noteStore'
 
 /** How long the page has stood still before the place is remembered. */
 const PLACE_REST_MS = 250
@@ -121,6 +121,17 @@ export default function MobileReader({ note, dock }: { note: OpenNote; dock: Rea
     const place = captureReaderPlace(scroller)
     if (place) setNotePlace(note.id, place)
   }, [note.id])
+
+  // What the dock's chapter steps ask of the page.
+  useEffect(() => installReaderPage({
+    rememberPlace: () => { if (scrollerRef.current) rememberPlace(scrollerRef.current) },
+    showsStartOf: (line) => {
+      const scroller = scrollerRef.current
+      const start = scroller?.querySelector(`[data-source-line="${line}"]`)
+      return !!scroller && !!start && start.getBoundingClientRect().top >= scroller.getBoundingClientRect().top - 1
+    },
+    goToPlace: () => land(() => {}),
+  }), [land, rememberPlace])
 
   const { status, textKey } = note
   useLayoutEffect(() => {

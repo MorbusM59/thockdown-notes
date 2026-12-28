@@ -13,6 +13,7 @@
  */
 import { useMemo, useSyncExternalStore } from 'react'
 import { decodeTextFile } from '@thockdown/notes/text/textFileForm'
+import { chapterAt, lastLineOfText, listChapters, type NoteChapter } from '@thockdown/notes/text/chapters'
 import { normalizeInternalText } from '@thockdown/notes/text/TextPolicy'
 import { sanitizeReaderFont, type ReaderFont } from '@thockdown/notes/reader/readerFont'
 import { sanitizeReaderPlace, START_OF_NOTE, type ReaderPlace } from '@thockdown/notes/reader/readerPlace'
@@ -28,7 +29,16 @@ export interface OpenNote {
   status: 'loading' | 'ready' | 'failed'
   /** Names the text `readNoteText` hands out: another key is another text. */
   textKey: string
+  /** The chapters of that text (chapters.ts), and which of them the reader is in. */
+  chapters: readonly NoteChapter[]
+  chapter: number
 }
+
+/** Whether there is more than one place in the note to go to by its contents. */
+export const hasChapters = (open: OpenNote): boolean => open.chapters.length > 1 || (open.chapters[0]?.sections.length ?? 0) > 0
+
+/** A note whose text is not read yet. */
+const unread = (id: string): OpenNote => ({ id, status: 'loading', textKey: '', chapters: [], chapter: 0 })
 
 export interface NotesState {
   library: NoteLibrary
@@ -75,7 +85,7 @@ const reopened = typeof storedOpen === 'string' ? findNote(noteGroups(library), 
 
 let state: NotesState = {
   library,
-  open: reopened ? { id: reopened.note.id, status: 'loading', textKey: '' } : null,
+  open: reopened ? unread(reopened.note.id) : null,
   font: sanitizeReaderFont(load(FONT_KEY)),
   reading: [],
   openGroup: reopened?.group.key ?? (library.folders.length === 1 ? library.folders[0].uri : null),
@@ -260,7 +270,8 @@ async function loadOpenNote(reopened: boolean): Promise<void> {
     if (reopened && state.open?.status === 'ready') return
   }
   texts += 1
-  publish({ open: { id, status, textKey: `${id}:${texts}` } })
+  const chapters = status === 'ready' ? listChapters(text) : []
+  publish({ open: { id, status, textKey: `${id}:${texts}`, chapters, chapter: chapterAt(chapters, notePlace(id).line) } })
 }
 
 export function openNote(id: string): void {
@@ -272,7 +283,7 @@ function show(id: string, place: string | null): void {
   if (state.open?.id === id) return
   text = ''
   linkedPlace = place
-  publish({ open: { id, status: 'loading', textKey: '' } })
+  publish({ open: unread(id) })
   void loadOpenNote(false)
 }
 
@@ -340,6 +351,50 @@ export function setNotePlace(id: string, place: ReaderPlace): void {
   if (known?.line === place.line && known.into === place.into) return
   places.set(id, place)
   store(PLACES_KEY, Object.fromEntries(places))
+  const { open } = state
+  if (open?.id !== id) return
+  const chapter = chapterAt(open.chapters, place.line)
+  if (chapter !== open.chapter) publish({ open: { ...open, chapter } })
+}
+
+/** The page of the open note while it is on screen (MobileReader.tsx). */
+export interface ReaderPage {
+  /** Remembers the place the page stands at now. */
+  rememberPlace: () => void
+  /** Whether the text of source line `line` begins on the page. */
+  showsStartOf: (line: number) => boolean
+  /** Goes to the note's place (`notePlace`). */
+  goToPlace: () => void
+}
+
+let page: ReaderPage | null = null
+
+/** The Reader hands its page over while it is mounted. Returns what takes it back. */
+export function installReaderPage(shown: ReaderPage): () => void {
+  page = shown
+  return () => { if (page === shown) page = null }
+}
+
+/** Puts the reader at the start of source line `line` of the open note, on its page or for when it is next shown. */
+export function goToLine(line: number): void {
+  if (!state.open) return
+  setNotePlace(state.open.id, { line, into: 0 })
+  page?.goToPlace()
+}
+
+/** To the next chapter, past the last one to the note's end; or back to the start of this one, and from its first page to the one before. */
+export function stepChapter(direction: 1 | -1): void {
+  if (state.open?.status !== 'ready') return
+  page?.rememberPlace()
+  const { id, chapters, chapter } = state.open
+  if (chapters.length === 0) return
+  if (direction === 1) {
+    goToLine(chapters[chapter + 1]?.line ?? lastLineOfText(text))
+    return
+  }
+  const { line } = chapters[chapter]
+  const onFirstPage = page ? page.showsStartOf(line) : notePlace(id).line === line
+  goToLine(chapters[onFirstPage ? Math.max(0, chapter - 1) : chapter].line)
 }
 
 export const setReaderFont = (change: Partial<ReaderFont>): void => publish({ font: { ...state.font, ...change } })

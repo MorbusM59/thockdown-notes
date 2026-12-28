@@ -88,8 +88,8 @@ import { usePublishLayoutScene } from '@thockdown/visualizer/shared/publishLayou
 import { lookTextureRequests, useLookTextures } from '@thockdown/look/textures/useLookTextures'
 import { InfoDock, DockInfoButton } from '@thockdown/visualizer/soundkeeper/InfoDock'
 import { DashboardHelp } from './DashboardHelp'
-import { NotesHelp, NotesList, NotesListDock, ReaderDock } from './NotesTab'
-import { leaveNote, refreshNotes, reloadOpenNote, useNotes } from './noteStore'
+import { NoteContents, NotesHelp, NotesList, NotesListDock, ReaderDock } from './NotesTab'
+import { hasChapters, leaveNote, refreshNotes, reloadOpenNote, useNotes } from './noteStore'
 import { useInfoTarget } from '@thockdown/visualizer/soundkeeper/infoTarget'
 import { DashboardDock, type PlayPresetRow, DashboardSets, DashboardSoundscapes, DockInfoRow, CountdownDock } from '@thockdown/visualizer/soundkeeper/Dashboard'
 import type { DockChoice } from '@thockdown/visualizer/soundkeeper/dockPieces'
@@ -303,7 +303,10 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
   // whenever the tab comes to be seen: nothing watches the files meanwhile.
   const openedNote = useNotes().open
   const notesHelp = tab === 'notes' && infoOpen
-  const readNote = tab === 'notes' && !infoOpen ? openedNote : null
+  // The open note's contents take the place of its text.
+  const [contentsOpen, setContentsOpen] = useState(false)
+  if (contentsOpen && !(openedNote && hasChapters(openedNote))) setContentsOpen(false)
+  const readNote = tab === 'notes' && !infoOpen && !contentsOpen ? openedNote : null
   const [readerFontOpen, setReaderFontOpen] = useState(false)
   if (readerFontOpen && openedNote === null) setReaderFontOpen(false)
   useEffect(() => {
@@ -452,6 +455,7 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
     : editingTags ? closeSongTags
     : readNote && readerFontOpen ? () => setReaderFontOpen(false)
     : readNote ? leaveNote
+    : tab === 'notes' && contentsOpen ? () => setContentsOpen(false)
     : scheduleShown && editingEntryId !== null ? () => setEditingEntryId(null)
     : dockPresetsOpen && tab === 'dashboard' ? () => setDockFolds({ presets: false })
     : dockBottomOpen && tab === 'dashboard' ? () => setDockFolds({ bottom: 'playback' })
@@ -1022,7 +1026,7 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
                     />
                   )
                   : tab === 'notes' ? (openedNote
-                    ? <ReaderDock fontOpen={readerFontOpen} onFontToggle={() => setReaderFontOpen((current) => !current)} info={infoOpen} onInfo={toggleInfo} />
+                    ? <ReaderDock contentsOpen={contentsOpen && !infoOpen} onContentsToggle={() => { setInfoOpen(false); setContentsOpen((current) => !(current && !infoOpen)) }} fontOpen={readerFontOpen} onFontToggle={() => setReaderFontOpen((current) => !current)} info={infoOpen} onInfo={toggleInfo} />
                     : <NotesListDock info={infoOpen} onInfo={toggleInfo} />)
                   : tab === 'soundstages' ? <SoundstagesDock preferences={soundstages} onChange={setSoundstages} trailing={<DockInfoButton active={false} onToggle={toggleInfo} />} />
                   : tab === 'visualizer' ? <PresetDock kind={VISUALIZER_PRESET_KIND} list={visualizerState.presets} onChange={setVisualizerPresets} pickKind="visualizer" resetTo={NEUTRAL_VISUALIZER_PRESET} trailing={<DockInfoButton active={false} onToggle={toggleInfo} />} />
@@ -1083,7 +1087,7 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
               >
               <div className="options-content sidebar-options-content mobile-tab-content">
                 {dashboardHelp ? <DashboardHelp layoutFace={layoutFace} stageFace={stageFace} playMode={playMode} /> : null}
-                {tab === 'notes' ? (notesHelp ? <NotesHelp /> : <NotesList scrollerRef={pageScrollerRef} />) : null}
+                {tab === 'notes' ? (notesHelp ? <NotesHelp /> : contentsOpen ? <NoteContents onPick={() => setContentsOpen(false)} /> : <NotesList scrollerRef={pageScrollerRef} />) : null}
                 {tab === 'dashboard' && !infoOpen && !editingTags && dashboardPage === 'songs' ? (
                   <PoolSongList
                     covered={display.visualizer}

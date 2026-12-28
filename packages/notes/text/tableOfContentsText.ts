@@ -131,6 +131,15 @@ export function computeHeadingAnchors(sourceText: string): HeadingAnchor[] {
   return headings
 }
 
+/** Every heading of the text, its title included, in document order. */
+export function listHeadings(sourceText: string): Pick<HeadingAnchor, 'level' | 'label' | 'lineIndex'>[] {
+  const headings: Pick<HeadingAnchor, 'level' | 'label' | 'lineIndex'>[] = []
+  scanHeadingAnchors(normalizeInternalText(sourceText).split('\n'), -1, (lineIndex, level, label) => {
+    headings.push({ level, label, lineIndex })
+  })
+  return headings
+}
+
 /** 0-indexed source line of the heading whose derived anchor id matches `anchorId`, or null if none does -- the automatic-anchor counterpart to `findAnchorDefinitionLine`. */
 export function findHeadingAnchorLine(sourceText: string, anchorId: string): number | null {
   const heading = computeHeadingAnchors(sourceText).find((candidate) => candidate.anchorId === anchorId)

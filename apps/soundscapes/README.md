@@ -355,6 +355,12 @@ app, and a folder counts as one.
   `noteLibrary.ts` find them. A file picked by itself has nothing beside it,
   since Android gives access to that file alone. After a link, the back
   gesture returns to the note it was in.
+- A book is one file, and its CHAPTERS are its headings
+  (`packages/notes/text/chapters.ts`, over the heading scan the desktop's
+  generated Table of Contents uses). The dock names the one the reader is in;
+  a tap on it lists them in place of the text (`NoteContents`), and a hold on
+  previous or next goes between them (`noteStore.ts`'s `stepChapter`). Both
+  only move the note's place, so they work whether its page is mounted or not.
 - `noteFiles.ts` is what a platform must supply; `nativeNotes.ts` and
   `NotesPlugin.java` supply it here.
 - `node apps/notes/scripts/perf/verifyPhoneNotes.mjs` works the whole tab with

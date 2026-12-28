@@ -27,6 +27,7 @@ function installFiles() {
   }
   const texts = {
     'long.md': long.join('\n'),
+    'book.md': ['# The book', '', 'By nobody.', '', ...Array.from({ length: 6 }, (_, c) => [`## Chapter ${c + 1}`, '', ...Array.from({ length: 30 }, (_, i) => [`Chapter ${c + 1}, paragraph ${i + 1}: ${words}.`, '', ...(i === 14 ? [`### Section ${c + 1}`, ''] : [])]).flat()]).flat()].join('\n'),
     'short.md': '# Short\n\nA short note with **bold** text.\n\n- [ ] open\n- [x] done\n\n```js\nconst wide = "a line of code that is a good deal wider than the page of a phone is, so it pans";\n```\n\n![A plan](images/Plan.svg)\n\n![Gone](images/gone.png)\n\n[The middle of the long note](long.md#middle) and [a lost note](lost.md)\n',
     'sub/plan.txt': 'A plan in a subfolder.',
   }
@@ -38,7 +39,7 @@ function installFiles() {
     release: async (uri) => { (window.__released ??= []).push(uri) },
     pictureSrc: (_source, document) => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="120" height="80" id="${document}"><rect width="120" height="80" fill="teal"/></svg>`)}`,
     list: async (_uri, folders) => (folders.length === 0 ? [null] : folders).map((folder) => folder === null
-      ? { folders: [{ id: 'sub', name: 'sub' }, { id: 'hidden', name: '.trash' }, { id: 'images', name: 'images' }], files: [{ id: 'long.md', name: 'long.md' }, { id: 'short.md', name: 'short.md' }, { id: 'pic', name: 'picture.png' }] }
+      ? { folders: [{ id: 'sub', name: 'sub' }, { id: 'hidden', name: '.trash' }, { id: 'images', name: 'images' }], files: [{ id: 'book.md', name: 'book.md' }, { id: 'long.md', name: 'long.md' }, { id: 'short.md', name: 'short.md' }, { id: 'pic', name: 'picture.png' }] }
       : folder === 'images' ? { folders: [], files: [{ id: 'plan', name: 'plan.svg' }] } : { folders: [], files: [{ id: 'sub/plan.txt', name: 'plan.txt' }] }),
     read: async (_source, document) => new TextEncoder().encode(document === null ? 'A single file.' : window.__texts[document]),
   }
@@ -101,7 +102,7 @@ try {
   await settle(800)
   await shot('2-list')
   const titles = (await page.locator('.mobile-tab-content .options-curve-rows:not(.windowed-rows-probe *) .options-music-song-title').allTextContents()).filter((text) => text !== 'Probe')
-  check('the folder lists its notes, and nothing hidden or of another kind', titles.sort().join() === 'long,plan,short', titles.join())
+  check('the folder lists its notes, and nothing hidden or of another kind', titles.sort().join() === 'book,long,plan,short', titles.join())
 
   await button('Add files').tap()
   await settle(600)
@@ -230,6 +231,44 @@ try {
   await settle(1000)
   check('and again the note, at its place', await centered('Changed'), JSON.stringify(await halfway()))
 
+  // The chapters of a book too long to be mounted whole.
+  await button('Back to the list').tap()
+  await settle(600)
+  await openFromList('book')
+  const name = page.locator('.mobile-reader-name')
+  const contents = page.locator('.mobile-note-contents button')
+  check('the dock names the chapter the reader is in', (await name.textContent()) === 'The book', await name.textContent())
+  const hold = async (label) => {
+    const box = await button(label).boundingBox()
+    const at = { x: box.x + box.width / 2, y: box.y + box.height / 2 }
+    await drag(at, at, { steps: 1, restMs: 600 })
+    await settle(700)
+  }
+  const stands = async (text) => (await topText()).text.startsWith(text) && await name.textContent()
+  await hold('Next note')
+  check('a hold on next goes to the next chapter', await stands('Chapter 1') === 'Chapter 1', `${JSON.stringify(await topText())} ${await name.textContent()}`)
+  await name.tap()
+  await settle(700)
+  await shot('14-contents')
+  check('the contents list the chapters, and the sections of this one', (await contents.allTextContents()).join() === 'The book,Chapter 1,Section 1,Chapter 2,Chapter 3,Chapter 4,Chapter 5,Chapter 6', (await contents.allTextContents()).join())
+  await contents.filter({ hasText: 'Chapter 5' }).tap()
+  await settle(1500)
+  check('a tap in the contents goes there', await stands('Chapter 5') === 'Chapter 5', `${JSON.stringify(await topText())} ${await name.textContent()}`)
+  await shot('15-chapter')
+  await drag({ x: 200, y: 600 }, { x: 200, y: 150 }, { steps: 5, stepMs: 8 })
+  await settle(2500)
+  await drag({ x: 200, y: 600 }, { x: 200, y: 150 }, { steps: 5, stepMs: 8 })
+  await settle(2500)
+  await hold('Previous note')
+  check('a hold on previous goes to the start of the chapter', await stands('Chapter 5') === 'Chapter 5', `${JSON.stringify(await topText())} ${await name.textContent()}`)
+  await hold('Previous note')
+  check('and from there to the chapter before', await stands('Chapter 4') === 'Chapter 4', `${JSON.stringify(await topText())} ${await name.textContent()}`)
+  await hold('Next note')
+  await hold('Next note')
+  await hold('Next note')
+  const ending = await scroller.evaluate((pane) => pane.scrollHeight - pane.clientHeight - pane.scrollTop)
+  check('and past the last chapter to the end of the note', Math.abs(ending) < 2 && await name.textContent() === 'Chapter 6', `${ending} ${await name.textContent()}`)
+
   await button('Back to the list').tap()
   await settle(600)
   await openFromList('short')
@@ -252,7 +291,7 @@ try {
   await page.locator('.mobile-reader-dock [role=alert]').tap()
   await page.locator('.mobile-reader a', { hasText: 'The middle of the long note' }).tap()
   await settle(1800)
-  check('a link opens the note beside it, at the place it names', (await page.locator('.mobile-reader-name').textContent()) === 'long' && (await halfway()).text.startsWith('Changed') && (await halfway()).at >= 0 && (await halfway()).at < 1, JSON.stringify(await halfway()))
+  check('a link opens the note beside it, at the place it names', (await page.locator('.mobile-reader-name').textContent()) === 'Changed here' && (await halfway()).text.startsWith('Changed') && (await halfway()).at >= 0 && (await halfway()).at < 1, JSON.stringify(await halfway()))
 
   await button('Back to the list').tap()
   await settle(700)
