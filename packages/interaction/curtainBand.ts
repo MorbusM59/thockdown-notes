@@ -105,9 +105,13 @@ export function wrapPath(path: ReadonlyArray<{ atMs: number; px: number }>, tile
     let from = path[i]
     const to = path[i + 1]
     const down = to.px > from.px
+    // The tile the strip is on for the piece that starts here, in the direction
+    // it goes. Counted on from there, never read back off a crossing: a whole
+    // number of tiles divided by the tile's height can come out just short of
+    // that number, and the next piece would then start where this one did, for ever.
+    let tile = down ? Math.floor(from.px / tilePx) + 1 : Math.ceil(from.px / tilePx)
     for (;;) {
-      // The tile the strip is on for the piece that starts here, in the direction it goes.
-      const base = down ? (Math.floor(from.px / tilePx) + 1) * tilePx : Math.ceil(from.px / tilePx) * tilePx
+      const base = tile * tilePx
       const edge = down ? base : base - tilePx
       const crosses = down ? to.px > edge : to.px < edge
       const end = crosses
@@ -116,6 +120,7 @@ export function wrapPath(path: ReadonlyArray<{ atMs: number; px: number }>, tile
       out.push({ atMs: from.atMs, px: from.px - base }, { atMs: end.atMs, px: end.px - base })
       if (!crosses) break
       from = end
+      tile += down ? 1 : -1
     }
   }
   return out

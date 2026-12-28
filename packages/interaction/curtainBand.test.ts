@@ -26,4 +26,19 @@ describe('the path of a strip that stands in for a taller band', () => {
       for (let i = 1; i < points.length; i += 1) expect(points[i].atMs).toBeGreaterThanOrEqual(points[i - 1].atMs)
     })
   }
+
+  // Tile heights that are no whole number of pixels, as a reader's font and
+  // spacing make them: some of their multiples divide back to just under or
+  // over a whole number, which once kept a crossing from ever being passed.
+  it('passes every tile, whatever the height of one', () => {
+    for (let linePx = 8; linePx <= 60; linePx += 0.1) {
+      const tilePx = 97 * linePx
+      for (const direction of [1, -1]) {
+        const points = wrapPath([{ atMs: 0, px: -direction * 30.5 * tilePx }, { atMs: 1000, px: direction * 30.5 * tilePx }], tilePx)
+        expect(points.length).toBeLessThanOrEqual(2 * 63)
+        expect(points[points.length - 1].atMs).toBe(1000)
+        for (const { px } of points) expect(Math.abs(px + tilePx / 2)).toBeLessThanOrEqual(tilePx / 2 + 1e-6)
+      }
+    }
+  })
 })
