@@ -269,6 +269,93 @@ try {
   const ending = await scroller.evaluate((pane) => pane.scrollHeight - pane.clientHeight - pane.scrollTop)
   check('and past the last chapter to the end of the note', Math.abs(ending) < 2 && await name.textContent() === 'Chapter 6', `${ending} ${await name.textContent()}`)
 
+  // Page by page.
+  await name.tap()
+  await settle(600)
+  await contents.filter({ hasText: 'Chapter 2' }).tap()
+  await settle(1200)
+  await button('Page by page').tap()
+  await settle(700)
+  await shot('16-paged')
+  /** The lines the page shows, named by their paragraph and place in it, and whether one is cut by its edge. */
+  const pageLines = () => scroller.evaluate((pane) => {
+    const box = pane.getBoundingClientRect()
+    const inset = /inset\(([^)]*)\)/.exec(pane.style.clipPath)?.[1].split(' ').map(parseFloat) ?? [0, 0, 0]
+    const [top, bottom] = [box.top + inset[0], box.bottom - inset[2]]
+    const lines = []
+    let cut = 0
+    for (const block of pane.querySelectorAll('p, h1, h2, h3')) {
+      const range = document.createRange()
+      range.selectNodeContents(block)
+      const rows = [...new Set([...range.getClientRects()].map((rect) => `${rect.top}|${rect.bottom}`))].map((row) => row.split('|').map(Number))
+      rows.forEach(([from, to], index) => {
+        const middle = (from + to) / 2
+        if (middle < top || middle > bottom) return
+        lines.push(`${block.textContent.slice(0, 26)}#${index}/${rows.length}`)
+        if (from < top - 1 || to > bottom + 1) cut += 1
+      })
+    }
+    return { lines, cut, first: lines[0] }
+  })
+  let shown = await pageLines()
+  check('page by page starts at the chapter', shown.first?.startsWith('Chapter 2#0'), shown.first)
+  const read = [...shown.lines]
+  let cuts = shown.cut
+  let pages = 1
+  const middlePages = [shown.first]
+  while (pages < 25 && await name.textContent() === 'Chapter 2') {
+    await button('Next page').tap()
+    await settle(420)
+    shown = await pageLines()
+    read.push(...shown.lines)
+    cuts += shown.cut
+    middlePages.push(shown.first)
+    pages += 1
+  }
+  // Every line once and in order: a line's successor is the next of its paragraph, or the first of another.
+  const broken = read.filter((line, index) => {
+    if (index === 0) return false
+    const [, at] = line.match(/#(\d+)\//)
+    const [, before, of] = read[index - 1].match(/#(\d+)\/(\d+)/)
+    return Number(at) === 0 ? Number(before) !== Number(of) - 1 : Number(at) !== Number(before) + 1
+  })
+  check('its pages show every line once, and none cut', broken.length === 0 && new Set(read).size === read.length && cuts === 0 && read.filter((line) => /^Chapter 2, paragraph/.test(line) && line.includes('#0/')).length === 30, `${pages} pages, ${cuts} cut, ${read.length - new Set(read).size} twice, broken at ${broken.slice(0, 3).join(' and ')}`)
+  check('and the next chapter starts a page', shown.first?.startsWith('Chapter 3#0') && await name.textContent() === 'Chapter 3', shown.first)
+  await shot('17-paged-next')
+  for (let i = 0; i < 2; i += 1) { await button('Previous page').tap(); await settle(420) }
+  check('turning back shows the pages turned from', (await pageLines()).first === middlePages[pages - 3], `${(await pageLines()).first} for ${middlePages[pages - 3]}`)
+  const here = (await pageLines()).first
+  await drag({ x: 300, y: 400 }, { x: 120, y: 410 }, { steps: 5 })
+  await settle(420)
+  check('a swipe to the left turns to the next page', (await pageLines()).first === middlePages[pages - 2], (await pageLines()).first)
+  await page.touchscreen.tap(40, 400)
+  await settle(420)
+  check('a tap on the left turns back', (await pageLines()).first === here, (await pageLines()).first)
+  await page.touchscreen.tap(190, 400)
+  await settle(420)
+  check('and one in the middle turns nothing', (await pageLines()).first === here, (await pageLines()).first)
+  await drag({ x: 300, y: 400 }, { x: 300, y: 400 }, { steps: 1, restMs: 600 })
+  await settle(700)
+  check('a hold on the right goes to the next chapter', (await pageLines()).first?.startsWith('Chapter 3#0'), (await pageLines()).first)
+  await setSize(22)
+  await settle(1200)
+  shown = await pageLines()
+  check('another size cuts the page anew where the reader was', shown.first?.startsWith('Chapter 3#0') && shown.cut === 0, `${shown.first}, ${shown.cut} cut`)
+  await setSize(16)
+  await settle(900)
+  await page.touchscreen.tap(rail.x + rail.width / 2, rail.y + rail.height * 0.99)
+  await settle(3000)
+  for (let i = 0; i < 8; i += 1) { await button('Next page').tap(); await settle(300) }
+  shown = await pageLines()
+  check('the last page ends with the note, and next is dimmed', shown.lines.at(-1)?.startsWith('Chapter 6, paragraph 30') && shown.cut === 0 && (await button('Next page').getAttribute('class')).includes('is-dimmed'), `${shown.lines.at(-1)}, ${shown.cut} cut`)
+  await shot('18-paged-last')
+  await start()
+  await scroller.waitFor()
+  await settle(1500)
+  check('the page is still there after the app was closed', (await pageLines()).first === shown.first, `${(await pageLines()).first} for ${shown.first}`)
+  await button('Page by page').tap()
+  await settle()
+
   await button('Back to the list').tap()
   await settle(600)
   await openFromList('short')
@@ -291,7 +378,7 @@ try {
   await page.locator('.mobile-reader-dock [role=alert]').tap()
   await page.locator('.mobile-reader a', { hasText: 'The middle of the long note' }).tap()
   await settle(1800)
-  check('a link opens the note beside it, at the place it names', (await page.locator('.mobile-reader-name').textContent()) === 'Changed here' && (await halfway()).text.startsWith('Changed') && (await halfway()).at >= 0 && (await halfway()).at < 1, JSON.stringify(await halfway()))
+  check('a link opens the note beside it, at the place it names', (await page.locator('.mobile-reader-name').textContent()) === 'Halfway here' && (await halfway()).text.startsWith('Halfway') && (await halfway()).at >= 0 && (await halfway()).at < 1, JSON.stringify(await halfway()))
 
   await button('Back to the list').tap()
   await settle(700)

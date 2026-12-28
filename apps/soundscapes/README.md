@@ -361,6 +361,11 @@ app, and a folder counts as one.
   a tap on it lists them in place of the text (`NoteContents`), and a hold on
   previous or next goes between them (`noteStore.ts`'s `stepChapter`). Both
   only move the note's place, so they work whether its page is mounted or not.
+- PAGE BY PAGE (`packages/notes/reader/readerPages.ts`, switched on here
+  alone) is the same scrolled pane standing still at a line's top, with what
+  has no room for a whole line left out by a `clip-path`. A page is worked out
+  when it is shown, from where it starts; there are no page numbers, since a
+  book is never laid out whole. `pageTouch.ts` is its fingers.
 - `noteFiles.ts` is what a platform must supply; `nativeNotes.ts` and
   `NotesPlugin.java` supply it here.
 - `node apps/notes/scripts/perf/verifyPhoneNotes.mjs` works the whole tab with

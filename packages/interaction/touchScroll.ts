@@ -159,6 +159,8 @@ export function installTouchSwipe(surface: HTMLElement, handlers: SwipeHandlers 
 
   const onDown = (event: PointerEvent) => {
     if (event.pointerType !== 'touch') return
+    // The click of an earlier swipe has come or will not: this finger's is its own.
+    swallowClickUntil = 0
     const target = event.target as Element | null
     if (!event.isPrimary || !target || !surface.contains(target)) {
       touch = null

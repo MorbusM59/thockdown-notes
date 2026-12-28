@@ -13,7 +13,7 @@ import { DockInfoButton } from '@thockdown/visualizer/soundkeeper/InfoDock'
 import { DEFAULT_READER_FONT, readerFontControls } from '@thockdown/notes/reader/readerFont'
 import { HelpSection } from './HelpSection'
 import { findNote, SINGLE_FILES, type NoteEntry, type NoteGroup } from './noteLibrary'
-import { addNoteFiles, addNoteFolder, closeNote, dismissNotesNotice, goToLine, hasChapters, openNote, removeNoteGroup, setOpenNoteGroup, setReaderFont, stepChapter, useNoteGroups, useNotes } from './noteStore'
+import { addNoteFiles, addNoteFolder, closeNote, dismissNotesNotice, goToLine, hasChapters, openNote, removeNoteGroup, setOpenNoteGroup, setPaged, setReaderFont, stepChapter, turnPage, useNoteGroups, useNotes } from './noteStore'
 
 // ---- The list ----
 
@@ -186,18 +186,18 @@ export function NoteContents({ onPick }: { onPick: () => void }) {
 }
 
 export function ReaderDock({ contentsOpen, onContentsToggle, fontOpen, onFontToggle, info, onInfo }: { contentsOpen: boolean; onContentsToggle: () => void; fontOpen: boolean; onFontToggle: () => void; info: boolean; onInfo: () => void }) {
-  const { open, font } = useNotes()
+  const { open, font, paged, pageEdges } = useNotes()
   const groups = useNoteGroups()
   const found = open ? findNote(groups, open.id) : null
   const title = found?.note.title ?? ''
-  const step = (to: NoteEntry | null | undefined, direction: 1 | -1, className: string, icon: string, label: string) => (
+  const step = (to: NoteEntry | null | undefined, hasPage: boolean | undefined, direction: 1 | -1, className: string, icon: string, label: string) => (
     <TapHoldButton
       hold="confirm"
       className={className}
       active={false}
-      dimmed={!to}
-      label={`${to ? `${label} note: ${to.title}` : `${label} note`}. Hold: ${label.toLowerCase()} chapter`}
-      onTap={() => { if (to) openNote(to.id) }}
+      dimmed={paged ? !hasPage : !to}
+      label={`${paged ? `${label} page` : to ? `${label} note: ${to.title}` : `${label} note`}. Hold: ${label.toLowerCase()} chapter`}
+      onTap={() => { if (paged) turnPage(direction); else if (to) openNote(to.id) }}
       onHold={() => stepChapter(direction)}
     >
       <span className={`fa-solid ${icon}`} aria-hidden="true" />
@@ -224,8 +224,11 @@ export function ReaderDock({ contentsOpen, onContentsToggle, fontOpen, onFontTog
         <button type="button" className={`${CHIP} mobile-reader-back`} aria-label="Back to the list" onClick={closeNote}>
           <span className="fa-solid fa-list" aria-hidden="true" />
         </button>
-        {step(found?.previous, -1, 'mobile-reader-previous', 'fa-chevron-left', 'Previous')}
-        {step(found?.next, 1, 'mobile-reader-next', 'fa-chevron-right', 'Next')}
+        {step(found?.previous, pageEdges?.hasPrevious, -1, 'mobile-reader-previous', 'fa-chevron-left', 'Previous')}
+        <button type="button" className={`${CHIP} mobile-reader-paged${paged ? ' is-active' : ''}`} aria-label="Page by page" aria-pressed={paged} onClick={() => setPaged(!paged)}>
+          <span className="fa-solid fa-book-open" aria-hidden="true" />
+        </button>
+        {step(found?.next, pageEdges?.hasNext, 1, 'mobile-reader-next', 'fa-chevron-right', 'Next')}
         <DockInfoButton active={info} onToggle={onInfo} />
       </div>
     </div>
@@ -248,6 +251,7 @@ export function NotesHelp() {
       ['fa-list', 'Back to the list', '***Tap:*** Closes the note. It opens again where you left it. The back gesture does the same, or returns to the note whose link you followed.'],
       ['fa-bars-staggered', 'Contents', 'Shows the chapter you are in. ***Tap:*** Lists the chapters, which are the note\'s headings, and the sections of this one. Tap one to go there. A note without chapters shows its title here.'],
       ['fa-chevron-left', 'Previous and next', '***Tap:*** Opens the note before or after this one in its folder. ***Hold:*** Goes to the next chapter, or back to the start of this one, and from there to the one before.'],
+      ['fa-book-open', 'Page by page', '***Tap:*** Shows the note a page at a time instead of scrolling it. Previous and next then turn the pages. So does a swipe to the side, or a tap on the left or right third of the text; a hold there moves by chapter. The scrollbar still works.'],
       ['fa-font', 'Reader font', '***Tap:*** Shows the fonts, and the size, spacing and line height of the text. Tap again to hide them.'],
       ['fa-link', 'Pictures and links', 'A note in a folder you added shows the pictures in that folder, and its links to other notes there open them. A file added by itself has neither, because Android gives access to that file alone.'],
     ]} />

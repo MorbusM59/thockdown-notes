@@ -23,14 +23,16 @@ import { createPreviewMarkdownComponents, createPreviewSearchHighlightRehypePlug
 import { readPreviewLineHeightPx } from '@thockdown/notes/reader/previewBlockGeometry'
 import { createPreviewSettleGate } from '@thockdown/notes/reader/previewSettleGate'
 import { readerFontStyle } from '@thockdown/notes/reader/readerFont'
+import { createReaderPages, type ReaderPages } from '@thockdown/notes/reader/readerPages'
 import { captureReaderPlace, distanceToReaderPlace, RESTORE_OFFSET_LINES } from '@thockdown/notes/reader/readerPlace'
 import { readReaderBridgeStyle, prewarmScrollBridge, registerScrollBridge, type ScrollBridgeSurface } from '@thockdown/notes/reader/scrollBridge'
 import { useReaderPane, type PreviewScrollToSourceLineFn, type ReaderPane } from '@thockdown/notes/reader/useReaderPane'
 import { resolveAnchorSourceLine } from '@thockdown/notes/text/anchorLines'
 import '@thockdown/notes/reader/reader.css'
 import '@thockdown/notes/reader/readerFonts.css'
+import { installPageTouch } from './pageTouch'
 import { PageScrollbar } from './PageScrollbar'
-import { followNoteLink, installReaderPage, notePictures, notePlace, readNoteText, setNotePlace, useNotes, type OpenNote } from './noteStore'
+import { followNoteLink, installReaderPage, notePictures, notePlace, readNoteText, setNotePlace, setPageEdges, stepChapter, turnPage, useNotes, type OpenNote } from './noteStore'
 
 /** How long the page has stood still before the place is remembered. */
 const PLACE_REST_MS = 250
@@ -39,13 +41,15 @@ const PLACE_REST_MS = 250
 const NO_HIGHLIGHTS = createPreviewSearchHighlightRehypePlugin('', { caseSensitive: false, wholeWord: false })
 
 export default function MobileReader({ note, dock }: { note: OpenNote; dock: ReactNode }) {
-  const { font } = useNotes()
+  const { font, paged } = useNotes()
   const frameRef = useRef<HTMLDivElement | null>(null)
   const scrollerRef = useRef<HTMLDivElement | null>(null)
   const textureRef = useRef<HTMLDivElement | null>(null)
   const positionRef = useRef<DocumentPosition | null>(null)
   const scrollToLineRef = useRef<PreviewScrollToSourceLineFn | null>(null)
   const paneRef = useRef<ReaderPane | null>(null)
+  /** Whether the page shows the text at the reader's place, so that where it stands says where they are. */
+  const landedRef = useRef(false)
 
   const [gate] = useState(() => createPreviewSettleGate({
     getContainer: () => scrollerRef.current,
@@ -68,6 +72,11 @@ export default function MobileReader({ note, dock }: { note: OpenNote; dock: Rea
     openFile: (path, anchorId) => { if (followNoteLink(path, anchorId)) goTo(anchorId) },
   }))
 
+  const pagesRef = useRef<ReaderPages | null>(null)
+  const [notifyCommit] = useState(() => () => {
+    gate.notifyCommit()
+    if (landedRef.current) pagesRef.current?.refresh()
+  })
   const pane = useReaderPane({
     activeNoteId: note.id,
     isPreviewMode: true,
@@ -80,15 +89,13 @@ export default function MobileReader({ note, dock }: { note: OpenNote; dock: Rea
     previewDocumentPositionRef: positionRef,
     noteSizeThresholdBlocks: DEFAULT_CONTINUOUS_DOCUMENT_MAX_BLOCKS,
     forceCharacterScrollbarThumb: false,
-    onPreviewCommitted: gate.notifyCommit,
+    onPreviewCommitted: notifyCommit,
     isPreviewSettleHolding: gate.isHolding,
   })
   paneRef.current = pane
 
   // ---- Where the reader is ----
 
-  /** Whether the page shows the text at the reader's place, so that where it stands says where they are. */
-  const landedRef = useRef(false)
   const landingRef = useRef<AbortController | null>(null)
 
   const land = useCallback((onLanded: () => void) => {
@@ -105,6 +112,7 @@ export default function MobileReader({ note, dock }: { note: OpenNote; dock: Rea
       const distance = distanceToReaderPlace(scroller, place)
       if (distance !== null && Math.abs(distance) >= 1) scroller.scrollTop += distance
       landedRef.current = true
+      pagesRef.current?.settle()
       onLanded()
     }
     const accepted = readNoteText().trim() !== '' && scrollToLineRef.current?.(place.line, {
@@ -131,6 +139,7 @@ export default function MobileReader({ note, dock }: { note: OpenNote; dock: Rea
       return !!scroller && !!start && start.getBoundingClientRect().top >= scroller.getBoundingClientRect().top - 1
     },
     goToPlace: () => land(() => {}),
+    turn: (direction) => pagesRef.current?.turn(direction),
   }), [land, rememberPlace])
 
   const { status, textKey } = note
@@ -164,7 +173,10 @@ export default function MobileReader({ note, dock }: { note: OpenNote; dock: Rea
     const onHidden = () => { if (document.visibilityState === 'hidden') rememberPlace(scroller) }
     let width = scroller.clientWidth
     const observer = new ResizeObserver(() => {
-      if (scroller.clientWidth === width) return
+      if (scroller.clientWidth === width) {
+        if (landedRef.current) pagesRef.current?.refresh()
+        return
+      }
       width = scroller.clientWidth
       landAgain()
     })
@@ -188,7 +200,6 @@ export default function MobileReader({ note, dock }: { note: OpenNote; dock: Rea
     const scroller = scrollerRef.current
     const frame = frameRef.current
     if (!scroller || !frame) return undefined
-    const stopTouch = installTouchScroll(scroller, { isAtDocumentEdge: (direction) => positionRef.current?.isAtDocumentEdge?.(direction) ?? true })
     const bridge: ScrollBridgeSurface = {
       host: frame,
       isComposited: true,
@@ -207,9 +218,38 @@ export default function MobileReader({ note, dock }: { note: OpenNote; dock: Rea
     return () => {
       stopFollowing()
       stopBridge()
-      stopTouch()
     }
   }, [])
+
+  // A finger scrolls the text, or turns its pages.
+  const { chapters } = note
+  const chapterLinesRef = useRef<ReadonlySet<number>>(new Set())
+  chapterLinesRef.current = useMemo(() => new Set(chapters.map(({ line }) => line)), [chapters])
+  useLayoutEffect(() => {
+    const scroller = scrollerRef.current
+    if (!scroller) return undefined
+    const isAtDocumentEdge = (direction: -1 | 1) => positionRef.current?.isAtDocumentEdge?.(direction) ?? true
+    if (!paged) return installTouchScroll(scroller, { isAtDocumentEdge })
+    const pages = createReaderPages({
+      scroller,
+      isAtDocumentEdge,
+      chapterLines: () => chapterLinesRef.current,
+      readOffset: () => positionRef.current?.readContinuousScrollOffsetPx?.() ?? scroller.scrollTop,
+      onPage: setPageEdges,
+    })
+    pagesRef.current = pages
+    if (landedRef.current) pages.settle()
+    const stopTouch = installPageTouch(scroller, { turn: turnPage, hold: stepChapter })
+    // A picture that has only now arrived moves the lines below it.
+    scroller.addEventListener('load', pages.refresh, true)
+    return () => {
+      scroller.removeEventListener('load', pages.refresh, true)
+      stopTouch()
+      pages.stop()
+      pagesRef.current = null
+      setPageEdges(null)
+    }
+  }, [paged])
 
   // The stand-in text of a long journey, drawn before one needs it.
   useEffect(() => {
@@ -231,7 +271,7 @@ export default function MobileReader({ note, dock }: { note: OpenNote; dock: Rea
   const scrolledDocument = useMemo(() => ({ positionRef, layoutKey: `${textKey}|${layoutKey}` }), [textKey, layoutKey])
   return (
     <SidebarFrame panelMode={false} dock={dock} scrollbar={<PageScrollbar scrollerRef={scrollerRef} document={scrolledDocument} />}>
-      <div className="mobile-reader">
+      <div className={`mobile-reader${paged ? ' is-paged' : ''}`}>
         <div ref={frameRef} className="render-container">
           <div ref={textureRef} className="markdown-preview-texture" />
           <div className="reader-text-layer">

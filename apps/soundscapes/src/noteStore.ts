@@ -16,6 +16,7 @@ import { decodeTextFile } from '@thockdown/notes/text/textFileForm'
 import { chapterAt, lastLineOfText, listChapters, type NoteChapter } from '@thockdown/notes/text/chapters'
 import { normalizeInternalText } from '@thockdown/notes/text/TextPolicy'
 import { sanitizeReaderFont, type ReaderFont } from '@thockdown/notes/reader/readerFont'
+import type { PageEdges } from '@thockdown/notes/reader/readerPages'
 import { sanitizeReaderPlace, START_OF_NOTE, type ReaderPlace } from '@thockdown/notes/reader/readerPlace'
 import { reportActionFailure } from '@thockdown/interaction/actionFailures'
 import type { NoteSurroundings } from '@thockdown/notes/reader/besideNote'
@@ -44,6 +45,9 @@ export interface NotesState {
   library: NoteLibrary
   open: OpenNote | null
   font: ReaderFont
+  /** Whether notes are read page by page rather than scrolled, and which pages there are to turn to (null while none is shown). */
+  paged: boolean
+  pageEdges: PageEdges | null
   /** The picked folders being read for the first time. */
   reading: readonly string[]
   /** The group unfolded in the list, which its dock acts on (`NoteGroup.key`). */
@@ -56,6 +60,7 @@ const LIBRARY_KEY = 'thockdown:notes'
 const PLACES_KEY = 'thockdown:note-places'
 const OPEN_KEY = 'thockdown:open-note'
 const FONT_KEY = 'thockdown:reader-font'
+const PAGED_KEY = 'thockdown:reader-paged'
 
 function load(key: string): unknown {
   try {
@@ -87,6 +92,8 @@ let state: NotesState = {
   library,
   open: reopened ? unread(reopened.note.id) : null,
   font: sanitizeReaderFont(load(FONT_KEY)),
+  paged: load(PAGED_KEY) === true,
+  pageEdges: null,
   reading: [],
   openGroup: reopened?.group.key ?? (library.folders.length === 1 ? library.folders[0].uri : null),
   notice: null,
@@ -100,6 +107,7 @@ function publish(change: Partial<NotesState>): void {
   if (state.library !== before.library) store(LIBRARY_KEY, state.library)
   if (state.open?.id !== before.open?.id) store(OPEN_KEY, state.open?.id ?? null)
   if (state.font !== before.font) store(FONT_KEY, state.font)
+  if (state.paged !== before.paged) store(PAGED_KEY, state.paged)
   for (const listener of listeners) listener()
 }
 
@@ -365,6 +373,8 @@ export interface ReaderPage {
   showsStartOf: (line: number) => boolean
   /** Goes to the note's place (`notePlace`). */
   goToPlace: () => void
+  /** Turns to the next page or the one before, page by page. */
+  turn: (direction: 1 | -1) => void
 }
 
 let page: ReaderPage | null = null
@@ -395,6 +405,16 @@ export function stepChapter(direction: 1 | -1): void {
   const { line } = chapters[chapter]
   const onFirstPage = page ? page.showsStartOf(line) : notePlace(id).line === line
   goToLine(chapters[onFirstPage ? Math.max(0, chapter - 1) : chapter].line)
+}
+
+export const turnPage = (direction: 1 | -1): void => page?.turn(direction)
+
+export const setPaged = (paged: boolean): void => publish({ paged })
+
+export function setPageEdges(pageEdges: PageEdges | null): void {
+  const known = state.pageEdges
+  if (known?.hasPrevious === pageEdges?.hasPrevious && known?.hasNext === pageEdges?.hasNext) return
+  publish({ pageEdges })
 }
 
 export const setReaderFont = (change: Partial<ReaderFont>): void => publish({ font: { ...state.font, ...change } })

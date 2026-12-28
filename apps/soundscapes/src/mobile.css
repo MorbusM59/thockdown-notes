@@ -549,6 +549,13 @@ html[data-beat-pane] .visualizer-page > .editor-beat-pane.has-grid {
   display: none;
 }
 
+/* Room below a last page shorter than the screen (readerPages.ts). */
+.mobile-reader.is-paged .markdown-preview::after {
+  content: '';
+  display: block;
+  height:  var(--reader-page-tail, 0);
+}
+
 /* A table or code block wider than the page is panned sideways by the
    browser; up and down stays the page's (sidewaysBox.ts). */
 .mobile-app-shell .mobile-reader :is(.markdown-table-box, pre),
@@ -626,8 +633,9 @@ html[data-beat-pane] .visualizer-page > .editor-beat-pane.has-grid {
 .mobile-app-shell .mobile-reader-dock-row > .mobile-reader-font-button    { grid-area: 1 / 1 / span 1 / span 2; }
 .mobile-app-shell .mobile-reader-dock-row > .mobile-reader-name           { grid-area: 1 / 3 / span 1 / span 10; font-size: calc(15px * var(--ui-font-scale)); }
 .mobile-app-shell .mobile-reader-dock-row > .mobile-reader-back           { grid-area: 2 / 1 / span 2 / span 2; font-size: var(--mobile-button-icon-size); }
-.mobile-app-shell .mobile-reader-dock-row > .mobile-reader-previous       { grid-area: 2 / 3 / span 2 / span 4; font-size: var(--mobile-button-icon-size); }
-.mobile-app-shell .mobile-reader-dock-row > .mobile-reader-next           { grid-area: 2 / 7 / span 2 / span 4; font-size: var(--mobile-button-icon-size); }
+.mobile-app-shell .mobile-reader-dock-row > .mobile-reader-previous       { grid-area: 2 / 3 / span 2 / span 3; font-size: var(--mobile-button-icon-size); }
+.mobile-app-shell .mobile-reader-dock-row > .mobile-reader-paged          { grid-area: 2 / 6 / span 2 / span 2; }
+.mobile-app-shell .mobile-reader-dock-row > .mobile-reader-next           { grid-area: 2 / 8 / span 2 / span 3; font-size: var(--mobile-button-icon-size); }
 .mobile-app-shell .mobile-reader-dock-row > .soundkeeper-dock-info        { grid-area: 2 / 11 / span 2 / span 2; font-size: var(--mobile-button-icon-size); }
 
 .mobile-app-shell .mobile-reader-name {
