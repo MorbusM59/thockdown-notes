@@ -8515,6 +8515,7 @@ function App() {
                             onSoundscapeVolume={(volume) => setSoundscapePreferences((current) => ({ ...current, masterVolume: volume }))}
                             schedule={schedule.enabled}
                             scheduleHeard={scheduleRunHeard}
+                            onScheduleOpen={() => handleViewModeButtonClick('schedules')}
                             onScheduleToggle={() => setSchedule((current) => ({ ...current, enabled: !current.enabled }))}
                           />
                         )}

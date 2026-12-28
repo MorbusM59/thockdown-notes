@@ -175,9 +175,11 @@ pause always silences -- pausing the schedule's run makes it regular mode,
 paused on that soundscape; a run's start ends a paused regular mode (a
 forgotten pause must not silence tomorrow's run) but never a playing one.
 A stop hands over within ten seconds, or fades out over two with no run in
-progress (the schedule's own changes take a minute). The schedule's button toggles it and carries the picked-up dashed
-frame while what is heard is the schedule's -- from the moment of the
-hand-over, while the old soundscape is still fading; the notification says "Playing", "Paused" or "Scheduled until
+progress (the schedule's own changes take a minute). A tap on the schedule's
+button opens the schedule, a page of the dashboard; a hold toggles it. Its icon
+is dimmed while the schedule is off and glows while what is heard is the
+schedule's, from the moment of the hand-over, while the old soundscape is still
+fading; the notification says "Playing", "Paused" or "Scheduled until
 07:30".
 
 The page drives regular mode while it runs: the engine's playback

@@ -146,7 +146,7 @@ import { LOOP_03 } from '@thockdown/visualizer/beat/beatLoops'
 import { createNativeBeatLoopPlayer } from './nativeBeatLoop'
 import { useSelectorReorder } from '@thockdown/interaction/useSelectorReorder'
 import { PoolSongList } from '@thockdown/visualizer/library/PoolSongList'
-import { readDashboardPage, readDockFolds, setDockFolds, showDashboardPage, subscribeDashboardPage } from '@thockdown/visualizer/soundkeeper/dashboardPage'
+import { readDashboardPage, readDockFolds, setDockFolds, showDashboardPage, subscribeDashboardPage, toggleDashboardPage } from '@thockdown/visualizer/soundkeeper/dashboardPage'
 import { phonePlayPresets } from './playPresets'
 import { OutputPicker } from '@thockdown/visualizer/soundkeeper/OutputPicker'
 import { PoolTagPicker, SongTagEditor } from '@thockdown/visualizer/library/SongTagsPage'
@@ -285,6 +285,16 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
   const closeVisualizer = useCallback(() => setVisualizerOpen(false), [])
   // The tab shown (MobileTabs.tsx), remembered across launches.
   const [tab, setTab] = useState<MobileTab>(loadTab)
+  // The SCHEDULE's entries, a page of the dashboard that its dock's schedule
+  // button opens, and the one open for editing, whose dock takes the
+  // dashboard's place. Leaving the page closes the entry, so that coming back
+  // does not start its audition.
+  const scheduleShown = tab === 'dashboard' && dashboardPage === 'schedule'
+  const [editingEntryId, setEditingEntryId] = useState<string | null>(null)
+  useEffect(() => { if (!scheduleShown) setEditingEntryId(null) }, [scheduleShown])
+  // Info on the dashboard explains its dock, in place of its page; on the
+  // schedule it explains the control touched, as on every other tab.
+  const dashboardHelp = tab === 'dashboard' && infoOpen && !scheduleShown
   const editingSoundscapes = tab === 'soundscapes' && !questOpen && !visualizerOpen && hydrated
   const { editorSoundscape, changeEditorSoundscape } = useSoundscapeEditor(editingSoundscapes, preferences, setPreferences)
   // Dragging a soundscape to reorder it, as on the desktop: a finger held
@@ -397,11 +407,12 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
   }, [])
   // The system's back gesture steps back through what is up, and leaves the
   // app only from the dashboard: ThockQuest steps back through its own folds and
-  // pages and then closes (MobileQuest.tsx); otherwise the info dock closes first, then an icon picker,
-  // then the dock's play presets, then its layout or soundstage row, then a
+  // pages and then closes (MobileQuest.tsx); otherwise the info dock closes
+  // first, then an icon picker, then a schedule entry open for editing, then
+  // the dock's play presets, then its layout or soundstage row, then a
   // dashboard page other than the song list, then any other tab returns to
-  // the dashboard. The visualizer, over it
-  // all, takes the gesture itself. One effect decides it, so the gesture is
+  // the dashboard. The visualizer, over it all, takes the gesture itself. One
+  // effect decides it, so the gesture is
   // taken or released once per change of what it would do.
   const editingTags = songTagsId !== null && !infoOpen && (tab === 'dashboard' || tab === 'songs')
   const pickingIcon = iconPick !== null
@@ -411,6 +422,7 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
     : infoOpen ? () => setInfoOpen(false)
     : pickingIcon ? closeIconPick
     : editingTags ? closeSongTags
+    : scheduleShown && editingEntryId !== null ? () => setEditingEntryId(null)
     : dockPresetsOpen && tab === 'dashboard' ? () => setDockFolds({ presets: false })
     : dockBottomOpen && tab === 'dashboard' ? () => setDockFolds({ bottom: 'playback' })
     : dashboardPage !== 'songs' && tab === 'dashboard' ? () => showDashboardPage('songs')
@@ -468,8 +480,6 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
   // The daily schedule (schedule.ts). Its events are worked out here and
   // handed to the native session, which runs them with or without this page.
   const [schedule, setSchedule] = useState<Schedule>(() => loadSchedule(soundscapePresets(preferences)))
-  // The schedule entry docked for editing (its name and delete), if any.
-  const [editingEntryId, setEditingEntryId] = useState<string | null>(null)
   // What the schedule holds and whether it is on, apart from its volumes and times (restingWrite.ts).
   const scheduleChosen = [schedule.enabled, ...schedule.entries.map((entry) => `${entry.id}:${entry.presetId}:${entry.setId}:${entry.stageId}`)].join(' ')
   useEffect(() => restingWrites.saveSchedule(scheduleChosen, () => saveSchedule(schedule)), [scheduleChosen, schedule])
@@ -541,7 +551,7 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
   // THE AUDITION: the entry docked for editing is heard as it would play
   // (the session's audition), and every edit of it at once; closing the dock
   // brings back what was heard before.
-  const auditioned = tab === 'schedules' && editingEntryId !== null
+  const auditioned = scheduleShown && editingEntryId !== null
     ? schedule.entries.find((entry) => entry.id === editingEntryId) ?? null
     : null
   const auditionPreset = auditioned?.presetId == null ? null : presets.find((preset) => preset.id === auditioned.presetId) ?? null
@@ -927,7 +937,8 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
   // clock re-renders the dock alone rather than this whole app.
   const renderDock = (timeLeftMs: number) => {
     const timeLeft = timeLeftMs >= 0 ? `(${remainingText(timeLeftMs)})` : null
-    return tab === 'dashboard' ? (
+    return scheduleShown && editingEntryId !== null ? <ScheduleDock schedule={schedule} editingId={editingEntryId} soundstages={soundstages} onChange={setSchedule} onEdit={setEditingEntryId} trailing={<DockInfoButton active={false} onToggle={toggleInfo} />} />
+                  : tab === 'dashboard' ? (
                     <DashboardDock
                       page={dashboardPage}
                       timer={timer}
@@ -946,6 +957,7 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
                       onSoundscapeVolume={(volume) => setPreferences((current) => ({ ...current, masterVolume: volume }))}
                       schedule={schedule.enabled}
                       scheduleHeard={source === 'schedule'}
+                      onScheduleOpen={() => toggleDashboardPage('schedule')}
                       onScheduleToggle={() => { void toggleSchedule() }}
                       phone={{
                         covered: display.visualizer,
@@ -979,7 +991,6 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
                       trailing={<DockInfoButton active={false} onToggle={toggleInfo} />}
                     />
                   )
-                  : tab === 'schedules' && editingEntryId !== null ? <ScheduleDock schedule={schedule} editingId={editingEntryId} soundstages={soundstages} onChange={setSchedule} onEdit={setEditingEntryId} trailing={<DockInfoButton active={false} onToggle={toggleInfo} />} />
                   : tab === 'soundstages' ? <SoundstagesDock preferences={soundstages} onChange={setSoundstages} trailing={<DockInfoButton active={false} onToggle={toggleInfo} />} />
                   : tab === 'visualizer' ? <PresetDock kind={VISUALIZER_PRESET_KIND} list={visualizerState.presets} onChange={setVisualizerPresets} pickKind="visualizer" resetTo={NEUTRAL_VISUALIZER_PRESET} trailing={<DockInfoButton active={false} onToggle={toggleInfo} />} />
                   : null
@@ -1025,12 +1036,12 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
                 // in the dock's own last row, and a tab with no dock gets a
                 // row holding it alone; the info dock replaces the dock.
                 dock={<div className="sidebar-plain-dock">
-                  <CountdownDock countdown={countdown} covered={display.visualizer} render={(timeLeftMs) => infoOpen && tab !== 'dashboard' ? <InfoDock target={infoTarget} onClose={toggleInfo} /> : renderDock(timeLeftMs) ?? <DockInfoRow active={false} onToggle={toggleInfo} />} />
+                  <CountdownDock countdown={countdown} covered={display.visualizer} render={(timeLeftMs) => infoOpen && !dashboardHelp ? <InfoDock target={infoTarget} onClose={toggleInfo} /> : renderDock(timeLeftMs) ?? <DockInfoRow active={false} onToggle={toggleInfo} />} />
                 </div>}
                 scrollbar={<PageScrollbar scrollerRef={pageScrollerRef} />}
               >
               <div className="options-content sidebar-options-content mobile-tab-content">
-                {tab === 'dashboard' && infoOpen ? <DashboardHelp layoutFace={layoutFace} stageFace={stageFace} playMode={playMode} /> : null}
+                {dashboardHelp ? <DashboardHelp layoutFace={layoutFace} stageFace={stageFace} playMode={playMode} /> : null}
                 {tab === 'dashboard' && !infoOpen && !editingTags && dashboardPage === 'songs' ? (
                   <PoolSongList
                     covered={display.visualizer}
@@ -1070,7 +1081,7 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
                   onChange={changeEditorSoundscape}
                   presetReorder={presetReorder}
                 />) : null}
-                {tab === 'schedules' ? (<>
+                {scheduleShown ? (
                 <ScheduleRows
                   schedule={schedule}
                   presets={presets}
@@ -1079,7 +1090,7 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
                   editingId={editingEntryId}
                   onEdit={setEditingEntryId}
                 />
-                </>) : null}
+                ) : null}
                 {tab === 'visualizer' ? <>
                 <OptionsFixedSection heading="Presets" iconClass="fa-star">
                   <PresetGrid kind={VISUALIZER_PRESET_KIND} list={visualizerState.presets} onChange={setVisualizerPresets} idPrefix="visualizer-preset" label="Visualizer presets" plural="a visualizer preset" />

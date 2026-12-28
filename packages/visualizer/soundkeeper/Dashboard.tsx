@@ -466,7 +466,7 @@ function CountdownFace({ ms }: { ms: number }) {
   )
 }
 
-export function DashboardDock({ page, onOpenPool, timeLeftMs, timer, onTimerToggle, stageChoices, phone, playPresets, soundscape, soundscapeHeard, onSoundscapeTransport, onPause, soundscapeChannel, onSoundscapeChannel, soundscapeVolume, onSoundscapeVolume, schedule, scheduleHeard, onScheduleToggle, visualizer }: {
+export function DashboardDock({ page, onOpenPool, timeLeftMs, timer, onTimerToggle, stageChoices, phone, playPresets, soundscape, soundscapeHeard, onSoundscapeTransport, onPause, soundscapeChannel, onSoundscapeChannel, soundscapeVolume, onSoundscapeVolume, schedule, scheduleHeard, onScheduleOpen, onScheduleToggle, visualizer }: {
   /** The dashboard's page (dashboardPage.ts), which the buttons opening one show as pressed. */
   page: DashboardPage
   onOpenPool: (songId: number | null) => void
@@ -493,6 +493,8 @@ export function DashboardDock({ page, onOpenPool, timeLeftMs, timer, onTimerTogg
   /** The schedule is on; it plays now (it is what is heard). */
   schedule: boolean
   scheduleHeard: boolean
+  /** Shows the schedule's entries: the phone's dashboard page, the desktop's Schedules section. */
+  onScheduleOpen: () => void
   onScheduleToggle: () => void
   /** Regular mode, and whether a soundscape is heard (the listener's or the schedule's). */
   soundscape: RegularMode
@@ -571,15 +573,13 @@ export function DashboardDock({ page, onOpenPool, timeLeftMs, timer, onTimerTogg
     <TapHoldButton
       hold="confirm"
       style={phone ? DOCK.leadUpper : at(2, 2)}
-      active={scheduleHeard}
+      active={page === 'schedule'}
       dimmed={!schedule}
-      label={scheduleHeard
-        ? 'Schedule playing: tap or hold to switch it off'
-        : `Schedule ${schedule ? 'on' : 'off'}: hold to switch it ${schedule ? 'off' : 'on'}`}
-      onTap={() => { if (scheduleHeard) onScheduleToggle() }}
+      label={`Schedule ${scheduleHeard ? 'playing' : schedule ? 'on' : 'off'}: tap to ${page === 'schedule' ? 'close' : 'open'} it, hold to switch it ${schedule ? 'off' : 'on'}`}
+      onTap={onScheduleOpen}
       onHold={onScheduleToggle}
     >
-      <span className="fa-solid fa-clock" aria-hidden="true" />
+      <span className={`fa-solid fa-clock${scheduleHeard ? ' soundkeeper-dock-playing' : ''}`} aria-hidden="true" />
     </TapHoldButton>
   )
   const outputButton = (

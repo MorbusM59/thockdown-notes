@@ -60,6 +60,12 @@
   font-size:    var(--soundkeeper-dock-icon-size, var(--btn-large-icon-size));
 }
 
+/* The schedule button's icon while a scheduled run plays: lit as a checked
+   box is in a note, in the layout's own color for one. */
+.soundkeeper-dock-playing {
+  text-shadow: 0 0 2px #fff, 0 0 8px var(--markdown-checked-color);
+}
+
 .soundkeeper-preset-face {
   position:              absolute;
   inset:                 var(--spacing-regular);
