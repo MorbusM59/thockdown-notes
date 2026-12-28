@@ -522,6 +522,9 @@ export function useReaderPane({
   // that forbids a direct reference. Null on a continuous document.
   const previewWindowApiRef = useRef<PreviewWindowApi | null>(null)
 
+  // `smoothScrollToChar`, for the same reason and in the same way.
+  const smoothScrollToCharRef = useRef<(charOffset: number) => unknown>(() => null)
+
   const parkedLandingRef = useRef<{ sourceLine: number; opts: NonNullable<Parameters<PreviewScrollToSourceLineFn>[1]> } | null>(null)
 
   const scrollPreviewToSourceLine = useCallback<PreviewScrollToSourceLineFn>((sourceLine, opts) => {
@@ -660,8 +663,16 @@ export function useReaderPane({
           // normally already been restored straight onto this block anyway
           // (activateNote's overrideSourceAnchorLine), so this resolves to no
           // movement at all rather than a travel across the document.
-          const measurement = continuousMeasurementsRef.current.find((entry) => entry.index === index)
-          if (measurement) scrollPreviewTo(measurement.start, instant ? 'auto' : 'smooth')
+          if (previewWindowApiRef.current) {
+            // Windowed: the block may not be mounted, so it is travelled to by
+            // its place in the source, which carries the window along.
+            const charOffset = blockCharOffsetsRef.current?.[index]
+            if (instant) scrollPreviewToSourceLine(sourceLine)
+            else if (charOffset !== undefined) smoothScrollToCharRef.current(charOffset)
+          } else {
+            const measurement = continuousMeasurementsRef.current.find((entry) => entry.index === index)
+            if (measurement) scrollPreviewTo(measurement.start, instant ? 'auto' : 'smooth')
+          }
         }
       }
 
@@ -713,7 +724,7 @@ export function useReaderPane({
     } else {
       attemptScroll(30)
     }
-  }, [scrollPreviewTo, previewScrollRef])
+  }, [scrollPreviewTo, scrollPreviewToSourceLine, previewScrollRef])
 
   // Scrolls to a manual `[Anchor Text](#anchor-id)` definition, rendered as
   // an inert `.note-anchor-marker` span carrying the id verbatim.
@@ -1149,6 +1160,7 @@ export function useReaderPane({
     if (offset === null) return null
     return scrollToNonQuantizedSmooth(scroller, offset)
   }, [previewScrollRef, readBlockMeasurements, isWindowed, previewWindow.api])
+  smoothScrollToCharRef.current = smoothScrollToChar
 
   /**
    * A jump to a character the split has not delivered yet. The track speaks
@@ -1157,7 +1169,7 @@ export function useReaderPane({
    * the last delivered block instead would be landing somewhere else. It is
    * parked, like a source-line landing, and released by the instalment that
    * covers it -- a wait on the blocks, not a retry. At most one: a newer jump
-   * replaces it, and the reader scrolling by wheel or key drops it, so a
+   * replaces it, and the reader scrolling by wheel, key or finger drops it, so a
    * parked target never yanks a reader who has moved on.
    */
   const parkedCharRef = useRef<number | null>(null)
@@ -1173,9 +1185,12 @@ export function useReaderPane({
     const drop = () => { parkedCharRef.current = null }
     window.addEventListener('wheel', drop, { capture: true, passive: true })
     window.addEventListener('keydown', drop, { capture: true })
+    // A press on the scrollbar parks its own target after this has dropped the last.
+    window.addEventListener('pointerdown', drop, { capture: true })
     return () => {
       window.removeEventListener('wheel', drop, { capture: true })
       window.removeEventListener('keydown', drop, { capture: true })
+      window.removeEventListener('pointerdown', drop, { capture: true })
     }
   }, [])
   useLayoutEffect(() => {

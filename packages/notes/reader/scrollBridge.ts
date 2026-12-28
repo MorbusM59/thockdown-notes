@@ -2,7 +2,7 @@
 // with a tile of spoof text in the note's own typography
 // (scrollBridgeTexture.ts), for the edit and render views.
 
-import { drawBridgeTile, sampleDocumentLineRhythm } from './scrollBridgeTexture'
+import { drawBridgeTile, measureAverageCharWidthPx, sampleDocumentLineRhythm } from './scrollBridgeTexture'
 import { registerScrollCurtain } from '@thockdown/interaction/scrollCurtain'
 
 export interface ScrollBridgeStyle {
@@ -98,4 +98,38 @@ export function registerScrollBridge(scroller: HTMLElement, surface: ScrollBridg
       }
     },
   })
+}
+
+/** The Reader's `readStyle`, for either app: how the text of the pane `scroller` is set now. Null while it cannot be measured. */
+export function readReaderBridgeStyle(scroller: HTMLElement, text: string): ScrollBridgeStyle | null {
+  // Measured from a rendered paragraph, not from the scroller. The scroller
+  // carries the reader's font-size setting, but the markdown styles size
+  // actual body text off it -- measured at 16px/25.6px on the scroller
+  // against 12.8px/20.48px on a real paragraph, which drew a bridge a quarter
+  // too big and immediately obvious against the document either side of it.
+  const paragraph = scroller.querySelector('p')
+  const style = window.getComputedStyle(paragraph ?? scroller)
+  const scrollerStyle = window.getComputedStyle(scroller)
+  const fontPx = parseFloat(style.fontSize)
+  const lineHeightPx = parseFloat(style.lineHeight)
+  if (!(fontPx > 0) || !(lineHeightPx > 0)) return null
+
+  // Padding stays the scroller's: it is what insets the text from the pane's
+  // edge, and a paragraph has none of its own.
+  const paddingLeftPx = parseFloat(scrollerStyle.paddingLeft) || 0
+  const paddingRightPx = parseFloat(scrollerStyle.paddingRight) || 0
+  const averageCharWidthPx = measureAverageCharWidthPx(fontPx, style.fontFamily)
+  if (!averageCharWidthPx) return null
+
+  const usableWidthPx = Math.max(1, scroller.clientWidth - paddingLeftPx - paddingRightPx)
+  return {
+    text,
+    charsPerLine: Math.max(1, Math.round(usableWidthPx / averageCharWidthPx)),
+    lineHeightPx,
+    fontPx,
+    fontFamily: style.fontFamily,
+    color: style.color,
+    paddingLeftPx,
+    paddingRightPx,
+  }
 }

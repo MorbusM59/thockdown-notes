@@ -15,7 +15,7 @@ export interface PreviewAnchorCandidate<T> {
  * must land on.
  *
  * `referenceOffsetPx` is the line this measurement is taken at, and it must
- * be the same one a restore lands on (EditRestoreMath's RESTORE_OFFSET_LINES,
+ * be the same one a restore lands on (readerPlace.ts's RESTORE_OFFSET_LINES,
  * in pixels). Reading at the container's top edge while restores land one
  * line-height below it makes every mode switch shift by that difference, and
  * a round trip walk.

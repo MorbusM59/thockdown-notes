@@ -1,5 +1,5 @@
 // The curtain that covers the cut in a long journey, for any pane: a note's
-// edit and render views (apps/notes/src/scroll/scrollBridge.ts draws their tile
+// edit and render views (packages/notes/reader/scrollBridge.ts draws their tile
 // from the note's typography) and the song lists
 // (packages/visualizer/library/songListCurtain.ts draws theirs from the
 // list's own rows).

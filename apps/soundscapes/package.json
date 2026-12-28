@@ -14,6 +14,7 @@
     "@thockdown/audio": "*",
     "@thockdown/interaction": "*",
     "@thockdown/look": "*",
+    "@thockdown/notes": "*",
     "@thockdown/soundscape": "*",
     "@thockdown/visualizer": "*",
     "react": "^18.2.0",

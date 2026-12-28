@@ -13,6 +13,10 @@ import { installPressTracking } from '@thockdown/interaction/pressTracking'
 import { installTexturePorts } from '@thockdown/look/textures/textureStore'
 import { phoneTextureCache } from './textureCache'
 import { installAudioRoute } from './audioRoute'
+import { installNativeNotes } from './nativeNotes'
+import { installWebLinkOpener } from '@thockdown/notes/reader/webLinks'
+import { setRemoteImageRefusal } from '@thockdown/notes/images/remoteImages'
+import { openAboutLink } from './about'
 // The shared packages' styles: the soundscape panel is the desktop panel
 // unchanged, and each package carries the rules for what it renders.
 import './app.css'
@@ -39,6 +43,11 @@ installAudioRoute()
 installMixPorts({ log: logPlayback })
 // mouse-default: focus suppression, which only the mousedown default controls
 window.addEventListener('mousedown', keepFocusOnPress, { capture: true })
+// The notes: their files through Android's pickers, web links in the browser,
+// and no picture from the web, as the app has no network permission.
+installNativeNotes()
+installWebLinkOpener(openAboutLink)
+setRemoteImageRefusal('Pictures from the web are not shown')
 
 // Adopt changes made with the page closed before its effects publish stored defaults.
 function mount(car: CarSettings) {

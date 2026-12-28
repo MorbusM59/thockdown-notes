@@ -335,6 +335,25 @@ timer preview, the ten-second timeout and phone synchronization.
   desktop) and opened with the system file picker. Not the share sheet,
   which only hands a file to another app.
 
+## Notes
+The Notes tab lists the `.md` and `.txt` files of the folders and files the
+listener picked, hidden folders passed over, and opens one in the Reader the
+desktop's render view uses (`MobileReader.tsx`, over
+`packages/notes/reader/useReaderPane.tsx`). Nothing is copied: a note is read
+from its file when it is opened and again whenever the app comes back to the
+tab, and only where the reader is in it is stored. A pick asks for reading AND
+writing at once, so that editing, when it comes, does not ask for every folder
+again; nothing is written yet. The permissions are kept by `DocumentGrants`,
+the one owner of them, beside the music's: Android keeps at most 512 for an
+app, and a folder counts as one.
+
+- `noteLibrary.ts` is the list (pure), `noteStore.ts` the state, `NotesTab.tsx`
+  the list, the docks and the help.
+- `noteFiles.ts` is what a platform must supply; `nativeNotes.ts` and
+  `NotesPlugin.java` supply it here.
+- `node apps/notes/scripts/perf/verifyPhoneNotes.mjs` works the whole tab with
+  fingers in a browser, over files of its own.
+
 ## Help
 The help button (Master row, third) puts the page in HELP MODE: under every
 subsection heading, one button-tile spanning the grid explains the controls

@@ -88,6 +88,8 @@ import { usePublishLayoutScene } from '@thockdown/visualizer/shared/publishLayou
 import { lookTextureRequests, useLookTextures } from '@thockdown/look/textures/useLookTextures'
 import { InfoDock, DockInfoButton } from '@thockdown/visualizer/soundkeeper/InfoDock'
 import { DashboardHelp } from './DashboardHelp'
+import { NotesHelp, NotesList, NotesListDock, ReaderDock } from './NotesTab'
+import { closeNote, refreshNotes, reloadOpenNote, useNotes } from './noteStore'
 import { useInfoTarget } from '@thockdown/visualizer/soundkeeper/infoTarget'
 import { DashboardDock, type PlayPresetRow, DashboardSets, DashboardSoundscapes, DockInfoRow, CountdownDock } from '@thockdown/visualizer/soundkeeper/Dashboard'
 import type { DockChoice } from '@thockdown/visualizer/soundkeeper/dockPieces'
@@ -109,6 +111,9 @@ import '@thockdown/visualizer/visualizer/visualizer.css'
 // has drawn and gone idle, so opening it later finds it already loaded.
 const loadVisualizerPage = () => import('./VisualizerPage')
 const MobileQuest = lazy(() => import('./MobileQuest'))
+// The Reader, with its fonts and the Markdown parser: fetched when the Notes tab first shows.
+const loadMobileReader = () => import('./MobileReader')
+const MobileReader = lazy(loadMobileReader)
 const VisualizerPage = lazy(() => loadVisualizerPage().then((module) => ({ default: module.VisualizerPage })))
 const idle = window.requestIdleCallback ?? ((run: () => void) => window.setTimeout(run, 1000))
 idle(() => { void loadVisualizerPage() })
@@ -245,8 +250,6 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
   const [clipProgress, setClipProgress] = useState<number | null>(null)
   const [clipMinutes, setClipMinutes] = useState(loadClipMinutes)
   const pageScrollerRef = useRef<HTMLDivElement | null>(null)
-  // A finger scrolls the page wherever it is not given to a control (touchScroll.ts).
-  useEffect(() => (pageScrollerRef.current ? installTouchScroll(pageScrollerRef.current) : undefined), [])
   // The ICON PICKER (iconPick.ts, the desktop's store): opened from a dock's
   // mark (the edited soundscape's, the open song set's, the active
   // soundstage's), it replaces the tab's page while it is open. Not
@@ -295,6 +298,30 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
   // Info on the dashboard explains its dock, in place of its page; on the
   // schedule it explains the control touched, as on every other tab.
   const dashboardHelp = tab === 'dashboard' && infoOpen && !scheduleShown
+  // THE NOTES TAB (NotesTab.tsx): its list, or the note open from it, in the
+  // Reader's own frame. What was picked, and the open note, are read again
+  // whenever the tab comes to be seen: nothing watches the files meanwhile.
+  const openedNote = useNotes().open
+  const notesHelp = tab === 'notes' && infoOpen
+  const readNote = tab === 'notes' && !infoOpen ? openedNote : null
+  const [readerFontOpen, setReaderFontOpen] = useState(false)
+  if (readerFontOpen && openedNote === null) setReaderFontOpen(false)
+  useEffect(() => {
+    if (tab !== 'notes') return undefined
+    void loadMobileReader()
+    const readAgain = () => {
+      if (document.visibilityState !== 'visible') return
+      refreshNotes()
+      reloadOpenNote()
+    }
+    readAgain()
+    document.addEventListener('visibilitychange', readAgain)
+    return () => document.removeEventListener('visibilitychange', readAgain)
+  }, [tab])
+  // A finger scrolls the page wherever it is not given to a control
+  // (touchScroll.ts). An open note scrolls in its own frame, in this one's place.
+  const pageShown = readNote === null
+  useEffect(() => (pageShown && pageScrollerRef.current ? installTouchScroll(pageScrollerRef.current) : undefined), [pageShown])
   const editingSoundscapes = tab === 'soundscapes' && !questOpen && !visualizerOpen && hydrated
   const { editorSoundscape, changeEditorSoundscape } = useSoundscapeEditor(editingSoundscapes, preferences, setPreferences)
   // Dragging a soundscape to reorder it, as on the desktop: a finger held
@@ -408,7 +435,8 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
   // The system's back gesture steps back through what is up, and leaves the
   // app only from the dashboard: ThockQuest steps back through its own folds and
   // pages and then closes (MobileQuest.tsx); otherwise the info dock closes
-  // first, then an icon picker, then a schedule entry open for editing, then
+  // first, then an icon picker, then the open note's font controls and the
+  // note itself, then a schedule entry open for editing, then
   // the dock's play presets, then its layout or soundstage row, then a
   // dashboard page other than the song list, then any other tab returns to
   // the dashboard. The visualizer, over it all, takes the gesture itself. One
@@ -422,6 +450,8 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
     : infoOpen ? () => setInfoOpen(false)
     : pickingIcon ? closeIconPick
     : editingTags ? closeSongTags
+    : readNote && readerFontOpen ? () => setReaderFontOpen(false)
+    : readNote ? closeNote
     : scheduleShown && editingEntryId !== null ? () => setEditingEntryId(null)
     : dockPresetsOpen && tab === 'dashboard' ? () => setDockFolds({ presets: false })
     : dockBottomOpen && tab === 'dashboard' ? () => setDockFolds({ bottom: 'playback' })
@@ -991,10 +1021,24 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
                       trailing={<DockInfoButton active={false} onToggle={toggleInfo} />}
                     />
                   )
+                  : tab === 'notes' ? (openedNote
+                    ? <ReaderDock fontOpen={readerFontOpen} onFontToggle={() => setReaderFontOpen((current) => !current)} info={infoOpen} onInfo={toggleInfo} />
+                    : <NotesListDock info={infoOpen} onInfo={toggleInfo} />)
                   : tab === 'soundstages' ? <SoundstagesDock preferences={soundstages} onChange={setSoundstages} trailing={<DockInfoButton active={false} onToggle={toggleInfo} />} />
                   : tab === 'visualizer' ? <PresetDock kind={VISUALIZER_PRESET_KIND} list={visualizerState.presets} onChange={setVisualizerPresets} pickKind="visualizer" resetTo={NEUTRAL_VISUALIZER_PRESET} trailing={<DockInfoButton active={false} onToggle={toggleInfo} />} />
                   : null
   }
+
+  // Each dock in the desktop's dock wrapper (sidebarFrame.css's
+  // .sidebar-plain-dock), which sets it off the panel and the edge. Every
+  // dock ends with the info button at its bottom right, in the dock's own
+  // last row, and a tab with no dock gets a row holding it alone; the info
+  // dock replaces the dock, except where the page is the help itself.
+  const dock = (
+    <div className="sidebar-plain-dock">
+      <CountdownDock countdown={countdown} covered={display.visualizer} render={(timeLeftMs) => infoOpen && !dashboardHelp && !notesHelp ? <InfoDock target={infoTarget} onClose={toggleInfo} /> : renderDock(timeLeftMs) ?? <DockInfoRow active={false} onToggle={toggleInfo} />} />
+    </div>
+  )
 
   // A turned visualizer turns the app's root with CSS (screenFrame.ts).
   // The mapping is set here, in the render that applies the class, because a
@@ -1027,21 +1071,19 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
             </Suspense>}
             <div className="mobile-soundscape-shell notes-sidebar" style={questOpen ? { display: 'none' } : undefined}>
               <MobileTabSelector tab={tab} onChange={selectTab} />
-              <SidebarFrame
+              {readNote ? (
+                <Suspense fallback={<SidebarFrame panelMode={false} dock={dock}>{null}</SidebarFrame>}>
+                  <MobileReader key={readNote.id} note={readNote} dock={dock} />
+                </Suspense>
+              ) : <SidebarFrame
                 panelMode
                 contentRef={pageScrollerRef}
-                // Each dock in the desktop's dock wrapper (sidebarFrame.css's
-                // .sidebar-plain-dock), which sets it off the panel and the edge.
-                // Every dock ends with the info button at its bottom right,
-                // in the dock's own last row, and a tab with no dock gets a
-                // row holding it alone; the info dock replaces the dock.
-                dock={<div className="sidebar-plain-dock">
-                  <CountdownDock countdown={countdown} covered={display.visualizer} render={(timeLeftMs) => infoOpen && !dashboardHelp ? <InfoDock target={infoTarget} onClose={toggleInfo} /> : renderDock(timeLeftMs) ?? <DockInfoRow active={false} onToggle={toggleInfo} />} />
-                </div>}
+                dock={dock}
                 scrollbar={<PageScrollbar scrollerRef={pageScrollerRef} />}
               >
               <div className="options-content sidebar-options-content mobile-tab-content">
                 {dashboardHelp ? <DashboardHelp layoutFace={layoutFace} stageFace={stageFace} playMode={playMode} /> : null}
+                {tab === 'notes' ? (notesHelp ? <NotesHelp /> : <NotesList scrollerRef={pageScrollerRef} />) : null}
                 {tab === 'dashboard' && !infoOpen && !editingTags && dashboardPage === 'songs' ? (
                   <PoolSongList
                     covered={display.visualizer}
@@ -1140,7 +1182,7 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
                 </> : null}
                 {tab === 'soundstages' ? <SoundstagesTab preferences={soundstages} onChange={setSoundstages} /> : null}
               </div>
-              </SidebarFrame>
+              </SidebarFrame>}
             </div>
             </div>
           </div>

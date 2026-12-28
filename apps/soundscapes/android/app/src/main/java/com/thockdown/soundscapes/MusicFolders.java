@@ -42,6 +42,7 @@ final class MusicFolders {
         JSONArray paths = new JSONArray();
         JSONArray names = new JSONArray();
         for (List<DocumentTree.Child> children : DocumentTree.children(context, treeUri, folderIds)) {
+            if (children == null) continue;
             for (DocumentTree.Child child : children) {
                 if (child.isFolder()) {
                     folders.put(child.id);

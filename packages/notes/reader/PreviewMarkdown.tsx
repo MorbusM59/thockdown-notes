@@ -12,7 +12,7 @@ import { visit } from 'unist-util-visit'
 import remarkGfm from 'remark-gfm'
 import { defaultUrlTransform } from 'react-markdown'
 import { localImagePath } from '../images/localImages'
-import { externalImageSrc, isRemoteImageSrc, useRemoteImagesAllowed } from '../images/remoteImages'
+import { externalImageSrc, isRemoteImageSrc, remoteImageRefusal, useRemoteImagesAllowed } from '../images/remoteImages'
 import { useStoredImage } from '../images/storedImages'
 import { parseInternalNoteLink, type ParsedInternalNoteLink } from '../text/internalNoteLinks'
 import { GROUP_MARKER_PREFIX, GROUP_MARKER_SUFFIX } from '../text/openItemsText'
@@ -68,7 +68,7 @@ function ExternalPreviewImage({ src, alt, title, sourceLine }: PreviewImageProps
   const drawn = externalImageSrc(src, useRemoteImagesAllowed())
   if (drawn !== null) return <FramedImage src={drawn} alt={alt} title={title} width={0} height={0} sourceLine={sourceLine} />
   if (!isRemoteImageSrc(src)) return <span data-image-line={sourceLine}>{alt ?? 'Image'}</span>
-  return <span data-image-line={sourceLine}>{alt ? `[Remote images disabled in options]: ${alt}` : '[Remote images disabled in options]'}</span>
+  return <span data-image-line={sourceLine}>{alt ? `[${remoteImageRefusal()}]: ${alt}` : `[${remoteImageRefusal()}]`}</span>
 }
 
 // An image stored in the database (packages/notes/images/images.ts). It is local, so the

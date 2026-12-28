@@ -1,0 +1,40 @@
+/**
+ * WHERE THE PHONE'S NOTES COME FROM: the folders and files the reader picks.
+ * The Notes tab asks for all of them here and never names a platform; the
+ * app installs Android's (nativeNotes.ts), and a check in a browser its own.
+ * Writing and creating files are asked for here too once notes are edited.
+ */
+
+/** A picked folder or file: its address, kept as given, and its name. */
+export interface PickedSource {
+  uri: string
+  name: string
+}
+
+/** What one folder holds. The ids are the provider's own names for documents within the picked folder. */
+export interface FolderListing {
+  folders: Array<{ id: string; name: string }>
+  files: Array<{ id: string; name: string }>
+}
+
+export interface NoteFiles {
+  /** Null when the reader backs out. */
+  pickFolder(): Promise<PickedSource | null>
+  pickFiles(): Promise<PickedSource[]>
+  /** Keeps the access to picked `uris` across restarts: all that is held now, and how many there was no room for past `limit`. */
+  keep(uris: readonly string[]): Promise<{ held: string[]; leftOut: number; limit: number }>
+  release(uri: string): Promise<void>
+  /** The `folders` of the picked folder `uri`, in their order; none is the picked folder itself. Rejects when one cannot be read. */
+  list(uri: string, folders: readonly string[]): Promise<FolderListing[]>
+  /** The bytes of a document in the picked folder `source`, or of the picked file `source` (null). */
+  read(source: string, document: string | null): Promise<Uint8Array>
+}
+
+let installed: NoteFiles | null = null
+
+export function installNoteFiles(files: NoteFiles): void {
+  installed = files
+}
+
+/** Null where notes cannot be read at all: the app opened in a browser. */
+export const noteFiles = (): NoteFiles | null => installed

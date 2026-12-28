@@ -524,3 +524,107 @@ html[data-beat-pane] .visualizer-page > .editor-beat-pane.has-grid {
   color: var(--color-text);
 }
 
+
+/* THE OPEN NOTE (MobileReader.tsx) fills the panel, over the base the
+   desktop's reader lies on (.visualizer-page above): the panel's own surface
+   and texture are the sidebar's. */
+.mobile-reader {
+  position: relative;
+  z-index:  2;
+  flex:     1 1 auto;
+  min-width: 0;
+  height:   100%;
+  background:
+    linear-gradient(var(--palette-parchment-lightest), var(--palette-parchment-lightest)),
+    var(--background-color-root);
+}
+
+/* The page is moved by the app's own scrolling, never by the browser's. */
+.mobile-reader .markdown-preview {
+  scroll-behavior: auto;
+  scrollbar-width: none;
+}
+
+.mobile-reader .markdown-preview::-webkit-scrollbar {
+  display: none;
+}
+
+/* A table or code block wider than the page is panned sideways by the
+   browser; up and down stays the page's (sidewaysBox.ts). */
+.mobile-app-shell .mobile-reader :is(.markdown-table-box, pre),
+.mobile-app-shell .mobile-reader :is(.markdown-table-box, pre) * {
+  touch-action: pan-x;
+}
+
+.mobile-reader-failed,
+.mobile-notes-empty {
+  margin:      0;
+  font-size:   calc(13px * var(--ui-font-scale));
+  line-height: 1.45;
+  color:       var(--color-text-80);
+}
+
+.mobile-reader-failed {
+  position: absolute;
+  inset:    0 0 auto;
+  z-index:  3;
+  padding:  var(--spacing-large);
+}
+
+.mobile-note-folder {
+  overflow:      hidden;
+  text-overflow: ellipsis;
+  white-space:   nowrap;
+}
+
+/* The notes' docks: the list's one row (a preset dock's), with what the last
+   pick has to say above it; the open note's on the dashboard's grid of
+   twelve chip columns and two chip rows. */
+.mobile-notes-dock > .options-music-add-notice {
+  width:       100%;
+  height:      auto;
+  min-height:  var(--entry-height);
+  padding:     var(--spacing-regular);
+  white-space: normal;
+  line-height: 1.3;
+}
+
+.mobile-app-shell .mobile-notes-dock .preset-dock-row > .options-loadout-btn {
+  font-size: var(--mobile-button-icon-size);
+}
+
+.mobile-reader-dock {
+  container-type: inline-size;
+}
+
+.mobile-reader-font {
+  display:       grid;
+  gap:           var(--toolbar-options-gap);
+  margin-bottom: var(--spacing-regular);
+}
+
+.mobile-reader-dock-row {
+  --dock-chip: calc((100cqw - (11 * var(--toolbar-options-gap))) / 12);
+  display:               grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  grid-template-rows:    repeat(2, var(--dock-chip));
+  gap:                   var(--toolbar-options-gap);
+}
+
+.mobile-app-shell .mobile-reader-dock-row > * {
+  width:     100%;
+  height:    100%;
+  min-width: 0;
+  font-size: calc(var(--mobile-button-icon-size) * 0.75);
+}
+
+.mobile-app-shell .mobile-reader-dock-row > .mobile-reader-back           { grid-area: 1 / 1 / span 2 / span 2; font-size: var(--mobile-button-icon-size); }
+.mobile-app-shell .mobile-reader-dock-row > .mobile-reader-name           { grid-area: 1 / 3 / span 1 / span 8; font-size: calc(15px * var(--ui-font-scale)); }
+.mobile-app-shell .mobile-reader-dock-row > .mobile-reader-previous       { grid-area: 2 / 3 / span 1 / span 3; }
+.mobile-app-shell .mobile-reader-dock-row > .mobile-reader-font-button    { grid-area: 2 / 6 / span 1 / span 2; }
+.mobile-app-shell .mobile-reader-dock-row > .mobile-reader-next           { grid-area: 2 / 8 / span 1 / span 3; }
+.mobile-app-shell .mobile-reader-dock-row > .soundkeeper-dock-info        { grid-area: 1 / 11 / span 2 / span 2; font-size: var(--mobile-button-icon-size); }
+
+.mobile-reader-name > .options-dock-entry-title {
+  white-space: nowrap;
+}

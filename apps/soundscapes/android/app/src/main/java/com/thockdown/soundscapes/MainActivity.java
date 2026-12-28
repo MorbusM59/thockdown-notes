@@ -128,6 +128,7 @@ public class MainActivity extends BridgeActivity {
         // Local plugins must be registered before the bridge is created.
         registerPlugin(BackgroundAudioPlugin.class);
         registerPlugin(MusicPlugin.class);
+        registerPlugin(NotesPlugin.class);
         registerPlugin(LaunchPlugin.class);
         registerPlugin(DisplayPlugin.class);
         registerPlugin(AudioRoutePlugin.class);

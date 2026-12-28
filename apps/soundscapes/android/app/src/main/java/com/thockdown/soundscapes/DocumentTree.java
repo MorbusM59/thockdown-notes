@@ -74,7 +74,8 @@ final class DocumentTree {
      * What the folders `folderIds` (document ids within `tree`; none means
      * the tree's own root) hold, one list per folder: one step of a walk,
      * which the PAGE takes, so that it can show a count growing while a large
-     * tree is listed.
+     * tree is listed. Null in place of a folder the provider gave no answer
+     * for (it is gone, or can no longer be read), which is not an empty one.
      */
     static List<List<Child>> children(Context context, Uri tree, List<String> folderIds) throws Exception {
         List<String> parents = folderIds.isEmpty()
@@ -83,7 +84,7 @@ final class DocumentTree {
         return eachInParallel(parents, (parent) -> childrenOf(context, tree, parent));
     }
 
-    /** One query to the documents provider. */
+    /** One query to the documents provider; null when it gives no answer. */
     private static List<Child> childrenOf(Context context, Uri tree, String parent) {
         String[] columns = {
             DocumentsContract.Document.COLUMN_DOCUMENT_ID,
@@ -93,7 +94,8 @@ final class DocumentTree {
         List<Child> children = new ArrayList<>();
         Uri query = DocumentsContract.buildChildDocumentsUriUsingTree(tree, parent);
         try (Cursor cursor = context.getContentResolver().query(query, columns, null, null, null)) {
-            while (cursor != null && cursor.moveToNext()) {
+            if (cursor == null) return null;
+            while (cursor.moveToNext()) {
                 String name = cursor.getString(2);
                 children.add(new Child(cursor.getString(0), cursor.getString(1), name == null ? "" : name));
             }

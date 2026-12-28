@@ -109,7 +109,7 @@ any of them is a defect.
   work rather than by the reader doing something, it is the wrong trigger.
 - That rule is now enforced rather than merely intended: the size is COMMITTED
   against a signature of exactly those inputs and held until one of them moves
-  (`createCommittedThumbHeight`, `apps/notes/src/scroll/scrollThumbMetrics.ts`). Deriving
+  (`createCommittedThumbHeight`, `packages/interaction/scrollThumbMetrics.ts`). Deriving
   the right answer on every sync is not the same thing as holding it -- any
   wobble in the reading became a thumb that resized under the reader, most
   visibly at the end of a long journey.

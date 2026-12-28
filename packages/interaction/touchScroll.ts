@@ -16,6 +16,9 @@
  *   grabs and moves in two dimensions, such as a curve's point): the handle
  *   keeps it, whatever direction it moves, since any direction is a move of
  *   the handle. A press beside it (the curve's empty graph) still swipes;
+ * - the press is in a BOX THAT SCROLLS SIDEWAYS (a wide table or code block in
+ *   a note) and the move is more sideways than up or down: the browser
+ *   scrolls the box, which is `touch-action: pan-x` for that;
  * - otherwise it is a SWIPE: the control gets a `pointercancel` (the app's
  *   one way of abandoning a press, which every press handler already obeys)
  *   and sees nothing more of this finger, and the page scrolls with it, and
@@ -29,8 +32,9 @@
  */
 import { HOLD_GRACE_TOUCH_PX, pressTakenByHold } from './holdTiming'
 import { framePoint } from './screenFrame'
+import { sidewaysBoxAround } from './sidewaysBox'
 import { releaseTouchHover } from './hoverTracking'
-import { writeScrollTop } from './scrollWrites'
+import { scrollSpaceOf, writeScrollTop } from './scrollWrites'
 import { cancelSmoothScroll, registerSmoothScroll, unregisterSmoothScroll } from './smoothScrollRegistry'
 
 /** A move is vertical when its rise is more than this many times its run. */
@@ -46,10 +50,11 @@ export const VELOCITY_WINDOW_MS = 80
 export type TouchOwner = 'control' | 'scroll'
 
 /** Who owns a touch that has left the tap radius by (dx, dy). Pure: the rule above. */
-export type TouchGrip = 'none' | 'slider' | 'handle'
+export type TouchGrip = 'none' | 'slider' | 'handle' | 'sideways'
 
 export function touchOwner(dx: number, dy: number, taken: boolean, grip: TouchGrip): TouchOwner {
   if (taken || grip === 'handle') return 'control'
+  if (grip === 'sideways' && Math.abs(dx) > Math.abs(dy)) return 'control'
   const onSlider = grip === 'slider'
   const vertical = Math.abs(dy) > VERTICAL_RATIO * Math.abs(dx)
   if (onSlider && !vertical) return 'control'
@@ -57,9 +62,10 @@ export function touchOwner(dx: number, dy: number, taken: boolean, grip: TouchGr
 }
 
 /** What the press landed on, as far as the rule above cares. */
-function gripOf(target: Element): TouchGrip {
+function gripOf(target: Element, surface: Element): TouchGrip {
   if (target.closest('[data-touch-handle]')) return 'handle'
   if (target.closest('[data-touch-slider]')) return 'slider'
+  if (sidewaysBoxAround(target, surface)) return 'sideways'
   return 'none'
 }
 
@@ -182,7 +188,7 @@ export function installTouchSwipe(surface: HTMLElement, handlers: SwipeHandlers 
       const dx = at.x - current.x
       const dy = at.y - current.y
       if (Math.hypot(dx, dy) <= HOLD_GRACE_TOUCH_PX) return
-      current.owner = touchOwner(dx, dy, pressTakenByHold(current.pointerId), gripOf(current.target))
+      current.owner = touchOwner(dx, dy, pressTakenByHold(current.pointerId), gripOf(current.target, surface))
       if (current.owner === 'control') return
       begin(current, event)
     }
@@ -239,8 +245,17 @@ export function liftSpeed(samples: readonly SwipeSample[], liftMs: number, axis:
   return (axis(last) - axis(first)) / (last.t - first.t)
 }
 
+export interface TouchScrollOptions {
+  /**
+   * Whether the scroller's end in `direction` is the end of what it shows.
+   * Absent, it always is; a scroller holding a moving window of its content
+   * runs out many times on the way through, and a coast waits there for more.
+   */
+  isAtDocumentEdge?: (direction: -1 | 1) => boolean
+}
+
 /** Take fingers on `scroller` as described above. Returns the uninstaller. */
-export function installTouchScroll(scroller: HTMLElement): () => void {
+export function installTouchScroll(scroller: HTMLElement, { isAtDocumentEdge }: TouchScrollOptions = {}): () => void {
   let coastFrame: number | null = null
   let lastY = 0
   // Where the finger or the coast has put the page, and how far it can go,
@@ -248,17 +263,22 @@ export function installTouchScroll(scroller: HTMLElement): () => void {
   // after writing it forces a layout on the spot, and a windowed list
   // re-renders inside the write (scrollWrites.ts), so every frame of a swipe
   // laid the page out twice. Read once when a swipe or a coast starts, when
-  // nothing is pending; a float, so a slow coast is not rounded to a stop.
+  // nothing is pending, and again when the content was exchanged under it
+  // (scrollWrites.ts's `scrollSpaceOf`); a float, so a slow coast is not
+  // rounded to a stop.
   let position = 0
   let maxPosition = 0
+  let space = -1
 
   const readScroller = () => {
+    space = scrollSpaceOf(scroller)
     position = scroller.scrollTop
     maxPosition = Math.max(0, scroller.scrollHeight - scroller.clientHeight)
   }
 
   /** Moves the page by `deltaPx`; false when it was already against the end it moved towards. */
   const scrollBy = (deltaPx: number): boolean => {
+    if (space !== scrollSpaceOf(scroller)) readScroller()
     const next = Math.max(0, Math.min(maxPosition, position + deltaPx))
     if (next === position) return false
     position = next
@@ -295,7 +315,8 @@ export function installTouchScroll(scroller: HTMLElement): () => void {
       const moved = scrollBy(speed * elapsed)
       speed *= Math.exp(-elapsed / COAST_TIME_CONSTANT_MS)
       // At either end, or slow enough to read as stopped: done.
-      if (!moved || Math.abs(speed) < COAST_MIN_SPEED) {
+      const atEnd = !moved && (isAtDocumentEdge?.(speed < 0 ? -1 : 1) ?? true)
+      if (atEnd || Math.abs(speed) < COAST_MIN_SPEED) {
         coastFrame = null
         unregisterSmoothScroll(scroller)
         return

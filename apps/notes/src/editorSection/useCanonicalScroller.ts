@@ -4,25 +4,19 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { MouseEvent, MutableRefObject, PointerEvent } from 'react'
 import type { PreviewDocumentPositionApi } from '@thockdown/notes/reader/useReaderPane'
 import { beginScrollTrackHold } from '../scroll/scrollTrackHold'
-import { registerScrollBridge } from '../scroll/scrollBridge'
+import { readReaderBridgeStyle, registerScrollBridge } from '@thockdown/notes/reader/scrollBridge'
 import { createThumbRubberBand } from '@thockdown/interaction/scrollThumbRubberBand'
 import { subscribeBridgedJourneys } from '@thockdown/interaction/journeyAnnouncements'
 import { createTrackRightHold } from '../scroll/trackRightHold'
-import { createCommittedThumbHeight } from '../scroll/scrollThumbMetrics'
-import { measureAverageCharWidthPx } from '../scroll/scrollBridgeTexture'
+import { createCommittedThumbHeight } from '@thockdown/interaction/scrollThumbMetrics'
 import { createContinuousWheel, type ContinuousWheel } from '../scroll/continuousWheel'
 import { borrowAutoScrollBehavior } from '@thockdown/interaction/scrollBehaviorLock'
 import { scrollToNonQuantizedSmooth } from '@thockdown/interaction/NonQuantizedSmoothScroll'
 import { createPageKeys, type PageKeys } from '../scroll/pageKeys'
 import { cancelSmoothScroll, isSmoothScrollActive, onSmoothScrollArrival } from '@thockdown/interaction/smoothScrollRegistry'
 import { clamp } from '@thockdown/interaction/clamp'
+import { syncTextureToScroll } from '@thockdown/interaction/scrollTexture'
 
-
-const syncTextureToScroll = (scrollTop: number, maskEl: HTMLElement) => {
-  // Written as the browser hands it back, so an unmoved texture compares equal.
-  const position = `0px ${-scrollTop}px`;
-  if (maskEl.style.maskPosition !== position) maskEl.style.maskPosition = position;
-};
 
 export interface UseCanonicalScrollerOptions {
   /** Whether the scroller is on screen and taking input (the reader: its slot is in reader mode). */
@@ -56,7 +50,7 @@ export interface UseCanonicalScrollerOptions {
    */
   documentPositionRef?: MutableRefObject<PreviewDocumentPositionApi | null>
   /**
-   * The pane box the long-journey bridge draws into (scroll/scrollBridge.ts).
+   * The pane box the long-journey bridge draws into (packages/notes/reader/scrollBridge.ts).
    *
    * Deliberately the render CONTAINER rather than the scroller: a curtain
    * inside the scroller would scroll with the content and add its own height
@@ -222,7 +216,7 @@ export function useCanonicalScroller({
     const position = documentPositionRef?.current ?? null
 
     // SIZE is committed and held; POSITION stays live. See
-    // scroll/scrollThumbMetrics.ts. The signature is every input that may
+    // packages/interaction/scrollThumbMetrics.ts. The signature is every input that may
     // honestly change the size -- the document, the viewport, the track, and
     // the type geometry -- and deliberately not scrollHeight, which moves as
     // blocks are measured, nor the scroll position, which is none of the
@@ -379,7 +373,7 @@ export function useCanonicalScroller({
   }, [isEnabled, syncScrollbar, layoutKey])
 
   /**
-   * Offers this pane a curtain for long journeys (scroll/scrollBridge.ts).
+   * Offers this pane a curtain for long journeys (packages/notes/reader/scrollBridge.ts).
    *
    * Registered rather than passed: the engine that needs it is
    * scrollToNonQuantizedSmooth, and it is reached from half a dozen places
@@ -401,39 +395,7 @@ export function useCanonicalScroller({
       // under the band. The texture behind it and the background behind that
       // are left alone, which is the whole point.
       textLayer: scroller,
-      readStyle: () => {
-        // Measured from a rendered paragraph, not from the scroller. The
-        // scroller carries the reader's font-size setting, but the markdown
-        // styles size actual body text off it -- measured at 16px/25.6px on
-        // the scroller against 12.8px/20.48px on a real paragraph, which drew
-        // a bridge a quarter too big and immediately obvious against the
-        // document either side of it.
-        const paragraph = scroller.querySelector('p')
-        const style = window.getComputedStyle(paragraph ?? scroller)
-        const scrollerStyle = window.getComputedStyle(scroller)
-        const fontPx = parseFloat(style.fontSize)
-        const lineHeightPx = parseFloat(style.lineHeight)
-        if (!(fontPx > 0) || !(lineHeightPx > 0)) return null
-
-        // Padding stays the scroller's: it is what insets the text from the
-        // pane's edge, and a paragraph has none of its own.
-        const paddingLeftPx = parseFloat(scrollerStyle.paddingLeft) || 0
-        const paddingRightPx = parseFloat(scrollerStyle.paddingRight) || 0
-        const averageCharWidthPx = measureAverageCharWidthPx(fontPx, style.fontFamily)
-        if (!averageCharWidthPx) return null
-
-        const usableWidthPx = Math.max(1, scroller.clientWidth - paddingLeftPx - paddingRightPx)
-        return {
-          text: readBridgeText(),
-          charsPerLine: Math.max(1, Math.round(usableWidthPx / averageCharWidthPx)),
-          lineHeightPx,
-          fontPx,
-          fontFamily: style.fontFamily,
-          color: style.color,
-          paddingLeftPx,
-          paddingRightPx,
-        }
-      },
+      readStyle: () => readReaderBridgeStyle(scroller, readBridgeText()),
     })
   }, [scrollerRef, bridgeHostRef, readBridgeText])
 

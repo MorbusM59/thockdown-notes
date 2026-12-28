@@ -5,7 +5,8 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { DatabaseService } from './databaseService'
 import { NoteLifecycleService } from './noteLifecycleService'
-import { decodeTextFile, encodeTextFile, readTextFile, saveTextFile } from './textFile'
+import { decodeTextFile, encodeTextFile } from '@thockdown/notes/text/textFileForm'
+import { readTextFile, saveTextFile } from './textFile'
 
 const utf16be = (text: string) => Buffer.from(text, 'utf16le').swap16()
 
@@ -41,7 +42,7 @@ describe('a text file keeps its form', () => {
     const { text, form } = decodeTextFile(every)
     expect(form.encoding).toBe('windows-1252')
     expect(new Set(text).size).toBe(256)
-    expect(encodeTextFile(text, { ...form, lineEnding: '\n' }).equals(every)).toBe(true)
+    expect(Buffer.from(encodeTextFile(text, { ...form, lineEnding: '\n' })).equals(every)).toBe(true)
   })
 
   it.each(['\u201EViel Spa\u00DF\u201C', '\u201CCAF\u00C9\u201D and \u201CTH\u00C9\u201D'])('reads a short Windows-1252 text with a letter before a closing quotation mark: %s', (text) => {

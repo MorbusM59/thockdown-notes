@@ -19,7 +19,6 @@ import {
   scrollTopPxToLines,
   scrollTopLinesToPx,
   buildEditRestoreSnapshotFromUiState,
-  RESTORE_OFFSET_LINES,
   readSourceAnchorLine,
   landScrollTopLines,
   ZERO_EDITOR_SELECTION,
@@ -34,7 +33,7 @@ import {
   type PreviewBlockSplitCache,
 } from '@thockdown/notes/text/PreviewBlockSplit'
 import { resolvePreviewBlockIndexForSourceLine, resolveSourceLineForAnchorBlockIndex } from '@thockdown/notes/text/PreviewBlockIndex'
-import { selectPreviewAnchorCandidate } from '@thockdown/notes/reader/PreviewAnchorSelection'
+import { readElementAtPlace, RESTORE_OFFSET_LINES } from '@thockdown/notes/reader/readerPlace'
 import {
   indentSelectionByStep,
   isOffsetInFencedCodeBlock,
@@ -624,37 +623,7 @@ export function useEditorSectionMount(options: UseEditorSectionMountOptions): Us
   }, [previewedSnapshotRef, updateEditModeSnapshotCache, latestEditorSelectionRef])
 
   const resolvePreviewSourceAnchorFromContainer = useCallback((container: HTMLElement): { sourceAnchorLine: number; sourceAnchorText: string | null } | null => {
-    const containerRect = container.getBoundingClientRect()
-    const anchors = Array.from(container.querySelectorAll<HTMLElement>('[data-source-line]'))
-      .map((element) => {
-        const rect = element.getBoundingClientRect()
-        const line = Number(element.dataset.sourceLine)
-        return {
-          element,
-          line: Number.isFinite(line) ? Math.max(0, Math.round(line)) : -1,
-          top: rect.top - containerRect.top,
-          bottom: rect.bottom - containerRect.top,
-        }
-      })
-      .filter((entry) => entry.line >= 0)
-
-    if (anchors.length === 0) {
-      return null
-    }
-
-    // Measured at the same line a restore lands on, not at the container's
-    // own top edge -- see selectPreviewAnchorCandidate and
-    // EditRestoreMath's RESTORE_OFFSET_LINES.
-    //
-    // In the RENDER view's own line height, which is what applyPreviewSourceAnchor
-    // lands with. This used to be the EDIT view's -- an independent font-size and
-    // spacing setting, so the two halves of the round trip were measuring the same
-    // distance with two different rulers and agreed only by coincidence.
-    const referencePx = RESTORE_OFFSET_LINES * readPreviewLineHeightPx(container)
-    const selected = selectPreviewAnchorCandidate(
-      anchors.map((entry) => ({ entry, top: entry.top, bottom: entry.bottom })),
-      referencePx,
-    )
+    const selected = readElementAtPlace(container)
     if (!selected) return null
 
     // The capture half of the note-switch round trip. `top` is what matters:
@@ -664,19 +633,19 @@ export function useEditorSectionMount(options: UseEditorSectionMountOptions): Us
     // won, because "the element covering the line" and "the first element
     // below it" drift in opposite directions.
     traceSettle(() => {
-      const reference = referencePx
-      const pick = selected.entry.top <= reference && selected.entry.bottom > reference
+      const reference = selected.referencePx
+      const pick = selected.top <= reference && selected.bottom > reference
         ? 'straddling'
-        : selected.entry.top > reference ? 'firstBelow' : 'lastAbove'
-      return `capture line=${selected.entry.line} pick=${pick}`
-        + ` top=${selected.entry.top.toFixed(1)} bottom=${selected.entry.bottom.toFixed(1)}`
-        + ` reference=${reference.toFixed(1)} overshootAbove=${(reference - selected.entry.top).toFixed(1)}px`
-        + ` candidates=${anchors.length} scrollTop=${container.scrollTop.toFixed(1)}`
+        : selected.top > reference ? 'firstBelow' : 'lastAbove'
+      return `capture line=${selected.line} pick=${pick}`
+        + ` top=${selected.top.toFixed(1)} bottom=${selected.bottom.toFixed(1)}`
+        + ` reference=${reference.toFixed(1)} overshootAbove=${(reference - selected.top).toFixed(1)}px`
+        + ` candidates=${selected.candidates} scrollTop=${container.scrollTop.toFixed(1)}`
     })
 
     return {
-      sourceAnchorLine: selected.entry.line,
-      sourceAnchorText: selected.entry.element.textContent?.trim() ?? null,
+      sourceAnchorLine: selected.line,
+      sourceAnchorText: selected.element.textContent?.trim() ?? null,
     }
   }, [])
 
