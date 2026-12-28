@@ -51,7 +51,7 @@ import { AccordionGroup, AccordionSection } from '@thockdown/interaction/Accordi
 import { installScrollTrackTokens } from '@thockdown/interaction/scrollTrackGeometry'
 import { roundUiFontScale, uiScaleFactor, UI_FONT_SCALE_MAX, UI_FONT_SCALE_MIN, UI_FONT_SCALE_STEP } from '@thockdown/look/uiFontScale'
 import { applyDocumentTheme, themeFrame } from '@thockdown/look/loadoutTheme'
-import { ThemeColorizeOverlay, ThemeGlazeLayers, ThemeInvertOverlay } from '@thockdown/look/ThemeLayers'
+import { ImageCorrectionFilter, ThemeColorizeOverlay, ThemeGlazeLayers, ThemeInvertOverlay } from '@thockdown/look/ThemeLayers'
 import { nativeSoundscape, type RegularMode, type SessionEntry, type SessionState, type SoundSource } from './backgroundAudioHost'
 import { nativePlayback } from './playbackMode'
 import { reportFirstFrame, styleSystemBars } from './launchHandover'
@@ -89,7 +89,7 @@ import { lookTextureRequests, useLookTextures } from '@thockdown/look/textures/u
 import { InfoDock, DockInfoButton } from '@thockdown/visualizer/soundkeeper/InfoDock'
 import { DashboardHelp } from './DashboardHelp'
 import { NotesHelp, NotesList, NotesListDock, ReaderDock } from './NotesTab'
-import { closeNote, refreshNotes, reloadOpenNote, useNotes } from './noteStore'
+import { leaveNote, refreshNotes, reloadOpenNote, useNotes } from './noteStore'
 import { useInfoTarget } from '@thockdown/visualizer/soundkeeper/infoTarget'
 import { DashboardDock, type PlayPresetRow, DashboardSets, DashboardSoundscapes, DockInfoRow, CountdownDock } from '@thockdown/visualizer/soundkeeper/Dashboard'
 import type { DockChoice } from '@thockdown/visualizer/soundkeeper/dockPieces'
@@ -451,7 +451,7 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
     : pickingIcon ? closeIconPick
     : editingTags ? closeSongTags
     : readNote && readerFontOpen ? () => setReaderFontOpen(false)
-    : readNote ? closeNote
+    : readNote ? leaveNote
     : scheduleShown && editingEntryId !== null ? () => setEditingEntryId(null)
     : dockPresetsOpen && tab === 'dashboard' ? () => setDockFolds({ presets: false })
     : dockBottomOpen && tab === 'dashboard' ? () => setDockFolds({ bottom: 'playback' })
@@ -1188,6 +1188,7 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
           </div>
         </div>
         <ThemeInvertOverlay theme={theme} />
+        <ImageCorrectionFilter theme={theme} />
       </div>
       <ThemeColorizeOverlay theme={theme} />
     </div>

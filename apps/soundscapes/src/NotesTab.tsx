@@ -105,18 +105,25 @@ const NoteCard = memo(function NoteCard({ note, twoRows, onOpen }: { note: NoteE
   )
 })
 
+/** What the reader asked for and did not get, above the dock's row until it is tapped. */
+function NotesNotice() {
+  const { notice } = useNotes()
+  if (notice === null) return null
+  return (
+    <button type="button" className="options-curve-cell options-curve-button options-music-add-notice" onClick={dismissNotesNotice}>
+      <span role="alert">{notice}</span>
+    </button>
+  )
+}
+
 export function NotesListDock({ info, onInfo }: { info: boolean; onInfo: () => void }) {
-  const { openGroup, notice } = useNotes()
+  const { openGroup } = useNotes()
   const groups = useNoteGroups()
   const group = groups.find(({ key }) => key === openGroup)
   const total = groups.reduce((sum, { notes }) => sum + notes.length, 0)
   return (
     <div className="options-curve-rows options-dock-rows mobile-notes-dock">
-      {notice === null ? null : (
-        <button type="button" className="options-curve-cell options-curve-button options-music-add-notice" onClick={dismissNotesNotice}>
-          <span role="alert">{notice}</span>
-        </button>
-      )}
+      <NotesNotice />
       <div className="options-curve-row preset-dock-row">
         <div className="options-curve-cell options-curve-display options-dock-entry-name has-suffix">
           <span className="options-dock-entry-title">{group?.name ?? 'Notes'}</span>
@@ -159,6 +166,7 @@ export function ReaderDock({ fontOpen, onFontToggle, info, onInfo }: { fontOpen:
   )
   return (
     <div className="mobile-reader-dock">
+      <NotesNotice />
       {fontOpen ? <div className="mobile-reader-font"><FontControls {...readerFontControls(font, setReaderFont, DEFAULT_READER_FONT.sizePx)} /></div> : null}
       <div className="mobile-reader-dock-row">
         <button type="button" className={`${CHIP} mobile-reader-back`} aria-label="Back to the list" onClick={closeNote}>
@@ -191,9 +199,10 @@ export function NotesHelp() {
       ['fa-xmark', 'Remove', '***Hold:*** Takes the open folder off the list. Its files are not touched.'],
     ]} />
     <HelpSection heading="Reading" entries={[
-      ['fa-list', 'Back to the list', '***Tap:*** Closes the note, as the back gesture does. It opens again where you left it.'],
+      ['fa-list', 'Back to the list', '***Tap:*** Closes the note. It opens again where you left it. The back gesture does the same, or returns to the note whose link you followed.'],
       ['fa-chevron-left', 'Previous and next', '***Tap:*** Opens the note before or after this one in its folder.'],
       ['fa-font', 'Reader font', '***Tap:*** Shows the fonts, and the size, spacing and line height of the text. Tap again to hide them.'],
+      ['fa-link', 'Pictures and links', 'A note in a folder you added shows the pictures in that folder, and its links to other notes there open them. A file added by itself has neither, because Android gives access to that file alone.'],
     ]} />
   </>)
 }

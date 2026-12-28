@@ -349,6 +349,12 @@ app, and a folder counts as one.
 
 - `noteLibrary.ts` is the list (pure), `noteStore.ts` the state, `NotesTab.tsx`
   the list, the docks and the help.
+- Pictures and links a note gives relative to its own file work inside the
+  picked folder (`packages/notes/reader/besideNote.ts`, which the desktop's
+  external notes use too): `noteBeside` and `pictureBeside` in
+  `noteLibrary.ts` find them. A file picked by itself has nothing beside it,
+  since Android gives access to that file alone. After a link, the back
+  gesture returns to the note it was in.
 - `noteFiles.ts` is what a platform must supply; `nativeNotes.ts` and
   `NotesPlugin.java` supply it here.
 - `node apps/notes/scripts/perf/verifyPhoneNotes.mjs` works the whole tab with

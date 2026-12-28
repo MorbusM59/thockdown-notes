@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import { parseInternalNoteLink } from '@thockdown/notes/text/internalNoteLinks'
 import { parseHeadingAnchorFragment, findHeadingAnchorLine } from '@thockdown/notes/text/tableOfContentsText'
-import { noteContainsAnchorDefinition } from '@thockdown/notes/reader/PreviewMarkdown'
+import { noteContainsAnchorDefinition } from '@thockdown/notes/text/anchorLines'
 import { HELP_GUIDE_INTRO_CONTENT, HELP_GUIDE_CHAPTERS, HELP_GUIDE_ROOT_ID } from './helpGuideContent'
 
 // Every note the guide ships, by the id its own cross-references address.

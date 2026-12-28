@@ -18,17 +18,19 @@ import { followScroll } from '@thockdown/interaction/scrollWrites'
 import { syncTextureToScroll } from '@thockdown/interaction/scrollTexture'
 import { installTouchScroll } from '@thockdown/interaction/touchScroll'
 import { DEFAULT_CONTINUOUS_DOCUMENT_MAX_BLOCKS, type DocumentPosition } from '@thockdown/notes/reader/documentPosition'
+import { NoteSurroundingsContext, type NoteSurroundings } from '@thockdown/notes/reader/besideNote'
 import { createPreviewMarkdownComponents, createPreviewSearchHighlightRehypePlugin, type ParsedInternalPreviewLink } from '@thockdown/notes/reader/PreviewMarkdown'
 import { readPreviewLineHeightPx } from '@thockdown/notes/reader/previewBlockGeometry'
 import { createPreviewSettleGate } from '@thockdown/notes/reader/previewSettleGate'
 import { readerFontStyle } from '@thockdown/notes/reader/readerFont'
 import { captureReaderPlace, distanceToReaderPlace, RESTORE_OFFSET_LINES } from '@thockdown/notes/reader/readerPlace'
 import { readReaderBridgeStyle, registerScrollBridge } from '@thockdown/notes/reader/scrollBridge'
-import { resolveAnchorSourceLine, useReaderPane, type PreviewScrollToSourceLineFn, type ReaderPane } from '@thockdown/notes/reader/useReaderPane'
+import { useReaderPane, type PreviewScrollToSourceLineFn, type ReaderPane } from '@thockdown/notes/reader/useReaderPane'
+import { resolveAnchorSourceLine } from '@thockdown/notes/text/anchorLines'
 import '@thockdown/notes/reader/reader.css'
 import '@thockdown/notes/reader/readerFonts.css'
 import { PageScrollbar } from './PageScrollbar'
-import { notePlace, readNoteText, setNotePlace, useNotes, type OpenNote } from './noteStore'
+import { followNoteLink, notePictures, notePlace, readNoteText, setNotePlace, useNotes, type OpenNote } from './noteStore'
 
 /** How long the page has stood still before the place is remembered. */
 const PLACE_REST_MS = 250
@@ -52,12 +54,19 @@ export default function MobileReader({ note, dock }: { note: OpenNote; dock: Rea
   }))
   useEffect(() => () => gate.dispose(), [gate])
 
+  const goTo = (anchorId: string | null) => {
+    const line = anchorId === null ? null : resolveAnchorSourceLine(readNoteText(), anchorId)
+    if (anchorId !== null && line !== null) paneRef.current?.scrollToAnchor(anchorId, line, false, false)
+  }
   // A link to a place in this note goes there. One to another note or chapter names the desktop's own ids, which a file has none of.
   const [components] = useState(() => createPreviewMarkdownComponents(({ noteIdRaw, chapterIdRaw, anchorId }: ParsedInternalPreviewLink) => {
-    if (noteIdRaw !== null || chapterIdRaw !== null || anchorId === null) return
-    const line = resolveAnchorSourceLine(readNoteText(), anchorId)
-    if (line !== null) paneRef.current?.scrollToAnchor(anchorId, line, false, false)
+    if (noteIdRaw === null && chapterIdRaw === null) goTo(anchorId)
   }, () => {}))
+  // One to a file beside this note opens that, and pictures beside it are shown.
+  const [surroundings] = useState<NoteSurroundings>(() => ({
+    imageSrc: notePictures(note.id),
+    openFile: (path, anchorId) => { if (followNoteLink(path, anchorId)) goTo(anchorId) },
+  }))
 
   const pane = useReaderPane({
     activeNoteId: note.id,
@@ -200,7 +209,7 @@ export default function MobileReader({ note, dock }: { note: OpenNote; dock: Rea
               className={`markdown-preview thockdown-custom-scrollbar style-${font.style}`}
               style={readerFontStyle(font)}
             >
-              {pane.previewMarkdownElement}
+              <NoteSurroundingsContext.Provider value={surroundings}>{pane.previewMarkdownElement}</NoteSurroundingsContext.Provider>
             </div>
           </div>
         </div>

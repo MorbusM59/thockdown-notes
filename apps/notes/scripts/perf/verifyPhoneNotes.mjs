@@ -27,7 +27,7 @@ function installFiles() {
   }
   const texts = {
     'long.md': long.join('\n'),
-    'short.md': '# Short\n\nA short note with **bold** text.\n\n- [ ] open\n- [x] done\n\n```js\nconst wide = "a line of code that is a good deal wider than the page of a phone is, so it pans";\n```\n',
+    'short.md': '# Short\n\nA short note with **bold** text.\n\n- [ ] open\n- [x] done\n\n```js\nconst wide = "a line of code that is a good deal wider than the page of a phone is, so it pans";\n```\n\n![A plan](images/Plan.svg)\n\n![Gone](images/gone.png)\n\n[The middle of the long note](long.md#middle) and [a lost note](lost.md)\n',
     'sub/plan.txt': 'A plan in a subfolder.',
   }
   window.__texts = texts
@@ -36,9 +36,10 @@ function installFiles() {
     pickFiles: async () => [{ uri: 'content://file/song', name: 'song.mp3' }, { uri: 'content://file/single', name: 'Single.md' }],
     keep: async (uris) => ({ held: ['content://tree/notes', 'content://file/single', ...uris], leftOut: 0, limit: 512 }),
     release: async (uri) => { (window.__released ??= []).push(uri) },
+    pictureSrc: (_source, document) => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="120" height="80" id="${document}"><rect width="120" height="80" fill="teal"/></svg>`)}`,
     list: async (_uri, folders) => (folders.length === 0 ? [null] : folders).map((folder) => folder === null
-      ? { folders: [{ id: 'sub', name: 'sub' }, { id: 'hidden', name: '.trash' }], files: [{ id: 'long.md', name: 'long.md' }, { id: 'short.md', name: 'short.md' }, { id: 'pic', name: 'picture.png' }] }
-      : { folders: [], files: [{ id: 'sub/plan.txt', name: 'plan.txt' }] }),
+      ? { folders: [{ id: 'sub', name: 'sub' }, { id: 'hidden', name: '.trash' }, { id: 'images', name: 'images' }], files: [{ id: 'long.md', name: 'long.md' }, { id: 'short.md', name: 'short.md' }, { id: 'pic', name: 'picture.png' }] }
+      : folder === 'images' ? { folders: [], files: [{ id: 'plan', name: 'plan.svg' }] } : { folders: [], files: [{ id: 'sub/plan.txt', name: 'plan.txt' }] }),
     read: async (_source, document) => new TextEncoder().encode(document === null ? 'A single file.' : window.__texts[document]),
   }
 }
@@ -201,6 +202,30 @@ try {
   check('and again the note, at its place', await centered('Changed'), JSON.stringify(await halfway()))
 
   await button('Back to the list').tap()
+  await settle(600)
+  await openFromList('short')
+  await shot('11-beside')
+  check('a picture beside the note is shown', await page.locator('.mobile-reader img').evaluateAll((all) => all.length === 1 && all[0].naturalWidth === 120))
+  // The app draws a dark layout by inverting the page, and a picture is turned back: the plan is teal.
+  const picture = await page.locator('.mobile-reader img').screenshot()
+  const [red, green] = await page.evaluate(async (base64) => {
+    const bitmap = await createImageBitmap(await (await fetch(`data:image/png;base64,${base64}`)).blob())
+    const canvas = new OffscreenCanvas(bitmap.width, bitmap.height).getContext('2d')
+    canvas.drawImage(bitmap, 0, 0)
+    return [...canvas.getImageData(bitmap.width / 2, bitmap.height / 2, 1, 1).data]
+  }, picture.toString('base64'))
+  check('in its own colors', green > red + 40, `red ${red}, green ${green}`)
+  check('one that is not there says so', (await scroller.textContent()).includes('[Image not found: images/gone.png]'))
+  await page.locator('.mobile-reader a', { hasText: 'a lost note' }).tap()
+  await settle()
+  check('a link to a note that is not there says so', (await page.locator('.mobile-reader-dock [role=alert]').textContent())?.includes('lost.md not opened'))
+  await shot('12-lost')
+  await page.locator('.mobile-reader-dock [role=alert]').tap()
+  await page.locator('.mobile-reader a', { hasText: 'The middle of the long note' }).tap()
+  await settle(1800)
+  check('a link opens the note beside it, at the place it names', (await page.locator('.mobile-reader-name').textContent()) === 'long' && (await halfway()).text.startsWith('Changed') && (await halfway()).at >= 0 && (await halfway()).at < 1, JSON.stringify(await halfway()))
+
+  await button('Back to the list').tap()
   await settle(700)
   const remove = await button('Remove My notes').boundingBox()
   await page.touchscreen.tap(remove.x + 20, remove.y + 20)
@@ -209,7 +234,7 @@ try {
   await drag({ x: remove.x + 20, y: remove.y + 20 }, { x: remove.x + 20, y: remove.y + 20 }, { restMs: 800 })
   await settle()
   check('a hold takes the folder off the list, and gives its access back', await page.locator('.sidebar-options-accordion', { hasText: 'My notes' }).count() === 0 && (await page.evaluate(() => window.__released))?.includes('content://tree/notes'))
-  await shot('11-removed')
+  await shot('13-removed')
 } catch (error) {
   check(`the check ran to its end: ${error.message}`, false)
 } finally {

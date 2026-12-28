@@ -256,7 +256,9 @@ import {
 } from '@thockdown/look/uiTypography'
 import { getActiveSectionHandle, sectionViewOf, type SectionHandle, type SectionView } from './editorSection/sectionRegistry'
 import type { TextDecorationFormat } from './editor/ToolbarTransforms'
-import { setRemoteImagesAllowed, useRemoteImagesAllowed } from '@thockdown/notes/images/remoteImages'
+import { getRemoteImagesAllowed, setRemoteImagesAllowed, useRemoteImagesAllowed } from '@thockdown/notes/images/remoteImages'
+import type { NoteSurroundings } from '@thockdown/notes/reader/besideNote'
+import { fileSurroundings } from './shared/fileSurroundings'
 import { isImageFile, type NoteImageUse } from '@thockdown/notes/images/images'
 import { storeImageSources } from '@thockdown/notes/images/storedImages'
 import { dismissActionFailure, readActionFailure, reportActionFailure, subscribeActionFailure } from '@thockdown/interaction/actionFailures'
@@ -4065,11 +4067,11 @@ function App() {
     }
   }, [getActiveSection, noteDocuments, notes])
 
-  const buildExportHtmlContent = useCallback(async (markdownText: string, title: string) => {
+  const buildExportHtmlContent = useCallback(async (markdownText: string, title: string, surroundings: NoteSurroundings | null) => {
     // Loaded by the first export: with it come React's server renderer and the
     // export's styles, which nothing else in the app uses.
     const { buildExportHtml } = await import('./exportHtml')
-    return buildExportHtml(markdownText, title, { viewStyle, viewFontSize, viewSpacing, viewLetterSpacingEm })
+    return buildExportHtml(markdownText, title, { viewStyle, viewFontSize, viewSpacing, viewLetterSpacingEm }, surroundings)
   }, [viewFontSize, viewSpacing, viewLetterSpacingEm, viewStyle])
 
   const refreshNotesRef = useRef<() => Promise<void>>(async () => {})
@@ -4690,11 +4692,12 @@ function App() {
     await createNote(`# ${title}\n\n`)
   }, [createNote])
 
-  const importExternalFileAsTempNote = useCallback(async (filePath: string, targetSectionId?: string) => {
+  /** Opens the file as a note, and answers with its id, or null when it was not opened. */
+  const importExternalFileAsTempNote = useCallback(async (filePath: string, targetSectionId?: string): Promise<string | null> => {
     const externalApi = window.thockdownExternalFiles
     const notesApi = window.thockdownNotes
-    if (!externalApi || !notesApi) return
-    if (!persistenceReady) return
+    if (!externalApi || !notesApi) return null
+    if (!persistenceReady) return null
 
     // Asked for by the system or a drop, not aimed at what is on screen: it waits its turn.
     await noteTransitionLockRef.acquire()
@@ -4716,7 +4719,7 @@ function App() {
         await refreshNotes()
         await targetSection?.activateNote(existingTempId)
         setSidebarMode('external')
-        return
+        return existingTempId
       }
 
       const [fileName, diskSnapshot] = await Promise.all([
@@ -4726,7 +4729,7 @@ function App() {
 
       if (diskSnapshot === null) {
         reportActionFailure('not opened', { reason: 'it cannot be read' }, fileName)
-        return
+        return null
       }
 
       const content = diskSnapshot.content
@@ -4761,8 +4764,10 @@ function App() {
       await targetSection?.activateNote(noteId)
       // The one list that shows it.
       setSidebarMode('external')
+      return noteId
     } catch (error) {
       reportActionFailure('not opened', error, filePath.split(/[\\/]/).pop())
+      return null
     } finally {
       noteTransitionLockRef.current = false
     }
@@ -6475,7 +6480,9 @@ function App() {
 
       const exported = await buildExportMarkdown(scope)
       if (!exported) return
-      const htmlContent = await buildExportHtmlContent(exported.text, exported.title)
+      const externalPath = noteById(notes, activeNoteId)?.externalPath
+      const surroundings = externalPath ? fileSurroundings(externalPath, getRemoteImagesAllowed(), () => {}) : null
+      const htmlContent = await buildExportHtmlContent(exported.text, exported.title, surroundings)
       const result = await window.thockdownExport?.exportPdf(folderPath, `${exported.title}.pdf`, htmlContent)
 
       if (!result?.ok) {
@@ -6486,7 +6493,7 @@ function App() {
     } finally {
       setIsExportingPdf(false)
     }
-  }, [getActiveSection, exportFolder, isExportingPdf, chooseExportFolder, buildExportMarkdown, buildExportHtmlContent])
+  }, [getActiveSection, exportFolder, isExportingPdf, chooseExportFolder, buildExportMarkdown, buildExportHtmlContent, notes])
 
   const handleExportMd = useCallback(async (scope: ExportScope) => {
     const activeNoteId = getActiveSection()?.activeNoteId
@@ -9261,6 +9268,7 @@ function App() {
                 >
                 <EditorSection
                   sectionId={entry.id}
+                  openFileAsNote={importExternalFileAsTempNote}
                   isLeftmostSlot={index === 0}
                   canCreateSlot={canCreateSlot}
                   onCreateSlot={() => void handleCreateSlot(entry.position ?? index, entry.id)}

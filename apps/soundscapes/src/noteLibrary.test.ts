@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { FolderListing } from './noteFiles'
-import { EMPTY_LIBRARY, findNote, noteGroups, sanitizeLibrary, scanNotes, SINGLE_FILES, withFiles, withFolder, withoutSources, type NoteFile } from './noteLibrary'
+import { EMPTY_LIBRARY, findNote, noteBeside, noteGroups, pictureBeside, sanitizeLibrary, scanNotes, SINGLE_FILES, withFiles, withFolder, withoutSources, type NoteFile } from './noteLibrary'
 
 const AT = 'content://com.android.externalstorage.documents'
 const tree = (path: string) => `${AT}/tree/${encodeURIComponent(`primary:${path}`)}`
@@ -60,6 +60,37 @@ describe('the phone\'s list of notes', () => {
     const damaged = sanitizeLibrary({ ...library, folders: [{ uri: 5 }, ...library.folders], nextId: 1 })
     expect(damaged.folders).toEqual(library.folders)
     expect(damaged.nextId).toBe(3)
+  })
+})
+
+describe('what lies beside a note', () => {
+  const library = withFiles(withFolder(EMPTY_LIBRARY, folder('Notes', 'Notes/index.md', 'Notes/Travel/Oslo.md', 'Notes/Travel/Bergen.md')), [single('Alone.md')])
+  const groups = noteGroups(library)
+  const note = (title: string) => groups.flatMap(({ notes }) => notes).find((entry) => entry.title === title)!
+  const beside = (from: string, path: string) => noteBeside(groups, library, note(from), path)?.title
+
+  it('finds a linked note from the folder of the note it is in', () => {
+    expect(beside('Oslo', 'Bergen.md')).toBe('Bergen')
+    expect(beside('Oslo', '../index.md')).toBe('index')
+    expect(beside('index', './Travel/oslo.MD')).toBe('Oslo')
+  })
+
+  it('finds nothing outside the picked folder, or beside a file picked by itself', () => {
+    expect(beside('index', '../index.md')).toBeUndefined()
+    expect(beside('index', 'Oslo.md')).toBeUndefined()
+    expect(beside('Alone', 'index.md')).toBeUndefined()
+  })
+
+  it('walks to a picture through the folders on the way', async () => {
+    const listings: Record<string, FolderListing> = {
+      '': { folders: [{ id: 'travel', name: 'Travel' }, { id: 'images', name: 'Images' }], files: [] },
+      images: { folders: [], files: [{ id: 'plan', name: 'Plan.PNG' }] },
+    }
+    const list = async (id: string | null) => listings[id ?? '']
+    expect(await pictureBeside(note('Oslo'), '../images/plan.png', list)).toBe('plan')
+    expect(await pictureBeside(note('Oslo'), '../images/other.png', list)).toBeNull()
+    expect(await pictureBeside(note('Oslo'), '../missing/plan.png', list)).toBeNull()
+    expect(await pictureBeside(note('Alone'), 'images/plan.png', list)).toBeNull()
   })
 })
 

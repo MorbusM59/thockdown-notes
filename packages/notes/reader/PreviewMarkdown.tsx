@@ -4,7 +4,7 @@
    path; none of the top-level exports is itself a component, so there's
    nothing here for Fast Refresh to preserve state across. */
 import { EMPTY_IMAGE_LAYOUT, imageLayoutStyles, parseImageTitle } from '../images/imageLayout'
-import { useCallback, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { useCallback, useContext, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react'
 import type { Root } from 'hast'
 import type { Root as MdastRoot } from 'mdast'
 import { isFlowParent, type MdastAstNode } from '../text/mdastShape'
@@ -14,6 +14,7 @@ import { defaultUrlTransform } from 'react-markdown'
 import { localImagePath } from '../images/localImages'
 import { externalImageSrc, isRemoteImageSrc, remoteImageRefusal, useRemoteImagesAllowed } from '../images/remoteImages'
 import { useStoredImage } from '../images/storedImages'
+import { besideAddress, NoteSurroundingsContext, type BesideAddress, type NoteSurroundings } from './besideNote'
 import { parseInternalNoteLink, type ParsedInternalNoteLink } from '../text/internalNoteLinks'
 import { GROUP_MARKER_PREFIX, GROUP_MARKER_SUFFIX } from '../text/openItemsText'
 import { createFindScanner, MAX_FIND_HITS, type FindMatching } from '../text/FindReplaceEngine'
@@ -59,8 +60,26 @@ interface PreviewImageProps {
 }
 
 function PreviewImage(props: PreviewImageProps) {
+  const surroundings = useContext(NoteSurroundingsContext)
   if (props.src?.startsWith('&')) return <StoredPreviewImage {...props} id={props.src} />
+  const beside = surroundings && besideAddress(props.src)
+  if (beside) return <BesidePreviewImage {...props} path={beside.path} surroundings={surroundings} />
   return <ExternalPreviewImage {...props} />
+}
+
+/** A picture beside the note's own file (besideNote.ts). */
+function BesidePreviewImage({ path, surroundings, alt, title, sourceLine }: PreviewImageProps & { path: string; surroundings: NoteSurroundings }) {
+  const asked = useMemo(() => surroundings.imageSrc(path), [surroundings, path])
+  const [found, setFound] = useState<{ asked: unknown; src: string | null } | null>(null)
+  useEffect(() => {
+    if (!(asked instanceof Promise)) return undefined
+    let current = true
+    void asked.catch(() => null).then((src) => { if (current) setFound({ asked, src }) })
+    return () => { current = false }
+  }, [asked])
+  const src = asked instanceof Promise ? (found?.asked === asked ? found.src : undefined) : asked
+  if (src) return <FramedImage src={src} alt={alt} title={title} width={0} height={0} sourceLine={sourceLine} />
+  return <span data-image-line={sourceLine}>{src === undefined ? alt ?? '' : `[Image not found: ${path}]`}</span>
 }
 
 // A file on this computer is always shown: reading it is no network request.
@@ -119,6 +138,24 @@ function FramedImage({ src, alt, title, width, height, sourceLine }: { src: stri
   )
 }
 
+/** A link to a file beside the note's own (besideNote.ts), or its plain text in a note that has nothing beside it. */
+function BesideLink({ address, children }: { address: BesideAddress; children?: ReactNode }) {
+  const surroundings = useContext(NoteSurroundingsContext)
+  if (!surroundings) return <span>{children}</span>
+  return (
+    <a
+      href={address.path}
+      rel="noopener noreferrer"
+      onClick={(event) => {
+        event.preventDefault()
+        surroundings.openFile(address.path, address.anchorId)
+      }}
+    >
+      {children}
+    </a>
+  )
+}
+
 // What a link in a note may point at. Web, mail and phone links are handed to
 // the system's default handler; a `file:` link reveals the file in Explorer or
 // Finder and never opens it, since opening would run an executable
@@ -159,10 +196,6 @@ export function previewUrlTransform(url: string, key: string): string {
 // (or chapter) is open. Because every form here is an ordinary Markdown
 // link — not a separate text-scanning syntax — an example shown inside a
 // code span is never mistaken for a live one.
-
-function escapeRegExpLiteral(value: string): string {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-}
 
 /** Mirrors the desktop's note-ID normalization so `$meeting-2` in a link matches a stored `MEETING-2` ID regardless of case. */
 export function normalizeInternalIdForLookup(raw: string): string {
@@ -223,32 +256,6 @@ export function parseInternalPreviewHref(rawHref: string): ParsedPreviewHref | n
   }
 
   return null
-}
-
-/** Exact match only — a link to `#anchor-id` resolves only a `](#anchor-id)` definition with that exact id. */
-export function noteContainsAnchorDefinition(contentText: string, anchorId: string): boolean {
-  const pattern = new RegExp(`\\]\\(#${escapeRegExpLiteral(anchorId)}\\)`)
-  return pattern.test(contentText)
-}
-
-/**
- * 0-indexed source line of a `](#anchor-id)` definition, or null if absent --
- * same exact-match rule as noteContainsAnchorDefinition, and the same
- * 0-indexed-line convention PreviewBlockSplit.ts uses for `startLine`. Lets
- * preview-link navigation resolve a target block index before the anchor's
- * own element is necessarily mounted (see scrollToAnchorInPreview).
- */
-export function findAnchorDefinitionLine(contentText: string, anchorId: string): number | null {
-  const pattern = new RegExp(`\\]\\(#${escapeRegExpLiteral(anchorId)}\\)`)
-  const match = pattern.exec(contentText)
-  if (!match) return null
-  let line = 0
-  for (let index = 0; index < match.index; index += 1) {
-    if (contentText.charCodeAt(index) === 10 /* \n */) {
-      line += 1
-    }
-  }
-  return line
 }
 
 /**
@@ -591,7 +598,8 @@ export function createPreviewMarkdownComponents(
         )
       }
 
-      return <span>{children}</span>
+      const beside = besideAddress(normalizedHref)
+      return beside ? <BesideLink address={beside}>{children}</BesideLink> : <span>{children}</span>
     },
     img: ({ src, alt, title, ...rest }: { src?: string; alt?: string; title?: string; 'data-image-line'?: string }) => (
       <PreviewImage src={src} alt={alt} title={title} sourceLine={rest['data-image-line']} />
