@@ -17,8 +17,10 @@ import { normalizeInternalText } from '@thockdown/notes/text/TextPolicy'
 import { sanitizeReaderFont, type ReaderFont } from '@thockdown/notes/reader/readerFont'
 import { sanitizeReaderPlace, START_OF_NOTE, type ReaderPlace } from '@thockdown/notes/reader/readerPlace'
 import { reportActionFailure } from '@thockdown/interaction/actionFailures'
-import { noteFiles, type PickedSource } from './noteFiles'
-import { findNote, isNoteFileName, noteGroups, sanitizeLibrary, scanNotes, SINGLE_FILES, withFiles, withFolder, withoutSources, type NoteLibrary } from './noteLibrary'
+import type { NoteSurroundings } from '@thockdown/notes/reader/besideNote'
+import { resolveAnchorSourceLine } from '@thockdown/notes/text/anchorLines'
+import { noteFiles, type FolderListing, type PickedSource } from './noteFiles'
+import { findNote, isNoteFileName, noteGroups, sanitizeLibrary, noteBeside, pictureBeside, scanNotes, SINGLE_FILES, withFiles, withFolder, withoutSources, type NoteLibrary } from './noteLibrary'
 import { readStored, writeStored } from './storedText'
 
 export interface OpenNote {
@@ -225,6 +227,11 @@ let loads = 0
 /** The text `OpenNote.textKey` names. */
 export const readNoteText = (): string => text
 
+/** The place a link that opened the note goes to, once its text is read. */
+let linkedPlace: string | null = null
+/** The notes followed from by a link, for the way back. */
+let trail: string[] = []
+
 /** Reads the open note from its file. `reopened` keeps what is shown until the file's text is known to differ. */
 async function loadOpenNote(reopened: boolean): Promise<void> {
   const id = state.open?.id
@@ -242,6 +249,9 @@ async function loadOpenNote(reopened: boolean): Promise<void> {
       if (reopened && state.open?.status === 'ready' && read === text) return
       text = read
       status = 'ready'
+      const line = linkedPlace === null ? null : resolveAnchorSourceLine(read, linkedPlace)
+      linkedPlace = null
+      if (line !== null) setNotePlace(id, { line, into: 0 })
     }
   } catch (error) {
     if (ticket !== loads) return
@@ -254,13 +264,63 @@ async function loadOpenNote(reopened: boolean): Promise<void> {
 }
 
 export function openNote(id: string): void {
+  trail = []
+  show(id, null)
+}
+
+function show(id: string, place: string | null): void {
   if (state.open?.id === id) return
   text = ''
+  linkedPlace = place
   publish({ open: { id, status: 'loading', textKey: '' } })
   void loadOpenNote(false)
 }
 
+/** A link in the open note is followed to the file `path` names beside it, and there to `place`. True when that file is the open note itself, whose Reader goes to the place. */
+export function followNoteLink(path: string, place: string | null): boolean {
+  const groups = noteGroups(state.library)
+  const from = state.open && findNote(groups, state.open.id)
+  if (!from) return false
+  const to = noteBeside(groups, state.library, from.note, path)
+  if (!to) {
+    publish({ notice: from.note.document === null ? `${path} not opened: add the folder it is in, and links between its notes work.` : `${path} not opened: it is not among the notes of this folder.` })
+    return false
+  }
+  if (to.id === from.note.id) return true
+  trail.push(from.note.id)
+  show(to.id, place)
+  return false
+}
+
+/** One step back: to the note a link was followed from, or to the list. */
+export function leaveNote(): void {
+  const from = trail.pop()
+  if (from !== undefined && findNote(noteGroups(state.library), from)) show(from, null)
+  else closeNote()
+}
+
+/** Finds the address of a picture beside the note `id` (besideNote.ts), listing each folder once. */
+export function notePictures(id: string): NoteSurroundings['imageSrc'] {
+  const note = findNote(noteGroups(state.library), id)?.note
+  const files = noteFiles()
+  if (!note || !files) return () => null
+  const listed = new Map<string | null, Promise<FolderListing>>()
+  const list = (folder: string | null) => {
+    let listing = listed.get(folder)
+    if (!listing) {
+      listing = files.list(note.source, folder === null ? [] : [folder], true).then(([only]) => only)
+      listed.set(folder, listing)
+    }
+    return listing
+  }
+  return async (path) => {
+    const document = await pictureBeside(note, path, list)
+    return document === null ? null : files.pictureSrc(note.source, document)
+  }
+}
+
 export function closeNote(): void {
+  trail = []
   loads += 1
   text = ''
   publish({ open: null })

@@ -11,7 +11,6 @@ import {
   createPreviewSearchHighlightRehypePlugin,
 } from '@thockdown/notes/reader/PreviewMarkdown'
 import {
-  resolveAnchorSourceLine,
   useReaderPane,
   type ReaderPane,
   type UseReaderPaneOptions,
@@ -23,6 +22,10 @@ import { HELP_GUIDE_NOTE_IDS } from '../shared/helpGuide'
 import type { ParsedInternalNoteLink } from '@thockdown/notes/text/internalNoteLinks'
 import type { NoteDocumentStore } from './noteDocumentStore'
 import { createOpenItemToggle } from './openItemToggle'
+import { resolveAnchorSourceLine } from '@thockdown/notes/text/anchorLines'
+import { NoteSurroundingsContext } from '@thockdown/notes/reader/besideNote'
+import { useRemoteImagesAllowed } from '@thockdown/notes/images/remoteImages'
+import { fileSurroundings } from '../shared/fileSurroundings'
 
 interface OpenItemsToggleStore {
   isChecked: (sourceLine: number) => boolean
@@ -81,6 +84,10 @@ function createOpenItemsToggleStore(): OpenItemsToggleStore {
 /** The pane's own options (useReaderPane.tsx), and what the desktop's links, checkboxes and search need. */
 export interface UsePreviewMarkdownRenderingOptions extends Omit<UseReaderPaneOptions, 'components' | 'searchHighlightPlugin'> {
   notes: NoteSummary[]
+  /** Where the displayed note's file is, for a note that is one: what it names beside itself is found from there (fileSurroundings.ts). */
+  externalPath: string | null
+  /** Opens the file at `path` as a note in this slot: its id, or null when it was not opened. */
+  openNoteFile: (path: string) => Promise<string | null>
   noteDocuments: NoteDocumentStore
   /** The section's live text, read when needed (see useDisplayedNoteText.ts for why it is never a string here). */
   readEditorText: () => string
@@ -145,6 +152,8 @@ export type UsePreviewMarkdownRenderingResult = Omit<ReaderPane, 'scrollToAnchor
  */
 export function usePreviewMarkdownRendering({
   notes,
+  externalPath,
+  openNoteFile,
   noteDocuments,
   activeNoteId,
   readEditorText,
@@ -679,5 +688,16 @@ export function usePreviewMarkdownRendering({
     navigateToInternalNoteLinkRef.current = navigateToInternalNoteLink
   }, [navigateToInternalNoteLink])
 
-  return pane
+  // A link to a file beside this one opens it, then goes to the place it names as any link to a note does.
+  const remoteImagesAllowed = useRemoteImagesAllowed()
+  const surroundings = useMemo(() => externalPath === null ? null : fileSurroundings(externalPath, remoteImagesAllowed, (path, fragment) => {
+    void openNoteFile(path).then((noteId) => {
+      if (noteId !== null && fragment !== null) navigateToInternalNoteLinkRef.current({ noteId, fragment })
+    })
+  }), [externalPath, remoteImagesAllowed, openNoteFile])
+
+  return {
+    ...pane,
+    previewMarkdownElement: <NoteSurroundingsContext.Provider value={surroundings}>{pane.previewMarkdownElement}</NoteSurroundingsContext.Provider>,
+  }
 }

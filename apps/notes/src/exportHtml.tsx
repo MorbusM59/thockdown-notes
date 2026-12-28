@@ -12,6 +12,7 @@ import {
   PREVIEW_MARKDOWN_REMARK_PLUGINS,
   previewUrlTransform,
 } from '@thockdown/notes/reader/PreviewMarkdown'
+import { NoteSurroundingsContext, type NoteSurroundings } from '@thockdown/notes/reader/besideNote'
 import { buildExportCss, type ExportFontSize, type ExportSpacing } from './exportStyles'
 import { exportPageScript } from './exportTableFit'
 
@@ -26,12 +27,15 @@ export async function buildExportHtml(
   markdownText: string,
   title: string,
   { viewStyle, viewFontSize, viewSpacing, viewLetterSpacingEm }: ExportView,
+  /** What lies beside the exported note, where it is a file (fileSurroundings.ts). */
+  surroundings: NoteSurroundings | null,
 ): Promise<string> {
   const exportCss = await buildExportCss(viewStyle, viewFontSize, viewSpacing, viewLetterSpacingEm)
 
   const markdownHtml = renderToStaticMarkup(
     <div className="pdf-exporter-page">
       <div className={`pdf-exporter-markdown-preview markdown-preview style-${viewStyle}`}>
+        <NoteSurroundingsContext.Provider value={surroundings}>
         <ReactMarkdown
           remarkPlugins={PREVIEW_MARKDOWN_REMARK_PLUGINS}
           components={createPreviewMarkdownComponents(PREVIEW_MARKDOWN_NOOP_NAVIGATE, PREVIEW_MARKDOWN_NOOP_NAVIGATE)}
@@ -39,6 +43,7 @@ export async function buildExportHtml(
         >
           {markdownText}
         </ReactMarkdown>
+        </NoteSurroundingsContext.Provider>
       </div>
     </div>,
   )

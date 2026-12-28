@@ -18,15 +18,13 @@ import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useStat
 import type { MutableRefObject, ReactNode } from 'react'
 import ReactMarkdown from 'react-markdown'
 import {
-  noteContainsAnchorDefinition,
-  findAnchorDefinitionLine,
   createPreviewMarkdownComponents,
   createPreviewSearchHighlightRehypePlugin,
   createPreviewSourceAnchorRehypePlugin,
   PREVIEW_MARKDOWN_REMARK_PLUGINS,
   previewUrlTransform,
 } from './PreviewMarkdown'
-import { findHeadingAnchorLine, parseHeadingAnchorFragment } from '../text/tableOfContentsText'
+import { parseHeadingAnchorFragment } from '../text/tableOfContentsText'
 import { splitPreviewBlocksWithoutFullParse, type PreviewBlockSplitCache } from '../text/PreviewBlockSplit'
 import { requestFullBlockSplit } from '../text/documentFactsClient'
 import { resolvePreviewBlockIndexForSourceLine } from '../text/PreviewBlockIndex'
@@ -236,13 +234,6 @@ const PreviewMarkdownBlock = memo(function PreviewMarkdownBlock({
     </ReactMarkdown>
   )
 })
-
-/** The source line an anchor's id names in `text`: a heading's own anchor (`heading:`), or one the reader wrote (`[Anchor Text](#id)`). Null when it is not there. */
-export function resolveAnchorSourceLine(text: string, anchorId: string): number | null {
-  const headingSlug = parseHeadingAnchorFragment(anchorId)
-  if (headingSlug !== null) return findHeadingAnchorLine(text, headingSlug)
-  return noteContainsAnchorDefinition(text, anchorId) ? findAnchorDefinitionLine(text, anchorId) : null
-}
 
 export function useReaderPane({
   activeNoteId,

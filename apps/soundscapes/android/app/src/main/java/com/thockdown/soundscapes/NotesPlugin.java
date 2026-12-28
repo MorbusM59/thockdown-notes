@@ -101,6 +101,7 @@ public class NotesPlugin extends Plugin {
      * is its root) hold, a list per folder in their order: `{ listings: [{
      * folders: [{ id, name }], files: [{ id, name }] }] }`. Rejects when any
      * of them cannot be read: a folder that cannot be read is not an empty one.
+     * With `pictures`, its images are named too.
      */
     @PluginMethod
     public void listFolders(PluginCall call) {
@@ -108,12 +109,13 @@ public class NotesPlugin extends Plugin {
         List<String> folders = new ArrayList<>();
         JSArray list = call.getArray("folders", new JSArray());
         for (int index = 0; index < list.length(); index += 1) folders.add(list.optString(index));
+        boolean pictures = Boolean.TRUE.equals(call.getBoolean("pictures", false));
         work.execute(() -> {
             try {
                 JSArray listings = new JSArray();
                 for (List<DocumentTree.Child> children : DocumentTree.children(getContext(), tree, folders)) {
                     if (children == null) throw new IOException("the folder's provider gave no answer");
-                    listings.put(listingOf(children));
+                    listings.put(listingOf(children, pictures));
                 }
                 call.resolve(new JSObject().put("listings", listings));
             } catch (Exception error) {
@@ -122,12 +124,12 @@ public class NotesPlugin extends Plugin {
         });
     }
 
-    private static JSObject listingOf(List<DocumentTree.Child> children) {
+    private static JSObject listingOf(List<DocumentTree.Child> children, boolean pictures) {
         JSArray folders = new JSArray();
         JSArray files = new JSArray();
         for (DocumentTree.Child child : children) {
             // Pictures, recordings and films are no notes, and a camera's folder holds thousands.
-            if (!child.isFolder() && child.mime != null && child.mime.matches("(image|audio|video)/.*")) continue;
+            if (!child.isFolder() && child.mime != null && child.mime.matches(pictures ? "(audio|video)/.*" : "(image|audio|video)/.*")) continue;
             (child.isFolder() ? folders : files).put(new JSObject().put("id", child.id).put("name", child.name));
         }
         return new JSObject().put("folders", folders).put("files", files);

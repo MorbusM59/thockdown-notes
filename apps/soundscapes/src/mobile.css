@@ -580,7 +580,8 @@ html[data-beat-pane] .visualizer-page > .editor-beat-pane.has-grid {
 /* The notes' docks: the list's one row (a preset dock's), with what the last
    pick has to say above it; the open note's on the dashboard's grid of
    twelve chip columns and two chip rows. */
-.mobile-notes-dock > .options-music-add-notice {
+.mobile-notes-dock > .options-music-add-notice,
+.mobile-reader-dock > .options-music-add-notice {
   width:       100%;
   height:      auto;
   min-height:  var(--entry-height);
@@ -595,6 +596,10 @@ html[data-beat-pane] .visualizer-page > .editor-beat-pane.has-grid {
 
 .mobile-reader-dock {
   container-type: inline-size;
+}
+
+.mobile-reader-dock > .options-music-add-notice {
+  margin-bottom: var(--spacing-regular);
 }
 
 .mobile-reader-font {

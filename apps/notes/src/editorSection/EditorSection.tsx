@@ -125,6 +125,8 @@ export interface EditorSectionProps extends Omit<SectionEditorAreaProps,
   setNotes: Dispatch<SetStateAction<NoteSummary[]>>
   /** A note's content by id -- summaries do not carry it (see shared/noteContentStore.ts). */
   readNoteContent: (noteId: string) => string
+  /** Opens a file of this computer as a note in a slot (App.tsx's importExternalFileAsTempNote): its id, or null when it was not opened. */
+  openFileAsNote: (path: string, sectionId: string) => Promise<string | null>
 
   activeSectionId: string
   registerSectionHandle: (sectionId: string, handle: SectionHandle) => void
@@ -227,6 +229,7 @@ export const EditorSection = memoWithStableCallbacks(function EditorSection({
   notes,
   setNotes,
   readNoteContent,
+  openFileAsNote,
   activeSectionId,
   registerSectionHandle,
   reportSectionHandle,
@@ -1516,8 +1519,11 @@ export const EditorSection = memoWithStableCallbacks(function EditorSection({
   // see useCanonicalScroller's own note on why it is not the scroller.
   const previewBridgeHostRef = useRef<HTMLDivElement | null>(null)
 
+  const openNoteFile = useCallback((path: string) => openFileAsNote(path, sectionId), [openFileAsNote, sectionId])
   const { previewMarkdownElement, previewBlockCount, readWordsBelowView } = usePreviewMarkdownRendering({
     notes,
+    externalPath: activeNoteSummary?.externalPath ?? null,
+    openNoteFile,
     noteDocuments,
     activeNoteId,
     readEditorText,

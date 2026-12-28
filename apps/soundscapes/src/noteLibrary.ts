@@ -10,6 +10,7 @@
  * note once, under the first source that reaches it, folders before files.
  */
 import { fileKeyOf } from './musicLibrary'
+import { namesBeside } from '@thockdown/notes/reader/besideNote'
 import type { FolderListing, PickedSource } from './noteFiles'
 
 /** A note file in a picked folder: its document id there, its file name, and the folders it is in below the picked one ("Travel/Norway", "" for none). */
@@ -130,6 +131,44 @@ export function findNote(groups: readonly NoteGroup[], id: string): { note: Note
     if (index >= 0) return { note: group.notes[index], group, previous: group.notes[index - 1] ?? null, next: group.notes[index + 1] ?? null }
   }
   return null
+}
+
+/**
+ * The note in the file `path` names beside `note` (besideNote.ts), or null
+ * when the list has none there. A file picked by itself has nothing beside
+ * it: Android gave access to that file alone.
+ */
+export function noteBeside(groups: readonly NoteGroup[], library: NoteLibrary, note: NoteEntry, path: string): NoteEntry | null {
+  const names = note.document === null ? null : namesBeside(foldersOf(note), path)
+  const files = library.folders.find((source) => source.uri === note.source)?.files
+  if (!names || !files) return null
+  const wanted = names.join('/')
+  const pathOf = (file: NoteFile) => (file.folder ? `${file.folder}/${file.name}` : file.name)
+  const found = sameName(files, wanted, pathOf)
+  const id = found && library.ids[documentKey(note.source, found.document)]
+  return id ? findNote(groups, id)?.note ?? null : null
+}
+
+/** The picture `path` names beside `note`: its document in the note's picked folder, or null. `list` is asked for one folder of the way after another. */
+export async function pictureBeside(note: NoteEntry, path: string, list: (folder: string | null) => Promise<FolderListing>): Promise<string | null> {
+  const names = note.document === null ? null : namesBeside(foldersOf(note), path)
+  const picture = names?.pop()
+  if (!names || picture === undefined) return null
+  let folder: string | null = null
+  for (const name of names) {
+    const next: { id: string; name: string } | undefined = sameName((await list(folder)).folders, name, (entry) => entry.name)
+    if (!next) return null
+    folder = next.id
+  }
+  return sameName((await list(folder)).files, picture, (entry) => entry.name)?.id ?? null
+}
+
+const foldersOf = (note: NoteEntry): string[] => (note.folder === '' ? [] : note.folder.split('/'))
+
+/** The entry of that name, or else the one whose name differs in its capitals alone: a note written on Windows need not have them right. */
+function sameName<T>(entries: readonly T[], name: string, nameOf: (entry: T) => string): T | undefined {
+  const folded = name.normalize().toLowerCase()
+  return entries.find((entry) => nameOf(entry) === name) ?? entries.find((entry) => nameOf(entry).normalize().toLowerCase() === folded)
 }
 
 /** Folders listed per call: each is a round trip to the folder's provider, which answers several at once. */

@@ -24,8 +24,10 @@ export interface NoteFiles {
   /** Keeps the access to picked `uris` across restarts: all that is held now, and how many there was no room for past `limit`. */
   keep(uris: readonly string[]): Promise<{ held: string[]; leftOut: number; limit: number }>
   release(uri: string): Promise<void>
-  /** The `folders` of the picked folder `uri`, in their order; none is the picked folder itself. Rejects when one cannot be read. */
-  list(uri: string, folders: readonly string[]): Promise<FolderListing[]>
+  /** The `folders` of the picked folder `uri`, in their order; none is the picked folder itself. Rejects when one cannot be read. Pictures are left out unless asked for: a camera's folder holds thousands. */
+  list(uri: string, folders: readonly string[], pictures?: boolean): Promise<FolderListing[]>
+  /** The address the page loads the picture `document` in the picked folder `source` from. */
+  pictureSrc(source: string, document: string): string
   /** The bytes of a document in the picked folder `source`, or of the picked file `source` (null). */
   read(source: string, document: string | null): Promise<Uint8Array>
 }

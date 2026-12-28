@@ -310,6 +310,7 @@ const HELP_GUIDE_CHAPTER_CONTENTS: string[] = [
 ### [Opening an External File](#opening-an-external-file)
 - **Open**: open a Markdown file with Thockdown, or drop it on a slot. It is listed under Notes → External.
 - The file changes only when you save. If it changes on disk, the note follows, unless you edited it too.
+- **Pictures and links**: in render view, pictures named by their place beside the file (\`images/plan.png\`) are shown, and links to other notes there (\`chapter-2.md\`) open them in the same slot.
 - [Characters the editor does not keep](${guideLink('NOTES-EDITING', 'characters-the-editor-keeps')}) are removed.
 
 ### [Saving an External File](#saving-an-external-file)
