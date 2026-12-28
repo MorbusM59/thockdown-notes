@@ -6,6 +6,7 @@ import android.provider.DocumentsContract;
 import android.os.ParcelFileDescriptor;
 import android.util.AtomicFile;
 import android.util.Base64;
+import android.webkit.MimeTypeMap;
 import androidx.activity.result.ActivityResult;
 import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
@@ -26,6 +27,7 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -202,8 +204,7 @@ public class NotesPlugin extends Plugin {
         byte[] bytes = decoded(call.getString("data", ""));
         doing(call, "create the file", () -> {
             Uri parent = DocumentsContract.buildDocumentUriUsingTree(tree, folder == null ? DocumentsContract.getTreeDocumentId(tree) : folder);
-            // Known as plain data, the name is kept as it is; a provider may add the ending of a type it knows.
-            Uri file = DocumentsContract.createDocument(getContext().getContentResolver(), parent, "application/octet-stream", name);
+            Uri file = DocumentsContract.createDocument(getContext().getContentResolver(), parent, typeOf(name), name);
             if (file == null) throw new IOException("the folder takes no new files");
             write(file, bytes);
             return named(file, name);
@@ -220,6 +221,16 @@ public class NotesPlugin extends Plugin {
             if (renamed == null) throw new IOException("its provider refused");
             return named(renamed, name);
         });
+    }
+
+    /**
+     * The type Android has for the name's ending, or plain data. With any
+     * other, its storage takes the ending for part of the name: it adds one of
+     * the type's own, or numbers a taken name behind it ("New note.md (1)").
+     */
+    private static String typeOf(String name) {
+        String known = MimeTypeMap.getSingleton().getMimeTypeFromExtension(name.substring(name.lastIndexOf('.') + 1).toLowerCase(Locale.ROOT));
+        return known == null ? "application/octet-stream" : known;
     }
 
     private JSObject named(Uri document, String asked) {

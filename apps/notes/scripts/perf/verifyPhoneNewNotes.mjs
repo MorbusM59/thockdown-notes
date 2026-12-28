@@ -107,6 +107,20 @@ await runPhoneNotesCheck(5398, async ({ page, check, settle, shot, button, start
   await start()
   await settle(900)
   check('after a restart it is still open', await button('Contents of novel').count() === 1)
+
+  // Cut off right after a rename: the draft still has the old address.
+  await page.evaluate(() => {
+    const id = 'novel.md'
+    const open = JSON.parse(localStorage.getItem('thockdown:open-note'))
+    window.__phone.drafts[open] = { base: window.__phone.texts[id], record: JSON.stringify({ address: { id: open, source: 'content://tree/notes', document: 'book.md', name: 'book.md', folder: '' }, edit: { from: 0, to: 0, insert: 'Unsaved. ' }, written: null, writing: null, aside: null }) }
+    window.__gone = 'book.md'
+    window.__savePhone()
+  })
+  await page.addInitScript(() => { window.__gone = 'book.md' })
+  await start()
+  await settle(1200)
+  const own = await page.evaluate(() => Object.values(window.__phone.own))
+  check('edits left under the old name are kept as a note', own.some((held) => held.startsWith('Unsaved. # The book')) && await drafts() === 0, `${own.length} own, ${await drafts()} drafts, ${await notice()}`)
   await toList()
 
   await button('Add files').tap()

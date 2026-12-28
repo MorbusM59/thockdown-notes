@@ -244,8 +244,12 @@ function createKeeper(at: NoteAddress, base: Base, fileVersion: string, draft: D
     finish: async (text) => {
       read = () => text
       await save()
+      // A rename under way ends first: it keeps the draft under the new address.
+      while (saving) await saving
       // One that could not be written stays, and is tried again at the next start.
-      if (!edited && stored) await files.dropDraft(address.id).catch(report)
+      if (edited || !stored) return
+      stored = false
+      await files.dropDraft(address.id).catch(report)
     },
   }
 }
