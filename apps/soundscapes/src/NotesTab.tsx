@@ -6,6 +6,7 @@
  */
 import { Fragment, memo, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type RefObject } from 'react'
 import { AccordionCount, AccordionGroup, AccordionSection } from '@thockdown/interaction/AccordionSection'
+import { NameField } from '@thockdown/interaction/DockEntryRow'
 import { FontControls } from '@thockdown/interaction/FontControls'
 import { onPressLeave } from '@thockdown/interaction/holdTiming'
 import { TapHoldButton } from '@thockdown/interaction/TapHoldButton'
@@ -21,7 +22,7 @@ import { applyFormat, copy, cut, paste, redo, undo, useEditorActions, useSelecti
 import { HelpSection } from './HelpSection'
 import type { NoteTab } from './mobileTabList'
 import { findNote, SINGLE_FILES, type NoteEntry, type NoteGroup } from './noteLibrary'
-import { addNoteFiles, addNoteFolder, changePace, closeNote, dismissNotesNotice, goToLine, hasChapters, openNote, removeNoteGroup, setEditorFont, setOpenNoteGroup, setPaged, setReaderFont, setSpeedInRow, setSpeedReading, stepChapter, turnPage, useNoteGroups, useNotes } from './noteStore'
+import { addNoteFiles, addNoteFolder, canRenameOpenNote, changePace, closeNote, createNote, dismissNotesNotice, folderForNewNote, goToLine, hasChapters, openNote, removeNoteGroup, renameOpenNote, setEditorFont, setOpenNoteGroup, setPaged, setReaderFont, setSpeedInRow, setSpeedReading, stepChapter, turnPage, useNoteGroups, useNotes } from './noteStore'
 
 // ---- The list ----
 
@@ -124,27 +125,31 @@ function NotesNotice() {
   )
 }
 
-export function NotesListDock({ info, onInfo }: { info: boolean; onInfo: () => void }) {
-  const { openGroup } = useNotes()
+/** `onNewNote`: one was made and is open. */
+export function NotesListDock({ info, onInfo, onNewNote }: { info: boolean; onInfo: () => void; onNewNote: () => void }) {
+  const notes = useNotes()
+  const { openGroup } = notes
   const groups = useNoteGroups()
   const group = groups.find(({ key }) => key === openGroup)
-  const total = groups.reduce((sum, { notes }) => sum + notes.length, 0)
+  const total = groups.reduce((sum, { notes: held }) => sum + held.length, 0)
   return (
     <div className="options-curve-rows options-dock-rows mobile-notes-dock">
       <NotesNotice />
-      <div className="options-curve-row preset-dock-row">
+      <div className="options-curve-row preset-dock-row mobile-notes-dock-row">
         <div className="options-curve-cell options-curve-display options-dock-entry-name has-suffix">
           <span className="options-dock-entry-title">{group?.name ?? 'Notes'}</span>
           <span className="options-dock-entry-suffix">{` (${group?.notes.length ?? total})`}</span>
         </div>
-        <button type="button" className="options-curve-cell options-curve-button" aria-label="Add files" onClick={() => { void addNoteFiles() }}>
+        <DockButton className="mobile-notes-new" label="New note" icon="fa-plus" dimmed={!folderForNewNote(notes)} onTap={() => { void createNote().then((made) => { if (made) onNewNote() }) }} />
+        <button type="button" className="options-curve-cell options-curve-button mobile-notes-add-files" aria-label="Add files" onClick={() => { void addNoteFiles() }}>
           <span className="fa-solid fa-file-circle-plus" aria-hidden="true" />
         </button>
-        <button type="button" className="options-curve-cell options-curve-button" aria-label="Add a folder" onClick={() => { void addNoteFolder() }}>
+        <button type="button" className="options-curve-cell options-curve-button mobile-notes-add-folder" aria-label="Add a folder" onClick={() => { void addNoteFolder() }}>
           <span className="fa-solid fa-folder-plus" aria-hidden="true" />
         </button>
         <TapHoldButton
           hold="confirm"
+          className="mobile-notes-remove"
           label={group ? `Remove ${group.name} from the list: hold` : 'Remove: open a folder first'}
           active={false}
           dimmed={!group}
@@ -234,21 +239,24 @@ function DockButton({ className, label, icon, active, dimmed, onTap }: { classNa
   )
 }
 
-/** The chapter the reader is in, which opens the contents, or the name of a note without any. */
+/** The chapter the reader is in, which opens the contents, or the name of a note without any; held, it renames the note. */
 function NoteName({ title, contentsOpen, onContentsToggle }: { title: string; contentsOpen: boolean; onContentsToggle: () => void }) {
   const { open } = useNotes()
-  if (!open || !hasChapters(open)) {
-    return (
-      <div className="options-curve-cell options-curve-display mobile-reader-name">
-        <span className="options-dock-entry-title">{title}</span>
-      </div>
-    )
-  }
+  const [renaming, setRenaming] = useState(false)
+  if (renaming) return <NameField className="mobile-reader-name" name={title} takenNames={[]} onRename={renameOpenNote} onDone={() => setRenaming(false)} maxLength={200} />
+  const listed = open !== null && hasChapters(open)
   return (
-    <button type="button" className={`${CHIP} mobile-reader-name${contentsOpen ? ' is-active' : ''}`} aria-label={`Contents of ${title}`} aria-pressed={contentsOpen} onClick={onContentsToggle}>
-      <span className="fa-solid fa-bars-staggered" aria-hidden="true" />
-      <span className="options-dock-entry-title">{open.chapters[open.chapter].label ?? title}</span>
-    </button>
+    <TapHoldButton
+      hold="confirm"
+      className="mobile-reader-name"
+      label={`${listed ? `Contents of ${title}` : title}. Hold: rename`}
+      active={contentsOpen}
+      onTap={() => { if (listed) onContentsToggle() }}
+      onHold={() => { if (canRenameOpenNote()) setRenaming(true) }}
+    >
+      {listed ? <span className="fa-solid fa-bars-staggered" aria-hidden="true" /> : null}
+      <span className="options-dock-entry-title">{(listed && open.chapters[open.chapter].label) || title}</span>
+    </TapHoldButton>
   )
 }
 
@@ -285,7 +293,7 @@ export function ReaderDock({ fullScreen, onFullScreenToggle, contentsOpen, onCon
       {fontOpen ? <div className="mobile-reader-font"><FontControls {...readerFontControls(font, setReaderFont, DEFAULT_READER_FONT.sizePx)} /></div> : null}
       <div className="mobile-reader-dock-row">
         <DockButton className="mobile-reader-font-button" label="Reader font" icon="fa-font" active={fontOpen} onTap={onFontToggle} />
-        {speedReading ? <PaceReadout inRow={speedInRow} /> : <NoteName title={found?.note.title ?? ''} contentsOpen={contentsOpen} onContentsToggle={onContentsToggle} />}
+        {speedReading ? <PaceReadout inRow={speedInRow} /> : <NoteName key={found?.note.id} title={found?.note.title ?? ''} contentsOpen={contentsOpen} onContentsToggle={onContentsToggle} />}
         <DockButton className="mobile-reader-full" label="Full screen" icon={fullScreen ? 'fa-compress' : 'fa-expand'} active={fullScreen} onTap={onFullScreenToggle} />
         <DockButton className="mobile-reader-back" label="Back to the list" icon="fa-list" onTap={closeNote} />
         {speedReading ? <PaceButton direction={-1} className="mobile-reader-previous" /> : <StepButton direction={-1} to={found?.previous} pages={paged ? { more: pageEdges?.hasPrevious ?? false } : null} />}
@@ -342,7 +350,7 @@ export function EditorDock({ contentsOpen, onContentsToggle, fontOpen, onFontTog
       {formatsOpen ? <FormatButtons /> : null}
       <div className="mobile-reader-dock-row is-editor">
         <DockButton className="mobile-reader-font-button" label="Editor font" icon="fa-font" active={fontOpen} onTap={onFontToggle} />
-        <NoteName title={found?.note.title ?? ''} contentsOpen={contentsOpen} onContentsToggle={onContentsToggle} />
+        <NoteName key={found?.note.id} title={found?.note.title ?? ''} contentsOpen={contentsOpen} onContentsToggle={onContentsToggle} />
         <DockButton className="mobile-editor-undo" label="Undo" icon="fa-rotate-left" dimmed={!canUndo} onTap={undo} />
         <DockButton className="mobile-editor-redo" label="Redo" icon="fa-rotate-right" dimmed={!canRedo} onTap={redo} />
         <DockButton className="mobile-editor-cut" label="Cut" icon="fa-scissors" dimmed={!hasSelection} onTap={() => { void cut() }} />
@@ -368,6 +376,8 @@ export function NotesHelp({ mode }: { mode: NoteTab }) {
       ['fa-folder', 'Folders', '***Tap:*** Opens a folder and closes the others. Notes in subfolders are listed too, with the subfolder under the name. Hidden folders are passed over.'],
       ['fa-file-circle-plus', 'Add files', '***Tap:*** Picks single files. They share one group at the end of the list.'],
       ['fa-folder-plus', 'Add a folder', '***Tap:*** Picks a folder and everything below it. New files in it join the list by themselves.'],
+      ['fa-plus', 'New note', '***Tap:*** Makes an empty note in the open folder and opens it in the Editor. It is called New note until you rename it.'],
+      ['fa-signature', 'Rename', '***Hold the name*** of the open note, in either tab\'s dock: renames its file. Enter, or a tap anywhere else, keeps the new name. Links to it in other notes still have the old one. A file added by itself cannot be renamed.'],
       ['fa-xmark', 'Remove', '***Hold:*** Takes the open folder off the list. Its files are not touched. With the single files go the ones the app itself kept, for a file that was gone or that another app had changed.'],
     ]} />
   )

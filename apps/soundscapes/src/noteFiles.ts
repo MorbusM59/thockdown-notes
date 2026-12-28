@@ -11,10 +11,16 @@ export interface PickedSource {
   name: string
 }
 
-/** What one folder holds. The ids are the provider's own names for documents within the picked folder. */
+/** A document in a picked folder: the provider's own name for it there, and the file's name. */
+export interface NamedDocument {
+  id: string
+  name: string
+}
+
+/** What one folder holds. */
 export interface FolderListing {
-  folders: Array<{ id: string; name: string }>
-  files: Array<{ id: string; name: string }>
+  folders: NamedDocument[]
+  files: NamedDocument[]
 }
 
 /** What a file holds, and the version of it that says so: another content is another version. */
@@ -46,7 +52,9 @@ export interface NoteFiles {
   /** Replaces what the file holds, if that is still `version`, and with it the record of the draft `after.key`; else changes nothing and answers with what the file holds now. */
   write(source: string, document: string | null, bytes: Uint8Array, version: string, after: Pick<StoredDraft, 'key' | 'record'>): Promise<{ version: string } | { found: FileContent }>
   /** A new file in the folder `folder` (null: the picked folder itself) of the picked folder `source`; another name when that one is taken. */
-  create(source: string, folder: string | null, name: string, bytes: Uint8Array): Promise<void>
+  create(source: string, folder: string | null, name: string, bytes: Uint8Array): Promise<NamedDocument>
+  /** Gives a document of the picked folder `source` the name `name`, or another when that one is taken; either may change its id. */
+  rename(source: string, document: string, name: string): Promise<NamedDocument>
   /** A new file in the app's own storage, read and written like a picked one, until it is released. */
   createOwn(name: string, bytes: Uint8Array): Promise<PickedSource>
   /** Keeps a draft past a restart. `base` is given with the first record of a key, null after that. */

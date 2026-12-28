@@ -1100,7 +1100,7 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
                       trailing={<DockInfoButton active={false} onToggle={toggleInfo} />}
                     />
                   )
-                  : notesShown ? (openedNote === null ? <NotesListDock info={infoOpen} onInfo={toggleInfo} />
+                  : notesShown ? (openedNote === null ? <NotesListDock info={infoOpen} onInfo={toggleInfo} onNewNote={() => selectTab('editor')} />
                     : noteTab === 'editor' ? <EditorDock {...noteDock} formatsOpen={formatsOpen} onFormatsToggle={() => { setReaderFontOpen(false); setFormatsOpen(!formatsOpen) }} />
                     : <ReaderDock {...noteDock} fullScreen={wantsReaderFull} onFullScreenToggle={toggleReaderFull} />)
                   : tab === 'visualizer' ? <PresetDock kind={VISUALIZER_PRESET_KIND} list={visualizerState.presets} onChange={setVisualizerPresets} pickKind="visualizer" resetTo={NEUTRAL_VISUALIZER_PRESET} trailing={<DockInfoButton active={false} onToggle={toggleInfo} />} />

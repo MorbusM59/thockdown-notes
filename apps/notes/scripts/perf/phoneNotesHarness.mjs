@@ -23,6 +23,13 @@ function installFiles() {
   const bytesOf = (text) => new TextEncoder().encode(text)
   const textOf = (bytes) => new TextDecoder('utf-8', { ignoreBOM: true }).decode(bytes)
   const holds = (source, document) => (document !== null ? kept.texts[document] : kept.own[source] ?? kept.texts['Single.md'] ?? 'A single file.')
+  /** A name of that kind nothing has, as Android's storage gives one: capitals make no difference. */
+  const free = (folder, name) => {
+    const taken = (id) => Object.keys(kept.texts).some((held) => held.toLowerCase() === id.toLowerCase())
+    let id = folder + name
+    for (let number = 1; taken(id); number += 1) id = folder + name.replace(/(\.[^.]*)$/, ` (${number})$1`)
+    return id
+  }
   window.__texts = kept.texts
   window.__phone = kept
   window.__savePhone = save
@@ -33,8 +40,8 @@ function installFiles() {
     release: async (uri) => { (window.__released ??= []).push(uri) },
     pictureSrc: (_source, document) => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="120" height="80" id="${document}"><rect width="120" height="80" fill="teal"/></svg>`)}`,
     list: async (_uri, folders) => (folders.length === 0 ? [null] : folders).map((folder) => folder === null
-      ? { folders: [{ id: 'sub', name: 'sub' }, { id: 'hidden', name: '.trash' }, { id: 'images', name: 'images' }], files: [{ id: 'book.md', name: 'book.md' }, { id: 'long.md', name: 'long.md' }, { id: 'short.md', name: 'short.md' }, { id: 'pic', name: 'picture.png' }, ...Object.keys(kept.texts).filter((id) => id.includes('(other version)')).map((id) => ({ id, name: id }))] }
-      : folder === 'images' ? { folders: [], files: [{ id: 'plan', name: 'plan.svg' }] } : { folders: [], files: [{ id: 'sub/plan.txt', name: 'plan.txt' }] }),
+      ? { folders: [{ id: 'sub', name: 'sub' }, { id: 'hidden', name: '.trash' }, { id: 'images', name: 'images' }], files: [{ id: 'pic', name: 'picture.png' }, ...Object.keys(kept.texts).filter((id) => !id.includes('/') && id !== 'Single.md').map((id) => ({ id, name: id }))] }
+      : folder === 'images' ? { folders: [], files: [{ id: 'plan', name: 'plan.svg' }] } : { folders: [], files: Object.keys(kept.texts).filter((id) => id.startsWith(`${folder}/`)).map((id) => ({ id, name: id.slice(folder.length + 1) })) }),
     read: async (source, document) => {
       if (window.__gone === document) throw new Error('no such file')
       return { bytes: bytesOf(holds(source, document)), version: holds(source, document) }
@@ -51,8 +58,19 @@ function installFiles() {
       return { version: textOf(bytes) }
     },
     create: async (_source, folder, name, bytes) => {
-      kept.texts[folder === null ? name : `${folder}/${name}`] = textOf(bytes)
+      const id = free(folder === null ? '' : `${folder}/`, name)
+      kept.texts[id] = textOf(bytes)
       save()
+      return { id, name: id.slice(id.lastIndexOf('/') + 1) }
+    },
+    rename: async (_source, document, name) => {
+      if (window.__failRenames) throw new Error('refused')
+      const folder = document.slice(0, document.lastIndexOf('/') + 1)
+      const id = free(folder, name)
+      kept.texts[id] = kept.texts[document]
+      delete kept.texts[document]
+      save()
+      return { id, name: id.slice(folder.length) }
     },
     createOwn: async (name, bytes) => {
       const uri = `file:///own/${encodeURIComponent(name)}`

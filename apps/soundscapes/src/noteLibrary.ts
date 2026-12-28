@@ -11,7 +11,7 @@
  */
 import { fileKeyOf } from './musicLibrary'
 import { namesBeside } from '@thockdown/notes/reader/besideNote'
-import type { FolderListing, PickedSource } from './noteFiles'
+import type { FolderListing, NamedDocument, PickedSource } from './noteFiles'
 
 /** A note file in a picked folder: its document id there, its file name, and the folders it is in below the picked one ("Travel/Norway", "" for none). */
 export interface NoteFile {
@@ -58,6 +58,9 @@ export interface NoteGroup {
 export const SINGLE_FILES = 'files'
 
 const NOTE_ENDING = /\.(md|txt)$/i
+
+/** The name of `note`'s file once its title is `title`: its ending stays. */
+export const fileNameFor = (note: NoteEntry, title: string): string => `${title}${NOTE_ENDING.exec(note.name)?.[0] ?? ''}`
 
 export const isNoteFileName = (name: string): boolean => NOTE_ENDING.test(name)
 
@@ -113,6 +116,47 @@ export function withFolder(library: NoteLibrary, source: FolderSource): NoteLibr
 export function withFiles(library: NoteLibrary, picked: readonly PickedSource[]): NoteLibrary {
   const known = new Set(library.files.map((file) => file.uri))
   return withIds({ ...library, files: [...library.files, ...picked.filter((file) => !known.has(file.uri))] })
+}
+
+/** The library with a note file just made at the top of the picked folder `source`. */
+export function withNewNote(library: NoteLibrary, source: string, { id, name }: NamedDocument): NoteLibrary {
+  return withIds({
+    ...library,
+    folders: library.folders.map((folder) => (folder.uri === source
+      ? { ...folder, files: [...folder.files.filter(({ document }) => document !== id), { document: id, name, folder: '' }] }
+      : folder)),
+  })
+}
+
+/**
+ * The library after the file `document` of the picked folder `source` was
+ * renamed to `to`: the same note, wherever a picked folder reaches the file.
+ * One picked by itself as well is off the list when its address changed,
+ * since Android's permission was for the old one.
+ */
+export function withRenamed(library: NoteLibrary, source: string, document: string, to: NamedDocument): NoteLibrary {
+  const from = documentKey(source, document)
+  const key = documentKey(source, to.id)
+  const { [from]: id, ...ids } = library.ids
+  return withIds({
+    ...library,
+    ids: id === undefined ? library.ids : { ...ids, [key]: id },
+    folders: library.folders.map((folder) => {
+      const keyIn = (file: NoteFile) => documentKey(folder.uri, file.document)
+      // Not there when a scan has met the new name already.
+      const renamed = folder.files.find((file) => keyIn(file) === from)
+      return renamed
+        ? { ...folder, files: [...folder.files.filter((file) => keyIn(file) !== from && keyIn(file) !== key), { ...renamed, document: to.id, name: to.name }] }
+        : folder
+    }),
+    files: library.files.flatMap((file) => (fileKeyOf(file.uri) !== from ? [file] : from === key ? [{ ...file, name: to.name }] : [])),
+  })
+}
+
+/** The other note in `note`'s folder a file called `name` would clash with; capitals make no difference to Android's storage. */
+export function noteNamed(groups: readonly NoteGroup[], note: NoteEntry, name: string): NoteEntry | undefined {
+  const beside = groups.flatMap(({ notes }) => notes).filter((other) => other.id !== note.id && other.source === note.source && other.folder === note.folder)
+  return sameName(beside, name, (other) => other.name)
 }
 
 /** The library without the sources `uris`, and without the ids only they held. */

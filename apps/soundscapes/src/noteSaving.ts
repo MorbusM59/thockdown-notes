@@ -115,6 +115,8 @@ export interface KeeperOptions {
 
 export interface NoteKeeper {
   readonly address: NoteAddress
+  /** The note's file gets another address through `rename`, which answers with it: saved first, and nothing written until it is through. */
+  move: (rename: () => Promise<NoteAddress>) => Promise<void>
   /** The file's version this note stands against. */
   version: () => string
   /** Whether the note holds an edit the file does not have. */
@@ -127,7 +129,8 @@ export interface NoteKeeper {
   finish: (text: string) => Promise<void>
 }
 
-function createKeeper(address: NoteAddress, base: Base, fileVersion: string, draft: DraftRecord | null, readText: () => string, { files, keepOther, onFailure }: KeeperOptions): NoteKeeper {
+function createKeeper(at: NoteAddress, base: Base, fileVersion: string, draft: DraftRecord | null, readText: () => string, { files, keepOther, onFailure }: KeeperOptions): NoteKeeper {
+  let address = at
   let version = fileVersion
   let written: Edit | null = draft?.written ?? null
   let writing: Edit | null = draft?.writing ?? null
@@ -211,8 +214,21 @@ function createKeeper(address: NoteAddress, base: Base, fileVersion: string, dra
     return run
   }
 
+  const move = async (rename: () => Promise<NoteAddress>): Promise<void> => {
+    await save()
+    // Asked for again while the note was edited meanwhile.
+    while (saving) await saving
+    const run = rename().then(async (next) => {
+      address = next
+      if (stored) await keep().catch(report)
+    }).finally(() => { saving = null })
+    saving = run.catch(() => {})
+    return run
+  }
+
   return {
-    address,
+    get address() { return address },
+    move,
     version: () => version,
     isUnsaved: () => edited || saving !== null,
     changed: () => {

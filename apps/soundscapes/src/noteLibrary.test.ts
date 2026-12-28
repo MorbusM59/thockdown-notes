@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { FolderListing } from './noteFiles'
-import { EMPTY_LIBRARY, findNote, noteBeside, noteGroups, pictureBeside, sanitizeLibrary, scanNotes, SINGLE_FILES, withFiles, withFolder, withoutSources, type NoteFile } from './noteLibrary'
+import { EMPTY_LIBRARY, fileNameFor, findNote, noteBeside, noteGroups, noteNamed, pictureBeside, sanitizeLibrary, scanNotes, SINGLE_FILES, withFiles, withFolder, withNewNote, withoutSources, withRenamed, type NoteFile } from './noteLibrary'
 
 const AT = 'content://com.android.externalstorage.documents'
 const tree = (path: string) => `${AT}/tree/${encodeURIComponent(`primary:${path}`)}`
@@ -116,5 +116,48 @@ describe('reading a picked folder', () => {
       if (folders.length > 0) throw new Error('gone')
       return [listing(['Trips'], ['a.md'])]
     })).rejects.toThrow('gone')
+  })
+})
+
+describe('making and renaming', () => {
+  const only = (library: Parameters<typeof noteGroups>[0], title: string) => noteGroups(library).flatMap(({ notes }) => notes).find((note) => note.title === title)
+
+  it('adds a new note at the top of its folder, once', () => {
+    let library = withNewNote(withFolder(EMPTY_LIBRARY, folder('Notes', 'Notes/a.md')), tree('Notes'), { id: 'primary:Notes/New note.md', name: 'New note.md' })
+    const note = only(library, 'New note')
+    expect(note).toMatchObject({ folder: '', source: tree('Notes') })
+    library = withFolder(library, folder('Notes', 'Notes/a.md', 'Notes/New note.md'))
+    expect(only(library, 'New note')?.id).toBe(note?.id)
+  })
+
+  it('keeps the note under its new name, in every folder that reaches it', () => {
+    let library = withFolder(EMPTY_LIBRARY, folder('Notes', 'Notes/Trips/a.md', 'Notes/b.md'))
+    library = withFolder(library, folder('Notes/Trips', 'Notes/Trips/a.md'))
+    library = withFiles(library, [single('Notes/Trips/a.md')])
+    const { id } = only(library, 'a')!
+    const renamed = withRenamed(library, tree('Notes'), 'primary:Notes/Trips/a.md', { id: 'primary:Notes/Trips/c.md', name: 'c.md' })
+    expect(only(renamed, 'c')).toMatchObject({ id, folder: 'Trips' })
+    expect(shown(renamed)).toEqual([['Notes', ['b', 'c']], ['Trips', []]])
+    expect(renamed.folders[1].files).toEqual([found('Notes/Trips', 'Notes/Trips/c.md')])
+    expect(renamed.files).toEqual([])
+  })
+
+  it('keeps it when a scan met the new name first, and when the address stays', () => {
+    const library = withFolder(EMPTY_LIBRARY, folder('Notes', 'Notes/a.md'))
+    const { id } = only(library, 'a')!
+    const met = withRenamed(withFolder(library, folder('Notes', 'Notes/c.md')), tree('Notes'), 'primary:Notes/a.md', { id: 'primary:Notes/c.md', name: 'c.md' })
+    expect(only(met, 'c')?.id).toBe(id)
+    const same = withRenamed(library, tree('Notes'), 'primary:Notes/a.md', { id: 'primary:Notes/a.md', name: 'c.md' })
+    expect(only(same, 'c')?.id).toBe(id)
+  })
+
+  it('knows a name taken in the same folder, whatever its capitals', () => {
+    const groups = noteGroups(withFolder(EMPTY_LIBRARY, folder('Notes', 'Notes/a.md', 'Notes/b.txt', 'Notes/Trips/c.md')))
+    const [a] = groups[0].notes
+    expect(fileNameFor(a, 'b')).toBe('b.md')
+    expect(noteNamed(groups, a, 'B.TXT')?.title).toBe('b')
+    expect(noteNamed(groups, a, 'b.md')).toBeUndefined()
+    expect(noteNamed(groups, a, 'c.md')).toBeUndefined()
+    expect(noteNamed(groups, a, 'A.md')).toBeUndefined()
   })
 })

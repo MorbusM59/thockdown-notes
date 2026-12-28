@@ -1,6 +1,6 @@
 /** The web page's interface to Android's folders and files, for notes (NotesPlugin.java). */
 import { Capacitor, registerPlugin } from '@capacitor/core'
-import { installNoteFiles, type FolderListing, type PickedSource } from './noteFiles'
+import { installNoteFiles, type FolderListing, type NamedDocument, type PickedSource } from './noteFiles'
 
 /** Bytes cross in base64. */
 interface NativeContent {
@@ -27,7 +27,8 @@ export interface NativeNotesPlugin {
   listFolders(options: { uri: string; folders: readonly string[]; pictures: boolean }): Promise<{ listings: FolderListing[] }>
   readFile(options: { source: string; document?: string }): Promise<NativeContent>
   writeFile(options: { source: string; document?: string; data: string; version: string; key: string; record: string }): Promise<{ version: string; found?: string }>
-  createFile(options: { source: string; folder?: string; name: string; data: string }): Promise<void>
+  createFile(options: { source: string; folder?: string; name: string; data: string }): Promise<NamedDocument>
+  renameFile(options: { source: string; document: string; name: string }): Promise<NamedDocument>
   createOwnFile(options: { name: string; data: string }): Promise<PickedSource>
   keepDraft(options: { key: string; record: string; base?: string }): Promise<void>
   listDrafts(): Promise<{ drafts: Array<{ key: string; record: string; base: string }> }>
@@ -57,6 +58,7 @@ export function installNativeNotes(): void {
       return found === undefined ? { version } : { found: { bytes: bytesOf(found), version } }
     },
     create: (source, folder, name, bytes) => plugin.createFile({ source, ...(folder === null ? {} : { folder }), name, data: dataOf(bytes) }),
+    rename: (source, document, name) => plugin.renameFile({ source, document, name }),
     createOwn: (name, bytes) => plugin.createOwnFile({ name, data: dataOf(bytes) }),
     keepDraft: (key, record, base) => plugin.keepDraft({ key, record, ...(base === null ? {} : { base: dataOf(base) }) }),
     drafts: async () => (await plugin.listDrafts()).drafts.map(({ key, record, base }) => ({ key, record, base: bytesOf(base) })),

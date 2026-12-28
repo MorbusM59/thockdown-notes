@@ -97,35 +97,25 @@ function MarkButton({ name, mark, picking, onToggle, onReset }: { name: string; 
   )
 }
 
-function EntryName({ name, nameSuffix, takenNames, onRename, detail }: { name: string; nameSuffix?: string; takenNames: readonly string[]; onRename: (name: string) => Promise<void> | void; detail?: ReactNode }) {
-  const [editing, setEditing] = useState(false)
+/**
+ * The field a name is changed in, in the name's place: open with the name
+ * selected, committed as it is left or by Enter, given up by Escape. `onDone`
+ * once it is over; a rename that is refused keeps it open.
+ */
+export function NameField({ name, takenNames, onRename, onDone, className = '', maxLength = 64 }: { name: string; takenNames: readonly string[]; onRename: (name: string) => Promise<void> | void; onDone: () => void; className?: string; maxLength?: number }) {
   const [draft, setDraft] = useState(name)
   const [error, setError] = useState<string | null>(null)
   const inputRef = useRef<HTMLInputElement | null>(null)
-  const cancelTouchHoldRef = useRef<(() => void) | null>(null)
-  const cancelTouchHold = () => {
-    cancelTouchHoldRef.current?.()
-    cancelTouchHoldRef.current = null
-  }
-  useEffect(() => cancelTouchHold, [])
-  const startEditing = () => {
-    setDraft(name)
-    setError(null)
-    setEditing(true)
-  }
 
   useEffect(() => {
-    if (!editing) return
-    const input = inputRef.current
-    if (!input) return
-    input.focus()
-    input.select()
-  }, [editing])
+    inputRef.current?.focus()
+    inputRef.current?.select()
+  }, [])
 
   const commit = async () => {
     const next = draft.trim()
     if (!next) {
-      setEditing(false)
+      onDone()
       return
     }
     // Names are unique; a clash is answered here, in words, rather than by
@@ -137,42 +127,50 @@ function EntryName({ name, nameSuffix, takenNames, onRename, detail }: { name: s
     }
     try {
       await onRename(next)
-      setError(null)
-      setEditing(false)
+      onDone()
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Could not rename this.')
       inputRef.current?.focus()
     }
   }
 
-  if (editing) {
-    return (
-      <input
-        ref={inputRef}
-        className="options-curve-cell options-curve-display options-curve-input options-dock-entry-name"
-        aria-label={`Name of ${name}`}
-        aria-invalid={error !== null}
-        data-tooltip={error ?? undefined}
-        maxLength={64}
-        value={draft}
-        onChange={(event) => setDraft(event.target.value)}
-        onBlur={() => { void commit() }}
-        onPointerDown={(event) => event.stopPropagation()}
-        onKeyDown={(event) => {
-          event.stopPropagation()
-          if (event.key === 'Enter') {
-            event.preventDefault()
-            event.currentTarget.blur()
-          } else if (event.key === 'Escape') {
-            event.preventDefault()
-            setDraft(name)
-            setError(null)
-            setEditing(false)
-          }
-        }}
-      />
-    )
+  return (
+    <input
+      ref={inputRef}
+      className={`options-curve-cell options-curve-display options-curve-input options-dock-entry-name${className ? ` ${className}` : ''}`}
+      aria-label={`Name of ${name}`}
+      aria-invalid={error !== null}
+      data-tooltip={error ?? undefined}
+      maxLength={maxLength}
+      value={draft}
+      onChange={(event) => setDraft(event.target.value)}
+      onBlur={() => { void commit() }}
+      onPointerDown={(event) => event.stopPropagation()}
+      onKeyDown={(event) => {
+        event.stopPropagation()
+        if (event.key === 'Enter') {
+          event.preventDefault()
+          event.currentTarget.blur()
+        } else if (event.key === 'Escape') {
+          event.preventDefault()
+          onDone()
+        }
+      }}
+    />
+  )
+}
+
+function EntryName({ name, nameSuffix, takenNames, onRename, detail }: { name: string; nameSuffix?: string; takenNames: readonly string[]; onRename: (name: string) => Promise<void> | void; detail?: ReactNode }) {
+  const [editing, setEditing] = useState(false)
+  const cancelTouchHoldRef = useRef<(() => void) | null>(null)
+  const cancelTouchHold = () => {
+    cancelTouchHoldRef.current?.()
+    cancelTouchHoldRef.current = null
   }
+  useEffect(() => cancelTouchHold, [])
+  const startEditing = () => setEditing(true)
+
+  if (editing) return <NameField name={name} takenNames={takenNames} onRename={onRename} onDone={() => setEditing(false)} />
 
   return (
     <button

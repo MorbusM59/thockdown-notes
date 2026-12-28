@@ -193,7 +193,7 @@ public class NotesPlugin extends Plugin {
         });
     }
 
-    /** A new file `name` holding `data` in the folder `folder` of the picked folder `source`, or in that itself. The provider gives it another name when that one is taken. */
+    /** A new file `name` holding `data` in the folder `folder` of the picked folder `source`, or in that itself: `{ id, name }`, another name when that one was taken. */
     @PluginMethod
     public void createFile(PluginCall call) {
         Uri tree = Uri.parse(call.getString("source", ""));
@@ -206,8 +206,25 @@ public class NotesPlugin extends Plugin {
             Uri file = DocumentsContract.createDocument(getContext().getContentResolver(), parent, "application/octet-stream", name);
             if (file == null) throw new IOException("the folder takes no new files");
             write(file, bytes);
-            return new JSObject();
+            return named(file, name);
         });
+    }
+
+    /** Gives the document `document` of the picked folder `source` the name `name`: `{ id, name }`, as the provider then has them. */
+    @PluginMethod
+    public void renameFile(PluginCall call) {
+        Uri file = fileOf(call);
+        String name = call.getString("name", "");
+        doing(call, "rename the file", () -> {
+            Uri renamed = DocumentsContract.renameDocument(getContext().getContentResolver(), file, name);
+            if (renamed == null) throw new IOException("its provider refused");
+            return named(renamed, name);
+        });
+    }
+
+    private JSObject named(Uri document, String asked) {
+        String name = DocumentPicker.nameOf(getContext(), document);
+        return new JSObject().put("id", DocumentsContract.getDocumentId(document)).put("name", name.isEmpty() ? asked : name);
     }
 
     /** A new file `name` holding `data` in the app's own storage: `{ uri, name }`. Read and written as a picked one, until it is released. */
