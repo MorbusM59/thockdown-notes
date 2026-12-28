@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { MutableRefObject } from 'react'
-import type { EditorAdapter } from '../editor/EditorContract'
+import type { EditorAdapter } from '@thockdown/notes/editor/EditorContract'
 import { normalizeInternalText } from '@thockdown/notes/text/TextPolicy'
 import {
   resolveDocumentFindDirective,

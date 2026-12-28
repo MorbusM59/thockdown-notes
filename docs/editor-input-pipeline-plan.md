@@ -546,7 +546,7 @@ to every measurement in it, for a reason worth stating plainly: **every
 performance fixture in this repo was a note without a table of contents.**
 
 (Since 2026-12-23 the upkeep is part of the edit that changes a heading,
-`editor/tableOfContentsUpkeep.ts`, and the effect described here is gone.)
+`packages/notes/editor/tableOfContentsUpkeep.ts`, and the effect described here is gone.)
 
 `useMarkdownFormattingToolbar`'s regeneration layout effect kept a note's
 table of contents in step with its headings. It is keyed on the note text, so
@@ -605,7 +605,7 @@ derived from the text that a render scope would hold:
   passed new arrows to each EditorSection on every render; the section's
   memoized callbacks captured them, and App's scope held the section's handle
   -- one chain across both components, still ~20KB per cycle. EditorSection's
-  callback props now go through `shared/useStableCallbacks.ts`, and App's one
+  callback props now go through `packages/interaction/useStableCallbacks.ts`, and App's one
   per-keystroke memoized callback (`getCurrentExternalNoteModifiedState`)
   looks the section up when called instead of depending on it.
 
@@ -664,14 +664,14 @@ the big string -- the variable names identify the hooks directly.
   wheel notch from 4.8 to 2.5 ms. What holds it there:
 
   - A slot's components render for a changed VALUE, never for a new function:
-    `memoWithStableCallbacks` and `useStableBundle` (`shared/stableProps.tsx`).
+    `memoWithStableCallbacks` and `useStableBundle` (`packages/interaction/stableProps.tsx`).
     A function prop is something the component calls, never something whose
     answer it draws.
   - What moves per key or per frame is not React state of the editor. The caret
     and the scrollbar thumb are written to their elements; the gutter and the
-    selection boxes are a `DrawnValue` (`shared/drawnValue.ts`) only their own
+    selection boxes are a `DrawnValue` (`packages/interaction/drawnValue.ts`) only their own
     component renders for. The selection is a ref with subscribers.
-  - The note's string is spliced from the edit (`editor/textEdits.ts`), not
+  - The note's string is spliced from the edit (`packages/notes/editor/textEdits.ts`), not
     rebuilt from the document's lines.
 
   `scripts/perf/verifyRenderScope.mjs` fails when a caret move renders the

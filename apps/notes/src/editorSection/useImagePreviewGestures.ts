@@ -1,5 +1,5 @@
 import { useEffect, useRef, type MutableRefObject, type RefObject } from 'react'
-import type { EditorAdapter } from '../editor/EditorContract'
+import type { EditorAdapter } from '@thockdown/notes/editor/EditorContract'
 import { insertAtBlockStart, locateImage, insertBeside, moveImage, moveImageBeside, removeImage, reshapeImage, sameAlt, type ImageEdit } from '../editor/ImagePlacement'
 import { cssInset, type ImageAlignment, type ImageInset, type ImageLayout, type ImageLength } from '@thockdown/notes/images/imageLayout'
 import { IMAGE_DRAG_MIME_TYPE, imageMarkdown, isImageFile } from '@thockdown/notes/images/images'

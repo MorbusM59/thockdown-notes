@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type MutableRefObject } from 'react'
-import type { EditorAdapter } from '../editor/EditorContract'
+import type { EditorAdapter } from '@thockdown/notes/editor/EditorContract'
 import type { DocumentImage } from '@thockdown/notes/text/DocumentImages'
 import { requestDocumentImages } from '@thockdown/notes/text/documentFactsClient'
 import {

@@ -1,6 +1,6 @@
 import { type MouseEvent as ReactMouseEvent } from 'react';
-import { resolveGlyphWidthPx } from '../editor/EditorTypography';
-import { useDrawnValue, type DrawnValue } from '../shared/drawnValue';
+import { resolveGlyphWidthPx } from './EditorTypography';
+import { useDrawnValue, type DrawnValue } from '@thockdown/interaction/drawnValue';
 import type { GutterLayout, LineLayoutRow } from './editorGutterLayout';
 
 interface EditorGutterProps {

@@ -1,6 +1,6 @@
 /**
  * The typing trail: the reader's settings (Options > Typing Trail). The trail
- * itself is `typingTrail/typingTrail.ts`; this file is only the persisted
+ * itself is `typingTrail.ts`; this file is only the persisted
  * shape, its defaults and its sanitizer, kept free of the DOM so the main
  * process's `sanitizeMenu` can use the same sanitizer the renderer does.
  * Whether the trail exists at all is its Effect: at 0 nothing is drawn or

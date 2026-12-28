@@ -1,4 +1,4 @@
-// Bounds/defaults for the editor's block caret (see components/CM6Editor.tsx,
+// Bounds/defaults for the editor's block caret (see packages/notes/editor/CM6Editor.tsx,
 // `.thockdown-block-caret` in index.css, and the "Caret" section of
 // SidebarOptionsPanel.tsx). Kept separate from appState.ts so the editor and
 // the options UI can all import bounds without pulling in

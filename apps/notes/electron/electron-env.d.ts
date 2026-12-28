@@ -33,5 +33,5 @@ interface Window {
   thockdownTabs?: import('../src/shared/tabs').NoteTabsApi
   thockdownSections?: import('../src/shared/sections').EditorSectionsApi
   thockdownChapters?: import('../src/shared/chapters').ChaptersApi
-  thockdownReviewFlags?: import('../src/shared/reviewFlags').ReviewFlagsApi
+  thockdownReviewFlags?: import('@thockdown/notes/editor/reviewFlags').ReviewFlagsApi
 }

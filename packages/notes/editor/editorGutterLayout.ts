@@ -1,5 +1,5 @@
-import { isSameRows } from '../shared/drawnValue';
-import type { ReviewFlagSeverity } from '../shared/reviewFlags';
+import { isSameRows } from '@thockdown/interaction/drawnValue';
+import type { ReviewFlagSeverity } from './reviewFlags';
 
 /** One document line on screen; `heightPx` spans all the rows it wraps to. */
 export interface LineLayoutRow {

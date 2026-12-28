@@ -1,5 +1,5 @@
 import { secondaryPressMeaning } from '@thockdown/interaction/pressTracking'
-import { resolveScopeRange } from '../editor/ContractBridgeRangeUtils'
+import { resolveScopeRange } from '@thockdown/notes/editor/ContractBridgeRangeUtils'
 
 /**
  * Right-click selection in every plain text field (`<input>`, `<textarea>`):

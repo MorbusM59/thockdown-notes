@@ -25,7 +25,7 @@
  * a keystroke forces no style or layout read.
  */
 
-import { DEFAULT_TYPING_TRAIL_SETTINGS, type TypingTrailSettings } from '../shared/typingTrailSettings'
+import { DEFAULT_TYPING_TRAIL_SETTINGS, type TypingTrailSettings } from './typingTrailSettings'
 import { setLiveStyle } from '@thockdown/visualizer/shared/liveStyle'
 import { setCaretTypingHold } from '@thockdown/visualizer/shared/caretBlink'
 

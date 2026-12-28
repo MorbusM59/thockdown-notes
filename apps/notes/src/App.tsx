@@ -199,8 +199,8 @@ import { ImageCorrectionFilter, ThemeColorizeOverlay, ThemeGlazeLayers, ThemeInv
 import { GlareLight } from './components/GlareLight'
 import { drawsGlareAsLight } from './components/glareLightRows'
 import { VisualizerGlaze } from '@thockdown/visualizer/visualizer/VisualizerGlaze'
-import { DEFAULT_TYPING_TRAIL_SETTINGS, sanitizeTypingTrailSettings, type TypingTrailSettings } from './shared/typingTrailSettings'
-import { typingTrail } from './typingTrail/typingTrail'
+import { DEFAULT_TYPING_TRAIL_SETTINGS, sanitizeTypingTrailSettings, type TypingTrailSettings } from '@thockdown/notes/editor/typingTrailSettings'
+import { typingTrail } from '@thockdown/notes/editor/typingTrail'
 import { DEFAULT_SPEED_READING_SETTINGS, sanitizeSpeedReadingSettings, type SpeedReadingSettings } from '@thockdown/notes/speedReading/speedReadingSettings'
 import { onSpeedReadingSettingsCommit, setSpeedReadingSettings as applySpeedReadingSettings } from '@thockdown/notes/speedReading/speedReadingStore'
 import { parseCssColorToRgba } from '@thockdown/look/colorMath'
@@ -241,7 +241,7 @@ import {
   roundEditorGlyphPaddingPx,
   resolveEditorFontFamily,
   resolveEditorRuntimeMetrics,
-} from './editor/EditorTypography'
+} from '@thockdown/notes/editor/EditorTypography'
 import type { MonoFontKey } from '@thockdown/visualizer/visualizer/visualizerFonts'
 import {
   DEFAULT_UI_FONT_KEY,
@@ -255,7 +255,7 @@ import {
   type UiFontKey,
 } from '@thockdown/look/uiTypography'
 import { getActiveSectionHandle, sectionViewOf, type SectionHandle, type SectionView } from './editorSection/sectionRegistry'
-import type { TextDecorationFormat } from './editor/ToolbarTransforms'
+import type { TextDecorationFormat } from '@thockdown/notes/editor/ToolbarTransforms'
 import { getRemoteImagesAllowed, setRemoteImagesAllowed, useRemoteImagesAllowed } from '@thockdown/notes/images/remoteImages'
 import type { NoteSurroundings } from '@thockdown/notes/reader/besideNote'
 import { fileSurroundings } from './shared/fileSurroundings'
@@ -263,7 +263,7 @@ import { isImageFile, type NoteImageUse } from '@thockdown/notes/images/images'
 import { storeImageSources } from '@thockdown/notes/images/storedImages'
 import { dismissActionFailure, readActionFailure, reportActionFailure, subscribeActionFailure } from '@thockdown/interaction/actionFailures'
 import { imageSourcesToStore, rewriteToStored } from './editor/ImageStorageRewrite'
-import { parseImageMarkdown } from './editor/MarkdownImageTransforms'
+import { parseImageMarkdown } from '@thockdown/notes/editor/MarkdownImageTransforms'
 import { resolveSourceLineForOffset } from './editorSection/PreviewFindHitLocator'
 import { normalizeInternalText } from '@thockdown/notes/text/TextPolicy'
 import { readPageZoomFactor } from './window/pageZoom'

@@ -1,7 +1,7 @@
 /**
  * CSS variables that change every frame -- the beat pulse's (`--beat-caret`,
  * `--beat-edge`, `--beat-pane`, `--beat-reader-text`) and the caret's typing hold
- * (`--caret-typing-hold`, `typingTrail/typingTrail.ts`) -- written onto the
+ * (`--caret-typing-hold`, `packages/notes/editor/typingTrail.ts`) -- written onto the
  * elements that read them rather than onto `<html>`.
  *
  * A custom property is inherited by every element below the one it is set

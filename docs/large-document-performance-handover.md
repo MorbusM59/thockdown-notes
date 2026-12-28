@@ -315,7 +315,7 @@ Don't retry CSS containment on the edit-mode editor as a fix for this without ne
 
 **Concrete next step**: build incremental/cached versions of `normalizeInternalText`/
 `canonicalizeParagraphSegments` (`packages/notes/text/TextPolicy.ts`) and `resolveMarkdownSelectionContext`
-(`apps/notes/src/editor/MarkdownContext.ts`), the same pattern already proven twice in this effort
+(`packages/notes/editor/MarkdownContext.ts`), the same pattern already proven twice in this effort
 (`ParagraphOffsetIndex`'s O(log n) treap for caret offsets, `PreviewBlockSplit`'s incremental
 reparse) — reuse prior work for whatever the edit didn't touch instead of a full-document pass
 every keystroke. Also worth a closer look: the Lexical-internal `getModernOffsetsFromPoints`/
@@ -893,7 +893,7 @@ No code changes this round — measurement only, so no new verification needed b
 
 Everything above this section predates the CM6 migration and is scoped to `apps/notes/src/components/
 Editor.tsx` (Lexical) — still the editor every real user gets today (see next paragraph).
-This section covers a first performance audit of `apps/notes/src/components/CM6Editor.tsx`, the CM6-backed
+This section covers a first performance audit of `packages/notes/editor/CM6Editor.tsx`, the CM6-backed
 `EditorAdapter` implementation built alongside it (see `EditorContract.ts`'s "implementations
 may be partial while the rewrite is in flight" rule, and CM6Editor.tsx's own file-level doc
 comment for the full slice-by-slice port history).

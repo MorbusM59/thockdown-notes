@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { applyNonOverlappingChanges, createNoteDocumentStore, type NoteDocumentEvent, type NoteDocumentStore } from './noteDocumentStore'
-import type { EditorTextEdit } from '../editor/EditorContract'
+import type { EditorTextEdit } from '@thockdown/notes/editor/EditorContract'
 
 /**
  * A deterministic world around the store: timers that fire only when told,

@@ -1,19 +1,19 @@
 import type { ReaderStyleKey } from '@thockdown/notes/reader/readerStyles'
-import { memoWithStableCallbacks } from '../shared/stableProps'
+import { memoWithStableCallbacks } from '@thockdown/interaction/stableProps'
 import { useCallback, useState } from 'react'
 import { WordCountOrPace } from './WordCountOrPace'
 import { useBeatGridMirror } from '@thockdown/visualizer/beat/useBeatGridMirror'
 import { liveStyleTarget } from '@thockdown/visualizer/shared/liveStyle'
 import type { ClipboardEvent, CSSProperties, DragEvent, MouseEvent, MutableRefObject, ReactNode, RefObject } from 'react'
-import type { TableOfContentsLevels } from '../editor/noteTableOfContents'
-import { CM6Editor } from '../components/CM6Editor'
+import type { TableOfContentsLevels } from '@thockdown/notes/editor/noteTableOfContents'
+import { CM6Editor } from '@thockdown/notes/editor/CM6Editor'
 import { SnapshotTimelineSlider } from '../editor/SnapshotTimelineSlider'
 import { PresentStateCircle } from '../editor/PresentStateCircle'
 import { SolidCanvas } from '@thockdown/visualizer/editor/SolidCanvas'
 import { visualizerBoxPx, type VisualizerFont } from '@thockdown/visualizer/shared/visualizerFont'
 import { VisualizerScene } from '@thockdown/visualizer/visualizer/VisualizerScene'
-import type { EditorAdapter, EditorBindings, EditorSelectionState } from '../editor/EditorContract'
-import type { EditorRuntimeMetrics } from '../editor/EditorTypography'
+import type { EditorAdapter, EditorBindings, EditorSelectionState } from '@thockdown/notes/editor/EditorContract'
+import type { EditorRuntimeMetrics } from '@thockdown/notes/editor/EditorTypography'
 import { monoFontFamily } from '@thockdown/visualizer/visualizer/visualizerFonts'
 import type { UseNoteSnapshotsResult } from '../editor/useNoteSnapshots'
 import { readerFontStyle } from '@thockdown/notes/reader/readerFont'
@@ -25,6 +25,7 @@ import type { ImageStorageButton } from './useImageStorageButton'
 import { ImageStorageToggle } from './ImageStorageToggle'
 import type { ChapterPillSplitArm } from '../chapters/useChapterPillActions'
 import { EscapeHoldPanel, type ExportScope } from './EscapeHoldPanel'
+import { desktopEditorHost } from './desktopEditorHost'
 import { focusEscapeHoldRing } from './escapeHoldRingFocus'
 import { isWholePaneSelection } from './wholePaneSelection'
 import { splitChapterFamily } from '../shared/chapters'
@@ -32,7 +33,7 @@ import type { EscapeMenuContribution } from '@thockdown/interaction/escapeMenu/e
 import { EscapeMenuChoicePreview, EscapeMenuChromeBarRow, EscapeMenuChromeGauges, EscapeMenuChromeStatsRow } from '../escapeMenu/EscapeMenuStatus'
 import { ImageSlotView } from '../imageLibrary/ImageSlotView'
 import { CanonicalScrollRail } from '../components/CanonicalScrollRail'
-import { handWheelTo } from '../scroll/handWheelTo'
+import { handWheelTo } from '@thockdown/interaction/handWheelTo'
 import { ImageTagBar } from '../imageLibrary/ImageTagBar'
 
 export interface SectionEditorAreaProps {
@@ -487,6 +488,7 @@ export const SectionEditorArea = memoWithStableCallbacks(function SectionEditorA
               <div className="markdown-editor-texture" />
               {activeNoteId ? (
                 <CM6Editor
+                  host={desktopEditorHost}
                   bindings={bindings}
                   adapterRef={adapterRef}
                   onSurfaceReady={onEditorSurfaceReady}

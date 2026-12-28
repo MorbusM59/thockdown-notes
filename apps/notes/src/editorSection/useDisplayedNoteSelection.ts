@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { MutableRefObject } from 'react'
-import type { EditorSelectionState } from '../editor/EditorContract'
+import type { EditorSelectionState } from '@thockdown/notes/editor/EditorContract'
 
 const ZERO_SELECTION: EditorSelectionState = { anchor: 0, focus: 0, start: 0, end: 0, isCollapsed: true }
 

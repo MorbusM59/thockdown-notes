@@ -3,7 +3,7 @@ import type { EditorSelectionState, EditorTextEdit, EditorTransformResult } from
 import { applyEditToDocumentLineIndex, buildDocumentLineIndex, lineIndexAtOffset, type DocumentLineIndex } from './DocumentLineIndex'
 import { buildTransformResult, collapsedSelectionAt } from './TransformResult'
 import { clamp } from '@thockdown/interaction/clamp'
-import { lineStartAt } from '@thockdown/notes/text/MarkdownTable'
+import { lineStartAt } from '../text/MarkdownTable'
 
 export type MarkdownListKind = 'ordered' | 'unordered' | null
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { insertTableOfContentsBlock, removeTableOfContents } from './noteTableOfContents'
-import { CHAPTER_HEADLINE_LEVEL_RULE } from '../shared/markdownHeadings'
+import { CHAPTER_HEADLINE_LEVEL_RULE } from '../text/markdownHeadings'
 
 describe('insertTableOfContentsBlock', () => {
   it('inserts a plain-text outline directly after the title, excluding the title and TOC heading from the list', () => {

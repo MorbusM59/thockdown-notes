@@ -7,8 +7,8 @@ import {
   type ImageAlignment,
   type ImageLayout,
   type ImageLength,
-} from '@thockdown/notes/images/imageLayout'
-import { imagesInLine } from '@thockdown/notes/images/imageSyntax'
+} from '../images/imageLayout'
+import { imagesInLine } from '../images/imageSyntax'
 
 /**
  * The edit view's image keys: shaping an image the way the table keys shape a

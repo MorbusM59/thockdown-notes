@@ -1,4 +1,4 @@
-import { memoWithStableCallbacks } from '../shared/stableProps'
+import { memoWithStableCallbacks } from '@thockdown/interaction/stableProps'
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { PlacedSnapshot } from './SnapshotTimelineCurve'
 import { clusterPlacements } from './SnapshotTimelineCurve'

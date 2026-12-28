@@ -110,7 +110,7 @@ function storedFileTags(tags: unknown): string {
 }
 import { snapshotTextFacts } from '../src/shared/snapshotFacts';
 import type { NoteSnapshotEntry } from '../src/shared/noteLifecycle';
-import type { ReviewFlagEntry, ReviewFlagWrite, ReviewFlagRemap } from '../src/shared/reviewFlags';
+import type { ReviewFlagEntry, ReviewFlagWrite, ReviewFlagRemap } from '@thockdown/notes/editor/reviewFlags';
 import {
   advance,
   choose,
@@ -4140,7 +4140,7 @@ export class DatabaseService {
       -- can transiently remap two flags onto the same line before collision
       -- resolution (keep-the-more-severe, done by the caller) runs and
       -- deletes the loser via syncReviewFlags. lineHash is a cold-load
-      -- sanity check only -- see src/shared/reviewFlags.ts.
+      -- sanity check only -- see packages/notes/editor/reviewFlags.ts.
       CREATE TABLE IF NOT EXISTS review_flags (
         id         INTEGER PRIMARY KEY AUTOINCREMENT,
         noteId     TEXT    NOT NULL,

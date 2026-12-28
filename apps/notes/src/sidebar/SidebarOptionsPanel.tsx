@@ -46,7 +46,7 @@ import {
   TRAIL_EFFECT_PERCENT_MIN,
   TRAIL_EFFECT_PERCENT_MAX, TRAIL_GAIN_PERCENT_MIN,
   type TypingTrailSettings,
-} from '../shared/typingTrailSettings'
+} from '@thockdown/notes/editor/typingTrailSettings'
 import {
   type BeatSettings,
 } from '@thockdown/visualizer/shared/beatSettings'
@@ -117,7 +117,7 @@ import {
   EDITOR_LINE_HEIGHT_MULTIPLIER_MAX,
   EDITOR_LINE_HEIGHT_MULTIPLIER_STEP,
   DEFAULT_EDITOR_LINE_HEIGHT_MULTIPLIER,
-} from '../editor/EditorTypography'
+} from '@thockdown/notes/editor/EditorTypography'
 import { MONO_FONTS, monoFontFamily, type MonoFontKey } from '@thockdown/visualizer/visualizer/visualizerFonts'
 import {
   UI_FONT_OPTIONS,
@@ -2267,7 +2267,7 @@ export function SidebarOptionsPanel({
         iconClass="fa-wand-sparkles"
       >
           <div className="utility-setting-slider-stack" aria-label="Typing trail settings">
-            {/* How strong the trail is, 0 being off (effect), how a trail mark fades (fade, shape) and how many characters the trail takes to reach full strength (gain); typingTrail/typingTrail.ts. */}
+            {/* How strong the trail is, 0 being off (effect), how a trail mark fades (fade, shape) and how many characters the trail takes to reach full strength (gain); packages/notes/editor/typingTrail.ts. */}
             <OptionsSliderRows rows={[2, 2]}>
               <CompactScrollbarSlider
                 id="typing-trail-effect"

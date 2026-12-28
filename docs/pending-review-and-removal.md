@@ -118,7 +118,7 @@ where the data lives; line numbers are approximate, as of that date.
   written before content was stored.
 - `EditorSection.tsx` (~832–852): backfills the from-disk baseline for an
   external note from before baselines existed.
-- `editor/noteTableOfContents.ts` `unwrapLegacyAnchorHeading`:
+- `packages/notes/editor/noteTableOfContents.ts` `unwrapLegacyAnchorHeading`:
   cleans out TOC blocks and anchor-linked headings from before the TOC stopped
   linking.
 - `App.tsx` (~863) and `EditRestoreMath.ts` (~147–156): converts a pixel scroll
@@ -379,7 +379,7 @@ rebuild; it showed up as continuous background cost rather than keystroke cost.
 
 ### findOwnTitleLineIndex scans the whole note when there is no title
 
-**What.** `findOwnTitleLineIndex` in `editor/noteTableOfContents.ts` looks
+**What.** `findOwnTitleLineIndex` in `packages/notes/editor/noteTableOfContents.ts` looks
 for the note's own title line -- the first heading at `titleLevel` -- by
 walking every line and running `parseMarkdownHeading` on each. A note whose
 first line is not a level-1 heading has no title, so the search finds nothing

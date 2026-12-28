@@ -1,5 +1,5 @@
 import type { DocumentImage } from '@thockdown/notes/text/DocumentImages'
-import { parseImageMarkdown } from './MarkdownImageTransforms'
+import { parseImageMarkdown } from '@thockdown/notes/editor/MarkdownImageTransforms'
 import { formatImageLayout, parseImageTitle } from '@thockdown/notes/images/imageLayout'
 import type { ImageSourceRequest, ImageSourceResult } from '@thockdown/notes/images/images'
 

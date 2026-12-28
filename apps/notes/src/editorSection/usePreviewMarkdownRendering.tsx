@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { MutableRefObject } from 'react'
 import type { NoteSummary } from '../shared/noteLifecycle'
 import { resolveLinkedChapterId, resolveLinkedNoteId } from '../shared/assignedIds'
-import type { EditorAdapter } from '../editor/EditorContract'
+import type { EditorAdapter } from '@thockdown/notes/editor/EditorContract'
 import type { DocumentFindDirective, FindMatching } from '@thockdown/notes/text/FindReplaceEngine'
 import {
   type ParsedInternalPreviewLink,
@@ -15,7 +15,7 @@ import {
   type ReaderPane,
   type UseReaderPaneOptions,
 } from '@thockdown/notes/reader/useReaderPane'
-import { resolveMarkdownChecklistLineToggleTransform } from '../editor/ChecklistCaretClickTogglePolicy'
+import { resolveMarkdownChecklistLineToggleTransform } from '@thockdown/notes/editor/ChecklistCaretClickTogglePolicy'
 import { normalizeInternalText } from '@thockdown/notes/text/TextPolicy'
 import { parseHeadingAnchorFragment } from '@thockdown/notes/text/tableOfContentsText'
 import { HELP_GUIDE_NOTE_IDS } from '../shared/helpGuide'

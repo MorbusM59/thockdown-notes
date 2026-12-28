@@ -47,30 +47,14 @@
  * unrecognised word before the caret in its paragraph, the word being typed
  * included: that one is not outlined yet, and is the word most often meant.
  */
-import { Annotation, Prec, StateEffect, type Extension } from '@codemirror/state';
+import { Annotation, Prec, type Extension } from '@codemirror/state';
 import { EditorView, ViewPlugin, type ViewUpdate } from '@codemirror/view';
 import { matchShortcut } from '../shared/keyboardShortcuts';
-import { isOffsetInFencedCodeBlock } from '../editor/MarkdownContext';
+import { textMovedByPadding, type EditorSpellCheckOptions } from '@thockdown/notes/editor/editorHost';
+import { isOffsetInFencedCodeBlock } from '@thockdown/notes/editor/MarkdownContext';
 import { spellCheckClient } from './spellCheckClient';
 import { addToUserDictionary } from './dictionaryStore';
 import { inFenceAfter, isFenceLine, wordsOnLine } from './spellCheckWords';
-
-/**
- * The text moved sideways or down inside the editor with no edit and no
- * change CM6 reports: the content's padding, which makes room for the line
- * numbers, is a style this app writes, and CM6's `geometryChanged` leaves
- * horizontal padding out.
- */
-export const textMovedByPadding = StateEffect.define<null>();
-
-export type SpellCheckGrid = { lineHeightPx: number; cellWidthPx: number };
-
-export type SpellCheckExtensionOptions = {
-  /** The editor's current row height and cell width. */
-  readGrid: () => SpellCheckGrid;
-  /** The element the outlines are drawn into, positioned in the scroller's content coordinates. */
-  host: () => HTMLElement | null;
-};
 
 type Range = { from: number; to: number; suggestion?: boolean };
 type Box = { left: number; top: number; width: number; height: number; suggestion: boolean };
@@ -83,7 +67,7 @@ const suggestionSwap = Annotation.define<true>();
 
 const quantizeToPhase = (value: number, unit: number, phase: number) => phase + Math.round((value - phase) / unit) * unit;
 
-export function spellCheckExtension(options: SpellCheckExtensionOptions): Extension {
+export function spellCheckExtension(options: EditorSpellCheckOptions): Extension {
   const plugin = ViewPlugin.fromClass(class {
     misspelled: Range[] = [];
     suggesting: Suggesting | null = null;

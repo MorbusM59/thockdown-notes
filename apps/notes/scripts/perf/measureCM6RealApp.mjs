@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Measures the real app's CM6Editor path (src/components/CM6Editor.tsx),
+// Measures the real app's CM6Editor path (packages/notes/editor/CM6Editor.tsx),
 // not the standalone scripts/perf/cm6-spike/ prototype -- reusing the exact
 // same measurement primitives as `npm run perf:input-lag`
 // for an apples-to-apples comparison against the Lexical numbers already in

@@ -1,4 +1,4 @@
-import { memoWithStableCallbacks } from '../shared/stableProps'
+import { memoWithStableCallbacks } from '@thockdown/interaction/stableProps'
 import { noteById } from '../shared/noteById'
 import { encodeTooltip } from '@thockdown/interaction/tooltipContent'
 import { ImageOriginPill } from '../imageLibrary/ImageOriginPill'
