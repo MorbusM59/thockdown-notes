@@ -6,7 +6,7 @@ import { createPortal } from 'react-dom';
 import { Annotation, Compartment, EditorState, EditorSelection, MapMode, Prec, RangeSetBuilder, Transaction, type ChangeSet, type TransactionSpec } from '@codemirror/state';
 import type { Extension } from '@codemirror/state';
 import { EditorView, Decoration, ViewPlugin, keymap, type DecorationSet, type ViewUpdate } from '@codemirror/view';
-import { defaultKeymap, historyKeymap, isolateHistory, selectAll as selectWholeDocument } from '@codemirror/commands';
+import { defaultKeymap, historyKeymap, isolateHistory, redoDepth, selectAll as selectWholeDocument, undoDepth } from '@codemirror/commands';
 import { attachUndoHistory, createUndoHistoryScope, detachUndoHistory, readOnlyExtension, undoHistoryExtension, type UndoHistoryScope } from './UndoHistoryScope';
 import { matchEditorShortcut, type EditorShortcutId } from './editorShortcuts';
 import { buildTokenPresentation } from './MarkdownLineClassification';
@@ -29,6 +29,7 @@ import { createRowWheel, fingerCoastMinGapMs } from '@thockdown/visualizer/scrol
 import { appendWheelTrace, isWheelTraceOn } from '@thockdown/interaction/wheelTrace';
 import { getWheelSpinEffectiveThresholdMs } from '@thockdown/visualizer/scroll/wheelSpin';
 import { beginFingerPan, moveFingerPan, releaseFingerPan, type FingerPan } from '@thockdown/visualizer/scroll/fingerPan';
+import { attachFingerSelection } from './fingerSelection';
 import { TOUCH_SLOP_PX } from '@thockdown/interaction/touchGesture';
 import { handWheelTo } from '@thockdown/interaction/handWheelTo';
 import { createPageKeys, type PageKeys } from '@thockdown/interaction/pageKeys';
@@ -3453,6 +3454,87 @@ export const CM6Editor = memoWithStableCallbacks(function CM6Editor({
       return 'block';
     };
 
+    // What a right click selects, and a finger's hold (fingerSelection.ts):
+    // the word at the point, and by further ones on the same spot what is
+    // around it. Returns what it selected, null where there is no text.
+    const selectAroundPoint = (view: EditorView, x: number, y: number): { start: number; end: number } | null => {
+      const clickOffset = resolveBoxAtCoords(view, x, y);
+      if (clickOffset === null) return null;
+
+      const text = previousTextRef.current;
+      const currentSelection = toSelectionState(view.state.selection.main);
+
+      // In a table the ladder is word, cell, row, table instead
+      // (resolveTableSelectionStep); the prose ladder's steps run
+      // across the pipes. It keeps no cycle state of its own, so the
+      // prose cycle is reset: leaving the table starts it fresh.
+      const tableStep = resolveTableSelectionStep(
+        { text, clickOffset, selection: currentSelection },
+        (offset) => isOffsetInFencedCodeBlock(text, offset, null),
+      );
+      if (tableStep) {
+        view.dispatch({ selection: EditorSelection.single(tableStep.start, tableStep.end) });
+        rightClickCycleRef.current = null;
+        return tableStep;
+      }
+      // In an image the ladder is alt text, id, whole image
+      // (resolveImageSelectionStep); inside a table the table's ladder
+      // wins, as the table's keys do.
+      const imageStep = resolveImageSelectionStep(
+        { text, clickOffset, selection: currentSelection },
+        (offset) => isOffsetInFencedCodeBlock(text, offset, null),
+      );
+      if (imageStep) {
+        view.dispatch({ selection: EditorSelection.single(imageStep.start, imageStep.end) });
+        rightClickCycleRef.current = null;
+        return imageStep;
+      }
+
+      const priorCycle = rightClickCycleRef.current;
+      const clickedInsideCurrentSelection = !currentSelection.isCollapsed
+        && clickOffset >= currentSelection.start
+        && clickOffset < currentSelection.end;
+      const canAdvanceScope = priorCycle !== null
+        && clickedInsideCurrentSelection
+        && priorCycle.start === currentSelection.start
+        && priorCycle.end === currentSelection.end;
+
+      const scope: SelectionScope = canAdvanceScope && priorCycle !== null
+        ? (priorCycle.retrySameScope ? priorCycle.scope : resolveNextRightClickScope(priorCycle.scope))
+        : 'word';
+
+      let resolvedScope = scope;
+      let nextRangeResult = resolveScopeRange(resolvedScope, text, clickOffset, currentSelection);
+      let nextRange = nextRangeResult.range;
+      let nextRangeIsPairAwareAdjusted = nextRangeResult.isPairAwareAdjustment;
+
+      // Avoid consuming clicks on no-op intermediate levels, e.g. sentence == line.
+      if (canAdvanceScope) {
+        const currentRange = { start: currentSelection.start, end: currentSelection.end };
+
+        while (isSameRange(nextRange, currentRange) && resolvedScope !== 'block') {
+          if (nextRangeResult.isPairAwareAdjustment) {
+            break;
+          }
+
+          resolvedScope = resolveNextRightClickScope(resolvedScope);
+          nextRangeResult = resolveScopeRange(resolvedScope, text, clickOffset, currentSelection);
+          nextRange = nextRangeResult.range;
+          nextRangeIsPairAwareAdjusted = nextRangeResult.isPairAwareAdjustment;
+        }
+      }
+
+      view.dispatch({ selection: EditorSelection.single(nextRange.start, nextRange.end) });
+
+      rightClickCycleRef.current = {
+        scope: resolvedScope,
+        start: nextRange.start,
+        end: nextRange.end,
+        retrySameScope: nextRangeIsPairAwareAdjusted,
+      };
+      return nextRange;
+    };
+
     const extensions: Extension[] = [
       // Filters run last to first, so the table of contents reads an edit the
       // canonical filter has already been through, and the caret's side is set
@@ -3884,82 +3966,9 @@ export const CM6Editor = memoWithStableCallbacks(function CM6Editor({
         // the caret/highlight redraw -- no need to duplicate that here.
         contextmenu: (event, view) => {
           event.preventDefault();
-
-          const clickOffset = resolveBoxAtCoords(view, event.clientX, event.clientY);
-          if (clickOffset === null) return true;
-
-          const text = previousTextRef.current;
-          const currentSelection = toSelectionState(view.state.selection.main);
-
-          // In a table the ladder is word, cell, row, table instead
-          // (resolveTableSelectionStep); the prose ladder's steps run
-          // across the pipes. It keeps no cycle state of its own, so the
-          // prose cycle is reset: leaving the table starts it fresh.
-          const tableStep = resolveTableSelectionStep(
-            { text, clickOffset, selection: currentSelection },
-            (offset) => isOffsetInFencedCodeBlock(text, offset, null),
-          );
-          if (tableStep) {
-            view.dispatch({ selection: EditorSelection.single(tableStep.start, tableStep.end) });
-            rightClickCycleRef.current = null;
-            return true;
-          }
-          // In an image the ladder is alt text, id, whole image
-          // (resolveImageSelectionStep); inside a table the table's ladder
-          // wins, as the table's keys do.
-          const imageStep = resolveImageSelectionStep(
-            { text, clickOffset, selection: currentSelection },
-            (offset) => isOffsetInFencedCodeBlock(text, offset, null),
-          );
-          if (imageStep) {
-            view.dispatch({ selection: EditorSelection.single(imageStep.start, imageStep.end) });
-            rightClickCycleRef.current = null;
-            return true;
-          }
-
-          const priorCycle = rightClickCycleRef.current;
-          const clickedInsideCurrentSelection = !currentSelection.isCollapsed
-            && clickOffset >= currentSelection.start
-            && clickOffset < currentSelection.end;
-          const canAdvanceScope = priorCycle !== null
-            && clickedInsideCurrentSelection
-            && priorCycle.start === currentSelection.start
-            && priorCycle.end === currentSelection.end;
-
-          const scope: SelectionScope = canAdvanceScope && priorCycle !== null
-            ? (priorCycle.retrySameScope ? priorCycle.scope : resolveNextRightClickScope(priorCycle.scope))
-            : 'word';
-
-          let resolvedScope = scope;
-          let nextRangeResult = resolveScopeRange(resolvedScope, text, clickOffset, currentSelection);
-          let nextRange = nextRangeResult.range;
-          let nextRangeIsPairAwareAdjusted = nextRangeResult.isPairAwareAdjustment;
-
-          // Avoid consuming clicks on no-op intermediate levels, e.g. sentence == line.
-          if (canAdvanceScope) {
-            const currentRange = { start: currentSelection.start, end: currentSelection.end };
-
-            while (isSameRange(nextRange, currentRange) && resolvedScope !== 'block') {
-              if (nextRangeResult.isPairAwareAdjustment) {
-                break;
-              }
-
-              resolvedScope = resolveNextRightClickScope(resolvedScope);
-              nextRangeResult = resolveScopeRange(resolvedScope, text, clickOffset, currentSelection);
-              nextRange = nextRangeResult.range;
-              nextRangeIsPairAwareAdjusted = nextRangeResult.isPairAwareAdjustment;
-            }
-          }
-
-          view.dispatch({ selection: EditorSelection.single(nextRange.start, nextRange.end) });
-
-          rightClickCycleRef.current = {
-            scope: resolvedScope,
-            start: nextRange.start,
-            end: nextRange.end,
-            retrySameScope: nextRangeIsPairAwareAdjusted,
-          };
-
+          // A finger's long press sends one too, and is the hold's already.
+          if (host.input === 'keys' && (event as PointerEvent).pointerType !== 'mouse') return true;
+          selectAroundPoint(view, event.clientX, event.clientY);
           return true;
         },
         // Left-click resets the scope cycle so the next right-click starts
@@ -4497,6 +4506,21 @@ export const CM6Editor = memoWithStableCallbacks(function CM6Editor({
     };
     view.scrollDOM.addEventListener('pointerdown', handleFingerPanDown);
 
+    const detachFingerSelection = host.input === 'keys' ? attachFingerSelection(view, {
+      rowPx: () => lineHeightPxRef.current,
+      selectAt: (x, y) => {
+        const range = selectAroundPoint(view, x, y);
+        if (range) view.contentDOM.focus({ preventScroll: true });
+        return range;
+      },
+      select: ({ anchor, head }) => {
+        const { main } = view.state.selection;
+        if (main.anchor !== anchor || main.head !== head) view.dispatch({ selection: EditorSelection.single(anchor, head), userEvent: 'select.pointer' });
+      },
+      scrollRows: (rows) => { if (!isEditScrollInteractionBlocked()) scrollRows(rows, 'finger at the edge'); },
+      onTaken: () => { fingerPan = null; },
+    }) : null;
+
     // A finger's tap puts the caret on the box under it. In a text field the
     // browser does that, and CM6 leaves every touch, a pen's too, to it; text that is no
     // field (EditorHost.input) has only this. A tap that stopped a coasting
@@ -4899,6 +4923,7 @@ export const CM6Editor = memoWithStableCallbacks(function CM6Editor({
       view.scrollDOM.removeEventListener('wheel', handleWheel);
       view.scrollDOM.removeEventListener('pointerdown', cancelWheelSpinOnOtherInput, { capture: true });
       view.scrollDOM.removeEventListener('pointerdown', handleFingerPanDown);
+      detachFingerSelection?.();
       view.scrollDOM.removeEventListener('click', handleTap);
       window.removeEventListener('pointermove', handleFingerPanMove);
       window.removeEventListener('pointerup', handleFingerPanEnd);
@@ -5759,6 +5784,10 @@ export const CM6Editor = memoWithStableCallbacks(function CM6Editor({
           annotations: isolateHistory.of('full'),
         });
         return true;
+      },
+      readUndoDepths() {
+        const state = viewRef.current?.state;
+        return state ? { undo: undoDepth(state), redo: redoDepth(state) } : { undo: 0, redo: 0 };
       },
       readVisibleSourceLineRange() {
         const view = viewRef.current;

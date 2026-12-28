@@ -16,6 +16,8 @@ import { DEFAULT_EDITOR_FONT, editorFontControls } from '@thockdown/notes/editor
 import { DEFAULT_READER_FONT, readerFontControls } from '@thockdown/notes/reader/readerFont'
 import { formatClock } from '@thockdown/notes/speedReading/speedReadingPace'
 import { getSpeedReadingDisplay, getSpeedReadingSettings, subscribeSpeedReadingDisplay } from '@thockdown/notes/speedReading/speedReadingStore'
+import type { SelectionFormats } from '@thockdown/notes/editor/selectionFormats'
+import { applyFormat, copy, cut, paste, redo, undo, useEditorActions, useSelectionFormats, type FormatName } from './editorActions'
 import { HelpSection } from './HelpSection'
 import type { NoteTab } from './mobileTabList'
 import { findNote, SINGLE_FILES, type NoteEntry, type NoteGroup } from './noteLibrary'
@@ -223,9 +225,10 @@ export interface NoteDockProps {
   onInfo: () => void
 }
 
-function DockButton({ className, label, icon, active, onTap }: { className: string; label: string; icon: string; active?: boolean; onTap: () => void }) {
+/** `dimmed`: there is nothing for it to do now. */
+function DockButton({ className, label, icon, active, dimmed, onTap }: { className: string; label: string; icon: string; active?: boolean; dimmed?: boolean; onTap: () => void }) {
   return (
-    <button type="button" className={`${CHIP} ${className}${active ? ' is-active' : ''}`} aria-label={label} aria-pressed={active} onClick={onTap}>
+    <button type="button" className={`${CHIP} ${className}${active ? ' is-active' : ''}${dimmed ? ' is-dimmed' : ''}`} aria-disabled={dimmed} aria-label={label} aria-pressed={active} onClick={onTap}>
       <span className={`fa-solid ${icon}`} aria-hidden="true" />
     </button>
   )
@@ -297,17 +300,55 @@ export function ReaderDock({ fullScreen, onFullScreenToggle, contentsOpen, onCon
   )
 }
 
-/** The open note's dock in the Editor: the Reader's, without its ways of reading. */
-export function EditorDock({ contentsOpen, onContentsToggle, fontOpen, onFontToggle, info, onInfo }: NoteDockProps) {
+const FORMAT_BUTTONS: readonly (readonly [name: FormatName, label: string, icon: string, isOn?: (formats: SelectionFormats) => boolean])[] = [
+  ['bold', 'Bold', 'fa-bold', (on) => on.bold],
+  ['italic', 'Italic', 'fa-italic', (on) => on.italic],
+  ['strikethrough', 'Strikethrough', 'fa-strikethrough', (on) => on.strikethrough],
+  ['inlineCode', 'Inline code', 'fa-code', (on) => on.inlineCode],
+  ['link', 'Link', 'fa-link'],
+  ['heading1', 'Heading 1', 'fa-heading', (on) => on.headingLevel === 1],
+  ['heading2', 'Heading 2', 'fa-heading', (on) => on.headingLevel === 2],
+  ['heading3', 'Heading 3', 'fa-heading', (on) => on.headingLevel === 3],
+  ['blockquote', 'Blockquote', 'fa-quote-left', (on) => on.blockquote],
+  ['codeBlock', 'Code block', 'fa-terminal', (on) => on.codeBlock],
+  ['bulletedList', 'Bulleted list', 'fa-list', (on) => on.bulletedList],
+  ['numberedList', 'Numbered list', 'fa-list-ol', (on) => on.numberedList],
+  ['checklist', 'Checklist', 'fa-square-check', (on) => on.checklist],
+  ['table', 'Table', 'fa-table', (on) => on.table],
+  ['horizontalRule', 'Horizontal rule', 'fa-window-minimize'],
+]
+
+/** The text formats, folded out above the row; pressed in is what the caret is in. */
+function FormatButtons() {
+  const formats = useSelectionFormats()
+  return (
+    <div className="mobile-editor-formats">
+      {FORMAT_BUTTONS.map(([name, label, icon, isOn]) => (
+        <DockButton key={name} className={`is-${name}`} label={label} icon={icon} active={isOn && formats ? isOn(formats) : undefined} onTap={() => applyFormat(name)} />
+      ))}
+    </div>
+  )
+}
+
+/** The open note's dock in the Editor: the Reader's, with a row for editing in place of its ways of reading. */
+export function EditorDock({ contentsOpen, onContentsToggle, fontOpen, onFontToggle, formatsOpen, onFormatsToggle, info, onInfo }: NoteDockProps & { formatsOpen: boolean; onFormatsToggle: () => void }) {
   const { editorFont } = useNotes()
+  const { hasSelection, canUndo, canRedo } = useEditorActions()
   const found = useOpenNoteEntry()
   return (
     <div className="mobile-reader-dock">
       <NotesNotice />
       {fontOpen ? <div className="mobile-reader-font"><FontControls {...editorFontControls(editorFont, setEditorFont, DEFAULT_EDITOR_FONT.sizePx)} /></div> : null}
+      {formatsOpen ? <FormatButtons /> : null}
       <div className="mobile-reader-dock-row is-editor">
         <DockButton className="mobile-reader-font-button" label="Editor font" icon="fa-font" active={fontOpen} onTap={onFontToggle} />
         <NoteName title={found?.note.title ?? ''} contentsOpen={contentsOpen} onContentsToggle={onContentsToggle} />
+        <DockButton className="mobile-editor-undo" label="Undo" icon="fa-rotate-left" dimmed={!canUndo} onTap={undo} />
+        <DockButton className="mobile-editor-redo" label="Redo" icon="fa-rotate-right" dimmed={!canRedo} onTap={redo} />
+        <DockButton className="mobile-editor-cut" label="Cut" icon="fa-scissors" dimmed={!hasSelection} onTap={() => { void cut() }} />
+        <DockButton className="mobile-editor-copy" label="Copy" icon="fa-copy" dimmed={!hasSelection} onTap={() => { void copy() }} />
+        <DockButton className="mobile-editor-paste" label="Paste" icon="fa-paste" onTap={() => { void paste() }} />
+        <DockButton className="mobile-editor-format" label="Text formats" icon="fa-paragraph" active={formatsOpen} onTap={onFormatsToggle} />
         <DockButton className="mobile-reader-back" label="Back to the list" icon="fa-list" onTap={closeNote} />
         <StepButton direction={-1} to={found?.previous} pages={null} />
         <StepButton direction={1} to={found?.next} pages={null} />
@@ -336,6 +377,9 @@ export function NotesHelp({ mode }: { mode: NoteTab }) {
       ['fa-keyboard', 'Typing', 'With a connected keyboard you type at the caret, which a tap puts where you want it. The note saves itself: into its file two seconds after you stop typing, and whenever you leave the note or the app. If another app changed the file while you were editing, your text stays, and the other version is kept beside it as a note of its own, or among the single files if you picked the file by itself.'],
       ['fa-table-list', 'Keys', '***Tab / Shift + Tab:*** Indents a line or a list item, or takes it back; in a table, goes to the next cell or the one before. ***Ctrl + B, I, Shift + X:*** Bold, italic, struck through. ***Ctrl + T, U, O:*** Heading, bulleted list, numbered list. ***Ctrl + Z, Y:*** Undo, redo. ***Shift + arrows:*** Selects. ***Ctrl + C, X, V:*** Copies, cuts, pastes.'],
       ['fa-i-cursor', 'Caret', '***Tap:*** Puts the caret on the box under your finger. The arrow keys of a connected keyboard move it.'],
+      ['fa-hand-pointer', 'Selecting', '***Hold:*** Selects the word under your finger. Hold on it again for more: the clause, the sentence, the line, the paragraph; in a table, the cell, the row, the table. ***Hold, then drag:*** Selects from that word to your finger, and scrolls at the top and bottom edge. ***Tap:*** Lets go of the selection.'],
+      ['fa-scissors', 'Editing', 'The row under the note\'s name undoes, redoes, cuts, copies and pastes. What has nothing to do right now is dimmed.'],
+      ['fa-paragraph', 'Text formats', '***Tap:*** Shows the formats: bold, headings, lists, a table and more. Each works on the selection, or where the caret is. A format the caret is in is pressed in, and undo takes any of them back.'],
       ['fa-font', 'Editor font', '***Tap:*** Shows the fonts of the Editor, their size, and the width (x-box) and height (y-box) of the boxes. The Notes tab keeps its own font.'],
     ]} />
   )

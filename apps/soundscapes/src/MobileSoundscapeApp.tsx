@@ -318,6 +318,9 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
   const readNote = noteTab === 'notes' ? shownNote : null
   const [readerFontOpen, setReaderFontOpen] = useState(false)
   if (readerFontOpen && openedNote === null) setReaderFontOpen(false)
+  // The Editor's text formats fold out in the same place, one or the other.
+  const [formatsOpen, setFormatsOpen] = useState(false)
+  if (formatsOpen && (openedNote === null || readerFontOpen)) setFormatsOpen(false)
   // An open note read full screen, until it is closed; what takes the place
   // of its text (the contents, the help) has the tabs and the dock back
   // meanwhile. There, the dock is up only while a tap has it shown.
@@ -507,6 +510,7 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
     : pickingIcon ? closeIconPick
     : editingTags ? closeSongTags
     : shownNote && readerFontOpen ? () => setReaderFontOpen(false)
+    : shownNote && noteTab === 'editor' && formatsOpen ? () => setFormatsOpen(false)
     : readerFull && speedReading && !readerDockShown ? toggleReaderDock
     : readerFull ? toggleReaderFull
     : readNote && speedReading ? () => setSpeedReading(false)
@@ -1097,7 +1101,7 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
                     />
                   )
                   : notesShown ? (openedNote === null ? <NotesListDock info={infoOpen} onInfo={toggleInfo} />
-                    : noteTab === 'editor' ? <EditorDock {...noteDock} />
+                    : noteTab === 'editor' ? <EditorDock {...noteDock} formatsOpen={formatsOpen} onFormatsToggle={() => { setReaderFontOpen(false); setFormatsOpen(!formatsOpen) }} />
                     : <ReaderDock {...noteDock} fullScreen={wantsReaderFull} onFullScreenToggle={toggleReaderFull} />)
                   : tab === 'visualizer' ? <PresetDock kind={VISUALIZER_PRESET_KIND} list={visualizerState.presets} onChange={setVisualizerPresets} pickKind="visualizer" resetTo={NEUTRAL_VISUALIZER_PRESET} trailing={<DockInfoButton active={false} onToggle={toggleInfo} />} />
                   : null

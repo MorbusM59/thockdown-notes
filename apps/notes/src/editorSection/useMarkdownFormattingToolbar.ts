@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { MutableRefObject } from 'react'
-import { isOffsetInFencedCodeBlock, resolveMarkdownSelectionContextIncremental, type InlineStateLineCache } from '@thockdown/notes/editor/MarkdownContext'
-import { isTableLine } from '@thockdown/notes/text/MarkdownTable'
+import { isOffsetInFencedCodeBlock, type InlineStateLineCache } from '@thockdown/notes/editor/MarkdownContext'
+import { readSelectionFormats } from '@thockdown/notes/editor/selectionFormats'
 import { resolveTableToolbarTransform } from '@thockdown/notes/editor/MarkdownTableTransforms'
 import type { EditorSelectionState, EditorTextEdit, EditorTransformResult } from '@thockdown/notes/editor/EditorContract'
 import {
@@ -132,28 +132,14 @@ export function useMarkdownFormattingToolbar({
   // The cache is verified against the text inside the resolver and falls back
   // when it does not match.
   const readSelectionFlags = useCallback(() => {
-    const { context, cache } = resolveMarkdownSelectionContextIncremental(
+    const { formats, cache } = readSelectionFormats(
       readEditorText(),
       latestEditorSelectionRef.current,
       markdownInlineCacheRef.current,
       markdownEditRef.current,
     )
     pendingInlineCacheRef.current = cache
-    const { inline, line } = context
-    const isChecklistActive = /^\s*(?:>\s*)*[-*+]\s+\[[ xX]\]\s+/.test(line.lineText)
-    return {
-      inBold: inline.inBold,
-      inItalic: inline.inItalic,
-      inStrikethrough: inline.inStrikethrough,
-      activeHeadingLevel: line.headingLevel,
-      isChecklistActive,
-      isBulletedListActive: line.listKind === 'unordered' && !isChecklistActive,
-      isNumberedListActive: line.listKind === 'ordered',
-      isBlockquoteActive: line.blockquoteDepth > 0,
-      isCodeBlockActive: inline.inFencedCodeBlock,
-      isInlineCodeActive: inline.inInlineCode,
-      isTableActive: isTableLine(line.lineText) && !inline.inFencedCodeBlock,
-    }
+    return formats
   }, [latestEditorSelectionRef, markdownEditRef, markdownInlineCacheRef, readEditorText])
   // Computed again for a new text, and for a caret move that changes one of
   // the flags; any other caret move renders nothing (see
@@ -169,16 +155,16 @@ export function useMarkdownFormattingToolbar({
     if (pendingInlineCacheRef.current) markdownInlineCacheRef.current = pendingInlineCacheRef.current
   }, [markdownInlineCacheRef, selectionFlags, editorTextVersion])
 
-  const activeDecorationFormats = decorationFormats(selectionFlags.inBold, selectionFlags.inItalic, selectionFlags.inStrikethrough)
+  const activeDecorationFormats = decorationFormats(selectionFlags.bold, selectionFlags.italic, selectionFlags.strikethrough)
 
   const {
-    activeHeadingLevel,
-    isChecklistActive,
-    isBulletedListActive,
-    isNumberedListActive,
-    isBlockquoteActive,
-    isCodeBlockActive,
-    isInlineCodeActive,
+    headingLevel: activeHeadingLevel,
+    checklist: isChecklistActive,
+    bulletedList: isBulletedListActive,
+    numberedList: isNumberedListActive,
+    blockquote: isBlockquoteActive,
+    codeBlock: isCodeBlockActive,
+    inlineCode: isInlineCodeActive,
   } = selectionFlags
 
   useEffect(() => {
@@ -318,7 +304,7 @@ export function useMarkdownFormattingToolbar({
     isCodeBlockActive,
     isInlineCodeActive,
     isTableOfContentsActive,
-    isTableActive: selectionFlags.isTableActive,
+    isTableActive: selectionFlags.table,
     applyTextDecoration,
     applyHeading,
     toggleCurrentLineHeading,

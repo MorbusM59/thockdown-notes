@@ -718,9 +718,37 @@ html[data-beat-pane] .visualizer-page > .editor-beat-pane.has-grid {
 .mobile-app-shell .mobile-reader-dock-row > .mobile-reader-next           { grid-area: 2 / 8 / span 2 / span 3; font-size: var(--mobile-button-icon-size); }
 .mobile-app-shell .mobile-reader-dock-row > .soundkeeper-dock-info        { grid-area: 2 / 11 / span 2 / span 2; font-size: var(--mobile-button-icon-size); }
 
-.mobile-app-shell .mobile-reader-dock-row.is-editor > .mobile-reader-name     { grid-column: 3 / span 10; }
-.mobile-app-shell .mobile-reader-dock-row.is-editor > .mobile-reader-previous { grid-column: 3 / span 4; }
-.mobile-app-shell .mobile-reader-dock-row.is-editor > .mobile-reader-next     { grid-column: 7 / span 4; }
+/* The Editor's has a row for editing under the name. */
+.mobile-reader-dock-row.is-editor { grid-template-rows: repeat(4, var(--dock-chip)); }
+.mobile-app-shell .mobile-reader-dock-row.is-editor > .mobile-reader-name        { grid-column: 3 / span 10; }
+.mobile-app-shell .mobile-reader-dock-row.is-editor > .mobile-editor-undo        { grid-area: 2 / 1 / span 1 / span 2; }
+.mobile-app-shell .mobile-reader-dock-row.is-editor > .mobile-editor-redo        { grid-area: 2 / 3 / span 1 / span 2; }
+.mobile-app-shell .mobile-reader-dock-row.is-editor > .mobile-editor-cut         { grid-area: 2 / 5 / span 1 / span 2; }
+.mobile-app-shell .mobile-reader-dock-row.is-editor > .mobile-editor-copy        { grid-area: 2 / 7 / span 1 / span 2; }
+.mobile-app-shell .mobile-reader-dock-row.is-editor > .mobile-editor-paste       { grid-area: 2 / 9 / span 1 / span 2; }
+.mobile-app-shell .mobile-reader-dock-row.is-editor > .mobile-editor-format      { grid-area: 2 / 11 / span 1 / span 2; }
+.mobile-app-shell .mobile-reader-dock-row.is-editor > .mobile-reader-back        { grid-row: 3 / span 2; }
+.mobile-app-shell .mobile-reader-dock-row.is-editor > .mobile-reader-previous    { grid-area: 3 / 3 / span 2 / span 4; }
+.mobile-app-shell .mobile-reader-dock-row.is-editor > .mobile-reader-next        { grid-area: 3 / 7 / span 2 / span 4; }
+.mobile-app-shell .mobile-reader-dock-row.is-editor > .soundkeeper-dock-info     { grid-row: 3 / span 2; }
+
+.mobile-editor-formats {
+  display:               grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-auto-rows:        calc((100cqw - (11 * var(--toolbar-options-gap))) / 12);
+  gap:                   var(--toolbar-options-gap);
+  margin-bottom:         var(--spacing-regular);
+}
+
+.mobile-app-shell .mobile-editor-formats > * {
+  width:     100%;
+  height:    100%;
+  min-width: 0;
+  font-size: calc(var(--mobile-button-icon-size) * 0.75);
+}
+
+.mobile-app-shell .mobile-editor-formats > .is-heading2 { font-size: calc(var(--mobile-button-icon-size) * 0.6); }
+.mobile-app-shell .mobile-editor-formats > .is-heading3 { font-size: calc(var(--mobile-button-icon-size) * 0.45); }
 
 .mobile-app-shell .mobile-reader-name {
   display:         flex;
