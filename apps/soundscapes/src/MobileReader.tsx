@@ -180,6 +180,7 @@ export default function MobileReader({ note, dock }: { note: OpenNote; dock: Rea
     const stopTouch = installTouchScroll(scroller, { isAtDocumentEdge: (direction) => positionRef.current?.isAtDocumentEdge?.(direction) ?? true })
     const bridge: ScrollBridgeSurface = {
       host: frame,
+      isComposited: true,
       textLayer: scroller,
       readStyle: () => readReaderBridgeStyle(scroller, readNoteText()),
     }

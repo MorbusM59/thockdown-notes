@@ -55,6 +55,8 @@ export interface ScrollBridgeSurface {
    * through, and nothing has to be reproduced to match.
    */
   textLayer: HTMLElement
+  /** As on `CurtainSurface`. */
+  isComposited?: boolean
   /** Read fresh each journey, so typography changes need no invalidation. */
   readStyle: () => ScrollBridgeStyle | null
 }
@@ -84,6 +86,7 @@ export function prewarmScrollBridge(scroller: HTMLElement, surface: ScrollBridge
 function curtainOf(surface: ScrollBridgeSurface): CurtainSurface {
   return {
     host: surface.host,
+    isComposited: surface.isComposited,
     readTextLayer: () => surface.textLayer,
     readTile: (widthPx) => {
       const style = surface.readStyle()

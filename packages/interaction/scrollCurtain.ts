@@ -30,6 +30,7 @@
 // its full height, so a bridge that is eighteen thousand pixels long costs the
 // same as one that is two thousand.
 
+import { createCompositedBand, createPlainBand, type CurtainBand } from './curtainBand'
 import { traceScroll } from './scrollTrace'
 import { provideScrollBridge, type ScrollBridge } from './scrollBridgeRegistry'
 import { activeSmoothScroll } from './smoothScrollRegistry'
@@ -75,6 +76,8 @@ export interface CurtainSurface {
    * tile is still right. Left out, every journey reads it.
    */
   isPrewarmedOnChange?: boolean
+  /** The pane takes a composited layer, so the band is painted once and keeps moving while the page is busy (curtainBand.ts). */
+  isComposited?: boolean
 }
 
 /** Attaches a curtain of any kind to a scroller. Returns a function that detaches it. */
@@ -227,7 +230,7 @@ const MINIMUM_SWEEP_VIEWPORTS = 3
 function openScrollBridge(surface: CurtainSurface): ScrollBridge | null {
 
   let root: HTMLElement | null = null
-  let band: HTMLElement | null = null
+  let band: CurtainBand | null = null
   let bandHeightPx = 0
   let viewportHeightPx = 0
   let sweepDistancePx = 0
@@ -315,24 +318,20 @@ function openScrollBridge(surface: CurtainSurface): ScrollBridge | null {
       root = document.createElement('div')
       root.className = 'scroll-bridge'
       root.setAttribute('aria-hidden', 'true')
-      band = document.createElement('div')
-      band.className = 'scroll-bridge-band'
-      band.style.height = `${bandHeightPx}px`
+      band = surface.isComposited ? createCompositedBand(tile, viewportHeightPx, direction) : createPlainBand(tile)
 
       // Glyphs on transparency, and nothing else. The band paints no
       // background of its own -- the real one, texture and all, shows straight
       // through it, because the real TEXT is clipped away wherever the band
       // is (see advance below). That is the only way to be certain the paper
       // matches: nothing is reproduced, so nothing can fail to match.
-      band.style.backgroundImage = `url(${tile.url})`
-      band.style.backgroundSize = `100% ${tile.heightPx}px`
-      root.appendChild(band)
+      root.appendChild(band.element)
       host.appendChild(root)
 
       // Place it before the first frame, so it never paints at a default
       // position first.
       const startTop = placeBandTopPx(direction > 0 ? viewportHeightPx : -bandHeightPx, 'out')
-      band.style.top = `${startTop}px`
+      band.place(startTop, bandHeightPx)
 
       // The three numbers that decide whether the curtain can read as text at
       // all. It sweeps at the journey's peak speed, so at 60fps it advances
@@ -358,7 +357,7 @@ function openScrollBridge(surface: CurtainSurface): ScrollBridge | null {
       if (Math.abs(nextSweep - sweepDistancePx) < 1) return sweepDistancePx
       sweepDistancePx = nextSweep
       bandHeightPx = sweepDistancePx - viewportHeightPx
-      band.style.height = `${bandHeightPx}px`
+      // Its far edge moves; the next advance places it.
       traceScroll(() => `bridge resize  sweep=${Math.round(sweepDistancePx)} band=${Math.round(bandHeightPx)}`)
       return sweepDistancePx
     },
@@ -392,7 +391,7 @@ function openScrollBridge(surface: CurtainSurface): ScrollBridge | null {
       const topPx = placeBandTopPx(direction > 0
         ? viewportHeightPx - travelled
         : -bandHeightPx + travelled)
-      band.style.top = `${topPx}px`
+      band.place(topPx, bandHeightPx)
 
       // Hide the real text exactly where the band is. The band always covers a
       // strip running to one edge of the pane -- it enters from one side and
@@ -404,6 +403,15 @@ function openScrollBridge(surface: CurtainSurface): ScrollBridge | null {
       if (textLayer) textLayer.style.clipPath = topPx > 0
         ? `inset(0px 0px ${Math.max(0, viewportHeightPx - topPx)}px 0px)`
         : `inset(${Math.max(0, bottomPx)}px 0px 0px 0px)`
+    },
+
+    glide: (startMs, durationMs, travelledAt) => {
+      band?.glide?.(startMs, durationMs, (aheadMs) => {
+        const travelled = travelledAt(aheadMs)
+        // The edge the tile hangs from (curtainBand.ts): the top going down, the bottom going up.
+        return direction > 0 ? viewportHeightPx - travelled : travelled
+      })
+      return Boolean(band?.glide)
     },
 
     isCovering: (travelledPx) => (
