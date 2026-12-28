@@ -62,18 +62,33 @@ describe('a finger on a page that holds a window of its content', () => {
 
   it('coasts on through the end of the window', () => {
     fling()
-    frame(16)
+    frame(36)
     expect(page.scrollTop).toBe(400)
     page.scrollTop = 200
     scrollSpaceChanged(page)
-    frame(32)
+    frame(52)
     expect(page.scrollTop).toBeGreaterThan(200)
   })
 
   it('stops at the end of the document', () => {
     atDocumentEdge = true
     fling()
-    frame(16)
+    frame(36)
     expect(frames).toHaveLength(0)
+  })
+
+  it('never steps back as a coast begins', () => {
+    atDocumentEdge = true
+    page.scrollTop = 0
+    finger('pointerdown', 400, 0)
+    finger('pointermove', 380, 10)
+    finger('pointermove', 340, 20)
+    finger('pointerup', 340, 21)
+    const lifted = page.scrollTop
+    // The frame the lift was handled in began before it.
+    frame(16)
+    expect(page.scrollTop).toBe(lifted)
+    frame(32)
+    expect(page.scrollTop).toBeGreaterThan(lifted)
   })
 })

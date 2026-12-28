@@ -44,6 +44,8 @@ export const VERTICAL_RATIO = 2
 export const COAST_TIME_CONSTANT_MS = 325
 /** A coast slower than this (px per ms) is over; a lift slower than it does not coast. */
 const COAST_MIN_SPEED = 0.05
+/** The most time a coast's first frame makes up for, about a frame and a half: a finger that rested before the lift must not make the page leap. */
+const COAST_FIRST_STEP_MAX_MS = 25
 /** The finger's speed at the lift is taken over this much of its last movement. */
 export const VELOCITY_WINDOW_MS = 80
 
@@ -307,9 +309,17 @@ export function installTouchScroll(scroller: HTMLElement, { isAtDocumentEdge }: 
     })
   }
 
-  const coast = (speed: number) => {
-    let last = performance.now()
+  // `from` is the time of the finger's last movement, which is where the page
+  // stands. A frame is stamped with its own start, which can lie before that:
+  // such a frame moves nothing, where a negative step would move the page back.
+  const coast = (speed: number, from: number) => {
+    let last: number | null = null
     const frame = (now: number) => {
+      if (now <= from) {
+        scheduleCoastFrame(frame)
+        return
+      }
+      last ??= Math.max(from, now - COAST_FIRST_STEP_MAX_MS)
       const elapsed = now - last
       last = now
       const moved = scrollBy(speed * elapsed)
@@ -340,7 +350,7 @@ export function installTouchScroll(scroller: HTMLElement, { isAtDocumentEdge }: 
     end: (samples, liftMs, lifted) => {
       if (!lifted) return
       const speed = -liftSpeed(samples, liftMs, (sample) => sample.y)
-      if (Math.abs(speed) >= COAST_MIN_SPEED) coast(speed)
+      if (Math.abs(speed) >= COAST_MIN_SPEED) coast(speed, samples[samples.length - 1].t)
     },
   })
   return () => {

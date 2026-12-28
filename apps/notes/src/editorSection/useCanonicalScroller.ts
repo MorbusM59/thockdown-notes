@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { MouseEvent, MutableRefObject, PointerEvent } from 'react'
 import type { PreviewDocumentPositionApi } from '@thockdown/notes/reader/useReaderPane'
 import { beginScrollTrackHold } from '../scroll/scrollTrackHold'
-import { readReaderBridgeStyle, registerScrollBridge } from '@thockdown/notes/reader/scrollBridge'
+import { readReaderBridgeStyle, prewarmScrollBridge, registerScrollBridge, type ScrollBridgeSurface } from '@thockdown/notes/reader/scrollBridge'
 import { createThumbRubberBand } from '@thockdown/interaction/scrollThumbRubberBand'
 import { subscribeBridgedJourneys } from '@thockdown/interaction/journeyAnnouncements'
 import { createTrackRightHold } from '../scroll/trackRightHold'
@@ -384,20 +384,34 @@ export function useCanonicalScroller({
    * `readStyle` is read fresh at the start of every journey, so a change of
    * font, size, spacing or theme needs no invalidation of its own.
    */
+  const bridgeRef = useRef<ScrollBridgeSurface | null>(null)
   useEffect(() => {
     const scroller = scrollerRef.current
     const host = bridgeHostRef?.current
     if (!scroller || !host || !readBridgeText) return undefined
 
-    return registerScrollBridge(scroller, {
+    const bridge: ScrollBridgeSurface = {
       host,
       // The scroller is what holds the text, so it is what gets clipped away
       // under the band. The texture behind it and the background behind that
       // are left alone, which is the whole point.
       textLayer: scroller,
       readStyle: () => readReaderBridgeStyle(scroller, readBridgeText()),
-    })
+    }
+    bridgeRef.current = bridge
+    const unregister = registerScrollBridge(scroller, bridge)
+    return () => {
+      bridgeRef.current = null
+      unregister()
+    }
   }, [scrollerRef, bridgeHostRef, readBridgeText])
+
+  // Drawn ahead, so a journey's first frame does not have to.
+  useEffect(() => {
+    const scroller = scrollerRef.current
+    if (!isEnabled || !scroller || !bridgeRef.current) return undefined
+    return prewarmScrollBridge(scroller, bridgeRef.current)
+  }, [isEnabled, scrollerRef, layoutKey, readBridgeText])
 
   useEffect(() => {
     if (!isEnabled) return

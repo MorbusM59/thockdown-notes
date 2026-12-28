@@ -69,6 +69,12 @@ export interface CurtainSurface {
   /** Read when a journey begins, for a pane whose content layer can remount. */
   readTextLayer: () => HTMLElement | null
   readTile: (widthPx: number) => CurtainSource | null
+  /**
+   * The owner asks for a prewarm whenever ANYTHING its tile depends on
+   * changes, so a journey need not read the source to know that the cached
+   * tile is still right. Left out, every journey reads it.
+   */
+  isPrewarmedOnChange?: boolean
 }
 
 /** Attaches a curtain of any kind to a scroller. Returns a function that detaches it. */
@@ -80,12 +86,6 @@ interface TileCache {
   key: string
   /** The host width the tile was drawn for. */
   widthPx: number
-  /**
-   * Whether its source carried a row grid. A grid moves with the scroll, so
-   * such a source is read on every journey; one without may be trusted
-   * whole while no prewarm request is pending (`stale`).
-   */
-  hasRowGrid: boolean
   /** The encoded tile: a data URI when encoded on the spot, an object URL when encoded ahead. */
   url: string
   heightPx: number
@@ -103,21 +103,22 @@ const tiles = new WeakMap<HTMLElement, TileCache>()
 /**
  * Hosts with a prewarm requested and not yet run: something the tile depends
  * on may have changed, so a journey reads the source again. Every other
- * journey uses the cached tile without measuring anything, because reading a
- * source (a style and layout walk over the pane's rows) on a journey's first
- * frame is a dropped frame even when the key turns out unchanged.
+ * journey on a surface that is `isPrewarmedOnChange` uses the cached tile
+ * without measuring anything, because reading a song list's source (a style
+ * and layout walk over its rows) on a journey's first frame is a dropped
+ * frame even when the key turns out unchanged.
  */
 const stale = new WeakSet<HTMLElement>()
 
 /** A journey's tile, and the row grid read with it (which moves with the scroll, so it is never cached). */
 type TileOutcome = { tile: TileCache; rowGrid?: CurtainSource['rowGrid'] } | 'no-tile' | 'not-drawn'
 
-function cacheTile(host: HTMLElement, key: string, widthPx: number, hasRowGrid: boolean, url: string, heightPx: number): TileCache {
+function cacheTile(host: HTMLElement, key: string, widthPx: number, url: string, heightPx: number): TileCache {
   const image = new Image()
   image.src = url
   void image.decode().catch(() => undefined)
   const previous = tiles.get(host)
-  const tile = { key, widthPx, hasRowGrid, url, heightPx, image }
+  const tile = { key, widthPx, url, heightPx, image }
   tiles.set(host, tile)
   // An object URL is released once nothing can still be painting it: a band
   // opened on the old tile lasts a journey, well under this.
@@ -132,8 +133,8 @@ function cacheTile(host: HTMLElement, key: string, widthPx: number, hasRowGrid: 
  * `prewarmScrollCurtain` exists to make rare.
  */
 function tileFor(surface: CurtainSurface, widthPx: number): TileOutcome {
-  const trusted = tiles.get(surface.host)
-  if (trusted && !trusted.hasRowGrid && trusted.widthPx === widthPx && !stale.has(surface.host)) return { tile: trusted }
+  const trusted = surface.isPrewarmedOnChange ? tiles.get(surface.host) : undefined
+  if (trusted && trusted.widthPx === widthPx && !stale.has(surface.host)) return { tile: trusted }
   const source = surface.readTile(widthPx)
   if (!source) return 'no-tile'
   const key = `${widthPx}|${source.key}`
@@ -145,7 +146,7 @@ function tileFor(surface: CurtainSurface, widthPx: number): TileOutcome {
   const url = drawn.canvas.toDataURL('image/png')
   releaseCanvas(drawn.canvas)
   stale.delete(surface.host)
-  return { tile: cacheTile(surface.host, key, widthPx, Boolean(source.rowGrid), url, drawn.heightPx), rowGrid: source.rowGrid }
+  return { tile: cacheTile(surface.host, key, widthPx, url, drawn.heightPx), rowGrid: source.rowGrid }
 }
 
 /** Frees a drawn canvas's backing store now rather than at garbage collection: a tile is megabytes. */
@@ -201,7 +202,7 @@ export function prewarmScrollCurtain(scroller: HTMLElement, surface: CurtainSurf
       if (cancelled || !blob) return
       stale.delete(surface.host)
       if (tiles.get(surface.host)?.key === key) return
-      cacheTile(surface.host, key, widthPx, Boolean(source.rowGrid), URL.createObjectURL(blob), drawn.heightPx)
+      cacheTile(surface.host, key, widthPx, URL.createObjectURL(blob), drawn.heightPx)
     }, 'image/png')
   }
   schedule()

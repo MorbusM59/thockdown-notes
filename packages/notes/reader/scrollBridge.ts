@@ -3,7 +3,7 @@
 // (scrollBridgeTexture.ts), for the edit and render views.
 
 import { drawBridgeTile, measureAverageCharWidthPx, sampleDocumentLineRhythm } from './scrollBridgeTexture'
-import { registerScrollCurtain } from '@thockdown/interaction/scrollCurtain'
+import { prewarmScrollCurtain, registerScrollCurtain, type CurtainSurface } from '@thockdown/interaction/scrollCurtain'
 
 export interface ScrollBridgeStyle {
   /** The document's own text, for its line rhythm. */
@@ -67,7 +67,22 @@ export interface ScrollBridgeSurface {
  * it with that package's registry, so the engines never import editor code.
  */
 export function registerScrollBridge(scroller: HTMLElement, surface: ScrollBridgeSurface): () => void {
-  return registerScrollCurtain(scroller, {
+  return registerScrollCurtain(scroller, curtainOf(surface))
+}
+
+/**
+ * Draws the bridge's tile ahead, when the browser is idle, so that the first
+ * frame of a long journey does not have to. Asked for whenever the text or
+ * its setting changed; a change nobody asked for costs that one frame, never
+ * a wrong tile, since every journey checks the tile it has. Returns a
+ * function that cancels one still waiting.
+ */
+export function prewarmScrollBridge(scroller: HTMLElement, surface: ScrollBridgeSurface): () => void {
+  return prewarmScrollCurtain(scroller, curtainOf(surface))
+}
+
+function curtainOf(surface: ScrollBridgeSurface): CurtainSurface {
+  return {
     host: surface.host,
     readTextLayer: () => surface.textLayer,
     readTile: (widthPx) => {
@@ -79,6 +94,8 @@ export function registerScrollBridge(scroller: HTMLElement, surface: ScrollBridg
           widthPx, style.lineHeightPx, style.fontPx, style.fontFamily,
           style.color, style.paddingLeftPx, style.paddingRightPx, style.charsPerLine,
           style.cellWidthPx,
+          // A face still arriving is drawn in its fallback, so its arrival is another tile.
+          document.fonts?.check(`${style.fontPx}px ${style.fontFamily}`),
           // What the tile shows of the text, so an edit that leaves it alone draws nothing again.
           rhythm.join(','),
         ].join('|'),
@@ -97,7 +114,7 @@ export function registerScrollBridge(scroller: HTMLElement, surface: ScrollBridg
         rowGrid: style.rowGrid,
       }
     },
-  })
+  }
 }
 
 /** The Reader's `readStyle`, for either app: how the text of the pane `scroller` is set now. Null while it cannot be measured. */

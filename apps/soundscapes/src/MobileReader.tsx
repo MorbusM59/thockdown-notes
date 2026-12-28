@@ -24,7 +24,7 @@ import { readPreviewLineHeightPx } from '@thockdown/notes/reader/previewBlockGeo
 import { createPreviewSettleGate } from '@thockdown/notes/reader/previewSettleGate'
 import { readerFontStyle } from '@thockdown/notes/reader/readerFont'
 import { captureReaderPlace, distanceToReaderPlace, RESTORE_OFFSET_LINES } from '@thockdown/notes/reader/readerPlace'
-import { readReaderBridgeStyle, registerScrollBridge } from '@thockdown/notes/reader/scrollBridge'
+import { readReaderBridgeStyle, prewarmScrollBridge, registerScrollBridge, type ScrollBridgeSurface } from '@thockdown/notes/reader/scrollBridge'
 import { useReaderPane, type PreviewScrollToSourceLineFn, type ReaderPane } from '@thockdown/notes/reader/useReaderPane'
 import { resolveAnchorSourceLine } from '@thockdown/notes/text/anchorLines'
 import '@thockdown/notes/reader/reader.css'
@@ -172,16 +172,19 @@ export default function MobileReader({ note, dock }: { note: OpenNote; dock: Rea
 
   // ---- Scrolling ----
 
+  const bridgeRef = useRef<ScrollBridgeSurface | null>(null)
   useEffect(() => {
     const scroller = scrollerRef.current
     const frame = frameRef.current
     if (!scroller || !frame) return undefined
     const stopTouch = installTouchScroll(scroller, { isAtDocumentEdge: (direction) => positionRef.current?.isAtDocumentEdge?.(direction) ?? true })
-    const stopBridge = registerScrollBridge(scroller, {
+    const bridge: ScrollBridgeSurface = {
       host: frame,
       textLayer: scroller,
       readStyle: () => readReaderBridgeStyle(scroller, readNoteText()),
-    })
+    }
+    bridgeRef.current = bridge
+    const stopBridge = registerScrollBridge(scroller, bridge)
     // The texture is printed on the text and moves with it, by the note's
     // offset: in a long note the scroller's own starts over as parts come and go.
     const readTexture = () => {
@@ -195,6 +198,23 @@ export default function MobileReader({ note, dock }: { note: OpenNote; dock: Rea
       stopTouch()
     }
   }, [])
+
+  // The stand-in text of a long journey, drawn before one needs it.
+  useEffect(() => {
+    const scroller = scrollerRef.current
+    if (!scroller || !bridgeRef.current || status !== 'ready') return undefined
+    const bridge = bridgeRef.current
+    let cancel = prewarmScrollBridge(scroller, bridge)
+    const again = () => {
+      cancel()
+      cancel = prewarmScrollBridge(scroller, bridge)
+    }
+    document.fonts.addEventListener('loadingdone', again)
+    return () => {
+      document.fonts.removeEventListener('loadingdone', again)
+      cancel()
+    }
+  }, [status, textKey, layoutKey])
 
   const scrolledDocument = useMemo(() => ({ positionRef, layoutKey: `${textKey}|${layoutKey}` }), [textKey, layoutKey])
   return (

@@ -39,6 +39,7 @@ export function useSongListCurtain(
     if (!scroller || !host) return undefined
     const surface: CurtainSurface = {
       host,
+      isPrewarmedOnChange: true,
       readTextLayer: () => {
         const list = listRef.current
         if (!list) return null

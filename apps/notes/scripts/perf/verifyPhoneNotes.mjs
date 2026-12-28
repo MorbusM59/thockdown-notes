@@ -159,6 +159,35 @@ try {
   await settle(700)
 
   const rail = await page.locator('.mobile-scrollbar-slot').last().boundingBox()
+  /** Travels far by a tap on the scrollbar, and says how tall the stand-in text's picture was: 97 lines of it. */
+  const travel = async (share) => {
+    await page.evaluate(() => {
+      window.__standIn = null
+      const watch = new MutationObserver(() => {
+        const band = document.querySelector('.mobile-reader .scroll-bridge-band')
+        if (!band) return
+        window.__standIn = parseFloat(band.style.backgroundSize.split(' ')[1]) / 97
+        watch.disconnect()
+      })
+      watch.observe(document.querySelector('.mobile-reader'), { childList: true, subtree: true })
+    })
+    await page.touchscreen.tap(rail.x + rail.width / 2, rail.y + rail.height * share)
+    await settle(2500)
+    return page.evaluate(() => ({
+      standIn: window.__standIn,
+      text: parseFloat(getComputedStyle(document.querySelector('.mobile-reader .markdown-preview p')).lineHeight),
+    }))
+  }
+  const setSize = (sizePx) => page.evaluate(async (size) => (await import('/src/noteStore.ts')).setReaderFont({ sizePx: size }), sizePx)
+  const usual = await travel(0.2)
+  await setSize(24)
+  await settle(1200)
+  const larger = await travel(0.8)
+  await setSize(16)
+  await settle(1200)
+  const matches = ({ standIn, text }) => standIn !== null && Math.abs(standIn - text) < 0.1
+  check('the stand-in text of a long journey has the text\'s size, also after a change of it', matches(usual) && matches(larger) && larger.text > usual.text, JSON.stringify({ usual, larger }))
+
   await page.touchscreen.tap(rail.x + rail.width / 2, rail.y + rail.height * 0.75)
   await settle(2500)
   const jumped = Number((await topText()).text.match(/\d+/)?.[0])
