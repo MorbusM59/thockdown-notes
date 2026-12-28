@@ -1,4 +1,5 @@
 import type { EditorSelectionState, EditorViewportLines } from './EditorContract'
+import { RESTORE_OFFSET_LINES } from '@thockdown/notes/reader/readerPlace'
 import { type PreviewMarkdownBlock } from '@thockdown/notes/text/PreviewBlockSplit'
 import { resolveSourceLineForAnchorBlockIndex } from '@thockdown/notes/text/PreviewBlockIndex'
 
@@ -32,29 +33,8 @@ export const ZERO_EDITOR_SELECTION: EditorSelectionState = { anchor: 0, focus: 0
 export const ZERO_VIEWPORT_LINES: EditorViewportLines = { topBoundaryLines: 0, bottomBoundaryLines: 0, scrollTopLines: 0 }
 
 /**
- * The single reference point both panes use to answer "where am I?" and to
- * act on "put me here" -- expressed in line-heights below the top of the
- * pane's own content area (below the top boundary, in edit mode's case).
- *
- * One constant, four operations: each mode *reads* its current position by
- * asking which source line sits at this offset, and *lands* a restore by
- * putting the target line at this same offset. That symmetry is the whole
- * point. When reading and landing disagree -- as they did while edit read at
- * the boundary top but landed one line-height below it, and preview read at
- * the container top but landed one line-height below that -- every mode
- * switch shifts the position by the difference, and a round trip walks. The
- * `+ 1 block` fudge that used to sit in toggleRenderViewMode existed to
- * cancel that walk one block at a time; with the reference point shared,
- * there is nothing left to cancel.
- *
- * The value itself (one line-height, rather than flush at 0) is the
- * user-confirmed convention for every restore -- see docs/editor-contract.md's
- * Viewport Model section.
- */
-export const RESTORE_OFFSET_LINES = 1
-
-/**
- * The two halves of that reference point, as functions.
+ * The reference point both views read and land at (RESTORE_OFFSET_LINES), in
+ * its two halves, as functions.
  *
  * Sharing the constant was supposed to keep reading and landing in step. It
  * did not, because each call site still wrote its own arithmetic around it,

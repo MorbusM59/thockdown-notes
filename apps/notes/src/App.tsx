@@ -1,3 +1,4 @@
+import { DEFAULT_READER_FONT, READER_LETTER_SPACING_EM, TEXT_LINE_HEIGHT, TEXT_SIZE_PX } from '@thockdown/notes/reader/readerFont'
 import type { ReaderStyleKey } from '@thockdown/notes/reader/readerStyles'
 import { volumeGain } from '@thockdown/audio/volumeLaw'
 import { playOrderOf, sanitizePlayMode, sanitizePlayOrder, type PlayMode, type PlayOrder } from '@thockdown/visualizer/shared/musicPool'
@@ -237,17 +238,7 @@ import {
   DEFAULT_EDITOR_STYLE,
   EDITOR_GLYPH_PADDING_MIN_PX,
   EDITOR_GLYPH_PADDING_MAX_PX,
-  EDITOR_FONT_SIZE_MIN_PX,
-  EDITOR_FONT_SIZE_MAX_PX,
-  EDITOR_LINE_HEIGHT_MULTIPLIER_MIN,
-  EDITOR_LINE_HEIGHT_MULTIPLIER_MAX,
-  VIEW_LETTER_SPACING_MIN_EM,
-  VIEW_LETTER_SPACING_MAX_EM,
-  DEFAULT_VIEW_LETTER_SPACING_EM,
   roundEditorGlyphPaddingPx,
-  roundEditorFontSizePx,
-  roundLineHeightMultiplier,
-  roundViewLetterSpacingEm,
   resolveEditorFontFamily,
   resolveEditorRuntimeMetrics,
 } from './editor/EditorTypography'
@@ -660,7 +651,7 @@ function titleFromFileBasename(fileName: string): string {
  */
 function resolvePersistedFontSizePx(value: unknown, fallback: number): number {
   if (typeof value === 'number' && Number.isFinite(value)) {
-    return clamp(roundEditorFontSizePx(value), EDITOR_FONT_SIZE_MIN_PX, EDITOR_FONT_SIZE_MAX_PX)
+    return TEXT_SIZE_PX.fit(value)
   }
   return fallback
 }
@@ -681,14 +672,14 @@ function resolvePersistedUiFontScale(value: unknown, fallback: number): number {
  */
 function resolvePersistedLineHeightMultiplier(value: unknown, fallback: number): number {
   if (typeof value === 'number' && Number.isFinite(value)) {
-    return clamp(roundLineHeightMultiplier(value), EDITOR_LINE_HEIGHT_MULTIPLIER_MIN, EDITOR_LINE_HEIGHT_MULTIPLIER_MAX)
+    return TEXT_LINE_HEIGHT.fit(value)
   }
   return fallback
 }
 
 function resolvePersistedViewLetterSpacingEm(value: unknown, fallback: number): number {
   if (typeof value === 'number' && Number.isFinite(value)) {
-    return clamp(roundViewLetterSpacingEm(value), VIEW_LETTER_SPACING_MIN_EM, VIEW_LETTER_SPACING_MAX_EM)
+    return READER_LETTER_SPACING_EM.fit(value)
   }
   return fallback
 }
@@ -1501,9 +1492,9 @@ function App() {
   const [windowIsMaximized, setWindowIsMaximized] = useState(false)
   const [windowIsCollapsed, setWindowIsCollapsed] = useState(false)
   const [windowModeTransitionOverlayNonce, setWindowModeTransitionOverlayNonce] = useState(0)
-  const [viewStyle, setViewStyle] = useState<ReaderStyleKey>('calibrilight')
+  const [viewStyle, setViewStyle] = useState<ReaderStyleKey>(DEFAULT_READER_FONT.style)
   const [viewSpacing, setViewSpacing] = useState<number>(DEFAULT_EDITOR_LINE_HEIGHT_MULTIPLIER)
-  const [viewLetterSpacingEm, setViewLetterSpacingEm] = useState<number>(DEFAULT_VIEW_LETTER_SPACING_EM)
+  const [viewLetterSpacingEm, setViewLetterSpacingEm] = useState<number>(READER_LETTER_SPACING_EM.initial)
   const [editorStyle, setEditorStyle] = useState<MonoFontKey>(DEFAULT_EDITOR_STYLE)
   const [editorSpacing, setEditorSpacing] = useState<number>(DEFAULT_EDITOR_LINE_HEIGHT_MULTIPLIER)
   // The visualizer's font: one setting for both size modes; double size mode doubles its boxes and keeps its text size (visualizerFontForMode).
@@ -5078,9 +5069,9 @@ function App() {
             setRestoredDocumentFindCaseSensitive(appState.menu.documentFindCaseSensitive ?? false)
             setRestoredDocumentFindWholeWord(appState.menu.documentFindWholeWord ?? false)
             getActiveSection()?.setIsPreviewMode(appState.menu.isPreviewMode ?? false)
-            setViewStyle(appState.menu.viewStyle ?? 'calibrilight')
+            setViewStyle(appState.menu.viewStyle ?? DEFAULT_READER_FONT.style)
             setViewSpacing(resolvePersistedLineHeightMultiplier(appState.menu.viewSpacing, DEFAULT_EDITOR_LINE_HEIGHT_MULTIPLIER))
-            setViewLetterSpacingEm(resolvePersistedViewLetterSpacingEm(appState.menu.viewLetterSpacingEm, DEFAULT_VIEW_LETTER_SPACING_EM))
+            setViewLetterSpacingEm(resolvePersistedViewLetterSpacingEm(appState.menu.viewLetterSpacingEm, READER_LETTER_SPACING_EM.initial))
             setEditorStyle(appState.menu.editorStyle ?? DEFAULT_EDITOR_STYLE)
             setEditorSpacing(resolvePersistedLineHeightMultiplier(appState.menu.editorSpacing, DEFAULT_EDITOR_LINE_HEIGHT_MULTIPLIER))
             {

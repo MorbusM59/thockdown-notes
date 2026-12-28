@@ -2,7 +2,8 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { flushSync } from 'react-dom'
 import type { MutableRefObject, ReactNode } from 'react'
 import type { PreviewMarkdownBlock as PreviewBlock } from '../text/PreviewBlockSplit'
-import { isSmoothScrollActive } from '@thockdown/interaction/smoothScrollRegistry'
+import { isPlannedScrollActive } from '@thockdown/interaction/smoothScrollRegistry'
+import { scrollSpaceChanged } from '@thockdown/interaction/scrollWrites'
 import { traceScroll } from '@thockdown/interaction/scrollTrace'
 import {
   findBlockAtChar,
@@ -231,6 +232,16 @@ export interface UsePreviewWindowOptions {
   activeNoteId: string | null
 }
 
+/**
+ * The scrollTop that puts a place in a block at the pane's top. The start of
+ * the document is the top of the page, its padding included: the first
+ * block's own start left the thumb dragged to the top of the track a padding
+ * short of it.
+ */
+function placeInBlockPx(measurement: { index: number; start: number; size: number }, fraction: number): number {
+  return measurement.index === 0 && fraction === 0 ? 0 : measurement.start + (measurement.size * fraction)
+}
+
 export function usePreviewWindow(options: UsePreviewWindowOptions): {
   element: ReactNode
   api: PreviewWindowApi
@@ -351,7 +362,11 @@ export function usePreviewWindow(options: UsePreviewWindowOptions): {
     // The scroller's own number, not the container's: it is what `scrollTop`
     // is bounded by, padding included, and the runway is a statement about
     // exactly that space.
-    contentHeightRef.current = previewScrollRef.current?.scrollHeight ?? container.offsetHeight
+    const scroller = previewScrollRef.current
+    contentHeightRef.current = scroller?.scrollHeight ?? container.offsetHeight
+    // Measured again means laid out again: a finger or a coast on the way
+    // through reads where it is afresh, after whatever this pass corrects.
+    if (scroller) scrollSpaceChanged(scroller)
     averageBlockHeightRef.current = next.length > 0 ? total / next.length : 0
   }, [previewScrollRef])
 
@@ -513,7 +528,7 @@ export function usePreviewWindow(options: UsePreviewWindowOptions): {
     const measurement = measurementsRef.current.find((entry) => entry.index === pending.blockIndex)
     if (!measurement) return
     pendingScrollRef.current = null
-    const target = measurement.start + (measurement.size * pending.fraction)
+    const target = placeInBlockPx(measurement, pending.fraction)
     traceScroll(() => `win land    block=${pending.blockIndex} frac=${pending.fraction.toFixed(3)}`
       + ` top=${Math.round(scroller.scrollTop)} -> ${Math.round(target)}`)
     // A landing is a deliberate move to somewhere else in the document, so the
@@ -724,7 +739,7 @@ export function usePreviewWindow(options: UsePreviewWindowOptions): {
     // runway measured in screenfuls, and the pass is re-queued for the frame
     // after it ends. The one caller that must not be deferred is the cut's own
     // settle, which runs DURING the animation on purpose and is exempt.
-    if (!settlingRef.current && isSmoothScrollActive(scroller)) {
+    if (!settlingRef.current && isPlannedScrollActive(scroller)) {
       // Silent until now, and the first thing to suspect when a travel across
       // a large note stalls: for the whole of a journey the window does not
       // move, so a reader carried past its edge is carried into unmounted
@@ -914,7 +929,7 @@ export function usePreviewWindow(options: UsePreviewWindowOptions): {
     if (!target) return null
     const measurement = measurementsRef.current.find((entry) => entry.index === target.blockIndex)
     if (!measurement) return null
-    return measurement.start + (measurement.size * target.fraction)
+    return placeInBlockPx(measurement, target.fraction)
   }, [resolveCharTarget])
 
   const resolveReachableCharPx = useCallback((charOffset: number): number | null => {

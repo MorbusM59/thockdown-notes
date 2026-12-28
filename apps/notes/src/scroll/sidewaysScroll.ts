@@ -5,17 +5,7 @@
  * The surface's wheel driver takes every wheel event (`continuousWheel.ts`),
  * so the browser never gets to scroll such a box and it is done here.
  */
-
-/** The box around `node`, inside `within`, that has more than its own width to show. */
-function sidewaysBoxAround(node: Node | null, within: HTMLElement): Element | null {
-  let element = node instanceof Element ? node : node?.parentElement ?? null
-  for (; element && element !== within; element = element.parentElement) {
-    if (element.scrollWidth <= element.clientWidth) continue
-    const { overflowX } = getComputedStyle(element)
-    if (overflowX === 'auto' || overflowX === 'scroll') return element
-  }
-  return null
-}
+import { sidewaysBoxAround } from '@thockdown/interaction/sidewaysBox'
 
 /** How far a wheel event scrolls sideways, in pixels; 0 for one that scrolls up or down. */
 export function sidewaysWheelPx(event: Pick<WheelEvent, 'deltaX' | 'deltaY' | 'shiftKey'>): number {

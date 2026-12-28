@@ -1,0 +1,219 @@
+#!/usr/bin/env node
+// The phone app's Notes tab, with fingers: a folder is added, its notes are
+// listed, one opens in the Reader, scrolls and coasts, keeps its place over
+// going back and over a reload, a wide table pans sideways without the page,
+// links go to places in the note, the font changes in place, and a file that
+// changed shows its new text. The files are this check's own (noteFiles.ts).
+//
+//   node apps/notes/scripts/perf/verifyPhoneNotes.mjs [--shots=<directory>]
+import { chromium, devices } from 'playwright'
+import { PHONE_APP_ROOT, startDevServer } from './perfHarness.mjs'
+
+const port = 5391
+const shots = process.argv.find((arg) => arg.startsWith('--shots='))?.slice('--shots='.length)
+const failures = []
+const check = (label, ok, detail = '') => {
+  console.log(`${ok ? 'PASS' : 'FAIL'}  ${label}${ok || detail === '' ? '' : `  (${detail})`}`)
+  if (!ok) failures.push(label)
+}
+
+/** Runs in the page before the app: a folder of notes, one long enough for the windowed pane. */
+function installFiles() {
+  const words = 'lorem ipsum dolor sit amet consectetur adipiscing elit sed do eiusmod tempor'
+  const long = ['# The long note', '', '[To the middle]($#middle)', '', `| ${Array.from({ length: 14 }, (_, i) => `Column ${i}`).join(' | ')} |`, `|${' --- |'.repeat(14)}`, `| ${Array.from({ length: 14 }, (_, i) => `value ${i}`).join(' | ')} |`, '']
+  for (let i = 1; i <= 400; i += 1) {
+    if (i === 200) long.push('## Halfway [here](#middle)', '')
+    long.push(`Paragraph ${i}: ${words}, ${words}.`, '')
+  }
+  const texts = {
+    'long.md': long.join('\n'),
+    'short.md': '# Short\n\nA short note with **bold** text.\n\n- [ ] open\n- [x] done\n\n```js\nconst wide = "a line of code that is a good deal wider than the page of a phone is, so it pans";\n```\n',
+    'sub/plan.txt': 'A plan in a subfolder.',
+  }
+  window.__texts = texts
+  window.__files = {
+    pickFolder: async () => ({ uri: 'content://tree/notes', name: 'My notes' }),
+    pickFiles: async () => [{ uri: 'content://file/song', name: 'song.mp3' }, { uri: 'content://file/single', name: 'Single.md' }],
+    keep: async (uris) => ({ held: ['content://tree/notes', 'content://file/single', ...uris], leftOut: 0, limit: 512 }),
+    release: async (uri) => { (window.__released ??= []).push(uri) },
+    list: async (_uri, folders) => (folders.length === 0 ? [null] : folders).map((folder) => folder === null
+      ? { folders: [{ id: 'sub', name: 'sub' }, { id: 'hidden', name: '.trash' }], files: [{ id: 'long.md', name: 'long.md' }, { id: 'short.md', name: 'short.md' }, { id: 'pic', name: 'picture.png' }] }
+      : { folders: [], files: [{ id: 'sub/plan.txt', name: 'plan.txt' }] }),
+    read: async (_source, document) => new TextEncoder().encode(document === null ? 'A single file.' : window.__texts[document]),
+  }
+}
+
+const server = await startDevServer(port, PHONE_APP_ROOT)
+let browser
+try {
+  browser = await chromium.launch()
+  const context = await browser.newContext({ ...devices['Pixel 7'] })
+  const page = await context.newPage()
+  page.on('pageerror', (error) => check(`no error on the page: ${error.message}`, false))
+  page.setDefaultTimeout(10_000)
+  await page.addInitScript(installFiles)
+  // In place of Android's files, installed where the app installs those.
+  await page.route('**/src/nativeNotes.ts*', (route) => route.fulfill({
+    contentType: 'text/javascript',
+    body: "import { installNoteFiles } from '/src/noteFiles.ts'\nexport const installNativeNotes = () => installNoteFiles(window.__files)",
+  }))
+  const cdp = await context.newCDPSession(page)
+  const settle = (ms = 500) => page.waitForTimeout(ms)
+  const shot = async (name) => { if (shots) await page.screenshot({ path: `${shots}/${name}.png` }) }
+  const button = (label) => page.locator(`button[aria-label^="${label}"]`).first()
+  const start = async () => {
+    await page.goto(`http://localhost:${port}/`)
+    await page.locator('[role=tab][aria-label="Notes"]').waitFor()
+  }
+  const drag = async (from, to, { steps = 8, stepMs = 12, restMs = 0 } = {}) => {
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [from] })
+    for (let i = 1; i <= steps; i += 1) {
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: from.x + ((to.x - from.x) * i) / steps, y: from.y + ((to.y - from.y) * i) / steps }] })
+      await page.waitForTimeout(stepMs)
+    }
+    if (restMs) await page.waitForTimeout(restMs)
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+  }
+  const scroller = page.locator('.mobile-reader .markdown-preview')
+  /** The paragraph at the top of the page, and where on the screen it is. */
+  const topText = () => scroller.evaluate((pane) => {
+    const top = pane.getBoundingClientRect().top + 40
+    for (const element of pane.querySelectorAll('p, h1, h2')) {
+      const rect = element.getBoundingClientRect()
+      if (rect.bottom > top) return { text: element.textContent.slice(0, 18), y: Math.round(rect.top) }
+    }
+    return { text: '', y: 0 }
+  })
+  const same = (a, b) => a.text === b.text && Math.abs(a.y - b.y) <= 2
+  const both = (a, b) => `${JSON.stringify(a)} then ${JSON.stringify(b)}`
+  const openFromList = async (title) => {
+    await page.locator('.options-music-song-title', { hasText: title }).last().tap()
+    await scroller.waitFor()
+    await settle(900)
+  }
+
+  await start()
+  await page.locator('[role=tab][aria-label="Notes"]').tap()
+  await settle()
+  await shot('1-empty')
+  await button('Add a folder').tap()
+  await settle(800)
+  await shot('2-list')
+  const titles = (await page.locator('.mobile-tab-content .options-curve-rows:not(.windowed-rows-probe *) .options-music-song-title').allTextContents()).filter((text) => text !== 'Probe')
+  check('the folder lists its notes, and nothing hidden or of another kind', titles.sort().join() === 'long,plan,short', titles.join())
+
+  await button('Add files').tap()
+  await settle(600)
+  check('a picked file that is no note is named as not added', (await page.locator('.mobile-notes-dock [role=alert]').textContent())?.includes('1 file not added'))
+  await shot('3-files')
+  await page.locator('.mobile-notes-dock [role=alert]').tap()
+  await settle(300)
+  await page.locator('summary, .sidebar-options-section-heading', { hasText: 'My notes' }).first().tap()
+  await settle(800)
+
+  await openFromList('long')
+  await shot('4-reader')
+  check('the note is shown from its start', (await topText()).text.startsWith('The long note'), JSON.stringify(await topText()))
+
+  const table = await page.locator('.mobile-reader .markdown-table-box').boundingBox()
+  await drag({ x: 300, y: table.y + 20 }, { x: 80, y: table.y + 24 }, { restMs: 80 })
+  await settle()
+  const across = await page.locator('.mobile-reader .markdown-table-box').evaluate((box) => box.scrollLeft)
+  check('a finger pans a wide table sideways', across > 100, `${across}`)
+  check('and the page stays', await scroller.evaluate((pane) => pane.scrollTop) === 0)
+  await drag({ x: 200, y: table.y + 30 }, { x: 202, y: table.y - 60 }, { restMs: 80 })
+  await settle()
+  check('a finger moving up on the table scrolls the page', await scroller.evaluate((pane) => pane.scrollTop) > 40)
+
+  const before = await topText()
+  await drag({ x: 200, y: 600 }, { x: 200, y: 250 }, { steps: 6, stepMs: 10 })
+  await settle(60)
+  const lifted = await topText()
+  await settle(2500)
+  const coasted = await topText()
+  check('a swipe scrolls the page, and it coasts on after the lift', !same(before, lifted) && !same(lifted, coasted), `${both(lifted, coasted)}`)
+  for (let i = 0; i < 4; i += 1) { await drag({ x: 200, y: 650 }, { x: 200, y: 150 }, { steps: 5, stepMs: 8 }); await settle(400) }
+  await settle(2500)
+  const place = await topText()
+  await shot('5-scrolled')
+
+  await button('Back to the list').tap()
+  await settle(600)
+  await openFromList('long')
+  check('it opens again where it was left', same(place, await topText()), both(place, await topText()))
+  await start()
+  await scroller.waitFor()
+  await settle(1500)
+  check('and after the app was closed in it', same(place, await topText()), both(place, await topText()))
+
+  await button('Reader font').tap()
+  await settle(700)
+  await shot('6-font')
+  check('the font controls leave the reader in place', same(place, await topText()), both(place, await topText()))
+  await page.locator('.mobile-reader-font button').nth(5).tap()
+  await settle(1200)
+  check('another font keeps the paragraph', (await topText()).text === place.text, both(place, await topText()))
+  await page.locator('.mobile-reader-font button').nth(0).tap()
+  await button('Reader font').tap()
+  await settle(700)
+
+  const rail = await page.locator('.mobile-scrollbar-slot').last().boundingBox()
+  await page.touchscreen.tap(rail.x + rail.width / 2, rail.y + rail.height * 0.75)
+  await settle(2500)
+  const jumped = Number((await topText()).text.match(/\d+/)?.[0])
+  check('a tap on the scrollbar travels there', jumped > 230 && jumped < 370, `${jumped}`)
+  await shot('7-jumped')
+  const thumb = await page.locator('.mobile-scroll-rail .thockdown-scroll-thumb').last().boundingBox()
+  await drag({ x: thumb.x + thumb.width / 2, y: thumb.y + thumb.height / 2 }, { x: thumb.x + thumb.width / 2, y: rail.y + 4 }, { steps: 20, stepMs: 20 })
+  await settle(1500)
+  check('dragging the thumb to the top reaches the start', (await topText()).text.startsWith('The long note'), JSON.stringify(await topText()))
+
+  await page.locator('.mobile-reader a', { hasText: 'To the middle' }).tap()
+  await settle(3000)
+  // A marked place is centered, as on the desktop.
+  const halfway = async () => scroller.evaluate((pane) => {
+    const heading = pane.querySelector('h2')?.getBoundingClientRect()
+    const page = pane.getBoundingClientRect()
+    return heading ? { text: pane.querySelector('h2').textContent, at: (heading.top + heading.height / 2 - page.top) / page.height } : { text: '', at: -1 }
+  })
+  const centered = async (text) => { const { text: shown, at } = await halfway(); return shown.startsWith(text) && Math.abs(at - 0.5) < 0.05 }
+  check('a link goes to its place in the note', await centered('Halfway'), JSON.stringify(await halfway()))
+  await shot('8-anchor')
+
+  await page.evaluate(() => { window.__texts['long.md'] = window.__texts['long.md'].replace('## Halfway', '## Changed') })
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+  await settle(1500)
+  check('a changed file shows its new text, in place', await centered('Changed'), JSON.stringify(await halfway()))
+
+  await button('Next note').tap()
+  await settle(1000)
+  await shot('9-next')
+  check('next opens the next note', (await page.locator('.mobile-reader-name').textContent()) !== 'long')
+  await button('Previous note').tap()
+  await settle(1000)
+  check('previous returns, at its place', await centered('Changed'), JSON.stringify(await halfway()))
+  await page.locator('.mobile-reader-dock-row .soundkeeper-dock-info').tap()
+  await settle()
+  await shot('10-help')
+  check('info shows the help', await page.locator('.divider-entry', { hasText: 'Back to the list' }).count() === 1)
+  await page.locator('.mobile-reader-dock-row .soundkeeper-dock-info').tap()
+  await settle(1000)
+  check('and again the note, at its place', await centered('Changed'), JSON.stringify(await halfway()))
+
+  await button('Back to the list').tap()
+  await settle(700)
+  const remove = await button('Remove My notes').boundingBox()
+  await page.touchscreen.tap(remove.x + 20, remove.y + 20)
+  await settle(300)
+  check('a tap on remove removes nothing', await button('Remove My notes').count() === 1)
+  await drag({ x: remove.x + 20, y: remove.y + 20 }, { x: remove.x + 20, y: remove.y + 20 }, { restMs: 800 })
+  await settle()
+  check('a hold takes the folder off the list, and gives its access back', await page.locator('.sidebar-options-accordion', { hasText: 'My notes' }).count() === 0 && (await page.evaluate(() => window.__released))?.includes('content://tree/notes'))
+  await shot('11-removed')
+} catch (error) {
+  check(`the check ran to its end: ${error.message}`, false)
+} finally {
+  await browser?.close()
+  await server.stop()
+}
+process.exit(failures.length === 0 ? 0 : 1)

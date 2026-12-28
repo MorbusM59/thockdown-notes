@@ -1,7 +1,6 @@
 import type { ReactElement } from 'react'
 import { PLAY_MODE_CHOICES, type PlayMode } from '@thockdown/visualizer/shared/musicPool'
-import { OptionsFixedSection } from '@thockdown/interaction/OptionsFixedSection'
-import { DividerEntry } from './DividerEntry'
+import { HelpSection, type HelpEntry } from './HelpSection'
 
 /**
  * The dashboard's help, in its content area while the dashboard's info button
@@ -10,8 +9,6 @@ import { DividerEntry } from './DividerEntry'
  * thing that needs explaining: the help stands in for the page and the dock
  * stays usable beside it.
  */
-type HelpEntry = readonly [icon: string | ReactElement, title: string, body: string]
-
 export function DashboardHelp({ layoutFace, stageFace, playMode }: {
   layoutFace: ReactElement
   stageFace: ReactElement
@@ -61,31 +58,6 @@ export function DashboardHelp({ layoutFace, stageFace, playMode }: {
   }
 
   return (<>
-    {(['Dashboard', 'Options'] as const).map((heading) => (
-      <OptionsFixedSection key={heading} heading={heading} iconClass="fa-circle-question">
-        {entries[heading].map(([icon, title, body]) => (
-          <DividerEntry key={title} icon={typeof icon === 'string' ? `fa-solid ${icon}` : icon} title={title}>
-            <p>{helpBody(body)}</p>
-          </DividerEntry>
-        ))}
-      </OptionsFixedSection>
-    ))}
+    {(['Dashboard', 'Options'] as const).map((heading) => <HelpSection key={heading} heading={heading} entries={entries[heading]} />)}
   </>)
-}
-
-/**
- * A help paragraph's body: one line per interaction, split on newlines, a
- * line opening with "***Tap:***" (bold and italic, as in Markdown) naming the
- * interaction it describes.
- */
-function helpBody(body: string) {
-  return body.split('\n').map((line, index) => {
-    const interaction = /^\*\*\*([^*]+):\*\*\*\s*([\s\S]*)$/.exec(line)
-    return (
-      <span key={index}>
-        {index > 0 ? <br /> : null}
-        {interaction ? <><strong><em>{interaction[1]}:</em></strong> {interaction[2]}</> : line}
-      </span>
-    )
-  })
 }

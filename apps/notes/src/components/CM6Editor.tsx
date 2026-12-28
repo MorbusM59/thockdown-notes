@@ -38,15 +38,15 @@ import { createPageKeys, type PageKeys } from '../scroll/pageKeys';
 import { quantizeScrollTopToRow, scrollToQuantizedSmooth } from '../scroll/QuantizedSmoothScroll';
 import { cancelSmoothScroll, isSmoothScrollActive, onSmoothScrollArrival } from '@thockdown/interaction/smoothScrollRegistry';
 import { beginScrollTrackHold } from '../scroll/scrollTrackHold';
-import { countWrappedLines, resolveThumbLineRatio } from '../scroll/scrollThumbMetrics';
+import { countWrappedLines, resolveThumbLineRatio } from '@thockdown/interaction/scrollThumbMetrics';
 import { resolveCagedScrollTarget } from '../editor/CageMath';
 import { attachRowGridGuard, resolveRowGridCorrection, resolveRowGridDirection, type RowGridGuard } from '../editor/rowGridGuard';
-import { registerScrollBridge } from '../scroll/scrollBridge';
+import { registerScrollBridge } from '@thockdown/notes/reader/scrollBridge';
 import { createThumbRubberBand } from '@thockdown/interaction/scrollThumbRubberBand';
 import { createTrackRightHold } from '../scroll/trackRightHold';
 import { boxMouseSelection, resolveBoxAtCoords } from '../editor/boxPointer';
 import { computeRightEdgeReservePx, quantizeThumbHeightToRows, resolveScrollColumnLeftPx, snapThumbSpanToRows } from '../scroll/immersiveScrollColumn';
-import { createCommittedThumbHeight } from '../scroll/scrollThumbMetrics';
+import { createCommittedThumbHeight } from '@thockdown/interaction/scrollThumbMetrics';
 import { sanitizeDocumentText, sanitizeForeignTextExtended } from '@thockdown/visualizer/shared/textSanitization';
 import { gridCellGuard } from '../editor/gridCellGuard';
 import { resolveScopeRange, isSameRange, type SelectionScope } from '../editor/ContractBridgeRangeUtils';
@@ -1433,7 +1433,7 @@ export const CM6Editor = memoWithStableCallbacks(function CM6Editor({
       };
     }
 
-    // Thumb SIZE in lines, from the text -- see scroll/scrollThumbMetrics.ts
+    // Thumb SIZE in lines, from the text -- see packages/interaction/scrollThumbMetrics.ts
     // and the twin of this line in useCanonicalScroller. The pixel ratio is
     // kept only as the answer of last resort, before the editor has enough
     // geometry to say anything.
@@ -1446,7 +1446,7 @@ export const CM6Editor = memoWithStableCallbacks(function CM6Editor({
       })
       : null;
 
-    // Decided once and held -- see scroll/scrollThumbMetrics.ts, and the twin
+    // Decided once and held -- see packages/interaction/scrollThumbMetrics.ts, and the twin
     // of this in useCanonicalScroller. The signature holds every input allowed
     // to change the size; scrollHeight is not one of them, because CM6 refines
     // it as it measures more of the document, and a thumb that follows that is
@@ -4624,7 +4624,7 @@ export const CM6Editor = memoWithStableCallbacks(function CM6Editor({
       });
     };
 
-    // The long-journey bridge for this pane (scroll/scrollBridge.ts).
+    // The long-journey bridge for this pane (packages/notes/reader/scrollBridge.ts).
     //
     // The host is layerRef, the non-scrolling frame the caret is already
     // positioned against: viewport-sized, overflow-hidden, and outside the

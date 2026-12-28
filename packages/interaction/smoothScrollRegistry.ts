@@ -13,6 +13,7 @@
  */
 export interface SmoothScrollAnimation {
   rafId: number;
+  /** Where the travel lands; NaN for a coast (touchScroll.ts), which slows to a stop wherever it is. */
   targetScrollTopPx: number;
   releaseScrollBehavior: () => void;
   /**
@@ -99,4 +100,14 @@ export function onSmoothScrollArrival(scroller: HTMLElement, onArrive: () => voi
  */
 export function isSmoothScrollActive(scroller: HTMLElement): boolean {
   return activeAnimations.has(scroller);
+}
+
+/**
+ * Whether the travel in flight on `scroller` was planned to a target, so that
+ * whatever else moves the scroller now is overwritten. A coast is not: it
+ * goes on from where it finds the scroller.
+ */
+export function isPlannedScrollActive(scroller: HTMLElement): boolean {
+  const current = activeAnimations.get(scroller);
+  return current !== undefined && !Number.isNaN(current.targetScrollTopPx);
 }

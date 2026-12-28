@@ -1,0 +1,285 @@
+/**
+ * THE PHONE'S NOTES: the list (noteLibrary.ts), the note open in the Reader,
+ * where the reader is in each note, and the Reader's font. One store, read by
+ * the Notes tab's list, its docks and the Reader alike.
+ *
+ * A note's text is never stored: it is read from its file when the note is
+ * opened, and again whenever the app comes back, so a file changed by another
+ * program shows its new text. The text is not part of the state either; the
+ * state names it (`textKey`) and `readNoteText` hands it out, because a text
+ * kept in React state stays in memory once for every render that saw it
+ * (docs/working-rules.md on document-size values; the desktop's
+ * useDisplayedNoteText.ts does the same).
+ */
+import { useMemo, useSyncExternalStore } from 'react'
+import { decodeTextFile } from '@thockdown/notes/text/textFileForm'
+import { normalizeInternalText } from '@thockdown/notes/text/TextPolicy'
+import { sanitizeReaderFont, type ReaderFont } from '@thockdown/notes/reader/readerFont'
+import { sanitizeReaderPlace, START_OF_NOTE, type ReaderPlace } from '@thockdown/notes/reader/readerPlace'
+import { reportActionFailure } from '@thockdown/interaction/actionFailures'
+import { noteFiles, type PickedSource } from './noteFiles'
+import { findNote, isNoteFileName, noteGroups, sanitizeLibrary, scanNotes, SINGLE_FILES, withFiles, withFolder, withoutSources, type NoteLibrary } from './noteLibrary'
+import { readStored, writeStored } from './storedText'
+
+export interface OpenNote {
+  id: string
+  status: 'loading' | 'ready' | 'failed'
+  /** Names the text `readNoteText` hands out: another key is another text. */
+  textKey: string
+}
+
+export interface NotesState {
+  library: NoteLibrary
+  open: OpenNote | null
+  font: ReaderFont
+  /** The picked folders being read for the first time. */
+  reading: readonly string[]
+  /** The group unfolded in the list, which its dock acts on (`NoteGroup.key`). */
+  openGroup: string | null
+  /** What the reader is told about the last pick, until they tap it away. */
+  notice: string | null
+}
+
+const LIBRARY_KEY = 'thockdown:notes'
+const PLACES_KEY = 'thockdown:note-places'
+const OPEN_KEY = 'thockdown:open-note'
+const FONT_KEY = 'thockdown:reader-font'
+
+function load(key: string): unknown {
+  try {
+    return JSON.parse(readStored(key) ?? 'null')
+  } catch {
+    // Storage refused, or not JSON: as if nothing were stored.
+    return null
+  }
+}
+
+function store(key: string, value: unknown): void {
+  try {
+    writeStored(key, JSON.stringify(value))
+  } catch (error) {
+    reportActionFailure('Notes not saved', error)
+  }
+}
+
+const library = sanitizeLibrary(load(LIBRARY_KEY))
+const storedOpen = load(OPEN_KEY)
+const places = new Map(Object.entries(load(PLACES_KEY) ?? {}).flatMap(([id, place]) => {
+  const sound = sanitizeReaderPlace(place)
+  return sound ? [[id, sound] as const] : []
+}))
+
+const reopened = typeof storedOpen === 'string' ? findNote(noteGroups(library), storedOpen) : null
+
+let state: NotesState = {
+  library,
+  open: reopened ? { id: reopened.note.id, status: 'loading', textKey: '' } : null,
+  font: sanitizeReaderFont(load(FONT_KEY)),
+  reading: [],
+  openGroup: reopened?.group.key ?? (library.folders.length === 1 ? library.folders[0].uri : null),
+  notice: null,
+}
+
+const listeners = new Set<() => void>()
+
+function publish(change: Partial<NotesState>): void {
+  const before = state
+  state = { ...state, ...change }
+  if (state.library !== before.library) store(LIBRARY_KEY, state.library)
+  if (state.open?.id !== before.open?.id) store(OPEN_KEY, state.open?.id ?? null)
+  if (state.font !== before.font) store(FONT_KEY, state.font)
+  for (const listener of listeners) listener()
+}
+
+export const readNotes = (): NotesState => state
+
+function subscribeNotes(listener: () => void): () => void {
+  listeners.add(listener)
+  return () => { listeners.delete(listener) }
+}
+
+export const useNotes = (): NotesState => useSyncExternalStore(subscribeNotes, readNotes)
+
+/** The list as shown (`noteGroups`), worked out again only when the library changed. */
+export function useNoteGroups() {
+  const { library: shown } = useNotes()
+  return useMemo(() => noteGroups(shown), [shown])
+}
+
+export const setOpenNoteGroup = (openGroup: string | null): void => publish({ openGroup })
+
+// ---- Folders and files ----
+
+export const dismissNotesNotice = (): void => publish({ notice: null })
+
+const scans = new Map<string, Promise<void>>()
+
+/** Reads a picked folder again. A folder that cannot be read now keeps the notes it had: a card or a cloud folder is away for a moment. */
+function scan(source: PickedSource): Promise<void> {
+  const files = noteFiles()
+  const running = scans.get(source.uri)
+  if (running || !files) return running ?? Promise.resolve()
+  const run = scanNotes((folders) => files.list(source.uri, folders)).then((found) => {
+    const known = state.library.folders.find((folder) => folder.uri === source.uri)
+    // Removed while it was read, or nothing new: the list stays as it is.
+    if (!known || JSON.stringify(known.files) === JSON.stringify(found)) return
+    publish({ library: withFolder(state.library, { ...known, files: found }) })
+  }).finally(() => { scans.delete(source.uri) })
+  scans.set(source.uri, run)
+  return run
+}
+
+const count = (amount: number, one: string, many: string) => (amount === 1 ? `1 ${one}` : `${amount} ${many}`)
+
+const noRoomNotice = (what: string, limit: number) =>
+  `${what} not added: Android keeps at most ${limit} added songs, notes and folders. Remove some to make room. A whole folder counts as one.`
+
+const notKeptNotice = (what: string) => `${what} not added: the app it is in allows no lasting access.`
+
+async function adding(what: string, add: () => Promise<void>): Promise<void> {
+  try {
+    await add()
+  } catch (error) {
+    reportActionFailure(`${what} not added`, error)
+    publish({ notice: `${what} not added: it could not be read.` })
+  }
+}
+
+/** The reader picks a folder, and its notes join the list. */
+export const addNoteFolder = (): Promise<void> => adding('Folder', async () => {
+  const files = noteFiles()
+  const picked = await files?.pickFolder()
+  if (!files || !picked) return
+  if (state.library.folders.some((folder) => folder.uri === picked.uri)) {
+    await scan(picked)
+    return
+  }
+  const { held, leftOut, limit } = await files.keep([picked.uri])
+  if (!held.includes(picked.uri)) {
+    publish({ notice: leftOut > 0 ? noRoomNotice('Folder', limit) : notKeptNotice('Folder') })
+    return
+  }
+  const source = { uri: picked.uri, name: picked.name || 'Folder' }
+  publish({ library: withFolder(state.library, { ...source, files: [] }), reading: [...state.reading, source.uri], openGroup: source.uri, notice: null })
+  try {
+    await scan(source)
+  } finally {
+    publish({ reading: state.reading.filter((uri) => uri !== source.uri) })
+  }
+})
+
+/** The reader picks files, and those that are notes join the list. */
+export const addNoteFiles = (): Promise<void> => adding('Files', async () => {
+  const files = noteFiles()
+  const picked = await files?.pickFiles() ?? []
+  if (!files || picked.length === 0) return
+  // Android offers what it knows no type for, so any file can be picked.
+  const notes = picked.filter(({ name }) => isNoteFileName(name))
+  const { held, leftOut, limit } = notes.length > 0 ? await files.keep(notes.map(({ uri }) => uri)) : { held: [], leftOut: 0, limit: 0 }
+  const kept = new Set(held)
+  const refused = notes.length - leftOut - notes.filter(({ uri }) => kept.has(uri)).length
+  const other = picked.length - notes.length
+  publish({
+    openGroup: kept.size > 0 ? SINGLE_FILES : state.openGroup,
+    library: withFiles(state.library, notes.filter(({ uri }) => kept.has(uri))),
+    notice: leftOut > 0 ? noRoomNotice(count(leftOut, 'file', 'files'), limit)
+      : refused > 0 ? notKeptNotice(count(refused, 'file', 'files'))
+      : other > 0 ? `${count(other, 'file', 'files')} not added: notes are .md and .txt files.`
+      : null,
+  })
+})
+
+/** Takes a group off the list and gives its permissions back. The files stay where they are. */
+export function removeNoteGroup(key: string): void {
+  const uris = key === SINGLE_FILES ? state.library.files.map(({ uri }) => uri) : [key]
+  const left = withoutSources(state.library, uris)
+  const kept = new Set(Object.values(left.ids))
+  for (const id of places.keys()) if (!kept.has(id)) places.delete(id)
+  store(PLACES_KEY, Object.fromEntries(places))
+  publish({ library: left, openGroup: state.openGroup === key ? null : state.openGroup })
+  for (const uri of uris) void noteFiles()?.release(uri)
+}
+
+let tidied = false
+
+/** What was picked is read again: called when the Notes tab opens, and when the app comes back to it. */
+export function refreshNotes(): void {
+  for (const folder of state.library.folders) {
+    scan(folder).catch((error: unknown) => reportActionFailure(`Folder ${folder.name} not read`, error))
+  }
+  if (tidied) return
+  tidied = true
+  // A permission kept by a pick the app was closed in the middle of has nothing in the list.
+  void noteFiles()?.keep([]).then(({ held }) => {
+    const known = new Set([...state.library.folders, ...state.library.files].map(({ uri }) => uri))
+    for (const uri of held) if (!known.has(uri)) void noteFiles()?.release(uri)
+  })
+}
+
+// ---- The open note ----
+
+let text = ''
+let texts = 0
+let loads = 0
+
+/** The text `OpenNote.textKey` names. */
+export const readNoteText = (): string => text
+
+/** Reads the open note from its file. `reopened` keeps what is shown until the file's text is known to differ. */
+async function loadOpenNote(reopened: boolean): Promise<void> {
+  const id = state.open?.id
+  const found = id === undefined ? null : findNote(noteGroups(state.library), id)
+  if (id === undefined || !found) return
+  loads += 1
+  const ticket = loads
+  let status: OpenNote['status'] = 'failed'
+  try {
+    const bytes = await noteFiles()?.read(found.note.source, found.note.document)
+    // Another note was opened, or this one asked for again, while the file was read.
+    if (ticket !== loads) return
+    if (bytes) {
+      const read = normalizeInternalText(decodeTextFile(bytes).text)
+      if (reopened && state.open?.status === 'ready' && read === text) return
+      text = read
+      status = 'ready'
+    }
+  } catch (error) {
+    if (ticket !== loads) return
+    reportActionFailure(`${found.note.title} not opened`, error)
+    // What is on screen is still what the file said; only a note with nothing to show has failed.
+    if (reopened && state.open?.status === 'ready') return
+  }
+  texts += 1
+  publish({ open: { id, status, textKey: `${id}:${texts}` } })
+}
+
+export function openNote(id: string): void {
+  if (state.open?.id === id) return
+  text = ''
+  publish({ open: { id, status: 'loading', textKey: '' } })
+  void loadOpenNote(false)
+}
+
+export function closeNote(): void {
+  loads += 1
+  text = ''
+  publish({ open: null })
+}
+
+/** The open note's file is read again: on the app's return, and for the note the app was closed in. */
+export function reloadOpenNote(): void {
+  if (state.open) void loadOpenNote(state.open.status !== 'loading')
+}
+
+// ---- Places and font ----
+
+export const notePlace = (id: string): ReaderPlace => places.get(id) ?? START_OF_NOTE
+
+export function setNotePlace(id: string, place: ReaderPlace): void {
+  const known = places.get(id)
+  if (known?.line === place.line && known.into === place.into) return
+  places.set(id, place)
+  store(PLACES_KEY, Object.fromEntries(places))
+}
+
+export const setReaderFont = (change: Partial<ReaderFont>): void => publish({ font: { ...state.font, ...change } })

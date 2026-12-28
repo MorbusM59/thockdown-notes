@@ -14,7 +14,7 @@ import type {
   WindowState,
 } from '../src/shared/appState';
 import { sanitizeGameSave } from '@thockdown/adventure/save';
-import { VIEW_LETTER_SPACING_MAX_EM, VIEW_LETTER_SPACING_MIN_EM, roundViewLetterSpacingEm } from '../src/editor/EditorTypography';
+import { READER_LETTER_SPACING_EM, TEXT_LINE_HEIGHT, TEXT_SIZE_PX } from '@thockdown/notes/reader/readerFont';
 import { sanitizeTimer } from '@thockdown/visualizer/schedule/timer';
 import { slotsOf } from '@thockdown/visualizer/soundkeeper/playPresetSlots';
 import { isPlaylistSlot, sanitizePoolFilter } from '@thockdown/visualizer/shared/audioPlayer';
@@ -166,18 +166,13 @@ function sanitizeViewStyle(raw: unknown): ReaderStyleKey {
   return isReaderStyleKey(input) ? input : DEFAULT_APP_STATE.menu!.viewStyle ?? 'modern';
 }
 
-const EDITOR_FONT_SIZE_MIN_PX = 6;
-const EDITOR_FONT_SIZE_MAX_PX = 24;
-const EDITOR_LINE_HEIGHT_MULTIPLIER_MIN = 0.8;
-const EDITOR_LINE_HEIGHT_MULTIPLIER_MAX = 3;
-
 // The safeguard against a damaged or hand-edited settings file: only a finite
 // number is accepted, rounded to the slider's half-pixel step and kept inside
 // its range; anything else -- a string, a NaN, null -- is the default. The old
 // discrete size keys ('s', 'm', ...) are no longer migrated.
 function sanitizeFontSizePx(input: unknown): number {
   if (typeof input === 'number' && Number.isFinite(input)) {
-    return Math.max(EDITOR_FONT_SIZE_MIN_PX, Math.min(EDITOR_FONT_SIZE_MAX_PX, Math.round(input * 2) / 2));
+    return TEXT_SIZE_PX.fit(input);
   }
   return DEFAULT_APP_STATE.menu!.editorFontSize ?? 16;
 }
@@ -199,14 +194,14 @@ function sanitizeOptionalUiFontScale(input: unknown): number | undefined {
 // spacing keys ('tight', 'cozy', ...) are no longer migrated.
 function sanitizeLineHeightMultiplier(input: unknown): number {
   if (typeof input === 'number' && Number.isFinite(input)) {
-    return Math.max(EDITOR_LINE_HEIGHT_MULTIPLIER_MIN, Math.min(EDITOR_LINE_HEIGHT_MULTIPLIER_MAX, Math.round(input * 20) / 20));
+    return TEXT_LINE_HEIGHT.fit(input);
   }
   return DEFAULT_APP_STATE.menu!.editorSpacing ?? 1.6;
 }
 
 function sanitizeViewLetterSpacingEm(input: unknown): number {
   if (typeof input === 'number' && Number.isFinite(input)) {
-    return Math.max(VIEW_LETTER_SPACING_MIN_EM, Math.min(VIEW_LETTER_SPACING_MAX_EM, roundViewLetterSpacingEm(input)));
+    return READER_LETTER_SPACING_EM.fit(input);
   }
   return DEFAULT_APP_STATE.menu!.viewLetterSpacingEm ?? 0;
 }

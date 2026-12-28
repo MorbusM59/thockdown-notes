@@ -1,4 +1,5 @@
-import { READER_STYLES, type ReaderStyleKey } from '@thockdown/notes/reader/readerStyles'
+import type { ReaderStyleKey } from '@thockdown/notes/reader/readerStyles'
+import { readerFontControls, TEXT_LINE_HEIGHT, TEXT_SIZE_PX } from '@thockdown/notes/reader/readerFont'
 import { DebugLogPanel } from '@thockdown/interaction/DebugLogPanel'
 import { encodeTooltip } from '@thockdown/interaction/tooltipContent'
 import type { Dispatch, MouseEvent, MutableRefObject, PointerEvent, SetStateAction } from 'react'
@@ -116,13 +117,6 @@ import {
   EDITOR_LINE_HEIGHT_MULTIPLIER_MAX,
   EDITOR_LINE_HEIGHT_MULTIPLIER_STEP,
   DEFAULT_EDITOR_LINE_HEIGHT_MULTIPLIER,
-  roundEditorFontSizePx,
-  roundLineHeightMultiplier,
-  VIEW_LETTER_SPACING_MIN_EM,
-  VIEW_LETTER_SPACING_MAX_EM,
-  VIEW_LETTER_SPACING_STEP_EM,
-  DEFAULT_VIEW_LETTER_SPACING_EM,
-  roundViewLetterSpacingEm,
 } from '../editor/EditorTypography'
 import { MONO_FONTS, monoFontFamily, type MonoFontKey } from '@thockdown/visualizer/visualizer/visualizerFonts'
 import {
@@ -979,7 +973,7 @@ export function SidebarOptionsPanel({
             ariaLabel: 'Editor font size',
             defaultValue: fontSizeDefaults.editorFontSize,
             onCommit: (value) => {
-              setEditorFontSize(clamp(roundEditorFontSizePx(value), EDITOR_FONT_SIZE_MIN_PX, EDITOR_FONT_SIZE_MAX_PX))
+              setEditorFontSize(TEXT_SIZE_PX.fit(value))
               scheduleFocusEditorInEditMode()
             },
           },
@@ -1010,7 +1004,7 @@ export function SidebarOptionsPanel({
             defaultValue: DEFAULT_EDITOR_LINE_HEIGHT_MULTIPLIER,
             onCommit: (value) => {
               setEditorSpacing(
-                clamp(roundLineHeightMultiplier(value), EDITOR_LINE_HEIGHT_MULTIPLIER_MIN, EDITOR_LINE_HEIGHT_MULTIPLIER_MAX),
+                TEXT_LINE_HEIGHT.fit(value),
               )
               scheduleFocusEditorInEditMode()
             },
@@ -1022,51 +1016,16 @@ export function SidebarOptionsPanel({
         className="sidebar-options-section-reader-font"
         heading="Reader Font"
         icon="fa-book-open"
-        pickerLabel="Reader typography"
-        options={READER_STYLES}
-        activeKey={viewStyle}
-        onSelect={setViewStyle}
-        sliders={[
-          {
-            id: 'reader-font-size',
-            min: EDITOR_FONT_SIZE_MIN_PX,
-            max: EDITOR_FONT_SIZE_MAX_PX,
-            step: EDITOR_FONT_SIZE_STEP_PX,
-            value: viewFontSize,
-            trackLabel: 'size',
-            ariaLabel: 'Render font size',
-            defaultValue: fontSizeDefaults.viewFontSize,
-            onCommit: (value) => setViewFontSize(
-              clamp(roundEditorFontSizePx(value), EDITOR_FONT_SIZE_MIN_PX, EDITOR_FONT_SIZE_MAX_PX),
-            ),
+        {...readerFontControls(
+          { style: viewStyle, sizePx: viewFontSize, letterSpacingEm: viewLetterSpacingEm, lineHeight: viewSpacing },
+          (change) => {
+            if (change.style !== undefined) setViewStyle(change.style)
+            if (change.sizePx !== undefined) setViewFontSize(change.sizePx)
+            if (change.letterSpacingEm !== undefined) setViewLetterSpacingEm(change.letterSpacingEm)
+            if (change.lineHeight !== undefined) setViewSpacing(change.lineHeight)
           },
-          {
-            id: 'view-letter-spacing',
-            min: VIEW_LETTER_SPACING_MIN_EM,
-            max: VIEW_LETTER_SPACING_MAX_EM,
-            step: VIEW_LETTER_SPACING_STEP_EM,
-            value: viewLetterSpacingEm,
-            trackLabel: 'spacing',
-            ariaLabel: 'Render letter spacing in em',
-            defaultValue: DEFAULT_VIEW_LETTER_SPACING_EM,
-            onCommit: (value) => setViewLetterSpacingEm(
-              clamp(roundViewLetterSpacingEm(value), VIEW_LETTER_SPACING_MIN_EM, VIEW_LETTER_SPACING_MAX_EM),
-            ),
-          },
-          {
-            id: 'reader-line-height',
-            min: EDITOR_LINE_HEIGHT_MULTIPLIER_MIN,
-            max: EDITOR_LINE_HEIGHT_MULTIPLIER_MAX,
-            step: EDITOR_LINE_HEIGHT_MULTIPLIER_STEP,
-            value: viewSpacing,
-            trackLabel: 'height',
-            ariaLabel: 'Render line height',
-            defaultValue: DEFAULT_EDITOR_LINE_HEIGHT_MULTIPLIER,
-            onCommit: (value) => setViewSpacing(
-              clamp(roundLineHeightMultiplier(value), EDITOR_LINE_HEIGHT_MULTIPLIER_MIN, EDITOR_LINE_HEIGHT_MULTIPLIER_MAX),
-            ),
-          },
-        ]}
+          fontSizeDefaults.viewFontSize,
+        )}
       />
 
       <FontSection

@@ -11,9 +11,17 @@
  * track drawn in the middle of it: a press level with the thumb grabs it,
  * anywhere else travels there, so a finger does not have to land on a few
  * pixels to scroll.
+ *
+ * A note (MobileReader.tsx) may be mounted only in part, so that its
+ * scroller's height is not the note's. It hands in its `document`, which says
+ * where in the note the reader is and takes them to a place in it
+ * (packages/notes/reader/documentPosition.ts), and the bar draws and answers
+ * that in the scroller's stead, by the same arithmetic.
  */
-import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
-import { scrollThumbFor, scrollTopForThumb } from '@thockdown/interaction/scrollTrackGeometry'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
+import { SCROLL_TRACK_EDGE_GAP_PX, scrollThumbFor, scrollTopForThumb } from '@thockdown/interaction/scrollTrackGeometry'
+import { createCommittedThumbHeight } from '@thockdown/interaction/scrollThumbMetrics'
+import type { DocumentPosition } from '@thockdown/notes/reader/documentPosition'
 import { isFoldMovingWithin, subscribeFoldSettled } from '@thockdown/interaction/foldMotion'
 import { scrollToNonQuantizedSmooth } from '@thockdown/interaction/NonQuantizedSmoothScroll'
 import { cancelSmoothScroll } from '@thockdown/interaction/smoothScrollRegistry'
@@ -21,7 +29,19 @@ import { createThumbRubberBand } from '@thockdown/interaction/scrollThumbRubberB
 import { subscribeBridgedJourneys } from '@thockdown/interaction/journeyAnnouncements'
 import { followScroll } from '@thockdown/interaction/scrollWrites'
 
-export function PageScrollbar({ scrollerRef }: { scrollerRef: RefObject<HTMLElement | null> }) {
+export interface ScrolledDocument {
+  positionRef: RefObject<DocumentPosition | null>
+  /** The document and how its text is set: the thumb's size is decided once for each, and held. */
+  layoutKey: string
+}
+
+/** A document as a scroller one screen tall, `share` of it on screen: what the thumb's arithmetic takes. */
+const documentAsScroller = (share: number, ratio: number) => ({ clientHeight: 1, scrollHeight: 1 / share, scrollTop: ratio * ((1 / share) - 1) })
+
+export function PageScrollbar({ scrollerRef, document: shown }: { scrollerRef: RefObject<HTMLElement | null>; document?: ScrolledDocument }) {
+  const shownRef = useRef(shown)
+  shownRef.current = shown
+  const [committedHeight] = useState(createCommittedThumbHeight)
   const trackRef = useRef<HTMLDivElement | null>(null)
   const thumbRef = useRef<HTMLDivElement | null>(null)
   const thumbHeightRef = useRef(0)
@@ -67,16 +87,34 @@ export function PageScrollbar({ scrollerRef }: { scrollerRef: RefObject<HTMLElem
     // A fold animating inside the page: the thumb is drawn once, in the frame
     // it settles (foldMotion.ts), not for every height on the way.
     if (isFoldMovingWithin(scroller)) return null
-    const next = scrollThumbFor(scroller, track.clientHeight, thumb.offsetWidth)
+    const trackHeight = track.clientHeight
+    const thumbWidth = thumb.offsetWidth
+    const position = shownRef.current?.positionRef.current
+    const usable = trackHeight - (SCROLL_TRACK_EDGE_GAP_PX * 2)
+    let source: Parameters<typeof scrollThumbFor>[0] = scroller
+    if (shownRef.current && position && usable > 0 && scroller.scrollHeight > scroller.clientHeight) {
+      const height = committedHeight.resolve({
+        signature: [shownRef.current.layoutKey, scroller.clientHeight, usable].join('|'),
+        ratio: position.isThumbRatioSettled() ? position.readThumbRatio() : null,
+        provisionalRatio: scroller.clientHeight / scroller.scrollHeight,
+        usableTrackHeightPx: usable,
+        minThumbHeightPx: thumbWidth,
+      })
+      const ratio = position.readScrollRatio()
+      if (ratio !== null && height > 0) source = documentAsScroller(height / usable, ratio)
+    }
+    const next = scrollThumbFor(source, trackHeight, thumbWidth)
     return () => {
       thumbHeightRef.current = next.height
       thumb.style.top = `${next.top}px`
       thumb.style.height = `${next.height}px`
       setActive(next.active)
     }
-  }, [scrollerRef, rubberBand])
+  }, [scrollerRef, rubberBand, committedHeight])
   const sync = useCallback((force = false) => { readThumb(force)?.() }, [readThumb])
   syncRef.current = sync
+  const layoutKey = shown?.layoutKey
+  useLayoutEffect(() => { sync() }, [sync, layoutKey])
 
   useEffect(() => {
     const scroller = scrollerRef.current
@@ -90,14 +128,19 @@ export function PageScrollbar({ scrollerRef }: { scrollerRef: RefObject<HTMLElem
     // the window turns: either changes the thumb without a scroll.
     const observer = new ResizeObserver(onScroll)
     observer.observe(scroller)
-    for (const child of Array.from(scroller.children)) observer.observe(child)
+    const observeChildren = () => { for (const child of scroller.children) observer.observe(child) }
+    observeChildren()
+    // A note's pane exchanges its one child once it knows how long the note is.
+    const childObserver = new MutationObserver(observeChildren)
+    childObserver.observe(scroller, { childList: true })
     const unsubscribeFold = subscribeFoldSettled((element) => {
       if (scroller.contains(element)) sync()
     })
     const unsubscribeJourneys = subscribeBridgedJourneys(scroller, ({ timing, targetScrollTopPx }) => {
       const track = trackRef.current
       const thumb = thumbRef.current
-      if (!track || !thumb) return
+      // A document's journey is drawn by the press that starts it, below: its scroller's pixels are not the document's.
+      if (!track || !thumb || shownRef.current?.positionRef.current) return
       const target = scrollThumbFor(
         { scrollTop: targetScrollTopPx, scrollHeight: scroller.scrollHeight, clientHeight: scroller.clientHeight },
         track.clientHeight,
@@ -110,8 +153,13 @@ export function PageScrollbar({ scrollerRef }: { scrollerRef: RefObject<HTMLElem
       unsubscribeFold()
       stopFollowing()
       observer.disconnect()
+      childObserver.disconnect()
     }
   }, [scrollerRef, sync, readThumb, rubberBand])
+
+  /** How far through the document a thumb at `thumbTop` is, 0 to 1. */
+  const ratioForThumb = (track: HTMLElement, thumbTop: number) =>
+    scrollTopForThumb({ clientHeight: 0, scrollHeight: 1 }, track.clientHeight, thumbHeightRef.current, thumbTop)
 
   const endDrag = () => {
     dragRef.current = null
@@ -146,6 +194,15 @@ export function PageScrollbar({ scrollerRef }: { scrollerRef: RefObject<HTMLElem
           return
         }
         // Anywhere else in the column: travel so the thumb is centred there.
+        const position = shown?.positionRef.current
+        if (position) {
+          const ratio = ratioForThumb(track, y - (thumbHeightRef.current / 2))
+          const from = thumb.offsetTop
+          const timing = position.travelToRatio(ratio)
+          const share = thumbHeightRef.current / (track.clientHeight - (SCROLL_TRACK_EDGE_GAP_PX * 2))
+          if (timing) rubberBand.start(timing, from, scrollThumbFor(documentAsScroller(share, ratio), track.clientHeight, thumb.offsetWidth).top)
+          return
+        }
         scrollToNonQuantizedSmooth(scroller, scrollTopForThumb(scroller, track.clientHeight, thumbHeightRef.current, y - (thumbHeightRef.current / 2)))
       }}
       onPointerMove={(event) => {
@@ -153,7 +210,10 @@ export function PageScrollbar({ scrollerRef }: { scrollerRef: RefObject<HTMLElem
         const scroller = scrollerRef.current
         const track = trackRef.current
         if (!drag || drag.pointerId !== event.pointerId || !scroller || !track) return
-        scroller.scrollTop = scrollTopForThumb(scroller, track.clientHeight, thumbHeightRef.current, drag.thumbTop + (event.clientY - drag.pointerY))
+        const thumbTop = drag.thumbTop + (event.clientY - drag.pointerY)
+        const position = shown?.positionRef.current
+        if (position) position.jumpToRatio(ratioForThumb(track, thumbTop))
+        else scroller.scrollTop = scrollTopForThumb(scroller, track.clientHeight, thumbHeightRef.current, thumbTop)
       }}
       onPointerUp={endDrag}
       onPointerCancel={endDrag}

@@ -1,3 +1,4 @@
+import { TEXT_LINE_HEIGHT, TEXT_SIZE_PX } from '@thockdown/notes/reader/readerFont';
 import { monoFontFamily, type MonoFontKey } from '@thockdown/visualizer/visualizer/visualizerFonts';
 
 export type EditorRuntimeMetrics = {
@@ -9,30 +10,18 @@ export type EditorRuntimeMetrics = {
 
 export const DEFAULT_EDITOR_STYLE: MonoFontKey = 'novamono';
 
-export const EDITOR_FONT_SIZE_MIN_PX = 6;
-export const EDITOR_FONT_SIZE_MAX_PX = 24;
-export const EDITOR_FONT_SIZE_STEP_PX = 0.5;
-export const DEFAULT_EDITOR_FONT_SIZE_PX = 16;
+// The size and line height sliders are the same in the edit and the render view.
+export const EDITOR_FONT_SIZE_MIN_PX = TEXT_SIZE_PX.min;
+export const EDITOR_FONT_SIZE_MAX_PX = TEXT_SIZE_PX.max;
+export const EDITOR_FONT_SIZE_STEP_PX = TEXT_SIZE_PX.step;
+export const DEFAULT_EDITOR_FONT_SIZE_PX = TEXT_SIZE_PX.initial;
 /** The edit and render views' default in double size mode, where the page itself is doubled. */
 export const DEFAULT_DOUBLE_SIZE_EDITOR_FONT_SIZE_PX = 12;
 
-export const EDITOR_LINE_HEIGHT_MULTIPLIER_MIN = 0.8;
-export const EDITOR_LINE_HEIGHT_MULTIPLIER_MAX = 3;
-export const EDITOR_LINE_HEIGHT_MULTIPLIER_STEP = 0.05;
-export const DEFAULT_EDITOR_LINE_HEIGHT_MULTIPLIER = 1.6;
-
-export function roundEditorFontSizePx(value: number): number {
-  // *2/2 rather than dividing by the 0.5 step: both are exact powers of two
-  // in IEEE754, but this mirrors roundLineHeightMultiplier's shape.
-  return Math.round(value * 2) / 2;
-}
-
-export function roundLineHeightMultiplier(value: number): number {
-  // 1/0.05 = 20: multiplying by the clean integer first (rather than
-  // dividing by 0.05, which isn't exactly representable) keeps this from
-  // accumulating float noise like 1.6000000000000001.
-  return Math.round(value * 20) / 20;
-}
+export const EDITOR_LINE_HEIGHT_MULTIPLIER_MIN = TEXT_LINE_HEIGHT.min;
+export const EDITOR_LINE_HEIGHT_MULTIPLIER_MAX = TEXT_LINE_HEIGHT.max;
+export const EDITOR_LINE_HEIGHT_MULTIPLIER_STEP = TEXT_LINE_HEIGHT.step;
+export const DEFAULT_EDITOR_LINE_HEIGHT_MULTIPLIER = TEXT_LINE_HEIGHT.initial;
 
 export const DEFAULT_EDITOR_GLYPH_SIDE_GAP_PX = 1;
 export const EDITOR_GLYPH_PADDING_MIN_PX = 0;
@@ -45,19 +34,6 @@ const MAX_EDITOR_GLYPH_SIDE_GAP_PX = 4;
 // (0.5px added to each side of the glyph).
 export function roundEditorGlyphPaddingPx(value: number): number {
   return Math.round(value * 2) / 2;
-}
-
-// View/preview mode only -- plain CSS letter-spacing, no box-grid concept
-// involved (unlike the editor's x-box padding).
-export const VIEW_LETTER_SPACING_MIN_EM = -0.25;
-export const VIEW_LETTER_SPACING_MAX_EM = 0.5;
-export const VIEW_LETTER_SPACING_STEP_EM = 0.01;
-export const DEFAULT_VIEW_LETTER_SPACING_EM = 0;
-
-export function roundViewLetterSpacingEm(value: number): number {
-  // 1/0.01 = 100: see roundLineHeightMultiplier's comment on why the clean
-  // integer multiply comes first.
-  return Math.round(value * 100) / 100;
 }
 
 // Ratio of a monospace glyph's advance width to its font size, e.g. 10px
@@ -112,14 +88,8 @@ export function resolveEditorRuntimeMetrics(
   lineHeightMultiplierInput: number = DEFAULT_EDITOR_LINE_HEIGHT_MULTIPLIER,
   glyphSideGapPx: number = DEFAULT_EDITOR_GLYPH_SIDE_GAP_PX,
 ): EditorRuntimeMetrics {
-  const fontSizePx = Math.max(
-    EDITOR_FONT_SIZE_MIN_PX,
-    Math.min(EDITOR_FONT_SIZE_MAX_PX, roundEditorFontSizePx(fontSizePxInput)),
-  );
-  const spacingMultiplier = Math.max(
-    EDITOR_LINE_HEIGHT_MULTIPLIER_MIN,
-    Math.min(EDITOR_LINE_HEIGHT_MULTIPLIER_MAX, roundLineHeightMultiplier(lineHeightMultiplierInput)),
-  );
+  const fontSizePx = TEXT_SIZE_PX.fit(fontSizePxInput);
+  const spacingMultiplier = TEXT_LINE_HEIGHT.fit(lineHeightMultiplierInput);
   const lineHeightPx = Math.max(1, Math.round(fontSizePx * spacingMultiplier));
   const safeGlyphSideGapPx = Math.max(
     MIN_EDITOR_GLYPH_SIDE_GAP_PX,

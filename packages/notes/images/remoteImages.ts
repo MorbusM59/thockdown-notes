@@ -37,6 +37,16 @@ export function useRemoteImagesAllowed(): boolean {
   return useSyncExternalStore(subscribe, getRemoteImagesAllowed, getRemoteImagesAllowed)
 }
 
+// What stands in an image's place while the setting is off: an app that has
+// no such setting (the phone's, which has no network permission) says its own.
+let refusal = 'Remote images disabled in options'
+
+export function setRemoteImageRefusal(text: string): void {
+  refusal = text
+}
+
+export const remoteImageRefusal = (): string => refusal
+
 /** Whether `src` is an image the setting governs: one fetched over the web, or from another computer (`isOtherComputerPath`). */
 export function isRemoteImageSrc(src: string | undefined): boolean {
   if (!src) return false

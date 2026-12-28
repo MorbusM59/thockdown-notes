@@ -1,0 +1,199 @@
+/**
+ * THE NOTES TAB: the list of the notes in the picked folders and files, its
+ * dock, the dock under an open note, and the tab's help. The note itself is
+ * MobileReader.tsx's; what all of them show is noteStore.ts's.
+ */
+import { memo, useLayoutEffect, useRef, useState, type RefObject } from 'react'
+import { AccordionCount, AccordionGroup, AccordionSection } from '@thockdown/interaction/AccordionSection'
+import { FontControls } from '@thockdown/interaction/FontControls'
+import { TapHoldButton } from '@thockdown/interaction/TapHoldButton'
+import { RowWindowProvider, WindowedRows } from '@thockdown/visualizer/library/windowedRows'
+import { useRowWindowDriver } from '@thockdown/visualizer/library/rowWindow'
+import { DockInfoButton } from '@thockdown/visualizer/soundkeeper/InfoDock'
+import { DEFAULT_READER_FONT, readerFontControls } from '@thockdown/notes/reader/readerFont'
+import { HelpSection } from './HelpSection'
+import { findNote, SINGLE_FILES, type NoteEntry, type NoteGroup } from './noteLibrary'
+import { addNoteFiles, addNoteFolder, closeNote, dismissNotesNotice, openNote, removeNoteGroup, setOpenNoteGroup, setReaderFont, useNoteGroups, useNotes } from './noteStore'
+
+// ---- The list ----
+
+/** Where the list was scrolled to when a note was opened from it, for the way back. */
+let leftAt = 0
+
+export function NotesList({ scrollerRef }: { scrollerRef: RefObject<HTMLElement | null> }) {
+  const groups = useNoteGroups()
+  if (groups.length === 0) {
+    return (
+      <p className="mobile-notes-empty">
+        Notes are .md and .txt files on this device. Add a folder with <span className="fa-solid fa-folder-plus" aria-hidden="true" /> or single files with <span className="fa-solid fa-file-circle-plus" aria-hidden="true" /> below. They stay where they are.
+      </p>
+    )
+  }
+  return <NoteGroups groups={groups} scrollerRef={scrollerRef} />
+}
+
+/** The groups, mounted with the first: the row window measures a list that is there (rowWindow.ts). */
+function NoteGroups({ groups, scrollerRef }: { groups: readonly NoteGroup[]; scrollerRef: RefObject<HTMLElement | null> }) {
+  const { openGroup, reading } = useNotes()
+  const listRef = useRef<HTMLDivElement | null>(null)
+  const probeRef = useRef<HTMLDivElement | null>(null)
+  const driver = useRowWindowDriver(scrollerRef, listRef, probeRef)
+  // Every row is as tall as every other (windowedRows.tsx), so all have the second line as soon as one note is in a subfolder.
+  const twoRows = groups.some(({ notes }) => notes.some(({ folder }) => folder !== ''))
+  const [open] = useState(() => (id: string) => {
+    leftAt = scrollerRef.current?.scrollTop ?? 0
+    openNote(id)
+  })
+  // Once the rows have their height, in the frame that first shows them.
+  const measured = driver.pitch > 0
+  useLayoutEffect(() => {
+    if (!measured || leftAt === 0) return
+    scrollerRef.current?.scrollTo({ top: leftAt })
+    leftAt = 0
+  }, [measured, scrollerRef])
+
+  return (
+    <RowWindowProvider driver={driver}>
+      <div ref={listRef} className="options-content sidebar-options-content" aria-label="Notes">
+        <div className="windowed-rows-probe" aria-hidden="true">
+          <div className="options-curve-rows">
+            <div ref={probeRef} className="options-curve-row-probe"><NoteCard note={PROBE_NOTE} twoRows={twoRows} onOpen={undefined} /></div>
+          </div>
+        </div>
+        <AccordionGroup>
+          {groups.map((group) => (
+            <AccordionSection
+              key={group.key}
+              open={openGroup === group.key}
+              onRequestOpenChange={(next) => setOpenNoteGroup(next ? group.key : null)}
+              exclusive
+              lazy
+              heading={<span className="options-music-song-heading">{group.name}</span>}
+              ariaLabel={group.name}
+              iconClass={group.key === SINGLE_FILES ? 'fa-file-lines' : 'fa-folder'}
+              marker={<AccordionCount count={group.notes.length} />}
+            >
+              {group.notes.length > 0 ? (
+                <div className="options-curve-rows">
+                  <WindowedRows count={group.notes.length} renderRow={(index) => <NoteCard note={group.notes[index]} twoRows={twoRows} onOpen={open} />} />
+                </div>
+              ) : <p className="mobile-notes-empty">{reading.includes(group.key) ? 'Reading the folder...' : 'No .md or .txt files in this folder.'}</p>}
+            </AccordionSection>
+          ))}
+        </AccordionGroup>
+      </div>
+    </RowWindowProvider>
+  )
+}
+
+const PROBE_NOTE: NoteEntry = { id: '', title: 'Probe', folder: 'Probe', source: '', document: null }
+
+/** One note: its title, and under it the subfolder it is in. Drawn as a song's card is (MusicLibraryPanel.tsx). */
+const NoteCard = memo(function NoteCard({ note, twoRows, onOpen }: { note: NoteEntry; twoRows: boolean; onOpen: ((id: string) => void) | undefined }) {
+  return (
+    <div className={`options-curve-row options-music-song-row${twoRows ? ' is-two-row' : ''}`}>
+      <div
+        role="button"
+        className="options-curve-cell options-curve-display options-music-set-name"
+        data-hover-host=""
+        onClick={onOpen ? () => onOpen(note.id) : undefined}
+      >
+        <span className="options-music-song-title">{note.title}</span>
+        {twoRows ? <span className="options-music-song-facts"><span className="options-music-song-likes mobile-note-folder">{note.folder || '\u00a0'}</span></span> : null}
+      </div>
+    </div>
+  )
+})
+
+export function NotesListDock({ info, onInfo }: { info: boolean; onInfo: () => void }) {
+  const { openGroup, notice } = useNotes()
+  const groups = useNoteGroups()
+  const group = groups.find(({ key }) => key === openGroup)
+  const total = groups.reduce((sum, { notes }) => sum + notes.length, 0)
+  return (
+    <div className="options-curve-rows options-dock-rows mobile-notes-dock">
+      {notice === null ? null : (
+        <button type="button" className="options-curve-cell options-curve-button options-music-add-notice" onClick={dismissNotesNotice}>
+          <span role="alert">{notice}</span>
+        </button>
+      )}
+      <div className="options-curve-row preset-dock-row">
+        <div className="options-curve-cell options-curve-display options-dock-entry-name has-suffix">
+          <span className="options-dock-entry-title">{group?.name ?? 'Notes'}</span>
+          <span className="options-dock-entry-suffix">{` (${group?.notes.length ?? total})`}</span>
+        </div>
+        <button type="button" className="options-curve-cell options-curve-button" aria-label="Add files" onClick={() => { void addNoteFiles() }}>
+          <span className="fa-solid fa-file-circle-plus" aria-hidden="true" />
+        </button>
+        <button type="button" className="options-curve-cell options-curve-button" aria-label="Add a folder" onClick={() => { void addNoteFolder() }}>
+          <span className="fa-solid fa-folder-plus" aria-hidden="true" />
+        </button>
+        <TapHoldButton
+          hold="confirm"
+          label={group ? `Remove ${group.name} from the list: hold` : 'Remove: open a folder first'}
+          active={false}
+          dimmed={!group}
+          onTap={() => {}}
+          onHold={() => { if (group) removeNoteGroup(group.key) }}
+        >
+          <span className="fa-solid fa-xmark" aria-hidden="true" />
+        </TapHoldButton>
+        <DockInfoButton active={info} onToggle={onInfo} />
+      </div>
+    </div>
+  )
+}
+
+// ---- The open note's dock ----
+
+const CHIP = 'btn-icon options-chip options-loadout-btn'
+
+export function ReaderDock({ fontOpen, onFontToggle, info, onInfo }: { fontOpen: boolean; onFontToggle: () => void; info: boolean; onInfo: () => void }) {
+  const { open, font } = useNotes()
+  const groups = useNoteGroups()
+  const found = open ? findNote(groups, open.id) : null
+  const step = (to: NoteEntry | null | undefined, className: string, icon: string, label: string) => (
+    <button type="button" className={`${CHIP} ${className}${to ? '' : ' is-dimmed'}`} aria-label={to ? `${label}: ${to.title}` : label} aria-disabled={!to} onClick={() => { if (to) openNote(to.id) }}>
+      <span className={`fa-solid ${icon}`} aria-hidden="true" />
+    </button>
+  )
+  return (
+    <div className="mobile-reader-dock">
+      {fontOpen ? <div className="mobile-reader-font"><FontControls {...readerFontControls(font, setReaderFont, DEFAULT_READER_FONT.sizePx)} /></div> : null}
+      <div className="mobile-reader-dock-row">
+        <button type="button" className={`${CHIP} mobile-reader-back`} aria-label="Back to the list" onClick={closeNote}>
+          <span className="fa-solid fa-list" aria-hidden="true" />
+        </button>
+        <div className="options-curve-cell options-curve-display mobile-reader-name">
+          <span className="options-dock-entry-title">{found?.note.title ?? ''}</span>
+        </div>
+        {step(found?.previous, 'mobile-reader-previous', 'fa-chevron-left', 'Previous note')}
+        <button type="button" className={`${CHIP} mobile-reader-font-button${fontOpen ? ' is-active' : ''}`} aria-label="Reader font" aria-pressed={fontOpen} onClick={onFontToggle}>
+          <span className="fa-solid fa-font" aria-hidden="true" />
+        </button>
+        {step(found?.next, 'mobile-reader-next', 'fa-chevron-right', 'Next note')}
+        <DockInfoButton active={info} onToggle={onInfo} />
+      </div>
+    </div>
+  )
+}
+
+// ---- The help ----
+
+/** The tab's help, in place of the list or the note while info is on: what needs explaining is the docks, as on the dashboard (DashboardHelp.tsx). */
+export function NotesHelp() {
+  return (<>
+    <HelpSection heading="Notes" entries={[
+      ['fa-file-lines', 'Notes', 'The .md and .txt files of the folders and files you added. They stay where they are: nothing is copied, and a file another app changes shows its new text here. Notes are read here for now, not edited.'],
+      ['fa-folder', 'Folders', '***Tap:*** Opens a folder and closes the others. Notes in subfolders are listed too, with the subfolder under the name. Hidden folders are passed over.'],
+      ['fa-file-circle-plus', 'Add files', '***Tap:*** Picks single files. They share one group at the end of the list.'],
+      ['fa-folder-plus', 'Add a folder', '***Tap:*** Picks a folder and everything below it. New files in it join the list by themselves.'],
+      ['fa-xmark', 'Remove', '***Hold:*** Takes the open folder off the list. Its files are not touched.'],
+    ]} />
+    <HelpSection heading="Reading" entries={[
+      ['fa-list', 'Back to the list', '***Tap:*** Closes the note, as the back gesture does. It opens again where you left it.'],
+      ['fa-chevron-left', 'Previous and next', '***Tap:*** Opens the note before or after this one in its folder.'],
+      ['fa-font', 'Reader font', '***Tap:*** Shows the fonts, and the size, spacing and line height of the text. Tap again to hide them.'],
+    ]} />
+  </>)
+}

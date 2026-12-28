@@ -16,7 +16,7 @@ import type { EditorAdapter, EditorBindings, EditorSelectionState } from '../edi
 import type { EditorRuntimeMetrics } from '../editor/EditorTypography'
 import { monoFontFamily } from '@thockdown/visualizer/visualizer/visualizerFonts'
 import type { UseNoteSnapshotsResult } from '../editor/useNoteSnapshots'
-import { resolvePreviewEdgePaddingPx } from '@thockdown/notes/reader/previewEdgePadding'
+import { readerFontStyle } from '@thockdown/notes/reader/readerFont'
 import type { NoteSummary } from '../shared/noteLifecycle'
 import type { ChapterEntry } from '../shared/chapters'
 import { ChapterBar } from '../chapters/ChapterBar'
@@ -83,7 +83,7 @@ export interface SectionEditorAreaProps {
   spellCheckEnabled: boolean
   tableOfContentsLevels: TableOfContentsLevels
   previewTextureRef: RefObject<HTMLDivElement>
-  /** Where the long-journey bridge draws -- see scroll/scrollBridge.ts. */
+  /** Where the long-journey bridge draws -- see packages/notes/reader/scrollBridge.ts. */
   previewBridgeHostRef: MutableRefObject<HTMLDivElement | null>
   previewScrollRef: RefObject<HTMLDivElement>
   viewStyle: ReaderStyleKey
@@ -529,10 +529,7 @@ export const SectionEditorArea = memoWithStableCallbacks(function SectionEditorA
                   className={`markdown-preview thockdown-custom-scrollbar style-${viewStyle}`}
                   style={{
                     '--search-hit-color': highlightSearchColor,
-                    '--preview-edge-padding': `${resolvePreviewEdgePaddingPx(viewSpacing)}px`,
-                    fontSize: viewFontSize,
-                    lineHeight: viewSpacing,
-                    letterSpacing: `${viewLetterSpacingEm}em`,
+                    ...readerFontStyle({ sizePx: viewFontSize, letterSpacingEm: viewLetterSpacingEm, lineHeight: viewSpacing }),
                   } as CSSProperties}
                 >
                   {activeNoteId ? previewMarkdownElement : null}

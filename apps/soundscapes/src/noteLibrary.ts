@@ -1,0 +1,177 @@
+/**
+ * THE PHONE'S LIST OF NOTES: the folders and files the reader picked
+ * (SOURCES), the note files found in them, and the id each file's note goes
+ * by. Pure; noteStore.ts keeps it and fills it.
+ *
+ * A note is not its file: it goes by an ID of its own, so that what the app
+ * keeps about it (where the reader is in it, and later more) does not hang on
+ * an address. A file is one note however it is reached: a folder picked
+ * together with its parent, or a file picked beside its folder, shows the
+ * note once, under the first source that reaches it, folders before files.
+ */
+import { fileKeyOf } from './musicLibrary'
+import type { FolderListing, PickedSource } from './noteFiles'
+
+/** A note file in a picked folder: its document id there, its file name, and the folders it is in below the picked one ("Travel/Norway", "" for none). */
+export interface NoteFile {
+  document: string
+  name: string
+  folder: string
+}
+
+export interface FolderSource extends PickedSource {
+  files: NoteFile[]
+}
+
+export interface NoteLibrary {
+  folders: FolderSource[]
+  files: PickedSource[]
+  /** The id of each file's note, by the file (`fileKeyOf`). */
+  ids: Record<string, string>
+  nextId: number
+}
+
+export const EMPTY_LIBRARY: NoteLibrary = { folders: [], files: [], ids: {}, nextId: 1 }
+
+/** A note as the list shows it. */
+export interface NoteEntry {
+  id: string
+  /** The file's name without its ending. */
+  title: string
+  folder: string
+  source: string
+  /** Null for a file picked by itself. */
+  document: string | null
+}
+
+export interface NoteGroup {
+  /** The picked folder's address, or `SINGLE_FILES`. */
+  key: string
+  name: string
+  notes: NoteEntry[]
+}
+
+/** The key of the group holding the files picked one by one. */
+export const SINGLE_FILES = 'files'
+
+const NOTE_ENDING = /\.(md|txt)$/i
+
+export const isNoteFileName = (name: string): boolean => NOTE_ENDING.test(name)
+
+/** The document's address as Android writes it, which is what names its file. */
+const documentKey = (tree: string, document: string) => fileKeyOf(`${tree}/document/${encodeURIComponent(document)}`)
+
+const byName = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' })
+
+/** The list, by picked folder in the order they were added, then the single files. */
+export function noteGroups(library: NoteLibrary): NoteGroup[] {
+  const shown = new Set<string>()
+  const entry = (key: string, note: Omit<NoteEntry, 'id' | 'title'>, name: string): NoteEntry[] => {
+    const id = library.ids[key]
+    if (id === undefined || shown.has(key)) return []
+    shown.add(key)
+    return [{ ...note, id, title: name.replace(NOTE_ENDING, '') }]
+  }
+  const sorted = (notes: NoteEntry[]) => notes.sort((a, b) => byName.compare(a.folder, b.folder) || byName.compare(a.title, b.title))
+  const groups: NoteGroup[] = library.folders.map((source) => ({
+    key: source.uri,
+    name: source.name,
+    notes: sorted(source.files.flatMap((file) => entry(documentKey(source.uri, file.document), { folder: file.folder, source: source.uri, document: file.document }, file.name))),
+  }))
+  const single = sorted(library.files.flatMap((file) => entry(fileKeyOf(file.uri), { folder: '', source: file.uri, document: null }, file.name)))
+  return single.length > 0 ? [...groups, { key: SINGLE_FILES, name: 'Single files', notes: single }] : groups
+}
+
+/** The library with an id for every file in it. An id is kept while its file is away: a file being synced is gone for a moment. */
+function withIds(library: NoteLibrary): NoteLibrary {
+  const keys = [
+    ...library.folders.flatMap((source) => source.files.map((file) => documentKey(source.uri, file.document))),
+    ...library.files.map((file) => fileKeyOf(file.uri)),
+  ]
+  const ids = { ...library.ids }
+  let { nextId } = library
+  for (const key of keys) {
+    if (ids[key] !== undefined) continue
+    ids[key] = `n${nextId}`
+    nextId += 1
+  }
+  return { ...library, ids, nextId }
+}
+
+/** What a scan of the picked folder `source` found: added to the library, or in place of what the last scan found. */
+export function withFolder(library: NoteLibrary, source: FolderSource): NoteLibrary {
+  const known = library.folders.some((folder) => folder.uri === source.uri)
+  return withIds({
+    ...library,
+    folders: known ? library.folders.map((folder) => (folder.uri === source.uri ? source : folder)) : [...library.folders, source],
+  })
+}
+
+export function withFiles(library: NoteLibrary, picked: readonly PickedSource[]): NoteLibrary {
+  const known = new Set(library.files.map((file) => file.uri))
+  return withIds({ ...library, files: [...library.files, ...picked.filter((file) => !known.has(file.uri))] })
+}
+
+/** The library without the sources `uris`, and without the ids only they held. */
+export function withoutSources(library: NoteLibrary, uris: readonly string[]): NoteLibrary {
+  const gone = new Set(uris)
+  const left = { ...library, folders: library.folders.filter((source) => !gone.has(source.uri)), files: library.files.filter((source) => !gone.has(source.uri)) }
+  const held = new Set([
+    ...left.folders.flatMap((source) => source.files.map((file) => documentKey(source.uri, file.document))),
+    ...left.files.map((file) => fileKeyOf(file.uri)),
+  ])
+  return { ...left, ids: Object.fromEntries(Object.entries(library.ids).filter(([key]) => held.has(key))) }
+}
+
+/** Where a note is in the list, with the notes before and after it in its group. */
+export function findNote(groups: readonly NoteGroup[], id: string): { note: NoteEntry; group: NoteGroup; previous: NoteEntry | null; next: NoteEntry | null } | null {
+  for (const group of groups) {
+    const index = group.notes.findIndex((note) => note.id === id)
+    if (index >= 0) return { note: group.notes[index], group, previous: group.notes[index - 1] ?? null, next: group.notes[index + 1] ?? null }
+  }
+  return null
+}
+
+/** Folders listed per call: each is a round trip to the folder's provider, which answers several at once. */
+const LIST_BATCH = 8
+
+/** Every note file below a picked folder. Hidden folders (`.git`, `.obsidian`) hold a program's files, not the reader's, and are passed over. */
+export async function scanNotes(list: (folders: readonly string[]) => Promise<FolderListing[]>): Promise<NoteFile[]> {
+  const files: NoteFile[] = []
+  // The first call names no folder, which is the picked one itself.
+  let pending: Array<{ id: string | null; path: string }> = [{ id: null, path: '' }]
+  while (pending.length > 0) {
+    const batch = pending.slice(0, LIST_BATCH)
+    pending = pending.slice(LIST_BATCH)
+    const listings = await list(batch.flatMap(({ id }) => (id === null ? [] : [id])))
+    batch.forEach(({ path }, index) => {
+      const listing = listings[index]
+      for (const file of listing.files) if (isNoteFileName(file.name)) files.push({ document: file.id, name: file.name, folder: path })
+      for (const folder of listing.folders) {
+        if (!folder.name.startsWith('.')) pending.push({ id: folder.id, path: path ? `${path}/${folder.name}` : folder.name })
+      }
+    })
+  }
+  return files
+}
+
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
+const listOf = (value: unknown): Record<string, unknown>[] => (Array.isArray(value) ? value.filter(isRecord) : [])
+const text = (value: unknown): value is string => typeof value === 'string'
+
+/** A stored library, keeping whatever of it is sound. */
+export function sanitizeLibrary(stored: unknown): NoteLibrary {
+  if (!isRecord(stored)) return EMPTY_LIBRARY
+  const source = ({ uri, name }: Record<string, unknown>): PickedSource[] => (text(uri) && text(name) ? [{ uri, name }] : [])
+  const ids = Object.fromEntries(Object.entries(isRecord(stored.ids) ? stored.ids : {}).filter((entry): entry is [string, string] => text(entry[1]) && /^n\d+$/.test(entry[1])))
+  return withIds({
+    folders: listOf(stored.folders).flatMap((folder) => source(folder).map((picked) => ({
+      ...picked,
+      files: listOf(folder.files).flatMap(({ document, name, folder: path }) => (text(document) && text(name) && text(path) ? [{ document, name, folder: path }] : [])),
+    }))),
+    files: listOf(stored.files).flatMap(source),
+    ids,
+    // Past every id in use, so that a damaged count never gives one out twice.
+    nextId: Object.values(ids).reduce((next, id) => Math.max(next, Number(id.slice(1)) + 1), typeof stored.nextId === 'number' && Number.isInteger(stored.nextId) ? Math.max(1, stored.nextId) : 1),
+  })
+}

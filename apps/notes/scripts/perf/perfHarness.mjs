@@ -22,6 +22,7 @@ import { createRequire } from 'node:module'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 export const APP_ROOT = path.resolve(__dirname, '..', '..')
+export const PHONE_APP_ROOT = path.resolve(APP_ROOT, '..', 'soundscapes')
 
 /** Waits until a GET to `url` doesn't reject (dev server is up). */
 async function waitForServer(url, timeoutMs) {
@@ -88,9 +89,9 @@ const VITE_BIN = path.join(path.dirname(createRequire(import.meta.url).resolve('
  */
 const OWN_SERVER = ['--strictPort', '--bypass-lock']
 
-function spawnVite(args) {
+function spawnVite(args, cwd = APP_ROOT) {
   return spawn(process.execPath, [VITE_BIN, ...args], {
-    cwd: APP_ROOT,
+    cwd,
     stdio: ['ignore', 'pipe', 'pipe'],
   })
 }
@@ -113,9 +114,10 @@ function stopServer(proc) {
  * Starts `npm run dev:browser` on `port` and resolves once it's serving.
  * Caller owns calling `stop()` when done (including on error paths --
  * leaving this running leaks a process across harness invocations).
+ * `appRoot` is another app's directory (PHONE_APP_ROOT) for a check of that app.
  */
-export async function startDevServer(port) {
-  const proc = spawnVite(['--mode', 'browser', '--port', String(port), ...OWN_SERVER])
+export async function startDevServer(port, appRoot = APP_ROOT) {
+  const proc = spawnVite(['--mode', 'browser', '--port', String(port), ...OWN_SERVER], appRoot)
 
   let output = ''
   proc.stdout.on('data', (chunk) => { output += chunk.toString() })

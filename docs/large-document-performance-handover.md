@@ -1667,7 +1667,7 @@ displayed lines -- it has to be in a reasonable ballpark and then hold still.
 
 **The heuristic**: `viewport lines / document lines`, where document lines is a
 single linear scan of the source counting WRAPPED lines
-(`scroll/scrollThumbMetrics.ts`).
+(`packages/interaction/scrollThumbMetrics.ts`).
 
 Why lines, established by measurement before choosing:
 
@@ -2334,9 +2334,9 @@ is what let the duration ceiling go (see that section above).
 - `packages/interaction/scrollCurtain.ts` — the curtain itself, for any pane (a note's
   views, the song lists); `begin` / `advance` / `isCovering` / `end` per journey, the
   tile cached per host and key and drawn ahead by `prewarmScrollCurtain`.
-- `apps/notes/src/scroll/scrollBridge.ts` — `registerScrollBridge`, once per note pane:
+- `packages/notes/reader/scrollBridge.ts` — `registerScrollBridge`, once per note pane:
   the curtain with a tile of the note's typography.
-- `apps/notes/src/scroll/scrollBridgeTexture.ts` — that tile, drawn to a canvas.
+- `packages/notes/reader/scrollBridgeTexture.ts` — that tile, drawn to a canvas.
 - `packages/interaction/scrollThumbRubberBand.ts` — the thumb's two edges.
 - Both engines (`NonQuantizedSmoothScroll`, `QuantizedSmoothScroll`) run the
   identical three-phase branch and return the journey's timing, so whatever
