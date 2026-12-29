@@ -1,6 +1,7 @@
 import { EditorSelection, findClusterBreak } from '@codemirror/state'
 import type { Extension } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
+import { boxOnRowBefore } from './rowEdges'
 
 /**
  * Pointer -> document position for an editor that draws its text as BOXES.
@@ -20,7 +21,8 @@ import { EditorView } from '@codemirror/view'
 
 /**
  * The box under the pointer: the position before the character the pointer is
- * over, or the line's end when the pointer is past its last character. Null
+ * over, or the line's end when the pointer is past its last character; past
+ * the end of a wrapped row, that row's last box (rowEdges.ts). Null
  * when the coordinates are off the text altogether.
  */
 export function resolveBoxAtCoords(view: EditorView, x: number, y: number): number | null {
@@ -36,7 +38,7 @@ export function resolveBoxAtCoords(view: EditorView, x: number, y: number): numb
   // entirely, which posAndSideAtCoords reports the same way. The boundary's
   // own x tells them apart: over that character, the pointer is left of it.
   const boundary = view.coordsAtPos(hit.pos, -1)
-  if (boundary && x >= boundary.left) return hit.pos
+  if (boundary && x >= boundary.left) return boxOnRowBefore(view, hit.pos)
   return line.from + findClusterBreak(line.text, hit.pos - line.from, false)
 }
 
