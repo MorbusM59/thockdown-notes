@@ -727,7 +727,7 @@ html[data-beat-pane] .visualizer-page > .editor-beat-pane.has-grid {
 
 /* The Editor's has a row for editing under the name. */
 .mobile-reader-dock-row.is-editor { grid-template-rows: repeat(4, var(--dock-chip)); }
-.mobile-app-shell .mobile-reader-dock-row.is-editor > .mobile-reader-name        { grid-column: 3 / span 10; }
+.mobile-app-shell .mobile-reader-dock-row.is-editor > .mobile-editor-keyboard    { grid-area: 1 / 11 / span 1 / span 2; }
 .mobile-app-shell .mobile-reader-dock-row.is-editor > .mobile-editor-undo        { grid-area: 2 / 1 / span 1 / span 2; }
 .mobile-app-shell .mobile-reader-dock-row.is-editor > .mobile-editor-redo        { grid-area: 2 / 3 / span 1 / span 2; }
 .mobile-app-shell .mobile-reader-dock-row.is-editor > .mobile-editor-cut         { grid-area: 2 / 5 / span 1 / span 2; }

@@ -23,7 +23,7 @@ import { applyFormat, copy, cut, paste, redo, undo, useEditorActions, useSelecti
 import { HelpSection } from './HelpSection'
 import type { NoteTab } from './mobileTabList'
 import { findNote, SINGLE_FILES, type NoteEntry, type NoteGroup } from './noteLibrary'
-import { addNoteFiles, addNoteFolder, canRenameOpenNote, changePace, closeNote, createNote, dismissNotesNotice, folderForNewNote, goToLine, hasChapters, openNote, removeNoteGroup, renameOpenNote, setEditorFont, setOpenNoteGroup, setPaged, setReaderFont, setSpeedReading, setSpeedRowWidth, stepChapter, turnPage, useNoteGroups, useNotes } from './noteStore'
+import { addNoteFiles, addNoteFolder, canRenameOpenNote, changePace, closeNote, createNote, dismissNotesNotice, folderForNewNote, goToLine, hasChapters, openNote, removeNoteGroup, renameOpenNote, setEditorFont, setKeyboardShown, setOpenNoteGroup, setPaged, setReaderFont, setSpeedReading, setSpeedRowWidth, stepChapter, turnPage, useNoteGroups, useNotes } from './noteStore'
 
 // ---- The list ----
 
@@ -116,7 +116,7 @@ const NoteCard = memo(function NoteCard({ note, twoRows, onOpen }: { note: NoteE
 })
 
 /** What the reader asked for and did not get, above the dock's row until it is tapped. */
-function NotesNotice() {
+export function NotesNotice() {
   const { notice } = useNotes()
   if (notice === null) return null
   return (
@@ -373,6 +373,7 @@ export function EditorDock({ contentsOpen, onContentsToggle, fontOpen, onFontTog
       <div className="mobile-reader-dock-row is-editor">
         <DockButton className="mobile-reader-font-button" label="Editor font" icon="fa-font" active={fontOpen} onTap={onFontToggle} />
         <NoteName key={found?.note.id} title={found?.note.title ?? ''} contentsOpen={contentsOpen} onContentsToggle={onContentsToggle} />
+        <DockButton className="mobile-editor-keyboard" label="Keyboard" icon="fa-keyboard" onTap={() => setKeyboardShown(true)} />
         <DockButton className="mobile-editor-undo" label="Undo" icon="fa-rotate-left" dimmed={!canUndo} onTap={undo} />
         <DockButton className="mobile-editor-redo" label="Redo" icon="fa-rotate-right" dimmed={!canRedo} onTap={redo} />
         <DockButton className="mobile-editor-cut" label="Cut" icon="fa-scissors" dimmed={!hasSelection} onTap={() => { void cut() }} />
@@ -408,6 +409,9 @@ export function NotesHelp({ mode }: { mode: NoteTab }) {
     <HelpSection key="editor" heading="Editor" entries={[
       ['fa-pen-to-square', 'One note, two tabs', 'This tab shows the open note as plain text in a grid of boxes, and the Notes tab (a sheet of paper) shows the same note as a page. Switching tabs, or Escape on a keyboard, stays at the text you are at.'],
       ['fa-keyboard', 'Typing', 'With a connected keyboard you type at the caret, which a tap puts where you want it. The note saves itself: into its file two seconds after you stop typing, and whenever you leave the note or the app. If another app changed the file while you were editing, your text stays, and the other version is kept beside it as a note of its own, or among the single files if you picked the file by itself.'],
+      ['fa-keyboard', 'Thumb keyboard', '***Tap:*** Puts a keyboard for two thumbs in place of the buttons. A thumb between two keys types the nearer one. ***Shift, tap:*** The next letter is a capital. ***Tap twice:*** All are, until the next tap. ***Hold:*** As long as you hold it. ***Hold Backspace:*** Goes on deleting. ***123:*** Numbers, symbols and umlauts, and more of them with Shift.'],
+      ['fa-table-cells', 'Editing buttons', 'At the top of the keyboard, with undo and paste. ***Tap:*** Brings the buttons back. So does the back gesture.'],
+      ['fa-sliders', 'Keyboard shape', 'At the top of the keyboard. ***Tap:*** Shows how far apart the keys (keys) and the lines (lines) are, how far from the sides they start (edge), how much the lines bend (bend) and how steep they are (slope). Keys that would not fit are drawn as large as the screen allows.'],
       ['fa-table-list', 'Keys', '***Tab / Shift + Tab:*** Indents a line or a list item, or takes it back; in a table, goes to the next cell or the one before. ***Ctrl + B, I, Shift + X:*** Bold, italic, struck through. ***Ctrl + T, U, O:*** Heading, bulleted list, numbered list. ***Ctrl + Z, Y:*** Undo, redo. ***Shift + arrows:*** Selects. ***Ctrl + C, X, V:*** Copies, cuts, pastes.'],
       ['fa-i-cursor', 'Caret', '***Tap:*** Puts the caret on the box under your finger. The arrow keys of a connected keyboard move it.'],
       ['fa-hand-pointer', 'Selecting', '***Hold:*** Selects the word under your finger. Hold on it again for more: the clause, the sentence, the line, the paragraph; in a table, the cell, the row, the table. ***Hold, then drag:*** Selects from that word to your finger, and scrolls at the top and bottom edge. ***Tap:*** Lets go of the selection.'],

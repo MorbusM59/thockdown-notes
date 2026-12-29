@@ -1,0 +1,61 @@
+/* THE THUMB KEYBOARD (ThumbKeyboard.tsx). Its layout is in percent of the
+   board's width, which `cqw` is here for heights too. */
+.thumb-keyboard {
+  container-type: inline-size;
+}
+
+.thumb-keyboard-board {
+  position:            relative;
+  touch-action:        none;
+  user-select:         none;
+  -webkit-user-select: none;
+}
+
+/* The board takes the touches (ThumbKeyboard.tsx's `indexAt`). */
+.thumb-keyboard .thumb-key {
+  position:        absolute;
+  display:         grid;
+  place-items:     center;
+  min-width:       0;
+  padding:         0;
+  border-radius:   999px;
+  color:           var(--color-text);
+  font-weight:     600;
+  line-height:     1;
+  transition:      none;
+  pointer-events:  none;
+}
+
+.thumb-keyboard .thumb-key:not(.is-letter) {
+  color: var(--color-text-80);
+}
+
+/* A thumb covers most of its key, so a pressed one grows out from under it. */
+.thumb-keyboard .thumb-key[data-pressed] {
+  transform: scale(1.14);
+  z-index:   1;
+}
+
+.thumb-keyboard .thumb-key.is-dimmed > * {
+  opacity: var(--opacity-dimmed);
+}
+
+/* In the dock the keyboard takes the whole width of the screen and its bottom,
+   out over the dock's and the shell's own spacing. */
+.mobile-keyboard-dock {
+  margin: 0 calc(-1 * var(--spacing-regular)) calc(-1 * var(--spacing-regular));
+}
+
+.mobile-keyboard-dock > :not(.thumb-keyboard) {
+  margin-inline: var(--spacing-regular);
+  margin-bottom: var(--spacing-regular);
+}
+
+.mobile-keyboard-dock > .options-music-add-notice {
+  width: calc(100% - 2 * var(--spacing-regular));
+}
+
+.mobile-keyboard-shape {
+  display: grid;
+  gap:     var(--toolbar-options-gap);
+}

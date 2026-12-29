@@ -376,11 +376,21 @@ connected keyboard switches between them.
 - TYPING comes from a connected keyboard, as `keydown` on the text and nothing
   else (`packages/notes/editor/keyInput.ts`): a character goes through the
   editor's own input handlers, any other key through its keymaps, so the
-  shortcuts and the rules for lists and tables are the desktop's. A keyboard
-  of the app's own is to come in by the same door (`pressKey`), as the
+  shortcuts and the rules for lists and tables are the desktop's. The app's
+  own keyboard comes in by the same door (`pressKey`), as the
   accents typed with two keys do: Android puts those together for text fields
   alone, so `DeadKeys.java` does it while the Editor shows, taking the two
   keys before the page sees them (`composedCharacters.ts`).
+- THE THUMB KEYBOARD (`src/thumbKeyboard/`) takes the place of the Editor's
+  dock, one or the other (`keyboardShown` in `noteStore.ts`, kept over a
+  start). `keyboardLayout.ts` works out where its keys stand from the five
+  measures the reader sets (`keyboardShape.ts`), in percent of its width;
+  `keyboardKeys.ts` what they type and what Shift does; both are pure.
+  `ThumbKeyboard.tsx` gives a touch to the key whose edge is nearest and types
+  as the thumb lands. It knows nothing of the note, so a name field can use it
+  later; `KeyboardDock.tsx` ties it to the Editor. Every key has a radius of
+  its own, though all are one size so far. A dock that grows brings a caret it
+  would cover up above it (`MobileEditor.tsx`).
 - EDITING BY FINGER: a hold selects what a right click does on the desktop,
   word first, and the finger takes the selection with it from there
   (`packages/notes/editor/fingerSelection.ts`; before the hold is through, it
@@ -437,7 +447,7 @@ connected keyboard switches between them.
   `NotesPlugin.java` supply it here.
 - `node apps/notes/scripts/perf/verifyPhoneNotes.mjs` works the whole tab with
   fingers in a browser, over files of its own, `verifyPhoneEditor.mjs` the
-  Editor tab, `verifyPhoneNewNotes.mjs` makes and renames notes, `verifyPhoneBook.mjs` reads a
+  Editor tab, `verifyPhoneKeyboard.mjs` the thumb keyboard, `verifyPhoneNewNotes.mjs` makes and renames notes, `verifyPhoneBook.mjs` reads a
   book in it, and `verifyPhoneSpeedReading.mjs` speed reads one.
 
 ## Help

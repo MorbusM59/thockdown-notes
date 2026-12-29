@@ -1,0 +1,171 @@
+#!/usr/bin/env node
+// The phone app's own keyboard in the Editor's dock, with fingers: what its
+// keys type, two thumbs at once, Shift, a held Backspace, the two states of
+// the dock, the caret's row staying in sight as the keyboard comes up, and the
+// shape its sliders give it.
+//
+//   node apps/notes/scripts/perf/verifyPhoneKeyboard.mjs [--shots=<directory>]
+import { runPhoneNotesCheck } from './phoneNotesHarness.mjs'
+
+await runPhoneNotesCheck(5397, async ({ page, check, settle, shot, button, start, addFolder }) => {
+  const cdp = await page.context().newCDPSession(page)
+  const text = page.locator('.mobile-reader .editor-text')
+  const board = page.locator('.thumb-keyboard-board')
+  const noteText = () => page.evaluate(async () => (await import('/src/noteStore.ts')).readNoteText())
+  const is = async (label, wanted) => { await settle(60); const now = await noteText(); check(label, now === wanted, `${JSON.stringify(now)} for ${JSON.stringify(wanted)}`) }
+  const middle = async (label) => {
+    const box = await board.locator(`[aria-label=${JSON.stringify(label)}]`).boundingBox()
+    return { x: box.x + box.width / 2, y: box.y + box.height / 2 }
+  }
+  const touch = (type, touchPoints) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints })
+  const tap = async (label) => {
+    await touch('touchStart', [await middle(label)])
+    await touch('touchEnd', [])
+  }
+  /** One of several thumbs lands or lifts. Sent as events, since DevTools' touches can only be lifted all at once. */
+  const thumb = (event, pointerId, { x, y }) => board.evaluate((element, [name, init]) => {
+    element.dispatchEvent(new PointerEvent(name, { ...init, button: 0, pointerType: 'touch', bubbles: true, cancelable: true }))
+  }, [event, { pointerId, clientX: x, clientY: y }])
+  const type = async (characters) => { for (const character of characters) await tap(character === ' ' ? 'Space' : character) }
+  const clear = async () => {
+    await page.keyboard.press('Control+a')
+    await page.keyboard.press('Backspace')
+  }
+
+  await addFolder()
+  await page.locator('[role=tab][aria-label="Editor"]').tap()
+  await page.locator('.options-music-song-title', { hasText: 'long' }).first().tap()
+  await text.waitFor()
+  await settle(700)
+
+  // ---- The dock's two states, with the caret low on the screen ----
+
+  const pane = async () => page.locator('.mobile-reader').boundingBox()
+  const before = await pane()
+  await page.touchscreen.tap(150, before.y + before.height - 30)
+  await settle(400)
+  // Every frame painted from the tap on: where the caret's row of text is, against the pane's lower edge.
+  await page.evaluate(() => {
+    const caretRow = () => {
+      const { anchorNode, anchorOffset } = getSelection()
+      const range = document.createRange()
+      range.setStart(anchorNode, Math.max(0, anchorOffset - 1))
+      range.setEnd(anchorNode, Math.max(1, anchorOffset))
+      return range.getBoundingClientRect()
+    }
+    window.__frames = []
+    const watch = () => {
+      const seen = document.querySelector('.mobile-reader').getBoundingClientRect()
+      const caret = document.querySelector('.thockdown-block-caret')?.getBoundingClientRect()
+      window.__frames.push({ keyboard: document.querySelector('.thumb-keyboard') !== null, dock: document.querySelector('.mobile-reader-dock-row') !== null, room: Math.round(seen.bottom - caretRow().bottom), caret: caret ? Math.round(seen.bottom - caret.bottom) : null })
+      if (window.__frames.length < 60) after()
+    }
+    // Read once the frame is painted, not as it is made.
+    const after = () => requestAnimationFrame(() => { const { port1, port2 } = new MessageChannel(); port1.onmessage = watch; port2.postMessage(0) })
+    after()
+  })
+  await button('Keyboard').tap()
+  await settle(1200)
+  const frames = await page.evaluate(() => window.__frames)
+  check('the keyboard takes the place of the buttons', await board.isVisible() && await page.locator('.mobile-reader-dock-row').count() === 0)
+  check('in one frame, the caret\'s row in sight in every one', frames.some((frame) => frame.keyboard) && frames.every((frame) => frame.keyboard !== frame.dock && frame.room >= 0), frames.map(({ room, caret }) => `${room}/${caret}`).join(' '))
+  check('and the caret on it', frames.at(-1).caret !== null && frames.at(-1).caret >= 0 && frames.at(-1).caret < 60, JSON.stringify(frames.filter((frame) => frame.keyboard).slice(0, 4)))
+  const wide = await board.boundingBox()
+  const screen = page.viewportSize()
+  check('it is as wide as the screen and ends at its foot', Math.abs(wide.width - screen.width) < 1 && Math.abs(wide.y + wide.height - screen.height) < 1, JSON.stringify(wide))
+  await shot('1-keyboard')
+
+  // ---- Typing ----
+
+  await clear()
+  await type('hallo, welt')
+  await tap('Enter')
+  await tap('Shift')
+  await tap('W')
+  await type('as.')
+  await is('letters, Space, Enter and a Shift for one letter', 'hallo, welt\nWas.')
+  await tap('Backspace')
+  await is('Backspace takes one away', 'hallo, welt\nWas')
+  await tap('Undo')
+  check('Undo takes something back', await noteText() !== 'hallo, welt\nWas')
+
+  await clear()
+  await tap('Shift')
+  await tap('Shift')
+  await type('ABC')
+  await tap('Shift, locked')
+  await type('d')
+  await is('a second tap locks Shift, a third lets go', 'ABCd')
+
+  await clear()
+  await tap('Numbers and symbols')
+  await type('- ')
+  await tap('Letters')
+  await type('one')
+  await tap('Enter')
+  await type('two')
+  await is("Enter goes on with a list, as a connected keyboard's does", '- one\n- two')
+
+  await clear()
+  const [a, l] = [await middle('a'), await middle('l')]
+  await thumb('pointerdown', 1, a)
+  await thumb('pointerdown', 2, l)
+  const both = await board.locator('[data-pressed]').allTextContents()
+  await thumb('pointerup', 1, a)
+  await thumb('pointerdown', 1, a)
+  await thumb('pointerup', 2, l)
+  await thumb('pointerup', 1, a)
+  await is('a thumb may land before the other lifts', 'ala')
+  check('both keys look pressed meanwhile, and none after', both.join('') === 'al' && await board.locator('[data-pressed]').count() === 0, both.join(''))
+
+  await clear()
+  const shift = await middle('Shift')
+  await thumb('pointerdown', 1, shift)
+  for (const at of [a, l]) {
+    await thumb('pointerdown', 2, at)
+    await thumb('pointerup', 2, at)
+  }
+  await thumb('pointerup', 1, shift)
+  await type('a')
+  await is('a held Shift lasts as long as it is held', 'ALa')
+
+  await clear()
+  await type('gone soon')
+  await touch('touchStart', [await middle('Backspace')])
+  await settle(1100)
+  await touch('touchEnd', [])
+  await is('a held Backspace goes on', '')
+  await type('ab')
+  await settle(500)
+  await is('and stops with the lift', 'ab')
+
+  await clear()
+  await tap('Numbers and symbols')
+  await type('1#ä')
+  await tap('Shift')
+  await type('Ü')
+  await type('ß')
+  await is('the other page has numbers, symbols and umlauts', '1#äÜß')
+  await tap('Letters')
+
+  // ---- The shape ----
+
+  const sizeOf = async (label) => (await board.locator(`[aria-label="${label}"]`).boundingBox()).width
+  const size = await sizeOf('a')
+  await tap('Shape of the keyboard')
+  await settle(300)
+  check('the sliders are above the keyboard', await page.locator('.mobile-keyboard-shape').isVisible())
+  await shot('2-shape')
+  await page.evaluate(async () => (await import('/src/noteStore.ts')).setKeyboardShape({ pitch: 8, lineGap: 6, bend: 0.6 }))
+  await settle(200)
+  check('and change it', await sizeOf('a') < size)
+  await shot('3-bent')
+  await start()
+  await board.waitFor()
+  check('the keyboard and its shape are there at the next start', await sizeOf('a') < size)
+  await settle(900)
+  await tap('Editing buttons')
+  await settle(300)
+  check('its button brings the editing buttons back', await page.locator('.mobile-reader-dock-row').isVisible() && await board.count() === 0)
+  await shot('4-buttons')
+})

@@ -3280,9 +3280,13 @@ export const CM6Editor = memoWithStableCallbacks(function CM6Editor({
         : align === 'bottom'
           ? selectionTopInScroll + lineHeightPxNow - middleBottomPx
           : selectionCenterInScroll - middleCenterPx;
+      // At the bottom edge the nearest row can be the one below, which cuts
+      // the selection's own: the pane is rarely a whole number of rows high.
+      const rows = rawTargetScrollTopPx / lineHeightPxNow;
+      const wholeRows = align === 'bottom' ? Math.ceil(rows - 0.01) : Math.round(rows);
       const targetScrollTopPx = Math.max(
         0,
-        Math.min(maxScrollTopPx, Math.round(rawTargetScrollTopPx / lineHeightPxNow) * lineHeightPxNow),
+        Math.min(maxScrollTopPx, wholeRows * lineHeightPxNow),
       );
 
       return targetScrollTopPx;

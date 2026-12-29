@@ -11,7 +11,8 @@
  *
  * The editor is no text field here (`EditorHost.input`): Android's keyboard
  * never opens over it. It is typed into by a connected keyboard, which is the
- * text's while this tab shows; what is typed goes to the store (`editNote`),
+ * text's while this tab shows, and by the app's own (thumbKeyboard/), which
+ * takes the dock's place; what is typed goes to the store (`editNote`),
  * which saves it.
  *
  * SPEED READING shows the note here as on the desktop, a few words at a time in
@@ -182,6 +183,33 @@ export default function MobileEditor({ note, dock, caretSizeDeviationPx, onTap }
     const element = readTextElement()
     return adapter && element ? { adapter, element } : null
   }), [])
+
+  // A taller dock takes the text's lower rows (the keyboard, controls folded
+  // out): a caret that was in them comes up to the last one left, in the same
+  // frame, since the observer runs before that is painted.
+  useEffect(() => {
+    const pane = paneRef.current
+    if (!pane) return undefined
+    let height = pane.clientHeight
+    const observer = new ResizeObserver(() => {
+      const before = height
+      height = pane.clientHeight
+      const adapter = adapterRef.current
+      const caret = pane.querySelector('.thockdown-block-caret')?.getBoundingClientRect()
+      if (height >= before || !adapter || !caret || sessionRef.current) return
+      const { top } = pane.getBoundingClientRect()
+      const wasShown = caret.bottom > top && caret.top < top + before
+      if (!wasShown || caret.bottom <= top + height) return
+      const selection = adapter.getSnapshot()?.selection
+      if (!selection?.isCollapsed) return
+      const stood = adapter.readPlaceOffset() === landedAtRef.current
+      adapter.applySnapshot({ selection, selectionScrollBehavior: 'bottom-caged-instant' })
+      // Not the reader's doing: the place stays the one they left.
+      if (stood) landedAtRef.current = adapter.readPlaceOffset()
+    })
+    observer.observe(pane)
+    return () => observer.disconnect()
+  }, [])
 
   // An editor built anew under this page (React's strict mode does) stands at the top.
   const [rebuilds, setRebuilds] = useState(0)

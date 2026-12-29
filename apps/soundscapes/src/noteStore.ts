@@ -29,6 +29,7 @@ import { noteFiles, type FolderListing, type NoteFiles, type PickedSource, type 
 import { fileNameFor, findNote, folderDocument, foldersOf, isNoteFileName, noteGroups, noteNamed, sanitizeLibrary, noteBeside, pictureBeside, scanNotes, SINGLE_FILES, withFiles, withFolder, withNewNote, withoutSources, withRenamed, type NoteFile, type NoteLibrary } from './noteLibrary'
 import { draftAddress, draftedFile, openDraft, openFile, type KeeperOptions, type NoteAddress, type NoteKeeper } from './noteSaving'
 import { readStored, writeStored } from './storedText'
+import { sanitizeKeyboardShape, type KeyboardShape } from './thumbKeyboard/keyboardShape'
 
 export interface OpenNote {
   id: string
@@ -60,6 +61,9 @@ export interface NotesState {
   speedReading: boolean
   /** The most boxes speed reading's row in the Editor is wide (`SpeedReadingSettings.rowWidth`). */
   speedRowWidth: number
+  /** Whether the Editor's dock is the thumb keyboard rather than its buttons, and the keyboard's shape. */
+  keyboardShown: boolean
+  keyboardShape: KeyboardShape
   /** The picked folders being read for the first time. */
   reading: readonly string[]
   /** The group unfolded in the list, which its dock acts on (`NoteGroup.key`). */
@@ -73,6 +77,8 @@ const PLACES_KEY = 'thockdown:note-places'
 const OPEN_KEY = 'thockdown:open-note'
 const FONT_KEY = 'thockdown:reader-font'
 const EDITOR_FONT_KEY = 'thockdown:editor-font'
+const KEYBOARD_SHOWN_KEY = 'thockdown:keyboard-shown'
+const KEYBOARD_SHAPE_KEY = 'thockdown:keyboard-shape'
 const PAGED_KEY = 'thockdown:reader-paged'
 const SPEED_READING_KEY = 'thockdown:speed-reading'
 
@@ -115,6 +121,8 @@ let state: NotesState = {
   pageEdges: null,
   speedReading: false,
   speedRowWidth: getSpeedReadingSettings().rowWidth,
+  keyboardShown: load(KEYBOARD_SHOWN_KEY) === true,
+  keyboardShape: sanitizeKeyboardShape(load(KEYBOARD_SHAPE_KEY)),
   reading: [],
   openGroup: reopened?.group.key ?? (library.folders.length === 1 ? library.folders[0].uri : null),
   notice: null,
@@ -129,6 +137,8 @@ function publish(change: Partial<NotesState>): void {
   if (state.open?.id !== before.open?.id) store(OPEN_KEY, state.open?.id ?? null)
   if (state.font !== before.font) store(FONT_KEY, state.font)
   if (state.editorFont !== before.editorFont) store(EDITOR_FONT_KEY, state.editorFont)
+  if (state.keyboardShown !== before.keyboardShown) store(KEYBOARD_SHOWN_KEY, state.keyboardShown)
+  if (state.keyboardShape !== before.keyboardShape) store(KEYBOARD_SHAPE_KEY, state.keyboardShape)
   if (state.paged !== before.paged) store(PAGED_KEY, state.paged)
   for (const listener of listeners) listener()
 }
@@ -731,3 +741,5 @@ export function setPageEdges(pageEdges: PageEdges | null): void {
 export const setReaderFont = (change: Partial<ReaderFont>): void => publish({ font: { ...state.font, ...change } })
 
 export const setEditorFont = (change: Partial<EditorFont>): void => publish({ editorFont: { ...state.editorFont, ...change } })
+export const setKeyboardShown = (keyboardShown: boolean): void => publish({ keyboardShown })
+export const setKeyboardShape = (change: Partial<KeyboardShape>): void => publish({ keyboardShape: { ...state.keyboardShape, ...change } })

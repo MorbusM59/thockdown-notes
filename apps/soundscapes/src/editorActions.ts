@@ -110,13 +110,16 @@ function focusedText(): EditorText | null {
   return text
 }
 
-const pressUndoKey = (key: 'z' | 'y') => {
+const press = (key: string, modifiers?: Parameters<typeof pressKey>[2]) => {
   const text = focusedText()
-  if (text) pressKey(text.element, key, { ctrlKey: true })
+  if (text) pressKey(text.element, key, modifiers)
 }
 
-export const undo = (): void => pressUndoKey('z')
-export const redo = (): void => pressUndoKey('y')
+/** A key of the app's own keyboard, by its name in a `keydown`. */
+export const typeKey = (key: string): void => press(key)
+
+export const undo = (): void => press('z', { ctrlKey: true })
+export const redo = (): void => press('y', { ctrlKey: true })
 
 const clipboardEvent = (type: 'copy' | 'cut' | 'paste', data: DataTransfer) => new ClipboardEvent(type, { clipboardData: data, bubbles: true, cancelable: true })
 
