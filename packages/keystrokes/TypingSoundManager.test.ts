@@ -1,10 +1,16 @@
 import { describe, expect, it, vi } from 'vitest'
+import { NEUTRAL_KEYSTROKE_SOUND } from './keystrokeSounds'
+import type { KeystrokeOutput } from './keystrokeOutput'
+import type { KeystrokeVoice } from './keystrokeVoice'
+import { WebKeystrokeOutput } from './webKeystrokeOutput'
 import {
   TypingSoundManager,
   resolveKeyboardPanForCode,
   shouldSuppressPlainTypingSoundForInsertion,
   suppressNextPlainTypingSoundOnce,
 } from './TypingSoundManager'
+
+const silentOutput: KeystrokeOutput = { setEnabled: () => {}, wake: () => {}, setVolume: () => {}, setReverb: () => {}, play: () => {} }
 
 describe('typing sounds', () => {
   it('suppresses the plain key-hit when Enter inserts a newline', () => {
@@ -42,7 +48,7 @@ describe('typing sounds', () => {
   })
 
   it('uses the same explicit-pan intensity for +50 and -50', () => {
-    const manager = new TypingSoundManager() as unknown as {
+    const manager = new TypingSoundManager(silentOutput) as unknown as {
       spatialAmount: number
       resolveEffectivePan: (physicalKeyCode: string | undefined, explicitPan: number | undefined) => number
     }
@@ -107,7 +113,7 @@ describe('typing sounds', () => {
     plain.getChannelData(0).set([1, 2, 3])
     plain.getChannelData(1).set([4, 5, 6])
     const set = { plain: [plain], flipped: [], reversed: [], reversedFlipped: [] }
-    const manager = new TypingSoundManager() as unknown as {
+    const manager = new WebKeystrokeOutput() as unknown as {
       sampleBuffer: (buffers: typeof set, index: number, reverse: boolean, flip: boolean, target: typeof context) => FakeBuffer
     }
     const sidesOf = (buffer: FakeBuffer) => [0, 1].map((channel) => [...buffer.getChannelData(channel)])
@@ -132,26 +138,45 @@ describe('typing sounds', () => {
         made.push(fake)
         return fake
       }
-      const manager = new TypingSoundManager()
-      Object.assign(manager, {
+      const output = new WebKeystrokeOutput()
+      Object.assign(output, {
         enabled: true,
         loaded: true,
         masterGain: node(),
         audioContext: { state: 'running', currentTime: 0, createGain: node, createBufferSource: () => { const source = node(); sources.push(source); return source } },
         buffers: { bass: { plain: [{ duration: 0.018 }], flipped: [{ duration: 0.018 }], reversed: [], reversedFlipped: [] } },
       })
-      manager.setChannel('bass', { on: true, volume: 1, jitter: 0, pitch: 0 })
+      const strike = { channel: 'bass', sample: 0, reverse: false, flip: false, rate: 1, gain: 1 } as const
+      const voice: KeystrokeVoice = { pan: 0, strikes: [{ ...strike, delaySec: 0 }, { ...strike, delaySec: 0.01 }] }
       const voiceFrom = made.length
-      void manager.playRandomClick({ keyId: 'a', echo: { count: 1, delayMs: 10, decay: 0.5 } })
-      const voice = made.slice(voiceFrom)
+      void output.play(voice)
+      const nodes = made.slice(voiceFrom)
       expect(sources).toHaveLength(2)
       vi.advanceTimersByTime(10_000)
       sources[0].onended?.()
-      expect(voice.some((part) => part.disconnected)).toBe(false)
+      expect(nodes.some((part) => part.disconnected)).toBe(false)
       sources[1].onended?.()
-      expect(voice.every((part) => part.disconnected)).toBe(true)
+      expect(nodes.every((part) => part.disconnected)).toBe(true)
     } finally {
       vi.useRealTimers()
     }
+  })
+
+  it('works a press out from the settings, one strike per channel and repeat, and nothing while silent', () => {
+    const played: KeystrokeVoice[] = []
+    const manager = new TypingSoundManager({ ...silentOutput, play: (voice) => played.push(voice) })
+    manager.setSound({ ...NEUTRAL_KEYSTROKE_SOUND, pitch: 100, channels: { ...NEUTRAL_KEYSTROKE_SOUND.channels, bass: { on: true, volume: 1, jitter: 0, pitch: 0 } } })
+    manager.playRandomClick({ keyId: 'a' })
+    expect(played).toHaveLength(0)
+    manager.setTypingSoundEnabled(true)
+    manager.playRandomClick({ keyId: 'a', detune: 1200, gain: 0.5, pan: 1, echo: { count: 1, delayMs: 80, decay: 0.4 } })
+    expect(played).toHaveLength(1)
+    expect(played[0].pan).toBeCloseTo(0.5)
+    const [first, repeat] = played[0].strikes
+    expect(first).toMatchObject({ channel: 'bass', sample: 0, reverse: false, gain: 0.5, delaySec: 0 })
+    // An octave from the mix's pitch and one from the key's detune.
+    expect(first.rate).toBeCloseTo(4)
+    expect(repeat).toEqual({ ...first, gain: 0.2, delaySec: 0.08 })
+    expect(manager.voiceOf({ keyId: 'a' })?.strikes[0].flip).toBe(first.flip)
   })
 })

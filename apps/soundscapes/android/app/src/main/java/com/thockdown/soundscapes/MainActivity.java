@@ -134,10 +134,12 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(KeyboardPlugin.class);
         registerPlugin(ClipboardPlugin.class);
         registerPlugin(HapticsPlugin.class);
+        registerPlugin(KeySoundsPlugin.class);
         registerPlugin(LaunchPlugin.class);
         registerPlugin(DisplayPlugin.class);
         registerPlugin(AudioRoutePlugin.class);
         super.onCreate(savedInstanceState);
+        keySounds = (KeySoundsPlugin) getBridge().getPlugin("KeySounds").getInstance();
         // The music files, served to the page for the visualizer's beat analysis.
         getBridge().setWebViewClient(new MusicFileServer(getBridge()));
         // The page draws its own scrollbar (src/PageScrollbar.tsx), the only
@@ -179,6 +181,15 @@ public class MainActivity extends BridgeActivity {
     public boolean dispatchKeyEvent(android.view.KeyEvent event) {
         DeadKeys keys = deadKeys;
         return (keys != null && keys.take(event)) || super.dispatchKeyEvent(event);
+    }
+
+    /** Hears and feels a press on the thumb keyboard before the page has it. */
+    private KeySoundsPlugin keySounds;
+
+    @Override
+    public boolean dispatchTouchEvent(android.view.MotionEvent event) {
+        if (keySounds != null) keySounds.touched(event);
+        return super.dispatchTouchEvent(event);
     }
 
     /** The x n mode in effect now. */

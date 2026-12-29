@@ -393,15 +393,33 @@ connected keyboard switches between them.
   would cover up above it (`MobileEditor.tsx`).
 - ITS KEYS' SOUND AND FEEL (`src/thumbKeyboard/keyFeedback.ts`), set in the
   keyboard's own settings (`KeyboardSettings.tsx`). The sounds are the desktop's
-  Keystroke Sounds, whole (`packages/keystrokes`: presets, channels, mix and the
-  Web Audio engine), played by the page: the native output is rendered seconds
-  ahead. The page's sound cannot be sent to a chosen output, so the keys are
-  silent while any output other than the speaker or a cable is connected
-  (`AudioRoute`'s list), and the engine is suspended whenever the keyboard is
-  off the screen. It keeps 16 ms of sound ready: the browser's default, 4 ms, ran dry
-  on a phone. The vibration is `src/haptics.ts` over `HapticsPlugin.java`:
-  the motor's own short pulses where it has them, played as touch feedback, so
-  Android's setting for that can silence it.
+  Keystroke Sounds, whole (`packages/keystrokes`: presets, channels, mix, and the
+  `TypingSoundManager`, which works out each press's VOICE). What plays a voice is
+  a port (`keystrokeOutput.ts`): a browser plays it by Web Audio, the phone by an
+  engine of its own, `libkeysounds.so` (`cpp/keySoundEngine.cpp` renders the same
+  graph, held to the browser's by `keySoundEngine.test.ts`; `keySoundStream.cpp` is
+  its low-latency AAudio output). The page's own sound is heard some 65 ms after it
+  is asked for on Joe's phone, and the music's output is made seconds ahead.
+  - THE TOUCH IS ANDROID'S. `MainActivity.dispatchTouchEvent` hands every touch to
+    `KeySoundsPlugin.java` before the page has it, which plays the voice and the
+    vibration of the key it lands on (`ThumbBoard.java`, the same rule as
+    `keyAt`: both are held to `keyTouchCases.json`). The page says beforehand
+    where the keys stand and what each sounds like next (`nativeKeySounds.ts`),
+    and again after each press, Shift or change of settings. It types as ever,
+    and plays only Backspace's repeats itself.
+  - WHERE THEY ARE HEARD: where the music is if that is a cable, otherwise on the
+    phone's speaker, also while the music goes to Bluetooth or HDMI, where a
+    click would arrive late (`KeySounds.java`). They follow the media volume.
+  - HOW DEEP: the output starts one burst deep (4 ms on Joe's phone) and gets one more
+    each time it ran dry, for as long as the app runs. It is open only while the
+    keyboard is on screen, the app in front and a sound switched on.
+  - MEASURE IT with the dashboard's Debugging log "Keyboard sound", or
+    `adb logcat -s ThockdownKeys` once the keyboard was closed: milliseconds from
+    the touch to the player and to the speaker, for each press.
+
+  The vibration's settings are `src/haptics.ts`, the motor `Haptics.java`: its own
+  short pulses where it has them, played as touch feedback, so Android's setting
+  for that can silence it.
 - EDITING BY FINGER: a hold selects what a right click does on the desktop,
   word first, and the finger takes the selection with it from there
   (`packages/notes/editor/fingerSelection.ts`; before the hold is through, it

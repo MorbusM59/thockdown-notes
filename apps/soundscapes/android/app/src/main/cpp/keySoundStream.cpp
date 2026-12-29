@@ -1,0 +1,142 @@
+#include "keySoundStream.h"
+
+#include <android/log.h>
+#include <dlfcn.h>
+
+#include <algorithm>
+#include <cstdio>
+#include <thread>
+
+#define LOG(...) __android_log_print(ANDROID_LOG_INFO, "ThockdownKeys", __VA_ARGS__)
+
+namespace {
+constexpr int32_t MOST_BURSTS = 8;
+}
+
+aaudio_data_callback_result_t KeySoundStream::onData(AAudioStream* stream, void* self, void* out, int32_t frames) {
+    auto& keys = *static_cast<KeySoundStream*>(self);
+    const int64_t written = AAudioStream_getFramesWritten(stream);
+    keys.streamStart.store(keys.engine.framesRendered() - written, std::memory_order_relaxed);
+    keys.engine.render(static_cast<float*>(out), frames);
+
+    // A stream may run dry while it starts, which says nothing about how deep it has to be.
+    const int32_t underruns = AAudioStream_getXRunCount(stream);
+    if (underruns != keys.underrunsSeen) {
+        keys.underrunsSeen = underruns;
+        const int32_t bursts = keys.depth.load(std::memory_order_relaxed);
+        if (written >= keys.settledFrom && bursts < MOST_BURSTS) {
+            keys.depth.store(bursts + 1, std::memory_order_relaxed);
+            AAudioStream_setBufferSizeInFrames(stream, (bursts + 1) * AAudioStream_getFramesPerBurst(stream));
+        }
+    }
+    return AAUDIO_CALLBACK_RESULT_CONTINUE;
+}
+
+void KeySoundStream::onError(AAudioStream* failed, void* self, aaudio_result_t error) {
+    // The device went away. A stream may not be closed from its own callback.
+    std::thread([failed, error, keys = static_cast<KeySoundStream*>(self)] {
+        std::lock_guard<std::mutex> lock(keys->streamLock);
+        if (keys->stream != failed) return;
+        LOG("lost: %s", AAudio_convertResultToText(error));
+        keys->closeLocked();
+        // Fails where the device itself is gone: KeySounds names the next.
+        keys->openLocked(keys->device);
+    }).detach();
+}
+
+void KeySoundStream::open(int32_t id) {
+    std::lock_guard<std::mutex> lock(streamLock);
+    if (stream != nullptr && device == id) return;
+    closeLocked();
+    openLocked(id);
+}
+
+void KeySoundStream::close() {
+    std::lock_guard<std::mutex> lock(streamLock);
+    closeLocked();
+}
+
+void KeySoundStream::closeLocked() {
+    if (stream == nullptr) return;
+    LOG("closed after %d underruns, %d bursts deep\n%s", AAudioStream_getXRunCount(stream), depth.load(), takePressesLocked().c_str());
+    AAudioStream_requestStop(stream);
+    AAudioStream_close(stream);
+    stream = nullptr;
+}
+
+void KeySoundStream::openLocked(int32_t id) {
+    device = id;
+    AAudioStreamBuilder* builder = nullptr;
+    lastError = AAudio_createStreamBuilder(&builder);
+    if (lastError != AAUDIO_OK) return;
+    AAudioStreamBuilder_setDirection(builder, AAUDIO_DIRECTION_OUTPUT);
+    AAudioStreamBuilder_setPerformanceMode(builder, AAUDIO_PERFORMANCE_MODE_LOW_LATENCY);
+    // Past Android's mixer where the phone allows it; shared, which is what it falls back to, elsewhere.
+    AAudioStreamBuilder_setSharingMode(builder, AAUDIO_SHARING_MODE_EXCLUSIVE);
+    AAudioStreamBuilder_setDeviceId(builder, id);
+    AAudioStreamBuilder_setSampleRate(builder, sampleRate);
+    AAudioStreamBuilder_setChannelCount(builder, 2);
+    AAudioStreamBuilder_setFormat(builder, AAUDIO_FORMAT_PCM_FLOAT);
+    AAudioStreamBuilder_setDataCallback(builder, onData, this);
+    AAudioStreamBuilder_setErrorCallback(builder, onError, this);
+    AAudioStream* opened = nullptr;
+    lastError = AAudioStreamBuilder_openStream(builder, &opened);
+    AAudioStreamBuilder_delete(builder);
+    if (lastError != AAUDIO_OK) {
+        LOG("not opened: %s", AAudio_convertResultToText(lastError));
+        return;
+    }
+    underrunsSeen = 0;
+    settledFrom = sampleRate;
+    AAudioStream_setBufferSizeInFrames(opened, depth.load() * AAudioStream_getFramesPerBurst(opened));
+    stream = opened;
+    lastError = AAudioStream_requestStart(opened);
+    if (lastError != AAUDIO_OK) closeLocked();
+    LOG("opened: %s", describeLocked().c_str());
+}
+
+std::string KeySoundStream::describe() {
+    std::lock_guard<std::mutex> lock(streamLock);
+    return describeLocked();
+}
+
+std::string KeySoundStream::describeLocked() {
+    if (stream == nullptr) return lastError == AAUDIO_OK ? "closed" : AAudio_convertResultToText(lastError);
+    // Not among the functions an app is offered, but there wherever such a stream is.
+    using IsMMap = bool (*)(AAudioStream*);
+    static const IsMMap isMMap = reinterpret_cast<IsMMap>(dlsym(RTLD_DEFAULT, "AAudioStream_isMMapUsed"));
+    char text[256];
+    std::snprintf(text, sizeof text, "device %d, %s, %s, %s, burst %d, buffer %d, %d Hz, %d underruns",
+        AAudioStream_getDeviceId(stream),
+        isMMap == nullptr ? "direct unknown" : isMMap(stream) ? "direct" : "mixed by Android",
+        AAudioStream_getSharingMode(stream) == AAUDIO_SHARING_MODE_EXCLUSIVE ? "exclusive" : "shared",
+        AAudioStream_getPerformanceMode(stream) == AAUDIO_PERFORMANCE_MODE_LOW_LATENCY ? "low latency" : "NOT low latency",
+        AAudioStream_getFramesPerBurst(stream), AAudioStream_getBufferSizeInFrames(stream),
+        AAudioStream_getSampleRate(stream), AAudioStream_getXRunCount(stream));
+    return text;
+}
+
+std::string KeySoundStream::takePresses() {
+    std::lock_guard<std::mutex> lock(streamLock);
+    return takePressesLocked();
+}
+
+std::string KeySoundStream::takePressesLocked() {
+    std::string lines;
+    int64_t frame = 0, nanos = 0;
+    const bool timed = stream != nullptr && AAudioStream_getTimestamp(stream, CLOCK_MONOTONIC, &frame, &nanos) == AAUDIO_OK;
+    KeyVoiceStart start;
+    while (engine.takeStart(&start)) {
+        char line[96];
+        const double handed = double(start.playedNanos - start.pressedNanos) / 1e6;
+        if (timed) {
+            const int64_t at = start.frame - streamStart.load(std::memory_order_relaxed);
+            const double heard = (double(nanos - start.pressedNanos) + double(at - frame) * 1e9 / sampleRate) / 1e6;
+            std::snprintf(line, sizeof line, "touch, player %.1f ms, heard %.1f ms\n", handed, heard);
+        } else {
+            std::snprintf(line, sizeof line, "touch, player %.1f ms, not heard\n", handed);
+        }
+        lines += line;
+    }
+    return lines;
+}

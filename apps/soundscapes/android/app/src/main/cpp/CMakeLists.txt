@@ -1,8 +1,16 @@
+cmake_minimum_required(VERSION 3.22.1)
+project(thockdown C CXX)
+
+# libkeysounds.so: the keystroke sounds' player. dev.ps1 builds the same files with the NDK's compiler alone.
+add_library(keysounds SHARED keySoundEngine.cpp keySoundStream.cpp keySoundsJni.cpp)
+target_compile_features(keysounds PRIVATE cxx_std_17)
+target_compile_options(keysounds PRIVATE -O2 -Wall)
+target_link_libraries(keysounds aaudio log)
+target_link_options(keysounds PRIVATE -Wl,-z,max-page-size=16384)
+
 # libsongfallback.so: songFallback.c over the app's own FFmpeg build
 # (apps/soundscapes/android/ffmpeg/buildFfmpeg.sh, which must have run for
 # this ABI first).
-cmake_minimum_required(VERSION 3.22.1)
-project(songfallback C)
 
 set(FFMPEG ${CMAKE_CURRENT_SOURCE_DIR}/../../../../ffmpeg/out/${ANDROID_ABI})
 if(NOT EXISTS ${FFMPEG}/lib/libavformat.a)
