@@ -19,8 +19,8 @@ import android.os.VibratorManager;
  * own short pulses (composition primitives, Android 11 and later), which take
  * a strength; without them it is one pulse of a length and an amplitude; and
  * a motor that knows only on and off is given a longer pulse for a stronger
- * tap. All are played as touch feedback, so Android's own setting for that
- * applies: turned off there, nothing is felt here.
+ * tap. The app has a strength of its own for them, so they are not played as
+ * touch feedback: Android's switch for that would silence them unseen.
  *
  * Asking for one waits for Android's own service, which may be busy, so it is
  * done on a thread of its own: whoever plays a tap waits for nothing.
@@ -68,10 +68,10 @@ final class Haptics {
 
     private void vibrate(VibrationEffect effect) {
         if (Build.VERSION.SDK_INT >= 33) {
-            vibrator.vibrate(effect, VibrationAttributes.createForUsage(VibrationAttributes.USAGE_TOUCH));
+            vibrator.vibrate(effect, VibrationAttributes.createForUsage(VibrationAttributes.USAGE_MEDIA));
         } else {
             vibrator.vibrate(effect, new AudioAttributes.Builder()
-                .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
+                .setUsage(AudioAttributes.USAGE_GAME)
                 .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
                 .build());
         }
