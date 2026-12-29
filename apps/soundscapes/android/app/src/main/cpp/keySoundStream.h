@@ -13,11 +13,12 @@
 #include <mutex>
 #include <string>
 
+#include "keySoundDepth.h"
 #include "keySoundEngine.h"
 
 class KeySoundStream {
 public:
-    explicit KeySoundStream(int32_t sampleRate) : engine(sampleRate), sampleRate(sampleRate) {}
+    explicit KeySoundStream(int32_t sampleRate) : engine(sampleRate), sampleRate(sampleRate), depth(sampleRate) {}
 
     KeySoundEngine engine;
 
@@ -45,8 +46,9 @@ private:
 
     /** The engine's frame that is the stream's frame 0. */
     std::atomic<int64_t> streamStart{0};
-    /** Bursts kept in the device's buffer: one more each time it ran dry, kept for the streams to come. */
-    std::atomic<int32_t> depth{1};
+    /** Kept for the streams to come. */
+    KeySoundDepth depth;
     int32_t underrunsSeen = 0;
-    int64_t settledFrom = 0;
+    /** Whether the last frames handed over could be heard. */
+    bool sounding = false;
 };

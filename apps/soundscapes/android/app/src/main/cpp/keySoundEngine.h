@@ -100,7 +100,8 @@ private:
     std::atomic<uint32_t> written{0};
     std::atomic<uint32_t> read{0};
 
-    KeyVoiceStart starts[RING];
+    static constexpr uint32_t STARTS = 256;
+    KeyVoiceStart starts[STARTS];
     std::atomic<uint32_t> startsWritten{0};
     std::atomic<uint32_t> startsRead{0};
 

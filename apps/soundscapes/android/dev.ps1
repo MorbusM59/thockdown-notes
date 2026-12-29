@@ -29,7 +29,7 @@ function Import-SoundkeeperDecoder([string]$Apk) {
 # The keystroke sounds' player, as src/main/cpp/CMakeLists.txt builds it, with nothing but the NDK's compiler.
 function Build-KeySounds([string]$Sdk) {
     $sources = 'keySoundEngine.cpp','keySoundStream.cpp','keySoundsJni.cpp' | ForEach-Object { "app/src/main/cpp/$_" }
-    $newest = (Get-Item ($sources + 'app/src/main/cpp/keySoundEngine.h' + 'app/src/main/cpp/keySoundStream.h') | Measure-Object LastWriteTimeUtc -Maximum).Maximum
+    $newest = (Get-Item 'app/src/main/cpp/keySound*' | Measure-Object LastWriteTimeUtc -Maximum).Maximum
     $targets = [ordered]@{ 'arm64-v8a' = 'aarch64-linux-android26'; 'armeabi-v7a' = 'armv7a-linux-androideabi26'; 'x86_64' = 'x86_64-linux-android26' }
     foreach ($abi in $targets.Keys) {
         $library = ".dev/keysounds/$abi/libkeysounds.so"

@@ -46,6 +46,7 @@ let page: Page
 beforeAll(async () => {
   if (!COMPILER) return
   folder = mkdtempSync(join(tmpdir(), 'key-sounds-'))
+  execFileSync(COMPILER, ['-std=c++17', '-O2', '-o', join(folder, 'depth'), `${CPP}/host/keySoundDepth.cpp`])
   execFileSync(COMPILER, ['-std=c++17', '-O2', '-o', join(folder, 'render'), `${CPP}/host/keySoundRender.cpp`, `${CPP}/keySoundEngine.cpp`])
   server = await createServer({ configFile: `${ROOT}apps/soundscapes/vite.config.ts`, logLevel: 'silent', server: { port: 0, strictPort: false } })
   await server.listen()
@@ -129,4 +130,20 @@ it.skipIf(!COMPILER)('sounds the same whatever the device asks for at a time, an
   expect(difference(whole, native(mix, 97))).toBeLessThan(-120)
   const loud = native({ ...mix, volume: 40 }, 192)
   expect(loud.reduce((peak, value) => Math.max(peak, Math.abs(value)), 0)).toBeLessThanOrEqual(1)
+})
+
+it.skipIf(!COMPILER)('keeps the output as shallow as it holds, and never deeper for one gap', () => {
+  const depths = (needed: number, seconds: number, dryEvery: number, soundEvery: number) =>
+    execFileSync(join(folder, 'depth'), [needed, seconds, dryEvery, soundEvery].map(String), { encoding: 'utf8' }).trim().split('\n').map(Number)
+  const typing = 200
+  // Finds what the phone needs and hardly ever tries less.
+  const found = depths(3, 1200, 0, typing)
+  expect(Math.max(...found)).toBe(3)
+  expect(found.slice(-600).filter((depth) => depth !== 3).length).toBeLessThan(5)
+  // A phone that stalls every half minute whatever the depth stays shallow.
+  const stalling = depths(1, 1200, 30, 100)
+  expect(Math.max(...stalling)).toBe(2)
+  expect(stalling.filter((depth) => depth !== 1).length).toBeLessThan(120)
+  // Nothing is heard of an output running dry in silence.
+  expect(Math.max(...depths(8, 60, 0, 0))).toBe(1)
 })

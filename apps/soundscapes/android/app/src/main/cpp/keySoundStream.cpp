@@ -10,7 +10,17 @@
 #define LOG(...) __android_log_print(ANDROID_LOG_INFO, "ThockdownKeys", __VA_ARGS__)
 
 namespace {
-constexpr int32_t MOST_BURSTS = 8;
+/** -60 dB: a gap in anything quieter is not heard. */
+constexpr float AUDIBLE = 0.001f;
+
+bool audible(const float* out, int32_t samples) {
+    return std::any_of(out, out + samples, [](float value) { return value > AUDIBLE || value < -AUDIBLE; });
+}
+
+/** One entry each: Android cuts a long one off. */
+void logLines(const std::string& lines) {
+    for (size_t from = 0, to; (to = lines.find('\n', from)) != std::string::npos; from = to + 1) LOG("%s", lines.substr(from, to - from).c_str());
+}
 }
 
 aaudio_data_callback_result_t KeySoundStream::onData(AAudioStream* stream, void* self, void* out, int32_t frames) {
@@ -19,16 +29,14 @@ aaudio_data_callback_result_t KeySoundStream::onData(AAudioStream* stream, void*
     keys.streamStart.store(keys.engine.framesRendered() - written, std::memory_order_relaxed);
     keys.engine.render(static_cast<float*>(out), frames);
 
-    // A stream may run dry while it starts, which says nothing about how deep it has to be.
+    // What ran dry is what was handed over before.
     const int32_t underruns = AAudioStream_getXRunCount(stream);
-    if (underruns != keys.underrunsSeen) {
-        keys.underrunsSeen = underruns;
-        const int32_t bursts = keys.depth.load(std::memory_order_relaxed);
-        if (written >= keys.settledFrom && bursts < MOST_BURSTS) {
-            keys.depth.store(bursts + 1, std::memory_order_relaxed);
-            AAudioStream_setBufferSizeInFrames(stream, (bursts + 1) * AAudioStream_getFramesPerBurst(stream));
-        }
+    const bool ranDry = underruns != keys.underrunsSeen;
+    keys.underrunsSeen = underruns;
+    if (keys.depth.played(written, frames, ranDry, keys.sounding)) {
+        AAudioStream_setBufferSizeInFrames(stream, keys.depth.bursts() * AAudioStream_getFramesPerBurst(stream));
     }
+    keys.sounding = audible(static_cast<float*>(out), 2 * frames);
     return AAUDIO_CALLBACK_RESULT_CONTINUE;
 }
 
@@ -58,13 +66,19 @@ void KeySoundStream::close() {
 
 void KeySoundStream::closeLocked() {
     if (stream == nullptr) return;
-    LOG("closed after %d underruns, %d bursts deep\n%s", AAudioStream_getXRunCount(stream), depth.load(), takePressesLocked().c_str());
+    const std::string presses = takePressesLocked();
+    const int32_t underruns = AAudioStream_getXRunCount(stream);
     AAudioStream_requestStop(stream);
     // Its last callback may still be running, and the next stream renders the same engine.
     aaudio_stream_state_t state = AAUDIO_STREAM_STATE_UNINITIALIZED;
     AAudioStream_waitForStateChange(stream, AAUDIO_STREAM_STATE_STOPPING, &state, 500'000'000);
     AAudioStream_close(stream);
     stream = nullptr;
+    LOG("closed after %d underruns, %d of them in silence, %d bursts deep", underruns, depth.dryInSilence(), depth.bursts());
+    for (int32_t i = 0; i < depth.changeCount(); i++) {
+        LOG("%d bursts from %.1f s", depth.changes()[i].bursts, double(depth.changes()[i].frame) / sampleRate);
+    }
+    logLines(presses);
 }
 
 void KeySoundStream::openLocked(int32_t id) {
@@ -92,8 +106,9 @@ void KeySoundStream::openLocked(int32_t id) {
     // What a stream that ended was still playing is not heard by the next, nor a press made while there was none.
     engine.silence();
     underrunsSeen = 0;
-    settledFrom = sampleRate;
-    AAudioStream_setBufferSizeInFrames(opened, depth.load() * AAudioStream_getFramesPerBurst(opened));
+    sounding = false;
+    depth.open();
+    AAudioStream_setBufferSizeInFrames(opened, depth.bursts() * AAudioStream_getFramesPerBurst(opened));
     stream = opened;
     lastError = AAudioStream_requestStart(opened);
     if (lastError != AAUDIO_OK) closeLocked();

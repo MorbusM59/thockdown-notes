@@ -410,8 +410,9 @@ connected keyboard switches between them.
   - WHERE THEY ARE HEARD: where the music is if that is a cable, otherwise on the
     phone's speaker, also while the music goes to Bluetooth or HDMI, where a
     click would arrive late (`KeySounds.java`). They follow the media volume.
-  - HOW DEEP: the output starts one burst deep (4 ms on Joe's phone) and gets one more
-    each time it ran dry, for as long as the app runs. It is open only while the
+  - HOW DEEP (`cpp/keySoundDepth.h`): the output starts one burst deep (4 ms on Joe's
+    phone), gets one more where it ran dry in the middle of a sound, and gives it back
+    once it has held for a while. It is open only while the
     keyboard is on screen, the app in front and a sound switched on.
   - MEASURE IT with the dashboard's Debugging log "Keyboard sound", or
     `adb logcat -s ThockdownKeys` once the keyboard was closed: milliseconds from
