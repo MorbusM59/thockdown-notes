@@ -3,8 +3,8 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
-#include <complex>
 #include <cstring>
+#include <iterator>
 
 namespace {
 
@@ -40,61 +40,210 @@ std::vector<float> resampled(const float* stereo, int32_t frames, int32_t from, 
     return out;
 }
 
-/** A complex FFT of a fixed power of two, in place. */
-class Fft {
+/**
+ * One stretch of a long response, convolved in blocks of N: the `parts` blocks
+ * of it that begin 2N in. What a block of input adds is first heard a whole
+ * block after it ended, and the work for it is done over that block in even
+ * steps, so no callback has much more to do than another.
+ *
+ * Left and right go through one complex transform (left + i right); each side
+ * has a response of its own, so the spectrum is taken apart into the two.
+ */
+class Stretch {
 public:
-    explicit Fft(int size) : size(size), twiddles(size / 2), swaps(size) {
-        for (int i = 0; i < size / 2; i++) twiddles[i] = {float(std::cos(2 * PI * i / size)), float(-std::sin(2 * PI * i / size))};
-        for (int i = 1, j = 0; i < size; i++) {
-            int bit = size >> 1;
+    /** Frames between two rounds of work. */
+    static constexpr int SHARE = 16;
+
+    /** `response` is the whole of it, left and right. */
+    Stretch(int n, int parts, const std::vector<float> (&response)[2])
+        : n(n), bins(n + 1), parts(parts), swaps(2 * n), turnRe(2 * n), turnIm(2 * n), re(2 * n), im(2 * n) {
+        for (; 1 << stages < 2 * n; stages++);
+        for (int i = 1, j = 0; i < 2 * n; i++) {
+            int bit = n;
             for (; j & bit; bit >>= 1) j ^= bit;
             j ^= bit;
             swaps[i] = j;
         }
+        // Each stage's own, one after the other: 1, 2, 4 .. n of them.
+        for (int half = 1; half <= n; half *= 2) for (int k = 0; k < half; k++) {
+            turnRe[half + k] = float(std::cos(PI * k / half));
+            turnIm[half + k] = float(-std::sin(PI * k / half));
+        }
+        for (auto* spectra : {&room, &past}) for (int s = 0; s < 2; s++) {
+            spectra->re[s].resize(size_t(parts) * bins);
+            spectra->im[s].resize(size_t(parts) * bins);
+        }
+        for (int s = 0; s < 2; s++) {
+            sumRe[s].resize(bins);
+            sumIm[s].resize(bins);
+            tail[s].resize(n);
+            input[s].resize(2 * n);
+        }
+        const auto at = [&](int s, size_t i) { return i < response[s].size() ? response[s][i] / float(2 * n) : 0.f; };
+        for (int part = 0; part < parts; part++) {
+            std::fill(re.begin(), re.end(), 0.f);
+            std::fill(im.begin(), im.end(), 0.f);
+            for (int i = 0; i < n; i++) {
+                re[swaps[i]] = at(0, size_t(part + 2) * n + i);
+                im[swaps[i]] = at(1, size_t(part + 2) * n + i);
+            }
+            for (int stage = 0; stage < stages; stage++) transform(stage);
+            takeApart(room, part);
+        }
+        silence();
     }
 
-    void forward(std::complex<float>* x) const {
-        for (int i = 1; i < size; i++) if (i < swaps[i]) std::swap(x[i], x[swaps[i]]);
-        for (int length = 2; length <= size; length <<= 1) {
-            const int half = length / 2, stride = size / length;
-            for (int start = 0; start < size; start += length) {
-                for (int k = 0; k < half; k++) {
-                    const std::complex<float> w = twiddles[k * stride];
-                    const std::complex<float> b = x[start + k + half];
-                    const std::complex<float> turned{b.real() * w.real() - b.imag() * w.imag(), b.real() * w.imag() + b.imag() * w.real()};
-                    const std::complex<float> a = x[start + k];
-                    x[start + k] = a + turned;
-                    x[start + k + half] = a - turned;
-                }
+    /** One frame in; what is due of the frames before is added to `wet`. */
+    void push(float left, float right, float* wet) {
+        input[0][half + at] = left;
+        input[1][half + at] = right;
+        wet[0] += tail[0][at];
+        wet[1] += tail[1][at];
+        if (++at % SHARE == 0) work(int(int64_t(steps()) * at / n));
+        if (at == n) turnOver();
+    }
+
+    void silence() {
+        for (int s = 0; s < 2; s++) {
+            for (auto* values : {&past.re[s], &past.im[s], &sumRe[s], &sumIm[s], &tail[s], &input[s]}) std::fill(values->begin(), values->end(), 0.f);
+        }
+        std::fill(re.begin(), re.end(), 0.f);
+        std::fill(im.begin(), im.end(), 0.f);
+        at = half = done = 0;
+    }
+
+private:
+    /** `parts` spectra of two real signals each, one after the other. */
+    struct Spectra { std::vector<float> re[2], im[2]; };
+
+    const int n, bins, parts;
+    int stages = 0;
+    std::vector<int> swaps;
+    std::vector<float> turnRe, turnIm;
+    Spectra room;
+    /** The input's spectra, a ring. */
+    Spectra past;
+    int newest = 0;
+    std::vector<float> re, im;
+    std::vector<float> sumRe[2], sumIm[2];
+    std::vector<float> tail[2];
+    /** The block coming in and the one before it, taking turns; `half` is where the one coming in starts. */
+    std::vector<float> input[2];
+    int half = 0, at = 0;
+    /** Of the work on the block before, `steps` in all: there, taken apart, every part of the room, put together, back. */
+    int done = 0;
+
+    int steps() const { return stages + 1 + parts + 1 + stages; }
+
+    void work(int end) {
+        for (; done < end; done++) {
+            int step = done;
+            if (step < stages) { transform(step); continue; }
+            step -= stages;
+            if (step == 0) { newest = (newest + parts - 1) % parts; takeApart(past, newest); continue; }
+            step -= 1;
+            if (step < parts) { add(step, (newest + step) % parts); continue; }
+            step -= parts;
+            if (step == 0) { putTogether(); continue; }
+            transform(step - 1);
+        }
+    }
+
+    /** The block is full: its tail becomes the one heard, and what came in the one worked on. */
+    void turnOver() {
+        for (int i = 0; i < n; i++) {
+            tail[0][i] = re[n + i];
+            tail[1][i] = -im[n + i];
+        }
+        const int before = n - half;
+        for (int i = 0; i < n; i++) {
+            re[swaps[i]] = input[0][before + i];
+            im[swaps[i]] = input[1][before + i];
+            re[swaps[n + i]] = input[0][half + i];
+            im[swaps[n + i]] = input[1][half + i];
+        }
+        half = before;
+        at = done = 0;
+    }
+
+    /** One stage of the transform of `re` and `im`, which start out in the order of `swaps`. */
+    void transform(int stage) {
+        const int width = 1 << stage;
+        const float* __restrict wr = &turnRe[width];
+        const float* __restrict wi = &turnIm[width];
+        for (int start = 0; start < 2 * n; start += 2 * width) {
+            float* __restrict ar = &re[start];
+            float* __restrict ai = &im[start];
+            float* __restrict br = &re[start + width];
+            float* __restrict bi = &im[start + width];
+            for (int k = 0; k < width; k++) {
+                const float r = br[k] * wr[k] - bi[k] * wi[k], i = br[k] * wi[k] + bi[k] * wr[k];
+                br[k] = ar[k] - r;
+                bi[k] = ai[k] - i;
+                ar[k] += r;
+                ai[k] += i;
             }
         }
     }
 
-private:
-    const int size;
-    std::vector<std::complex<float>> twiddles;
-    std::vector<int> swaps;
+    /** X = L + iR, so L(k) = (X(k) + X*(-k)) / 2 and iR(k) = (X(k) - X*(-k)) / 2. */
+    void takeApart(Spectra& to, int part) {
+        const size_t from = size_t(part) * bins;
+        for (int k = 0; k < bins; k++) {
+            const int mirror = (2 * n - k) & (2 * n - 1);
+            to.re[0][from + k] = (re[k] + re[mirror]) * 0.5f;
+            to.im[0][from + k] = (im[k] - im[mirror]) * 0.5f;
+            to.re[1][from + k] = (im[k] + im[mirror]) * 0.5f;
+            to.im[1][from + k] = (re[mirror] - re[k]) * 0.5f;
+        }
+    }
+
+    void add(int part, int block) {
+        for (int s = 0; s < 2; s++) {
+            const float* __restrict xr = &past.re[s][size_t(block) * bins];
+            const float* __restrict xi = &past.im[s][size_t(block) * bins];
+            const float* __restrict hr = &room.re[s][size_t(part) * bins];
+            const float* __restrict hi = &room.im[s][size_t(part) * bins];
+            float* __restrict toRe = sumRe[s].data();
+            float* __restrict toIm = sumIm[s].data();
+            for (int k = 0; k < bins; k++) {
+                toRe[k] += xr[k] * hr[k] - xi[k] * hi[k];
+                toIm[k] += xr[k] * hi[k] + xi[k] * hr[k];
+            }
+        }
+    }
+
+    /** Back into one signal, conjugated: the forward transform of that is the inverse's conjugate. Its scale is in the room's spectra. */
+    void putTogether() {
+        for (int k = 0; k < bins; k++) {
+            const float lr = sumRe[0][k], li = sumIm[0][k], rr = sumRe[1][k], ri = sumIm[1][k];
+            re[swaps[k]] = lr - ri;
+            im[swaps[k]] = -(li + rr);
+            if (k > 0 && k < n) {
+                re[swaps[2 * n - k]] = lr + ri;
+                im[swaps[2 * n - k]] = li - rr;
+            }
+        }
+        for (int s = 0; s < 2; s++) {
+            std::fill(sumRe[s].begin(), sumRe[s].end(), 0.f);
+            std::fill(sumIm[s].begin(), sumIm[s].end(), 0.f);
+        }
+    }
 };
 
 } // namespace
 
 /**
  * The reverb send: the room's impulse response convolved with what is sent
- * in, then a lowpass. Nothing is delayed: the response's first BLOCK samples
- * are applied sample by sample, the rest in the frequency domain, a block at a
- * time, each block of it needing only input that is a whole block old.
- *
- * Left and right are one complex signal (left + i right). Each side has a
- * response of its own, so a product is taken apart into its two sides.
+ * in, then a lowpass. Nothing is delayed: the response's first HEAD samples
+ * are applied sample by sample, the rest in stretches of ever longer blocks,
+ * which cost ever less for their length.
  */
 class KeyReverb {
 public:
-    static constexpr int BLOCK = 256;
-
     const float strength;
 
-    KeyReverb(int32_t sampleRate, float strength, float space)
-        : strength(strength), fft(2 * BLOCK), input(2 * BLOCK), work(2 * BLOCK), tail(BLOCK) {
+    KeyReverb(int32_t sampleRate, float strength, float space) : strength(strength) {
         if (strength <= 0) return;
         setLowpass(sampleRate, space);
         // The room of webKeystrokeOutput.ts's createReverbImpulseResponse.
@@ -122,21 +271,14 @@ public:
 
         for (int s = 0; s < 2; s++) {
             // Backwards, so that it runs along the input's past.
-            for (int i = 0; i < BLOCK; i++) head[s][BLOCK - 1 - i] = i < length ? response[s][i] : 0;
+            for (int i = 0; i < HEAD; i++) head[s][HEAD - 1 - i] = i < length ? response[s][i] : 0;
         }
-        parts = std::max(0, (length + BLOCK - 1) / BLOCK - 1);
-        spectra.resize(size_t(parts));
-        past.resize(size_t(parts));
-        for (int part = 0; part < parts; part++) {
-            std::fill(work.begin(), work.end(), std::complex<float>());
-            for (int i = 0; i < BLOCK; i++) {
-                const int32_t at = (part + 1) * BLOCK + i;
-                if (at < length) work[i] = std::complex<float>(response[0][at], response[1][at]) / float(2 * BLOCK);
-            }
-            spectra[part] = spectrumOfWork();
-        }
-        for (auto& side : history) side.assign(2 * BLOCK, 0);
-        quietAfter = length + BLOCK + sampleRate / 10;
+        // Each takes over where the one before ends, which is two of its own blocks in.
+        constexpr int FIRST = HEAD / 2, LAST = FIRST * 64;
+        for (int n = FIRST; n < LAST; n *= 8) stretches.emplace_back(n, 14, response);
+        stretches.emplace_back(LAST, std::max(1, (length + LAST - 1) / LAST - 2), response);
+        // Until nothing but zeros is left in any of them.
+        quietAfter = length + 4 * LAST;
         quietFor = quietAfter;
     }
 
@@ -145,129 +287,55 @@ public:
         for (int32_t i = 0; i < frames; i++) {
             const float left = send[2 * i], right = send[2 * i + 1];
             if (left != 0 || right != 0) quietFor = 0;
-            else if (quietFor >= quietAfter) continue;
+            else if (quietFor >= quietAfter) return settle(send + 2 * i, out + 2 * i, frames - i);
             else quietFor++;
 
-            // Written twice, a block apart, so the last BLOCK samples always lie in one piece.
-            history[0][at] = history[0][at + BLOCK] = left;
-            history[1][at] = history[1][at + BLOCK] = right;
-            input[BLOCK + at] = {left, right};
-            float wet[2];
-            for (int s = 0; s < 2; s++) {
-                const float* from = &history[s][at + 1];
-                float sum = 0;
-                for (int k = 0; k < BLOCK; k++) sum += from[k] * head[s][k];
-                wet[s] = sum + (s == 0 ? tail[at].real() : tail[at].imag());
-            }
+            // Written twice, HEAD apart, so the last HEAD samples always lie in one piece.
+            history[0][at] = history[0][at + HEAD] = left;
+            history[1][at] = history[1][at + HEAD] = right;
+            float wet[2] = {along(&history[0][at + 1], head[0]), along(&history[1][at + 1], head[1])};
+            for (Stretch& stretch : stretches) stretch.push(left, right, wet);
             for (int s = 0; s < 2; s++) out[2 * i + s] += lowpassed(s, wet[s]) * strength;
-            settled = false;
-            at++;
-            // The next tail in even shares, for a callback may have to be done within 2 ms.
-            if (at % SHARE == 0) addParts(1 + int64_t(parts - 1) * at / BLOCK);
-            if (at == BLOCK) {
-                at = 0;
-                nextTail();
-            }
+            at = (at + 1) % HEAD;
         }
-        if (quietFor >= quietAfter && !settled) silence();
     }
 
-    /** As if nothing had ever been sent in: what is left in the filters after a tail is nothing, and must not be computed with as denormals. */
+    /** As if nothing had ever been sent in. */
     void silence() {
-        settled = true;
         quietFor = quietAfter;
         at = 0;
-        partsAdded = 1;
-        for (auto& side : history) std::fill(side.begin(), side.end(), 0.f);
-        for (auto* values : {&input, &tail}) std::fill(values->begin(), values->end(), std::complex<float>());
-        std::fill(past.begin(), past.end(), Spectra());
-        sum = Spectra();
+        for (auto& side : history) std::fill(std::begin(side), std::end(side), 0.f);
+        for (Stretch& stretch : stretches) stretch.silence();
         for (int s = 0; s < 2; s++) z1[s] = z2[s] = 0;
     }
 
 private:
-    static constexpr int SHARE = 16;
-    static constexpr int BINS = BLOCK + 1;
+    static constexpr int HEAD = 128;
 
-    /** The spectra of two real signals, left and right: half of each says all, and side by side they are quick to multiply. */
-    struct Spectra { float real[2][BINS] = {}, imag[2][BINS] = {}; };
-
-    const Fft fft;
-    int parts = 0;
-    std::vector<Spectra> spectra;
-    /** The input's spectra, a ring of `parts`. */
-    std::vector<Spectra> past;
-    int newest = 0;
-    float head[2][BLOCK] = {};
-    std::vector<float> history[2];
-    std::vector<std::complex<float>> input;
-    std::vector<std::complex<float>> work;
-    /** The spectrum of the tail to come, and how many parts of the room are in it: all but the first need only blocks that are over. */
-    Spectra sum;
-    int partsAdded = 1;
-    std::vector<std::complex<float>> tail;
+    float head[2][HEAD] = {};
+    float history[2][2 * HEAD] = {};
     int at = 0;
+    std::vector<Stretch> stretches;
     int32_t quietAfter = 0, quietFor = 0;
-    bool settled = true;
 
     double b0 = 1, b1 = 0, b2 = 0, a1 = 0, a2 = 0;
     double z1[2] = {}, z2[2] = {};
 
-    /** What the room's parts up to `end` make of the blocks before the one now coming in. */
-    void addParts(int64_t end) {
-        for (; partsAdded < end; partsAdded++) addPart(partsAdded, (newest + partsAdded - 1) % parts);
-    }
-
-    void addPart(int part, int block) {
-        const Spectra& x = past[block];
-        const Spectra& h = spectra[part];
-        for (int s = 0; s < 2; s++) {
-            const float *xr = x.real[s], *xi = x.imag[s], *hr = h.real[s], *hi = h.imag[s];
-            float* __restrict real = sum.real[s];
-            float* __restrict imag = sum.imag[s];
-            for (int k = 0; k < BINS; k++) {
-                real[k] += xr[k] * hr[k] - xi[k] * hi[k];
-                imag[k] += xr[k] * hi[k] + xi[k] * hr[k];
-            }
+    /** The tail is over, and costs nothing until the next sound. */
+    void settle(const float* send, float* out, int32_t frames) {
+        for (int s = 0; s < 2; s++) z1[s] = z2[s] = 0;
+        for (int32_t i = 0; i < frames; i++) {
+            if (send[2 * i] != 0 || send[2 * i + 1] != 0) return add(send + 2 * i, out + 2 * i, frames - i);
         }
     }
 
-    /** Of the left and right in `work`, as the parts of its complex numbers. */
-    Spectra spectrumOfWork() {
-        fft.forward(work.data());
-        // X = L + iR, so L(k) = (X(k) + X*(-k)) / 2 and iR(k) = (X(k) - X*(-k)) / 2.
-        Spectra spectrum;
-        for (int k = 0; k < BINS; k++) {
-            const std::complex<float> x = work[k], mirror = std::conj(work[(2 * BLOCK - k) & (2 * BLOCK - 1)]);
-            const std::complex<float> left = (x + mirror) * 0.5f, right = (x - mirror) * 0.5f;
-            spectrum.real[0][k] = left.real();
-            spectrum.imag[0][k] = left.imag();
-            spectrum.real[1][k] = right.imag();
-            spectrum.imag[1][k] = -right.real();
-        }
-        return spectrum;
-    }
-
-    /** The tail over the block to come, from every whole block sent in so far. */
-    void nextTail() {
-        if (parts > 0) {
-            addParts(parts);
-            newest = (newest + parts - 1) % parts;
-            std::copy(input.begin(), input.end(), work.begin());
-            past[newest] = spectrumOfWork();
-            addPart(0, newest);
-            // Back into one signal and through the inverse, which is the forward transform of the conjugate; its scale is in the room's spectra.
-            for (int k = 0; k < BINS; k++) {
-                const float lr = sum.real[0][k], li = sum.imag[0][k], rr = sum.real[1][k], ri = sum.imag[1][k];
-                work[k] = {lr - ri, -(li + rr)};
-                if (k > 0 && k < BLOCK) work[2 * BLOCK - k] = {lr + ri, li - rr};
-            }
-            fft.forward(work.data());
-            for (int i = 0; i < BLOCK; i++) tail[i] = std::conj(work[BLOCK + i]);
-            sum = Spectra();
-            partsAdded = 1;
-        }
-        std::copy(input.begin() + BLOCK, input.end(), input.begin());
+    /** Eight sums side by side, which a processor adds up at once. */
+    static float along(const float* __restrict x, const float* __restrict h) {
+        float sums[8] = {};
+        for (int k = 0; k < HEAD; k += 8) for (int j = 0; j < 8; j++) sums[j] += x[k + j] * h[k + j];
+        float sum = 0;
+        for (float each : sums) sum += each;
+        return sum;
     }
 
     /** The BiquadFilterNode of webKeystrokeOutput.ts's applyReverbSpace: a lowpass whose Q is in decibels. */
@@ -366,7 +434,7 @@ void KeySoundEngine::play(const KeyVoice& voice) {
 bool KeySoundEngine::takeStart(KeyVoiceStart* start) {
     const uint32_t at = startsRead.load(std::memory_order_relaxed);
     if (at == startsWritten.load(std::memory_order_acquire)) return false;
-    *start = starts[at % STARTS];
+    *start = starts[at % RING];
     startsRead.store(at + 1, std::memory_order_release);
     return true;
 }
@@ -375,8 +443,8 @@ void KeySoundEngine::begin(const Command& command) {
     const KeyVoice& voice = command.voice;
     if (voice.pressedNanos != 0) {
         const uint32_t at = startsWritten.load(std::memory_order_relaxed);
-        if (at - startsRead.load(std::memory_order_acquire) < STARTS) {
-            starts[at % STARTS] = {voice.pressedNanos, command.playedNanos, rendered};
+        if (at - startsRead.load(std::memory_order_acquire) < RING) {
+            starts[at % RING] = {voice.pressedNanos, command.playedNanos, rendered};
             startsWritten.store(at + 1, std::memory_order_release);
         }
     }

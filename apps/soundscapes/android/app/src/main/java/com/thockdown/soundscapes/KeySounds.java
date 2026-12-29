@@ -27,7 +27,7 @@ import java.util.concurrent.Executors;
  * audio thread.
  */
 final class KeySounds {
-    private static final String LOG = "ThockdownKeys";
+    static final String LOG = "ThockdownKeys";
     private static final ExecutorService THREAD = Executors.newSingleThreadExecutor((task) -> new Thread(task, "KeySounds"));
 
     private static KeySounds shared;

@@ -21,44 +21,30 @@
 class KeySoundDepth {
 public:
     static constexpr int32_t MOST = 8;
-    struct Change { int64_t frame; int32_t bursts; };
-    static constexpr int MOST_CHANGES = 32;
 
     explicit KeySoundDepth(int32_t sampleRate) : shortest(2LL * sampleRate), longest(128LL * sampleRate), patience(shortest) {}
 
     int32_t bursts() const { return depth.load(std::memory_order_relaxed); }
 
-    /** A stream starts, as deep as the last one was. While nothing plays. */
-    void open() { changed = 0; quietlyDry = 0; }
-
-    /** `ranDry` since the last call, which rendered up to `frame`; `sounding` says whether that left something to be heard. Whether the depth changed. */
-    bool played(int64_t frame, int32_t frames, bool ranDry, bool sounding) {
-        if (!sounding) {
-            quietlyDry += ranDry;
-            return false;
-        }
+    /** `frames` more were asked for; `ranDry` since the last time, and `sounding` if that left something to be heard. Whether the depth changed. */
+    bool played(int32_t frames, bool ranDry, bool sounding) {
+        if (!sounding) return false;
         held += frames;
         if (ranDry) {
             const bool tooShallow = steppedBack && held <= patience;
             patience = std::clamp(tooShallow ? patience * 2 : patience / 2, shortest, longest);
-            return set(frame, std::min(bursts() + 1, MOST), false);
+            return set(std::min(bursts() + 1, MOST), false);
         }
-        return held >= patience && bursts() > 1 && set(frame, bursts() - 1, true);
+        return held >= patience && bursts() > 1 && set(bursts() - 1, true);
     }
 
-    /** For the log, once the stream has ended: the changes since `open`, the first MOST_CHANGES of them. */
-    const Change* changes() const { return history; }
-    int32_t changeCount() const { return std::min(changed, MOST_CHANGES); }
-    int32_t dryInSilence() const { return quietlyDry; }
-
 private:
-    bool set(int64_t frame, int32_t to, bool back) {
+    bool set(int32_t to, bool back) {
         held = 0;
         steppedBack = back;
-        if (to == bursts()) return false;
+        const bool changes = to != bursts();
         depth.store(to, std::memory_order_relaxed);
-        if (changed < MOST_CHANGES) history[changed++] = {frame, to};
-        return true;
+        return changes;
     }
 
     const int64_t shortest, longest;
@@ -67,7 +53,4 @@ private:
     int64_t patience;
     int64_t held = 0;
     bool steppedBack = false;
-    int32_t quietlyDry = 0;
-    int32_t changed = 0;
-    Change history[MOST_CHANGES];
 };
