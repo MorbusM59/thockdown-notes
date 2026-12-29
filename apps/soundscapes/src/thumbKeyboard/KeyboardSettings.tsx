@@ -102,10 +102,11 @@ function HapticOptions() {
   }
   return (
     <>
-      <div className="options-loadout-grid" role="group" aria-label="Haptic feedback">
+      <div className="options-loadout-grid mobile-haptic-feels" role="group" aria-label="Haptic feedback">
         {HAPTIC_FEELS.map((feel) => (
           <button key={feel} type="button" className={`btn-icon options-chip options-loadout-btn${haptics.feel === feel ? ' is-active' : ''}`} aria-label={FEEL_LOOK[feel].name} aria-pressed={haptics.feel === feel} onClick={() => change({ feel })}>
             <span className={`fa-solid ${FEEL_LOOK[feel].icon}`} aria-hidden="true" />
+            <span className="mobile-haptic-feel-name">{FEEL_LOOK[feel].name}</span>
           </button>
         ))}
       </div>

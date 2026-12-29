@@ -172,6 +172,7 @@ await runPhoneNotesCheck(5397, async ({ page, check, settle, shot, button, start
     await settle(500)
     const [fold, keys] = [await page.locator('.mobile-keyboard-settings').boundingBox(), await board.boundingBox()]
     const scrolls = await page.locator('.mobile-keyboard-settings').evaluate((element) => element.scrollHeight - element.clientHeight)
+    check(`${name} does not scroll sideways`, await page.locator('.mobile-keyboard-settings').evaluate((element) => element.scrollWidth <= element.clientWidth))
     check(`${name} opens above the keys, which stay where they were`, fold.y + fold.height <= keys.y + 1 && Math.abs(keys.y - wide.y) < 1 && scrolls <= 1, `${Math.round(fold.height)} high, ${scrolls} to scroll`)
     await shot(`sound-${name.replace(' ', '-').toLowerCase()}`)
   }

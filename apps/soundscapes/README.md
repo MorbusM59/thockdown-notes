@@ -426,8 +426,8 @@ connected keyboard switches between them.
     press (`StallWatch.java`).
 
   The vibration's settings are `src/haptics.ts`, the motor `Haptics.java`: its own
-  short pulses where it has them, played as touch feedback, so Android's setting
-  for that can silence it.
+  short pulses where it has them. They follow the keyboard's own strength alone, not
+  Android's setting for touch feedback (Joe, 2026-12-29).
 - EDITING BY FINGER: a hold selects what a right click does on the desktop,
   word first, and the finger takes the selection with it from there
   (`packages/notes/editor/fingerSelection.ts`; before the hold is through, it

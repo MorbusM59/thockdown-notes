@@ -470,6 +470,12 @@
   transform: rotate(90deg);
 }
 
+/* Its box is higher than wide, so turned it reached past the section and gave
+   whatever scrolls the section a sideways scroll of a few pixels. */
+.sidebar-options-accordion > .sidebar-options-section-heading {
+  overflow-x: clip;
+}
+
 /* FontControls.tsx: a picker of fonts, each shown as "Aa" in itself, above a row of sliders. */
 .typography-grid {
   display: grid;

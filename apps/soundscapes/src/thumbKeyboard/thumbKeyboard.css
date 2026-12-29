@@ -55,6 +55,20 @@
   width: calc(100% - 2 * var(--spacing-regular));
 }
 
+/* Three feels to a row of six cells, each with its name. */
+.mobile-app-shell .options-loadout-grid.mobile-haptic-feels > * {
+  display:         flex;
+  align-items:     center;
+  justify-content: center;
+  gap:             var(--spacing-large);
+  grid-column:     span 2;
+  aspect-ratio:    2;
+}
+
+.mobile-haptic-feel-name {
+  font-size: calc(11px * var(--ui-font-scale));
+}
+
 /* One section open at a time fits; a long list of the reader's own sounds
    scrolls rather than pushing the note off the screen. */
 .mobile-keyboard-settings {
