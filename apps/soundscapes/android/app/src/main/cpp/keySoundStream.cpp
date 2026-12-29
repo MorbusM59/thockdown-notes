@@ -4,7 +4,9 @@
 #include <dlfcn.h>
 
 #include <algorithm>
+#include <chrono>
 #include <cstdio>
+#include <iterator>
 #include <thread>
 
 #define LOG(...) __android_log_print(ANDROID_LOG_INFO, "ThockdownKeys", __VA_ARGS__)
@@ -17,6 +19,11 @@ bool audible(const float* out, int32_t samples) {
     return std::any_of(out, out + samples, [](float value) { return value > AUDIBLE || value < -AUDIBLE; });
 }
 
+int64_t nowNanos() {
+    // CLOCK_MONOTONIC, as the timestamps are.
+    return std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+}
+
 /** One entry each: Android cuts a long one off. */
 void logLines(const std::string& lines) {
     for (size_t from = 0, to; (to = lines.find('\n', from)) != std::string::npos; from = to + 1) LOG("%s", lines.substr(from, to - from).c_str());
@@ -25,19 +32,50 @@ void logLines(const std::string& lines) {
 
 aaudio_data_callback_result_t KeySoundStream::onData(AAudioStream* stream, void* self, void* out, int32_t frames) {
     auto& keys = *static_cast<KeySoundStream*>(self);
+    const int64_t called = nowNanos();
     const int64_t written = AAudioStream_getFramesWritten(stream);
-    keys.streamStart.store(keys.engine.framesRendered() - written, std::memory_order_relaxed);
-    keys.engine.render(static_cast<float*>(out), frames);
-
     // What ran dry is what was handed over before.
     const int32_t underruns = AAudioStream_getXRunCount(stream);
     const bool ranDry = underruns != keys.underrunsSeen;
     keys.underrunsSeen = underruns;
-    if (keys.depth.played(written, frames, ranDry, keys.sounding)) {
-        AAudioStream_setBufferSizeInFrames(stream, keys.depth.bursts() * AAudioStream_getFramesPerBurst(stream));
+    const bool changed = keys.depth.played(frames, ranDry, keys.sounding);
+    if (changed) AAudioStream_setBufferSizeInFrames(stream, keys.depth.bursts() * AAudioStream_getFramesPerBurst(stream));
+    if (ranDry && !keys.sounding) {
+        keys.dryInSilence++;
+    } else if ((ranDry || changed) && keys.momentCount < MOST_MOMENTS) {
+        keys.moments[keys.momentCount++] = {written, ranDry, keys.lastWorkMillis, double(called - keys.lastCalledNanos) / 1e6, keys.depth.bursts()};
     }
+
+    // The engine counts on through every stream, a stream from 0.
+    const int64_t streamStart = keys.engine.framesRendered() - written;
+    keys.engine.render(static_cast<float*>(out), frames);
     keys.sounding = audible(static_cast<float*>(out), 2 * frames);
+    KeyVoiceStart start;
+    while (keys.waitingTo - keys.waitingFrom < PRESSES && keys.engine.takeStart(&start)) {
+        start.frame -= streamStart;
+        keys.waiting[keys.waitingTo++ % PRESSES] = start;
+    }
+    keys.timePresses(stream);
+
+    keys.lastCalledNanos = called;
+    keys.lastWorkMillis = double(nowNanos() - called) / 1e6;
+    keys.workTenths[std::min(size_t(keys.lastWorkMillis * 10), std::size(keys.workTenths) - 1)]++;
     return AAUDIO_CALLBACK_RESULT_CONTINUE;
+}
+
+/** By what the device says as it plays them: an output that ran dry since would put them later than they were. */
+void KeySoundStream::timePresses(AAudioStream* stream) {
+    if (waitingFrom == waitingTo) return;
+    int64_t frame = 0, nanos = 0;
+    if (AAudioStream_getTimestamp(stream, CLOCK_MONOTONIC, &frame, &nanos) != AAUDIO_OK) return;
+    for (; waitingFrom != waitingTo && waiting[waitingFrom % PRESSES].frame <= frame; waitingFrom++) {
+        const KeyVoiceStart& start = waiting[waitingFrom % PRESSES];
+        const uint32_t at = pressesWritten.load(std::memory_order_relaxed);
+        if (at - pressesRead.load(std::memory_order_acquire) == PRESSES) continue;
+        const double heard = double(nanos - start.pressedNanos) - double(frame - start.frame) * 1e9 / sampleRate;
+        presses[at % PRESSES] = {double(start.playedNanos - start.pressedNanos) / 1e6, heard / 1e6};
+        pressesWritten.store(at + 1, std::memory_order_release);
+    }
 }
 
 void KeySoundStream::onError(AAudioStream* failed, void* self, aaudio_result_t error) {
@@ -66,7 +104,6 @@ void KeySoundStream::close() {
 
 void KeySoundStream::closeLocked() {
     if (stream == nullptr) return;
-    const std::string presses = takePressesLocked();
     const int32_t underruns = AAudioStream_getXRunCount(stream);
     AAudioStream_requestStop(stream);
     // Its last callback may still be running, and the next stream renders the same engine.
@@ -74,11 +111,9 @@ void KeySoundStream::closeLocked() {
     AAudioStream_waitForStateChange(stream, AAUDIO_STREAM_STATE_STOPPING, &state, 500'000'000);
     AAudioStream_close(stream);
     stream = nullptr;
-    LOG("closed after %d underruns, %d of them in silence, %d bursts deep", underruns, depth.dryInSilence(), depth.bursts());
-    for (int32_t i = 0; i < depth.changeCount(); i++) {
-        LOG("%d bursts from %.1f s", depth.changes()[i].bursts, double(depth.changes()[i].frame) / sampleRate);
-    }
-    logLines(presses);
+    LOG("closed after %d underruns, %d of them in silence, %d bursts deep", underruns, dryInSilence, depth.bursts());
+    logLines(describeRun());
+    logLines(takePressesLocked());
 }
 
 void KeySoundStream::openLocked(int32_t id) {
@@ -107,7 +142,11 @@ void KeySoundStream::openLocked(int32_t id) {
     engine.silence();
     underrunsSeen = 0;
     sounding = false;
-    depth.open();
+    momentCount = dryInSilence = 0;
+    std::fill(std::begin(workTenths), std::end(workTenths), 0);
+    lastCalledNanos = nowNanos();
+    lastWorkMillis = 0;
+    waitingFrom = waitingTo;
     AAudioStream_setBufferSizeInFrames(opened, depth.bursts() * AAudioStream_getFramesPerBurst(opened));
     stream = opened;
     lastError = AAudioStream_requestStart(opened);
@@ -143,19 +182,36 @@ std::string KeySoundStream::takePresses() {
 
 std::string KeySoundStream::takePressesLocked() {
     std::string lines;
-    int64_t frame = 0, nanos = 0;
-    const bool timed = stream != nullptr && AAudioStream_getTimestamp(stream, CLOCK_MONOTONIC, &frame, &nanos) == AAUDIO_OK;
-    KeyVoiceStart start;
-    while (engine.takeStart(&start)) {
+    uint32_t at = pressesRead.load(std::memory_order_relaxed);
+    for (const uint32_t end = pressesWritten.load(std::memory_order_acquire); at != end; at++) {
         char line[96];
-        const double handed = double(start.playedNanos - start.pressedNanos) / 1e6;
-        if (timed) {
-            const int64_t at = start.frame - streamStart.load(std::memory_order_relaxed);
-            const double heard = (double(nanos - start.pressedNanos) + double(at - frame) * 1e9 / sampleRate) / 1e6;
-            std::snprintf(line, sizeof line, "touch, player %.1f ms, heard %.1f ms\n", handed, heard);
-        } else {
-            std::snprintf(line, sizeof line, "touch, player %.1f ms, not heard\n", handed);
-        }
+        std::snprintf(line, sizeof line, "touch, player %.1f ms, heard %.1f ms\n", presses[at % PRESSES].playerMillis, presses[at % PRESSES].heardMillis);
+        lines += line;
+    }
+    pressesRead.store(at, std::memory_order_release);
+    return lines;
+}
+
+/** How the stream that has just ended fared: what a callback took, and each moment it ran dry in a sound or got shallower. */
+std::string KeySoundStream::describeRun() const {
+    int64_t calls = 0, counted = 0;
+    for (const int32_t count : workTenths) calls += count;
+    double median = 0, most = 0, nearlyAll = 0;
+    for (size_t i = 0; i < std::size(workTenths); i++) {
+        if (workTenths[i] == 0) continue;
+        const double until = double(i + 1) / 10;
+        if (counted * 2 < calls) median = until;
+        if (counted * 100 < calls * 99) nearlyAll = until;
+        most = until;
+        counted += workTenths[i];
+    }
+    char line[160];
+    std::snprintf(line, sizeof line, "%lld callbacks, half within %.1f ms, 99%% within %.1f ms, all within %.1f ms\n", static_cast<long long>(calls), median, nearlyAll, most);
+    std::string lines = line;
+    for (int32_t i = 0; i < momentCount; i++) {
+        const Moment& moment = moments[i];
+        std::snprintf(line, sizeof line, "%.2f s: %s, %d bursts deep; the callback before took %.1f ms, this one came %.1f ms after it\n",
+            double(moment.frame) / sampleRate, moment.dry ? "ran dry" : "held", moment.bursts, moment.workMillis, moment.sinceLastMillis);
         lines += line;
     }
     return lines;

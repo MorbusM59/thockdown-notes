@@ -414,9 +414,15 @@ connected keyboard switches between them.
     phone), gets one more where it ran dry in the middle of a sound, and gives it back
     once it has held for a while. It is open only while the
     keyboard is on screen, the app in front and a sound switched on.
+  - WHAT IT COSTS: nearly all of it is the reverb, a room of up to 2.5 s convolved in
+    blocks that grow with the distance into it, the work of each spread evenly over
+    the callbacks (`Stretch` in `keySoundEngine.cpp`). `cpp/host/keySoundCost.cpp`
+    times a callback on whatever machine it is built for.
   - MEASURE IT with the dashboard's Debugging log "Keyboard sound", or
     `adb logcat -s ThockdownKeys` once the keyboard was closed: milliseconds from
-    the touch to the player and to the speaker, for each press.
+    the touch to the player and to the speaker, for each press; in logcat also what
+    the callbacks took and each time the output ran dry, with whether the work or a
+    late call was to blame.
 
   The vibration's settings are `src/haptics.ts`, the motor `Haptics.java`: its own
   short pulses where it has them, played as touch feedback, so Android's setting

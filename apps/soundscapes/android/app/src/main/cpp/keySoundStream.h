@@ -26,7 +26,7 @@ public:
     void open(int32_t device);
     void close();
 
-    /** A line for each timed press since the last call: when it was handed over and when it is heard, both from the landing. */
+    /** A line for each timed press heard since the last call: when it was handed over and when it was heard, both from the landing. */
     std::string takePresses();
     std::string describe();
 
@@ -37,6 +37,8 @@ private:
     void closeLocked();
     std::string describeLocked();
     std::string takePressesLocked();
+    void timePresses(AAudioStream* stream);
+    std::string describeRun() const;
 
     const int32_t sampleRate;
     std::mutex streamLock;
@@ -44,11 +46,29 @@ private:
     int32_t device = 0;
     aaudio_result_t lastError = AAUDIO_OK;
 
-    /** The engine's frame that is the stream's frame 0. */
-    std::atomic<int64_t> streamStart{0};
     /** Kept for the streams to come. */
     KeySoundDepth depth;
     int32_t underrunsSeen = 0;
     /** Whether the last frames handed over could be heard. */
     bool sounding = false;
+
+    // What the log says of a stream. The audio thread's while it runs.
+    /** A moment the output ran dry in a sound, or got shallower. */
+    struct Moment { int64_t frame; bool dry; double workMillis, sinceLastMillis; int32_t bursts; };
+    static constexpr int MOST_MOMENTS = 40;
+    Moment moments[MOST_MOMENTS];
+    int32_t momentCount = 0;
+    int32_t dryInSilence = 0;
+    /** How often a callback took how many tenths of a millisecond; the last stands for all beyond. */
+    int32_t workTenths[200] = {};
+    int64_t lastCalledNanos = 0;
+    double lastWorkMillis = 0;
+
+    /** Presses played but not heard yet, the oldest first, and those heard. */
+    static constexpr uint32_t PRESSES = 256;
+    struct Press { double playerMillis, heardMillis; };
+    KeyVoiceStart waiting[PRESSES];
+    uint32_t waitingFrom = 0, waitingTo = 0;
+    Press presses[PRESSES];
+    std::atomic<uint32_t> pressesWritten{0}, pressesRead{0};
 };

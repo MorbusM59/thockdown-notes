@@ -18,10 +18,9 @@ int main(int argc, char** argv) {
     const int64_t needed = std::atoi(argv[1]), end = std::atoll(argv[2]) * RATE;
     const int64_t every = std::atoll(argv[3]) * RATE, sound = std::atoll(argv[4]) * RATE / 1000;
     KeySoundDepth depth(RATE);
-    depth.open();
     for (int64_t frame = BURST; frame <= end; frame += BURST) {
         const bool ranDry = depth.bursts() < needed || (every > 0 && frame % every < BURST);
-        depth.played(frame, BURST, ranDry, sound > 0 && frame % sound < RATE / 10);
+        depth.played(BURST, ranDry, sound > 0 && frame % sound < RATE / 10);
         if (frame % RATE < BURST) std::printf("%d\n", depth.bursts());
     }
     return 0;
