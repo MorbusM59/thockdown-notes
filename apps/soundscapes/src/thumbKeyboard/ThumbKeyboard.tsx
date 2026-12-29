@@ -57,6 +57,15 @@ export function ThumbKeyboard({ shape, tools, onKey }: { shape: KeyboardShape; t
     repeatRef.current = null
   }
   useEffect(() => stopRepeat, [])
+  // No mouse press or click follows a touch here: after a tool that takes the
+  // board away it would land on the note beneath. React's own touchstart
+  // listener is passive, so it cannot say so.
+  useEffect(() => {
+    const board = boardRef.current
+    const takeTouch = (event: TouchEvent) => event.preventDefault()
+    board?.addEventListener('touchstart', takeTouch, { passive: false })
+    return () => board?.removeEventListener('touchstart', takeTouch)
+  }, [])
 
   const indexAt = (event: ReactPointerEvent) => {
     const { left, top, width } = event.currentTarget.getBoundingClientRect()

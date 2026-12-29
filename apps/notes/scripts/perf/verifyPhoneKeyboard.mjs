@@ -164,8 +164,41 @@ await runPhoneNotesCheck(5397, async ({ page, check, settle, shot, button, start
   await board.waitFor()
   check('the keyboard and its shape are there at the next start', await sizeOf('a') < size)
   await settle(900)
+  // Its button is over the note once the keyboard is gone: the text must be long enough to be there.
+  await clear()
+  for (let line = 0; line < 80; line += 1) { await page.keyboard.type('some words to stand in a row'); await page.keyboard.press('Enter') }
+  const caretPlace = () => page.evaluate(() => {
+    const { anchorNode, anchorOffset } = getSelection()
+    const line = (anchorNode.nodeType === 1 ? anchorNode : anchorNode.parentElement).closest('.cm-line')
+    return `${[...line.parentElement.children].indexOf(line)}:${line.textContent}:${anchorOffset}`
+  })
+  await page.keyboard.press('Control+Home')
+  await settle(300)
+  const placed = await caretPlace()
   await tap('Editing buttons')
   await settle(300)
   check('its button brings the editing buttons back', await page.locator('.mobile-reader-dock-row').isVisible() && await board.count() === 0)
+  const left = await caretPlace()
+  check('and the note under it is not tapped', left === placed, `${left} for ${placed}`)
   await shot('4-buttons')
+
+  // ---- Rows as low as the font, at pane heights that are no whole number of them ----
+
+  await page.evaluate(async () => (await import('/src/noteStore.ts')).setEditorFont({ lineHeight: 1 }))
+  const rooms = []
+  for (let step = 0; step < 8; step += 1) {
+    await page.setViewportSize({ width: screen.width, height: screen.height - 2 * step })
+    await settle(250)
+    const { y, height } = await pane()
+    await page.touchscreen.tap(150, y + height - 30)
+    await settle(150)
+    await button('Keyboard').tap()
+    await settle(450)
+    rooms.push(await page.evaluate(() => {
+      const caret = document.querySelector('.thockdown-block-caret')?.getBoundingClientRect()
+      return caret ? Math.round(10 * (document.querySelector('.mobile-reader').getBoundingClientRect().bottom - caret.bottom)) / 10 : null
+    }))
+    await tap('Editing buttons')
+  }
+  check('with low rows too the caret stands whole on the last one, at any height', rooms.every((room) => room !== null && room >= -0.5 && room < 40), rooms.join(' '))
 })

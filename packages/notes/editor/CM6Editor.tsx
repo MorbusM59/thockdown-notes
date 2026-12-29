@@ -3278,10 +3278,12 @@ export const CM6Editor = memoWithStableCallbacks(function CM6Editor({
       const rawTargetScrollTopPx = align === 'top'
         ? selectionTopInScroll - middleTopPx - lineHeightPxNow
         : align === 'bottom'
-          ? selectionTopInScroll + lineHeightPxNow - middleBottomPx
+          ? quantizeToPhase(selectionTopInScroll, lineHeightPxNow, Math.round(lineHeightPxNow / 2)) + lineHeightPxNow - middleBottomPx
           : selectionCenterInScroll - middleCenterPx;
       // At the bottom edge the nearest row can be the one below, which cuts
       // the selection's own: the pane is rarely a whole number of rows high.
+      // Measured from the row's top, which the selection's box (the font's
+      // height, not the line's) is up to a few pixels off either way.
       const rows = rawTargetScrollTopPx / lineHeightPxNow;
       const wholeRows = align === 'bottom' ? Math.ceil(rows - 0.01) : Math.round(rows);
       const targetScrollTopPx = Math.max(
