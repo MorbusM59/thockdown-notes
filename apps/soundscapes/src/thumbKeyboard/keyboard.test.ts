@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { isCanonicalInternalText } from '@thockdown/notes/text/TextPolicy'
 import { afterCharacter, characterAt, KEY_PAGES, pressShift, releaseShift, START_STATE, switchPage, type KeyboardState } from './keyboardKeys'
 import { keyAt, layOutKeyboard, LINE_KEYS, type KeyboardLayout, type PlacedKey } from './keyboardLayout'
+import touchCases from './keyTouchCases.json'
 import { KEYBOARD_MEASURES, sanitizeKeyboardShape, type KeyboardShape } from './keyboardShape'
 
 const DEFAULT = sanitizeKeyboardShape(null)
@@ -46,6 +47,12 @@ describe('the thumb keyboard', () => {
     const [a, b] = layout.keys.filter(({ slot }) => slot.kind === 'letter' && slot.side === 'left')
     expect(keyAt(layout, a.x * 0.51 + b.x * 0.49, a.y * 0.51 + b.y * 0.49)).not.toBeNull()
     expect(keyAt(layout, 50, -30)).toBeNull()
+  })
+
+  it.each(touchCases.touches)('gives a touch to the key Android gives it to: $name', ({ x, y, key }) => {
+    const keys = touchCases.keys.map((place): PlacedKey => ({ ...place, slot: { kind: 'space' } }))
+    const found = keyAt({ keys, reach: touchCases.reach, height: 60 }, x, y)
+    expect(found === null ? -1 : keys.indexOf(found)).toBe(key)
   })
 
   it('has a character for every letter key on every page, all of which a note can hold', () => {

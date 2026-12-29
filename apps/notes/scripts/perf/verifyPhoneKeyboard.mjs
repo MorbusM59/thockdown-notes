@@ -5,11 +5,7 @@
 // shape its sliders give it.
 //
 //   node apps/notes/scripts/perf/verifyPhoneKeyboard.mjs [--shots=<directory>]
-import path from 'node:path'
 import { runPhoneNotesCheck } from './phoneNotesHarness.mjs'
-
-/** Where the page finds the shared packages' modules. */
-const packages = `/@fs${path.resolve(import.meta.dirname, '../../../../packages')}`
 
 await runPhoneNotesCheck(5397, async ({ page, check, settle, shot, button, start, addFolder }) => {
   const cdp = await page.context().newCDPSession(page)
@@ -166,22 +162,9 @@ await runPhoneNotesCheck(5397, async ({ page, check, settle, shot, button, start
     await settle(80)
     return page.evaluate(() => [...window.__clicks])
   }
-  const engine = () => page.evaluate(async (path) => (await import(path)).typingSoundManager.audioContext?.state, `${packages}/keystrokes/TypingSoundManager.ts`)
   const chosen = await clicks(() => tap('a'))
   check('a key is heard, on every channel of its sound', chosen.length === 2 && chosen.every((state) => state === 'running'), chosen.join(' '))
   check('Backspace, Enter and Space are, Shift is not', (await clicks(async () => { await tap('Backspace'); await tap('Enter'); await tap('Space') })).length === 6 && (await clicks(async () => { await tap('Shift'); await tap('Shift'); await tap('Shift, locked') })).length === 0)
-  const connect = (kind) => page.evaluate(async ([output, path]) => {
-    const { installAudioConnection } = await import(path)
-    installAudioConnection({ resume() {} })({ name: output, connected: true, outputs: [{ id: 1, kind: 'speaker', name: 'Phone', active: output === 'speaker' }, ...(output === 'speaker' ? [] : [{ id: 2, kind: output, name: output, active: true }])] })
-  }, [kind, `${packages}/visualizer/sound/audioConnection.ts`])
-  await connect('bluetooth')
-  await settle(100)
-  check('Bluetooth silences the keys, and the engine sleeps', (await clicks(() => tap('a'))).length === 0 && await engine() === 'suspended', await engine())
-  await connect('wired')
-  await settle(200)
-  check('a cable does not', (await clicks(() => tap('a'))).length === 2)
-  await connect('speaker')
-
   await tap('Keyboard settings')
   await settle(300)
   const section = async (name) => {

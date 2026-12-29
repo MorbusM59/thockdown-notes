@@ -26,6 +26,22 @@ function Import-SoundkeeperDecoder([string]$Apk) {
     } finally { $archive.Dispose() }
 }
 
+# The keystroke sounds' player, as src/main/cpp/CMakeLists.txt builds it, with nothing but the NDK's compiler.
+function Build-KeySounds([string]$Sdk) {
+    $sources = 'keySoundEngine.cpp','keySoundStream.cpp','keySoundsJni.cpp' | ForEach-Object { "app/src/main/cpp/$_" }
+    $newest = (Get-Item ($sources + 'app/src/main/cpp/keySoundEngine.h' + 'app/src/main/cpp/keySoundStream.h') | Measure-Object LastWriteTimeUtc -Maximum).Maximum
+    $targets = [ordered]@{ 'arm64-v8a' = 'aarch64-linux-android26'; 'armeabi-v7a' = 'armv7a-linux-androideabi26'; 'x86_64' = 'x86_64-linux-android26' }
+    foreach ($abi in $targets.Keys) {
+        $library = ".dev/keysounds/$abi/libkeysounds.so"
+        if ((Test-Path $library) -and (Get-Item $library).LastWriteTimeUtc -gt $newest) { continue }
+        $compiler = Get-Item "$Sdk/ndk/*/toolchains/llvm/prebuilt/windows-x86_64/bin/clang++.exe" -ErrorAction SilentlyContinue | Sort-Object FullName -Descending | Select-Object -First 1
+        if (!$compiler) { throw 'Install an NDK (Android Studio, SDK Manager, SDK Tools) for the key sounds.' }
+        New-Item -ItemType Directory -Force -Path (Split-Path $library) | Out-Null
+        & $compiler.FullName "--target=$($targets[$abi])" -std=c++17 -O2 -Wall -fPIC -shared -static-libstdc++ '-Wl,-z,max-page-size=16384' '-Wl,-soname,libkeysounds.so' -o $library @sources -laaudio -llog
+        if ($LASTEXITCODE) { throw "Could not compile the key sounds for $abi." }
+    }
+}
+
 if ($Prepare) { $Prepare = (Resolve-Path -LiteralPath $Prepare).Path }
 Push-Location $PSScriptRoot
 try {
@@ -42,6 +58,7 @@ try {
         Select-Object -First 1
     if ($jdk) { $env:JAVA_HOME = $jdk.FullName }
     if ($Prepare) { Import-SoundkeeperDecoder $Prepare }
+    Build-KeySounds $sdk
     if ($Web -or $Prepare -or !(Test-Path app/src/main/assets/public/index.html)) {
         Push-Location ..
         try {

@@ -1,7 +1,9 @@
 import { volumeGain } from '@thockdown/audio/volumeLaw'
 import { KEYSTROKE_CHANNEL_IDS, type KeystrokeChannelId, type KeystrokeChannelSettings, type KeystrokeSoundSettings } from './keystrokeSounds'
 import { KEYSTROKE_CHANNEL_ASSETS } from './typingSounds'
-import { applyOutputSink, readOutputSink, subscribeOutputSink } from '@thockdown/soundscape/audioOutputBus'
+import type { KeystrokeOutput } from './keystrokeOutput'
+import type { KeystrokeStrike, KeystrokeVoice } from './keystrokeVoice'
+import { WebKeystrokeOutput } from './webKeystrokeOutput'
 
 // Physical left-to-right position (-1 leftmost .. 1 rightmost) of every key
 // in the standard alphanumeric block, for the spatial slider's mode A
@@ -128,51 +130,27 @@ interface KeyCharacter {
   flip: Record<KeystrokeChannelId, boolean>
 }
 
-/**
- * A channel's samples in the four forms a press can ask for. The plain ones
- * are decoded at load; each of the others is made from them by the first
- * press that plays it (`sampleBuffer`) and kept, because most are never
- * played: a key keeps one sample and one side, and few voices are reversed.
- */
-interface ChannelBuffers {
-  plain: AudioBuffer[]
-  flipped: Array<AudioBuffer | undefined>
-  reversed: Array<AudioBuffer | undefined>
-  reversedFlipped: Array<AudioBuffer | undefined>
-}
-
 const OFF_CHANNEL: KeystrokeChannelSettings = { on: false, volume: 0, jitter: 0, pitch: 0 }
 
 /** Up to this many cents each way at full variance: the per-channel detune spread. */
 const VARIANCE_DETUNE_CENTS = 300
 
 /**
- * The keystroke sound engine. A keystroke is one VOICE: one buffer source
- * and one gain per channel that is on, summed into one optional stereo
- * panner, into the shared dry path and the shared reverb send (one
- * convolver for every voice, built once). Nothing is rendered ahead and
- * nothing is cached but the decoded samples, which is why no setting change
- * costs anything beyond writing a number: volume and jitter are per-press
- * gains and rates, variance and pitch scale the key's stored units at the
- * press, reverb and room write the shared send.
+ * The keystroke sound engine: the settings, what is fixed about each key, and
+ * from both the VOICE of a press (`voiceOf`), which its output plays. A
+ * voice is worked out at the press and nothing is rendered ahead, which is why
+ * no setting change costs anything beyond writing a number: volume and jitter
+ * are per-press gains and rates, variance and pitch scale the key's stored
+ * units at the press, reverb and room are the output's.
  *
  * Replaced a per-key BOUNCE (an OfflineAudioContext render of the summed
  * layers per key, kept in memory and on disk, swept in the background and
  * thrown away on every change of volume, set, variance or pitch). Summing
- * live is a few native nodes per press, so the bounce only ever saved that
+ * live is a few operations per press, so the bounce only ever saved that
  * summing, and with channels each mix of volumes would have been another
  * bounce.
  */
 export class TypingSoundManager {
-  private audioContext: AudioContext | null = null
-  private masterGain: GainNode | null = null
-  private reverbNode: ConvolverNode | null = null
-  private reverbFilter: BiquadFilterNode | null = null
-  private reverbDryGain: GainNode | null = null
-  private reverbWetGain: GainNode | null = null
-  private reverbStrength = 0
-  private reverbSpace = 0
-  private buffers: Partial<Record<KeystrokeChannelId, ChannelBuffers>> = {}
   private channels: Record<KeystrokeChannelId, KeystrokeChannelSettings> = Object.fromEntries(KEYSTROKE_CHANNEL_IDS.map((id) => [id, OFF_CHANNEL])) as Record<KeystrokeChannelId, KeystrokeChannelSettings>
   private enabled = false
   private volume = 1
@@ -185,85 +163,27 @@ export class TypingSoundManager {
   private spatialAmount = 0
   /** Per keyId, for as long as the app runs: a finite set (the keys on a keyboard plus a few named voices). */
   private keyCharacters: Map<string, KeyCharacter> = new Map()
-  private loaded = false
-  private loadingPromise: Promise<void> | null = null
-  private latency: AudioContextLatencyCategory | number = 'interactive'
 
-  /**
-   * How far ahead of the device sound is kept rendered. Less makes a press
-   * heard sooner; too little and the output runs dry, which can swallow a
-   * whole click, most being shorter than 35 ms. What is enough depends on the
-   * device, so an app may set its own, before the sounds are first switched on.
-   */
-  setLatency(latency: AudioContextLatencyCategory | number): void {
-    this.latency = latency
-  }
+  constructor(private readonly output: KeystrokeOutput) {}
 
-  async load(): Promise<void> {
-    if (this.loaded) return
-    if (this.loadingPromise) return this.loadingPromise
-
-    this.loadingPromise = (async () => {
-      const context = this.createAudioContext()
-      const masterGain = context.createGain()
-      const dryGain = context.createGain()
-      const wetGain = context.createGain()
-      const reverb = context.createConvolver()
-      const reverbFilter = context.createBiquadFilter()
-
-      masterGain.gain.value = this.volume
-      dryGain.gain.value = 1 - this.reverbStrength
-      wetGain.gain.value = this.reverbStrength
-      reverbFilter.type = 'lowpass'
-      reverbFilter.frequency.value = 12000
-      reverbFilter.Q.value = 0.7
-
-      dryGain.connect(masterGain)
-      reverb.connect(reverbFilter).connect(wetGain).connect(masterGain)
-      masterGain.connect(context.destination)
-
-      this.audioContext = context
-      this.masterGain = masterGain
-      this.reverbNode = reverb
-      this.reverbFilter = reverbFilter
-      this.reverbDryGain = dryGain
-      this.reverbWetGain = wetGain
-      this.applyReverbSpace()
-      this.updateReverbImpulseResponse()
-
-      const decoded = await Promise.all(KEYSTROKE_CHANNEL_IDS.map(async (id) => {
-        const plain = await Promise.all(KEYSTROKE_CHANNEL_ASSETS[id].map((url) => this.loadSingleBuffer(url, context)))
-        const channel: ChannelBuffers = { plain, flipped: [], reversed: [], reversedFlipped: [] }
-        return [id, channel] as const
-      }))
-      this.buffers = Object.fromEntries(decoded)
-      this.loaded = true
-      this.applyContextState()
-    })()
-
-    return this.loadingPromise
-  }
-
-  // Resumes the (already-created) AudioContext ahead of the first keystroke,
-  // so the one-time hardware spin-up cost lands on an earlier user gesture
-  // (window focus, first click) instead of stalling the first typing sound.
+  // Resumes the output ahead of the first keystroke, so the one-time hardware
+  // spin-up cost lands on an earlier user gesture (window focus, first click)
+  // instead of stalling the first typing sound.
   primeAudioContext(): void {
-    if (!this.enabled) return
-    void this.ensureContextRunning()
+    if (this.enabled) this.output.wake()
   }
 
   /**
    * How every press from now on sounds. All of it is read at the press, so
-   * handing over the whole of it on any change costs a few assignments (the
-   * reverb's return early when their value did not move).
+   * handing over the whole of it on any change costs a few assignments (an
+   * output does nothing about a reverb that did not move).
    */
   setSound(settings: KeystrokeSoundSettings): void {
     for (const id of KEYSTROKE_CHANNEL_IDS) this.setChannel(id, settings.channels[id])
     this.setVolume(volumeGain(settings.volume))
     this.setTypingSoundVariance(settings.variance)
     this.setTypingSoundPitch(settings.pitch)
-    this.setReverbStrength(settings.reverb)
-    this.setReverbSpace(settings.room)
+    this.output.setReverb(settings.reverb, settings.room)
     this.setSpatialAmount(settings.spatial)
   }
 
@@ -275,7 +195,7 @@ export class TypingSoundManager {
   /** The sum of the channels, as a gain 0..1 (volumeGain of the keystroke volume slider). */
   setVolume(volume: number): void {
     this.volume = Math.max(0, Math.min(1, volume))
-    if (this.masterGain) this.masterGain.gain.value = this.volume
+    this.output.setVolume(this.volume)
   }
 
   // Whether anything could be heard: checked first on every press, so a
@@ -300,12 +220,14 @@ export class TypingSoundManager {
     return character
   }
 
-  async playRandomClick(options?: TypingSoundPlayOptions): Promise<void> {
-    if (!this.enabled || !this.isAnyChannelAudible()) return
-    if (!this.loaded || !this.audioContext) return
-    // Awaiting a running context would still put the sound behind whatever the press goes on to do.
-    if (this.audioContext.state !== 'running') await this.ensureContextRunning()
-    const context = this.audioContext
+  playRandomClick(options?: TypingSoundPlayOptions): void {
+    const voice = this.voiceOf(options)
+    if (voice) this.output.play(voice)
+  }
+
+  /** What a press sounds like, drawn afresh, or null while nothing could be heard. */
+  voiceOf(options?: TypingSoundPlayOptions): KeystrokeVoice | null {
+    if (!this.enabled || !this.isAnyChannelAudible()) return null
     const character = this.characterOf(options?.keyId)
 
     // The key's place in the variance spread and the global pitch, shared
@@ -319,82 +241,39 @@ export class TypingSoundManager {
     const echo = options?.echo
     const pan = this.resolveEffectivePan(options?.physicalKeyCode, options?.pan)
 
-    // One panner per voice, and only when there is somewhere to pan to.
-    let output: AudioNode | null = null
-    if (pan !== 0) {
-      const panner = context.createStereoPanner()
-      panner.pan.value = Math.max(-1, Math.min(1, pan))
-      this.connectToOutput(panner)
-      output = panner
-    }
-    const nodes: AudioNode[] = []
-    // Every node of the voice goes once its last strike has played. The sources
-    // say when that is, because only the audio clock knows it: an output that
-    // starts late would have a voice timed by the page cut off before it is heard.
-    let playing = 0
-    const strikeEnded = () => {
-      playing -= 1
-      if (playing === 0) for (const node of nodes) this.safeDisconnect(node)
-    }
+    const strikes: KeystrokeStrike[] = []
 
     for (const id of KEYSTROKE_CHANNEL_IDS) {
       const channel = this.channels[id]
       if (!channel.on || channel.volume <= 0) continue
-      const set = this.buffers[id]
-      if (!set) continue
-      const count = set.plain.length
-      const index = options?.assetIndex !== undefined && count > 1 ? ((options.assetIndex % count) + count) % count : character.sample[id] % count
-      const flip = character.flip[id]
-      const buffer = this.sampleBuffer(set, index, reverse, flip, context)
-      if (!buffer) continue
+      const count = KEYSTROKE_CHANNEL_ASSETS[id].length
+      const sample = options?.assetIndex !== undefined && count > 1 ? ((options.assetIndex % count) + count) % count : character.sample[id] % count
 
       // A fresh draw per press and per channel: the layers drift against
       // each other, which is much of what makes a layered key sound alive.
       const channelRate = baseRate * (channel.pitch >= 0 ? (100 + channel.pitch) / 100 : 100 / (100 - channel.pitch))
       const rate = channel.jitter > 0 ? channelRate * (1 + (Math.random() * 2 - 1) * channel.jitter) : channelRate
       const detune = (options?.detune ?? 0) + Math.round(character.detuneUnits[id] * this.keyVariance * VARIANCE_DETUNE_CENTS)
-      const strikes = echo ? echo.count + 1 : 1
-      for (let strike = 0; strike < strikes; strike += 1) {
-        const source = context.createBufferSource()
-        source.buffer = buffer
-        if (rate !== 1) source.playbackRate.value = rate
-        if (detune !== 0) source.detune.value = detune
-        const gain = context.createGain()
-        gain.gain.value = volumeGain(channel.volume) * gainScale * (strike === 0 ? 1 : Math.pow(echo!.decay, strike))
-        source.connect(gain)
-        if (output) gain.connect(output)
-        else this.connectToOutput(gain)
-        const at = strike === 0 ? 0 : context.currentTime + (echo!.delayMs * strike) / 1000
-        source.onended = strikeEnded
-        source.start(at)
-        playing += 1
-        nodes.push(source, gain)
+      const pitched = rate * Math.pow(2, detune / 1200)
+      const level = volumeGain(channel.volume) * gainScale
+      for (let repeat = 0; repeat <= (echo?.count ?? 0); repeat += 1) {
+        strikes.push({
+          channel: id,
+          sample,
+          reverse,
+          flip: character.flip[id],
+          rate: pitched,
+          gain: echo ? level * Math.pow(echo.decay, repeat) : level,
+          delaySec: echo ? (echo.delayMs * repeat) / 1000 : 0,
+        })
       }
     }
-
-    if (output) nodes.push(output)
+    return { pan, strikes }
   }
 
-  // Off, nothing here may cost anything: the samples are not loaded until
-  // the first time it is on, and a running AudioContext renders silence on
-  // the audio thread for as long as it exists, so it is suspended. On, the
-  // samples load and the context is primed at once rather than on the first
-  // keystroke -- Electron's autoplay policy needs no gesture, and a typed
-  // first action would otherwise take the ~100-300ms hardware spin-up.
   setTypingSoundEnabled(enabled: boolean): void {
     this.enabled = enabled
-    if (enabled) void this.load()
-    this.applyContextState()
-  }
-
-  // Runs again when a load finishes, since the setting may have changed
-  // while it was in flight and the context is created running.
-  private applyContextState(): void {
-    if (this.enabled) {
-      void this.ensureContextRunning()
-    } else if (this.audioContext && this.audioContext.state !== 'closed') {
-      void this.audioContext.suspend()
-    }
+    this.output.setEnabled(enabled)
   }
 
   setTypingSoundVariance(amount: number): void {
@@ -422,50 +301,11 @@ export class TypingSoundManager {
     return this.spatialAmount
   }
 
-  setReverbStrength(amount: number): void {
-    const next = Math.max(0, Math.min(1, amount))
-    if (this.reverbStrength === next) return
-    this.reverbStrength = next
-    if (this.reverbDryGain && this.reverbWetGain) {
-      this.reverbDryGain.gain.value = 1 - this.reverbStrength
-      this.reverbWetGain.gain.value = this.reverbStrength
-    }
-    this.updateReverbImpulseResponse()
-  }
-
-  setReverbSpace(amount: number): void {
-    const next = Math.max(0, Math.min(1, amount))
-    if (this.reverbSpace === next) return
-    this.reverbSpace = next
-    this.applyReverbSpace()
-    this.updateReverbImpulseResponse()
-  }
-
-  private applyReverbSpace(): void {
-    if (!this.reverbFilter) return
-    const minFreq = 2000
-    const maxFreq = 12000
-    this.reverbFilter.frequency.value = minFreq + (maxFreq - minFreq) * (1 - this.reverbSpace)
-    this.reverbFilter.Q.value = 0.7 + this.reverbSpace * 0.8
-  }
-
-  // The one place a voice reaches the speakers: the dry path and the reverb
-  // send. With no reverb the send is left out: the convolver would work
-  // through its whole tail after every press for nothing.
-  private connectToOutput(node: AudioNode): void {
-    if (this.reverbDryGain && this.reverbNode) {
-      node.connect(this.reverbDryGain)
-      if (this.reverbStrength > 0) node.connect(this.reverbNode)
-    } else if (this.masterGain) {
-      node.connect(this.masterGain)
-    }
-  }
-
   // An explicit pan from the caller (a caret position in mode B, or a sound
   // with a position of its own, such as the escape ring's cells) wins in
   // either mode, scaled by the slider's distance from centre. Without one,
   // mode A pans by the key's place on the keyboard and mode B does not pan.
-  // Returns 0 (no panner node at all) whenever the slider is neutral or
+  // Returns 0 (no panning at all) whenever the slider is neutral or
   // nothing gives a position.
   private resolveEffectivePan(physicalKeyCode: string | undefined, explicitPan: number | undefined): number {
     const magnitude = Math.abs(this.spatialAmount)
@@ -479,125 +319,7 @@ export class TypingSoundManager {
     }
     return 0
   }
-
-  private safeDisconnect(node: AudioNode): void {
-    try {
-      node.disconnect()
-    } catch {
-      // best effort cleanup
-    }
-  }
-
-  private createFlippedBuffer(buffer: AudioBuffer, context: AudioContext): AudioBuffer {
-    const flipped = context.createBuffer(buffer.numberOfChannels, buffer.length, buffer.sampleRate)
-    for (let channel = 0; channel < buffer.numberOfChannels; channel += 1) {
-      const sourceData = buffer.getChannelData(channel)
-      const flippedData = flipped.getChannelData(channel)
-      flippedData.set(sourceData)
-    }
-
-    if (buffer.numberOfChannels >= 2) {
-      const left = flipped.getChannelData(0)
-      const right = flipped.getChannelData(1)
-      for (let i = 0; i < buffer.length; i += 1) {
-        const temp = left[i]
-        left[i] = right[i]
-        right[i] = temp
-      }
-    }
-
-    return flipped
-  }
-
-  private async loadSingleBuffer(assetUrl: string, context: AudioContext): Promise<AudioBuffer> {
-    const response = await fetch(assetUrl)
-    if (!response.ok) {
-      throw new Error(`Failed to load typing sound asset: ${assetUrl}`)
-    }
-    const arrayBuffer = await response.arrayBuffer()
-    return await context.decodeAudioData(arrayBuffer)
-  }
-
-  private async ensureContextRunning(): Promise<void> {
-    if (!this.audioContext) return
-    if (this.audioContext.state !== 'suspended') return
-
-    try {
-      await this.audioContext.resume()
-    } catch {
-      // If resume fails, the next user gesture may still allow playback.
-    }
-    // Switched off while the resume was in flight (a quick on-off, or a
-    // sound already past its own enabled check): put it back to sleep.
-    if (!this.enabled) this.applyContextState()
-  }
-
-  private createAudioContext(): AudioContext {
-    if (this.audioContext) return this.audioContext
-    const AudioContextConstructor =
-      window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext
-    const context = new AudioContextConstructor({ latencyHint: this.latency })
-    // The keystroke sounds go where the rest of the app's sound goes (the dashboard's output picker).
-    if (readOutputSink()) void applyOutputSink(context)
-    this.unsubscribeSink?.()
-    this.unsubscribeSink = subscribeOutputSink((id) => { if (this.audioContext === context) void applyOutputSink(context, id) })
-    return context
-  }
-  private unsubscribeSink: (() => void) | null = null
-
-  /**
-   * The room of the reverb as it is set. None is built while the reverb is
-   * off: nothing is sent to it (`connectToOutput`), and turning it on is a
-   * change of its strength, which builds it.
-   */
-  private updateReverbImpulseResponse(): void {
-    if (!this.audioContext || !this.reverbNode || this.reverbStrength === 0) return
-
-    const durationSec = 0.8 + this.reverbStrength * 1.7
-    const decay = 1 + this.reverbStrength * 3
-    const buffer = this.createReverbImpulseResponse(this.audioContext, durationSec, decay, this.reverbSpace)
-    this.reverbNode.buffer = buffer
-  }
-
-  private createReverbImpulseResponse(context: AudioContext, durationSec: number, decay: number, roomSpace: number): AudioBuffer {
-    const sampleRate = context.sampleRate
-    const length = Math.round(sampleRate * durationSec)
-    const impulse = context.createBuffer(2, length, sampleRate)
-    const diffusion = 0.3 + roomSpace * 0.55
-
-    for (let channel = 0; channel < 2; channel += 1) {
-      const channelData = impulse.getChannelData(channel)
-      let previous = 0
-      for (let i = 0; i < length; i += 1) {
-        const progress = i / length
-        const envelope = Math.pow(1 - progress, decay)
-        const noise = (Math.random() * 2 - 1) * envelope
-        previous = previous * diffusion + noise * (1 - diffusion)
-        channelData[i] = previous
-      }
-    }
-    return impulse
-  }
-
-  private sampleBuffer(set: ChannelBuffers, index: number, reverse: boolean, flip: boolean, context: AudioContext): AudioBuffer | undefined {
-    const plain = set.plain[index]
-    if (!plain || (!reverse && !flip)) return plain
-    if (!reverse) return (set.flipped[index] ??= this.createFlippedBuffer(plain, context))
-    const reversed = (set.reversed[index] ??= this.createReversedBuffer(plain, context))
-    return flip ? (set.reversedFlipped[index] ??= this.createFlippedBuffer(reversed, context)) : reversed
-  }
-
-  private createReversedBuffer(buffer: AudioBuffer, context: AudioContext): AudioBuffer {
-    const reversed = context.createBuffer(buffer.numberOfChannels, buffer.length, buffer.sampleRate)
-    for (let channel = 0; channel < buffer.numberOfChannels; channel += 1) {
-      const sourceData = buffer.getChannelData(channel)
-      const reversedData = reversed.getChannelData(channel)
-      for (let i = 0; i < buffer.length; i += 1) {
-        reversedData[i] = sourceData[buffer.length - 1 - i]
-      }
-    }
-    return reversed
-  }
 }
 
-export const typingSoundManager = new TypingSoundManager()
+/** The page's own, played by the browser. */
+export const typingSoundManager = new TypingSoundManager(new WebKeystrokeOutput())

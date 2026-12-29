@@ -81,4 +81,7 @@ run PickedSongTest
 # A start with the app in the background, fed less than the deep buffer, is heard (the track's start threshold is ours).
 run DeepStartTest
 
+# The keystroke sounds' own output opens, and a press is reported heard.
+run KeySoundsTest
+
 # Exercise AndroidX host constraints on Home, browse tabs and playback.

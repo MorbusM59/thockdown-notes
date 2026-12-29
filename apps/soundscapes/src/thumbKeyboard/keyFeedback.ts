@@ -1,29 +1,23 @@
 /**
  * WHAT A PRESS ON THE THUMB KEYBOARD SOUNDS AND FEELS LIKE. The sounds are the
- * desktop's keystroke sounds, played by the page itself: what the app plays
- * through its native output is made seconds ahead. They are heard only where
- * they arrive with the press, on the phone's speaker or a cable; the page's
- * sound goes where Android sends media, so any output connected by radio or
- * HDMI silences them, whichever output is picked for the music.
+ * desktop's keystroke sounds.
+ *
+ * On the phone Android hears and feels a landing thumb by itself
+ * (nativeKeySounds.ts), before this page has the touch: what is said here is
+ * where the keys stand and what each will sound like next. A browser plays
+ * each press as it comes.
  */
-import { useEffect, useSyncExternalStore } from 'react'
+import { useEffect, useRef, useSyncExternalStore } from 'react'
 import { activePreset } from '@thockdown/interaction/presetList'
 import { isKeystrokeSoundAudible, KEYSTROKE_SOUND_KIND } from '@thockdown/keystrokes/keystrokeSounds'
 import { BACKSPACE_KEY_VOICE, DELETION_VOICE, ENTER_KEY_VOICE } from '@thockdown/keystrokes/keyVoices'
-import { typingSoundManager, type TypingSoundPlayOptions } from '@thockdown/keystrokes/TypingSoundManager'
-import { readAudioConnection, subscribeAudioConnection, type AudioOutputKind } from '@thockdown/visualizer/sound/audioConnection'
+import { TypingSoundManager, typingSoundManager, type TypingSoundPlayOptions } from '@thockdown/keystrokes/TypingSoundManager'
 import { hapticTap } from '../haptics'
+import { nativeKeySounds, NativeKeystrokeOutput, traceKeySounds, voiceNumbers } from '../nativeKeySounds'
 import { readNotes, useNotes } from '../noteStore'
-import type { KeyPress } from './ThumbKeyboard'
+import type { KeyPress, KeysOnScreen } from './ThumbKeyboard'
 
-const PROMPT_OUTPUTS: ReadonlySet<AudioOutputKind> = new Set(['speaker', 'wired'])
-
-// Seconds of sound kept ready. The browser's default is 4 ms, which ran dry
-// again and again on a phone; at 16 it did not while clicks were played, and
-// they are heard about 20 ms later (docs/failure-log.md, 2026-12-29).
-typingSoundManager.setLatency(0.016)
-
-const arePressesHeardInTime = () => readAudioConnection().outputs.every(({ kind }) => PROMPT_OUTPUTS.has(kind))
+const sounds = nativeKeySounds ? new TypingSoundManager(new NativeKeystrokeOutput(nativeKeySounds)) : typingSoundManager
 
 const subscribeVisibility = (listener: () => void) => {
   document.addEventListener('visibilitychange', listener)
@@ -31,31 +25,81 @@ const subscribeVisibility = (listener: () => void) => {
 }
 const isPageVisible = () => document.visibilityState === 'visible'
 
-/** Whether an output that would sound them late keeps the keys silent. */
-export const useKeySoundsHeldBack = (): boolean => !useSyncExternalStore(subscribeAudioConnection, arePressesHeardInTime)
+/** The key's voice, from where it stands; none for a key that types nothing. */
+function soundOf({ key, across }: KeyPress): TypingSoundPlayOptions | null {
+  if (key === null) return null
+  const voice = key === 'Enter' ? ENTER_KEY_VOICE : key === 'Backspace' ? { ...BACKSPACE_KEY_VOICE, ...DELETION_VOICE } : { keyId: `key:${key}` }
+  return { ...voice, pan: across }
+}
 
-/** The keys' sounds, ready for as long as the keyboard is on screen: sound that runs costs battery even while it is silent. */
-export function useKeySounds(): void {
-  const { keystrokeSounds, keystrokesMuted } = useNotes()
-  const heldBack = useKeySoundsHeldBack()
+function nextVoice(press: KeyPress): number[] | null {
+  const sound = soundOf(press)
+  const voice = sound && sounds.voiceOf(sound)
+  return voice && voiceNumbers(voice)
+}
+
+/** The keys as Android has them, and where the board stood on the page. */
+let armed: { keys: KeysOnScreen; left: number; top: number; width: number } | null = null
+
+function arm(keys: KeysOnScreen): void {
+  if (!nativeKeySounds) return
+  const { left, top, width, height } = keys.board.getBoundingClientRect()
+  armed = { keys, left, top, width }
+  nativeKeySounds.arm({
+    left,
+    top,
+    width,
+    height,
+    pixelRatio: window.devicePixelRatio,
+    reach: keys.layout.reach,
+    keys: keys.layout.keys.map(({ x, y, radius, stretch }, index) => ({ x, y, radius, stretch, voice: nextVoice(keys.presses[index]) })),
+    haptics: readNotes().haptics,
+  })
+}
+
+/**
+ * The keys heard and felt for as long as the keyboard is `shown`, and not
+ * longer: sound that runs costs battery even while it is silent. Returns what
+ * takes the keys whenever they stand elsewhere or type something else.
+ */
+export function useKeyFeedback(shown: boolean): (keys: KeysOnScreen) => void {
+  const { keystrokeSounds, keystrokesMuted, haptics } = useNotes()
   const visible = useSyncExternalStore(subscribeVisibility, isPageVisible)
   const { settings } = activePreset(KEYSTROKE_SOUND_KIND, keystrokeSounds)
-  const on = !keystrokesMuted && !heldBack && visible && isKeystrokeSoundAudible(settings)
-  useEffect(() => typingSoundManager.setSound(settings), [settings])
+  const on = shown && !keystrokesMuted && visible && isKeystrokeSoundAudible(settings)
+  const keysRef = useRef<KeysOnScreen | null>(null)
+  useEffect(() => sounds.setSound(settings), [settings])
   useEffect(() => {
-    typingSoundManager.setTypingSoundEnabled(on)
-    return () => typingSoundManager.setTypingSoundEnabled(false)
+    sounds.setTypingSoundEnabled(on)
+    return () => sounds.setTypingSoundEnabled(false)
   }, [on])
+  useEffect(() => {
+    if (!shown) return undefined
+    return () => {
+      armed = null
+      nativeKeySounds?.disarm()
+    }
+  }, [shown])
+  // After those above: a voice is worked out from what they set.
+  useEffect(() => { if (shown && keysRef.current) arm(keysRef.current) }, [settings, on, haptics, shown])
+  return (keys) => {
+    keysRef.current = keys
+    if (shown) arm(keys)
+  }
 }
 
-const voiceOf = (key: string): TypingSoundPlayOptions => {
-  if (key === 'Enter') return ENTER_KEY_VOICE
-  if (key === 'Backspace') return { ...BACKSPACE_KEY_VOICE, ...DELETION_VOICE }
-  return { keyId: `key:${key}` }
-}
-
-/** Every key is felt; those that type are heard too, from where they stand. */
-export function pressFeedback({ key, across }: KeyPress): void {
+/** Every key is felt; those that type are heard too. */
+export function pressFeedback(press: KeyPress): void {
+  if (nativeKeySounds && !press.isRepeat) {
+    // Heard and felt already. A press is no two times the same: Android gets the next one's.
+    traceKeySounds()
+    if (!armed) return
+    const { left, top, width } = armed.keys.board.getBoundingClientRect()
+    if (left !== armed.left || top !== armed.top || width !== armed.width) arm(armed.keys)
+    else nativeKeySounds.setVoice({ key: press.index, voice: nextVoice(press) })
+    return
+  }
   hapticTap(readNotes().haptics)
-  if (key !== null) void typingSoundManager.playRandomClick({ ...voiceOf(key), pan: across })
+  const sound = soundOf(press)
+  if (sound) sounds.playRandomClick(sound)
 }

@@ -16,7 +16,6 @@ import { KeystrokeMixOptions } from '@thockdown/keystrokes/KeystrokeMixOptions'
 import { KEYSTROKE_SOUND_KIND, NEUTRAL_KEYSTROKE_SOUND, type KeystrokeSoundPreferences, type KeystrokeSoundSettings } from '@thockdown/keystrokes/keystrokeSounds'
 import { DEFAULT_HAPTICS, HAPTIC_FEELS, hapticTap, type HapticFeel, type HapticSettings } from '../haptics'
 import { setHaptics, setKeyboardShape, setKeystrokesMuted, setKeystrokeSounds, useNotes } from '../noteStore'
-import { useKeySoundsHeldBack } from './keyFeedback'
 import { KEYBOARD_MEASURES, type KeyboardShape } from './keyboardShape'
 
 const percent = (value: number) => `${Math.round(value * 100)}%`
@@ -55,7 +54,6 @@ function ShapeSliders() {
 
 function SoundPresets() {
   const { keystrokeSounds, keystrokesMuted } = useNotes()
-  const heldBack = useKeySoundsHeldBack()
   const picking = useSyncExternalStore(subscribeIconPick, readIconPick)?.target.kind === 'keystrokeSound'
   useEffect(() => closeIconPick, [])
   // Choosing a sound is asking to hear it.
@@ -65,7 +63,6 @@ function SoundPresets() {
   }
   return (
     <>
-      {heldBack ? <p className="mobile-keyboard-note">Silent while a wireless or HDMI output is connected</p> : null}
       <PresetDock kind={KEYSTROKE_SOUND_KIND} list={keystrokeSounds} onChange={setKeystrokeSounds} pickKind="keystrokeSound" resetTo={NEUTRAL_KEYSTROKE_SOUND} trailing={(
         <button type="button" className={`options-curve-cell options-curve-button${keystrokesMuted ? ' is-active' : ''}`} aria-label="Mute keystroke sounds" aria-pressed={keystrokesMuted} onClick={() => setKeystrokesMuted(true)}>
           <span className="fa-solid fa-ban" aria-hidden="true" />

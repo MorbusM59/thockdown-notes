@@ -7,6 +7,7 @@ import { PLAYBACK_LOG_FLAG, setPlaybackLogOn } from './playbackLog'
 import { readFlag as flagOn, registerDebugLogs, writeFlag as setFlag, type DebugLog } from '@thockdown/interaction/debugLogs'
 import { failuresDebugLog } from '@thockdown/interaction/failuresDebugLog'
 import { beatTraceLog } from '@thockdown/visualizer/sound/beatTrace'
+import { keySoundsLog } from './nativeKeySounds'
 import { nativeMusic } from './nativeMusic'
 import { clearFrameLog, frameLogOn, frameLogText, resumeFrameLog, setFrameLog, subscribeFrameLog } from './frameLog'
 import { displayTraceLog } from './useDisplayMode'
@@ -71,6 +72,7 @@ const DEBUG_LOGS: readonly DebugLog[] = [
     clear: () => { outputLines = []; outputLast = '' },
     subscribe: (listener) => { outputListeners.add(listener); return () => { outputListeners.delete(listener) } },
   },
+  keySoundsLog,
   beatTraceLog,
   displayTraceLog,
   {

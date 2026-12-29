@@ -12,8 +12,8 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import { HOLD_CONFIRM_MS } from '@thockdown/interaction/holdTiming'
 import { PRESSED_ATTRIBUTE } from '@thockdown/interaction/pressTracking'
-import { afterCharacter, characterAt, pressShift, releaseShift, START_STATE, switchPage } from './keyboardKeys'
-import { keyAt, layOutKeyboard, type PlacedKey } from './keyboardLayout'
+import { afterCharacter, characterAt, pressShift, releaseShift, START_STATE, switchPage, type KeyboardState } from './keyboardKeys'
+import { keyAt, layOutKeyboard, type KeyboardLayout, type PlacedKey } from './keyboardLayout'
 import type { KeyboardShape } from './keyboardShape'
 import './thumbKeyboard.css'
 
@@ -43,11 +43,33 @@ export interface KeyPress {
   key: string | null
   /** Where it stands, from -1 at the left edge to 1 at the right. */
   across: number
+  /** Which of the layout's keys. */
+  index: number
   isRepeat?: boolean
 }
 
-/** `tools` are drawn between the halves, as many as the layout has places for (`TOOL_COUNT`). */
-export function ThumbKeyboard({ shape, tools, onPress }: { shape: KeyboardShape; tools: readonly KeyboardTool[]; onPress: (press: KeyPress) => void }) {
+/** The keys as they stand, and what a press on each would be now. */
+export interface KeysOnScreen {
+  board: HTMLElement
+  layout: KeyboardLayout
+  presses: readonly KeyPress[]
+}
+
+function pressOn({ keys }: KeyboardLayout, index: number, state: KeyboardState): KeyPress {
+  const action = actionOf(keys[index])
+  return { key: characterAt(state, keys[index].slot) ?? (action === 'shift' || action === 'page' ? null : action), across: keys[index].x / 50 - 1, index }
+}
+
+interface ThumbKeyboardProps {
+  shape: KeyboardShape
+  /** Drawn between the halves, as many as the layout has places for (`TOOL_COUNT`). */
+  tools: readonly KeyboardTool[]
+  onPress: (press: KeyPress) => void
+  /** Told where the keys stand and what they type, at first and on every change of either. */
+  onKeys: (keys: KeysOnScreen) => void
+}
+
+export function ThumbKeyboard({ shape, tools, onPress, onKeys }: ThumbKeyboardProps) {
   const layout = useMemo(() => layOutKeyboard(shape), [shape])
   const [state, setState] = useState(START_STATE)
   // Two presses can come before one render: each types by what the one before it left.
@@ -76,6 +98,23 @@ export function ThumbKeyboard({ shape, tools, onPress }: { shape: KeyboardShape;
     return () => board?.removeEventListener('touchstart', takeTouch)
   }, [])
 
+  const onKeysRef = useRef(onKeys)
+  onKeysRef.current = onKeys
+  useEffect(() => {
+    const board = boardRef.current
+    if (!board) return undefined
+    const presses = layout.keys.map((_, index) => pressOn(layout, index, state))
+    const tell = () => onKeysRef.current({ board, layout, presses })
+    // Its first call comes by itself, and one with every change of size. A window that only changes in height moves the board alone.
+    const observer = new ResizeObserver(tell)
+    observer.observe(board)
+    window.addEventListener('resize', tell)
+    return () => {
+      observer.disconnect()
+      window.removeEventListener('resize', tell)
+    }
+  }, [layout, state])
+
   const indexAt = (event: ReactPointerEvent) => {
     const { left, top, width } = event.currentTarget.getBoundingClientRect()
     const key = keyAt(layout, ((event.clientX - left) / width) * 100, ((event.clientY - top) / width) * 100)
@@ -95,20 +134,18 @@ export function ThumbKeyboard({ shape, tools, onPress }: { shape: KeyboardShape;
     // Another key typed while Backspace is held ends its run.
     stopRepeat()
     const key = layout.keys[index]
-    const across = key.x / 50 - 1
-    const character = characterAt(stateRef.current, key.slot)
-    if (character !== null) {
-      onPress({ key: character, across })
+    const pressed = pressOn(layout, index, stateRef.current)
+    onPress(pressed)
+    if (key.slot.kind === 'letter') {
       change(afterCharacter(stateRef.current, isShiftDown()))
       return
     }
     const action = actionOf(key)
-    onPress({ key: action === 'shift' || action === 'page' ? null : action, across })
     if (action === 'shift') change(pressShift(stateRef.current))
     else if (action === 'page') change(switchPage(stateRef.current))
     if (action !== 'Backspace') return
     const again = () => {
-      onPress({ key: 'Backspace', across, isRepeat: true })
+      onPress({ ...pressed, isRepeat: true })
       if (repeatRef.current) repeatRef.current.timer = window.setTimeout(again, REPEAT_MS)
     }
     repeatRef.current = { pointerId: event.pointerId, timer: window.setTimeout(again, HOLD_CONFIRM_MS) }

@@ -8,7 +8,7 @@ import { paste, typeKey, undo, useEditorActions } from '../editorActions'
 import { NotesNotice } from '../NotesTab'
 import { readNoteText, setKeyboardShown, useNotes } from '../noteStore'
 import { KeyboardSettings } from './KeyboardSettings'
-import { pressFeedback, useKeySounds } from './keyFeedback'
+import { pressFeedback, useKeyFeedback } from './keyFeedback'
 import { ThumbKeyboard, type KeyPress } from './ThumbKeyboard'
 
 const press = (pressed: KeyPress) => {
@@ -24,10 +24,17 @@ const press = (pressed: KeyPress) => {
   if (pressed.key !== null) typeKey(pressed.key)
 }
 
-export function KeyboardDock({ settingsOpen, onSettingsToggle }: { settingsOpen: boolean; onSettingsToggle: () => void }) {
+interface KeyboardDockProps {
+  /** Whether nothing is drawn over it, as the visualizer is. */
+  shown: boolean
+  settingsOpen: boolean
+  onSettingsToggle: () => void
+}
+
+export function KeyboardDock({ shown, settingsOpen, onSettingsToggle }: KeyboardDockProps) {
   const { keyboardShape } = useNotes()
   const { canUndo } = useEditorActions()
-  useKeySounds()
+  const takeKeys = useKeyFeedback(shown)
   return (
     <div className="mobile-keyboard-dock">
       <NotesNotice />
@@ -35,6 +42,7 @@ export function KeyboardDock({ settingsOpen, onSettingsToggle }: { settingsOpen:
       <ThumbKeyboard
         shape={keyboardShape}
         onPress={press}
+        onKeys={takeKeys}
         tools={[
           { label: 'Editing buttons', icon: 'fa-table-cells', onTap: () => setKeyboardShown(false) },
           { label: 'Undo', icon: 'fa-rotate-left', dimmed: !canUndo, onTap: undo },

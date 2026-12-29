@@ -64,9 +64,3 @@
   overflow-y:          auto;
   overscroll-behavior: contain;
 }
-
-.mobile-keyboard-note {
-  margin:     0;
-  text-align: center;
-  color:      var(--color-text-80);
-}
