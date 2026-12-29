@@ -2,6 +2,7 @@
 
 #include <android/log.h>
 #include <dlfcn.h>
+#include <sched.h>
 
 #include <algorithm>
 #include <chrono>
@@ -42,8 +43,9 @@ aaudio_data_callback_result_t KeySoundStream::onData(AAudioStream* stream, void*
     if (changed) AAudioStream_setBufferSizeInFrames(stream, keys.depth.bursts() * AAudioStream_getFramesPerBurst(stream));
     if (ranDry && !keys.sounding) {
         keys.dryInSilence++;
-    } else if ((ranDry || changed) && keys.momentCount < MOST_MOMENTS) {
-        keys.moments[keys.momentCount++] = {written, ranDry, keys.lastWorkMillis, double(called - keys.lastCalledNanos) / 1e6, keys.depth.bursts()};
+    } else if (ranDry || changed) {
+        if (keys.momentCount < MOST_MOMENTS) keys.moments[keys.momentCount] = {written, ranDry, keys.lastWorkMillis, double(called - keys.lastCalledNanos) / 1e6, keys.depth.bursts()};
+        keys.momentCount++;
     }
 
     // The engine counts on through every stream, a stream from 0.
@@ -60,6 +62,9 @@ aaudio_data_callback_result_t KeySoundStream::onData(AAudioStream* stream, void*
     keys.lastCalledNanos = called;
     keys.lastWorkMillis = double(nowNanos() - called) / 1e6;
     keys.workTenths[std::min(size_t(keys.lastWorkMillis * 10), std::size(keys.workTenths) - 1)]++;
+    keys.mostWorkMillis = std::max(keys.mostWorkMillis, keys.lastWorkMillis);
+    if (keys.lastWorkMillis * keys.sampleRate > frames * 1000.0) keys.tooSlow++;
+    if (keys.scheduling < 0) keys.scheduling = sched_getscheduler(0);
     return AAUDIO_CALLBACK_RESULT_CONTINUE;
 }
 
@@ -114,6 +119,7 @@ void KeySoundStream::closeLocked() {
     LOG("closed after %d underruns, %d of them in silence, %d bursts deep", underruns, dryInSilence, depth.bursts());
     logLines(describeRun());
     logLines(takePressesLocked());
+    if (waitingFrom != waitingTo) LOG("%u presses not heard before it closed", waitingTo - waitingFrom);
 }
 
 void KeySoundStream::openLocked(int32_t id) {
@@ -145,8 +151,12 @@ void KeySoundStream::openLocked(int32_t id) {
     momentCount = dryInSilence = 0;
     std::fill(std::begin(workTenths), std::end(workTenths), 0);
     lastCalledNanos = nowNanos();
-    lastWorkMillis = 0;
+    lastWorkMillis = mostWorkMillis = 0;
+    tooSlow = 0;
+    scheduling = -1;
+    // Nor is one timed that the last stream did not get to play.
     waitingFrom = waitingTo;
+    for (KeyVoiceStart start; engine.takeStart(&start);) {}
     AAudioStream_setBufferSizeInFrames(opened, depth.bursts() * AAudioStream_getFramesPerBurst(opened));
     stream = opened;
     lastError = AAudioStream_requestStart(opened);
@@ -196,23 +206,24 @@ std::string KeySoundStream::takePressesLocked() {
 std::string KeySoundStream::describeRun() const {
     int64_t calls = 0, counted = 0;
     for (const int32_t count : workTenths) calls += count;
-    double median = 0, most = 0, nearlyAll = 0;
+    double median = 0, nearlyAll = 0;
     for (size_t i = 0; i < std::size(workTenths); i++) {
         if (workTenths[i] == 0) continue;
         const double until = double(i + 1) / 10;
         if (counted * 2 < calls) median = until;
         if (counted * 100 < calls * 99) nearlyAll = until;
-        most = until;
         counted += workTenths[i];
     }
-    char line[160];
-    std::snprintf(line, sizeof line, "%lld callbacks, half within %.1f ms, 99%% within %.1f ms, all within %.1f ms\n", static_cast<long long>(calls), median, nearlyAll, most);
+    char line[192];
+    std::snprintf(line, sizeof line, "%lld callbacks (scheduling %d): half within %.1f ms, 99%% within %.1f ms, the slowest %.1f ms, %d too slow\n",
+        static_cast<long long>(calls), scheduling, median, nearlyAll, mostWorkMillis, tooSlow);
     std::string lines = line;
-    for (int32_t i = 0; i < momentCount; i++) {
+    for (int32_t i = 0; i < std::min(momentCount, MOST_MOMENTS); i++) {
         const Moment& moment = moments[i];
-        std::snprintf(line, sizeof line, "%.2f s: %s, %d bursts deep; the callback before took %.1f ms, this one came %.1f ms after it\n",
+        std::snprintf(line, sizeof line, "%.2f s: %s, now %d bursts deep; the callback before took %.1f ms, this one began %.1f ms after it did\n",
             double(moment.frame) / sampleRate, moment.dry ? "ran dry" : "held", moment.bursts, moment.workMillis, moment.sinceLastMillis);
         lines += line;
     }
+    if (momentCount > MOST_MOMENTS) lines += "and " + std::to_string(momentCount - MOST_MOMENTS) + " more such moments\n";
     return lines;
 }

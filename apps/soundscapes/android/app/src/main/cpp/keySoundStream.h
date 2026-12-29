@@ -53,14 +53,20 @@ private:
     bool sounding = false;
 
     // What the log says of a stream. The audio thread's while it runs.
-    /** A moment the output ran dry in a sound, or got shallower. */
+    /** A moment the output ran dry in a sound, or got shallower; `bursts` from then on. */
     struct Moment { int64_t frame; bool dry; double workMillis, sinceLastMillis; int32_t bursts; };
     static constexpr int MOST_MOMENTS = 40;
     Moment moments[MOST_MOMENTS];
+    /** All of them, of which the first MOST_MOMENTS are kept. */
     int32_t momentCount = 0;
     int32_t dryInSilence = 0;
     /** How often a callback took how many tenths of a millisecond; the last stands for all beyond. */
     int32_t workTenths[200] = {};
+    double mostWorkMillis = 0;
+    /** Callbacks that took longer than what they made lasts. */
+    int32_t tooSlow = 0;
+    /** The callback thread's, SCHED_FIFO (1) where Android lets it go before everything else. */
+    int32_t scheduling = -1;
     int64_t lastCalledNanos = 0;
     double lastWorkMillis = 0;
 
