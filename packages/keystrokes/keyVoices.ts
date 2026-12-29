@@ -60,6 +60,9 @@ export const ENTER_KEY_VOICE: TypingSoundPlayOptions = { detune: -500 }
  */
 export const BACKSPACE_KEY_VOICE: TypingSoundPlayOptions = { keyId: 'key:backspace' }
 
+/** Text taken away: the key it would have been typed with, played backwards and higher. */
+export const DELETION_VOICE: TypingSoundPlayOptions = { reverse: true, detune: 600 }
+
 /** Tab. Loud, with a two-tap echo: the one key in the set that announces itself. */
 export const TAB_KEY_VOICE: TypingSoundPlayOptions = {
   keyId: 'key:Tab',

@@ -3,7 +3,7 @@
 // The escape-hold ring is a keyboard interface: arrows turn its dial, Enter
 // takes the choice, a back cell undoes one. So it sounds like the editor's
 // keyboard -- not similar to it, the same, out of the one set of named
-// voices (src/sound/keyVoices.ts). Everything here is about WHICH voice and
+// voices (packages/keystrokes/keyVoices.ts). Everything here is about WHICH voice and
 // WHEN; the voices themselves are not this module's to invent.
 //
 // Pure, and deliberately so: the two decisions worth getting right are
@@ -24,8 +24,8 @@ import {
   BACKSPACE_KEY_VOICE,
   ENTER_KEY_VOICE,
   type ArrowKeyName,
-} from '../sound/keyVoices'
-import type { TypingSoundPlayOptions } from '../sound/TypingSoundManager'
+} from '@thockdown/keystrokes/keyVoices'
+import type { TypingSoundPlayOptions } from '@thockdown/keystrokes/TypingSoundManager'
 
 /**
  * Turning the dial one step. The arrow the ring's own geometry implies:

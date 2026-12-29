@@ -37,8 +37,17 @@ function actionOf({ slot }: PlacedKey): Action | null {
   return slot.place === 'side' ? 'Backspace' : 'Enter'
 }
 
+/** A key a thumb landed on, or Backspace again while it is held. */
+export interface KeyPress {
+  /** What it types, as a `keydown` names it; null for a key that types nothing. */
+  key: string | null
+  /** Where it stands, from -1 at the left edge to 1 at the right. */
+  across: number
+  isRepeat?: boolean
+}
+
 /** `tools` are drawn between the halves, as many as the layout has places for (`TOOL_COUNT`). */
-export function ThumbKeyboard({ shape, tools, onKey }: { shape: KeyboardShape; tools: readonly KeyboardTool[]; onKey: (key: string) => void }) {
+export function ThumbKeyboard({ shape, tools, onPress }: { shape: KeyboardShape; tools: readonly KeyboardTool[]; onPress: (press: KeyPress) => void }) {
   const layout = useMemo(() => layOutKeyboard(shape), [shape])
   const [state, setState] = useState(START_STATE)
   // Two presses can come before one render: each types by what the one before it left.
@@ -86,19 +95,20 @@ export function ThumbKeyboard({ shape, tools, onKey }: { shape: KeyboardShape; t
     // Another key typed while Backspace is held ends its run.
     stopRepeat()
     const key = layout.keys[index]
+    const across = key.x / 50 - 1
     const character = characterAt(stateRef.current, key.slot)
     if (character !== null) {
-      onKey(character)
+      onPress({ key: character, across })
       change(afterCharacter(stateRef.current, isShiftDown()))
       return
     }
     const action = actionOf(key)
+    onPress({ key: action === 'shift' || action === 'page' ? null : action, across })
     if (action === 'shift') change(pressShift(stateRef.current))
     else if (action === 'page') change(switchPage(stateRef.current))
-    else if (action !== null) onKey(action)
     if (action !== 'Backspace') return
     const again = () => {
-      onKey('Backspace')
+      onPress({ key: 'Backspace', across, isRepeat: true })
       if (repeatRef.current) repeatRef.current.timer = window.setTimeout(again, REPEAT_MS)
     }
     repeatRef.current = { pointerId: event.pointerId, timer: window.setTimeout(again, HOLD_CONFIRM_MS) }

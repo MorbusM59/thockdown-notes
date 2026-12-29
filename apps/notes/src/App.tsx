@@ -38,7 +38,7 @@ import { sameLibraryChoice, sanitizeLibraryChoice, type LibraryChoice } from '@t
 const NO_POOL_TAGS: PoolTag[] = []
 import { applyPoolFilterDraft, clearPoolFilter, endPoolFilterEdit, readPoolFilterFields, readShownPoolFilter, setPoolFilterQuery, subscribePoolFilterDraft } from '@thockdown/visualizer/visualizer/poolFilterDraft'
 import { FLAT_EQ_CURVE, sanitizeEqCurve, type EqPoint } from '@thockdown/visualizer/shared/musicEqCurve'
-import { DEFAULT_KEYSTROKE_SOUND_PREFERENCES, KEYSTROKE_CHANNEL_IDS, KEYSTROKE_SOUND_KIND, NEUTRAL_KEYSTROKE_SOUND, sanitizeKeystrokeSoundPreferences, type KeystrokeSoundPreferences, type KeystrokeSoundSettings } from './shared/keystrokeSounds'
+import { DEFAULT_KEYSTROKE_SOUND_PREFERENCES, isKeystrokeSoundAudible, KEYSTROKE_SOUND_KIND, NEUTRAL_KEYSTROKE_SOUND, sanitizeKeystrokeSoundPreferences, type KeystrokeSoundPreferences, type KeystrokeSoundSettings } from '@thockdown/keystrokes/keystrokeSounds'
 import { activeSoundstage, DEFAULT_SOUNDSTAGE_PREFERENCES, isFactorySoundstageId, NEUTRAL_SOUNDSTAGE, sameSoundstage, sanitizeSoundstagePreferences, SOUNDSTAGE_KIND, withActiveSoundstage, type SoundstagePreferences, type SoundstageSettings } from '@thockdown/visualizer/shared/soundstages'
 import { activePreset, editActivePreset, newPresetId, presetsOf, selectPreset, type PresetList } from '@thockdown/interaction/presetList'
 import { PresetMark } from '@thockdown/interaction/PresetMark'
@@ -80,7 +80,7 @@ import { useWindowDragRegion } from './window/useWindowDragRegion'
 import './App.css'
 import {
   typingSoundManager,
-} from './sound/TypingSoundManager'
+} from '@thockdown/keystrokes/TypingSoundManager'
 import type { PersistedMenuState, PersistedSidebarViewState, SidebarMode } from './shared/appState'
 import {
   DEFAULT_SIDEBAR_SECTIONS, isPagedNoteSection, isSidebarListSection, isSoundkeeperSection, rememberSidebarSection, sanitizeSidebarSections, sidebarListViewOf,
@@ -2187,7 +2187,7 @@ function App() {
   const [filterSaturate, setFilterSaturate] = useState(1)
   const [filterColorize, setFilterColorize] = useState(0)
   const [filterColorizeHue, setFilterColorizeHue] = useState(0)
-  // Keystroke sounds: app-wide, a preset list of their own (shared/keystrokeSounds.ts);
+  // Keystroke sounds: app-wide, a preset list of their own (packages/keystrokes/keystrokeSounds.ts);
   // the live settings ARE the active preset's.
   const [keystrokeSoundPreferences, setKeystrokeSoundPreferences] = useState<KeystrokeSoundPreferences>(DEFAULT_KEYSTROKE_SOUND_PREFERENCES)
   const keystrokeSound = useMemo(() => activePreset(KEYSTROKE_SOUND_KIND, keystrokeSoundPreferences).settings, [keystrokeSoundPreferences])
@@ -6221,24 +6221,12 @@ function App() {
     }
   }, [])
 
-  // The keystroke sound engine reads every setting at the press, so pushing
-  // them all on any change costs a few assignments (the reverb setters return
-  // early when their value did not move).
-  useEffect(() => {
-    for (const id of KEYSTROKE_CHANNEL_IDS) typingSoundManager.setChannel(id, keystrokeSound.channels[id])
-    typingSoundManager.setVolume(volumeGain(keystrokeSound.volume))
-    typingSoundManager.setTypingSoundVariance(keystrokeSound.variance)
-    typingSoundManager.setTypingSoundPitch(keystrokeSound.pitch)
-    typingSoundManager.setReverbStrength(keystrokeSound.reverb)
-    typingSoundManager.setReverbSpace(keystrokeSound.room)
-    typingSoundManager.setSpatialAmount(keystrokeSound.spatial)
-  }, [keystrokeSound])
+  useEffect(() => { typingSoundManager.setSound(keystrokeSound) }, [keystrokeSound])
 
   // Sounding keys needs the keystroke-sounds feature (shared/features.ts) and
   // something to hear. Off either way, the manager suspends its AudioContext;
   // it loads and primes it the first time it is on.
-  const keySoundsAudible = features.keySounds && keystrokeSound.volume > 0
-    && KEYSTROKE_CHANNEL_IDS.some((id) => keystrokeSound.channels[id].on && keystrokeSound.channels[id].volume > 0)
+  const keySoundsAudible = features.keySounds && isKeystrokeSoundAudible(keystrokeSound)
   useEffect(() => {
     typingSoundManager.setTypingSoundEnabled(keySoundsAudible)
   }, [keySoundsAudible])

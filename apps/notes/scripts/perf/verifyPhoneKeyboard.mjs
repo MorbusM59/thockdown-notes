@@ -5,7 +5,11 @@
 // shape its sliders give it.
 //
 //   node apps/notes/scripts/perf/verifyPhoneKeyboard.mjs [--shots=<directory>]
+import path from 'node:path'
 import { runPhoneNotesCheck } from './phoneNotesHarness.mjs'
+
+/** Where the page finds the shared packages' modules. */
+const packages = `/@fs${path.resolve(import.meta.dirname, '../../../../packages')}`
 
 await runPhoneNotesCheck(5397, async ({ page, check, settle, shot, button, start, addFolder }) => {
   const cdp = await page.context().newCDPSession(page)
@@ -148,13 +152,89 @@ await runPhoneNotesCheck(5397, async ({ page, check, settle, shot, button, start
   await is('the other page has numbers, symbols and umlauts', '1#äÜß')
   await tap('Letters')
 
+  // ---- Sounds ----
+
+  // The page's sound engine, listened to where a sample starts.
+  await page.evaluate(async () => {
+    window.__clicks = []
+    const { start } = AudioBufferSourceNode.prototype
+    AudioBufferSourceNode.prototype.start = function (...at) { window.__clicks.push(this.context.state); return start.apply(this, at) }
+  })
+  const clicks = async (press) => {
+    await page.evaluate(() => { window.__clicks.length = 0 })
+    await press()
+    await settle(80)
+    return page.evaluate(() => [...window.__clicks])
+  }
+  const engine = () => page.evaluate(async (path) => (await import(path)).typingSoundManager.audioContext?.state, `${packages}/keystrokes/TypingSoundManager.ts`)
+  const chosen = await clicks(() => tap('a'))
+  check('a key is heard, on every channel of its sound', chosen.length === 2 && chosen.every((state) => state === 'running'), chosen.join(' '))
+  check('Backspace, Enter and Space are, Shift is not', (await clicks(async () => { await tap('Backspace'); await tap('Enter'); await tap('Space') })).length === 6 && (await clicks(async () => { await tap('Shift'); await tap('Shift'); await tap('Shift, locked') })).length === 0)
+  const connect = (kind) => page.evaluate(async ([output, path]) => {
+    const { installAudioConnection } = await import(path)
+    installAudioConnection({ resume() {} })({ name: output, connected: true, outputs: [{ id: 1, kind: 'speaker', name: 'Phone', active: output === 'speaker' }, ...(output === 'speaker' ? [] : [{ id: 2, kind: output, name: output, active: true }])] })
+  }, [kind, `${packages}/visualizer/sound/audioConnection.ts`])
+  await connect('bluetooth')
+  await settle(100)
+  check('Bluetooth silences the keys, and the engine sleeps', (await clicks(() => tap('a'))).length === 0 && await engine() === 'suspended', await engine())
+  await connect('wired')
+  await settle(200)
+  check('a cable does not', (await clicks(() => tap('a'))).length === 2)
+  await connect('speaker')
+
+  await tap('Keyboard settings')
+  await settle(300)
+  const section = async (name) => {
+    await page.locator('.mobile-keyboard-settings summary', { hasText: name }).tap()
+    await settle(500)
+    const [fold, keys] = [await page.locator('.mobile-keyboard-settings').boundingBox(), await board.boundingBox()]
+    const scrolls = await page.locator('.mobile-keyboard-settings').evaluate((element) => element.scrollHeight - element.clientHeight)
+    check(`${name} opens above the keys, which stay where they were`, fold.y + fold.height <= keys.y + 1 && Math.abs(keys.y - wide.y) < 1 && scrolls <= 1, `${Math.round(fold.height)} high, ${scrolls} to scroll`)
+    await shot(`sound-${name.replace(' ', '-').toLowerCase()}`)
+  }
+  await section('Keystroke Sounds')
+  await page.locator('.mobile-keyboard-settings [aria-label="Mute keystroke sounds"]').tap()
+  await settle(100)
+  check('muted, nothing sounds', (await clicks(() => tap('a'))).length === 0)
+  await page.locator('.mobile-keyboard-settings [aria-label="Needles"]').tap()
+  await settle(200)
+  check('choosing a sound brings it back, that one', (await clicks(() => tap('a'))).length === 3)
+  await page.locator('.mobile-keyboard-settings [aria-label*="icon"]').first().tap()
+  await settle(300)
+  const fold = await page.locator('.mobile-keyboard-settings').boundingBox()
+  const at = (y) => [{ x: 200, y }]
+  await touch('touchStart', at(fold.y + fold.height - 20))
+  for (let y = 20; y <= 200; y += 20) await touch('touchMove', at(fold.y + fold.height - 20 - y))
+  await touch('touchEnd', [])
+  await settle(300)
+  check('a finger scrolls the icons to pick from', await page.locator('.mobile-keyboard-settings').evaluate((element) => element.scrollTop) > 100)
+  await tap('Keyboard settings')
+  await tap('Keyboard settings')
+  await settle(300)
+  await section('Keystroke Sounds')
+  check('closing the settings ends the picking', await page.locator('.mobile-keyboard-settings [aria-label="Needles"]').isVisible())
+  await section('Channels')
+  await section('Mix')
+  await section('Haptic Feedback')
+  await page.locator('.mobile-keyboard-settings [aria-label="Tick"]').tap()
+  await tap('Keyboard settings')
+  await settle(200)
+  await clear()
+  await type('ab')
+  const deleted = await clicks(async () => {
+    await touch('touchStart', [await middle('Backspace')])
+    await settle(900)
+    await touch('touchEnd', [])
+  })
+  check('a held Backspace is silent once nothing is left', deleted.length === 6, `${deleted.length} samples for 2 letters`)
+
   // ---- The shape ----
 
   const sizeOf = async (label) => (await board.locator(`[aria-label="${label}"]`).boundingBox()).width
   const size = await sizeOf('a')
-  await tap('Shape of the keyboard')
+  await tap('Keyboard settings')
   await settle(300)
-  check('the sliders are above the keyboard', await page.locator('.mobile-keyboard-shape').isVisible())
+  check('the sliders are above the keyboard', await page.locator('.mobile-keyboard-settings .typography-slider').first().isVisible())
   await shot('2-shape')
   await page.evaluate(async () => (await import('/src/noteStore.ts')).setKeyboardShape({ pitch: 8, lineGap: 6, bend: 0.6 }))
   await settle(200)
@@ -163,6 +243,8 @@ await runPhoneNotesCheck(5397, async ({ page, check, settle, shot, button, start
   await start()
   await board.waitFor()
   check('the keyboard and its shape are there at the next start', await sizeOf('a') < size)
+  const kept = await page.evaluate(async () => { const { keystrokeSounds, haptics } = (await import('/src/noteStore.ts')).readNotes(); return `${keystrokeSounds.activeId} ${haptics.feel}` })
+  check('and so are its sound and its tap', kept === 'needles tick', kept)
   await settle(900)
   // Its button is over the note once the keyboard is gone: the text must be long enough to be there.
   await clear()

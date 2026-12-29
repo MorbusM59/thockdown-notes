@@ -27,6 +27,7 @@
     "@thockdown/adventure": "*",
     "@thockdown/audio": "*",
     "@thockdown/interaction": "*",
+    "@thockdown/keystrokes": "*",
     "@thockdown/look": "*",
     "@thockdown/notes": "*",
     "@thockdown/soundscape": "*",

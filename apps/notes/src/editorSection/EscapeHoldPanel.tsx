@@ -13,8 +13,8 @@ import {
 import { buildEscapeHoldRotationPlan, pixelsPerSlotAt } from './escapeHoldRotationCurve'
 import { computeEscapeHoldPointAtSlot, escapeHoldRingHalfExtentPx } from './escapeHoldRingLayout'
 import { createWheelNotchState, resolveWheelEventUnits } from '@thockdown/interaction/wheelNotch'
-import { typingSoundManager } from '../sound/TypingSoundManager'
-import { TYPING_SOUND_SAMPLES_PER_SET } from '../sound/typingSounds'
+import { typingSoundManager } from '@thockdown/keystrokes/TypingSoundManager'
+import { TYPING_SOUND_SAMPLES_PER_SET } from '@thockdown/keystrokes/typingSounds'
 import {
   burstGapMs, burstNoteVoice, cellActivationVoice, cellArrivalMs, dialStepVoice,
   hoverStepVoice, panForRingX, planScreenBurst,

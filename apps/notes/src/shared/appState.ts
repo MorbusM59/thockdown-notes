@@ -1,5 +1,5 @@
 import type { ReaderStyleKey } from '@thockdown/notes/reader/readerStyles'
-import type { KeystrokeSoundPreferences } from './keystrokeSounds';
+import type { KeystrokeSoundPreferences } from '@thockdown/keystrokes/keystrokeSounds';
 import type { OptionsSectionId } from './optionsSections';
 import type { MusicSetListGrouping } from '@thockdown/visualizer/shared/musicSetList';
 import type { PlayMode, PlayOrder } from '@thockdown/visualizer/shared/musicPool';
@@ -197,7 +197,7 @@ export interface PersistedMenuState {
   importRenamesExisting?: boolean;
   /** Remote (http/https) images in notes load. Off unless the reader held the toggle on; see packages/notes/images/remoteImages.ts. */
   allowRemoteImages?: boolean;
-  /** The keystroke sound presets (shared/keystrokeSounds.ts); the live settings are the active one's. */
+  /** The keystroke sound presets (packages/keystrokes/keystrokeSounds.ts); the live settings are the active one's. */
   keystrokeSoundPresets?: KeystrokeSoundPreferences;
   /**
    * Music LEVELS, always 0–1 and always the value the user set — never zeroed

@@ -42,8 +42,8 @@ import {
   shouldSuppressPlainTypingSoundForInsertion,
   suppressNextPlainTypingSoundOnce,
   typingSoundManager,
-} from '../sound/TypingSoundManager'
-import { ENTER_KEY_VOICE } from '../sound/keyVoices'
+} from '@thockdown/keystrokes/TypingSoundManager'
+import { DELETION_VOICE, ENTER_KEY_VOICE } from '@thockdown/keystrokes/keyVoices'
 import { ScrollTransitionController } from '@thockdown/notes/editor/ScrollTransitionController'
 import type { PreviewScrollToSourceLineFn } from '@thockdown/notes/reader/useReaderPane'
 import { createPreviewSettleGate, type PreviewSettleGate } from '@thockdown/notes/reader/previewSettleGate'
@@ -1515,7 +1515,7 @@ export function useEditorSectionMount(options: UseEditorSectionMountOptions): Us
       if (shouldPlayTypingSound(event)) {
         void typingSoundManager.playRandomClick({ keyId, physicalKeyCode: event.physicalKeyCode, pan: resolveTypingSoundSpatialPan() })
       } else if (shouldPlayReverseTypingSound(event)) {
-        void typingSoundManager.playRandomClick({ keyId, physicalKeyCode: event.physicalKeyCode, reverse: true, detune: 600, pan: resolveTypingSoundSpatialPan() })
+        void typingSoundManager.playRandomClick({ keyId, physicalKeyCode: event.physicalKeyCode, ...DELETION_VOICE, pan: resolveTypingSoundSpatialPan() })
       }
       debugLogCheckpoint('after typing sound dispatch')
 

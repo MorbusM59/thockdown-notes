@@ -14,7 +14,7 @@ import {
   type KeystrokeChannelId,
   type KeystrokeChannelSettings,
   type KeystrokeSoundSettings,
-} from '../shared/keystrokeSounds'
+} from './keystrokeSounds'
 
 interface KeystrokeChannelOptionsProps {
   settings: KeystrokeSoundSettings

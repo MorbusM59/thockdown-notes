@@ -6,7 +6,7 @@ Claim an area here before touching it (see [README.md](README.md)). One line per
 | Area | Owner | Since | Branch | Note |
 |---|---|---|---|---|
 | Notes editor on the phone (`packages/notes/editor/`, `apps/soundscapes` notes tabs) | Claude | 2026-12-28 | claude/project-thread-68gs3z | Approved six-step plan; steps 1 to 5 on main, step 6 (new notes and renaming) in a PR. |
-| Thumb keyboard in the phone's Editor (`apps/soundscapes/src/thumbKeyboard/`) | Claude | 2026-12-29 | claude/project-thread-p1sc7b | First version; key sizes that follow the reader's typing come after it. |
+| Thumb keyboard in the phone's Editor (`apps/soundscapes/src/thumbKeyboard/`) | Claude | 2026-12-29 | claude/project-thread-p1sc7b | First version on main; its key sounds (moved to `packages/keystrokes/`) and haptics in a PR. |
 | `docs/collab/` setup | Claude | 2026-12-13 | main | This channel. |
 
 ## Ongoing (owned by Claude unless reassigned)
