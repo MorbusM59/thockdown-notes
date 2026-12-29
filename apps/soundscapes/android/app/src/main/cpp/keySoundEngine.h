@@ -63,6 +63,9 @@ public:
     /** `frames` of interleaved stereo. */
     void render(float* out, int32_t frames);
 
+    /** Forgets everything played so far, for an output that starts anew. Only while nothing renders. */
+    void silence();
+
     /** On the audio thread: how many frames it has rendered. */
     int64_t framesRendered() const { return rendered; }
 

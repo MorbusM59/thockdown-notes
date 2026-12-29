@@ -102,7 +102,7 @@ public class KeySoundsPlugin extends Plugin {
         }
         JSObject feel = call.getObject("haptics");
         pixelRatio = call.getDouble("pixelRatio", 1.0);
-        board = new ThumbBoard(call.getDouble("left", 0.0), call.getDouble("top", 0.0), call.getDouble("width", 1.0), keys, call.getDouble("reach", 0.0), voices,
+        board = new ThumbBoard(call.getDouble("left", 0.0), call.getDouble("top", 0.0), call.getDouble("width", 1.0), call.getDouble("height", 0.0), keys, call.getDouble("reach", 0.0), voices,
             haptics.effect(feel.getString("feel"), (float) feel.getDouble("strength")));
     }
 

@@ -43,12 +43,13 @@ let armed: { keys: KeysOnScreen; left: number; top: number; width: number } | nu
 
 function arm(keys: KeysOnScreen): void {
   if (!nativeKeySounds) return
-  const { left, top, width } = keys.board.getBoundingClientRect()
+  const { left, top, width, height } = keys.board.getBoundingClientRect()
   armed = { keys, left, top, width }
   nativeKeySounds.arm({
     left,
     top,
     width,
+    height,
     pixelRatio: window.devicePixelRatio,
     reach: keys.layout.reach,
     keys: keys.layout.keys.map(({ x, y, radius, stretch }, index) => ({ x, y, radius, stretch, voice: nextVoice(keys.presses[index]) })),
@@ -57,30 +58,33 @@ function arm(keys: KeysOnScreen): void {
 }
 
 /**
- * The keys heard and felt for as long as the keyboard is on screen, and not
+ * The keys heard and felt for as long as the keyboard is `shown`, and not
  * longer: sound that runs costs battery even while it is silent. Returns what
  * takes the keys whenever they stand elsewhere or type something else.
  */
-export function useKeyFeedback(): (keys: KeysOnScreen) => void {
+export function useKeyFeedback(shown: boolean): (keys: KeysOnScreen) => void {
   const { keystrokeSounds, keystrokesMuted, haptics } = useNotes()
   const visible = useSyncExternalStore(subscribeVisibility, isPageVisible)
   const { settings } = activePreset(KEYSTROKE_SOUND_KIND, keystrokeSounds)
-  const on = !keystrokesMuted && visible && isKeystrokeSoundAudible(settings)
+  const on = shown && !keystrokesMuted && visible && isKeystrokeSoundAudible(settings)
   const keysRef = useRef<KeysOnScreen | null>(null)
   useEffect(() => sounds.setSound(settings), [settings])
   useEffect(() => {
     sounds.setTypingSoundEnabled(on)
     return () => sounds.setTypingSoundEnabled(false)
   }, [on])
-  // After the two above: a voice is worked out from what they set.
-  useEffect(() => { if (keysRef.current) arm(keysRef.current) }, [settings, on, haptics])
-  useEffect(() => () => {
-    armed = null
-    nativeKeySounds?.disarm()
-  }, [])
+  useEffect(() => {
+    if (!shown) return undefined
+    return () => {
+      armed = null
+      nativeKeySounds?.disarm()
+    }
+  }, [shown])
+  // After those above: a voice is worked out from what they set.
+  useEffect(() => { if (shown && keysRef.current) arm(keysRef.current) }, [settings, on, haptics, shown])
   return (keys) => {
     keysRef.current = keys
-    arm(keys)
+    if (shown) arm(keys)
   }
 }
 

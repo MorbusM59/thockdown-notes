@@ -94,7 +94,7 @@ public:
     const float strength;
 
     KeyReverb(int32_t sampleRate, float strength, float space)
-        : strength(strength), fft(2 * BLOCK), input(2 * BLOCK), scratch(2 * BLOCK), tail(BLOCK) {
+        : strength(strength), fft(2 * BLOCK), input(2 * BLOCK), work(2 * BLOCK), tail(BLOCK) {
         if (strength <= 0) return;
         setLowpass(sampleRate, space);
         // The room of webKeystrokeOutput.ts's createReverbImpulseResponse.
@@ -125,18 +125,15 @@ public:
             for (int i = 0; i < BLOCK; i++) head[s][BLOCK - 1 - i] = i < length ? response[s][i] : 0;
         }
         parts = std::max(0, (length + BLOCK - 1) / BLOCK - 1);
-        const int bins = 2 * BLOCK;
-        for (auto& side : spectra) side.resize(size_t(parts) * bins);
-        past.resize(size_t(parts) * bins);
-        for (int s = 0; s < 2; s++) {
-            for (int part = 0; part < parts; part++) {
-                std::complex<float>* spectrum = &spectra[s][size_t(part) * bins];
-                for (int i = 0; i < BLOCK; i++) {
-                    const int32_t at = (part + 1) * BLOCK + i;
-                    if (at < length) spectrum[i] = response[s][at] / float(bins);
-                }
-                fft.forward(spectrum);
+        spectra.resize(size_t(parts));
+        past.resize(size_t(parts));
+        for (int part = 0; part < parts; part++) {
+            std::fill(work.begin(), work.end(), std::complex<float>());
+            for (int i = 0; i < BLOCK; i++) {
+                const int32_t at = (part + 1) * BLOCK + i;
+                if (at < length) work[i] = std::complex<float>(response[0][at], response[1][at]) / float(2 * BLOCK);
             }
+            spectra[part] = spectrumOfWork();
         }
         for (auto& side : history) side.assign(2 * BLOCK, 0);
         quietAfter = length + BLOCK + sampleRate / 10;
@@ -163,26 +160,51 @@ public:
                 wet[s] = sum + (s == 0 ? tail[at].real() : tail[at].imag());
             }
             for (int s = 0; s < 2; s++) out[2 * i + s] += lowpassed(s, wet[s]) * strength;
-            if (++at == BLOCK) {
+            settled = false;
+            at++;
+            // The next tail in even shares, for a callback may have to be done within 2 ms.
+            if (at % SHARE == 0) addParts(1 + int64_t(parts - 1) * at / BLOCK);
+            if (at == BLOCK) {
                 at = 0;
                 nextTail();
             }
         }
-        if (quietFor >= quietAfter && !settled) settle();
-        if (quietFor < quietAfter) settled = false;
+        if (quietFor >= quietAfter && !settled) silence();
+    }
+
+    /** As if nothing had ever been sent in: what is left in the filters after a tail is nothing, and must not be computed with as denormals. */
+    void silence() {
+        settled = true;
+        quietFor = quietAfter;
+        at = 0;
+        partsAdded = 1;
+        for (auto& side : history) std::fill(side.begin(), side.end(), 0.f);
+        for (auto* values : {&input, &tail}) std::fill(values->begin(), values->end(), std::complex<float>());
+        std::fill(past.begin(), past.end(), Spectra());
+        sum = Spectra();
+        for (int s = 0; s < 2; s++) z1[s] = z2[s] = 0;
     }
 
 private:
+    static constexpr int SHARE = 16;
+    static constexpr int BINS = BLOCK + 1;
+
+    /** The spectra of two real signals, left and right: half of each says all, and side by side they are quick to multiply. */
+    struct Spectra { float real[2][BINS] = {}, imag[2][BINS] = {}; };
+
     const Fft fft;
     int parts = 0;
-    std::vector<std::complex<float>> spectra[2];
+    std::vector<Spectra> spectra;
     /** The input's spectra, a ring of `parts`. */
-    std::vector<std::complex<float>> past;
+    std::vector<Spectra> past;
     int newest = 0;
     float head[2][BLOCK] = {};
     std::vector<float> history[2];
     std::vector<std::complex<float>> input;
-    std::vector<std::complex<float>> scratch;
+    std::vector<std::complex<float>> work;
+    /** The spectrum of the tail to come, and how many parts of the room are in it: all but the first need only blocks that are over. */
+    Spectra sum;
+    int partsAdded = 1;
     std::vector<std::complex<float>> tail;
     int at = 0;
     int32_t quietAfter = 0, quietFor = 0;
@@ -191,46 +213,61 @@ private:
     double b0 = 1, b1 = 0, b2 = 0, a1 = 0, a2 = 0;
     double z1[2] = {}, z2[2] = {};
 
-    /** The tail over the block to come, from every whole block sent in so far. */
-    void nextTail() {
-        const int bins = 2 * BLOCK;
-        if (parts > 0) {
-            newest = (newest + parts - 1) % parts;
-            std::complex<float>* spectrum = &past[size_t(newest) * bins];
-            std::copy(input.begin(), input.end(), spectrum);
-            fft.forward(spectrum);
-
-            float* sum = reinterpret_cast<float*>(scratch.data());
-            std::fill(scratch.begin(), scratch.end(), std::complex<float>());
-            // X = L + iR, so L(k) = (X(k) + X*(-k)) / 2 and iR(k) = (X(k) - X*(-k)) / 2.
-            for (int part = 0; part < parts; part++) {
-                const float* x = reinterpret_cast<const float*>(&past[size_t((newest + part) % parts) * bins]);
-                const float* hl = reinterpret_cast<const float*>(&spectra[0][size_t(part) * bins]);
-                const float* hr = reinterpret_cast<const float*>(&spectra[1][size_t(part) * bins]);
-                for (int k = 0; k < bins; k++) {
-                    const int mirror = (bins - k) & (bins - 1);
-                    const float xr = x[2 * k], xi = x[2 * k + 1], mr = x[2 * mirror], mi = -x[2 * mirror + 1];
-                    const float lr = (xr + mr) * 0.5f, li = (xi + mi) * 0.5f;
-                    const float rr = (xr - mr) * 0.5f, ri = (xi - mi) * 0.5f;
-                    sum[2 * k] += lr * hl[2 * k] - li * hl[2 * k + 1] + rr * hr[2 * k] - ri * hr[2 * k + 1];
-                    sum[2 * k + 1] += lr * hl[2 * k + 1] + li * hl[2 * k] + rr * hr[2 * k + 1] + ri * hr[2 * k];
-                }
-            }
-            // The inverse, by the forward transform of the conjugate; its scale is in the spectra already.
-            for (auto& value : scratch) value = std::conj(value);
-            fft.forward(scratch.data());
-            for (int i = 0; i < BLOCK; i++) tail[i] = std::conj(scratch[BLOCK + i]);
-        }
-        std::copy(input.begin() + BLOCK, input.end(), input.begin());
+    /** What the room's parts up to `end` make of the blocks before the one now coming in. */
+    void addParts(int64_t end) {
+        for (; partsAdded < end; partsAdded++) addPart(partsAdded, (newest + partsAdded - 1) % parts);
     }
 
-    /** Everything has died away: what is left in the filters is nothing, and must not be computed with as denormals. */
-    void settle() {
-        settled = true;
-        at = 0;
-        for (auto& side : history) std::fill(side.begin(), side.end(), 0.f);
-        for (auto* values : {&past, &input, &tail}) std::fill(values->begin(), values->end(), std::complex<float>());
-        for (int s = 0; s < 2; s++) z1[s] = z2[s] = 0;
+    void addPart(int part, int block) {
+        const Spectra& x = past[block];
+        const Spectra& h = spectra[part];
+        for (int s = 0; s < 2; s++) {
+            const float *xr = x.real[s], *xi = x.imag[s], *hr = h.real[s], *hi = h.imag[s];
+            float* __restrict real = sum.real[s];
+            float* __restrict imag = sum.imag[s];
+            for (int k = 0; k < BINS; k++) {
+                real[k] += xr[k] * hr[k] - xi[k] * hi[k];
+                imag[k] += xr[k] * hi[k] + xi[k] * hr[k];
+            }
+        }
+    }
+
+    /** Of the left and right in `work`, as the parts of its complex numbers. */
+    Spectra spectrumOfWork() {
+        fft.forward(work.data());
+        // X = L + iR, so L(k) = (X(k) + X*(-k)) / 2 and iR(k) = (X(k) - X*(-k)) / 2.
+        Spectra spectrum;
+        for (int k = 0; k < BINS; k++) {
+            const std::complex<float> x = work[k], mirror = std::conj(work[(2 * BLOCK - k) & (2 * BLOCK - 1)]);
+            const std::complex<float> left = (x + mirror) * 0.5f, right = (x - mirror) * 0.5f;
+            spectrum.real[0][k] = left.real();
+            spectrum.imag[0][k] = left.imag();
+            spectrum.real[1][k] = right.imag();
+            spectrum.imag[1][k] = -right.real();
+        }
+        return spectrum;
+    }
+
+    /** The tail over the block to come, from every whole block sent in so far. */
+    void nextTail() {
+        if (parts > 0) {
+            addParts(parts);
+            newest = (newest + parts - 1) % parts;
+            std::copy(input.begin(), input.end(), work.begin());
+            past[newest] = spectrumOfWork();
+            addPart(0, newest);
+            // Back into one signal and through the inverse, which is the forward transform of the conjugate; its scale is in the room's spectra.
+            for (int k = 0; k < BINS; k++) {
+                const float lr = sum.real[0][k], li = sum.imag[0][k], rr = sum.real[1][k], ri = sum.imag[1][k];
+                work[k] = {lr - ri, -(li + rr)};
+                if (k > 0 && k < BLOCK) work[2 * BLOCK - k] = {lr + ri, li - rr};
+            }
+            fft.forward(work.data());
+            for (int i = 0; i < BLOCK; i++) tail[i] = std::conj(work[BLOCK + i]);
+            sum = Spectra();
+            partsAdded = 1;
+        }
+        std::copy(input.begin() + BLOCK, input.end(), input.begin());
     }
 
     /** The BiquadFilterNode of webKeystrokeOutput.ts's applyReverbSpace: a lowpass whose Q is in decibels. */
@@ -393,6 +430,13 @@ void KeySoundEngine::limit(float* out, int32_t frames) {
         out[2 * i] *= limiterGain;
         out[2 * i + 1] *= limiterGain;
     }
+}
+
+void KeySoundEngine::silence() {
+    playingCount = 0;
+    room->silence();
+    limiterGain = 1;
+    read.store(written.load(std::memory_order_acquire), std::memory_order_release);
 }
 
 void KeySoundEngine::render(float* out, int32_t frames) {

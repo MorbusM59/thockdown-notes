@@ -60,6 +60,9 @@ void KeySoundStream::closeLocked() {
     if (stream == nullptr) return;
     LOG("closed after %d underruns, %d bursts deep\n%s", AAudioStream_getXRunCount(stream), depth.load(), takePressesLocked().c_str());
     AAudioStream_requestStop(stream);
+    // Its last callback may still be running, and the next stream renders the same engine.
+    aaudio_stream_state_t state = AAUDIO_STREAM_STATE_UNINITIALIZED;
+    AAudioStream_waitForStateChange(stream, AAUDIO_STREAM_STATE_STOPPING, &state, 500'000'000);
     AAudioStream_close(stream);
     stream = nullptr;
 }
@@ -86,6 +89,8 @@ void KeySoundStream::openLocked(int32_t id) {
         LOG("not opened: %s", AAudio_convertResultToText(lastError));
         return;
     }
+    // What a stream that ended was still playing is not heard by the next, nor a press made while there was none.
+    engine.silence();
     underrunsSeen = 0;
     settledFrom = sampleRate;
     AAudioStream_setBufferSizeInFrames(opened, depth.load() * AAudioStream_getFramesPerBurst(opened));

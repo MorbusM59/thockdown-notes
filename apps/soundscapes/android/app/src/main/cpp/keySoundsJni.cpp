@@ -41,7 +41,7 @@ JNIEXPORT void JNICALL CLASS(nativeSetReverb)(JNIEnv*, jclass, jlong handle, jfl
     keys(handle)->engine.setReverb(strength, space);
 }
 
-/* `voice`: pan, then per strike sample, reverse, flip, rate, gain, delay (keySounds.ts's `voiceNumbers`). */
+/* `voice`: pan, then per strike sample, reverse, flip, rate, gain, delay (src/nativeKeySounds.ts's `voiceNumbers`). */
 JNIEXPORT void JNICALL CLASS(nativePlay)(JNIEnv* env, jclass, jlong handle, jfloatArray voice, jlong pressedNanos) {
     constexpr int EACH = 6;
     jfloat numbers[1 + EACH * KeyVoice::MAX_STRIKES];

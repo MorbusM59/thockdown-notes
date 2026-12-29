@@ -20,15 +20,16 @@ interface KeySoundsPlugin {
   setVolume(options: { gain: number }): void
   setReverb(options: { strength: number; space: number }): void
   play(options: { voice: readonly number[] }): void
-  arm(options: { left: number; top: number; width: number; pixelRatio: number; reach: number; keys: readonly ArmedKey[]; haptics: HapticSettings }): void
+  arm(options: { left: number; top: number; width: number; height: number; pixelRatio: number; reach: number; keys: readonly ArmedKey[]; haptics: HapticSettings }): void
   setVoice(options: { key: number; voice: readonly number[] | null }): void
   disarm(): void
   report(): Promise<{ stream: string; presses: string }>
 }
 
 export const nativeKeySounds = Capacitor.isNativePlatform() ? registerPlugin<KeySoundsPlugin>('KeySounds') : null
-// The page may have been loaded again with a keyboard on screen.
+// Android's side outlives the page, which may have been lost with a keyboard on screen.
 nativeKeySounds?.disarm()
+nativeKeySounds?.setOn({ on: false, samples: [] })
 
 const SAMPLES = KEYSTROKE_CHANNEL_IDS.flatMap((id) => KEYSTROKE_CHANNEL_ASSETS[id])
 const firstSample = (channel: string) => KEYSTROKE_CHANNEL_IDS.slice(0, KEYSTROKE_CHANNEL_IDS.findIndex((id) => id === channel)).reduce((sum, id) => sum + KEYSTROKE_CHANNEL_ASSETS[id].length, 0)

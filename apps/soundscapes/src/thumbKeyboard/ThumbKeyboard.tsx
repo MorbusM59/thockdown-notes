@@ -104,10 +104,15 @@ export function ThumbKeyboard({ shape, tools, onPress, onKeys }: ThumbKeyboardPr
     const board = boardRef.current
     if (!board) return undefined
     const presses = layout.keys.map((_, index) => pressOn(layout, index, state))
-    // Its first call comes by itself, and one with every change of size.
-    const observer = new ResizeObserver(() => onKeysRef.current({ board, layout, presses }))
+    const tell = () => onKeysRef.current({ board, layout, presses })
+    // Its first call comes by itself, and one with every change of size. A window that only changes in height moves the board alone.
+    const observer = new ResizeObserver(tell)
     observer.observe(board)
-    return () => observer.disconnect()
+    window.addEventListener('resize', tell)
+    return () => {
+      observer.disconnect()
+      window.removeEventListener('resize', tell)
+    }
   }, [layout, state])
 
   const indexAt = (event: ReactPointerEvent) => {

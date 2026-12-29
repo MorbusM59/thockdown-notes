@@ -24,10 +24,17 @@ const press = (pressed: KeyPress) => {
   if (pressed.key !== null) typeKey(pressed.key)
 }
 
-export function KeyboardDock({ settingsOpen, onSettingsToggle }: { settingsOpen: boolean; onSettingsToggle: () => void }) {
+interface KeyboardDockProps {
+  /** Whether nothing is drawn over it, as the visualizer is. */
+  shown: boolean
+  settingsOpen: boolean
+  onSettingsToggle: () => void
+}
+
+export function KeyboardDock({ shown, settingsOpen, onSettingsToggle }: KeyboardDockProps) {
   const { keyboardShape } = useNotes()
   const { canUndo } = useEditorActions()
-  const takeKeys = useKeyFeedback()
+  const takeKeys = useKeyFeedback(shown)
   return (
     <div className="mobile-keyboard-dock">
       <NotesNotice />

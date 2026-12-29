@@ -38,11 +38,13 @@ final class ThumbBoard {
     private final double left;
     private final double top;
     private final double width;
+    private final double height;
 
-    ThumbBoard(double left, double top, double width, Key[] keys, double reach, float[][] voices, VibrationEffect feel) {
+    ThumbBoard(double left, double top, double width, double height, Key[] keys, double reach, float[][] voices, VibrationEffect feel) {
         this.left = left;
         this.top = top;
         this.width = width;
+        this.height = height;
         this.keys = keys;
         this.reach = reach;
         this.voices = new AtomicReferenceArray<>(voices);
@@ -51,6 +53,8 @@ final class ThumbBoard {
 
     /** The key a touch at a point of the page lands on, or -1. */
     int keyAt(double pageX, double pageY) {
+        // Beside the board the page gives a touch to whatever is there, however near a key.
+        if (pageX < left || pageX > left + width || pageY < top || pageY > top + height) return -1;
         double x = (pageX - left) / width * 100;
         double y = (pageY - top) / width * 100;
         int found = -1;
