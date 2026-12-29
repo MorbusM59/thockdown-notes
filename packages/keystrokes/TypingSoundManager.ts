@@ -187,6 +187,17 @@ export class TypingSoundManager {
   private keyCharacters: Map<string, KeyCharacter> = new Map()
   private loaded = false
   private loadingPromise: Promise<void> | null = null
+  private latency: AudioContextLatencyCategory | number = 'interactive'
+
+  /**
+   * How far ahead of the device sound is kept rendered. Less makes a press
+   * heard sooner; too little and the output runs dry, which can swallow a
+   * whole click, most being shorter than 35 ms. What is enough depends on the
+   * device, so an app may set its own, before the sounds are first switched on.
+   */
+  setLatency(latency: AudioContextLatencyCategory | number): void {
+    this.latency = latency
+  }
 
   async load(): Promise<void> {
     if (this.loaded) return
@@ -317,7 +328,14 @@ export class TypingSoundManager {
       output = panner
     }
     const nodes: AudioNode[] = []
-    let longestSec = 0
+    // Every node of the voice goes once its last strike has played. The sources
+    // say when that is, because only the audio clock knows it: an output that
+    // starts late would have a voice timed by the page cut off before it is heard.
+    let playing = 0
+    const strikeEnded = () => {
+      playing -= 1
+      if (playing === 0) for (const node of nodes) this.safeDisconnect(node)
+    }
 
     for (const id of KEYSTROKE_CHANNEL_IDS) {
       const channel = this.channels[id]
@@ -347,20 +365,14 @@ export class TypingSoundManager {
         if (output) gain.connect(output)
         else this.connectToOutput(gain)
         const at = strike === 0 ? 0 : context.currentTime + (echo!.delayMs * strike) / 1000
+        source.onended = strikeEnded
         source.start(at)
+        playing += 1
         nodes.push(source, gain)
       }
-      const playedSec = buffer.duration / Math.max(0.01, rate * Math.pow(2, detune / 1200)) + (echo ? (echo.delayMs * echo.count) / 1000 : 0)
-      if (playedSec > longestSec) longestSec = playedSec
     }
 
     if (output) nodes.push(output)
-    if (nodes.length === 0) return
-    // Every node of the voice goes once its longest strike has played out:
-    // one timer per voice rather than an onended per source.
-    window.setTimeout(() => {
-      for (const node of nodes) this.safeDisconnect(node)
-    }, Math.ceil(longestSec * 1000) + 50)
   }
 
   // Off, nothing here may cost anything: the samples are not loaded until
@@ -524,7 +536,7 @@ export class TypingSoundManager {
     if (this.audioContext) return this.audioContext
     const AudioContextConstructor =
       window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext
-    const context = new AudioContextConstructor()
+    const context = new AudioContextConstructor({ latencyHint: this.latency })
     // The keystroke sounds go where the rest of the app's sound goes (the dashboard's output picker).
     if (readOutputSink()) void applyOutputSink(context)
     this.unsubscribeSink?.()

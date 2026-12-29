@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import {
   TypingSoundManager,
   resolveKeyboardPanForCode,
@@ -119,5 +119,39 @@ describe('typing sounds', () => {
     expect(made).toBe(3)
     expect(manager.sampleBuffer(set, 0, true, true, context)).toBe(manager.sampleBuffer(set, 0, true, true, context))
     expect(made).toBe(3)
+  })
+
+  it('lets a voice go when its last strike has ended, however late the output played it', () => {
+    vi.useFakeTimers()
+    try {
+      interface FakeNode { disconnected: boolean; onended?: () => void }
+      const made: FakeNode[] = []
+      const sources: FakeNode[] = []
+      const node = () => {
+        const fake = { disconnected: false, gain: { value: 1 }, playbackRate: { value: 1 }, detune: { value: 0 }, connect: (to: unknown) => to, start: () => {}, disconnect() { fake.disconnected = true } }
+        made.push(fake)
+        return fake
+      }
+      const manager = new TypingSoundManager()
+      Object.assign(manager, {
+        enabled: true,
+        loaded: true,
+        masterGain: node(),
+        audioContext: { state: 'running', currentTime: 0, createGain: node, createBufferSource: () => { const source = node(); sources.push(source); return source } },
+        buffers: { bass: { plain: [{ duration: 0.018 }], flipped: [{ duration: 0.018 }], reversed: [], reversedFlipped: [] } },
+      })
+      manager.setChannel('bass', { on: true, volume: 1, jitter: 0, pitch: 0 })
+      const voiceFrom = made.length
+      void manager.playRandomClick({ keyId: 'a', echo: { count: 1, delayMs: 10, decay: 0.5 } })
+      const voice = made.slice(voiceFrom)
+      expect(sources).toHaveLength(2)
+      vi.advanceTimersByTime(10_000)
+      sources[0].onended?.()
+      expect(voice.some((part) => part.disconnected)).toBe(false)
+      sources[1].onended?.()
+      expect(voice.every((part) => part.disconnected)).toBe(true)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

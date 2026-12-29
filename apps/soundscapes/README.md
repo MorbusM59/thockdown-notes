@@ -398,7 +398,8 @@ connected keyboard switches between them.
   ahead. The page's sound cannot be sent to a chosen output, so the keys are
   silent while any output other than the speaker or a cable is connected
   (`AudioRoute`'s list), and the engine is suspended whenever the keyboard is
-  off the screen. The vibration is `src/haptics.ts` over `HapticsPlugin.java`:
+  off the screen. It keeps 16 ms of sound ready: the browser's default, 4 ms, ran dry
+  on a phone. The vibration is `src/haptics.ts` over `HapticsPlugin.java`:
   the motor's own short pulses where it has them, played as touch feedback, so
   Android's setting for that can silence it.
 - EDITING BY FINGER: a hold selects what a right click does on the desktop,

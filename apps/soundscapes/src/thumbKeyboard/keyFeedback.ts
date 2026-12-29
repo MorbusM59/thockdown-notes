@@ -18,6 +18,11 @@ import type { KeyPress } from './ThumbKeyboard'
 
 const PROMPT_OUTPUTS: ReadonlySet<AudioOutputKind> = new Set(['speaker', 'wired'])
 
+// Seconds of sound kept ready. The browser's default is 4 ms, which ran dry
+// again and again on a phone; at 16 it did not while clicks were played, and
+// they are heard about 20 ms later (docs/failure-log.md, 2026-12-29).
+typingSoundManager.setLatency(0.016)
+
 const arePressesHeardInTime = () => readAudioConnection().outputs.every(({ kind }) => PROMPT_OUTPUTS.has(kind))
 
 const subscribeVisibility = (listener: () => void) => {
