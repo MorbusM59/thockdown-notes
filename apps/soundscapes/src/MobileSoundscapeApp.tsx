@@ -329,8 +329,8 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
     setReaderFontOpen(false)
     setFormatsOpen(false)
   }
-  const [keyboardShapeOpen, setKeyboardShapeOpen] = useState(false)
-  if (keyboardShapeOpen && !typing) setKeyboardShapeOpen(false)
+  const [keyboardSettingsOpen, setKeyboardSettingsOpen] = useState(false)
+  if (keyboardSettingsOpen && !typing) setKeyboardSettingsOpen(false)
   // An open note read full screen, until it is closed; what takes the place
   // of its text (the contents, the help) has the tabs and the dock back
   // meanwhile. There, the dock is up only while a tap has it shown.
@@ -521,7 +521,7 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
     : editingTags ? closeSongTags
     : shownNote && readerFontOpen ? () => setReaderFontOpen(false)
     : shownNote && noteTab === 'editor' && formatsOpen ? () => setFormatsOpen(false)
-    : typing ? () => { if (keyboardShapeOpen) setKeyboardShapeOpen(false); else setKeyboardShown(false) }
+    : typing ? () => { if (keyboardSettingsOpen) setKeyboardSettingsOpen(false); else setKeyboardShown(false) }
     : readerFull && speedReading && !readerDockShown ? toggleReaderDock
     : readerFull ? toggleReaderFull
     : readNote && speedReading ? () => setSpeedReading(false)
@@ -1112,7 +1112,7 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
                     />
                   )
                   : notesShown ? (openedNote === null ? <NotesListDock info={infoOpen} onInfo={toggleInfo} onNewNote={() => selectTab('editor')} />
-                    : typing ? <KeyboardDock shapeOpen={keyboardShapeOpen} onShapeToggle={() => setKeyboardShapeOpen(!keyboardShapeOpen)} />
+                    : typing ? <KeyboardDock settingsOpen={keyboardSettingsOpen} onSettingsToggle={() => setKeyboardSettingsOpen(!keyboardSettingsOpen)} />
                     : noteTab === 'editor' && !speedReading ? <EditorDock {...noteDock} formatsOpen={formatsOpen} onFormatsToggle={() => { setReaderFontOpen(false); setFormatsOpen(!formatsOpen) }} />
                     : <ReaderDock {...noteDock} mode={noteTab ?? 'notes'} onModeSwitch={() => selectTab(noteTab === 'editor' ? 'notes' : 'editor')} fullScreen={wantsReaderFull} onFullScreenToggle={toggleReaderFull} />)
                   : tab === 'visualizer' ? <PresetDock kind={VISUALIZER_PRESET_KIND} list={visualizerState.presets} onChange={setVisualizerPresets} pickKind="visualizer" resetTo={NEUTRAL_VISUALIZER_PRESET} trailing={<DockInfoButton active={false} onToggle={toggleInfo} />} />

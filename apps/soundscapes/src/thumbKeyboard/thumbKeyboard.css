@@ -55,7 +55,18 @@
   width: calc(100% - 2 * var(--spacing-regular));
 }
 
-.mobile-keyboard-shape {
-  display: grid;
-  gap:     var(--toolbar-options-gap);
+/* One section open at a time fits; a long list of the reader's own sounds
+   scrolls rather than pushing the note off the screen. */
+.mobile-keyboard-settings {
+  display:             grid;
+  gap:                 var(--toolbar-options-gap);
+  max-height:          42dvh;
+  overflow-y:          auto;
+  overscroll-behavior: contain;
+}
+
+.mobile-keyboard-note {
+  margin:     0;
+  text-align: center;
+  color:      var(--color-text-80);
 }

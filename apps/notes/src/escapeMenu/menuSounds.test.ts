@@ -14,7 +14,7 @@ import {
   ARROW_KEY_VOICES,
   BACKSPACE_KEY_VOICE,
   ENTER_KEY_VOICE,
-} from '../sound/keyVoices'
+} from '@thockdown/keystrokes/keyVoices'
 
 /** A deterministic stand-in for the shuffle, so a test asserts shape, not luck. */
 const alwaysFirst = () => 0
@@ -23,7 +23,7 @@ const alwaysLast = (upper: number) => upper - 1
 describe('turning the dial', () => {
   it('sounds like the arrow key that would have turned it', () => {
     // Not "an arrow-ish sound": the SAME voice the editor plays, out of the
-    // one table (src/sound/keyVoices.ts). A second set of numbers here is
+    // one table (packages/keystrokes/keyVoices.ts). A second set of numbers here is
     // how the ring and the editor come to sound different.
     expect(dialStepVoice(-1)).toBe(ARROW_KEY_VOICES.ArrowUp)
     expect(dialStepVoice(1)).toBe(ARROW_KEY_VOICES.ArrowDown)

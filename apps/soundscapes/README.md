@@ -391,6 +391,16 @@ connected keyboard switches between them.
   later; `KeyboardDock.tsx` ties it to the Editor. Every key has a radius of
   its own, though all are one size so far. A dock that grows brings a caret it
   would cover up above it (`MobileEditor.tsx`).
+- ITS KEYS' SOUND AND FEEL (`src/thumbKeyboard/keyFeedback.ts`), set in the
+  keyboard's own settings (`KeyboardSettings.tsx`). The sounds are the desktop's
+  Keystroke Sounds, whole (`packages/keystrokes`: presets, channels, mix and the
+  Web Audio engine), played by the page: the native output is rendered seconds
+  ahead. The page's sound cannot be sent to a chosen output, so the keys are
+  silent while any output other than the speaker or a cable is connected
+  (`AudioRoute`'s list), and the engine is suspended whenever the keyboard is
+  off the screen. The vibration is `src/haptics.ts` over `HapticsPlugin.java`:
+  the motor's own short pulses where it has them, played as touch feedback, so
+  Android's setting for that can silence it.
 - EDITING BY FINGER: a hold selects what a right click does on the desktop,
   word first, and the finger takes the selection with it from there
   (`packages/notes/editor/fingerSelection.ts`; before the hold is through, it

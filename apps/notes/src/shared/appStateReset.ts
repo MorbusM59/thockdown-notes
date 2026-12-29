@@ -1,7 +1,7 @@
 import {
   DEFAULT_KEYSTROKE_SOUND_PREFERENCES,
   sanitizeKeystrokeSoundPreferences,
-} from './keystrokeSounds'
+} from '@thockdown/keystrokes/keystrokeSounds'
 import {
   DEFAULT_SOUNDSTAGE_PREFERENCES,
   sanitizeSoundstagePreferences,

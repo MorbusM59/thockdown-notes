@@ -133,6 +133,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(NotesPlugin.class);
         registerPlugin(KeyboardPlugin.class);
         registerPlugin(ClipboardPlugin.class);
+        registerPlugin(HapticsPlugin.class);
         registerPlugin(LaunchPlugin.class);
         registerPlugin(DisplayPlugin.class);
         registerPlugin(AudioRoutePlugin.class);

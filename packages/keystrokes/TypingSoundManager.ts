@@ -1,5 +1,5 @@
 import { volumeGain } from '@thockdown/audio/volumeLaw'
-import { KEYSTROKE_CHANNEL_IDS, type KeystrokeChannelId, type KeystrokeChannelSettings } from '../shared/keystrokeSounds'
+import { KEYSTROKE_CHANNEL_IDS, type KeystrokeChannelId, type KeystrokeChannelSettings, type KeystrokeSoundSettings } from './keystrokeSounds'
 import { KEYSTROKE_CHANNEL_ASSETS } from './typingSounds'
 import { applyOutputSink, readOutputSink, subscribeOutputSink } from '@thockdown/soundscape/audioOutputBus'
 
@@ -239,6 +239,21 @@ export class TypingSoundManager {
   primeAudioContext(): void {
     if (!this.enabled) return
     void this.ensureContextRunning()
+  }
+
+  /**
+   * How every press from now on sounds. All of it is read at the press, so
+   * handing over the whole of it on any change costs a few assignments (the
+   * reverb's return early when their value did not move).
+   */
+  setSound(settings: KeystrokeSoundSettings): void {
+    for (const id of KEYSTROKE_CHANNEL_IDS) this.setChannel(id, settings.channels[id])
+    this.setVolume(volumeGain(settings.volume))
+    this.setTypingSoundVariance(settings.variance)
+    this.setTypingSoundPitch(settings.pitch)
+    this.setReverbStrength(settings.reverb)
+    this.setReverbSpace(settings.room)
+    this.setSpatialAmount(settings.spatial)
   }
 
   /** A channel's switch, volume and jitter. Nothing is invalidated: the next press reads them. */

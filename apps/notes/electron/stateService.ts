@@ -21,7 +21,7 @@ import { isPlaylistSlot, sanitizePoolFilter } from '@thockdown/visualizer/shared
 import { sanitizePlayMode, sanitizePlayOrder } from '@thockdown/visualizer/shared/musicPool';
 import { sanitizeEqCurve } from '@thockdown/visualizer/shared/musicEqCurve';
 import { sanitizeSoundstagePreferences } from '@thockdown/visualizer/shared/soundstages';
-import { sanitizeKeystrokeSoundPreferences } from '../src/shared/keystrokeSounds';
+import { sanitizeKeystrokeSoundPreferences } from '@thockdown/keystrokes/keystrokeSounds';
 import { resetMenuWithPreservedPresets } from '../src/shared/appStateReset';
 import { DEFAULT_TYPING_TRAIL_SETTINGS, sanitizeTypingTrailSettings } from '@thockdown/notes/editor/typingTrailSettings';
 import { sanitizeVisualizerFont } from '@thockdown/visualizer/shared/visualizerFont';

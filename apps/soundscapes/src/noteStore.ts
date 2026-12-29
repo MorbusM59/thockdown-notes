@@ -29,6 +29,8 @@ import { noteFiles, type FolderListing, type NoteFiles, type PickedSource, type 
 import { fileNameFor, findNote, folderDocument, foldersOf, isNoteFileName, noteGroups, noteNamed, sanitizeLibrary, noteBeside, pictureBeside, scanNotes, SINGLE_FILES, withFiles, withFolder, withNewNote, withoutSources, withRenamed, type NoteFile, type NoteLibrary } from './noteLibrary'
 import { draftAddress, draftedFile, openDraft, openFile, type KeeperOptions, type NoteAddress, type NoteKeeper } from './noteSaving'
 import { readStored, writeStored } from './storedText'
+import { sanitizeKeystrokeSoundPreferences, type KeystrokeSoundPreferences } from '@thockdown/keystrokes/keystrokeSounds'
+import { sanitizeHaptics, type HapticSettings } from './haptics'
 import { sanitizeKeyboardShape, type KeyboardShape } from './thumbKeyboard/keyboardShape'
 
 export interface OpenNote {
@@ -64,6 +66,10 @@ export interface NotesState {
   /** Whether the Editor's dock is the thumb keyboard rather than its buttons, and the keyboard's shape. */
   keyboardShown: boolean
   keyboardShape: KeyboardShape
+  /** What its keys sound like, whether they are muted, and what they feel like. */
+  keystrokeSounds: KeystrokeSoundPreferences
+  keystrokesMuted: boolean
+  haptics: HapticSettings
   /** The picked folders being read for the first time. */
   reading: readonly string[]
   /** The group unfolded in the list, which its dock acts on (`NoteGroup.key`). */
@@ -79,6 +85,9 @@ const FONT_KEY = 'thockdown:reader-font'
 const EDITOR_FONT_KEY = 'thockdown:editor-font'
 const KEYBOARD_SHOWN_KEY = 'thockdown:keyboard-shown'
 const KEYBOARD_SHAPE_KEY = 'thockdown:keyboard-shape'
+const KEYSTROKE_SOUNDS_KEY = 'thockdown:keystroke-sounds'
+const KEYSTROKES_MUTED_KEY = 'thockdown:keystrokes-muted'
+const HAPTICS_KEY = 'thockdown:haptics'
 const PAGED_KEY = 'thockdown:reader-paged'
 const SPEED_READING_KEY = 'thockdown:speed-reading'
 
@@ -123,6 +132,9 @@ let state: NotesState = {
   speedRowWidth: getSpeedReadingSettings().rowWidth,
   keyboardShown: load(KEYBOARD_SHOWN_KEY) === true,
   keyboardShape: sanitizeKeyboardShape(load(KEYBOARD_SHAPE_KEY)),
+  keystrokeSounds: sanitizeKeystrokeSoundPreferences(load(KEYSTROKE_SOUNDS_KEY)),
+  keystrokesMuted: load(KEYSTROKES_MUTED_KEY) === true,
+  haptics: sanitizeHaptics(load(HAPTICS_KEY)),
   reading: [],
   openGroup: reopened?.group.key ?? (library.folders.length === 1 ? library.folders[0].uri : null),
   notice: null,
@@ -139,6 +151,9 @@ function publish(change: Partial<NotesState>): void {
   if (state.editorFont !== before.editorFont) store(EDITOR_FONT_KEY, state.editorFont)
   if (state.keyboardShown !== before.keyboardShown) store(KEYBOARD_SHOWN_KEY, state.keyboardShown)
   if (state.keyboardShape !== before.keyboardShape) store(KEYBOARD_SHAPE_KEY, state.keyboardShape)
+  if (state.keystrokeSounds !== before.keystrokeSounds) store(KEYSTROKE_SOUNDS_KEY, state.keystrokeSounds)
+  if (state.keystrokesMuted !== before.keystrokesMuted) store(KEYSTROKES_MUTED_KEY, state.keystrokesMuted)
+  if (state.haptics !== before.haptics) store(HAPTICS_KEY, state.haptics)
   if (state.paged !== before.paged) store(PAGED_KEY, state.paged)
   for (const listener of listeners) listener()
 }
@@ -743,3 +758,6 @@ export const setReaderFont = (change: Partial<ReaderFont>): void => publish({ fo
 export const setEditorFont = (change: Partial<EditorFont>): void => publish({ editorFont: { ...state.editorFont, ...change } })
 export const setKeyboardShown = (keyboardShown: boolean): void => publish({ keyboardShown })
 export const setKeyboardShape = (change: Partial<KeyboardShape>): void => publish({ keyboardShape: { ...state.keyboardShape, ...change } })
+export const setKeystrokeSounds = (keystrokeSounds: KeystrokeSoundPreferences): void => publish({ keystrokeSounds })
+export const setKeystrokesMuted = (keystrokesMuted: boolean): void => publish({ keystrokesMuted })
+export const setHaptics = (change: Partial<HapticSettings>): void => publish({ haptics: { ...state.haptics, ...change } })

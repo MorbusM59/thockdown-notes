@@ -1,13 +1,13 @@
 import type { EditorHost } from '@thockdown/notes/editor/editorHost'
 import { droppedLibraryImage } from '../imageLibrary/imageLibraryStore'
 import { registerQuitParticipant } from '../shared/quitParticipants'
-import { ARROW_KEY_VOICES, SHIFT_TAB_KEY_VOICE, TAB_KEY_VOICE } from '../sound/keyVoices'
-import { suppressNextPlainTypingSoundOnce, typingSoundManager } from '../sound/TypingSoundManager'
+import { ARROW_KEY_VOICES, SHIFT_TAB_KEY_VOICE, TAB_KEY_VOICE } from '@thockdown/keystrokes/keyVoices'
+import { suppressNextPlainTypingSoundOnce, typingSoundManager } from '@thockdown/keystrokes/TypingSoundManager'
 import { spellCheckExtension } from '../spellCheck/spellCheckExtension'
 
 /** What the desktop app gives the shared editor (`packages/notes/editor/editorHost.ts`). */
 export const desktopEditorHost: EditorHost = {
-  // The voices are named in sound/keyVoices.ts, so the escape-hold ring, which
+  // The voices are named in packages/keystrokes/keyVoices.ts, so the escape-hold ring, which
   // arrows and Tab also turn, sounds like the editor's keyboard.
   keySounds: {
     arrow: (key, keyId) => { void typingSoundManager.playRandomClick({ ...ARROW_KEY_VOICES[key], keyId }) },

@@ -107,6 +107,11 @@ export function cloneKeystrokeSound(settings: KeystrokeSoundSettings): Keystroke
   return { ...settings, channels: Object.fromEntries(KEYSTROKE_CHANNEL_IDS.map((id) => [id, { ...settings.channels[id] }])) as Record<KeystrokeChannelId, KeystrokeChannelSettings> }
 }
 
+/** Whether anything of it can be heard. */
+export function isKeystrokeSoundAudible(settings: KeystrokeSoundSettings): boolean {
+  return settings.volume > 0 && KEYSTROKE_CHANNEL_IDS.some((id) => settings.channels[id].on && settings.channels[id].volume > 0)
+}
+
 const clampTo = (raw: unknown, [low, high]: readonly [number, number], fallback: number) => (typeof raw === 'number' && Number.isFinite(raw) ? Math.max(low, Math.min(high, raw)) : fallback)
 
 export function sanitizeKeystrokeSoundSettings(value: unknown, fallback: KeystrokeSoundSettings = DEFAULT_KEYSTROKE_SOUND): KeystrokeSoundSettings {
