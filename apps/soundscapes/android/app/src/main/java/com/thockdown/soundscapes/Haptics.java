@@ -3,6 +3,9 @@ package com.thockdown.soundscapes;
 import android.content.Context;
 import android.media.AudioAttributes;
 import android.os.Build;
+import android.os.Handler;
+import android.os.HandlerThread;
+import android.os.Process;
 import android.os.VibrationAttributes;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
@@ -18,9 +21,20 @@ import android.os.VibratorManager;
  * a motor that knows only on and off is given a longer pulse for a stronger
  * tap. All are played as touch feedback, so Android's own setting for that
  * applies: turned off there, nothing is felt here.
+ *
+ * Asking for one waits for Android's own service, which may be busy, so it is
+ * done on a thread of its own: whoever plays a tap waits for nothing.
  */
 final class Haptics {
+    private static final Handler THREAD = startThread();
+
     private final Vibrator vibrator;
+
+    private static Handler startThread() {
+        HandlerThread thread = new HandlerThread("Haptics", Process.THREAD_PRIORITY_URGENT_DISPLAY);
+        thread.start();
+        return new Handler(thread.getLooper());
+    }
 
     Haptics(Context context) {
         vibrator = Build.VERSION.SDK_INT >= 31
@@ -47,6 +61,12 @@ final class Haptics {
 
     void play(VibrationEffect effect) {
         if (effect == null) return;
+        // One still waiting is late already, and would only be felt with this one.
+        THREAD.removeCallbacksAndMessages(null);
+        THREAD.post(() -> vibrate(effect));
+    }
+
+    private void vibrate(VibrationEffect effect) {
         if (Build.VERSION.SDK_INT >= 33) {
             vibrator.vibrate(effect, VibrationAttributes.createForUsage(VibrationAttributes.USAGE_TOUCH));
         } else {

@@ -25,6 +25,7 @@ import org.json.JSONObject;
 public class KeySoundsPlugin extends Plugin {
     private KeySounds sounds;
     private Haptics haptics;
+    private StallWatch stalls;
     /** The keyboard on screen, or null. */
     private volatile ThumbBoard board;
     /** Screen pixels to one of the page's. */
@@ -34,6 +35,7 @@ public class KeySoundsPlugin extends Plugin {
     public void load() {
         sounds = KeySounds.get(getContext());
         haptics = new Haptics(getContext());
+        stalls = new StallWatch(KeySounds.LOG);
     }
 
     @Override
@@ -64,6 +66,7 @@ public class KeySoundsPlugin extends Plugin {
         float[] voice = at.voices.get(key);
         if (voice != null) sounds.play(voice, event.getEventTime() * 1_000_000L);
         haptics.play(at.feel);
+        stalls.pressed();
     }
 
     @PluginMethod(returnType = PluginMethod.RETURN_NONE)

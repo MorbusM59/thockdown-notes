@@ -421,8 +421,9 @@ connected keyboard switches between them.
   - MEASURE IT with the dashboard's Debugging log "Keyboard sound", or
     `adb logcat -s ThockdownKeys` once the keyboard was closed: milliseconds from
     the touch to the player and to the speaker, for each press; in logcat also what
-    the callbacks took and each time the output ran dry, with whether the work or a
-    late call was to blame.
+    the callbacks took, each time the output ran dry, with whether the work or a
+    late call was to blame, and where the main thread was when it stood still after a
+    press (`StallWatch.java`).
 
   The vibration's settings are `src/haptics.ts`, the motor `Haptics.java`: its own
   short pulses where it has them, played as touch feedback, so Android's setting
