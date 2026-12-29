@@ -292,7 +292,8 @@ export class TypingSoundManager {
   async playRandomClick(options?: TypingSoundPlayOptions): Promise<void> {
     if (!this.enabled || !this.isAnyChannelAudible()) return
     if (!this.loaded || !this.audioContext) return
-    await this.ensureContextRunning()
+    // Awaiting a running context would still put the sound behind whatever the press goes on to do.
+    if (this.audioContext.state !== 'running') await this.ensureContextRunning()
     const context = this.audioContext
     const character = this.characterOf(options?.keyId)
 

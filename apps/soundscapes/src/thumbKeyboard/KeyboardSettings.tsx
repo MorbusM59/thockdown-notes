@@ -3,11 +3,14 @@
  * sound like (the desktop's Keystroke Sounds, from packages/keystrokes) and
  * what they feel like. The keyboard stays below to try each change on.
  */
+import { useEffect, useRef, useSyncExternalStore } from 'react'
 import { AccordionGroup, AccordionSection } from '@thockdown/interaction/AccordionSection'
 import { CompactScrollbarSlider } from '@thockdown/interaction/CompactScrollbarSlider'
+import { closeIconPick, readIconPick, subscribeIconPick } from '@thockdown/interaction/iconPicker/iconPick'
 import { OptionsSliderRows } from '@thockdown/interaction/OptionsSliderRows'
 import { activePreset, editActivePreset } from '@thockdown/interaction/presetList'
 import { PresetDock, PresetGrid, PresetIconPicker } from '@thockdown/interaction/PresetListControls'
+import { installTouchScroll } from '@thockdown/interaction/touchScroll'
 import { KeystrokeChannelOptions } from '@thockdown/keystrokes/KeystrokeChannelOptions'
 import { KeystrokeMixOptions } from '@thockdown/keystrokes/KeystrokeMixOptions'
 import { KEYSTROKE_SOUND_KIND, NEUTRAL_KEYSTROKE_SOUND, type KeystrokeSoundPreferences, type KeystrokeSoundSettings } from '@thockdown/keystrokes/keystrokeSounds'
@@ -53,6 +56,8 @@ function ShapeSliders() {
 function SoundPresets() {
   const { keystrokeSounds, keystrokesMuted } = useNotes()
   const heldBack = useKeySoundsHeldBack()
+  const picking = useSyncExternalStore(subscribeIconPick, readIconPick)?.target.kind === 'keystrokeSound'
+  useEffect(() => closeIconPick, [])
   // Choosing a sound is asking to hear it.
   const choose = (list: KeystrokeSoundPreferences) => {
     setKeystrokeSounds(list)
@@ -61,21 +66,24 @@ function SoundPresets() {
   return (
     <>
       {heldBack ? <p className="mobile-keyboard-note">Silent while a wireless or HDMI output is connected</p> : null}
-      <PresetGrid
-        kind={KEYSTROKE_SOUND_KIND}
-        list={keystrokeSounds}
-        onChange={choose}
-        idPrefix="keys"
-        label="Keystroke sounds"
-        plural="a keystroke sound"
-        showsActive={!keystrokesMuted}
-      />
-      <PresetIconPicker kind={KEYSTROKE_SOUND_KIND} list={keystrokeSounds} onChange={setKeystrokeSounds} pickKind="keystrokeSound" query="" />
       <PresetDock kind={KEYSTROKE_SOUND_KIND} list={keystrokeSounds} onChange={setKeystrokeSounds} pickKind="keystrokeSound" resetTo={NEUTRAL_KEYSTROKE_SOUND} trailing={(
         <button type="button" className={`options-curve-cell options-curve-button${keystrokesMuted ? ' is-active' : ''}`} aria-label="Mute keystroke sounds" aria-pressed={keystrokesMuted} onClick={() => setKeystrokesMuted(true)}>
           <span className="fa-solid fa-ban" aria-hidden="true" />
         </button>
       )} />
+      {picking ? (
+        <PresetIconPicker kind={KEYSTROKE_SOUND_KIND} list={keystrokeSounds} onChange={setKeystrokeSounds} pickKind="keystrokeSound" query="" />
+      ) : (
+        <PresetGrid
+          kind={KEYSTROKE_SOUND_KIND}
+          list={keystrokeSounds}
+          onChange={choose}
+          idPrefix="keys"
+          label="Keystroke sounds"
+          plural="a keystroke sound"
+          showsActive={!keystrokesMuted}
+        />
+      )}
     </>
   )
 }
@@ -90,6 +98,8 @@ function HapticOptions() {
   const { haptics } = useNotes()
   // Each change is felt as it is made.
   const change = (to: Partial<HapticSettings>) => {
+    // A slider commits with every frame of a drag, most of them on the same step.
+    if (to.strength === haptics.strength) return
     setHaptics(to)
     hapticTap({ ...haptics, ...to })
   }
@@ -112,12 +122,14 @@ function HapticOptions() {
 export function KeyboardSettings() {
   const { keystrokeSounds } = useNotes()
   const sound = activePreset(KEYSTROKE_SOUND_KIND, keystrokeSounds).settings
+  const foldRef = useRef<HTMLDivElement | null>(null)
+  useEffect(() => (foldRef.current ? installTouchScroll(foldRef.current) : undefined), [])
   const edit = (change: Partial<KeystrokeSoundSettings>) => setKeystrokeSounds(editActivePreset(KEYSTROKE_SOUND_KIND, keystrokeSounds, { ...sound, ...change }))
   return (
-    <div className="mobile-keyboard-settings">
+    <div ref={foldRef} className="mobile-keyboard-settings">
       <AccordionGroup>
         <AccordionSection ariaLabel="Shape" heading="Shape" iconClass="fa-keyboard" defaultOpen><ShapeSliders /></AccordionSection>
-        <AccordionSection ariaLabel="Keystroke Sounds" heading="Keystroke Sounds" iconClass="fa-volume-high"><SoundPresets /></AccordionSection>
+        <AccordionSection ariaLabel="Keystroke Sounds" heading="Keystroke Sounds" iconClass="fa-volume-high" onOpenChange={(open) => { if (!open) closeIconPick() }}><SoundPresets /></AccordionSection>
         <AccordionSection ariaLabel="Channels" heading="Channels" iconClass="fa-layer-group"><KeystrokeChannelOptions settings={sound} onChange={(channels) => edit({ channels })} /></AccordionSection>
         <AccordionSection ariaLabel="Mix" heading="Mix" iconClass="fa-sliders"><KeystrokeMixOptions settings={sound} onChange={edit} /></AccordionSection>
         <AccordionSection ariaLabel="Haptic Feedback" heading="Haptic Feedback" iconClass="fa-hand-pointer"><HapticOptions /></AccordionSection>

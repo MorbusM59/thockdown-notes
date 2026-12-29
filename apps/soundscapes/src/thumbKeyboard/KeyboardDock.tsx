@@ -6,13 +6,20 @@
  */
 import { paste, typeKey, undo, useEditorActions } from '../editorActions'
 import { NotesNotice } from '../NotesTab'
-import { setKeyboardShown, useNotes } from '../noteStore'
+import { readNoteText, setKeyboardShown, useNotes } from '../noteStore'
 import { KeyboardSettings } from './KeyboardSettings'
 import { pressFeedback, useKeySounds } from './keyFeedback'
 import { ThumbKeyboard, type KeyPress } from './ThumbKeyboard'
 
-/** Heard and felt first: the note may take a moment to take the key in. */
 const press = (pressed: KeyPress) => {
+  if (pressed.isRepeat) {
+    // Backspace held on is heard for as long as there is something to delete.
+    const { length } = readNoteText()
+    typeKey('Backspace')
+    if (readNoteText().length !== length) pressFeedback(pressed)
+    return
+  }
+  // Heard before the note takes the key in, which can cost a moment.
   pressFeedback(pressed)
   if (pressed.key !== null) typeKey(pressed.key)
 }

@@ -37,10 +37,13 @@ function actionOf({ slot }: PlacedKey): Action | null {
   return slot.place === 'side' ? 'Backspace' : 'Enter'
 }
 
-/** A key a thumb landed on, or Backspace held on: what it types, null for one that types nothing, and where it stands, -1 at the left edge to 1 at the right. */
+/** A key a thumb landed on, or Backspace again while it is held. */
 export interface KeyPress {
+  /** What it types, as a `keydown` names it; null for a key that types nothing. */
   key: string | null
+  /** Where it stands, from -1 at the left edge to 1 at the right. */
   across: number
+  isRepeat?: boolean
 }
 
 /** `tools` are drawn between the halves, as many as the layout has places for (`TOOL_COUNT`). */
@@ -105,7 +108,7 @@ export function ThumbKeyboard({ shape, tools, onPress }: { shape: KeyboardShape;
     else if (action === 'page') change(switchPage(stateRef.current))
     if (action !== 'Backspace') return
     const again = () => {
-      onPress({ key: 'Backspace', across })
+      onPress({ key: 'Backspace', across, isRepeat: true })
       if (repeatRef.current) repeatRef.current.timer = window.setTimeout(again, REPEAT_MS)
     }
     repeatRef.current = { pointerId: event.pointerId, timer: window.setTimeout(again, HOLD_CONFIRM_MS) }

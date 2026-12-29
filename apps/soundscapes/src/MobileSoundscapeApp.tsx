@@ -503,7 +503,7 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
   // The system's back gesture steps back through what is up, and leaves the
   // app only from the dashboard: ThockQuest steps back through its own folds and
   // pages and then closes (MobileQuest.tsx); otherwise the info dock closes
-  // first, then an icon picker, then the open note's font controls, the thumb keyboard (its shape's sliders first), its full
+  // first, then an icon picker, then the open note's font controls, the thumb keyboard (its settings first), its full
   // screen (where it brings the dock first while speed reading), its speed
   // reading and the note itself, then a schedule entry open for editing, then
   // the soundstages, then the dock's play presets, then its layout or soundstage row, then a
