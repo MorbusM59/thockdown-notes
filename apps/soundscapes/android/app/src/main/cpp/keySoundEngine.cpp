@@ -366,7 +366,7 @@ void KeySoundEngine::play(const KeyVoice& voice) {
 bool KeySoundEngine::takeStart(KeyVoiceStart* start) {
     const uint32_t at = startsRead.load(std::memory_order_relaxed);
     if (at == startsWritten.load(std::memory_order_acquire)) return false;
-    *start = starts[at % RING];
+    *start = starts[at % STARTS];
     startsRead.store(at + 1, std::memory_order_release);
     return true;
 }
@@ -375,8 +375,8 @@ void KeySoundEngine::begin(const Command& command) {
     const KeyVoice& voice = command.voice;
     if (voice.pressedNanos != 0) {
         const uint32_t at = startsWritten.load(std::memory_order_relaxed);
-        if (at - startsRead.load(std::memory_order_acquire) < RING) {
-            starts[at % RING] = {voice.pressedNanos, command.playedNanos, rendered};
+        if (at - startsRead.load(std::memory_order_acquire) < STARTS) {
+            starts[at % STARTS] = {voice.pressedNanos, command.playedNanos, rendered};
             startsWritten.store(at + 1, std::memory_order_release);
         }
     }
