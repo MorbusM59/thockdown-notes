@@ -13,7 +13,7 @@ import { KEYSTROKE_CHANNEL_ASSETS } from '@thockdown/keystrokes/typingSounds'
 import type { HapticSettings } from './haptics'
 
 /** A key where it stands, in percent of the board's width (keyboardLayout.ts), and what it sounds like next. */
-interface ArmedKey { x: number; y: number; halfHeight: number; stretch: number; voice: readonly number[] | null }
+interface ArmedKey { x: number; y: number; halfHeight: number; stretch: number; turn: number; voice: readonly number[] | null }
 
 interface KeySoundsPlugin {
   setOn(options: { on: boolean; samples: readonly string[] }): void
