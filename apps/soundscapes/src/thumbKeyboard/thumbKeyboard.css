@@ -18,7 +18,7 @@
   place-items:     center;
   min-width:       0;
   padding:         0;
-  border-radius:   var(--border-radius-small);
+  border-radius:   var(--border-radius-regular);
   color:           var(--color-text);
   font-weight:     600;
   line-height:     1;

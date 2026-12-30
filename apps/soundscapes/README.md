@@ -389,7 +389,7 @@ connected keyboard switches between them.
   `ThumbKeyboard.tsx` gives a touch to the key whose edge is nearest and types
   as the thumb lands. It knows nothing of the note, so a name field can use it
   later; `KeyboardDock.tsx` ties it to the Editor. Every key has a size of
-  its own, though all are one size so far, and the layout's small corner radius. The letters' keys are turned to run along
+  its own, though all are one size so far, and the layout's regular corner radius. The letters' keys are turned to run along
   their lines, touch included, and what is drawn on them turns too unless the reader
   wants it upright (`slantedLetters`). A dock that grows brings a caret it
   would cover up above it (`MobileEditor.tsx`).
