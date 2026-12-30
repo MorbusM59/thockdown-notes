@@ -121,6 +121,20 @@ await runPhoneNotesCheck(5395, async ({ page, check, settle, shot, button, start
   await settle(300)
   check('a note that was left is in its file, and needs no draft', await file('short.md') === await page.evaluate(() => window.__phone.texts['short.md']) && (await file('short.md')).startsWith('copy me') && await drafts() === 0, `${await file('short.md')} ${await drafts()}`)
 
+  await put('short.md', 'one 🎉\ttwo')
+  await open('short')
+  await keys.press('Control+Home')
+  await keys.press('Delete')
+  await keys.type('O')
+  await settle(2500)
+  await keys.press('Control+End')
+  await keys.press('Backspace')
+  await keys.type('0')
+  await settle(2500)
+  check('what stands between two edits of a line stays in the file', await file('short.md') === 'One 🎉\ttw0', JSON.stringify(await file('short.md')))
+  await toList()
+  await settle(300)
+
   const held = '# Heading 🎉\r\n\r\n\ttabbed 日本\r\nlast'
   await put('short.md', held)
   await open('short')
