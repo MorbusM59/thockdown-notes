@@ -7,14 +7,14 @@ import { KEYBOARD_MEASURES, sanitizeKeyboardShape, type KeyboardShape } from './
 
 const DEFAULT = sanitizeKeyboardShape(null)
 
-/** Every combination of each measure's ends and three values between. */
+/** Every combination of the ends and the middles of what places the keys, and of nine slopes. */
 function* shapes(): Generator<KeyboardShape> {
-  const values = (name: keyof KeyboardShape) => [0, 0.25, 0.5, 0.75, 1].map((share) => {
+  const values = (name: keyof KeyboardShape, count: number) => Array.from({ length: count }, (_, i) => {
     const { min, max, fit } = KEYBOARD_MEASURES[name]
-    return fit(min + (max - min) * share)
+    return fit(min + ((max - min) * i) / (count - 1))
   })
-  for (const pitch of values('pitch')) for (const lineGap of values('lineGap')) for (const bend of values('bend')) {
-    for (const angle of values('angle')) for (const edgeGap of values('edgeGap')) yield { pitch, lineGap, bend, angle, edgeGap }
+  for (const pitch of values('pitch', 3)) for (const lineGap of values('lineGap', 3)) for (const shift of values('shift', 3)) {
+    for (const bend of values('bend', 4)) for (const angle of values('angle', 9)) for (const edgeGap of values('edgeGap', 3)) yield { ...DEFAULT, pitch, lineGap, shift, bend, angle, edgeGap }
   }
 }
 
@@ -33,25 +33,71 @@ const splits = (a: Corner[], b: Corner[]) => a.some(([x, y], i) => {
   return b.every((corner) => side(corner) * side(opposite) < 0)
 })
 
+/** How far apart the middles of two keys are, a wide key's being a line. */
+const between = (a: PlacedKey, b: PlacedKey) => Math.hypot(Math.max(0, Math.abs(a.x - b.x) - a.stretch - b.stretch), a.y - b.y)
+
 const isSound = ({ keys, height }: KeyboardLayout) => {
-  const boxes = keys.map((key) => corners(key))
-  return boxes.every((own, i) => own.every(([x, y]) => x >= 0 && x <= 100 && y >= 0 && y <= height)
-    && boxes.slice(i + 1).every((other) => splits(own, other) || splits(other, own)))
+  const { touch } = keys[0]
+  return touch > 0.5 && height < 115
+    && keys.every((key, i) => key.x - key.stretch >= DEFAULT_EDGE && key.x + key.stretch <= 100 - DEFAULT_EDGE && key.y - touch >= 0 && key.y + touch <= height
+      && keys.slice(i + 1).every((other) => between(key, other) >= 2 * touch - 1e-6))
+}
+const DEFAULT_EDGE = KEYBOARD_MEASURES.edgeGap.min - 1e-6
+/** A key's place, from the board's lower edge, which is where the keyboard stands. */
+const places = (shape: KeyboardShape) => {
+  const { keys, height } = layOutKeyboard(shape)
+  return keys.map(({ x, y, turn, stretch }) => [x, y - height, turn, stretch].map((value) => Math.round(value * 1e6) / 1e6 + 0))
+}
+const leftLetter = (shape: KeyboardShape, line: number, place: number) => {
+  const found = layOutKeyboard(shape).keys.find(({ slot }) => slot.kind === 'letter' && slot.side === 'left' && slot.line === line && slot.place === place)
+  if (!found) throw new Error('no such letter')
+  return found
 }
 
 describe('the thumb keyboard', () => {
-  it('has every key whole on the screen and none touching another, whatever the shape', () => {
+  it('has every key on the screen and no two circles across each other, whatever the shape', () => {
     const unsound: KeyboardShape[] = []
     for (const shape of shapes()) if (!isSound(layOutKeyboard(shape))) unsound.push(shape)
     expect(unsound).toEqual([])
   }, 60_000)
 
-  it('gives a touch on a key, its edges and corners included, to that key', () => {
-    const layout = layOutKeyboard(DEFAULT)
-    for (const key of layout.keys) {
-      expect(keyAt(layout, key.x, key.y)).toBe(key)
-      for (const [x, y] of corners(key, 0.99)) expect(keyAt(layout, x, y)).toBe(key)
-    }
+  it('has no two keys drawn across each other at first', () => {
+    const boxes = layOutKeyboard(DEFAULT).keys.map((key) => corners(key))
+    expect(boxes.every((own, i) => boxes.slice(i + 1).every((other) => splits(own, other) || splits(other, own)))).toBe(true)
+  })
+
+  it('moves no key for how large it is drawn or how near a touch must be', () => {
+    const { keySize, touch } = KEYBOARD_MEASURES
+    for (const change of [{ keySize: keySize.min }, { keySize: keySize.max }, { touch: touch.min }, { touch: 0.5 }]) expect(places({ ...DEFAULT, ...change })).toEqual(places(DEFAULT))
+  })
+
+  it('shifts the lines by none to a whole key', () => {
+    const flat = { ...DEFAULT, angle: 0, bend: 0 }
+    const across = (shift: number) => [leftLetter({ ...flat, shift }, 0, 0), leftLetter({ ...flat, shift }, 0, 1), leftLetter({ ...flat, shift }, 1, 0), leftLetter({ ...flat, shift }, 1, 1), leftLetter({ ...flat, shift }, 2, 0)].map(({ x }) => x)
+    const [q, , a, , y] = across(0)
+    expect(a).toBeCloseTo(q)
+    expect(y).toBeCloseTo(q)
+    const [, w, aBelowW, s, yBelowS] = across(1)
+    expect(aBelowW).toBeCloseTo(w)
+    expect(yBelowS).toBeCloseTo(s)
+  })
+
+  it('gives way with the gap alone where the keys of a line have no room', () => {
+    const flat = { ...DEFAULT, angle: 0, bend: 0, pitch: 16 }
+    const lines = leftLetter(flat, 1, 0).y - leftLetter(flat, 0, 0).y
+    expect(lines).toBeCloseTo(DEFAULT.lineGap)
+    expect(leftLetter(flat, 0, 1).x - leftLetter(flat, 0, 0).x).toBeLessThan(10)
+  })
+
+  it('takes a touch as near its middle as is asked for, a tool always', () => {
+    const { keys } = layOutKeyboard({ ...DEFAULT, touch: 0.5 })
+    const whole = layOutKeyboard(DEFAULT).keys
+    keys.forEach((key, i) => {
+      expect(key.touch).toBeCloseTo(whole[i].touch * (key.slot.kind === 'tool' ? 1 : 0.5))
+      expect(keyAt(keys, key.x, key.y)).toBe(key)
+      expect(keyAt(keys, key.x, key.y + key.touch * 0.99)).toBe(key)
+      expect(keyAt(keys, key.x, key.y + key.touch * 1.01)).toBeNull()
+    })
   })
 
   it('turns each letter to run along its line, the right half mirrored', () => {
@@ -67,17 +113,9 @@ describe('the thumb keyboard', () => {
     }
   })
 
-  it('gives a touch between keys to one of them, and one far from all to none', () => {
-    const layout = layOutKeyboard(DEFAULT)
-    const [a, b] = layout.keys.filter(({ slot }) => slot.kind === 'letter' && slot.side === 'left')
-    expect(keyAt(layout, a.x * 0.51 + b.x * 0.49, a.y * 0.51 + b.y * 0.49)).not.toBeNull()
-    expect(keyAt(layout, 50, -30)).toBeNull()
-  })
-
   it.each(touchCases.touches)('gives a touch to the key Android gives it to: $name', ({ x, y, key }) => {
-    const keys = touchCases.keys.map((place): PlacedKey => ({ ...place, slot: { kind: 'space' } }))
-    const found = keyAt({ keys, reach: touchCases.reach, height: 60 }, x, y)
-    expect(found === null ? -1 : keys.indexOf(found)).toBe(key)
+    const found = keyAt(touchCases.keys, x, y)
+    expect(found === null ? -1 : touchCases.keys.findIndex((one) => one === found)).toBe(key)
   })
 
   it('has a character for every letter key on every page, all of which a note can hold', () => {

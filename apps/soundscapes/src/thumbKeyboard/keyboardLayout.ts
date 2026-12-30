@@ -1,36 +1,42 @@
 /**
  * WHERE THE KEYS OF THE THUMB KEYBOARD STAND, from its shape alone.
  *
- * Each thumb has a half: three lines running from its side of the screen down
- * to the middle, the keys of a line `pitch` apart and each line starting half
- * a pitch further down than the one outside it. The right half mirrors the
- * left. Below the letters stand the space key, in the middle, and two keys in
- * each corner; the tools stand between the halves, at the top.
+ * Each thumb has a half: three rows of keys along lines that run from its side
+ * of the screen to the middle, turned by the slope and bent. The right half
+ * mirrors the left. Below the letters stand the space key, in the middle, and
+ * two keys in each corner; the tools stand between the halves, or above them.
  *
- * Lengths are percent of the keyboard's width, x to the right and y down. A
- * key is known by its slot: what it types is keyboardKeys.ts's. It is a square,
- * or a box where it is stretched, and a letter's is turned to run along its
- * line. Its size is its own, and a touch goes by the distance to its edge, so
- * keys of different sizes need nothing more.
+ * Three things about a key are apart from each other: where its middle is, how
+ * large it is drawn, and how near its middle a touch must be. Neither size has
+ * a say in where a key stands, and drawn keys may overlap. Lengths are percent
+ * of the keyboard's width, x to the right and y down. A key is known by its
+ * slot: what it types is keyboardKeys.ts's.
  */
 import type { KeyboardShape } from './keyboardShape'
 
 export type Side = 'left' | 'right'
 
-/** `line` counts from the outermost (0 to 2), `place` from the screen's side; the innermost line has one key less. */
+/** `line` counts from the one furthest from the corner (0 to 2), `place` from the screen's side; the last line has one key less. */
 export type KeySlot =
   | { kind: 'letter'; side: Side; line: number; place: number }
   | { kind: 'corner'; side: Side; place: 'side' | 'bottom' }
   | { kind: 'space' }
   | { kind: 'tool'; index: number }
 
-export interface PlacedKey {
-  readonly slot: KeySlot
+/** What a touch needs to know of a key. */
+export interface TouchPlace {
   readonly x: number
   readonly y: number
-  readonly halfHeight: number
-  /** How much further than that a key wider than it is high goes to either side. */
+  /** How far to either side of that a wide key's middle goes on. */
   readonly stretch: number
+  /** How far from its middle a key takes a touch. */
+  readonly touch: number
+}
+
+export interface PlacedKey extends TouchPlace {
+  readonly slot: KeySlot
+  /** From its middle to its edge as it is drawn, its `stretch` aside. */
+  readonly halfHeight: number
   /** Clockwise, in degrees, about its middle. */
   readonly turn: number
 }
@@ -38,69 +44,38 @@ export interface PlacedKey {
 export interface KeyboardLayout {
   readonly keys: readonly PlacedKey[]
   readonly height: number
-  /** How far beyond its edge a key still takes a touch. */
-  readonly reach: number
 }
 
 export const LINE_KEYS: readonly number[] = [5, 5, 4]
 export const TOOL_COUNT = 4
 
-/** What a key takes of the largest size at which it would touch another. */
-const SIZE_SHARE = 0.9
-/** What is left free between a key and the board's edge. */
-const EDGE_ROOM = 0.4
+/** What the left half's letters may take: from the screen's side to the middle, and from the highest to the lowest. */
+const HALF_WIDTH = 50
+const HALF_RISE = 55
+/** How close the keys of a line are moved to fit, before the lines are too. */
+const LEAST_PITCH = 5
+/** What is left free above the highest key. */
+const TOP_ROOM = 1.5
 
 interface Point { x: number; y: number }
-/** A key's place without its size; `along` and `down` are the directions of its sides. */
-interface Box extends Point { stretch: number; turn: number; along: Point; down: Point }
-interface Letter extends Box { line: number; place: number }
+interface Letter extends Point { line: number; place: number; turn: number }
+/** The left half's letters, the lowest at y = 0. */
+interface Half { letters: Letter[]; pitch: number }
 
-const ACROSS: Point = { x: 1, y: 0 }
-const DOWN: Point = { x: 0, y: 1 }
-
-const dot = (a: Point, b: Point) => a.x * b.x + a.y * b.y
-const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y)
 const smallest = (values: readonly number[]) => values.reduce((least, value) => Math.min(least, value), Infinity)
+const largest = (values: readonly number[]) => -smallest(values.map((value) => -value))
 
-function box({ x, y }: Point, stretch = 0, turn = 0): Box {
-  const angle = (turn * Math.PI) / 180
-  const [cos, sin] = [Math.cos(angle), Math.sin(angle)]
-  return { x, y, stretch, turn, along: { x: cos, y: sin }, down: { x: -sin, y: cos } }
-}
-const mirrored = (key: Box): Box => box({ x: 100 - key.x, y: key.y }, key.stretch, -key.turn)
-const raised = <B extends Box>(key: B, y: number): B => ({ ...key, y: key.y + y })
+/** How far a point is from the middle of a key, which is a line where the key is wide. */
+const fromMiddle = (point: Point, { x, y, stretch }: Pick<TouchPlace, 'x' | 'y' | 'stretch'>) => Math.hypot(Math.max(0, Math.abs(point.x - x) - stretch), point.y - y)
 
-/** How far a key `size` from middle to edge reaches in the direction `axis`. */
-const extent = (key: Box, size: number, axis: Point) => (key.stretch + size) * Math.abs(dot(key.along, axis)) + size * Math.abs(dot(key.down, axis))
+const nearestTwo = (points: readonly Point[]) => smallest(points.flatMap((a, i) => points.slice(i + 1).map((b) => Math.hypot(a.x - b.x, a.y - b.y))))
 
-/** The largest size at which `a` and `b` would not overlap: two boxes are apart where they are along a side of one of them. */
-function room(a: Box, b: Box): number {
-  const [x, y] = [a.x - b.x, a.y - b.y]
-  let largest = -Infinity
-  for (const axis of [a.along, a.down, b.along, b.down]) {
-    const [alongA, alongB] = [Math.abs(dot(a.along, axis)), Math.abs(dot(b.along, axis))]
-    const free = Math.abs(x * axis.x + y * axis.y) - a.stretch * alongA - b.stretch * alongB
-    largest = Math.max(largest, free / (alongA + alongB + Math.abs(dot(a.down, axis)) + Math.abs(dot(b.down, axis))))
-  }
-  return largest
-}
-
-/** The smallest of `measure` over all pairs. */
-const nearestPair = (keys: readonly Box[], measure: (a: Box, b: Box) => number) =>
-  smallest(keys.flatMap((a, i) => keys.slice(i + 1).map((b) => measure(a, b))))
-
-/** The left half's letters, and the size at which two of them would touch. */
-interface Half { letters: Letter[]; size: number }
-
-/** The half at `scale` of the size asked for, its lowest letter at y = 0. */
-function letterHalf(shape: KeyboardShape, scale: number): Half {
-  const pitch = shape.pitch * scale
-  const lineGap = shape.lineGap * scale
-  // Down along the lines, and across them towards the corner.
-  const { along: down, down: across } = box({ x: 0, y: 0 }, 0, shape.angle)
+function letterHalf(shape: KeyboardShape, pitch: number, lineGap: number): Half {
+  const slope = (shape.angle * Math.PI) / 180
+  const [cos, sin] = [Math.cos(slope), Math.sin(slope)]
   const letters = LINE_KEYS.flatMap((keys, line) => Array.from({ length: keys }, (_, place): Letter => {
     // Counted from the middle of the three lines, about which they bend.
-    let along = (place + line / 2 - 2.25) * pitch
+    let along = (place + line * shape.shift - (LINE_KEYS[0] - 1 + shape.shift) / 2) * pitch
     let off = (line - 1) * lineGap
     let turn = shape.angle
     if (Math.abs(shape.bend) > 0.001) {
@@ -111,123 +86,121 @@ function letterHalf(shape: KeyboardShape, scale: number): Half {
       off = radius - own * Math.cos(angle)
       turn += (angle * 180) / Math.PI
     }
-    return { line, place, ...box({ x: along * down.x + off * across.x, y: along * down.y + off * across.y }, 0, turn) }
+    return { line, place, turn, x: along * cos - off * sin, y: along * sin + off * cos }
   }))
-  const size = nearestPair(letters, room)
-  // The screen's edge cuts no key, whatever gap is asked for.
-  const left = Math.max(
-    shape.edgeGap - smallest(letters.map(({ x }) => x)),
-    EDGE_ROOM - smallest(letters.map((letter) => letter.x - extent(letter, size * SIZE_SHARE, ACROSS))),
-  )
-  const lowest = -smallest(letters.map(({ y }) => -y))
-  return { size, letters: letters.map((letter) => ({ ...letter, x: letter.x + left, y: letter.y - lowest })) }
+  const right = shape.edgeGap - smallest(letters.map(({ x }) => x))
+  const lowest = largest(letters.map(({ y }) => y))
+  return { pitch, letters: letters.map((letter) => ({ ...letter, x: letter.x + right, y: letter.y - lowest })) }
 }
 
-/** The half at the size asked for, or the largest below it at which the other half leaves its letters the room they leave each other. */
-function fittingHalf(shape: KeyboardShape): Half {
-  const fits = ({ letters, size }: Half) => {
-    const others = letters.map(mirrored)
-    // The halves mirror each other, so each pair is looked at once.
-    return letters.every((a, i) => others.slice(i).every((b) => room(a, b) >= size))
-  }
-  let best = letterHalf(shape, 1)
+/** Whether the half keeps to its room, as far from the other half as its own letters are from each other. */
+const fits = ({ letters }: Half) => largest(letters.map(({ x }) => x)) + nearestTwo(letters) / 2 <= HALF_WIDTH && -smallest(letters.map(({ y }) => y)) <= HALF_RISE
+
+/** `half` for the largest share from 0 to 1 at which it fits. */
+function largestFitting(half: (share: number) => Half): Half | null {
+  let best = half(1)
   if (fits(best)) return best
-  let fitting = 0.3
-  let tooLarge = 1
-  best = letterHalf(shape, fitting)
-  for (let step = 0; step < 11; step += 1) {
-    const scale = (fitting + tooLarge) / 2
-    const half = letterHalf(shape, scale)
-    if (fits(half)) {
-      fitting = scale
-      best = half
-    } else tooLarge = scale
+  best = half(0)
+  if (!fits(best)) return null
+  let [fitting, tooLarge] = [0, 1]
+  for (let step = 0; step < 12; step += 1) {
+    const share = (fitting + tooLarge) / 2
+    const tried = half(share)
+    if (fits(tried)) {
+      fitting = share
+      best = tried
+    } else tooLarge = share
   }
   return best
 }
 
-/** Moves in steps of a tenth, up from `from`, until `clear`. */
-function raisedUntil(from: number, clear: (y: number) => boolean): number {
-  let y = from
-  while (!clear(y)) y -= 0.1
-  return y
+/** The half as asked for. Where it has no room, the keys of a line move together until it does; the lines only follow where that is not enough. */
+const fittingHalf = (shape: KeyboardShape): Half => {
+  const least = Math.min(LEAST_PITCH, shape.pitch)
+  return largestFitting((share) => letterHalf(shape, least + (shape.pitch - least) * share, shape.lineGap))
+    ?? largestFitting((share) => letterHalf(shape, least, shape.lineGap * share))
+    ?? letterHalf(shape, least, 0)
+}
+
+/** How far up the letters must go (0 or less) to be `apart` from a key, above it or beside it. */
+const liftOver = (letters: readonly Point[], apart: number, key: Point, stretch = 0) => smallest([0, ...letters.map((letter) => {
+  const beside = Math.max(0, Math.abs(letter.x - key.x) - stretch)
+  return beside >= apart ? 0 : key.y - letter.y - Math.sqrt(apart * apart - beside * beside)
+})])
+
+/** The corner's two, one up the side and one along the bottom: where the letters go up least for them, and with room to spare if there is any. */
+function roomiestCorner(letters: readonly Letter[], apart: number, edge: number, space: Point & { stretch: number }) {
+  const liftOverSpace = liftOver(letters, apart, space, space.stretch)
+  let best = { score: -Infinity, lift: 0, side: space as Point, bottom: space as Point }
+  for (let degrees = 0; degrees <= 90; degrees += 3) {
+    const angle = (degrees * Math.PI) / 180
+    for (let share = 1; share <= 1.5; share += 0.1) {
+      const side = { x: edge, y: -share * apart * Math.sin(angle) }
+      const bottom = { x: edge + share * apart * Math.cos(angle), y: 0 }
+      const toSpace = Math.min(fromMiddle(bottom, space), fromMiddle(side, space))
+      if (toSpace < apart) continue
+      const lift = Math.min(liftOverSpace, liftOver(letters, apart, side), liftOver(letters, apart, bottom))
+      const room = smallest([share * apart, toSpace, ...letters.flatMap(({ x, y }) => [side, bottom].map((key) => Math.hypot(x - key.x, y + lift - key.y)))])
+      const score = lift + room / 4
+      if (score > best.score) best = { score, lift, side, bottom }
+    }
+  }
+  return best
 }
 
 export function layOutKeyboard(shape: KeyboardShape): KeyboardLayout {
-  const { letters, size } = fittingHalf(shape)
-  const nearest = nearestPair(letters, distance)
-
-  // The space key stands on the bottom row, y = 0 for now, and the letters above it.
-  const space = box({ x: 50, y: 0 }, nearest * 0.75)
-  let lift = raisedUntil(0, (y) => letters.every((key) => room(raised(key, y), space) >= size))
-
-  // The corner's two, one up the side and one along the bottom, as far from everything as they can be. Steep lines are raised until there is room for them.
-  const halfHeight = size * SIZE_SHARE
-  const edge = Math.max(smallest(letters.map(({ x }) => x)), halfHeight + EDGE_ROOM)
-  const roomiestCorner = (above: readonly Box[]) => {
-    let best = { free: -Infinity, side: space, bottom: space }
-    for (let reach = 2 * size; reach < nearest * 2.2; reach += 0.2) {
-      const [side, bottom] = [box({ x: edge, y: -reach }), box({ x: edge + reach, y: 0 })]
-      let free = room(bottom, space)
-      for (const key of above) {
-        if (free <= best.free) break
-        free = Math.min(free, room(side, key), room(bottom, key))
-      }
-      if (free > best.free) best = { free, side, bottom }
-    }
-    return best
-  }
-  let left = letters.map((key) => raised(key, lift))
-  let corner = roomiestCorner(left)
-  while (corner.free < size) {
-    lift -= 0.4
-    left = letters.map((key) => raised(key, lift))
-    corner = roomiestCorner(left)
-  }
+  const { letters, pitch } = fittingHalf(shape)
+  // As far apart as the keys of a line, the others are never nearer to anything than two letters are.
+  const edge = shape.edgeGap
+  const space = { x: 50, y: 0, stretch: Math.min(pitch * 0.75, HALF_WIDTH - edge - 2 * pitch) }
+  const { lift, side, bottom } = roomiestCorner(letters, pitch, edge, space)
+  const left = letters.map((key) => ({ ...key, y: key.y + lift }))
 
   // The tools in a row as low as the halves let them, and no lower than the topmost key.
-  const highest = smallest(left.map(({ y }) => y))
-  const toolsAt = (y: number) => Array.from({ length: TOOL_COUNT }, (_, index) => box({ x: 50 + (index - (TOOL_COUNT - 1) / 2) * nearest, y }))
-  const toolY = raisedUntil(highest, (y) => toolsAt(y).every((tool) => left.every((key) => room(tool, key) >= size)))
+  const toolXs = Array.from({ length: TOOL_COUNT }, (_, index) => 50 + (index - (TOOL_COUNT - 1) / 2) * pitch)
+  const both = left.flatMap(({ x, y }) => [{ x, y }, { x: 100 - x, y }])
+  const toolY = smallest([...left.map(({ y }) => y), ...toolXs.flatMap((toolX) => both.map(({ x, y }) => {
+    const beside = Math.abs(x - toolX)
+    return beside >= pitch ? Infinity : y - Math.sqrt(pitch * pitch - beside * beside)
+  }))])
 
-  const place = (slot: KeySlot, key: Box) => ({ slot, key })
+  // The circles of the two nearest keys meet at a touch of 1.
+  const most = Math.min(pitch, nearestTwo(left)) / 2
+  const touch = most * shape.touch
+  const halfHeight = shape.keySize / 2
+  const key = (slot: KeySlot, { x, y }: Point, { stretch = 0, turn = 0, ...own }: { stretch?: number; turn?: number; touch?: number } = {}): PlacedKey => ({ slot, x, y, stretch, turn, halfHeight, touch, ...own })
+  const mirrored = ({ x, y }: Point): Point => ({ x: 100 - x, y })
   const placed = [
-    ...left.flatMap((key) => [
-      place({ kind: 'letter', side: 'left', line: key.line, place: key.place }, key),
-      place({ kind: 'letter', side: 'right', line: key.line, place: key.place }, mirrored(key)),
+    ...left.flatMap((letter) => [
+      key({ kind: 'letter', side: 'left', line: letter.line, place: letter.place }, letter, { turn: letter.turn }),
+      key({ kind: 'letter', side: 'right', line: letter.line, place: letter.place }, mirrored(letter), { turn: -letter.turn }),
     ]),
-    ...(['side', 'bottom'] as const).flatMap((at) => [
-      place({ kind: 'corner', side: 'left', place: at }, corner[at]),
-      place({ kind: 'corner', side: 'right', place: at }, mirrored(corner[at])),
+    ...([['side', side], ['bottom', bottom]] as const).flatMap(([place, at]) => [
+      key({ kind: 'corner', side: 'left', place }, at),
+      key({ kind: 'corner', side: 'right', place }, mirrored(at)),
     ]),
-    place({ kind: 'space' }, space),
-    ...toolsAt(toolY).map((tool, index) => place({ kind: 'tool', index }, tool)),
+    key({ kind: 'space' }, space, { stretch: space.stretch }),
+    // The tools lead out of the keyboard and to its settings: no touch size takes them away.
+    ...toolXs.map((x, index) => key({ kind: 'tool', index }, { x, y: toolY }, { touch: most })),
   ]
 
-  const foot = Math.max(edge, 1 - smallest(placed.map(({ key }) => -key.y - extent(key, halfHeight, DOWN))))
-  const height = foot - smallest(placed.map(({ key }) => key.y - extent(key, halfHeight, DOWN))) + 1.5
-  return {
-    height,
-    reach: nearest - halfHeight,
-    keys: placed.map(({ slot, key: { x, y, stretch, turn } }) => ({ slot, x, y: y + height - foot, halfHeight, stretch, turn })),
-  }
+  const foot = Math.max(edge, pitch / 2 + 1)
+  const top = smallest(placed.map(({ y, turn }) => {
+    const angle = (turn * Math.PI) / 180
+    return y - Math.max(pitch / 2, halfHeight * (Math.abs(Math.cos(angle)) + Math.abs(Math.sin(angle))))
+  }))
+  const height = foot - top + TOP_ROOM
+  return { height, keys: placed.map((one) => ({ ...one, y: one.y + height - foot })) }
 }
 
-/** How far a point is beyond the edge of a key; 0 on it. */
-function beyondEdge(point: Point, key: PlacedKey): number {
-  const { along, down } = box(key, key.stretch, key.turn)
-  const from = { x: point.x - key.x, y: point.y - key.y }
-  return Math.hypot(Math.max(0, Math.abs(dot(from, along)) - key.stretch - key.halfHeight), Math.max(0, Math.abs(dot(from, down)) - key.halfHeight))
-}
-
-/** The key whose edge is nearest to a touch: there is no dead ground between keys, and none is hit from far off. */
-export function keyAt({ keys, reach }: KeyboardLayout, x: number, y: number): PlacedKey | null {
-  let found: PlacedKey | null = null
-  let nearest = reach
+/** The key a touch lands on: the one whose middle is nearest, of those it is near enough to. */
+export function keyAt<Key extends TouchPlace>(keys: readonly Key[], x: number, y: number): Key | null {
+  let found: Key | null = null
+  let nearest = Infinity
   for (const key of keys) {
-    const off = beyondEdge({ x, y }, key)
-    if (off < nearest) {
-      nearest = off
+    const away = fromMiddle({ x, y }, key)
+    if (away <= key.touch && away < nearest) {
+      nearest = away
       found = key
     }
   }

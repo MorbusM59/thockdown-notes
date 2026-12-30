@@ -27,10 +27,10 @@ public class ThumbBoardTest {
         ThumbBoard.Key[] keys = new ThumbBoard.Key[given.length()];
         for (int i = 0; i < keys.length; i++) {
             JSONObject key = given.getJSONObject(i);
-            keys[i] = new ThumbBoard.Key(key.getDouble("x"), key.getDouble("y"), key.getDouble("halfHeight"), key.getDouble("stretch"), key.getDouble("turn"));
+            keys[i] = new ThumbBoard.Key(key.getDouble("x"), key.getDouble("y"), key.getDouble("stretch"), key.getDouble("touch"));
         }
         // A board 360 wide, 12 in and 500 down.
-        ThumbBoard board = new ThumbBoard(12, 500, 360, 240, keys, file.getDouble("reach"), new float[keys.length][], null);
+        ThumbBoard board = new ThumbBoard(12, 500, 360, 240, keys, new float[keys.length][], null);
         JSONArray touches = file.getJSONArray("touches");
         for (int i = 0; i < touches.length(); i++) {
             JSONObject touch = touches.getJSONObject(i);
@@ -40,7 +40,7 @@ public class ThumbBoardTest {
 
     @Test
     public void aTouchBesideTheBoardIsNoKeysHoweverNear() {
-        ThumbBoard board = new ThumbBoard(0, 500, 100, 40, new ThumbBoard.Key[] { new ThumbBoard.Key(5, 5, 4, 0, 0) }, 7, new float[1][], null);
+        ThumbBoard board = new ThumbBoard(0, 500, 100, 40, new ThumbBoard.Key[] { new ThumbBoard.Key(5, 5, 0, 7) }, new float[1][], null);
         assertEquals(0, board.keyAt(5, 500.5));
         assertEquals(-1, board.keyAt(5, 499.5));
         assertEquals(-1, board.keyAt(-0.5, 505));

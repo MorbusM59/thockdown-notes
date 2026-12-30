@@ -30,6 +30,15 @@
   opacity: var(--opacity-dimmed);
 }
 
+/* How near its middle a key takes a touch, drawn while that is being set. */
+.thumb-key-touch {
+  position:       absolute;
+  box-sizing:     border-box;
+  border:         2px dotted var(--color-text-base);
+  border-radius:  100vmax;
+  pointer-events: none;
+}
+
 /* In the dock the keyboard takes the whole width of the screen and its bottom,
    out over the dock's and the shell's own spacing. */
 .mobile-keyboard-dock {

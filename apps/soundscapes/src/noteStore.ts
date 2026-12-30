@@ -70,6 +70,8 @@ export interface NotesState {
   keyboardShape: KeyboardShape
   /** Whether the letters turn with their keys. */
   slantedLetters: boolean
+  /** Whether the keyboard draws how near its keys a touch must be, while that is being set. */
+  keyTouchShown: boolean
   /** What its keys sound like, whether they are muted, and what they feel like. */
   keystrokeSounds: KeystrokeSoundPreferences
   keystrokesMuted: boolean
@@ -139,6 +141,7 @@ let state: NotesState = {
   keyboardShown: load(KEYBOARD_SHOWN_KEY) === true,
   keyboardShape: sanitizeKeyboardShape(load(KEYBOARD_SHAPE_KEY)),
   slantedLetters: load(SLANTED_LETTERS_KEY) !== false,
+  keyTouchShown: false,
   keystrokeSounds: sanitizeKeystrokeSoundPreferences(load(KEYSTROKE_SOUNDS_KEY)),
   keystrokesMuted: load(KEYSTROKES_MUTED_KEY) === true,
   haptics: sanitizeHaptics(load(HAPTICS_KEY)),
@@ -777,5 +780,6 @@ export const setKeyboardShown = (keyboardShown: boolean): void => publish({ keyb
 export const setKeyboardShape = (change: Partial<KeyboardShape>): void => publish({ keyboardShape: { ...state.keyboardShape, ...change } })
 export const setKeystrokeSounds = (keystrokeSounds: KeystrokeSoundPreferences): void => publish({ keystrokeSounds })
 export const setSlantedLetters = (slantedLetters: boolean): void => publish({ slantedLetters })
+export const setKeyTouchShown = (keyTouchShown: boolean): void => publish({ keyTouchShown })
 export const setKeystrokesMuted = (keystrokesMuted: boolean): void => publish({ keystrokesMuted })
 export const setHaptics = (change: Partial<HapticSettings>): void => publish({ haptics: { ...state.haptics, ...change } })
