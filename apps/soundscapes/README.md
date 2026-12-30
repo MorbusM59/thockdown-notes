@@ -452,8 +452,8 @@ connected keyboard switches between them.
   the next start is finished (`noteStore.ts`'s `settleDrafts`), a write that
   was cut off included: the draft knows what was being written. The editor's
   text has no emoji, wide characters or tabs (`singleCellText`), so what is
-  written is the file's own text with the edited lines put in
-  (`packages/notes/text/keepFileText.ts`). A write names the version it is
+  written is the file's own text with each edit put in, what stands between
+  two edits of a line included (`packages/notes/text/keepFileText.ts`). A write names the version it is
   over, a digest of the content; if the file holds another by then, that one
   is kept beside the note as "<name> (other version)", or for a file picked by
   itself, which gives no access to its folder, in the app's storage and listed

@@ -25,6 +25,32 @@ describe('keepFileText', () => {
     expect(edit('ab 🎉', (text) => `${text}!`)).toBe('ab 🎉!')
     expect(edit('cafe\u0301 🎉 x', (text) => text.replace('x', 'y'))).toBe('cafe\u0301 🎉 y')
   })
+  it('keeps what stands between two edits of one line', () => {
+    const both = (text: string) => text.replace('one', 'ONE').replace('two', 'TWO')
+    expect(edit('one 🎉 two', both)).toBe('ONE 🎉 TWO')
+    expect(edit('one 日本 two', both)).toBe('ONE 日本 TWO')
+    expect(edit('one\ttwo', both)).toBe('ONE\tTWO')
+    expect(edit('foo日本bar', (text) => text.replace('f', 'F').replace('r', 'R'))).toBe('Foo日本baR')
+    expect(edit('one 🎉 mid 日本 two 🎈 end', (text) => both(text).replace('mid', 'middle').replace('end', 'END'))).toBe('ONE 🎉 middle 日本 TWO 🎈 END')
+  })
+  it('keeps what stands between two edits when lines are split or joined too', () => {
+    expect(edit('one 🎉 mid 日本 two', (text) => text.replace('one', 'ONE\n').replace('two', 'TWO'))).toBe('ONE\n 🎉 mid 日本 TWO')
+    expect(edit('one 🎉 x\n日本 two', (text) => text.replace('one', 'ONE').replace('\n', '').replace('two', 'TWO'))).toBe('ONE 🎉 x日本 TWO')
+  })
+  it('takes away what a text deleted between two edits held', () => {
+    expect(edit('one 🎉 mid rest 日本 two', (text) => text.replace('one', 'ONE').replace('  mid', '').replace('two', 'TWO'))).toBe('ONE rest 日本 TWO')
+  })
+  it('keeps everything between the words of a line, whichever of them are changed', () => {
+    const hidden = ['🎉', '日本', '\t', '🎈🎈']
+    for (let changed = 1; changed < 64; changed += 1) {
+      const line = (word: (index: number) => string) => Array.from({ length: 6 }, (_, index) => word(index)).join('|').replace(/\|/g, () => ` ${hidden[at++ % 4]} `)
+      let at = 0
+      const file = line((index) => `word${index}`)
+      at = 0
+      const wanted = line((index) => (changed & (1 << index) ? `New${index}x` : `word${index}`))
+      expect(edit(file, () => normalizeInternalText(wanted))).toBe(wanted)
+    }
+  })
   it('takes away what a deleted text held', () => {
     expect(edit('a\n🎉 b\nc', (text) => text.replace(' b\n', ''))).toBe('a\nc')
     expect(edit('a\n🎉 b\nc', (text) => text.replace(' b', ''))).toBe('a\n\nc')

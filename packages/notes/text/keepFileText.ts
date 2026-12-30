@@ -4,7 +4,7 @@
  * missing or changed in the note, and writing the note as it stands would
  * take those out of the whole file. Only what was edited is written: every
  * other line keeps the file's own characters and line ending, and within an
- * edited line so does the text on both sides of the edit.
+ * edited line so does the text before, between and after the edits.
  */
 import { isCanonicalInternalText, normalizeInternalText } from './TextPolicy'
 
@@ -116,28 +116,95 @@ function matchForward(before: readonly string[], after: readonly string[], a0: n
   }
 }
 
-/** `raw`, shown in the note as `shown`, changed as the note's text was to `edited`: what stands before and after the change stays the file's. */
+/** One edit: `shown` from `from` to `to` became `edited` from `start` to `end`. */
+interface Change {
+  from: number
+  to: number
+  start: number
+  end: number
+}
+
+/** The single change between the given bounds, without what both texts begin and end with. */
+function trimmed(shown: string, edited: string, { from, to, start, end }: Change): Change {
+  while (from < to && start < end && shown[from] === edited[start]) { from += 1; start += 1 }
+  while (from < to && start < end && shown[to - 1] === edited[end - 1]) { to -= 1; end -= 1 }
+  return { from, to, start, end }
+}
+
+/** `change` taken apart at the pieces, as `pattern` cuts them, that are in both of its texts. */
+function split(shown: string, edited: string, change: Change, pattern: RegExp): Change[] {
+  if (change.from === change.to || change.start === change.end) return [change]
+  const before = shown.slice(change.from, change.to).match(pattern) ?? []
+  const after = edited.slice(change.start, change.end).match(pattern) ?? []
+  const source = new Int32Array(after.length).fill(-1)
+  matchLines(before, after, source)
+  const changes: Change[] = []
+  let { from, start } = change
+  let [at, piece] = [from, 0]
+  let end = start
+  after.forEach((text, index) => {
+    if (source[index] >= 0) {
+      while (piece < source[index]) at += before[piece++].length
+      if (from < at || start < end) changes.push({ from, to: at, start, end })
+      at += text.length
+      piece += 1
+      from = at
+      start = end + text.length
+    }
+    end += text.length
+  })
+  if (from < change.to || start < change.end) changes.push({ from, to: change.to, start, end: change.end })
+  return changes
+}
+
+const WORDS = /[\p{L}\p{N}]+|[^\p{L}\p{N}]/gu
+const CHARACTERS = /[^]/g
+
+/**
+ * The edits that lead from `shown` to `edited`, in order. Whole words are
+ * matched first, so that what is unchanged between two edits is found as
+ * such, and then the characters of the words that were changed.
+ */
+function changesBetween(shown: string, edited: string): Change[] {
+  const whole = trimmed(shown, edited, { from: 0, to: shown.length, start: 0, end: edited.length })
+  return split(shown, edited, whole, WORDS).flatMap((change) => split(shown, edited, trimmed(shown, edited, change), CHARACTERS))
+}
+
+/** `raw`, shown in the note as `shown`, changed as the note's text was to `edited`: what stands before, between and after the edits stays the file's. */
 function editWithin(raw: string, shown: string, edited: string): string {
   if (raw === shown || edited === '') return edited
   // A letter with the marks written after it is one character of the note.
   const parts = raw.match(/\P{M}\p{M}*|\p{M}+/gu) ?? []
   const widths = parts.map((part) => normalizeInternalText(part).length)
   if (widths.reduce((sum, width) => sum + width, 0) !== shown.length) return edited
-  let start = 0
-  while (start < shown.length && start < edited.length && shown[start] === edited[start]) start += 1
-  let tail = 0
-  while (tail < shown.length - start && tail < edited.length - start && shown[shown.length - 1 - tail] === edited[edited.length - 1 - tail]) tail += 1
-  const keepsEdges = shown.slice(start, shown.length - tail).trim() === ''
 
-  // What the note does not show at the edge of the edit goes with words that were taken out there, and stays where text was put in or lines were joined.
-  let head = 0
-  let width = 0
-  while (head < parts.length && width + widths[head] <= start && (keepsEdges || width < start)) width += widths[head++]
-  const before = parts.slice(0, head).join('') + edited.slice(width, start)
-  let foot = parts.length
-  width = 0
-  while (foot > head && width + widths[foot - 1] <= tail && (keepsEdges || width < tail)) width += widths[--foot]
-  const written = before + edited.slice(start, edited.length - width) + parts.slice(foot).join('')
+  let written = ''
+  let part = 0
+  /** Where `part` begins in `shown`. */
+  let at = 0
+  /** How much of `edited` is written. */
+  let done = 0
+  // What the note does not show at the edge of an edit goes with words that were taken out there, and stays where text was put in or lines were joined.
+  let keepsEdge = true
+  const keepUntil = (to: number, start: number, keepsEnd: boolean) => {
+    const from = to - (start - done)
+    while (part < parts.length && (at < from || (at === from && widths[part] === 0 && !keepsEdge))) at += widths[part++]
+    // A part an edit reached into is written as the note shows it.
+    written += edited.slice(done, done + Math.min(at, to) - from)
+    while (part < parts.length && at + widths[part] <= to && (keepsEnd || at < to)) {
+      written += parts[part]
+      at += widths[part++]
+    }
+    written += edited.slice(start - Math.max(to - at, 0), start)
+  }
+  for (const { from, to, start, end } of changesBetween(shown, edited)) {
+    const keepsEdges = shown.slice(from, to).trim() === ''
+    keepUntil(from, start, keepsEdges)
+    written += edited.slice(start, end)
+    done = end
+    keepsEdge = keepsEdges
+  }
+  keepUntil(shown.length, edited.length, true)
   return normalizeInternalText(written) === edited ? written : edited
 }
 
