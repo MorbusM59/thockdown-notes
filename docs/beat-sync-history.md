@@ -11,6 +11,8 @@ The path runs from a decoded sample to the frame Joe sees. A change to any of th
 - **The phone's clock**: `apps/soundscapes/src/nativeClock.ts` and `nativeMusic*`, and natively `MusicRenderer.java`'s reported frame and the output's timestamps (`heardNanos`, `sentNanos`).
 - **What the analysis reads**: `MusicFileServer.java`'s ranges, through the WebView.
 
+**Mediabunny is pinned to exactly 1.62.1** (`apps/notes/package.json`). From 1.64.0 it reads the LAME tag itself and starts an mp3's timestamps before zero by the encoder and decoder delay, which `musicDecodeStream.ts` already subtracts (`mp3EncoderDelay.ts`): with both, every tagged mp3's beats would be off by that delay, about 25 ms. Updating it means taking our own shift out in the same change, a sync-path change with the checklist below.
+
 ## Incidents
 
 Each entry gives what changed, what Joe saw, the root cause, the fix, and the lesson.
