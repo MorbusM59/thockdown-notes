@@ -6,7 +6,7 @@ Claim an area here before touching it (see [README.md](README.md)). One line per
 | Area | Owner | Since | Branch | Note |
 |---|---|---|---|---|
 | Notes editor on the phone (`packages/notes/editor/`, `apps/soundscapes` notes tabs) | Claude | 2026-12-28 | claude/project-thread-68gs3z | Approved six-step plan, all on main; Joe is trying it, fixes follow. |
-| Thumb keyboard in the phone's Editor (`apps/soundscapes/src/thumbKeyboard/`) | Claude | 2026-12-29 | claude/project-thread-p1sc7b | First version, key sounds (`packages/keystrokes/`) and haptics on main; Joe is trying them. Now: the sounds through an engine of their own (`cpp/keySound*`, `KeySounds.java`), touch caught natively. |
+| Thumb keyboard in the phone's Editor (`apps/soundscapes/src/thumbKeyboard/`) | Claude | 2026-12-29 | claude/project-thread-p1sc7b | Keys, sounds, haptics and settings on main. Now: slides on a key in place of Shift (`keyDrag.ts`, `typedLetter.ts`, `EditorAdapter.amendTyping`). Next: landscape, then key sizes by likelihood. |
 | `docs/collab/` setup | Claude | 2026-12-13 | main | This channel. |
 
 ## Ongoing (owned by Claude unless reassigned)

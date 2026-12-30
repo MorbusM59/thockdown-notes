@@ -323,6 +323,13 @@ export interface EditorAdapter {
     expectedText: string,
     selection?: { anchor: number; focus: number },
   ): boolean;
+  /**
+   * Applies `changes` as part of the typing they correct: a letter just typed
+   * that becomes another one by what the thumb on its key does next. One undo
+   * step with that typing however long ago it was, unlike `applyEdit`, and the
+   * caret stays behind what it was behind. False as for `applyEdit`.
+   */
+  amendTyping(changes: readonly { from: number; to: number; insert: string }[], expectedText: string): boolean;
   /** How many steps there are to undo and to redo: what a button for either is lit by. */
   readUndoDepths(): { undo: number; redo: number };
   /**

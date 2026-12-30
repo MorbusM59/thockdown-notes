@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // The phone app's own keyboard in the Editor's dock, with fingers: what its
-// keys type, two thumbs at once, Shift, a held Backspace, the two states of
+// keys type, two thumbs at once, slides on a key, a held Backspace, the two states of
 // the dock, the caret's row staying in sight as the keyboard comes up, its page
 // of settings with the strip to type in, and the shape its sliders give it.
 //
@@ -26,6 +26,20 @@ await runPhoneNotesCheck(5397, async ({ page, check, settle, shot, button, start
   const thumb = (event, pointerId, { x, y }) => board.evaluate((element, [name, init]) => {
     element.dispatchEvent(new PointerEvent(name, { ...init, button: 0, pointerType: 'touch', bubbles: true, cancelable: true }))
   }, [event, { pointerId, clientX: x, clientY: y }])
+  /** Where a slide on a key is after `px` one of its four ways: by the key's own turn, the right half mirrored. */
+  const slid = async (label, way, px) => {
+    const from = await middle(label)
+    const turn = await board.locator(`[aria-label=${JSON.stringify(label)}]`).evaluate((key) => parseFloat(getComputedStyle(key).rotate) || 0)
+    const mirror = from.x > page.viewportSize().width / 2 ? -1 : 1
+    const angle = mirror * turn * Math.PI / 180
+    const [x, y] = { center: [Math.cos(angle), Math.sin(angle)], side: [-Math.cos(angle), -Math.sin(angle)], up: [Math.sin(angle), -Math.cos(angle)], down: [-Math.sin(angle), Math.cos(angle)] }[way]
+    return { x: from.x + mirror * x * px, y: from.y + y * px }
+  }
+  const slide = async (label, way, px = 30) => {
+    await touch('touchStart', [await middle(label)])
+    await touch('touchMove', [await slid(label, way, px)])
+    await touch('touchEnd', [])
+  }
   const type = async (characters) => { for (const character of characters) await tap(character === ' ' ? 'Space' : character) }
   const clear = async () => {
     await page.keyboard.press('Control+a')
@@ -80,22 +94,62 @@ await runPhoneNotesCheck(5397, async ({ page, check, settle, shot, button, start
   await clear()
   await type('hallo, welt')
   await tap('Enter')
-  await tap('Shift')
-  await tap('W')
+  await slide('w', 'up')
   await type('as.')
-  await is('letters, Space, Enter and a Shift for one letter', 'hallo, welt\nWas.')
+  await is('letters, Space, Enter and a slide up for a capital', 'hallo, welt\nWas.')
   await tap('Backspace')
   await is('Backspace takes one away', 'hallo, welt\nWas')
   await tap('Undo')
   check('Undo takes something back', await noteText() !== 'hallo, welt\nWas')
 
   await clear()
-  await tap('Shift')
-  await tap('Shift')
-  await type('ABC')
-  await tap('Shift, locked')
-  await type('d')
-  await is('a second tap locks Shift, a third lets go', 'ABCd')
+  await slide('p', 'up')
+  await slide('a', 'down')
+  await slide('s', 'down')
+  await slide('k', 'down')
+  await slide('.', 'up')
+  await is('a slide up is a capital or the second character, one down the umlaut, and nothing on a key without', 'Päßk:')
+
+  await clear()
+  await touch('touchStart', [await middle('o')])
+  await touch('touchMove', [await slid('o', 'center', 24)])
+  await settle(100)
+  const offered = await page.locator('.thumb-key-offer').textContent()
+  await is('to the middle, the first accent stands in the text at once', 'ö')
+  await touch('touchMove', [await slid('o', 'center', 50)])
+  await is('and the next one further on', 'ó')
+  check('they are shown above the key', offered === 'öóôœø' && await page.locator('.thumb-key-offer .is-picked').textContent() === 'ó', offered)
+  await shot('1-accents')
+  await touch('touchMove', [await middle('o')])
+  await is('back on the key it is the plain letter', 'o')
+  check('and nothing is offered', await page.locator('.thumb-key-offer').count() === 0)
+  await touch('touchMove', [await slid('o', 'center', 50)])
+  await touch('touchEnd', [])
+  await slide('o', 'down')
+  await is('the accent last picked is the one down', 'óó')
+
+  await clear()
+  await type('hallo du')
+  await touch('touchStart', [await middle('h')])
+  for (const px of [30, 50, 70]) await touch('touchMove', [await slid('h', 'side', px)])
+  await touch('touchEnd', [])
+  await is('to the side, the last such letter becomes a capital', 'Hallo du')
+  await type(' da')
+  await slide('l', 'side')
+  await is('but none further back than the word before', 'Hallo du dal')
+
+  // One undo step with its letter, however slow the thumb.
+  await clear()
+  await type('x')
+  await settle(700)
+  await touch('touchStart', [await middle('e')])
+  await settle(800)
+  await touch('touchMove', [await slid('e', 'up', 30)])
+  await settle(50)
+  await touch('touchEnd', [])
+  await is('a slow slide', 'xE')
+  await tap('Undo')
+  await is('is undone with its letter', 'x')
 
   await clear()
   await tap('Numbers and symbols')
@@ -116,18 +170,24 @@ await runPhoneNotesCheck(5397, async ({ page, check, settle, shot, button, start
   await thumb('pointerup', 2, l)
   await thumb('pointerup', 1, a)
   await is('a thumb may land before the other lifts', 'ala')
-  check('both keys look pressed meanwhile, and none after', both.join('') === 'al' && await board.locator('[data-pressed]').count() === 0, both.join(''))
+  check('both keys look pressed meanwhile, and none after', both.join('') === 'AL' && await board.locator('[data-pressed]').count() === 0, both.join(''))
 
   await clear()
-  const shift = await middle('Shift')
-  await thumb('pointerdown', 1, shift)
-  for (const at of [a, l]) {
-    await thumb('pointerdown', 2, at)
-    await thumb('pointerup', 2, at)
-  }
-  await thumb('pointerup', 1, shift)
-  await type('a')
-  await is('a held Shift lasts as long as it is held', 'ALa')
+    await thumb('pointerdown', 1, a)
+  await thumb('pointerdown', 2, await middle('l'))
+  await thumb('pointermove', 1, await slid('a', 'up', 30))
+  await thumb('pointerup', 2, await middle('l'))
+  await thumb('pointerdown', 2, await middle('m'))
+  await thumb('pointerup', 1, await slid('a', 'up', 30))
+  await thumb('pointerup', 2, await middle('m'))
+  await is('a thumb may slide while the other types', 'Alm')
+  await clear()
+  await thumb('pointerdown', 1, a)
+  await thumb('pointerup', 1, await slid('a', 'up', 30))
+  await thumb('pointerdown', 1, a)
+  await thumb('pointermove', 1, await slid('a', 'up', 30))
+  await thumb('pointercancel', 1, a)
+  await is('a slide lifted at once counts, one that was taken away does not', 'Aa')
 
   await clear()
   await type('gone soon')
@@ -142,10 +202,11 @@ await runPhoneNotesCheck(5397, async ({ page, check, settle, shot, button, start
   await clear()
   await tap('Numbers and symbols')
   await type('1#ä')
-  await tap('Shift')
-  await type('Ü')
+  await slide('ü', 'up')
   await type('ß')
-  await is('the other page has numbers, symbols and umlauts', '1#äÜß')
+  await slide('1', 'up')
+  await shot('1-symbols')
+  await is('the other page has numbers, symbols and umlauts', '1#äÜß+')
   await tap('Letters')
 
   // ---- Sounds ----
@@ -164,7 +225,7 @@ await runPhoneNotesCheck(5397, async ({ page, check, settle, shot, button, start
   }
   const chosen = await clicks(() => tap('a'))
   check('a key is heard, on every channel of its sound', chosen.length === 2 && chosen.every((state) => state === 'running'), chosen.join(' '))
-  check('Backspace, Enter and Space are, Shift is not', (await clicks(async () => { await tap('Backspace'); await tap('Enter'); await tap('Space') })).length === 6 && (await clicks(async () => { await tap('Shift'); await tap('Shift'); await tap('Shift, locked') })).length === 0)
+  check('Backspace, Enter and Space are, and a slide only as it lands; the page key is not', (await clicks(async () => { await tap('Backspace'); await tap('Enter'); await tap('Space') })).length === 6 && (await clicks(() => slide('a', 'up'))).length === 2 && (await clicks(async () => { await tap('Numbers and symbols'); await tap('Letters') })).length === 0)
 
   // ---- Its settings: a page in the note's place, with a strip to type in ----
 
@@ -297,10 +358,10 @@ await runPhoneNotesCheck(5397, async ({ page, check, settle, shot, button, start
   await tap('Keyboard settings')
   await settle(300)
   const colorOf = (label) => board.locator(`[aria-label="${label}"]`).evaluate((key) => getComputedStyle(key).color)
-  check('letters have the color of the other keys', await colorOf('a') === await colorOf('Shift'), `${await colorOf('a')} ${await colorOf('Shift')}`)
+  check('letters have the color of the other keys', await colorOf('a') === await colorOf('Enter'), `${await colorOf('a')} ${await colorOf('Enter')}`)
   const turnOf = (label) => board.locator(`[aria-label="${label}"]`).evaluate((key) => [key, key.firstElementChild].map((element) => element ? parseFloat(getComputedStyle(element).rotate) || 0 : 0))
   const [slanted] = await turnOf('a')
-  check('the keys of a line are turned along it, their letters with them', slanted > 30 && (await turnOf('a'))[1] === 0 && (await turnOf('l'))[0] === -slanted && (await turnOf('Shift'))[0] === 0, String(slanted))
+  check('the keys of a line are turned along it, their letters with them', slanted > 30 && (await turnOf('a'))[1] === 0 && (await turnOf('l'))[0] === -slanted && (await turnOf('Enter'))[0] === 0, String(slanted))
   await settings.locator('[aria-label="Upright letters"]').tap()
   await settle(100)
   check('letters can stand upright on them', (await turnOf('a')).join(' ') === `${slanted} ${-slanted}`, (await turnOf('a')).join(' '))

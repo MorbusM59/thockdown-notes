@@ -51,7 +51,7 @@ function arm(keys: KeysOnScreen): void {
     width,
     height,
     pixelRatio: window.devicePixelRatio,
-    keys: keys.layout.keys.map(({ x, y, stretch, touch }, index) => ({ x, y, stretch, touch, voice: nextVoice(keys.presses[index]) })),
+    keys: keys.layout.keys.map(({ x, y, stretch, touch, slot }, index) => ({ x, y, stretch, touch, slides: slot.kind === 'letter', voice: nextVoice(keys.presses[index]) })),
     haptics: readNotes().haptics,
   })
 }

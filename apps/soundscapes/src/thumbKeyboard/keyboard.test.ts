@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { isCanonicalInternalText } from '@thockdown/notes/text/TextPolicy'
-import { afterCharacter, characterAt, KEY_PAGES, pressShift, releaseShift, START_STATE, switchPage, type KeyboardState } from './keyboardKeys'
+import { AS_TYPED } from '../typedLetter'
+import { ACCENTS, amendmentFor, charactersAt, faceOf, KEY_PAGES, sanitizePickedAccents } from './keyboardKeys'
+import { DRAG_START_PX, followDrag, stepLength } from './keyDrag'
 import { keyAt, layOutKeyboard, LINE_KEYS, type KeyboardLayout, type PlacedKey } from './keyboardLayout'
 import touchCases from './keyTouchCases.json'
 import { KEYBOARD_MEASURES, sanitizeKeyboardShape, type KeyboardShape } from './keyboardShape'
@@ -119,7 +121,7 @@ describe('the thumb keyboard', () => {
   })
 
   it('has a character for every letter key on every page, all of which a note can hold', () => {
-    const characters = Object.values(KEY_PAGES).flatMap((page) => [page.plain, page.shifted]).map(({ left, right }) => {
+    const characters = Object.values(KEY_PAGES).flatMap((page) => [page.tap, page.up]).map(({ left, right }) => {
       for (const side of [left, right]) expect(side.map((line) => line.length)).toEqual(LINE_KEYS)
       return [...left, ...right].join('')
     })
@@ -134,34 +136,104 @@ describe('the thumb keyboard', () => {
     const { keys } = layOutKeyboard({ ...DEFAULT, bend: 0 })
     for (const side of ['left', 'right'] as const) {
       const seen = keys.filter(({ slot }) => slot.kind === 'letter' && slot.side === side && slot.line === 0).sort((a, b) => a.x - b.x)
-      expect(seen.map(({ slot }) => characterAt(START_STATE, slot)).join('')).toBe(side === 'left' ? 'qwert' : 'zuiop')
+      expect(seen.map(({ slot }) => charactersAt('letters', slot)?.tap).join('')).toBe(side === 'left' ? 'qwert' : 'zuiop')
     }
   })
 
-  it('shifts one character after a tap, all after two, and none after three', () => {
-    const type = (state: KeyboardState) => afterCharacter(state, false)
-    const once = pressShift(START_STATE)
-    expect(once.shift).toBe('once')
-    expect(type(once).shift).toBe('off')
-    const locked = pressShift(once)
-    expect(type(type(locked)).shift).toBe('locked')
-    expect(pressShift(locked).shift).toBe('off')
+  it('shows letters as their capitals, and a second character beside any other', () => {
+    expect(faceOf({ tap: 'a', up: 'A' })).toEqual({ main: 'A', second: null })
+    expect(faceOf({ tap: 'ß', up: 'ẞ' })).toEqual({ main: 'ß', second: null })
+    expect(faceOf({ tap: '1', up: '+' })).toEqual({ main: '1', second: '+' })
+    expect(faceOf({ tap: ',', up: ';' })).toEqual({ main: ',', second: ';' })
   })
 
-  it('shifts for as long as a thumb stays on Shift, and no longer', () => {
-    let state = afterCharacter(pressShift(START_STATE), true)
-    state = afterCharacter(state, true)
-    expect(state.shift).toBe('held')
-    expect(releaseShift(state).shift).toBe('off')
-    expect(releaseShift(pressShift(START_STATE)).shift).toBe('once')
+  it('makes of a letter what the slide on its key means', () => {
+    const a = { tap: 'a', up: 'A' }
+    const slide = (direction: 'up' | 'down' | 'center' | 'side', step = 0) => ({ direction, step })
+    expect(amendmentFor(a, null, {})).toBe(AS_TYPED)
+    expect(amendmentFor(a, slide('up'), {})).toEqual({ kind: 'become', text: 'A' })
+    expect(amendmentFor(a, slide('down'), {})).toEqual({ kind: 'become', text: 'ä' })
+    expect(amendmentFor(a, slide('down'), { a: 'à' })).toEqual({ kind: 'become', text: 'à' })
+    expect(amendmentFor(a, slide('center', 1), {})).toEqual({ kind: 'become', text: 'à' })
+    expect(amendmentFor(a, slide('center', 99), {})).toEqual({ kind: 'become', text: 'å' })
+    expect(amendmentFor(a, slide('side'), {})).toEqual({ kind: 'capitalize earlier', among: 'aäàáâå' })
+    expect(amendmentFor({ tap: 's', up: 'S' }, slide('side'), {})).toEqual({ kind: 'capitalize earlier', among: 'sśš' })
+    for (const direction of ['down', 'center'] as const) expect(amendmentFor({ tap: 'k', up: 'K' }, slide(direction), {})).toBe(AS_TYPED)
+    for (const direction of ['down', 'center', 'side'] as const) expect(amendmentFor({ tap: '1', up: '+' }, slide(direction), {})).toBe(AS_TYPED)
+    expect(amendmentFor({ tap: '1', up: '+' }, slide('up'), {})).toEqual({ kind: 'become', text: '+' })
   })
 
-  it('starts the other page without Shift', () => {
-    expect(switchPage(pressShift(START_STATE))).toEqual({ page: 'symbols', shift: 'off' })
-    expect(switchPage(switchPage(START_STATE))).toEqual(START_STATE)
+  it('offers only letters a note can hold, and keeps only picks that are on offer', () => {
+    expect(isCanonicalInternalText(Object.values(ACCENTS).join(''))).toBe(true)
+    expect(sanitizePickedAccents({ a: 'à', o: 'x', constructor: 'a', e: 1, u: '' })).toEqual({ a: 'à' })
+    expect(sanitizePickedAccents('a')).toEqual({})
   })
 
   it('reads any stored shape as one inside the measures', () => {
     expect(sanitizeKeyboardShape({ pitch: 99, bend: 'x', angle: 45 })).toEqual({ ...DEFAULT, pitch: 16, angle: 45 })
+  })
+})
+
+describe('a slide on a key', () => {
+  const on = (side: 'left' | 'right', turn: number) => ({ slot: { kind: 'letter', side, line: 0, place: 0 } as const, turn: side === 'left' ? turn : -turn })
+  const direction = (key: ReturnType<typeof on>, dx: number, dy: number) => followDrag(null, key, dx, dy)?.direction
+
+  it('goes by the line at a slope of 0, where up is up', () => {
+    expect([[0, -30], [0, 30], [30, 0], [-30, 0]].map(([dx, dy]) => direction(on('left', 0), dx, dy))).toEqual(['up', 'down', 'center', 'side'])
+    expect([[0, -30], [0, 30], [-30, 0], [30, 0]].map(([dx, dy]) => direction(on('right', 0), dx, dy))).toEqual(['up', 'down', 'center', 'side'])
+  })
+
+  it.each([-131, -90, -52, 0, 30, 52, 90, 131])('has four ways a quarter apart at a slope of %i, up never pointing down nor the middle outwards', (slope) => {
+    for (const side of ['left', 'right'] as const) {
+      const seen = new Map<string, { x: number; y: number }[]>()
+      for (let degrees = 0.5; degrees < 360; degrees += 1) {
+        const [x, y] = [Math.cos(degrees * Math.PI / 180), Math.sin(degrees * Math.PI / 180)]
+        const way = direction(on(side, slope), 30 * x, 30 * y) ?? 'none'
+        seen.set(way, [...seen.get(way) ?? [], { x, y }])
+      }
+      expect([...seen.keys()].sort()).toEqual(['center', 'down', 'side', 'up'])
+      for (const points of seen.values()) expect(points).toHaveLength(90)
+      const sum = (way: string, axis: 'x' | 'y') => (seen.get(way) ?? []).reduce((total, point) => total + point[axis], 0)
+      expect(sum('up', 'y')).toBeLessThan(1)
+      expect(sum('center', 'x') * (side === 'left' ? 1 : -1)).toBeGreaterThan(-1)
+    }
+  })
+
+  it('means nothing until the thumb has gone some way, and nothing again once it is back', () => {
+    const key = on('left', 0)
+    expect(followDrag(null, key, 0, -DRAG_START_PX + 1)).toBeNull()
+    const up = followDrag(null, key, 0, -DRAG_START_PX)
+    expect(up).toEqual({ direction: 'up', step: 0 })
+    // It stays what it became, whichever way the thumb wanders on.
+    expect(followDrag(up, key, 40, -12)).toBe(up)
+    expect(followDrag(up, key, 0, -200)).toBe(up)
+    expect(followDrag(up, key, 0, -5)).toBeNull()
+    expect(followDrag(up, key, 0, 30)?.direction).toBe('down')
+  })
+
+  it('counts steps to the middle, and holds one while the thumb trembles at its end', () => {
+    const key = on('right', 0)
+    let drag = followDrag(null, key, -20, 0, 20)
+    expect(drag?.step).toBe(0)
+    drag = followDrag(drag, key, -40, 0, 20)
+    expect(drag?.step).toBe(0)
+    drag = followDrag(drag, key, -44, 0, 20)
+    expect(drag?.step).toBe(1)
+    drag = followDrag(drag, key, -36, 0, 20)
+    expect(drag?.step).toBe(1)
+    expect(followDrag(drag, key, -30, 0, 20)?.step).toBe(0)
+  })
+
+  it('leaves room on the screen for every accent at the shape it has at first', () => {
+    const [width, { keys, height }] = [360, layOutKeyboard(DEFAULT)]
+    for (const key of keys) {
+      const accents = ACCENTS[charactersAt('letters', key.slot)?.tap ?? ''] ?? ''
+      if (accents === '') continue
+      const below = (height - key.y) * width / 100 - 0.02 * width
+      const step = stepLength(key, accents.length, below)
+      expect(step).toBeGreaterThanOrEqual(12)
+      const furthest = (DRAG_START_PX + (accents.length - 1 + 0.2) * step) * Math.sin(Math.abs(key.turn) * Math.PI / 180)
+      expect(furthest).toBeLessThan(below)
+    }
   })
 })

@@ -1,5 +1,7 @@
 package com.thockdown.soundscapes;
 
+import android.graphics.Rect;
+import android.os.Build;
 import android.view.MotionEvent;
 import android.view.View;
 import com.getcapacitor.JSArray;
@@ -100,13 +102,24 @@ public class KeySoundsPlugin extends Plugin {
         float[][] voices = new float[keys.length][];
         for (int i = 0; i < keys.length; i++) {
             JSONObject key = given.getJSONObject(i);
-            keys[i] = new ThumbBoard.Key(key.getDouble("x"), key.getDouble("y"), key.getDouble("stretch"), key.getDouble("touch"));
+            keys[i] = new ThumbBoard.Key(key.getDouble("x"), key.getDouble("y"), key.getDouble("stretch"), key.getDouble("touch"), key.getBoolean("slides"));
             voices[i] = voice(key.optJSONArray("voice"));
         }
         JSObject feel = call.getObject("haptics");
         pixelRatio = call.getDouble("pixelRatio", 1.0);
         board = new ThumbBoard(call.getDouble("left", 0.0), call.getDouble("top", 0.0), call.getDouble("width", 1.0), call.getDouble("height", 0.0), keys, voices,
             haptics.effect(feel.getString("feel"), (float) feel.getDouble("strength")));
+        keepSlides(board);
+    }
+
+    /** Leaves the slides on `at`'s keys to the page, where Android would go back; null for none. */
+    private void keepSlides(ThumbBoard at) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return;
+        List<Rect> kept = new ArrayList<>();
+        double scale = pixelRatio;
+        if (at != null) for (double[] key : at.slidesAtTheSides()) kept.add(new Rect((int) (key[0] * scale), (int) (key[1] * scale), (int) Math.ceil(key[2] * scale), (int) Math.ceil(key[3] * scale)));
+        View page = getBridge().getWebView();
+        page.post(() -> page.setSystemGestureExclusionRects(kept));
     }
 
     /** The next voice of one key of the board armed last. */
@@ -120,6 +133,7 @@ public class KeySoundsPlugin extends Plugin {
     @PluginMethod(returnType = PluginMethod.RETURN_NONE)
     public void disarm(PluginCall call) {
         board = null;
+        keepSlides(null);
     }
 
     @PluginMethod
