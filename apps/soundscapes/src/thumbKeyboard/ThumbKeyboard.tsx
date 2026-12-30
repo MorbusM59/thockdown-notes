@@ -193,11 +193,11 @@ export function ThumbKeyboard({ shape, tools, onPress, onKeys }: ThumbKeyboardPr
               aria-label={label}
               className={`ui-btn thumb-key is-${key.slot.kind}${active ? ' is-active' : ''}${tool?.dimmed ? ' is-dimmed' : ''}`}
               style={{
-                left: `${key.x - key.stretch - key.radius}%`,
-                top: `${key.y - key.radius}cqw`,
-                width: `${2 * (key.stretch + key.radius)}%`,
-                height: `${2 * key.radius}cqw`,
-                fontSize: `${key.radius * (character !== null ? 1 : action === 'page' ? 0.65 : 0.8)}cqw`,
+                left: `${key.x - key.stretch - key.halfHeight}%`,
+                top: `${key.y - key.halfHeight}cqw`,
+                width: `${2 * (key.stretch + key.halfHeight)}%`,
+                height: `${2 * key.halfHeight}cqw`,
+                fontSize: `${key.halfHeight * (character !== null ? 1 : action === 'page' ? 0.65 : 0.8)}cqw`,
               }}
             >
               {face}

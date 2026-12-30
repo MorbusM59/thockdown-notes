@@ -8,9 +8,9 @@
  * each corner; the tools stand between the halves, at the top.
  *
  * Lengths are percent of the keyboard's width, x to the right and y down. A
- * key is known by its slot: what it types is keyboardKeys.ts's. Its radius is
- * its own, and a touch goes by the distance to the key's edge, so keys of
- * different sizes need nothing more than different radii.
+ * key is known by its slot: what it types is keyboardKeys.ts's. It is a square,
+ * or a box where it is stretched; its size is its own, and a touch goes by the
+ * distance to its edge, so keys of different sizes need nothing more.
  */
 import type { KeyboardShape } from './keyboardShape'
 
@@ -27,8 +27,8 @@ export interface PlacedKey {
   readonly slot: KeySlot
   readonly x: number
   readonly y: number
-  readonly radius: number
-  /** Half the length of the straight part of a key wider than it is high. */
+  readonly halfHeight: number
+  /** How much further than that a key wider than it is high goes to either side. */
   readonly stretch: number
 }
 
@@ -42,8 +42,10 @@ export interface KeyboardLayout {
 export const LINE_KEYS: readonly number[] = [5, 5, 4]
 export const TOOL_COUNT = 4
 
-/** A key's radius as a share of the distance to its nearest neighbor: a little less than half, which would touch. */
-const RADIUS_SHARE = 0.43
+/** What a key takes of the way to its nearest neighbor, from its middle: a little less than half, which would touch. */
+const EDGE_SHARE = 0.43
+/** And what it takes of the largest size at which two keys would touch. */
+const SIZE_SHARE = 0.9
 
 interface Point { x: number; y: number }
 interface Letter extends Point { line: number; place: number }
@@ -51,6 +53,9 @@ interface Letter extends Point { line: number; place: number }
 const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y)
 /** From a point to the middle line of a key `stretch` long on both sides of `key`. */
 const distanceToKey = (point: Point, key: Point, stretch: number) => Math.hypot(Math.max(0, Math.abs(point.x - key.x) - stretch), point.y - key.y)
+/** How far a point is beyond the edge of a key; 0 on it. */
+const beyondEdge = (point: Point, key: PlacedKey) =>
+  Math.hypot(Math.max(0, Math.abs(point.x - key.x) - key.stretch - key.halfHeight), Math.max(0, Math.abs(point.y - key.y) - key.halfHeight))
 const mirrored = ({ x, y }: Point): Point => ({ x: 100 - x, y })
 const smallest = (values: readonly number[]) => values.reduce((least, value) => Math.min(least, value), Infinity)
 
@@ -80,7 +85,7 @@ function letterHalf(shape: KeyboardShape, scale: number): Letter[] {
     return { line, place, x: along * down.x + off * across.x, y: along * down.y + off * across.y }
   }))
   // The screen's edge cuts no key, whatever gap is asked for.
-  const edge = Math.max(shape.edgeGap, nearestDistance(letters) * RADIUS_SHARE + 0.5)
+  const edge = Math.max(shape.edgeGap, nearestDistance(letters) * EDGE_SHARE + 0.5)
   const left = edge - smallest(letters.map(({ x }) => x))
   const lowest = -smallest(letters.map(({ y }) => -y))
   return letters.map((letter) => ({ ...letter, x: letter.x + left, y: letter.y - lowest }))
@@ -115,6 +120,11 @@ function raisedUntil(from: number, clear: (y: number) => boolean): number {
   return y
 }
 
+/** The largest half height at which no two keys would overlap. */
+function touchingSize(keys: readonly { x: number; y: number; stretch: number }[]): number {
+  return smallest(keys.flatMap((a, i) => keys.slice(i + 1).map((b) => Math.max(Math.abs(a.x - b.x) - a.stretch - b.stretch, Math.abs(a.y - b.y)) / 2)))
+}
+
 export function layOutKeyboard(shape: KeyboardShape): KeyboardLayout {
   const half = fittingHalf(shape)
   const nearest = nearestDistance(half)
@@ -138,34 +148,32 @@ export function layOutKeyboard(shape: KeyboardShape): KeyboardLayout {
     }
   }
 
-  const radius = Math.min(nearest, clearance) * RADIUS_SHARE
-
   // The tools in a row as low as the halves let them, and no lower than the topmost key.
   const highest = smallest(left.map(({ y }) => y))
   const toolX = (index: number) => 50 + (index - (TOOL_COUNT - 1) / 2) * nearest
   const toolY = raisedUntil(highest, (y) => left.every((key) => Array.from({ length: TOOL_COUNT }, (_, index) => distance(key, { x: toolX(index), y })).every((room) => room >= nearest)))
 
-  const foot = Math.max(edge, radius + 1)
-  const top = Math.min(highest, toolY)
-  const height = foot - top + radius + 1.5
-  const down = height - foot
-  const place = (slot: KeySlot, { x, y }: Point, wide = 0): PlacedKey => ({ slot, x, y: y + down, radius, stretch: wide })
+  const place = (slot: KeySlot, { x, y }: Point, wide = 0) => ({ slot, x, y, stretch: wide })
+  const placed = [
+    ...left.flatMap((key) => [
+      place({ kind: 'letter', side: 'left', line: key.line, place: key.place }, key),
+      place({ kind: 'letter', side: 'right', line: key.line, place: key.place }, mirrored(key)),
+    ]),
+    ...(['side', 'bottom'] as const).flatMap((at) => [
+      place({ kind: 'corner', side: 'left', place: at }, corner[at]),
+      place({ kind: 'corner', side: 'right', place: at }, mirrored(corner[at])),
+    ]),
+    place({ kind: 'space' }, space, stretch),
+    ...Array.from({ length: TOOL_COUNT }, (_, index) => place({ kind: 'tool', index }, { x: toolX(index), y: toolY })),
+  ]
 
+  const halfHeight = touchingSize(placed) * SIZE_SHARE
+  const foot = Math.max(edge, halfHeight + 1)
+  const height = foot - Math.min(highest, toolY) + halfHeight + 1.5
   return {
     height,
-    reach: nearest - radius,
-    keys: [
-      ...left.flatMap((key) => [
-        place({ kind: 'letter', side: 'left', line: key.line, place: key.place }, key),
-        place({ kind: 'letter', side: 'right', line: key.line, place: key.place }, mirrored(key)),
-      ]),
-      ...(['side', 'bottom'] as const).flatMap((at) => [
-        place({ kind: 'corner', side: 'left', place: at }, corner[at]),
-        place({ kind: 'corner', side: 'right', place: at }, mirrored(corner[at])),
-      ]),
-      place({ kind: 'space' }, space, stretch),
-      ...Array.from({ length: TOOL_COUNT }, (_, index) => place({ kind: 'tool', index }, { x: toolX(index), y: toolY })),
-    ],
+    reach: nearest - halfHeight,
+    keys: placed.map((key) => ({ ...key, y: key.y + height - foot, halfHeight })),
   }
 }
 
@@ -174,7 +182,7 @@ export function keyAt({ keys, reach }: KeyboardLayout, x: number, y: number): Pl
   let found: PlacedKey | null = null
   let nearest = reach
   for (const key of keys) {
-    const off = distanceToKey({ x, y }, key, key.stretch) - key.radius
+    const off = beyondEdge({ x, y }, key)
     if (off < nearest) {
       nearest = off
       found = key

@@ -18,7 +18,7 @@
   place-items:     center;
   min-width:       0;
   padding:         0;
-  border-radius:   999px;
+  border-radius:   var(--border-radius-small);
   color:           var(--color-text);
   font-weight:     600;
   line-height:     1;
@@ -28,12 +28,6 @@
 
 .thumb-keyboard .thumb-key:not(.is-letter) {
   color: var(--color-text-80);
-}
-
-/* A thumb covers most of its key, so a pressed one grows out from under it. */
-.thumb-keyboard .thumb-key[data-pressed] {
-  transform: scale(1.14);
-  z-index:   1;
 }
 
 .thumb-keyboard .thumb-key.is-dimmed > * {

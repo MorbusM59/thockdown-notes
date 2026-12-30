@@ -18,12 +18,12 @@ function* shapes(): Generator<KeyboardShape> {
   }
 }
 
-/** The room between the edges of two keys, of which one at most is stretched. */
+/** The room between the edges of two keys; 0 or less where they touch. */
 const between = (a: PlacedKey, b: PlacedKey) =>
-  Math.hypot(Math.max(0, Math.abs(a.x - b.x) - a.stretch - b.stretch), a.y - b.y) - a.radius - b.radius
+  Math.max(Math.abs(a.x - b.x) - a.stretch - b.stretch, Math.abs(a.y - b.y)) - a.halfHeight - b.halfHeight
 
 const isSound = ({ keys, height }: KeyboardLayout) =>
-  keys.every((key, i) => key.x - key.stretch - key.radius >= 0 && key.x + key.stretch + key.radius <= 100 && key.y - key.radius >= 0 && key.y + key.radius <= height
+  keys.every((key, i) => key.x - key.stretch - key.halfHeight >= 0 && key.x + key.stretch + key.halfHeight <= 100 && key.y - key.halfHeight >= 0 && key.y + key.halfHeight <= height
     && keys.slice(i + 1).every((other) => between(key, other) > 0))
 
 describe('the thumb keyboard', () => {
@@ -33,12 +33,15 @@ describe('the thumb keyboard', () => {
     expect(unsound).toEqual([])
   })
 
-  it('gives a touch on a key, and on its edge, to that key', () => {
+  it('gives a touch on a key, its edges and corners included, to that key', () => {
     const layout = layOutKeyboard(DEFAULT)
     for (const key of layout.keys) {
       expect(keyAt(layout, key.x, key.y)).toBe(key)
-      expect(keyAt(layout, key.x + key.stretch + key.radius * 0.99, key.y)).toBe(key)
-      expect(keyAt(layout, key.x, key.y - key.radius * 0.99)).toBe(key)
+      expect(keyAt(layout, key.x + key.stretch + key.halfHeight * 0.99, key.y)).toBe(key)
+      expect(keyAt(layout, key.x, key.y - key.halfHeight * 0.99)).toBe(key)
+      for (const [right, down] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+        expect(keyAt(layout, key.x + right * 0.99 * (key.stretch + key.halfHeight), key.y + down * 0.99 * key.halfHeight)).toBe(key)
+      }
     }
   })
 

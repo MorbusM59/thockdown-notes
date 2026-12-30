@@ -388,8 +388,8 @@ connected keyboard switches between them.
   `keyboardKeys.ts` what they type and what Shift does; both are pure.
   `ThumbKeyboard.tsx` gives a touch to the key whose edge is nearest and types
   as the thumb lands. It knows nothing of the note, so a name field can use it
-  later; `KeyboardDock.tsx` ties it to the Editor. Every key has a radius of
-  its own, though all are one size so far. A dock that grows brings a caret it
+  later; `KeyboardDock.tsx` ties it to the Editor. Every key has a size of
+  its own, though all are one size so far, and the layout's small corner radius. A dock that grows brings a caret it
   would cover up above it (`MobileEditor.tsx`).
 - SETTINGS THAT OUTGROW A DOCK are a page: they take the note's place in the
   ordinary page, with its scrollbar and its folds, as the keyboard's do
