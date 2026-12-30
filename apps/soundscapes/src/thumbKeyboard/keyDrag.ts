@@ -11,7 +11,7 @@ export type DragDirection = 'up' | 'down' | 'center' | 'side'
 
 export interface KeyDrag {
   readonly direction: DragDirection
-  /** How many steps past its beginning the thumb has gone on that way. */
+  /** How many steps past its beginning the thumb has gone on to the middle; the other ways have none. */
   readonly step: number
 }
 
@@ -45,6 +45,7 @@ export function followDrag(before: KeyDrag | null, key: Pick<PlacedKey, 'slot' |
   const up = axes.mirror * dx * axes.up.x + dy * axes.up.y
   const reach: Record<DragDirection, number> = { up, down: -up, center: along, side: -along }
   if (before && reach[before.direction] >= DRAG_END_PX) {
+    if (before.direction !== 'center') return before
     const steps = (reach[before.direction] - DRAG_START_PX) / stepPx
     if (steps < before.step + 1 + STEP_HOLD && steps >= before.step - STEP_HOLD) return before
     const step = Math.max(0, Math.floor(steps))
@@ -52,5 +53,5 @@ export function followDrag(before: KeyDrag | null, key: Pick<PlacedKey, 'slot' |
   }
   if (Math.hypot(dx, dy) < DRAG_START_PX) return null
   const direction = Math.abs(along) > Math.abs(up) ? (along > 0 ? 'center' : 'side') : up > 0 ? 'up' : 'down'
-  return { direction, step: Math.max(0, Math.floor((reach[direction] - DRAG_START_PX) / stepPx)) }
+  return { direction, step: direction === 'center' ? Math.max(0, Math.floor((along - DRAG_START_PX) / stepPx)) : 0 }
 }

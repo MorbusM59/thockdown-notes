@@ -1,3 +1,5 @@
+import { ChangeSet, Text } from '@codemirror/state'
+import { readTextEdits } from '@thockdown/notes/editor/textEdits'
 import { describe, expect, it } from 'vitest'
 import type { EditorTextEdit } from '@thockdown/notes/editor/EditorContract'
 import { AS_TYPED, findEarlier, LetterInText, type Amendment } from './typedLetter'
@@ -7,8 +9,11 @@ function typed(start: string, at = start.length - 1, upkeep?: EditorTextEdit) {
   let text = start
   const letter = new LetterInText(start[at], at)
   const apply = (edits: readonly EditorTextEdit[]) => {
-    for (const { from, to, insert } of [...edits].sort((a, b) => b.from - a.from || b.to - a.to)) text = text.slice(0, from) + insert + text.slice(to)
-    letter.follow(edits)
+    // Told as the editor tells it, which makes one of two that touch.
+    const changes = ChangeSet.of([...edits], text.length)
+    const told = readTextEdits(changes, null)
+    text = changes.apply(Text.of(text.split('\n'))).toString()
+    letter.follow(told)
   }
   return {
     amend: (to: Amendment) => {
@@ -40,6 +45,15 @@ describe('the letter under a thumb', () => {
     expect(amend(raise('h'))).toBe('H')
     expect(amend(AS_TYPED)).toBe('hh')
     expect(amend(raise('h'))).toBe('H')
+    expect(amend(raise('h'))).toBe('H')
+    expect(amend(AS_TYPED)).toBe('hh')
+    expect(amend(become('B'))).toBe('hB')
+  })
+
+  it('keeps to the capital it made, however often it is asked', () => {
+    const { amend } = typed('xollo welo')
+    expect(amend(raise('o'))).toBe('xollO wel')
+    expect(amend(raise('o'))).toBe('xollO wel')
   })
 
   it('stays where there is no earlier one', () => {

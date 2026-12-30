@@ -41,7 +41,8 @@ export class LetterInText {
   private raised: { at: number; was: string } | null = null
   /** Something else changed the letter: it is no longer the thumb's. */
   private lost = false
-  private amending = false
+  /** Where its own amendment begins, while that is being made. */
+  private amendingFrom: number | null = null
 
   constructor(private readonly typed: string, private at: number) {
     this.now = typed
@@ -55,8 +56,8 @@ export class LetterInText {
       return
     }
     // Its own amendment, which may come with an edit of the editor's own further up: a table of contents.
-    const first = this.raised?.at ?? this.at
-    if (this.amending) {
+    const first = this.amendingFrom
+    if (first !== null) {
       const shift = edits.reduce((sum, { from, to, insert }) => (from < first && to <= first ? sum + insert.length - (to - from) : sum), 0)
       this.at += shift
       if (this.raised) this.raised.at += shift
@@ -76,6 +77,8 @@ export class LetterInText {
   amend(to: Amendment, text: string, apply: (changes: EditorTextEdit[], expectedText: string) => boolean): boolean {
     const { at, now, raised } = this
     if (this.lost || !text.startsWith(now, at)) return false
+    // Asked again, it would find the letter before the one it has made a capital.
+    if (raised && to.kind === 'capitalize earlier') return false
     const earlier = to.kind === 'capitalize earlier' ? findEarlier(text, at, to.among) : -1
     const next = to.kind === 'become' ? to.text : earlier < 0 ? this.typed : ''
     const changes: EditorTextEdit[] = []
@@ -86,9 +89,9 @@ export class LetterInText {
     // Set first: the text tells of the change while it is made.
     this.now = next
     this.raised = earlier >= 0 ? { at: earlier, was: text[earlier] } : null
-    this.amending = true
+    this.amendingFrom = Math.min(...changes.map(({ from }) => from))
     const done = apply(changes, text)
-    this.amending = false
+    this.amendingFrom = null
     if (!done) this.lost = true
     return done
   }

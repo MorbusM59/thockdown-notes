@@ -206,6 +206,7 @@ describe('a slide on a key', () => {
     expect(up).toEqual({ direction: 'up', step: 0 })
     // It stays what it became, whichever way the thumb wanders on.
     expect(followDrag(up, key, 40, -12)).toBe(up)
+    expect(followDrag(up, key, 0, -200)).toBe(up)
     expect(followDrag(up, key, 0, -5)).toBeNull()
     expect(followDrag(up, key, 0, 30)?.direction).toBe('down')
   })

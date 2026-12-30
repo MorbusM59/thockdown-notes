@@ -130,7 +130,9 @@ await runPhoneNotesCheck(5397, async ({ page, check, settle, shot, button, start
 
   await clear()
   await type('hallo du')
-  await slide('h', 'side')
+  await touch('touchStart', [await middle('h')])
+  for (const px of [30, 50, 70]) await touch('touchMove', [await slid('h', 'side', px)])
+  await touch('touchEnd', [])
   await is('to the side, the last such letter becomes a capital', 'Hallo du')
   await type(' da')
   await slide('l', 'side')
