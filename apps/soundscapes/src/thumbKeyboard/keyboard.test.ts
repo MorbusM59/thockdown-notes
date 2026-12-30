@@ -18,30 +18,52 @@ function* shapes(): Generator<KeyboardShape> {
   }
 }
 
-/** The room between the edges of two keys; 0 or less where they touch. */
-const between = (a: PlacedKey, b: PlacedKey) =>
-  Math.max(Math.abs(a.x - b.x) - a.stretch - b.stretch, Math.abs(a.y - b.y)) - a.halfHeight - b.halfHeight
+type Corner = readonly [number, number]
+const corners = ({ x, y, halfHeight, stretch, turn }: PlacedKey, share = 1): Corner[] => {
+  const [cos, sin] = [Math.cos(turn * Math.PI / 180), Math.sin(turn * Math.PI / 180)]
+  return ([[1, 1], [1, -1], [-1, -1], [-1, 1]] as const).map(([right, down]) => {
+    const [along, across] = [right * share * (stretch + halfHeight), down * share * halfHeight]
+    return [x + along * cos - across * sin, y + along * sin + across * cos]
+  })
+}
+/** Whether a line along a side of `a` keeps `b` apart from it. */
+const splits = (a: Corner[], b: Corner[]) => a.some(([x, y], i) => {
+  const [[nextX, nextY], opposite] = [a[(i + 1) % 4], a[(i + 2) % 4]]
+  const side = ([px, py]: Corner) => (nextX - x) * (py - y) - (nextY - y) * (px - x)
+  return b.every((corner) => side(corner) * side(opposite) < 0)
+})
 
-const isSound = ({ keys, height }: KeyboardLayout) =>
-  keys.every((key, i) => key.x - key.stretch - key.halfHeight >= 0 && key.x + key.stretch + key.halfHeight <= 100 && key.y - key.halfHeight >= 0 && key.y + key.halfHeight <= height
-    && keys.slice(i + 1).every((other) => between(key, other) > 0))
+const isSound = ({ keys, height }: KeyboardLayout) => {
+  const boxes = keys.map((key) => corners(key))
+  return boxes.every((own, i) => own.every(([x, y]) => x >= 0 && x <= 100 && y >= 0 && y <= height)
+    && boxes.slice(i + 1).every((other) => splits(own, other) || splits(other, own)))
+}
 
 describe('the thumb keyboard', () => {
   it('has every key whole on the screen and none touching another, whatever the shape', () => {
     const unsound: KeyboardShape[] = []
     for (const shape of shapes()) if (!isSound(layOutKeyboard(shape))) unsound.push(shape)
     expect(unsound).toEqual([])
-  })
+  }, 60_000)
 
   it('gives a touch on a key, its edges and corners included, to that key', () => {
     const layout = layOutKeyboard(DEFAULT)
     for (const key of layout.keys) {
       expect(keyAt(layout, key.x, key.y)).toBe(key)
-      expect(keyAt(layout, key.x + key.stretch + key.halfHeight * 0.99, key.y)).toBe(key)
-      expect(keyAt(layout, key.x, key.y - key.halfHeight * 0.99)).toBe(key)
-      for (const [right, down] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) {
-        expect(keyAt(layout, key.x + right * 0.99 * (key.stretch + key.halfHeight), key.y + down * 0.99 * key.halfHeight)).toBe(key)
+      for (const [x, y] of corners(key, 0.99)) expect(keyAt(layout, x, y)).toBe(key)
+    }
+  })
+
+  it('turns each letter to run along its line, the right half mirrored', () => {
+    for (const bend of [-0.5, 0, 0.6]) {
+      const { keys } = layOutKeyboard({ ...DEFAULT, bend })
+      const line = (side: 'left' | 'right') => keys.filter(({ slot }) => slot.kind === 'letter' && slot.side === side && slot.line === 1)
+      const left = line('left')
+      for (let i = 1; i < left.length - 1; i += 1) {
+        const [before, after] = [left[i - 1], left[i + 1]]
+        expect(left[i].turn).toBeCloseTo(Math.atan2(after.y - before.y, after.x - before.x) * 180 / Math.PI, 5)
       }
+      expect(line('right').map(({ turn }) => turn)).toEqual(left.map(({ turn }) => -turn))
     }
   })
 

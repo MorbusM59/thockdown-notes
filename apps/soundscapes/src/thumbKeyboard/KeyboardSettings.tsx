@@ -15,7 +15,7 @@ import { KeystrokeChannelOptions } from '@thockdown/keystrokes/KeystrokeChannelO
 import { KeystrokeMixOptions } from '@thockdown/keystrokes/KeystrokeMixOptions'
 import { KEYSTROKE_SOUND_KIND, NEUTRAL_KEYSTROKE_SOUND, type KeystrokeSoundPreferences, type KeystrokeSoundSettings } from '@thockdown/keystrokes/keystrokeSounds'
 import { DEFAULT_HAPTICS, HAPTIC_FEELS, hapticTap, type HapticFeel, type HapticSettings } from '../haptics'
-import { setHaptics, setKeyboardShape, setKeystrokesMuted, setKeystrokeSounds, useNotes } from '../noteStore'
+import { setHaptics, setKeyboardShape, setKeystrokesMuted, setKeystrokeSounds, setSlantedLetters, useNotes } from '../noteStore'
 import { KEYBOARD_MEASURES, type KeyboardShape } from './keyboardShape'
 
 const percent = (value: number) => `${Math.round(value * 100)}%`
@@ -32,7 +32,7 @@ const SLIDER_ROWS: readonly (readonly { name: keyof KeyboardShape; trackLabel: s
 ]
 
 function ShapeSliders() {
-  const { keyboardShape } = useNotes()
+  const { keyboardShape, slantedLetters } = useNotes()
   return (
     <>
       {SLIDER_ROWS.map((row) => (
@@ -47,10 +47,17 @@ function ShapeSliders() {
           })}
         </div>
       ))}
+      <div className="options-loadout-grid mobile-named-choices" role="group" aria-label="Letters">
+        {([['Slanted letters', 'fa-italic', true], ['Upright letters', 'fa-font', false]] as const).map(([name, icon, slanted]) => (
+          <button key={name} type="button" className={`btn-icon options-chip options-loadout-btn${slantedLetters === slanted ? ' is-active' : ''}`} aria-label={name} aria-pressed={slantedLetters === slanted} onClick={() => setSlantedLetters(slanted)}>
+            <span className={`fa-solid ${icon}`} aria-hidden="true" />
+            <span className="mobile-choice-name">{name}</span>
+          </button>
+        ))}
+      </div>
     </>
   )
 }
-
 
 function SoundPresets() {
   const { keystrokeSounds, keystrokesMuted } = useNotes()
@@ -102,11 +109,11 @@ function HapticOptions() {
   }
   return (
     <>
-      <div className="options-loadout-grid mobile-haptic-feels" role="group" aria-label="Haptic feedback">
+      <div className="options-loadout-grid mobile-named-choices" role="group" aria-label="Haptic feedback">
         {HAPTIC_FEELS.map((feel) => (
           <button key={feel} type="button" className={`btn-icon options-chip options-loadout-btn${haptics.feel === feel ? ' is-active' : ''}`} aria-label={FEEL_LOOK[feel].name} aria-pressed={haptics.feel === feel} onClick={() => change({ feel })}>
             <span className={`fa-solid ${FEEL_LOOK[feel].icon}`} aria-hidden="true" />
-            <span className="mobile-haptic-feel-name">{FEEL_LOOK[feel].name}</span>
+            <span className="mobile-choice-name">{FEEL_LOOK[feel].name}</span>
           </button>
         ))}
       </div>

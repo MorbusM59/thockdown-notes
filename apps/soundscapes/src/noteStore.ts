@@ -66,6 +66,8 @@ export interface NotesState {
   /** Whether the Editor's dock is the thumb keyboard rather than its buttons, and the keyboard's shape. */
   keyboardShown: boolean
   keyboardShape: KeyboardShape
+  /** Whether the letters turn with their keys. */
+  slantedLetters: boolean
   /** What its keys sound like, whether they are muted, and what they feel like. */
   keystrokeSounds: KeystrokeSoundPreferences
   keystrokesMuted: boolean
@@ -87,6 +89,7 @@ const KEYBOARD_SHOWN_KEY = 'thockdown:keyboard-shown'
 const KEYBOARD_SHAPE_KEY = 'thockdown:keyboard-shape'
 const KEYSTROKE_SOUNDS_KEY = 'thockdown:keystroke-sounds'
 const KEYSTROKES_MUTED_KEY = 'thockdown:keystrokes-muted'
+const SLANTED_LETTERS_KEY = 'thockdown:keyboard-slanted-letters'
 const HAPTICS_KEY = 'thockdown:haptics'
 const PAGED_KEY = 'thockdown:reader-paged'
 const SPEED_READING_KEY = 'thockdown:speed-reading'
@@ -132,6 +135,7 @@ let state: NotesState = {
   speedRowWidth: getSpeedReadingSettings().rowWidth,
   keyboardShown: load(KEYBOARD_SHOWN_KEY) === true,
   keyboardShape: sanitizeKeyboardShape(load(KEYBOARD_SHAPE_KEY)),
+  slantedLetters: load(SLANTED_LETTERS_KEY) !== false,
   keystrokeSounds: sanitizeKeystrokeSoundPreferences(load(KEYSTROKE_SOUNDS_KEY)),
   keystrokesMuted: load(KEYSTROKES_MUTED_KEY) === true,
   haptics: sanitizeHaptics(load(HAPTICS_KEY)),
@@ -151,6 +155,7 @@ function publish(change: Partial<NotesState>): void {
   if (state.editorFont !== before.editorFont) store(EDITOR_FONT_KEY, state.editorFont)
   if (state.keyboardShown !== before.keyboardShown) store(KEYBOARD_SHOWN_KEY, state.keyboardShown)
   if (state.keyboardShape !== before.keyboardShape) store(KEYBOARD_SHAPE_KEY, state.keyboardShape)
+  if (state.slantedLetters !== before.slantedLetters) store(SLANTED_LETTERS_KEY, state.slantedLetters)
   if (state.keystrokeSounds !== before.keystrokeSounds) store(KEYSTROKE_SOUNDS_KEY, state.keystrokeSounds)
   if (state.keystrokesMuted !== before.keystrokesMuted) store(KEYSTROKES_MUTED_KEY, state.keystrokesMuted)
   if (state.haptics !== before.haptics) store(HAPTICS_KEY, state.haptics)
@@ -764,5 +769,6 @@ export const setEditorFont = (change: Partial<EditorFont>): void => publish({ ed
 export const setKeyboardShown = (keyboardShown: boolean): void => publish({ keyboardShown })
 export const setKeyboardShape = (change: Partial<KeyboardShape>): void => publish({ keyboardShape: { ...state.keyboardShape, ...change } })
 export const setKeystrokeSounds = (keystrokeSounds: KeystrokeSoundPreferences): void => publish({ keystrokeSounds })
+export const setSlantedLetters = (slantedLetters: boolean): void => publish({ slantedLetters })
 export const setKeystrokesMuted = (keystrokesMuted: boolean): void => publish({ keystrokesMuted })
 export const setHaptics = (change: Partial<HapticSettings>): void => publish({ haptics: { ...state.haptics, ...change } })

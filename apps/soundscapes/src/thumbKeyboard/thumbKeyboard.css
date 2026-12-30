@@ -49,8 +49,8 @@
   width: calc(100% - 2 * var(--spacing-regular));
 }
 
-/* Three feels to a row of six cells, each with its name. */
-.mobile-app-shell .options-loadout-grid.mobile-haptic-feels > * {
+/* A few choices to a row of six cells, each with its name. */
+.mobile-app-shell .options-loadout-grid.mobile-named-choices > * {
   display:         flex;
   align-items:     center;
   justify-content: center;
@@ -59,7 +59,13 @@
   aspect-ratio:    2;
 }
 
-.mobile-haptic-feel-name {
+.mobile-app-shell .options-loadout-grid.mobile-named-choices > :first-child:nth-last-child(2),
+.mobile-app-shell .options-loadout-grid.mobile-named-choices > :first-child:nth-last-child(2) ~ * {
+  grid-column:  span 3;
+  aspect-ratio: 3;
+}
+
+.mobile-choice-name {
   font-size: calc(11px * var(--ui-font-scale));
 }
 

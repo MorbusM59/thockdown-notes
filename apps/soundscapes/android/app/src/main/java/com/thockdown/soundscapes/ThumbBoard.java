@@ -17,12 +17,17 @@ final class ThumbBoard {
         final double halfHeight;
         /** How much further than `halfHeight` a key wider than it is high goes to either side. */
         final double stretch;
+        /** The direction it runs in, turned clockwise about its middle. */
+        final double cos;
+        final double sin;
 
-        Key(double x, double y, double halfHeight, double stretch) {
+        Key(double x, double y, double halfHeight, double stretch, double turnDegrees) {
             this.x = x;
             this.y = y;
             this.halfHeight = halfHeight;
             this.stretch = stretch;
+            this.cos = Math.cos(Math.toRadians(turnDegrees));
+            this.sin = Math.sin(Math.toRadians(turnDegrees));
         }
     }
 
@@ -61,7 +66,9 @@ final class ThumbBoard {
         double nearest = reach;
         for (int i = 0; i < keys.length; i++) {
             Key key = keys[i];
-            double off = Math.hypot(Math.max(0, Math.abs(x - key.x) - key.stretch - key.halfHeight), Math.max(0, Math.abs(y - key.y) - key.halfHeight));
+            double along = (x - key.x) * key.cos + (y - key.y) * key.sin;
+            double down = (y - key.y) * key.cos - (x - key.x) * key.sin;
+            double off = Math.hypot(Math.max(0, Math.abs(along) - key.stretch - key.halfHeight), Math.max(0, Math.abs(down) - key.halfHeight));
             if (off < nearest) {
                 nearest = off;
                 found = i;

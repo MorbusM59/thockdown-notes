@@ -100,7 +100,7 @@ public class KeySoundsPlugin extends Plugin {
         float[][] voices = new float[keys.length][];
         for (int i = 0; i < keys.length; i++) {
             JSONObject key = given.getJSONObject(i);
-            keys[i] = new ThumbBoard.Key(key.getDouble("x"), key.getDouble("y"), key.getDouble("halfHeight"), key.getDouble("stretch"));
+            keys[i] = new ThumbBoard.Key(key.getDouble("x"), key.getDouble("y"), key.getDouble("halfHeight"), key.getDouble("stretch"), key.getDouble("turn"));
             voices[i] = voice(key.optJSONArray("voice"));
         }
         JSObject feel = call.getObject("haptics");

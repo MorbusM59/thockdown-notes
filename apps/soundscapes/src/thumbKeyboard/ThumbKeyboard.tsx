@@ -62,6 +62,8 @@ function pressOn({ keys }: KeyboardLayout, index: number, state: KeyboardState):
 
 interface ThumbKeyboardProps {
   shape: KeyboardShape
+  /** Whether what is drawn on a turned key turns with it. */
+  slantedLetters: boolean
   /** Drawn between the halves, as many as the layout has places for (`TOOL_COUNT`). */
   tools: readonly KeyboardTool[]
   onPress: (press: KeyPress) => void
@@ -69,7 +71,7 @@ interface ThumbKeyboardProps {
   onKeys: (keys: KeysOnScreen) => void
 }
 
-export function ThumbKeyboard({ shape, tools, onPress, onKeys }: ThumbKeyboardProps) {
+export function ThumbKeyboard({ shape, slantedLetters, tools, onPress, onKeys }: ThumbKeyboardProps) {
   const layout = useMemo(() => layOutKeyboard(shape), [shape])
   const [state, setState] = useState(START_STATE)
   // Two presses can come before one render: each types by what the one before it left.
@@ -197,10 +199,11 @@ export function ThumbKeyboard({ shape, tools, onPress, onKeys }: ThumbKeyboardPr
                 top: `${key.y - key.halfHeight}cqw`,
                 width: `${2 * (key.stretch + key.halfHeight)}%`,
                 height: `${2 * key.halfHeight}cqw`,
+                rotate: `${key.turn}deg`,
                 fontSize: `${key.halfHeight * (character !== null ? 1 : action === 'page' ? 0.65 : 0.8)}cqw`,
               }}
             >
-              {face}
+              {character !== null && !slantedLetters ? <span style={{ rotate: `${-key.turn}deg` }}>{face}</span> : face}
             </span>
           )
         })}
