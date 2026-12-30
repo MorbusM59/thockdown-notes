@@ -234,6 +234,18 @@ await runPhoneNotesCheck(5397, async ({ page, check, settle, shot, button, start
   await tap('Keyboard settings')
   await strip.locator('.thockdown-block-caret').waitFor()
   check('the strip starts empty each time', await stripText() === '')
+  // A slider that changes the keyboard's height moves the strip and leaves its size.
+  const caretRow = async () => { await settle(150); return Math.round((await strip.locator('.thockdown-block-caret').boundingBox()).y - (await strip.boundingBox()).y) }
+  await type('a')
+  const [stoodAt, rowBefore] = [(await strip.boundingBox()).y, await caretRow()]
+  const reshape = (shape) => page.evaluate(async (to) => (await import('/src/noteStore.ts')).setKeyboardShape(to), shape)
+  await reshape({ angle: 20 })
+  await type('b')
+  const rowAfter = await caretRow()
+  check('the caret stays with the text when a slider moves the strip', (await strip.boundingBox()).y - stoodAt > 20 && rowAfter === rowBefore, `${rowBefore} ${rowAfter}`)
+  await reshape({ angle: 52 })
+  await page.keyboard.press('Backspace')
+  await page.keyboard.press('Backspace')
   const section = async (name) => {
     await settings.locator('summary', { hasText: name }).tap()
     await settle(500)

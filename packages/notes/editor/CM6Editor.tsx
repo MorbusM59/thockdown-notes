@@ -1117,13 +1117,6 @@ export const CM6Editor = memoWithStableCallbacks(function CM6Editor({
   const [isCaretPlaced, setIsCaretPlaced] = useState(false);
   const caretPlaceRef = useRef<{ caret: CaretBox; cell: CaretBox } | null>(null);
   const caretAnimationFrameRef = useRef<number | null>(null);
-  // scrollerRect/layerRect don't change on a plain text keystroke -- only
-  // the selection Range rect does. Cached across updateCaret calls and only
-  // re-measured when a resize invalidates the cache -- same optimization
-  // BlockCaretPlugin.tsx uses ("cutting 2 of the ~4 forced synchronous
-  // layout reads paid on every keystroke").
-  const scrollerRectRef = useRef<DOMRect | null>(null);
-  const caretLayerRectRef = useRef<DOMRect | null>(null);
   // The caret's own DOM node, so its new position can be written in the SAME
   // frame that computed it. See applyCaretStyle below for why that matters.
   const caretElRef = useRef<HTMLDivElement | null>(null);
@@ -1227,7 +1220,7 @@ export const CM6Editor = memoWithStableCallbacks(function CM6Editor({
   // own doc comment), with display pixel values derived fresh on every
   // render via clampBoundaryLines against the currently measured scroller
   // height. scrollerClientHeightPx is kept live by the mount effect's
-  // existing ResizeObserver (see scheduleCaretUpdateAfterResize's call site).
+  // existing ResizeObserver.
   const [topBoundaryLines, setTopBoundaryLines] = useState(0);
   const [bottomBoundaryLines, setBottomBoundaryLines] = useState(0);
   // Ported from Editor.tsx's own hasViewportLines/isSnapshotRestorePending
@@ -2005,11 +1998,6 @@ export const CM6Editor = memoWithStableCallbacks(function CM6Editor({
     clientHeightPx: view.scrollDOM.clientHeight,
   });
 
-  const invalidateCaretRectCache = useCallback(() => {
-    scrollerRectRef.current = null;
-    caretLayerRectRef.current = null;
-  }, []);
-
   /**
    * Ported from BlockCaretPlugin.tsx's own updateCaret -- same algorithm,
    * same pure geometry functions (readSelectionRect, resolveCaretTopInScroll,
@@ -2058,7 +2046,7 @@ export const CM6Editor = memoWithStableCallbacks(function CM6Editor({
     const caretRect = readSelectionRect(domSelection, lineHeightPxRef.current, view.contentDOM);
     if (!caretRect) return null;
     const scroller = view.scrollDOM;
-    const scrollerRect = scrollerRectRef.current ?? scroller.getBoundingClientRect();
+    const scrollerRect = scroller.getBoundingClientRect();
     const lineHeightPxNow = lineHeightPxRef.current;
     const cellWidthPx = Math.max(1, cellWidthPxRef.current);
     const top = quantizeToPhase(resolveCM6CaretTopInScroll(caretRect, scrollerRect.top, scroller.scrollTop), lineHeightPxNow, Math.round(lineHeightPxNow / 2));
@@ -2121,16 +2109,11 @@ export const CM6Editor = memoWithStableCallbacks(function CM6Editor({
    * an off-screen caret hide the CARET but must not freeze the marks, which
    * otherwise stayed where they were on screen while the text scrolled.
    */
-  const syncScrollFollowingLayer = useCallback((view: EditorView, layerEl: HTMLElement) => {
+  const syncScrollFollowingLayer = useCallback((scroller: HTMLElement, scrollerRect: DOMRect, layerRect: DOMRect) => {
     const trailClip = typingTrailClipRef.current;
     const trailLayer = typingTrailLayerRef.current;
     if (!trailClip || !trailLayer) return;
-    const scroller = view.scrollDOM;
-    if (!scrollerRectRef.current) scrollerRectRef.current = scroller.getBoundingClientRect();
-    if (!caretLayerRectRef.current) caretLayerRectRef.current = layerEl.getBoundingClientRect();
-    const scrollerRect = scrollerRectRef.current;
-    const caretLayerRect = caretLayerRectRef.current;
-    trailClip.style.transform = `translate(${scrollerRect.left - caretLayerRect.left}px, ${scrollerRect.top - caretLayerRect.top}px)`;
+    trailClip.style.transform = `translate(${scrollerRect.left - layerRect.left}px, ${scrollerRect.top - layerRect.top}px)`;
     trailClip.style.width = `${scroller.clientWidth}px`;
     trailClip.style.height = `${scroller.clientHeight}px`;
     trailLayer.style.transform = `translate(${-scroller.scrollLeft}px, ${-scroller.scrollTop}px)`;
@@ -2140,7 +2123,13 @@ export const CM6Editor = memoWithStableCallbacks(function CM6Editor({
     const view = viewRef.current;
     const layerEl = layerRef.current;
     if (!view || !layerEl) return;
-    syncScrollFollowingLayer(view, layerEl);
+    // Read afresh every time: the editor may have been moved without a change
+    // of its size, which nothing tells of. It costs next to nothing, since
+    // the selection read below needs the same layout.
+    const scroller = view.scrollDOM;
+    const scrollerRect = scroller.getBoundingClientRect();
+    const caretLayerRect = layerEl.getBoundingClientRect();
+    syncScrollFollowingLayer(scroller, scrollerRect, caretLayerRect);
 
     const selectionRange = view.state.selection.main;
     if (!selectionRange.empty) {
@@ -2164,16 +2153,6 @@ export const CM6Editor = memoWithStableCallbacks(function CM6Editor({
       setIsCaretPlaced(false);
       return;
     }
-
-    const scroller = view.scrollDOM;
-    if (!scrollerRectRef.current) {
-      scrollerRectRef.current = scroller.getBoundingClientRect();
-    }
-    if (!caretLayerRectRef.current) {
-      caretLayerRectRef.current = layerEl.getBoundingClientRect();
-    }
-    const scrollerRect = scrollerRectRef.current;
-    const caretLayerRect = caretLayerRectRef.current;
 
     const caretTopInScroll = resolveCM6CaretTopInScroll(
       caretRect,
@@ -2242,11 +2221,6 @@ export const CM6Editor = memoWithStableCallbacks(function CM6Editor({
     scheduleCaretUpdateRef.current = scheduleCaretUpdate;
     return () => { scheduleCaretUpdateRef.current = null; };
   }, [scheduleCaretUpdate]);
-
-  const scheduleCaretUpdateAfterResize = useCallback(() => {
-    invalidateCaretRectCache();
-    scheduleCaretUpdate();
-  }, [invalidateCaretRectCache, scheduleCaretUpdate]);
 
   /**
    * Review gutter's per-document-line geometry + current flag placement.
@@ -2829,7 +2803,7 @@ export const CM6Editor = memoWithStableCallbacks(function CM6Editor({
   // mounted CM6Editor independently (each split-view section has its own),
   // not just whichever one happens to be focused.
   //
-  // Separately (still worth keeping): scheduleCaretUpdateAfterResize/
+  // Separately (still worth keeping): scheduleCaretUpdate/
   // scheduleSelectionHighlightUpdate/syncCustomScrollbar are the exact same
   // three calls the ResizeObserver path elsewhere in this file already
   // makes on a real resize -- a metrics change deserves the same re-sync
@@ -2851,10 +2825,10 @@ export const CM6Editor = memoWithStableCallbacks(function CM6Editor({
         }
       }
     }
-    scheduleCaretUpdateAfterResize();
+    scheduleCaretUpdate();
     scheduleSelectionHighlightUpdate();
     syncCustomScrollbar();
-  }, [lineHeightPx, cellWidthPx, scheduleCaretUpdateAfterResize, scheduleSelectionHighlightUpdate, syncCustomScrollbar]);
+  }, [lineHeightPx, cellWidthPx, scheduleCaretUpdate, scheduleSelectionHighlightUpdate, syncCustomScrollbar]);
 
   useEffect(() => {
     if (!containerRef.current) return;
@@ -4868,7 +4842,7 @@ export const CM6Editor = memoWithStableCallbacks(function CM6Editor({
     };
 
     const resizeObserver = new ResizeObserver(() => {
-      scheduleCaretUpdateAfterResize();
+      scheduleCaretUpdate();
       scheduleSelectionHighlightUpdate();
       setScrollerClientHeightPx(view.scrollDOM.clientHeight);
       const measuredWidthPx = view.scrollDOM.clientWidth;
@@ -4905,7 +4879,7 @@ export const CM6Editor = memoWithStableCallbacks(function CM6Editor({
       setScrollerClientWidthPx(measuredWidthPx);
       applySynchronousGutterRightPadding(measuredWidthPx);
       view.requestMeasure();
-      scheduleCaretUpdateAfterResize();
+      scheduleCaretUpdate();
       scheduleSelectionHighlightUpdate();
       syncCustomScrollbar();
 
