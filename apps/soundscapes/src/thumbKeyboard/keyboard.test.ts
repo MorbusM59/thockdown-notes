@@ -92,11 +92,11 @@ describe('the thumb keyboard', () => {
     expect(leftLetter(flat, 0, 1).x - leftLetter(flat, 0, 0).x).toBeLessThan(10)
   })
 
-  it('takes a touch as near its middle as is asked for, a tool always', () => {
+  it('takes a touch as near its middle as is asked for', () => {
     const { keys } = layOutKeyboard({ ...DEFAULT, touch: 0.5 })
     const whole = layOutKeyboard(DEFAULT).keys
     keys.forEach((key, i) => {
-      expect(key.touch).toBeCloseTo(whole[i].touch * (key.slot.kind === 'tool' ? 1 : 0.5))
+      expect(key.touch).toBeCloseTo(whole[i].touch * 0.5)
       expect(keyAt(keys, key.x, key.y)).toBe(key)
       expect(keyAt(keys, key.x, key.y + key.touch * 0.99)).toBe(key)
       expect(keyAt(keys, key.x, key.y + key.touch * 1.01)).toBeNull()

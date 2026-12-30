@@ -14,7 +14,7 @@ await runPhoneNotesCheck(5397, async ({ page, check, settle, shot, button, start
   const noteText = () => page.evaluate(async () => (await import('/src/noteStore.ts')).readNoteText())
   const is = async (label, wanted) => { await settle(60); const now = await noteText(); check(label, now === wanted, `${JSON.stringify(now)} for ${JSON.stringify(wanted)}`) }
   const middle = async (label) => {
-    const box = await board.locator(`[aria-label=${JSON.stringify(label)}]`).boundingBox()
+    const box = await page.locator(`.mobile-keyboard-dock [aria-label=${JSON.stringify(label)}]`).boundingBox()
     return { x: box.x + box.width / 2, y: box.y + box.height / 2 }
   }
   const touch = (type, touchPoints) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints })
@@ -101,6 +101,20 @@ await runPhoneNotesCheck(5397, async ({ page, check, settle, shot, button, start
   await is('Backspace takes one away', 'hallo, welt\nWas')
   await tap('Undo')
   check('Undo takes something back', await noteText() !== 'hallo, welt\nWas')
+  const row = page.locator('.mobile-keyboard-dock .sidebar-section-row button')
+  const cells = await Promise.all((await row.all()).map((cell) => cell.boundingBox()))
+  const boardBox = await board.boundingBox()
+  check('eight buttons stand in a row above the keys, half of them blank', cells.length === 8 && await row.and(page.locator(':disabled')).count() === 4 && cells.every(({ y, height, x }, i) => y === cells[0].y && y + height < boardBox.y && (i === 0 || x > cells[i - 1].x + cells[i - 1].width)), JSON.stringify(cells))
+  // A thumb still on a key takes no button from the other.
+  await clear()
+  await type('a')
+  const onKey = await middle('Space')
+  await touch('touchStart', [onKey])
+  const beforeUndo = await noteText()
+  await touch('touchStart', [onKey, await middle('Undo')])
+  await touch('touchEnd', [])
+  await settle(60)
+  check('a button works while the other thumb is on a key', await noteText() !== beforeUndo, JSON.stringify([beforeUndo, await noteText()]))
 
   await clear()
   await slide('p', 'up')

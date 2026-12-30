@@ -1,4 +1,4 @@
-import type { ButtonHTMLAttributes } from 'react'
+import type { ButtonHTMLAttributes, ReactNode } from 'react'
 
 export type SectionSelectorEntry<Id extends string> = { id: Id; label: string; icon: string; disabled?: boolean }
 
@@ -9,7 +9,17 @@ export const SECTION_SELECTOR_GAP = null
 const SECTION_SELECTOR_CELLS = 6
 
 /**
- * A SECTION SELECTOR: one row of six cells at the top of a sidebar view,
+ * A SECTION ROW: the framed row of low buttons a section selector, or any
+ * other one row of buttons, stands in (sidebarFrame.css). It holds one
+ * `.options-loadout-grid`, six cells wide unless that sets
+ * `--section-row-cells`.
+ */
+export function SectionRow({ children }: { children: ReactNode }) {
+  return <div className="sidebar-section-row">{children}</div>
+}
+
+/**
+ * A SECTION SELECTOR: one row of six cells at the top of a sidebar view (in a `SectionRow`),
  * exactly one section of it active, choosing what the view shows below. Icons
  * only, the section's name in the tooltip. A view with fewer than six
  * sections leaves its remaining cells blank (drawn, and not pressable), so
@@ -61,14 +71,11 @@ export function SectionSelector<Id extends string>({
   )
 }
 
-/**
- * The blank cells that fill a section row up to its six (drawn, not
- * pressable), after the section selector's own cells.
- */
-function SectionRowBlanks({ filled }: { filled: number }) {
+/** The blank cells that fill a section row up to its last (drawn, not pressable), after the `filled` ones. */
+export function SectionRowBlanks({ filled, cells = SECTION_SELECTOR_CELLS }: { filled: number; cells?: number }) {
   return (
     <>
-      {Array.from({ length: Math.max(0, SECTION_SELECTOR_CELLS - filled) }, (_, index) => (
+      {Array.from({ length: Math.max(0, cells - filled) }, (_, index) => (
         <SectionRowBlank key={`blank-${index}`} />
       ))}
     </>

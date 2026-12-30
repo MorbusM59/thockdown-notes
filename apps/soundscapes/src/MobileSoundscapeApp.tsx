@@ -126,7 +126,7 @@ import { SidebarFrame } from '@thockdown/interaction/SidebarFrame'
 import { MusicLibraryDock, MusicLibraryPanel, MusicSetIconPicker } from '@thockdown/visualizer/library/MusicLibraryPanel'
 import { closeIconPick, isPickingIconFor, readIconPick, setIconPickQuery, subscribeIconPick, toggleIconPick } from '@thockdown/interaction/iconPicker/iconPick'
 import { DEFAULT_MUSIC_SET_LIST_GROUPING, type MusicSetListGrouping } from '@thockdown/visualizer/shared/musicSetList'
-import { DashboardOptions, MobileTabSelector } from './MobileTabs'
+import { DashboardOptions, MobileSectionRow, MobileTabSelector } from './MobileTabs'
 import type { FontControlsProps } from '@thockdown/interaction/FontControls'
 import { resolveUiFontFamily, UI_FONT_OPTIONS, type UiFontKey } from '@thockdown/look/uiTypography'
 import { FRAME_TURNS, frameTurnClass, setFrameTurn, type FrameTurn } from '@thockdown/interaction/screenFrame'
@@ -1170,6 +1170,7 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
             </Suspense>}
             <div className={`mobile-soundscape-shell notes-sidebar${display.reader && readNote ? ` is-reader-full${readerDockShown ? ' is-dock-shown' : ''}` : ''}`} style={questOpen ? { display: 'none' } : undefined}>
               <MobileTabSelector tab={tab} onChange={selectTab} />
+              <MobileSectionRow />
               {shownNote ? (
                 <Suspense fallback={<SidebarFrame panelMode={false} dock={dock}>{null}</SidebarFrame>}>
                   {noteTab === 'editor'

@@ -227,6 +227,59 @@
     drop-shadow(0 -1px 0 var(--text-shadow-emboss-ui-secondary))
     drop-shadow(0 1px 0 var(--text-shadow-emboss-ui-main));
 }
+/* THE SECTION ROW (SectionSelector.tsx's SectionRow): a framed row of low
+   buttons. Under the view buttons it lies outside the content's scroll box
+   and is as wide as their row. Its box is drawn as a preset section's is. */
+.sidebar-section-row {
+  flex:            0 0 auto;
+  display:         flex;
+  justify-content: center;
+  padding:         var(--toolbar-options-gap);
+  background:      #FFFFFF66;
+  border:          1px solid var(--btn-border-default);
+  border-radius:   var(--border-radius-small);
+  box-shadow:      var(--box-shadow-regular-light);
+  container-type:  inline-size;
+  /* Its buttons stretch to fill the row at the grid's standard gap, each as
+     tall as one half of a split view cell (the desktop's Layouts / Keystroke
+     Sounds cell): a view cell is a sixth of the view buttons' row less its
+     four regular gaps and the half cells' one small gap, and this box is that
+     row's width, its padding and border inside. */
+  --view-cell: calc((100cqw + 2 * var(--toolbar-options-gap) + 2px - 4 * var(--spacing-regular) - var(--spacing-small)) / 6);
+  /* A button is half a split view cell tall, in WHOLE pixels, and its glyph
+     is a whole number of pixels with the same parity, so the space above and
+     below the glyph is equal and whole: a fractional height (19.875px at the
+     default width) put the glyph's leftover half pixel at one edge only, and
+     it read as sitting low. */
+  --section-row-height: round(down, calc((var(--view-cell) - var(--spacing-small)) / 2), 1px);
+  --section-row-glyph:  calc(var(--section-row-height) - 2 * round(calc((var(--section-row-height) - var(--view-cell) * 0.27 - var(--spacing-small)) / 2), 1px));
+}
+
+.notes-sidebar > .sidebar-section-row {
+  margin-left: var(--sidebar-view-padding-left);
+}
+
+.notes-sidebar .sidebar-section-row > .options-loadout-grid {
+  flex:                  1 1 auto;
+  grid-template-columns: repeat(var(--section-row-cells, 6), minmax(0, 1fr));
+  grid-auto-rows:        var(--section-row-height);
+}
+
+.notes-sidebar .sidebar-section-row .options-loadout-btn {
+  width:        100%;
+  min-width:    0;
+  height:       100%;
+  aspect-ratio: auto;
+  /* The split view cells' glyph size (27cqw of a view cell), snapped above. */
+  font-size:    var(--section-row-glyph);
+}
+
+/* A section with nothing to show (the Notes view's External with no note open from a file), or a blank cell. */
+.sidebar-section-row .options-loadout-btn:disabled {
+  opacity: 0.35;
+  cursor:  default;
+}
+
 /* Sidebar scrollbar slot */
 .sidebar-scrollbar-slot {
   flex:      0 0 var(--sidebar-scrollbar-slot-width);

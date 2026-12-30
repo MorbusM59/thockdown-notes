@@ -6,9 +6,8 @@
  * The keys themselves take no touch: the board does, and gives it to the key
  * whose middle it is near enough to. A character, Space, Enter and Backspace are typed as
  * the thumb lands, so two thumbs may overlap; a thumb that slides on a
- * character's key amends what it typed (keyDrag.ts). A tool acts as it lifts, because
- * it may take the board away. Which keys are pressed is written to the
- * elements directly, since a press is no reason to render anything.
+ * character's key amends what it typed (keyDrag.ts). Which keys are pressed is
+ * written to the elements directly, since a press is no reason to render anything.
  */
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import { HOLD_CONFIRM_MS } from '@thockdown/interaction/holdTiming'
@@ -18,6 +17,7 @@ import { ACCENTS, amendmentFor, charactersAt, faceOf, type PageName, type Picked
 import { followDrag, stepLength, type KeyDrag } from './keyDrag'
 import { keyAt, layOutKeyboard, nearestKey, type KeyboardLayout, type PlacedKey } from './keyboardLayout'
 import type { KeyboardShape } from './keyboardShape'
+import { useTakesTouch } from './takeTouch'
 import { markTap, touchCircle, type TapMarkSettings } from './tapMarks'
 import './thumbKeyboard.css'
 
@@ -27,14 +27,6 @@ const EDGE_SHARE = 0.02
 const OFFER_CELL = 9
 /** How often Backspace is typed again while it is held. */
 const REPEAT_MS = 50
-
-export interface KeyboardTool {
-  label: string
-  icon: string
-  active?: boolean
-  dimmed?: boolean
-  onTap: () => void
-}
 
 type Action = 'page' | 'Backspace' | 'Enter' | ' '
 
@@ -125,8 +117,6 @@ interface ThumbKeyboardProps {
   showsTouch: boolean
   /** How the places where thumbs landed are marked. */
   tapMarks: TapMarkSettings
-  /** Drawn between the halves, as many as the layout has places for (`TOOL_COUNT`). */
-  tools: readonly KeyboardTool[]
   /** The accent a slide down types, by the letter. */
   pickedAccents: PickedAccents
   onAccentPicked: (letter: string, accent: string) => void
@@ -136,7 +126,7 @@ interface ThumbKeyboardProps {
   onKeys: (keys: KeysOnScreen) => void
 }
 
-export function ThumbKeyboard({ shape, slantedLetters, showsTouch, tapMarks, tools, pickedAccents, onAccentPicked, onPress, onKeys }: ThumbKeyboardProps) {
+export function ThumbKeyboard({ shape, slantedLetters, showsTouch, tapMarks, pickedAccents, onAccentPicked, onPress, onKeys }: ThumbKeyboardProps) {
   const layout = useMemo(() => layOutKeyboard(shape), [shape])
   const [page, setPage] = useState<PageName>('letters')
   // Two presses can come before one render: each types by what the one before it left.
@@ -159,15 +149,7 @@ export function ThumbKeyboard({ shape, slantedLetters, showsTouch, tapMarks, too
     const thumbs = thumbsRef.current
     return () => { for (const { typed } of thumbs.values()) typed?.release() }
   }, [])
-  // No mouse press or click follows a touch here: after a tool that takes the
-  // board away it would land on the note beneath. React's own touchstart
-  // listener is passive, so it cannot say so.
-  useEffect(() => {
-    const board = boardRef.current
-    const takeTouch = (event: TouchEvent) => event.preventDefault()
-    board?.addEventListener('touchstart', takeTouch, { passive: false })
-    return () => board?.removeEventListener('touchstart', takeTouch)
-  }, [])
+  useTakesTouch(boardRef)
 
   const onKeysRef = useRef(onKeys)
   onKeysRef.current = onKeys
@@ -281,8 +263,6 @@ export function ThumbKeyboard({ shape, slantedLetters, showsTouch, tapMarks, too
     thumbsRef.current.delete(event.pointerId)
     showPressed(index)
     if (repeatRef.current?.pointerId === event.pointerId) stopRepeat()
-    const key = layout.keys[index]
-    if (key.slot.kind === 'tool' && lifted && landingOf(event).index === index) tools[key.slot.index]?.onTap()
   }
 
   return (
@@ -302,20 +282,18 @@ export function ThumbKeyboard({ shape, slantedLetters, showsTouch, tapMarks, too
           const characters = charactersAt(page, key.slot)
           const face = characters && faceOf(characters)
           const action = actionOf(key)
-          const tool = key.slot.kind === 'tool' ? tools[key.slot.index] : undefined
-          const [label, icon, active] =
-            characters ? [characters.tap, null, false]
-              : tool ? [tool.label, <span key="icon" className={`fa-solid ${tool.icon}`} aria-hidden="true" />, tool.active === true]
-              : action === 'page' ? (page === 'letters' ? ['Numbers and symbols', '123', false] : ['Letters', 'ABC', false])
-              : action === 'Backspace' ? ['Backspace', <span key="icon" className="fa-solid fa-delete-left" aria-hidden="true" />, false]
-              : action === 'Enter' ? ['Enter', <span key="icon" className="fa-solid fa-arrow-turn-down fa-rotate-90" aria-hidden="true" />, false]
-              : ['Space', null, false]
+          const [label, icon] =
+            characters ? [characters.tap, null]
+              : action === 'page' ? (page === 'letters' ? ['Numbers and symbols', '123'] : ['Letters', 'ABC'])
+              : action === 'Backspace' ? ['Backspace', <span key="icon" className="fa-solid fa-delete-left" aria-hidden="true" />]
+              : action === 'Enter' ? ['Enter', <span key="icon" className="fa-solid fa-arrow-turn-down fa-rotate-90" aria-hidden="true" />]
+              : ['Space', null]
           return (
             <span
               key={index}
               role="button"
               aria-label={label}
-              className={`ui-btn thumb-key is-${key.slot.kind}${active ? ' is-active' : ''}${tool?.dimmed ? ' is-dimmed' : ''}`}
+              className={`ui-btn thumb-key is-${key.slot.kind}`}
               style={{
                 left: `${key.x - key.stretch - key.halfHeight}%`,
                 top: `${key.y - key.halfHeight}cqw`,

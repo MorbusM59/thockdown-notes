@@ -26,10 +26,6 @@
   pointer-events:  none;
 }
 
-.thumb-keyboard .thumb-key.is-dimmed > * {
-  opacity: var(--opacity-dimmed);
-}
-
 /* As large as its key, for a second character in a corner of it. */
 .thumb-key-face {
   position:    absolute;

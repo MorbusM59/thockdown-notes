@@ -13,6 +13,7 @@ import { AccordionGroup, AccordionSection } from '@thockdown/interaction/Accordi
 import { ABOUT_LINKS, APP_VERSION, CREDITS, openAboutLink } from './about'
 import type { ReactNode } from 'react'
 import { FontControls, type FontControlsProps } from '@thockdown/interaction/FontControls'
+import { SectionRow, SectionSelector } from '@thockdown/interaction/SectionSelector'
 import type { UiFontKey } from '@thockdown/look/uiTypography'
 import { MOBILE_TABS, type MobileTab } from './mobileTabList'
 
@@ -35,6 +36,11 @@ export function MobileTabSelector({ tab, onChange }: { tab: MobileTab; onChange:
       ))}
     </div>
   )
+}
+
+/** The row under the tabs, the desktop's section row. Its six cells are placeholders: no tab has sections yet. */
+export function MobileSectionRow() {
+  return <SectionRow><SectionSelector sections={[]} selected={null} onSelect={() => {}} ariaLabel="Sections" /></SectionRow>
 }
 
 /** The Dashboard's foot: Debugging and About, the desktop's Options > Advanced sections, folded. */

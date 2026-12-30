@@ -1,6 +1,6 @@
 /**
  * THE EDITOR'S DOCK AS A KEYBOARD, in place of its buttons (NotesTab.tsx's
- * EditorDock): the thumb keyboard over the whole width, typing into the note
+ * EditorDock): a row of buttons, and the thumb keyboard over the whole width, typing into the note
  * by the door a connected keyboard uses (editorActions.ts's `typeKey`), and
  * while its settings have the note's place (KeyboardSettings.tsx) into the
  * typing strip.
@@ -11,6 +11,7 @@ import { hapticTap } from '../haptics'
 import { pickAccent, readNotes, setKeyboardShown, useNotes } from '../noteStore'
 import { TypingStrip } from '../TypingStrip'
 import { pressFeedback, useKeyFeedback } from './keyFeedback'
+import { KeyboardButtonRow } from './KeyboardButtonRow'
 import { ThumbKeyboard, type KeyPress, type TypedKey } from './ThumbKeyboard'
 
 const press = (pressed: KeyPress): TypedKey | null => {
@@ -53,6 +54,14 @@ export function KeyboardDock({ shown, settingsOpen, onSettingsToggle }: Keyboard
     <div className="mobile-keyboard-dock">
       <NotesNotice />
       {settingsOpen ? <TypingStrip /> : null}
+      <KeyboardButtonRow
+        buttons={[
+          { label: 'Editing buttons', icon: 'fa-table-cells', onTap: () => setKeyboardShown(false) },
+          { label: 'Undo', icon: 'fa-rotate-left', dimmed: !canUndo, onTap: undo },
+          { label: 'Paste', icon: 'fa-paste', onTap: () => { void paste() } },
+          { label: 'Keyboard settings', icon: 'fa-sliders', active: settingsOpen, onTap: onSettingsToggle },
+        ]}
+      />
       <ThumbKeyboard
         shape={keyboardShape}
         slantedLetters={slantedLetters}
@@ -62,12 +71,6 @@ export function KeyboardDock({ shown, settingsOpen, onSettingsToggle }: Keyboard
         onAccentPicked={pickAccent}
         onPress={press}
         onKeys={takeKeys}
-        tools={[
-          { label: 'Editing buttons', icon: 'fa-table-cells', onTap: () => setKeyboardShown(false) },
-          { label: 'Undo', icon: 'fa-rotate-left', dimmed: !canUndo, onTap: undo },
-          { label: 'Paste', icon: 'fa-paste', onTap: () => { void paste() } },
-          { label: 'Keyboard settings', icon: 'fa-sliders', active: settingsOpen, onTap: onSettingsToggle },
-        ]}
       />
     </div>
   )

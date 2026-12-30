@@ -5,7 +5,7 @@
  * of the screen to the middle, turned by the slope and bent. The right half
  * mirrors the left. Below the letters stand the space key, in the middle, and
  * two keys in each corner, of which the left one at the side is left out: it was
- * Shift's, and is free. The tools stand between the halves, or above them.
+ * Shift's, and is free.
  *
  * Three things about a key are apart from each other: where its middle is, how
  * large it is drawn, and how near its middle a touch must be. Neither size has
@@ -22,7 +22,6 @@ export type KeySlot =
   | { kind: 'letter'; side: Side; line: number; place: number }
   | { kind: 'corner'; side: Side; place: 'side' | 'bottom' }
   | { kind: 'space' }
-  | { kind: 'tool'; index: number }
 
 /** What a touch needs to know of a key. */
 export interface TouchPlace {
@@ -48,7 +47,6 @@ export interface KeyboardLayout {
 }
 
 export const LINE_KEYS: readonly number[] = [5, 5, 4]
-export const TOOL_COUNT = 4
 
 /** What the left half's letters may take: from the screen's side to the middle, and from the highest to the lowest. */
 const HALF_WIDTH = 50
@@ -157,19 +155,10 @@ export function layOutKeyboard(shape: KeyboardShape): KeyboardLayout {
   const { lift, side, bottom } = roomiestCorner(letters, pitch, edge, space)
   const left = letters.map((key) => ({ ...key, y: key.y + lift }))
 
-  // The tools in a row as low as the halves let them, and no lower than the topmost key.
-  const toolXs = Array.from({ length: TOOL_COUNT }, (_, index) => 50 + (index - (TOOL_COUNT - 1) / 2) * pitch)
-  const both = left.flatMap(({ x, y }) => [{ x, y }, { x: 100 - x, y }])
-  const toolY = smallest([...left.map(({ y }) => y), ...toolXs.flatMap((toolX) => both.map(({ x, y }) => {
-    const beside = Math.abs(x - toolX)
-    return beside >= pitch ? Infinity : y - Math.sqrt(pitch * pitch - beside * beside)
-  }))])
-
   // The circles of the two nearest keys meet at a touch of 1.
-  const most = Math.min(pitch, nearestTwo(left)) / 2
-  const touch = most * shape.touch
+  const touch = (Math.min(pitch, nearestTwo(left)) / 2) * shape.touch
   const halfHeight = shape.keySize / 2
-  const key = (slot: KeySlot, { x, y }: Point, { stretch = 0, turn = 0, ...own }: { stretch?: number; turn?: number; touch?: number } = {}): PlacedKey => ({ slot, x, y, stretch, turn, halfHeight, touch, ...own })
+  const key = (slot: KeySlot, { x, y }: Point, { stretch = 0, turn = 0 }: { stretch?: number; turn?: number } = {}): PlacedKey => ({ slot, x, y, stretch, turn, halfHeight, touch })
   const mirrored = ({ x, y }: Point): Point => ({ x: 100 - x, y })
   const placed = [
     ...left.flatMap((letter) => [
@@ -181,8 +170,6 @@ export function layOutKeyboard(shape: KeyboardShape): KeyboardLayout {
       key({ kind: 'corner', side: 'right', place }, mirrored(at)),
     ]),
     key({ kind: 'space' }, space, { stretch: space.stretch }),
-    // The tools lead out of the keyboard and to its settings: no touch size takes them away.
-    ...toolXs.map((x, index) => key({ kind: 'tool', index }, { x, y: toolY }, { touch: most })),
   ]
 
   const foot = Math.max(edge, pitch / 2 + 1)

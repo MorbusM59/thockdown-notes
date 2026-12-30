@@ -88,7 +88,7 @@ import {
   isSidebarPanelMode,
 } from './shared/sidebarSections'
 import { OptionsSectionBar } from './sidebar/OptionsSectionBar'
-import { SECTION_SELECTOR_GAP, SectionSelector, type SectionSelectorEntry, SectionRowGap } from './sidebar/SectionSelector'
+import { SECTION_SELECTOR_GAP, SectionRow, SectionRowGap, SectionSelector, type SectionSelectorEntry } from '@thockdown/interaction/SectionSelector'
 import { SoundscapeDock, SoundscapeIconPicker, SoundscapesView } from './sidebar/SoundscapesView'
 import { PresetDock, PresetGrid, PresetIconPicker } from '@thockdown/interaction/PresetListControls'
 import { LayoutPresetGrid } from './sidebar/LayoutPresetGrid'
@@ -6944,7 +6944,7 @@ function App() {
   // Each view fills it with its own sections; a view without sections keeps
   // the row, its six cells hidden, so the content below never moves.
   const sectionRow = (
-    <div className="preset-section sidebar-section-bar sidebar-section-row">
+    <SectionRow>
       {isSidebarListSection(sidebarMode) ? (
         <SectionSelector
           sections={listSectionEntries}
@@ -7086,7 +7086,7 @@ function App() {
       ) : (
         <SectionSelector sections={HIDDEN_SECTION_ROW} selected={null} onSelect={() => {}} ariaLabel="No sections" />
       )}
-    </div>
+    </SectionRow>
   )
 
   const handleFindViewButtonContextMenu = useCallback((event: MouseEvent<HTMLButtonElement>) => {

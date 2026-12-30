@@ -389,13 +389,13 @@ connected keyboard switches between them.
   IT IS DRAWN and HOW NEAR ITS MIDDLE A TOUCH MUST BE are apart: neither size
   moves a key, drawn keys may overlap, and a touch between the circles types
   nothing, on purpose. The circles are at most as large as the two nearest
-  keys let them be. Only the tools' stay that large, or a small touch size
-  could lock the reader out of the settings. Where a half has no room for its keys, the
+  keys let them be. Where a half has no room for its keys, the
   keys of a line move together until it does. Android has the same rule for
   its sounds (`ThumbBoard.java`; `keyTouchCases.json` holds both to it).
   `ThumbKeyboard.tsx` draws the keys and types as the thumb lands. It knows
   nothing of the note, so a name field can use it later; `KeyboardDock.tsx`
-  ties it to the Editor. The letters' keys are turned to run along their
+  ties it to the Editor, under a row of eight buttons (`KeyboardButtonRow.tsx`; four are
+  placeholders). No touch size of the keys takes those away, since they lead to the settings. The letters' keys are turned to run along their
   lines, and what is drawn on them turns too unless the reader wants it
   upright (`slantedLetters`). THERE IS NO SHIFT: a thumb that slides on its key
   AMENDS the character, which is in the text since the thumb landed, so typing

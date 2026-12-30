@@ -560,6 +560,7 @@ html[data-beat-pane] .visualizer-page > .editor-beat-pane.has-grid {
 }
 
 .is-reader-full > .mobile-tab-selector,
+.is-reader-full > .sidebar-section-row,
 .is-reader-full .sidebar-scrollbar-slot,
 .is-reader-full:not(.is-dock-shown) .sidebar-plain-dock {
   display: none;
