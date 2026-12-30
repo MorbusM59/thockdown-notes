@@ -1306,7 +1306,7 @@ button.escape-menu-chrome-gauge[data-hovered] {
 
 button.escape-menu-chrome-gauge[data-hovered] .escape-menu-chrome-gauge-icon,
 button.escape-menu-chrome-gauge[data-hovered] .escape-menu-chrome-gauge-count {
-  color: var(--color-text);
+  color: var(--color-text-base);
 }
 
 /* `[data-pressed]`, never `:active`: Chromium sets `:active` on a mousedown of
@@ -1321,7 +1321,7 @@ button.escape-menu-chrome-gauge[data-pressed] {
 
 button.escape-menu-chrome-gauge[data-pressed] .escape-menu-chrome-gauge-icon,
 button.escape-menu-chrome-gauge[data-pressed] .escape-menu-chrome-gauge-count {
-  color: var(--color-text);
+  color: var(--color-text-base);
 }
 
 button.escape-menu-chrome-gauge[data-pressed] .escape-menu-chrome-gauge-fill {

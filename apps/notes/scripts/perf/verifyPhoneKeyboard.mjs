@@ -284,6 +284,8 @@ await runPhoneNotesCheck(5397, async ({ page, check, settle, shot, button, start
   const size = await sizeOf('a')
   await tap('Keyboard settings')
   await settle(300)
+  const colorOf = (label) => board.locator(`[aria-label="${label}"]`).evaluate((key) => getComputedStyle(key).color)
+  check('letters have the color of the other keys', await colorOf('a') === await colorOf('Shift'), `${await colorOf('a')} ${await colorOf('Shift')}`)
   const turnOf = (label) => board.locator(`[aria-label="${label}"]`).evaluate((key) => [key, key.firstElementChild].map((element) => element ? parseFloat(getComputedStyle(element).rotate) || 0 : 0))
   const [slanted] = await turnOf('a')
   check('the keys of a line are turned along it, their letters with them', slanted > 30 && (await turnOf('a'))[1] === 0 && (await turnOf('l'))[0] === -slanted && (await turnOf('Shift'))[0] === 0, String(slanted))

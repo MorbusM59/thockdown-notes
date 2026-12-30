@@ -19,15 +19,11 @@
   min-width:       0;
   padding:         0;
   border-radius:   var(--border-radius-regular);
-  color:           var(--color-text);
+  color:           var(--color-text-80);
   font-weight:     600;
   line-height:     1;
   transition:      none;
   pointer-events:  none;
-}
-
-.thumb-keyboard .thumb-key:not(.is-letter) {
-  color: var(--color-text-80);
 }
 
 .thumb-keyboard .thumb-key.is-dimmed > * {

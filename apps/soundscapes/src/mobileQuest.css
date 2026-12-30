@@ -104,7 +104,7 @@
 .quest-dock .utility-setting-scrollbar-track-label {
   z-index: 2;
   font-size: calc(var(--dock-chip) * 0.45);
-  color: var(--color-text);
+  color: var(--color-text-base);
 }
 
 /* What a choice does is one line, cut where the row ends. */
@@ -125,7 +125,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  color: var(--color-text);
+  color: var(--color-text-base);
   font-size: calc(var(--canonical-scroll-thickness) * 0.5);
 }
 .quest-track-stop > .thockdown-scroll-thumb { top: 0; bottom: 0; }

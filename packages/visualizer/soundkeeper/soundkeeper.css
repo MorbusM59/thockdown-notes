@@ -249,7 +249,7 @@
 .soundkeeper-info-title {
   font-size:   calc(15px * var(--ui-font-scale));
   font-weight: 600;
-  color:       var(--color-text);
+  color:       var(--color-text-base);
 }
 
 .soundkeeper-info-description {

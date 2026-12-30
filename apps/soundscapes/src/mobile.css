@@ -521,7 +521,7 @@ html[data-beat-pane] .visualizer-page > .editor-beat-pane.has-grid {
 
 .divider-entry strong {
   font-weight: 600;
-  color: var(--color-text);
+  color: var(--color-text-base);
 }
 
 
