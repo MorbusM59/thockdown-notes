@@ -383,15 +383,21 @@ connected keyboard switches between them.
   keys before the page sees them (`composedCharacters.ts`).
 - THE THUMB KEYBOARD (`src/thumbKeyboard/`) takes the place of the Editor's
   dock, one or the other (`keyboardShown` in `noteStore.ts`, kept over a
-  start). `keyboardLayout.ts` works out where its keys stand from the five
-  measures the reader sets (`keyboardShape.ts`), in percent of its width;
-  `keyboardKeys.ts` what they type and what Shift does; both are pure.
-  `ThumbKeyboard.tsx` gives a touch to the key whose edge is nearest and types
-  as the thumb lands. It knows nothing of the note, so a name field can use it
-  later; `KeyboardDock.tsx` ties it to the Editor. Every key has a size of
-  its own, though all are one size so far, and the layout's regular corner radius. The letters' keys are turned to run along
-  their lines, touch included, and what is drawn on them turns too unless the reader
-  wants it upright (`slantedLetters`). A dock that grows brings a caret it
+  start). `keyboardLayout.ts` works out its keys from the measures the reader
+  sets (`keyboardShape.ts`), in percent of its width; `keyboardKeys.ts` what
+  they type and what Shift does; both are pure. WHERE A KEY STANDS, HOW LARGE
+  IT IS DRAWN and HOW NEAR ITS MIDDLE A TOUCH MUST BE are apart: neither size
+  moves a key, drawn keys may overlap, and a touch between the circles types
+  nothing, on purpose. The circles are at most as large as the two nearest
+  keys let them be. Only the tools' stay that large, or a small touch size
+  could lock the reader out of the settings. Where a half has no room for its keys, the
+  keys of a line move together until it does. Android has the same rule for
+  its sounds (`ThumbBoard.java`; `keyTouchCases.json` holds both to it).
+  `ThumbKeyboard.tsx` draws the keys and types as the thumb lands. It knows
+  nothing of the note, so a name field can use it later; `KeyboardDock.tsx`
+  ties it to the Editor. The letters' keys are turned to run along their
+  lines, and what is drawn on them turns too unless the reader wants it
+  upright (`slantedLetters`). A dock that grows brings a caret it
   would cover up above it (`MobileEditor.tsx`).
 - SETTINGS THAT OUTGROW A DOCK are a page: they take the note's place in the
   ordinary page, with its scrollbar and its folds, as the keyboard's do

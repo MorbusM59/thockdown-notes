@@ -2,33 +2,43 @@ import { textMeasure, type TextMeasure } from '@thockdown/notes/reader/readerFon
 
 /**
  * THE SHAPE OF THE THUMB KEYBOARD, which the reader sets: where its keys stand
- * (keyboardLayout.ts) follows from these five and nothing else. Lengths are
- * percent of the keyboard's width.
+ * (keyboardLayout.ts), how large they are drawn and how near a touch must be
+ * follow from these and nothing else. Lengths are percent of the keyboard's
+ * width.
  */
 export interface KeyboardShape {
+  /** How wide a key is drawn. */
+  keySize: number
+  /** How far from its middle a key takes a touch, as a share of the most: where the circles of the two nearest keys meet. */
+  touch: number
   /** From one key to the next along a line. */
   pitch: number
   /** From one line to the next. */
   lineGap: number
+  /** How far each line starts beyond the one before it, in keys: at 0 A is right below Q, at 1 below W. */
+  shift: number
   /** 0 is straight; 1 bends the lines round the lower corner, on a radius of half the width; below 0 they bend the other way. */
   bend: number
-  /** How steeply the lines run down to the middle, in degrees. */
+  /** How steeply the lines run down to the middle, in degrees; below 0 they run up to it. */
   angle: number
   /** From the screen's side to the middle of the outermost key. */
   edgeGap: number
 }
 
 export const KEYBOARD_MEASURES: Readonly<Record<keyof KeyboardShape, TextMeasure>> = {
+  keySize: textMeasure(4, 16, 10, 8.6),
+  touch: textMeasure(0, 1, 100, 1),
   pitch: textMeasure(8, 16, 10, 11.5),
   lineGap: textMeasure(4, 15, 10, 9.6),
+  shift: textMeasure(0, 1, 100, 0.5),
   bend: textMeasure(-0.5, 1, 20, 0),
-  angle: textMeasure(30, 70, 1, 52),
-  edgeGap: textMeasure(4, 14, 10, 6),
+  angle: textMeasure(-90, 90, 1, 52),
+  edgeGap: textMeasure(4, 14, 10, 6.5),
 }
 
 /** A stored shape, whatever was stored. */
 export function sanitizeKeyboardShape(stored: unknown): KeyboardShape {
   const from = (typeof stored === 'object' && stored !== null ? stored : {}) as Partial<Record<keyof KeyboardShape, unknown>>
   const read = (name: keyof KeyboardShape) => KEYBOARD_MEASURES[name].sanitize(from[name])
-  return { pitch: read('pitch'), lineGap: read('lineGap'), bend: read('bend'), angle: read('angle'), edgeGap: read('edgeGap') }
+  return { keySize: read('keySize'), touch: read('touch'), pitch: read('pitch'), lineGap: read('lineGap'), shift: read('shift'), bend: read('bend'), angle: read('angle'), edgeGap: read('edgeGap') }
 }

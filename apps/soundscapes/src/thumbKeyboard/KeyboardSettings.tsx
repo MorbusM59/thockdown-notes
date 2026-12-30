@@ -15,24 +15,33 @@ import { KeystrokeChannelOptions } from '@thockdown/keystrokes/KeystrokeChannelO
 import { KeystrokeMixOptions } from '@thockdown/keystrokes/KeystrokeMixOptions'
 import { KEYSTROKE_SOUND_KIND, NEUTRAL_KEYSTROKE_SOUND, type KeystrokeSoundPreferences, type KeystrokeSoundSettings } from '@thockdown/keystrokes/keystrokeSounds'
 import { DEFAULT_HAPTICS, HAPTIC_FEELS, hapticTap, type HapticFeel, type HapticSettings } from '../haptics'
-import { setHaptics, setKeyboardShape, setKeystrokesMuted, setKeystrokeSounds, setSlantedLetters, useNotes } from '../noteStore'
+import { setHaptics, setKeyboardShape, setKeyTouchShown, setKeystrokesMuted, setKeystrokeSounds, setSlantedLetters, useNotes } from '../noteStore'
 import { KEYBOARD_MEASURES, type KeyboardShape } from './keyboardShape'
 
 const percent = (value: number) => `${Math.round(value * 100)}%`
 const SLIDER_ROWS: readonly (readonly { name: keyof KeyboardShape; trackLabel: string; ariaLabel: string; formatValue?: (value: number) => string }[])[] = [
   [
-    { name: 'pitch', trackLabel: 'keys', ariaLabel: 'Distance between the keys of a line' },
-    { name: 'lineGap', trackLabel: 'lines', ariaLabel: 'Distance between the lines' },
-    { name: 'edgeGap', trackLabel: 'edge', ariaLabel: "Distance from the screen's sides" },
+    { name: 'keySize', trackLabel: 'keys', ariaLabel: 'How large the keys are drawn' },
+    { name: 'touch', trackLabel: 'touch', ariaLabel: 'How near the middle of a key a touch must be', formatValue: percent },
   ],
   [
+    { name: 'pitch', trackLabel: 'gap', ariaLabel: 'Distance between the keys of a line' },
+    { name: 'lineGap', trackLabel: 'lines', ariaLabel: 'Distance between the lines' },
+    { name: 'shift', trackLabel: 'shift', ariaLabel: 'How far each line starts beyond the one above it', formatValue: percent },
+  ],
+  [
+    { name: 'edgeGap', trackLabel: 'edge', ariaLabel: "Distance from the screen's sides" },
     { name: 'bend', trackLabel: 'bend', ariaLabel: 'Bend of the lines', formatValue: percent },
     { name: 'angle', trackLabel: 'slope', ariaLabel: 'Slope of the lines in degrees' },
   ],
 ]
 
+const showTouch = () => setKeyTouchShown(true)
+const hideTouch = () => setKeyTouchShown(false)
+
 function ShapeSliders() {
   const { keyboardShape, slantedLetters } = useNotes()
+  useEffect(() => hideTouch, [])
   return (
     <>
       {SLIDER_ROWS.map((row) => (
@@ -40,7 +49,7 @@ function ShapeSliders() {
           {row.map(({ name, ...slider }) => {
             const { min, max, step, initial, fit } = KEYBOARD_MEASURES[name]
             return (
-              <div key={name} className="typography-slider">
+              <div key={name} className="typography-slider" {...(name === 'touch' ? { onPointerDown: showTouch, onPointerUp: hideTouch, onPointerCancel: hideTouch } : {})}>
                 <CompactScrollbarSlider {...slider} id={`keyboard-${name}`} min={min} max={max} step={step} value={keyboardShape[name]} defaultValue={initial} onCommit={(value) => setKeyboardShape({ [name]: fit(value) })} />
               </div>
             )

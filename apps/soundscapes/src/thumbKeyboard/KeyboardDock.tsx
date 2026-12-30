@@ -33,7 +33,7 @@ interface KeyboardDockProps {
 }
 
 export function KeyboardDock({ shown, settingsOpen, onSettingsToggle }: KeyboardDockProps) {
-  const { keyboardShape, slantedLetters } = useNotes()
+  const { keyboardShape, slantedLetters, keyTouchShown } = useNotes()
   const { canUndo } = useEditorActions()
   const takeKeys = useKeyFeedback(shown)
   return (
@@ -43,6 +43,7 @@ export function KeyboardDock({ shown, settingsOpen, onSettingsToggle }: Keyboard
       <ThumbKeyboard
         shape={keyboardShape}
         slantedLetters={slantedLetters}
+        showsTouch={keyTouchShown}
         onPress={press}
         onKeys={takeKeys}
         tools={[

@@ -4,7 +4,7 @@
  * what it types into.
  *
  * The keys themselves take no touch: the board does, and gives it to the key
- * whose edge is nearest. A character, Space, Enter and Backspace are typed as
+ * whose middle it is near enough to. A character, Space, Enter and Backspace are typed as
  * the thumb lands, so two thumbs may overlap; a tool acts as it lifts, because
  * it may take the board away. Which keys are pressed is written to the
  * elements directly, since a press is no reason to render anything.
@@ -64,6 +64,8 @@ interface ThumbKeyboardProps {
   shape: KeyboardShape
   /** Whether what is drawn on a turned key turns with it. */
   slantedLetters: boolean
+  /** Whether to draw how near a touch must be. */
+  showsTouch: boolean
   /** Drawn between the halves, as many as the layout has places for (`TOOL_COUNT`). */
   tools: readonly KeyboardTool[]
   onPress: (press: KeyPress) => void
@@ -71,7 +73,7 @@ interface ThumbKeyboardProps {
   onKeys: (keys: KeysOnScreen) => void
 }
 
-export function ThumbKeyboard({ shape, slantedLetters, tools, onPress, onKeys }: ThumbKeyboardProps) {
+export function ThumbKeyboard({ shape, slantedLetters, showsTouch, tools, onPress, onKeys }: ThumbKeyboardProps) {
   const layout = useMemo(() => layOutKeyboard(shape), [shape])
   const [state, setState] = useState(START_STATE)
   // Two presses can come before one render: each types by what the one before it left.
@@ -119,7 +121,7 @@ export function ThumbKeyboard({ shape, slantedLetters, tools, onPress, onKeys }:
 
   const indexAt = (event: ReactPointerEvent) => {
     const { left, top, width } = event.currentTarget.getBoundingClientRect()
-    const key = keyAt(layout, ((event.clientX - left) / width) * 100, ((event.clientY - top) / width) * 100)
+    const key = keyAt(layout.keys, ((event.clientX - left) / width) * 100, ((event.clientY - top) / width) * 100)
     return key ? layout.keys.indexOf(key) : -1
   }
   const showPressed = (index: number) => {
@@ -207,6 +209,14 @@ export function ThumbKeyboard({ shape, slantedLetters, tools, onPress, onKeys }:
             </span>
           )
         })}
+        {showsTouch ? layout.keys.map(({ x, y, stretch, touch }, index) => (
+          <span
+            key={`touch-${index}`}
+            className="thumb-key-touch"
+            style={{ left: `${x - stretch - touch}%`, top: `${y - touch}cqw`, width: `${2 * (stretch + touch)}%`, height: `${2 * touch}cqw` }}
+            aria-hidden="true"
+          />
+        )) : null}
       </div>
     </div>
   )
