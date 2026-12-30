@@ -69,12 +69,14 @@
   font-size: calc(11px * var(--ui-font-scale));
 }
 
-/* One section open at a time fits; a long list of the reader's own sounds
-   scrolls rather than pushing the note off the screen. */
-.mobile-keyboard-settings {
-  display:             grid;
-  gap:                 var(--toolbar-options-gap);
-  max-height:          42dvh;
-  overflow-y:          auto;
-  overscroll-behavior: contain;
+/* The rows to type in, framed like the page above them; the note's opaque ground, as the Editor's. */
+.mobile-typing-strip {
+  position:      relative;
+  box-sizing:    content-box;
+  overflow:      clip;
+  border:        var(--backdrop-surface-border);
+  border-radius: var(--border-radius-regular);
+  background:
+    linear-gradient(var(--palette-parchment-lightest), var(--palette-parchment-lightest)),
+    var(--background-color-root);
 }

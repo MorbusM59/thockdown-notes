@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // The phone app's own keyboard in the Editor's dock, with fingers: what its
 // keys type, two thumbs at once, Shift, a held Backspace, the two states of
-// the dock, the caret's row staying in sight as the keyboard comes up, and the
-// shape its sliders give it.
+// the dock, the caret's row staying in sight as the keyboard comes up, its page
+// of settings with the strip to type in, and the shape its sliders give it.
 //
 //   node apps/notes/scripts/perf/verifyPhoneKeyboard.mjs [--shots=<directory>]
 import { runPhoneNotesCheck } from './phoneNotesHarness.mjs'
@@ -165,42 +165,108 @@ await runPhoneNotesCheck(5397, async ({ page, check, settle, shot, button, start
   const chosen = await clicks(() => tap('a'))
   check('a key is heard, on every channel of its sound', chosen.length === 2 && chosen.every((state) => state === 'running'), chosen.join(' '))
   check('Backspace, Enter and Space are, Shift is not', (await clicks(async () => { await tap('Backspace'); await tap('Enter'); await tap('Space') })).length === 6 && (await clicks(async () => { await tap('Shift'); await tap('Shift'); await tap('Shift, locked') })).length === 0)
+
+  // ---- Its settings: a page in the note's place, with a strip to type in ----
+
+  const settings = page.locator('.sidebar-content:has(> .mobile-tab-content)')
+  const strip = page.locator('.mobile-typing-strip')
+  const stripText = () => strip.locator('.cm-content').evaluate((element) => [...element.querySelectorAll('.cm-line')].map((line) => line.textContent.replace(/\u200b/g, '')).join('\n'))
+  /** Which row stands at the pane's top and how far in, and where the caret is. */
+  const view = () => page.evaluate(() => {
+    const pane = document.querySelector('.mobile-reader').getBoundingClientRect()
+    const line = [...document.querySelectorAll('.mobile-reader .cm-line')].find((element) => element.getBoundingClientRect().bottom > pane.top + 2)
+    const caret = document.querySelector('.mobile-reader .thockdown-block-caret')?.getBoundingClientRect()
+    return JSON.stringify([line.textContent.slice(0, 30), Math.round(line.getBoundingClientRect().top - pane.top), caret && [Math.round(caret.left), Math.round(caret.top - pane.top)]])
+  })
+  await clear()
+  for (let line = 0; line < 60; line += 1) { await page.keyboard.type(`row ${line} of a note`); await page.keyboard.press('Enter') }
+  // The caret low on the pane without the keyboard: it is lifted as the keyboard comes, and is to stand there again after the settings.
+  await tap('Editing buttons')
+  await settle(400)
+  await page.touchscreen.tap(150, before.y + before.height - 60)
+  await settle(400)
+  await button('Keyboard').tap()
+  await settle(500)
+  const [noteBefore, viewBefore] = [await noteText(), await view()]
   await tap('Keyboard settings')
+  await strip.locator('.thockdown-block-caret').waitFor()
   await settle(300)
+  const [stripBox, pageBox, keysBox] = [await strip.boundingBox(), await settings.boundingBox(), await board.boundingBox()]
+  check('the settings have the note\'s place, the strip is between them and the keys', await page.locator('.mobile-reader').count() === 0 && pageBox.y + pageBox.height <= stripBox.y && stripBox.y + stripBox.height <= keysBox.y + 1 && Math.abs(keysBox.y - wide.y) < 1, JSON.stringify([pageBox, stripBox, keysBox]))
+  await type('ab')
+  await tap('Enter')
+  await type('c')
+  await settle(100)
+  check('the keys type into the strip', await stripText() === 'ab\nc', JSON.stringify(await stripText()))
+  await page.keyboard.type('d')
+  check('so does a connected keyboard', await stripText() === 'ab\ncd', JSON.stringify(await stripText()))
+  await shot('settings')
+  await tap('Undo')
+  check('Undo is the strip\'s own', await stripText() !== 'ab\ncd')
+  await type('long words that go on and on for more rows than the strip has to show them in, and then some more')
+  await settle(200)
+  const caretBox = await strip.locator('.thockdown-block-caret').boundingBox()
+  check('a full strip keeps the caret in sight', caretBox.y >= stripBox.y - 1 && caretBox.y + caretBox.height <= stripBox.y + stripBox.height + 1, JSON.stringify([caretBox, stripBox]))
+  await shot('settings-full')
+  await tap('Keyboard settings')
+  await settle(600)
+  check('closed, the note is there untouched', await noteText() === noteBefore)
+  check('and stands where it was', await view() === viewBefore, `${await view()} for ${viewBefore}`)
+  await type('x')
+  check('and has the keys again', (await noteText()).length === noteBefore.length + 1)
+  // Where one types: at the very end, at pane heights that leave a different rest under the last row.
+  await page.keyboard.press('Control+End')
+  const ends = []
+  for (let step = 0; step < 6; step += 1) {
+    await page.setViewportSize({ width: screen.width, height: screen.height - 5 * step })
+    await type('e')
+    await settle(250)
+    const stood = await view()
+    await tap('Keyboard settings')
+    await strip.locator('.thockdown-block-caret').waitFor()
+    await tap('Keyboard settings')
+    await settle(400)
+    ends.push(await view() === stood ? 'same' : `${await view()} for ${stood}`)
+  }
+  await page.setViewportSize(screen)
+  await settle(250)
+  check('at the end of the note too', ends.every((end) => end === 'same'), ends.join(' '))
+  await tap('Keyboard settings')
+  await strip.locator('.thockdown-block-caret').waitFor()
+  check('the strip starts empty each time', await stripText() === '')
   const section = async (name) => {
-    await page.locator('.mobile-keyboard-settings summary', { hasText: name }).tap()
+    await settings.locator('summary', { hasText: name }).tap()
     await settle(500)
-    const [fold, keys] = [await page.locator('.mobile-keyboard-settings').boundingBox(), await board.boundingBox()]
-    const scrolls = await page.locator('.mobile-keyboard-settings').evaluate((element) => element.scrollHeight - element.clientHeight)
-    check(`${name} does not scroll sideways`, await page.locator('.mobile-keyboard-settings').evaluate((element) => element.scrollWidth <= element.clientWidth))
-    check(`${name} opens above the keys, which stay where they were`, fold.y + fold.height <= keys.y + 1 && Math.abs(keys.y - wide.y) < 1 && scrolls <= 1, `${Math.round(fold.height)} high, ${scrolls} to scroll`)
+    const keys = await board.boundingBox()
+    check(`${name} does not scroll sideways`, await settings.evaluate((element) => element.scrollWidth <= element.clientWidth))
+    check(`${name} leaves the keys where they were`, Math.abs(keys.y - wide.y) < 1)
     await shot(`sound-${name.replace(' ', '-').toLowerCase()}`)
   }
   await section('Keystroke Sounds')
-  await page.locator('.mobile-keyboard-settings [aria-label="Mute keystroke sounds"]').tap()
+  await settings.locator('[aria-label="Mute keystroke sounds"]').tap()
   await settle(100)
   check('muted, nothing sounds', (await clicks(() => tap('a'))).length === 0)
-  await page.locator('.mobile-keyboard-settings [aria-label="Needles"]').tap()
+  await settings.locator('[aria-label="Needles"]').tap()
   await settle(200)
   check('choosing a sound brings it back, that one', (await clicks(() => tap('a'))).length === 3)
-  await page.locator('.mobile-keyboard-settings [aria-label*="icon"]').first().tap()
+  await settings.locator('[aria-label*="icon"]').first().tap()
   await settle(300)
-  const fold = await page.locator('.mobile-keyboard-settings').boundingBox()
+  const fold = await settings.boundingBox()
   const at = (y) => [{ x: 200, y }]
   await touch('touchStart', at(fold.y + fold.height - 20))
   for (let y = 20; y <= 200; y += 20) await touch('touchMove', at(fold.y + fold.height - 20 - y))
   await touch('touchEnd', [])
   await settle(300)
-  check('a finger scrolls the icons to pick from', await page.locator('.mobile-keyboard-settings').evaluate((element) => element.scrollTop) > 100)
+  check('a finger scrolls the icons to pick from', await settings.evaluate((element) => element.scrollTop) > 100)
   await tap('Keyboard settings')
   await tap('Keyboard settings')
   await settle(300)
   await section('Keystroke Sounds')
-  check('closing the settings ends the picking', await page.locator('.mobile-keyboard-settings [aria-label="Needles"]').isVisible())
+  check('closing the settings ends the picking', await settings.locator('[aria-label="Needles"]').isVisible())
   await section('Channels')
   await section('Mix')
   await section('Haptic Feedback')
-  await page.locator('.mobile-keyboard-settings [aria-label="Tick"]').tap()
+  await settings.locator('[aria-label="Tick"]').tap()
   await tap('Keyboard settings')
   await settle(200)
   await clear()
@@ -218,7 +284,7 @@ await runPhoneNotesCheck(5397, async ({ page, check, settle, shot, button, start
   const size = await sizeOf('a')
   await tap('Keyboard settings')
   await settle(300)
-  check('the sliders are above the keyboard', await page.locator('.mobile-keyboard-settings .typography-slider').first().isVisible())
+  check('the sliders are above the keyboard', await settings.locator('.typography-slider').first().isVisible())
   await shot('2-shape')
   await page.evaluate(async () => (await import('/src/noteStore.ts')).setKeyboardShape({ pitch: 8, lineGap: 6, bend: 0.6 }))
   await settle(200)

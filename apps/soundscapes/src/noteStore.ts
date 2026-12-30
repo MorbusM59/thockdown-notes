@@ -697,6 +697,8 @@ export interface NotePage {
   showsStartOf: (line: number) => boolean
   /** Goes to the note's place (`notePlace`). */
   goToPlace: () => void
+  /** Makes exactly what is on screen the note's place, moved there by the reader or not: for a look elsewhere that comes back to it. The Editor's alone. */
+  keepView?: () => void
   /** Turns to the next page or the one before, page by page. The Reader's alone. */
   turn?: (direction: 1 | -1) => void
   /** Speed reading goes one step slower (-1) or faster (1), and on until `null`. */
@@ -710,6 +712,9 @@ export function installNotePage(shown: NotePage): () => void {
   page = shown
   return () => { if (page === shown) page = null }
 }
+
+/** Before something else takes the open note's place for a while. */
+export const keepNoteView = (): void => page?.keepView?.()
 
 /** Puts the reader, and the caret, at the start of source line `line` of the open note, on its page or for when it is next shown. */
 export function goToLine(line: number): void {

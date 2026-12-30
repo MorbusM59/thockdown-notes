@@ -1895,6 +1895,14 @@ export const CM6Editor = memoWithStableCallbacks(function CM6Editor({
   // let the browser paint the text flush against the top-left edge first,
   // then snap half a cell down and right (seen returning from the image
   // view, which unmounts the editor).
+  /**
+   * A landing that wanted to go further down than the text's end allowed
+   * (`landOnPlaceOffset`), and where that left it. The room below the last
+   * line is this padding, which a new editor or a new height gets a render
+   * later: while the text still stands where the landing left it, it lands
+   * again with the room there is then.
+   */
+  const shortLandingRef = useRef<{ scrollTopPx: number; again: () => void } | null>(null);
   const applyContentPaddingRef = useRef<(view: EditorView) => void>(() => {});
   applyContentPaddingRef.current = (view: EditorView) => {
     // paddingLeft/the extra half-line of paddingTop are the "infinity grid"
@@ -1940,6 +1948,10 @@ export const CM6Editor = memoWithStableCallbacks(function CM6Editor({
     // reconciliation across that needs to be forced rather than left to
     // whatever unforced schedule it would otherwise settle on.
     view.requestMeasure();
+    const short = shortLandingRef.current;
+    shortLandingRef.current = null;
+    // Less than a row off is still there: the text's end is no whole row, and the scroll is put on one.
+    if (short && Math.abs(view.scrollDOM.scrollTop - short.scrollTopPx) < lineHeightPxRef.current - 0.5) short.again();
     // viewMountGeneration: forces this to re-run whenever the EditorView
     // itself was (re)created, independent of whether any of the pixel
     // values above actually changed -- see viewMountGeneration's own doc
@@ -5690,7 +5702,7 @@ export const CM6Editor = memoWithStableCallbacks(function CM6Editor({
           y: scroller.getBoundingClientRect().top + parseFloat(view.contentDOM.style.paddingTop) + (1.5 * lineHeightPxRef.current),
         }, false);
       },
-      landOnPlaceOffset(offset: number): void {
+      landOnPlaceOffset(offset: number, onLanded?: () => void): void {
         const view = viewRef.current;
         if (!view) return;
         const scroller = view.scrollDOM;
@@ -5699,6 +5711,7 @@ export const CM6Editor = memoWithStableCallbacks(function CM6Editor({
         rubberBand.stop();
         // The height of the text above is an estimate until it has been laid
         // out, which is what landing on it does: go, measure, and look again.
+        let isShort = false;
         for (let pass = 0; pass < LANDING_PASSES; pass += 1) {
           const lineHeightNow = lineHeightPxRef.current;
           const drawn = view.coordsAtPos(position, 1);
@@ -5706,12 +5719,17 @@ export const CM6Editor = memoWithStableCallbacks(function CM6Editor({
             ? (drawn.top + drawn.bottom - lineHeightNow) / 2 - scroller.getBoundingClientRect().top + scroller.scrollTop - parseFloat(view.contentDOM.style.paddingTop)
             : view.lineBlockAt(position).top;
           const maxScrollTopPx = Math.max(0, scroller.scrollHeight - scroller.clientHeight);
-          const target = Math.max(0, Math.min(maxScrollTopPx, (Math.round(topPx / lineHeightNow) - 1) * lineHeightNow));
+          const wanted = Math.max(0, (Math.round(topPx / lineHeightNow) - 1) * lineHeightNow);
+          const target = Math.min(maxScrollTopPx, wanted);
+          isShort = wanted > maxScrollTopPx;
           if (drawn && Math.abs(target - scroller.scrollTop) < 0.5) break;
           scroller.scrollTo({ top: target, behavior: 'auto' });
           view.requestMeasure();
         }
+        const land = adapterRef?.current?.landOnPlaceOffset;
+        shortLandingRef.current = isShort && land ? { scrollTopPx: scroller.scrollTop, again: () => land(offset, onLanded) } : null;
         syncCustomScrollbarRef.current?.({ force: true });
+        onLanded?.();
       },
       resolveHeightForSourceLine(sourceLine: number): number | null {
         const view = viewRef.current;

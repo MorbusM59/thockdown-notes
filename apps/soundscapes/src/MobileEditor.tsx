@@ -24,19 +24,15 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { SidebarFrame } from '@thockdown/interaction/SidebarFrame'
 import { CM6Editor } from '@thockdown/notes/editor/CM6Editor'
 import type { EditorAdapter, EditorBindings, EditorSelectionState } from '@thockdown/notes/editor/EditorContract'
-import type { EditorHost } from '@thockdown/notes/editor/editorHost'
-import { createEditingRules } from '@thockdown/notes/editor/editingRules'
-import { pressKey } from '@thockdown/notes/editor/keyInput'
 import { createUndoHistoryScope } from '@thockdown/notes/editor/UndoHistoryScope'
-import { isTextEntryElement } from '@thockdown/interaction/focusOwnership'
-import { boxesAcross, resolveEditorFontFamily, resolveEditorRuntimeMetrics } from '@thockdown/notes/editor/EditorTypography'
+import { boxesAcross } from '@thockdown/notes/editor/EditorTypography'
 import { offsetOfPlace, placeOfOffset } from '@thockdown/notes/reader/readerPlace'
 import { installSpeedReadingKeys } from '@thockdown/notes/speedReading/speedReadingKeys'
 import { startSpeedReadingSession, type SpeedReadingSession } from '@thockdown/notes/speedReading/speedReadingSession'
 import '@thockdown/notes/editor/editor.css'
 import '@thockdown/notes/speedReading/speedReadingRow.css'
-import { takeComposedCharacters } from './composedCharacters'
-import { editorChanged, installEditorText } from './editorActions'
+import { editorChanged } from './editorActions'
+import { KEY_RULES, KEYS_HOST, useEditorFace, useKeysOnText } from './keysOnText'
 import { editNote, installNotePage, noteCaret, notePlace, readNotes, readNoteText, setNoteCaret, setNotePlace, settleEdits, useNotes, type OpenNote } from './noteStore'
 import { installFingerHold, installTextTaps } from './pageTouch'
 import { watchSpeedReading } from './speedReadingWatch'
@@ -44,27 +40,10 @@ import { watchSpeedReading } from './speedReadingWatch'
 /** How long the text has stood still before the place is remembered, as in the Reader. */
 const PLACE_REST_MS = 250
 
-const HOST: EditorHost = { input: 'keys' }
-
 /** Outlives the tab: a look at the Reader takes no undo away. */
 const UNDO_HISTORY = createUndoHistoryScope()
 
-// The headings Ctrl+T makes, as deep as the desktop's before it has seen one.
-const RULES = createEditingRules({ isEditable: () => true, inlineCache: () => null, lastHeadingLevel: () => 1 })
-
 const caretAt = (offset: number): EditorSelectionState => ({ anchor: offset, focus: offset, start: offset, end: offset, isCollapsed: true })
-
-/** The family once its face is there to be measured; the grid's boxes are cut to its letters. */
-function useLoadedFont(family: string): string | null {
-  const [loaded, setLoaded] = useState<string | null>(null)
-  useEffect(() => {
-    let current = true
-    const done = () => { if (current) setLoaded(family) }
-    document.fonts.load(`400 16px ${family}`).then(done, done)
-    return () => { current = false }
-  }, [family])
-  return loaded
-}
 
 function isOnScreen(pane: HTMLElement | null, selector: string): boolean {
   const box = pane?.querySelector(selector)?.getBoundingClientRect()
@@ -76,16 +55,7 @@ function isOnScreen(pane: HTMLElement | null, selector: string): boolean {
 export default function MobileEditor({ note, dock, caretSizeDeviationPx, onTap }: { note: OpenNote; dock: ReactNode; caretSizeDeviationPx: number; onTap?: () => void }) {
   const { editorFont, speedReading, speedRowWidth } = useNotes()
   const { id, status, fileKey } = note
-  const { style, sizePx, lineHeight, boxPaddingPx } = editorFont
-  const family = resolveEditorFontFamily(style)
-  const loadedFont = useLoadedFont(family)
-  const metrics = useMemo(
-    () => resolveEditorRuntimeMetrics(style, sizePx, lineHeight, boxPaddingPx),
-    // Not read here: a face that has loaded changes what the same settings measure.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [style, sizePx, lineHeight, boxPaddingPx, loadedFont],
-  )
-  const fontReady = loadedFont !== null
+  const { family, metrics, fontReady } = useEditorFace(editorFont)
   const paneRef = useRef<HTMLDivElement | null>(null)
   const adapterRef = useRef<EditorAdapter | null>(null)
   const [scrollbarHost, setScrollbarHost] = useState<HTMLDivElement | null>(null)
@@ -104,8 +74,7 @@ export default function MobileEditor({ note, dock, caretSizeDeviationPx, onTap }
     if (landedAtRef.current === null) adapter.applySnapshot({ viewportLines: { topBoundaryLines: 0, bottomBoundaryLines: 0, scrollTopLines: 0 } })
     caretPlacedRef.current = noteCaret(id) !== null
     if (!caretPlacedRef.current) adapter.applySnapshot({ selection: caretAt(offset), selectionScrollBehavior: 'preserve-scroll' })
-    adapter.landOnPlaceOffset(offset)
-    landedAtRef.current = adapter.readPlaceOffset()
+    adapter.landOnPlaceOffset(offset, () => { landedAtRef.current = adapter.readPlaceOffset() })
     // With the text came its undo history.
     editorChanged()
   }, [id])
@@ -132,7 +101,7 @@ export default function MobileEditor({ note, dock, caretSizeDeviationPx, onTap }
       caretPlacedRef.current = true
       setNoteCaret(id, selection)
     },
-    ...RULES,
+    ...KEY_RULES,
     onTextChange: ({ source, text, previousText, selection, edits }) => {
       if (source !== 'initial-load') {
         editNote(text)
@@ -150,39 +119,7 @@ export default function MobileEditor({ note, dock, caretSizeDeviationPx, onTap }
     },
   }), [id, rememberPlace])
 
-  const readTextElement = () => paneRef.current?.querySelector<HTMLElement>('.editor-text') ?? null
-  /** A connected keyboard is the text's as soon as it shows. */
-  const takeKeyboard = useCallback(() => readTextElement()?.focus({ preventScroll: true }), [])
-
-  // And stays the text's: a button of the dock that was tapped gives it back.
-  useEffect(() => {
-    let frame = 0
-    const onFocusMoved = () => {
-      cancelAnimationFrame(frame)
-      frame = requestAnimationFrame(() => {
-        if (!isTextEntryElement(document.activeElement) && document.activeElement !== readTextElement()) takeKeyboard()
-      })
-    }
-    document.addEventListener('focusin', onFocusMoved)
-    document.addEventListener('focusout', onFocusMoved)
-    return () => {
-      cancelAnimationFrame(frame)
-      document.removeEventListener('focusin', onFocusMoved)
-      document.removeEventListener('focusout', onFocusMoved)
-    }
-  }, [takeKeyboard])
-
-  useEffect(() => takeComposedCharacters((characters) => {
-    const text = readTextElement()
-    if (text && document.activeElement === text) for (const character of characters) pressKey(text, character)
-  }), [])
-
-  // What the dock's editing buttons work on.
-  useEffect(() => installEditorText(() => {
-    const adapter = adapterRef.current
-    const element = readTextElement()
-    return adapter && element ? { adapter, element } : null
-  }), [])
+  const takeKeyboard = useKeysOnText(paneRef, adapterRef, readNoteText)
 
   // A taller dock takes the text's lower rows (the keyboard, controls folded
   // out): a caret that was in them comes up to the last one left, in the same
@@ -323,11 +260,21 @@ export default function MobileEditor({ note, dock, caretSizeDeviationPx, onTap }
       return top !== null && top >= (adapter?.getSnapshot()?.viewport.scrollTopPx ?? 0) - 1
     },
     goToPlace: land,
+    keepView: () => {
+      const adapter = adapterRef.current
+      const offset = landedAtRef.current === null ? null : adapter?.readPlaceOffset() ?? null
+      const selection = adapter?.getSnapshot()?.selection
+      if (offset === null || !selection) return
+      landedAtRef.current = offset
+      // A caret nobody placed goes where a landing does, which this one is not to be.
+      setNoteCaret(id, selection)
+      setNotePlace(id, placeOfOffset(readNoteText(), offset))
+    },
     changePace: (direction) => {
       if (direction === null) sessionRef.current?.endPaceChange()
       else sessionRef.current?.startPaceChange(direction)
     },
-  }), [land, rememberPlace])
+  }), [id, land, rememberPlace])
 
   return (
     <SidebarFrame panelMode={false} dock={dock} scrollbar={<div ref={setScrollbarHost} className="mobile-editor-scrollbar" />}>
@@ -336,7 +283,7 @@ export default function MobileEditor({ note, dock, caretSizeDeviationPx, onTap }
           <div className="markdown-editor-texture" />
           {status === 'ready' ? (
             <CM6Editor
-              host={HOST}
+              host={KEYS_HOST}
               bindings={bindings}
               adapterRef={adapterRef}
               onTextShown={takeKeyboard}

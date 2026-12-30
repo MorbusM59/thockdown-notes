@@ -1,6 +1,6 @@
 /**
  * WHAT THE DOCK DOES TO THE TEXT IN THE EDITOR, and what its buttons show of
- * it: the Editor (MobileEditor.tsx) installs its text here while it is on
+ * it: the text typed into by keys (keysOnText.ts) is installed here while it is on
  * screen, and the dock (NotesTab.tsx) works on whatever is installed.
  *
  * Undo and redo are the keyboard's own keys, pressed on the text, and the
@@ -23,6 +23,8 @@ import { showNotesNotice } from './noteStore'
 export interface EditorText {
   readonly adapter: EditorAdapter
   readonly element: HTMLElement
+  /** Its characters, without asking the editor. */
+  readonly read: () => string
 }
 
 export interface EditorActionsState {
@@ -102,6 +104,9 @@ export function useSelectionFormats(): SelectionFormats | null {
   }, [])
   return useSyncExternalStore(subscribe, () => formats)
 }
+
+/** The characters of the text on screen. */
+export const readTextOnScreen = (): string => readText()?.read() ?? ''
 
 /** The text with the keyboard, which a tapped button has just taken: only the text that has it copies. */
 function focusedText(): EditorText | null {

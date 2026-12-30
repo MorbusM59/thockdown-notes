@@ -90,8 +90,9 @@ import { lookTextureRequests, useLookTextures } from '@thockdown/look/textures/u
 import { InfoDock, DockInfoButton } from '@thockdown/visualizer/soundkeeper/InfoDock'
 import { DashboardHelp } from './DashboardHelp'
 import { KeyboardDock } from './thumbKeyboard/KeyboardDock'
+import { KeyboardSettings } from './thumbKeyboard/KeyboardSettings'
 import { EditorDock, NoteContents, NotesHelp, NotesList, NotesListDock, ReaderDock, type NoteDockProps } from './NotesTab'
-import { hasChapters, leaveNote, refreshNotes, reloadOpenNote, saveOpenNote, setKeyboardShown, setSpeedReading, useNotes } from './noteStore'
+import { hasChapters, keepNoteView, leaveNote, refreshNotes, reloadOpenNote, saveOpenNote, setKeyboardShown, setSpeedReading, useNotes } from './noteStore'
 import { useInfoTarget } from '@thockdown/visualizer/soundkeeper/infoTarget'
 import { DashboardDock, type PlayPresetRow, DashboardSets, DashboardSoundscapes, DockInfoRow, CountdownDock } from '@thockdown/visualizer/soundkeeper/Dashboard'
 import type { DockChoice } from '@thockdown/visualizer/soundkeeper/dockPieces'
@@ -315,7 +316,18 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
   // The open note's contents take the place of its text.
   const [contentsOpen, setContentsOpen] = useState(false)
   if (contentsOpen && !(openedNote && hasChapters(openedNote))) setContentsOpen(false)
-  const shownNote = notesShown && !infoOpen && !contentsOpen ? openedNote : null
+  const noteUp = notesShown && !infoOpen && !contentsOpen ? openedNote : null
+  // The thumb keyboard in place of the Editor's dock, with its text above it.
+  const typing = keyboardShown && noteUp !== null && noteTab === 'editor' && !speedReading
+  // Its settings are a page in the note's place, with a strip to type in left above the keyboard.
+  const [keyboardSettingsOpen, setKeyboardSettingsOpen] = useState(false)
+  if (keyboardSettingsOpen && !typing) setKeyboardSettingsOpen(false)
+  const keyboardSettings = keyboardSettingsOpen && typing
+  const toggleKeyboardSettings = () => {
+    if (!keyboardSettingsOpen) keepNoteView()
+    setKeyboardSettingsOpen(!keyboardSettingsOpen)
+  }
+  const shownNote = keyboardSettings ? null : noteUp
   // What is read rather than edited: the note in the Reader, and in the Editor while it is speed read there.
   const readNote = noteTab === 'notes' || speedReading ? shownNote : null
   const [readerFontOpen, setReaderFontOpen] = useState(false)
@@ -323,14 +335,11 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
   // The Editor's text formats fold out in the same place, one or the other.
   const [formatsOpen, setFormatsOpen] = useState(false)
   if (formatsOpen && (openedNote === null || readerFontOpen || speedReading)) setFormatsOpen(false)
-  // The thumb keyboard in place of the Editor's dock, with its text above it. What was folded out of the dock is folded in.
-  const typing = keyboardShown && shownNote !== null && noteTab === 'editor' && !speedReading
+  // What was folded out of the dock is folded in under the keyboard.
   if (typing && (readerFontOpen || formatsOpen)) {
     setReaderFontOpen(false)
     setFormatsOpen(false)
   }
-  const [keyboardSettingsOpen, setKeyboardSettingsOpen] = useState(false)
-  if (keyboardSettingsOpen && !typing) setKeyboardSettingsOpen(false)
   // An open note read full screen, until it is closed; what takes the place
   // of its text (the contents, the help) has the tabs and the dock back
   // meanwhile. There, the dock is up only while a tap has it shown.
@@ -1112,7 +1121,7 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
                     />
                   )
                   : notesShown ? (openedNote === null ? <NotesListDock info={infoOpen} onInfo={toggleInfo} onNewNote={() => selectTab('editor')} />
-                    : typing ? <KeyboardDock shown={!display.visualizer} settingsOpen={keyboardSettingsOpen} onSettingsToggle={() => setKeyboardSettingsOpen(!keyboardSettingsOpen)} />
+                    : typing ? <KeyboardDock shown={!display.visualizer} settingsOpen={keyboardSettingsOpen} onSettingsToggle={toggleKeyboardSettings} />
                     : noteTab === 'editor' && !speedReading ? <EditorDock {...noteDock} formatsOpen={formatsOpen} onFormatsToggle={() => { setReaderFontOpen(false); setFormatsOpen(!formatsOpen) }} />
                     : <ReaderDock {...noteDock} mode={noteTab ?? 'notes'} onModeSwitch={() => selectTab(noteTab === 'editor' ? 'notes' : 'editor')} fullScreen={wantsReaderFull} onFullScreenToggle={toggleReaderFull} />)
                   : tab === 'visualizer' ? <PresetDock kind={VISUALIZER_PRESET_KIND} list={visualizerState.presets} onChange={setVisualizerPresets} pickKind="visualizer" resetTo={NEUTRAL_VISUALIZER_PRESET} trailing={<DockInfoButton active={false} onToggle={toggleInfo} />} />
@@ -1175,7 +1184,7 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
               >
               <div className="options-content sidebar-options-content mobile-tab-content">
                 {dashboardHelp ? <DashboardHelp layoutFace={layoutFace} stageFace={stageFace} playMode={playMode} /> : null}
-                {noteTab ? (notesHelp ? <NotesHelp mode={noteTab} /> : contentsOpen ? <NoteContents onPick={() => setContentsOpen(false)} /> : <NotesList scrollerRef={pageScrollerRef} />) : null}
+                {noteTab ? (notesHelp ? <NotesHelp mode={noteTab} /> : keyboardSettings ? <KeyboardSettings /> : contentsOpen ? <NoteContents onPick={() => setContentsOpen(false)} /> : <NotesList scrollerRef={pageScrollerRef} />) : null}
                 {tab === 'dashboard' && !infoOpen && !editingTags && dashboardPage === 'songs' ? (
                   <PoolSongList
                     covered={display.visualizer}

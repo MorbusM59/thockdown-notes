@@ -275,9 +275,11 @@ export interface EditorAdapter {
    * top. `landOnPlaceOffset` is the way back, at once and without animation:
    * it puts the row `offset` is on there. By offset rather than by line,
    * because on a narrow screen one paragraph can be longer than the page.
+   * `onLanded` is called once it stands there, and once more if it was too
+   * near the text's end for the room there was and lands again as that grows.
    */
   readPlaceOffset(): number | null;
-  landOnPlaceOffset(offset: number): void;
+  landOnPlaceOffset(offset: number, onLanded?: () => void): void;
   // Where the caret currently sits across the *visual* (wrapped) row it's
   // on: 0 at the row's start, 1 at its last column before an automatic
   // line-wrap (or the logical line end, whichever comes first). Backs the

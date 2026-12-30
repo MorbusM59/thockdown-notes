@@ -1,16 +1,16 @@
 /**
- * THE THUMB KEYBOARD'S SETTINGS, folded out above it: its shape, what its keys
+ * THE THUMB KEYBOARD'S SETTINGS, a page in the note's place: its shape, what its keys
  * sound like (the desktop's Keystroke Sounds, from packages/keystrokes) and
- * what they feel like. The keyboard stays below to try each change on.
+ * what they feel like. The keyboard stays below, with a strip to type in
+ * (TypingStrip.tsx), to try each change on.
  */
-import { useEffect, useRef, useSyncExternalStore } from 'react'
+import { useEffect, useSyncExternalStore } from 'react'
 import { AccordionGroup, AccordionSection } from '@thockdown/interaction/AccordionSection'
 import { CompactScrollbarSlider } from '@thockdown/interaction/CompactScrollbarSlider'
 import { closeIconPick, readIconPick, subscribeIconPick } from '@thockdown/interaction/iconPicker/iconPick'
 import { OptionsSliderRows } from '@thockdown/interaction/OptionsSliderRows'
 import { activePreset, editActivePreset } from '@thockdown/interaction/presetList'
 import { PresetDock, PresetGrid, PresetIconPicker } from '@thockdown/interaction/PresetListControls'
-import { installTouchScroll } from '@thockdown/interaction/touchScroll'
 import { KeystrokeChannelOptions } from '@thockdown/keystrokes/KeystrokeChannelOptions'
 import { KeystrokeMixOptions } from '@thockdown/keystrokes/KeystrokeMixOptions'
 import { KEYSTROKE_SOUND_KIND, NEUTRAL_KEYSTROKE_SOUND, type KeystrokeSoundPreferences, type KeystrokeSoundSettings } from '@thockdown/keystrokes/keystrokeSounds'
@@ -120,18 +120,14 @@ function HapticOptions() {
 export function KeyboardSettings() {
   const { keystrokeSounds } = useNotes()
   const sound = activePreset(KEYSTROKE_SOUND_KIND, keystrokeSounds).settings
-  const foldRef = useRef<HTMLDivElement | null>(null)
-  useEffect(() => (foldRef.current ? installTouchScroll(foldRef.current) : undefined), [])
   const edit = (change: Partial<KeystrokeSoundSettings>) => setKeystrokeSounds(editActivePreset(KEYSTROKE_SOUND_KIND, keystrokeSounds, { ...sound, ...change }))
   return (
-    <div ref={foldRef} className="mobile-keyboard-settings">
-      <AccordionGroup>
-        <AccordionSection ariaLabel="Shape" heading="Shape" iconClass="fa-keyboard" defaultOpen><ShapeSliders /></AccordionSection>
-        <AccordionSection ariaLabel="Keystroke Sounds" heading="Keystroke Sounds" iconClass="fa-volume-high" onOpenChange={(open) => { if (!open) closeIconPick() }}><SoundPresets /></AccordionSection>
-        <AccordionSection ariaLabel="Channels" heading="Channels" iconClass="fa-layer-group"><KeystrokeChannelOptions settings={sound} onChange={(channels) => edit({ channels })} /></AccordionSection>
-        <AccordionSection ariaLabel="Mix" heading="Mix" iconClass="fa-sliders"><KeystrokeMixOptions settings={sound} onChange={edit} /></AccordionSection>
-        <AccordionSection ariaLabel="Haptic Feedback" heading="Haptic Feedback" iconClass="fa-hand-pointer"><HapticOptions /></AccordionSection>
-      </AccordionGroup>
-    </div>
+    <AccordionGroup>
+      <AccordionSection ariaLabel="Shape" heading="Shape" iconClass="fa-keyboard" defaultOpen><ShapeSliders /></AccordionSection>
+      <AccordionSection ariaLabel="Keystroke Sounds" heading="Keystroke Sounds" iconClass="fa-volume-high" onOpenChange={(open) => { if (!open) closeIconPick() }}><SoundPresets /></AccordionSection>
+      <AccordionSection ariaLabel="Channels" heading="Channels" iconClass="fa-layer-group"><KeystrokeChannelOptions settings={sound} onChange={(channels) => edit({ channels })} /></AccordionSection>
+      <AccordionSection ariaLabel="Mix" heading="Mix" iconClass="fa-sliders"><KeystrokeMixOptions settings={sound} onChange={edit} /></AccordionSection>
+      <AccordionSection ariaLabel="Haptic Feedback" heading="Haptic Feedback" iconClass="fa-hand-pointer"><HapticOptions /></AccordionSection>
+    </AccordionGroup>
   )
 }

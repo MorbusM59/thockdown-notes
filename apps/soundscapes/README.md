@@ -391,8 +391,16 @@ connected keyboard switches between them.
   later; `KeyboardDock.tsx` ties it to the Editor. Every key has a radius of
   its own, though all are one size so far. A dock that grows brings a caret it
   would cover up above it (`MobileEditor.tsx`).
+- SETTINGS THAT OUTGROW A DOCK are a page: they take the note's place in the
+  ordinary page, with its scrollbar and its folds, as the keyboard's do
+  (`KeyboardSettings.tsx`, shown by `MobileSoundscapeApp.tsx`). A page to be
+  tried by typing puts the TYPING STRIP (`TypingStrip.tsx`) into its dock above
+  the keyboard: the Editor's own editor over a text that starts empty and is
+  kept nowhere. The note's editor is taken down meanwhile, so its place is made
+  exactly what was on screen first (`keepNoteView`), and it comes back there.
+  Whichever of the two is up has the keys (`keysOnText.ts`).
 - ITS KEYS' SOUND AND FEEL (`src/thumbKeyboard/keyFeedback.ts`), set in the
-  keyboard's own settings (`KeyboardSettings.tsx`). The sounds are the desktop's
+  keyboard's own settings. The sounds are the desktop's
   Keystroke Sounds, whole (`packages/keystrokes`: presets, channels, mix, and the
   `TypingSoundManager`, which works out each press's VOICE). What plays a voice is
   a port (`keystrokeOutput.ts`): a browser plays it by Web Audio, the phone by an

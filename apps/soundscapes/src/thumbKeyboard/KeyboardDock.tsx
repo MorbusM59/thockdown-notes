@@ -2,21 +2,22 @@
  * THE EDITOR'S DOCK AS A KEYBOARD, in place of its buttons (NotesTab.tsx's
  * EditorDock): the thumb keyboard over the whole width, typing into the note
  * by the door a connected keyboard uses (editorActions.ts's `typeKey`), and
- * its settings, folded out above it.
+ * while its settings have the note's place (KeyboardSettings.tsx) into the
+ * typing strip.
  */
-import { paste, typeKey, undo, useEditorActions } from '../editorActions'
+import { paste, readTextOnScreen, typeKey, undo, useEditorActions } from '../editorActions'
 import { NotesNotice } from '../NotesTab'
-import { readNoteText, setKeyboardShown, useNotes } from '../noteStore'
-import { KeyboardSettings } from './KeyboardSettings'
+import { setKeyboardShown, useNotes } from '../noteStore'
+import { TypingStrip } from '../TypingStrip'
 import { pressFeedback, useKeyFeedback } from './keyFeedback'
 import { ThumbKeyboard, type KeyPress } from './ThumbKeyboard'
 
 const press = (pressed: KeyPress) => {
   if (pressed.isRepeat) {
     // Backspace held on is heard for as long as there is something to delete.
-    const { length } = readNoteText()
+    const { length } = readTextOnScreen()
     typeKey('Backspace')
-    if (readNoteText().length !== length) pressFeedback(pressed)
+    if (readTextOnScreen().length !== length) pressFeedback(pressed)
     return
   }
   // Heard before the note takes the key in, which can cost a moment.
@@ -38,7 +39,7 @@ export function KeyboardDock({ shown, settingsOpen, onSettingsToggle }: Keyboard
   return (
     <div className="mobile-keyboard-dock">
       <NotesNotice />
-      {settingsOpen ? <KeyboardSettings /> : null}
+      {settingsOpen ? <TypingStrip /> : null}
       <ThumbKeyboard
         shape={keyboardShape}
         onPress={press}
