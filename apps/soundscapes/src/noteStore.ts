@@ -63,6 +63,8 @@ export interface NotesState {
   speedReading: boolean
   /** The most boxes speed reading's row in the Editor is wide (`SpeedReadingSettings.rowWidth`). */
   speedRowWidth: number
+  /** How many boxes there is room for in that row, as the Editor last measured it. */
+  speedRowRoom: number
   /** Whether the Editor's dock is the thumb keyboard rather than its buttons, and the keyboard's shape. */
   keyboardShown: boolean
   keyboardShape: KeyboardShape
@@ -133,6 +135,7 @@ let state: NotesState = {
   pageEdges: null,
   speedReading: false,
   speedRowWidth: getSpeedReadingSettings().rowWidth,
+  speedRowRoom: Number.POSITIVE_INFINITY,
   keyboardShown: load(KEYBOARD_SHOWN_KEY) === true,
   keyboardShape: sanitizeKeyboardShape(load(KEYBOARD_SHAPE_KEY)),
   slantedLetters: load(SLANTED_LETTERS_KEY) !== false,
@@ -751,6 +754,10 @@ export const setSpeedReading = (speedReading: boolean): void => publish({ speedR
 export function setSpeedRowWidth(speedRowWidth: number): void {
   commitSpeedReadingSettings({ ...getSpeedReadingSettings(), rowWidth: speedRowWidth })
   publish({ speedRowWidth })
+}
+
+export function setSpeedRowRoom(speedRowRoom: number): void {
+  if (speedRowRoom !== state.speedRowRoom) publish({ speedRowRoom })
 }
 
 export const changePace = (direction: 1 | -1 | null): void => page?.changePace?.(direction)

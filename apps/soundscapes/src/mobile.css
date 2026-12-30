@@ -700,6 +700,10 @@ html[data-beat-pane] .visualizer-page > .editor-beat-pane.has-grid {
   margin-bottom: var(--spacing-regular);
 }
 
+.mobile-speed-reading-row-width {
+  margin-bottom: var(--spacing-regular);
+}
+
 .mobile-reader-dock-row {
   --dock-chip: calc((100cqw - (11 * var(--toolbar-options-gap))) / 12);
   display:               grid;

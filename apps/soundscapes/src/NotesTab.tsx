@@ -7,6 +7,7 @@
 import { Fragment, memo, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type RefObject } from 'react'
 import { AccordionCount, AccordionGroup, AccordionSection } from '@thockdown/interaction/AccordionSection'
 import { NameField } from '@thockdown/interaction/DockEntryRow'
+import { CompactScrollbarSlider } from '@thockdown/interaction/CompactScrollbarSlider'
 import { FontControls } from '@thockdown/interaction/FontControls'
 import { onPressLeave } from '@thockdown/interaction/holdTiming'
 import { TapHoldButton } from '@thockdown/interaction/TapHoldButton'
@@ -293,6 +294,7 @@ export function ReaderDock({ mode, onModeSwitch, fullScreen, onFullScreenToggle,
     <div className="mobile-reader-dock">
       <NotesNotice />
       {!fontOpen ? null : mode === 'editor' ? <EditorFontControls /> : <div className="mobile-reader-font"><FontControls {...readerFontControls(font, setReaderFont, DEFAULT_READER_FONT.sizePx)} /></div>}
+      {speedReading && mode === 'editor' ? <RowWidthSlider /> : null}
       <div className="mobile-reader-dock-row">
         <DockButton className="mobile-reader-font-button" label={mode === 'editor' ? 'Editor font' : 'Reader font'} icon="fa-font" active={fontOpen} onTap={onFontToggle} />
         {speedReading ? <PaceReadout mode={mode} /> : <NoteName key={found?.note.id} title={found?.note.title ?? ''} contentsOpen={contentsOpen} onContentsToggle={onContentsToggle} />}
@@ -340,23 +342,28 @@ function FormatButtons() {
   )
 }
 
-/** The Editor's font, and how many of its boxes speed reading's row is wide. */
 function EditorFontControls() {
-  const { editorFont, speedRowWidth } = useNotes()
-  const controls = editorFontControls(editorFont, setEditorFont, DEFAULT_EDITOR_FONT.sizePx)
+  const { editorFont } = useNotes()
+  return <div className="mobile-reader-font"><FontControls {...editorFontControls(editorFont, setEditorFont, DEFAULT_EDITOR_FONT.sizePx)} /></div>
+}
+
+/** How many boxes the row of words is wide, up to what the screen has room for. */
+function RowWidthSlider() {
+  const { speedRowWidth, speedRowRoom } = useNotes()
+  const max = Math.max(SPEED_READING_ROW_WIDTH_MIN + 1, Math.min(SPEED_READING_ROW_WIDTH_MAX, speedRowRoom))
   return (
-    <div className="mobile-reader-font">
-      <FontControls {...controls} sliders={[...controls.sliders, {
-        id: 'speed-reading-row-width',
-        min: SPEED_READING_ROW_WIDTH_MIN,
-        max: SPEED_READING_ROW_WIDTH_MAX,
-        step: 1,
-        value: speedRowWidth,
-        trackLabel: 'row',
-        ariaLabel: 'Width of the speed reading row in boxes',
-        defaultValue: DEFAULT_SPEED_READING_SETTINGS.rowWidth,
-        onCommit: (value) => setSpeedRowWidth(Math.round(value)),
-      }]} />
+    <div className="typography-sliders mobile-speed-reading-row-width">
+      <CompactScrollbarSlider
+        id="speed-reading-row-width"
+        min={SPEED_READING_ROW_WIDTH_MIN}
+        max={max}
+        step={1}
+        value={Math.min(speedRowWidth, max)}
+        trackLabel="row width"
+        ariaLabel="Width of the speed reading row in boxes"
+        defaultValue={Math.min(DEFAULT_SPEED_READING_SETTINGS.rowWidth, max)}
+        onCommit={(value) => setSpeedRowWidth(Math.round(value))}
+      />
     </div>
   )
 }
@@ -419,7 +426,7 @@ export function NotesHelp({ mode }: { mode: NoteTab }) {
       ['fa-hand-pointer', 'Selecting', '***Hold:*** Selects the word under your finger. Hold on it again for more: the clause, the sentence, the line, the paragraph; in a table, the cell, the row, the table. ***Hold, then drag:*** Selects from that word to your finger, and scrolls at the top and bottom edge. ***Tap:*** Lets go of the selection.'],
       ['fa-scissors', 'Editing', 'The row under the note\'s name undoes, redoes, cuts, copies and pastes. What has nothing to do right now is dimmed.'],
       ['fa-paragraph', 'Text formats', '***Tap:*** Shows the formats: bold, headings, lists, a table and more. Each works on the selection, or where the caret is. A format the caret is in is pressed in, and undo takes any of them back.'],
-      ['fa-font', 'Editor font', '***Tap:*** Shows the fonts of the Editor, their size, the width (x-box) and height (y-box) of the boxes, and how many boxes the row of speed reading is wide (row), as far as the screen has room. The Notes tab keeps its own font.'],
+      ['fa-font', 'Editor font', '***Tap:*** Shows the fonts of the Editor, their size, and the width (x-box) and height (y-box) of the boxes. The Notes tab keeps its own font.'],
     ]} />
   )
   const reading = (
@@ -429,7 +436,7 @@ export function NotesHelp({ mode }: { mode: NoteTab }) {
       ['fa-chevron-left', 'Previous and next', '***Tap:*** Opens the note before or after this one in its folder. ***Hold:*** Goes to the next chapter, or back to the start of this one, and from there to the one before.'],
       ['fa-book-open', 'Page by page', '***Tap:*** Shows the note a page at a time instead of scrolling it. Previous and next then turn the pages. So does a swipe to the side, or a tap on the left or right third of the text; a hold there moves by chapter. The scrollbar still works.'],
       ['fa-book-open-reader', 'Speed reading', '***Tap:*** The text glides up at your words per minute, which take the place of the chapter, with the time left at that pace. A finger on the text stops it for as long as it stays, and can move the text meanwhile. The screen stays on. The back gesture or another tap here ends it where you got to. In the Editor it shows the words in boxes instead.'],
-      ['fa-ellipsis', 'Words in boxes', 'In place of page by page while speed reading. ***Tap:*** Goes on in the Editor, a few words at a time in one row of its boxes, at a pace of its own; another tap goes back to the gliding page. A finger held on the text reads on for as long as it stays. A tap shows the next words, one on the left third the words before. When it ends you are in the Editor, with the caret after the last words.'],
+      ['fa-ellipsis', 'Words in boxes', 'In place of page by page while speed reading. ***Tap:*** Goes on in the Editor, a few words at a time in one row of its boxes, at a pace of its own; another tap goes back to the gliding page. A finger held on the text reads on for as long as it stays. A tap shows the next words, one on the left third the words before. The slider above the buttons sets how many boxes the row is wide, as far as the screen has room. When it ends you are in the Editor, with the caret after the last words.'],
       ['fa-plus-minus', 'Slower and faster', 'In place of previous and next while speed reading. ***Tap:*** 5 words per minute. ***Hold:*** Goes on changing.'],
       ['fa-keyboard', 'Speed reading keys', 'On a connected keyboard. ***Space or down:*** Held, stops the gliding page, or reads on in the boxes. ***Up:*** The words before. ***Left / right:*** Slower, faster. ***Escape:*** The other way of the two, reading on.'],
       ['fa-expand', 'Full screen', '***Tap:*** Gives the text the whole screen. There, a tap in the middle of the text shows this dock, and another hides it. The back gesture leaves full screen; while speed reading it shows the dock first.'],

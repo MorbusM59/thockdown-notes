@@ -1755,7 +1755,7 @@ export const CM6Editor = memoWithStableCallbacks(function CM6Editor({
   // half, so rounding costs nothing and keeps every grid line equally crisp.
   const halfCellWidthPx = Math.round(cellWidthPx / 2);
   const halfLineHeightPx = Math.round(lineHeightPx / 2);
-  // .editor-text's own glyph-centering `transform: translateX(...)`
+  // .editor-text's own glyph-centering `translate`
   // (index.css) shifts the ENTIRE rendered contentDOM box right by exactly
   // this amount -- same formula, same two inputs, so this always matches
   // the CSS calc() exactly, not an approximation of it. A transform shifts
@@ -5925,7 +5925,7 @@ export const CM6Editor = memoWithStableCallbacks(function CM6Editor({
         overflow: 'clip',
         cursor: (isDraggingTop || isDraggingBottom) ? 'ns-resize' : 'auto',
         // The SOURCE OF TRUTH for .editor-text's grid-alignment CSS (the
-        // letter-spacing + translateX trick in index.css that pads/centers
+        // letter-spacing + translate trick in index.css that pads/centers
         // each glyph to exactly cellWidthPx, and the font-family/size/
         // line-height .editor-text itself reads via var()) -- ported from
         // Editor.tsx's own "Editor Container Base" div, which sets these

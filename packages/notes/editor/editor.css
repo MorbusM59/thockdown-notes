@@ -218,8 +218,10 @@
 
   /* CENTER THE GLYPHS: Shifts the entire text layer halfway across the remaining letter-spacing space.
      Adjust the -1px vertically if the font baseline feels slightly too high or low!
-     Zero overhead: performed entirely by the browser renderer on the container. */
-    transform: translateX(calc(((var(--editor-cell-width) - var(--editor-glyph-width)) / 2)));
+     Zero overhead: performed entirely by the browser renderer on the container.
+     `translate`, not `transform`: CodeMirror sets the transform of everything in
+     its scroller, by a stronger rule, and the two properties add up. */
+  translate: calc((var(--editor-cell-width) - var(--editor-glyph-width)) / 2);
   
   font-variant-ligatures: none;
   font-variant-numeric: tabular-nums;

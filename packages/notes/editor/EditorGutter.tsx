@@ -123,7 +123,7 @@ export function EditorGutter({
 
 /**
  * The numbers are smaller than the text, but still one per box of the same
- * grid: the letter-spacing and translateX that center .editor-text's glyphs
+ * grid: the letter-spacing and translate that center .editor-text's glyphs
  * (index.css) worked out again from this smaller font's own glyph width. The
  * line-height is a whole row's, so the smaller glyph is centered vertically
  * too.
@@ -151,7 +151,7 @@ function LineNumbers({ rows, leftPx, widthPx, lineHeightPx, cellWidthPx, fontFam
         opacity: 'var(--line-number-opacity)',
         fontSize: `${numberFontSizePx}px`,
         letterSpacing: `${letterSpacingPx}px`,
-        transform: `translateX(${letterSpacingPx / 2}px)`,
+        translate: `${letterSpacingPx / 2}px`,
       }}
     >
       {row.line}

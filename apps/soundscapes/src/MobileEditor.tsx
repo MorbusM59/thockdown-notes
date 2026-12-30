@@ -33,7 +33,7 @@ import '@thockdown/notes/editor/editor.css'
 import '@thockdown/notes/speedReading/speedReadingRow.css'
 import { editorChanged } from './editorActions'
 import { KEY_RULES, KEYS_HOST, useEditorFace, useKeysOnText } from './keysOnText'
-import { editNote, installNotePage, noteCaret, notePlace, readNotes, readNoteText, setNoteCaret, setNotePlace, settleEdits, useNotes, type OpenNote } from './noteStore'
+import { editNote, installNotePage, noteCaret, notePlace, readNotes, readNoteText, setNoteCaret, setNotePlace, setSpeedRowRoom, settleEdits, useNotes, type OpenNote } from './noteStore'
 import { installFingerHold, installTextTaps } from './pageTouch'
 import { watchSpeedReading } from './speedReadingWatch'
 
@@ -234,7 +234,11 @@ export default function MobileEditor({ note, dock, caretSizeDeviationPx, onTap }
   useEffect(() => {
     const pane = paneRef.current
     if (!speedReading || !pane) return undefined
-    const observer = new ResizeObserver(() => sessionRef.current?.refit(roomInRow()))
+    const observer = new ResizeObserver(() => {
+      const room = roomInRow()
+      setSpeedRowRoom(room)
+      sessionRef.current?.refit(room)
+    })
     observer.observe(pane)
     return () => observer.disconnect()
   }, [speedReading, roomInRow, speedRowWidth])

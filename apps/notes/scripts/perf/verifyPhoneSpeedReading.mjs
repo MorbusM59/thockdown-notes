@@ -162,15 +162,19 @@ await runPhoneNotesCheck(5393, async ({ page, check, settle, shot, button, start
   grid = await boxes()
   check('larger letters leave it as wide as the screen has room for, and the words fit it', grid.row.width < 24 && grid.row.width > grid.across - 2 && grid.text.letters <= Math.round(grid.row.width) && stopped.startsWith((await row.textContent()).split(' ')[0]), JSON.stringify(grid))
   await setFont({ sizePx: 16, boxPaddingPx: 1 })
-  await button('Editor font').tap()
   await settle(500)
+  const slider = page.locator('[role=slider][aria-label="Width of the speed reading row in boxes"]')
+  const track = await slider.boundingBox()
+  await page.touchscreen.tap(track.x + track.width - 3, track.y + (track.height / 2))
+  await settle(600)
+  grid = await boxes()
+  check('its slider goes as far as the screen has room', grid.row.width > 24 && grid.row.width > grid.across - 2, JSON.stringify(grid))
   await shot('24-row-width')
   await page.evaluate(async () => (await import('/src/noteStore.ts')).setSpeedRowWidth(12))
   await settle(400)
   grid = await boxes()
   check('its width is the reader\'s', Math.abs(grid.row.width - 12) < 0.01 && grid.text.letters <= 12, JSON.stringify(grid))
   await page.evaluate(async () => (await import('/src/noteStore.ts')).setSpeedRowWidth(24))
-  await button('Editor font').tap()
   await settle(400)
 
   // A connected keyboard, which must not reach the note behind the words.
@@ -197,7 +201,10 @@ await runPhoneNotesCheck(5393, async ({ page, check, settle, shot, button, start
     return [...pane.querySelectorAll('p, h1, h2, h3')].filter((block) => { const rect = block.getBoundingClientRect(); return rect.bottom > top - 20 && rect.top < top + 130 }).map((block) => block.textContent).join(' ')
   })
   check('the page glides on where the words got to', landed.replace(/\s+/g, ' ').includes(words) && await drift() > 3, `"${words}" in "${landed}"`)
-  const glided = (await topText()).text
+  const glided = await scroller.evaluate((pane) => {
+    const top = pane.getBoundingClientRect().top + 40
+    return [...pane.querySelectorAll('p, h1, h2, h3')].find((block) => block.getBoundingClientRect().bottom > top).textContent.slice(0, 30)
+  })
   await tab('Editor').tap()
   await row.waitFor()
   await settle(700)
