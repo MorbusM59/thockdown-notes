@@ -389,6 +389,11 @@ const ProgrammaticHydrationAnnotation = Annotation.define<true>();
 // An edit made to the note by a control rather than by typing (`applyEdit`).
 const REWRITE_USER_EVENT = 'input.rewrite';
 
+// A change to what was just typed (`amendTyping`). The name is CodeMirror's for
+// a composition, the one event its history joins to the step before it whatever
+// time has passed.
+const AMEND_USER_EVENT = 'input.type.compose';
+
 // Tags a change another view of the same note made, applied here through
 // `applyExternalChange` (editorSection/noteDocumentStore.ts). Reported as
 // `source: 'remote'`: not typed here, so it plays no sound, queues no save
@@ -5781,6 +5786,14 @@ export const CM6Editor = memoWithStableCallbacks(function CM6Editor({
           userEvent: REWRITE_USER_EVENT,
           annotations: isolateHistory.of('full'),
         });
+        return true;
+      },
+      amendTyping(changes, expectedText) {
+        const view = viewRef.current;
+        if (!view || view.state.readOnly) return false;
+        if (previousTextRef.current !== expectedText) return false;
+        const amended = view.state.changes([...changes]);
+        view.dispatch({ changes: amended, selection: view.state.selection.map(amended, 1), userEvent: AMEND_USER_EVENT });
         return true;
       },
       readUndoDepths() {

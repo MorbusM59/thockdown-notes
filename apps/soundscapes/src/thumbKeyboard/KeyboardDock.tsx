@@ -5,24 +5,37 @@
  * while its settings have the note's place (KeyboardSettings.tsx) into the
  * typing strip.
  */
-import { paste, readTextOnScreen, typeKey, undo, useEditorActions } from '../editorActions'
+import { paste, readTextOnScreen, typeKey, typeLetter, undo, useEditorActions } from '../editorActions'
 import { NotesNotice } from '../NotesTab'
-import { setKeyboardShown, useNotes } from '../noteStore'
+import { hapticTap } from '../haptics'
+import { pickAccent, readNotes, setKeyboardShown, useNotes } from '../noteStore'
 import { TypingStrip } from '../TypingStrip'
 import { pressFeedback, useKeyFeedback } from './keyFeedback'
-import { ThumbKeyboard, type KeyPress } from './ThumbKeyboard'
+import { ThumbKeyboard, type KeyPress, type TypedKey } from './ThumbKeyboard'
 
-const press = (pressed: KeyPress) => {
+const press = (pressed: KeyPress): TypedKey | null => {
   if (pressed.isRepeat) {
     // Backspace held on is heard for as long as there is something to delete.
     const { length } = readTextOnScreen()
     typeKey('Backspace')
     if (readTextOnScreen().length !== length) pressFeedback(pressed)
-    return
+    return null
   }
   // Heard before the note takes the key in, which can cost a moment.
   pressFeedback(pressed)
-  if (pressed.key !== null) typeKey(pressed.key)
+  if (pressed.key === null) return null
+  if (pressed.key.length > 1 || pressed.key === ' ') {
+    typeKey(pressed.key)
+    return null
+  }
+  const letter = typeLetter(pressed.key)
+  return letter && {
+    ...letter,
+    // Felt, since the thumb is on what would show it.
+    amend: (to) => {
+      if (letter.amend(to) && to.kind !== 'as typed') hapticTap(readNotes().haptics)
+    },
+  }
 }
 
 interface KeyboardDockProps {
@@ -33,7 +46,7 @@ interface KeyboardDockProps {
 }
 
 export function KeyboardDock({ shown, settingsOpen, onSettingsToggle }: KeyboardDockProps) {
-  const { keyboardShape, slantedLetters, keyTouchShown } = useNotes()
+  const { keyboardShape, slantedLetters, keyTouchShown, pickedAccents } = useNotes()
   const { canUndo } = useEditorActions()
   const takeKeys = useKeyFeedback(shown)
   return (
@@ -44,6 +57,8 @@ export function KeyboardDock({ shown, settingsOpen, onSettingsToggle }: Keyboard
         shape={keyboardShape}
         slantedLetters={slantedLetters}
         showsTouch={keyTouchShown}
+        pickedAccents={pickedAccents}
+        onAccentPicked={pickAccent}
         onPress={press}
         onKeys={takeKeys}
         tools={[

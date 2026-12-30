@@ -1,6 +1,8 @@
 package com.thockdown.soundscapes;
 
 import android.os.VibrationEffect;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.atomic.AtomicReferenceArray;
 
 /**
@@ -18,12 +20,15 @@ final class ThumbBoard {
         final double stretch;
         /** How far from its middle it takes a touch. */
         final double touch;
+        /** Whether a thumb may slide on it. */
+        final boolean slides;
 
-        Key(double x, double y, double stretch, double touch) {
+        Key(double x, double y, double stretch, double touch, boolean slides) {
             this.x = x;
             this.y = y;
             this.stretch = stretch;
             this.touch = touch;
+            this.slides = slides;
         }
     }
 
@@ -47,6 +52,27 @@ final class ThumbBoard {
         this.keys = keys;
         this.voices = new AtomicReferenceArray<>(voices);
         this.feel = feel;
+    }
+
+    /** How far in from the screen's side Android may take a slide for its back gesture, at its most sensitive. */
+    private static final double BACK_GESTURE = 40;
+
+    /**
+     * Where a slide begins on a key and Android would take it for the back
+     * gesture: left, top, right and bottom of each such key, in the page's
+     * pixels. Of these Android heeds the lowest 200 dp on either side.
+     */
+    List<double[]> slidesAtTheSides() {
+        List<double[]> found = new ArrayList<>();
+        double scale = width / 100;
+        for (Key key : keys) {
+            if (!key.slides) continue;
+            double from = left + (key.x - key.touch) * scale;
+            double to = left + (key.x + key.touch) * scale;
+            if (from >= left + BACK_GESTURE && to <= left + width - BACK_GESTURE) continue;
+            found.add(new double[] { from, top + (key.y - key.touch) * scale, to, top + (key.y + key.touch) * scale });
+        }
+        return found;
     }
 
     /** The key a touch at a point of the page lands on, or -1. */

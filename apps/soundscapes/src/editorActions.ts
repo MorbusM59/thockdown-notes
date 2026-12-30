@@ -18,6 +18,7 @@ import { readSelectionFormats, type SelectionFormats } from '@thockdown/notes/ed
 import { hasSameFields } from '@thockdown/interaction/stableProps'
 import { readClipboard, writeClipboard } from './clipboard'
 import { showNotesNotice } from './noteStore'
+import { LetterInText, type Amendment } from './typedLetter'
 
 /** The text on screen. */
 export interface EditorText {
@@ -47,12 +48,20 @@ const listeners = new Set<() => void>()
 export interface EditorNow {
   readonly text: string
   readonly selection: EditorSelectionState
-  /** The edit that led to `text`, where it was a single one. */
-  readonly change: { previousText: string; edit: EditorTextEdit } | null
+  /** What led to it: the text before, and the edits in its places; none where the caret moved, null where they are not known. */
+  readonly previousText: string
+  readonly edits: readonly EditorTextEdit[] | null
 }
+
+/** The letters whose keys still have a thumb on them (typedLetter.ts). */
+const lettersInHand = new Set<LetterInText>()
+/** Where the text stood after the last edit or move of the caret. */
+let latest: EditorNow | null = null
 
 /** The Editor's text changed, or its selection or undo history did. With every key: `now` spares asking the editor, which measures the page to answer. */
 export function editorChanged(now?: EditorNow): void {
+  latest = now ?? null
+  if (now) for (const letter of lettersInHand) letter.follow(now.edits)
   const text = readText()
   const snapshot = now ?? text?.adapter.getSnapshot() ?? null
   const depths = text?.adapter.readUndoDepths()
@@ -61,7 +70,7 @@ export function editorChanged(now?: EditorNow): void {
     : NOTHING
   let nextFormats: SelectionFormats | null = null
   if (snapshot && formatReaders > 0) {
-    const read = readSelectionFormats(snapshot.text, snapshot.selection, cache, now?.change ?? null)
+    const read = readSelectionFormats(snapshot.text, snapshot.selection, cache, now?.edits?.length === 1 ? { previousText: now.previousText, edit: now.edits[0] } : null)
     cache = read.cache
     nextFormats = read.formats
   } else {
@@ -77,6 +86,7 @@ export function editorChanged(now?: EditorNow): void {
 /** Installs the Editor's text for as long as it is on screen. */
 export function installEditorText(read: () => EditorText | null): () => void {
   readText = read
+  lettersInHand.clear()
   editorChanged()
   return () => {
     if (readText !== read) return
@@ -122,6 +132,32 @@ const press = (key: string, modifiers?: Parameters<typeof pressKey>[2]) => {
 
 /** A key of the app's own keyboard, by its name in a `keydown`. */
 export const typeKey = (key: string): void => press(key)
+
+/** A letter as long as the thumb that typed it is on its key. */
+export interface LetterInHand {
+  /** What the letter is to be instead, or as it was typed; whether that changed the text. */
+  amend: (to: Amendment) => boolean
+  release: () => void
+}
+
+/** Types a character that may still become another one; null where it did not come out as itself. */
+export function typeLetter(character: string): LetterInHand | null {
+  latest = null
+  press(character)
+  // The text said so as it changed: asking it would measure the page.
+  const after = latest as EditorNow | null
+  const at = after ? after.selection.start - character.length : -1
+  if (!after || !after.selection.isCollapsed || at < 0 || !after.text.startsWith(character, at)) return null
+  const letter = new LetterInText(character, at)
+  lettersInHand.add(letter)
+  return {
+    amend: (to) => {
+      const text = lettersInHand.has(letter) ? readText() : null
+      return text !== null && letter.amend(to, text.read(), (changes, expected) => text.adapter.amendTyping(changes, expected))
+    },
+    release: () => { lettersInHand.delete(letter) },
+  }
+}
 
 export const undo = (): void => press('z', { ctrlKey: true })
 export const redo = (): void => press('y', { ctrlKey: true })

@@ -30,6 +30,47 @@
   opacity: var(--opacity-dimmed);
 }
 
+/* As large as its key, for a second character in a corner of it. */
+.thumb-key-face {
+  position:    absolute;
+  inset:       0;
+  display:     grid;
+  place-items: center;
+}
+
+.thumb-key-second {
+  position:  absolute;
+  top:       6%;
+  right:     10%;
+  font-size: 0.7em;
+}
+
+/* The accents a thumb slides over, clear of the thumb above its key. */
+.thumb-key-offer {
+  position:       absolute;
+  z-index:        1;
+  display:        flex;
+  border:         var(--backdrop-surface-border);
+  border-radius:  var(--border-radius-regular);
+  background:
+    linear-gradient(var(--palette-parchment-lightest), var(--palette-parchment-lightest)),
+    var(--background-color-root);
+  color:          var(--color-text-base);
+  font-weight:    600;
+  line-height:    1;
+  pointer-events: none;
+}
+
+.thumb-key-offer > * {
+  display:       grid;
+  place-items:   center;
+  border-radius: inherit;
+}
+
+.thumb-key-offer > .is-picked {
+  box-shadow: inset 0 0 0 2px var(--color-text-base);
+}
+
 /* How near its middle a key takes a touch, drawn while that is being set. */
 .thumb-key-touch {
   position:       absolute;

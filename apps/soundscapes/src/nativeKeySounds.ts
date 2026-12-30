@@ -1,7 +1,8 @@
 /**
  * THE KEYSTROKE SOUNDS THROUGH ANDROID (KeySoundsPlugin.java): an output of
  * their own, faster than the page's, and the thumb keyboard's presses heard
- * and felt before the page has them. Android knows the keys only by what `arm`
+ * and felt before the page has them. A slide on a key at the screen's side is
+ * kept from being Android's back gesture. Android knows the keys only by what `arm`
  * and `setVoice` tell it. Null in a browser, which plays them itself.
  */
 import { Capacitor, registerPlugin } from '@capacitor/core'
@@ -12,8 +13,8 @@ import type { KeystrokeVoice } from '@thockdown/keystrokes/keystrokeVoice'
 import { KEYSTROKE_CHANNEL_ASSETS } from '@thockdown/keystrokes/typingSounds'
 import type { HapticSettings } from './haptics'
 
-/** A key where it stands, in percent of the board's width (keyboardLayout.ts), and what it sounds like next. */
-interface ArmedKey { x: number; y: number; stretch: number; touch: number; voice: readonly number[] | null }
+/** A key where it stands, in percent of the board's width (keyboardLayout.ts), whether a thumb may slide on it, and what it sounds like next. */
+interface ArmedKey { x: number; y: number; stretch: number; touch: number; slides: boolean; voice: readonly number[] | null }
 
 interface KeySoundsPlugin {
   setOn(options: { on: boolean; samples: readonly string[] }): void

@@ -1,8 +1,12 @@
 /**
  * WHAT THE THUMB KEYBOARD'S KEYS TYPE: the characters of its pages, by the
- * slots of keyboardLayout.ts, and what Shift does. QWERTZ, with comma and
- * period in the two places the letters leave.
+ * slots of keyboardLayout.ts, and what a slide on a key makes of its character
+ * (keyDrag.ts). QWERTZ, with comma and period in the two places the letters
+ * leave. There is no Shift: a slide up types a key's second character, which
+ * for a letter is its capital.
  */
+import { AS_TYPED, capitalOf, type Amendment } from '../typedLetter'
+import type { KeyDrag } from './keyDrag'
 import type { KeySlot } from './keyboardLayout'
 
 /** Three lines for each thumb, each written from left to right as it is seen. */
@@ -11,47 +15,58 @@ interface KeyPage {
   readonly right: readonly [string, string, string]
 }
 
-type PageName = 'letters' | 'symbols'
+export type PageName = 'letters' | 'symbols'
 
-/** Each page as it is, and with Shift. */
-export const KEY_PAGES: Readonly<Record<PageName, { readonly plain: KeyPage; readonly shifted: KeyPage }>> = {
+/** Each page as a tap types it, and as a slide up does. */
+export const KEY_PAGES: Readonly<Record<PageName, { readonly tap: KeyPage; readonly up: KeyPage }>> = {
   letters: {
-    plain: { left: ['qwert', 'asdfg', 'yxcv'], right: ['zuiop', 'hjkl.', 'bnm,'] },
-    shifted: { left: ['QWERT', 'ASDFG', 'YXCV'], right: ['ZUIOP', 'HJKL:', 'BNM;'] },
+    tap: { left: ['qwert', 'asdfg', 'yxcv'], right: ['zuiop', 'hjkl.', 'bnm,'] },
+    up: { left: ['QWERT', 'ASDFG', 'YXCV'], right: ['ZUIOP', 'HJKL:', 'BNM;'] },
   },
   symbols: {
-    plain: { left: ['12345', '-\'":;', '#*_`'], right: ['67890', '/()!?', 'äöüß'] },
-    shifted: { left: ['+=<>~', '@&%$€', '„“”’'], right: ['[]{}|', '\\^°§–', 'ÄÖÜẞ'] },
+    tap: { left: ['12345', '-\'":;', '#*_`'], right: ['67890', '/()!?', 'äöüß'] },
+    up: { left: ['+=<>~', '@&%$€', '„“”’'], right: ['[]{}|', '\\^°§–', 'ÄÖÜẞ'] },
   },
 }
 
-/** `once`: for the next character; `held`: for as long as a thumb is on Shift. */
-export type ShiftState = 'off' | 'once' | 'locked' | 'held'
-
-export interface KeyboardState {
-  readonly page: PageName
-  readonly shift: ShiftState
+/** What a slide to the middle offers on a letter's key, nearest first; the first is also what a slide down types until another was picked. */
+export const ACCENTS: Readonly<Partial<Record<string, string>>> = {
+  a: 'äàáâå', c: 'çćč', e: 'éèêë', i: 'íîïì', l: 'ł', n: 'ñń', o: 'öóôœø', s: 'ßśš', u: 'üúùû', y: 'ýÿ', z: 'žźż',
 }
 
-export const START_STATE: KeyboardState = { page: 'letters', shift: 'off' }
+/** The one last picked, by the letter. */
+export type PickedAccents = Readonly<Partial<Record<string, string>>>
 
-/** The character a letter's slot types, or null for any other slot. */
-export function characterAt({ page, shift }: KeyboardState, slot: KeySlot): string | null {
+/** What was stored, as far as it is still on offer. */
+export function sanitizePickedAccents(stored: unknown): PickedAccents {
+  if (typeof stored !== 'object' || stored === null) return {}
+  return Object.fromEntries(Object.entries(stored).filter(([letter, accent]) => typeof accent === 'string' && accent.length === 1 && Object.hasOwn(ACCENTS, letter) && ACCENTS[letter]?.includes(accent)))
+}
+
+/** What a letter's slot types, or null for any other slot. */
+export function charactersAt(page: PageName, slot: KeySlot): { tap: string; up: string } | null {
   if (slot.kind !== 'letter') return null
-  const line = KEY_PAGES[page][shift === 'off' ? 'plain' : 'shifted'][slot.side][slot.line]
-  return line[slot.side === 'left' ? slot.place : line.length - 1 - slot.place]
+  const { side, line, place } = slot
+  const read = (keys: KeyPage) => keys[side][line][side === 'left' ? place : keys[side][line].length - 1 - place]
+  return { tap: read(KEY_PAGES[page].tap), up: read(KEY_PAGES[page].up) }
 }
 
-/** A tap on Shift is for one character, the next one locks it, the third lets go. */
-export const pressShift = (state: KeyboardState): KeyboardState =>
-  ({ ...state, shift: state.shift === 'off' ? 'once' : state.shift === 'once' ? 'locked' : 'off' })
-
-/** After a character: a Shift for one is used up, unless the thumb is still on it. */
-export function afterCharacter(state: KeyboardState, shiftDown: boolean): KeyboardState {
-  if (state.shift !== 'once') return state
-  return { ...state, shift: shiftDown ? 'held' : 'off' }
+/** What stands on a key: a letter as its capital, as on a keycap, any other character with its second one. */
+export function faceOf({ tap, up }: { tap: string; up: string }): { main: string; second: string | null } {
+  if (up !== capitalOf(tap)) return { main: tap, second: up }
+  // No keycap shows the capital of ß.
+  return { main: tap === 'ß' ? tap : up, second: null }
 }
 
-export const releaseShift = (state: KeyboardState): KeyboardState => (state.shift === 'held' ? { ...state, shift: 'off' } : state)
-
-export const switchPage = ({ page }: KeyboardState): KeyboardState => ({ page: page === 'letters' ? 'symbols' : 'letters', shift: 'off' })
+/** What a slide makes of the character a key has typed. One that has nothing to offer leaves it. */
+export function amendmentFor({ tap, up }: { tap: string; up: string }, drag: KeyDrag | null, picked: PickedAccents): Amendment {
+  if (!drag) return AS_TYPED
+  const accents = ACCENTS[tap] ?? ''
+  switch (drag.direction) {
+    case 'up': return { kind: 'become', text: up }
+    case 'down': return accents === '' ? AS_TYPED : { kind: 'become', text: picked[tap] ?? accents[0] }
+    case 'center': return accents === '' ? AS_TYPED : { kind: 'become', text: accents[Math.min(drag.step, accents.length - 1)] }
+    // An S does not ask for the ß of a word to be a capital.
+    case 'side': return capitalOf(tap) === tap ? AS_TYPED : { kind: 'capitalize earlier', among: tap + accents.replace('ß', '') }
+  }
+}

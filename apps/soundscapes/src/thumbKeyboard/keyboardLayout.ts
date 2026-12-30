@@ -4,7 +4,8 @@
  * Each thumb has a half: three rows of keys along lines that run from its side
  * of the screen to the middle, turned by the slope and bent. The right half
  * mirrors the left. Below the letters stand the space key, in the middle, and
- * two keys in each corner; the tools stand between the halves, or above them.
+ * two keys in each corner, of which the left one at the side is left out: it was
+ * Shift's, and is free. The tools stand between the halves, or above them.
  *
  * Three things about a key are apart from each other: where its middle is, how
  * large it is drawn, and how near its middle a touch must be. Neither size has
@@ -176,7 +177,7 @@ export function layOutKeyboard(shape: KeyboardShape): KeyboardLayout {
       key({ kind: 'letter', side: 'right', line: letter.line, place: letter.place }, mirrored(letter), { turn: -letter.turn }),
     ]),
     ...([['side', side], ['bottom', bottom]] as const).flatMap(([place, at]) => [
-      key({ kind: 'corner', side: 'left', place }, at),
+      ...(place === 'bottom' ? [key({ kind: 'corner', side: 'left', place }, at)] : []),
       key({ kind: 'corner', side: 'right', place }, mirrored(at)),
     ]),
     key({ kind: 'space' }, space, { stretch: space.stretch }),

@@ -96,7 +96,7 @@ export default function MobileEditor({ note, dock, caretSizeDeviationPx, onTap }
 
   const bindings = useMemo<EditorBindings>(() => ({
     onSelectionChange: ({ source, selection }) => {
-      editorChanged({ text: readNoteText(), selection, change: null })
+      editorChanged({ text: readNoteText(), selection, previousText: readNoteText(), edits: [] })
       if (source !== 'user-input') return
       caretPlacedRef.current = true
       setNoteCaret(id, selection)
@@ -111,7 +111,7 @@ export default function MobileEditor({ note, dock, caretSizeDeviationPx, onTap }
       }
       // The caret moves along with a text that changes under it.
       if (caretPlacedRef.current) setNoteCaret(id, selection)
-      editorChanged({ text, selection, change: edits?.length === 1 ? { previousText, edit: edits[0] } : null })
+      editorChanged({ text, selection, previousText, edits })
     },
     onViewportChange: () => {
       window.clearTimeout(restRef.current)

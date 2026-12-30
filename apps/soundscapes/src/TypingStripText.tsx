@@ -16,10 +16,10 @@ export default function TypingStripText({ font }: { font: EditorFont }) {
   const takeKeyboard = useKeysOnText(paneRef, adapterRef, read)
   const bindings = useMemo<EditorBindings>(() => ({
     ...KEY_RULES,
-    onSelectionChange: ({ selection }) => editorChanged({ text: textRef.current, selection, change: null }),
-    onTextChange: ({ text, selection }) => {
+    onSelectionChange: ({ selection }) => editorChanged({ text: textRef.current, selection, previousText: textRef.current, edits: [] }),
+    onTextChange: ({ text, previousText, selection, edits }) => {
       textRef.current = text
-      editorChanged({ text, selection, change: null })
+      editorChanged({ text, selection, previousText, edits })
     },
   }), [])
   // The whole strip is for text: none of it is kept clear above or below the caret's rows.

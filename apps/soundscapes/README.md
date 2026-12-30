@@ -385,7 +385,7 @@ connected keyboard switches between them.
   dock, one or the other (`keyboardShown` in `noteStore.ts`, kept over a
   start). `keyboardLayout.ts` works out its keys from the measures the reader
   sets (`keyboardShape.ts`), in percent of its width; `keyboardKeys.ts` what
-  they type and what Shift does; both are pure. WHERE A KEY STANDS, HOW LARGE
+  they type and what a slide makes of it; both are pure. WHERE A KEY STANDS, HOW LARGE
   IT IS DRAWN and HOW NEAR ITS MIDDLE A TOUCH MUST BE are apart: neither size
   moves a key, drawn keys may overlap, and a touch between the circles types
   nothing, on purpose. The circles are at most as large as the two nearest
@@ -397,7 +397,17 @@ connected keyboard switches between them.
   nothing of the note, so a name field can use it later; `KeyboardDock.tsx`
   ties it to the Editor. The letters' keys are turned to run along their
   lines, and what is drawn on them turns too unless the reader wants it
-  upright (`slantedLetters`). A dock that grows brings a caret it
+  upright (`slantedLetters`). THERE IS NO SHIFT: a thumb that slides on its key
+  AMENDS the character, which is in the text since the thumb landed, so typing
+  waits for no gesture. `keyDrag.ts` reads the slide in the key's own directions
+  (along its line and across it, a quarter each, the right half mirrored; held to
+  -90 to 90 degrees, or up would point down on a bent line), `amendmentFor` says
+  what it means there, and `typedLetter.ts` keeps hold of the letter by its
+  place, through whatever the other thumb types, until the thumb lifts. An
+  amendment is one undo step with its letter (`EditorAdapter.amendTyping`).
+  Android's back gesture is kept off the letters at the screen's sides
+  (`ThumbBoard.slidesAtTheSides`), of which it heeds the lowest 200 dp a side.
+  A dock that grows brings a caret it
   would cover up above it (`MobileEditor.tsx`).
 - SETTINGS THAT OUTGROW A DOCK are a page: they take the note's place in the
   ordinary page, with its scrollbar and its folds, as the keyboard's do
@@ -421,7 +431,7 @@ connected keyboard switches between them.
     vibration of the key it lands on (`ThumbBoard.java`, the same rule as
     `keyAt`: both are held to `keyTouchCases.json`). The page says beforehand
     where the keys stand and what each sounds like next (`nativeKeySounds.ts`),
-    and again after each press, Shift or change of settings. It types as ever,
+    and again after each press, change of page or of settings. It types as ever,
     and plays only Backspace's repeats itself.
   - WHERE THEY ARE HEARD: where the music is if that is a cable, otherwise on the
     phone's speaker, also while the music goes to Bluetooth or HDMI, where a
