@@ -14,14 +14,14 @@ final class ThumbBoard {
     static final class Key {
         final double x;
         final double y;
-        final double radius;
-        /** Half the length of the straight part of a key wider than it is high. */
+        final double halfHeight;
+        /** How much further than `halfHeight` a key wider than it is high goes to either side. */
         final double stretch;
 
-        Key(double x, double y, double radius, double stretch) {
+        Key(double x, double y, double halfHeight, double stretch) {
             this.x = x;
             this.y = y;
-            this.radius = radius;
+            this.halfHeight = halfHeight;
             this.stretch = stretch;
         }
     }
@@ -61,7 +61,7 @@ final class ThumbBoard {
         double nearest = reach;
         for (int i = 0; i < keys.length; i++) {
             Key key = keys[i];
-            double off = Math.hypot(Math.max(0, Math.abs(x - key.x) - key.stretch), y - key.y) - key.radius;
+            double off = Math.hypot(Math.max(0, Math.abs(x - key.x) - key.stretch - key.halfHeight), Math.max(0, Math.abs(y - key.y) - key.halfHeight));
             if (off < nearest) {
                 nearest = off;
                 found = i;

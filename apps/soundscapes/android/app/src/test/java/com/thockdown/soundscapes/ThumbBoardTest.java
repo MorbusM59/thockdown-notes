@@ -27,7 +27,7 @@ public class ThumbBoardTest {
         ThumbBoard.Key[] keys = new ThumbBoard.Key[given.length()];
         for (int i = 0; i < keys.length; i++) {
             JSONObject key = given.getJSONObject(i);
-            keys[i] = new ThumbBoard.Key(key.getDouble("x"), key.getDouble("y"), key.getDouble("radius"), key.getDouble("stretch"));
+            keys[i] = new ThumbBoard.Key(key.getDouble("x"), key.getDouble("y"), key.getDouble("halfHeight"), key.getDouble("stretch"));
         }
         // A board 360 wide, 12 in and 500 down.
         ThumbBoard board = new ThumbBoard(12, 500, 360, 240, keys, file.getDouble("reach"), new float[keys.length][], null);
