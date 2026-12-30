@@ -15,8 +15,9 @@ import { KeystrokeChannelOptions } from '@thockdown/keystrokes/KeystrokeChannelO
 import { KeystrokeMixOptions } from '@thockdown/keystrokes/KeystrokeMixOptions'
 import { KEYSTROKE_SOUND_KIND, NEUTRAL_KEYSTROKE_SOUND, type KeystrokeSoundPreferences, type KeystrokeSoundSettings } from '@thockdown/keystrokes/keystrokeSounds'
 import { DEFAULT_HAPTICS, HAPTIC_FEELS, hapticTap, type HapticFeel, type HapticSettings } from '../haptics'
-import { setHaptics, setKeyboardShape, setKeyTouchShown, setKeystrokesMuted, setKeystrokeSounds, setSlantedLetters, useNotes } from '../noteStore'
+import { setHaptics, setKeyboardShape, setKeyTouchShown, setKeystrokesMuted, setKeystrokeSounds, setSlantedLetters, setTapMarks, useNotes } from '../noteStore'
 import { KEYBOARD_MEASURES, type KeyboardShape } from './keyboardShape'
+import { TAP_MARK_MEASURES } from './tapMarks'
 
 const percent = (value: number) => `${Math.round(value * 100)}%`
 const SLIDER_ROWS: readonly (readonly { name: keyof KeyboardShape; trackLabel: string; ariaLabel: string; formatValue?: (value: number) => string }[])[] = [
@@ -36,11 +37,16 @@ const SLIDER_ROWS: readonly (readonly { name: keyof KeyboardShape; trackLabel: s
   ],
 ]
 
+const MARK_SLIDERS = [
+  { name: 'strength', trackLabel: 'marks', ariaLabel: 'Strength of the marks where a thumb landed, off at 0', formatValue: percent },
+  { name: 'fadeSec', trackLabel: 'fade', ariaLabel: 'Seconds the marks take to fade', formatValue: (value: number) => `${value.toFixed(1)}s` },
+] as const
+
 const showTouch = () => setKeyTouchShown(true)
 const hideTouch = () => setKeyTouchShown(false)
 
 function ShapeSliders() {
-  const { keyboardShape, slantedLetters } = useNotes()
+  const { keyboardShape, slantedLetters, tapMarks } = useNotes()
   useEffect(() => hideTouch, [])
   return (
     <>
@@ -56,6 +62,16 @@ function ShapeSliders() {
           })}
         </div>
       ))}
+      <div className="typography-sliders">
+        {MARK_SLIDERS.map(({ name, ...slider }) => {
+          const { min, max, step, initial, fit } = TAP_MARK_MEASURES[name]
+          return (
+            <div key={name} className="typography-slider">
+              <CompactScrollbarSlider {...slider} id={`tap-marks-${name}`} min={min} max={max} step={step} value={tapMarks[name]} defaultValue={initial} onCommit={(value) => setTapMarks({ [name]: fit(value) })} />
+            </div>
+          )
+        })}
+      </div>
       <div className="options-loadout-grid mobile-named-choices" role="group" aria-label="Letters">
         {([['Slanted letters', 'fa-italic', true], ['Upright letters', 'fa-font', false]] as const).map(([name, icon, slanted]) => (
           <button key={name} type="button" className={`btn-icon options-chip options-loadout-btn${slantedLetters === slanted ? ' is-active' : ''}`} aria-label={name} aria-pressed={slantedLetters === slanted} onClick={() => setSlantedLetters(slanted)}>

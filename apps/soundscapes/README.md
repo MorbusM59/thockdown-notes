@@ -407,6 +407,9 @@ connected keyboard switches between them.
   amendment is one undo step with its letter (`EditorAdapter.amendTyping`).
   Android's back gesture is kept off the letters at the screen's sides
   (`ThumbBoard.slidesAtTheSides`), of which it heeds the lowest 200 dp a side.
+  WHERE A THUMB LANDED is marked in the layout's trail color (`tapMarks.ts`,
+  drawn outside React and at the lift, so typing does not wait for it; the fade is
+  `packages/look/fadingMark.ts`, which the desktop's typing trail shares).
   A dock that grows brings a caret it
   would cover up above it (`MobileEditor.tsx`).
 - SETTINGS THAT OUTGROW A DOCK are a page: they take the note's place in the

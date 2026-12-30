@@ -16,8 +16,9 @@ import { PRESSED_ATTRIBUTE } from '@thockdown/interaction/pressTracking'
 import { AS_TYPED, type Amendment } from '../typedLetter'
 import { ACCENTS, amendmentFor, charactersAt, faceOf, type PageName, type PickedAccents } from './keyboardKeys'
 import { followDrag, stepLength, type KeyDrag } from './keyDrag'
-import { keyAt, layOutKeyboard, type KeyboardLayout, type PlacedKey } from './keyboardLayout'
+import { keyAt, layOutKeyboard, nearestKey, type KeyboardLayout, type PlacedKey } from './keyboardLayout'
 import type { KeyboardShape } from './keyboardShape'
+import { markTap, touchCircle, type TapMarkSettings } from './tapMarks'
 import './thumbKeyboard.css'
 
 /** What is kept free under a slide, as a share of the board's width. */
@@ -122,6 +123,8 @@ interface ThumbKeyboardProps {
   slantedLetters: boolean
   /** Whether to draw how near a touch must be. */
   showsTouch: boolean
+  /** How the places where thumbs landed are marked. */
+  tapMarks: TapMarkSettings
   /** Drawn between the halves, as many as the layout has places for (`TOOL_COUNT`). */
   tools: readonly KeyboardTool[]
   /** The accent a slide down types, by the letter. */
@@ -133,7 +136,7 @@ interface ThumbKeyboardProps {
   onKeys: (keys: KeysOnScreen) => void
 }
 
-export function ThumbKeyboard({ shape, slantedLetters, showsTouch, tools, pickedAccents, onAccentPicked, onPress, onKeys }: ThumbKeyboardProps) {
+export function ThumbKeyboard({ shape, slantedLetters, showsTouch, tapMarks, tools, pickedAccents, onAccentPicked, onPress, onKeys }: ThumbKeyboardProps) {
   const layout = useMemo(() => layOutKeyboard(shape), [shape])
   const [page, setPage] = useState<PageName>('letters')
   // Two presses can come before one render: each types by what the one before it left.
@@ -142,6 +145,9 @@ export function ThumbKeyboard({ shape, slantedLetters, showsTouch, tools, picked
   const offerRef = useRef(shownOffer)
   const boardRef = useRef<HTMLDivElement | null>(null)
   const thumbsRef = useRef(new Map<number, Thumb>())
+  const marksRef = useRef<HTMLDivElement | null>(null)
+  /** Where each thumb that is down landed, on a key or beside one. */
+  const landingsRef = useRef(new Map<number, { x: number; y: number; missed: PlacedKey | null }>())
   const repeatRef = useRef<{ pointerId: number; timer: number } | null>(null)
 
   const stopRepeat = () => {
@@ -180,10 +186,11 @@ export function ThumbKeyboard({ shape, slantedLetters, showsTouch, tools, picked
     }
   }, [layout, page])
 
-  const indexAt = (event: ReactPointerEvent) => {
-    const { left, top, width } = event.currentTarget.getBoundingClientRect()
-    const key = keyAt(layout.keys, ((event.clientX - left) / width) * 100, ((event.clientY - top) / width) * 100)
-    return key ? layout.keys.indexOf(key) : -1
+  const landingOf = (event: ReactPointerEvent) => {
+    const { left, top, width, bottom } = event.currentTarget.getBoundingClientRect()
+    const [x, y] = [((event.clientX - left) / width) * 100, ((event.clientY - top) / width) * 100]
+    const key = keyAt(layout.keys, x, y)
+    return { x, y, index: key ? layout.keys.indexOf(key) : -1, width, bottom }
   }
   const showPressed = (index: number) => {
     boardRef.current?.children[index]?.toggleAttribute(PRESSED_ATTRIBUTE, [...thumbsRef.current.values()].some((thumb) => thumb.index === index))
@@ -191,10 +198,14 @@ export function ThumbKeyboard({ shape, slantedLetters, showsTouch, tools, picked
 
   const press = (event: ReactPointerEvent) => {
     if (event.button !== 0) return
-    const index = indexAt(event)
-    if (index < 0) return
+    const landing = landingOf(event)
+    if (landing.index >= 0) pressKey(event, landing)
+    const { x, y } = landing
+    landingsRef.current.set(event.pointerId, { x, y, missed: landing.index < 0 ? nearestKey(layout.keys, x, y) : null })
+  }
+
+  const pressKey = (event: ReactPointerEvent, { index, width, bottom }: ReturnType<typeof landingOf>) => {
     const key = layout.keys[index]
-    const { bottom, width } = event.currentTarget.getBoundingClientRect()
     const characters = charactersAt(pageRef.current, key.slot)
     const thumb: Thumb = {
       index,
@@ -251,6 +262,9 @@ export function ThumbKeyboard({ shape, slantedLetters, showsTouch, tools, picked
   }
 
   const end = (event: ReactPointerEvent, lifted: boolean) => {
+    const landing = landingsRef.current.get(event.pointerId)
+    landingsRef.current.delete(event.pointerId)
+    if (landing && marksRef.current) markTap(marksRef.current, tapMarks, landing)
     const thumb = thumbsRef.current.get(event.pointerId)
     if (!thumb) return
     const { index } = thumb
@@ -268,7 +282,7 @@ export function ThumbKeyboard({ shape, slantedLetters, showsTouch, tools, picked
     showPressed(index)
     if (repeatRef.current?.pointerId === event.pointerId) stopRepeat()
     const key = layout.keys[index]
-    if (key.slot.kind === 'tool' && lifted && indexAt(event) === index) tools[key.slot.index]?.onTap()
+    if (key.slot.kind === 'tool' && lifted && landingOf(event).index === index) tools[key.slot.index]?.onTap()
   }
 
   return (
@@ -320,14 +334,15 @@ export function ThumbKeyboard({ shape, slantedLetters, showsTouch, tools, picked
             </span>
           )
         })}
-        {showsTouch ? layout.keys.map(({ x, y, stretch, touch }, index) => (
+        {showsTouch ? layout.keys.map((key, index) => (
           <span
             key={`touch-${index}`}
             className="thumb-key-touch"
-            style={{ left: `${x - stretch - touch}%`, top: `${y - touch}cqw`, width: `${2 * (stretch + touch)}%`, height: `${2 * touch}cqw` }}
+            style={touchCircle(key)}
             aria-hidden="true"
           />
         )) : null}
+        <div ref={marksRef} aria-hidden="true" />
         {shownOffer ? <AccentOffer {...shownOffer} /> : null}
       </div>
     </div>

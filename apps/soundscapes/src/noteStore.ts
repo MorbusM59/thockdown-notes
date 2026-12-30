@@ -32,6 +32,7 @@ import { readStored, writeStored } from './storedText'
 import { sanitizeKeystrokeSoundPreferences, type KeystrokeSoundPreferences } from '@thockdown/keystrokes/keystrokeSounds'
 import { sanitizeHaptics, type HapticSettings } from './haptics'
 import { sanitizePickedAccents, type PickedAccents } from './thumbKeyboard/keyboardKeys'
+import { sanitizeTapMarks, type TapMarkSettings } from './thumbKeyboard/tapMarks'
 import { sanitizeKeyboardShape, type KeyboardShape } from './thumbKeyboard/keyboardShape'
 
 export interface OpenNote {
@@ -73,6 +74,8 @@ export interface NotesState {
   slantedLetters: boolean
   /** Whether the keyboard draws how near its keys a touch must be, while that is being set. */
   keyTouchShown: boolean
+  /** How the keyboard marks where a thumb landed. */
+  tapMarks: TapMarkSettings
   /** The accented letter last picked on each letter's key. */
   pickedAccents: PickedAccents
   /** What its keys sound like, whether they are muted, and what they feel like. */
@@ -97,6 +100,7 @@ const KEYBOARD_SHAPE_KEY = 'thockdown:keyboard-shape'
 const KEYSTROKE_SOUNDS_KEY = 'thockdown:keystroke-sounds'
 const KEYSTROKES_MUTED_KEY = 'thockdown:keystrokes-muted'
 const SLANTED_LETTERS_KEY = 'thockdown:keyboard-slanted-letters'
+const TAP_MARKS_KEY = 'thockdown:keyboard-tap-marks'
 const PICKED_ACCENTS_KEY = 'thockdown:keyboard-accents'
 const HAPTICS_KEY = 'thockdown:haptics'
 const PAGED_KEY = 'thockdown:reader-paged'
@@ -146,6 +150,7 @@ let state: NotesState = {
   keyboardShape: sanitizeKeyboardShape(load(KEYBOARD_SHAPE_KEY)),
   slantedLetters: load(SLANTED_LETTERS_KEY) !== false,
   keyTouchShown: false,
+  tapMarks: sanitizeTapMarks(load(TAP_MARKS_KEY)),
   pickedAccents: sanitizePickedAccents(load(PICKED_ACCENTS_KEY)),
   keystrokeSounds: sanitizeKeystrokeSoundPreferences(load(KEYSTROKE_SOUNDS_KEY)),
   keystrokesMuted: load(KEYSTROKES_MUTED_KEY) === true,
@@ -167,6 +172,7 @@ function publish(change: Partial<NotesState>): void {
   if (state.keyboardShown !== before.keyboardShown) store(KEYBOARD_SHOWN_KEY, state.keyboardShown)
   if (state.keyboardShape !== before.keyboardShape) store(KEYBOARD_SHAPE_KEY, state.keyboardShape)
   if (state.slantedLetters !== before.slantedLetters) store(SLANTED_LETTERS_KEY, state.slantedLetters)
+  if (state.tapMarks !== before.tapMarks) store(TAP_MARKS_KEY, state.tapMarks)
   if (state.pickedAccents !== before.pickedAccents) store(PICKED_ACCENTS_KEY, state.pickedAccents)
   if (state.keystrokeSounds !== before.keystrokeSounds) store(KEYSTROKE_SOUNDS_KEY, state.keystrokeSounds)
   if (state.keystrokesMuted !== before.keystrokesMuted) store(KEYSTROKES_MUTED_KEY, state.keystrokesMuted)
@@ -786,6 +792,7 @@ export const setKeyboardShown = (keyboardShown: boolean): void => publish({ keyb
 export const setKeyboardShape = (change: Partial<KeyboardShape>): void => publish({ keyboardShape: { ...state.keyboardShape, ...change } })
 export const setKeystrokeSounds = (keystrokeSounds: KeystrokeSoundPreferences): void => publish({ keystrokeSounds })
 export const setSlantedLetters = (slantedLetters: boolean): void => publish({ slantedLetters })
+export const setTapMarks = (change: Partial<TapMarkSettings>): void => publish({ tapMarks: { ...state.tapMarks, ...change } })
 export const pickAccent = (letter: string, accent: string): void => {
   if (state.pickedAccents[letter] !== accent) publish({ pickedAccents: { ...state.pickedAccents, [letter]: accent } })
 }

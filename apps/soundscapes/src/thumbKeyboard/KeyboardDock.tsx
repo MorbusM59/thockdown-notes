@@ -46,7 +46,7 @@ interface KeyboardDockProps {
 }
 
 export function KeyboardDock({ shown, settingsOpen, onSettingsToggle }: KeyboardDockProps) {
-  const { keyboardShape, slantedLetters, keyTouchShown, pickedAccents } = useNotes()
+  const { keyboardShape, slantedLetters, keyTouchShown, tapMarks, pickedAccents } = useNotes()
   const { canUndo } = useEditorActions()
   const takeKeys = useKeyFeedback(shown)
   return (
@@ -57,6 +57,7 @@ export function KeyboardDock({ shown, settingsOpen, onSettingsToggle }: Keyboard
         shape={keyboardShape}
         slantedLetters={slantedLetters}
         showsTouch={keyTouchShown}
+        tapMarks={tapMarks}
         pickedAccents={pickedAccents}
         onAccentPicked={pickAccent}
         onPress={press}

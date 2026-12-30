@@ -3,7 +3,8 @@ import { isCanonicalInternalText } from '@thockdown/notes/text/TextPolicy'
 import { AS_TYPED } from '../typedLetter'
 import { ACCENTS, amendmentFor, charactersAt, faceOf, KEY_PAGES, sanitizePickedAccents } from './keyboardKeys'
 import { DRAG_START_PX, followDrag, stepLength } from './keyDrag'
-import { keyAt, layOutKeyboard, LINE_KEYS, type KeyboardLayout, type PlacedKey } from './keyboardLayout'
+import { keyAt, layOutKeyboard, nearestKey, LINE_KEYS, type KeyboardLayout, type PlacedKey } from './keyboardLayout'
+import { sanitizeTapMarks } from './tapMarks'
 import touchCases from './keyTouchCases.json'
 import { KEYBOARD_MEASURES, sanitizeKeyboardShape, type KeyboardShape } from './keyboardShape'
 
@@ -102,6 +103,15 @@ describe('the thumb keyboard', () => {
     })
   })
 
+  it('names the key a miss came nearest to', () => {
+    const { keys } = layOutKeyboard({ ...DEFAULT, touch: 0.4 })
+    for (const key of keys.filter(({ slot }) => slot.kind === 'letter')) {
+      const [x, y] = [key.x, key.y + key.touch * 1.2]
+      expect(keyAt(keys, x, y)).toBeNull()
+      expect(nearestKey(keys, x, y)).toBe(key)
+    }
+  })
+
   it('turns each letter to run along its line, the right half mirrored', () => {
     for (const bend of [-0.5, 0, 0.6]) {
       const { keys } = layOutKeyboard({ ...DEFAULT, bend })
@@ -167,6 +177,7 @@ describe('the thumb keyboard', () => {
     expect(isCanonicalInternalText(Object.values(ACCENTS).join(''))).toBe(true)
     expect(sanitizePickedAccents({ a: 'à', o: 'x', constructor: 'a', e: 1, u: '' })).toEqual({ a: 'à' })
     expect(sanitizePickedAccents('a')).toEqual({})
+    expect(sanitizeTapMarks({ strength: 9, fadeSec: 'x' })).toEqual({ strength: 1, fadeSec: 1.5 })
   })
 
   it('reads any stored shape as one inside the measures', () => {

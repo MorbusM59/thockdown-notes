@@ -10,7 +10,7 @@
  *    the box's border is drawn in, so a box at level 1 is exactly that
  *    colour.
  * 2. The box's LEVEL, 0..1, as its opacity: set when the box is created and
- *    then faded by `fadeCurve(t, fadeMaxTime, fadeShape)` to nothing, after
+ *    then faded by `fadeCurve(t, fadeMaxTime, fadeShape)` (look/fadingMark.ts) to nothing, after
  *    which the box removes itself.
  *
  * The level a new box starts at is what the PREVIOUS box has faded to at
@@ -26,17 +26,9 @@
  */
 
 import { DEFAULT_TYPING_TRAIL_SETTINGS, type TypingTrailSettings } from './typingTrailSettings'
+import { fadeCurve, fadeMark } from '@thockdown/look/fadingMark'
 import { setLiveStyle } from '@thockdown/visualizer/shared/liveStyle'
 import { setCaretTypingHold } from '@thockdown/visualizer/shared/caretBlink'
-
-/** Samples per curve: the curve is not one CSS can name, so it becomes a linear keyframe list. */
-const SAMPLES = 32
-
-/** `((maxTime - t) / maxTime) ^ (2 ^ shape)`: 1 at t = 0, 0 at t = maxTime. */
-export function fadeCurve(t: number, maxTime: number, shape: number): number {
-  const left = Math.max(0, Math.min(1, (maxTime - t) / maxTime))
-  return left ** (2 ** shape)
-}
 
 /** The box a level was last given to: the level it started at and when, in seconds. */
 export interface TrailBoxBirth {
@@ -53,15 +45,6 @@ export function trailLevelAt(box: TrailBoxBirth, nowSec: number, settings: Typin
 export function nextTrailLevel(previous: TrailBoxBirth | null, nowSec: number, settings: TypingTrailSettings): number {
   const before = previous === null ? 0 : trailLevelAt(previous, nowSec, settings)
   return Math.min(1, before + settings.gainPercent / 100)
-}
-
-/** The curve sampled into a linear keyframe list; `map` turns each sample (1 falling to 0) into a keyframe's properties. */
-export function curveKeyframes(maxTime: number, shape: number, map: (fade: number) => Keyframe): Keyframe[] {
-  const keyframes: Keyframe[] = []
-  for (let i = 0; i <= SAMPLES; i += 1) {
-    keyframes.push({ ...map(fadeCurve((maxTime * i) / SAMPLES, maxTime, shape)), offset: i / SAMPLES })
-  }
-  return keyframes
 }
 
 /** A keystroke that types a character into the note (a box is left only for these): no shortcut chord, no auto-repeat. */
@@ -173,11 +156,6 @@ export const typingTrail = {
   /** Fades a box from `level` (scaled by the Effect) to nothing on the trail's curve, then removes it. */
   fadeBox(el: HTMLElement, level: number): void {
     const { fadeMaxTime, fadeShape, effectPercent } = settings
-    const strength = level * effectPercent / 100
-    const animation = el.animate(
-      curveKeyframes(fadeMaxTime, fadeShape, (fade) => ({ opacity: strength * fade })),
-      { duration: fadeMaxTime * 1000, fill: 'forwards' },
-    )
-    animation.onfinish = () => el.remove()
+    fadeMark(el, level * effectPercent / 100, fadeMaxTime, fadeShape)
   },
 }

@@ -80,6 +80,27 @@
   pointer-events: none;
 }
 
+/* Where a thumb landed (tapMarks.ts); placed by its middle. */
+.thumb-tap-mark {
+  position:       absolute;
+  box-sizing:     border-box;
+  width:          10px;
+  height:         10px;
+  margin:         -5px 0 0 -5px;
+  border:         1px solid var(--color-typing-trail);
+  border-radius:  50%;
+  box-shadow:     0 0 8px 2px color-mix(in srgb, var(--color-typing-trail) 55%, transparent);
+  pointer-events: none;
+}
+
+.thumb-tap-mark.is-miss {
+  box-shadow: none;
+}
+
+.thumb-key-touch.is-missed {
+  border: 1px dotted var(--color-typing-trail);
+}
+
 /* In the dock the keyboard takes the whole width of the screen and its bottom,
    out over the dock's and the shell's own spacing. */
 .mobile-keyboard-dock {

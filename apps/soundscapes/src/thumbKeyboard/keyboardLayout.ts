@@ -194,6 +194,12 @@ export function layOutKeyboard(shape: KeyboardShape): KeyboardLayout {
   return { height, keys: placed.map((one) => ({ ...one, y: one.y + height - foot })) }
 }
 
+/** The key a touch that landed on none came nearest to, by how much it missed its circle. */
+export function nearestKey<Key extends TouchPlace>(keys: readonly Key[], x: number, y: number): Key {
+  const missedBy = (key: Key) => fromMiddle({ x, y }, key) - key.touch
+  return keys.reduce((nearest, key) => (missedBy(key) < missedBy(nearest) ? key : nearest))
+}
+
 /** The key a touch lands on: the one whose middle is nearest, of those it is near enough to. */
 export function keyAt<Key extends TouchPlace>(keys: readonly Key[], x: number, y: number): Key | null {
   let found: Key | null = null

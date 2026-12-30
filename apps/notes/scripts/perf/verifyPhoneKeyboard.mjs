@@ -209,6 +209,42 @@ await runPhoneNotesCheck(5397, async ({ page, check, settle, shot, button, start
   await is('the other page has numbers, symbols and umlauts', '1#äÜß+')
   await tap('Letters')
 
+  // ---- Marks where a thumb landed ----
+
+  const marks = () => page.locator('.thumb-tap-mark').evaluateAll((all) => all.map((mark) => {
+    const { x, y, width } = mark.getBoundingClientRect()
+    return { x: x + width / 2, y: y + width / 2, opacity: Number(getComputedStyle(mark).opacity), miss: mark.classList.contains('is-miss') }
+  }))
+  await clear()
+  await settle(1700)
+  check('marks go away', (await marks()).length === 0)
+  const near = { x: a.x + 6, y: a.y - 4 }
+  await touch('touchStart', [near])
+  await settle(100)
+  const whileDown = (await marks()).length
+  await touch('touchEnd', [])
+  await settle(50)
+  const [down] = await marks()
+  await settle(700)
+  const [fading] = await marks()
+  check('a tap is marked where it landed, from the lift on, and fades', Math.hypot(down.x - near.x, down.y - near.y) < 1 && whileDown === 0 && down.opacity > 0.6 && !down.miss && fading.opacity > 0.1 && fading.opacity < 0.6, JSON.stringify([near, down, fading]))
+  await page.evaluate(async () => (await import('/src/noteStore.ts')).setKeyboardShape({ touch: 0.4 }))
+  await settle(100)
+  const beside = { x: a.x + 14, y: a.y }
+  await touch('touchStart', [beside])
+  await touch('touchEnd', [])
+  await settle(50)
+  const [ring, [missed]] = [await page.locator('.thumb-key-touch.is-missed').boundingBox(), (await marks()).slice(-1)]
+  check('a miss is marked too, with the circle of the key it was for', missed.miss && Math.hypot(ring.x + ring.width / 2 - a.x, ring.y + ring.height / 2 - a.y) < 1, JSON.stringify([missed, ring, a]))
+  await is('and types nothing', 'a')
+  await type('hal')
+  await shot('1-marks')
+  await page.evaluate(async () => { const store = await import('/src/noteStore.ts'); store.setKeyboardShape({ touch: 1 }); store.setTapMarks({ strength: 0 }) })
+  await settle(1700)
+  await tap('a')
+  check('at a strength of 0 there are none', (await marks()).length === 0)
+  await page.evaluate(async () => (await import('/src/noteStore.ts')).setTapMarks({ strength: 0.8 }))
+
   // ---- Sounds ----
 
   // The page's sound engine, listened to where a sample starts.

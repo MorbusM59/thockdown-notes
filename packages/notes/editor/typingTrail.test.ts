@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { fadeCurve, nextTrailLevel, trailLevelAt, typesCharacter, type TrailBoxBirth } from './typingTrail'
+import { fadeCurve } from '@thockdown/look/fadingMark'
+import { nextTrailLevel, trailLevelAt, typesCharacter, type TrailBoxBirth } from './typingTrail'
 
 const settings = { fadeMaxTime: 3, fadeShape: 0, gainPercent: 5, effectPercent: 100 }
 
@@ -15,17 +16,6 @@ function run(count: number, intervalSec: number, s = settings, from: TrailBoxBir
   }
   return levels
 }
-
-describe('fadeCurve', () => {
-  it('runs from 1 to 0 over the fade time at every shape', () => {
-    for (const shape of [-5, -1, 0, 1, 5]) {
-      expect(fadeCurve(0, 3, shape)).toBe(1)
-      expect(fadeCurve(3, 3, shape)).toBe(0)
-      expect(fadeCurve(1.5, 3, shape)).toBeGreaterThan(0)
-      expect(fadeCurve(1.5, 3, shape)).toBeLessThan(1)
-    }
-  })
-})
 
 describe('nextTrailLevel', () => {
   it('adds one step of gainPercent to what the previous box has faded to', () => {
