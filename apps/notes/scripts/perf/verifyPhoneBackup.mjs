@@ -6,7 +6,7 @@
 //   node apps/notes/scripts/perf/verifyPhoneBackup.mjs [--shots=<directory>]
 import { runPhoneNotesCheck } from './phoneNotesHarness.mjs'
 
-await runPhoneNotesCheck(5390, async ({ page, check, settle, shot, button, tab, addNotes, noteTexts, reinstall }) => {
+await runPhoneNotesCheck(5390, async ({ page, check, settle, shot, button, tab, start, addNotes, noteTexts, reinstall }) => {
   const text = () => page.locator('.mobile-library-folder').textContent()
   const backups = () => page.evaluate(() => window.__backups ?? 0)
   const options = async () => {
@@ -41,6 +41,14 @@ await runPhoneNotesCheck(5390, async ({ page, check, settle, shot, button, tab, 
   await button('Back up now').tap()
   await settle(500)
   check('which can be backed up at any time', await backups() === 2 && (await text()).includes('Nothing has changed'))
+  await write('Written before the app is closed in a backup')
+  await options()
+  await page.evaluate(() => { window.__stallBackups = true })
+  await button('Back up now').tap()
+  await settle(300)
+  await start()
+  await options()
+  check('one the app was closed in is still to be made', !(await text()).includes('Nothing has changed'), await text())
   await page.evaluate(() => {
     const now = Date.now
     Date.now = () => now() + 25 * 60 * 60 * 1000
@@ -52,13 +60,13 @@ await runPhoneNotesCheck(5390, async ({ page, check, settle, shot, button, tab, 
   await page.evaluate(() => { window.__failBackups = false })
   await tab('Notes').tap()
   await settle(600)
-  check('and made again when the notes are next seen', await backups() === 3)
+  check('and made again when the notes are next seen', await backups() === 1)
   await options()
   await button('Export all notes').tap()
   await settle(700)
   const files = Object.entries(await page.evaluate(() => window.__created))
-  check('all notes are written out as files', files.length === 6 && files.some(([name, content]) => /^Notes \d{4}-\d\d-\d\d \d{4}\/The book\.md$/.test(name) && content.startsWith('# The book')), files.map(([name]) => name).join())
-  check('and it says where', (await page.locator('.options-music-add-notice').textContent()).startsWith('6 notes are in the folder'))
+  check('all notes are written out as files', files.length === 7 && files.some(([name, content]) => /^Notes \d{4}-\d\d-\d\d \d{4}\/The book\.md$/.test(name) && content.startsWith('# The book')), files.map(([name]) => name).join())
+  check('and it says where', (await page.locator('.options-music-add-notice').textContent()).startsWith('7 notes are in the folder'))
   await shot('3-exported')
 
   const before = noteTexts().join('|')

@@ -550,6 +550,12 @@ music's: Android keeps at most 512 for an app, and a folder counts as one.
   `verifyPhoneTyping.mjs` typing, saving and undo, `verifyPhoneEditor.mjs` the
   Editor, `verifyPhoneKeyboard.mjs` the thumb keyboard, `verifyPhoneBook.mjs` reads a
   book in it, and `verifyPhoneSpeedReading.mjs` speed reads one.
+- `node apps/soundscapes/scripts/tryLosingNotes.mjs` tries to lose notes on a real
+  phone, in a third app of its own beside the two (`-PsoundkeeperTrial=true`): closed
+  while it is typed into, closed in the middle of backups, removed and installed anew.
+  What the phone's storage does shows there alone. The device tests (`NoteBackupsTest`,
+  `NoteDatabaseTest`) go with it: Gradle's own `connected...Test` removes the app it
+  tested, and every note in it, so never run that for the app somebody uses.
 
 ## Help
 The help button (Master row, third) puts the page in HELP MODE: under every
