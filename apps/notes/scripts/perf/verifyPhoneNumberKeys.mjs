@@ -121,5 +121,9 @@ await runPhoneNotesCheck(5427, async ({ page, check, settle, shot, tab, start })
   await tab('Dashboard').tap()
   await settle(400)
   await shot('bar-dashboard')
-  check('the Dashboard has a bar as tall', await height() === barHeight, `${barHeight} and ${await height()}`)
+  const [dashboardBar, sections] = await page.locator('.sidebar-section-row').evaluateAll((rows) => {
+    const heightOf = (inBar) => rows.find((row) => Boolean(row.closest('.soundkeeper-dock-bar')) === inBar).getBoundingClientRect().height
+    return [heightOf(true), heightOf(false)]
+  })
+  check('the Dashboard, where no keys appear, has a bar one button row tall', Math.abs(dashboardBar - sections) < 1, `${dashboardBar} and ${sections}`)
 })
