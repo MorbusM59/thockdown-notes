@@ -571,8 +571,10 @@ public class MusicPlugin extends Plugin {
         call.resolve(out);
     }
 
+    /** The state, after a `heard` report of what is heard now: a page that starts would otherwise wait for the next change to hear of a paused song. */
     @PluginMethod
     public void getState(PluginCall call) {
+        session.tell();
         JSObject out = new JSObject();
         out.put("playing", session.isPlaying());
         out.put("channel", session.channelOn());

@@ -643,7 +643,11 @@ function publishedPool(): NonNullable<NowPlaying['pool']> {
   return pool
 }
 
+/** Whether the native state has been read: nothing is published before, so a start never shows another song or switch first. */
+let started = false
+
 function publish(): void {
+  if (!started) return
   publishNowPlaying({
     ...actions,
     songTags: songTagsOf(),
@@ -701,11 +705,6 @@ export async function startMobileMusicPlayer(native: NativeMusicPlugin): Promise
   // spectrum and signals, nativeSoundscapeVisuals.ts), each at the gain it is heard at.
   const soundscapeVisuals = nativeSoundscape && installNativeSoundscapeVisuals(nativeSoundscape)
   setMusicListening(createNativeMusicListening(native, (songId) => entryOf(songId), heardGain, soundscapeVisuals))
-  const state = await native.getState()
-  followChannel(state.channel)
-  setPlaying(state.playing)
-  void native.setVolume({ volume: heardGain() })
-  publish()
   const handle = await native.addListener('heard', (heard) => {
     if (heard.playing !== playing) logPlayback(() => `heard: playing ${heard.playing}`)
     if (heard.playing) forgetUnopened()
@@ -717,6 +716,13 @@ export async function startMobileMusicPlayer(native: NativeMusicPlugin): Promise
     steppedSongId = null
     publish()
   })
+  // The song heard, or paused where it was left, is reported before this answers.
+  const state = await native.getState()
+  followChannel(state.channel)
+  setPlaying(state.playing)
+  void native.setVolume({ volume: heardGain() })
+  started = true
+  publish()
   // Every move of the renderer's rotation, as it happens: the queue the lists
   // show, and the pick a NEXT shown at once is made from.
   const rotated = await native.addListener('rotation', ({ rotation: json }) => {
@@ -762,6 +768,7 @@ export async function startMobileMusicPlayer(native: NativeMusicPlugin): Promise
     void edited.remove()
     void switched.remove()
     setMusicLibraryReads(null)
+    started = false
     plugin = null
   }
 }

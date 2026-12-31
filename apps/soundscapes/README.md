@@ -240,7 +240,10 @@ in, rather than only resuming music already open, and plays the soundscape;
 "playing" is what is HEARD, so a soundscape switched out of the mix does not
 read as playing, and is not rendered either (`OutputLane`, UNHEARD). A set or a filter chosen in the car switches the music in,
 since its rules run in the music renderer. Play with no session plays the
-soundscape last chosen, or the first. Because the car may connect
+soundscape last chosen, or the first. The song and
+the place in it outlive the process too (`MusicPlace.java`: written on a
+pause, another song and a seek, and every 15 seconds of playing), shown
+paused by the next start and played on from there. Because the car may connect
 before the page has run since the process started, the session STORES the
 published list and the last choice (`saveLibrary`/`loadLibrary`). Before
 anything has been published (a fresh install), it reads the factory
