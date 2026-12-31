@@ -1,7 +1,7 @@
 import type { EventChannels, InvokeChannels } from '@thockdown/visualizer/shared/ipcContract';
 import { noteById } from './noteById'
 import type { NoteDocument, NoteSummary } from './noteLifecycle'
-import type { OpenItemSource } from '@thockdown/notes/text/openItemsText'
+import type { OpenItemSource } from '../text/openItemsText'
 
 export const CHAPTER_CHANNELS = {
   listChapters: 'chapters:list',
@@ -103,7 +103,7 @@ export interface ChaptersApi {
   detachChapter(parentNoteId: string, chapterNoteId: string): Promise<ChapterEntry[]>;
   /** Reverses detachChapter: reattaches the chapter to its remembered parent at its remembered (clamped) position and chapterId, shifting that position and everything after it forward to make room. Returns null if the chapter has no remembered detachment (e.g. already restored, or never a chapter). Tag-agnostic, same as detachChapter -- the caller clears 'deleted' or 'archived' separately. */
   restoreDetachedChapter(chapterNoteId: string): Promise<{ parentNoteId: string; chapters: ChapterEntry[] } | null>;
-  /** The read-only "virtual merge" that lets an *archived* parent's own chapter bar show every chapter, live or archived-and-detached, without writing anything back to the `chapters` table -- reconstructs the original document order exactly by replaying each archived chapter's own detachment in reverse chronological order (see databaseService.ts's own doc comment for why that's provably correct, unlike a naive position-only splice). Only meaningfully different from listChapters when the parent itself is archived; call listChapters for every other case, since this does needless extra work otherwise. */
+  /** The read-only "virtual merge" that lets an *archived* parent's own chapter bar show every chapter, live or archived-and-detached, without writing anything back to the `chapters` table -- reconstructs the original document order exactly by replaying each archived chapter's own detachment in reverse chronological order (see noteStore.ts's own doc comment for why that's provably correct, unlike a naive position-only splice). Only meaningfully different from listChapters when the parent itself is archived; call listChapters for every other case, since this does needless extra work otherwise. */
   listChaptersIncludingArchived(parentNoteId: string): Promise<ChapterEntry[]>;
   /** Assigns (or, given an empty string, clears) one chapter's label. Returns the final, collision-resolved id actually stored, or null if cleared. */
   setChapterId(parentNoteId: string, chapterNoteId: string, requestedId: string): Promise<string | null>;

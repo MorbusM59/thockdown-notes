@@ -1,5 +1,5 @@
 import type { EventChannels, InvokeChannels } from '@thockdown/visualizer/shared/ipcContract';
-import type { PersistedPreviewBlockCache } from '@thockdown/notes/text/persistedBlockMap'
+import type { PersistedPreviewBlockCache } from '../text/persistedBlockMap'
 import { isExternalTagName } from './tags'
 import type { SnapshotTextFacts } from './snapshotFacts'
 
@@ -69,15 +69,15 @@ export interface NoteSummary {
   assignedId?: string | null;
   /** True for a note created only to be a chapter (via the chapter bar's "+" button, or cloned from a note dragged onto a chapter bar) -- excluded from every menu view except a deleted/archived chapter's own row in trash/archive (see sidebar/noteLists.ts), only otherwise ever shown through its parent's chapter bar. Never true for a note that can also stand on its own. */
   chapterOnly: boolean;
-  /** True for the one chapter (if any) that's the auto-generated table of contents for its parent's whole chapter family -- see databaseService.ts's `isAutoToc` column doc comment. Always false for a non-chapter note. */
+  /** True for the one chapter (if any) that's the auto-generated table of contents for its parent's whole chapter family -- see noteStore.ts's `isAutoToc` column doc comment. Always false for a non-chapter note. */
   isAutoToc: boolean;
-  /** True for the one chapter (if any) that's the auto-generated Open Items list for its parent's whole chapter family -- see databaseService.ts's `isAutoOpenItems` column doc comment. Always false for a non-chapter note. */
+  /** True for the one chapter (if any) that's the auto-generated Open Items list for its parent's whole chapter family -- see noteStore.ts's `isAutoOpenItems` column doc comment. Always false for a non-chapter note. */
   isAutoOpenItems: boolean;
-  /** True once this note has been frozen in time -- see databaseService.ts's `freezeNoteFamily`/`isTimeless` column doc comment. Stamped on every member of a chapter family together (root, every real chapter, the auto-TOC chapter), not cascade-derived from a parent lookup -- a chapterOnly note's own isTimeless is always in sync with its parent's. */
+  /** True once this note has been frozen in time -- see noteStore.ts's `freezeNoteFamily`/`isTimeless` column doc comment. Stamped on every member of a chapter family together (root, every real chapter, the auto-TOC chapter), not cascade-derived from a parent lookup -- a chapterOnly note's own isTimeless is always in sync with its parent's. */
   isTimeless: boolean;
   /** The single note this note is a chapter of, or null when it isn't (any) chapter, OR when it's a chapter currently detached (sitting in Trash) -- see `detachedChapterParentId` below for that case. A regular note is always null (regular notes can never become chapters). */
   chapterParentId: string | null;
-  /** Where a detached chapter (see databaseService.ts's detachChapterForTrash) was detached FROM, while it's sitting in Trash -- `chapterParentId` above goes null the moment a chapter is detached (it has no `chapters` row to derive it from any more), so anything that needs "whose chapter was this" for a detached chapter (the Trash row's `$ ` parent-title meta) must fall back to this field instead. Null except during that detached window; restoreDetachedChapter clears it back to null once it reattaches. */
+  /** Where a detached chapter (see noteStore.ts's detachChapterForTrash) was detached FROM, while it's sitting in Trash -- `chapterParentId` above goes null the moment a chapter is detached (it has no `chapters` row to derive it from any more), so anything that needs "whose chapter was this" for a detached chapter (the Trash row's `$ ` parent-title meta) must fall back to this field instead. Null except during that detached window; restoreDetachedChapter clears it back to null once it reattaches. */
   detachedChapterParentId: string | null;
   /** This chapter's own user-assignable id (the `chapters.chapterId` column) -- distinct from `assignedId` above, which is a different, note-level `$id` field a chapterOnly note's own tag bar never exposes a way to set. Null when unset, or when this note isn't a chapter. See tabLabels.ts's resolveIdentityLabel for how this resolves to a display label alongside a derived-from-content fallback -- the same rule the chapter bar's own pill uses, reused for a chapter's sidebar-list row (trash/archive) so the two read identically. */
   chapterId: string | null;
@@ -103,7 +103,7 @@ export interface SaveNoteInput {
   id: string;
   text: string;
   // Piggybacked onto this same debounced write when the caller already has
-  // a fresh cursor position on hand -- see databaseService.ts's
+  // a fresh cursor position on hand -- see noteStore.ts's
   // upsertNoteContent doc comment. Optional; omitting this never clears a
   // previously persisted position. Scroll position (anchorBlockIndex) is
   // NOT piggybacked here -- it's written only via saveNoteUiState, at the
@@ -239,7 +239,7 @@ export interface NoteLifecycleApi {
   branchNoteFromSnapshot(input: BranchNoteFromSnapshotInput): Promise<NoteDocument>;
   /** Explicit `$id` assignment. Overwrites any existing ID; resolves collisions with a "-2", "-3", ... suffix. The only way a note's assignedId is ever written -- never auto-assigned as a side effect of anything else (pinning a tab, the auto-generated TOC needing one to link through, ...). */
   setNoteAssignedId(input: { id: string; requestedId: string }): Promise<NoteSummaryWithContent | null>;
-  /** Freezes/unfreezes the whole chapter family `id` belongs to -- see databaseService.ts's freezeNoteFamily/unfreezeNoteFamily. */
+  /** Freezes/unfreezes the whole chapter family `id` belongs to -- see noteStore.ts's freezeNoteFamily/unfreezeNoteFamily. */
   setNoteTimeless(input: { id: string; value: boolean }): Promise<NoteSummaryWithContent | null>;
 }
 

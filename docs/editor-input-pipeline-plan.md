@@ -387,7 +387,7 @@ thread. Verified by reading, not assumed:
   re-serializes the entire note store to `localStorage`. No real counterpart.
 * `extractChecklistCheckedStates` (99ms) — reached only via
   `checklistStateChanged`, whose sole real caller is
-  `apps/notes/electron/noteLifecycleService.ts`, i.e. the **main process, on save**. In the
+  `packages/notes/store/noteLifecycleService.ts`, i.e. the **main process, on save**. In the
   real app this is off the renderer's keystroke path entirely.
 
 **What is left is real renderer work, and most of it is not the Enter

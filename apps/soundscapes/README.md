@@ -381,6 +381,15 @@ the Reader only, makes and renames none, and borrows the Editor's frame for
 speed reading's boxes. Notes are on files only until the phone has a note
 database of its own.
 
+THE NOTE DATABASE (`NoteDatabase.java`, reached through `nativeSql.ts`) is there but
+unused so far: one SQLite file in the app's own storage, on which a worker of the page
+runs statements, each call waiting for its answer, because the desktop's note rules,
+which both apps are to share, are written against a synchronous database. The page's own
+thread takes no part, as on the desktop, where the database runs in another process.
+The rules are `packages/notes/store/`; `sqlOverCalls.ts` there holds a transaction's writes
+back until its next question, so that a save costs a few calls however many rows it writes.
+`apps/soundscapes/scripts/measureNoteDatabase.mjs` measures it on a connected phone.
+
 - `noteLibrary.ts` is the list (pure), `noteStore.ts` the state, `NotesTab.tsx`
   the list, the docks and the help.
 - Pictures and links a note gives relative to its own file work inside the

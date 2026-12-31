@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import BetterSqlite3 from 'better-sqlite3'
 import { DatabaseService } from './databaseService'
-import { isAutoAssignedChapterId } from '../src/shared/assignedIds'
+import { isAutoAssignedChapterId } from '@thockdown/notes/store/assignedIds'
 
 function seedNote(db: DatabaseService, id: string): void {
   const now = Date.now()

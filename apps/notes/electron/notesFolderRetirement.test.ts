@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import Sqlite from 'better-sqlite3'
 import { DatabaseService } from './databaseService'
-import { NoteLifecycleService } from './noteLifecycleService'
+import { NoteLifecycleService } from '@thockdown/notes/store/noteLifecycleService'
 
 // The database is the only store of a note's text. Every case here restarts
 // the way the app does (a fresh DatabaseService over the same data folder,

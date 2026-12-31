@@ -4,8 +4,8 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { DatabaseService } from './databaseService'
-import { isAutoAssignedChapterId, isAutoAssignedId } from '../src/shared/assignedIds'
-import { NoteLifecycleService } from './noteLifecycleService'
+import { isAutoAssignedChapterId, isAutoAssignedId } from '@thockdown/notes/store/assignedIds'
+import { NoteLifecycleService } from '@thockdown/notes/store/noteLifecycleService'
 import { parseInternalNoteLink } from '@thockdown/notes/text/internalNoteLinks'
 
 describe('NoteLifecycleService auto-TOC chapter', () => {
@@ -105,7 +105,7 @@ describe('NoteLifecycleService auto-TOC chapter', () => {
     const { created, chapters } = await lifecycle.regenerateAutoTocChapter(parent.id)
 
     // The parent's id is still the PROVISIONAL one it was born with (every
-    // real note gets a NOTE-#n; see shared/assignedIds.ts) -- nothing here
+    // real note gets a NOTE-#n; see store/assignedIds.ts) -- nothing here
     // invented a user-chosen id -- and neither did the chapter, which still
     // carries only the provisional one it was born with. That's the whole
     // point: the TOC needs neither, and a chapter WITH a heading shows that

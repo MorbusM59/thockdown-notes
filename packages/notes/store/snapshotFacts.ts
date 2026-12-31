@@ -1,4 +1,4 @@
-import { countWords } from '../editor/WordCount'
+import { countWords } from '../text/WordCount'
 
 /**
  * What the timeline shows and compares of a snapshot, worked out once when

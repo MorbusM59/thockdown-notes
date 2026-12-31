@@ -43,6 +43,9 @@ final class MusicFileServer extends BridgeWebViewClient {
     @Override
     public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
         Uri url = request.getUrl();
+        NoteDatabase notes = NoteDatabasePlugin.current;
+        WebResourceResponse answer = notes == null ? null : notes.respond(url.getPath());
+        if (answer != null) return answer;
         if (!PATH.equals(url.getPath())) return super.shouldInterceptRequest(view, request);
         String song = url.getQueryParameter("uri");
         if (song == null || !granted(Uri.parse(song))) return status(404, "Not Found");

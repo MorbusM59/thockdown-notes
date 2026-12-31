@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useUnchanged } from '@thockdown/interaction/stableProps'
-import type { NoteSnapshotEntry } from '../shared/noteLifecycle'
-import { contentKeyMatcher } from '../shared/snapshotFacts'
+import type { NoteSnapshotEntry } from '@thockdown/notes/store/noteLifecycle'
+import { contentKeyMatcher } from '@thockdown/notes/store/snapshotFacts'
 import {
   type PlacedSnapshot,
   computeSnapshotPlacements,

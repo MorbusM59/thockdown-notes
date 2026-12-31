@@ -1,6 +1,6 @@
 import { useEffect, useState, type DragEvent, type KeyboardEvent } from 'react'
 import { armPointerDrag } from '@thockdown/interaction/pointerDrag'
-import { normalizeTagName } from '../shared/tags'
+import { normalizeTagName } from '@thockdown/notes/store/tags'
 import { renameImage, setImageTags, useLibraryImage } from './imageLibraryStore'
 
 // THE CHAPTER BAR WHILE A SLOT SHOWS AN IMAGE: the image's id, then its own

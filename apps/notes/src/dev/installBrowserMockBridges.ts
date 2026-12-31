@@ -35,21 +35,21 @@ import type {
   RenameTagInput,
   ReorderTagsInput,
   SaveNoteInput,
-} from '../shared/noteLifecycle'
+} from '@thockdown/notes/store/noteLifecycle'
 import type { NoteTabEntry, NoteTabsApi } from '../shared/tabs'
 import type { EditorSectionEntry, EditorSectionsApi, EditorSlotEntry } from '../shared/sections'
 import { DEFAULT_EDITOR_SECTION_ID } from '../shared/sections'
-import type { ChapterEntry, ChapterListChange, ChaptersApi } from '../shared/chapters'
+import type { ChapterEntry, ChapterListChange, ChaptersApi } from '@thockdown/notes/store/chapters'
 import type { ReviewFlagEntry, ReviewFlagsApi } from '@thockdown/notes/editor/reviewFlags'
 import { normalizeChapterHeadings } from '@thockdown/notes/text/markdownHeadings'
-import { leadLineOf, resolveIdentityLabel } from '../shared/tabLabels'
+import { leadLineOf, resolveIdentityLabel } from '@thockdown/notes/store/tabLabels'
 import { computeHeadingAnchors, formatHeadingAnchorFragment, formatOutlineEntryLine, formatOutlineRootTitleLine, parseMarkdownHeading, stripMarkdownInlineFormatting } from '@thockdown/notes/text/tableOfContentsText'
 import { formatInternalNoteLink } from '@thockdown/notes/text/internalNoteLinks'
 import {
   HELP_GUIDE_CHAPTER_IDS,
   HELP_GUIDE_ROOT_ID,
 } from '../shared/helpGuide'
-import { buildNextAutoAssignedId, normalizeAssignedIdInput } from '../shared/assignedIds'
+import { buildNextAutoAssignedId, normalizeAssignedIdInput } from '@thockdown/notes/store/assignedIds'
 import { assembleOpenItemsText, buildOpenItemsGroupMarkdown, checklistStateChanged, type OpenItemSource, parseOpenItemsGroups, toggleChecklistItem } from '@thockdown/notes/text/openItemsText'
 import { stableStringify } from '../shared/stableStringify'
 import { resetMenuWithPreservedPresets } from '../shared/appStateReset'
@@ -644,7 +644,7 @@ function buildNotesBridge(storeRef: { current: BrowserMockStore }): NoteLifecycl
           detachedChapterParentId: null,
         })
         // Mirrors noteLifecycleService.ts's createNote: a genuine standalone
-        // note is born with a provisional $n id (shared/assignedIds.ts).
+        // note is born with a provisional $n id (store/assignedIds.ts).
         // An external file's temp note, as noteLifecycleService.ts's createNote
         // makes it: tagged `external`, carrying its path, and with no
         // provisional id (the external branch returns before assigning one).
@@ -2106,7 +2106,7 @@ function buildSectionsBridge(storeRef: { current: BrowserMockStore }): EditorSec
 // Stored images, in memory only: a page reload forgets them. The store is
 // serialized to localStorage on every write, which cannot hold image bytes.
 // Served as blob: URLs, which the real app's scheme stands in for; neither
-// the size cap nor the format check is the real one (electron/imageSniff.ts).
+// the size cap nor the format check is the real one (images/imageSniff.ts).
 function buildImagesBridge(): ImagesApi {
   const images = new Map<string, ResolvedImage>()
   const meta = new Map<string, { tags: string[]; createdAt: string; byteLength: number }>()

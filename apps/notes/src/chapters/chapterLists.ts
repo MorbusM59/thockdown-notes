@@ -1,5 +1,5 @@
 import { useCallback, useSyncExternalStore } from 'react'
-import type { ChapterEntry, ChapterListChange, ChaptersApi } from '../shared/chapters'
+import type { ChapterEntry, ChapterListChange, ChaptersApi } from '@thockdown/notes/store/chapters'
 
 /**
  * Every note's chapters, in order: the window's one copy of the `chapters`

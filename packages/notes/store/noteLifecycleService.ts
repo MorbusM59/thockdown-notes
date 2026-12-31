@@ -1,7 +1,3 @@
-// verify: reads-temp (scripts/verify.mjs, "what a module reads from disk")
-import { createHash, randomBytes } from 'node:crypto';
-import path from 'node:path';
-import { readTextFile, saveTextFile } from './textFile';
 import type {
   AddTagInput,
   BranchNoteFromSnapshotInput,
@@ -21,36 +17,17 @@ import type {
   RemoveTagInput,
   RenameTagInput,
   SaveNoteInput,
-} from '../src/shared/noteLifecycle';
-import { leadLineOf } from '../src/shared/tabLabels';
-import { sanitizeDocumentText, sanitizedFirstLine, truncateTitle, type CanonicalText } from '@thockdown/visualizer/shared/textSanitization';
-import { computeHeadingAnchors, formatHeadingAnchorFragment, formatOutlineEntryLine, formatOutlineRootTitleLine, parseMarkdownHeading, stripMarkdownInlineFormatting } from '@thockdown/notes/text/tableOfContentsText';
-import { normalizeChapterHeadings } from '@thockdown/notes/text/markdownHeadings';
-import { assembleOpenItemsText, buildOpenItemsGroupMarkdown, checklistStateChanged, mayHoldChecklist, type OpenItemsGroup, parseOpenItemsGroups, toggleChecklistItem, type OpenItemSource } from '@thockdown/notes/text/openItemsText';
-import { resolveIdentityLabel } from '../src/shared/tabLabels';
-import { isSealedNoteId } from '../src/shared/helpGuide';
-import { formatInternalNoteLink } from '@thockdown/notes/text/internalNoteLinks';
-import type { DatabaseService, NoteRecord } from './databaseService';
-import type { ChapterEntry } from '../src/shared/chapters';
-
-const EXTERNAL_TAG = 'EXTERNAL';
-
-function normalizeText(text: string): CanonicalText {
-  return sanitizeDocumentText(text);
-}
-
-function checksumText(text: string): string {
-  return createHash('sha256').update(text, 'utf8').digest('hex');
-}
-
-function titleFromText(text: string): string {
-  const firstLine = sanitizedFirstLine(text);
-  if (firstLine.startsWith('# ')) {
-    return truncateTitle(firstLine.slice(2).trim());
-  }
-
-  return 'Missing title';
-}
+} from './noteLifecycle';
+import { leadLineOf } from './tabLabels';
+import type { CanonicalText } from '@thockdown/visualizer/shared/textSanitization';
+import { computeHeadingAnchors, formatHeadingAnchorFragment, formatOutlineEntryLine, formatOutlineRootTitleLine, parseMarkdownHeading, stripMarkdownInlineFormatting } from '../text/tableOfContentsText';
+import { normalizeChapterHeadings } from '../text/markdownHeadings';
+import { assembleOpenItemsText, buildOpenItemsGroupMarkdown, checklistStateChanged, mayHoldChecklist, type OpenItemsGroup, parseOpenItemsGroups, toggleChecklistItem, type OpenItemSource } from '../text/openItemsText';
+import { resolveIdentityLabel } from './tabLabels';
+import { formatInternalNoteLink } from '../text/internalNoteLinks';
+import { EXTERNAL_TAG, type NoteRecord, type NoteStore } from './noteStore';
+import { normalizeText, titleFromText } from './noteText';
+import type { ChapterEntry } from './chapters';
 
 function isExternalTag(tagName: string): boolean {
   return tagName.trim().toLowerCase() === 'external';
@@ -61,13 +38,20 @@ function idToFileName(id: string): string {
   return `${safe}.md`;
 }
 
+const SUFFIX_CHARACTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_';
+
+/** Seven characters no other note of the same minute has. */
+function randomSuffix(): string {
+  return Array.from(crypto.getRandomValues(new Uint8Array(7)), (byte) => SUFFIX_CHARACTERS[byte % SUFFIX_CHARACTERS.length]).join('');
+}
+
 function buildNoteId(now: Date): string {
   const yy = String(now.getFullYear()).slice(-2);
   const mm = String(now.getMonth() + 1).padStart(2, '0');
   const dd = String(now.getDate()).padStart(2, '0');
   const hh = String(now.getHours()).padStart(2, '0');
   const min = String(now.getMinutes()).padStart(2, '0');
-  const suffix = randomBytes(5).toString('base64url').toUpperCase();
+  const suffix = randomSuffix();
   return `${yy}-${mm}-${dd}_${hh}-${min}_${suffix}`;
 }
 
@@ -89,7 +73,7 @@ function stripExistingBranchSuffix(title: string): string {
 }
 
 export class NoteLifecycleService {
-  private readonly databaseService: DatabaseService;
+  private readonly store: NoteStore;
   /**
    * Told the id of every note this service deletes, chapters deleted with
    * their parent and auto-generated chapters removed by a save included, so
@@ -98,8 +82,8 @@ export class NoteLifecycleService {
    */
   private readonly onNoteDeleted: (id: string) => void;
 
-  constructor(databaseService: DatabaseService, options: { onNoteDeleted?: (id: string) => void } = {}) {
-    this.databaseService = databaseService;
+  constructor(store: NoteStore, options: { onNoteDeleted?: (id: string) => void } = {}) {
+    this.store = store;
     this.onNoteDeleted = options.onNoteDeleted ?? (() => {});
   }
 
@@ -118,7 +102,7 @@ export class NoteLifecycleService {
     const deletedBefore = this.deletedIds.length;
     this.changeDepth += 1;
     try {
-      return this.databaseService.transact(work);
+      return this.store.transact(work);
     } catch (error) {
       this.deletedIds.length = deletedBefore;
       throw error;
@@ -134,16 +118,16 @@ export class NoteLifecycleService {
    * the name its Markdown export is given.
    */
   private fileNameOf(record: Pick<NoteRecord, 'id' | 'externalPath'>): string {
-    return record.externalPath ? path.basename(record.externalPath) : idToFileName(record.id);
+    return record.externalPath ? this.store.platform.files.nameOf(record.externalPath) : idToFileName(record.id);
   }
 
   private summaryOf(noteId: string): NoteSummaryWithContent | null {
-    const record = this.databaseService.getNoteRecord(noteId);
+    const record = this.store.getNoteRecord(noteId);
     if (!record) return null;
     // The database is the only store of a note's text (see
-    // DatabaseService.retireNotesFolder for where the files went).
-    const text = normalizeText(this.databaseService.readStoredNoteContent(noteId) ?? '');
-    return this.summaryFrom(text, record, this.databaseService.getNoteTags(noteId));
+    // the desktop's DatabaseService.retireNotesFolder for where the files went).
+    const text = normalizeText(this.store.readStoredNoteContent(noteId) ?? '');
+    return this.summaryFrom(text, record, this.store.getNoteTags(noteId));
   }
 
   private summaryFrom(contentText: CanonicalText, record: NoteRecord, tags: string[]): NoteSummaryWithContent {
@@ -156,7 +140,7 @@ export class NoteLifecycleService {
       contentText,
       createdAtMs: record.createdAtMs,
       updatedAtMs: record.updatedAtMs,
-      sizeBytes: Buffer.byteLength(contentText, 'utf8'),
+      sizeBytes: this.store.platform.utf8Length(contentText),
       isExternal: tags.includes(EXTERNAL_TAG),
       externalPath: record.externalPath,
       hasUnsavedChanges: record.hasUnsavedChanges,
@@ -173,16 +157,16 @@ export class NoteLifecycleService {
   }
 
   async listNotes(input?: ListNotesInput): Promise<NoteListing> {
-    const { notes, ...listing } = this.databaseService.readNoteListing(input?.since);
+    const { notes, ...listing } = this.store.readNoteListing(input?.since);
     return { ...listing, notes: notes.map(({ record, text, tags }) => this.summaryFrom(normalizeText(text), record, tags)) };
   }
 
   async loadNote(input: OpenNoteInput): Promise<NoteDocument> {
     const record = this.recordOf(input.id);
-    const stored = this.databaseService.readStoredNoteContent(input.id);
+    const stored = this.store.readStoredNoteContent(input.id);
     // A note opened from a file whose stored copy was never written: the
     // file is the only place its text is.
-    const fileText = stored === null && record.isTemp && record.externalPath ? await readTextFile(record.externalPath) : null;
+    const fileText = stored === null && record.isTemp && record.externalPath ? await this.store.platform.files.read(record.externalPath) : null;
     const parentNoteId = record.chapterParentId;
     if (input.refreshGenerated && parentNoteId && !record.isTimeless && (record.isAutoToc || record.isAutoOpenItems)) {
       this.change(() => {
@@ -196,7 +180,7 @@ export class NoteLifecycleService {
   }
 
   private recordOf(noteId: string): NoteRecord {
-    const record = this.databaseService.getNoteRecord(noteId);
+    const record = this.store.getNoteRecord(noteId);
     if (record) return record;
     // Whoever asked still believes in this note (a stale list entry, a
     // restored slot). Announcing it as deleted lets the window let go of it
@@ -206,7 +190,7 @@ export class NoteLifecycleService {
   }
 
   private read(noteId: string): NoteDocument {
-    return this.documentOf(this.recordOf(noteId), this.databaseService.readStoredNoteContent(noteId) ?? '');
+    return this.documentOf(this.recordOf(noteId), this.store.readStoredNoteContent(noteId) ?? '');
   }
 
   /** A note with `rawText` as its text, cleaned up and stored again where it was not canonical. */
@@ -217,7 +201,7 @@ export class NoteLifecycleService {
     // External/temp notes are always full-pass sanitized.
     if (!record.isTemp) {
       const storedChecksum = record.contentChecksum;
-      const currentChecksum = checksumText(rawText);
+      const currentChecksum = this.store.platform.sha256(rawText);
       // Trusted fast path for internal notes: text stored through
       // upsertNoteContent was sanitized on the way in and carries that
       // checksum, so it is not sanitized again.
@@ -235,13 +219,13 @@ export class NoteLifecycleService {
           sanitizedTitle !== record.title;
 
         // A timeless note is protected against every database alteration
-        // (see databaseService.ts's assertNotTimeless) except clearing the
+        // (see noteStore.ts's assertNotTimeless) except clearing the
         // flag itself -- this self-healing resave would otherwise throw and
         // break loading the note at all. `text` below still reflects the
         // freshly sanitized content for display; it's only the persistence
         // that's skipped.
         if (shouldUpdateTempNote && !record.isTimeless) {
-          this.databaseService.writeNoteContent({
+          this.store.writeNoteContent({
             id: record.id,
             title: sanitizedTitle,
             externalPath: record.externalPath,
@@ -255,7 +239,7 @@ export class NoteLifecycleService {
         }
       } else if (!record.isTimeless) {
         // Also refreshes a stale checksum, so the next load takes the fast path.
-        this.databaseService.writeNoteContent({
+        this.store.writeNoteContent({
           id: record.id,
           title: titleFromText(sanitizedText),
           text: sanitizedText,
@@ -267,7 +251,7 @@ export class NoteLifecycleService {
       }
     }
 
-    const tags = this.databaseService.getNoteTags(record.id);
+    const tags = this.store.getNoteTags(record.id);
 
     return {
       id: record.id,
@@ -277,7 +261,7 @@ export class NoteLifecycleService {
       tags,
       createdAtMs: record.createdAtMs,
       updatedAtMs: record.updatedAtMs,
-      sizeBytes: Buffer.byteLength(text, 'utf8'),
+      sizeBytes: this.store.platform.utf8Length(text),
       text,
       isExternal: tags.includes(EXTERNAL_TAG),
       externalPath: record.externalPath,
@@ -302,13 +286,13 @@ export class NoteLifecycleService {
     return this.change(() => {
       const id = this.newNote(input);
       if (input?.externalPath) {
-        this.databaseService.addTagToNote(id, EXTERNAL_TAG, 0);
+        this.store.addTagToNote(id, EXTERNAL_TAG, 0);
       } else {
-        input?.initialTags?.forEach((tag, position) => this.databaseService.addTagToNote(id, tag, position));
+        input?.initialTags?.forEach((tag, position) => this.store.addTagToNote(id, tag, position));
         // Every note starts with a provisional id (NOTE-#n). It is written to the
         // same column a user-chosen id uses -- the difference lives in the value's
-        // shape, not in a second field (shared/assignedIds.ts explains why).
-        this.databaseService.assignProvisionalNoteId(id);
+        // shape, not in a second field (store/assignedIds.ts explains why).
+        this.store.assignProvisionalNoteId(id);
       }
       try {
         this.change(() => this.newAutoToc(id));
@@ -324,7 +308,7 @@ export class NoteLifecycleService {
     const id = buildNoteId(new Date());
     const text = normalizeText(input?.initialText ?? '');
     const nowMs = Date.now();
-    this.databaseService.writeNoteContent({
+    this.store.writeNoteContent({
       id,
       title: input?.title?.trim() || titleFromText(text),
       text,
@@ -342,12 +326,12 @@ export class NoteLifecycleService {
    * of their own, and no contents chapter.
    */
   private newChapter(parentNoteId: string, input?: CreateNoteInput, generated?: 'toc' | 'openItems'): string {
-    if (!this.databaseService.getNoteRecord(parentNoteId)) throw new Error(`Parent note ${parentNoteId} not found`);
+    if (!this.store.getNoteRecord(parentNoteId)) throw new Error(`Parent note ${parentNoteId} not found`);
     const id = this.newNote(input);
-    this.databaseService.setNoteChapterOnly(id, true);
-    if (generated === 'toc') this.databaseService.setNoteAutoToc(id, true);
-    if (generated === 'openItems') this.databaseService.setNoteAutoOpenItems(id, true);
-    this.databaseService.addChapter(parentNoteId, id);
+    this.store.setNoteChapterOnly(id, true);
+    if (generated === 'toc') this.store.setNoteAutoToc(id, true);
+    if (generated === 'openItems') this.store.setNoteAutoOpenItems(id, true);
+    this.store.addChapter(parentNoteId, id);
     return id;
   }
 
@@ -364,16 +348,16 @@ export class NoteLifecycleService {
   async createAutoTocChapter(parentNoteId: string): Promise<{ chapters: ChapterEntry[]; created: NoteDocument }> {
     return this.change(() => {
       const id = this.newAutoToc(parentNoteId);
-      return { chapters: this.databaseService.listChaptersForNote(parentNoteId), created: this.read(id) };
+      return { chapters: this.store.listChaptersForNote(parentNoteId), created: this.read(id) };
     });
   }
 
   private newAutoToc(parentNoteId: string): string {
-    if (this.databaseService.getAutoTocChapterNoteId(parentNoteId)) {
+    if (this.store.getAutoTocChapterNoteId(parentNoteId)) {
       throw new Error(`Parent ${parentNoteId} already has an auto-TOC chapter`);
     }
     const id = this.newChapter(parentNoteId, undefined, 'toc');
-    this.databaseService.pinChapterToFront(parentNoteId, id);
+    this.store.pinChapterToFront(parentNoteId, id);
     this.refreshAutoToc(parentNoteId);
     return id;
   }
@@ -429,17 +413,17 @@ export class NoteLifecycleService {
   async regenerateAutoTocChapter(parentNoteId: string): Promise<{ chapters: ChapterEntry[]; created: NoteDocument }> {
     return this.change(() => {
       const id = this.refreshAutoToc(parentNoteId);
-      return { chapters: this.databaseService.listChaptersForNote(parentNoteId), created: this.read(id) };
+      return { chapters: this.store.listChaptersForNote(parentNoteId), created: this.read(id) };
     });
   }
 
   private refreshAutoToc(parentNoteId: string): string {
-    const tocChapterNoteId = this.databaseService.getAutoTocChapterNoteId(parentNoteId);
+    const tocChapterNoteId = this.store.getAutoTocChapterNoteId(parentNoteId);
     if (!tocChapterNoteId) {
       throw new Error(`Parent ${parentNoteId} has no auto-TOC chapter to regenerate`);
     }
 
-    const parentRecord = this.databaseService.getNoteRecord(parentNoteId);
+    const parentRecord = this.store.getNoteRecord(parentNoteId);
     if (!parentRecord) {
       throw new Error(`Parent note ${parentNoteId} not found`);
     }
@@ -498,9 +482,9 @@ export class NoteLifecycleService {
   // auto-chapter kind is ever added, extend the check inside this one
   // function -- nowhere else.
   private getRealChapterRows(parentNoteId: string): ChapterEntry[] {
-    return this.databaseService.listChaptersForNote(parentNoteId)
+    return this.store.listChaptersForNote(parentNoteId)
       .filter((chapter) => {
-        const chapterRecord = this.databaseService.getNoteRecord(chapter.chapterNoteId);
+        const chapterRecord = this.store.getNoteRecord(chapter.chapterNoteId);
         return chapterRecord ? !chapterRecord.isAutoToc && !chapterRecord.isAutoOpenItems : false;
       });
   }
@@ -510,7 +494,7 @@ export class NoteLifecycleService {
   // chapter-bar order. Groups are kept as they are where their note did not
   // change, so a checklist edit rebuilds one group rather than the family's.
   private readOpenItemsGroups(parentNoteId: string): { chapterNoteId: string | null; text: string; groups: OpenItemsGroup[] } {
-    const chapterNoteId = this.databaseService.getAutoOpenItemsChapterNoteId(parentNoteId);
+    const chapterNoteId = this.store.getAutoOpenItemsChapterNoteId(parentNoteId);
     const text = chapterNoteId ? this.read(chapterNoteId).text : '';
     return { chapterNoteId, text, groups: chapterNoteId ? parseOpenItemsGroups(text) : [] };
   }
@@ -531,7 +515,7 @@ export class NoteLifecycleService {
     const nextText = assembleOpenItemsText([...groups].sort((a, b) => placeOf(a) - placeOf(b)));
     if (nextText === null) {
       if (chapterNoteId) {
-        this.databaseService.removeChapter(parentNoteId, chapterNoteId);
+        this.store.removeChapter(parentNoteId, chapterNoteId);
         this.remove(chapterNoteId);
       }
       return;
@@ -540,7 +524,7 @@ export class NoteLifecycleService {
     let id = chapterNoteId;
     if (!id) {
       id = this.newChapter(parentNoteId, undefined, 'openItems');
-      this.databaseService.pinChapterAfterAutoToc(parentNoteId, id);
+      this.store.pinChapterAfterAutoToc(parentNoteId, id);
     }
     this.save({ id, text: nextText });
   }
@@ -561,7 +545,7 @@ export class NoteLifecycleService {
   // chapter, which every note with a chapter has; one from before that gets
   // it when it is opened, and its next checklist change comes here again.
   private refreshOpenItemsGroup(parentNoteId: string, changedNoteId: string): void {
-    if (!this.databaseService.getAutoTocChapterNoteId(parentNoteId)) return;
+    if (!this.store.getAutoTocChapterNoteId(parentNoteId)) return;
     const current = this.readOpenItemsGroups(parentNoteId);
     const groups = current.groups.filter((group) => group.noteId !== changedNoteId);
     const markdown = this.openItemsGroupMarkdown(parentNoteId, changedNoteId);
@@ -608,7 +592,7 @@ export class NoteLifecycleService {
   // when it is opened, by its own refresh button, and when a chapter comes
   // back to the family.
   private refreshOpenItems(parentNoteId: string): void {
-    if (!this.databaseService.getAutoTocChapterNoteId(parentNoteId)) return;
+    if (!this.store.getAutoTocChapterNoteId(parentNoteId)) return;
     const familyOrder = this.openItemsFamilyOrder(parentNoteId);
     const groups = familyOrder.flatMap((noteId) => {
       const markdown = this.openItemsGroupMarkdown(parentNoteId, noteId);
@@ -635,21 +619,21 @@ export class NoteLifecycleService {
     });
   }
 
-  // Wraps databaseService.reorderChapters with the Open Items "smart reorder"
+  // Wraps NoteStore.reorderChapters with the Open Items "smart reorder"
   // sync -- every chapter-bar reorder (drag-and-drop, or any of the
   // extract/split/merge handlers repositioning a freshly-created chapter)
   // goes through this single choke point (main.ts's CHAPTER_CHANNELS.reorder
   // handler), so callers never need to remember to sync it themselves.
   async reorderChaptersAndSyncOpenItems(parentNoteId: string, orderedChapterNoteIds: string[]): Promise<ChapterEntry[]> {
     return this.change(() => {
-      const chapters = this.databaseService.reorderChapters(parentNoteId, orderedChapterNoteIds);
+      const chapters = this.store.reorderChapters(parentNoteId, orderedChapterNoteIds);
       const openItems = this.readOpenItemsGroups(parentNoteId);
       if (openItems.groups.length > 0) this.writeOpenItemsGroups(parentNoteId, openItems, openItems.groups);
       return chapters;
     });
   }
 
-  // Wraps databaseService.removeChapter with the Open Items "smart delete"
+  // Wraps NoteStore.removeChapter with the Open Items "smart delete"
   // sync -- drops the removed chapter's own group (if any) before the
   // chapter row itself is deleted, same single-choke-point reasoning as
   // reorderChaptersAndSyncOpenItems (main.ts's CHAPTER_CHANNELS.remove
@@ -657,14 +641,14 @@ export class NoteLifecycleService {
   async removeChapterAndSyncOpenItems(parentNoteId: string, chapterNoteId: string): Promise<ChapterEntry[]> {
     return this.change(() => {
       this.dropOpenItemsGroup(parentNoteId, chapterNoteId);
-      return this.databaseService.removeChapter(parentNoteId, chapterNoteId);
+      return this.store.removeChapter(parentNoteId, chapterNoteId);
     });
   }
 
   // Chapter delete AND chapter archive's shared mechanic (the caller
   // applies 'deleted' or 'archived' alongside this -- see ChapterBar.tsx's
   // split pill): detaches rather than truly removing
-  // (databaseService.detachChapter keeps the note and remembers where it
+  // (NoteStore.detachChapter keeps the note and remembers where it
   // was, chapterId included, for restoreDetachedChapter below to undo).
   // Same Open Items "smart delete" sync as removeChapterAndSyncOpenItems
   // above and for the same reason: a chapter that's left the live family
@@ -672,22 +656,22 @@ export class NoteLifecycleService {
   async detachChapter(parentNoteId: string, chapterNoteId: string): Promise<ChapterEntry[]> {
     return this.change(() => {
       this.dropOpenItemsGroup(parentNoteId, chapterNoteId);
-      return this.databaseService.detachChapter(parentNoteId, chapterNoteId);
+      return this.store.detachChapter(parentNoteId, chapterNoteId);
     });
   }
 
-  // The restore half: reattaches (databaseService.restoreDetachedChapter),
+  // The restore half: reattaches (NoteStore.restoreDetachedChapter),
   // then re-derives the chapter's own Open Items group from its current
   // live checklist state -- refreshOpenItems is a full family rescan,
   // so simply being back in the family (getRealChapterRows, via
   // openItemsFamilyOrder) is enough to pick it back up, no separate "add it
   // back" call needed. Returns null (a no-op) if there was nothing to
-  // restore -- see databaseService.restoreDetachedChapter's own doc comment
+  // restore -- see NoteStore.restoreDetachedChapter's own doc comment
   // for when that happens (never detached in the first place, or its
   // remembered parent no longer exists).
   async restoreDetachedChapter(chapterNoteId: string): Promise<{ parentNoteId: string; chapters: ChapterEntry[] } | null> {
     return this.change(() => {
-      const result = this.databaseService.restoreDetachedChapter(chapterNoteId);
+      const result = this.store.restoreDetachedChapter(chapterNoteId);
       if (result) this.refreshOpenItems(result.parentNoteId);
       return result;
     });
@@ -705,7 +689,7 @@ export class NoteLifecycleService {
   // chapter-creation path is -- the source note itself keeps its original
   // heading levels.
   async cloneNoteAsChapter(parentNoteId: string, sourceNoteId: string): Promise<{ chapters: ChapterEntry[]; created: NoteDocument }> {
-    const sourceRecord = this.databaseService.getNoteRecord(sourceNoteId);
+    const sourceRecord = this.store.getNoteRecord(sourceNoteId);
     if (sourceRecord?.chapterOnly) {
       throw new Error(`Cannot clone chapter-only note ${sourceNoteId} as a chapter -- only regular notes can be dragged onto a chapter bar`);
     }
@@ -713,7 +697,7 @@ export class NoteLifecycleService {
     return this.change(() => {
       const source = this.read(sourceNoteId);
       const id = this.newChapter(parentNoteId, { initialText: normalizeChapterHeadings(source.text), title: source.title });
-      return { chapters: this.databaseService.listChaptersForNote(parentNoteId), created: this.read(id) };
+      return { chapters: this.store.listChaptersForNote(parentNoteId), created: this.read(id) };
     });
   }
 
@@ -721,14 +705,14 @@ export class NoteLifecycleService {
   // note: same content as of that moment and same tags. Its history starts
   // there; it has no further connection to the source note.
   async branchNoteFromSnapshot(input: BranchNoteFromSnapshotInput): Promise<NoteDocument> {
-    const snapshot = this.databaseService.getSnapshotById(input.snapshotId);
+    const snapshot = this.store.getSnapshotById(input.snapshotId);
     if (!snapshot || snapshot.noteId !== input.sourceNoteId) {
       throw new Error(`Snapshot ${input.snapshotId} does not belong to note ${input.sourceNoteId}`);
     }
 
-    const sourceRecord = this.databaseService.getNoteRecord(input.sourceNoteId);
+    const sourceRecord = this.store.getNoteRecord(input.sourceNoteId);
     const sourceTitle = sourceRecord?.title?.trim() || titleFromText(snapshot.content);
-    const sourceTags = this.databaseService.getNoteTags(input.sourceNoteId);
+    const sourceTags = this.store.getNoteTags(input.sourceNoteId);
 
     const branchLabel = formatBranchLabel(new Date(snapshot.timestamp));
     const newTitle = `${stripExistingBranchSuffix(sourceTitle)} [Branch: ${branchLabel}]`;
@@ -748,7 +732,7 @@ export class NoteLifecycleService {
           console.error(`Failed to update the open items of note ${checklistFamily}`, error);
         }
       }
-      const { contentText: _contentText, ...summary } = this.summaryFrom(text, this.recordOf(input.id), this.databaseService.getNoteTags(input.id));
+      const { contentText: _contentText, ...summary } = this.summaryFrom(text, this.recordOf(input.id), this.store.getNoteTags(input.id));
       // Without the text: the caller is the renderer, which holds what it
       // saved, and sending it back cost a clone of the whole note per save.
       return summary;
@@ -763,7 +747,7 @@ export class NoteLifecycleService {
    * chapter needs nothing: it is rebuilt when it is opened (refreshAutoToc).
    */
   private save(input: SaveNoteInput): { text: CanonicalText; checklistFamily: string | null } {
-    const record = this.databaseService.getNoteRecord(input.id);
+    const record = this.store.getNoteRecord(input.id);
     // A note is created by createNote and by nothing else. A save of an id
     // with no note is a write that outlived the note (a slot still showing
     // it, a debounced write in flight when it was deleted), and storing it
@@ -776,7 +760,7 @@ export class NoteLifecycleService {
     // its own column: any automatic snapshot can be newer than it.
     const isCleanAgainstFile = record.isTemp && this.isFileText(input.id, text);
     const checklistFamily = record.isTemp ? null : this.familyOfChangedChecklist(record, text);
-    this.databaseService.writeNoteContent({
+    this.store.writeNoteContent({
       id: input.id,
       title: titleFromText(text),
       text,
@@ -793,7 +777,7 @@ export class NoteLifecycleService {
   }
 
   private isFileText(noteId: string, text: CanonicalText): boolean {
-    const fileText = this.databaseService.getLatestFromDiskSnapshot(noteId)?.content;
+    const fileText = this.store.getLatestFromDiskSnapshot(noteId)?.content;
     // Stored in canonical form, except by an older build.
     return fileText !== undefined && (fileText === text || normalizeText(fileText) === text);
   }
@@ -804,8 +788,8 @@ export class NoteLifecycleService {
     if (record.isAutoToc || record.isAutoOpenItems) return null;
     const family = record.chapterParentId ?? record.id;
     // Without an item now, and none listed, there was none to take away.
-    if (!mayHoldChecklist(text) && !this.databaseService.getAutoOpenItemsChapterNoteId(family)) return null;
-    return checklistStateChanged(this.databaseService.readStoredNoteContent(record.id) ?? '', text) ? family : null;
+    if (!mayHoldChecklist(text) && !this.store.getAutoOpenItemsChapterNoteId(family)) return null;
+    return checklistStateChanged(this.store.readStoredNoteContent(record.id) ?? '', text) ? family : null;
   }
 
   // Chapters have no life outside their parent, so its deletion takes them
@@ -816,7 +800,7 @@ export class NoteLifecycleService {
   }
 
   private remove(noteId: string): void {
-    this.deletedIds.push(...this.databaseService.deleteNote(noteId));
+    this.deletedIds.push(...this.store.deleteNote(noteId));
   }
 
   private announceDeleted(id: string): void {
@@ -830,18 +814,18 @@ export class NoteLifecycleService {
   }
 
   async saveNoteUiState(input: { id: string; payload: NoteUiStatePayload }): Promise<void> {
-    const payload: Parameters<DatabaseService['saveNoteUiState']>[1] = {
+    const payload: Parameters<NoteStore['saveNoteUiState']>[1] = {
       anchorBlockIndex: input.payload.anchorBlockIndex,
       cursorPos: input.payload.cursorPos,
       previewBlockCache: input.payload.previewBlockCache
         ? JSON.stringify(input.payload.previewBlockCache)
         : input.payload.previewBlockCache,
     };
-    this.databaseService.saveNoteUiState(input.id, payload);
+    this.store.saveNoteUiState(input.id, payload);
   }
 
   async getNoteUiState(input: LoadNoteInput): Promise<NoteUiState> {
-    const uiState = this.databaseService.getNoteUiState(input.id);
+    const uiState = this.store.getNoteUiState(input.id);
     let previewBlockCache: NoteUiState['previewBlockCache'] = null;
     if (uiState.previewBlockCache) {
       try {
@@ -858,7 +842,7 @@ export class NoteLifecycleService {
   }
 
   async updateExternalNoteState(input: { id: string; hasUnsavedChanges: boolean; syncMode: boolean }): Promise<NoteSummaryWithContent> {
-    this.databaseService.updateTempNoteState(input.id, input.hasUnsavedChanges, input.syncMode);
+    this.store.updateTempNoteState(input.id, input.hasUnsavedChanges, input.syncMode);
     const summary = this.summaryOf(input.id);
     if (!summary) throw new Error(`Note ${input.id} does not exist`);
     return summary;
@@ -868,7 +852,7 @@ export class NoteLifecycleService {
     id: string;
     content: string;
     isManual?: boolean;
-    /** Records what the FILE held, for an external note -- see the column's own comment in databaseService.ts. */
+    /** Records what the FILE held, for an external note -- see the column's own comment in noteStore.ts. */
     isFromDisk?: boolean;
     /** ISO timestamp to record instead of "now"; for a from-disk snapshot, the file's own modified time. */
     timestamp?: string;
@@ -878,46 +862,46 @@ export class NoteLifecycleService {
     // holding anything the note text cannot (an emoji, a tab) otherwise
     // never equals the note it was loaded into, and reads as edited forever.
     const content = input.isFromDisk ? normalizeText(input.content) : input.content;
-    return this.databaseService.saveNoteSnapshot(input.id, content, Boolean(input.isManual), {
+    return this.store.saveNoteSnapshot(input.id, content, Boolean(input.isManual), {
       isFromDisk: input.isFromDisk,
       timestamp: input.timestamp,
     });
   }
 
   async getFromDiskBaseline(input: LoadNoteInput): Promise<{ content: string; timestamp: string } | null> {
-    const row = this.databaseService.getLatestFromDiskSnapshot(input.id);
+    const row = this.store.getLatestFromDiskSnapshot(input.id);
     return row ? { content: row.content, timestamp: row.timestamp } : null;
   }
 
   async listNoteSnapshots(input: LoadNoteInput): Promise<NoteSnapshotEntry[]> {
-    return this.databaseService.listNoteSnapshots(input.id);
+    return this.store.listNoteSnapshots(input.id);
   }
 
   async readNoteSnapshot(input: { snapshotId: number }): Promise<string | null> {
-    return this.databaseService.getSnapshotById(input.snapshotId)?.content ?? null;
+    return this.store.getSnapshotById(input.snapshotId)?.content ?? null;
   }
 
   async saveSnapshotAnchor(input: { snapshotId: number; anchorBlockIndex: number | null }): Promise<void> {
-    this.databaseService.saveSnapshotAnchor(input.snapshotId, input.anchorBlockIndex);
+    this.store.saveSnapshotAnchor(input.snapshotId, input.anchorBlockIndex);
   }
 
   async getSnapshotAnchor(input: { snapshotId: number }): Promise<number> {
-    return this.databaseService.getSnapshotAnchor(input.snapshotId);
+    return this.store.getSnapshotAnchor(input.snapshotId);
   }
 
   async deleteNoteSnapshots(input: { snapshotIds: readonly number[] }): Promise<void> {
-    this.databaseService.deleteNoteSnapshots(input.snapshotIds);
+    this.store.deleteNoteSnapshots(input.snapshotIds);
   }
 
   async syncExternalNoteToFile(input: { id: string; content: string }): Promise<boolean> {
-    const record = this.databaseService.getNoteRecord(input.id);
+    const record = this.store.getNoteRecord(input.id);
     if (!record?.isTemp || !record.externalPath) {
       return false;
     }
 
     try {
-      if (!(await saveTextFile(record.externalPath, input.content))) return false;
-      this.databaseService.markExternalNoteSynced(input.id);
+      if (!(await this.store.platform.files.save(record.externalPath, input.content))) return false;
+      this.store.markExternalNoteSynced(input.id);
       return true;
     } catch {
       return false;
@@ -925,41 +909,41 @@ export class NoteLifecycleService {
   }
 
   async getNoteIdByExternalPath(input: { externalPath: string }): Promise<string | null> {
-    return this.databaseService.getTempNoteIdByExternalPath(input.externalPath);
+    return this.store.getTempNoteIdByExternalPath(input.externalPath);
   }
 
   async addTagToNote(input: AddTagInput): Promise<string[]> {
-    return this.databaseService.addTagToNote(input.id, input.tagName, input.position);
+    return this.store.addTagToNote(input.id, input.tagName, input.position);
   }
 
   async removeTagFromNote(input: RemoveTagInput): Promise<string[]> {
-    const record = this.databaseService.getNoteRecord(input.id);
+    const record = this.store.getNoteRecord(input.id);
     const removingExternalTag = isExternalTag(input.tagName);
 
     if (record?.isTemp && removingExternalTag) {
-      const snapshot = this.databaseService.readStoredNoteContent(input.id) ?? '';
+      const snapshot = this.store.readStoredNoteContent(input.id) ?? '';
       return this.change(() => {
-        this.databaseService.convertTempNoteToRegular(input.id);
-        this.databaseService.upsertNoteContent({
+        this.store.convertTempNoteToRegular(input.id);
+        this.store.upsertNoteContent({
           id: input.id,
           title: titleFromText(snapshot),
           text: snapshot,
           createdAtMs: record.createdAtMs,
           updatedAtMs: Date.now(),
         });
-        return this.databaseService.removeTagFromNote(input.id, EXTERNAL_TAG);
+        return this.store.removeTagFromNote(input.id, EXTERNAL_TAG);
       });
     }
 
-    return this.databaseService.removeTagFromNote(input.id, input.tagName);
+    return this.store.removeTagFromNote(input.id, input.tagName);
   }
 
   async reorderNoteTags(input: ReorderTagsInput): Promise<string[]> {
-    return this.databaseService.reorderNoteTags(input.id, input.tagNames);
+    return this.store.reorderNoteTags(input.id, input.tagNames);
   }
 
   async renameTag(input: RenameTagInput): Promise<{ updatedNoteIds: string[] }> {
-    return this.databaseService.renameTag(input);
+    return this.store.renameTag(input);
   }
 
   /**
@@ -969,7 +953,7 @@ export class NoteLifecycleService {
    * summary so the renderer can pick up the resolved ID immediately.
    */
   async setNoteAssignedId(input: { id: string; requestedId: string }): Promise<NoteSummaryWithContent | null> {
-    this.databaseService.setNoteAssignedId(input.id, input.requestedId);
+    this.store.setNoteAssignedId(input.id, input.requestedId);
     return this.summaryOf(input.id);
   }
 
@@ -981,26 +965,26 @@ export class NoteLifecycleService {
    * freezeNoteFamily/unfreezeNoteFamily themselves already operate on.
    */
   async setNoteTimeless(input: { id: string; value: boolean }): Promise<NoteSummaryWithContent | null> {
-    const rootNoteId = this.databaseService.getChapterParent(input.id) ?? input.id;
+    const rootNoteId = this.store.getChapterParent(input.id) ?? input.id;
     // A sealed family (the built-in User Guide) can never be unfrozen from
     // here. This is the whole hard-protection mechanism: writes are already
     // rejected while frozen, so refusing the unfreeze is what makes the
     // document permanently read-only rather than merely frozen-by-default.
     // Enforced in the main process, not just by a disabled button, so it holds
     // regardless of what the renderer sends.
-    if (!input.value && (isSealedNoteId(rootNoteId) || isSealedNoteId(input.id))) {
+    if (!input.value && (this.store.platform.isSealed(rootNoteId) || this.store.platform.isSealed(input.id))) {
       return this.summaryOf(input.id);
     }
     return this.change(() => {
       if (input.value) {
         // Nothing rebuilds the generated chapters of a frozen family.
-        if (!this.databaseService.getNoteRecord(rootNoteId)?.isTimeless && this.databaseService.getAutoTocChapterNoteId(rootNoteId)) {
+        if (!this.store.getNoteRecord(rootNoteId)?.isTimeless && this.store.getAutoTocChapterNoteId(rootNoteId)) {
           this.refreshAutoToc(rootNoteId);
           this.refreshOpenItems(rootNoteId);
         }
-        this.databaseService.freezeNoteFamily(rootNoteId);
+        this.store.freezeNoteFamily(rootNoteId);
       } else {
-        this.databaseService.unfreezeNoteFamily(rootNoteId);
+        this.store.unfreezeNoteFamily(rootNoteId);
       }
       return this.summaryOf(input.id);
     });

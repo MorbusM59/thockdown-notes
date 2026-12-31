@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import type { DatabaseService } from './databaseService';
-import type { NoteLifecycleService } from './noteLifecycleService';
+import type { NoteLifecycleService } from '@thockdown/notes/store/noteLifecycleService';
 import {
   BACKUP_MANIFEST_NAME, exportNoteText, IMAGE_IDS, importNoteText, NOTE_IDS, parseBackupManifest, planBackup,
   renameReferences, resolveImportIds, usedImagesIn, type ImportConflictMode, type ManifestChapter,
@@ -60,7 +60,7 @@ export async function writeBackup(root: string, db: DatabaseService): Promise<vo
     exportedAt: new Date().toISOString(),
   });
 
-  const write = async (file: string, data: string | Buffer) => {
+  const write = async (file: string, data: string | Uint8Array) => {
     const outPath = path.join(root, ...file.split('/'));
     await fs.mkdir(path.dirname(outPath), { recursive: true });
     await fs.writeFile(outPath, data);

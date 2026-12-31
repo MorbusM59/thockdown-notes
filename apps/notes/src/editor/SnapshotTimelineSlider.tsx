@@ -3,7 +3,7 @@ import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { PlacedSnapshot } from './SnapshotTimelineCurve'
 import { clusterPlacements } from './SnapshotTimelineCurve'
 import { SnapshotMark } from './SnapshotMark'
-import type { NoteSnapshotEntry } from '../shared/noteLifecycle'
+import type { NoteSnapshotEntry } from '@thockdown/notes/store/noteLifecycle'
 import { useNonPassiveWheel } from '@thockdown/interaction/useNonPassiveWheel'
 
 // Reuses the same rail visual language as CompactScrollbarSlider (the

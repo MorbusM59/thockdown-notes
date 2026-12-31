@@ -3,8 +3,8 @@ import { IMAGE_DRAG_MIME_TYPE, IMAGE_DRAG_TRASHED_MIME_TYPE, imageReferenceRenam
 import { invalidateStoredImage, onStoredImagesChanged } from '@thockdown/notes/images/storedImages'
 import { reportActionFailure } from '@thockdown/interaction/actionFailures'
 import { referenceRenameEdits } from '../shared/notesBackup'
-import { isProtectedTagName } from '../shared/tags'
-import { normalizeAssignedIdInput } from '../shared/assignedIds'
+import { isProtectedTagName } from '@thockdown/notes/store/tags'
+import { normalizeAssignedIdInput } from '@thockdown/notes/store/assignedIds'
 
 // THE IMAGE LIBRARY'S LIST: every stored image, as the main process answers
 // (listImages), held in one module store. It is re-asked whenever something

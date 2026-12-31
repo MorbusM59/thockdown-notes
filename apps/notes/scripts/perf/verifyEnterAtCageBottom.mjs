@@ -101,7 +101,7 @@ async function main() {
     }).join('\n')
     // `--external` tags the note `external`, which is the whole of what makes
     // a note external as far as the renderer is concerned
-    // (shared/noteLifecycle.ts's isExternalNote). That matters because the
+    // (store/noteLifecycle.ts's isExternalNote). That matters because the
     // per-keystroke path takes a completely different branch for those notes
     // (useEditorSectionMount.ts's isExternal block), and the reporter narrowed
     // this symptom to external notes specifically -- removing the tag makes it

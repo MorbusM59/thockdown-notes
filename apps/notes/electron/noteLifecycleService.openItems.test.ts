@@ -5,8 +5,8 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { findOpenItemSourceAtLine } from '@thockdown/notes/text/openItemsText'
 import { DatabaseService } from './databaseService'
-import { isAutoAssignedChapterId, isAutoAssignedId } from '../src/shared/assignedIds'
-import { NoteLifecycleService } from './noteLifecycleService'
+import { isAutoAssignedChapterId, isAutoAssignedId } from '@thockdown/notes/store/assignedIds'
+import { NoteLifecycleService } from '@thockdown/notes/store/noteLifecycleService'
 
 describe('NoteLifecycleService auto-Open-Items chapter', () => {
   let dataRoot: string

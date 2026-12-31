@@ -1,7 +1,7 @@
 import { sanitizeDocumentText } from '@thockdown/visualizer/shared/textSanitization'
 import { reconcileExternalFile } from '../shared/externalFileReconcile'
 import type { ExternalFilesApi } from '../shared/externalFiles'
-import type { NoteLifecycleApi, NoteSummary, NoteSummaryWithContent } from '../shared/noteLifecycle'
+import type { NoteLifecycleApi, NoteSummary, NoteSummaryWithContent } from '@thockdown/notes/store/noteLifecycle'
 import type { NoteDocumentStore } from './noteDocumentStore'
 
 const turns = new Map<string, Promise<unknown>>()

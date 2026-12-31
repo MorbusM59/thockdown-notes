@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { installExternalFileSync, saveExternalNote } from './externalFileSync'
 import { createNoteDocumentStore, type NoteDocumentEvent } from './noteDocumentStore'
-import type { NoteDocument, NoteSummary, NoteSummaryWithContent } from '../shared/noteLifecycle'
+import type { NoteDocument, NoteSummary, NoteSummaryWithContent } from '@thockdown/notes/store/noteLifecycle'
 
 /**
  * A note database and a file system in memory, around a real document store.

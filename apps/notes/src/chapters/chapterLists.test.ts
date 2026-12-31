@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { createChapterLists } from './chapterLists'
-import type { ChapterEntry, ChapterListChange } from '../shared/chapters'
+import type { ChapterEntry, ChapterListChange } from '@thockdown/notes/store/chapters'
 
 const entry = (parentNoteId: string, position: number, chapterNoteId: string): ChapterEntry => ({ parentNoteId, position, chapterNoteId, chapterId: null })
 

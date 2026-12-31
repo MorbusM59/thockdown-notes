@@ -75,6 +75,9 @@ run GaplessDecodeTest
 # The app's own decoder for formats the phone cannot read: exact seeks, and the analysis WAV holds the played samples.
 run FallbackDecodeTest
 
+# The note database keeps exactly what the page gave it, through a real WebView and the app's own SQLite.
+run NoteDatabaseTest
+
 # A picked song that cannot be opened stops the music rather than playing another.
 run PickedSongTest
 

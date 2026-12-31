@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { DatabaseService } from './databaseService'
-import { NoteLifecycleService } from './noteLifecycleService'
+import { NoteLifecycleService } from '@thockdown/notes/store/noteLifecycleService'
 import { HELP_GUIDE_CHAPTER_IDS, HELP_GUIDE_ROOT_ID, isSealedNoteId } from '../src/shared/helpGuide'
 import { ensureHelpGuide } from './help/helpGuideNote'
 
