@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Tries to lose notes on a connected phone: closes the app while it is typed
-// into, closes it in the middle of backups, and removes it and installs it
+// into, closes it in the middle of sending notes to the library and of backups, and removes it and installs it
 // anew. All of it in a third app of its own (com.thockdown.soundscapes.trial),
 // never the one that is used, and that is gone again at the end:
 //
@@ -15,7 +15,7 @@
 // too, its id as the third argument. CI's needs WebGL kept off, or it ends:
 //   adb shell "echo '_ --disable-3d-apis' > /data/local/tmp/webview-command-line"
 import { spawnSync } from 'node:child_process'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import Database from 'better-sqlite3'
@@ -90,8 +90,8 @@ async function connect(url) {
       for (const end = Date.now() + ms; Date.now() < end; await wait(100)) if (await page.run(`!!(${expression})`)) return
       throw new Error(`Waited in vain for ${expression}`)
     },
-    /** A finger's tap on the middle of the first element `selector` names. */
-    async tap(selector) {
+    /** A finger's tap on the middle of the first element `selector` names, or a hold of `ms`. */
+    async tap(selector, ms = 0) {
       await page.until(`document.querySelector(${JSON.stringify(selector)})`)
       const point = await page.run(`(() => {
         const element = document.querySelector(${JSON.stringify(selector)})
@@ -100,6 +100,7 @@ async function connect(url) {
         return { x: box.x + box.width / 2, y: box.y + box.height / 2 }
       })()`)
       await page.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] })
+      if (ms > 0) await wait(ms)
       await page.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
       await wait(500)
     },
@@ -280,6 +281,81 @@ function lookThrough(label) {
   return { names, notes }
 }
 
+/** The files the library folder holds beside the backups, by path. */
+function sentFiles() {
+  const copy = path.join(work, 'library')
+  rmSync(copy, { recursive: true, force: true })
+  onPhone(['pull', FOLDER, copy])
+  return new Map(readdirSync(copy, { recursive: true, withFileTypes: true })
+    .filter((entry) => entry.isFile())
+    .map((entry) => path.join(entry.parentPath, entry.name))
+    .map((file) => [path.relative(copy, file).replaceAll('\\', '/'), readFileSync(file, 'utf8')])
+    .filter(([name]) => !name.startsWith('Backup/')))
+}
+
+const SEND = '.mobile-send-note'
+const NOTICE = '.options-music-add-notice'
+const type = (page, words) => page.run(`for (const key of ${JSON.stringify(words)}) document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }))`)
+async function send(page) {
+  await page.tap(SEND, 500)
+  await page.until(`document.querySelector('${NOTICE}')?.textContent.includes('Library')`, 20000)
+  return page.run(`document.querySelector('${NOTICE}').textContent`)
+}
+
+async function closeWhileSending(page, rounds) {
+  let cutOff = 0
+  for (let round = 1; round <= rounds; round += 1) {
+    const text = `Sending ${round} ${'and a few words more '.repeat(20)}end`
+    await newNote(page)
+    await type(page, text)
+    await wait(900)
+    const before = sentFiles()
+    // The app goes at some moment between the press and a good while after the note was sent.
+    const press = page.tap(SEND, 500).catch(() => {})
+    await wait(250 + Math.random() * 1200)
+    kill()
+    await press
+    await wait(300)
+    const during = sentFiles()
+    const isMine = ([name]) => name.startsWith(`Sending ${round} `)
+    const texts = (files) => [...files].filter(isMine).filter(([name]) => name.endsWith('.md'))
+    const kept = [...before].every(([name, content]) => during.get(name) === content)
+    const whole = texts(during).every(([, content]) => content === text) && [...during].filter(([name]) => name.endsWith('.json')).every(([, content]) => { try { return JSON.parse(content) } catch { return false } })
+    if (texts(during).length === 0) cutOff += 1
+    page = await open()
+    await toList(page)
+    await page.tap(FIRST)
+    await page.until(`document.querySelector('${TEXT}')`)
+    await wait(600)
+    const said = await send(page)
+    const after = sentFiles()
+    check(`closed while sending, ${round}`, kept && whole && texts(after).length === 1 && texts(after)[0][1] === text, `${texts(during).length === 0 ? 'cut off' : 'it was there in time'}, then: ${said}`)
+    if (round === rounds) {
+      await page.run(`document.querySelector('${TEXT}').focus()`)
+      await type(page, 'More ')
+      await wait(900)
+      const next = await send(page)
+      const both = sentFiles()
+      check('edited and sent again it is version 2 beside the first', next.includes('version 2') && texts(both).length === 2 && [...after].every(([name, content]) => both.get(name) === content), next)
+    }
+  }
+  console.log(`      ${cutOff} of ${rounds} were cut off`)
+  return page
+}
+
+/** Whether the first document of the Library has its note to go to. */
+async function isLinked(page) {
+  await page.tap('[role=tab][aria-label="Library"]')
+  await wait(1500)
+  if (await page.run(`!!document.querySelector('.mobile-reader')`)) await page.tap('button[aria-label^="Back to"]')
+  const TITLE = '.options-music-song-title'
+  if (!await page.run(`!!document.querySelector('${TITLE}')`)) await page.tap('.options-music-set-name')
+  await page.tap(TITLE)
+  await page.until(`document.querySelector('.mobile-reader')`)
+  await wait(1000)
+  return page.run(`!!document.querySelector('.mobile-open-its-note')`)
+}
+
 async function closeWhileBackingUp(page, rounds) {
   let cutOff = 0
   for (let round = 1; round <= rounds; round += 1) {
@@ -309,6 +385,7 @@ async function closeWhileBackingUp(page, rounds) {
 
 const listed = async (page) => {
   await toList(page)
+  await page.until(`document.querySelector('.mobile-notes-dock .options-dock-entry-suffix')?.textContent.trim()`)
   await wait(700)
   return page.run(`JSON.stringify([document.querySelector('.mobile-notes-dock .options-dock-entry-suffix').textContent, ...[...document.querySelectorAll('.windowed-rows .options-music-song-title')].map((title) => title.textContent)])`)
 }
@@ -321,6 +398,7 @@ try {
   let page = await closeWhileTyping(ROUNDS)
   await chooseFolder(page)
   lookThrough('the first backup')
+  page = await closeWhileSending(page, ROUNDS)
   page = await closeWhileBackingUp(page, ROUNDS)
 
   const before = await listed(page)
@@ -328,10 +406,12 @@ try {
   onPhone(['uninstall', APP])
   onPhone(['install', '-g', apk])
   page = await open()
-  check('installed anew it has no notes', JSON.parse(await listed(page))[0].includes('(0)'))
+  const none = await listed(page)
+  check('installed anew it has no notes', JSON.parse(none).length === 1, none)
   await chooseFolder(page)
   const after = await listed(page)
   check('and the folder brings all of them back', after === before, `${JSON.parse(before)[0]} before, ${JSON.parse(after)[0]} after`)
+  check('which the documents of the Library know again', await isLinked(page))
   page.close()
 
   onPhone(['uninstall', APP])

@@ -8,7 +8,8 @@
  * A NOTE lives in the database (notesDatabase.ts). It is saved, with its undo
  * steps, a moment after an edit and whenever it or the app is left. A text in
  * the LIBRARY is a file (noteLibrary.ts), read when it is opened and again
- * whenever the app comes back, and never written.
+ * whenever the app comes back. A note is SENT there as a file of its own
+ * (sentVersions.ts); no file that is there is ever changed.
  *
  * The text is not part of the state; the state names it (`textKey`) and
  * `readNoteText` hands it out, because a text kept in React state stays in
@@ -26,14 +27,17 @@ import type { PageEdges } from '@thockdown/notes/reader/readerPages'
 import { sanitizeReaderPlace, START_OF_NOTE, type ReaderPlace } from '@thockdown/notes/reader/readerPlace'
 import { reportActionFailure } from '@thockdown/interaction/actionFailures'
 import type { NoteSurroundings } from '@thockdown/notes/reader/besideNote'
+import { imageFilesIn, importNoteText } from '@thockdown/notes/images/imageFiles'
+import { forgetStoredImages, installStoredImages } from '@thockdown/notes/images/storedImages'
 import { resolveAnchorSourceLine } from '@thockdown/notes/text/anchorLines'
 import { decodeTextFile } from '@thockdown/notes/text/textFileForm'
 import { normalizeInternalText } from '@thockdown/notes/text/TextPolicy'
 import { listTitleOf, type ListedNote } from '@thockdown/notes/store/noteIndex'
 import { EMPTY_UNDO_STEPS, type StoredUndoSteps, type UndoStepsChange } from '@thockdown/notes/store/undoSteps'
-import { noteFiles, type FolderListing, type PickedSource } from './noteFiles'
-import { findNote, isNoteFileName, noteGroups, sanitizeLibrary, noteBeside, pictureBeside, scanNotes, SINGLE_FILES, withFiles, withFolder, withoutSources, type NoteEntry, type NoteFile, type NoteLibrary, type Shelf } from './noteLibrary'
-import { hasNotesDatabase, notesDatabase } from './notesDatabase'
+import { noteFiles, type FolderListing, type NoteFiles, type PickedSource } from './noteFiles'
+import { findNote, hasVersion, isNoteFileName, noteGroups, sanitizeLibrary, noteBeside, pictureAt, pictureBeside, scanNotes, SINGLE_FILES, withFiles, withFolder, withoutSources, type NoteEntry, type NoteLibrary, type Shelf } from './noteLibrary'
+import { hasNotesDatabase, notesDatabase, type NoteState } from './notesDatabase'
+import { sendNote } from './sentVersions'
 import { readLibraryFolder, retryBackup, takeLibraryFolder } from './libraryFolder'
 import { isOwnFile, unsavedTextOf } from './oldNotes'
 import { loadTab } from './mobileTabList'
@@ -70,6 +74,10 @@ export interface NotesState {
   filter: string
   inTrash: boolean
   library: NoteLibrary
+  /** Of the notes the Library's documents were sent from, those that are there. */
+  sentNotes: ReadonlyMap<string, NoteState>
+  /** Whether a note is on its way to the Library. */
+  sending: boolean
   /** The list shown, which `open` and `openGroup` are of: the other's wait (`showShelf`). */
   shelf: Shelf
   open: OpenNote | null
@@ -170,6 +178,8 @@ let state: NotesState = {
   filter: '',
   inTrash: false,
   library,
+  sentNotes: new Map(),
+  sending: false,
   shelf: firstShelf,
   open: views[firstShelf],
   openGroup: libraryGroupAtStart(),
@@ -257,11 +267,13 @@ function scan(source: PickedSource): Promise<void> {
   const files = noteFiles()
   const running = scans.get(source.uri)
   if (running || !files) return running ?? Promise.resolve()
-  const run = scanNotes((folders) => files.list(source.uri, folders)).then((found: NoteFile[]) => {
+  const before = state.library.folders.find((folder) => folder.uri === source.uri)?.sent
+  const run = scanNotes((folders) => files.list(source.uri, folders), async (document) => (await files.read(source.uri, document)).bytes, before).then((found) => {
     const known = state.library.folders.find((folder) => folder.uri === source.uri)
     // Removed while it was read, or nothing new: the list stays as it is.
-    if (!known || JSON.stringify(known.files) === JSON.stringify(found)) return
-    publish({ library: withFolder(state.library, { ...known, files: found }) })
+    if (!known || JSON.stringify([known.files, known.sent]) === JSON.stringify([found.files, found.sent])) return
+    publish({ library: withFolder(state.library, { ...known, ...found }) })
+    refreshSentNotes()
   }).finally(() => { scans.delete(source.uri) })
   scans.set(source.uri, run)
   return run
@@ -296,6 +308,9 @@ export const chooseLibraryFolder = (): Promise<void> => adding('Folder', async (
   if (!await addPickedFolder(picked)) return
   const before = readLibraryFolder().folder
   publish({ notice: await takeLibraryFolder({ uri: picked.uri, name: picked.name || 'Folder' }) })
+  // Notes may have come back, and with them their pictures.
+  forgetStoredImages()
+  refreshSentNotes()
   if (before && !isNeeded(before.uri)) void noteFiles()?.release(before.uri)
   refreshList()
 })
@@ -319,7 +334,7 @@ async function addPickedFolder(picked: PickedSource): Promise<boolean> {
     return true
   }
   const source = { uri: picked.uri, name: picked.name || 'Folder' }
-  publish({ library: withFolder(state.library, { ...source, files: [] }), reading: [...state.reading, source.uri], openGroup: source.uri, notice: null })
+  publish({ library: withFolder(state.library, { ...source, files: [], sent: [] }), reading: [...state.reading, source.uri], openGroup: source.uri, notice: null })
   try {
     await scan(source)
   } catch (error) {
@@ -363,22 +378,69 @@ export function removeNoteGroup(key: string): void {
   for (const uri of uris) if (!isNeeded(uri)) void noteFiles()?.release(uri)
 }
 
+/** Whether a text of the Library was sent from a note that is still there, which is then the one to write in. */
+export const noteOf = (entry: NoteEntry, { sentNotes }: Pick<NotesState, 'sentNotes'>): (NoteState & { id: string; isUnsent: boolean }) | null => {
+  const note = entry.sent && sentNotes.get(entry.sent.note)
+  return entry.sent && note ? { ...note, id: entry.sent.note, isUnsent: note.hash !== entry.sent.text } : null
+}
+
+/** The text of a file as a note has it: the pictures beside the file are stored, and named by their ids. */
+async function textForNote({ name, folder, source, document }: NoteEntry, files: NoteFiles, list: (folder: string | null) => Promise<FolderListing>): Promise<string> {
+  const { text: written } = decodeTextFile((await files.read(source, document)).bytes)
+  if (document === null) return written
+  const file = folder ? `${folder}/${name}` : name
+  const pictures = new Map<string, string>()
+  for (const path of imageFilesIn(written, file)) {
+    try {
+      const picture = await pictureAt(path.split('/'), list)
+      if (picture === null) continue
+      const [id] = await notesDatabase.storePictures([new Uint8Array(await (await fetch(files.pictureSrc(source, picture))).arrayBuffer())])
+      if (id !== null) pictures.set(path, id)
+    } catch (error) {
+      // Its place in the text stays as it is written.
+      reportActionFailure(`${path} not copied`, error)
+    }
+  }
+  return importNoteText(written, file, pictures)
+}
+
+/** Lists each folder of the picked folder `source` once, with its pictures. */
+function listingOnce(files: NoteFiles, source: string): (folder: string | null) => Promise<FolderListing> {
+  const listed = new Map<string | null, Promise<FolderListing>>()
+  return (folder) => {
+    let listing = listed.get(folder)
+    if (!listing) {
+      listing = files.list(source, folder === null ? [] : [folder], true).then(([only]) => only)
+      listed.set(folder, listing)
+    }
+    return listing
+  }
+}
+
+/** Those of the Library's `entries` that Copy to Notes is for: one sent from a note that is still there has its note. */
+export const copyable = (entries: readonly NoteEntry[], shown: Pick<NotesState, 'sentNotes'>): NoteEntry[] => entries.filter((entry) => noteOf(entry, shown) === null)
+
 /** Makes notes of files of the Library, the first of them first in the list. The files stay as they are. */
-export async function copyToNotes(entries: readonly NoteEntry[]): Promise<void> {
+export async function copyToNotes(given: readonly NoteEntry[]): Promise<void> {
   const files = noteFiles()
+  const entries = copyable(given, state)
   if (!files || entries.length === 0) return
   const texts: string[] = []
   let failed = 0
-  for (const { name, source, document } of entries) {
+  const listings = new Map<string, ReturnType<typeof listingOnce>>()
+  for (const entry of entries) {
+    const list = listings.get(entry.source) ?? listingOnce(files, entry.source)
+    listings.set(entry.source, list)
     try {
-      texts.unshift(decodeTextFile((await files.read(source, document)).bytes).text)
+      texts.unshift(await textForNote(entry, files, list))
     } catch (error) {
       failed += 1
-      reportActionFailure(`${name} not copied`, error)
+      reportActionFailure(`${entry.name} not copied`, error)
     }
   }
   try {
     if (texts.length > 0) await notesDatabase.create(texts)
+    forgetStoredImages()
     const copied = entries.length === 1 ? `${entries[0].title} is` : `${count(texts.length, 'text is', 'texts are')}`
     publish({ notice: texts.length === 0 ? 'Nothing was copied: it could not be read.'
       : `${copied} in Notes now. ${failed > 0 ? `${count(failed, 'file', 'files')} could not be read.` : 'What you write there leaves the file as it is.'}` })
@@ -393,6 +455,107 @@ export const copyOpenToNotes = (): Promise<void> => {
   const found = state.open && findNote(libraryGroups(), state.open.id)
   return copyToNotes(found ? [found.note] : [])
 }
+
+// ---- Sending a note to the Library ----
+
+let sentLists = 0
+
+/** Asks again how the notes of the documents are now; the last one asked for counts. */
+function refreshSentNotes(): void {
+  if (!hasNotesDatabase()) return
+  const ids = [...new Set(state.library.folders.flatMap(({ sent }) => sent.map(({ note }) => note)))]
+  sentLists += 1
+  const ticket = sentLists
+  notesDatabase.statesOf(ids).then(
+    (sentNotes) => { if (ticket === sentLists) publish({ sentNotes }) },
+    (error: unknown) => reportActionFailure('Notes of the Library not found', error),
+  )
+}
+
+/** What was said of the note sent last: true of its text as it was then, so it goes when that is edited or left. */
+let sentNotice: string | null = null
+function endSentNotice(): void {
+  if (sentNotice === null) return
+  if (state.notice === sentNotice) publish({ notice: null })
+  sentNotice = null
+}
+
+/** Sends the open note to the library folder, as it is now: a new version of its document, or its first. */
+export async function sendOpenNote(): Promise<void> {
+  if (state.shelf !== 'notes' || state.open?.status !== 'ready' || state.sending) return
+  const files = noteFiles()
+  const { folder } = readLibraryFolder()
+  if (!files || !folder) {
+    publish({ notice: 'Choose your library folder first, in the Options under Library Folder. Notes are sent there.' })
+    return
+  }
+  const { id } = state.open
+  if (text.trim() === '') {
+    publish({ notice: 'There is nothing to send yet: the note is empty.' })
+    return
+  }
+  publish({ sending: true, notice: null })
+  try {
+    saveOpenNote()
+    const wanted = text
+    const note = await notesDatabase.readToWrite(id)
+    if (!note || (note.text !== wanted && note.text !== normalizeInternalText(wanted))) throw new Error('the note could not be saved')
+    // One taken off the list is on it again: what is sent there has to be found.
+    if (!state.library.folders.some(({ uri }) => uri === folder.uri)) publish({ library: withFolder(state.library, { ...folder, files: [], sent: [] }) })
+    const look = async () => {
+      // One that began before may not have seen the last thing sent.
+      await scans.get(folder.uri)?.catch(() => {})
+      await scan(folder)
+      return state.library.folders.find(({ uri }) => uri === folder.uri)!
+    }
+    const found = await look()
+    const outcome = await sendNote({ files, source: folder.uri, records: found.sent, isThere: hasVersion(found), id, note, readPicture: notesDatabase.readPicture, now: new Date() })
+    const title = listTitleOf(note.text)
+    sentNotice = outcome === 'unchanged' ? `The Library has "${title}" as it is now.`
+      : outcome.version === 1 ? `"${title}" is in the Library now.` : `"${title}" is in the Library now, as version ${outcome.version}.`
+    publish({ notice: sentNotice })
+    // It is there; a list that cannot be read now is read when the Library is next seen.
+    await look().catch((error: unknown) => reportActionFailure('Library not read', error))
+  } catch (error) {
+    reportActionFailure('Note not sent', error)
+    publish({ notice: 'The note could not be sent. The library folder may be gone or full.' })
+  } finally {
+    publish({ sending: false })
+  }
+}
+
+/** Notes shows the note the text open in the Library was sent from: opened, or in the Trash. */
+export function openNoteOf({ id, inTrash }: { id: string; inTrash: boolean }): void {
+  showShelf('notes')
+  if (!inTrash) {
+    openNote(id)
+    return
+  }
+  closeNote()
+  showTrash(true)
+  publish({ notice: 'The note is in the Trash. Restore it to open it.' })
+}
+
+/** The pictures of the notes, as the Reader asks for them; the bytes are handed to the page once. */
+const pictureAddresses = new Map<string, Promise<string | null>>()
+function pictureAddress(hash: string, mime: string): Promise<string | null> {
+  let address = pictureAddresses.get(hash)
+  if (!address) {
+    address = notesDatabase.readPicture(hash).then((bytes) => bytes && URL.createObjectURL(new Blob([bytes], { type: mime })))
+    pictureAddresses.set(hash, address)
+    address.catch(() => pictureAddresses.delete(hash))
+  }
+  return address
+}
+installStoredImages({
+  resolveImages: async (ids) => {
+    const found = await notesDatabase.picturesOf(ids)
+    return Object.fromEntries(await Promise.all([...found].map(async ([id, { hash, mime, width, height }]) => {
+      const src = await pictureAddress(hash, mime)
+      return [id, src === null ? null : { src, width, height, origin: null, trashed: false }] as const
+    })))
+  },
+})
 
 let tidied = false
 
@@ -416,6 +579,7 @@ export function refreshNotes(): void {
 }
 
 function scanLibrary(): void {
+  refreshSentNotes()
   for (const folder of state.library.folders) {
     scan(folder).catch((error: unknown) => reportActionFailure(`Folder ${folder.name} not read`, error))
   }
@@ -674,6 +838,7 @@ const EDITED_REST_MS = 500
 export function editNote(edited: string): void {
   if (!read || edited === text) return
   text = edited
+  endSentNotice()
   const now = performance.now()
   if (saveTimer === 0) unsavedSince = now
   window.clearTimeout(saveTimer)
@@ -696,6 +861,7 @@ export function settleEdits(): void {
 
 /** What is open is left, a note saved. */
 function leaveText(): void {
+  endSentNotice()
   page?.rememberPlace()
   window.clearTimeout(editedTimer)
   editedTimer = 0
@@ -754,15 +920,7 @@ export function notePictures(id: string): NoteSurroundings['imageSrc'] {
   const note = findNote(libraryGroups(), id)?.note
   const files = noteFiles()
   if (!note || !files) return () => null
-  const listed = new Map<string | null, Promise<FolderListing>>()
-  const list = (folder: string | null) => {
-    let listing = listed.get(folder)
-    if (!listing) {
-      listing = files.list(note.source, folder === null ? [] : [folder], true).then(([only]) => only)
-      listed.set(folder, listing)
-    }
-    return listing
-  }
+  const list = listingOnce(files, note.source)
   return async (path) => {
     const document = await pictureBeside(note, path, list)
     return document === null ? null : files.pictureSrc(note.source, document)

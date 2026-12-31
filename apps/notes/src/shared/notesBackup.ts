@@ -1,4 +1,5 @@
 import { buildNextAutoAssignedId, formatIdWithSigil, isAutoAssignedId, resolveLinkedNoteId } from '@thockdown/notes/store/assignedIds'
+import { applyTextEdits, imageExtensionFor, safeName } from '@thockdown/notes/images/imageFiles'
 import { buildNextAutoImageId, imageReferenceEditsBy, imageReferencesIn, normalizeImageId, withoutCodeSpans } from '@thockdown/notes/images/images'
 import { hierarchyFromTags } from './tagHierarchy'
 
@@ -125,38 +126,6 @@ export interface BackupPlan {
   imageFiles: Array<{ imageId: string; file: string }>
 }
 
-const WINDOWS_RESERVED = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\..*)?$/i
-const MAX_NAME_LENGTH = 100
-
-/** A title, tag or id made safe as one file or folder name on every platform. */
-export function safeName(raw: string, fallback: string): string {
-  const cleaned = raw
-    .replace(/[\\/:*?"<>|]/g, '-')
-    // Control characters are not allowed in Windows file names.
-    // eslint-disable-next-line no-control-regex
-    .replace(/[\u0000-\u001f\u007f]/g, '')
-    .replace(/\s+/g, ' ')
-    .trim()
-    .replace(/[. ]+$/, '')
-    .slice(0, MAX_NAME_LENGTH)
-    .trim()
-  const name = cleaned || fallback
-  return WINDOWS_RESERVED.test(name) ? `_${name}` : name
-}
-
-const IMAGE_EXTENSIONS: Record<string, string> = {
-  'image/png': 'png',
-  'image/jpeg': 'jpg',
-  'image/gif': 'gif',
-  'image/webp': 'webp',
-  'image/avif': 'avif',
-  'image/svg+xml': 'svg',
-}
-
-export function imageExtensionFor(mime: string): string {
-  return IMAGE_EXTENSIONS[mime] ?? 'bin'
-}
-
 const isTrashed = (tags: readonly string[]) => tags.includes('deleted')
 const iso = (ms: number) => new Date(ms).toISOString()
 
@@ -274,85 +243,6 @@ export function planBackup(input: {
   }
 }
 
-// ── Paths ───────────────────────────────────────────────────────────────
-
-const dirOf = (file: string) => file.split('/').slice(0, -1)
-
-/** A path segment as a Markdown link destination may hold it: percent-encoded, parentheses included. */
-function encodeSegment(segment: string): string {
-  return encodeURIComponent(segment).replace(/[()]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`)
-}
-
-/** `target` relative to the folder holding `fromFile`, both backup paths, encoded for a link. */
-export function relativeLink(fromFile: string, target: string): string {
-  const from = dirOf(fromFile)
-  const to = target.split('/')
-  let common = 0
-  while (common < from.length && common < to.length - 1 && from[common] === to[common]) common += 1
-  return [...from.slice(common).map(() => '..'), ...to.slice(common).map(encodeSegment)].join('/')
-}
-
-/** The backup path a link destination in `fromFile` points at, or null when it leaves the backup or is not a path. */
-export function resolveLink(fromFile: string, destination: string): string | null {
-  if (/^[a-z][a-z0-9+.-]*:/i.test(destination) || destination.startsWith('/')) return null
-  const parts = dirOf(fromFile)
-  for (const raw of destination.split('/')) {
-    let segment = raw
-    try {
-      segment = decodeURIComponent(raw)
-    } catch {
-      // A malformed escape is taken as written.
-    }
-    if (segment === '' || segment === '.') continue
-    if (segment === '..') {
-      if (parts.length === 0) return null
-      parts.pop()
-    } else {
-      parts.push(segment)
-    }
-  }
-  return parts.join('/')
-}
-
-function applyEdits(text: string, edits: ReadonlyArray<{ from: number; to: number; insert: string }>): string {
-  if (edits.length === 0) return text
-  const sorted = [...edits].sort((a, b) => a.from - b.from)
-  let next = ''
-  let at = 0
-  for (const edit of sorted) {
-    next += text.slice(at, edit.from) + edit.insert
-    at = edit.to
-  }
-  return next + text.slice(at)
-}
-
-/** A note's text as the backup writes it: every stored image it uses pointed at the image's file. */
-export function exportNoteText(text: string, noteFile: string, imageFileById: ReadonlyMap<string, string>): string {
-  return applyEdits(text, imageReferenceEditsBy(text, (id) => {
-    const target = imageFileById.get(id)
-    return target ? relativeLink(noteFile, target) : null
-  }))
-}
-
-// An image destination that is a path rather than an id: what exportNoteText wrote.
-const IMAGE_PATH_DESTINATION = /(!\[[^\]\n]*\]\([ \t]*<?)([^\s<>()&][^\s<>()]*)/g
-
-/** The inverse of exportNoteText: every image path that names a file of the backup turned back into that image's id. */
-export function importNoteText(text: string, noteFile: string, imageIdByFile: ReadonlyMap<string, string>): string {
-  if (!text.includes('](')) return text
-  const scanned = withoutCodeSpans(text)
-  const edits: Array<{ from: number; to: number; insert: string }> = []
-  IMAGE_PATH_DESTINATION.lastIndex = 0
-  for (let match = IMAGE_PATH_DESTINATION.exec(scanned); match; match = IMAGE_PATH_DESTINATION.exec(scanned)) {
-    const target = resolveLink(noteFile, match[2])
-    const id = target === null ? undefined : imageIdByFile.get(target)
-    if (!id) continue
-    const at = match.index + match[1].length
-    edits.push({ from: at, to: at + match[2].length, insert: id })
-  }
-  return applyEdits(text, edits)
-}
-
 // ── References to renamed ids ───────────────────────────────────────────
 
 // A note link's destination: `](` then `$`, and the note part up to the
@@ -386,7 +276,7 @@ export function referenceRenameEdits(
 }
 
 export function renameReferences(text: string, noteRenames: ReadonlyMap<string, string>, imageRenames: ReadonlyMap<string, string>): string {
-  return applyEdits(text, referenceRenameEdits(text, noteRenames, imageRenames))
+  return applyTextEdits(text, referenceRenameEdits(text, noteRenames, imageRenames))
 }
 
 // ── Id conflicts ────────────────────────────────────────────────────────

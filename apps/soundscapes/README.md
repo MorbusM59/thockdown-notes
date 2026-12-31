@@ -364,9 +364,9 @@ one that asks Android for the gesture.
 ## Notes
 NOTES are written and live in the app's own database; the LIBRARY is read, and is the
 `.md` and `.txt` files of the folders and files the reader picked. Nothing the app does
-in one shows in the other but by the reader's hand: Copy to Notes makes a note of a file
-(or of a folder's files), which then goes its own way. The library's files are never
-written. `noteStore.ts` shows one of the two at a time, each with its own open text
+in one shows in the other but by the reader's hand: Send to the Library puts a copy of a
+note there, and Copy to Notes makes a note of a file (or of a folder's files) with the
+pictures beside it, which then goes its own way. No file of the library is ever changed. `noteStore.ts` shows one of the two at a time, each with its own open text
 (`showShelf`), in the same Reader (`MobileReader.tsx`, over
 `packages/notes/reader/useReaderPane.tsx`) and Editor. The Library opens files in the
 Reader only and borrows the Editor's frame for speed reading's boxes.
@@ -390,7 +390,7 @@ the common operations to their number of calls.
 - SAVING: 350 ms after an edit, at the latest a second after the first one while typing goes on, and when the note or the app is left. A
   text the database did not take is kept while the app runs and tried again, when the app or
   the note is left at the latest. `noteLoss.test.ts` edits, refuses writes and closes the app at
-  random, and holds that no text is lost and undo only ever leads to texts the note had.
+  random, sends notes to a folder that refuses files, and holds that no text is lost, nothing in the library changes, and undo only ever leads to texts the note had.
 - UNDO OUTLIVES THE APP (`noteUndo.ts`, over `packages/notes/editor/UndoHistoryScope.ts`'s
   `LastingUndo`): at least 1,000 steps a note, 1 MB of them stored, written with the text in one
   transaction and only the new ones. Steps are places in the text they were made in, so
@@ -404,6 +404,16 @@ the common operations to their number of calls.
   one. Choosing the folder in an app without a single note puts the newest copy with notes in
   the database's place, one of another database before its own older ones, unless one was written while it was fetched (`NoteDatabase.replaceEmpty`).
   Export writes all notes as Markdown files into a new folder there.
+- SENDING A NOTE (`sentVersions.ts`) makes it a DOCUMENT of the library folder, one folder
+  a note: `Trip plan/Trip plan 2026-12-31 14.05.md`, the pictures its versions show in
+  `pictures/`, and a record of each version in `.thockdown/` (the note's ID, the version's
+  number, hashes of the text and of its pictures). The records alone link the two, so the
+  text says nothing of it, a renamed note still finds its document, and a backup put back
+  brings the same IDs. Sending only ever adds files, each there whole or not at all
+  (`NewFiles.java`), the text last: a version counts once its text is there, so what is cut
+  off changes nothing, and the next sending makes it anew. A note the document has already
+  adds nothing. The Library lists a document once, as its latest version, and offers its note
+  as it is now where a file has Copy to Notes; without its records it is files like any other.
 - ANDROID'S OWN CLOUD BACKUP takes the app's settings and never the notes (Joe,
   2026-12-31; `res/xml/data_extraction_rules.xml`), so after a reinstall the settings may name
   folders the app has no access to: picking one again keeps its permission anew.
@@ -559,12 +569,13 @@ music's: Android keeps at most 512 for an app, and a folder counts as one.
 - `node apps/notes/scripts/perf/verifyPhoneNotes.mjs` works the Library with
   fingers in a browser, over files of its own, `verifyPhoneNoteList.mjs` the list of
   notes, its filter and Trash, `verifyPhoneBackup.mjs` the library folder,
+  `verifyPhoneSending.mjs` sending notes there and the way back,
   `verifyPhoneTyping.mjs` typing, saving and undo, `verifyPhoneEditor.mjs` the
   Editor, `verifyPhoneKeyboard.mjs` the thumb keyboard, `verifyPhoneBook.mjs` reads a
   book in it, and `verifyPhoneSpeedReading.mjs` speed reads one.
 - `node apps/soundscapes/scripts/tryLosingNotes.mjs` tries to lose notes on a real
   phone, in a third app of its own beside the two (`-PsoundkeeperTrial=true`): closed
-  while it is typed into, closed in the middle of backups, removed and installed anew.
+  while it is typed into, closed in the middle of sending and of backups, removed and installed anew.
   What the phone's storage does shows there alone. The device tests (`NoteBackupsTest`,
   `NoteDatabaseTest`) go with it: Gradle's own `connected...Test` removes the app it
   tested, and every note in it, so never run that for the app somebody uses.

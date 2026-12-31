@@ -767,7 +767,9 @@ html[data-beat-pane] .visualizer-page > .editor-beat-pane.has-grid {
 }
 
 .mobile-app-shell .mobile-reader-dock-row > .mobile-reader-font-button    { grid-area: 1 / 1 / span 1 / span 2; }
-.mobile-app-shell .mobile-reader-dock-row > .mobile-reader-name           { grid-area: 1 / 3 / span 1 / span 8; font-size: calc(15px * var(--ui-font-scale)); }
+.mobile-app-shell .mobile-reader-dock-row > .mobile-reader-name           { grid-area: 1 / 3 / span 1 / span 6; font-size: calc(15px * var(--ui-font-scale)); }
+/* What goes from Notes to the Library, or back. */
+.mobile-app-shell .mobile-reader-dock-row > :is(.mobile-send-note, .mobile-open-its-note, .mobile-copy-to-notes) { grid-area: 1 / 9 / span 1 / span 2; }
 .mobile-app-shell .mobile-reader-dock-row > .mobile-reader-full           { grid-area: 1 / 11 / span 1 / span 2; }
 .mobile-app-shell .mobile-reader-dock-row > .mobile-reader-back           { grid-area: 2 / 1 / span 2 / span 2; font-size: var(--mobile-button-icon-size); }
 .mobile-app-shell .mobile-reader-dock-row > .mobile-reader-previous       { grid-area: 2 / 3 / span 2 / span 3; font-size: var(--mobile-button-icon-size); }
@@ -775,10 +777,6 @@ html[data-beat-pane] .visualizer-page > .editor-beat-pane.has-grid {
 .mobile-app-shell .mobile-reader-dock-row > .mobile-reader-speed          { grid-area: 3 / 6 / span 1 / span 2; }
 .mobile-app-shell .mobile-reader-dock-row > .mobile-reader-next           { grid-area: 2 / 8 / span 2 / span 3; font-size: var(--mobile-button-icon-size); }
 .mobile-app-shell .mobile-reader-dock-row > .soundkeeper-dock-info        { grid-area: 2 / 11 / span 2 / span 2; font-size: var(--mobile-button-icon-size); }
-
-/* The Library's has a button more beside the name. */
-.mobile-app-shell .mobile-reader-dock-row.is-library > .mobile-reader-name   { grid-column: 3 / span 6; }
-.mobile-app-shell .mobile-reader-dock-row.is-library > .mobile-copy-to-notes { grid-area: 1 / 9 / span 1 / span 2; }
 
 /* The Editor's has a row for editing under the name. */
 .mobile-reader-dock-row.is-editor { grid-template-rows: repeat(4, var(--dock-chip)); }

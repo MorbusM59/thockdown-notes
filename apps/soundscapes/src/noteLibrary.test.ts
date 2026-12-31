@@ -10,7 +10,7 @@ const found = (root: string, path: string): NoteFile => {
   const parts = path.slice(root.length + 1).split('/')
   return { document: `primary:${path}`, name: parts.pop()!, folder: parts.join('/') }
 }
-const folder = (root: string, ...paths: string[]) => ({ uri: tree(root), name: root.split('/').pop()!, files: paths.map((path) => found(root, path)) })
+const folder = (root: string, ...paths: string[]) => ({ uri: tree(root), name: root.split('/').pop()!, files: paths.map((path) => found(root, path)), sent: [] })
 const shown = (library: Parameters<typeof noteGroups>[0]) => noteGroups(library).map(({ name, notes }) => [name, notes.map(({ title }) => title)])
 
 describe('the phone\'s list of notes', () => {
@@ -111,10 +111,10 @@ describe('reading a picked folder', () => {
       Trips: listing(['Norway'], ['c.md']),
       Norway: listing([], ['d.md']),
     }
-    const files = await scanNotes(async (folders) => (folders.length ? folders : ['']).map((id) => {
+    const { files } = await scanNotes(async (folders) => (folders.length ? folders : ['']).map((id) => {
       if (!tree[id]) throw new Error(`listed ${id}`)
       return tree[id]
-    }))
+    }), async () => { throw new Error('read') })
     expect(files.map((file) => [file.folder, file.name])).toEqual([['', 'a.md'], ['', 'B.TXT'], ['Trips', 'c.md'], ['Trips/Norway', 'd.md']])
   })
 
@@ -122,6 +122,6 @@ describe('reading a picked folder', () => {
     await expect(scanNotes(async (folders) => {
       if (folders.length > 0) throw new Error('gone')
       return [listing(['Trips'], ['a.md'])]
-    })).rejects.toThrow('gone')
+    }, async () => new Uint8Array())).rejects.toThrow('gone')
   })
 })

@@ -3,10 +3,8 @@ package com.thockdown.soundscapes;
 import android.content.Context;
 import android.net.Uri;
 import android.provider.DocumentsContract;
-import android.os.ParcelFileDescriptor;
 import android.util.AtomicFile;
 import android.util.Base64;
-import android.webkit.MimeTypeMap;
 import androidx.activity.result.ActivityResult;
 import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
@@ -18,16 +16,13 @@ import com.getcapacitor.annotation.CapacitorPlugin;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileNotFoundException;
-import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.SyncFailedException;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -171,20 +166,16 @@ public class NotesPlugin extends Plugin {
         });
     }
 
-    /** A new folder `name` in the picked folder `source`: `{ id }`. */
+    /** A new folder `name` in the folder `parent` of the picked folder `source`, or in that itself: `{ id }`. */
     @PluginMethod
     public void createFolder(PluginCall call) {
         Uri tree = Uri.parse(call.getString("source", ""));
+        String parent = call.getString("parent");
         String name = call.getString("name", "");
-        doing(call, "create the folder", () -> {
-            Uri parent = DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree));
-            Uri folder = DocumentsContract.createDocument(getContext().getContentResolver(), parent, DocumentsContract.Document.MIME_TYPE_DIR, name);
-            if (folder == null) throw new IOException("the folder takes no new ones");
-            return new JSObject().put("id", DocumentsContract.getDocumentId(folder));
-        });
+        doing(call, "create the folder", () -> new JSObject().put("id", NewFiles.folder(getContext(), tree, parent, name)));
     }
 
-    /** A new file `name` holding `data` in the folder `folder` of the picked folder `source`, or in that itself: `{ id, name }`, another name when that one was taken. */
+    /** A new file `name` holding `data` in the folder `folder` of the picked folder `source`, or in that itself. */
     @PluginMethod
     public void createFile(PluginCall call) {
         Uri tree = Uri.parse(call.getString("source", ""));
@@ -192,27 +183,9 @@ public class NotesPlugin extends Plugin {
         String name = call.getString("name", "");
         byte[] bytes = decoded(call.getString("data", ""));
         doing(call, "create the file", () -> {
-            Uri parent = DocumentsContract.buildDocumentUriUsingTree(tree, folder == null ? DocumentsContract.getTreeDocumentId(tree) : folder);
-            Uri file = DocumentsContract.createDocument(getContext().getContentResolver(), parent, typeOf(name), name);
-            if (file == null) throw new IOException("the folder takes no new files");
-            write(file, bytes);
-            return named(file, name);
+            NewFiles.file(getContext(), tree, folder, name, bytes);
+            return new JSObject();
         });
-    }
-
-    /**
-     * The type Android has for the name's ending, or plain data. With any
-     * other, its storage takes the ending for part of the name: it adds one of
-     * the type's own, or numbers a taken name behind it ("New note.md (1)").
-     */
-    private static String typeOf(String name) {
-        String known = MimeTypeMap.getSingleton().getMimeTypeFromExtension(name.substring(name.lastIndexOf('.') + 1).toLowerCase(Locale.ROOT));
-        return known == null ? "application/octet-stream" : known;
-    }
-
-    private JSObject named(Uri document, String asked) {
-        String name = DocumentPicker.nameOf(getContext(), document);
-        return new JSObject().put("id", DocumentsContract.getDocumentId(document)).put("name", name.isEmpty() ? asked : name);
     }
 
     /** The drafts an app from before the note database left (src/oldNotes.ts): `{ drafts: [{ key, record, base }] }`. */
@@ -283,19 +256,6 @@ public class NotesPlugin extends Plugin {
 
     private static String versionOf(byte[] bytes) throws NoSuchAlgorithmException {
         return Base64.encodeToString(MessageDigest.getInstance("SHA-256").digest(bytes), Base64.NO_WRAP);
-    }
-
-    private void write(Uri file, byte[] bytes) throws IOException {
-        try (ParcelFileDescriptor descriptor = getContext().getContentResolver().openFileDescriptor(file, "wt")) {
-            if (descriptor == null) throw new FileNotFoundException("the file's provider gave no answer");
-            FileOutputStream out = new FileOutputStream(descriptor.getFileDescriptor());
-            out.write(bytes);
-            try {
-                out.getFD().sync();
-            } catch (SyncFailedException piped) {
-                // A cloud folder's provider takes the bytes through a pipe and keeps them itself.
-            }
-        }
     }
 
     private static byte[] read(Context context, Uri file) throws IOException {

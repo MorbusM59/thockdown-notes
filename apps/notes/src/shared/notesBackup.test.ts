@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
+import { exportNoteText, importNoteText, relativeLink, safeName } from '@thockdown/notes/images/imageFiles'
 import {
-  exportNoteText, IMAGE_IDS, importNoteText, NOTE_IDS, parseBackupManifest, planBackup, relativeLink, renameReferences,
-  resolveImportIds, safeName, type BackupImageSource, type BackupNoteSource,
+  IMAGE_IDS, NOTE_IDS, parseBackupManifest, planBackup, renameReferences, resolveImportIds, type BackupImageSource, type BackupNoteSource,
 } from './notesBackup'
 
 const note = (id: string, assignedId: string | null, tags: string[] = [], extra: Partial<BackupNoteSource> = {}): BackupNoteSource => (

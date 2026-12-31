@@ -99,10 +99,4 @@ describe('the library folder', () => {
     backUps[0].done(false)
     await vi.waitFor(() => expect(readLibraryFolder().failed).toBe(false))
   })
-
-  it('names a file by whole characters', async () => {
-    const { fileNameOf } = await start()
-    expect(fileNameOf(`${'a'.repeat(79)}🎉`)).toBe('a'.repeat(79))
-    expect(fileNameOf('# a/b: c.')).toBe('a b c')
-  })
 })

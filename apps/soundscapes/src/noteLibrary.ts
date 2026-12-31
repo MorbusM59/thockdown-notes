@@ -1,7 +1,8 @@
 /**
  * THE LIBRARY'S LIST: the folders and files the reader picked (SOURCES), the
  * note files found in them, and the id each file goes by. Pure; noteStore.ts
- * keeps it and fills it. Nothing in it is written.
+ * keeps it and fills it. The files of a note that was sent (sentVersions.ts)
+ * are one DOCUMENT on the list, which opens its latest version.
  *
  * A file goes by an ID of its own, so that what the app keeps about it (where
  * the reader is in it) does not hang on an address. A file is one note however it is reached: a folder picked
@@ -11,6 +12,7 @@
 import { fileKeyOf } from './musicLibrary'
 import { namesBeside } from '@thockdown/notes/reader/besideNote'
 import type { FolderListing, PickedSource } from './noteFiles'
+import { latestFirst, parseSentVersion, RECORDS_FOLDER, sentVersionOf, type SentRecord } from './sentVersions'
 
 /** A note file in a picked folder: its document id there, its file name, and the folders it is in below the picked one ("Travel/Norway", "" for none). */
 export interface NoteFile {
@@ -24,6 +26,8 @@ export type Shelf = 'notes' | 'library'
 
 export interface FolderSource extends PickedSource {
   files: NoteFile[]
+  /** The records of the versions sent to it. */
+  sent: SentRecord[]
 }
 
 export interface NoteLibrary {
@@ -47,7 +51,12 @@ export interface NoteEntry {
   source: string
   /** Null for a file picked by itself. */
   document: string | null
+  /** The latest version of a note that was sent, whose file this is; null for any other file. */
+  sent: SentRecord | null
 }
+
+/** The folders the list names under an entry: a document is not in a folder of its own to the reader, it is that folder. */
+export const shownFolderOf = ({ folder, sent }: NoteEntry): string => (sent ? folder.split('/').slice(0, -1).join('/') : folder)
 
 export interface NoteGroup {
   /** The picked folder's address, or `SINGLE_FILES`. */
@@ -66,31 +75,57 @@ export const isNoteFileName = (name: string): boolean => NOTE_ENDING.test(name)
 /** The document's address as Android writes it, which is what names its file. */
 const documentKey = (tree: string, document: string) => fileKeyOf(`${tree}/document/${encodeURIComponent(document)}`)
 
+const pathOf = (file: Pick<NoteFile, 'folder' | 'name'>) => (file.folder ? `${file.folder}/${file.name}` : file.name)
+const versionPathOf = (record: SentRecord) => pathOf({ folder: record.folder, name: record.file })
+
+/** Whether the text of a version is among the files of its picked folder: without it the record tells of nothing. */
+export function hasVersion(source: FolderSource): (record: SentRecord) => boolean {
+  const paths = new Set(source.files.map(pathOf))
+  return (record) => paths.has(versionPathOf(record))
+}
+
+/** What a picked folder has for the list, each with the key its id goes by: its files, those of a document as one. */
+function listedIn(source: FolderSource): Array<{ key: string; file: NoteFile; sent: SentRecord | null }> {
+  const latest = new Map<string, SentRecord>()
+  const versions = new Set<string>()
+  for (const record of source.sent.filter(hasVersion(source)).sort(latestFirst)) {
+    versions.add(versionPathOf(record))
+    // Named by its folder and its note, which stay as they are with every version.
+    const key = `${documentKey(source.uri, record.folderDocument ?? '')}|${record.note}`
+    if (!latest.has(key)) latest.set(key, record)
+  }
+  const byPath = new Map(source.files.map((file) => [pathOf(file), file]))
+  return [
+    ...source.files.filter((file) => !versions.has(pathOf(file))).map((file) => ({ key: documentKey(source.uri, file.document), file, sent: null })),
+    ...[...latest].map(([key, sent]) => ({ key, file: byPath.get(versionPathOf(sent))!, sent })),
+  ]
+}
+
 const byName = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' })
 
 /** The list, by picked folder in the order they were added, then the single files. */
 export function noteGroups(library: NoteLibrary): NoteGroup[] {
   const shown = new Set<string>()
-  const entry = (key: string, note: Omit<NoteEntry, 'id' | 'title' | 'name'>, name: string): NoteEntry[] => {
+  const entry = (key: string, note: Omit<NoteEntry, 'id' | 'title'>): NoteEntry[] => {
     const id = library.ids[key]
     if (id === undefined || shown.has(key)) return []
     shown.add(key)
-    return [{ ...note, id, name, title: name.replace(NOTE_ENDING, '') }]
+    return [{ ...note, id, title: note.sent?.title ?? note.name.replace(NOTE_ENDING, '') }]
   }
-  const sorted = (notes: NoteEntry[]) => notes.sort((a, b) => byName.compare(a.folder, b.folder) || byName.compare(a.title, b.title))
+  const sorted = (notes: NoteEntry[]) => notes.sort((a, b) => byName.compare(shownFolderOf(a), shownFolderOf(b)) || byName.compare(a.title, b.title))
   const groups: NoteGroup[] = library.folders.map((source) => ({
     key: source.uri,
     name: source.name,
-    notes: sorted(source.files.flatMap((file) => entry(documentKey(source.uri, file.document), { folder: file.folder, source: source.uri, document: file.document }, file.name))),
+    notes: sorted(listedIn(source).flatMap(({ key, file, sent }) => entry(key, { ...file, source: source.uri, sent }))),
   }))
-  const single = sorted(library.files.flatMap((file) => entry(fileKeyOf(file.uri), { folder: '', source: file.uri, document: null }, file.name)))
+  const single = sorted(library.files.flatMap((file) => entry(fileKeyOf(file.uri), { name: file.name, folder: '', source: file.uri, document: null, sent: null })))
   return single.length > 0 ? [...groups, { key: SINGLE_FILES, name: 'Single files', notes: single }] : groups
 }
 
 /** The library with an id for every file in it. An id is kept while its file is away: a file being synced is gone for a moment. */
 function withIds(library: NoteLibrary): NoteLibrary {
   const keys = [
-    ...library.folders.flatMap((source) => source.files.map((file) => documentKey(source.uri, file.document))),
+    ...library.folders.flatMap((source) => listedIn(source).map(({ key }) => key)),
     ...library.files.map((file) => fileKeyOf(file.uri)),
   ]
   const ids = { ...library.ids }
@@ -124,7 +159,7 @@ export function withoutSources(library: NoteLibrary, uris: readonly string[]): N
   const stays = ({ uri }: PickedSource) => !leaving.has(uri)
   const left = { ...library, folders: library.folders.filter(stays), files: library.files.filter(stays) }
   const held = new Set([
-    ...left.folders.flatMap((source) => source.files.map((file) => documentKey(source.uri, file.document))),
+    ...left.folders.flatMap((source) => listedIn(source).map(({ key }) => key)),
     ...left.files.map((file) => fileKeyOf(file.uri)),
   ])
   return { ...left, ids: Object.fromEntries(Object.entries(library.ids).filter(([key]) => held.has(key))) }
@@ -149,15 +184,18 @@ export function noteBeside(groups: readonly NoteGroup[], library: NoteLibrary, n
   const files = library.folders.find((source) => source.uri === note.source)?.files
   if (!names || !files) return null
   const wanted = names.join('/')
-  const pathOf = (file: NoteFile) => (file.folder ? `${file.folder}/${file.name}` : file.name)
   const found = sameName(files, wanted, pathOf)
   const id = found && library.ids[documentKey(note.source, found.document)]
   return id ? findNote(groups, id)?.note ?? null : null
 }
 
 /** The picture `path` names beside `note`: its document in the note's picked folder, or null. `list` is asked for one folder of the way after another. */
-export async function pictureBeside(note: NoteEntry, path: string, list: (folder: string | null) => Promise<FolderListing>): Promise<string | null> {
-  const names = note.document === null ? null : namesBeside(foldersOf(note), path)
+export const pictureBeside = async (note: NoteEntry, path: string, list: (folder: string | null) => Promise<FolderListing>): Promise<string | null> =>
+  (note.document === null ? null : pictureAt(namesBeside(foldersOf(note), path), list))
+
+/** The picture `names` lead to from the picked folder: its document, or null. */
+export async function pictureAt(way: readonly string[] | null, list: (folder: string | null) => Promise<FolderListing>): Promise<string | null> {
+  const names = way && [...way]
   const picture = names?.pop()
   if (!names || picture === undefined) return null
   const folder = await folderDocument(names, list)
@@ -186,24 +224,43 @@ function sameName<T>(entries: readonly T[], name: string, nameOf: (entry: T) => 
 /** Folders listed per call: each is a round trip to the folder's provider, which answers several at once. */
 const LIST_BATCH = 8
 
-/** Every note file below a picked folder. Hidden folders (`.git`, `.obsidian`) hold a program's files, not the reader's, and are passed over. */
-export async function scanNotes(list: (folders: readonly string[]) => Promise<FolderListing[]>): Promise<NoteFile[]> {
+/**
+ * Every note file below a picked folder, and the records of what was sent
+ * there; those `known` are not read again, since none ever changes. Other
+ * hidden folders (`.git`, `.obsidian`) hold a program's files, not the
+ * reader's, and are passed over.
+ */
+export async function scanNotes(
+  list: (folders: readonly string[]) => Promise<FolderListing[]>,
+  read: (document: string) => Promise<Uint8Array>,
+  known: readonly SentRecord[] = [],
+): Promise<Pick<FolderSource, 'files' | 'sent'>> {
   const files: NoteFile[] = []
-  // The first call names no folder, which is the picked one itself.
-  let pending: Array<{ id: string | null; path: string }> = [{ id: null, path: '' }]
+  const sent: SentRecord[] = []
+  const knownRecords = new Map(known.map((record) => [record.record, record]))
+  // The first call names no folder, which is the picked one itself. `recordsOf` is the document whose records a folder holds.
+  let pending: Array<{ id: string | null; path: string; recordsOf?: string | null }> = [{ id: null, path: '' }]
   while (pending.length > 0) {
     const batch = pending.slice(0, LIST_BATCH)
     pending = pending.slice(LIST_BATCH)
     const listings = await list(batch.flatMap(({ id }) => (id === null ? [] : [id])))
-    batch.forEach(({ path }, index) => {
+    for (const [index, { id, path, recordsOf }] of batch.entries()) {
       const listing = listings[index]
+      if (recordsOf !== undefined) {
+        for (const file of listing.files.filter(({ name }) => name.endsWith('.json'))) {
+          const version = knownRecords.get(file.id) ?? parseSentVersion(await read(file.id))
+          if (version) sent.push({ ...version, record: file.id, folderDocument: recordsOf, folder: path })
+        }
+        continue
+      }
       for (const file of listing.files) if (isNoteFileName(file.name)) files.push({ document: file.id, name: file.name, folder: path })
       for (const folder of listing.folders) {
-        if (!folder.name.startsWith('.')) pending.push({ id: folder.id, path: path ? `${path}/${folder.name}` : folder.name })
+        if (folder.name === RECORDS_FOLDER) pending.push({ id: folder.id, path, recordsOf: id })
+        else if (!folder.name.startsWith('.')) pending.push({ id: folder.id, path: path ? `${path}/${folder.name}` : folder.name })
       }
-    })
+    }
   }
-  return files
+  return { files, sent }
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -219,6 +276,11 @@ export function sanitizeLibrary(stored: unknown): NoteLibrary {
     folders: listOf(stored.folders).flatMap((folder) => source(folder).map((picked) => ({
       ...picked,
       files: listOf(folder.files).flatMap(({ document, name, folder: path }) => (text(document) && text(name) && text(path) ? [{ document, name, folder: path }] : [])),
+      sent: listOf(folder.sent).flatMap((stored) => {
+        const version = sentVersionOf(stored)
+        const { record, folderDocument, folder: path } = stored
+        return version && text(record) && text(path) && (folderDocument === null || text(folderDocument)) ? [{ ...version, record, folderDocument, folder: path }] : []
+      }),
     }))),
     files: listOf(stored.files).flatMap(source),
     ids,

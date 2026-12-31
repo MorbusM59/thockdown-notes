@@ -15,6 +15,15 @@ import { snapshotTextFacts } from './snapshotFacts';
 import type { SqlDatabase } from './sqlDatabase';
 import type { StoredUndoSteps, UndoStepsChange } from './undoSteps';
 
+interface StoredImageRow {
+  hash: string;
+  mime: string;
+  width: number;
+  height: number;
+  origin: string | null;
+  trashed: number;
+}
+
 const IMAGE_REFS_SCANNER_KEY = 'imageRefsScannerVersion';
 // The highest `&n` a deleted image had, so its number is never given again.
 const LAST_RETIRED_IMAGE_NUMBER_KEY = 'lastRetiredImageNumber';
@@ -1833,20 +1842,20 @@ export class NoteStore<Database extends SqlDatabase = SqlDatabase> {
     })();
   }
 
-  /** The stored image each id names: the hash its bytes are served under, and its size. */
-  resolveImages(ids: string[]): Record<string, { hash: string; width: number; height: number; origin: string | null; trashed: number } | null> {
+  /** The stored image each id names: the hash its bytes are served under, its type and its size. */
+  resolveImages(ids: string[]): Record<string, StoredImageRow | null> {
     const lookup = this.requireDb().prepare(`
-      SELECT images.blobHash AS hash, image_blobs.width AS width, image_blobs.height AS height, images.origin AS origin,
+      SELECT images.blobHash AS hash, image_blobs.mime AS mime, image_blobs.width AS width, image_blobs.height AS height, images.origin AS origin,
              (${IMAGE_TRASHED}) AS trashed
       FROM images JOIN image_blobs ON image_blobs.hash = images.blobHash WHERE images.id = ?
     `);
     const alias = this.requireDb().prepare('SELECT imageId FROM image_aliases WHERE oldId = ?');
-    const resolved: Record<string, { hash: string; width: number; height: number; origin: string | null; trashed: number } | null> = {};
+    const resolved: Record<string, StoredImageRow | null> = {};
     for (const id of ids) {
       const canonical = normalizeImageId(id);
       // A name in use wins; one an image used to have finds it through its alias.
       const name = canonical && (lookup.get(canonical) ? canonical : (alias.get(canonical) as { imageId: string } | undefined)?.imageId);
-      resolved[id] = (name ? lookup.get(name) as { hash: string; width: number; height: number; origin: string | null; trashed: number } | undefined : undefined) ?? null;
+      resolved[id] = (name ? lookup.get(name) as StoredImageRow | undefined : undefined) ?? null;
     }
     return resolved;
   }

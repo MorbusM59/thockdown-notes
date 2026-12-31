@@ -65,6 +65,10 @@ export class NoteIndex {
     this.ordered = null
   }
 
+  get(id: string): IndexedNote | undefined {
+    return this.entries.get(id)
+  }
+
   remove(id: string): void {
     if (this.entries.delete(id)) this.ordered = null
   }

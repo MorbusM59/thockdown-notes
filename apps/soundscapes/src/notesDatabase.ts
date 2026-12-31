@@ -8,6 +8,27 @@
 import type { ListedNote } from '@thockdown/notes/store/noteIndex'
 import type { StoredUndoSteps, UndoStepsChange } from '@thockdown/notes/store/undoSteps'
 
+/** A picture a note names by its id (packages/notes/images/images.ts); `hash` names its bytes. */
+export interface StoredPicture {
+  hash: string
+  mime: string
+  width: number
+  height: number
+}
+
+/** A note as it goes into a file: `hash` names the text, the same for the same text on every device. */
+export interface NoteToWrite {
+  text: string
+  hash: string
+  pictures: ReadonlyMap<string, StoredPicture>
+}
+
+/** What the Library asks of the notes its documents were sent from. */
+export interface NoteState {
+  hash: string
+  inTrash: boolean
+}
+
 /** What the worker answers to, each by its name. */
 export interface NotesDatabase {
   /** The notes `query` lets through, last edited first: those in the trash, or all others. */
@@ -21,6 +42,16 @@ export interface NotesDatabase {
   setTrashed(id: string, trashed: boolean): void
   /** For good, with all that is kept of it. */
   remove(id: string): void
+  /** Null for a note that is gone. */
+  readToWrite(id: string): NoteToWrite | null
+  /** Those of `ids` that are there. */
+  statesOf(ids: readonly string[]): Map<string, NoteState>
+  /** Their ids, null for bytes that are no picture the app shows. The same bytes keep the id they have. */
+  storePictures(pictures: readonly Uint8Array[]): (string | null)[]
+  /** Those of `ids` that are there. */
+  picturesOf(ids: readonly string[]): Map<string, StoredPicture>
+  /** Null when there is none. */
+  readPicture(hash: string): Uint8Array<ArrayBuffer> | null
 }
 
 type Method = keyof NotesDatabase
@@ -112,6 +143,11 @@ export const notesDatabase: Asked = {
   create: changing('create'),
   setTrashed: changing('setTrashed'),
   remove: changing('remove'),
+  readToWrite: asking('readToWrite'),
+  statesOf: asking('statesOf'),
+  storePictures: changing('storePictures'),
+  picturesOf: asking('picturesOf'),
+  readPicture: asking('readPicture'),
 }
 
 export const backUpNotes = async (folder: string): Promise<boolean> => {

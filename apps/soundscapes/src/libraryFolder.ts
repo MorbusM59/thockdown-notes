@@ -3,12 +3,14 @@
  * notes are BACKED UP there, at most once a day and only when something
  * changed, so that they outlive the app; an app without notes gets them back
  * from it. The copies themselves are the native side's (NoteBackups.java).
+ * Notes the reader sends go there too (sentVersions.ts).
  */
 import { useSyncExternalStore } from 'react'
 import { reportActionFailure } from '@thockdown/interaction/actionFailures'
-import { listTitleOf } from '@thockdown/notes/store/noteIndex'
+import { exportNoteText, imageExtensionFor, safeName } from '@thockdown/notes/images/imageFiles'
 import { readStored, writeStored } from './storedText'
 import { noteFiles, type NoteFiles, type PickedSource } from './noteFiles'
+import { dayAndTime, fileNameOf, namesBesides, PICTURES_FOLDER } from './sentVersions'
 import { backUpNotes, notesDatabase, restoreNotes, watchNotesDatabase } from './notesDatabase'
 
 export interface LibraryFolder {
@@ -154,9 +156,6 @@ async function take(folder: PickedSource): Promise<string | null> {
   return others ? 'This folder has a backup of other notes as well. It is kept, but only an app without notes takes it back.' : null
 }
 
-/** A file name of a note's title, never cut in the middle of a character. */
-export const fileNameOf = (text: string): string => listTitleOf(text).replace(/[\\/:*?"<>|\p{Cc}]/gu, ' ').replace(/\s+/g, ' ').replace(/^[. ]+|[. ]+$/g, '').slice(0, 80).replace(/[\uD800-\uDBFF]$/, '') || 'Note'
-
 /** Writes every note that is not in the Trash as a Markdown file into a new folder of the library folder; what to tell the reader. */
 export function exportNotes(): Promise<string> {
   const { folder, working } = state
@@ -172,21 +171,30 @@ async function exportTo(folder: PickedSource, files: NoteFiles): Promise<string>
   try {
     const notes = await notesDatabase.list('', false)
     if (notes.length === 0) return 'There are no notes to export.'
-    const now = new Date()
-    const two = (value: number) => String(value).padStart(2, '0')
-    const name = `Notes ${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())} ${two(now.getHours())}${two(now.getMinutes())}`
-    const into = await files.createFolder(folder.uri, name)
-    const taken = new Set<string>()
+    const name = `Notes ${dayAndTime(new Date(), '')}`
+    const into = await files.createFolder(folder.uri, null, name)
+    const nextName = namesBesides([])
+    const pictures = new Map<string, string>()
+    const nextPicture = namesBesides([])
+    let pictureFolder: string | null = null
+    let count = 0
     for (const { id } of notes) {
-      const note = await notesDatabase.read(id)
+      const note = await notesDatabase.readToWrite(id)
       if (!note) continue
-      const title = fileNameOf(note.text)
-      let file = title
-      for (let number = 2; taken.has(file.toLowerCase()); number += 1) file = `${title} ${number}`
-      taken.add(file.toLowerCase())
-      await files.create(folder.uri, into, `${file}.md`, new TextEncoder().encode(note.text))
+      for (const [picture, { hash, mime }] of note.pictures) {
+        if (pictures.has(picture)) continue
+        const bytes = await notesDatabase.readPicture(hash)
+        if (!bytes) continue
+        const file = nextPicture(safeName(picture, 'Picture'), `.${imageExtensionFor(mime)}`)
+        pictureFolder ??= await files.createFolder(folder.uri, into, PICTURES_FOLDER)
+        await files.create(folder.uri, pictureFolder, file, bytes)
+        pictures.set(picture, `${PICTURES_FOLDER}/${file}`)
+      }
+      const file = nextName(fileNameOf(note.text), '.md')
+      await files.create(folder.uri, into, file, new TextEncoder().encode(exportNoteText(note.text, file, pictures)))
+      count += 1
     }
-    return `${taken.size === 1 ? '1 note is' : `${taken.size} notes are`} in the folder "${name}" now.`
+    return `${count === 1 ? '1 note is' : `${count} notes are`} in the folder "${name}" now.`
   } catch (error) {
     reportActionFailure('Notes not exported', error)
     return 'Not all notes could be exported.'

@@ -25,7 +25,7 @@ function installFiles() {
     'sub/plan.txt': 'A plan in a subfolder.',
   }
   // What was written stays over a reload, as files and the app's storage do.
-  const kept = JSON.parse(localStorage.getItem('__phone') ?? 'null') ?? { texts, drafts: {}, own: {} }
+  const kept = JSON.parse(localStorage.getItem('__phone') ?? 'null') ?? { texts, drafts: {}, own: {}, folders: ['sub', '.trash', 'images'], pictures: {} }
   const save = () => localStorage.setItem('__phone', JSON.stringify(kept))
   const bytesOf = (text) => new TextEncoder().encode(text)
   const textOf = (bytes) => new TextDecoder('utf-8', { ignoreBOM: true }).decode(bytes)
@@ -41,16 +41,34 @@ function installFiles() {
       return { held: ['content://tree/notes', 'content://file/single', ...uris], leftOut: 0, limit: 512 }
     },
     release: async (uri) => { (window.__released ??= []).push(uri) },
-    pictureSrc: (_source, document) => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="120" height="80" id="${document}"><rect width="120" height="80" fill="teal"/></svg>`)}`,
-    list: async (_uri, folders) => (folders.length === 0 ? [null] : folders).map((folder) => folder === null
-      ? { folders: [{ id: 'sub', name: 'sub' }, { id: 'hidden', name: '.trash' }, { id: 'images', name: 'images' }], files: [{ id: 'pic', name: 'picture.png' }, ...Object.keys(kept.texts).filter((id) => !id.includes('/') && id !== 'Single.md').map((id) => ({ id, name: id }))] }
-      : folder === 'images' ? { folders: [], files: [{ id: 'plan', name: 'plan.svg' }] } : { folders: [], files: Object.keys(kept.texts).filter((id) => id.startsWith(`${folder}/`)).map((id) => ({ id, name: id.slice(folder.length + 1) })) }),
+    pictureSrc: (_source, document) => `data:image/svg+xml,${encodeURIComponent(kept.pictures[document] ?? `<svg xmlns="http://www.w3.org/2000/svg" width="120" height="80" id="${document}"><rect width="120" height="80" fill="teal"/></svg>`)}`,
+    // A document is its path, but for the picture that is there from the start.
+    list: async (_uri, folders) => (folders.length === 0 ? [null] : folders).map((folder) => {
+      const start = folder === null ? '' : `${folder}/`
+      const inside = (paths) => paths.filter((path) => path.startsWith(start) && !path.slice(start.length).includes('/')).map((id) => ({ id, name: id.slice(start.length) }))
+      return {
+        folders: inside(kept.folders),
+        files: [...inside(Object.keys(kept.texts).filter((id) => id !== 'Single.md')), ...inside(Object.keys(kept.pictures)), ...(folder === null ? [{ id: 'pic', name: 'picture.png' }] : folder === 'images' ? [{ id: 'plan', name: 'plan.svg' }] : [])],
+      }
+    }),
     read: async (source, document) => {
       if (window.__gone === document || (source.startsWith('file:') && !(source in kept.own))) throw new Error('no such file')
       return { bytes: bytesOf(holds(source, document)), version: holds(source, document) }
     },
-    createFolder: async (_source, name) => name,
-    create: async (_source, folder, name, bytes) => { (window.__created ??= {})[`${folder}/${name}`] = textOf(bytes) },
+    createFolder: async (_source, parent, name) => {
+      const path = parent === null ? name : `${parent}/${name}`
+      kept.folders.push(path)
+      save()
+      return path
+    },
+    create: async (_source, folder, name, bytes) => {
+      if (window.__refuseFiles) throw new Error('no space left')
+      const path = folder === null ? name : `${folder}/${name}`
+      ;(window.__created ??= {})[path] = textOf(bytes)
+      if (/\.(md|json)$/.test(name)) kept.texts[path] = textOf(bytes)
+      else kept.pictures[path] = textOf(bytes)
+      save()
+    },
     drafts: async () => Object.entries(kept.drafts).map(([key, { record, base }]) => ({ key, record, base: bytesOf(base) })),
     dropDraft: async (key) => {
       delete kept.drafts[key]

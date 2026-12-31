@@ -17,6 +17,20 @@ const requested = new Set<string>()
 const listeners = new Set<() => void>()
 let batch: string[] | null = null
 
+let shown: Pick<ImagesApi, 'resolveImages'> | null = null
+
+/** For an app that shows the images of its notes and changes none: the phone's. */
+export function installStoredImages(images: Pick<ImagesApi, 'resolveImages'>): void {
+  shown = images
+}
+
+/** Everything is asked for again: images were stored, or the notes are another database's now. */
+export function forgetStoredImages(): void {
+  resolved.clear()
+  requested.clear()
+  notify()
+}
+
 function notify(): void {
   for (const listener of listeners) listener()
 }
@@ -32,7 +46,7 @@ function request(id: string): void {
   queueMicrotask(() => {
     const ids = batch ?? []
     batch = null
-    const api = window.thockdownImages
+    const api = shown ?? window.thockdownImages
     if (!api) {
       for (const each of ids) resolved.set(each, null)
       notify()
