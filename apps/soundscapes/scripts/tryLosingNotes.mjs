@@ -350,7 +350,8 @@ async function isLinked(page) {
   await page.tap('[role=tab][aria-label="Library"]')
   await wait(1500)
   if (await page.run(`!!document.querySelector('.mobile-reader')`)) await page.tap('button[aria-label^="Back to"]')
-  const TITLE = '.options-music-song-title'
+  // Not the hidden row the list measures its rows by.
+  const TITLE = '.windowed-rows .options-music-song-title'
   if (!await page.run(`!!document.querySelector('${TITLE}')`)) await page.tap('.options-music-set-name')
   await page.tap(TITLE)
   await page.until(`document.querySelector('.mobile-reader')`)
@@ -385,11 +386,51 @@ async function closeWhileBackingUp(page, rounds) {
   return page
 }
 
+/**
+ * How many notes the list says it has, and the title of every one in its order.
+ * Only the rows near the screen exist, on elements used in turn, so the list is
+ * scrolled through and each row is taken by its number.
+ */
 const listed = async (page) => {
   await toList(page)
   await page.until(`document.querySelector('.mobile-notes-dock .options-dock-entry-suffix')?.textContent.trim()`)
   await wait(700)
-  return page.run(`JSON.stringify([document.querySelector('.mobile-notes-dock .options-dock-entry-suffix').textContent, ...[...document.querySelectorAll('.windowed-rows .options-music-song-title')].map((title) => title.textContent)])`)
+  return page.run(`(async () => {
+    const titles = []
+    const list = document.querySelector('.windowed-rows')
+    let scroller = list?.parentElement
+    while (scroller && !(scroller.scrollHeight > scroller.clientHeight && /auto|scroll/.test(getComputedStyle(scroller).overflowY))) scroller = scroller.parentElement
+    for (let top = 0; list; top += scroller.clientHeight / 2) {
+      scroller?.scrollTo({ top, behavior: 'instant' })
+      await new Promise((resolve) => setTimeout(resolve, 200))
+      for (const row of list.querySelectorAll('[data-row-index]')) titles[row.dataset.rowIndex] = row.querySelector('.options-music-song-title').textContent
+      if (!scroller || top + scroller.clientHeight >= scroller.scrollHeight) break
+    }
+    scroller?.scrollTo({ top: 0, behavior: 'instant' })
+    return { count: document.querySelector('.mobile-notes-dock .options-dock-entry-suffix').textContent.trim(), titles: Array.from(titles, (title) => title ?? null) }
+  })()`)
+}
+
+/** Where two lists differ; nothing when they are the same. */
+function differences(before, after) {
+  const said = before.count === after.count ? [] : [`${before.count} before, ${after.count} after`]
+  for (let index = 0; index < Math.max(before.titles.length, after.titles.length); index += 1) {
+    const [was, is] = [before.titles[index], after.titles[index]]
+    if (was !== is) said.push(`${index + 1}: ${JSON.stringify(was)?.slice(0, 40)} is ${JSON.stringify(is)?.slice(0, 40)}`)
+  }
+  return said.join('; ')
+}
+
+/** Every note of the newest backup, by id, text and time. */
+function notesInBackup() {
+  const name = backups().filter((candidate) => candidate.endsWith('.db')).sort((a, b) => a.slice(-20).localeCompare(b.slice(-20))).at(-1)
+  const copy = path.join(work, name)
+  onPhone(['pull', `${FOLDER}/Backup/${name}`, copy])
+  const database = new Database(copy, { readonly: true })
+  const notes = database.prepare('SELECT id, content, lastEdited FROM notes LEFT JOIN note_content ON noteId = id ORDER BY id').all()
+  database.close()
+  rmSync(copy, { force: true })
+  return notes
 }
 
 if (APP !== TRIAL && onPhone(['shell', 'getprop', 'ro.boot.qemu']) !== '1') throw new Error('Only an emulator may lose the app itself')
@@ -404,15 +445,17 @@ try {
   page = await closeWhileBackingUp(page, ROUNDS)
 
   const before = await listed(page)
+  const written = notesInBackup()
+  check('the list and the backup have all notes', before.titles.length === written.length && before.titles.every((title) => title !== null), `${before.titles.length} on the list, ${written.length} in the backup`)
   page.close()
   onPhone(['uninstall', APP])
   onPhone(['install', '-g', apk])
   page = await open()
   const none = await listed(page)
-  check('installed anew it has no notes', JSON.parse(none).length === 1, none)
+  check('installed anew it has no notes', none.titles.length === 0, none.count)
   await chooseFolder(page)
   const after = await listed(page)
-  check('and the folder brings all of them back', after === before, `${JSON.parse(before)[0]} before, ${JSON.parse(after)[0]} after`)
+  check('and the folder brings all of them back', differences(before, after) === '', differences(before, after) || after.count)
   check('which the documents of the Library know again', await isLinked(page))
   page.close()
 
@@ -421,13 +464,15 @@ try {
   page = await open()
   await chooseFolder(page, 'Backup')
   const again = await listed(page)
-  check('and so does the folder of the backups itself', again === before, `${JSON.parse(again)[0]} after`)
+  check('and so does the folder of the backups itself', differences(before, again) === '', differences(before, again) || again.count)
   const old = backups()
   await options(page)
   await backUp(page)
   await wait(3000)
   const now = backups()
   check('which then takes the next ones too', now.some((name) => name.endsWith('.db') && !old.includes(name)) && !now.includes('Backup'), now.join(' '))
+  const kept = notesInBackup()
+  check('and has every note as it was, letter by letter', JSON.stringify(kept) === JSON.stringify(written), `${kept.length} of ${written.length}`)
   page.close()
 } catch (error) {
   failed += 1
