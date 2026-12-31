@@ -55,7 +55,7 @@ export const GUIDE_SECTIONS: readonly GuideSection[] = [
       entry('fa-layer-group', 'Songs that play',
         'The bar on top of the buttons names what plays: the sets, then the artist (album) or /folder, the <tags> and the "filter" where they narrow it.',
         '***Tap:*** Shows the tags of the songs that play in place of the song list: your Thockdown Tags, then the genre, subgenre, mood and grouping read from the files. Tap one to play only songs with it. Tap the bar again to narrow further, or to close them.',
-        '***Hold:*** Removes every tag narrowing the songs. Sets, artist, folder and filter stay.'),
+        '***Hold:*** Plays all songs of the sets again: removes the filter, the tags and the artist, album or folder.'),
       entry('fa-music', 'Song', 'The title of the playing song, then its artist and album.', '***Tap:*** Finds the song in the song list.'),
       entry('fa-sliders', 'Position', 'How far into the song playback is, and its length.', '***Tap or drag:*** Moves through the song.'),
       entry('fa-filter', 'Filter button', 'Dimmed while no filter is on.', '***Tap:*** Opens the filter field in place of the position.', '***Hold:*** Switches the filter off, keeping its text. Hold again to switch it back on.'),
