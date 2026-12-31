@@ -105,6 +105,24 @@ final class NoteDatabase {
         page.postWebMessage(new WebMessage(PORT_MESSAGE, new WebMessagePort[] { ends[1] }), origin);
     }
 
+    File fileOf(String name) {
+        return new File(folder, name);
+    }
+
+    /** Puts `file` in the place of the database `name`, which nobody may be using: the page connects anew afterwards. Waits; any thread but the database's. */
+    void replace(String name, File file) throws Exception {
+        CompletableFuture<Void> done = new CompletableFuture<>();
+        handler.post(() -> {
+            closeDatabase();
+            File database = fileOf(name);
+            // What belongs to the one before must not be read into this one.
+            for (String beside : new String[] { "-wal", "-shm" }) new File(database.getPath() + beside).delete();
+            if (file.renameTo(database)) done.complete(null);
+            else done.completeExceptionally(new IOException("The backup could not be put in place"));
+        });
+        done.get(ANSWER_BOUND_SEC, TimeUnit.SECONDS);
+    }
+
     void close() {
         if (port != null) port.close();
         port = null;

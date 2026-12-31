@@ -1,6 +1,8 @@
-/** The web page's interface to Android's folders and files, for notes (NotesPlugin.java). */
+/** The web page's interface to Android's folders and files (NotesPlugin.java) and to the database of the notes (NoteDatabasePlugin.java). */
 import { Capacitor, registerPlugin } from '@capacitor/core'
-import { installNoteFiles, type FolderListing, type NamedDocument, type PickedSource } from './noteFiles'
+import { NATIVE_SQL_PORT_MESSAGE } from './nativeSql'
+import { installNoteFiles, type FolderListing, type PickedSource } from './noteFiles'
+import { installNotesDatabase } from './notesDatabase'
 
 /** Bytes cross in base64. */
 interface NativeContent {
@@ -26,13 +28,16 @@ export interface NativeNotesPlugin {
   releaseSource(options: { uri: string }): Promise<void>
   listFolders(options: { uri: string; folders: readonly string[]; pictures: boolean }): Promise<{ listings: FolderListing[] }>
   readFile(options: { source: string; document?: string }): Promise<NativeContent>
-  writeFile(options: { source: string; document?: string; data: string; version: string; key: string; record: string }): Promise<{ version: string; found?: string }>
-  createFile(options: { source: string; folder?: string; name: string; data: string }): Promise<NamedDocument>
-  renameFile(options: { source: string; document: string; name: string }): Promise<NamedDocument>
-  createOwnFile(options: { name: string; data: string }): Promise<PickedSource>
-  keepDraft(options: { key: string; record: string; base?: string }): Promise<void>
+  createFolder(options: { source: string; name: string }): Promise<{ id: string }>
+  createFile(options: { source: string; folder?: string; name: string; data: string }): Promise<unknown>
   listDrafts(): Promise<{ drafts: Array<{ key: string; record: string; base: string }> }>
   dropDraft(options: { key: string }): Promise<void>
+}
+
+interface NativeNoteDatabasePlugin {
+  connect(options: { name: string }): Promise<void>
+  backUp(options: { name: string; folder: string }): Promise<{ others: boolean }>
+  restore(options: { name: string; folder: string }): Promise<{ restored: boolean }>
 }
 
 export function installNativeNotes(): void {
@@ -53,15 +58,27 @@ export function installNativeNotes(): void {
       const { data, version } = await plugin.readFile(fileOf(source, document))
       return { bytes: bytesOf(data), version }
     },
-    write: async (source, document, bytes, expected, { key, record }) => {
-      const { version, found } = await plugin.writeFile({ ...fileOf(source, document), data: dataOf(bytes), version: expected, key, record })
-      return found === undefined ? { version } : { found: { bytes: bytesOf(found), version } }
-    },
-    create: (source, folder, name, bytes) => plugin.createFile({ source, ...(folder === null ? {} : { folder }), name, data: dataOf(bytes) }),
-    rename: (source, document, name) => plugin.renameFile({ source, document, name }),
-    createOwn: (name, bytes) => plugin.createOwnFile({ name, data: dataOf(bytes) }),
-    keepDraft: (key, record, base) => plugin.keepDraft({ key, record, ...(base === null ? {} : { base: dataOf(base) }) }),
+    createFolder: async (source, name) => (await plugin.createFolder({ source, name })).id,
+    create: async (source, folder, name, bytes) => { await plugin.createFile({ source, ...(folder === null ? {} : { folder }), name, data: dataOf(bytes) }) },
     drafts: async () => (await plugin.listDrafts()).drafts.map(({ key, record, base }) => ({ key, record, base: bytesOf(base) })),
     dropDraft: (key) => plugin.dropDraft({ key }),
+  })
+  const database = registerPlugin<NativeNoteDatabasePlugin>('NoteDatabase')
+  const name = 'notes.db'
+  installNotesDatabase({
+    open: () => new Promise((resolve, reject) => {
+      const arrived = ({ data, ports }: MessageEvent) => {
+        if (data !== NATIVE_SQL_PORT_MESSAGE) return
+        window.removeEventListener('message', arrived)
+        resolve(ports[0])
+      }
+      window.addEventListener('message', arrived)
+      database.connect({ name }).catch((error: unknown) => {
+        window.removeEventListener('message', arrived)
+        reject(error instanceof Error ? error : new Error(String(error)))
+      })
+    }),
+    backUp: async (folder) => (await database.backUp({ name, folder })).others,
+    restore: async (folder) => (await database.restore({ name, folder })).restored,
   })
 }

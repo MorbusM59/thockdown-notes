@@ -640,6 +640,49 @@ html[data-beat-pane] .visualizer-page > .editor-beat-pane.has-grid {
   white-space:   nowrap;
 }
 
+.mobile-library-folder {
+  display: grid;
+  gap:     var(--spacing-regular);
+}
+
+.mobile-library-folder > .options-music-add-notice {
+  width:       100%;
+  height:      auto;
+  min-height:  var(--entry-height);
+  padding:     var(--spacing-regular);
+  white-space: normal;
+  line-height: 1.3;
+}
+
+/* The filter over the list of notes, and what can be done with a note beside its title. */
+.mobile-notes-filter {
+  display:       flex;
+  gap:           var(--toolbar-options-gap);
+  margin-bottom: var(--spacing-regular);
+}
+
+.mobile-notes-filter > input {
+  flex:       1 1 auto;
+  min-width:  0;
+  height:     var(--entry-height);
+  text-align: start;
+}
+
+.mobile-app-shell .mobile-notes-filter > button {
+  width:  calc(1.25 * var(--entry-height));
+  height: var(--entry-height);
+}
+
+.mobile-app-shell .mobile-note-row             { grid-template-columns: minmax(0, 1fr) calc(1.25 * var(--entry-height)); }
+.mobile-app-shell .mobile-note-row.is-in-trash { grid-template-columns: minmax(0, 1fr) repeat(2, calc(1.25 * var(--entry-height))); }
+
+.mobile-app-shell .mobile-note-row > button {
+  width:        100%;
+  height:       100%;
+  min-width:    0;
+  aspect-ratio: auto;
+}
+
 /* The notes' docks: the list's one row (a preset dock's), with what there is
    to say above it; the open note's on the dashboard's grid of
    twelve chip columns and two chip rows. */
@@ -677,8 +720,10 @@ html[data-beat-pane] .visualizer-page > .editor-beat-pane.has-grid {
 }
 
 .mobile-app-shell .mobile-notes-dock-row > .options-dock-entry-name  { grid-area: 1 / 1 / span 2 / span 4; }
-.mobile-app-shell .mobile-notes-dock-row.is-library > .options-dock-entry-name { grid-column: 1 / span 6; }
-.mobile-app-shell .mobile-notes-dock-row > .mobile-notes-new         { grid-area: 1 / 5 / span 2 / span 2; }
+.mobile-app-shell .mobile-notes-dock-row.is-notes > .options-dock-entry-name { grid-column: 1 / span 6; }
+.mobile-app-shell .mobile-notes-dock-row > .mobile-notes-new         { grid-area: 1 / 7 / span 2 / span 2; }
+.mobile-app-shell .mobile-notes-dock-row > .mobile-notes-trash       { grid-area: 1 / 9 / span 2 / span 2; }
+.mobile-app-shell .mobile-notes-dock-row > .mobile-copy-to-notes     { grid-area: 1 / 5 / span 2 / span 2; }
 .mobile-app-shell .mobile-notes-dock-row > .mobile-notes-add-files   { grid-area: 1 / 7 / span 1 / span 2; }
 .mobile-app-shell .mobile-notes-dock-row > .mobile-notes-add-folder  { grid-area: 2 / 7 / span 1 / span 2; }
 .mobile-app-shell .mobile-notes-dock-row > .mobile-notes-remove      { grid-area: 1 / 9 / span 2 / span 2; }
@@ -730,6 +775,10 @@ html[data-beat-pane] .visualizer-page > .editor-beat-pane.has-grid {
 .mobile-app-shell .mobile-reader-dock-row > .mobile-reader-speed          { grid-area: 3 / 6 / span 1 / span 2; }
 .mobile-app-shell .mobile-reader-dock-row > .mobile-reader-next           { grid-area: 2 / 8 / span 2 / span 3; font-size: var(--mobile-button-icon-size); }
 .mobile-app-shell .mobile-reader-dock-row > .soundkeeper-dock-info        { grid-area: 2 / 11 / span 2 / span 2; font-size: var(--mobile-button-icon-size); }
+
+/* The Library's has a button more beside the name. */
+.mobile-app-shell .mobile-reader-dock-row.is-library > .mobile-reader-name   { grid-column: 3 / span 6; }
+.mobile-app-shell .mobile-reader-dock-row.is-library > .mobile-copy-to-notes { grid-area: 1 / 9 / span 1 / span 2; }
 
 /* The Editor's has a row for editing under the name. */
 .mobile-reader-dock-row.is-editor { grid-template-rows: repeat(4, var(--dock-chip)); }

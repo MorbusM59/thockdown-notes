@@ -13,6 +13,7 @@ import type { NotePlatform } from './notePlatform';
 import { normalizeText } from './noteText';
 import { snapshotTextFacts } from './snapshotFacts';
 import type { SqlDatabase } from './sqlDatabase';
+import type { StoredUndoSteps, UndoStepsChange } from './undoSteps';
 
 const IMAGE_REFS_SCANNER_KEY = 'imageRefsScannerVersion';
 // The highest `&n` a deleted image had, so its number is never given again.
@@ -174,6 +175,10 @@ function noteRecordOf(row: NoteRecordRow): NoteRecord {
     chapterId: row.chapterId,
     detachedChapterParentId: row.detachedChapterParentId,
   };
+}
+
+function refuseTimeless({ id, isTimeless }: NoteRecord): void {
+  if (isTimeless) throw new Error(`Note ${id} is timeless and cannot be altered until it's unfrozen`);
 }
 
 function parseIsoToMs(value: string): number {
@@ -384,9 +389,7 @@ export class NoteStore<Database extends SqlDatabase = SqlDatabase> {
    */
   private assertNotTimeless(noteId: string): void {
     const record = this.getNoteRecord(noteId);
-    if (record?.isTimeless) {
-      throw new Error(`Note ${noteId} is timeless and cannot be altered until it's unfrozen`);
-    }
+    if (record) refuseTimeless(record);
   }
 
   /** Creates or updates a note, putting its text in canonical form first. */
@@ -397,6 +400,17 @@ export class NoteStore<Database extends SqlDatabase = SqlDatabase> {
   /** Creates or updates a note whose text is already canonical. */
   writeNoteContent(input: NoteContentWrite): void {
     this.assertNotTimeless(input.id);
+    // The row carries the text's checksum and dates: both or neither.
+    this.transact(() => this.putNoteContent(input));
+  }
+
+  /** Stores notes there were none of before, all or none. Asks the database nothing per note. */
+  addNotes(notes: readonly NoteContentWrite[]): void {
+    this.transact(() => { for (const note of notes) this.putNoteContent(note); });
+  }
+
+  /** `writeNoteContent`'s writes, in a transaction of the caller's, who knows that the note may be changed. */
+  private putNoteContent(input: NoteContentWrite): void {
     const db = this.requireDb();
     const createdAtIso = new Date(input.createdAtMs).toISOString();
     const updatedAtIso = new Date(input.updatedAtMs).toISOString();
@@ -406,51 +420,93 @@ export class NoteStore<Database extends SqlDatabase = SqlDatabase> {
     const syncMode = input.syncMode ? 1 : 0;
     const cursorPos = Number.isFinite(input.cursorPos) ? Math.max(0, Math.round(input.cursorPos as number)) : null;
 
-    // The row carries the text's checksum and dates: both or neither.
-    db.transaction(() => {
-      db.prepare(`
-        INSERT INTO notes (
-          id,
-          title,
-          createdAt,
-          updatedAt,
-          lastEdited,
-          contentChecksum,
-          isTemp,
-          externalPath,
-          hasUnsavedChanges,
-          syncMode,
-          cursorPos
-        )
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        ON CONFLICT(id) DO UPDATE SET
-          title = excluded.title,
-          createdAt = excluded.createdAt,
-          updatedAt = excluded.updatedAt,
-          lastEdited = excluded.lastEdited,
-          contentChecksum = excluded.contentChecksum,
-          isTemp = excluded.isTemp,
-          externalPath = excluded.externalPath,
-          hasUnsavedChanges = excluded.hasUnsavedChanges,
-          syncMode = excluded.syncMode,
-          cursorPos = COALESCE(excluded.cursorPos, notes.cursorPos)
-      `).run(
-        input.id,
-        input.title,
-        createdAtIso,
-        updatedAtIso,
-        updatedAtIso,
+    db.prepare(`
+      INSERT INTO notes (
+        id,
+        title,
+        createdAt,
+        updatedAt,
+        lastEdited,
         contentChecksum,
         isTemp,
-        input.externalPath ?? null,
+        externalPath,
         hasUnsavedChanges,
         syncMode,
-        cursorPos,
-      );
-      if (input.previewBlockCache) this.writeBlockMap(input.id, input.previewBlockCache);
+        cursorPos
+      )
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(id) DO UPDATE SET
+        title = excluded.title,
+        createdAt = excluded.createdAt,
+        updatedAt = excluded.updatedAt,
+        lastEdited = excluded.lastEdited,
+        contentChecksum = excluded.contentChecksum,
+        isTemp = excluded.isTemp,
+        externalPath = excluded.externalPath,
+        hasUnsavedChanges = excluded.hasUnsavedChanges,
+        syncMode = excluded.syncMode,
+        cursorPos = COALESCE(excluded.cursorPos, notes.cursorPos)
+    `).run(
+      input.id,
+      input.title,
+      createdAtIso,
+      updatedAtIso,
+      updatedAtIso,
+      contentChecksum,
+      isTemp,
+      input.externalPath ?? null,
+      hasUnsavedChanges,
+      syncMode,
+      cursorPos,
+    );
+    if (input.previewBlockCache) this.writeBlockMap(input.id, input.previewBlockCache);
 
-      this.writeStoredContent(input.id, input.title, input.text);
-    })();
+    this.writeStoredContent(input.id, input.title, input.text);
+  }
+
+  /**
+   * Stores a note's text and, with it, what that changed in the note's undo
+   * steps. They count for that text alone (`undoChecksum`): a text stored
+   * without its steps, as here without a `change`, leaves the older ones
+   * behind, which are then neither read nor added to.
+   */
+  saveNoteWithUndoSteps({ id, title, text }: Pick<NoteContentWrite, 'id' | 'title' | 'text'>, change: UndoStepsChange | null): void {
+    const record = this.getNoteRecord(id);
+    if (!record) throw new Error(`Note ${id} does not exist`);
+    refuseTimeless(record);
+    const db = this.requireDb();
+    this.transact(() => {
+      db.prepare(`
+        DELETE FROM note_undo_steps
+        WHERE noteId = ? AND NOT EXISTS (SELECT 1 FROM notes WHERE id = noteId AND undoChecksum = contentChecksum)
+      `).run(id);
+      this.putNoteContent({ id, title, text, createdAtMs: record.createdAtMs, updatedAtMs: Date.now() });
+      if (!change) return;
+      for (const [isUndone, stack] of [[0, change.done], [1, change.undone]] as const) {
+        if (!stack) continue;
+        db.prepare('DELETE FROM note_undo_steps WHERE noteId = ? AND isUndone = ? AND (place < ? OR place >= ?)').run(id, isUndone, stack.from, stack.keptTo);
+        const insert = db.prepare('INSERT INTO note_undo_steps (noteId, isUndone, place, step) VALUES (?, ?, ?, ?)');
+        stack.steps.forEach((step, index) => insert.run(id, isUndone, stack.keptTo + index, step));
+      }
+      db.prepare('UPDATE notes SET undoChecksum = contentChecksum WHERE id = ?').run(id);
+    });
+  }
+
+  /** A note's text with the undo steps that lead to it, or null when there is no such note. */
+  readNoteWithUndoSteps(noteId: string): { text: string; steps: StoredUndoSteps } | null {
+    const db = this.requireDb();
+    const note = db.prepare('SELECT content FROM notes LEFT JOIN note_content ON noteId = id WHERE id = ?').get(noteId) as { content: string | null } | undefined;
+    if (!note) return null;
+    const rows = db.prepare(`
+      SELECT isUndone, place, step FROM note_undo_steps
+      WHERE noteId = ? AND EXISTS (SELECT 1 FROM notes WHERE id = noteId AND undoChecksum = contentChecksum)
+      ORDER BY isUndone, place
+    `).all(noteId) as Array<{ isUndone: number; place: number; step: string }>;
+    const stackOf = (isUndone: number) => {
+      const steps = rows.filter((row) => row.isUndone === isUndone);
+      return { from: steps[0]?.place ?? 0, steps: steps.map(({ step }) => step) };
+    };
+    return { text: note.content ?? '', steps: { done: stackOf(0), undone: stackOf(1) } };
   }
 
   listNoteRecords(): NoteRecord[] {
@@ -1683,15 +1739,13 @@ export class NoteStore<Database extends SqlDatabase = SqlDatabase> {
    * plus a per-note scan of the whole index on every launch, since the
    * notes folder was then re-read into every note's row at startup.
    */
+  /** In a transaction of the caller's. */
   private writeStoredContent(noteId: string, title: string, content: string): void {
-    const db = this.requireDb();
-    db.transaction(() => {
-      db.prepare(`
-        INSERT INTO note_content (noteId, title, content) VALUES (?, ?, ?)
-        ON CONFLICT(noteId) DO UPDATE SET title = excluded.title, content = excluded.content
-      `).run(noteId, title, content);
-      this.indexImageReferences(noteId, content);
-    })();
+    this.requireDb().prepare(`
+      INSERT INTO note_content (noteId, title, content) VALUES (?, ?, ?)
+      ON CONFLICT(noteId) DO UPDATE SET title = excluded.title, content = excluded.content
+    `).run(noteId, title, content);
+    this.indexImageReferences(noteId, content);
   }
 
   private removeStoredContent(noteId: string): void {
@@ -2168,6 +2222,17 @@ export class NoteStore<Database extends SqlDatabase = SqlDatabase> {
         record TEXT NOT NULL
       );
 
+      -- The undo steps kept with a note (store/undoSteps.ts), in the app that
+      -- keeps them past its closing: the phone's. notes.undoChecksum says
+      -- which text of the note they lead to.
+      CREATE TABLE IF NOT EXISTS note_undo_steps (
+        noteId   TEXT    NOT NULL REFERENCES notes(id) ON DELETE CASCADE,
+        isUndone INTEGER NOT NULL,
+        place    INTEGER NOT NULL,
+        step     TEXT    NOT NULL,
+        PRIMARY KEY (noteId, isUndone, place)
+      ) WITHOUT ROWID;
+
       CREATE TABLE IF NOT EXISTS tags (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         name TEXT UNIQUE NOT NULL
@@ -2327,6 +2392,7 @@ export class NoteStore<Database extends SqlDatabase = SqlDatabase> {
     this.ensureColumn('notes', 'sourceAnchorLine', 'INTEGER');
     this.ensureColumn('notes', 'sourceAnchorText', 'TEXT');
     this.ensureColumn('notes', 'contentChecksum', 'TEXT');
+    this.ensureColumn('notes', 'undoChecksum', 'TEXT');
     this.ensureColumn('notes', 'assignedId', 'TEXT');
     // The canonical mode-agnostic BLOCK: an index into the note's current
     // PreviewMarkdownBlock[] array (PreviewBlockIndex.ts), not a pixel

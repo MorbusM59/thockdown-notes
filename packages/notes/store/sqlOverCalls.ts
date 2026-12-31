@@ -75,7 +75,13 @@ export function sqlOverCalls(call: SqlCall): SqlDatabase {
 
   return {
     prepare,
-    exec: (sql) => { for (const statement of statementsIn(sql)) write({ sql: statement }) },
+    exec: (sql) => {
+      // One call for the whole script, in a transaction or out of one.
+      const statements = statementsIn(sql)
+      writes += statements.length
+      waiting.push(...statements.map((statement) => ({ sql: statement })))
+      if (depth === 0) ask()
+    },
     transaction: (work) => () => {
       const point = `t${depth}`
       const isOutermost = depth === 0

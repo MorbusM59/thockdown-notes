@@ -33,10 +33,10 @@ import java.util.concurrent.Executors;
 
 /**
  * The Android side of the page's notes (apps/soundscapes/src/nativeNotes.ts):
- * picking folders and files, listing them, and reading, writing and creating
- * files. The page keeps the list of notes; stored here are the permissions
- * (DocumentGrants, held for NOTES), the drafts of edited notes, and the files
- * that had no folder to go to (createOwnFile).
+ * picking folders and files, listing and reading them, and making new files.
+ * The page keeps the list; stored here are the permissions (DocumentGrants,
+ * held for NOTES), and what an app from before the note database left: the
+ * drafts of edited notes and the files that had no folder to go to.
  */
 @CapacitorPlugin(name = "Notes")
 public class NotesPlugin extends Plugin {
@@ -171,27 +171,16 @@ public class NotesPlugin extends Plugin {
         });
     }
 
-    /**
-     * Puts `data` in place of what a file holds, if that is still `version`:
-     * `{ version }`, the new one. Else nothing is changed, and the answer has
-     * what the file holds: `{ found, version }`. The draft `key` holds
-     * `record` from then on, in the same step: an app closed right after the
-     * write must not take the draft for unfinished.
-     */
+    /** A new folder `name` in the picked folder `source`: `{ id }`. */
     @PluginMethod
-    public void writeFile(PluginCall call) {
-        Uri file = fileOf(call);
-        byte[] bytes = decoded(call.getString("data", ""));
-        String expected = call.getString("version", "");
-        String key = call.getString("key", "");
-        String record = call.getString("record", "");
-        doing(call, "write the file", () -> {
-            byte[] found = read(getContext(), file);
-            String version = versionOf(found);
-            if (!version.equals(expected)) return new JSObject().put("found", encoded(found)).put("version", version);
-            write(file, bytes);
-            writeWhole(new File(drafts(), key + RECORD), record.getBytes(StandardCharsets.UTF_8));
-            return new JSObject().put("version", versionOf(bytes));
+    public void createFolder(PluginCall call) {
+        Uri tree = Uri.parse(call.getString("source", ""));
+        String name = call.getString("name", "");
+        doing(call, "create the folder", () -> {
+            Uri parent = DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree));
+            Uri folder = DocumentsContract.createDocument(getContext().getContentResolver(), parent, DocumentsContract.Document.MIME_TYPE_DIR, name);
+            if (folder == null) throw new IOException("the folder takes no new ones");
+            return new JSObject().put("id", DocumentsContract.getDocumentId(folder));
         });
     }
 
@@ -211,18 +200,6 @@ public class NotesPlugin extends Plugin {
         });
     }
 
-    /** Gives the document `document` of the picked folder `source` the name `name`: `{ id, name }`, as the provider then has them. */
-    @PluginMethod
-    public void renameFile(PluginCall call) {
-        Uri file = fileOf(call);
-        String name = call.getString("name", "");
-        doing(call, "rename the file", () -> {
-            Uri renamed = DocumentsContract.renameDocument(getContext().getContentResolver(), file, name);
-            if (renamed == null) throw new IOException("its provider refused");
-            return named(renamed, name);
-        });
-    }
-
     /**
      * The type Android has for the name's ending, or plain data. With any
      * other, its storage takes the ending for part of the name: it adds one of
@@ -238,39 +215,7 @@ public class NotesPlugin extends Plugin {
         return new JSObject().put("id", DocumentsContract.getDocumentId(document)).put("name", name.isEmpty() ? asked : name);
     }
 
-    /** A new file `name` holding `data` in the app's own storage: `{ uri, name }`. Read and written as a picked one, until it is released. */
-    @PluginMethod
-    public void createOwnFile(PluginCall call) {
-        String name = call.getString("name", "").replace('/', '_');
-        byte[] bytes = decoded(call.getString("data", ""));
-        doing(call, "keep the file", () -> {
-            File folder = new File(getContext().getFilesDir(), OWN_FILES);
-            if (!folder.isDirectory() && !folder.mkdirs()) throw new IOException("no folder for it");
-            int dot = name.lastIndexOf('.') < 0 ? name.length() : name.lastIndexOf('.');
-            File file = new File(folder, name);
-            for (int number = 2; file.exists(); number += 1) file = new File(folder, name.substring(0, dot) + " " + number + name.substring(dot));
-            writeWhole(file, bytes);
-            return new JSObject().put("uri", Uri.fromFile(file).toString()).put("name", file.getName());
-        });
-    }
-
-    /** Keeps the draft `key` past a restart (src/noteSaving.ts): `record`, replaced each time, and `base` in base64, given the first time. */
-    @PluginMethod
-    public void keepDraft(PluginCall call) {
-        String key = call.getString("key", "");
-        String record = call.getString("record", "");
-        String base = call.getString("base");
-        doing(call, "keep the draft", () -> {
-            File folder = drafts();
-            // The base first: a record is a draft only with one.
-            if (base != null) writeWhole(new File(folder, key + BASE), decoded(base));
-            else if (!new File(folder, key + BASE).exists()) throw new IOException("its base is gone");
-            writeWhole(new File(folder, key + RECORD), record.getBytes(StandardCharsets.UTF_8));
-            return new JSObject();
-        });
-    }
-
-    /** `{ drafts: [{ key, record, base }] }`. */
+    /** The drafts an app from before the note database left (src/oldNotes.ts): `{ drafts: [{ key, record, base }] }`. */
     @PluginMethod
     public void listDrafts(PluginCall call) {
         doing(call, "read the drafts", () -> {
@@ -340,20 +285,6 @@ public class NotesPlugin extends Plugin {
         return Base64.encodeToString(MessageDigest.getInstance("SHA-256").digest(bytes), Base64.NO_WRAP);
     }
 
-    /** Writes a file of the app's own so that a cut leaves the old one whole. */
-    private static void writeWhole(File file, byte[] bytes) throws IOException {
-        AtomicFile whole = new AtomicFile(file);
-        FileOutputStream out = whole.startWrite();
-        try {
-            out.write(bytes);
-            whole.finishWrite(out);
-        } catch (IOException failed) {
-            whole.failWrite(out);
-            throw failed;
-        }
-    }
-
-    /** Writes over a file in place, which is all a provider offers: what a cut leaves is finished from the draft. */
     private void write(Uri file, byte[] bytes) throws IOException {
         try (ParcelFileDescriptor descriptor = getContext().getContentResolver().openFileDescriptor(file, "wt")) {
             if (descriptor == null) throw new FileNotFoundException("the file's provider gave no answer");

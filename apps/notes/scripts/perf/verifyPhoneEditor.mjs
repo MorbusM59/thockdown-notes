@@ -8,7 +8,7 @@
 //   node apps/notes/scripts/perf/verifyPhoneEditor.mjs [--shots=<directory>]
 import { runPhoneNotesCheck } from './phoneNotesHarness.mjs'
 
-await runPhoneNotesCheck(5394, async ({ page, check, settle, shot, button, start, drag, hold, scroller, topText, addFolder, toMode }) => {
+await runPhoneNotesCheck(5394, async ({ page, check, settle, shot, button, start, drag, hold, scroller, topText, addNotes, putNote, toMode }) => {
   const text = page.locator('.mobile-reader .editor-text')
   const toEditor = async () => { await toMode('Editor'); await text.waitFor(); await settle(700) }
   const toReader = async () => { await toMode('Reader'); await scroller.waitFor(); await settle(900) }
@@ -47,7 +47,7 @@ await runPhoneNotesCheck(5394, async ({ page, check, settle, shot, button, start
     await cdp.detach()
   }
 
-  await addFolder()
+  await addNotes()
   check('both tabs show the one list', await (async () => { await toMode('Editor'); await settle(); return page.locator('.options-music-song-title', { hasText: 'long' }).last().isVisible() })())
   await page.locator('.options-music-song-title', { hasText: 'long' }).last().tap()
   await text.waitFor()
@@ -172,7 +172,7 @@ await runPhoneNotesCheck(5394, async ({ page, check, settle, shot, button, start
   check('a tap opens the next note, in the Editor', (await text.textContent()).startsWith('# Short'), (await text.textContent()).slice(0, 20))
   await button('Back to the list').tap()
   await settle(500)
-  check('and the list is there again', await button('Add a folder').isVisible())
+  check('and the list is there again', await button('New note').isVisible())
   await toMode('Reader')
   await settle(300)
   await page.locator('.options-music-song-title', { hasText: 'book' }).last().tap()
@@ -180,7 +180,7 @@ await runPhoneNotesCheck(5394, async ({ page, check, settle, shot, button, start
   check('a note tapped in the Reader\'s list opens in the Editor as well', await text.isVisible())
 
   // A list without an empty line in it, one item inside another now and then: item N is on line N.
-  await page.evaluate(() => { window.__texts['short.md'] = ['# A list', ...Array.from({ length: 150 }, (_, i) => `${i % 5 === 4 ? '  ' : ''}- Item ${i + 1} of the list`)].join('\n') })
+  await putNote('short', ['# A short list', ...Array.from({ length: 150 }, (_, i) => `${i % 5 === 4 ? '  ' : ''}- Item ${i + 1} of the list`)].join('\n'))
   await button('Back to the list').tap()
   await page.locator('.options-music-song-title', { hasText: 'short' }).last().tap()
   await toReader()

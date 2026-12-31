@@ -4,6 +4,7 @@
  * holds the primary tabs, the section row under it the sections of the one
  * chosen. Which there are is mobileTabList.ts's.
  */
+import { LibraryFolderOptions } from './LibraryFolderOptions'
 import { MusicDiagnostics } from './MusicDiagnostics'
 import { AboutPanel } from '@thockdown/interaction/AboutPanel'
 import { AccordionGroup, AccordionSection } from '@thockdown/interaction/AccordionSection'
@@ -82,6 +83,9 @@ export function OptionsPage({ uiFont, importExport }: { uiFont: FontControlsProp
     <AccordionGroup>
       <AccordionSection ariaLabel="UI Font" heading="UI Font" iconClass="fa-table-list">
         <FontControls {...uiFont} />
+      </AccordionSection>
+      <AccordionSection ariaLabel="Library Folder" heading="Library Folder" iconClass="fa-book">
+        <LibraryFolderOptions />
       </AccordionSection>
       <AccordionSection ariaLabel="Import & Export" heading="Import & Export" iconClass="fa-right-left">
         <div className="options-loadout-grid" role="group" aria-label="Import & Export">{importExport}</div>

@@ -8,8 +8,8 @@
 //   node apps/notes/scripts/perf/verifyPhoneSpeedReading.mjs [--shots=<directory>]
 import { runPhoneNotesCheck } from './phoneNotesHarness.mjs'
 
-await runPhoneNotesCheck(5393, async ({ page, check, settle, shot, button, start, drag, scroller, topText, openFromList, addFolder, tab, isOn, toMode }) => {
-  await addFolder()
+await runPhoneNotesCheck(5393, async ({ page, check, settle, shot, button, start, drag, scroller, topText, openFromList, addNotes, tab, isOn, toMode }) => {
+  await addNotes()
   await openFromList('book')
   const name = page.locator('.mobile-reader-name')
   const offset = () => scroller.evaluate((pane) => pane.scrollTop)

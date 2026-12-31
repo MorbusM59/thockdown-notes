@@ -53,6 +53,7 @@ export function DashboardHelp({ layoutFace, stageFace, playMode }: {
 
 const OPTIONS_HELP: HelpEntry[] = [
   ['fa-table-list', 'UI Font', 'The font and text size.'],
+  ['fa-book', 'Library folder', 'The one folder this app writes to. Your notes are backed up to it, and it is in the Library like any other. ***Folder:*** Chooses it. In an app without notes, that brings back the notes of the newest backup in it. ***Shield:*** Backs up now rather than once a day. ***Page with an arrow:*** Writes all notes as Markdown files into a new folder there.'],
   ['fa-rotate', 'Files button', '***Tap:*** Loads soundscapes from a file.\n***Hold:*** Saves your own soundscapes to a file.'],
   ['fa-circle-down', 'Record button', '***Tap:*** Saves the chosen soundscape as an audio file.\n***Hold and drag up or down:*** Sets the length: 2, 5, 15, 30 or 60 minutes.'],
   ['fa-bug', 'Debugging', 'Tools for tracing problems.'],

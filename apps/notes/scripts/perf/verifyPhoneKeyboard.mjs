@@ -7,7 +7,7 @@
 //   node apps/notes/scripts/perf/verifyPhoneKeyboard.mjs [--shots=<directory>]
 import { runPhoneNotesCheck } from './phoneNotesHarness.mjs'
 
-await runPhoneNotesCheck(5397, async ({ page, check, settle, shot, button, start, addFolder, toMode }) => {
+await runPhoneNotesCheck(5397, async ({ page, check, settle, shot, button, start, addNotes, toMode }) => {
   const cdp = await page.context().newCDPSession(page)
   const text = page.locator('.mobile-reader .editor-text')
   const board = page.locator('.thumb-keyboard-board')
@@ -46,7 +46,7 @@ await runPhoneNotesCheck(5397, async ({ page, check, settle, shot, button, start
     await page.keyboard.press('Backspace')
   }
 
-  await addFolder()
+  await addNotes()
   await toMode('Editor')
   await page.locator('.options-music-song-title', { hasText: 'long' }).first().tap()
   await text.waitFor()

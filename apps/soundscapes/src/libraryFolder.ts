@@ -1,0 +1,146 @@
+/**
+ * THE LIBRARY FOLDER: the one folder of the reader's the app writes to. The
+ * notes are BACKED UP there, at most once a day and only when something
+ * changed, so that they outlive the app; an app without notes gets them back
+ * from it. The copies themselves are the native side's (NoteBackups.java).
+ */
+import { useSyncExternalStore } from 'react'
+import { reportActionFailure } from '@thockdown/interaction/actionFailures'
+import { listTitleOf } from '@thockdown/notes/store/noteIndex'
+import { readStored, writeStored } from './storedText'
+import { noteFiles, type PickedSource } from './noteFiles'
+import { backUpNotes, notesDatabase, restoreNotes, watchNotesDatabase } from './notesDatabase'
+
+export interface LibraryFolder {
+  folder: PickedSource | null
+  /** When the last backup was made, in ms; null before the first. */
+  backedUpAt: number | null
+  /** Whether a note changed since. */
+  changed: boolean
+  /** What went wrong the last time, until it goes well. */
+  failed: boolean
+  working: 'backup' | 'export' | null
+}
+
+const KEY = 'thockdown:library-folder'
+const DAY_MS = 24 * 60 * 60 * 1000
+
+function stored(): Pick<LibraryFolder, 'folder' | 'backedUpAt' | 'changed'> {
+  let read: Record<string, unknown> = {}
+  try {
+    read = JSON.parse(readStored(KEY) ?? '{}') as Record<string, unknown>
+  } catch { /* As if none were chosen. */ }
+  const folder = read.folder as Partial<PickedSource> | null | undefined
+  return {
+    folder: typeof folder?.uri === 'string' && typeof folder.name === 'string' ? { uri: folder.uri, name: folder.name } : null,
+    backedUpAt: typeof read.backedUpAt === 'number' ? read.backedUpAt : null,
+    changed: read.changed !== false,
+  }
+}
+
+let state: LibraryFolder = { ...stored(), failed: false, working: null }
+const listeners = new Set<() => void>()
+
+function publish(change: Partial<LibraryFolder>): void {
+  state = { ...state, ...change }
+  const { folder, backedUpAt, changed } = state
+  try {
+    writeStored(KEY, JSON.stringify({ folder, backedUpAt, changed }))
+  } catch (error) {
+    reportActionFailure('Library folder not saved', error)
+  }
+  for (const listener of listeners) listener()
+}
+
+export const readLibraryFolder = (): LibraryFolder => state
+export const useLibraryFolder = (): LibraryFolder => useSyncExternalStore((listener) => {
+  listeners.add(listener)
+  return () => { listeners.delete(listener) }
+}, readLibraryFolder)
+
+watchNotesDatabase(() => {
+  if (!state.changed) publish({ changed: true })
+  backUpIfDue()
+})
+
+/** Makes the day's backup, if it is due and there is something new to back up. */
+export function backUpIfDue(): void {
+  const { folder, backedUpAt, changed, working, failed } = state
+  // One that failed is tried again when the app is next come back to, not with every edit.
+  if (!folder || !changed || working || failed) return
+  // A clock set back must not put it off.
+  if (backedUpAt !== null && Math.abs(Date.now() - backedUpAt) < DAY_MS) return
+  void backUpNow()
+}
+
+export function retryBackup(): void {
+  if (state.failed && !state.working) publish({ failed: false })
+  backUpIfDue()
+}
+
+/** Whether the folder has copies of another app's notes too; null when no backup was made. */
+export async function backUpNow(): Promise<boolean | null> {
+  const { folder, working } = state
+  if (!folder || working) return null
+  // What changes from here on is not in it.
+  publish({ working: 'backup', changed: false })
+  try {
+    const others = await backUpNotes(folder.uri)
+    publish({ working: null, failed: false, backedUpAt: Date.now() })
+    return others
+  } catch (error) {
+    reportActionFailure('Notes not backed up', error)
+    publish({ working: null, failed: true, changed: true })
+    return null
+  }
+}
+
+/** Whether there is not one note, in the Trash or out of it. */
+const hasNoNotes = async (): Promise<boolean> => (await notesDatabase.list('', false)).length === 0 && (await notesDatabase.list('', true)).length === 0
+
+/** Makes `folder`, whose permission is kept, the library folder: its notes come back into an app without any, and those there are, are backed up. What to tell the reader. */
+export async function takeLibraryFolder(folder: PickedSource): Promise<string | null> {
+  const restored = await hasNoNotes() && await restoreNotes(folder.uri)
+  publish({ folder, backedUpAt: null, changed: true, failed: false })
+  if (restored) {
+    publish({ backedUpAt: Date.now(), changed: false })
+    return 'Your notes are back, from the newest backup in this folder.'
+  }
+  const others = await backUpNow()
+  if (others === null) return 'The notes could not be backed up to this folder. Choose another one.'
+  return others ? 'This folder has a backup of other notes as well. It is kept, but only an app without notes takes it back.' : null
+}
+
+const fileNameOf = (text: string): string => listTitleOf(text).replace(/[\\/:*?"<>|\p{Cc}]/gu, ' ').replace(/\s+/g, ' ').replace(/^[. ]+|[. ]+$/g, '').slice(0, 80) || 'Note'
+
+/** Writes every note that is not in the Trash as a Markdown file into a new folder of the library folder; what to tell the reader. */
+export async function exportNotes(): Promise<string> {
+  const { folder, working } = state
+  const files = noteFiles()
+  if (!folder || !files || working) return 'Choose a library folder first.'
+  publish({ working: 'export' })
+  try {
+    const notes = await notesDatabase.list('', false)
+    if (notes.length === 0) return 'There are no notes to export.'
+    const now = new Date()
+    const two = (value: number) => String(value).padStart(2, '0')
+    const name = `Notes ${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())} ${two(now.getHours())}${two(now.getMinutes())}`
+    const into = await files.createFolder(folder.uri, name)
+    const taken = new Set<string>()
+    for (const { id } of notes) {
+      const note = await notesDatabase.read(id)
+      if (!note) continue
+      const title = fileNameOf(note.text)
+      let file = title
+      for (let number = 2; taken.has(file.toLowerCase()); number += 1) file = `${title} ${number}`
+      taken.add(file.toLowerCase())
+      await files.create(folder.uri, into, `${file}.md`, new TextEncoder().encode(note.text))
+    }
+    return `${taken.size === 1 ? '1 note is' : `${taken.size} notes are`} in the folder "${name}" now.`
+  } catch (error) {
+    reportActionFailure('Notes not exported', error)
+    return 'Not all notes could be exported.'
+  } finally {
+    publish({ working: null })
+  }
+}
