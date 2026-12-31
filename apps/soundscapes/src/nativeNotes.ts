@@ -37,7 +37,7 @@ export interface NativeNotesPlugin {
 interface NativeNoteDatabasePlugin {
   connect(options: { name: string }): Promise<void>
   backUp(options: { name: string; folder: string }): Promise<{ others: boolean }>
-  restore(options: { name: string; folder: string }): Promise<{ restored: boolean }>
+  restore(options: { name: string; folder: string }): Promise<{ restored?: string }>
 }
 
 export function installNativeNotes(): void {
@@ -79,6 +79,10 @@ export function installNativeNotes(): void {
       })
     }),
     backUp: async (folder) => (await database.backUp({ name, folder })).others,
-    restore: async (folder) => (await database.restore({ name, folder })).restored,
+    restore: async (folder) => {
+      const { restored } = await database.restore({ name, folder })
+      const [year, month, day, time] = restored?.split('-') ?? []
+      return time ? new Date(+year, +month - 1, +day, +time.slice(0, 2), +time.slice(2, 4), +time.slice(4)).getTime() : null
+    },
   })
 }

@@ -12,7 +12,7 @@ vi.stubGlobal('localStorage', {
 vi.stubGlobal('__BUILD_MARK__', 'test')
 
 /** The app started anew, its database answering as `answers` says. */
-async function start(answers: Record<string, unknown> = {}, restore: () => Promise<boolean> = async () => false) {
+async function start(answers: Record<string, unknown> = {}, restore: () => Promise<number | null> = async () => null) {
   vi.resetModules()
   const notes = { list: async () => [{ id: 'n' }], ...answers }
   const { installNotesDatabase, notesDatabase } = await import('./notesDatabase')
@@ -78,15 +78,26 @@ describe('the library folder', () => {
     const { takeLibraryFolder, readLibraryFolder, backUpNow, notesDatabase, backUps } = await start({ list: () => [], create: () => ['n'] }, async () => {
       // One into the folder before, still under way.
       void backUpNow()
-      return true
+      return new Date(2026, 11, 30, 14, 5).getTime()
     })
     const taken = takeLibraryFolder(other)
     await vi.waitFor(() => expect(backUps).toHaveLength(1))
     await new Promise((resolve) => { setTimeout(resolve, 20) })
     await notesDatabase.create(['new'])
     backUps[0].done(false)
-    expect(await taken).toContain('are back')
+    expect(await taken).toMatch(/are back.*30.*05/)
     expect(readLibraryFolder()).toMatchObject({ folder: other, changed: true })
+  })
+
+  it('says that a backup failed until one has not, over a restart too', async () => {
+    stored.set('thockdown:library-folder', JSON.stringify({ folder: one, backedUpAt: Date.now(), changed: true, failed: true }))
+    const { readLibraryFolder, retryBackup, backUps } = await start()
+    expect(readLibraryFolder().failed).toBe(true)
+    retryBackup()
+    expect(backUps).toHaveLength(1)
+    expect(readLibraryFolder().failed).toBe(true)
+    backUps[0].done(false)
+    await vi.waitFor(() => expect(readLibraryFolder().failed).toBe(false))
   })
 
   it('names a file by whole characters', async () => {

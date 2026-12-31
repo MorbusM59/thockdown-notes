@@ -16,7 +16,11 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
-/** The folder "Backup" in a folder the reader picked, made when something is first put into it. */
+/**
+ * The folder "Backup" in a folder the reader picked, made when something is first
+ * put into it; or the picked folder itself, where that is a "Backup" with copies in
+ * it, which is what a reader looking for them finds.
+ */
 final class BackupFolder implements NoteBackups.Place {
     private static final String NAME = "Backup";
 
@@ -84,7 +88,12 @@ final class BackupFolder implements NoteBackups.Place {
 
     /** Null when there is none yet. */
     private String folder() throws Exception {
-        for (DocumentTree.Child child : childrenOf(DocumentsContract.getTreeDocumentId(tree))) {
+        String picked = DocumentsContract.getTreeDocumentId(tree);
+        List<DocumentTree.Child> children = childrenOf(picked);
+        if (NAME.equalsIgnoreCase(DocumentPicker.nameOf(context, inTree(picked)))) {
+            for (DocumentTree.Child child : children) if (!child.isFolder() && NoteBackups.isCopy(child.name)) return picked;
+        }
+        for (DocumentTree.Child child : children) {
             if (child.isFolder() && child.name.equalsIgnoreCase(NAME)) return child.id;
         }
         return null;

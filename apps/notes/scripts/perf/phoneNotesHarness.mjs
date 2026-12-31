@@ -137,10 +137,10 @@ async function serveNotes(page, folder) {
     database.prepare('VACUUM INTO ?').run(backup)
   })
   await page.exposeFunction('__restoreNotes', () => {
-    if (!existsSync(backup)) return false
+    if (!existsSync(backup)) return null
     database.close()
     copyFileSync(backup, join(folder, 'notes.db'))
-    return true
+    return new Date(2026, 11, 30, 14, 5).getTime()
   })
   await page.exposeFunction('__askNotes', (message) => { void meet(...answerTo(database, message)) })
   await page.context().route('**/_note-database/*', (route) => meet(Number(route.request().url().split('/').pop()), null, route))

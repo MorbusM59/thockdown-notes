@@ -36,8 +36,8 @@ export interface NotesDatabaseFile {
   open(): Promise<MessagePort>
   /** Copies it as it is now to the picked folder `folder`; whether that has copies of another database too. */
   backUp(folder: string): Promise<boolean>
-  /** Puts the newest copy in that folder in its place; false when there is none, or a note was written meanwhile. */
-  restore(folder: string): Promise<boolean>
+  /** Puts the newest copy in that folder in its place, and says when that was made, in ms; null when there is none, or a note was written meanwhile. */
+  restore(folder: string): Promise<number | null>
 }
 
 let file: NotesDatabaseFile | null = null
@@ -119,16 +119,16 @@ export const backUpNotes = async (folder: string): Promise<boolean> => {
   return file.backUp(folder)
 }
 
-/** For when there are no notes: false once there is one. Whatever is asked for between the exchange and its answer is of the database before, and fails. */
-export async function restoreNotes(folder: string): Promise<boolean> {
-  if (!file) return false
+/** For when there are no notes: null once there is one. Whatever is asked for between the exchange and its answer is of the database before, and fails. */
+export async function restoreNotes(folder: string): Promise<number | null> {
+  if (!file) return null
   const restored = await file.restore(folder)
-  if (!restored) return false
+  if (restored === null) return null
   // The next question opens the one that is there now.
   const before = await worker?.catch(() => null)
   worker = null
   before?.terminate()
   for (const { reject } of waiting.values()) reject(new Error('The notes were restored meanwhile'))
   waiting.clear()
-  return true
+  return restored
 }

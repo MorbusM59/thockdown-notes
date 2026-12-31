@@ -9,7 +9,7 @@ import type { ListedNote } from '@thockdown/notes/store/noteIndex'
 import { RowWindowProvider, WindowedRows } from '@thockdown/visualizer/library/windowedRows'
 import { useRowWindowDriver } from '@thockdown/visualizer/library/rowWindow'
 import { DockInfoButton } from '@thockdown/visualizer/soundkeeper/InfoDock'
-import { DockButton, NotesNotice } from './noteDock'
+import { DockButton, NotesListNotice } from './noteDock'
 import { createNote, deleteNote, openNote, setNotesFilter, setNoteTrashed, showTrash, useNotes } from './noteStore'
 
 /** Where the list was scrolled to when a note was opened from it, for the way back. */
@@ -130,7 +130,7 @@ export function NotesListDock({ info, onInfo, onNewNote }: { info: boolean; onIn
   const { notes, inTrash } = useNotes()
   return (
     <div className="options-curve-rows options-dock-rows mobile-notes-dock">
-      <NotesNotice />
+      <NotesListNotice />
       <div className="options-curve-row preset-dock-row mobile-notes-dock-row is-notes">
         <div className="options-curve-cell options-curve-display options-dock-entry-name has-suffix">
           <span className="options-dock-entry-title">{inTrash ? 'Trash' : 'Notes'}</span>

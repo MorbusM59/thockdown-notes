@@ -7,9 +7,9 @@
 //   gradlew -PsoundkeeperDev=true -PsoundkeeperTrial=true :app:assembleDev
 //   node apps/soundscapes/scripts/tryLosingNotes.mjs <app-dev.apk> [adb path]
 //
-// The phone must be unlocked. Twice Android's folder picker comes up, and the
-// script finds Documents/ThockdownTrial in it by itself where the phone speaks
-// English; elsewhere a hand has to choose it.
+// The phone must be unlocked. Three times Android's folder picker comes up, and the
+// script finds Documents/ThockdownTrial, and the last time the folder Backup in that, by itself where the phone speaks
+// English; elsewhere a hand has to choose them.
 //
 // An emulator holds nobody's notes, so there it takes the ordinary debug build
 // too, its id as the third argument. CI's needs WebGL kept off, or it ends:
@@ -216,13 +216,14 @@ function onScreen() {
   })
 }
 
-/** One step through Android's picker towards the folder; what it pressed, or null when it knows no way on. */
-function stepThroughPicker() {
+/** One step through Android's picker towards the folder `wanted`; what it pressed, or null when it knows no way on. */
+function stepThroughPicker(wanted) {
   const nodes = onScreen()
   const isRow = ({ id }) => id === 'android:id/title'
-  const inFolder = nodes.some((node) => !isRow(node) && /^(Files in )?ThockdownTrial$/.test(node.text))
+  const inFolder = nodes.some((node) => !isRow(node) && [wanted, `Files in ${wanted}`].includes(node.text))
   const next = nodes.find(({ text }) => /^(Allow|Wait)$/i.test(text))
     ?? (inFolder ? nodes.find(({ text, enabled }) => enabled && /^use this folder$/i.test(text)) : undefined)
+    ?? nodes.find((node) => isRow(node) && node.text === wanted)
     ?? nodes.find((node) => isRow(node) && node.text === 'ThockdownTrial')
     ?? nodes.find((node) => isRow(node) && node.text === 'Documents')
   if (!next) return { pressed: null, nodes }
@@ -230,7 +231,7 @@ function stepThroughPicker() {
   return { pressed: next.text, nodes }
 }
 
-async function chooseFolder(page) {
+async function chooseFolder(page, wanted = 'ThockdownTrial') {
   await options(page)
   await page.run(`document.querySelector('button[aria-label="Choose the library folder"]').click()`)
   await wait(1500)
@@ -240,11 +241,11 @@ async function chooseFolder(page) {
   for (const end = Date.now() + 10 * 60 * 1000; Date.now() < end; await wait(1500)) {
     // The page may stand still under the picker.
     if (await Promise.race([isChosen(), wait(2000).then(() => false)])) return
-    const { pressed, nodes } = stepThroughPicker()
+    const { pressed, nodes } = stepThroughPicker(wanted)
     // The picker takes its time to come up.
     if (pressed || isLost || Date.now() < patience || (await Promise.race([isChosen(), wait(2000).then(() => false)]))) continue
     isLost = true
-    console.log('WAIT  Choose Documents/ThockdownTrial in the picker on the phone, and allow it')
+    console.log(`WAIT  Choose the folder ${wanted} in the picker on the phone, and allow it`)
     console.log(`      It shows: ${nodes.filter(({ text }) => text).map(({ text, id }) => `${text} [${id}]`).join(', ')}`)
     if (process.env.CI) throw new Error('Nobody is here to choose the folder')
   }
@@ -327,6 +328,20 @@ try {
   await chooseFolder(page)
   const after = await listed(page)
   check('and the folder brings all of them back', after === before, `${JSON.parse(before)[0]} before, ${JSON.parse(after)[0]} after`)
+  page.close()
+
+  onPhone(['uninstall', APP])
+  onPhone(['install', '-g', apk])
+  page = await open()
+  await chooseFolder(page, 'Backup')
+  const again = await listed(page)
+  check('and so does the folder of the backups itself', again === before, `${JSON.parse(again)[0]} after`)
+  const old = backups()
+  await options(page)
+  await page.tap(BACK_UP)
+  await wait(3000)
+  const now = backups()
+  check('which then takes the next ones too', now.some((name) => name.endsWith('.db') && !old.includes(name)) && !now.includes('Backup'), now.join(' '))
   page.close()
 } catch (error) {
   failed += 1

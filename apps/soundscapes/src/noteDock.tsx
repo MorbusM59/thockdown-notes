@@ -1,4 +1,5 @@
 /** What the docks of the notes and the Library are made of. */
+import { dismissBackupFailure, useLibraryFolder } from './libraryFolder'
 import { dismissNotesNotice, useNotes } from './noteStore'
 
 export const CHIP = 'btn-icon options-chip options-loadout-btn'
@@ -15,10 +16,23 @@ export function DockButton({ className, label, icon, active, dimmed, onTap }: { 
 /** What the reader asked for and did not get, above the dock's row until it is tapped. */
 export function NotesNotice() {
   const { notice } = useNotes()
-  if (notice === null) return null
+  return notice === null ? null : <Notice text={notice} onTap={dismissNotesNotice} />
+}
+
+/** The same in the list of notes, where a backup nobody asked for is said to have failed, too. */
+export function NotesListNotice() {
+  const { notice } = useNotes()
+  const { folder, failed, failureSeen } = useLibraryFolder()
+  if (notice === null && failed && !failureSeen && folder) {
+    return <Notice text={`The notes could not be backed up to "${folder.name}". The folder may be gone or full. You can choose another one in the Options.`} onTap={dismissBackupFailure} />
+  }
+  return <NotesNotice />
+}
+
+function Notice({ text, onTap }: { text: string; onTap: () => void }) {
   return (
-    <button type="button" className="options-curve-cell options-curve-button options-music-add-notice" onClick={dismissNotesNotice}>
-      <span role="alert">{notice}</span>
+    <button type="button" className="options-curve-cell options-curve-button options-music-add-notice" onClick={onTap}>
+      <span role="alert">{text}</span>
     </button>
   )
 }

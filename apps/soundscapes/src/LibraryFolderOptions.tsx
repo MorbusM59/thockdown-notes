@@ -1,16 +1,14 @@
 /** The library folder in the options (libraryFolder.ts): which it is, its backup of the notes, and a copy of all notes as files. */
-import { backUpNow, exportNotes, useLibraryFolder } from './libraryFolder'
+import { backUpNow, exportNotes, sayWhen, useLibraryFolder } from './libraryFolder'
 import { DockButton, NotesNotice } from './noteDock'
 import { chooseLibraryFolder, showNotesNotice } from './noteStore'
-
-const WHEN = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' })
 
 export function LibraryFolderOptions() {
   const { folder, backedUpAt, changed, failed, working } = useLibraryFolder()
   const backup = working === 'backup' ? 'Backing up the notes...'
     : failed ? 'The last backup did not work. The folder may be gone or full.'
     : backedUpAt === null ? 'The notes are not backed up yet.'
-    : `Last backup: ${WHEN.format(backedUpAt)}.${changed ? '' : ' Nothing has changed since.'}`
+    : `Last backup: ${sayWhen(backedUpAt)}.${changed ? '' : ' Nothing has changed since.'}`
   return (
     <div className="mobile-library-folder">
       <NotesNotice />

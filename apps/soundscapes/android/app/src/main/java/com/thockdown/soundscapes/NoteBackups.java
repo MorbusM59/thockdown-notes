@@ -41,7 +41,8 @@ final class NoteBackups {
         void delete(String name) throws Exception;
     }
 
-    static final int KEPT = 3;
+    /** Days whose last copy is kept: several of one day would soon be the only ones there. */
+    static final int KEPT_DAYS = 3;
     private static final String UNFINISHED = ".part";
     private static final Pattern NAME = Pattern.compile("notes-([0-9a-f]{8})-(\\d{4}-\\d{2}-\\d{2}-\\d{6})\\.db");
     private static final String TIME = "yyyy-MM-dd-HHmmss";
@@ -68,10 +69,15 @@ final class NoteBackups {
             if (!place.names().contains(name)) throw new IOException("the copy did not get its name");
 
             boolean others = false;
-            int kept = 0;
+            String day = "";
+            int days = 0;
             for (String copy : newestFirst(place.names())) {
                 if (!id.equals(idIn(copy))) others = true;
-                else if (++kept > KEPT) clearAway(place, copy);
+                else if (dayIn(copy).equals(day)) clearAway(place, copy);
+                else {
+                    day = dayIn(copy);
+                    if (++days > KEPT_DAYS) clearAway(place, copy);
+                }
             }
             return others;
         } finally {
@@ -174,7 +180,7 @@ final class NoteBackups {
 
     private static List<String> newestFirst(List<String> names) {
         List<String> copies = new ArrayList<>();
-        for (String name : names) if (NAME.matcher(name).matches()) copies.add(name);
+        for (String name : names) if (isCopy(name)) copies.add(name);
         Collections.sort(copies, Comparator.comparing(NoteBackups::timeIn).reversed());
         return copies;
     }
@@ -183,7 +189,17 @@ final class NoteBackups {
         return part(name, 1);
     }
 
-    private static String timeIn(String name) {
+    /** Whether a folder's file `name` is a copy of a note database. */
+    static boolean isCopy(String name) {
+        return NAME.matcher(name).matches();
+    }
+
+    private static String dayIn(String name) {
+        return timeIn(name).substring(0, "yyyy-MM-dd".length());
+    }
+
+    /** As in `TIME`, where the reader was. */
+    static String timeIn(String name) {
         return part(name, 2);
     }
 

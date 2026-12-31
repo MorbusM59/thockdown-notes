@@ -113,7 +113,7 @@ let clock = 0
 async function startApp() {
   vi.resetModules()
   const { installNotesDatabase, notesDatabase } = await import('./notesDatabase')
-  installNotesDatabase({ open: async () => ({}) as MessagePort, backUp: async () => false, restore: async () => false })
+  installNotesDatabase({ open: async () => ({}) as MessagePort, backUp: async () => false, restore: async () => null })
   const store = await import('./noteStore')
   const { UNDO_HISTORY } = await import('./noteUndo')
   const worker = async (count?: number, refusal?: Refusal) => {

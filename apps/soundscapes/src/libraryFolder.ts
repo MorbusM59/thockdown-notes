@@ -17,15 +17,20 @@ export interface LibraryFolder {
   backedUpAt: number | null
   /** Whether a note changed since. */
   changed: boolean
-  /** What went wrong the last time, until it goes well. */
+  /** Whether the last backup went wrong, until one goes well. */
   failed: boolean
+  /** Whether the reader has tapped away what Notes says of that. */
+  failureSeen: boolean
   working: 'backup' | 'export' | null
 }
+
+const WHEN = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' })
+export const sayWhen = (ms: number): string => WHEN.format(ms)
 
 const KEY = 'thockdown:library-folder'
 const DAY_MS = 24 * 60 * 60 * 1000
 
-function stored(): Pick<LibraryFolder, 'folder' | 'backedUpAt' | 'changed'> {
+function stored(): Pick<LibraryFolder, 'folder' | 'backedUpAt' | 'changed' | 'failed'> {
   let read: Record<string, unknown> = {}
   try {
     read = JSON.parse(readStored(KEY) ?? '{}') as Record<string, unknown>
@@ -35,18 +40,19 @@ function stored(): Pick<LibraryFolder, 'folder' | 'backedUpAt' | 'changed'> {
     folder: typeof folder?.uri === 'string' && typeof folder.name === 'string' ? { uri: folder.uri, name: folder.name } : null,
     backedUpAt: typeof read.backedUpAt === 'number' ? read.backedUpAt : null,
     changed: read.changed !== false,
+    failed: read.failed === true,
   }
 }
 
-let state: LibraryFolder = { ...stored(), failed: false, working: null }
+let state: LibraryFolder = { ...stored(), failureSeen: false, working: null }
 const listeners = new Set<() => void>()
 
 function publish(change: Partial<LibraryFolder>): void {
   state = { ...state, ...change }
-  const { folder, backedUpAt, changed, working } = state
+  const { folder, backedUpAt, changed, failed, working } = state
   try {
     // A backup under way is not one: closed in the middle of it, the app has it still to make.
-    writeStored(KEY, JSON.stringify({ folder, backedUpAt, changed: changed || working === 'backup' }))
+    writeStored(KEY, JSON.stringify({ folder, backedUpAt, changed: changed || working === 'backup', failed }))
   } catch (error) {
     reportActionFailure('Library folder not saved', error)
   }
@@ -78,7 +84,7 @@ watchNotesDatabase({
 /** Makes the day's backup, if it is due and there is something new to back up. */
 export function backUpIfDue(): void {
   const { folder, backedUpAt, changed, working, failed } = state
-  // One that failed is tried again when the app is next come back to, not with every edit.
+  // One that failed is tried again when the app is next come back to (`retryBackup`), not with every edit.
   if (!folder || !changed || working || failed) return
   // A clock set back must not put it off.
   if (backedUpAt !== null && Math.abs(Date.now() - backedUpAt) < DAY_MS) return
@@ -86,9 +92,12 @@ export function backUpIfDue(): void {
 }
 
 export function retryBackup(): void {
-  if (state.failed && !state.working) publish({ failed: false })
-  backUpIfDue()
+  // It is said to have failed until it has not.
+  if (state.failed) void backUpNow()
+  else backUpIfDue()
 }
+
+export const dismissBackupFailure = (): void => publish({ failureSeen: true })
 
 /** The backup or export under way, or the last one. */
 let underWay: Promise<unknown> = Promise.resolve()
@@ -107,7 +116,7 @@ async function backUpTo(folder: PickedSource): Promise<boolean | null> {
   publish({ working: 'backup', changed: false })
   try {
     const others = await backUpNotes(folder.uri)
-    publish({ working: null, failed: false, backedUpAt: Date.now() })
+    publish({ working: null, failed: false, failureSeen: false, backedUpAt: Date.now() })
     return others
   } catch (error) {
     reportActionFailure('Notes not backed up', error)
@@ -131,14 +140,14 @@ let taking: Promise<unknown> = Promise.resolve()
 
 async function take(folder: PickedSource): Promise<string | null> {
   const before = changes
-  const restored = await hasNoNotes() && await restoreNotes(folder.uri)
+  const restored = await hasNoNotes() ? await restoreNotes(folder.uri) : null
   // What is under way is of the folder before, and so is what it says when it is done.
   while (state.working) await underWay
   publish({ folder, backedUpAt: null, changed: true, failed: false })
-  if (restored) {
+  if (restored !== null) {
     // Nothing but what was written since is not in the backup.
     publish({ backedUpAt: Date.now(), changed: changes !== before })
-    return 'Your notes are back, from the newest backup in this folder.'
+    return `Your notes are back, as they were on ${sayWhen(restored)}.`
   }
   const others = await backUpNow()
   if (others === null) return 'The notes could not be backed up to this folder. Choose another one.'

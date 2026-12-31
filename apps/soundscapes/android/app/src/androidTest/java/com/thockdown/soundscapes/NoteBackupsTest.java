@@ -116,7 +116,7 @@ public class NoteBackupsTest {
             run(database, "UPDATE note_content SET content = 'day " + day + "'");
             assertFalse(NoteBackups.backUp(database, folder, scratch, new Date(day * DAY)));
         }
-        assertEquals(NoteBackups.KEPT, folder.names().size());
+        assertEquals(NoteBackups.KEPT_DAYS, folder.names().size());
         File fetched = new File(root, "fetched");
         assertEquals(folder.names().get(2), NoteBackups.fetchNewest(database("anew.db"), folder, fetched));
         assertEquals("day 4", textIn(fetched));
@@ -190,7 +190,7 @@ public class NoteBackupsTest {
             File fetched = new File(root, "fetched");
             NoteBackups.fetchNewest(database("anew.db"), folder, fetched);
             assertEquals(text, textIn(fetched));
-            assertEquals(NoteBackups.KEPT, folder.names().size());
+            assertEquals(NoteBackups.KEPT_DAYS, folder.names().size());
         }
     }
 
@@ -237,5 +237,15 @@ public class NoteBackupsTest {
         File fetched = new File(root, "fetched");
         NoteBackups.fetchNewest(database, folder, fetched);
         assertEquals("first", textIn(fetched));
+    }
+
+    @Test
+    public void severalOfOneDayLeaveTheDaysBeforeTheirs() throws Exception {
+        File database = database("notes.db");
+        for (int day = 0; day < 3; day++) NoteBackups.backUp(database, folder, scratch, new Date(day * DAY));
+        List<String> before = folder.names();
+        for (int made = 1; made < 5; made++) NoteBackups.backUp(database, folder, scratch, new Date(2 * DAY + made * 1000));
+        assertEquals(NoteBackups.KEPT_DAYS, folder.names().size());
+        assertTrue(folder.names().containsAll(before.subList(0, 2)));
     }
 }
