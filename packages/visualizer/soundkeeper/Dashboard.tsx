@@ -301,7 +301,7 @@ function SongStepButton({ direction, playMode, style }: { direction: -1 | 1; pla
   )
 }
 
-/** A dock row holding only the info button, for a dock with no button row of its own (or a tab with no dock). */
+/** A dock row holding only the info button, for a tab with no dock and no info button elsewhere. */
 export function DockInfoRow(props: { active: boolean; onToggle: () => void }) {
   return (
     <div className="options-loadout-grid" role="group" aria-label="Info">

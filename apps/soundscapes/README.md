@@ -343,7 +343,8 @@ it. A primary tab without sections has a blank row.
 
 - **Soundkeeper**: the desktop's sections (`SOUNDKEEPER_TABS`) but the schedules,
   opening on the Dashboard, and the info button in the row's last cell (a tap
-  explains the section shown, a hold opens ThockQuest). The dashboard dock's
+  explains the section shown, a hold opens ThockQuest), which no dock of these
+  sections repeats. The dashboard dock's
   schedule button leads to the schedules, a page of Soundkeeper without a place in
   the row, and a hold on its soundstage button to Soundstages. In a bar at the top of
   that dock stands how the pool was built. The dock's blanks are places kept free.
@@ -597,7 +598,7 @@ music's: Android keeps at most 512 for an app, and a folder counts as one.
   tested, and every note in it, so never run that for the app somebody uses.
 
 ## Help
-The help button (Master row, third) puts the page in HELP MODE: under every
+The info button (Soundkeeper's section row, last) puts the page in HELP MODE: under every
 subsection heading, one button-tile spanning the grid explains the controls
 it stands in for (`helpText.ts`, written for a finger; the panel takes it
 through its `help` option and draws it with `SubsectionHelp`: paragraphs,

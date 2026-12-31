@@ -164,11 +164,9 @@ export function PresetIconPicker<S>({ kind, list, onChange, pickKind, query }: P
  * The active entry's dock. `resetTo` is what the reset writes into it (as an
  * edit like any other).
  */
-export function PresetDock<S>({ kind, list, onChange, pickKind, resetTo, trailing }: PresetListHostProps<S> & {
+export function PresetDock<S>({ kind, list, onChange, pickKind, resetTo }: PresetListHostProps<S> & {
   pickKind: PresetPickKind
   resetTo: S
-  /** A cell after the dock's own actions (the phone's help button), or nothing. */
-  trailing?: ReactNode
 }) {
   const pick = useSyncExternalStore(subscribeIconPick, readIconPick)
   const preset = activePreset(kind, list)
@@ -232,7 +230,6 @@ export function PresetDock<S>({ kind, list, onChange, pickKind, resetTo, trailin
         >
           <span className={`fa-solid ${factory ? 'fa-rotate-left' : 'fa-trash-can'}`} aria-hidden="true" />
         </button>
-        {trailing}
       </DockEntryRow>
     </div>
   )

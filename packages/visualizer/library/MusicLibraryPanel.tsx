@@ -311,10 +311,9 @@ function IndexingBar({ id, name, unit, progress }: { id: string; name: string; u
  * while a folder is added, one bar for its two phases, scanning and then
  * indexing (MusicIndexing); what the last add could not do, until it is
  * tapped away; the two groupings of the open set's songs; and last, as every
- * dock ends, the open set's row (MusicSetRow). `trailing` ends that row (the
- * phone's help).
+ * dock ends, the open set's row (MusicSetRow).
  */
-export function MusicLibraryDock({ grouping, onGroupingChange, groupingInRow = false, trailing }: {
+export function MusicLibraryDock({ grouping, onGroupingChange, groupingInRow = false }: {
   grouping: MusicSetListGrouping
   onGroupingChange: (grouping: MusicSetListGrouping) => void
   /**
@@ -323,7 +322,6 @@ export function MusicLibraryDock({ grouping, onGroupingChange, groupingInRow = f
    * for the two orders) rather than a row of text buttons of their own.
    */
   groupingInRow?: boolean
-  trailing?: ReactNode
 }) {
   const set = useOpenMusicSet()
   const indexing = useSyncExternalStore(subscribeMusicIndexing, readMusicIndexing)
@@ -372,7 +370,7 @@ export function MusicLibraryDock({ grouping, onGroupingChange, groupingInRow = f
           ))}
         </div>
       )}
-      {set ? <MusicSetRow set={set} leading={pair} trailing={trailing} /> : null}
+      {set ? <MusicSetRow set={set} leading={pair} /> : null}
     </div>
   )
 }

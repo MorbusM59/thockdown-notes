@@ -101,7 +101,7 @@ export function InfoDock({ target, onClose }: { target: Element | null; onClose:
   )
 }
 
-/** The button that opens and closes the info dock, at the bottom right of every dock. */
+/** The button that opens and closes the info dock, at the bottom right of a dock. */
 export function DockInfoButton({ active, onToggle, style }: { active: boolean; onToggle: () => void; style?: CSSProperties }) {
   return (
     <button

@@ -8505,7 +8505,7 @@ function App() {
                   {sidebarMode === 'schedules' && editingScheduleEntryId !== null ? (
                     // The entry open for editing: its name, mix and soundstage (the phone's dock).
                     <div className="sidebar-plain-dock">
-                      <ScheduleDock schedule={schedule} editingId={editingScheduleEntryId} soundstages={soundstagePreferences} onChange={setSchedule} onEdit={setEditingScheduleEntryId} trailing={null} masterVolumeName="master" />
+                      <ScheduleDock schedule={schedule} editingId={editingScheduleEntryId} soundstages={soundstagePreferences} onChange={setSchedule} onEdit={setEditingScheduleEntryId} masterVolumeName="master" />
                     </div>
                   ) : null}
                   {sidebarMode === 'soundscapes' ? (

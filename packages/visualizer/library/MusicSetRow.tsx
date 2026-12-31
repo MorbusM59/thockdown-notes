@@ -24,9 +24,9 @@ export function SetMark({ set }: { set: MusicSet }) {
  * one add button for each source the platform's pickers offer
  * (NowPlaying.addSources), and deleting it. Sets are reordered in the
  * selector above, not here. `leading` starts the row (the phone's grouping
- * pair) and `trailing` ends it (the phone's help).
+ * pair).
  */
-export function MusicSetRow({ set, leading, trailing }: { set: MusicSet; leading?: ReactNode; trailing?: ReactNode }) {
+export function MusicSetRow({ set, leading }: { set: MusicSet; leading?: ReactNode }) {
   const sets = useNowPlaying((now) => now.musicSets)
   const count = useNowPlaying((now) => now.pool?.counts[set.slot] ?? 0)
   const addSources = useNowPlaying((now) => now.addSources)
@@ -102,7 +102,6 @@ export function MusicSetRow({ set, leading, trailing }: { set: MusicSet; leading
       >
         <span className={`fa-solid ${factory ? 'fa-arrow-rotate-left' : 'fa-trash-can'}`} aria-hidden="true" />
       </button>
-      {trailing}
     </DockEntryRow>
   )
 }

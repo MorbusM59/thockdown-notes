@@ -87,7 +87,7 @@ import { DragLayer } from '@thockdown/interaction/DragLayer'
 import { prepareLookTextures } from '@thockdown/look/textures/textureStore'
 import { usePublishLayoutScene } from '@thockdown/visualizer/shared/publishLayoutScene'
 import { lookTextureRequests, useLookTextures } from '@thockdown/look/textures/useLookTextures'
-import { InfoDock, DockInfoButton } from '@thockdown/visualizer/soundkeeper/InfoDock'
+import { InfoDock } from '@thockdown/visualizer/soundkeeper/InfoDock'
 import { DashboardHelp, OptionsHelp } from './DashboardHelp'
 import { KeyboardDock } from './thumbKeyboard/KeyboardDock'
 import { TapHoldButton } from '@thockdown/interaction/TapHoldButton'
@@ -1087,8 +1087,8 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
   // clock re-renders the dock alone rather than this whole app.
   const renderDock = (timeLeftMs: number) => {
     const timeLeft = timeLeftMs >= 0 ? `(${remainingText(timeLeftMs)})` : null
-    return scheduleShown && editingEntryId !== null ? <ScheduleDock schedule={schedule} editingId={editingEntryId} soundstages={soundstages} onChange={setSchedule} onEdit={setEditingEntryId} trailing={<DockInfoButton active={false} onToggle={toggleInfo} />} />
-                  : tab === 'soundstages' ? <SoundstagesDock preferences={soundstages} onChange={setSoundstages} trailing={<DockInfoButton active={false} onToggle={toggleInfo} />} />
+    return scheduleShown && editingEntryId !== null ? <ScheduleDock schedule={schedule} editingId={editingEntryId} soundstages={soundstages} onChange={setSchedule} onEdit={setEditingEntryId} />
+                  : tab === 'soundstages' ? <SoundstagesDock preferences={soundstages} onChange={setSoundstages} />
                   : tab === 'dashboard' ? (
                     <DashboardDock
                       page={dashboardPage}
@@ -1123,7 +1123,6 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
                       grouping={songsGrouping}
                       onGroupingChange={setSongsGrouping}
                       groupingInRow
-                      trailing={<DockInfoButton active={false} onToggle={toggleInfo} />}
                     />
                   )
                   : tab === 'soundscapes' ? (
@@ -1133,7 +1132,6 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
                       picking={pickingSoundscapeIcon}
                       onTogglePicker={() => toggleIconPick({ kind: 'soundscape', id: editedId })}
                       detail={timeLeft}
-                      trailing={<DockInfoButton active={false} onToggle={toggleInfo} />}
                     />
                   )
                   : notesShown ? (openedNote === null ? inLibrary ? <LibraryDock info={infoOpen} onInfo={toggleInfo} /> : <NotesListDock info={infoOpen} onInfo={toggleInfo} onNewNote={() => selectTab('editor')} />
@@ -1142,17 +1140,17 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
                     : <ReaderDock {...noteDock} mode={noteTab ?? 'notes'} onModeSwitch={switchMode} onNoteOpened={() => selectTab('editor')} fullScreen={wantsReaderFull} onFullScreenToggle={toggleReaderFull} />)
                   : tab === 'keyboard' ? <KeyboardDock shown={!display.visualizer} onSettings={null} />
                   : tab === 'layouts' ? <LayoutBar look={looks[look.preset[look.mode]]!} />
-                  : tab === 'visualizer' ? <PresetDock kind={VISUALIZER_PRESET_KIND} list={visualizerState.presets} onChange={setVisualizerPresets} pickKind="visualizer" resetTo={NEUTRAL_VISUALIZER_PRESET} trailing={<DockInfoButton active={false} onToggle={toggleInfo} />} />
+                  : tab === 'visualizer' ? <PresetDock kind={VISUALIZER_PRESET_KIND} list={visualizerState.presets} onChange={setVisualizerPresets} pickKind="visualizer" resetTo={NEUTRAL_VISUALIZER_PRESET} />
                   : null
   }
 
   // Each dock in the desktop's dock wrapper (sidebarFrame.css's
-  // .sidebar-plain-dock), which sets it off the panel and the edge. Every
-  // dock but the dashboard's (Soundkeeper's section row has it) ends with the
-  // info button at its bottom right, in the dock's own last row, and a tab
-  // with no dock gets a row holding it alone; the info
-  // dock replaces the dock, except where the page is the help itself.
-  const dock = (
+  // .sidebar-plain-dock), which sets it off the panel and the edge. The info
+  // button is in Soundkeeper's section row, at the bottom right of a note's
+  // docks, and in Options, which has neither, a row of its own; the info dock
+  // replaces the dock, except where the page is the help itself. The schedule
+  // has a dock only while an entry is open.
+  const dock = scheduleShown && editingEntryId === null && !infoOpen ? null : (
     <div className="sidebar-plain-dock">
       <CountdownDock countdown={countdown} covered={display.visualizer} render={(timeLeftMs) => infoOpen && !presetTab && !dashboardHelp && !optionsHelp && !notesHelp ? <InfoDock target={infoTarget} onClose={toggleInfo} /> : renderDock(timeLeftMs) ?? <DockInfoRow active={infoOpen} onToggle={toggleInfo} />} />
     </div>

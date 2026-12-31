@@ -92,8 +92,7 @@ body {
 }
 
 /* The active soundscape docks into the same six-cell grid as its presets:
-   one cell for the mark, two for the name and one for each action, the last
-   being help. */
+   one cell for the mark, three for the name and one for each action. */
 .mobile-app-shell .preset-dock-row {
   grid-template-columns: repeat(6, minmax(0, 1fr));
   column-gap: var(--toolbar-options-gap);
@@ -115,7 +114,7 @@ body {
 }
 
 .mobile-app-shell .preset-dock-row > .options-dock-entry-name {
-  grid-column: span 2;
+  grid-column: span 3;
   aspect-ratio: auto;
 }
 
@@ -142,7 +141,6 @@ body {
 
 .mobile-app-shell .sidebar-section-row .preset-dock-row > .options-curve-display.options-dock-entry-name {
   display:       block;
-  grid-column:   span 3;
   line-height:   calc(var(--section-row-height) - 2px);
   overflow-wrap: normal;
   white-space:   nowrap;
@@ -162,16 +160,16 @@ body {
   font-size: var(--section-row-glyph);
 }
 
-/* A schedule entry docks its name over four cells, then delete and help. */
+/* A schedule entry docks its name over five cells, then delete. */
 .mobile-app-shell .preset-dock-row.soundkeeper-schedule-dock-row > .options-dock-entry-name {
-  grid-column: span 4;
+  grid-column: span 5;
 }
 
 /* The open song set docks on the dashboard's grid: twelve chip columns, two
    chip rows, so a regular button is two by two and a half-height one two by
    one. Left to right: the grouping pair (artist over folder, as the pairs
    beside the dashboard's play button), the mark, the name with its count
-   over the add buttons (files, folder) and delete, then help. The chip is
+   over the add buttons (files, folder), then delete. The chip is
    measured on the dock (a box's cqw resolves against its ANCESTOR). */
 .mobile-app-shell .options-music-set-list-dock {
   container-type: inline-size;
@@ -195,10 +193,9 @@ body {
 .mobile-app-shell .options-music-set-row > .options-music-set-grouping-folder { grid-area: 2 / 1 / span 1 / span 2; }
 .mobile-app-shell .options-music-set-row > .options-dock-entry-icon           { grid-area: 1 / 3 / span 2 / span 2; }
 .mobile-app-shell .options-music-set-row > .options-dock-entry-name           { grid-area: 1 / 5 / span 1 / span 6; }
-.mobile-app-shell .options-music-set-row > .options-music-set-add-files       { grid-area: 2 / 5 / span 1 / span 2; }
-.mobile-app-shell .options-music-set-row > .options-music-set-add-folder      { grid-area: 2 / 7 / span 1 / span 2; }
-.mobile-app-shell .options-music-set-row > .options-music-set-delete          { grid-area: 2 / 9 / span 1 / span 2; }
-.mobile-app-shell .options-music-set-row > .soundkeeper-dock-info                  { grid-area: 1 / 11 / span 2 / span 2; }
+.mobile-app-shell .options-music-set-row > .options-music-set-add-files       { grid-area: 2 / 5 / span 1 / span 3; }
+.mobile-app-shell .options-music-set-row > .options-music-set-add-folder      { grid-area: 2 / 8 / span 1 / span 3; }
+.mobile-app-shell .options-music-set-row > .options-music-set-delete          { grid-area: 1 / 11 / span 2 / span 2; }
 
 /* The name is one line at half height: the title cut by its ellipsis, the count kept whole. */
 .mobile-app-shell .preset-dock-row.options-music-set-row > .options-curve-display.options-dock-entry-name {
@@ -208,30 +205,13 @@ body {
 }
 
 .mobile-app-shell .options-music-set-row .options-dock-entry-name.has-suffix > .options-dock-entry-title {
-  display:       inline;
-  min-width:     0;
-  overflow:      hidden;
-  text-overflow: ellipsis;
-  white-space:   nowrap;
-}
-
-.mobile-app-shell .options-music-set-row .options-dock-entry-suffix {
+  display:     flex;
   white-space: nowrap;
 }
 
 /* Half-height buttons carry the dashboard chips' smaller icon. */
-.mobile-app-shell .options-music-set-row > [class*='options-music-set-'] > .fa-solid {
+.mobile-app-shell .options-music-set-row > [class*='options-music-set-']:not(.options-music-set-delete) > .fa-solid {
   font-size: calc(var(--mobile-button-icon-size) * 0.75);
-}
-
-/* A count after a name ("Chill (42)") wraps with it rather than keeping its
-   own line: the name breaks where it must, the count never inside itself. */
-.mobile-app-shell .preset-dock-row .options-dock-entry-name.has-suffix > .options-dock-entry-title {
-  display: -webkit-box;
-}
-
-.mobile-app-shell .preset-dock-row .options-dock-entry-suffix {
-  white-space: normal;
 }
 
 /* The Songs dock: the indexing bar while songs are read, the groupings, then
@@ -250,7 +230,7 @@ body {
   font-size: calc(15px * var(--ui-font-scale));
 }
 
-/* Two cells are narrow for a name, so it breaks onto at most two lines,
+/* Three cells are narrow for a name, so it breaks onto at most two lines,
    then an ellipsis, centered both ways, with the time left under it. (The
    dashboard's song is not: its lines never wrap, soundkeeper.css.) */
 .mobile-app-shell .preset-dock-row > .options-curve-display.options-dock-entry-name {
@@ -441,7 +421,7 @@ html[data-beat-pane] .visualizer-page > .editor-beat-pane.has-grid {
   height: calc((100cqw - (5 * var(--toolbar-options-gap))) / 6);
 }
 
-/* Help sits at the bottom right of every dock: the last column of its row (the dashboard places its own). */
+/* Help alone in a dock's row (Options) sits at its right. */
 .mobile-app-shell .soundkeeper-dock-info { grid-column: 6; }
 
 /* ONE FIELD HEIGHT for the docks' text rows: the icon picker's filter and the
@@ -848,7 +828,7 @@ html[data-beat-pane] .visualizer-page > .editor-beat-pane.has-grid {
 .mobile-app-shell .mobile-reader-dock-row.is-editor > .mobile-editor-keyboard    { grid-area: 1 / 11 / span 1 / span 2; }
 .mobile-app-shell .mobile-reader-dock-row.is-editor > .mobile-editor-undo        { grid-area: 2 / 1 / span 1 / span 2; }
 .mobile-app-shell .mobile-reader-dock-row.is-editor > .mobile-editor-redo        { grid-area: 2 / 3 / span 1 / span 2; }
-.mobile-app-shell .mobile-reader-dock-row.is-editor > .mobile-editor-cut         { grid-area: 2 / 5 / span 1 / span 2; }
+.mobile-app-shell .mobile-reader-dock-row.is-editor > .mobile-editor-cut         { grid-area: 2 / 5 / span 1 / span 3; }
 .mobile-app-shell .mobile-reader-dock-row.is-editor > .mobile-editor-copy        { grid-area: 2 / 7 / span 1 / span 2; }
 .mobile-app-shell .mobile-reader-dock-row.is-editor > .mobile-editor-paste       { grid-area: 2 / 9 / span 1 / span 2; }
 .mobile-app-shell .mobile-reader-dock-row.is-editor > .mobile-editor-format      { grid-area: 2 / 11 / span 1 / span 2; }

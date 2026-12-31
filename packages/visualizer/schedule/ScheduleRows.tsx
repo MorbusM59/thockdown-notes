@@ -29,7 +29,7 @@
  * - The "+": a tap adds an empty entry; a soundscape slid onto it from the
  *   presets adds one for that soundscape.
  */
-import { useEffect, useRef, useState, type DragEvent, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type DragEvent } from 'react'
 import { CompactScrollbarSlider } from '@thockdown/interaction/CompactScrollbarSlider'
 import { DockEntryRow } from '@thockdown/interaction/DockEntryRow'
 import { PresetGrid } from '@thockdown/interaction/PresetListControls'
@@ -412,18 +412,17 @@ const MIX_ROWS: ReadonlyArray<ReadonlyArray<{ field: keyof ScheduleMix; label: s
  * The schedule's dock while an entry is docked for editing (its EDIT
  * button), where it is also heard (the audition, MobileSoundscapeApp): the
  * entry's name, renamed there as a song set's is, a hold on the bin to
- * delete it, and `trailing` (the help) last; then its MIX, in half-height
+ * delete it; then its MIX, in half-height
  * rows: the phone's volume, then the music's left of the soundscape's; then the soundstage
  * its music plays through, picked from every soundstage (picking one here
  * changes only the entry).
  */
-export function ScheduleDock({ schedule, editingId, soundstages, onChange, onEdit, trailing, masterVolumeName = 'phone' }: {
+export function ScheduleDock({ schedule, editingId, soundstages, onChange, onEdit, masterVolumeName = 'phone' }: {
   schedule: Schedule
   editingId: string
   soundstages: SoundstagePreferences
   onChange: (update: (schedule: Schedule) => Schedule) => void
   onEdit: (id: string | null) => void
-  trailing: ReactNode
   /** What the entry's first volume sets, as its track names it: the phone's media volume, or the desktop's master volume. */
   masterVolumeName?: string
 }) {
@@ -473,7 +472,6 @@ export function ScheduleDock({ schedule, editingId, soundstages, onChange, onEdi
         >
           <span className="fa-solid fa-trash-can" aria-hidden="true" />
         </button>
-        {trailing}
       </DockEntryRow>
       {MIX_ROWS.map((row) => (
         <div key={row[0]!.field} className="soundkeeper-schedule-dock-sliders">
