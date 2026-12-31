@@ -7,17 +7,21 @@
 //   gradlew -PsoundkeeperDev=true -PsoundkeeperTrial=true :app:assembleDev
 //   node apps/soundscapes/scripts/tryLosingNotes.mjs <app-dev.apk> [adb path]
 //
-// Twice it waits for a hand: the phone then shows Android's folder picker, and
-// Documents/ThockdownTrial is to be chosen in it. The phone must be unlocked.
+// The phone must be unlocked. Twice Android's folder picker comes up, and the
+// script finds Documents/ThockdownTrial in it by itself where the phone speaks
+// English; elsewhere a hand has to choose it.
+//
+// CI's emulator holds nobody's notes, so there it takes the ordinary debug
+// build, whose id is the third argument (deviceTests.sh).
 import { spawnSync } from 'node:child_process'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import Database from 'better-sqlite3'
 
-const [apk, adb = 'adb'] = process.argv.slice(2)
+const TRIAL = 'com.thockdown.soundscapes.trial'
+const [apk, adb = 'adb', APP = TRIAL] = process.argv.slice(2)
 if (!apk) throw new Error('Name the APK built with -PsoundkeeperTrial=true')
-const APP = 'com.thockdown.soundscapes.trial'
 const PORT = 9334
 const FOLDER = '/sdcard/Documents/ThockdownTrial'
 const work = mkdtempSync(path.join(tmpdir(), 'notes-trial-'))
@@ -185,11 +189,48 @@ async function options(page) {
 }
 const folderText = (page) => page.run(`document.querySelector('.mobile-library-folder').textContent`)
 
+/** What the phone shows, each text with its place, for Android's own screens. */
+function onScreen() {
+  onPhone(['shell', 'uiautomator', 'dump', '/sdcard/trial.xml'], { mayFail: true })
+  const dump = onPhone(['shell', 'cat', '/sdcard/trial.xml'], { mayFail: true })
+  return [...dump.matchAll(/<node [^>]*>/g)].map(([node]) => {
+    const value = (name) => new RegExp(` ${name}="([^"]*)"`).exec(node)?.[1] ?? ''
+    const [left, top, right, bottom] = (value('bounds').match(/\d+/g) ?? []).map(Number)
+    return { text: value('text') || value('content-desc'), id: value('resource-id'), enabled: value('enabled') === 'true', x: (left + right) / 2, y: (top + bottom) / 2 }
+  })
+}
+
+/** One step through Android's picker towards the folder; what it pressed, or null when it knows no way on. */
+function stepThroughPicker() {
+  const nodes = onScreen()
+  const isRow = ({ id }) => id === 'android:id/title'
+  const inFolder = nodes.some((node) => !isRow(node) && /^(Files in )?ThockdownTrial$/.test(node.text))
+  const next = nodes.find(({ text }) => /^(Allow|Wait)$/i.test(text))
+    ?? (inFolder ? nodes.find(({ text, enabled }) => enabled && /^use this folder$/i.test(text)) : undefined)
+    ?? nodes.find((node) => isRow(node) && node.text === 'ThockdownTrial')
+    ?? nodes.find((node) => isRow(node) && node.text === 'Documents')
+  if (!next) return { pressed: null, nodes }
+  onPhone(['shell', 'input', 'tap', String(Math.round(next.x)), String(Math.round(next.y))])
+  return { pressed: next.text, nodes }
+}
+
 async function chooseFolder(page) {
   await options(page)
   await page.tap('button[aria-label="Choose the library folder"]')
-  console.log('WAIT  Choose Documents/ThockdownTrial in the picker on the phone, and allow it')
-  await page.until(`document.querySelector('.mobile-library-folder')?.textContent.includes('Last backup')`, 10 * 60 * 1000)
+  await wait(1500)
+  const isChosen = () => page.run(`document.querySelector('.mobile-library-folder')?.textContent.includes('Last backup') ?? false`)
+  let isLost = false
+  for (const end = Date.now() + 10 * 60 * 1000; Date.now() < end; await wait(1500)) {
+    // The page may stand still under the picker.
+    if (await Promise.race([isChosen(), wait(2000).then(() => false)])) return
+    const { pressed, nodes } = stepThroughPicker()
+    if (pressed || isLost || (await Promise.race([isChosen(), wait(2000).then(() => false)]))) continue
+    isLost = true
+    console.log('WAIT  Choose Documents/ThockdownTrial in the picker on the phone, and allow it')
+    console.log(`      It shows: ${nodes.filter(({ text }) => text).map(({ text, id }) => `${text} [${id}]`).join(', ')}`)
+    if (process.env.CI) throw new Error('Nobody is here to choose the folder')
+  }
+  throw new Error('No folder was chosen')
 }
 
 const backups = () => onPhone(['shell', `ls ${FOLDER}/Backup`], { mayFail: true }).split(/\s+/).filter(Boolean)
@@ -252,11 +293,11 @@ const listed = async (page) => {
   return page.run(`JSON.stringify([document.querySelector('.mobile-notes-dock .options-dock-entry-suffix').textContent, ...[...document.querySelectorAll('.windowed-rows .options-music-song-title')].map((title) => title.textContent)])`)
 }
 
+if (APP !== TRIAL && onPhone(['shell', 'getprop', 'ro.boot.qemu']) !== '1') throw new Error('Only an emulator may lose the app itself')
 try {
   onPhone(['uninstall', APP], { mayFail: true })
   onPhone(['shell', `rm -rf ${FOLDER}; mkdir -p ${FOLDER}`])
   onPhone(['install', '-g', apk])
-  onPhone(['shell', 'pm', 'path', APP])
   let page = await closeWhileTyping(10)
   await chooseFolder(page)
   lookThrough('the first backup')
@@ -275,10 +316,11 @@ try {
 } catch (error) {
   failed += 1
   console.error(error)
+  console.log(`      The phone shows: ${onScreen().filter(({ text }) => text).map(({ text }) => text).join(', ')}`)
 } finally {
   onPhone(['forward', '--remove', `tcp:${PORT}`], { mayFail: true })
   onPhone(['uninstall', APP], { mayFail: true })
-  onPhone(['shell', `rm -rf ${FOLDER}`], { mayFail: true })
+  onPhone(['shell', `rm -rf ${FOLDER} /sdcard/trial.xml`], { mayFail: true })
   rmSync(work, { recursive: true, force: true })
 }
 console.log(failed ? `${failed} failed` : 'All passed')

@@ -78,6 +78,9 @@ run FallbackDecodeTest
 # The note database keeps exactly what the page gave it, through a real WebView and the app's own SQLite.
 run NoteDatabaseTest
 
+# The notes' backups, into a folder that fails the way a storage does: what is cut off never passes for a backup.
+run NoteBackupsTest
+
 # A picked song that cannot be opened stops the music rather than playing another.
 run PickedSongTest
 
@@ -88,3 +91,7 @@ run DeepStartTest
 run KeySoundsTest
 
 # Exercise AndroidX host constraints on Home, browse tabs and playback.
+
+# The app closed while a note is typed and in the middle of backups, then removed and installed anew. Last, since it removes the app.
+adb shell am force-stop "$APP"
+node ../scripts/tryLosingNotes.mjs app/build/outputs/apk/debug/app-debug.apk adb "$APP"
