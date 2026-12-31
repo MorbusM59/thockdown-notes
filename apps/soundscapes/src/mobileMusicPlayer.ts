@@ -515,7 +515,7 @@ const actions = {
     if (!plugin) return
     // Before the renderer places new songs, their dues can all be Infinity.
     // Step directly through the displayed queue instead of advancing those dues.
-    if (direction > 0 && shownSongId() === null) {
+    if (direction > 0 && entryOf(shownSongId()) === null) {
       if (!channelOn) return
       const pool = poolOf(catalog, rotation)
       const after = pool[1] ?? pool[0]
@@ -607,10 +607,13 @@ export function setPlayMode(playMode: PlayMode): void {
   if (playMode !== catalog.playMode) commit({ ...catalog, playMode })
 }
 
-/** Preview the head of the displayed queue without marking it as heard. */
+/**
+ * The song shown: the one playing, or with none (nothing heard yet, or a song
+ * no longer in the library) the top of the pool, which play starts. Null only
+ * for an empty pool.
+ */
 function shownSongEntry(): MusicSongEntry | null {
-  const id = shownSongId()
-  return id !== null ? entryOf(id) : poolOf(catalog, rotation)[0] ?? null
+  return entryOf(shownSongId()) ?? poolOf(catalog, rotation)[0] ?? null
 }
 
 /** Give song `id` exactly `tags` (its Thockdown Tags, musicLibrary.ts's withSongTags). */

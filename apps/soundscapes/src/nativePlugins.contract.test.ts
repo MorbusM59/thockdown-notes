@@ -58,4 +58,27 @@ describe('native plugins', () => {
       .map((method) => `${page.file}: ${page.plugin}.${method}`))
     expect(missing).toEqual([])
   })
+
+  /**
+   * `JSONObject.put` drops a key given Java's null, so a value the page
+   * declares as `| null` would arrive as `undefined` and pass every
+   * `=== null` check: the native side has to put `JSONObject.NULL` itself.
+   */
+  it('sends an explicit null for every value the page declares nullable', () => {
+    const sent = (file: string, type: RegExp) => [...readFileSync(join(SRC, file), 'utf8').matchAll(type)]
+      .flatMap((match) => [...match[1].matchAll(/(\w+): [^;}\n]*\| null/g)].map((entry) => entry[1]))
+    const nullable: Array<[string, string[]]> = [
+      ['MusicPlugin.java', sent('nativeMusic.ts', /addListener\(event: '\w+', listener: \(data: \{([^}]*)\}/g)],
+      ['BackgroundAudioPlugin.java', sent('backgroundAudioHost.ts', /interface SessionState \{([\s\S]*?)\n\}/g)],
+    ]
+    for (const [file, keys] of nullable) {
+      expect(keys.length, file).toBeGreaterThan(0)
+      const java = readFileSync(join(JAVA, file), 'utf8')
+      for (const key of keys) {
+        const puts = [...java.matchAll(new RegExp(`\\.put\\("${key}",(.*)`, 'g'))].map((match) => match[1])
+        expect(puts.length, `${file}: ${key}`).toBeGreaterThan(0)
+        for (const put of puts) expect(put, `${file}: ${key}`).toContain('JSONObject.NULL')
+      }
+    }
+  })
 })
