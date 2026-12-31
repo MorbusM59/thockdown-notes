@@ -250,6 +250,7 @@
   min-width:       0;
   height:          calc(2 * 1.25 * var(--info-font));
   overflow:        hidden;
+  color:           var(--color-text-80);
   font-size:       var(--info-font);
   line-height:     1.25;
   text-align:      center;
