@@ -77,6 +77,8 @@ async function connect(url) {
     /** The latest thing the page said by `said(...)`. */
     said: null,
     send: (method, params = {}) => new Promise((resolve, reject) => {
+      // A socket that is closed takes a message without a word, and no answer would ever come.
+      if (socket.readyState !== WebSocket.OPEN) throw new Error('The page is gone')
       last += 1
       waiting.set(last, { resolve, reject })
       socket.send(JSON.stringify({ id: last, method, params }))
