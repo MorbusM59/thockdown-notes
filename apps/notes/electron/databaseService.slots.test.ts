@@ -341,4 +341,24 @@ describe('DatabaseService editor slots', () => {
     db.restoreFactoryUiLoadout(1)
     expect(entry(1)).toMatchObject({ payload: LIGHT_FACTORY_PRESETS[0], edited: false, name: 'Light', icon: 'fa-sun' })
   })
+
+  it('opens a database whose sections are older than fixed widths', async () => {
+    // What 0.4.4 left: sections with a width share, and no slots of their own.
+    db.createEditorSection('second')
+    db.close()
+    const rawDb = new BetterSqlite3(path.join(dataRoot, 'thockdown-notes.db'))
+    rawDb.exec(`
+      UPDATE editor_sections SET widthFraction = CASE position WHEN 0 THEN 0.75 ELSE 0.25 END;
+      ALTER TABLE editor_sections DROP COLUMN fixedWidthPx;
+      ALTER TABLE editor_sections DROP COLUMN lastActiveNoteId;
+      ALTER TABLE editor_sections DROP COLUMN noteSlotInitialized;
+      DROP TABLE editor_slots;
+    `)
+    rawDb.close()
+
+    db = new DatabaseService(dataRoot)
+    await db.initialize()
+    expect(geometryAt(0)).toEqual({ widthFraction: 0.75, fixedWidthPx: null })
+    expect(geometryAt(1)).toEqual({ widthFraction: 0.25, fixedWidthPx: null })
+  })
 })
