@@ -20,7 +20,7 @@ import { readNowPlaying } from '@thockdown/visualizer/sound/nowPlaying'
 import { useNowPlaying } from '@thockdown/visualizer/sound/useNowPlaying'
 import { SoundscapeMark } from '@thockdown/soundscape/SoundscapeOptions'
 import { orderedSoundscapePresets, type SoundscapePreferences, type SoundscapePreset } from '@thockdown/soundscape/soundscape'
-import { applyPoolFilterOn, clearPoolFilter, endPoolFilterEdit, readShownPoolFilter, setPoolFilterQuery, subscribePoolFilterDraft, togglePoolFilter } from '@thockdown/visualizer/visualizer/poolFilterDraft'
+import { applyPoolFilterOn, clearPoolFilter, endPoolFilterEdit, readShownPoolFilter, resetPool, setPoolFilterQuery, subscribePoolFilterDraft, togglePoolFilter } from '@thockdown/visualizer/visualizer/poolFilterDraft'
 import { useLeaveFieldOnPressOutside } from '@thockdown/visualizer/visualizer/useLeaveFieldOnPressOutside'
 import { songAlbumText, songArtistText, songTitleText, type MusicSongEntry } from '@thockdown/visualizer/shared/audioPlayer'
 import { poolIsNarrowed } from '@thockdown/visualizer/shared/poolSources'
@@ -190,9 +190,9 @@ function MusicVolumeSlider() {
  * A TAP opens the pool's Thockdown Tags as the dashboard's page
  * (SongTagsPage.tsx's PoolTagPicker), a tap on one narrowing the pool to the
  * songs carrying it; a tap on the line again closes them, and it shows
- * pressed while they are open. A HOLD drops every tag narrowing the pool (the
- * car's genres too), leaving its sets, library choice and filter as they are;
- * neither starts or changes what plays (NowPlaying's `clearPoolTags`).
+ * pressed while they are open. A HOLD resets the pool to its sets (Joe,
+ * 2026-12-31): the filter, the artist, album or folder picked and every tag go;
+ * neither starts or changes what plays (poolFilterDraft.ts's `resetPool`).
  */
 function PoolSources({ sources, open, style }: { sources: string; open: boolean; style?: CSSProperties }) {
   return (
@@ -201,11 +201,11 @@ function PoolSources({ sources, open, style }: { sources: string; open: boolean;
       style={style}
       className={`options-curve-cell options-curve-display soundkeeper-dock-line ui-btn${open ? ' is-active' : ''}`}
       aria-pressed={open}
-      aria-label={`Playing ${sources}: tap to ${open ? 'close the tags' : 'narrow it by tag'}, hold to drop every tag`}
+      aria-label={`Playing ${sources}: tap to ${open ? 'close the tags' : 'narrow it by tag'}, hold to play the whole sets`}
       data-secondary-press="action"
       onClick={() => toggleDashboardPage('tags')}
-      onPointerDown={(event) => armPressHold(event.nativeEvent, () => readNowPlaying().clearPoolTags())}
-      onContextMenu={(event) => holdOnSecondaryPress(event, () => readNowPlaying().clearPoolTags())}
+      onPointerDown={(event) => armPressHold(event.nativeEvent, resetPool)}
+      onContextMenu={(event) => holdOnSecondaryPress(event, resetPool)}
     >
       <span>{sources}</span>
     </div>
@@ -690,7 +690,7 @@ export function DashboardDock({ page, onOpenPool, timeLeftMs, timer, onTimerTogg
               setSorting((open) => !open)
             }}
             onHold={() => {
-              if (narrowed) readNowPlaying().clearPoolNarrowing?.()
+              if (narrowed) readNowPlaying().clearPoolNarrowing()
             }}
           >
             <span className={`fa-solid ${currentPlayMode.icon}`} aria-hidden="true" />

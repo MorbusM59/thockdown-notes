@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { catalogChange, withCatalogChange, namedSong, withTagRegistry, addScanToSet, fileKeyOf, chooseSong, createSet, deleteSet, likeSong, indexSources, mergeSources, reachPick, nextSong, poolOf, removeFromSet, sanitizeCatalog, sanitizeRotation, setCounts, withPoolFilter, withPoolTag, withoutPoolTags, withSongTags, poolTagsOf, RECENT_FILTER_LIMIT, settleRotation, stepBackRotation, type CatalogSong, type MusicCatalog } from './musicLibrary';
+import { catalogChange, withCatalogChange, namedSong, withTagRegistry, addScanToSet, fileKeyOf, chooseSong, createSet, deleteSet, likeSong, indexSources, mergeSources, reachPick, nextSong, poolOf, removeFromSet, sanitizeCatalog, sanitizeRotation, setCounts, withPoolFilter, withPoolTag, withSongTags, poolTagsOf, RECENT_FILTER_LIMIT, settleRotation, stepBackRotation, type CatalogSong, type MusicCatalog } from './musicLibrary';
 
 /** Every source the catalog records, as when all of them can be read. */
 const sourcesOf = (catalog: MusicCatalog) => catalog.folders.map((folder) => folder.uri);
@@ -429,9 +429,6 @@ describe('Thockdown Tags on the phone', () => {
     expect(withPoolTag(tagged, { kind: 'soundkeeper', name: 'CALM' })).toBe(tagged)
     const genre = withPoolTag(tagged, { kind: 'genre', name: 'Rock' })
     expect(poolTagsOf(genre)).toEqual([{ kind: 'soundkeeper', name: 'Calm' }, { kind: 'genre', name: 'Rock' }])
-    const cleared = withoutPoolTags({ ...genre, libraryChoice: ['folder', 'x'] })
-    expect(cleared.tagFilters).toBeUndefined()
-    expect(cleared.libraryChoice).toEqual(['folder', 'x'])
     expect(withSongTags(tagged, 1, []).songs.find((entry) => entry.id === 1)).not.toHaveProperty('customTags')
   })
 })

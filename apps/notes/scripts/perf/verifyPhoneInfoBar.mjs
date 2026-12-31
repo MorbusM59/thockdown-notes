@@ -1,6 +1,7 @@
 /**
  * The phone's info bar: on top of the dock of every section of Soundkeeper but
- * the Dashboard, it says what the control touched last is, and steps it.
+ * the Dashboard, it says what the control touched last is, in text
+ * over its whole width.
  *
  *   node apps/notes/scripts/perf/verifyPhoneInfoBar.mjs [--shots=<folder>]
  */
@@ -56,19 +57,12 @@ await runPhoneNotesCheck(5424, async ({ page, check, settle, shot, button, tab, 
   const box = await slider.boundingBox()
   await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2)
   await settle(300)
-  const at = async () => Number(await slider.getAttribute('aria-valuenow'))
-  const before = await at()
+  check('a touched slider leads with its name and value', /^[\w ]+: \S/.test(await bar.textContent()), await bar.textContent())
   await shot('info-slider')
-  const [minus, text] = [await button('Lower').boundingBox(), await bar.boundingBox()]
-  check('its buttons stand off the text', text.x - minus.x - minus.width > 2, String(text.x - minus.x - minus.width))
-  await button('Raise').tap()
-  await settle(300)
-  const raised = await at()
-  check('the plus raises the touched slider', raised > before, `${before} | ${raised}`)
-  await button('Lower').tap()
-  await settle(300)
-  check('and the minus lowers it', await at() === before, `${raised} | ${await at()}`)
+  const [row, text] = [await page.locator('.soundkeeper-dock-bar > *').boundingBox(), await bar.boundingBox()]
+  check('it spans the bar', row.width - text.width < 20, `${text.width} of ${row.width}`)
+  check('and holds no control', await page.locator('.soundkeeper-dock-bar button').count() === 0)
   await tab('Songs').tap()
   await settle(300)
-  check('another section starts it anew', (await bar.textContent()).startsWith('Touch') && await button('Raise').count() === 0)
+  check('another section starts it anew', (await bar.textContent()).startsWith('Touch'))
 })

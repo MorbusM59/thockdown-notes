@@ -65,7 +65,6 @@ import {
   withDrawableLibraryChoice,
   poolTagsOf,
   withPoolTag,
-  withoutPoolTags,
   withSongTags,
 } from './musicLibrary'
 import { tagsIn, type PoolTag } from '@thockdown/visualizer/shared/songTags'
@@ -550,9 +549,6 @@ const actions = {
   },
   addPoolTag(tag: PoolTag) {
     commit(withPoolTag(catalog, tag))
-  },
-  clearPoolTags() {
-    commit(withoutPoolTags(catalog))
   },
   async createMusicSet() {
     const created = createSet(catalog)

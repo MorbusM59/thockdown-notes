@@ -201,11 +201,6 @@ export function withPoolTag(catalog: MusicCatalog, tag: PoolTag): MusicCatalog {
   return { ...catalog, tagFilters: added };
 }
 
-/** The pool without any tag narrowing it, of any kind (the car's genres too); the sets, the library choice and the filter stay. */
-export function withoutPoolTags(catalog: MusicCatalog): MusicCatalog {
-  return catalog.tagFilters ? { ...catalog, tagFilters: undefined } : catalog;
-}
-
 /** The catalog with song `id` carrying exactly `tags` (cleaned, `sanitizeTags`). */
 export function withSongTags(catalog: MusicCatalog, id: number, tags: readonly string[]): MusicCatalog {
   const customTags = sanitizeTags(tags);
