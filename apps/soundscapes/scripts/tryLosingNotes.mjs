@@ -1,0 +1,343 @@
+#!/usr/bin/env node
+// Tries to lose notes on a connected phone: closes the app while it is typed
+// into, closes it in the middle of backups, and removes it and installs it
+// anew. All of it in a third app of its own (com.thockdown.soundscapes.trial),
+// never the one that is used, and that is gone again at the end:
+//
+//   gradlew -PsoundkeeperDev=true -PsoundkeeperTrial=true :app:assembleDev
+//   node apps/soundscapes/scripts/tryLosingNotes.mjs <app-dev.apk> [adb path]
+//
+// The phone must be unlocked. Twice Android's folder picker comes up, and the
+// script finds Documents/ThockdownTrial in it by itself where the phone speaks
+// English; elsewhere a hand has to choose it.
+//
+// An emulator holds nobody's notes, so there it takes the ordinary debug build
+// too, its id as the third argument. CI's needs WebGL kept off, or it ends:
+//   adb shell "echo '_ --disable-3d-apis' > /data/local/tmp/webview-command-line"
+import { spawnSync } from 'node:child_process'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
+import Database from 'better-sqlite3'
+
+const TRIAL = 'com.thockdown.soundscapes.trial'
+const [apk, adb = 'adb', APP = TRIAL] = process.argv.slice(2)
+if (!apk) throw new Error('Name the APK built with -PsoundkeeperTrial=true')
+/** How often each thing is tried; the emulator is slow, and tries it with every change of the app. */
+const ROUNDS = process.env.CI ? 4 : 10
+const PORT = 9334
+const FOLDER = '/sdcard/Documents/ThockdownTrial'
+const work = mkdtempSync(path.join(tmpdir(), 'notes-trial-'))
+const wait = (ms) => new Promise((resolve) => { setTimeout(resolve, ms) })
+
+let failed = 0
+function check(label, passed, detail = '') {
+  if (!passed) failed += 1
+  console.log(`${passed ? 'PASS' : 'FAIL'}  ${label}${detail ? `  (${detail})` : ''}`)
+}
+
+function onPhone(args, { mayFail = false } = {}) {
+  const { status, stdout, stderr, error } = spawnSync(adb, args, { encoding: 'utf8', timeout: 90_000 })
+  if (status !== 0 && !mayFail) throw error ?? new Error(`adb ${args.join(' ')}: ${stderr || stdout}`)
+  return (stdout ?? '').trim()
+}
+
+/** The running app's page, over its debugging port. */
+async function open() {
+  onPhone(['shell', 'am', 'start', '-n', `${APP}/com.thockdown.soundscapes.MainActivity`])
+  for (let attempt = 0; attempt < 60; attempt += 1) {
+    await wait(500)
+    const pid = onPhone(['shell', 'pidof', APP], { mayFail: true }).split(/\s+/)[0]
+    if (!pid) continue
+    onPhone(['forward', `tcp:${PORT}`, `localabstract:webview_devtools_remote_${pid}`])
+    const pages = await fetch(`http://127.0.0.1:${PORT}/json`).then((answer) => answer.json()).catch(() => [])
+    const target = pages.find((candidate) => candidate.type === 'page')
+    if (!target) continue
+    // A page just made may give way to another while the app starts.
+    const page = await connect(target.webSocketDebuggerUrl).then(async (candidate) => {
+      await candidate.until(`document.querySelector('[role=tab][aria-label="Notes"]')`, 20000)
+      await wait(500)
+      await candidate.run('0')
+      return candidate
+    }).catch((error) => { console.log(`      ${error.message}, tried again`) })
+    if (page) return page
+  }
+  throw new Error('The app did not come up')
+}
+
+async function connect(url) {
+  const socket = new WebSocket(url)
+  await new Promise((resolve, reject) => {
+    socket.onopen = resolve
+    socket.onerror = () => reject(new Error('The page did not answer'))
+  })
+  const waiting = new Map()
+  let last = 0
+  const page = {
+    /** The latest thing the page said by `said(...)`. */
+    said: null,
+    send: (method, params = {}) => new Promise((resolve, reject) => {
+      last += 1
+      waiting.set(last, { resolve, reject })
+      socket.send(JSON.stringify({ id: last, method, params }))
+    }),
+    async run(expression) {
+      const { result, exceptionDetails } = await page.send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true })
+      if (exceptionDetails) throw new Error(exceptionDetails.exception?.description ?? exceptionDetails.text)
+      return result.value
+    },
+    async until(expression, ms = 8000) {
+      for (const end = Date.now() + ms; Date.now() < end; await wait(100)) if (await page.run(`!!(${expression})`)) return
+      throw new Error(`Waited in vain for ${expression}`)
+    },
+    /** A finger's tap on the middle of the first element `selector` names. */
+    async tap(selector) {
+      await page.until(`document.querySelector(${JSON.stringify(selector)})`)
+      const point = await page.run(`(() => {
+        const element = document.querySelector(${JSON.stringify(selector)})
+        element.scrollIntoView({ block: 'nearest' })
+        const box = element.getBoundingClientRect()
+        return { x: box.x + box.width / 2, y: box.y + box.height / 2 }
+      })()`)
+      await page.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] })
+      await page.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+      await wait(500)
+    },
+    close: () => socket.close(),
+  }
+  socket.onmessage = ({ data }) => {
+    const { id, result, error, method, params } = JSON.parse(data)
+    if (method === 'Runtime.bindingCalled') page.said = params.payload
+    if (!waiting.has(id)) return
+    const { resolve, reject } = waiting.get(id)
+    waiting.delete(id)
+    if (error) reject(new Error(error.message))
+    else resolve(result)
+  }
+  socket.onclose = () => {
+    for (const { reject } of waiting.values()) reject(new Error('The page went away'))
+    waiting.clear()
+  }
+  await page.send('Runtime.enable')
+  await page.send('Runtime.addBinding', { name: 'said' })
+  return page
+}
+
+/** Ends the app at once, as Android does: nothing of it runs any more. */
+const kill = () => onPhone(['shell', 'am', 'force-stop', APP])
+
+const NOTES = '[role=tab][aria-label="Notes"]'
+const NEW = '.mobile-notes-new'
+const FIRST = '.windowed-rows .mobile-note-row .options-music-set-name'
+const TEXT = '.mobile-reader .editor-text'
+const BACK_UP = 'button[aria-label="Back up now"]'
+const textOf = (page) => page.run(`[...document.querySelectorAll('${TEXT} .cm-line')].map((line) => line.textContent).join('\\n')`)
+const press = (page, key, ctrlKey = false) => page.run(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: '${key}', code: 'Key${key.toUpperCase()}', ctrlKey: ${ctrlKey}, bubbles: true, cancelable: true }))`)
+
+async function toList(page) {
+  await page.tap(NOTES)
+  if (await page.run(`!!document.querySelector('.mobile-reader')`)) await page.tap('button[aria-label^="Back to"]')
+  await page.until(`document.querySelector('${NEW}')`)
+}
+
+/** A new note, its text holding the keyboard. */
+async function newNote(page) {
+  await toList(page)
+  await page.tap(NEW)
+  await page.until(`document.querySelector('${TEXT}')`)
+  await wait(600)
+  await page.run(`document.querySelector('${TEXT}').focus()`)
+  await page.until(`document.activeElement === document.querySelector('${TEXT}')`)
+}
+
+async function closeWhileTyping(rounds) {
+  let most = 0
+  let page = await open()
+  for (let round = 1; round <= rounds; round += 1) {
+    await newNote(page)
+    const wanted = `Round ${round}: `
+    // 25 characters a second, each said as it is typed.
+    await page.run(`(() => {
+      const typed = ${JSON.stringify(wanted)} + Array.from({ length: 400 }, (_, i) => String(i).padStart(3, '0')).join(' ')
+      let at = 0
+      const timer = setInterval(() => {
+        if (at >= typed.length) return clearInterval(timer)
+        document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: typed[at], bubbles: true, cancelable: true }))
+        at += 1
+        said(typed.slice(0, at))
+      }, 40)
+    })()`)
+    await wait(1500 + Math.random() * 2000)
+    // What never reached the text says nothing about saving it.
+    if (await textOf(page) === '') throw new Error('The note took no typing')
+    kill()
+    await wait(300)
+    const typed = page.said ?? ''
+    page = await open()
+    await toList(page)
+    await page.tap(FIRST)
+    await page.until(`document.querySelector('${TEXT}')`)
+    await wait(500)
+    const kept = await textOf(page)
+    const lost = typed.length - kept.length
+    most = Math.max(most, lost)
+    check(`closed while typing, ${round}`, kept !== '' && typed.startsWith(kept.slice(0, typed.length)) && lost <= 40, `${typed.length} typed, ${lost} lost`)
+    if (round === rounds) {
+      await page.run(`document.querySelector('${TEXT}').focus()`)
+      await press(page, 'z', true)
+      await wait(300)
+      const undone = await textOf(page)
+      check('and undo goes on where it was', undone.length < kept.length && kept.startsWith(undone), `${kept.length} to ${undone.length}`)
+      await wait(800)
+    }
+  }
+  console.log(`      At most ${most} characters lost, ${most * 40} ms of typing`)
+  return page
+}
+
+async function options(page) {
+  await page.tap('[role=tab][aria-label="Options"]')
+  if (!await page.run(`!!document.querySelector('.mobile-library-folder')`)) {
+    await page.run(`[...document.querySelectorAll('.sidebar-options-section-heading, summary')].find((heading) => heading.textContent.includes('Library Folder')).setAttribute('data-trial', '')`)
+    await page.tap('[data-trial]')
+  }
+  await page.until(`document.querySelector('${BACK_UP}')`)
+}
+const folderText = (page) => page.run(`document.querySelector('.mobile-library-folder').textContent`)
+
+/** What the phone shows, each text with its place, for Android's own screens. */
+function onScreen() {
+  onPhone(['shell', 'uiautomator', 'dump', '/sdcard/trial.xml'], { mayFail: true })
+  const dump = onPhone(['shell', 'cat', '/sdcard/trial.xml'], { mayFail: true })
+  return [...dump.matchAll(/<node [^>]*>/g)].map(([node]) => {
+    const value = (name) => new RegExp(` ${name}="([^"]*)"`).exec(node)?.[1] ?? ''
+    const [left, top, right, bottom] = (value('bounds').match(/\d+/g) ?? []).map(Number)
+    return { text: value('text') || value('content-desc'), id: value('resource-id'), enabled: value('enabled') === 'true', x: (left + right) / 2, y: (top + bottom) / 2 }
+  })
+}
+
+/** One step through Android's picker towards the folder; what it pressed, or null when it knows no way on. */
+function stepThroughPicker() {
+  const nodes = onScreen()
+  const isRow = ({ id }) => id === 'android:id/title'
+  const inFolder = nodes.some((node) => !isRow(node) && /^(Files in )?ThockdownTrial$/.test(node.text))
+  const next = nodes.find(({ text }) => /^(Allow|Wait)$/i.test(text))
+    ?? (inFolder ? nodes.find(({ text, enabled }) => enabled && /^use this folder$/i.test(text)) : undefined)
+    ?? nodes.find((node) => isRow(node) && node.text === 'ThockdownTrial')
+    ?? nodes.find((node) => isRow(node) && node.text === 'Documents')
+  if (!next) return { pressed: null, nodes }
+  onPhone(['shell', 'input', 'tap', String(Math.round(next.x)), String(Math.round(next.y))])
+  return { pressed: next.text, nodes }
+}
+
+async function chooseFolder(page) {
+  await options(page)
+  await page.tap('button[aria-label="Choose the library folder"]')
+  await wait(1500)
+  const isChosen = () => page.run(`document.querySelector('.mobile-library-folder')?.textContent.includes('Last backup') ?? false`)
+  let isLost = false
+  const patience = Date.now() + 60_000
+  for (const end = Date.now() + 10 * 60 * 1000; Date.now() < end; await wait(1500)) {
+    // The page may stand still under the picker.
+    if (await Promise.race([isChosen(), wait(2000).then(() => false)])) return
+    const { pressed, nodes } = stepThroughPicker()
+    // The picker takes its time to come up.
+    if (pressed || isLost || Date.now() < patience || (await Promise.race([isChosen(), wait(2000).then(() => false)]))) continue
+    isLost = true
+    console.log('WAIT  Choose Documents/ThockdownTrial in the picker on the phone, and allow it')
+    console.log(`      It shows: ${nodes.filter(({ text }) => text).map(({ text, id }) => `${text} [${id}]`).join(', ')}`)
+    if (process.env.CI) throw new Error('Nobody is here to choose the folder')
+  }
+  throw new Error('No folder was chosen')
+}
+
+const backups = () => onPhone(['shell', `ls ${FOLDER}/Backup`], { mayFail: true }).split(/\s+/).filter(Boolean)
+
+/** What stands under a finished name must be whole; the number of notes in the newest. */
+function lookThrough(label) {
+  let notes = 0
+  const names = backups()
+  for (const name of names.filter((candidate) => candidate.endsWith('.db')).sort()) {
+    const copy = path.join(work, name)
+    onPhone(['pull', `${FOLDER}/Backup/${name}`, copy])
+    let sound = false
+    try {
+      const database = new Database(copy, { readonly: true })
+      sound = database.pragma('quick_check', { simple: true }) === 'ok'
+      notes = database.prepare('SELECT count(*) FROM notes').pluck().get()
+      database.close()
+    } catch (error) {
+      console.log(`      ${name}: ${error.message}`)
+    }
+    if (!sound) check(`${label}: ${name} is whole`, false)
+    rmSync(copy, { force: true })
+  }
+  return { names, notes }
+}
+
+async function closeWhileBackingUp(page, rounds) {
+  let cutOff = 0
+  for (let round = 1; round <= rounds; round += 1) {
+    await newNote(page)
+    await page.run(`for (const key of 'Backup ${round}') document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }))`)
+    await wait(900)
+    await options(page)
+    const before = backups()
+    await page.run(`document.querySelector('${BACK_UP}').click()`)
+    await wait(Math.random() * 400)
+    kill()
+    await wait(300)
+    const { names } = lookThrough(`closed in backup ${round}`)
+    const isMade = names.some((name) => name.endsWith('.db') && !before.includes(name))
+    if (!isMade) cutOff += 1
+    page = await open()
+    await options(page)
+    check(`closed in backup ${round}`, names.some((name) => name.endsWith('.db')) && (isMade || !(await folderText(page)).includes('Nothing has changed')), isMade ? 'it was made in time' : 'cut off, and said to be still to make')
+  }
+  console.log(`      ${cutOff} of ${rounds} were cut off`)
+  await page.tap(BACK_UP)
+  await page.until(`document.querySelector('.mobile-library-folder').textContent.includes('Nothing has changed')`, 20000)
+  const { names, notes } = lookThrough('the next backup')
+  check('the next one is made, clears away what was cut off, and three are kept', names.length <= 3 && names.every((name) => name.endsWith('.db')) && notes > 0, names.join(' '))
+  return page
+}
+
+const listed = async (page) => {
+  await toList(page)
+  await wait(700)
+  return page.run(`JSON.stringify([document.querySelector('.mobile-notes-dock .options-dock-entry-suffix').textContent, ...[...document.querySelectorAll('.windowed-rows .options-music-song-title')].map((title) => title.textContent)])`)
+}
+
+if (APP !== TRIAL && onPhone(['shell', 'getprop', 'ro.boot.qemu']) !== '1') throw new Error('Only an emulator may lose the app itself')
+try {
+  onPhone(['uninstall', APP], { mayFail: true })
+  onPhone(['shell', `rm -rf ${FOLDER}; mkdir -p ${FOLDER}`])
+  onPhone(['install', '-g', apk])
+  let page = await closeWhileTyping(ROUNDS)
+  await chooseFolder(page)
+  lookThrough('the first backup')
+  page = await closeWhileBackingUp(page, ROUNDS)
+
+  const before = await listed(page)
+  page.close()
+  onPhone(['uninstall', APP])
+  onPhone(['install', '-g', apk])
+  page = await open()
+  check('installed anew it has no notes', JSON.parse(await listed(page))[0].includes('(0)'))
+  await chooseFolder(page)
+  const after = await listed(page)
+  check('and the folder brings all of them back', after === before, `${JSON.parse(before)[0]} before, ${JSON.parse(after)[0]} after`)
+  page.close()
+} catch (error) {
+  failed += 1
+  console.error(error)
+  console.log(`      The phone shows: ${onScreen().filter(({ text }) => text).map(({ text }) => text).join(', ')}`)
+  console.log(onPhone(['logcat', '-d', '-t', '400', 'ActivityManager:I', 'AndroidRuntime:E', 'chromium:W', 'DEBUG:I', 'WindowManager:I', '*:S'], { mayFail: true }))
+} finally {
+  onPhone(['forward', '--remove', `tcp:${PORT}`], { mayFail: true })
+  onPhone(['uninstall', APP], { mayFail: true })
+  onPhone(['shell', `rm -rf ${FOLDER} /sdcard/trial.xml`], { mayFail: true })
+  rmSync(work, { recursive: true, force: true })
+}
+console.log(failed ? `${failed} failed` : 'All passed')
+process.exit(failed ? 1 : 0)

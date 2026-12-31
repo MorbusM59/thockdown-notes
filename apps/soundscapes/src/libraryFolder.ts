@@ -43,9 +43,10 @@ const listeners = new Set<() => void>()
 
 function publish(change: Partial<LibraryFolder>): void {
   state = { ...state, ...change }
-  const { folder, backedUpAt, changed } = state
+  const { folder, backedUpAt, changed, working } = state
   try {
-    writeStored(KEY, JSON.stringify({ folder, backedUpAt, changed }))
+    // A backup under way is not one: closed in the middle of it, the app has it still to make.
+    writeStored(KEY, JSON.stringify({ folder, backedUpAt, changed: changed || working === 'backup' }))
   } catch (error) {
     reportActionFailure('Library folder not saved', error)
   }

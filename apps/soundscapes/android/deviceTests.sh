@@ -78,6 +78,9 @@ run FallbackDecodeTest
 # The note database keeps exactly what the page gave it, through a real WebView and the app's own SQLite.
 run NoteDatabaseTest
 
+# The notes' backups, into a folder that fails the way a storage does: what is cut off never passes for a backup.
+run NoteBackupsTest
+
 # A picked song that cannot be opened stops the music rather than playing another.
 run PickedSongTest
 

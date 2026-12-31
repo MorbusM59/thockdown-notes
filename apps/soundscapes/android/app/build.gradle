@@ -7,6 +7,10 @@ def localFile = rootProject.file("local.properties")
 if (localFile.exists()) localFile.withInputStream { local.load(it) }
 def devOnly = (findProperty("soundkeeperDev") ?: local.getProperty("soundkeeperDev", "false")).toBoolean()
 
+// A third app beside the two on a phone, with nothing in it, for what tries to
+// lose notes or removes the app (scripts/tryLosingNotes.mjs).
+def trial = findProperty("soundkeeperTrial")?.toBoolean() ?: false
+
 def soundscapesVersion = new groovy.json.JsonSlurper()
         .parse(rootProject.file('../package.json')).version as String
 def soundscapesVersionParts = soundscapesVersion.tokenize('.')*.toInteger()
@@ -80,11 +84,12 @@ android {
             }
         }
     }
+    if (devOnly) testBuildType "dev"
     buildTypes {
         if (devOnly) {
             dev {
                 debuggable true
-                applicationIdSuffix ".dev"
+                applicationIdSuffix(trial ? ".trial" : ".dev")
                 versionNameSuffix "-dev"
                 signingConfig signingConfigs.debug
                 matchingFallbacks = ['debug']

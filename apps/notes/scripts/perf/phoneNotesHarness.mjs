@@ -183,6 +183,7 @@ export const installNativeNotes = () => {
     },
     backUp: async () => {
       if (window.__failBackups) throw new Error('refused')
+      if (window.__stallBackups) await new Promise(() => {})
       await window.__backUpNotes()
       window.__backups = (window.__backups ?? 0) + 1
       return false
