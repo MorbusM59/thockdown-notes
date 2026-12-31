@@ -214,6 +214,14 @@ export function PoolSongList({ covered = false, scrollerRef, focusRequest, onFoc
   /** Where the list starts in the scroller's content. */
   const listTop = useCallback((scroller: HTMLElement, list: HTMLElement) =>
     list.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop, [])
+  /**
+   * Where the scroller stands to show the song `offset` px into the list at
+   * its top. The first song's is the page's own top, not the list's: above
+   * the list there is only the page's padding, and it belongs to the opening
+   * view.
+   */
+  const scrollTopFor = useCallback((scroller: HTMLElement, list: HTMLElement, offset: number) =>
+    (offset > 0 ? listTop(scroller, list) + offset : 0), [listTop])
 
   /**
    * Reads the window for where the scroller is now and hands back the state
@@ -268,10 +276,10 @@ export function PoolSongList({ covered = false, scrollerRef, focusRequest, onFoc
     if (!restoredRef.current && scroller && list && queue.songs !== null && (songs.length === 0 || offsets[songs.length] > 0)) {
       restoredRef.current = true
       const at = lastTopSongId === null ? -1 : songs.findIndex((song) => song.id === lastTopSongId)
-      scroller.scrollTop = listTop(scroller, list) + (at < 0 ? 0 : offsets[at])
+      scroller.scrollTop = scrollTopFor(scroller, list, at < 0 ? 0 : offsets[at])
     }
     update()
-  }, [songs, offsets, queue.songs, scrollerRef, listTop, update])
+  }, [songs, offsets, queue.songs, scrollerRef, listTop, scrollTopFor, update])
 
   useLayoutEffect(() => {
     if (!focusRequest || handledFocusSequence.current === focusRequest.sequence || queue.songs === null) return
@@ -285,7 +293,7 @@ export function PoolSongList({ covered = false, scrollerRef, focusRequest, onFoc
     const scroller = scrollerRef.current
     const list = listRef.current
     if (!scroller || !list) return
-    const target = listTop(scroller, list) + (index < 0 ? 0 : offsets[index])
+    const target = scrollTopFor(scroller, list, index < 0 ? 0 : offsets[index])
     handledFocusSequence.current = focusRequest.sequence
     onFocusRequestHandled(focusRequest.sequence)
     // A list already on screen travels to the song (under the curtain, when
@@ -298,7 +306,7 @@ export function PoolSongList({ covered = false, scrollerRef, focusRequest, onFoc
       scroller.scrollTop = target
     }
     update()
-  }, [focusRequest, listTop, offsets, onFocusRequestHandled, queue.songs, scrollerRef, songs, update])
+  }, [focusRequest, offsets, onFocusRequestHandled, queue.songs, scrollTopFor, scrollerRef, songs, update])
 
   useEffect(() => {
     const scroller = scrollerRef.current

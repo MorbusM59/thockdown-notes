@@ -426,6 +426,39 @@ describe('the dashboard dock as drawn', () => {
     expect(await saved()).toBe(released)
   }, 120_000)
 
+  it('phone: the song list comes back as it was left, its top included', async () => {
+    const page = await open(await serve('soundscapes', 'development'), { width: 412, height: 915 }, true)
+    await page.evaluate(`(async () => {
+      const load = name => import(performance.getEntriesByType('resource').find(entry => entry.name.includes('/' + name + '.ts')).name)
+      const [library, player] = [await load('musicLibraryReads'), await load('nowPlaying')]
+      const songs = Array.from({ length: 60 }, (_, i) => ({
+        id: i + 1, title: 'Test ' + (i + 1), filePath: 'content://local/test/' + i + '.mp3', artist: 'Test', album: 'Album',
+        durationSec: 55, setIds: [1], due: i, likes: 0,
+      }))
+      library.setMusicLibraryReads({ getPlaylist: async () => songs, getPool: async () => songs })
+      const now = player.readNowPlaying()
+      player.publishNowPlaying({ ...now, musicSets: [{ slot: 1, name: 'Test', icon: null }], pool: { active: [1], counts: { 1: 60 }, filter: { query: '', enabled: false }, playMode: 'mix', playOrder: 'artist', tags: [], narrowing: null } })
+    })()`)
+    const first = page.locator('.pool-list-slot').first()
+    await first.waitFor()
+    // The first card's distance from the page's top edge: the page's padding shows above it.
+    const above = () => page.locator('.pool-list-list').evaluate((list) => {
+      let scroller = list.parentElement!
+      while (scroller.scrollHeight <= scroller.clientHeight || getComputedStyle(scroller).overflowY === 'visible') scroller = scroller.parentElement!
+      return Math.round(list.getBoundingClientRect().top - scroller.getBoundingClientRect().top)
+    })
+    const opened = await above()
+    expect(opened).toBeGreaterThan(0)
+    const section = (name: string) => page.locator(`.sidebar-section-row button[aria-label="${name}"]`).click()
+    for (const [away, back] of [['Soundscapes', 'Dashboard'], ['Help', 'Close help']] as const) {
+      await section(away)
+      await page.locator('.pool-list-list').waitFor({ state: 'detached' })
+      await section(back)
+      await first.waitFor()
+      await expect.poll(above, { message: `back from ${away}` }).toBe(opened)
+    }
+  }, 120_000)
+
   it('phone: the info dock', async () => {
     const page = await open(await serve('soundscapes', 'development'), { width: 412, height: 915 }, true)
     // The info dock replaces another page's dock while it is open (the
