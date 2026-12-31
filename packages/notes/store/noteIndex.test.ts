@@ -12,6 +12,8 @@ describe('the list of notes', () => {
     expect(ids('')).toEqual(['b', 'a'])
     expect(ids('', true)).toEqual(['c'])
     expect(ids('red', true)).toEqual(['c'])
+    // The trash's own tag is no word of the notes in it.
+    expect(ids('let', true)).toEqual([])
   })
 
   it('takes words from anywhere in a note', () => {

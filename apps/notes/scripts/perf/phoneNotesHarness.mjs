@@ -43,7 +43,7 @@ function installFiles() {
       ? { folders: [{ id: 'sub', name: 'sub' }, { id: 'hidden', name: '.trash' }, { id: 'images', name: 'images' }], files: [{ id: 'pic', name: 'picture.png' }, ...Object.keys(kept.texts).filter((id) => !id.includes('/') && id !== 'Single.md').map((id) => ({ id, name: id }))] }
       : folder === 'images' ? { folders: [], files: [{ id: 'plan', name: 'plan.svg' }] } : { folders: [], files: Object.keys(kept.texts).filter((id) => id.startsWith(`${folder}/`)).map((id) => ({ id, name: id.slice(folder.length + 1) })) }),
     read: async (source, document) => {
-      if (window.__gone === document) throw new Error('no such file')
+      if (window.__gone === document || (source.startsWith('file:') && !(source in kept.own))) throw new Error('no such file')
       return { bytes: bytesOf(holds(source, document)), version: holds(source, document) }
     },
     createFolder: async (_source, name) => name,

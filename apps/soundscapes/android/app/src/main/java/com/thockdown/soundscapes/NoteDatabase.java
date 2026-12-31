@@ -109,18 +109,34 @@ final class NoteDatabase {
         return new File(folder, name);
     }
 
-    /** Puts `file` in the place of the database `name`, which nobody may be using: the page connects anew afterwards. Waits; any thread but the database's. */
-    void replace(String name, File file) throws Exception {
-        CompletableFuture<Void> done = new CompletableFuture<>();
+    /**
+     * Puts `file` in the place of the open database `name`, unless that holds a note:
+     * the page saw none when it asked, but one can be written while the backup is
+     * fetched. False then, and everything is as before; otherwise the page connects
+     * anew. Waits; any thread but the database's.
+     */
+    boolean replaceEmpty(String name, File file) throws Exception {
+        CompletableFuture<Boolean> done = new CompletableFuture<>();
         handler.post(() -> {
-            closeDatabase();
-            File database = fileOf(name);
-            // What belongs to the one before must not be read into this one.
-            for (String beside : new String[] { "-wal", "-shm" }) new File(database.getPath() + beside).delete();
-            if (file.renameTo(database)) done.complete(null);
-            else done.completeExceptionally(new IOException("The backup could not be put in place"));
+            try {
+                if (connection == null) throw new IOException("The note database is not open");
+                try (SQLiteStatement note = connection.prepare("SELECT 1 FROM notes LIMIT 1")) {
+                    if (note.step()) {
+                        done.complete(false);
+                        return;
+                    }
+                }
+                closeDatabase();
+                File database = fileOf(name);
+                // What belongs to the one before must not be read into this one.
+                for (String beside : new String[] { "-wal", "-shm" }) new File(database.getPath() + beside).delete();
+                if (!file.renameTo(database)) throw new IOException("The backup could not be put in place");
+                done.complete(true);
+            } catch (IOException | RuntimeException error) {
+                done.completeExceptionally(error);
+            }
         });
-        done.get(ANSWER_BOUND_SEC, TimeUnit.SECONDS);
+        return done.get(ANSWER_BOUND_SEC, TimeUnit.SECONDS);
     }
 
     void close() {

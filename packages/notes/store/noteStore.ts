@@ -467,8 +467,10 @@ export class NoteStore<Database extends SqlDatabase = SqlDatabase> {
   /**
    * Stores a note's text and, with it, what that changed in the note's undo
    * steps. They count for that text alone (`undoChecksum`): a text stored
-   * without its steps, as here without a `change`, leaves the older ones
-   * behind, which are then neither read nor added to.
+   * without its steps leaves the older ones behind, which are then neither
+   * read nor added to. Here, without a `change`, that holds even when the text
+   * is the one they were stored for: the caller's own steps have gone on, and
+   * what it says next has changed is said of those.
    */
   saveNoteWithUndoSteps({ id, title, text }: Pick<NoteContentWrite, 'id' | 'title' | 'text'>, change: UndoStepsChange | null): void {
     const record = this.getNoteRecord(id);
@@ -481,7 +483,10 @@ export class NoteStore<Database extends SqlDatabase = SqlDatabase> {
         WHERE noteId = ? AND NOT EXISTS (SELECT 1 FROM notes WHERE id = noteId AND undoChecksum = contentChecksum)
       `).run(id);
       this.putNoteContent({ id, title, text, createdAtMs: record.createdAtMs, updatedAtMs: Date.now() });
-      if (!change) return;
+      if (!change) {
+        db.prepare('UPDATE notes SET undoChecksum = NULL WHERE id = ?').run(id);
+        return;
+      }
       for (const [isUndone, stack] of [[0, change.done], [1, change.undone]] as const) {
         if (!stack) continue;
         db.prepare('DELETE FROM note_undo_steps WHERE noteId = ? AND isUndone = ? AND (place < ? OR place >= ?)').run(id, isUndone, stack.from, stack.keptTo);

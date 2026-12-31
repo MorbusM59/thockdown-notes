@@ -102,14 +102,14 @@ await runPhoneNotesCheck(5398, async ({ page, check, settle, shot, button, tab, 
   await settle(700)
   check('as notes to write in', (await titles()).filter((title) => title === 'Short').length === 2 && noteTexts().length === 7, (await titles()).join())
 
-  // An app from before the database: a draft its file never got, and a file of its own.
+  // An app from before the database: a draft its file never got, and a file of its own beside one that is gone.
   await page.evaluate(() => {
     window.__phone.drafts.n1 = { base: 'As it was', record: JSON.stringify({ address: {}, edit: { from: 0, to: 0, insert: 'Unsaved. ' }, written: null, writing: null, aside: null }) }
     window.__phone.drafts.n2 = { base: 'Saved', record: JSON.stringify({ address: {}, edit: { from: 0, to: 0, insert: 'x' }, written: { from: 0, to: 0, insert: 'x' }, writing: null, aside: null }) }
     window.__phone.own['file:///own/Lost.md'] = 'A lost note'
     window.__savePhone()
     const library = JSON.parse(localStorage.getItem('thockdown:notes'))
-    library.files.push({ uri: 'file:///own/Lost.md', name: 'Lost.md', shelves: ['notes'] })
+    library.files.push({ uri: 'file:///own/Gone.md', name: 'Gone.md' }, { uri: 'file:///own/Lost.md', name: 'Lost.md', shelves: ['notes'] })
     localStorage.setItem('thockdown:notes', JSON.stringify(library))
   })
   await start()

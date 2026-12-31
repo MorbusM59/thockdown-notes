@@ -93,7 +93,7 @@ import { KeyboardDock } from './thumbKeyboard/KeyboardDock'
 import { KeyboardSettings } from './thumbKeyboard/KeyboardSettings'
 import { NotesList, NotesListDock } from './NotesList'
 import { EditorDock, LibraryDock, LibraryList, NoteContents, NotesHelp, ReaderDock, type NoteDockProps } from './NotesTab'
-import { hasChapters, keepNoteView, leaveNote, refreshNotes, reloadOpenNote, saveOpenNote, setKeyboardShown, setSpeedReading, showShelf, useNotes } from './noteStore'
+import { hasChapters, keepNoteView, leaveNote, refreshNotes, reloadOpenNote, saveUnsaved, setKeyboardShown, setSpeedReading, showShelf, useNotes } from './noteStore'
 import { useInfoTarget } from '@thockdown/visualizer/soundkeeper/infoTarget'
 import { DashboardDock, type PlayPresetRow, DashboardSets, DashboardSoundscapes, DockInfoRow, CountdownDock } from '@thockdown/visualizer/soundkeeper/Dashboard'
 import type { DockChoice } from '@thockdown/visualizer/soundkeeper/dockPieces'
@@ -291,7 +291,6 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
   }, [])
   // The visualizer page (VisualizerPage.tsx), opened by its button in the bar on top.
   const [visualizerOpen, setVisualizerOpen] = useState(false)
-  const closeVisualizer = useCallback(() => setVisualizerOpen(false), [])
   // The tab shown (MobileTabs.tsx), remembered across launches.
   const [tab, setTab] = useState<MobileTab>(loadTab)
   // The SCHEDULE's entry open for editing. Leaving the section closes it, so
@@ -368,9 +367,9 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
     document.addEventListener('visibilitychange', readAgain)
     return () => document.removeEventListener('visibilitychange', readAgain)
   }, [notesShown])
-  // The app is left: an edited note is saved, whatever tab shows.
+  // The app is left: whatever is not saved yet is, whatever tab shows.
   useEffect(() => {
-    const onHidden = () => { if (document.visibilityState === 'hidden') saveOpenNote() }
+    const onHidden = () => { if (document.visibilityState === 'hidden') saveUnsaved() }
     document.addEventListener('visibilitychange', onHidden)
     return () => document.removeEventListener('visibilitychange', onHidden)
   }, [])
@@ -527,13 +526,14 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
   // opened from a note, then a schedule entry open for editing, then
   // the dock's play presets, then its layout or soundstage row, then a
   // dashboard page other than the song list, then any other tab returns to
-  // the dashboard. The visualizer, over it all, takes the gesture itself. One
-  // effect decides it, so the gesture is
-  // taken or released once per change of what it would do.
+  // the dashboard. The visualizer, over it all, goes before any of them. One
+  // effect decides it, and nothing else asks for the gesture: the visualizer
+  // comes and goes some frames after it was asked to, and would take or give
+  // up what the page under it holds by then.
   const editingTags = songTagsId !== null && !infoOpen && (tab === 'dashboard' || tab === 'songs')
   const pickingIcon = iconPick !== null
   const backStep: (() => void) | null = visualizerOpen
-    ? null
+    ? () => setVisualizerOpen(false)
     : questOpen ? () => { if (!questBackRef.current?.()) leaveQuest() }
     : infoOpen ? () => setInfoOpen(false)
     : pickingIcon ? closeIconPick
@@ -557,14 +557,15 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
   useEffect(() => { backStepRef.current = backStep })
   const backTaken = backStep !== null
   useEffect(() => {
-    if (!native || !backTaken) return undefined
-    void nativeSoundscape!.takeBack({ taken: true })
-    const handle = nativeSoundscape!.addListener('back', () => backStepRef.current?.())
+    // Whatever plays the soundscape (`native`): the gesture is there in every Android app, and from its first page on.
+    if (!nativeSoundscape || !backTaken) return undefined
+    void nativeSoundscape.takeBack({ taken: true })
+    const handle = nativeSoundscape.addListener('back', () => backStepRef.current?.())
     return () => {
       void nativeSoundscape!.takeBack({ taken: false })
       void handle.then((h) => h.remove())
     }
-  }, [native, backTaken])
+  }, [backTaken])
   const toggleInfo = () => setInfoOpen((current) => !current)
 
   useEffect(() => {
@@ -1172,7 +1173,7 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
         <DragLayer />
         <div className="app-sheen">
           <div className={`app-shell mobile-app-shell${theme.shadowFlip ? ' shadow-flip' : ''}`} style={shellStyle}>
-            {display.visualizer ? <Suspense fallback={null}><VisualizerPage onExit={closeVisualizer} colors={loadout.visualizerColors} mode={look.mode} visualizer={visualizer} beatSettings={beatSettings} font={visualizerFont} scale={display.scale} orbGestures={orbGestures} twoFingers={twoFingers} /></Suspense> : null}
+            {display.visualizer ? <Suspense fallback={null}><VisualizerPage colors={loadout.visualizerColors} mode={look.mode} visualizer={visualizer} beatSettings={beatSettings} font={visualizerFont} scale={display.scale} orbGestures={orbGestures} twoFingers={twoFingers} /></Suspense> : null}
             <div className="mobile-page">
             {questOpen && <Suspense fallback={null}>
               <MobileQuest onLeave={leaveQuest} backRef={questBackRef} />

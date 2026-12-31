@@ -354,7 +354,12 @@ it. A primary tab without sections has a blank row.
   and a strip to type in, whether a note is open or not.
 - **Options**: UI font, the library folder with the notes' backup, import and export, debugging, about.
 
-`node apps/notes/scripts/perf/verifyPhoneTabs.mjs` goes through all of them.
+The back gesture undoes one step at a time and leaves the app from the Dashboard alone.
+`backStep` in `MobileSoundscapeApp.tsx` is the one list of those steps, and the only
+one that asks Android for the gesture.
+
+`node apps/notes/scripts/perf/verifyPhoneTabs.mjs` goes through all of them, and
+`verifyPhoneBack.mjs` back out of each.
 
 ## Notes
 NOTES are written and live in the app's own database; the LIBRARY is read, and is the
@@ -383,7 +388,9 @@ the common operations to their number of calls.
   no other name. Without archive, timeline and snapshots, on purpose (Joe, 2026-12-31): the
   filter takes the archive's place, and lasting undo the timeline's.
 - SAVING: 350 ms after an edit, as on the desktop, and when the note or the app is left. A
-  text the database did not take is kept while the app runs and tried again.
+  text the database did not take is kept while the app runs and tried again, when the app or
+  the note is left at the latest. `noteLoss.test.ts` edits, refuses writes and closes the app at
+  random, and holds that no text is lost and undo only ever leads to texts the note had.
 - UNDO OUTLIVES THE APP (`noteUndo.ts`, over `packages/notes/editor/UndoHistoryScope.ts`'s
   `LastingUndo`): at least 1,000 steps a note, 1 MB of them stored, written with the text in one
   transaction and only the new ones. Steps are places in the text they were made in, so
@@ -391,9 +398,11 @@ the common operations to their number of calls.
   past where the note was opened keeps the text from before as one step.
 - THE LIBRARY FOLDER (`libraryFolder.ts`, chosen in the Options) is the one the app writes to.
   `NoteBackups.java` copies the database to its `Backup/`, at most once a day and when something
-  changed: written under another name, read back, looked through and only then
-  named, the last three kept, and only this database's own older ones deleted. Choosing the
-  folder in an app without a single note puts the newest copy in the database's place.
+  changed: written under another name, read back, compared, looked through and only then
+  named, the last three kept, and only this database's own older ones deleted. The time in
+  a name is past every other's there, so a clock set back does not make the last copy an old
+  one. Choosing the folder in an app without a single note puts the newest copy with notes in
+  the database's place, one of another database before its own older ones, unless one was written while it was fetched (`NoteDatabase.replaceEmpty`).
   Export writes all notes as Markdown files into a new folder there.
 - WHAT WAS THERE BEFORE THE DATABASE (`oldNotes.ts`): picked folders and files are in
   the Library; edits that had not reached their file, and files the app kept itself,
