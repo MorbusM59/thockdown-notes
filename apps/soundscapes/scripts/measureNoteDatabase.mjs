@@ -11,7 +11,7 @@
 import { spawnSync } from 'node:child_process'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { build } from 'esbuild'
+import { build } from 'vite'
 
 const adb = process.argv[2] ?? 'adb'
 const app = process.argv[3] ?? 'com.thockdown.soundscapes.dev'
@@ -113,7 +113,13 @@ async function inPage(source) {
 }
 
 const src = path.join(path.dirname(fileURLToPath(import.meta.url)), '../src')
-const { outputFiles } = await build({ stdin: { contents: WORKER, resolveDir: src, loader: 'js' }, bundle: true, write: false, format: 'iife' })
+const ENTRY = path.join(src, 'measureNoteDatabase.worker.js')
+const { output: [{ code }] } = [await build({
+  configFile: false,
+  logLevel: 'error',
+  plugins: [{ name: 'worker-source', enforce: 'pre', resolveId: (id) => (id === ENTRY ? id : null), load: (id) => (id === ENTRY ? WORKER : null) }],
+  build: { write: false, minify: false, lib: { entry: ENTRY, formats: ['iife'], name: 'worker' } },
+})].flat()[0]
 const pid = onPhone('shell', 'pidof', app).split(/\s+/)[0]
 onPhone('forward', `tcp:${PORT}`, `localabstract:webview_devtools_remote_${pid}`)
 try {
@@ -129,7 +135,7 @@ try {
     socket.onmessage = ({ data }) => resolve(JSON.parse(data))
     socket.onclose = () => reject(new Error('The page went away'))
   })
-  const expression = `(${inPage})(${JSON.stringify(outputFiles[0].text)})`
+  const expression = `(${inPage})(${JSON.stringify(code)})`
   socket.send(JSON.stringify({ id: 1, method: 'Runtime.evaluate', params: { expression, awaitPromise: true, returnByValue: true } }))
   const { result, error } = await answered
   socket.close()
