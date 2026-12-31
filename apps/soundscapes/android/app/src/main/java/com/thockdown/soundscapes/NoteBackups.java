@@ -80,12 +80,25 @@ final class NoteBackups {
         }
     }
 
-    /** Fetches the newest copy that can be read into `into`; its name, or null when there is none. */
-    static String fetchNewest(Place place, File into) throws Exception {
-        for (String name : newestFirst(place.names())) {
+    /**
+     * Fetches the newest copy that can be read and has notes into `into`, for
+     * `database`, which has none; its name, or null when there is none. The copies
+     * of another database come first: `database`'s own are newer when the app was
+     * installed anew and given the folder with a first note in it, but what is
+     * missed then is what was there before.
+     */
+    static String fetchNewest(File database, Place place, File into) throws Exception {
+        String own;
+        try (SQLiteConnection connection = new BundledSQLiteDriver().open(database.getPath())) {
+            own = first(connection, "SELECT value FROM app_meta WHERE key = '" + ID + "'");
+        }
+        List<String> copies = newestFirst(place.names());
+        // Keeps the order within each.
+        Collections.sort(copies, Comparator.comparing((name) -> idIn(name).equals(own)));
+        for (String name : copies) {
             delete(into);
             place.get(name, into);
-            if (isSound(into)) return name;
+            if (isSound(into) && hasNotes(into)) return name;
         }
         delete(into);
         return null;
@@ -116,6 +129,12 @@ final class NoteBackups {
             return "ok".equals(first(connection, "PRAGMA quick_check")) && first(connection, "SELECT count(*) FROM note_content") != null;
         } catch (RuntimeException unreadable) {
             return false;
+        }
+    }
+
+    private static boolean hasNotes(File file) {
+        try (SQLiteConnection connection = new BundledSQLiteDriver().open(file.getPath())) {
+            return first(connection, "SELECT 1 FROM note_content LIMIT 1") != null;
         }
     }
 

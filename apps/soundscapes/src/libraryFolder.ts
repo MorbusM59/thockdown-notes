@@ -58,7 +58,12 @@ export const useLibraryFolder = (): LibraryFolder => useSyncExternalStore((liste
   return () => { listeners.delete(listener) }
 }, readLibraryFolder)
 
-const noteChange = (): void => { if (!state.changed) publish({ changed: true }) }
+/** Counts what `state.changed` tells of. */
+let changes = 0
+const noteChange = (): void => {
+  changes += 1
+  if (!state.changed) publish({ changed: true })
+}
 
 watchNotesDatabase({
   changing: noteChange,
@@ -114,13 +119,24 @@ async function backUpTo(folder: PickedSource): Promise<boolean | null> {
 const hasNoNotes = async (): Promise<boolean> => (await notesDatabase.list('', false)).length === 0 && (await notesDatabase.list('', true)).length === 0
 
 /** Makes `folder`, whose permission is kept, the library folder: its notes come back into an app without any, and those there are, are backed up. What to tell the reader. */
-export async function takeLibraryFolder(folder: PickedSource): Promise<string | null> {
+export function takeLibraryFolder(folder: PickedSource): Promise<string | null> {
+  const taken = taking.then(() => take(folder))
+  taking = taken.catch(() => {})
+  return taken
+}
+
+/** One folder after the other, in the order they were chosen. */
+let taking: Promise<unknown> = Promise.resolve()
+
+async function take(folder: PickedSource): Promise<string | null> {
+  const before = changes
   const restored = await hasNoNotes() && await restoreNotes(folder.uri)
   // What is under way is of the folder before, and so is what it says when it is done.
-  await underWay
+  while (state.working) await underWay
   publish({ folder, backedUpAt: null, changed: true, failed: false })
   if (restored) {
-    publish({ backedUpAt: Date.now(), changed: false })
+    // Nothing but what was written since is not in the backup.
+    publish({ backedUpAt: Date.now(), changed: changes !== before })
     return 'Your notes are back, from the newest backup in this folder.'
   }
   const others = await backUpNow()

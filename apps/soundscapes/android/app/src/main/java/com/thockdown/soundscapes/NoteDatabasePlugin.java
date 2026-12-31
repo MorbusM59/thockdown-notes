@@ -62,7 +62,7 @@ public class NoteDatabasePlugin extends Plugin {
         work.execute(() -> {
             try {
                 File fetched = database.fileOf("restore.tmp");
-                boolean restored = NoteBackups.fetchNewest(new BackupFolder(getContext(), folder), fetched) != null && database.replaceEmpty(name, fetched);
+                boolean restored = NoteBackups.fetchNewest(database.fileOf(name), new BackupFolder(getContext(), folder), fetched) != null && database.replaceEmpty(name, fetched);
                 fetched.delete();
                 call.resolve(new JSObject().put("restored", restored));
             } catch (Exception error) {

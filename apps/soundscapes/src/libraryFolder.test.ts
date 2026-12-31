@@ -12,12 +12,13 @@ vi.stubGlobal('localStorage', {
 vi.stubGlobal('__BUILD_MARK__', 'test')
 
 /** The app started anew, its database answering as `answers` says. */
-async function start(answers: Record<string, unknown> = {}) {
+async function start(answers: Record<string, unknown> = {}, restore: () => Promise<boolean> = async () => false) {
   vi.resetModules()
   const notes = { list: async () => [{ id: 'n' }], ...answers }
   const { installNotesDatabase, notesDatabase } = await import('./notesDatabase')
   const backUps: Array<{ folder: string; done: (others: boolean) => void }> = []
   vi.stubGlobal('Worker', class {
+    terminate() {}
     onmessage: ((event: { data: unknown }) => void) | null = null
     postMessage(message: { call: number; method: keyof typeof notes; values: unknown[] }) {
       if (!('call' in message)) return
@@ -27,7 +28,7 @@ async function start(answers: Record<string, unknown> = {}) {
   installNotesDatabase({
     open: async () => new MessageChannel().port1,
     backUp: (folder) => new Promise((done) => { backUps.push({ folder, done }) }),
-    restore: async () => false,
+    restore,
   })
   return { ...await import('./libraryFolder'), notesDatabase, backUps }
 }
@@ -57,6 +58,35 @@ describe('the library folder', () => {
     backUps[1].done(false)
     expect(await Promise.all([first, second])).toEqual([null, null])
     expect(readLibraryFolder()).toMatchObject({ folder: other, changed: false, working: null })
+  })
+
+  it('is the one chosen last, with a backup of its own, however fast', async () => {
+    const { takeLibraryFolder, readLibraryFolder, backUps } = await start()
+    const third = { uri: 'content://tree/third', name: 'Third' }
+    const taken = [one, other, third].map((folder) => takeLibraryFolder(folder))
+    for (let made = 0; made < 3; made += 1) {
+      await vi.waitFor(() => expect(backUps).toHaveLength(made + 1))
+      backUps[made].done(false)
+    }
+    expect(await Promise.all(taken)).toEqual([null, null, null])
+    expect(backUps.map(({ folder }) => folder)).toEqual([one.uri, other.uri, third.uri])
+    expect(readLibraryFolder().folder).toEqual(third)
+  })
+
+  it('has a note written right after its notes came back still to back up', async () => {
+    stored.set('thockdown:library-folder', JSON.stringify({ folder: one, backedUpAt: null, changed: true }))
+    const { takeLibraryFolder, readLibraryFolder, backUpNow, notesDatabase, backUps } = await start({ list: () => [], create: () => ['n'] }, async () => {
+      // One into the folder before, still under way.
+      void backUpNow()
+      return true
+    })
+    const taken = takeLibraryFolder(other)
+    await vi.waitFor(() => expect(backUps).toHaveLength(1))
+    await new Promise((resolve) => { setTimeout(resolve, 20) })
+    await notesDatabase.create(['new'])
+    backUps[0].done(false)
+    expect(await taken).toContain('are back')
+    expect(readLibraryFolder()).toMatchObject({ folder: other, changed: true })
   })
 
   it('names a file by whole characters', async () => {
