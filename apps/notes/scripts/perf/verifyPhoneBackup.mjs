@@ -1,0 +1,77 @@
+#!/usr/bin/env node
+// The phone's library folder: the notes backed up to it once a day and when
+// asked, brought back by an app installed anew, and all written out as files.
+// The copies themselves are NoteBackups.java's (NoteBackupsTest.java).
+//
+//   node apps/notes/scripts/perf/verifyPhoneBackup.mjs [--shots=<directory>]
+import { runPhoneNotesCheck } from './phoneNotesHarness.mjs'
+
+await runPhoneNotesCheck(5390, async ({ page, check, settle, shot, button, tab, addNotes, noteTexts, reinstall }) => {
+  const text = () => page.locator('.mobile-library-folder').textContent()
+  const backups = () => page.evaluate(() => window.__backups ?? 0)
+  const options = async () => {
+    await tab('Options').tap()
+    await page.locator('.sidebar-options-section-heading, summary', { hasText: 'Library Folder' }).first().tap()
+    await settle(500)
+  }
+  const write = async (line) => {
+    await tab('Notes').tap()
+    await button('New note').tap()
+    await page.locator('.mobile-reader .editor-text').waitFor()
+    await settle(600)
+    await page.keyboard.type(line)
+    await button('Back to').tap()
+    await settle(500)
+  }
+  await addNotes()
+  await options()
+  check('without a folder it says that the notes are only here', (await text()).includes('exist only inside this app'))
+  await shot('1-none')
+  await button('Choose the library folder').tap()
+  await settle(900)
+  check('a chosen folder has a backup at once', (await text()).includes('"My notes"') && (await text()).includes('Nothing has changed since') && await backups() === 1, await text())
+  await shot('2-chosen')
+  await tab('Library').tap()
+  await settle(700)
+  check('and is in the Library', await page.locator('.options-music-song-title', { hasText: 'book' }).count() > 0)
+  await write('Written the same day')
+  check('there is one backup a day', await backups() === 1)
+  await options()
+  check('and the options say there is something new', !(await text()).includes('Nothing has changed'))
+  await button('Back up now').tap()
+  await settle(500)
+  check('which can be backed up at any time', await backups() === 2 && (await text()).includes('Nothing has changed'))
+  await page.evaluate(() => {
+    const now = Date.now
+    Date.now = () => now() + 25 * 60 * 60 * 1000
+    window.__failBackups = true
+  })
+  await write('Written the day after')
+  await options()
+  check('a backup that failed is said', (await text()).includes('did not work'))
+  await page.evaluate(() => { window.__failBackups = false })
+  await tab('Notes').tap()
+  await settle(600)
+  check('and made again when the notes are next seen', await backups() === 3)
+  await options()
+  await button('Export all notes').tap()
+  await settle(700)
+  const files = Object.entries(await page.evaluate(() => window.__created))
+  check('all notes are written out as files', files.length === 6 && files.some(([name, content]) => /^Notes \d{4}-\d\d-\d\d \d{4}\/The book\.md$/.test(name) && content.startsWith('# The book')), files.map(([name]) => name).join())
+  check('and it says where', (await page.locator('.options-music-add-notice').textContent()).startsWith('6 notes are in the folder'))
+  await shot('3-exported')
+
+  const before = noteTexts().join('|')
+  await reinstall()
+  await tab('Notes').tap()
+  await settle(700)
+  check('an app installed anew says where notes come back from', (await page.locator('.mobile-notes-empty').textContent()).includes('they come back from its backup'))
+  await options()
+  await button('Choose the library folder').tap()
+  await settle(1000)
+  check('the folder brings the notes back by itself', noteTexts().join('|') === before && (await page.locator('.options-music-add-notice').textContent()).includes('Your notes are back'), `${noteTexts().length}`)
+  await tab('Notes').tap()
+  await settle(700)
+  check('into the list', await page.locator('.windowed-rows .mobile-note-row').count() >= 6)
+  await shot('4-back')
+})

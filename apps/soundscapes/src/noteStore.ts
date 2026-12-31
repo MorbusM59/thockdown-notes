@@ -34,6 +34,7 @@ import { EMPTY_UNDO_STEPS, type StoredUndoSteps, type UndoStepsChange } from '@t
 import { noteFiles, type FolderListing, type PickedSource } from './noteFiles'
 import { findNote, isNoteFileName, noteGroups, sanitizeLibrary, noteBeside, pictureBeside, scanNotes, SINGLE_FILES, withFiles, withFolder, withoutSources, type NoteEntry, type NoteFile, type NoteLibrary, type Shelf } from './noteLibrary'
 import { hasNotesDatabase, notesDatabase } from './notesDatabase'
+import { readLibraryFolder, retryBackup, takeLibraryFolder } from './libraryFolder'
 import { isOwnFile, unsavedTextOf } from './oldNotes'
 import { loadTab } from './mobileTabList'
 import { readStored, writeStored } from './storedText'
@@ -284,9 +285,28 @@ async function adding(what: string, add: () => Promise<void>): Promise<void> {
 
 /** The reader picks a folder, and its files join the Library. */
 export const addNoteFolder = (): Promise<void> => adding('Folder', async () => {
+  const picked = await noteFiles()?.pickFolder()
+  if (picked) await addPickedFolder(picked)
+})
+
+/** The reader picks the library folder (libraryFolder.ts), which joins the Library as any other does. */
+export const chooseLibraryFolder = (): Promise<void> => adding('Folder', async () => {
+  const picked = await noteFiles()?.pickFolder()
+  if (!picked) return
+  await addPickedFolder(picked)
+  if (!state.library.folders.some(({ uri }) => uri === picked.uri)) return
+  const before = readLibraryFolder().folder
+  publish({ notice: await takeLibraryFolder({ uri: picked.uri, name: picked.name || 'Folder' }) })
+  if (before && !isNeeded(before.uri)) void noteFiles()?.release(before.uri)
+  refreshList()
+})
+
+/** Whether the permission for `uri` is still used. */
+const isNeeded = (uri: string): boolean => readLibraryFolder().folder?.uri === uri || [...state.library.folders, ...state.library.files].some((source) => source.uri === uri)
+
+async function addPickedFolder(picked: PickedSource): Promise<void> {
   const files = noteFiles()
-  const picked = await files?.pickFolder()
-  if (!files || !picked) return
+  if (!files) return
   if (state.library.folders.some((folder) => folder.uri === picked.uri)) {
     publish({ openGroup: picked.uri })
     await scan(picked)
@@ -304,7 +324,7 @@ export const addNoteFolder = (): Promise<void> => adding('Folder', async () => {
   } finally {
     publish({ reading: state.reading.filter((uri) => uri !== source.uri) })
   }
-})
+}
 
 /** The reader picks files, and those that are texts join the Library. */
 export const addNoteFiles = (): Promise<void> => adding('Files', async () => {
@@ -334,7 +354,7 @@ export function removeNoteGroup(key: string): void {
   const kept = new Set(Object.values(left.ids))
   forgetPlaces(Object.values(state.library.ids).filter((id) => !kept.has(id)))
   publish({ library: left, openGroup: state.openGroup === key ? null : state.openGroup })
-  for (const uri of uris) void noteFiles()?.release(uri)
+  for (const uri of uris) if (!isNeeded(uri)) void noteFiles()?.release(uri)
 }
 
 /** Makes notes of files of the Library, the first of them first in the list. The files stay as they are. */
@@ -380,6 +400,7 @@ export function refreshNotes(): void {
     }).finally(refreshList)
   }
   saveUnsaved()
+  retryBackup()
   if (state.shelf === 'notes') {
     // The list stands still while a note from it is open: its neighbors are the ones it was opened beside.
     if (state.open === null || state.notes === null) refreshList()
@@ -406,8 +427,7 @@ async function moveOldNotes(): Promise<void> {
   }
   // One kept by a pick the app was closed in the middle of.
   const { held } = await files.keep([])
-  const known = new Set([...state.library.folders, ...state.library.files].map(({ uri }) => uri))
-  for (const uri of held) if (!known.has(uri)) void files.release(uri)
+  for (const uri of held) if (!isNeeded(uri)) void files.release(uri)
 }
 
 // ---- The list of notes ----

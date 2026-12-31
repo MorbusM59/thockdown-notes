@@ -26,7 +26,7 @@ export function NotesList({ scrollerRef, onOpen }: { scrollerRef: RefObject<HTML
       {notes.length > 0 ? <NoteRows key={String(inTrash)} notes={notes} twoRows={filter !== ''} inTrash={inTrash} scrollerRef={scrollerRef} onOpen={onOpen} /> : (
         <p className="mobile-notes-empty">
           {filter !== '' ? 'No note has all of these words.' : inTrash ? 'The Trash is empty.' : <>
-            No notes yet. Write one with <span className="fa-solid fa-plus" aria-hidden="true" /> below, or copy one from the Library.
+            No notes yet. Write one with <span className="fa-solid fa-plus" aria-hidden="true" /> below, or copy one from the Library. If you had notes before, choose your library folder in the Options, and they come back from its backup.
           </>}
         </p>
       )}

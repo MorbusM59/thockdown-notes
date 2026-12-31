@@ -2,7 +2,7 @@
 // over files of its own, the notes on a database here, which answers the page's
 // worker as Android's side does (NoteDatabase.java). What the verifyPhone*
 // checks are written on.
-import { mkdtempSync, rmSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import Database from 'better-sqlite3'
@@ -11,6 +11,7 @@ import { PHONE_APP_ROOT, startDevServer } from './perfHarness.mjs'
 
 /** Runs in the page before the app: a folder of notes, one long enough for the windowed pane. */
 function installFiles() {
+  if (location.protocol === 'about:') return
   const words = 'lorem ipsum dolor sit amet consectetur adipiscing elit sed do eiusmod tempor'
   const long = ['# The long note', '', '[To the middle]($#middle)', '', `| ${Array.from({ length: 14 }, (_, i) => `Column ${i}`).join(' | ')} |`, `|${' --- |'.repeat(14)}`, `| ${Array.from({ length: 14 }, (_, i) => `value ${i}`).join(' | ')} |`, '']
   for (let i = 1; i <= 400; i += 1) {
@@ -45,6 +46,8 @@ function installFiles() {
       if (window.__gone === document) throw new Error('no such file')
       return { bytes: bytesOf(holds(source, document)), version: holds(source, document) }
     },
+    createFolder: async (_source, name) => name,
+    create: async (_source, folder, name, bytes) => { (window.__created ??= {})[`${folder}/${name}`] = textOf(bytes) },
     drafts: async () => Object.entries(kept.drafts).map(([key, { record, base }]) => ({ key, record, base: bytesOf(base) })),
     dropDraft: async (key) => {
       delete kept.drafts[key]
@@ -124,6 +127,18 @@ async function serveNotes(page, folder) {
     database = new Database(join(folder, 'notes.db'))
     database.pragma('foreign_keys = ON')
   })
+  // What NoteBackups.java does, as far as the page can tell.
+  const backup = join(folder, 'backup.db')
+  await page.exposeFunction('__backUpNotes', () => {
+    rmSync(backup, { force: true })
+    database.prepare('VACUUM INTO ?').run(backup)
+  })
+  await page.exposeFunction('__restoreNotes', () => {
+    if (!existsSync(backup)) return false
+    database.close()
+    copyFileSync(backup, join(folder, 'notes.db'))
+    return true
+  })
   await page.exposeFunction('__askNotes', (message) => { void meet(...answerTo(database, message)) })
   await page.context().route('**/_note-database/*', (route) => meet(Number(route.request().url().split('/').pop()), null, route))
   page.on('framenavigated', () => { asked.clear() })
@@ -158,12 +173,21 @@ export async function runPhoneNotesCheck(port, verify) {
 import { installNotesDatabase } from '/src/notesDatabase.ts'
 export const installNativeNotes = () => {
   installNoteFiles(window.__files)
-  installNotesDatabase(async () => {
-    await window.__openNotes()
-    const { port1, port2 } = new MessageChannel()
-    port1.onmessage = ({ data }) => { void window.__askNotes(data) }
-    window.__databasePort = port1
-    return port2
+  installNotesDatabase({
+    open: async () => {
+      await window.__openNotes()
+      const { port1, port2 } = new MessageChannel()
+      port1.onmessage = ({ data }) => { void window.__askNotes(data) }
+      window.__databasePort = port1
+      return port2
+    },
+    backUp: async () => {
+      if (window.__failBackups) throw new Error('refused')
+      await window.__backUpNotes()
+      window.__backups = (window.__backups ?? 0) + 1
+      return false
+    },
+    restore: () => window.__restoreNotes(),
   })
 }`,
     }))
@@ -227,6 +251,14 @@ export const installNativeNotes = () => {
     /** The text of every note that is not in the Trash, last edited first. */
     const noteTexts = () => notes().prepare(`SELECT content FROM note_content JOIN notes ON notes.id = note_content.noteId
       WHERE NOT EXISTS (SELECT 1 FROM note_tags JOIN tags ON tags.id = note_tags.tagId WHERE note_tags.noteId = notes.id AND tags.name = 'deleted') ORDER BY COALESCE(lastEdited, updatedAt) DESC`).pluck().all()
+    /** The app as it is after it was removed and installed again: what it kept is gone, the reader's folders are not. */
+    const reinstall = async () => {
+      await page.evaluate(() => { const files = localStorage.getItem('__phone'); localStorage.clear(); if (files) localStorage.setItem('__phone', files) })
+      await page.goto('about:blank')
+      notes().close()
+      for (const file of ['notes.db', 'notes.db-wal', 'notes.db-shm']) rmSync(join(folder, file), { force: true })
+      await start()
+    }
     const refuseWrites = (refused) => { notes().pragma(`query_only = ${refused ? 'ON' : 'OFF'}`) }
     /** The texts of the Library's files as notes, the names in them the same but for their capitals. */
     const addNotes = async () => {
@@ -257,7 +289,7 @@ export const installNativeNotes = () => {
       await button('Add a folder').tap()
       await settle(800)
     }
-    await verify({ page, check, settle, shot, button, tab, isOn, toMode, start, drag, hold, scroller, topText, same, both, openFromList, setSize, addFolder, addNotes, putNote, noteTexts, refuseWrites })
+    await verify({ page, check, settle, shot, button, tab, isOn, toMode, start, drag, hold, scroller, topText, same, both, openFromList, setSize, addFolder, addNotes, putNote, noteTexts, refuseWrites, reinstall })
   } catch (error) {
     check(`the check ran to its end: ${error.message}`, false)
   } finally {

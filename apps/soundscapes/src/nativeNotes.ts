@@ -12,6 +12,13 @@ interface NativeContent {
 
 const bytesOf = (data: string): Uint8Array => Uint8Array.from(atob(data), (character) => character.charCodeAt(0))
 
+function dataOf(bytes: Uint8Array): string {
+  let characters = ''
+  // In runs, because a call takes only so many arguments.
+  for (let from = 0; from < bytes.length; from += 8192) characters += String.fromCharCode(...bytes.subarray(from, from + 8192))
+  return btoa(characters)
+}
+
 const fileOf = (source: string, document: string | null) => (document === null ? { source } : { source, document })
 
 export interface NativeNotesPlugin {
@@ -21,12 +28,16 @@ export interface NativeNotesPlugin {
   releaseSource(options: { uri: string }): Promise<void>
   listFolders(options: { uri: string; folders: readonly string[]; pictures: boolean }): Promise<{ listings: FolderListing[] }>
   readFile(options: { source: string; document?: string }): Promise<NativeContent>
+  createFolder(options: { source: string; name: string }): Promise<{ id: string }>
+  createFile(options: { source: string; folder?: string; name: string; data: string }): Promise<unknown>
   listDrafts(): Promise<{ drafts: Array<{ key: string; record: string; base: string }> }>
   dropDraft(options: { key: string }): Promise<void>
 }
 
 interface NativeNoteDatabasePlugin {
   connect(options: { name: string }): Promise<void>
+  backUp(options: { name: string; folder: string }): Promise<{ others: boolean }>
+  restore(options: { name: string; folder: string }): Promise<{ restored: boolean }>
 }
 
 export function installNativeNotes(): void {
@@ -47,20 +58,27 @@ export function installNativeNotes(): void {
       const { data, version } = await plugin.readFile(fileOf(source, document))
       return { bytes: bytesOf(data), version }
     },
+    createFolder: async (source, name) => (await plugin.createFolder({ source, name })).id,
+    create: async (source, folder, name, bytes) => { await plugin.createFile({ source, ...(folder === null ? {} : { folder }), name, data: dataOf(bytes) }) },
     drafts: async () => (await plugin.listDrafts()).drafts.map(({ key, record, base }) => ({ key, record, base: bytesOf(base) })),
     dropDraft: (key) => plugin.dropDraft({ key }),
   })
   const database = registerPlugin<NativeNoteDatabasePlugin>('NoteDatabase')
-  installNotesDatabase(() => new Promise((resolve, reject) => {
-    const arrived = ({ data, ports }: MessageEvent) => {
-      if (data !== NATIVE_SQL_PORT_MESSAGE) return
-      window.removeEventListener('message', arrived)
-      resolve(ports[0])
-    }
-    window.addEventListener('message', arrived)
-    database.connect({ name: 'notes.db' }).catch((error: unknown) => {
-      window.removeEventListener('message', arrived)
-      reject(error instanceof Error ? error : new Error(String(error)))
-    })
-  }))
+  const name = 'notes.db'
+  installNotesDatabase({
+    open: () => new Promise((resolve, reject) => {
+      const arrived = ({ data, ports }: MessageEvent) => {
+        if (data !== NATIVE_SQL_PORT_MESSAGE) return
+        window.removeEventListener('message', arrived)
+        resolve(ports[0])
+      }
+      window.addEventListener('message', arrived)
+      database.connect({ name }).catch((error: unknown) => {
+        window.removeEventListener('message', arrived)
+        reject(error instanceof Error ? error : new Error(String(error)))
+      })
+    }),
+    backUp: async (folder) => (await database.backUp({ name, folder })).others,
+    restore: async (folder) => (await database.restore({ name, folder })).restored,
+  })
 }

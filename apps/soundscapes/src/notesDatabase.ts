@@ -30,26 +30,37 @@ type Asked = { [Name in Method]: (...values: Parameters<NotesDatabase[Name]>) =>
 export type ToWorker = { port: MessagePort; build: string } | { call: number; method: Method; values: unknown[] }
 export type FromWorker = { call: number; result: unknown } | { call: number; error: string }
 
-/** Opens the database and hands over the port statements go through (nativeSql.ts). */
-type OpenDatabase = () => Promise<MessagePort>
+/** The database, as the app's native side has it. */
+export interface NotesDatabaseFile {
+  /** Opens it, and hands over the port statements go through (nativeSql.ts). */
+  open(): Promise<MessagePort>
+  /** Copies it as it is now to the picked folder `folder`; whether that has copies of another database too. */
+  backUp(folder: string): Promise<boolean>
+  /** Puts the newest copy in that folder in its place; false when there is none. */
+  restore(folder: string): Promise<boolean>
+}
 
-let openDatabase: OpenDatabase | null = null
+let file: NotesDatabaseFile | null = null
+/** Told whenever something in it changed. */
+let onChange = () => {}
 let worker: Promise<Worker> | null = null
 let calls = 0
 const waiting = new Map<number, { resolve: (result: unknown) => void; reject: (error: Error) => void }>()
 
-export function installNotesDatabase(open: OpenDatabase): void {
-  openDatabase = open
+export function installNotesDatabase(installed: NotesDatabaseFile): void {
+  file = installed
 }
 
+export const watchNotesDatabase = (changed: () => void): void => { onChange = changed }
+
 /** False where there is none: the app opened in a browser. */
-export const hasNotesDatabase = (): boolean => openDatabase !== null
+export const hasNotesDatabase = (): boolean => file !== null
 
 function send(to: Worker, message: ToWorker, handed: Transferable[] = []): void {
   to.postMessage(message, handed)
 }
 
-async function start(open: OpenDatabase): Promise<Worker> {
+async function start(open: NotesDatabaseFile['open']): Promise<Worker> {
   const port = await open()
   const started = new Worker(new URL('./notesDatabase.worker.ts', import.meta.url), { type: 'module' })
   started.onmessage = ({ data }: MessageEvent<FromWorker>) => {
@@ -68,8 +79,8 @@ async function start(open: OpenDatabase): Promise<Worker> {
 }
 
 async function ask(method: Method, values: unknown[]): Promise<unknown> {
-  if (!openDatabase) throw new Error('No notes here')
-  worker ??= start(openDatabase)
+  if (!file) throw new Error('No notes here')
+  worker ??= start(file.open)
   // Asked again once it could not be opened, not refused for good.
   const to = await worker.catch((error: unknown) => {
     worker = null
@@ -84,12 +95,36 @@ async function ask(method: Method, values: unknown[]): Promise<unknown> {
 }
 
 const asking = <Name extends Method>(method: Name) => ((...values: unknown[]) => ask(method, values)) as Asked[Name]
+const changing = <Name extends Method>(method: Name) => (async (...values: unknown[]) => {
+  const result = await ask(method, values)
+  onChange()
+  return result
+}) as Asked[Name]
 
 export const notesDatabase: Asked = {
   list: asking('list'),
   read: asking('read'),
-  save: asking('save'),
-  create: asking('create'),
-  setTrashed: asking('setTrashed'),
-  remove: asking('remove'),
+  save: changing('save'),
+  create: changing('create'),
+  setTrashed: changing('setTrashed'),
+  remove: changing('remove'),
+}
+
+export const backUpNotes = async (folder: string): Promise<boolean> => {
+  if (!file) throw new Error('No notes here')
+  return file.backUp(folder)
+}
+
+/** For when there are no notes: whatever is asked for meanwhile is of the database before, and fails. */
+export async function restoreNotes(folder: string): Promise<boolean> {
+  if (!file) return false
+  const restored = await file.restore(folder)
+  if (!restored) return false
+  // The next question opens the one that is there now.
+  const before = await worker?.catch(() => null)
+  worker = null
+  before?.terminate()
+  for (const { reject } of waiting.values()) reject(new Error('The notes were restored meanwhile'))
+  waiting.clear()
+  return true
 }

@@ -352,47 +352,60 @@ it. A primary tab without sections has a blank row.
   Reader, never changed from there.
 - **Layouts**, over **Keyboard**: the thumb keyboard's settings, with the keyboard
   and a strip to type in, whether a note is open or not.
-- **Options**: UI font, import and export, debugging, about.
+- **Options**: UI font, the library folder with the notes' backup, import and export, debugging, about.
 
 `node apps/notes/scripts/perf/verifyPhoneTabs.mjs` goes through all of them.
 
 ## Notes
-The Notes tab lists the `.md` and `.txt` files of the folders and files the
-listener picked, hidden folders passed over, and shows one in the Reader the
-desktop's render view uses (`MobileReader.tsx`, over
-`packages/notes/reader/useReaderPane.tsx`). Nothing is copied: a note is read
-from its file when it is opened and again whenever the app comes back to the
-tab, and what is stored is where the reader is in it, and an edit until it is
-in the file. A pick asks for reading AND writing at once. The permissions are kept by `DocumentGrants`,
-the one owner of them, beside the music's: Android keeps at most 512 for an
-app, and a folder counts as one.
+NOTES are written and live in the app's own database; the LIBRARY is read, and is the
+`.md` and `.txt` files of the folders and files the reader picked. Nothing the app does
+in one shows in the other but by the reader's hand: Copy to Notes makes a note of a file
+(or of a folder's files), which then goes its own way. The library's files are never
+written. `noteStore.ts` shows one of the two at a time, each with its own open text
+(`showShelf`), in the same Reader (`MobileReader.tsx`, over
+`packages/notes/reader/useReaderPane.tsx`) and Editor. The Library opens files in the
+Reader only and borrows the Editor's frame for speed reading's boxes.
 
-The Editor beside it shows the same open note: the two are two modes of one
-note, the sections of the Notes tab, and Escape on a connected keyboard switches
-between them. A note tapped in the list opens in the Editor. While no note is
-open, both show the one list.
+The Editor and the Reader are two modes of one note, the sections of the Notes tab, and
+Escape on a connected keyboard switches between them. A note tapped in the list opens in
+the Editor. While no note is open, both show the one list.
 
-The LIBRARY is a second list over the same files (`Shelf` in `noteLibrary.ts`):
-each picked source says which of the two it is on, one picked before there was
-a Library is on both, and Android's permission goes back once it is on neither.
-A file on both is one note, with one place in it. `noteStore.ts` shows one list
-at a time, each with its own open file (`showShelf`). The Library opens files in
-the Reader only, makes and renames none, and borrows the Editor's frame for
-speed reading's boxes. Notes are on files only until the phone has a note
-database of its own.
+THE NOTE DATABASE is one SQLite file in the app's storage (`NoteDatabase.java`), with the
+desktop's tables and rules (`packages/notes/store/`). Those are written against a
+synchronous database, so they run in a worker (`notesDatabase.worker.ts`, `phoneNotes.ts`),
+whose calls wait for their answers (`nativeSql.ts`); the page asks the worker
+(`notesDatabase.ts`) and never waits. A call costs some 13 ms on Joe's phone however
+little it asks (`apps/soundscapes/scripts/measureNoteDatabase.mjs`), so `sqlOverCalls.ts`
+holds a transaction's writes back until its next question, and `phoneNotes.test.ts` holds
+the common operations to their number of calls.
+- THE LIST is filtered from memory (`packages/notes/store/noteIndex.ts`), last edited first;
+  it stands still while a note from it is open. A note is called by its first line, and has
+  no other name. Without archive, timeline and snapshots, on purpose (Joe, 2026-12-31): the
+  filter takes the archive's place, and lasting undo the timeline's.
+- SAVING: 350 ms after an edit, as on the desktop, and when the note or the app is left. A
+  text the database did not take is kept while the app runs and tried again.
+- UNDO OUTLIVES THE APP (`noteUndo.ts`, over `packages/notes/editor/UndoHistoryScope.ts`'s
+  `LastingUndo`): at least 1,000 steps a note, 1 MB of them stored, written with the text in one
+  transaction and only the new ones. Steps are places in the text they were made in, so
+  they count for exactly that text and are left out over any other. Typing after undoing
+  past where the note was opened keeps the text from before as one step.
+- THE LIBRARY FOLDER (`libraryFolder.ts`, chosen in the Options) is the one the app writes to.
+  `NoteBackups.java` copies the database to its `Backup/`, at most once a day and when something
+  changed: written under another name, read back, looked through and only then
+  named, the last three kept, and only this database's own older ones deleted. Choosing the
+  folder in an app without a single note puts the newest copy in the database's place.
+  Export writes all notes as Markdown files into a new folder there.
+- WHAT WAS THERE BEFORE THE DATABASE (`oldNotes.ts`): picked folders and files are in
+  the Library; edits that had not reached their file, and files the app kept itself,
+  became notes.
 
-THE NOTE DATABASE (`NoteDatabase.java`, reached through `nativeSql.ts`) is there but
-unused so far: one SQLite file in the app's own storage, on which a worker of the page
-runs statements, each call waiting for its answer, because the desktop's note rules,
-which both apps are to share, are written against a synchronous database. The page's own
-thread takes no part, as on the desktop, where the database runs in another process.
-The rules are `packages/notes/store/`; `sqlOverCalls.ts` there holds a transaction's writes
-back until its next question, so that a save costs a few calls however many rows it writes.
-`apps/soundscapes/scripts/measureNoteDatabase.mjs` measures it on a connected phone.
+A library file is read when it is opened and again whenever the app comes back to
+the tab. The permissions are kept by `DocumentGrants`, the one owner of them, beside the
+music's: Android keeps at most 512 for an app, and a folder counts as one.
 
-- `noteLibrary.ts` is the list (pure), `noteStore.ts` the state, `NotesTab.tsx`
-  the list, the docks and the help.
-- Pictures and links a note gives relative to its own file work inside the
+- `noteLibrary.ts` is the Library's list (pure), `noteStore.ts` the state, `NotesList.tsx`
+  the list of notes, `NotesTab.tsx` the Library's, the docks and the help.
+- Pictures and links a library file gives relative to itself work inside the
   picked folder (`packages/notes/reader/besideNote.ts`, which the desktop's
   external notes use too): `noteBeside` and `pictureBeside` in
   `noteLibrary.ts` find them. A file picked by itself has nothing beside it,
@@ -505,26 +518,6 @@ back until its next question, so that a save costs a few calls however many rows
   and paste send it the clipboard's events, with Android's clipboard behind
   them (`clipboard.ts`, `ClipboardPlugin.java`: a WebView lets no page read
   it), and the formats are the desktop toolbar's transforms.
-- SAVING (`noteSaving.ts`): half a second after an edit it is in the app's
-  storage as a DRAFT, and two seconds after the last one, or when the note or
-  the app is left, in the file, after which the draft goes. A draft found at
-  the next start is finished (`noteStore.ts`'s `settleDrafts`), a write that
-  was cut off included: the draft knows what was being written. The editor's
-  text has no emoji, wide characters or tabs (`singleCellText`), so what is
-  written is the file's own text with each edit put in, what stands between
-  two edits of a line included (`packages/notes/text/keepFileText.ts`). A write names the version it is
-  over, a digest of the content; if the file holds another by then, that one
-  is kept beside the note as "<name> (other version)", or for a file picked by
-  itself, which gives no access to its folder, in the app's storage and listed
-  with the single files, and the edit goes into the file. A file that can no longer be
-  read leaves its edits as such a note of the app's own (`rescueDraft`).
-- NEW NOTES AND NAMES (`noteStore.ts`'s `createNote` and `renameOpenNote`): a
-  new note is an empty `New note.md` at the top of the open folder, numbered by
-  Android when the name is taken, and a hold on the open note's name in the
-  dock renames its file, the ending kept. The note stays the same one, by its
-  id (`withRenamed`); its keeper saves first and holds its writes until the
-  file has its new address (`move`). Only for files in a picked folder: Android
-  gives one picked by itself no other name.
 - PAGE BY PAGE (`packages/notes/reader/readerPages.ts`, switched on here
   alone) is the same scrolled pane standing still at a line's top, with what
   has no room for a whole line left out by a `clip-path`. A page is worked out
@@ -551,9 +544,11 @@ back until its next question, so that a save costs a few calls however many rows
   kept on until the place has stood still for two minutes (`speedReadingWatch.ts`).
 - `noteFiles.ts` is what a platform must supply; `nativeNotes.ts` and
   `NotesPlugin.java` supply it here.
-- `node apps/notes/scripts/perf/verifyPhoneNotes.mjs` works the whole tab with
-  fingers in a browser, over files of its own, `verifyPhoneEditor.mjs` the
-  Editor, `verifyPhoneKeyboard.mjs` the thumb keyboard, `verifyPhoneNewNotes.mjs` makes and renames notes, `verifyPhoneBook.mjs` reads a
+- `node apps/notes/scripts/perf/verifyPhoneNotes.mjs` works the Library with
+  fingers in a browser, over files of its own, `verifyPhoneNoteList.mjs` the list of
+  notes, its filter and Trash, `verifyPhoneBackup.mjs` the library folder,
+  `verifyPhoneTyping.mjs` typing, saving and undo, `verifyPhoneEditor.mjs` the
+  Editor, `verifyPhoneKeyboard.mjs` the thumb keyboard, `verifyPhoneBook.mjs` reads a
   book in it, and `verifyPhoneSpeedReading.mjs` speed reads one.
 
 ## Help

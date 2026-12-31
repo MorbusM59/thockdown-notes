@@ -578,3 +578,15 @@ Alumni Sans Pinstripe is not even declared.
 declarations and their names in `LICENSES.md`.
 
 **Noticed.** While moving the reader's fonts into `packages/notes` (2026-12-28).
+
+## The phone's notes from before its database
+
+`apps/soundscapes/src/oldNotes.ts`, `noteStore.ts`'s `moveOldNotes`, and `NotesPlugin.java`'s
+`listDrafts` and `dropDraft` turn what an app from before 2026-12-31 left (edits not yet in
+their file, files it kept itself) into notes. No released version ever wrote either: only the dev builds
+on Joe's phone did.
+
+**To remove.** Every phone that ran such a build has started a later one once.
+The tidying of permissions at the end of `moveOldNotes` stays.
+
+**Noticed.** While moving the phone's notes into the database (2026-12-31).
