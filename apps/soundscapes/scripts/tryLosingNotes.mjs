@@ -297,7 +297,15 @@ async function closeWhileBackingUp(page, rounds) {
   }
   console.log(`      ${cutOff} of ${rounds} were cut off`)
   await page.tap(BACK_UP)
-  await page.until(`document.querySelector('.mobile-library-folder').textContent.includes('Nothing has changed')`, 20000)
+  await page.until(`document.querySelector('.mobile-library-folder').textContent.includes('Nothing has changed')`, 20000).catch(async (error) => {
+    // TRIAL
+    const state = `JSON.stringify([document.querySelector('.mobile-library-folder').textContent, (() => { const b = document.querySelector('${BACK_UP}').getBoundingClientRect(); const e = document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2); return [b.x, b.y, b.width, b.height, innerWidth, innerHeight, e?.outerHTML.slice(0, 300)] })(), localStorage.getItem('thockdown:library-folder'), localStorage.length])`
+    console.log('TRIAL', await page.run(state), backups())
+    await page.run(`document.querySelector('${BACK_UP}').click()`)
+    await wait(6000)
+    console.log('TRIAL clicked', await page.run(state), backups())
+    throw error
+  })
   const { names, notes } = lookThrough('the next backup')
   check('the next one is made, clears away what was cut off, and three are kept', names.length <= 3 && names.every((name) => name.endsWith('.db')) && notes > 0, names.join(' '))
   return page
