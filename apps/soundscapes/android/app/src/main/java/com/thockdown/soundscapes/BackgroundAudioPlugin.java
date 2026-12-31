@@ -118,7 +118,8 @@ public class BackgroundAudioPlugin extends Plugin {
         JSObject data = new JSObject();
         data.put("regular", state.regular.name().toLowerCase(java.util.Locale.ROOT));
         data.put("source", state.source.name().toLowerCase(java.util.Locale.ROOT));
-        data.put("currentId", state.currentId);
+        // Explicitly null: JSONObject.put drops a key given Java's null, and the page would read `undefined`.
+        data.put("currentId", state.currentId == null ? JSONObject.NULL : state.currentId);
         data.put("scheduleEnabled", state.scheduleEnabled);
         data.put("endsAtMs", state.endsAtMs);
         data.put("channel", state.channel);

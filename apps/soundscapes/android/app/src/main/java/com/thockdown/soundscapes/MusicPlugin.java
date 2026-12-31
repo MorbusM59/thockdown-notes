@@ -108,7 +108,8 @@ public class MusicPlugin extends Plugin {
             JSObject data = new JSObject();
             data.put("heardNanos", heardNanos);
             data.put("sentNanos", System.nanoTime());
-            data.put("songId", songId);
+            // Explicitly null: JSONObject.put drops a key given Java's null, and the page would read `undefined`.
+            data.put("songId", songId == null ? JSONObject.NULL : songId);
             data.put("seconds", seconds);
             data.put("frame", frame);
             data.put("sampleRate", sampleRate);

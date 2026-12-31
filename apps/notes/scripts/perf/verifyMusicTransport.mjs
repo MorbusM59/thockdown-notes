@@ -145,6 +145,31 @@ test('a restored song played', `{ slots: [1], restore: { id: 1, positionSec: 192
   await act('music().startMusic()', 400)
   await expect('starts at its position', { song: 1, playing: true, at: (seconds) => seconds >= 192 && seconds < 195 })
 })
+test('no song yet', `{ slots: [1], songs: ${twoSets} }`, async ({ act, expect }) => {
+  await expect('shows the top of the pool, without cueing it', { song: 1, playing: false, 'saved.songId': null })
+  await act('controls.setSlots([2])')
+  await expect('and the new top when the pool changes', { song: 3, playing: false })
+  await act('music().startMusic()')
+  await expect('which play starts', { song: 3, playing: true, sounding: 1 })
+})
+test('next with no song yet', `{ slots: [1], songs: [song(1,[1]), song(2,[1])] }`, async ({ act, expect }) => {
+  await act('music().jumpSong(1)', 500)
+  await expect('goes on from the top shown', { song: 2, playing: true, sounding: 1 })
+})
+test('a paused song the pool no longer holds', `{ slots: [1], restore: { id: 1, positionSec: 50 }, songs: ${twoSets} }`, async ({ act, expect }) => {
+  await act('watchSongs()')
+  await act('controls.setSlots([2])')
+  await expect('gives its place to the top of the pool, with no moment of no song', { song: 3, playing: false, shown: [3] })
+})
+test('a saved song that is gone', `{ slots: [1], restore: { id: 9, positionSec: 50 }, songs: ${twoSets} }`, async ({ expect }) => {
+  await expect('leaves the top of the pool', { song: 1, playing: false })
+})
+test('a saved song', `{ slots: [1], restore: { id: 2, positionSec: 50 }, songs: ${twoSets} }`, async ({ expect }) => {
+  await expect('is the first song shown', { song: 2, shown: [2] })
+})
+test('an empty pool', `{ slots: [], songs: ${twoSets} }`, async ({ expect }) => {
+  await expect('has no song to show', { song: null })
+})
 
 const browser = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] })
 let failed = 0
