@@ -102,7 +102,9 @@ adb shell input keyevent HOME
 adb shell bmgr enable true
 adb shell bmgr transport com.android.localtransport/.LocalTransport
 adb shell "run-as $APP sh -c 'mkdir -p files/notes && echo note > files/notes/cloud-test.db && echo setting > files/cloud-test'"
-adb shell bmgr backupnow "$APP" | tee /dev/stderr | grep -q "Package $APP with result: Success"
+said=$(adb shell bmgr backupnow "$APP")
+echo "$said"
+grep -q "Package $APP with result: Success" <<<"$said"
 adb shell pm clear "$APP"
 adb shell bmgr restore 1 "$APP"
 there=$(adb shell "run-as $APP sh -c 'ls files files/notes 2>/dev/null; true'")
