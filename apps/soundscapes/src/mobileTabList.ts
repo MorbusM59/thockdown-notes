@@ -21,9 +21,9 @@ export const isNoteTab = (tab: MobileTab): tab is NoteTab => tab === 'editor' ||
 
 export interface TabEntry<Tab> { tab: Tab; label: string; icon: string }
 
-/** Soundkeeper's sections are the desktop's. */
+/** Soundkeeper's sections are the desktop's but for the schedules, a page the dashboard's schedule button opens. */
 const SECTIONS: Partial<Record<PrimaryTab, readonly TabEntry<MobileTab>[]>> = {
-  soundkeeper: SOUNDKEEPER_TABS,
+  soundkeeper: SOUNDKEEPER_TABS.filter(({ tab }) => tab !== 'schedules'),
   notes: [
     { tab: 'editor', label: 'Editor', icon: 'fa-solid fa-pen-to-square' },
     { tab: 'notes', label: 'Reader', icon: 'fa-solid fa-glasses' },

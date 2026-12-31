@@ -40,7 +40,7 @@
   font-size: var(--soundkeeper-dock-icon-size, var(--btn-large-icon-size));
 }
 
-/* The play presets, in place of rows 6 and 7 (a hold of play): six full
+/* The play presets, in place of the last two rows (a hold of play): six full
    buttons, each placed on the dock's grid by the component; the wrapper
    only groups them (and swallows the click ending the hold), so it takes
    no box of its own. A face is four icons two by two (PlayPresetFace),
@@ -113,7 +113,7 @@
 
 .sidebar-plain-dock .soundkeeper-dock-song .options-dock-entry-title,
 .sidebar-plain-dock .soundkeeper-dock-song .options-dock-entry-detail,
-.sidebar-plain-dock .soundkeeper-dashboard-dock > .soundkeeper-dock-sources > span {
+.sidebar-plain-dock .soundkeeper-dock-line > span {
   line-height:   1.2;
   max-width:     100%;
   white-space:   nowrap;
@@ -121,18 +121,31 @@
   text-overflow: ellipsis;
 }
 
-/* How the pool was built, one chip tall across the dock: one line, the font
-   capped so its 1.2em line box fits the chip, as the filter's field is. */
-.sidebar-plain-dock .soundkeeper-dashboard-dock > .soundkeeper-dock-sources {
+/* The dock's line of text (how the pool was built; what ThockQuest's choice
+   would do): in the phone's bar as tall as a section row's buttons, in the
+   desktop's grid one chip tall. The font is capped so its 1.2em line box
+   fits, as the filter's field is. */
+.soundkeeper-dock-bar {
+  margin-bottom: var(--spacing-regular);
+}
+
+.soundkeeper-dock-bar .soundkeeper-dock-line {
+  --dock-line-height: var(--section-row-height);
+  flex:      1 1 auto;
+  min-width: 0;
+  height:    var(--dock-line-height);
+}
+
+.sidebar-plain-dock .options-curve-cell.soundkeeper-dock-line {
   display:         flex;
   align-items:     center;
   justify-content: center;
-  font-size:       min(calc(15px * var(--ui-font-scale)), calc((var(--dock-chip) - 2px) / 1.2));
+  font-size:       min(calc(15px * var(--ui-font-scale)), calc((var(--dock-line-height, var(--dock-chip)) - 2px) / 1.2));
   padding:         0 var(--spacing-large);
   overflow:        hidden;
 }
 
-.sidebar-plain-dock .soundkeeper-dashboard-dock > .soundkeeper-dock-sources > span {
+.sidebar-plain-dock .soundkeeper-dock-line > span {
   min-width: 0;
 }
 

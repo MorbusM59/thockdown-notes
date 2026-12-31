@@ -60,10 +60,10 @@ export function MobileTabSelector({ tab, onChange, onVisualizer }: { tab: Mobile
   )
 }
 
-/** The row under the tabs, the desktop's section row: the sections of the tab chosen, blank where it has none, or `children`, the factory presets of a tab that has those. */
-export function MobileSectionRow({ tab, onChange, children }: { tab: MobileTab; onChange: (tab: MobileTab) => void; children: ReactNode }) {
+/** The row under the tabs, the desktop's section row: the sections of the tab chosen, blank where it has none, `trailing` in its last cell, or `children`, the factory presets of a tab that has those. */
+export function MobileSectionRow({ tab, onChange, trailing, children }: { tab: MobileTab; onChange: (tab: MobileTab) => void; trailing: ReactNode; children: ReactNode }) {
   const sections = sectionsOf(primaryTabOf(tab)).map(({ tab: id, label, icon }) => ({ id, label, icon }))
-  return <SectionRow>{children ?? <SectionSelector sections={sections} selected={tab} onSelect={onChange} ariaLabel="Sections" />}</SectionRow>
+  return <SectionRow>{children ?? <SectionSelector sections={sections} selected={tab} onSelect={onChange} ariaLabel="Sections" trailing={trailing} />}</SectionRow>
 }
 
 /** The Layouts tab's section row, as on the desktop: the layouts of the mode in force, then the switch to the other. */

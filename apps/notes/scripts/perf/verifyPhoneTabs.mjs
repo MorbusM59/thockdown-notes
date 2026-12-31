@@ -27,19 +27,19 @@ await runPhoneNotesCheck(5399, async ({ page, check, settle, shot, button, tab, 
 
   await to('Soundkeeper')
   check('Soundkeeper opens on the Dashboard', await isOn('Dashboard') && await pressed('Soundkeeper'))
-  check('with the desktop\'s sections', (await sections()).join() === 'Dashboard,Songs,Soundscapes,Soundstages,Schedules,Visualization')
-  for (const name of ['Songs', 'Soundscapes', 'Soundstages', 'Schedules', 'Visualization']) {
+  check('with the desktop\'s sections but the schedules', (await sections()).join() === 'Dashboard,Songs,Soundscapes,Soundstages,Visualization')
+  const inRow = await page.locator('.mobile-soundscape-shell > .sidebar-section-row button').evaluateAll((all) => all.map((one) => one.getAttribute('aria-label')))
+  check('and the info button in the row\'s last cell', inRow.length === 6 && inRow[5] === 'Help', inRow.join())
+  for (const name of ['Songs', 'Soundscapes', 'Soundstages', 'Visualization']) {
     await to(name)
     check(`${name} is a section of it`, await isOn(name) && await pressed('Soundkeeper') && await page.locator('.mobile-tab-content > *').count() > 0)
   }
   await to('Dashboard')
   await button('Schedule off').tap()
   await settle()
-  check('the dock\'s schedule button leads to the schedules', await isOn('Schedules'))
+  check('the dock\'s schedule button leads to the schedules', await button('New schedule entry').count() > 0 && await pressed('Soundkeeper'))
   await to('Dashboard')
-  await page.locator('.soundkeeper-dashboard-dock [aria-label="Options"]').tap()
-  await settle()
-  check('its cogwheel to the options', await pressed('Options'))
+  await to('Options')
   await button('Info').tap()
   await settle()
   check('whose help explains them', await page.locator('.divider-entry', { hasText: 'Record button' }).count() === 1)

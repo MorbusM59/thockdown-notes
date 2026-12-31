@@ -2,12 +2,14 @@
  * THOCKQUEST'S DOCK: the dashboard's dock (packages/visualizer/soundkeeper/
  * Dashboard.tsx) with the game's controls in its places. Every piece stands
  * where dockGrid.ts puts it and wears the dashboard's own classes, and the
- * same three folds replace the same cells; dockLayout.test.ts holds every
- * state of the two docks to the same boxes. A place the game does not use
- * yet holds a `FreePlace`, so what is still available can be seen. Two
- * places differ from the dashboard's: play is as wide as previous, play and
- * next together, and it has no presets behind it.
+ * same folds replace the same cells, and one of its own (`leadLower`);
+ * dockLayout.test.ts holds the two docks to the same boxes. A place the game
+ * does not use yet holds a `FreePlace`, so what is still available can be
+ * seen. Three places differ from the dashboard's: row 1 has two buttons
+ * between its bars, play is as wide as previous, play and next together, and
+ * it has no presets behind it.
  *
+ *   bar  what the choice would do
  *   1    the FAME bar, the button to where fame is spent, the one to where
  *        stat points are spent, the STAT POINT bar; a button is dimmed while
  *        it has nothing to spend
@@ -15,8 +17,7 @@
  *        the run is (a tap returns to the choices), MOTES (opens the traits)
  *   4    ARMOR, HEALTH, TIER. Armor's fold is free; tier's puts the build,
  *        the species and the class in health's place
- *   5    what the choice would do
- *   6-7  CHOOSE (drag away from it to step through the choices, back towards
+ *   5-6  CHOOSE (drag away from it to step through the choices, back towards
  *        it to return; a tap takes the one shown), a free place over the STATS
  *        toggle, CONFIRM (it shows the choice it takes; a hold plays on until
  *        it is let go or its limit is reached), a free place over the auto
@@ -27,8 +28,8 @@ import { CompactScrollbarSlider } from '@thockdown/interaction/CompactScrollbarS
 import { HOLD_GRACE_TOUCH_PX } from '@thockdown/interaction/holdTiming'
 import { beginStepDrag, type StepDrag, stepDragTo } from '@thockdown/interaction/stepDrag'
 import { TapHoldButton } from '@thockdown/interaction/TapHoldButton'
-import { DOCK, DOCK_FOLD_SLOTS, foldChoice, widePlay } from '@thockdown/visualizer/soundkeeper/dockGrid'
-import { CHIP, ChoiceChip, type DockChoice, DockTitle } from '@thockdown/visualizer/soundkeeper/dockPieces'
+import { DOCK, DOCK_FOLD_SLOTS, foldChoice, TOP_PAIR, widePlay } from '@thockdown/visualizer/soundkeeper/dockGrid'
+import { CHIP, ChoiceChip, DockBar, type DockChoice, DockTitle } from '@thockdown/visualizer/soundkeeper/dockPieces'
 import { AUTO_ADVANCE_LABELS, AUTO_ADVANCE_SCOPES, type AutoAdvanceScope } from '@thockdown/adventure/model/autoAdvance'
 import { STAT_ICONS, STAT_KEYS, STAT_LABELS } from '@thockdown/adventure/model/stats'
 import type { EscapeMenuCell, EscapeMenuModeChrome } from '@thockdown/interaction/escapeMenu/escapeMenuContract'
@@ -266,12 +267,21 @@ export function QuestDock({ status, current, page, onPage, fold, onFold, index, 
   const detail = current?.detail
   const glance = detail?.lines.length || !detail?.preview ? detail?.lines ?? [] : narrationPills(detail.preview.entry).map(({ line }) => line)
 
-  return (
+  return (<>
+    <DockBar>
+      <div className="options-curve-cell options-curve-display soundkeeper-dock-line">
+        <span>
+          {glance.map((line, at) => (
+            <span key={at}>{at > 0 ? DETAIL_SEPARATOR : null}<NarrationSpans line={line} /></span>
+          ))}
+        </span>
+      </div>
+    </DockBar>
     <div className="soundkeeper-dashboard-dock quest-dock" role="group" aria-label="ThockQuest">
-      {bar('fame', 'fame', DOCK.leadSlider)}
-      {spend('fame', 'tq-icon tq-journey-fame', 'Fame', DOCK.leadTop)}
-      {spend('statPoint', 'tq-icon tq-controls-stat-point', 'Stat points', DOCK.trailTop)}
-      {bar('statPoint', 'stats', DOCK.trailSlider)}
+      {bar('fame', 'fame', TOP_PAIR.leadSlider)}
+      {spend('fame', 'tq-icon tq-journey-fame', 'Fame', TOP_PAIR.leadTop)}
+      {spend('statPoint', 'tq-icon tq-controls-stat-point', 'Stat points', TOP_PAIR.trailTop)}
+      {bar('statPoint', 'stats', TOP_PAIR.trailSlider)}
 
       {purse('leading', 'tq-icon tq-journey-gold', 'items', DOCK.leadFull)}
       <DockTitle
@@ -318,14 +328,6 @@ export function QuestDock({ status, current, page, onPage, fold, onFold, index, 
       )}
       {chipFold('vectors', 'tier', 'tq-icon tq-journey-tier', 'Tier', DOCK.trailChip)}
 
-      <div className="options-curve-cell options-curve-display soundkeeper-dock-sources" style={DOCK.line}>
-        <span>
-          {glance.map((line, at) => (
-            <span key={at}>{at > 0 ? DETAIL_SEPARATOR : null}<NarrationSpans line={line} /></span>
-          ))}
-        </span>
-      </div>
-
       <ChooseButton
         index={index}
         count={count}
@@ -364,5 +366,5 @@ export function QuestDock({ status, current, page, onPage, fold, onFold, index, 
         <span className="tq-icon tq-controls-help" aria-hidden="true" />
       </button>
     </div>
-  )
+  </>)
 }

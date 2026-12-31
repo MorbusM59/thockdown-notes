@@ -1,4 +1,5 @@
 import type { ButtonHTMLAttributes, ReactNode } from 'react'
+import { BlankButton } from './BlankButton'
 
 export type SectionSelectorEntry<Id extends string> = { id: Id; label: string; icon: string; disabled?: boolean }
 
@@ -26,6 +27,8 @@ export function SectionRow({ children }: { children: ReactNode }) {
  * every view's selector is the same row. A `SECTION_SELECTOR_GAP` in
  * `sections` is a cell drawn with `visibility: hidden`, holding its place in
  * the row. A `disabled` section is drawn greyed out and cannot be pressed.
+ * `trailing` is one button that is no section, in the row's last cell, the
+ * blanks before it.
  *
  * `buttonProps` adds to one section's button what only that section has (the
  * Notes view's Trash section is also emptied from its button).
@@ -36,12 +39,14 @@ export function SectionSelector<Id extends string>({
   onSelect,
   ariaLabel,
   buttonProps,
+  trailing,
 }: {
   sections: ReadonlyArray<SectionSelectorEntry<Id> | typeof SECTION_SELECTOR_GAP>
   selected: Id | null
   onSelect: (section: Id) => void
   ariaLabel: string
   buttonProps?: (section: Id) => ButtonHTMLAttributes<HTMLButtonElement> & { 'data-secondary-press'?: 'action' | 'none' } | undefined
+  trailing?: ReactNode
 }) {
   return (
     <div className="options-loadout-grid options-section-selector-grid" role="radiogroup" aria-label={ariaLabel}>
@@ -66,7 +71,8 @@ export function SectionSelector<Id extends string>({
           </button>
         )
       })}
-      <SectionRowBlanks filled={sections.length} />
+      <SectionRowBlanks filled={sections.length + (trailing ? 1 : 0)} />
+      {trailing}
     </div>
   )
 }
@@ -76,22 +82,9 @@ export function SectionRowBlanks({ filled, cells = SECTION_SELECTOR_CELLS }: { f
   return (
     <>
       {Array.from({ length: Math.max(0, cells - filled) }, (_, index) => (
-        <SectionRowBlank key={`blank-${index}`} />
+        <BlankButton key={`blank-${index}`} />
       ))}
     </>
-  )
-}
-
-/** One blank cell of a section row: drawn, not pressable (the fill after a row's last section). */
-function SectionRowBlank() {
-  return (
-    <button
-      type="button"
-      className="btn-icon options-chip options-loadout-btn is-blank"
-      disabled
-      aria-hidden="true"
-      tabIndex={-1}
-    />
   )
 }
 

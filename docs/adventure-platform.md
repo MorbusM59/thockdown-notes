@@ -206,14 +206,15 @@ it speaks to a host in, the menu-mode contract and its text markup, is
 `packages/interaction/escapeMenu/`. The phone app (`apps/soundscapes`) plays
 the SAME game as the desktop: `MobileQuest.tsx`
 draws the `EscapeMenuMode` that `useAdventureEscapeMenu` returns, which is
-what the desktop's ring draws, and knows no rule of its own. A hold of the
-dashboard's help button opens it.
+what the desktop's ring draws, and knows no rule of its own. A hold of
+Soundkeeper's help button, the last in the row under the tabs, opens it.
 
 - **The dock is the dashboard's dock.** Every control of `QuestDock.tsx` is
   placed by `packages/visualizer/soundkeeper/dockGrid.ts`, the one table the
   dashboard's dock is placed by, and drawn with its pieces
   (`dockPieces.tsx`), fold-outs included. `dockLayout.test.ts` compares the
-  two docks' boxes in every state. Play is the one difference: it is as wide
+  two docks' boxes in every state they share. Two places differ: the top row has
+  two buttons between its bars where the dashboard has one, and play is as wide
   as the dashboard's previous, play and next together. A place the game has no use for yet is
   drawn as a disabled button with the reserved icon (`fa-ban`), so what is
   free is visible. The placements are provisional: the author revises them.

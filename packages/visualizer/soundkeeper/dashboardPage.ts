@@ -10,7 +10,7 @@
  * (Back, another tab, help) is decided in MobileSoundscapeApp.tsx.
  *
  * Beside it, the dock's FOLDS, which change what the dock's bottom rows hold
- * and outlive a visit to another tab: the row given to the layouts or the
+ * and outlive a visit to another tab: the row given to the
  * soundstages in place of the full-height play button, and the PLAY PRESETS
  * that a hold of play puts in place of both bottom rows (playPresets.ts).
  */
@@ -18,8 +18,8 @@ import { closeSongTags } from '../library/songTagsEdit'
 
 export type DashboardPage = 'songs' | 'sets' | 'soundscapes' | 'timer' | 'outputs' | 'tags'
 
-/** What the half row under the play button holds: nothing (the play button is two rows tall), or a preset row. */
-export type DockBottom = 'playback' | 'layouts' | 'soundstages'
+/** What the half row under the play button holds: nothing (the play button is two rows tall), or the soundstages. */
+export type DockBottom = 'playback' | 'soundstages'
 
 export interface DockFolds {
   bottom: DockBottom
@@ -54,8 +54,8 @@ export function setDockFolds(change: Partial<DockFolds>): void {
   notify()
 }
 
-/** Gives the bottom row to `bottom`, or back to the play button when it already holds it. */
-export const toggleDockBottom = (bottom: Exclude<DockBottom, 'playback'>): void => setDockFolds({ bottom: folds.bottom === bottom ? 'playback' : bottom })
+/** Gives the bottom row to the soundstages, or back to the play button when they already hold it. */
+export const toggleDockStages = (): void => setDockFolds({ bottom: folds.bottom === 'soundstages' ? 'playback' : 'soundstages' })
 
 export function subscribeDashboardPage(listener: () => void): () => void {
   listeners.add(listener)

@@ -44,7 +44,8 @@ export const nativeSoundscape = new Proxy({}, { get: (_, name) => (name === 'the
   await settle(800)
 
   const pages = [
-    ...['Songs', 'Soundscapes', 'Soundstages', 'Schedules', 'Visualization'].map((name) => [name, async () => { await tab('Soundkeeper').tap(); await tab(name).tap() }, () => isOn(name)]),
+    ...['Songs', 'Soundscapes', 'Soundstages', 'Visualization'].map((name) => [name, async () => { await tab('Soundkeeper').tap(); await tab(name).tap() }, () => isOn(name)]),
+    ['Schedules', async () => { await tab('Soundkeeper').tap(); await button('Schedule off').tap() }, () => isUp(button('New schedule entry'))],
     ...['Notes', 'Library', 'Layouts', 'Keyboard', 'Options'].map((name) => [name, () => tab(name).tap(), () => pressed(name)]),
   ]
   for (const [name, open, isShown] of pages) {

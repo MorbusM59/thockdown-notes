@@ -330,8 +330,9 @@
   font-size:    var(--section-row-glyph);
 }
 
-/* A section with nothing to show (the Notes view's External with no note open from a file), or a blank cell. */
-.sidebar-section-row .options-loadout-btn:disabled {
+/* A section with nothing to show (the Notes view's External with no note open from a file), or a blank (BlankButton.tsx), in a row or a dock. */
+.sidebar-section-row .options-loadout-btn:disabled,
+.options-loadout-btn.is-blank {
   opacity: 0.35;
   cursor:  default;
 }

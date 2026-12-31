@@ -8483,7 +8483,6 @@ function App() {
                             onTimerToggle={() => setTimer((current) => ({ ...current, enabled: !current.enabled }))}
                             stageChoices={dashboardStageChoices}
                             playPresets={dashboardPlayPresetRow}
-                            visualizer={{ active: isVisualizerMode, onToggle: toggleVisualizerMode }}
                             onOpenPool={openPoolAtSong}
                             timeLeftMs={timeLeftMs >= 0 ? timeLeftMs : null}
                             soundscape={soundscapePreferences.enabled ? 'playing' : 'stopped'}

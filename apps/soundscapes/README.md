@@ -341,9 +341,12 @@ chosen (`mobileTabList.ts`; both are the desktop sidebar's, `sidebarFrame.css`).
 What is shown is always one page, stored as such; its primary tab follows from
 it. A primary tab without sections has a blank row.
 
-- **Soundkeeper**: the desktop's sections (`SOUNDKEEPER_TABS`), opening on the
-  Dashboard. The dashboard dock's schedule button, a hold on its soundstage
-  button and its cogwheel lead to Schedules, Soundstages and Options.
+- **Soundkeeper**: the desktop's sections (`SOUNDKEEPER_TABS`) but the schedules,
+  opening on the Dashboard, and the info button in the row's last cell (a tap
+  explains the section shown, a hold opens ThockQuest). The dashboard dock's
+  schedule button leads to the schedules, a page of Soundkeeper without a place in
+  the row, and a hold on its soundstage button to Soundstages. In a bar at the top of
+  that dock stands how the pool was built. The dock's blanks are places kept free.
 - **Visualizer** starts the visualizer; it has no page. Its settings are
   Soundkeeper's Visualization section.
 - **Notes**, for writing: the list of notes, or the open one. A note opens in the

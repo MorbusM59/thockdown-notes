@@ -17,7 +17,7 @@ import { fileURLToPath } from 'node:url'
  * checks two properties no legitimate layout change can break:
  *
  * - every control lies inside its dock and no two controls overlap, in every
- *   state the dock can be in (the phone's layout and soundstage folds, both
+ *   state the dock can be in (the phone's soundstage fold, both
  *   apps' play presets, the phone's info dock);
  * - every `soundkeeper-*` class on a drawn element is matched by some rule in
  *   the page's stylesheets, so a rule deleted from under its markup fails here
@@ -26,8 +26,10 @@ import { fileURLToPath } from 'node:url'
 
 const ROOT = fileURLToPath(new URL('../../..', import.meta.url))
 const DOCK = '.soundkeeper-dashboard-dock'
+/** The dock with the phone's bar above its grid. */
+const WHOLE_DOCK = `.sidebar-plain-dock:has(> ${DOCK})`
 /** The dock's controls: what is pressed or dragged, and the text cells between them. */
-const CONTROLS = `${DOCK} button, ${DOCK} .soundkeeper-dock-slider, ${DOCK} .options-curve-cell, ${DOCK} .soundkeeper-info-text`
+const CONTROLS = ['button', '.soundkeeper-dock-slider', '.options-curve-cell', '.soundkeeper-info-text'].map((control) => `${WHOLE_DOCK} ${control}`).join()
 
 interface Box { name: string, x: number, y: number, w: number, h: number }
 
@@ -74,8 +76,11 @@ async function boxes(page: Page): Promise<{ dock: Box, controls: Box[] }> {
       .filter((element, _index, all) => !all.some((other) => other !== element && other.contains(element)))
       .filter((element) => element.getBoundingClientRect().width > 0)
       .map(box)
-    return { dock: box(dock), controls }
-  }, { dockSelector: DOCK, controlSelector: CONTROLS })
+    const { paddingLeft, paddingTop } = getComputedStyle(dock)
+    const [left, top] = [parseFloat(paddingLeft), parseFloat(paddingTop)]
+    const outer = box(dock)
+    return { dock: { ...outer, x: outer.x + left, y: outer.y + top, w: outer.w - left, h: outer.h - top }, controls }
+  }, { dockSelector: WHOLE_DOCK, controlSelector: CONTROLS })
 }
 
 function layoutFaults({ dock, controls }: { dock: Box, controls: Box[] }): string[] {
@@ -120,7 +125,7 @@ async function unstyledClasses(page: Page): Promise<string[]> {
       }
     }
     return [...missing].sort()
-  }, DOCK)
+  }, WHOLE_DOCK)
 }
 
 async function expectSound(page: Page, state: string): Promise<void> {
@@ -253,12 +258,10 @@ describe('the dashboard dock as drawn', () => {
     const dock = page.locator(DOCK).first()
     await expectSound(page, 'phone dashboard')
 
-    for (const fold of ['Layout', 'Soundstage']) {
-      const toggle = dock.locator(`button[aria-label^="${fold}"]`)
-      await toggle.click()
-      await expectSound(page, `phone ${fold.toLowerCase()} row open`)
-      await toggle.click()
-    }
+    const stages = dock.locator('button[aria-label^="Soundstage"]')
+    await stages.click()
+    await expectSound(page, 'phone soundstage row open')
+    await stages.click()
 
     // A hold of play opens the presets in place of the bottom rows.
     const play = dock.locator('button[aria-label*="play presets"]')
@@ -279,10 +282,11 @@ describe('the dashboard dock as drawn', () => {
     await help.tap()
     await page.locator('button[aria-label="Close help"]').tap()
 
-    /** Where every control stands, whatever it is: the geometry alone. */
+    /** Where every control below row 1 stands, whatever it is: the geometry alone. Row 1 is each dock's own. */
     const geometry = async () => {
       const { controls } = await boxes(page)
-      return controls.map(({ x, y, w, h }) => [x, y, w, h].map(Math.round).join(' ')).sort()
+      const rowOne = Math.min(...controls.filter(({ name }) => name.includes('soundkeeper-dock-slider')).map(({ y }) => y))
+      return controls.filter(({ y }) => Math.abs(y - rowOne) > 1).map(({ x, y, w, h }) => [x, y, w, h].map(Math.round).join(' ')).sort()
     }
     /** Holds a control until `shown` is up, with the finger down past the threshold as a reader's is. */
     const hold = async (target: string, shown: string) => {
@@ -292,7 +296,7 @@ describe('the dashboard dock as drawn', () => {
       await page.mouse.up()
     }
     /** The dock's states, each reached by the control that opens it and left by the one that closes it. */
-    const statesOf = async (dock: string, names: { lead: string, trail: string, lower: string, upper: string }) => {
+    const statesOf = async (dock: string, names: { lead: string, trail: string, lower?: string, upper: string }) => {
       const states: Record<string, string[]> = {}
       const record = async (state: string) => {
         states[state] = await geometry()
@@ -306,15 +310,17 @@ describe('the dashboard dock as drawn', () => {
       await toggle(names.trail)
       await record('middle: three choices')
       await page.locator(`${dock} button.is-active`).last().tap()
-      await toggle(names.lower)
-      await record('row 7 from the left toggle')
-      await toggle(names.lower)
+      if (names.lower) {
+        await toggle(names.lower)
+        await record('last row from the left toggle')
+        await toggle(names.lower)
+      }
       await toggle(names.upper)
-      await record('row 7 from the right toggle')
+      await record('last row from the right toggle')
       await toggle(names.upper)
       return states
     }
-    const dashboard = await statesOf(DOCK, { lead: 'Filter', trail: 'Choose play order', lower: 'Layout', upper: 'Soundstage' })
+    const dashboard = await statesOf(DOCK, { lead: 'Filter', trail: 'Choose play order', upper: 'Soundstage' })
 
     const enter = () => hold('button[aria-label="Help"]', '.quest-dock')
     await enter()
@@ -322,9 +328,8 @@ describe('the dashboard dock as drawn', () => {
     await confirm.tap()
     const quest = await statesOf('.quest-dock', { lead: 'Armor', trail: 'Tier', lower: 'Stats', upper: 'Auto play limit' })
     // The one difference: ThockQuest's play fills previous's, play's and next's places.
-    expect(Object.keys(quest)).toEqual(Object.keys(dashboard))
-    for (const [state, own] of Object.entries(quest)) {
-      const theirs = dashboard[state]!
+    for (const [state, theirs] of Object.entries(dashboard)) {
+      const own = quest[state]!
       const steps = theirs.filter((box) => !own.includes(box)).map((box) => box.split(' ').map(Number)).sort((a, b) => a[0]! - b[0]!)
       const play = own.filter((box) => !theirs.includes(box)).map((box) => box.split(' ').map(Number))
       expect({ state, steps: steps.length, play: play.length }).toEqual({ state, steps: 3, play: 1 })

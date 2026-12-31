@@ -4,6 +4,7 @@
  * phone (apps/soundscapes/src/QuestDock.tsx). Styles: soundkeeper.css.
  */
 import { type CSSProperties, type ReactNode, useEffect, useRef } from 'react'
+import { SectionRow } from '@thockdown/interaction/SectionSelector'
 
 export const CHIP = 'btn-icon options-chip options-loadout-btn'
 
@@ -47,8 +48,13 @@ export function DockTitle({ title, detail, style, onTap }: { title: string; deta
   )
 }
 
+/** The dock's BAR on the phone: one line of text (`.soundkeeper-dock-line`) in a section row's frame, above the dock's grid. */
+export function DockBar({ children }: { children: ReactNode }) {
+  return <div className="soundkeeper-dock-bar"><SectionRow>{children}</SectionRow></div>
+}
+
 /**
- * The row a HOLD of play puts in place of rows 6 and 7 (`holdChoice`), up
+ * The row a HOLD of play puts in place of the bottom rows (`holdChoice`), up
  * from the moment the hold completes until its host takes it down. A press
  * anywhere outside it closes it (the press still does what it does). It is
  * mounted while the finger that opened it is still down, so the click that

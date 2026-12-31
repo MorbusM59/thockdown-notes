@@ -108,7 +108,7 @@
 }
 
 /* What a choice does is one line, cut where the row ends. */
-.quest-dock .escape-menu-narration-text { white-space: pre; }
+.soundkeeper-dock-line .escape-menu-narration-text { white-space: pre; }
 
 /* The level on the scrollbar's track (QuestTrack.tsx), climbed from the
    bottom: a cell per stop between the track's end gaps, the thumb filling the current one's height
