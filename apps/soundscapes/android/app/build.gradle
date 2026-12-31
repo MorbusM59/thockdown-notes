@@ -138,6 +138,9 @@ dependencies {
     // Runs the soundscape renderer outside the WebView (SoundscapeRenderer).
     implementation "androidx.javascriptengine:javascriptengine:1.0.0-rc01"
 
+    // The app's own SQLite, for the note database (NoteDatabase).
+    implementation "androidx.sqlite:sqlite-bundled:2.7.1"
+
     testImplementation "junit:junit:$junitVersion"
     // A real org.json for unit tests (android.jar's is a stub): ScheduleConformanceTest reads the shared cases with it.
     testImplementation "org.json:json:20260814"
