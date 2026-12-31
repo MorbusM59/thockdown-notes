@@ -212,6 +212,28 @@ await runPhoneNotesCheck(5397, async ({ page, check, settle, shot, button, start
   await type('ab')
   await settle(500)
   await is('and stops with the lift', 'ab')
+  // A mouse, unlike a finger, may be let go beside the element it pressed.
+  await clear()
+  await type('one two three four five six')
+  const backspace = await middle('Backspace')
+  await page.mouse.move(backspace.x, backspace.y)
+  await page.mouse.down()
+  await page.mouse.move(150, before.y + 30)
+  await page.mouse.up()
+  await settle(900)
+  await is('and with a mouse let go beside the keyboard', 'one two three four five si')
+
+  await clear()
+  const [e, o] = [await middle('e'), await middle('o')]
+  await thumb('pointerdown', 1, e)
+  await thumb('pointermove', 1, await slid('e', 'center', 50))
+  await thumb('pointerdown', 2, o)
+  await thumb('pointermove', 2, await slid('o', 'center', 24))
+  await thumb('pointerup', 1, await slid('e', 'center', 50))
+  await thumb('pointerup', 2, await slid('o', 'center', 24))
+  await slide('e', 'down')
+  await slide('o', 'down')
+  await is('two thumbs may each pick an accent at once', 'èöèö')
 
   await clear()
   await tap('Numbers and symbols')
