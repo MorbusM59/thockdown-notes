@@ -34,6 +34,7 @@ export function VisualizerFontControls({ font, onChange, defaultSizePx }: {
           step: VISUALIZER_FONT_SIZE_PX.step,
           value: font.sizePx,
           trackLabel: 'size',
+          description: 'How large the letters are.',
           ariaLabel: 'Visualizer font size',
           defaultValue: defaultSizePx,
           onCommit: (value) => onChange({ ...font, sizePx: clampVisualizerFontSizePx(value) }),

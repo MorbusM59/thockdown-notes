@@ -612,7 +612,7 @@ contents lead to their sections. ThockQuest keeps a help page of its own.
 **The info bar** (`packages/visualizer/soundkeeper/InfoBar.tsx`) is on top of
 the dock of every section of Soundkeeper but the Dashboard, whose bar says how the pool
 was built. It says what the control touched last is, from the tooltip the
-control carries; it holds text only, over its whole width. It has two
+control carries, without its name and value; it holds text only, over its whole width. It has two
 lines: a control whose desktop tooltip is longer gets a `description`
 (`tooltipContent.ts`).
 

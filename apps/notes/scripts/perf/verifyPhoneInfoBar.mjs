@@ -57,7 +57,8 @@ await runPhoneNotesCheck(5424, async ({ page, check, settle, shot, button, tab, 
   const box = await slider.boundingBox()
   await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2)
   await settle(300)
-  check('a touched slider leads with its name and value', /^[\w ]+: \S/.test(await bar.textContent()), await bar.textContent())
+  const said = await bar.textContent()
+  check('a touched slider is explained without its name and value', said === 'Whole soundscape. Too high: loud moments duck the rest.', said)
   await shot('info-slider')
   const [row, text] = [await page.locator('.soundkeeper-dock-bar > *').boundingBox(), await bar.boundingBox()]
   check('it spans the bar', row.width - text.width < 20, `${text.width} of ${row.width}`)

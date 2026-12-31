@@ -264,11 +264,6 @@
   overflow:           hidden;
 }
 
-.soundkeeper-info-text strong {
-  font-weight: inherit;
-  color:       var(--color-text-base);
-}
-
 /* The audio outputs (OutputPicker.tsx), the dashboard's page: six columns
    of the panel's cells, the outputs' rows placed by the component; the
    name is a text button whose name wraps onto a second line before it is

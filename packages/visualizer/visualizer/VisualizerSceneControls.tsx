@@ -197,6 +197,7 @@ export function VisualizerSceneControls({ visualizer, setVisualizer, uiMode, fol
                 value={visualizer.immersive.swayReturn}
                 trackLabel="return"
                 tooltipLabel="Push return (%)"
+                description="How much of a push slides back."
                 ariaLabel="Immersive: share of each push the glaze slides back, percent"
                 defaultValue={visualizerDefaults.immersive.swayReturn}
                 formatValue={(value) => String(Math.round(value * 100))}

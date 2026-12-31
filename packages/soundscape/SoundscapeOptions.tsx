@@ -202,7 +202,7 @@ const unit = (key: string, track: string, tooltip: string, format: (value: numbe
   { key, track, tooltip, description, min: 0, max: 1, format }
 )
 
-const VOLUME = unit('volume', 'vol', 'Volume; scroll the channel button to adjust', formatVolume, 'This layer only.')
+const VOLUME = unit('volume', 'vol', 'Volume; scroll the channel button to adjust', formatVolume, 'How loud this layer is.')
 const DISTANCE = unit('distance', 'distance', 'Near and distinct to far, darker and diffuse in the space', (value) => formatAmount(value, 'Near', 'Far'), 'Far: quieter, darker, more room.')
 const PAN: ControlSpec = { key: 'pan', track: 'pan', tooltip: 'Where it is; toward a side it also narrows onto that side', description: 'Left to right. Off-center narrows it.', min: -1, max: 1, format: formatPan }
 const WEATHER = unit('weather', 'weather', 'How closely it follows the weather\'s gusts', (value) => formatAmount(value, 'Ignores', 'Fully'), 'Swells with gusts, fades in lulls.')

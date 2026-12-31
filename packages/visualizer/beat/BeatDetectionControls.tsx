@@ -131,6 +131,7 @@ export function BeatSignalControls({ visualizer, setVisualizer }: {
                   value={trackers[key].contrast}
                   trackLabel="contrast"
                   tooltipLabel="Hit threshold"
+                  description="How strong a beat must be to show."
                   ariaLabel={`${label}: contrast`}
                   defaultValue={DEFAULT_VISUALIZER_TRACKERS[key].contrast}
                   onCommit={(value) => setTracker(key, 'contrast', value)}
