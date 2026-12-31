@@ -490,6 +490,7 @@ export const setNoteTrashed = (id: string, trashed: boolean): Promise<void> =>
 /** Deletes a note for good, with its undo steps. */
 export const deleteNote = (id: string): Promise<void> => changing('Not deleted', async () => {
   await notesDatabase.remove(id)
+  unsaved.delete(id)
   forgetPlaces([id])
 })
 
@@ -532,36 +533,50 @@ export const readStoredUndo = (id: string): { text: string; steps: StoredUndoSte
 let saveTimer = 0
 /** Texts the database did not take, by note: tried again until it does. */
 const unsaved = new Map<string, string>()
+let saves = 0
+/** Of each note being saved, the save asked for last: one before it that fails has nothing left to say. */
+const latestSaves = new Map<string, number>()
 
 /**
  * The open note is saved as it is now, unless it is. What is to be saved is
  * handed to the worker before this returns, since a page in the background may
  * not go on.
  */
-export function saveOpenNote(): void {
-  if (saveTimer === 0 || !read) return
+function saveOpenNote(): void {
+  if (!read) return
+  const { id } = read
+  if (saveTimer === 0 && !unsaved.has(id)) return
   window.clearTimeout(saveTimer)
   saveTimer = 0
-  const { id } = read
   save(id, text, undoKeeper?.takeChange(id) ?? null)
 }
 
 function save(id: string, edited: string, undo: UndoStepsChange | null): void {
   unsaved.delete(id)
+  saves += 1
+  const ticket = saves
+  latestSaves.set(id, ticket)
+  const isLatest = () => latestSaves.get(id) === ticket && latestSaves.delete(id)
   notesDatabase.save(id, edited, undo).then(
-    (stepsCount) => { if (!stepsCount) undoKeeper?.startOver(id) },
+    (stepsCount) => {
+      isLatest()
+      if (!stepsCount) undoKeeper?.startOver(id)
+    },
     (error: unknown) => {
-      // One saved since then is newer.
-      if (!unsaved.has(id)) unsaved.set(id, edited)
       undoKeeper?.startOver(id)
       reportActionFailure('Note not saved', error)
+      // A newer text is on its way, and must not be followed by this one.
+      if (!isLatest()) return
+      unsaved.set(id, edited)
       publish({ notice: 'The note could not be saved. It is kept while the app is open, and saved again when you edit or open a note.' })
     },
   )
 }
 
-function saveUnsaved(): void {
-  for (const [id, edited] of [...unsaved]) if (id !== read?.id) save(id, edited, null)
+/** Everything not saved yet, of the open note and of others: when a note or the app is left. */
+export function saveUnsaved(): void {
+  saveOpenNote()
+  for (const [id, edited] of [...unsaved]) save(id, edited, null)
 }
 
 // ---- Opening ----
@@ -748,9 +763,9 @@ export function closeNote(): void {
   if (state.shelf === 'notes') refreshList()
 }
 
-/** The open file is read again: on the app's return, and for the note the app was closed in. */
+/** The open file is read again: on the app's return, and for the note the app was closed in or could not read. */
 export function reloadOpenNote(): void {
-  if (state.open) void loadOpenNote(state.open.status !== 'loading')
+  if (state.open) void loadOpenNote(state.open.status === 'ready')
 }
 
 // ---- Places and font ----

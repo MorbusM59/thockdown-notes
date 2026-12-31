@@ -383,7 +383,9 @@ the common operations to their number of calls.
   no other name. Without archive, timeline and snapshots, on purpose (Joe, 2026-12-31): the
   filter takes the archive's place, and lasting undo the timeline's.
 - SAVING: 350 ms after an edit, as on the desktop, and when the note or the app is left. A
-  text the database did not take is kept while the app runs and tried again.
+  text the database did not take is kept while the app runs and tried again, when the app or
+  the note is left at the latest. `noteLoss.test.ts` edits, refuses writes and closes the app at
+  random, and holds that no text is lost and undo only ever leads to texts the note had.
 - UNDO OUTLIVES THE APP (`noteUndo.ts`, over `packages/notes/editor/UndoHistoryScope.ts`'s
   `LastingUndo`): at least 1,000 steps a note, 1 MB of them stored, written with the text in one
   transaction and only the new ones. Steps are places in the text they were made in, so

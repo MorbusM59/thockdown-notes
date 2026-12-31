@@ -88,14 +88,16 @@ export class NoteIndex {
 
 /** The line the first word that is not in the title was met in, null when all are; undefined for a note the filter keeps out. */
 function lineMet(entry: Entry, { words, tags }: NoteFilter): string | null | undefined {
-  if (!tags.every((wanted) => entry.tags.some((tag) => tag.toLowerCase().startsWith(wanted)))) return undefined
+  // Being in the trash is a tag every note there has, so it tells none of them apart.
+  const own = entry.tags.filter((tag) => tag !== 'deleted')
+  if (!tags.every((wanted) => own.some((tag) => tag.toLowerCase().startsWith(wanted)))) return undefined
   if (words.length === 0) return null
   const title = entry.title.toLowerCase()
   const text = entry.lowered ??= entry.text.toLowerCase()
   let at = -1
   for (const word of words) {
     const found = title.includes(word) ? -1 : text.indexOf(word)
-    if (found < 0 && !title.includes(word) && !entry.tags.some((tag) => tag.toLowerCase().includes(word))) return undefined
+    if (found < 0 && !title.includes(word) && !own.some((tag) => tag.toLowerCase().includes(word))) return undefined
     if (at < 0) at = found
   }
   return at < 0 ? null : lineAt(entry.text, text, at)

@@ -93,7 +93,7 @@ import { KeyboardDock } from './thumbKeyboard/KeyboardDock'
 import { KeyboardSettings } from './thumbKeyboard/KeyboardSettings'
 import { NotesList, NotesListDock } from './NotesList'
 import { EditorDock, LibraryDock, LibraryList, NoteContents, NotesHelp, ReaderDock, type NoteDockProps } from './NotesTab'
-import { hasChapters, keepNoteView, leaveNote, refreshNotes, reloadOpenNote, saveOpenNote, setKeyboardShown, setSpeedReading, showShelf, useNotes } from './noteStore'
+import { hasChapters, keepNoteView, leaveNote, refreshNotes, reloadOpenNote, saveUnsaved, setKeyboardShown, setSpeedReading, showShelf, useNotes } from './noteStore'
 import { useInfoTarget } from '@thockdown/visualizer/soundkeeper/infoTarget'
 import { DashboardDock, type PlayPresetRow, DashboardSets, DashboardSoundscapes, DockInfoRow, CountdownDock } from '@thockdown/visualizer/soundkeeper/Dashboard'
 import type { DockChoice } from '@thockdown/visualizer/soundkeeper/dockPieces'
@@ -368,9 +368,9 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
     document.addEventListener('visibilitychange', readAgain)
     return () => document.removeEventListener('visibilitychange', readAgain)
   }, [notesShown])
-  // The app is left: an edited note is saved, whatever tab shows.
+  // The app is left: whatever is not saved yet is, whatever tab shows.
   useEffect(() => {
-    const onHidden = () => { if (document.visibilityState === 'hidden') saveOpenNote() }
+    const onHidden = () => { if (document.visibilityState === 'hidden') saveUnsaved() }
     document.addEventListener('visibilitychange', onHidden)
     return () => document.removeEventListener('visibilitychange', onHidden)
   }, [])

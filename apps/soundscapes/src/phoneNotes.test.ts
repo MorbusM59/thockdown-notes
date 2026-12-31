@@ -81,6 +81,16 @@ describe('the phone\'s notes', () => {
     expect(notes.read(id)?.steps).toEqual(none)
   })
 
+  it('add no steps to those of an equal text from before', () => {
+    const { notes } = start(':memory:')
+    const [id] = notes.create([''])
+    notes.save(id, 'a', { done: { from: 0, keptTo: 0, steps: ['x', 'y'] }, undone: null })
+    // Back to the same text by another way, whose steps are not told.
+    notes.save(id, 'a', null)
+    notes.save(id, 'ab', { done: { from: 0, keptTo: 2, steps: ['z'] }, undone: null })
+    expect(notes.read(id)?.steps.done.steps).toEqual(['z'])
+  })
+
   it('go to the trash and back, and for good', () => {
     const { notes } = start(':memory:')
     const [a, b] = notes.create(['a', 'b'])
@@ -93,6 +103,34 @@ describe('the phone\'s notes', () => {
     notes.remove(a)
     expect(notes.list('', false).map(({ id }) => id)).toEqual([b])
     expect(notes.read(a)).toBeNull()
+  })
+
+  it('are listed as a fresh look at the database has them, whatever was done, refused or not', () => {
+    for (let seed = 1; seed <= 20; seed += 1) {
+      let random = seed * 7919
+      const below = (limit: number) => { random = (random * 48271) % 2147483647; return random % limit }
+      const file = path.join(folder(), 'notes.db')
+      const { notes, asked, close } = start(file)
+      let ids = notes.create(['# red one', 'blue\nred', 'three'])
+      for (let act = 0; act < 40; act += 1) {
+        const id = ids[below(ids.length)]
+        const kind = below(6)
+        asked.failOn = below(4) === 0 ? ['note_content', 'note_tags', 'COMMIT', 'SELECT'][below(4)] : ''
+        try {
+          if (kind === 0) ids = [...ids, ...notes.create([`# new ${act}`])]
+          else if (kind === 1 && ids.length > 1) { notes.remove(id); ids = ids.filter((one) => one !== id) }
+          else if (kind < 4) notes.setTrashed(id, kind === 2)
+          else if (kind === 4) notes.save(id, `${['red', 'blue'][below(2)]} ${act}`, null)
+          else notes.list('red', false)
+        } catch { /* refused */ }
+        asked.failOn = ''
+      }
+      const listed = ['', 'red', 'blue 1'].flatMap((query) => [notes.list(query, false), notes.list(query, true)])
+      close()
+      const again = start(file).notes
+      expect(['', 'red', 'blue 1'].flatMap((query) => [again.list(query, false), again.list(query, true)]), `seed ${seed}`).toEqual(listed)
+      expect(new Set([...listed[0], ...listed[1]].map(({ id }) => id)), `seed ${seed}`).toEqual(new Set(ids))
+    }
   })
 
   it('ask the database little', () => {
