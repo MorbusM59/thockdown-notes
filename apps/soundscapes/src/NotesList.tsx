@@ -108,7 +108,7 @@ const NoteRow = memo(function NoteRow({ note, twoRows, inTrash, onOpen }: { note
         onClick={onOpen && !inTrash ? () => onOpen(id) : undefined}
       >
         <span className="options-music-song-title">{title}</span>
-        {twoRows ? <span className="options-music-song-facts"><span className="options-music-song-likes mobile-note-folder">{line ?? '\u00a0'}</span></span> : null}
+        {twoRows ? <span className="mobile-note-detail"><span className="mobile-note-folder">{line ?? '\u00a0'}</span></span> : null}
       </div>
       {inTrash ? <DockButton className="mobile-note-restore" label={`Restore ${title}`} icon="fa-rotate-left" onTap={() => { void setNoteTrashed(id, false) }} /> : null}
       <TapHoldButton

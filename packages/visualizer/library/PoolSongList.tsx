@@ -38,9 +38,7 @@ import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useStat
 import { readNowPlaying, subscribeNowPlaying } from '@thockdown/visualizer/sound/nowPlaying'
 import { playFromPoolList, poolFromPlaying, readPoolQueue, subscribePoolQueue } from '@thockdown/visualizer/shared/poolQueue'
 import { songListTitleText, type ListedSong } from '@thockdown/visualizer/shared/audioPlayer'
-import { SongLikes } from '@thockdown/visualizer/library/MusicLibraryPanel'
-import { songCardHoldProps } from './songTagsEdit'
-import { formatSongDuration } from '@thockdown/visualizer/library/songDuration'
+import { SongCard } from './SongCard'
 import { poolListEntryAt, poolListSlotWindow, poolListWindow } from './poolListWindow'
 import { flushSync } from 'react-dom'
 import { scrollToNonQuantizedSmooth } from '@thockdown/interaction/NonQuantizedSmoothScroll'
@@ -139,15 +137,7 @@ export const PoolSlice = memo(function PoolSlice({ song, playing, kind, afterGro
               </div>
             ) : null}
             <div className="options-curve-rows">
-              <div className="options-curve-row options-music-song-row is-two-row">
-                <div role="button" className={`options-curve-cell options-curve-display options-music-set-name ui-btn${playing ? ' is-active' : ''}`} {...songCardHoldProps(song.id)}>
-                  <span className="options-music-song-title">{title}</span>
-                  <span className="options-music-song-facts">
-                    <SongLikes likes={song.likes} />
-                    {song.durationSec > 0 ? <span className="options-music-song-duration">{formatSongDuration(song.durationSec)}</span> : null}
-                  </span>
-                </div>
-              </div>
+              <SongCard song={song} looksPressable playing={playing} />
             </div>
           </div>
         </div>

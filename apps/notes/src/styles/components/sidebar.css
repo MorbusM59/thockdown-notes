@@ -671,13 +671,6 @@
   font-size: 65cqmin;
 }
 
-/* The pool list's two-row song card (library.css's .is-two-row: title, then
-   likes and duration) at two of the sidebar's entry heights: the phone's
-   card is a finger tall (mobile.css), the sidebar's single entry is not. */
-.notes-sidebar .options-music-song-row.is-two-row {
-  --entry-height: calc(2 * var(--canonical-scroll-thickness));
-}
-
 /* The view bar's cells stand a regular gap apart. */
 .notes-sidebar .view-toggle {
   gap: var(--spacing-regular);

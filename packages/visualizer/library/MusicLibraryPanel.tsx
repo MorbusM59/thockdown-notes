@@ -1,9 +1,8 @@
-import { songCardHoldProps } from './songTagsEdit'
-import { memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from 'react'
 import { TextButton } from '@thockdown/interaction/TextButton'
 import { AccordionCount, AccordionDivider, AccordionGroup, AccordionSection } from '@thockdown/interaction/AccordionSection'
 import { OptionsFixedSection } from '@thockdown/interaction/OptionsFixedSection'
-import { songListTitleText, type MusicSet, type ListedSong, type PlaylistSlot } from '@thockdown/visualizer/shared/audioPlayer'
+import { type MusicSet, type ListedSong, type PlaylistSlot } from '@thockdown/visualizer/shared/audioPlayer'
 import {
   groupMusicSetList, musicSetSongs, type MusicSetListGrouping, type MusicSetSongs,
 } from '@thockdown/visualizer/shared/musicSetList'
@@ -20,7 +19,7 @@ import { publishMusicAddNotice, readMusicAddNotice, readMusicIndexing, subscribe
 import { useSelectorReorder } from '@thockdown/interaction/useSelectorReorder'
 import { MUSIC_SET_DROP_NEW_ATTRIBUTE, MUSIC_SET_DROP_SLOT_ATTRIBUTE, readMusicLibrarySlot, selectMusicLibrarySet, subscribeMusicLibrarySlot } from './musicLibraryView'
 import { musicLibraryReads } from '@thockdown/visualizer/shared/musicLibraryReads'
-import { formatSongDuration } from './songDuration'
+import { SongCard } from './SongCard'
 import { useSongListCurtain } from './useSongListCurtain'
 import { RowWindowProvider, WindowedRows } from './windowedRows'
 import { useRowWindowDriver } from './rowWindow'
@@ -174,7 +173,7 @@ function SelectorSection({ heading, children }: { heading: SelectorHeading; chil
     : <div className="preset-section">{children}</div>
 }
 
-export function MusicLibraryPanel({ onPreview, scrollerRef, grouping, filter, editsOnTap = false, showLikes = false, selectorHeading = null }: {
+export function MusicLibraryPanel({ onPreview, scrollerRef, grouping, filter, editsOnTap = false, selectorHeading = null }: {
   onPreview: (song: ListedSong) => void
   /** The box the list scrolls in (the sidebar frame's content), which its curtain covers on a long journey (useSongListCurtain.ts). */
   scrollerRef: RefObject<HTMLElement | null>
@@ -182,12 +181,6 @@ export function MusicLibraryPanel({ onPreview, scrollerRef, grouping, filter, ed
   filter: string
   /** A tap on a set's button opens it for editing, and the pool is left to another view (the phone's dashboard). */
   editsOnTap?: boolean
-  /**
-   * Each song's card in two rows, the title above and below it how much the
-   * song is liked (`SongLikes`) and its duration (the phone, whose cards are
-   * tall enough for two).
-   */
-  showLikes?: boolean
   selectorHeading?: SelectorHeading
 }) {
   const set = useOpenMusicSet()
@@ -202,10 +195,10 @@ export function MusicLibraryPanel({ onPreview, scrollerRef, grouping, filter, ed
       </div>
     )
   }
-  return <MusicLibrarySet onPreview={onPreview} scrollerRef={scrollerRef} set={set} grouping={grouping} filter={filter} editsOnTap={editsOnTap} showLikes={showLikes} selectorHeading={selectorHeading} />
+  return <MusicLibrarySet onPreview={onPreview} scrollerRef={scrollerRef} set={set} grouping={grouping} filter={filter} editsOnTap={editsOnTap} selectorHeading={selectorHeading} />
 }
 
-function MusicLibrarySet({ onPreview, scrollerRef, set, grouping, filter, editsOnTap, showLikes, selectorHeading }: { onPreview: (song: ListedSong) => void; scrollerRef: RefObject<HTMLElement | null>; set: MusicSet; grouping: MusicSetListGrouping; filter: string; editsOnTap: boolean; showLikes: boolean; selectorHeading: SelectorHeading }) {
+function MusicLibrarySet({ onPreview, scrollerRef, set, grouping, filter, editsOnTap, selectorHeading }: { onPreview: (song: ListedSong) => void; scrollerRef: RefObject<HTMLElement | null>; set: MusicSet; grouping: MusicSetListGrouping; filter: string; editsOnTap: boolean; selectorHeading: SelectorHeading }) {
   const { slot, name } = set
   const loaded = useSetSongs(slot, useNowPlaying((now) => now.pool?.counts[slot]))
   const shownSlot = loaded?.slot ?? slot
@@ -231,7 +224,7 @@ function MusicLibrarySet({ onPreview, scrollerRef, set, grouping, filter, editsO
       <div className="options-divider windowed-rows-probe" aria-hidden="true">
         <div className="options-curve-rows">
           <div ref={probeRef} className="options-curve-row-probe">
-            <SongCard song={PROBE_SONG} setName={name} showLikes={showLikes} onPlay={undefined} onRemove={undefined} />
+            <SongCard song={PROBE_SONG} inert />
           </div>
         </div>
       </div>
@@ -276,7 +269,7 @@ function MusicLibrarySet({ onPreview, scrollerRef, set, grouping, filter, editsO
                 <div className="options-curve-rows">
                   <WindowedRows
                     count={divider.songs.length}
-                    renderRow={(index) => <SongCard song={divider.songs[index]} setName={name} showLikes={showLikes} onPlay={onPreview} onRemove={removeSong} />}
+                    renderRow={(index) => <SongCard song={divider.songs[index]} tooltip={divider.songs[index].filePath} removeLabel={name} onPlay={onPreview} onRemove={removeSong} />}
                   />
                 </div>
               </AccordionDivider>
@@ -292,61 +285,6 @@ function MusicLibrarySet({ onPreview, scrollerRef, set, grouping, filter, editsO
 
 /** A song standing in for every card while the pitch is measured: as tall as any card, being one. */
 const PROBE_SONG: ListedSong = { id: -1, filePath: '', due: 0, likes: 1, title: 'Probe', artist: '', album: '', durationSec: 1 }
-
-/**
- * One song's card: a click plays the song, a hold shows its Thockdown Tags
- * (songTagsEdit.ts), and on hover its remove action takes the end of the row. One cell, as an image's card is one. Memoized,
- * with its actions taking the song: a reused card (windowedRows.tsx) renders
- * again only when the song it shows changed.
- */
-const SongCard = memo(function SongCard({ song, setName, showLikes, onPlay, onRemove }: {
-  song: ListedSong
-  setName: string
-  showLikes: boolean
-  onPlay: ((song: ListedSong) => void) | undefined
-  onRemove: ((song: ListedSong) => void) | undefined
-}) {
-  const title = songListTitleText(song)
-  const actions = [{ icon: 'fa-xmark', label: `Remove ${title} from ${setName}`, onHold: () => onRemove?.(song) }]
-  const duration = song.durationSec > 0 ? <span className="options-music-song-duration">{formatSongDuration(song.durationSec)}</span> : null
-  return (
-    <div className={`options-curve-row options-music-song-row${showLikes ? ' is-two-row' : ''}`}>
-      <div
-        role="button"
-        className="options-curve-cell options-curve-display options-music-set-name"
-        data-hover-host=""
-        data-tooltip={song.filePath}
-        onClick={onPlay ? () => onPlay(song) : undefined}
-        {...(onPlay ? songCardHoldProps(song.id) : {})}
-      >
-        <span className="options-music-song-title">{title}</span>
-        {showLikes ? (
-          <span className="options-music-song-facts">
-            <SongLikes likes={song.likes} />
-            <HoverActions rest={duration} actions={actions} />
-          </span>
-        ) : (
-          <HoverActions rest={duration} actions={actions} />
-        )}
-      </div>
-    </div>
-  )
-})
-
-/**
- * How much a song is liked (`musicPool.ts`'s likes): a heart and the number
- * of steps, a broken heart and the number of steps down, nothing for a song
- * neither liked nor disliked.
- */
-export function SongLikes({ likes }: { likes: number }) {
-  if (likes === 0) return <span className="options-music-song-likes" />
-  return (
-    <span className="options-music-song-likes" aria-label={likes > 0 ? `Liked ${likes}` : `Disliked ${-likes}`}>
-      <span className={`fa-solid ${likes > 0 ? 'fa-heart' : 'fa-heart-crack'}`} aria-hidden="true" />
-      <span aria-hidden="true">{Math.abs(likes)}</span>
-    </span>
-  )
-}
 
 /** Adding a folder: its scanning, then its indexing, on one bar. */
 function IndexingBar({ id, name, unit, progress }: { id: string; name: string; unit: string; progress: MusicProgress }) {

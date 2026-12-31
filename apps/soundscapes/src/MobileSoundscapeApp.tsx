@@ -1227,7 +1227,7 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
                 {tab === 'songs' && !editingTags ? (iconPick?.target.kind === 'musicSet' ? (<>
                   <IconFilter query={iconPick.query} />
                   <MusicSetIconPicker query={iconPick.query} />
-                </>) : <MusicLibraryPanel onPreview={previewSong} scrollerRef={pageScrollerRef} grouping={songsGrouping} filter="" editsOnTap showLikes selectorHeading={{ heading: 'Song Sets', iconClass: 'fa-compact-disc' }} />) : null}
+                </>) : <MusicLibraryPanel onPreview={previewSong} scrollerRef={pageScrollerRef} grouping={songsGrouping} filter="" editsOnTap selectorHeading={{ heading: 'Song Sets', iconClass: 'fa-compact-disc' }} />) : null}
                 {tab === 'soundscapes' ? (pickingSoundscapeIcon ? (<>
                   <IconFilter query={iconPick!.query} />
                   <IconPickerGrid

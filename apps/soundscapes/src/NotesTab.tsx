@@ -118,7 +118,7 @@ const NoteCard = memo(function NoteCard({ note, twoRows, isUnsent, onOpen }: { n
         onClick={onOpen ? () => onOpen(note.id) : undefined}
       >
         <span className="options-music-song-title">{note.title}</span>
-        {twoRows ? <span className="options-music-song-facts"><span className="options-music-song-likes mobile-note-folder">{detailOf(note, isUnsent) || '\u00a0'}</span></span> : null}
+        {twoRows ? <span className="mobile-note-detail"><span className="mobile-note-folder">{detailOf(note, isUnsent) || '\u00a0'}</span></span> : null}
       </div>
     </div>
   )
