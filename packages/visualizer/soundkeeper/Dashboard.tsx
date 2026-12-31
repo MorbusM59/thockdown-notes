@@ -34,7 +34,6 @@ import { PLAY_PRESET_SLOTS, type PlayPreset, type PlayPresetList, type PlayPrese
 import { BlankButton } from '@thockdown/interaction/BlankButton'
 import { at, DESKTOP_DOCK, DOCK, foldChoice, holdChoice, stepsAndPlay } from './dockGrid'
 import { CHIP, ChoiceChip, DockBar, type DockChoice, DockHoldRow, DockTitle } from './dockPieces'
-import { DockInfoButton } from './InfoDock'
 import { jumpPlayGroup } from '@thockdown/visualizer/shared/poolQueue'
 import { AudioOutputIcon } from './OutputPicker'
 import { encodeTooltip } from '@thockdown/interaction/tooltipContent'
@@ -298,15 +297,6 @@ function SongStepButton({ direction, playMode, style }: { direction: -1 | 1; pla
     >
       <span className={`fa-solid ${direction < 0 ? 'fa-backward-step' : 'fa-forward-step'}`} aria-hidden="true" />
     </TapHoldButton>
-  )
-}
-
-/** A dock row holding only the info button, for a tab with no dock and no info button elsewhere. */
-export function DockInfoRow(props: { active: boolean; onToggle: () => void }) {
-  return (
-    <div className="options-loadout-grid" role="group" aria-label="Info">
-      <DockInfoButton {...props} />
-    </div>
   )
 }
 
@@ -826,7 +816,7 @@ export function CountdownDock({ countdown, covered = false, render }: {
   countdown: { endsAtMs: number }
   /** Hidden behind the visualizer: the clock stops, and is read afresh before the frame that shows the dock again. */
   covered?: boolean
-  render: (timeLeftMs: number) => ReactElement
+  render: (timeLeftMs: number) => ReactElement | null
 }) {
   const [clock, setClock] = useState(() => Date.now())
   useLayoutEffect(() => {

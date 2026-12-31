@@ -76,6 +76,7 @@ export function BeatDelayControl({ beatSettings, outputDevice, onBeatSettings }:
           value={beatSettings.delayMsByDevice[outputDevice] ?? 0}
           trackLabel="delay"
           tooltipLabel={`Additional ms to draw the pulse later than its built-in timing offset, for ${outputDevice || 'this output device'}: kept per device and picked up again when you switch back. Raise it if the pulse leads the music, as a wireless headset often makes it`}
+          description="Raise it if the picture is ahead of the music. Each output keeps its own."
           ariaLabel="Beat pulse: additional visual delay in milliseconds for this output device"
           defaultValue={0}
           formatValue={(value) => Math.round(value).toString()}
@@ -105,6 +106,7 @@ export function BeatSignalControls({ visualizer, setVisualizer }: {
             value={visualizer.responseDb}
             trackLabel="response"
             tooltipLabel="Headroom: how far below a loud master the music may be and still pulse in full. Quieter dims by half per 10 dB"
+            description="How many dB quieter music may be and still move the picture in full."
             ariaLabel="Beat pulse headroom: dB below a loud master that still pulses in full"
             defaultValue={DEFAULT_VISUALIZER.responseDb}
             formatValue={(value) => Math.round(value).toString()}
@@ -142,6 +144,7 @@ export function BeatSignalControls({ visualizer, setVisualizer }: {
                   value={trackers[key].pattern}
                   trackLabel="pattern"
                   tooltipLabel="How far hits follow the bar's pattern rather than only what is heard: at 0 the signal alone, higher lifts a weak hit toward the same place in the bars around it and fills in expected hits that barely sound"
+                  description="Lifts a weak hit the bars around it have in the same place."
                   ariaLabel={`${label}: pattern`}
                   defaultValue={DEFAULT_VISUALIZER_TRACKERS[key].pattern}
                   formatValue={(value) => Math.round(value * 100).toString()}

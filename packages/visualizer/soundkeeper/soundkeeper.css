@@ -172,15 +172,6 @@
   text-align: left;
 }
 
-/* Text faces in the dock (the info dock's values) at the
-   size of the soundscape's name in the dock, never wrapped. */
-.sidebar-plain-dock .soundkeeper-dashboard-dock > .soundkeeper-dock-text {
-  font-size:            calc(15px * var(--ui-font-scale));
-  font-variant-numeric: tabular-nums;
-  line-height:          1;
-  white-space:          nowrap;
-}
-
 /* A running timer's time left (compactRemaining): the number over its unit
    ("hours", "mins", "secs") at 60%, filling the play button whatever the UI
    font size, sized from the button's own box (a size container) less
@@ -244,29 +235,42 @@
   aspect-ratio: auto;
 }
 
-/* The info dock (InfoDock.tsx): the touched control's name and description
-   over four chip rows, then a half-height row of minus, plus, the value and
-   the close button. The text area keeps its height whatever it holds, so the
-   content pane does not move between one control and the next. */
-.sidebar-plain-dock .soundkeeper-info-text {
+/* The info bar (InfoBar.tsx): the dock's bar, two lines of text tall whatever
+   it holds, so the page does not move between one control and the next. */
+.sidebar-plain-dock .soundkeeper-dock-bar .soundkeeper-info-text {
+  --info-font: calc(12px * var(--ui-font-scale));
   display:         flex;
-  flex-direction:  column;
-  gap:             var(--spacing-small, 4px);
-  padding:         var(--spacing-regular) var(--spacing-large);
+  align-items:     center;
+  justify-content: center;
+  flex:            1 1 auto;
+  min-width:       0;
+  height:          calc(2 * 1.25 * var(--info-font) + var(--spacing-regular) + 2px);
+  padding:         0 var(--spacing-regular);
   overflow:        hidden;
-  font-size:       calc(13px * var(--ui-font-scale));
-  line-height:     1.35;
-  color:           var(--color-text-80);
+  font-size:       var(--info-font);
+  line-height:     1.25;
+  text-align:      center;
+  white-space:     normal;
 }
 
-.soundkeeper-info-title {
-  font-size:   calc(15px * var(--ui-font-scale));
-  font-weight: 600;
+.soundkeeper-info-text > span {
+  display:            -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow:           hidden;
+}
+
+.soundkeeper-info-text strong {
+  font-weight: inherit;
   color:       var(--color-text-base);
 }
 
-.soundkeeper-info-description {
-  font-style: italic;
+.sidebar-plain-dock .soundkeeper-dock-bar:has(.soundkeeper-info-text) .options-loadout-btn {
+  flex:         0 0 var(--view-cell);
+  width:        auto;
+  height:       auto;
+  aspect-ratio: auto;
+  align-self:   stretch;
 }
 
 /* The audio outputs (OutputPicker.tsx), the dashboard's page: six columns

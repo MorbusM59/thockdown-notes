@@ -2,13 +2,14 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { TextButton } from '@thockdown/interaction/TextButton'
 import { AccordionCount, AccordionDivider, AccordionGroup, AccordionSection } from '@thockdown/interaction/AccordionSection'
 import { OptionsFixedSection } from '@thockdown/interaction/OptionsFixedSection'
-import { type MusicSet, type ListedSong, type PlaylistSlot } from '@thockdown/visualizer/shared/audioPlayer'
+import { songListTitleText, type MusicSet, type ListedSong, type PlaylistSlot } from '@thockdown/visualizer/shared/audioPlayer'
 import {
   groupMusicSetList, musicSetSongs, type MusicSetListGrouping, type MusicSetSongs,
 } from '@thockdown/visualizer/shared/musicSetList'
 import { readNowPlaying } from '@thockdown/visualizer/sound/nowPlaying'
 import { useNowPlaying } from '@thockdown/visualizer/sound/useNowPlaying'
 import { pressMusicSet } from '@thockdown/visualizer/sound/setPress'
+import { encodeTooltip } from '@thockdown/interaction/tooltipContent'
 import { HoverActions } from '@thockdown/interaction/HoverActions'
 import { MusicSetRow, SetMark } from './MusicSetRow'
 import { SelectorRows } from '@thockdown/interaction/SelectorRows'
@@ -269,7 +270,7 @@ function MusicLibrarySet({ onPreview, scrollerRef, set, grouping, filter, editsO
                 <div className="options-curve-rows">
                   <WindowedRows
                     count={divider.songs.length}
-                    renderRow={(index) => <SongCard song={divider.songs[index]} tooltip={divider.songs[index].filePath} removeLabel={name} onPlay={onPreview} onRemove={removeSong} />}
+                    renderRow={(index) => <SongCard song={divider.songs[index]} tooltip={encodeTooltip({ intention: divider.songs[index].filePath, name: songListTitleText(divider.songs[index]), description: 'Tap: hear it alone. Hold: its tags.' })} removeLabel={name} onPlay={onPreview} onRemove={removeSong} />}
                   />
                 </div>
               </AccordionDivider>

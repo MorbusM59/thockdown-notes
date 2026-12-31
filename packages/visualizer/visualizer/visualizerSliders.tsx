@@ -35,6 +35,7 @@ export function fallSliders(id: string, ariaPrefix: string, fall: Fall, defaults
         value={fall.shape}
         trackLabel="shape"
         tooltipLabel={`The shape of ${what}'s fall. Right of center a sharp point that drops at once into a long, low tail, like a ride cymbal; left of center it holds its full weight and then lets go, like a heavy thump`}
+        description="Right: drops at once, then a long tail. Left: holds, then lets go."
         ariaLabel={`${ariaPrefix}: fall shape`}
         defaultValue={defaults.shape}
         formatValue={(value) => value.toFixed(2)}
@@ -120,6 +121,7 @@ export function beatChannelControls<C extends VisualizerChannel>(
                 value={channel.effect}
                 trackLabel="effect"
                 tooltipLabel={effectTooltip}
+                description="Right: a hit adds it. Left: a hit takes it away. Middle: off."
                 ariaLabel={`${label}: effect, negative inverts`}
                 defaultValue={defaults.effect}
                 onCommit={(value) => set({ effect: value } as Partial<C>)}

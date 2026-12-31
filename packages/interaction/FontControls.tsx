@@ -8,6 +8,7 @@ export type FontSlider = {
   step: number
   value: number
   trackLabel: string
+  description?: string
   ariaLabel: string
   defaultValue: number
   onCommit: (value: number) => void

@@ -207,7 +207,7 @@ it speaks to a host in, the menu-mode contract and its text markup, is
 the SAME game as the desktop: `MobileQuest.tsx`
 draws the `EscapeMenuMode` that `useAdventureEscapeMenu` returns, which is
 what the desktop's ring draws, and knows no rule of its own. A hold of
-Soundkeeper's help button, the last in the row under the tabs, opens it.
+Soundkeeper's info button, the last in the row under the tabs, opens it.
 
 - **The dock is the dashboard's dock.** Every control of `QuestDock.tsx` is
   placed by `packages/visualizer/soundkeeper/dockGrid.ts`, the one table the

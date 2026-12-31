@@ -87,17 +87,17 @@ import { DragLayer } from '@thockdown/interaction/DragLayer'
 import { prepareLookTextures } from '@thockdown/look/textures/textureStore'
 import { usePublishLayoutScene } from '@thockdown/visualizer/shared/publishLayoutScene'
 import { lookTextureRequests, useLookTextures } from '@thockdown/look/textures/useLookTextures'
-import { InfoDock } from '@thockdown/visualizer/soundkeeper/InfoDock'
-import { DashboardHelp, OptionsHelp } from './DashboardHelp'
+import { InfoBar } from '@thockdown/visualizer/soundkeeper/InfoBar'
+import { guideSectionOf } from './guideText'
+import { UserGuide } from './UserGuide'
 import { KeyboardDock } from './thumbKeyboard/KeyboardDock'
 import { TapHoldButton } from '@thockdown/interaction/TapHoldButton'
 import { FactoryKeyboards } from './thumbKeyboard/KeyboardPresetBars'
 import { KeyboardSettings } from './thumbKeyboard/KeyboardSettings'
 import { NotesList, NotesListDock } from './NotesList'
-import { DocumentVersions, EditorDock, LibraryDock, LibraryList, NoteContents, NotesHelp, ReaderDock, type NoteDockProps } from './NotesTab'
+import { DocumentVersions, EditorDock, LibraryDock, LibraryList, NoteContents, ReaderDock, type NoteDockProps } from './NotesTab'
 import { hasChapters, keepNoteView, leaveNote, refreshNotes, reloadOpenNote, saveUnsaved, setKeyboardShown, setSpeedReading, showShelf, useNotes } from './noteStore'
-import { useInfoTarget } from '@thockdown/visualizer/soundkeeper/infoTarget'
-import { DashboardDock, type PlayPresetRow, DashboardSets, DashboardSoundscapes, DockInfoRow, CountdownDock } from '@thockdown/visualizer/soundkeeper/Dashboard'
+import { DashboardDock, type PlayPresetRow, DashboardSets, DashboardSoundscapes, CountdownDock } from '@thockdown/visualizer/soundkeeper/Dashboard'
 import type { DockChoice } from '@thockdown/visualizer/soundkeeper/dockPieces'
 import { PresetDock, PresetGrid, PresetIconPicker } from '@thockdown/interaction/PresetListControls'
 import { FACTORY_SOUNDSTAGE_IDS, isFactorySoundstageId, NEUTRAL_SOUNDSTAGE, SOUNDSTAGE_KIND, withActiveSoundstage } from '@thockdown/visualizer/shared/soundstages'
@@ -264,14 +264,12 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
   // persisted; a pick, the mark again, another tab, or another soundscape
   // chosen for editing closes it.
   const iconPick = useSyncExternalStore(subscribeIconPick, readIconPick)
-  // THE INFO DOCK (InfoDock.tsx): in place of the tab's dock while open, it
-  // explains the content-pane control the reader last touched. The system's
-  // back gesture closes it (takeBack, below).
+  // THE USER GUIDE (UserGuide.tsx), over the tab's page and its dock while the
+  // info button is on. The system's back gesture closes it (backStep, below).
   const [questOpen, setQuestOpen] = useState(false)
   const leaveQuest = useCallback(() => setQuestOpen(false), [])
   const questBackRef = useRef<(() => boolean) | null>(null)
-  const [infoOpen, setInfoOpen] = useState(false)
-  const infoTarget = useInfoTarget(pageScrollerRef, infoOpen)
+  const [guideOpen, setGuideOpen] = useState(false)
   // The dashboard page (dashboardPage.ts): the pool list by default.
   const dashboardPage = useSyncExternalStore(subscribeDashboardPage, readDashboardPage)
   // A song's Thockdown Tags (songTagsEdit.ts: a hold on its card), in place of the
@@ -300,12 +298,6 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
   const scheduleShown = tab === 'schedules'
   const [editingEntryId, setEditingEntryId] = useState<string | null>(null)
   useEffect(() => { if (!scheduleShown) setEditingEntryId(null) }, [scheduleShown])
-  // Info on the dashboard explains its dock, in place of its page, and on the
-  // options what a hold does there; elsewhere it explains the control touched.
-  const dashboardHelp = tab === 'dashboard' && infoOpen
-  const optionsHelp = tab === 'options' && infoOpen
-  // The dock of these is their preset bar, which has no info to close.
-  const presetTab = tab === 'layouts' || tab === 'keyboard'
   // NOTES AND THE LIBRARY (NotesTab.tsx): the list of each, or the note open
   // from it, in the Reader's own frame or the Editor's. The Library's folders,
   // and a file open from it, are read again whenever it comes to be seen:
@@ -317,14 +309,13 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
   if (boxesInLibrary && !(inLibrary && speedReading)) setBoxesInLibrary(false)
   const noteTab = isNoteTab(tab) ? tab : !inLibrary ? null : boxesInLibrary && speedReading ? 'editor' : 'notes'
   const notesShown = noteTab !== null
-  const notesHelp = notesShown && infoOpen
   // The open note's contents take the place of its text.
   const [contentsOpen, setContentsOpen] = useState(false)
   if (contentsOpen && !(openedNote && hasChapters(openedNote))) setContentsOpen(false)
   // And so do the versions of a document of the Library.
   const [versionsOpen, setVersionsOpen] = useState(false)
   if (versionsOpen && !(openedNote && inLibrary)) setVersionsOpen(false)
-  const noteUp = notesShown && !infoOpen && !contentsOpen && !versionsOpen ? openedNote : null
+  const noteUp = notesShown && !guideOpen && !contentsOpen && !versionsOpen ? openedNote : null
   // The thumb keyboard in place of the Editor's dock, with its text above it.
   const typing = keyboardShown && noteUp !== null && noteTab === 'editor' && !speedReading
   // Its settings are the Keyboard tab. Come to from the keyboard's own row, the back gesture returns to the note.
@@ -343,7 +334,7 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
     setFormatsOpen(false)
   }
   // An open note read full screen, until it is closed; what takes the place
-  // of its text (the contents, the help) has the tabs and the dock back
+  // of its text (the contents, the guide) has the tabs and the dock back
   // meanwhile. There, the dock is up only while a tap has it shown.
   const [wantsReaderFull, setWantsReaderFull] = useState(false)
   if (wantsReaderFull && openedNote === null) setWantsReaderFull(false)
@@ -405,6 +396,7 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
     if (next === 'library') showShelf('library')
     else if (isNoteTab(next) || next === 'keyboard') showShelf('notes')
     setSettingsFromNote(false)
+    setGuideOpen(false)
     setTab(next)
     saveTab(next)
     pageScrollerRef.current?.scrollTo({ top: 0 })
@@ -440,7 +432,6 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
     }
     setVisualizerOpen(false)
     setQuestOpen(false)
-    setInfoOpen(false)
     selectTab('dashboard')
     if (target === 'pool') showDashboardPage('songs')
   }), [selectTab])
@@ -526,7 +517,7 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
   }, [])
   // The system's back gesture steps back through what is up, and leaves the
   // app only from the dashboard: ThockQuest steps back through its own folds and
-  // pages and then closes (MobileQuest.tsx); otherwise the info dock closes
+  // pages and then closes (MobileQuest.tsx); otherwise the user guide closes
   // first, then an icon picker, then the open note's font controls, the thumb keyboard, its full
   // screen (where it brings the dock first while speed reading), its speed
   // reading and the note itself, then the keyboard's settings
@@ -537,12 +528,12 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
   // effect decides it, and nothing else asks for the gesture: the visualizer
   // comes and goes some frames after it was asked to, and would take or give
   // up what the page under it holds by then.
-  const editingTags = songTagsId !== null && !infoOpen && (tab === 'dashboard' || tab === 'songs')
+  const editingTags = songTagsId !== null && (tab === 'dashboard' || tab === 'songs')
   const pickingIcon = iconPick !== null
   const backStep: (() => void) | null = visualizerOpen
     ? () => setVisualizerOpen(false)
     : questOpen ? () => { if (!questBackRef.current?.()) leaveQuest() }
-    : infoOpen ? () => setInfoOpen(false)
+    : guideOpen ? () => setGuideOpen(false)
     : pickingIcon ? closeIconPick
     : editingTags ? closeSongTags
     : shownNote && readerFontOpen ? () => setReaderFontOpen(false)
@@ -574,7 +565,7 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
       void handle.then((h) => h.remove())
     }
   }, [backTaken])
-  const toggleInfo = () => setInfoOpen((current) => !current)
+  const toggleGuide = () => setGuideOpen((current) => !current)
 
   useEffect(() => {
     void nativePlayback.then((supported) => {
@@ -622,7 +613,6 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
   // A deleted song set leaves the schedule rows that held it without one,
   // once the library has been read (before, no set is known yet).
   const musicSets = useNowPlaying((now) => now.musicSets)
-  const playMode = useNowPlaying((now) => now.pool?.playMode ?? 'mix')
   const { previewSong, previewing } = useSongPreview(tab === 'songs' && !questOpen && !visualizerOpen, songUrl, () => readNowPlaying().levels?.volume ?? 1)
   useEffect(() => {
     if (!libraryLoaded) return
@@ -1065,23 +1055,25 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
   }
 
   const noteDock: NoteDockProps = {
-    contentsOpen: contentsOpen && !infoOpen,
-    onContentsToggle: () => { setInfoOpen(false); setVersionsOpen(false); setContentsOpen((current) => !(current && !infoOpen)) },
-    versionsOpen: versionsOpen && !infoOpen,
-    onVersionsToggle: () => { setInfoOpen(false); setContentsOpen(false); setVersionsOpen((current) => !(current && !infoOpen)) },
+    contentsOpen,
+    onContentsToggle: () => { setVersionsOpen(false); setContentsOpen((current) => !current) },
+    versionsOpen,
+    onVersionsToggle: () => { setContentsOpen(false); setVersionsOpen((current) => !current) },
     fontOpen: readerFontOpen,
     onFontToggle: () => setReaderFontOpen((current) => !current),
-    info: infoOpen,
-    onInfo: toggleInfo,
   }
 
-  // SOUNDKEEPER'S INFO BUTTON, the last cell of its section row: a tap explains
-  // the section shown, a hold opens ThockQuest.
-  const soundkeeperInfo = primaryTabOf(tab) !== 'soundkeeper' ? null : (
-    <TapHoldButton hold="confirm" active={infoOpen} label={infoOpen ? 'Close help' : 'Help'} onTap={toggleInfo} onHold={() => setQuestOpen(true)}>
-      <span className="fa-solid fa-circle-info" aria-hidden="true" />
-    </TapHoldButton>
-  )
+  const tabFrameRef = useRef<HTMLDivElement | null>(null)
+
+  // THE INFO BUTTON, the last cell of the section row wherever that has room
+  // for it (Layouts and Keyboard fill theirs with their presets): a tap opens the
+  // user guide at what the tab shows, or closes it; in Soundkeeper a hold
+  // opens ThockQuest.
+  const infoLabel = guideOpen ? 'Close the user guide' : 'User guide'
+  const infoFace = <span className="fa-solid fa-circle-info" aria-hidden="true" />
+  const infoButton = primaryTabOf(tab) === 'soundkeeper'
+    ? <TapHoldButton hold="confirm" active={guideOpen} label={infoLabel} onTap={toggleGuide} onHold={() => setQuestOpen(true)}>{infoFace}</TapHoldButton>
+    : <button type="button" className={`btn-icon options-chip options-loadout-btn${guideOpen ? ' is-active' : ''}`} aria-label={infoLabel} aria-pressed={guideOpen} onClick={toggleGuide}>{infoFace}</button>
 
   // Built per tick of the countdown by `CountdownDock`, so the one-second
   // clock re-renders the dock alone rather than this whole app.
@@ -1134,7 +1126,7 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
                       detail={timeLeft}
                     />
                   )
-                  : notesShown ? (openedNote === null ? inLibrary ? <LibraryDock info={infoOpen} onInfo={toggleInfo} /> : <NotesListDock info={infoOpen} onInfo={toggleInfo} onNewNote={() => selectTab('editor')} />
+                  : notesShown ? (openedNote === null ? inLibrary ? <LibraryDock /> : <NotesListDock onNewNote={() => selectTab('editor')} />
                     : typing ? <KeyboardDock shown={!display.visualizer} onSettings={() => { selectTab('keyboard'); setSettingsFromNote(true) }} />
                     : noteTab === 'editor' && !speedReading ? <EditorDock {...noteDock} formatsOpen={formatsOpen} onFormatsToggle={() => { setReaderFontOpen(false); setFormatsOpen(!formatsOpen) }} />
                     : <ReaderDock {...noteDock} mode={noteTab ?? 'notes'} onModeSwitch={switchMode} onNoteOpened={() => selectTab('editor')} fullScreen={wantsReaderFull} onFullScreenToggle={toggleReaderFull} />)
@@ -1145,14 +1137,14 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
   }
 
   // Each dock in the desktop's dock wrapper (sidebarFrame.css's
-  // .sidebar-plain-dock), which sets it off the panel and the edge. The info
-  // button is in Soundkeeper's section row, at the bottom right of a note's
-  // docks, and in Options, which has neither, a row of its own; the info dock
-  // replaces the dock, except where the page is the help itself. The schedule
-  // has a dock only while an entry is open.
-  const dock = scheduleShown && editingEntryId === null && !infoOpen ? null : (
+  // .sidebar-plain-dock), which sets it off the panel and the edge. On top
+  // of it the sections of Soundkeeper have the info bar, where the dashboard
+  // says how the pool was built (its own, DashboardDock's); keyed, so that it
+  // starts empty in each. The Options have no dock.
+  const dock = tab === 'options' ? null : (
     <div className="sidebar-plain-dock">
-      <CountdownDock countdown={countdown} covered={display.visualizer} render={(timeLeftMs) => infoOpen && !presetTab && !dashboardHelp && !optionsHelp && !notesHelp ? <InfoDock target={infoTarget} onClose={toggleInfo} /> : renderDock(timeLeftMs) ?? <DockInfoRow active={infoOpen} onToggle={toggleInfo} />} />
+      {primaryTabOf(tab) === 'soundkeeper' && tab !== 'dashboard' ? <InfoBar key={tab} rootRef={tabFrameRef} /> : null}
+      <CountdownDock countdown={countdown} covered={display.visualizer || guideOpen} render={renderDock} />
     </div>
   )
 
@@ -1187,7 +1179,9 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
             </Suspense>}
             <div className={`mobile-soundscape-shell notes-sidebar${display.reader && readNote ? ` is-reader-full${readerDockShown ? ' is-dock-shown' : ''}` : ''}`} style={questOpen ? { display: 'none' } : undefined}>
               <MobileTabSelector tab={tab} onChange={selectTab} onVisualizer={() => setVisualizerOpen(true)} />
-              <MobileSectionRow tab={tab} onChange={selectTab} trailing={soundkeeperInfo}>{tab === 'layouts' ? <FactoryLayouts looks={looks} modeSwitch={modeSwitch} /> : tab === 'keyboard' ? <FactoryKeyboards /> : null}</MobileSectionRow>
+              <MobileSectionRow tab={tab} onChange={selectTab} trailing={infoButton}>{tab === 'layouts' ? <FactoryLayouts looks={looks} modeSwitch={modeSwitch} /> : tab === 'keyboard' ? <FactoryKeyboards /> : null}</MobileSectionRow>
+              <div className="mobile-tab-frames">
+              <div ref={tabFrameRef} className={`mobile-tab-frame${guideOpen ? ' is-covered' : ''}`}>
               {shownNote ? (
                 <Suspense fallback={<SidebarFrame panelMode={false} dock={dock}>{null}</SidebarFrame>}>
                   {noteTab === 'editor'
@@ -1201,28 +1195,27 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
                 scrollbar={<PageScrollbar scrollerRef={pageScrollerRef} />}
               >
               <div className="options-content sidebar-options-content mobile-tab-content">
-                {dashboardHelp ? <DashboardHelp stageFace={stageFace} playMode={playMode} /> : null}
-                {noteTab ? (notesHelp ? <NotesHelp mode={inLibrary ? 'library' : noteTab} /> : versionsOpen ? <DocumentVersions onPick={() => setVersionsOpen(false)} onRestored={() => selectTab('editor')} /> : contentsOpen ? <NoteContents onPick={() => setContentsOpen(false)} /> : inLibrary ? <LibraryList scrollerRef={pageScrollerRef} onOpen={openFromList} /> : <NotesList scrollerRef={pageScrollerRef} onOpen={openFromList} />) : null}
+                {noteTab && !(guideOpen && openedNote) ? (versionsOpen ? <DocumentVersions onPick={() => setVersionsOpen(false)} onRestored={() => selectTab('editor')} /> : contentsOpen ? <NoteContents onPick={() => setContentsOpen(false)} /> : inLibrary ? <LibraryList scrollerRef={pageScrollerRef} onOpen={openFromList} /> : <NotesList scrollerRef={pageScrollerRef} onOpen={openFromList} />) : null}
                 {tab === 'keyboard' ? <KeyboardSettings /> : null}
-                {tab === 'options' ? (optionsHelp ? <OptionsHelp /> : <OptionsPage uiFont={uiFontControls} importExport={importExportCells} />) : null}
-                {tab === 'dashboard' && !infoOpen && !editingTags && dashboardPage === 'songs' ? (
+                {tab === 'options' ? <OptionsPage uiFont={uiFontControls} importExport={importExportCells} /> : null}
+                {tab === 'dashboard' && !editingTags && dashboardPage === 'songs' ? (
                   <PoolSongList
-                    covered={display.visualizer}
+                    covered={display.visualizer || guideOpen}
                     scrollerRef={pageScrollerRef}
                     focusRequest={poolSongFocusRequest}
                     onFocusRequestHandled={finishPoolSongFocus}
                   />
                 ) : null}
-                {tab === 'dashboard' && !infoOpen && !editingTags && dashboardPage === 'timer' ? (
+                {tab === 'dashboard' && !editingTags && dashboardPage === 'timer' ? (
                   <TimerPicker autoEntry className="mobile-dashboard-picker" timer={timer} onChange={setTimer} onPicked={() => showDashboardPage('songs')} />
                 ) : null}
-                {tab === 'dashboard' && !infoOpen && !editingTags && dashboardPage === 'outputs' ? <OutputPicker className="mobile-dashboard-picker" onPicked={() => showDashboardPage('songs')} /> : null}
-                {tab === 'dashboard' && !infoOpen && !editingTags && dashboardPage === 'sets' ? <DashboardSets /> : null}
-                {tab === 'dashboard' && !infoOpen && !editingTags && dashboardPage === 'soundscapes' ? <DashboardSoundscapes preferences={preferences} onPick={pickSoundscape} /> : null}
+                {tab === 'dashboard' && !editingTags && dashboardPage === 'outputs' ? <OutputPicker className="mobile-dashboard-picker" onPicked={() => showDashboardPage('songs')} /> : null}
+                {tab === 'dashboard' && !editingTags && dashboardPage === 'sets' ? <DashboardSets /> : null}
+                {tab === 'dashboard' && !editingTags && dashboardPage === 'soundscapes' ? <DashboardSoundscapes preferences={preferences} onPick={pickSoundscape} /> : null}
                 {/* Picking an icon (a dock's mark) replaces the page with
                     the picker and its filter, as on the desktop. */}
                 {editingTags ? <SongTagEditor key={songTagsId} songId={songTagsId!} className="mobile-dashboard-picker" /> : null}
-                {tab === 'dashboard' && !infoOpen && !editingTags && dashboardPage === 'tags' ? <PoolTagPicker className="mobile-dashboard-picker" /> : null}
+                {tab === 'dashboard' && !editingTags && dashboardPage === 'tags' ? <PoolTagPicker className="mobile-dashboard-picker" /> : null}
                 {tab === 'songs' && !editingTags ? (iconPick?.target.kind === 'musicSet' ? (<>
                   <IconFilter query={iconPick.query} />
                   <MusicSetIconPicker query={iconPick.query} />
@@ -1303,6 +1296,9 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
                 {tab === 'soundstages' ? <SoundstagesTab preferences={soundstages} onChange={setSoundstages} /> : null}
               </div>
               </SidebarFrame>}
+              </div>
+              {guideOpen ? <UserGuide openAt={guideSectionOf(tab, openedNote !== null)} /> : null}
+              </div>
             </div>
             </div>
           </div>

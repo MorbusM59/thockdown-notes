@@ -131,6 +131,7 @@ export function VisualizerSceneControls({ visualizer, setVisualizer, uiMode, fol
                 value={visualizer.immersive.swaySpread}
                 trackLabel="depth"
                 tooltipLabel="How much less each glaze layer sways than the one in front of it: at the left every layer sways as far as the nearest, at the right each sways half as far as the one in front"
+                description="How much less the layers further back sway."
                 ariaLabel="Immersive: how much less each glaze layer sways than the one in front of it"
                 defaultValue={visualizerDefaults.immersive.swaySpread}
                 formatValue={(value) => value.toFixed(2)}
@@ -302,6 +303,7 @@ export function VisualizerSceneControls({ visualizer, setVisualizer, uiMode, fol
                 value={visualizer.immersive.pulseHalfLifeSec}
                 trackLabel="slow"
                 tooltipLabel="How quickly the center pulse slows, in milliseconds: its speed halves every this long. A short half-life can stop the ring before it leaves the screen"
+                description="Milliseconds in which a ring loses half its speed."
                 ariaLabel="Immersive: center pulse speed half-life, milliseconds"
                 defaultValue={visualizerDefaults.immersive.pulseHalfLifeSec}
                 formatValue={(value) => String(Math.round(value * 1000))}

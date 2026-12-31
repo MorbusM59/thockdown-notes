@@ -339,15 +339,15 @@ timer preview, the ten-second timeout and phone synchronization.
 The bar on top holds the primary tabs, the row under it the sections of the one
 chosen (`mobileTabList.ts`; both are the desktop sidebar's, `sidebarFrame.css`).
 What is shown is always one page, stored as such; its primary tab follows from
-it. A primary tab without sections has a blank row.
+it. A primary tab without sections has a row of blanks and the info button.
 
 - **Soundkeeper**: the desktop's sections (`SOUNDKEEPER_TABS`) but the schedules,
   opening on the Dashboard, and the info button in the row's last cell (a tap
-  explains the section shown, a hold opens ThockQuest), which no dock of these
-  sections repeats. The dashboard dock's
+  opens the user guide, "Help" below; a hold opens ThockQuest). The dashboard dock's
   schedule button leads to the schedules, a page of Soundkeeper without a place in
-  the row, and a hold on its soundstage button to Soundstages. In a bar at the top of
-  that dock stands how the pool was built. The dock's blanks are places kept free.
+  the row, and a hold on its soundstage button to Soundstages. A bar at the top of
+  that dock says how the pool was built; the other sections have the info bar there.
+  The dock's blanks are places kept free.
 - **Visualizer** starts the visualizer; it has no page. Its settings are
   Soundkeeper's Visualization section.
 - **Notes**, for writing: the list of notes, or the open one. A note opens in the
@@ -439,7 +439,7 @@ the tab. The permissions are kept by `DocumentGrants`, the one owner of them, be
 music's: Android keeps at most 512 for an app, and a folder counts as one.
 
 - `noteLibrary.ts` is the Library's list (pure), `noteStore.ts` the state, `NotesList.tsx`
-  the list of notes, `NotesTab.tsx` the Library's, the docks and the help.
+  the list of notes, `NotesTab.tsx` the Library's, and the docks.
 - Pictures and links a library file gives relative to itself work inside the
   picked folder (`packages/notes/reader/besideNote.ts`, which the desktop's
   external notes use too): `noteBeside` and `pictureBeside` in
@@ -598,17 +598,28 @@ music's: Android keeps at most 512 for an app, and a folder counts as one.
   tested, and every note in it, so never run that for the app somebody uses.
 
 ## Help
-The info button (Soundkeeper's section row, last) puts the page in HELP MODE: under every
-subsection heading, one button-tile spanning the grid explains the controls
-it stands in for (`helpText.ts`, written for a finger; the panel takes it
-through its `help` option and draws it with `SubsectionHelp`: paragraphs,
-each opening "Label:" set bold on a line of its own). Nothing on the page is
-a control while help is up, so the page scrolls under a finger then; the
-system's back gesture ends help mode, which the page takes while help is up
-(`takeBack`) rather than leaving the app.
+**The user guide** is one document in sections (`guideText.ts`, the phone's
+user-facing documentation: change it with every functional change), shown one
+section at a time (`UserGuide.tsx`) in place of the page and its dock. The info
+button, the last cell of the section row, opens it at the section for what the
+tab shows (`guideSectionOf`) and closes it; so do the back gesture and any
+tab. The bar below goes to the section before or after, and its name lists all of
+them with their entries. The page stays mounted under it, so folds and scroll
+position are found again; an open note is closed and reopened at its place. Layouts and
+Keyboard have no info button, their row being full of presets; the guide's
+contents lead to their sections. ThockQuest keeps a help page of its own.
+
+**The info bar** (`packages/visualizer/soundkeeper/InfoBar.tsx`) is on top of
+the dock of every section of Soundkeeper but the Dashboard, whose bar says how the pool
+was built. It says what the control touched last is, from the tooltip the
+control carries, and steps a slider with its minus and plus. It has two
+lines: a control whose desktop tooltip is longer gets a `description`
+(`tooltipContent.ts`).
+
+`node apps/notes/scripts/perf/verifyPhoneGuide.mjs` and `verifyPhoneInfoBar.mjs` try both.
 
 ## Touch
-The page does not scroll under a finger (except in help mode): its scrollbar (`PageScrollbar.tsx`,
+The page does not scroll under a finger: its scrollbar (`PageScrollbar.tsx`,
 the desktop's track and thumb, worked from a fingertip-wide column at the
 right edge; the WebView's own scrollbar is switched off in `MainActivity`)
 scrolls it, so every other drag belongs to the

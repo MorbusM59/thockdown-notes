@@ -1,5 +1,5 @@
 // A control that holds a stepped value lets something other than its own
-// input move it: the phone's info dock steps the control the reader last
+// input move it: the phone's info bar steps the control the reader last
 // touched with its own minus and plus buttons. The control registers a
 // STEPPER on its root element, so a host that has found the element (by the
 // press that landed in it) can step it without knowing which component drew

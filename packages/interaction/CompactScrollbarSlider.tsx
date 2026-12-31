@@ -36,7 +36,7 @@ type CompactScrollbarSliderProps = {
    * whenever the setting and its unit are the same word.
    */
   tooltipLabel?: string
-  /** What the slider is for, in a few words, read by the phone's info dock (TooltipContent.description). */
+  /** What the slider is for, in a few words, read by the phone's info bar after the word on the track (TooltipContent.description). */
   description?: string
   ariaLabel: string
   reverseScale?: boolean
@@ -219,7 +219,7 @@ export function CompactScrollbarSlider({
     onCommit(snapValue(value + delta))
   }, [onCommit, snapValue, value])
 
-  // Another control may step this one (the phone's info dock, controlSteppers.ts).
+  // Another control may step this one (the phone's info bar, controlSteppers.ts).
   // The stepper reads through a ref, so it is registered once per element and
   // not on every value change.
   const stepperStateRef = useRef({ value, min, max, step, commit: (next: number) => onCommit(snapValue(next)) })
@@ -306,7 +306,7 @@ export function CompactScrollbarSlider({
       className={`utility-setting-scrollbar-shell${isDragging ? ' is-dragging' : ''}${disabled ? ' is-disabled' : ''}${dimmed ? ' is-dimmed' : ''}`}
       data-live-tooltip={encodeTooltip({
         intention: tooltipLabel ?? trackLabel,
-        description,
+        ...(description ? { name: trackLabel, description } : null),
         value: formatValue ? formatValue(value) : formatCompactSettingNumber(value, step),
         gestures: inert
           ? undefined

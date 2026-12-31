@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url'
  * THE DASHBOARD DOCK AS DRAWN, on both apps. The desktop renders the phone's
  * `Dashboard.tsx` without its `phone` prop, so a phone commit to the dock's
  * markup or to `soundkeeper.css` reaches the desktop unseen; 0b17fe1 deleted
- * the desktop's soundstage grid and the info dock's text rules that way, and
+ * the desktop's soundstage grid and the phone's info text rules that way, and
  * the repair restored only the part its author was looking at (failure log,
  * "a concurrent change deletes another's work in a shared file"). Types and
  * jsdom cannot see a lost rule, so this draws each app's real page, desktop
@@ -18,7 +18,7 @@ import { fileURLToPath } from 'node:url'
  *
  * - every control lies inside its dock and no two controls overlap, in every
  *   state the dock can be in (the phone's soundstage fold, both
- *   apps' play presets, the phone's info dock);
+ *   apps' play presets, the phone's info bar);
  * - every `soundkeeper-*` class on a drawn element is matched by some rule in
  *   the page's stylesheets, so a rule deleted from under its markup fails here
  *   by name. A class no rule styles is dead and is deleted with its rule.
@@ -27,7 +27,7 @@ import { fileURLToPath } from 'node:url'
 const ROOT = fileURLToPath(new URL('../../..', import.meta.url))
 const DOCK = '.soundkeeper-dashboard-dock'
 /** The dock with the phone's bar above its grid. */
-const WHOLE_DOCK = `.sidebar-plain-dock:has(> ${DOCK})`
+const WHOLE_DOCK = `.sidebar-plain-dock:has(> ${DOCK}, > .soundkeeper-dock-bar)`
 /** The dock's controls: what is pressed or dragged, and the text cells between them. */
 const CONTROLS = ['button', '.soundkeeper-dock-slider', '.options-curve-cell', '.soundkeeper-info-text'].map((control) => `${WHOLE_DOCK} ${control}`).join()
 
@@ -276,11 +276,10 @@ describe('the dashboard dock as drawn', () => {
     await checkSongPreviews(page, true)
   }, 120_000)
 
-  it('phone: Help opens on tap, ThockQuest takes the dashboard on hold, and its dock is the dashboard\'s but for play, in every state', async () => {
+  it('phone: the guide opens on tap, ThockQuest takes the dashboard on hold, and its dock is the dashboard\'s but for play, in every state', async () => {
     const page = await open(await serve('soundscapes', 'development'), { width: 360, height: 740 }, true)
-    const help = page.locator('button[aria-label="Help"]')
-    await help.tap()
-    await page.locator('button[aria-label="Close help"]').tap()
+    await page.locator('button[aria-label="User guide"]').tap()
+    await page.locator('button[aria-label="Close the user guide"]').tap()
 
     /** Where every control below row 1 stands, whatever it is: the geometry alone. Row 1 is each dock's own. */
     const geometry = async () => {
@@ -322,7 +321,7 @@ describe('the dashboard dock as drawn', () => {
     }
     const dashboard = await statesOf(DOCK, { lead: 'Filter', trail: 'Choose play order', upper: 'Soundstage' })
 
-    const enter = () => hold('button[aria-label="Help"]', '.quest-dock')
+    const enter = () => hold('button[aria-label="User guide"]', '.quest-dock')
     await enter()
     const confirm = page.getByLabel('Confirm choice')
     await confirm.tap()
@@ -373,7 +372,7 @@ describe('the dashboard dock as drawn', () => {
     const offered = await choices.allTextContents()
     expect(offered.length).toBeGreaterThan(0)
     await page.getByLabel('Leave ThockQuest').tap()
-    await help.waitFor()
+    await page.locator('button[aria-label="User guide"]').waitFor()
     await page.reload()
     await enter()
     await page.getByRole('button', { name: 'Continue previous adventure' }).tap()
@@ -385,7 +384,7 @@ describe('the dashboard dock as drawn', () => {
     const page = await open(await serve('soundscapes', 'development'), { width: 360, height: 740 }, true)
     const KEY = 'thockdown:mobile-thockquest'
     await page.evaluate((key) => localStorage.setItem(key, JSON.stringify({ version: -1 })), KEY)
-    await page.locator('button[aria-label="Help"]').hover()
+    await page.locator('button[aria-label="User guide"]').hover()
     await page.mouse.down()
     const confirm = page.getByLabel('Confirm choice')
     await confirm.waitFor()
@@ -426,15 +425,11 @@ describe('the dashboard dock as drawn', () => {
     expect(await saved()).toBe(released)
   }, 120_000)
 
-  it('phone: the info dock', async () => {
+  it('phone: the info bar', async () => {
     const page = await open(await serve('soundscapes', 'development'), { width: 412, height: 915 }, true)
-    // The info dock replaces another page's dock while it is open (the
-    // dashboard's shows its help in the content instead):
-    // here the soundstages', opened by what holding their button does.
+    // On top of the soundstages' dock, opened by what holding their button does.
     await page.locator('.soundkeeper-dashboard-dock button[aria-label^="Soundstage "]').click({ button: 'right' })
-    await page.locator('.mobile-tab-content button[aria-label="Muted"]').waitFor()
-    await page.locator('button[aria-label="Help"]').click()
     await page.locator('.soundkeeper-info-text').waitFor()
-    await expectSound(page, 'phone info dock')
+    await expectSound(page, 'phone info bar')
   }, 120_000)
 })

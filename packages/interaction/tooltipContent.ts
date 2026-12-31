@@ -47,11 +47,13 @@ export interface TooltipContent {
   gestures?: readonly TooltipGestureLine[]
   value?: string
   /**
-   * What the control is for, in as few words as possible, beyond what its
-   * intention says. The desktop tooltip does not show it; the phone's info
-   * dock shows it under the intention, since a phone has no tooltips.
+   * What the control is for, in as few words as possible. The desktop tooltip
+   * does not show it; the phone's info bar shows it after the intention, or
+   * after `name` where that is given.
    */
   description?: string
+  /** The word written on the control, which the info bar shows with `description` in place of an intention too long for it. */
+  name?: string
   /**
    * A fixed explanation, shown whatever the reader's element choice and
    * delay, after its own `delayMs`: for the controls that MAKE that choice,
