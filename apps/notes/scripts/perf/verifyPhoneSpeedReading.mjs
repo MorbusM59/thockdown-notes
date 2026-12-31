@@ -164,7 +164,9 @@ await runPhoneNotesCheck(5393, async ({ page, check, settle, shot, button, start
   await settle(500)
   const slider = page.locator('[role=slider][aria-label="Width of the speed reading row in boxes"]')
   const track = await slider.boundingBox()
-  await page.touchscreen.tap(track.x + track.width - 3, track.y + (track.height / 2))
+  // Held at its end: a tap only steps it.
+  const trackEnd = { x: track.x + track.width - 3, y: track.y + (track.height / 2) }
+  await drag(trackEnd, trackEnd, { steps: 1, restMs: 400 })
   await settle(600)
   grid = await boxes()
   check('its slider goes as far as the screen has room', grid.row.width > 24 && grid.row.width > grid.across - 2, JSON.stringify(grid))

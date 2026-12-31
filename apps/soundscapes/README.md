@@ -623,9 +623,19 @@ The page does not scroll under a finger: its scrollbar (`PageScrollbar.tsx`,
 the desktop's track and thumb, worked from a fingertip-wide column at the
 right edge; the WebView's own scrollbar is switched off in `MainActivity`)
 scrolls it, so every other drag belongs to the
-control it starts on -- nearly everything on the page is dragged or held. A
-slider resets to its default on a mouse right-click only, never on a long
-press. A picked-up soundscape is put down by a press on anything that does
+control it starts on -- nearly everything on the page is dragged or held.
+
+A SLIDER (`packages/interaction/CompactScrollbarSlider.tsx`, its rules in
+`sliderTouch.ts`) under a finger: the first tap makes it the active one, which
+changes nothing but reads its value in place of its name; further taps step it,
+down on the left half and up on the right; a hold sets it to the place held; a
+drag follows the finger and gives the default on the tenth of the track around
+it. Beside the value a mark says on which side of the default it is. A press on
+anything else ends it. Sliders without a default (the volumes, the song's
+position) have neither the mark nor the catch. The mouse keeps the desktop's
+rules. `node apps/notes/scripts/perf/verifyPhoneSliders.mjs` tries it.
+
+A picked-up soundscape is put down by a press on anything that does
 not act on it (anything without `data-pick-target`), which then does what it
 always does.
 
