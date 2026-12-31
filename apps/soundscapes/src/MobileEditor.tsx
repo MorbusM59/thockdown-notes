@@ -180,7 +180,7 @@ export default function MobileEditor({ note, dock, caretSizeDeviationPx, onTap }
   }, [metrics])
   const roomInRowRef = useRef(roomInRow)
   roomInRowRef.current = roomInRow
-  /** Whether reading goes on from the place: from the Notes tab, from behind the help, in a text read anew. */
+  /** Whether reading goes on from the place: from the Notes tab, from behind the guide, in a text read anew. */
   const readsOnRef = useRef(true)
   /** Where the words have got to, for the caret once reading stops. */
   const readUpToRef = useRef<number | null>(null)

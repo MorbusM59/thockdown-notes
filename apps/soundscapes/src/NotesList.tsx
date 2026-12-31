@@ -8,7 +8,7 @@ import { TapHoldButton } from '@thockdown/interaction/TapHoldButton'
 import type { ListedNote } from '@thockdown/notes/store/noteIndex'
 import { RowWindowProvider, WindowedRows } from '@thockdown/visualizer/library/windowedRows'
 import { useRowWindowDriver } from '@thockdown/visualizer/library/rowWindow'
-import { DockInfoButton } from '@thockdown/visualizer/soundkeeper/InfoDock'
+import { BlankButton } from '@thockdown/interaction/BlankButton'
 import { DockButton, NotesListNotice } from './noteDock'
 import { createNote, deleteNote, openNote, setNotesFilter, setNoteTrashed, showTrash, useNotes } from './noteStore'
 
@@ -126,7 +126,7 @@ const NoteRow = memo(function NoteRow({ note, twoRows, inTrash, onOpen }: { note
 })
 
 /** `onNewNote`: one was made and is open. */
-export function NotesListDock({ info, onInfo, onNewNote }: { info: boolean; onInfo: () => void; onNewNote: () => void }) {
+export function NotesListDock({ onNewNote }: { onNewNote: () => void }) {
   const { notes, inTrash } = useNotes()
   return (
     <div className="options-curve-rows options-dock-rows mobile-notes-dock">
@@ -138,7 +138,7 @@ export function NotesListDock({ info, onInfo, onNewNote }: { info: boolean; onIn
         </div>
         <DockButton className="mobile-notes-new" label="New note" icon="fa-plus" onTap={() => { void createNote().then((made) => { if (made) onNewNote() }) }} />
         <DockButton className="mobile-notes-trash" label="Trash" icon="fa-trash-can" active={inTrash} onTap={() => showTrash(!inTrash)} />
-        <DockInfoButton active={info} onToggle={onInfo} />
+        <BlankButton className="mobile-dock-spare" />
       </div>
     </div>
   )

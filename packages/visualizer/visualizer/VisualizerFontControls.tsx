@@ -45,6 +45,7 @@ export function VisualizerFontControls({ font, onChange, defaultSizePx }: {
           step: VISUALIZER_BOX_SIZE.step,
           value: font.boxSize,
           trackLabel: 'line height',
+          description: 'Sets the size of the boxes.',
           ariaLabel: 'Visualizer box size',
           defaultValue: DEFAULT_VISUALIZER_BOX_SIZE,
           onCommit: (value) => onChange({ ...font, boxSize: clampVisualizerBoxSize(value) }),

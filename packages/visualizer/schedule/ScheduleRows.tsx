@@ -484,6 +484,7 @@ export function ScheduleDock({ schedule, editingId, soundstages, onChange, onEdi
                 max={100}
                 step={1}
                 trackLabel={track}
+                tooltipLabel={`${label} while this entry plays`}
                 ariaLabel={label}
                 formatValue={(value) => `${value}%`}
                 onCommit={(value) => edit({ mix: { ...entry.mix, [field]: value / 100 } })}

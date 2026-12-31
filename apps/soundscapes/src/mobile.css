@@ -108,8 +108,7 @@ body {
   font-size: var(--mobile-button-icon-size);
 }
 
-.mobile-app-shell .preset-dock-row .options-curve-cell > .fa-solid,
-.mobile-app-shell .preset-dock-row > .soundkeeper-dock-info {
+.mobile-app-shell .preset-dock-row .options-curve-cell > .fa-solid {
   font-size: var(--mobile-button-icon-size);
 }
 
@@ -420,9 +419,6 @@ html[data-beat-pane] .visualizer-page > .editor-beat-pane.has-grid {
   aspect-ratio: auto;
   height: calc((100cqw - (5 * var(--toolbar-options-gap))) / 6);
 }
-
-/* Help alone in a dock's row (Options) sits at its right. */
-.mobile-app-shell .soundkeeper-dock-info { grid-column: 6; }
 
 /* ONE FIELD HEIGHT for the docks' text rows: the icon picker's filter and the
    indexing bar. The text's height plus a regular spacing above and below,
@@ -769,7 +765,7 @@ html[data-beat-pane] .visualizer-page > .editor-beat-pane.has-grid {
 .mobile-app-shell .mobile-notes-dock-row > .mobile-notes-add-files   { grid-area: 1 / 7 / span 1 / span 2; }
 .mobile-app-shell .mobile-notes-dock-row > .mobile-notes-add-folder  { grid-area: 2 / 7 / span 1 / span 2; }
 .mobile-app-shell .mobile-notes-dock-row > .mobile-notes-remove      { grid-area: 1 / 9 / span 2 / span 2; }
-.mobile-app-shell .mobile-notes-dock-row > .soundkeeper-dock-info    { grid-area: 1 / 11 / span 2 / span 2; }
+.mobile-app-shell .mobile-notes-dock-row > .mobile-dock-spare    { grid-area: 1 / 11 / span 2 / span 2; }
 
 .mobile-app-shell .mobile-notes-dock-row > [class*='mobile-notes-add-'] > .fa-solid {
   font-size: calc(var(--mobile-button-icon-size) * 0.75);
@@ -821,7 +817,7 @@ html[data-beat-pane] .visualizer-page > .editor-beat-pane.has-grid {
 .mobile-app-shell .mobile-reader-dock-row > .mobile-reader-paged          { grid-area: 2 / 6 / span 1 / span 2; }
 .mobile-app-shell .mobile-reader-dock-row > .mobile-reader-speed          { grid-area: 3 / 6 / span 1 / span 2; }
 .mobile-app-shell .mobile-reader-dock-row > .mobile-reader-next           { grid-area: 2 / 8 / span 2 / span 3; font-size: var(--mobile-button-icon-size); }
-.mobile-app-shell .mobile-reader-dock-row > .soundkeeper-dock-info        { grid-area: 2 / 11 / span 2 / span 2; font-size: var(--mobile-button-icon-size); }
+.mobile-app-shell .mobile-reader-dock-row > .mobile-dock-spare        { grid-area: 2 / 11 / span 2 / span 2; font-size: var(--mobile-button-icon-size); }
 
 /* The Editor's has a row for editing under the name. */
 .mobile-reader-dock-row.is-editor { grid-template-rows: repeat(4, var(--dock-chip)); }
@@ -836,7 +832,7 @@ html[data-beat-pane] .visualizer-page > .editor-beat-pane.has-grid {
 .mobile-app-shell .mobile-reader-dock-row.is-editor > .mobile-reader-previous    { grid-area: 3 / 3 / span 2 / span 3; }
 .mobile-app-shell .mobile-reader-dock-row.is-editor > .mobile-reader-speed       { grid-area: 3 / 6 / span 2 / span 2; font-size: var(--mobile-button-icon-size); }
 .mobile-app-shell .mobile-reader-dock-row.is-editor > .mobile-reader-next        { grid-area: 3 / 8 / span 2 / span 3; }
-.mobile-app-shell .mobile-reader-dock-row.is-editor > .soundkeeper-dock-info     { grid-row: 3 / span 2; }
+.mobile-app-shell .mobile-reader-dock-row.is-editor > .mobile-dock-spare     { grid-row: 3 / span 2; }
 
 .mobile-editor-formats {
   display:               grid;
@@ -889,6 +885,46 @@ html[data-beat-pane] .visualizer-page > .editor-beat-pane.has-grid {
 .mobile-app-shell .mobile-note-contents > .is-section {
   width:       calc(100% - 20px);
   margin-left: 20px;
+}
+
+/* The guide (UserGuide.tsx) lies in the frame's room over the tab's page,
+   which stays laid out under it, not drawn: without its boxes, its lists
+   would measure nothing and lose their place. */
+.mobile-tab-frames {
+  position:       relative;
+  display:        flex;
+  flex-direction: column;
+  flex:           1 1 0;
+  min-height:     0;
+}
+.mobile-tab-frame { display: contents; }
+.mobile-tab-frame.is-covered { visibility: hidden; }
+.mobile-tab-frames > .sidebar-frame-stack {
+  position: absolute;
+  inset:    0;
+}
+
+/* The guide's bar, one row: the sections beside this one, and its name. */
+.mobile-guide-dock { container-type: inline-size; }
+
+.mobile-guide-dock-row {
+  display:               grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  grid-template-rows:    calc(1.5 * (100cqw - (11 * var(--toolbar-options-gap))) / 12);
+  gap:                   var(--toolbar-options-gap);
+}
+
+.mobile-app-shell .mobile-guide-dock-row > * {
+  grid-column: span 2;
+  width:       100%;
+  height:      100%;
+  min-width:   0;
+  font-size:   calc(var(--mobile-button-icon-size) * 0.75);
+}
+
+.mobile-app-shell .mobile-guide-dock-row > .mobile-reader-name {
+  grid-column: span 8;
+  font-size:   calc(15px * var(--ui-font-scale));
 }
 
 /* A version, and beside it what makes the note that version again. */
