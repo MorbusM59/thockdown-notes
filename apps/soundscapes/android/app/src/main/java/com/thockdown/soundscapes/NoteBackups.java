@@ -1,10 +1,15 @@
 package com.thockdown.soundscapes;
 
+import android.util.Log;
 import androidx.sqlite.SQLiteConnection;
 import androidx.sqlite.SQLiteStatement;
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver;
+import java.io.BufferedInputStream;
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.IOException;
+import java.io.InputStream;
+import java.text.ParseException;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -12,6 +17,7 @@ import java.util.Comparator;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
+import java.util.TimeZone;
 import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -20,8 +26,9 @@ import java.util.regex.Pattern;
  * COPIES OF THE NOTE DATABASE in a folder of the reader's, which stays when the
  * app goes. A copy has its name only once it is whole: it is written under
  * another, read back and looked through first, so one that was cut off never
- * stands among the good ones, nor takes the place of one. A name says which
- * database it is of, and only that one's older copies are ever deleted: an app
+ * stands among the good ones, nor takes the place of one. The time in a name is
+ * the clock's, but always past that of every copy there, so the last one made is
+ * the newest even after a clock was set back. A name also says which database it is of, and only that one's older copies are ever deleted: an app
  * installed anew must not clear away what the one before it left.
  */
 final class NoteBackups {
@@ -37,6 +44,7 @@ final class NoteBackups {
     static final int KEPT = 3;
     private static final String UNFINISHED = ".part";
     private static final Pattern NAME = Pattern.compile("notes-([0-9a-f]{8})-(\\d{4}-\\d{2}-\\d{2}-\\d{6})\\.db");
+    private static final String TIME = "yyyy-MM-dd-HHmmss";
     /** What the database calls itself in the names of its copies, kept in it. */
     private static final String ID = "backupId";
 
@@ -48,18 +56,22 @@ final class NoteBackups {
         try {
             delete(scratch);
             String id = snapshot(database, scratch);
-            String name = "notes-" + id + "-" + new SimpleDateFormat("yyyy-MM-dd-HHmmss", Locale.ROOT).format(now) + ".db";
-            for (String old : place.names()) if (old.startsWith("notes-" + id) && old.endsWith(UNFINISHED)) place.delete(old);
+            List<String> there = place.names();
+            String name = "notes-" + id + "-" + timeAfter(newestFirst(there), now) + ".db";
+            for (String old : there) if (old.startsWith("notes-" + id) && old.endsWith(UNFINISHED)) clearAway(place, old);
             place.put(name + UNFINISHED, scratch);
             place.get(name + UNFINISHED, back);
-            if (back.length() != scratch.length() || !isSound(back)) throw new IOException("the copy is not what was written");
+            // The bytes too: the database's own check does not notice another letter in a text.
+            if (!isSame(scratch, back) || !isSound(back)) throw new IOException("the copy is not what was written");
             place.rename(name + UNFINISHED, name);
+            // Android numbers a name that is taken, and a copy under any other is never found again.
+            if (!place.names().contains(name)) throw new IOException("the copy did not get its name");
 
             boolean others = false;
             int kept = 0;
             for (String copy : newestFirst(place.names())) {
                 if (!id.equals(idIn(copy))) others = true;
-                else if (++kept > KEPT) place.delete(copy);
+                else if (++kept > KEPT) clearAway(place, copy);
             }
             return others;
         } finally {
@@ -111,6 +123,33 @@ final class NoteBackups {
     private static String first(SQLiteConnection connection, String sql) {
         try (SQLiteStatement statement = connection.prepare(sql)) {
             return statement.step() && !statement.isNull(0) ? statement.getText(0) : null;
+        }
+    }
+
+    /** The time `now` is where the reader is, or the second after the newest of `copies` where that is not past it. */
+    private static String timeAfter(List<String> copies, Date now) throws ParseException {
+        String time = new SimpleDateFormat(TIME, Locale.ROOT).format(now);
+        if (copies.isEmpty() || timeIn(copies.get(0)).compareTo(time) < 0) return time;
+        // Counted in a zone whose clocks are never changed.
+        SimpleDateFormat counted = new SimpleDateFormat(TIME, Locale.ROOT);
+        counted.setTimeZone(TimeZone.getTimeZone("UTC"));
+        return counted.format(new Date(counted.parse(timeIn(copies.get(0))).getTime() + 1000));
+    }
+
+    /** What stays where it is only takes room: the backup made is no worse for it, and the next one tries again. */
+    private static void clearAway(Place place, String name) {
+        try {
+            place.delete(name);
+        } catch (Exception refused) {
+            Log.w("NoteBackups", name + " was not deleted", refused);
+        }
+    }
+
+    private static boolean isSame(File one, File other) throws IOException {
+        if (one.length() != other.length()) return false;
+        try (InputStream a = new BufferedInputStream(new FileInputStream(one)); InputStream b = new BufferedInputStream(new FileInputStream(other))) {
+            for (int read = a.read(); read >= 0; read = a.read()) if (read != b.read()) return false;
+            return true;
         }
     }
 

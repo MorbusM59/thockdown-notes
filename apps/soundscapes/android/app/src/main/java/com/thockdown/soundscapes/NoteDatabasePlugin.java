@@ -54,7 +54,7 @@ public class NoteDatabasePlugin extends Plugin {
         });
     }
 
-    /** Puts the newest copy in "Backup" of the picked folder `folder` in the place of the database `name`: `{ restored }`, false when there is none. Every connection to it is over then. */
+    /** Puts the newest copy in "Backup" of the picked folder `folder` in the place of the database `name`: `{ restored }`, false when there is none or that has notes by now. Every connection to it is over when it is true. */
     @PluginMethod
     public void restore(PluginCall call) {
         String name = call.getString("name", "");
@@ -62,9 +62,9 @@ public class NoteDatabasePlugin extends Plugin {
         work.execute(() -> {
             try {
                 File fetched = database.fileOf("restore.tmp");
-                boolean found = NoteBackups.fetchNewest(new BackupFolder(getContext(), folder), fetched) != null;
-                if (found) database.replace(name, fetched);
-                call.resolve(new JSObject().put("restored", found));
+                boolean restored = NoteBackups.fetchNewest(new BackupFolder(getContext(), folder), fetched) != null && database.replaceEmpty(name, fetched);
+                fetched.delete();
+                call.resolve(new JSObject().put("restored", restored));
             } catch (Exception error) {
                 call.reject("Could not restore the notes: " + error);
             }

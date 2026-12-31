@@ -13,6 +13,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
 import java.io.File;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
@@ -36,6 +37,9 @@ public class NoteBackupsTest {
         private final File folder;
         /** Writes half of the next file and gives up, as when the app is closed. */
         boolean isCutOff = false;
+        /** Keeps another letter than the one it was given, where the database's own check does not look. */
+        boolean isForgetful = false;
+        boolean isRefusingDeletion = false;
 
         Folder(File folder) {
             this.folder = folder;
@@ -52,6 +56,7 @@ public class NoteBackupsTest {
         @Override
         public void put(String name, File from) throws Exception {
             byte[] bytes = Files.readAllBytes(from.toPath());
+            if (isForgetful) bytes[new String(bytes, StandardCharsets.ISO_8859_1).lastIndexOf("first")] = 'F';
             Files.write(new File(folder, name).toPath(), isCutOff ? java.util.Arrays.copyOf(bytes, bytes.length / 2) : bytes);
             if (isCutOff) throw new IOException("cut off");
         }
@@ -67,7 +72,8 @@ public class NoteBackupsTest {
         }
 
         @Override
-        public void delete(String name) {
+        public void delete(String name) throws IOException {
+            if (isRefusingDeletion) throw new IOException("refused");
             assertTrue(new File(folder, name).delete());
         }
     }
@@ -170,5 +176,40 @@ public class NoteBackupsTest {
     @Test
     public void anEmptyFolderHasNone() throws Exception {
         assertNull(NoteBackups.fetchNewest(folder, new File(root, "fetched")));
+    }
+
+    @Test
+    public void theLastOneMadeIsTheNewestWhateverTheClockSaid() throws Exception {
+        File database = database("notes.db");
+        for (int day = 1000; day < 1003; day++) NoteBackups.backUp(database, folder, scratch, new Date(day * DAY));
+        // Set right again, and then two within one second.
+        for (String text : new String[] { "later", "last" }) {
+            run(database, "UPDATE note_content SET content = '" + text + "'");
+            NoteBackups.backUp(database, folder, scratch, new Date(5 * DAY));
+            File fetched = new File(root, "fetched");
+            NoteBackups.fetchNewest(folder, fetched);
+            assertEquals(text, textIn(fetched));
+            assertEquals(NoteBackups.KEPT, folder.names().size());
+        }
+    }
+
+    @Test
+    public void aCopyWithAnotherTextThanTheNotesIsNoBackup() throws Exception {
+        File database = database("notes.db");
+        folder.isForgetful = true;
+        try {
+            NoteBackups.backUp(database, folder, scratch, new Date(0));
+            fail("it is not what was written");
+        } catch (IOException expected) { }
+        assertNull(NoteBackups.fetchNewest(folder, new File(root, "fetched")));
+    }
+
+    @Test
+    public void aBackupCountsWhenAnOlderOneCannotBeCleared() throws Exception {
+        File database = database("notes.db");
+        for (int day = 0; day < 3; day++) NoteBackups.backUp(database, folder, scratch, new Date(day * DAY));
+        folder.isRefusingDeletion = true;
+        NoteBackups.backUp(database, folder, scratch, new Date(3 * DAY));
+        assertEquals(4, folder.names().size());
     }
 }

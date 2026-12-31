@@ -8,7 +8,7 @@ import { useSyncExternalStore } from 'react'
 import { reportActionFailure } from '@thockdown/interaction/actionFailures'
 import { listTitleOf } from '@thockdown/notes/store/noteIndex'
 import { readStored, writeStored } from './storedText'
-import { noteFiles, type PickedSource } from './noteFiles'
+import { noteFiles, type NoteFiles, type PickedSource } from './noteFiles'
 import { backUpNotes, notesDatabase, restoreNotes, watchNotesDatabase } from './notesDatabase'
 
 export interface LibraryFolder {
@@ -58,9 +58,15 @@ export const useLibraryFolder = (): LibraryFolder => useSyncExternalStore((liste
   return () => { listeners.delete(listener) }
 }, readLibraryFolder)
 
-watchNotesDatabase(() => {
-  if (!state.changed) publish({ changed: true })
-  backUpIfDue()
+const noteChange = (): void => { if (!state.changed) publish({ changed: true }) }
+
+watchNotesDatabase({
+  changing: noteChange,
+  // Said again: a backup made meanwhile may be from before it.
+  changed: () => {
+    noteChange()
+    backUpIfDue()
+  },
 })
 
 /** Makes the day's backup, if it is due and there is something new to back up. */
@@ -78,10 +84,19 @@ export function retryBackup(): void {
   backUpIfDue()
 }
 
+/** The backup or export under way, or the last one. */
+let underWay: Promise<unknown> = Promise.resolve()
+
 /** Whether the folder has copies of another app's notes too; null when no backup was made. */
-export async function backUpNow(): Promise<boolean | null> {
+export function backUpNow(): Promise<boolean | null> {
   const { folder, working } = state
-  if (!folder || working) return null
+  if (!folder || working) return Promise.resolve(null)
+  const backup = backUpTo(folder)
+  underWay = backup
+  return backup
+}
+
+async function backUpTo(folder: PickedSource): Promise<boolean | null> {
   // What changes from here on is not in it.
   publish({ working: 'backup', changed: false })
   try {
@@ -101,6 +116,8 @@ const hasNoNotes = async (): Promise<boolean> => (await notesDatabase.list('', f
 /** Makes `folder`, whose permission is kept, the library folder: its notes come back into an app without any, and those there are, are backed up. What to tell the reader. */
 export async function takeLibraryFolder(folder: PickedSource): Promise<string | null> {
   const restored = await hasNoNotes() && await restoreNotes(folder.uri)
+  // What is under way is of the folder before, and so is what it says when it is done.
+  await underWay
   publish({ folder, backedUpAt: null, changed: true, failed: false })
   if (restored) {
     publish({ backedUpAt: Date.now(), changed: false })
@@ -111,13 +128,20 @@ export async function takeLibraryFolder(folder: PickedSource): Promise<string | 
   return others ? 'This folder has a backup of other notes as well. It is kept, but only an app without notes takes it back.' : null
 }
 
-const fileNameOf = (text: string): string => listTitleOf(text).replace(/[\\/:*?"<>|\p{Cc}]/gu, ' ').replace(/\s+/g, ' ').replace(/^[. ]+|[. ]+$/g, '').slice(0, 80) || 'Note'
+/** A file name of a note's title, never cut in the middle of a character. */
+export const fileNameOf = (text: string): string => listTitleOf(text).replace(/[\\/:*?"<>|\p{Cc}]/gu, ' ').replace(/\s+/g, ' ').replace(/^[. ]+|[. ]+$/g, '').slice(0, 80).replace(/[\uD800-\uDBFF]$/, '') || 'Note'
 
 /** Writes every note that is not in the Trash as a Markdown file into a new folder of the library folder; what to tell the reader. */
-export async function exportNotes(): Promise<string> {
+export function exportNotes(): Promise<string> {
   const { folder, working } = state
   const files = noteFiles()
-  if (!folder || !files || working) return 'Choose a library folder first.'
+  if (!folder || !files || working) return Promise.resolve('Choose a library folder first.')
+  const done = exportTo(folder, files)
+  underWay = done
+  return done
+}
+
+async function exportTo(folder: PickedSource, files: NoteFiles): Promise<string> {
   publish({ working: 'export' })
   try {
     const notes = await notesDatabase.list('', false)

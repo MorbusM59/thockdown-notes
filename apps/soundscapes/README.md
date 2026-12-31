@@ -391,9 +391,11 @@ the common operations to their number of calls.
   past where the note was opened keeps the text from before as one step.
 - THE LIBRARY FOLDER (`libraryFolder.ts`, chosen in the Options) is the one the app writes to.
   `NoteBackups.java` copies the database to its `Backup/`, at most once a day and when something
-  changed: written under another name, read back, looked through and only then
-  named, the last three kept, and only this database's own older ones deleted. Choosing the
-  folder in an app without a single note puts the newest copy in the database's place.
+  changed: written under another name, read back, compared, looked through and only then
+  named, the last three kept, and only this database's own older ones deleted. The time in
+  a name is past every other's there, so a clock set back does not make the last copy an old
+  one. Choosing the folder in an app without a single note puts the newest copy in the
+  database's place, unless one was written while it was fetched (`NoteDatabase.replaceEmpty`).
   Export writes all notes as Markdown files into a new folder there.
 - WHAT WAS THERE BEFORE THE DATABASE (`oldNotes.ts`): picked folders and files are in
   the Library; edits that had not reached their file, and files the app kept itself,

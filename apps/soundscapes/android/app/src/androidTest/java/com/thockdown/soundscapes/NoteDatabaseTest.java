@@ -1,6 +1,7 @@
 package com.thockdown.soundscapes;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 import android.annotation.SuppressLint;
@@ -13,6 +14,9 @@ import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import androidx.sqlite.SQLiteConnection;
+import androidx.sqlite.SQLiteStatement;
+import androidx.sqlite.driver.bundled.BundledSQLiteDriver;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
 import java.io.ByteArrayInputStream;
@@ -135,6 +139,20 @@ public class NoteDatabaseTest {
             + "const kept = run('SELECT count(*) FROM t'); run('BEGIN'); run('INSERT INTO t VALUES (1)'); run('COMMIT'); return kept"));
         // Another page, as after the system took the first one's process: it connects anew.
         assertEquals("1", inWorker("return run('SELECT count(*) FROM t')"));
+    }
+
+    /** A backup is fetched while the page goes on, and a note may be written meanwhile. */
+    @Test
+    public void aBackupTakesThePlaceOfADatabaseWithoutNotesOnly() throws Exception {
+        File backup = new File(folder, "backup");
+        try (SQLiteConnection connection = new BundledSQLiteDriver().open(backup.getPath())) {
+            for (String sql : new String[] { "CREATE TABLE notes (id)", "INSERT INTO notes VALUES ('backed up')" }) try (SQLiteStatement statement = connection.prepare(sql)) { statement.step(); }
+        }
+        inWorker("run('CREATE TABLE notes (id)'); run('INSERT INTO notes VALUES (?)', 'new'); return 0");
+        assertFalse(database.replaceEmpty("test.db", backup));
+        assertEquals("new", inWorker("const there = run('SELECT id FROM notes'); run('DELETE FROM notes'); return there"));
+        assertTrue(database.replaceEmpty("test.db", backup));
+        assertEquals("backed up", inWorker("return run('SELECT id FROM notes')"));
     }
 
     @Test
