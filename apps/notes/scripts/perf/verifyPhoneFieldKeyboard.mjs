@@ -7,7 +7,7 @@
 //   node apps/notes/scripts/perf/verifyPhoneFieldKeyboard.mjs [--shots=<directory>]
 import { runPhoneNotesCheck } from './phoneNotesHarness.mjs'
 
-await runPhoneNotesCheck(5431, async ({ page, check, settle, shot, tab, addNotes, toMode, drag }) => {
+await runPhoneNotesCheck(5431, async ({ page, check, settle, shot, tab, start, addNotes, toMode, drag }) => {
   const cdp = await page.context().newCDPSession(page)
   const board = page.locator('.thumb-keyboard-board:visible')
   const field = page.locator('input:focus')
@@ -45,6 +45,9 @@ await runPhoneNotesCheck(5431, async ({ page, check, settle, shot, tab, addNotes
   const isGone = async (label) => { await settle(250); check(`${label}: the keyboard is gone`, await board.count() === 0) }
 
   await page.setViewportSize({ width: 360, height: 740 })
+  await start()
+  // Upright, the visualizer's filter has room only among smaller boxes.
+  await page.evaluate(async () => { const { loadVisualizerFont, saveVisualizerFont } = await import('/src/visualizerStore.ts'); saveVisualizerFont({ ...loadVisualizerFont(), sizePx: 10 }) })
   await addNotes()
 
   // ---- A filter in the page ----
@@ -133,6 +136,17 @@ await runPhoneNotesCheck(5431, async ({ page, check, settle, shot, tab, addNotes
     check(`${section}: the name is kept`, (await name.textContent()).startsWith('xyzw'), await name.textContent())
   }
 
+  // ---- A name already taken: kept open once, given up by the second step back ----
+  const stageName = page.locator('.sidebar-plain-dock button.options-dock-entry-name').first()
+  const back = () => page.evaluate(async () => (await import('/src/typedField.ts')).leaveTypedField())
+  await hold(stageName)
+  await type('muted')
+  await back()
+  await isUp('name already taken')
+  await back()
+  await isGone('name given up')
+  check('the old name stands', (await stageName.textContent()).startsWith('xyzw'), await stageName.textContent())
+
   // ---- The icon filter ----
   await tab('Soundscapes').tap()
   await settle(300)
@@ -183,8 +197,21 @@ await runPhoneNotesCheck(5431, async ({ page, check, settle, shot, tab, addNotes
   check('and it comes back', await board.count() === 1)
 
   // ---- The visualizer, upright and turned ----
-  // Upright, the filter has room only among smaller boxes.
-  await page.evaluate(async () => { const { loadVisualizerFont, saveVisualizerFont } = await import('/src/visualizerStore.ts'); saveVisualizerFont({ ...loadVisualizerFont(), sizePx: 10 }) })
+  // A key hit as the filter is left must not reach the note that stands open underneath.
+  await page.evaluate(async () => { (await import('/src/noteStore.ts')).setKeyboardShown(false) })
+  const noteText = () => page.evaluate(async () => (await import('/src/editorActions.ts')).readTextOnScreen())
+  const before = await noteText()
+  await page.locator('[aria-label="Visualizer"]').first().tap()
+  await page.locator('.visualizer-filter-input').waitFor()
+  await settle(500)
+  await page.locator('.visualizer-filter-input').tap()
+  await settle(300)
+  const [enter, late] = [await at('Enter'), await at('x')]
+  await touch('touchStart', [{ ...enter, id: 0 }])
+  const left = await field.count() === 0 && await board.count() === 1
+  await touch('touchStart', [{ ...enter, id: 0 }, { ...late, id: 1 }])
+  await touch('touchEnd', [])
+  check('a key hit as a field is left types into no note', left && before.length > 0 && await noteText() === before)
   for (const turn of [0, 90, 180, 270]) {
     await page.evaluate((to) => { for (const name of Object.keys(localStorage)) if (/orientation/i.test(name)) localStorage.setItem(name, String(to)) }, turn)
     await page.reload()

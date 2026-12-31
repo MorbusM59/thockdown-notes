@@ -88,8 +88,11 @@ const subscribe = (listener: () => void) => {
 /** The field being typed into, or null. */
 export const useTypedField = (): TextField | null => useSyncExternalStore(subscribe, () => field)
 
-/** Leaves the field, as a press outside it does. */
-export const leaveTypedField = (): void => field?.blur()
+/** Leaves the field, as a press outside it does. One that was kept because it refuses what it holds (a name already taken) is given up. */
+export function leaveTypedField(): void {
+  if (field?.getAttribute('aria-invalid') === 'true') pressKey(field, 'Escape')
+  else field?.blur()
+}
 
 /** The field as a keyboard types into it, or null while none has the focus. */
 const focused = (): TextField | null => (field && document.activeElement === field ? field : null)

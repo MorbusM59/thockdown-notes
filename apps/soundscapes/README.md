@@ -500,7 +500,8 @@ music's: Android keeps at most 512 for an app, and a folder counts as one.
   WHERE A THUMB LANDED is marked in the layout's trail color (`tapMarks.ts`,
   drawn outside React and at the lift, so typing does not wait for it; the fade is
   `packages/look/fadingMark.ts`, which the desktop's typing trail shares).
-  With a connected keyboard it is not drawn, and comes back without one.
+  With a connected keyboard the Editor's dock stays, and it comes back without one;
+  the Keyboard tab always shows it, since its settings are seen on it.
   A dock that grows brings a caret it
   would cover up above it (`MobileEditor.tsx`).
 - ITS SETTINGS are the Keyboard tab, with the keyboard under them and a strip
@@ -633,7 +634,8 @@ of the visualizer (`src/thumbKeyboard/FieldKeyboard.tsx`). ANDROID'S KEYBOARD
 NEVER COMES UP: `src/typedField.ts` sets `inputMode` to `none` on every field as it
 takes the focus. It finds the field by the focus alone, so a new field needs
 nothing. A key is offered to the field as a `keydown` first, so what the field does
-with Enter stands; an Enter it has no use for leaves it, as the back gesture does.
+with Enter stands; an Enter it has no use for leaves it, as the back gesture does (from a name
+that is already taken, the second one, giving the change up).
 WITH A KEYBOARD CONNECTED there is none; `KeyboardPlugin.java` tells of one coming
 or going, also in the middle of a text (`src/connectedKeyboard.ts`). In a turned
 visualizer the keys sound by way of the page, since Android's side knows them only

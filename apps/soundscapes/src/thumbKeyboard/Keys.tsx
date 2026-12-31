@@ -14,8 +14,11 @@ import { ThumbKeyboard, type KeyPress, type TypedKey } from './ThumbKeyboard'
 const TEXT = { read: readTextOnScreen, typeKey, typeLetter }
 const FIELD = { read: readTypedField, typeKey: typeKeyInField, typeLetter: typeLetterInField }
 
-const press = (pressed: KeyPress): TypedKey | null => {
-  const into = isFieldTyped() ? FIELD : TEXT
+/** On keys that are there for a field alone, so a key hit as it is left types nothing: a note may stand open out of sight. */
+const pressForField = (pressed: KeyPress) => press(pressed, FIELD)
+const pressForAny = (pressed: KeyPress) => press(pressed, isFieldTyped() ? FIELD : TEXT)
+
+function press(pressed: KeyPress, into: typeof TEXT): TypedKey | null {
   if (pressed.isRepeat) {
     // Backspace held on is heard for as long as there is something to delete.
     const { length } = into.read()
@@ -40,8 +43,8 @@ const press = (pressed: KeyPress): TypedKey | null => {
   }
 }
 
-/** `shown`: whether nothing is drawn over it, as the visualizer is. */
-export function Keys({ shown }: { shown: boolean }) {
+/** `shown`: whether nothing is drawn over it, as the visualizer is. `forField`: they never type into the Editor. */
+export function Keys({ shown, forField = false }: { shown: boolean; forField?: boolean }) {
   const { keyTouchShown, pickedAccents } = useNotes()
   const { shape, slantedLetters, tapMarks } = useKeyboard()
   const takeKeys = useKeyFeedback(shown)
@@ -53,7 +56,7 @@ export function Keys({ shown }: { shown: boolean }) {
       tapMarks={tapMarks}
       pickedAccents={pickedAccents}
       onAccentPicked={pickAccent}
-      onPress={press}
+      onPress={forField ? pressForField : pressForAny}
       onKeys={takeKeys}
     />
   )

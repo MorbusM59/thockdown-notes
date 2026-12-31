@@ -40,5 +40,5 @@ export function FieldKeyboard({ over }: { over: 'dock' | 'visualizer' }) {
     return undefined
   }, [field, shown])
   if (!shown) return null
-  return <div ref={ref} className={`mobile-field-keyboard is-over-${over}`}><Keys shown /></div>
+  return <div ref={ref} className={`mobile-field-keyboard is-over-${over}`}><Keys shown forField /></div>
 }

@@ -46,6 +46,12 @@ public class KeyboardPlugin extends Plugin implements InputManager.InputDeviceLi
         look();
     }
 
+    /** Below API 29 the configuration tells of a keyboard, and may follow the device. */
+    @Override
+    protected void handleOnConfigurationChanged(Configuration now) {
+        look();
+    }
+
     private void look() {
         boolean now = findKeyboard();
         if (now == connected) return;
