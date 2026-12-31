@@ -153,8 +153,13 @@ export async function runPhoneNotesCheck(port, verify) {
     })
     const same = (a, b) => a.text === b.text && Math.abs(a.y - b.y) <= 2
     const both = (a, b) => `${JSON.stringify(a)} then ${JSON.stringify(b)}`
+    /** Opens a note, which Notes does in the Editor, and goes to the Reader, which the Library opens at once. */
     const openFromList = async (title) => {
       await page.locator('.options-music-song-title', { hasText: title }).last().tap()
+      if (await tab('Notes').getAttribute('aria-selected') === 'true') {
+        await page.locator('.mobile-reader .cm-content').waitFor()
+        await tab('Reader').tap()
+      }
       await scroller.waitFor()
       await settle(900)
     }

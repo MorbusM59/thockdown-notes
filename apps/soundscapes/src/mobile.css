@@ -677,6 +677,7 @@ html[data-beat-pane] .visualizer-page > .editor-beat-pane.has-grid {
 }
 
 .mobile-app-shell .mobile-notes-dock-row > .options-dock-entry-name  { grid-area: 1 / 1 / span 2 / span 4; }
+.mobile-app-shell .mobile-notes-dock-row.is-library > .options-dock-entry-name { grid-column: 1 / span 6; }
 .mobile-app-shell .mobile-notes-dock-row > .mobile-notes-new         { grid-area: 1 / 5 / span 2 / span 2; }
 .mobile-app-shell .mobile-notes-dock-row > .mobile-notes-add-files   { grid-area: 1 / 7 / span 1 / span 2; }
 .mobile-app-shell .mobile-notes-dock-row > .mobile-notes-add-folder  { grid-area: 2 / 7 / span 1 / span 2; }

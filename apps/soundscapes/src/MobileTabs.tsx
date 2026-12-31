@@ -16,7 +16,7 @@ import { OptionsFixedSection } from '@thockdown/interaction/OptionsFixedSection'
 import { ChoiceChip, type DockChoice } from '@thockdown/visualizer/soundkeeper/dockPieces'
 import { homeOf, primaryTabOf, sectionsOf, type MobileTab, type PrimaryTab, type TabEntry } from './mobileTabList'
 
-const PRIMARY_TABS: readonly TabEntry<PrimaryTab | 'visualizer' | 'library'>[] = [
+const PRIMARY_TABS: readonly TabEntry<PrimaryTab | 'visualizer'>[] = [
   { tab: 'soundkeeper', label: 'Soundkeeper', icon: 'td-glyph td-glyph-soundkeeper' },
   { tab: 'visualizer', label: 'Visualizer', icon: 'fa-solid fa-eye' },
   { tab: 'notes', label: 'Notes', icon: 'fa-solid fa-file-lines' },
@@ -29,10 +29,10 @@ const SPLIT_TABS: readonly TabEntry<PrimaryTab>[] = [
 ]
 const LAST_TAB: TabEntry<PrimaryTab> = { tab: 'options', label: 'Options', icon: 'fa-solid fa-gear' }
 
-/** The primary tabs. The visualizer has no page here: its button starts it, over everything. The Library is a placeholder. */
+/** The primary tabs. The visualizer has no page here: its button starts it, over everything. */
 export function MobileTabSelector({ tab, onChange, onVisualizer }: { tab: MobileTab; onChange: (tab: MobileTab) => void; onVisualizer: () => void }) {
   const shown = primaryTabOf(tab)
-  const cell = (entry: TabEntry<PrimaryTab | 'visualizer' | 'library'>, className = '') => {
+  const cell = (entry: TabEntry<PrimaryTab | 'visualizer'>, className = '') => {
     const active = entry.tab === shown
     return (
       <button
@@ -41,9 +41,8 @@ export function MobileTabSelector({ tab, onChange, onVisualizer }: { tab: Mobile
         role="tab"
         aria-selected={active}
         aria-label={entry.label}
-        disabled={entry.tab === 'library'}
         className={`toggle-btn notes-mode-button icon-btn btn-glyph${className}${active ? ' is-active' : ''}`}
-        onClick={() => { if (entry.tab === 'visualizer') onVisualizer(); else if (entry.tab !== 'library') onChange(homeOf(entry.tab)) }}
+        onClick={() => { if (entry.tab === 'visualizer') onVisualizer(); else onChange(homeOf(entry.tab)) }}
       >
         <span className={`view-toggle-glyph ${entry.icon}`} aria-hidden="true" />
       </button>

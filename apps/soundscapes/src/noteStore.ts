@@ -1,8 +1,9 @@
 /**
  * THE PHONE'S NOTES: the list (noteLibrary.ts), the open note, where the
  * reader is in each note, and the fonts of the Reader and the Editor, which
- * are two modes of that one note. One store, read by the list, the docks, the
- * Reader and the Editor alike.
+ * are two modes of that one note. The Library is a second list, with an open
+ * file of its own; `shelf` says which of the two the store shows now. One
+ * store, read by the list, the docks, the Reader and the Editor alike.
  *
  * A note's text is read from its file when the note is opened, and again
  * whenever the app comes back, so a file changed by another program shows its
@@ -26,8 +27,9 @@ import { reportActionFailure } from '@thockdown/interaction/actionFailures'
 import type { NoteSurroundings } from '@thockdown/notes/reader/besideNote'
 import { resolveAnchorSourceLine } from '@thockdown/notes/text/anchorLines'
 import { noteFiles, type FolderListing, type NoteFiles, type PickedSource, type StoredDraft } from './noteFiles'
-import { fileNameFor, findNote, folderDocument, foldersOf, isNoteFileName, noteGroups, noteNamed, sanitizeLibrary, noteBeside, pictureBeside, scanNotes, SINGLE_FILES, withFiles, withFolder, withNewNote, withoutSources, withRenamed, type NoteFile, type NoteLibrary } from './noteLibrary'
+import { fileNameFor, findNote, folderDocument, foldersOf, isNoteFileName, noteGroups, noteNamed, sanitizeLibrary, noteBeside, pictureBeside, scanNotes, SINGLE_FILES, withFiles, withFolder, withFolderOn, withNewNote, withoutSources, withRenamed, type NoteFile, type NoteLibrary, type Shelf } from './noteLibrary'
 import { draftAddress, draftedFile, openDraft, openFile, type KeeperOptions, type NoteAddress, type NoteKeeper } from './noteSaving'
+import { loadTab } from './mobileTabList'
 import { readStored, writeStored } from './storedText'
 import { sanitizeKeystrokeSoundPreferences, type KeystrokeSoundPreferences } from '@thockdown/keystrokes/keystrokeSounds'
 import { sanitizeHaptics, type HapticSettings } from './haptics'
@@ -55,6 +57,8 @@ const unread = (id: string): OpenNote => ({ id, status: 'loading', textKey: '', 
 
 export interface NotesState {
   library: NoteLibrary
+  /** The list shown, which `open` and `openGroup` are of: the other's wait (`showShelf`). */
+  shelf: Shelf
   open: OpenNote | null
   font: ReaderFont
   editorFont: EditorFont
@@ -92,7 +96,7 @@ export interface NotesState {
 
 const LIBRARY_KEY = 'thockdown:notes'
 const PLACES_KEY = 'thockdown:note-places'
-const OPEN_KEY = 'thockdown:open-note'
+const OPEN_KEYS: Record<Shelf, string> = { notes: 'thockdown:open-note', library: 'thockdown:open-in-library' }
 const FONT_KEY = 'thockdown:reader-font'
 const EDITOR_FONT_KEY = 'thockdown:editor-font'
 const KEYBOARD_SHOWN_KEY = 'thockdown:keyboard-shown'
@@ -128,17 +132,26 @@ setSpeedReadingSettings(sanitizeSpeedReadingSettings(load(SPEED_READING_KEY)))
 onSpeedReadingSettingsCommit((settings) => store(SPEED_READING_KEY, settings))
 
 const library = sanitizeLibrary(load(LIBRARY_KEY))
-const storedOpen = load(OPEN_KEY)
+const firstShelf: Shelf = loadTab() === 'library' ? 'library' : 'notes'
 const places = new Map(Object.entries(load(PLACES_KEY) ?? {}).flatMap(([id, place]) => {
   const sound = sanitizeReaderPlace(place)
   return sound ? [[id, sound] as const] : []
 }))
 
-const reopened = typeof storedOpen === 'string' ? findNote(noteGroups(library), storedOpen) : null
+/** What was open and unfolded on the list not shown. */
+interface ShelfView { open: OpenNote | null; openGroup: string | null }
+function storedView(shelf: Shelf): ShelfView {
+  const groups = noteGroups(library, shelf)
+  const id = load(OPEN_KEYS[shelf])
+  const found = typeof id === 'string' ? findNote(groups, id) : null
+  return { open: found && unread(found.note.id), openGroup: found?.group.key ?? (groups.length === 1 ? groups[0].key : null) }
+}
+const views: Record<Shelf, ShelfView> = { notes: storedView('notes'), library: storedView('library') }
 
 let state: NotesState = {
   library,
-  open: reopened ? unread(reopened.note.id) : null,
+  shelf: firstShelf,
+  ...views[firstShelf],
   font: sanitizeReaderFont(load(FONT_KEY)),
   editorFont: sanitizeEditorFont(load(EDITOR_FONT_KEY)),
   paged: load(PAGED_KEY) === true,
@@ -156,7 +169,6 @@ let state: NotesState = {
   keystrokesMuted: load(KEYSTROKES_MUTED_KEY) === true,
   haptics: sanitizeHaptics(load(HAPTICS_KEY)),
   reading: [],
-  openGroup: reopened?.group.key ?? (library.folders.length === 1 ? library.folders[0].uri : null),
   notice: null,
 }
 
@@ -166,7 +178,7 @@ function publish(change: Partial<NotesState>): void {
   const before = state
   state = { ...state, ...change }
   if (state.library !== before.library) store(LIBRARY_KEY, state.library)
-  if (state.open?.id !== before.open?.id) store(OPEN_KEY, state.open?.id ?? null)
+  if (state.shelf === before.shelf && state.open?.id !== before.open?.id) store(OPEN_KEYS[state.shelf], state.open?.id ?? null)
   if (state.font !== before.font) store(FONT_KEY, state.font)
   if (state.editorFont !== before.editorFont) store(EDITOR_FONT_KEY, state.editorFont)
   if (state.keyboardShown !== before.keyboardShown) store(KEYBOARD_SHOWN_KEY, state.keyboardShown)
@@ -183,6 +195,9 @@ function publish(change: Partial<NotesState>): void {
 
 export const readNotes = (): NotesState => state
 
+/** The list shown now. */
+const shownGroups = () => noteGroups(state.library, state.shelf)
+
 function subscribeNotes(listener: () => void): () => void {
   listeners.add(listener)
   return () => { listeners.delete(listener) }
@@ -192,8 +207,8 @@ export const useNotes = (): NotesState => useSyncExternalStore(subscribeNotes, r
 
 /** The list as shown (`noteGroups`), worked out again only when the library changed. */
 export function useNoteGroups() {
-  const { library: shown } = useNotes()
-  return useMemo(() => noteGroups(shown), [shown])
+  const { library: shown, shelf } = useNotes()
+  return useMemo(() => noteGroups(shown, shelf), [shown, shelf])
 }
 
 export const setOpenNoteGroup = (openGroup: string | null): void => publish({ openGroup })
@@ -247,9 +262,11 @@ async function adding(what: string, add: () => Promise<void>): Promise<void> {
 /** The reader picks a folder, and its notes join the list. */
 export const addNoteFolder = (): Promise<void> => adding('Folder', async () => {
   const files = noteFiles()
+  const { shelf } = state
   const picked = await files?.pickFolder()
   if (!files || !picked) return
   if (state.library.folders.some((folder) => folder.uri === picked.uri)) {
+    publish({ library: withFolderOn(state.library, picked.uri, shelf), openGroup: picked.uri })
     await scan(picked)
     return
   }
@@ -259,7 +276,7 @@ export const addNoteFolder = (): Promise<void> => adding('Folder', async () => {
     return
   }
   const source = { uri: picked.uri, name: picked.name || 'Folder' }
-  publish({ library: withFolder(state.library, { ...source, files: [] }), reading: [...state.reading, source.uri], openGroup: source.uri, notice: null })
+  publish({ library: withFolder(state.library, { ...source, shelves: [shelf], files: [] }), reading: [...state.reading, source.uri], openGroup: source.uri, notice: null })
   try {
     await scan(source)
   } finally {
@@ -270,6 +287,7 @@ export const addNoteFolder = (): Promise<void> => adding('Folder', async () => {
 /** The reader picks files, and those that are notes join the list. */
 export const addNoteFiles = (): Promise<void> => adding('Files', async () => {
   const files = noteFiles()
+  const { shelf } = state
   const picked = await files?.pickFiles() ?? []
   if (!files || picked.length === 0) return
   // Android offers what it knows no type for, so any file can be picked.
@@ -280,17 +298,19 @@ export const addNoteFiles = (): Promise<void> => adding('Files', async () => {
   const other = picked.length - notes.length
   publish({
     openGroup: kept.size > 0 ? SINGLE_FILES : state.openGroup,
-    library: withFiles(state.library, notes.filter(({ uri }) => kept.has(uri))),
+    library: withFiles(state.library, notes.filter(({ uri }) => kept.has(uri)), shelf),
     notice: leftOut > 0 ? noRoomNotice(count(leftOut, 'file', 'files'), limit)
       : refused > 0 ? notKeptNotice(count(refused, 'file', 'files'))
-      : other > 0 ? `${count(other, 'file', 'files')} not added: notes are .md and .txt files.`
+      : other > 0 ? `${count(other, 'file', 'files')} not added: only .md and .txt files can be.`
       : null,
   })
 })
 
 /** The picked folder a new note goes into: the open one, or the only one. */
-export const folderForNewNote = ({ library: { folders }, openGroup }: NotesState): PickedSource | undefined =>
-  folders.find(({ uri }) => uri === openGroup) ?? (openGroup === null && folders.length === 1 ? folders[0] : undefined)
+export const folderForNewNote = ({ library, openGroup }: NotesState): PickedSource | undefined => {
+  const folders = library.folders.filter(({ shelves }) => shelves.includes('notes'))
+  return folders.find(({ uri }) => uri === openGroup) ?? (openGroup === null && folders.length === 1 ? folders[0] : undefined)
+}
 
 /** Makes an empty note in the open folder and opens it; false when there is none. */
 export async function createNote(): Promise<boolean> {
@@ -305,7 +325,7 @@ export async function createNote(): Promise<boolean> {
     const made = await files.create(folder.uri, null, 'New note.md', new Uint8Array())
     fileChanges += 1
     const grown = withNewNote(state.library, folder.uri, made)
-    const note = noteGroups(grown).flatMap(({ notes }) => notes).find(({ source, document }) => source === folder.uri && document === made.id)
+    const note = noteGroups(grown, 'notes').flatMap(({ notes }) => notes).find(({ source, document }) => source === folder.uri && document === made.id)
     publish({ library: grown, openGroup: folder.uri, notice: null })
     if (!note) return false
     // An id is kept for a file that went, and this may be its name.
@@ -320,10 +340,14 @@ export async function createNote(): Promise<boolean> {
   }
 }
 
-/** Whether the open note's file can be renamed. Says why not: Android gives a file picked by itself no other name. */
+/**
+ * Whether the open note's file can be renamed: never in the Library, which
+ * changes no file. Says why not where the reader could expect it: Android
+ * gives a file picked by itself no other name.
+ */
 export function canRenameOpenNote(): boolean {
-  const note = state.open && findNote(noteGroups(state.library), state.open.id)?.note
-  if (!note || state.open?.status !== 'ready') return false
+  const note = state.open && findNote(shownGroups(), state.open.id)?.note
+  if (!note || state.open?.status !== 'ready' || state.shelf === 'library') return false
   if (note.document !== null) return true
   publish({ notice: `${note.name} was added by itself. Only notes in a folder you added can be renamed.` })
   return false
@@ -332,7 +356,7 @@ export function canRenameOpenNote(): boolean {
 /** Gives the open note's file the name `title`, its ending kept. */
 export async function renameOpenNote(title: string): Promise<void> {
   const files = noteFiles()
-  const groups = noteGroups(state.library)
+  const groups = shownGroups()
   const note = state.open && findNote(groups, state.open.id)?.note
   const held = keeper
   if (!files || !note || note.document === null || held?.address.id !== note.id) return
@@ -374,10 +398,13 @@ export async function renameOpenNote(title: string): Promise<void> {
   await run
 }
 
-/** Takes a group off the list and gives its permissions back. The files stay where they are. */
+/** Takes a group off the list shown and gives the permissions back that the other does not need. The files stay where they are. */
 export function removeNoteGroup(key: string): void {
-  const uris = key === SINGLE_FILES ? state.library.files.map(({ uri }) => uri) : [key]
-  const left = withoutSources(state.library, uris)
+  const { shelf } = state
+  const left = withoutSources(state.library, key === SINGLE_FILES ? state.library.files.map(({ uri }) => uri) : [key], shelf)
+  // Off both lists: nothing holds them now.
+  const listed = new Set([...left.folders, ...left.files].map(({ uri }) => uri))
+  const uris = [...state.library.folders, ...state.library.files].map(({ uri }) => uri).filter((uri) => !listed.has(uri))
   const kept = new Set(Object.values(left.ids))
   for (const id of places.keys()) if (!kept.has(id)) places.delete(id)
   store(PLACES_KEY, Object.fromEntries(places))
@@ -394,7 +421,7 @@ export function removeNoteGroup(key: string): void {
 
 let tidied = false
 
-/** What was picked is read again: called when the Notes tab opens, and when the app comes back to it. */
+/** What was picked is read again: called when Notes or the Library opens, and when the app comes back to it. */
 export function refreshNotes(): void {
   for (const folder of state.library.folders) {
     scan(folder).catch((error: unknown) => reportActionFailure(`Folder ${folder.name} not read`, error))
@@ -468,7 +495,7 @@ async function keepOther(files: NoteFiles, address: NoteAddress, bytes: Uint8Arr
 async function keepInApp(files: NoteFiles, name: string, bytes: Uint8Array): Promise<void> {
   const own = await files.createOwn(name, bytes)
   // The list as it is by now.
-  publish({ library: withFiles(state.library, [own]) })
+  publish({ library: withFiles(state.library, [own], 'notes') })
 }
 
 /** The edits of a note whose file is gone, or can no longer be reached, become a note of the app's own. */
@@ -513,7 +540,7 @@ async function settleDraft(files: NoteFiles, address: NoteAddress, draft: Stored
 /** Reads the open note from its file. `reopened` keeps what is shown until the file's text is known to differ. */
 async function loadOpenNote(reopened: boolean): Promise<void> {
   const id = state.open?.id
-  const listed = () => (id === undefined ? null : findNote(noteGroups(state.library), id))
+  const listed = () => (id === undefined ? null : findNote(shownGroups(), id))
   let found = listed()
   const files = noteFiles()
   if (id === undefined || !found || !files) return
@@ -630,7 +657,7 @@ function show(id: string, place: string | null): void {
 
 /** A link in the open note is followed to the file `path` names beside it, and there to `place`. True when that file is the open note itself, whose Reader goes to the place. */
 export function followNoteLink(path: string, place: string | null): boolean {
-  const groups = noteGroups(state.library)
+  const groups = shownGroups()
   const from = state.open && findNote(groups, state.open.id)
   if (!from) return false
   const to = noteBeside(groups, state.library, from.note, path)
@@ -647,13 +674,13 @@ export function followNoteLink(path: string, place: string | null): boolean {
 /** One step back: to the note a link was followed from, or to the list. */
 export function leaveNote(): void {
   const from = trail.pop()
-  if (from !== undefined && findNote(noteGroups(state.library), from)) show(from, null)
+  if (from !== undefined && findNote(shownGroups(), from)) show(from, null)
   else closeNote()
 }
 
 /** Finds the address of a picture beside the note `id` (besideNote.ts), listing each folder once. */
 export function notePictures(id: string): NoteSurroundings['imageSrc'] {
-  const note = findNote(noteGroups(state.library), id)?.note
+  const note = findNote(shownGroups(), id)?.note
   const files = noteFiles()
   if (!note || !files) return () => null
   const listed = new Map<string | null, Promise<FolderListing>>()
@@ -669,6 +696,20 @@ export function notePictures(id: string): NoteSurroundings['imageSrc'] {
     const document = await pictureBeside(note, path, list)
     return document === null ? null : files.pictureSrc(note.source, document)
   }
+}
+
+/** Goes over to the other list, and to the note that was open there. */
+export function showShelf(shelf: Shelf): void {
+  if (shelf === state.shelf) return
+  leaveText()
+  trail = []
+  loads += 1
+  views[state.shelf] = { open: state.open && unread(state.open.id), openGroup: state.openGroup }
+  const { open, openGroup } = views[shelf]
+  // Its folder may have gone off the list meanwhile.
+  const still = open && findNote(noteGroups(state.library, shelf), open.id) ? open : null
+  publish({ shelf, open: still, openGroup, speedReading: false })
+  if (still) void loadOpenNote(false)
 }
 
 export function closeNote(): void {

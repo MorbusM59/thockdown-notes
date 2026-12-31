@@ -176,15 +176,14 @@ await runPhoneNotesCheck(5394, async ({ page, check, settle, shot, button, start
   await toMode('Reader')
   await settle(300)
   await page.locator('.options-music-song-title', { hasText: 'book' }).last().tap()
-  await scroller.waitFor()
-  check('a note tapped in the Notes tab opens in the Reader', await scroller.isVisible())
+  await text.waitFor()
+  check('a note tapped in the Reader\'s list opens in the Editor as well', await text.isVisible())
 
   // A list without an empty line in it, one item inside another now and then: item N is on line N.
   await page.evaluate(() => { window.__texts['short.md'] = ['# A list', ...Array.from({ length: 150 }, (_, i) => `${i % 5 === 4 ? '  ' : ''}- Item ${i + 1} of the list`)].join('\n') })
   await button('Back to the list').tap()
   await page.locator('.options-music-song-title', { hasText: 'short' }).last().tap()
-  await scroller.waitFor()
-  await settle(900)
+  await toReader()
   const item = (line) => Number(/Item (\d+)/.exec(line)?.[1] ?? NaN)
   const itemRead = () => scroller.evaluate((el) => {
     const top = el.getBoundingClientRect().top + 30

@@ -198,12 +198,6 @@
   box-shadow: var(--box-shadow-inverted-harsh-active);
 }
 
-/* A view not built yet: as a section row's blank cell. */
-.notes-sidebar .view-toggle .icon-btn:disabled {
-  opacity: 0.35;
-  cursor:  default;
-}
-
 /* A view button holding a glyph (every view button: the Notes, Images,
    Music Library and Find icons, the options gear). The button is
    dynamically sized (flex: 1 1 0, see the .view-toggle comment above), so a

@@ -12,7 +12,7 @@ import { SOUNDKEEPER_TABS, type SoundkeeperTab } from '@thockdown/visualizer/sou
 export type NoteTab = 'editor' | 'notes'
 
 /** The primary tabs of one page each. */
-type SinglePage = 'layouts' | 'keyboard' | 'options'
+type SinglePage = 'library' | 'layouts' | 'keyboard' | 'options'
 
 export type MobileTab = SoundkeeperTab | NoteTab | SinglePage
 export type PrimaryTab = 'soundkeeper' | 'notes' | SinglePage
@@ -39,7 +39,7 @@ export const sectionsOf = (primary: PrimaryTab): readonly TabEntry<MobileTab>[] 
 
 const TAB_KEY = 'thockdown:mobile-tab'
 const NOTE_TAB_KEY = 'thockdown:mobile-note-tab'
-const PAGES: readonly MobileTab[] = [...SOUNDKEEPER_TABS.map(({ tab }) => tab), 'editor', 'notes', 'layouts', 'keyboard', 'options']
+const PAGES: readonly MobileTab[] = [...SOUNDKEEPER_TABS.map(({ tab }) => tab), 'editor', 'notes', 'library', 'layouts', 'keyboard', 'options']
 
 function stored(key: string): MobileTab | undefined {
   try {
@@ -56,7 +56,7 @@ export const loadTab = (): MobileTab => stored(TAB_KEY) ?? 'dashboard'
 /** The mode notes were last shown in. */
 export function loadNoteTab(): NoteTab {
   const tab = stored(NOTE_TAB_KEY)
-  return tab && isNoteTab(tab) ? tab : 'notes'
+  return tab && isNoteTab(tab) ? tab : 'editor'
 }
 
 /** The page a primary tab opens on: Soundkeeper's Dashboard, as on the desktop, and the open note as it was last shown. */

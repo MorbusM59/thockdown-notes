@@ -346,9 +346,10 @@ it. A primary tab without sections has a blank row.
   button and its cogwheel lead to Schedules, Soundstages and Options.
 - **Visualizer** starts the visualizer; it has no page. Its settings are
   Soundkeeper's Visualization section.
-- **Notes**: the list of notes, or the open one, in the Editor or the Reader,
-  whichever was last used.
-- **Library** is a placeholder.
+- **Notes**, for writing: the list of notes, or the open one. A note opens in the
+  Editor; the Reader is the section beside it.
+- **Library**, for reading: a list and an open file of its own, always in the
+  Reader, never changed from there.
 - **Layouts**, over **Keyboard**: the thumb keyboard's settings, with the keyboard
   and a strip to type in, whether a note is open or not.
 - **Options**: UI font, import and export, debugging, about.
@@ -357,7 +358,7 @@ it. A primary tab without sections has a blank row.
 
 ## Notes
 The Notes tab lists the `.md` and `.txt` files of the folders and files the
-listener picked, hidden folders passed over, and opens one in the Reader the
+listener picked, hidden folders passed over, and shows one in the Reader the
 desktop's render view uses (`MobileReader.tsx`, over
 `packages/notes/reader/useReaderPane.tsx`). Nothing is copied: a note is read
 from its file when it is opened and again whenever the app comes back to the
@@ -368,7 +369,17 @@ app, and a folder counts as one.
 
 The Editor beside it shows the same open note: the two are two modes of one
 note, the sections of the Notes tab, and Escape on a connected keyboard switches
-between them. While no note is open, both show the one list.
+between them. A note tapped in the list opens in the Editor. While no note is
+open, both show the one list.
+
+The LIBRARY is a second list over the same files (`Shelf` in `noteLibrary.ts`):
+each picked source says which of the two it is on, one picked before there was
+a Library is on both, and Android's permission goes back once it is on neither.
+A file on both is one note, with one place in it. `noteStore.ts` shows one list
+at a time, each with its own open file (`showShelf`). The Library opens files in
+the Reader only, makes and renames none, and borrows the Editor's frame for
+speed reading's boxes. Notes are on files only until the phone has a note
+database of its own.
 
 - `noteLibrary.ts` is the list (pure), `noteStore.ts` the state, `NotesTab.tsx`
   the list, the docks and the help.

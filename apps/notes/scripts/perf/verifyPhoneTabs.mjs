@@ -1,13 +1,13 @@
 /**
  * The phone's bar of primary tabs and the row of sections under it: what each
- * opens on, what is pressed in, and the ways between the open note and the
- * Keyboard tab.
+ * opens on, what is pressed in, the ways between the open note and the Keyboard
+ * tab, and what the Library does otherwise than Notes.
  *
  *   node apps/notes/scripts/perf/verifyPhoneTabs.mjs [--shots=<folder>]
  */
 import { runPhoneNotesCheck } from './phoneNotesHarness.mjs'
 
-await runPhoneNotesCheck(5399, async ({ page, check, settle, shot, button, tab, isOn, toMode, start, openFromList, addFolder }) => {
+await runPhoneNotesCheck(5399, async ({ page, check, settle, shot, button, tab, isOn, toMode, start, drag, hold, topText, openFromList, addFolder }) => {
   const pressed = async (name) => await tab(name).getAttribute('aria-selected') === 'true'
   const labels = (selector) => page.locator(selector).evaluateAll((all) => all.map((one) => one.getAttribute('aria-label')))
   const to = async (name) => { await tab(name).tap(); await settle(400); await shot(`tab-${name.toLowerCase()}`) }
@@ -58,11 +58,18 @@ await runPhoneNotesCheck(5399, async ({ page, check, settle, shot, button, tab, 
   check('the Keyboard tab has the settings, the strip and the keys without a note', await page.locator('.mobile-tab-content [aria-label="Haptic Feedback"]').count() > 0 && await strip.isVisible() && await page.locator('.thumb-keyboard').isVisible())
   check('and no way to a note that is not there', await button('Keyboard settings').count() === 0)
 
-  check('the Library is a placeholder', await tab('Library').isDisabled())
   await addFolder()
-  await openFromList('long')
+  const row = (title) => page.locator('.options-music-song-title', { hasText: title }).last()
+  const editorUp = () => page.locator('.mobile-reader .cm-content').isVisible()
+  const readerUp = () => page.locator('.mobile-reader .markdown-preview').isVisible()
+  await row('long').tap()
+  await settle(900)
+  check('a note opens in the Editor', await isOn('Editor') && await editorUp())
   check('Notes has the Editor and the Reader', await pressed('Notes') && (await sections()).join() === 'Editor,Reader')
   await shot('tab-notes')
+  await toMode('Reader')
+  await settle(700)
+  check('with the Reader one tap away', await isOn('Reader') && await readerUp())
   await toMode('Editor')
   await settle(700)
   await to('Keyboard')
@@ -73,6 +80,55 @@ await runPhoneNotesCheck(5399, async ({ page, check, settle, shot, button, tab, 
   await tab('Notes').tap()
   await settle(700)
   check('Notes has the open note still, as it was last shown', await isOn('Editor') && await page.locator('.mobile-reader .cm-content').isVisible())
+
+  await to('Library')
+  check('the Library starts empty, whatever is in Notes', await pressed('Library') && await page.locator('.mobile-notes-empty').isVisible() && (await sections()).length === 0)
+  check('it makes no notes', await button('New note').count() === 0 && await button('Add a folder').isVisible())
+  await button('Add a folder').tap()
+  await settle(800)
+  await shot('library-list')
+  await openFromList('book')
+  await shot('library-reader')
+  check('a file opens in the Reader', await pressed('Library') && await readerUp() && !await editorUp())
+  const before = await page.evaluate(() => JSON.stringify(window.__phone.texts))
+  await hold('Contents of')
+  check('its name is not to be changed', await page.locator('.mobile-reader-name input, input.mobile-reader-name').count() === 0)
+  await page.keyboard.press('Escape')
+  await settle()
+  check('Escape stays in the Reader', await pressed('Library') && await readerUp())
+  await button('Speed reading').tap()
+  await settle()
+  await button('Words in boxes').tap()
+  await settle(900)
+  check('speed reading has its boxes there too', await pressed('Library') && await page.locator('.mobile-reader .cm-content').count() === 1)
+  await shot('library-boxes')
+  // A finger held on the text reads on.
+  await drag({ x: 200, y: 400 }, { x: 200, y: 400 }, { steps: 1, restMs: 5000 })
+  await button('Speed reading').tap()
+  await settle(900)
+  const reached = await topText()
+  check('and ends on the page, at the words read last', await pressed('Library') && await readerUp() && !await editorUp() && /^Chapter 1, paragra/.test(reached.text), JSON.stringify(reached))
+  await page.keyboard.type('nothing')
+  await settle(2500)
+  check('nothing is written', await page.evaluate(() => JSON.stringify(window.__phone.texts)) === before)
+  await tab('Notes').tap()
+  await settle(900)
+  check('Notes has its own open note still', await isOn('Editor') && await editorUp() && (await page.locator('.mobile-reader .cm-content').textContent()).includes('The long note'))
+  await tab('Library').tap()
+  await settle(900)
+  check('and the Library its own', await readerUp() && (await page.locator('.mobile-reader .markdown-preview').textContent()).includes('The book'))
+  await start()
+  await settle(1200)
+  check('also after a restart', await pressed('Library') && await readerUp() && (await page.locator('.mobile-reader .markdown-preview').textContent()).includes('The book'))
+  await button('Back to the list').tap()
+  await settle()
+  await hold('Remove')
+  const released = () => page.evaluate(() => window.__released ?? [])
+  check('a folder off the Library stays in Notes', await page.locator('.mobile-notes-empty').isVisible() && !(await released()).includes('content://tree/notes'))
+  await tab('Notes').tap()
+  await settle(900)
+  check('with the open note', await editorUp())
+
   await button('Back to the list').tap()
   await settle()
   check('and its list once the note is closed', await pressed('Notes') && await button('Add a folder').isVisible())

@@ -20,13 +20,21 @@ export interface NoteFile {
   folder: string
 }
 
-export interface FolderSource extends PickedSource {
+/** The two lists a source can be on: Notes, which are written, and the Library, which is only read. */
+export type Shelf = 'notes' | 'library'
+
+/** A picked folder or file, with the lists it was picked for: at least one, and a file is the same note on both. */
+export interface ShelvedSource extends PickedSource {
+  shelves: readonly Shelf[]
+}
+
+export interface FolderSource extends ShelvedSource {
   files: NoteFile[]
 }
 
 export interface NoteLibrary {
   folders: FolderSource[]
-  files: PickedSource[]
+  files: ShelvedSource[]
   /** The id of each file's note, by the file (`fileKeyOf`). */
   ids: Record<string, string>
   nextId: number
@@ -69,8 +77,11 @@ const documentKey = (tree: string, document: string) => fileKeyOf(`${tree}/docum
 
 const byName = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' })
 
-/** The list, by picked folder in the order they were added, then the single files. */
-export function noteGroups(library: NoteLibrary): NoteGroup[] {
+const on = (shelf: Shelf) => ({ shelves }: ShelvedSource) => shelves.includes(shelf)
+const withShelf = <T extends ShelvedSource>(source: T, shelf: Shelf): T => (on(shelf)(source) ? source : { ...source, shelves: [...source.shelves, shelf] })
+
+/** The list on `shelf`, by picked folder in the order they were added, then the single files. */
+export function noteGroups(library: NoteLibrary, shelf: Shelf): NoteGroup[] {
   const shown = new Set<string>()
   const entry = (key: string, note: Omit<NoteEntry, 'id' | 'title' | 'name'>, name: string): NoteEntry[] => {
     const id = library.ids[key]
@@ -79,12 +90,12 @@ export function noteGroups(library: NoteLibrary): NoteGroup[] {
     return [{ ...note, id, name, title: name.replace(NOTE_ENDING, '') }]
   }
   const sorted = (notes: NoteEntry[]) => notes.sort((a, b) => byName.compare(a.folder, b.folder) || byName.compare(a.title, b.title))
-  const groups: NoteGroup[] = library.folders.map((source) => ({
+  const groups: NoteGroup[] = library.folders.filter(on(shelf)).map((source) => ({
     key: source.uri,
     name: source.name,
     notes: sorted(source.files.flatMap((file) => entry(documentKey(source.uri, file.document), { folder: file.folder, source: source.uri, document: file.document }, file.name))),
   }))
-  const single = sorted(library.files.flatMap((file) => entry(fileKeyOf(file.uri), { folder: '', source: file.uri, document: null }, file.name)))
+  const single = sorted(library.files.filter(on(shelf)).flatMap((file) => entry(fileKeyOf(file.uri), { folder: '', source: file.uri, document: null }, file.name)))
   return single.length > 0 ? [...groups, { key: SINGLE_FILES, name: 'Single files', notes: single }] : groups
 }
 
@@ -113,10 +124,22 @@ export function withFolder(library: NoteLibrary, source: FolderSource): NoteLibr
   })
 }
 
-export function withFiles(library: NoteLibrary, picked: readonly PickedSource[]): NoteLibrary {
+/** The library with the files `picked` for `shelf`. */
+export function withFiles(library: NoteLibrary, picked: readonly PickedSource[], shelf: Shelf): NoteLibrary {
   const known = new Set(library.files.map((file) => file.uri))
-  return withIds({ ...library, files: [...library.files, ...picked.filter((file) => !known.has(file.uri))] })
+  const wanted = new Set(picked.map((file) => file.uri))
+  return withIds({
+    ...library,
+    files: [
+      ...library.files.map((file) => (wanted.has(file.uri) ? withShelf(file, shelf) : file)),
+      ...picked.filter((file) => !known.has(file.uri)).map(({ uri, name }) => ({ uri, name, shelves: [shelf] })),
+    ],
+  })
 }
+
+/** The library with its folder `uri` on `shelf` as well. */
+export const withFolderOn = (library: NoteLibrary, uri: string, shelf: Shelf): NoteLibrary =>
+  ({ ...library, folders: library.folders.map((folder) => (folder.uri === uri ? withShelf(folder, shelf) : folder)) })
 
 /** The library with a note file just made at the top of the picked folder `source`. */
 export function withNewNote(library: NoteLibrary, source: string, { id, name }: NamedDocument): NoteLibrary {
@@ -159,10 +182,13 @@ export function noteNamed(groups: readonly NoteGroup[], note: NoteEntry, name: s
   return sameName(beside, name, (other) => other.name)
 }
 
-/** The library without the sources `uris`, and without the ids only they held. */
-export function withoutSources(library: NoteLibrary, uris: readonly string[]): NoteLibrary {
-  const gone = new Set(uris)
-  const left = { ...library, folders: library.folders.filter((source) => !gone.has(source.uri)), files: library.files.filter((source) => !gone.has(source.uri)) }
+/** The library with the sources `uris` off `shelf`: without those on no other, and without the ids only they held. */
+export function withoutSources(library: NoteLibrary, uris: readonly string[], shelf: Shelf): NoteLibrary {
+  const leaving = new Set(uris)
+  const without = <T extends ShelvedSource>(sources: readonly T[]): T[] => sources
+    .map((source) => (leaving.has(source.uri) ? { ...source, shelves: source.shelves.filter((held) => held !== shelf) } : source))
+    .filter(({ shelves }) => shelves.length > 0)
+  const left = { ...library, folders: without(library.folders), files: without(library.files) }
   const held = new Set([
     ...left.folders.flatMap((source) => source.files.map((file) => documentKey(source.uri, file.document))),
     ...left.files.map((file) => fileKeyOf(file.uri)),
@@ -253,7 +279,12 @@ const text = (value: unknown): value is string => typeof value === 'string'
 /** A stored library, keeping whatever of it is sound. */
 export function sanitizeLibrary(stored: unknown): NoteLibrary {
   if (!isRecord(stored)) return EMPTY_LIBRARY
-  const source = ({ uri, name }: Record<string, unknown>): PickedSource[] => (text(uri) && text(name) ? [{ uri, name }] : [])
+  const source = ({ uri, name, shelves }: Record<string, unknown>): ShelvedSource[] => {
+    const both: readonly Shelf[] = ['notes', 'library']
+    const held = both.filter((shelf) => Array.isArray(shelves) && shelves.includes(shelf))
+    // One picked before there was a Library is on both.
+    return text(uri) && text(name) ? [{ uri, name, shelves: held.length > 0 ? held : both }] : []
+  }
   const ids = Object.fromEntries(Object.entries(isRecord(stored.ids) ? stored.ids : {}).filter((entry): entry is [string, string] => text(entry[1]) && /^n\d+$/.test(entry[1])))
   return withIds({
     folders: listOf(stored.folders).flatMap((folder) => source(folder).map((picked) => ({
