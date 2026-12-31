@@ -129,6 +129,10 @@
   margin-bottom: var(--spacing-regular);
 }
 
+.soundkeeper-dock-bar > .sidebar-section-row {
+  gap: var(--toolbar-options-gap);
+}
+
 .soundkeeper-dock-bar .soundkeeper-dock-line {
   --dock-line-height: var(--section-row-height);
   flex:      1 1 auto;

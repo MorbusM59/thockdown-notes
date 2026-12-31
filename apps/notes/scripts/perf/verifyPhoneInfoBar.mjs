@@ -57,6 +57,8 @@ await runPhoneNotesCheck(5424, async ({ page, check, settle, shot, button, tab, 
   const at = async () => Number(await slider.getAttribute('aria-valuenow'))
   const before = await at()
   await shot('info-slider')
+  const [minus, text] = [await button('Lower').boundingBox(), await bar.boundingBox()]
+  check('its buttons stand off the text', text.x - minus.x - minus.width > 2, String(text.x - minus.x - minus.width))
   await button('Raise').tap()
   await settle(300)
   const raised = await at()
