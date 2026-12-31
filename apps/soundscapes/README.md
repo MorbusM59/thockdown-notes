@@ -386,6 +386,8 @@ unused so far: one SQLite file in the app's own storage, on which a worker of th
 runs statements, each call waiting for its answer, because the desktop's note rules,
 which both apps are to share, are written against a synchronous database. The page's own
 thread takes no part, as on the desktop, where the database runs in another process.
+The rules are `packages/notes/store/`; `sqlOverCalls.ts` there holds a transaction's writes
+back until its next question, so that a save costs a few calls however many rows it writes.
 `apps/soundscapes/scripts/measureNoteDatabase.mjs` measures it on a connected phone.
 
 - `noteLibrary.ts` is the list (pure), `noteStore.ts` the state, `NotesTab.tsx`

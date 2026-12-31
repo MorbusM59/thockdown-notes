@@ -1,20 +1,10 @@
+import type { SqlAnswer, SqlCall, SqlRequest, SqlValue } from '@thockdown/notes/store/sqlOverCalls'
+
 /**
  * The page's side of the note database (NoteDatabase.java): statements run from a
  * WORKER, each call waiting for its answer. Works nowhere else, since a worker is
  * the only place that may wait without the reader waiting too.
  */
-
-export type SqlValue = null | number | string | Uint8Array
-
-export interface SqlStatement {
-  sql: string
-  values?: readonly SqlValue[]
-}
-
-export interface SqlAnswer {
-  columns: string[]
-  rows: SqlValue[][]
-}
 
 /** Must match NoteDatabase.java. */
 export const NATIVE_SQL_PATH = '/_note-database/'
@@ -28,7 +18,7 @@ function base64Of(bytes: Uint8Array): string {
 }
 
 /** A call as NoteDatabase.java's `call` reads it: texts go as they are, behind one line that says how long each is. */
-export function messageOf(number: number, statements: readonly SqlStatement[]): string {
+export function messageOf(number: number, statements: readonly SqlRequest[]): string {
   const texts: string[] = []
   const head = statements.map(({ sql, values = [] }) => [sql, values.map((value) => {
     if (value === null || typeof value === 'number') return value
@@ -76,7 +66,7 @@ export function answerOf(buffer: ArrayBuffer): SqlAnswer {
  * one's rows. Statements whose rows nobody needs go together, since what a call
  * costs is mostly the call.
  */
-export function nativeSql(port: MessagePort): (...statements: SqlStatement[]) => SqlAnswer {
+export function nativeSql(port: MessagePort): SqlCall {
   let calls = 0
   return (...statements) => {
     calls += 1
