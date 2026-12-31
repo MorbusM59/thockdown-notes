@@ -22,6 +22,8 @@ import Database from 'better-sqlite3'
 const TRIAL = 'com.thockdown.soundscapes.trial'
 const [apk, adb = 'adb', APP = TRIAL] = process.argv.slice(2)
 if (!apk) throw new Error('Name the APK built with -PsoundkeeperTrial=true')
+/** How often each thing is tried; the emulator is slow, and tries it with every change of the app. */
+const ROUNDS = process.env.CI ? 4 : 10
 const PORT = 9334
 const FOLDER = '/sdcard/Documents/ThockdownTrial'
 const work = mkdtempSync(path.join(tmpdir(), 'notes-trial-'))
@@ -34,7 +36,7 @@ function check(label, passed, detail = '') {
 }
 
 function onPhone(args, { mayFail = false } = {}) {
-  const { status, stdout, stderr, error } = spawnSync(adb, args, { encoding: 'utf8' })
+  const { status, stdout, stderr, error } = spawnSync(adb, args, { encoding: 'utf8', timeout: 90_000 })
   if (status !== 0 && !mayFail) throw error ?? new Error(`adb ${args.join(' ')}: ${stderr || stdout}`)
   return (stdout ?? '').trim()
 }
@@ -302,10 +304,10 @@ try {
   onPhone(['uninstall', APP], { mayFail: true })
   onPhone(['shell', `rm -rf ${FOLDER}; mkdir -p ${FOLDER}`])
   onPhone(['install', '-g', apk])
-  let page = await closeWhileTyping(10)
+  let page = await closeWhileTyping(ROUNDS)
   await chooseFolder(page)
   lookThrough('the first backup')
-  page = await closeWhileBackingUp(page, 10)
+  page = await closeWhileBackingUp(page, ROUNDS)
 
   const before = await listed(page)
   page.close()

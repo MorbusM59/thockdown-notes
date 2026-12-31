@@ -93,5 +93,7 @@ run KeySoundsTest
 # Exercise AndroidX host constraints on Home, browse tabs and playback.
 
 # The app closed while a note is typed and in the middle of backups, then removed and installed anew. Last, since it removes the app.
+# Without WebGL, which the emulator's software renderer does not survive (it ends, and adb with it).
 adb shell am force-stop "$APP"
+adb shell "echo '_ --disable-gpu --disable-webgl --disable-webgl2' > /data/local/tmp/webview-command-line"
 node ../scripts/tryLosingNotes.mjs app/build/outputs/apk/debug/app-debug.apk adb "$APP"
