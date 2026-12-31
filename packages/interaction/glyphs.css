@@ -14,5 +14,5 @@
 /* Soundkeeper’s T and three-orb ring, scaled to sit beside solid icons. */
 .td-glyph-soundkeeper {
   --glyph-scale: 1.2;
-  --glyph-src: url('../assets/glyphs/soundkeeper.svg');
+  --glyph-src: url('./assets/glyphs/soundkeeper.svg');
 }

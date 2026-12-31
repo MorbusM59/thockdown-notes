@@ -53,7 +53,8 @@ async function open(url: string, viewport: { width: number, height: number }, mo
   const errors: string[] = []
   page.on('pageerror', (error) => errors.push(String(error)))
   await page.goto(url, { waitUntil: 'networkidle' })
-  await page.locator(DOCK).first().or(page.locator('[aria-label*="Soundkeeper"]').first()).waitFor()
+  // The phone opens on the dashboard, the desktop on its notes.
+  await page.locator(mobile ? DOCK : '[aria-label*="Soundkeeper"]').first().waitFor()
   expect(errors).toEqual([])
   return page
 }

@@ -2,7 +2,7 @@
  * THE EDITOR'S DOCK AS A KEYBOARD, in place of its buttons (NotesTab.tsx's
  * EditorDock): a row of buttons, and the thumb keyboard over the whole width, typing into the note
  * by the door a connected keyboard uses (editorActions.ts's `typeKey`), and
- * while its settings have the note's place (KeyboardSettings.tsx) into the
+ * in the Keyboard tab, under its settings (KeyboardSettings.tsx), into the
  * typing strip.
  */
 import { paste, readTextOnScreen, typeKey, typeLetter, undo, useEditorActions } from '../editorActions'
@@ -42,24 +42,26 @@ const press = (pressed: KeyPress): TypedKey | null => {
 interface KeyboardDockProps {
   /** Whether nothing is drawn over it, as the visualizer is. */
   shown: boolean
-  settingsOpen: boolean
-  onSettingsToggle: () => void
+  /** Whether it stands in the Keyboard tab, with the strip to type in, rather than under a note. */
+  inSettings: boolean
+  /** To the Keyboard tab, and from there back to the open note; null with none open. */
+  onSettingsToggle: (() => void) | null
 }
 
-export function KeyboardDock({ shown, settingsOpen, onSettingsToggle }: KeyboardDockProps) {
+export function KeyboardDock({ shown, inSettings, onSettingsToggle }: KeyboardDockProps) {
   const { keyboardShape, slantedLetters, keyTouchShown, tapMarks, pickedAccents } = useNotes()
   const { canUndo } = useEditorActions()
   const takeKeys = useKeyFeedback(shown)
   return (
     <div className="mobile-keyboard-dock">
       <NotesNotice />
-      {settingsOpen ? <TypingStrip /> : null}
+      {inSettings ? <TypingStrip /> : null}
       <KeyboardButtonRow
         buttons={[
-          { label: 'Editing buttons', icon: 'fa-table-cells', onTap: () => setKeyboardShown(false) },
+          inSettings ? null : { label: 'Editing buttons', icon: 'fa-table-cells', onTap: () => setKeyboardShown(false) },
           { label: 'Undo', icon: 'fa-rotate-left', dimmed: !canUndo, onTap: undo },
           { label: 'Paste', icon: 'fa-paste', onTap: () => { void paste() } },
-          { label: 'Keyboard settings', icon: 'fa-sliders', active: settingsOpen, onTap: onSettingsToggle },
+          onSettingsToggle && { label: 'Keyboard settings', icon: 'fa-sliders', active: inSettings, onTap: onSettingsToggle },
         ]}
       />
       <ThumbKeyboard

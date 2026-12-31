@@ -8748,12 +8748,12 @@ function App() {
                           </div>
                         ) : null}
                       </div>
-                    ) : songTagsId !== null && (sidebarMode === 'songs' || (sidebarMode === 'dashboard' && dashboardPage !== 'options')) ? (
+                    ) : songTagsId !== null && (sidebarMode === 'songs' || sidebarMode === 'dashboard') ? (
                       // A song's Thockdown Tags (a hold on its card), in place of the list it was held in.
                       <div className="options-content sidebar-options-content" aria-label="Song tags">
                         <SongTagEditor key={songTagsId} songId={songTagsId} />
                       </div>
-                    ) : sidebarMode === 'dashboard' && dashboardPage !== 'options' ? (
+                    ) : sidebarMode === 'dashboard' ? (
                       // The panel is ONE element, the content box's second child (sidebarFrame.css).
                       <div className="options-content sidebar-options-content" aria-label="Dashboard">
                         {dashboardPage === 'tags' ? <PoolTagPicker /> : dashboardPage === 'outputs' ? (
@@ -8797,12 +8797,11 @@ function App() {
                       <LayoutIconPicker entries={layoutEntriesForCurrentMode} change={changeLoadouts} query={iconPickQuery} />
                     ) : sidebarMode === 'keystrokeSounds' && isIconPickMode ? (
                       <PresetIconPicker kind={KEYSTROKE_SOUND_KIND} list={keystrokeSoundPreferences} onChange={setKeystrokeSoundPreferences} pickKind="keystrokeSound" query={iconPickQuery} />
-                    ) : sidebarMode === 'options' || isOptionsPanelView(sidebarMode) || sidebarMode === 'dashboard' ? (
-                      // The dashboard's Options page shows the Options' Fonts section.
+                    ) : sidebarMode === 'options' || isOptionsPanelView(sidebarMode) ? (
                       <SidebarOptionsPanel
                         features={features}
                         onToggleFeature={toggleFeature}
-                        view={sidebarMode === 'options' ? undefined : sidebarMode === 'dashboard' ? 'fonts' : sidebarMode}
+                        view={sidebarMode === 'options' ? undefined : sidebarMode}
                         searchQuery={optionsSearchQuery}
                         optionsSection={optionsSection}
                         uiMode={uiMode}

@@ -23,6 +23,7 @@ import './app.css'
 import '@fortawesome/fontawesome-free/css/fontawesome.min.css'
 import '@thockdown/adventure/icons/icons.css'
 import '@fortawesome/fontawesome-free/css/solid.min.css'
+import '@thockdown/interaction/glyphs.css'
 import './mobile.css'
 
 // The desktop's rules for every button, so the shared panel behaves the

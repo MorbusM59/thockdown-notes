@@ -6,9 +6,8 @@
 //   node apps/notes/scripts/perf/verifyPhoneNewNotes.mjs [--shots=<directory>]
 import { runPhoneNotesCheck } from './phoneNotesHarness.mjs'
 
-await runPhoneNotesCheck(5398, async ({ page, check, settle, shot, button, start, hold, addFolder }) => {
+await runPhoneNotesCheck(5398, async ({ page, check, settle, shot, button, start, hold, addFolder, isOn, toMode }) => {
   const keys = page.keyboard
-  const tab = (name) => page.locator(`[role=tab][aria-label="${name}"]`)
   const text = page.locator('.mobile-reader .editor-text')
   const field = page.locator('input.mobile-reader-name')
   const store = (what) => page.evaluate(async (name) => (await import('/src/noteStore.ts'))[name](), what)
@@ -28,7 +27,7 @@ await runPhoneNotesCheck(5398, async ({ page, check, settle, shot, button, start
   }
 
   await start()
-  await tab('Notes').tap()
+  await toMode('Reader')
   await settle()
   // Dimmed, which Playwright takes for no button at all.
   await button('New note').tap({ force: true })
@@ -39,7 +38,7 @@ await runPhoneNotesCheck(5398, async ({ page, check, settle, shot, button, start
   await button('New note').tap()
   await text.waitFor()
   await settle(700)
-  check('a new note opens in the Editor', await tab('Editor').getAttribute('aria-selected') === 'true')
+  check('a new note opens in the Editor', await isOn('Editor'))
   check('it is an empty file in the folder', await file('New note.md') === '')
   await keys.type('Hello')
   await settle(2500)
@@ -53,7 +52,7 @@ await runPhoneNotesCheck(5398, async ({ page, check, settle, shot, button, start
   await field.fill('Shopping')
   await keys.press('Escape')
   await settle(300)
-  check('Escape gives up the new name, and stays in the Editor', (await files()).includes('New note.md') && await name() === 'New note' && await tab('Editor').getAttribute('aria-selected') === 'true')
+  check('Escape gives up the new name, and stays in the Editor', (await files()).includes('New note.md') && await name() === 'New note' && await isOn('Editor'))
   await keys.type(' World')
   await rename('New note', '  Shopping ')
   check('Enter renames the file, its ending kept, with what was just typed', await file('Shopping.md') === 'Hello World' && await file('New note.md') === undefined, JSON.stringify(await files()))
@@ -87,7 +86,7 @@ await runPhoneNotesCheck(5398, async ({ page, check, settle, shot, button, start
   await toList()
 
   // In a subfolder, from the Notes tab.
-  await tab('Notes').tap()
+  await toMode('Reader')
   await page.locator('.options-music-song-title', { hasText: 'plan' }).first().tap()
   await settle(900)
   await rename('plan', 'journey')

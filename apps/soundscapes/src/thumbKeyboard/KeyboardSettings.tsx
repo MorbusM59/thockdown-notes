@@ -1,5 +1,5 @@
 /**
- * THE THUMB KEYBOARD'S SETTINGS, a page in the note's place: its shape, what its keys
+ * THE THUMB KEYBOARD'S SETTINGS, the Keyboard tab: its shape, what its keys
  * sound like (the desktop's Keystroke Sounds, from packages/keystrokes) and
  * what they feel like. The keyboard stays below, with a strip to type in
  * (TypingStrip.tsx), to try each change on.

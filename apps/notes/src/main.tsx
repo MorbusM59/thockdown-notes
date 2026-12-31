@@ -21,7 +21,7 @@ import '@thockdown/notes/reader/readerFonts.css'
 import './index.css'
 import '@fortawesome/fontawesome-free/css/all.min.css'
 import '@thockdown/adventure/icons/icons.css'
-import './styles/glyphs.css'
+import '@thockdown/interaction/glyphs.css'
 
 installBrowserMockBridges()
 // First: it must see every touch pointer event before any other window listener.

@@ -453,6 +453,8 @@ export interface PhoneDockRow {
   stageLabel: string
   /** A hold on the soundstage button: the soundstages, to edit. */
   onStagesEdit: () => void
+  /** The cogwheel: the app's options. */
+  onOptions: () => void
   info: boolean
   onInfoToggle: () => void
   onInfoHold?: () => void
@@ -496,7 +498,7 @@ export function DashboardDock({ page, onOpenPool, timeLeftMs, timer, onTimerTogg
   /** The schedule is on; it plays now (it is what is heard). */
   schedule: boolean
   scheduleHeard: boolean
-  /** Shows the schedule's entries: the phone's dashboard page, the desktop's Schedules section. */
+  /** Shows the schedule's entries: Soundkeeper's Schedules section. */
   onScheduleOpen: () => void
   onScheduleToggle: () => void
   /** Regular mode, and whether a soundscape is heard (the listener's or the schedule's). */
@@ -576,9 +578,9 @@ export function DashboardDock({ page, onOpenPool, timeLeftMs, timer, onTimerTogg
     <TapHoldButton
       hold="confirm"
       style={phone ? DOCK.leadUpper : at(2, 2)}
-      active={page === 'schedule'}
+      active={false}
       dimmed={!schedule}
-      label={`Schedule ${scheduleHeard ? 'playing' : schedule ? 'on' : 'off'}: tap to ${page === 'schedule' ? 'close' : 'open'} it, hold to switch it ${schedule ? 'off' : 'on'}`}
+      label={`Schedule ${scheduleHeard ? 'playing' : schedule ? 'on' : 'off'}: tap to open it, hold to switch it ${schedule ? 'off' : 'on'}`}
       onTap={onScheduleOpen}
       onHold={onScheduleToggle}
     >
@@ -620,11 +622,10 @@ export function DashboardDock({ page, onOpenPool, timeLeftMs, timer, onTimerTogg
         </div>
         <button
           type="button"
-          className={`${CHIP}${page === 'options' ? ' is-active' : ''}`}
+          className={CHIP}
           style={DOCK.leadTop}
-          aria-pressed={page === 'options'}
-          aria-label={page === 'options' ? 'Close the options' : 'Options'}
-          onClick={() => toggleDashboardPage('options')}
+          aria-label="Options"
+          onClick={phone.onOptions}
         >
           <span className="fa-solid fa-gear" aria-hidden="true" />
         </button>

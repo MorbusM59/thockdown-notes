@@ -8,7 +8,7 @@
 //   node apps/notes/scripts/perf/verifyPhoneSpeedReading.mjs [--shots=<directory>]
 import { runPhoneNotesCheck } from './phoneNotesHarness.mjs'
 
-await runPhoneNotesCheck(5393, async ({ page, check, settle, shot, button, start, drag, scroller, topText, openFromList, addFolder }) => {
+await runPhoneNotesCheck(5393, async ({ page, check, settle, shot, button, start, drag, scroller, topText, openFromList, addFolder, tab, isOn, toMode }) => {
   await addFolder()
   await openFromList('book')
   const name = page.locator('.mobile-reader-name')
@@ -110,7 +110,6 @@ await runPhoneNotesCheck(5393, async ({ page, check, settle, shot, button, start
   await settle(400)
   await button('Page by page').tap()
   await settle(600)
-  const tab = (name) => page.locator(`[role=tab][aria-label="${name}"]`)
   const row = page.locator('.speed-reading-text')
   const book = await page.evaluate(() => window.__texts['book.md'].replace(/[#*]/g, '').replace(/\s+/g, ' '))
   const placeOf = (words, near) => book.indexOf(words, Math.max(0, book.indexOf(near) - 200))
@@ -123,7 +122,7 @@ await runPhoneNotesCheck(5393, async ({ page, check, settle, shot, button, start
   await shot('23-boxes')
   const first = await row.textContent()
   check('the boxes go on with the words the page had got to', Math.abs(placeOf(first, pageAt.text) - book.indexOf(pageAt.text)) < 220, `"${first}" for "${pageAt.text}"`)
-  check('in the Editor tab, with the dock of speed reading', await tab('Editor').getAttribute('aria-selected') === 'true' && await button('Slower').isVisible() && !(await button('Undo').isVisible()))
+  check('in the Editor tab, with the dock of speed reading', await isOn('Editor') && await button('Slower').isVisible() && !(await button('Undo').isVisible()))
   check('at a pace of its own', await pace() === 300, await name.textContent())
   await settle(1500)
   check('they stand until they are touched', await row.textContent() === first)
@@ -193,7 +192,7 @@ await runPhoneNotesCheck(5393, async ({ page, check, settle, shot, button, start
 
   // To the gliding page and back, by the tabs.
   const words = await row.textContent()
-  await tab('Notes').tap()
+  await toMode('Reader')
   await scroller.waitFor()
   await settle(900)
   const landed = await scroller.evaluate((pane) => {
@@ -205,7 +204,7 @@ await runPhoneNotesCheck(5393, async ({ page, check, settle, shot, button, start
     const top = pane.getBoundingClientRect().top + 40
     return [...pane.querySelectorAll('p, h1, h2, h3')].find((block) => block.getBoundingClientRect().bottom > top).textContent.slice(0, 30)
   })
-  await tab('Editor').tap()
+  await toMode('Editor')
   await row.waitFor()
   await settle(700)
   const again = await row.textContent()
@@ -237,7 +236,7 @@ await runPhoneNotesCheck(5393, async ({ page, check, settle, shot, button, start
   check('and a tap still reads on', await row.textContent() !== resumed)
   await shot('26-boxes-full')
   await start()
-  await tab('Notes').tap()
+  await toMode('Reader')
   await scroller.waitFor()
   await settle(1200)
   await button('Speed reading').tap()

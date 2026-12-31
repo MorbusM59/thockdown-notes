@@ -7,7 +7,7 @@
 //   node apps/notes/scripts/perf/verifyPhoneKeyboard.mjs [--shots=<directory>]
 import { runPhoneNotesCheck } from './phoneNotesHarness.mjs'
 
-await runPhoneNotesCheck(5397, async ({ page, check, settle, shot, button, start, addFolder }) => {
+await runPhoneNotesCheck(5397, async ({ page, check, settle, shot, button, start, addFolder, toMode }) => {
   const cdp = await page.context().newCDPSession(page)
   const text = page.locator('.mobile-reader .editor-text')
   const board = page.locator('.thumb-keyboard-board')
@@ -47,7 +47,7 @@ await runPhoneNotesCheck(5397, async ({ page, check, settle, shot, button, start
   }
 
   await addFolder()
-  await page.locator('[role=tab][aria-label="Editor"]').tap()
+  await toMode('Editor')
   await page.locator('.options-music-song-title', { hasText: 'long' }).first().tap()
   await text.waitFor()
   await settle(700)
@@ -277,7 +277,7 @@ await runPhoneNotesCheck(5397, async ({ page, check, settle, shot, button, start
   check('a key is heard, on every channel of its sound', chosen.length === 2 && chosen.every((state) => state === 'running'), chosen.join(' '))
   check('Backspace, Enter and Space are, and a slide only as it lands; the page key is not', (await clicks(async () => { await tap('Backspace'); await tap('Enter'); await tap('Space') })).length === 6 && (await clicks(() => slide('a', 'up'))).length === 2 && (await clicks(async () => { await tap('Numbers and symbols'); await tap('Letters') })).length === 0)
 
-  // ---- Its settings: a page in the note's place, with a strip to type in ----
+  // ---- Its settings: the Keyboard tab, with a strip to type in ----
 
   const settings = page.locator('.sidebar-content:has(> .mobile-tab-content)')
   const strip = page.locator('.mobile-typing-strip')
@@ -439,6 +439,8 @@ await runPhoneNotesCheck(5397, async ({ page, check, settle, shot, button, start
   check('the keyboard and its shape are there at the next start', await sizeOf('a') < size)
   const kept = await page.evaluate(async () => { const { keystrokeSounds, haptics } = (await import('/src/noteStore.ts')).readNotes(); return `${keystrokeSounds.activeId} ${haptics.feel}` })
   check('and so are its sound and its tap', kept === 'needles tick', kept)
+  // The app opens on the Keyboard tab it was left on.
+  await tap('Keyboard settings')
   await settle(900)
   // Its button is over the note once the keyboard is gone: the text must be long enough to be there.
   await clear()

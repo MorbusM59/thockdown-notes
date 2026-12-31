@@ -118,7 +118,16 @@ export async function runPhoneNotesCheck(port, verify) {
     const cdp = await context.newCDPSession(page)
     const settle = (ms = 500) => page.waitForTimeout(ms)
     const shot = async (name) => { if (shots) await page.screenshot({ path: `${shots}/${name}.png` }) }
-    const button = (label) => page.locator(`button[aria-label^="${label}"]`).first()
+    /** A button by the start of its name, the tabs and their sections aside. */
+    const button = (label) => page.locator(`button:not([role=tab], [role=radio])[aria-label^="${label}"]`).first()
+    /** A primary tab, or a section of the one shown. */
+    const tab = (name) => page.locator(`[role=tab][aria-label="${name}"], .sidebar-section-row [role=radio][aria-label="${name}"]`)
+    const isOn = async (name) => await tab(name).getAttribute('aria-checked') === 'true'
+    /** Notes, in the Editor or the Reader. */
+    const toMode = async (name) => {
+      if (await tab('Notes').getAttribute('aria-selected') !== 'true') await tab('Notes').tap()
+      await tab(name).tap()
+    }
     const start = async () => {
       await page.goto(`http://localhost:${port}/`)
       await page.locator('[role=tab][aria-label="Notes"]').waitFor()
@@ -160,13 +169,13 @@ export async function runPhoneNotesCheck(port, verify) {
     /** Opens the Notes tab and adds the folder of notes. */
     const addFolder = async () => {
       await start()
-      await page.locator('[role=tab][aria-label="Notes"]').tap()
+      await tab('Notes').tap()
       await settle()
       await shot('1-empty')
       await button('Add a folder').tap()
       await settle(800)
     }
-    await verify({ page, check, settle, shot, button, start, drag, hold, scroller, topText, same, both, openFromList, setSize, addFolder })
+    await verify({ page, check, settle, shot, button, tab, isOn, toMode, start, drag, hold, scroller, topText, same, both, openFromList, setSize, addFolder })
   } catch (error) {
     check(`the check ran to its end: ${error.message}`, false)
   } finally {

@@ -1,6 +1,6 @@
 /**
  * THE TYPING STRIP: a few rows of the Editor's grid to try the thumb keyboard
- * on, for a page of settings that takes the note's place. It stands in the
+ * on, for a page of settings (the Keyboard tab). It stands in the
  * dock right above the keyboard, so the page scrolls and the strip does not.
  * It starts empty each time and what is typed is kept nowhere.
  *

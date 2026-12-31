@@ -1,7 +1,6 @@
 /**
- * THE NOTES AND EDITOR TABS: the list of the notes in the picked folders and
- * files, which both show, its dock, each tab's dock under the open note, and
- * their help. The note itself is MobileReader.tsx's and MobileEditor.tsx's;
+ * THE NOTES TAB: the list of the notes in the picked folders and files, which
+ * stands in both its sections while none is open, its dock, the docks of the open note in the Reader and the Editor, and their help. The note itself is MobileReader.tsx's and MobileEditor.tsx's;
  * what all of them show is noteStore.ts's.
  */
 import { Fragment, memo, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type RefObject } from 'react'
@@ -399,7 +398,7 @@ export function EditorDock({ contentsOpen, onContentsToggle, fontOpen, onFontTog
 
 // ---- The help ----
 
-/** The help of both tabs, in place of the list or the note while info is on, the shown one's part first: what needs explaining is the docks, as on the dashboard (DashboardHelp.tsx). */
+/** The help of the Reader and the Editor, in place of the list or the note while info is on, the shown one's part first: what needs explaining is the docks, as on the dashboard (DashboardHelp.tsx). */
 export function NotesHelp({ mode }: { mode: NoteTab }) {
   const files = (
     <HelpSection key="notes" heading="Notes" entries={[
@@ -408,26 +407,26 @@ export function NotesHelp({ mode }: { mode: NoteTab }) {
       ['fa-file-circle-plus', 'Add files', '***Tap:*** Picks single files. They share one group at the end of the list.'],
       ['fa-folder-plus', 'Add a folder', '***Tap:*** Picks a folder and everything below it. New files in it join the list by themselves.'],
       ['fa-plus', 'New note', '***Tap:*** Makes an empty note in the open folder and opens it in the Editor. It is called New note until you rename it.'],
-      ['fa-signature', 'Rename', '***Hold the name*** of the open note, in either tab\'s dock: renames its file. Enter, or a tap anywhere else, keeps the new name. Links to it in other notes still have the old one. A file added by itself cannot be renamed.'],
+      ['fa-signature', 'Rename', '***Hold the name*** of the open note, in the dock of the Reader or the Editor: renames its file. Enter, or a tap anywhere else, keeps the new name. Links to it in other notes still have the old one. A file added by itself cannot be renamed.'],
       ['fa-xmark', 'Remove', '***Hold:*** Takes the open folder off the list. Its files are not touched. With the single files go the ones the app itself kept, for a file that was gone or that another app had changed.'],
     ]} />
   )
   const editor = (
     <HelpSection key="editor" heading="Editor" entries={[
-      ['fa-pen-to-square', 'One note, two tabs', 'This tab shows the open note as plain text in a grid of boxes, and the Notes tab (a sheet of paper) shows the same note as a page. Switching tabs, or Escape on a keyboard, stays at the text you are at.'],
+      ['fa-pen-to-square', 'One note, two views', 'The row under the tabs has both: the Editor (a pen) shows the open note as plain text in a grid of boxes, the Reader (glasses) shows it as a page. Switching, or Escape on a keyboard, stays at the text you are at.'],
       ['fa-keyboard', 'Typing', 'With a connected keyboard you type at the caret, which a tap puts where you want it. The note saves itself: into its file two seconds after you stop typing, and whenever you leave the note or the app. If another app changed the file while you were editing, your text stays, and the other version is kept beside it as a note of its own, or among the single files if you picked the file by itself.'],
       ['fa-keyboard', 'Thumb keyboard', '***Tap:*** Puts a keyboard for two thumbs in place of the buttons. A thumb has to land near the middle of a key: between two keys it types nothing. ***Hold Backspace:*** Goes on deleting. ***123:*** Numbers, symbols and umlauts.'],
       ['fa-arrows-up-down-left-right', 'Slides on a key', 'There is no Shift key. A key types as you touch it, and a slide before you lift changes what it typed. The directions follow the line the key stands in. ***Up, across the line:*** The capital, or the small character in the corner of the key. ***Along the line, to the middle:*** The accents of the letter, shown above it. Slide on to the one you want and lift. ***Down, across the line:*** The accent you last picked on that key, at first ä, ö, ü or ß. ***Along the line, outwards:*** Makes the last such letter before it a capital instead, in this word or the one before. ***Back to where you started:*** The plain letter again.'],
       ['fa-table-cells', 'Editing buttons', 'In the row above the keyboard, with undo and paste. ***Tap:*** Brings the buttons back. So does the back gesture.'],
-      ['fa-sliders', 'Keyboard settings', 'In the row above the keyboard. ***Tap:*** Opens them in place of the note, with a few empty rows above the keys to try each change on. What you type there is not kept. ***Tap again:*** Back to the note where you left it. So does the back gesture. ***Shape:*** How large the keys are drawn (keys) and how near their middle a touch must be (touch), which draws the circles that take a touch while you hold its slider. Neither moves a key. How strong the marks are that show where your thumb landed (marks) and how long they take to fade (fade). A tap that hit no key leaves one without a glow, with the circle of the key it came nearest to. How far apart the keys of a line (gap) and the lines (lines) are, how far each line starts beyond the one above it (shift), how far from the sides they start (edge), how much the lines bend (bend) and how steep they are (slope). The keys turn with their line, and so do the letters on them, unless you choose upright ones. Where a gap would not fit the screen, the keys stand as far apart as they can.'],
-      ['fa-volume-high', 'Keystroke sounds', 'In the keyboard settings, the same as on the desktop. ***Presets:*** Tap one, then type to hear it. The crossed circle is silence. ***Channels:*** What a sound is made of. Tap one for its sliders, hold it to turn it on or off. ***Mix:*** What all of them go through. They follow the media volume, and come from the phone while the music goes to a wireless or HDMI output, where each would come too late.'],
-      ['fa-hand-pointer', 'Haptic feedback', 'In the keyboard settings. Three kinds of tap to choose from and how strong they are, off at 0. The touch feedback setting of Android does not apply to them.'],
+      ['fa-sliders', 'Keyboard settings', 'In the row above the keyboard. ***Tap:*** Opens the Keyboard tab, with a few empty rows above the keys to try each change on. What you type there is not kept. ***Tap again:*** Back to the note where you left it. So does the back gesture. ***Shape:*** How large the keys are drawn (keys) and how near their middle a touch must be (touch), which draws the circles that take a touch while you hold its slider. Neither moves a key. How strong the marks are that show where your thumb landed (marks) and how long they take to fade (fade). A tap that hit no key leaves one without a glow, with the circle of the key it came nearest to. How far apart the keys of a line (gap) and the lines (lines) are, how far each line starts beyond the one above it (shift), how far from the sides they start (edge), how much the lines bend (bend) and how steep they are (slope). The keys turn with their line, and so do the letters on them, unless you choose upright ones. Where a gap would not fit the screen, the keys stand as far apart as they can.'],
+      ['fa-volume-high', 'Keystroke sounds', 'In the Keyboard tab, the same as on the desktop. ***Presets:*** Tap one, then type to hear it. The crossed circle is silence. ***Channels:*** What a sound is made of. Tap one for its sliders, hold it to turn it on or off. ***Mix:*** What all of them go through. They follow the media volume, and come from the phone while the music goes to a wireless or HDMI output, where each would come too late.'],
+      ['fa-hand-pointer', 'Haptic feedback', 'In the Keyboard tab. Three kinds of tap to choose from and how strong they are, off at 0. The touch feedback setting of Android does not apply to them.'],
       ['fa-table-list', 'Keys', '***Tab / Shift + Tab:*** Indents a line or a list item, or takes it back; in a table, goes to the next cell or the one before. ***Ctrl + B, I, Shift + X:*** Bold, italic, struck through. ***Ctrl + T, U, O:*** Heading, bulleted list, numbered list. ***Ctrl + Z, Y:*** Undo, redo. ***Shift + arrows:*** Selects. ***Ctrl + C, X, V:*** Copies, cuts, pastes.'],
       ['fa-i-cursor', 'Caret', '***Tap:*** Puts the caret on the box under your finger. The arrow keys of a connected keyboard move it.'],
       ['fa-hand-pointer', 'Selecting', '***Hold:*** Selects the word under your finger. Hold on it again for more: the clause, the sentence, the line, the paragraph; in a table, the cell, the row, the table. ***Hold, then drag:*** Selects from that word to your finger, and scrolls at the top and bottom edge. ***Tap:*** Lets go of the selection.'],
       ['fa-scissors', 'Editing', 'The row under the note\'s name undoes, redoes, cuts, copies and pastes. What has nothing to do right now is dimmed.'],
       ['fa-paragraph', 'Text formats', '***Tap:*** Shows the formats: bold, headings, lists, a table and more. Each works on the selection, or where the caret is. A format the caret is in is pressed in, and undo takes any of them back.'],
-      ['fa-font', 'Editor font', '***Tap:*** Shows the fonts of the Editor, their size, and the width (x-box) and height (y-box) of the boxes. The Notes tab keeps its own font.'],
+      ['fa-font', 'Editor font', '***Tap:*** Shows the fonts of the Editor, their size, and the width (x-box) and height (y-box) of the boxes. The Reader keeps its own font.'],
     ]} />
   )
   const reading = (

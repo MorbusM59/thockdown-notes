@@ -98,11 +98,11 @@ const desktop = async (check) => {
   }
 }
 
-await runPhoneNotesCheck(5389, async ({ page, check, settle, addFolder }) => {
+await runPhoneNotesCheck(5389, async ({ page, check, settle, addFolder, toMode }) => {
   await desktop(check)
   await addFolder()
   await page.evaluate((text) => { window.__phone.texts['short.md'] = text; window.__savePhone() }, NOTE)
-  await page.locator('[role=tab][aria-label="Editor"]').tap()
+  await toMode('Editor')
   await page.locator('.options-music-song-title', { hasText: 'short' }).first().tap()
   await settle(1200)
   await verifyRows(page, check, 'phone', (x, y) => page.touchscreen.tap(x, y))

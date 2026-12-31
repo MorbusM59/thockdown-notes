@@ -1,11 +1,8 @@
 /**
  * THE PHONE'S TABS, in the desktop sidebar's language: the view selector
- * above the sidebar frame (the desktop's `.view-toggle`, sidebarFrame.css),
- * one tab per view. Songs and Soundscapes are the desktop's views; the others
- * are the desktop's options subsections promoted to tabs.
- *
- * The tabs not built yet are placeholders that say so, so the shell's shape
- * can be judged on a device before their content is.
+ * above the sidebar frame (the desktop's `.view-toggle`, sidebarFrame.css)
+ * holds the primary tabs, the section row under it the sections of the one
+ * chosen. Which there are is mobileTabList.ts's.
  */
 import { MusicDiagnostics } from './MusicDiagnostics'
 import { AboutPanel } from '@thockdown/interaction/AboutPanel'
@@ -15,40 +12,73 @@ import type { ReactNode } from 'react'
 import { FontControls, type FontControlsProps } from '@thockdown/interaction/FontControls'
 import { SectionRow, SectionSelector } from '@thockdown/interaction/SectionSelector'
 import type { UiFontKey } from '@thockdown/look/uiTypography'
-import { MOBILE_TABS, type MobileTab } from './mobileTabList'
+import { OptionsFixedSection } from '@thockdown/interaction/OptionsFixedSection'
+import { ChoiceChip, type DockChoice } from '@thockdown/visualizer/soundkeeper/dockPieces'
+import { homeOf, primaryTabOf, sectionsOf, type MobileTab, type PrimaryTab, type TabEntry } from './mobileTabList'
 
+const PRIMARY_TABS: readonly TabEntry<PrimaryTab | 'visualizer' | 'library'>[] = [
+  { tab: 'soundkeeper', label: 'Soundkeeper', icon: 'td-glyph td-glyph-soundkeeper' },
+  { tab: 'visualizer', label: 'Visualizer', icon: 'fa-solid fa-eye' },
+  { tab: 'notes', label: 'Notes', icon: 'fa-solid fa-file-lines' },
+  { tab: 'library', label: 'Library', icon: 'fa-solid fa-book' },
+]
+/** The bar's right end is the desktop's block of three: a split cell, then a whole one (sidebarFrame.css). */
+const SPLIT_TABS: readonly TabEntry<PrimaryTab>[] = [
+  { tab: 'layouts', label: 'Layouts', icon: 'fa-solid fa-rectangle-list' },
+  { tab: 'keyboard', label: 'Keyboard', icon: 'fa-solid fa-keyboard' },
+]
+const LAST_TAB: TabEntry<PrimaryTab> = { tab: 'options', label: 'Options', icon: 'fa-solid fa-gear' }
 
-export function MobileTabSelector({ tab, onChange }: { tab: MobileTab; onChange: (tab: MobileTab) => void }) {
+/** The primary tabs. The visualizer has no page here: its button starts it, over everything. The Library is a placeholder. */
+export function MobileTabSelector({ tab, onChange, onVisualizer }: { tab: MobileTab; onChange: (tab: MobileTab) => void; onVisualizer: () => void }) {
+  const shown = primaryTabOf(tab)
+  const cell = (entry: TabEntry<PrimaryTab | 'visualizer' | 'library'>, className = '') => {
+    const active = entry.tab === shown
+    return (
+      <button
+        key={entry.tab}
+        type="button"
+        role="tab"
+        aria-selected={active}
+        aria-label={entry.label}
+        disabled={entry.tab === 'library'}
+        className={`toggle-btn notes-mode-button icon-btn btn-glyph${className}${active ? ' is-active' : ''}`}
+        onClick={() => { if (entry.tab === 'visualizer') onVisualizer(); else if (entry.tab !== 'library') onChange(homeOf(entry.tab)) }}
+      >
+        <span className={`view-toggle-glyph ${entry.icon}`} aria-hidden="true" />
+      </button>
+    )
+  }
   return (
     <div className="view-toggle mobile-tab-selector" role="tablist" aria-label="Views">
-      {MOBILE_TABS.map((entry) => (
-        <button
-          key={entry.tab}
-          type="button"
-          role="tab"
-          aria-selected={tab === entry.tab}
-          aria-label={entry.label}
-          className={`toggle-btn notes-mode-button icon-btn btn-glyph${tab === entry.tab ? ' is-active' : ''}`}
-          onClick={() => onChange(entry.tab)}
-        >
-          <span className={`view-toggle-glyph ${entry.icon}`} aria-hidden="true" />
-        </button>
-      ))}
+      {PRIMARY_TABS.map((entry) => cell(entry))}
+      <div className="view-toggle-trio">
+        <div className="view-toggle-split">{SPLIT_TABS.map((entry) => cell(entry, ' view-toggle-half'))}</div>
+        {cell(LAST_TAB, ' view-toggle-whole')}
+      </div>
     </div>
   )
 }
 
-/** The row under the tabs, the desktop's section row. Its six cells are placeholders: no tab has sections yet. */
-export function MobileSectionRow() {
-  return <SectionRow><SectionSelector sections={[]} selected={null} onSelect={() => {}} ariaLabel="Sections" /></SectionRow>
+/** The row under the tabs, the desktop's section row: the sections of the tab chosen, blank where it has none. */
+export function MobileSectionRow({ tab, onChange }: { tab: MobileTab; onChange: (tab: MobileTab) => void }) {
+  const sections = sectionsOf(primaryTabOf(tab)).map(({ tab: id, label, icon }) => ({ id, label, icon }))
+  return <SectionRow><SectionSelector sections={sections} selected={tab} onSelect={onChange} ariaLabel="Sections" /></SectionRow>
 }
 
-/** The Dashboard's foot: Debugging and About, the desktop's Options > Advanced sections, folded. */
-/**
- * The dashboard's OPTIONS page (dashboardPage.ts), opened by the dock's
- * cogwheel in place of the pool list.
- */
-export function DashboardOptions({ uiFont, importExport }: { uiFont: FontControlsProps<UiFontKey>; importExport: ReactNode }) {
+/** The Layouts tab: the switch between light and dark, and the layouts of the one in force. */
+export function LayoutsPage({ choices }: { choices: readonly DockChoice[] }) {
+  return (
+    <OptionsFixedSection heading="Layouts" iconClass="fa-rectangle-list">
+      <div className="options-loadout-grid" role="group" aria-label="Layouts">
+        {choices.map((choice) => <ChoiceChip key={choice.id} choice={choice} />)}
+      </div>
+    </OptionsFixedSection>
+  )
+}
+
+/** The Options tab. */
+export function OptionsPage({ uiFont, importExport }: { uiFont: FontControlsProps<UiFontKey>; importExport: ReactNode }) {
   return (
     <AccordionGroup>
       <AccordionSection ariaLabel="UI Font" heading="UI Font" iconClass="fa-table-list">

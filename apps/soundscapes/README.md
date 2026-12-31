@@ -335,6 +335,26 @@ timer preview, the ten-second timeout and phone synchronization.
   desktop) and opened with the system file picker. Not the share sheet,
   which only hands a file to another app.
 
+## Tabs
+The bar on top holds the primary tabs, the row under it the sections of the one
+chosen (`mobileTabList.ts`; both are the desktop sidebar's, `sidebarFrame.css`).
+What is shown is always one page, stored as such; its primary tab follows from
+it. A primary tab without sections has a blank row.
+
+- **Soundkeeper**: the desktop's sections (`SOUNDKEEPER_TABS`), opening on the
+  Dashboard. The dashboard dock's schedule button, a hold on its soundstage
+  button and its cogwheel lead to Schedules, Soundstages and Options.
+- **Visualizer** starts the visualizer; it has no page. Its settings are
+  Soundkeeper's Visualization section.
+- **Notes**: the list of notes, or the open one, in the Editor or the Reader,
+  whichever was last used.
+- **Library** is a placeholder.
+- **Layouts**, over **Keyboard**: the thumb keyboard's settings, with the keyboard
+  and a strip to type in, whether a note is open or not.
+- **Options**: UI font, import and export, debugging, about.
+
+`node apps/notes/scripts/perf/verifyPhoneTabs.mjs` goes through all of them.
+
 ## Notes
 The Notes tab lists the `.md` and `.txt` files of the folders and files the
 listener picked, hidden folders passed over, and opens one in the Reader the
@@ -346,9 +366,9 @@ in the file. A pick asks for reading AND writing at once. The permissions are ke
 the one owner of them, beside the music's: Android keeps at most 512 for an
 app, and a folder counts as one.
 
-The Editor tab beside it shows the same open note, and the same list while
-none is open: the two tabs are two modes of one note, and Escape on a
-connected keyboard switches between them.
+The Editor beside it shows the same open note: the two are two modes of one
+note, the sections of the Notes tab, and Escape on a connected keyboard switches
+between them. While no note is open, both show the one list.
 
 - `noteLibrary.ts` is the list (pure), `noteStore.ts` the state, `NotesTab.tsx`
   the list, the docks and the help.
@@ -412,9 +432,9 @@ connected keyboard switches between them.
   `packages/look/fadingMark.ts`, which the desktop's typing trail shares).
   A dock that grows brings a caret it
   would cover up above it (`MobileEditor.tsx`).
-- SETTINGS THAT OUTGROW A DOCK are a page: they take the note's place in the
-  ordinary page, with its scrollbar and its folds, as the keyboard's do
-  (`KeyboardSettings.tsx`, shown by `MobileSoundscapeApp.tsx`). A page to be
+- ITS SETTINGS are the Keyboard tab, with the keyboard under them and a strip
+  to type in above it. The keyboard's own row leads there and back to the note,
+  which is found as it was left (`KeyboardSettings.tsx`, shown by `MobileSoundscapeApp.tsx`). A page to be
   tried by typing puts the TYPING STRIP (`TypingStrip.tsx`) into its dock above
   the keyboard: the Editor's own editor over a text that starts empty and is
   kept nowhere. The note's editor is taken down meanwhile, so its place is made
@@ -497,14 +517,14 @@ connected keyboard switches between them.
   only the native side still knows (`MainActivity.navigationBarPx`).
 - SPEED READING is the desktop's engine (`packages/notes/speedReading`): the
   page glides by itself, and a finger on the text holds it, for as long as it
-  stays and through a swipe. Under the Editor tab it is the desktop's row of
+  stays and through a swipe. In the Editor it is the desktop's row of
   boxes instead, drawn by the Editor itself on its own grid: a cover over the
   text takes the fingers (one held there reads on), the text is read-only, and
   the row is as wide as the reader has it or the screen has room for
   (`boxesAcross`). The mode is `noteStore.ts`'s `speedReading` and belongs to
-  the open note: switching the tabs reads on in the other one from the note's
+  the open note: switching the two reads on in the other one from the note's
   place, which the words keep as they go (`readerPlace.ts`'s `placeOfOffset`).
-  Its end leaves the caret after the last words shown. Each tab runs its own
+  Its end leaves the caret after the last words shown. Each runs its own
   session (`MobileReader.tsx`, `MobileEditor.tsx`), started once the note
   stands at its place, with a connected keyboard's keys on it as on the desktop
   (`speedReadingKeys.ts`). Previous and next then change the pace. The screen is
@@ -513,7 +533,7 @@ connected keyboard switches between them.
   `NotesPlugin.java` supply it here.
 - `node apps/notes/scripts/perf/verifyPhoneNotes.mjs` works the whole tab with
   fingers in a browser, over files of its own, `verifyPhoneEditor.mjs` the
-  Editor tab, `verifyPhoneKeyboard.mjs` the thumb keyboard, `verifyPhoneNewNotes.mjs` makes and renames notes, `verifyPhoneBook.mjs` reads a
+  Editor, `verifyPhoneKeyboard.mjs` the thumb keyboard, `verifyPhoneNewNotes.mjs` makes and renames notes, `verifyPhoneBook.mjs` reads a
   book in it, and `verifyPhoneSpeedReading.mjs` speed reads one.
 
 ## Help

@@ -4,9 +4,9 @@ import { readDashboardPage, readDockFolds, setDockFolds, showDashboardPage, togg
 describe('dashboardPage', () => {
   it('opens on the pool list and returns there when a dashboard page is toggled closed', () => {
     expect(readDashboardPage()).toBe('songs')
-    showDashboardPage('options')
-    expect(readDashboardPage()).toBe('options')
-    toggleDashboardPage('options')
+    showDashboardPage('timer')
+    expect(readDashboardPage()).toBe('timer')
+    toggleDashboardPage('timer')
     expect(readDashboardPage()).toBe('songs')
   })
 

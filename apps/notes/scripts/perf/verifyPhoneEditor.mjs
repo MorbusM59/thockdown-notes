@@ -8,11 +8,10 @@
 //   node apps/notes/scripts/perf/verifyPhoneEditor.mjs [--shots=<directory>]
 import { runPhoneNotesCheck } from './phoneNotesHarness.mjs'
 
-await runPhoneNotesCheck(5394, async ({ page, check, settle, shot, button, start, drag, hold, scroller, topText, addFolder }) => {
-  const tab = (name) => page.locator(`[role=tab][aria-label="${name}"]`)
+await runPhoneNotesCheck(5394, async ({ page, check, settle, shot, button, start, drag, hold, scroller, topText, addFolder, toMode }) => {
   const text = page.locator('.mobile-reader .editor-text')
-  const toEditor = async () => { await tab('Editor').tap(); await text.waitFor(); await settle(700) }
-  const toReader = async () => { await tab('Notes').tap(); await scroller.waitFor(); await settle(900) }
+  const toEditor = async () => { await toMode('Editor'); await text.waitFor(); await settle(700) }
+  const toReader = async () => { await toMode('Reader'); await scroller.waitFor(); await settle(900) }
 
   /** The rows on screen: the text one row below the top, and how far any row is off the grid. */
   const look = () => page.evaluate(() => {
@@ -49,7 +48,7 @@ await runPhoneNotesCheck(5394, async ({ page, check, settle, shot, button, start
   }
 
   await addFolder()
-  check('both tabs show the one list', await (async () => { await tab('Editor').tap(); await settle(); return page.locator('.options-music-song-title', { hasText: 'long' }).last().isVisible() })())
+  check('both tabs show the one list', await (async () => { await toMode('Editor'); await settle(); return page.locator('.options-music-song-title', { hasText: 'long' }).last().isVisible() })())
   await page.locator('.options-music-song-title', { hasText: 'long' }).last().tap()
   await text.waitFor()
   await settle(900)
@@ -161,8 +160,8 @@ await runPhoneNotesCheck(5394, async ({ page, check, settle, shot, button, start
   await toEditor()
   await button('Editor font').tap()
 
-  await tab('Notes').tap()
-  await tab('Editor').tap()
+  await toMode('Reader')
+  await toMode('Editor')
   await text.waitFor()
   await settle(700)
   await hold('Next')
@@ -174,7 +173,7 @@ await runPhoneNotesCheck(5394, async ({ page, check, settle, shot, button, start
   await button('Back to the list').tap()
   await settle(500)
   check('and the list is there again', await button('Add a folder').isVisible())
-  await tab('Notes').tap()
+  await toMode('Reader')
   await settle(300)
   await page.locator('.options-music-song-title', { hasText: 'book' }).last().tap()
   await scroller.waitFor()
@@ -210,7 +209,7 @@ await runPhoneNotesCheck(5394, async ({ page, check, settle, shot, button, start
   await swipe()
   await button('Back to the list').tap()
   await settle(500)
-  await tab('Editor').tap()
+  await toMode('Editor')
   await page.locator('.options-music-song-title', { hasText: 'short' }).last().tap()
   await text.waitFor()
   await settle(900)

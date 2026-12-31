@@ -1,6 +1,6 @@
 /**
  * THE ROW OF EIGHT BUTTONS ABOVE THE THUMB KEYBOARD, a section row as the one
- * under the tabs. Cells nothing has been given to yet are drawn blank.
+ * under the tabs. Cells nothing has been given to yet, or `null` was, are drawn blank.
  *
  * A finger's tap is read from its own pointer rather than from a click, which
  * a browser gives only to the first finger down: a button works while the
@@ -28,14 +28,16 @@ const isInside = ({ currentTarget, clientX, clientY }: PointerEvent) => {
   return clientX >= left && clientX <= right && clientY >= top && clientY <= bottom
 }
 
-export function KeyboardButtonRow({ buttons }: { buttons: readonly KeyboardButton[] }) {
+export function KeyboardButtonRow({ buttons }: { buttons: readonly (KeyboardButton | null)[] }) {
   const rowRef = useRef<HTMLDivElement | null>(null)
   useTakesTouch(rowRef)
   return (
     <SectionRow>
       <div ref={rowRef} className="options-loadout-grid" style={{ '--section-row-cells': CELLS } as CSSProperties} role="group" aria-label="Keyboard buttons">
-        {buttons.map(({ label, icon, active, dimmed, onTap }) => (
-          <button
+        {buttons.map((button, index) => {
+          if (button === null) return <SectionRowBlanks key={index} filled={0} cells={1} />
+          const { label, icon, active, dimmed, onTap } = button
+          return <button
             key={label}
             type="button"
             className={`btn-icon options-chip options-loadout-btn${active ? ' is-active' : ''}${dimmed ? ' is-dimmed' : ''}`}
@@ -50,7 +52,7 @@ export function KeyboardButtonRow({ buttons }: { buttons: readonly KeyboardButto
           >
             <span className={`fa-solid ${icon}`} aria-hidden="true" />
           </button>
-        ))}
+        })}
         <SectionRowBlanks filled={buttons.length} cells={CELLS} />
       </div>
     </SectionRow>

@@ -6,7 +6,7 @@
 //   node apps/notes/scripts/perf/verifyPhoneEditing.mjs [--shots=<directory>]
 import { runPhoneNotesCheck } from './phoneNotesHarness.mjs'
 
-await runPhoneNotesCheck(5397, async ({ page, check, settle, shot, button, drag, start, addFolder }) => {
+await runPhoneNotesCheck(5396, async ({ page, check, settle, shot, button, drag, start, addFolder, toMode }) => {
   const cdp = await page.context().newCDPSession(page)
   const text = page.locator('.mobile-reader .editor-text')
   const noteText = () => page.evaluate(async () => (await import('/src/noteStore.ts')).readNoteText())
@@ -16,9 +16,8 @@ await runPhoneNotesCheck(5397, async ({ page, check, settle, shot, button, drag,
     return caret ? store.readNoteText().slice(caret.start, caret.end) : null
   })
   const top = () => page.evaluate(() => document.querySelector('.mobile-reader .cm-scroller').scrollTop)
-  const tab = (name) => page.locator(`[role=tab][aria-label="${name}"]`)
   const open = async (title) => {
-    await tab('Editor').tap()
+    await toMode('Editor')
     await page.locator('.options-music-song-title', { hasText: title }).first().tap()
     await text.waitFor()
     await settle(700)

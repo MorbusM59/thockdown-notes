@@ -8,16 +8,15 @@
 //   node apps/notes/scripts/perf/verifyPhoneTyping.mjs [--shots=<directory>]
 import { runPhoneNotesCheck } from './phoneNotesHarness.mjs'
 
-await runPhoneNotesCheck(5395, async ({ page, check, settle, shot, button, start, addFolder }) => {
+await runPhoneNotesCheck(5395, async ({ page, check, settle, shot, button, start, addFolder, toMode }) => {
   const keys = page.keyboard
-  const tab = (name) => page.locator(`[role=tab][aria-label="${name}"]`)
   const text = page.locator('.mobile-reader .editor-text')
   const noteText = () => page.evaluate(async () => (await import('/src/noteStore.ts')).readNoteText())
   const file = (name) => page.evaluate((id) => window.__phone.texts[id], name)
   const drafts = () => page.evaluate(() => Object.keys(window.__phone.drafts).length)
   const put = (name, content) => page.evaluate(([id, to]) => { window.__phone.texts[id] = to; window.__savePhone() }, [name, content])
   const open = async (title) => {
-    await tab('Editor').tap()
+    await toMode('Editor')
     await page.locator('.options-music-song-title', { hasText: title }).first().tap()
     await text.waitFor()
     await settle(700)
