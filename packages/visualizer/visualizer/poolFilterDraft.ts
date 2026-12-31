@@ -79,6 +79,17 @@ export function clearPoolFilter(): void {
   apply(EMPTY_POOL_FILTER)
 }
 
+/**
+ * The pool back to its song sets alone (a hold of the line naming it): the
+ * filter removed, text included, and the library choice and every tag dropped.
+ * Each only where it stands, so nothing is written for a pool already whole.
+ */
+export function resetPool(): void {
+  const { pool, clearPoolNarrowing } = readNowPlaying()
+  if (!samePoolFilter(readShownPoolFilter(), EMPTY_POOL_FILTER)) clearPoolFilter()
+  if (pool && (pool.tags.length > 0 || pool.narrowing?.choice)) clearPoolNarrowing()
+}
+
 /** Switch the filter on or off, applying the shown query (the toggle). */
 export function togglePoolFilter(): void {
   const shown = readShownPoolFilter()

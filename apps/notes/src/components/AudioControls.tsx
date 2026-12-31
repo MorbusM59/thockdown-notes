@@ -1097,11 +1097,6 @@ export const AudioControls = memo(function AudioControls({
     tagsRef.current = next
     onPoolTagsChange(next)
   }, [onPoolTagsChange])
-  const clearPoolTags = useCallback(() => {
-    if (tagsRef.current.length === 0) return
-    tagsRef.current = []
-    onPoolTagsChange([])
-  }, [onPoolTagsChange])
   const songTagsLibraryRef = useRef<readonly string[]>([])
   songTagsLibraryRef.current = songTags?.library ?? []
   // THE LIBRARY CHOICE (a pool list divider's tap), as on the phone: it
@@ -1113,8 +1108,10 @@ export const AudioControls = memo(function AudioControls({
   }, [onLibraryChoiceChange])
   const clearPoolNarrowing = useCallback(() => {
     narrowPool(null)
-    clearPoolTags()
-  }, [narrowPool, clearPoolTags])
+    if (tagsRef.current.length === 0) return
+    tagsRef.current = []
+    onPoolTagsChange([])
+  }, [narrowPool, onPoolTagsChange])
   // A choice no divider can draw is dropped, as the phone's withDrawableLibraryChoice does on
   // every commit: the wrong kind for the play order, or no song of the active sets under it.
   useEffect(() => {
@@ -1162,7 +1159,6 @@ export const AudioControls = memo(function AudioControls({
       addPathsToMusicSet,
       setPoolFilter,
       addPoolTag,
-      clearPoolTags,
       narrowPool,
       clearPoolNarrowing,
       songTags,
@@ -1201,7 +1197,6 @@ export const AudioControls = memo(function AudioControls({
     addPathsToMusicSet,
     setPoolFilter,
     addPoolTag,
-    clearPoolTags,
     narrowPool,
     clearPoolNarrowing,
     songTags,

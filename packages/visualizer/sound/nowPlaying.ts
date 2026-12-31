@@ -53,15 +53,14 @@ export type NowPlaying = {
     narrowing?: { choice: LibraryChoice | null; tags: readonly PoolTag[]; sources: string } } | null
   /**
    * Narrow the pool to a library choice (a pool list divider's tap), or
-   * widen it back with null; `clearPoolNarrowing` also drops the tags. Absent
+   * widen it back with null. Absent
    * where an app has no library choice, and the dividers stay inert.
    */
   narrowPool?: (choice: LibraryChoice | null) => void
-  clearPoolNarrowing?: () => void
+  /** Drop the library choice and every tag; the sets and the filter stay. Never changes what plays. */
+  clearPoolNarrowing: () => void
   /** Narrow the pool to the songs that also carry `tag` (of its kind). Never starts playback. */
   addPoolTag: (tag: PoolTag) => void
-  /** Drop every tag narrowing the pool, of every kind; the sets, library choice and filter stay. Never changes what plays. */
-  clearPoolTags: () => void
   /** Every song's Thockdown Tags and how to change them; null until the library has been read. */
   songTags: SongTags | null
   /** The user's ordered sets; the first five are quick access in the player. */
@@ -152,7 +151,7 @@ let current: NowPlaying = {
   levels: { volume: 0, reverb: 0, room: 0 },
   setLevel: () => {},
   addPoolTag: () => {},
-  clearPoolTags: () => {},
+  clearPoolNarrowing: () => {},
   songTags: null,
 }
 const listeners = new Set<() => void>()
@@ -183,7 +182,6 @@ export function publishNowPlaying(next: NowPlaying): void {
     && next.narrowPool === current.narrowPool
     && next.clearPoolNarrowing === current.clearPoolNarrowing
     && next.addPoolTag === current.addPoolTag
-    && next.clearPoolTags === current.clearPoolTags
     && next.songTags === current.songTags
     && next.musicChannel === current.musicChannel
     && next.musicPlaying === current.musicPlaying
