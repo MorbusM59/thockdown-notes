@@ -6,7 +6,10 @@ import type { NumberKey } from './numberText'
 
 const REPEAT_MS = 50
 
-const DIGITS_AND_POINT: readonly NumberKey[] = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0', '.']
+/** Two rows of seven, with Enter after them. Where there is no sign, the point is as tall as both rows and takes its place. */
+const SIGNED_KEYS: readonly NumberKey[] = ['1', '2', '3', '4', '5', 'sign', 'backspace', '6', '7', '8', '9', '0', '.']
+const UNSIGNED_KEYS: readonly NumberKey[] = ['1', '2', '3', '4', '5', '.', 'backspace', '6', '7', '8', '9', '0']
+const COLUMNS = 7
 
 const FACES: Partial<Record<NumberKey, { label: string; icon: string }>> = {
   sign: { label: 'Plus or minus', icon: 'fa-plus-minus' },
@@ -14,13 +17,14 @@ const FACES: Partial<Record<NumberKey, { label: string; icon: string }>> = {
 }
 
 /**
- * THE NUMBER KEYS: one row of chips that types into a number field
+ * THE NUMBER KEYS: two rows of chips that type into a number field
  * (NumberField.tsx), for a `SectionRow`. A key types as the finger lands, as on
  * a keyboard, and Backspace repeats while it is held. The sign key is there
- * only for a number that may be negative.
+ * only for a number that may be negative. Enter ends the typing and keeps the
+ * number, as a tap anywhere else does.
  */
 export function NumberKeys({ field }: { field: NumberKeysField }) {
-  const keys: readonly NumberKey[] = [...DIGITS_AND_POINT, ...(field.signed ? ['sign' as const] : []), 'backspace']
+  const keys = field.signed ? SIGNED_KEYS : UNSIGNED_KEYS
   const endRepeatRef = useRef<(() => void) | null>(null)
   const endRepeat = () => {
     endRepeatRef.current?.()
@@ -28,12 +32,13 @@ export function NumberKeys({ field }: { field: NumberKeysField }) {
   }
   useEffect(() => () => endRepeatRef.current?.(), [])
   return (
-    <div className="options-loadout-grid number-keys" role="group" aria-label="Number keys" style={{ '--section-row-cells': keys.length } as CSSProperties}>
+    <div className="options-loadout-grid number-keys" role="group" aria-label="Number keys" style={{ '--section-row-cells': COLUMNS } as CSSProperties}>
       {keys.map((key) => (
         <button
           key={key}
           type="button"
           className="btn-icon options-chip options-loadout-btn"
+          style={key === '.' && !field.signed ? { gridRow: 'span 2' } : undefined}
           aria-label={FACES[key]?.label ?? key}
           onPointerDown={(event) => {
             if (event.button !== 0) return
@@ -50,6 +55,10 @@ export function NumberKeys({ field }: { field: NumberKeysField }) {
           {FACES[key] ? <span className={`fa-solid ${FACES[key].icon}`} aria-hidden="true" /> : key}
         </button>
       ))}
+      {/* On the click, not the landing: it takes the keys away, and what is under them must not get the rest of the press. */}
+      <button type="button" className="btn-icon options-chip options-loadout-btn" aria-label="Enter" onClick={field.leave}>
+        <span className="fa-solid fa-arrow-turn-down fa-rotate-90" aria-hidden="true" />
+      </button>
     </div>
   )
 }

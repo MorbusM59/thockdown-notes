@@ -122,23 +122,21 @@
 }
 
 /* The dock's line of text (how the pool was built; what ThockQuest's choice
-   would do): in the phone's bar as tall as a section row's buttons, in the
-   desktop's grid one chip tall. The font is capped so its 1.2em line box
+   would do): in the phone's bar as tall as the bar, in the desktop's grid one chip tall. The font is capped so its 1.2em line box
    fits, as the filter's field is. */
 .soundkeeper-dock-bar {
-  /* The info bar's two lines (InfoBar.tsx), and as tall the number keys that
-     take their place, so the bar never changes height. */
-  --info-font:   calc(12px * var(--ui-font-scale));
-  --info-height: calc(2 * 1.25 * var(--info-font));
   margin-bottom: var(--spacing-regular);
 }
 
+/* The bar has room for two rows of a section row's buttons, whatever it
+   holds, so its height is the same in every section and with the number keys. */
 .soundkeeper-dock-bar > .sidebar-section-row {
+  --dock-bar-height: calc(2 * var(--section-row-height) + var(--toolbar-options-gap));
   gap: var(--toolbar-options-gap);
 }
 
 .soundkeeper-dock-bar .soundkeeper-dock-line {
-  --dock-line-height: var(--section-row-height);
+  --dock-line-height: var(--dock-bar-height);
   flex:      1 1 auto;
   min-width: 0;
   height:    var(--dock-line-height);
@@ -251,10 +249,10 @@
   justify-content: center;
   flex:            1 1 auto;
   min-width:       0;
-  height:          var(--info-height);
+  height:          var(--dock-bar-height);
   overflow:        hidden;
   color:           var(--color-text-80);
-  font-size:       var(--info-font);
+  font-size:       calc(12px * var(--ui-font-scale));
   line-height:     1.25;
   text-align:      center;
   white-space:     normal;
@@ -265,16 +263,6 @@
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   overflow:           hidden;
-}
-
-.notes-sidebar .soundkeeper-dock-bar .number-keys {
-  grid-auto-rows: var(--info-height);
-  column-gap:     var(--spacing-small);
-}
-
-/* A key is narrower than it is tall, and Backspace's glyph wider than its em. */
-.soundkeeper-dock-bar .number-keys .fa-solid {
-  font-size: 0.7em;
 }
 
 /* The audio outputs (OutputPicker.tsx), the dashboard's page: six columns

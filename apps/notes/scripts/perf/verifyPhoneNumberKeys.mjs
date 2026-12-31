@@ -32,10 +32,10 @@ await runPhoneNotesCheck(5427, async ({ page, check, settle, shot, tab, start })
   const barHeight = await height()
 
   for (const [noun, count, typed, shown] of [
-    ['frequency', 12, ['1', '5', '0', '0'], '1.5k'],
-    ['gain', 13, ['Plus or minus', '4', '.', '5'], '-4.5'],
+    ['frequency', 13, ['1', '5', '0', '0'], '1.5k'],
+    ['gain', 14, ['Plus or minus', '4', '.', '5'], '-4.5'],
     // It is at 1: the first key types that over itself, and the next goes behind it.
-    ['handle', 12, ['1', '.', '2', '5'], '1.25'],
+    ['handle', 13, ['1', '.', '2', '5'], '1.25'],
   ]) {
     const input = field(1, noun)
     await input.tap()
@@ -51,6 +51,15 @@ await runPhoneNotesCheck(5427, async ({ page, check, settle, shot, tab, start })
     check(`${noun}: the bar stays as tall`, await height() === barHeight, `${barHeight} then ${await height()}`)
     const row = await keys.evaluate((grid) => [...grid.children].every((button) => button.scrollWidth <= button.clientWidth + 1) && grid.scrollWidth <= grid.clientWidth)
     check(`${noun}: every key fits`, row)
+    const rows = await keys.evaluate((grid) => {
+      const lines = new Map()
+      for (const button of grid.children) {
+        const { left, top, height } = button.getBoundingClientRect()
+        lines.set(Math.round(top), [...lines.get(Math.round(top)) ?? [], { left, name: button.getAttribute('aria-label') + (height > 40 ? ' (tall)' : '') }])
+      }
+      return [...lines.values()].map((line) => line.sort((a, b) => a.left - b.left).map(({ name }) => name).join(' ')).join(' / ')
+    })
+    check(`${noun}: in two rows of seven`, rows === (noun === 'gain' ? '1 2 3 4 5 Plus or minus Backspace / 6 7 8 9 0 . Enter' : '1 2 3 4 5 . (tall) Backspace / 6 7 8 9 0 Enter'), rows)
     const margin = await keys.evaluate((grid) => Math.min(...[...grid.querySelectorAll('.fa-solid')].map((icon) => {
       const [glyph, button] = [icon.getBoundingClientRect(), icon.parentElement.getBoundingClientRect()]
       return Math.min(glyph.left - button.left, button.right - glyph.right)
@@ -93,6 +102,11 @@ await runPhoneNotesCheck(5427, async ({ page, check, settle, shot, tab, start })
   await field(1, 'gain').tap()
   await field(1, 'gain').tap()
   await settle(100)
+  await type('3', 'Enter')
+  await settle(100)
+  check('Enter keeps the number and takes the keys away', await field(1, 'gain').inputValue() === '+3.0' && await keys.count() === 0, await field(1, 'gain').inputValue())
+  await field(1, 'gain').tap()
+  await settle(100)
   await key('Backspace').tap()
   await type('1', '2', '.', '5')
   const box = await key('Backspace').boundingBox()
@@ -104,4 +118,8 @@ await runPhoneNotesCheck(5427, async ({ page, check, settle, shot, tab, start })
   await tab('Songs').tap()
   await settle(300)
   check('another section takes the keys away', await keys.count() === 0)
+  await tab('Dashboard').tap()
+  await settle(400)
+  await shot('bar-dashboard')
+  check('the Dashboard has a bar as tall', await height() === barHeight, `${barHeight} and ${await height()}`)
 })
