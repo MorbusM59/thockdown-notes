@@ -1,7 +1,7 @@
 import { useCallback } from 'react'
 import type { PlacedSnapshot } from './SnapshotTimelineCurve'
 import { useHoldToBranch } from './useHoldToBranch'
-import type { NoteSnapshotEntry } from '../shared/noteLifecycle'
+import type { NoteSnapshotEntry } from '@thockdown/notes/store/noteLifecycle'
 
 const ONE_DAY_MS = 24 * 60 * 60 * 1000
 

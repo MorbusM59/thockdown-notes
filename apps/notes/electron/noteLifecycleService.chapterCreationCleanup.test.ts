@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { DatabaseService } from './databaseService'
-import { NoteLifecycleService } from './noteLifecycleService'
+import { NoteLifecycleService } from '@thockdown/notes/store/noteLifecycleService'
 
 // Regression coverage for a real crash report: "FOREIGN KEY constraint
 // failed" thrown out of DatabaseService.addChapter, from inside

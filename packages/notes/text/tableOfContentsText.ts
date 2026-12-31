@@ -1,6 +1,6 @@
 // Pure markdown heading/anchor text transforms, shared between the renderer
 // (useMarkdownFormattingToolbar.ts's single-note Table of Contents button)
-// and the main process (databaseService.ts's auto-generated cross-chapter
+// and the main process (noteStore.ts's auto-generated cross-chapter
 // Table of Contents chapter) -- framework-free, no DOM/React/Node
 // dependency, so both sides can import it directly without an IPC round
 // trip. Originally lived only inside useMarkdownFormattingToolbar.ts;

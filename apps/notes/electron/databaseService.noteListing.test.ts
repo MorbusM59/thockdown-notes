@@ -5,10 +5,10 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import Database from 'better-sqlite3'
 import { mergeNoteListing } from '../src/shared/noteContentStore'
-import { contentKeyMatcher } from '../src/shared/snapshotFacts'
-import type { NoteSummary } from '../src/shared/noteLifecycle'
+import { contentKeyMatcher } from '@thockdown/notes/store/snapshotFacts'
+import type { NoteSummary } from '@thockdown/notes/store/noteLifecycle'
 import { DatabaseService } from './databaseService'
-import { NoteLifecycleService } from './noteLifecycleService'
+import { NoteLifecycleService } from '@thockdown/notes/store/noteLifecycleService'
 
 describe('what is read of the notes, and what is stored', () => {
   let dataRoot: string

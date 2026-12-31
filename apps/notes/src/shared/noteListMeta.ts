@@ -1,4 +1,4 @@
-import type { NoteSummary } from './noteLifecycle'
+import type { NoteSummary } from '@thockdown/notes/store/noteLifecycle'
 
 export type NoteListMetaCandidate = Pick<NoteSummary, 'assignedId' | 'updatedAtMs'>
 export type NoteListMetaKind = 'id' | 'created'

@@ -1578,7 +1578,7 @@ content is immutable once taken.
 footer word-count display (`EditorSection.tsx`) had the same shape of latent per-keystroke
 O(document length) cost as everything above, previously mitigated only by deferring/debouncing it
 (tier 3 in this doc's own solution hierarchy), not by making the computation itself cheaper (tier
-1/2). Split into `apps/notes/src/editor/WordCount.ts`'s `countWords` (the full "establish" scan) and
+1/2). Split into `packages/notes/text/WordCount.ts`'s `countWords` (the full "establish" scan) and
 `trackWordCount` (the incremental "track" delta) — genuinely simpler than this doc's markdown-
 parsing incrementals, since a word boundary only ever depends on whitespace immediately touching an
 edit, with no forward-unbounded hazard class the way an unclosed code fence has. Implementation
@@ -2275,11 +2275,11 @@ The first switch from edit to preview on a large note used to pay for a full `sp
 The background prewarm cache from the previous round only helped within a single app session. After restart, the first edit→preview toggle on a large note paid the cold parse cost again. Now the structural ranges from the last preview-block split are persisted with the note (piggybacked onto the debounced text save and the note-leave UI-state checkpoints) and restored when the note is reactivated, so the cache survives app restarts.
 
 **Source changes:**
-- `apps/notes/src/shared/noteLifecycle.ts`: added `PersistedPreviewBlockCache` type (`v`, `textHash`, `ranges`) and extended `SaveNoteInput`, `NoteUiStatePayload`, and `NoteUiState` to carry it.
+- `packages/notes/store/noteLifecycle.ts`: added `PersistedPreviewBlockCache` type (`v`, `textHash`, `ranges`) and extended `SaveNoteInput`, `NoteUiStatePayload`, and `NoteUiState` to carry it.
 - `packages/notes/text/hashText.ts`: new renderer-side `hashNormalizedText` (SHA-256) so the renderer can verify the persisted cache against the loaded note text.
 - `packages/notes/text/PreviewBlockSplit.ts`: added `PREVIEW_BLOCK_CACHE_VERSION` and `restorePreviewBlockSplitCacheFromRanges(text, ranges)` to reconstruct a full `PreviewBlockSplitCache` from persisted ranges.
 - `apps/notes/electron/databaseService.ts`: added `previewBlockCache TEXT` to the `notes` table; `upsertNoteContent` and `saveNoteUiState` accept/COALESCE the JSON blob; `getNoteUiState` returns it.
-- `apps/notes/electron/noteLifecycleService.ts`: serializes the cache JSON for `saveNote`/`saveNoteUiState` and deserializes it for `getNoteUiState`.
+- `packages/notes/store/noteLifecycleService.ts`: serializes the cache JSON for `saveNote`/`saveNoteUiState` and deserializes it for `getNoteUiState`.
 - `apps/notes/src/editorSection/useEditorSectionMount.ts`: added `buildPersistedPreviewBlockCache(text)`; includes the cache in `persistEditUiState` and `persistActiveNoteEditModeStateNow`; the `previewBlockSplitCacheRef` and `previewBlocksCacheRef` are now owned by `EditorSection.tsx` and passed in as options so `useNoteSaveQueue` can read them.
 - `apps/notes/src/editorSection/useNoteSaveQueue.ts`: accepts `previewBlockSplitCacheRef`; when flushing a debounced text save, it builds and hashes the persisted cache and passes it to `saveNote`.
 - `apps/notes/src/editorSection/EditorSection.tsx`: owns `previewBlockSplitCacheRef`/`previewBlocksCacheRef` and `activeNoteTextRef`; seeds the cache from `getNoteUiState` on note activation when the text hash matches; passes the refs into the save queue and mount hook.
@@ -3217,7 +3217,7 @@ Being external is, to the renderer, purely the `external` tag
 those notes:
 
 1. **`loadNote` reads their text from the FILE**, not the database
-   (`apps/notes/electron/noteLifecycleService.ts` — `fs.readFile(record.externalPath)`).
+   (`packages/notes/store/noteLifecycleService.ts` — `fs.readFile(record.externalPath)`).
    So any reload during editing returns content that lags the unsaved edits.
 2. **A `console.warn` fired on every keystroke** in the text-change path
    (`useEditorSectionMount.ts`'s `isExternal` block). Fixed this round — it is

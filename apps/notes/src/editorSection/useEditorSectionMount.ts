@@ -49,7 +49,7 @@ import type { PreviewScrollToSourceLineFn } from '@thockdown/notes/reader/useRea
 import { createPreviewSettleGate, type PreviewSettleGate } from '@thockdown/notes/reader/previewSettleGate'
 import { traceSettle } from '@thockdown/notes/reader/previewSettleTrace'
 import { buildPersistedBlockMap } from '@thockdown/notes/text/persistedBlockMap'
-import type { NoteUiStatePayload } from '../shared/noteLifecycle'
+import type { NoteUiStatePayload } from '@thockdown/notes/store/noteLifecycle'
 import { requestFullBlockSplit } from '@thockdown/notes/text/documentFactsClient'
 import type { NoteDocumentChange } from './noteDocumentStore'
 import { selectWholePane } from './wholePaneSelection'

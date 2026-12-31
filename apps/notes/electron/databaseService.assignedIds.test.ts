@@ -4,8 +4,8 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { DatabaseService } from './databaseService'
-import { NoteLifecycleService } from './noteLifecycleService'
-import { isAutoAssignedId } from '../src/shared/assignedIds'
+import { NoteLifecycleService } from '@thockdown/notes/store/noteLifecycleService'
+import { isAutoAssignedId } from '@thockdown/notes/store/assignedIds'
 
 /**
  * The transition off the pre-provisional-id system: every real note carries an

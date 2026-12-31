@@ -1,6 +1,6 @@
 // Pure id-normalization helpers, used wherever a note's or chapter's
 // default id needs to be derived from a title/snippet -- framework-free, no
-// DOM/Node/DB dependency. Originally lived only in databaseService.ts;
+// DOM/Node/DB dependency. Originally lived only in noteStore.ts;
 // extracted here so the dev-mode browser mock (installBrowserMockBridges.ts)
 // could import the same implementation instead of maintaining its own
 // duplicate, rather than the two silently drifting apart.

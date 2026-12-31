@@ -1149,7 +1149,7 @@ real-user-vs-synthetic input-lag gap tracked in `docs/large-document-performance
 because two of the three live in shared infrastructure, not `CM6Editor.tsx`:** the
 `parseStructuralRanges`/`splitMarkdownIntoPreviewBlocksIncremental` trailing-blank-line defect
 (`packages/notes/text/PreviewBlockSplit.ts`) and the footer word-count establish/track rebuild
-(`apps/notes/src/editor/WordCount.ts`) both feed `usePreviewMarkdownRendering.tsx`/`EditorSection.tsx`, which
+(`packages/notes/text/WordCount.ts`) both feed `usePreviewMarkdownRendering.tsx`/`EditorSection.tsx`, which
 per this doc's own Phase 3 notes are genuinely shared between the Lexical and CM6 paths (both
 editors route through `EditorSection.tsx` identically). So both fixes benefit the Lexical rollback
 path too, for free, not just CM6 — worth knowing before assuming the rollback path is stuck with

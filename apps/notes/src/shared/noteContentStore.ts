@@ -1,4 +1,4 @@
-import { isExternalNote, isSameNoteSummary, type NoteListing, type NoteSummary } from './noteLifecycle'
+import { isExternalNote, isSameNoteSummary, type NoteListing, type NoteSummary } from '@thockdown/notes/store/noteLifecycle'
 
 /**
  * Moves every note's content out of a list of summaries bound for React state

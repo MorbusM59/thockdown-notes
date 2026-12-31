@@ -4,7 +4,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { DatabaseService } from './databaseService'
-import { NoteLifecycleService } from './noteLifecycleService'
+import { NoteLifecycleService } from '@thockdown/notes/store/noteLifecycleService'
 import { readBackup, writeBackup } from './notesBackupIo'
 
 const GIF = Uint8Array.from([...'GIF89a'].map((c) => c.charCodeAt(0)).concat([3, 0, 2, 0, 0, 0, 0]))

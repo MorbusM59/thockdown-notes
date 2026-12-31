@@ -1,5 +1,5 @@
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react'
-import type { NoteSummary } from '../shared/noteLifecycle'
+import type { NoteSummary } from '@thockdown/notes/store/noteLifecycle'
 import type { DisplayedNoteSelection } from './useDisplayedNoteSelection'
 import type { UseMarkdownFormattingToolbarResult } from './useMarkdownFormattingToolbar'
 import type { UseNoteProtectionActionsResult } from './useNoteProtectionActions'

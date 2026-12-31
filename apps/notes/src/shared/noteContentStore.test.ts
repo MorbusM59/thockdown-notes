@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { adoptNoteSummaries, keepIfUnchanged, mergeNoteListing, withSavedNote } from './noteContentStore'
-import type { NoteListing, NoteSummary } from './noteLifecycle'
+import type { NoteListing, NoteSummary } from '@thockdown/notes/store/noteLifecycle'
 
 function summary(id: string, extra: Record<string, unknown> = {}): NoteSummary {
   return {

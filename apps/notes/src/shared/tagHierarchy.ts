@@ -1,5 +1,5 @@
 import { compareNames } from '@thockdown/visualizer/shared/compareNames'
-import { PROTECTED_TAGS } from './tags'
+import { PROTECTED_TAGS } from '@thockdown/notes/store/tags'
 
 /**
  * The category tree's grouping, for anything that carries an ordered tag

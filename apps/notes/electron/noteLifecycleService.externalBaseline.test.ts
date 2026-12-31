@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { DatabaseService } from './databaseService'
-import { NoteLifecycleService } from './noteLifecycleService'
+import { NoteLifecycleService } from '@thockdown/notes/store/noteLifecycleService'
 
 // An external note is clean exactly when its text equals the newest record of
 // its file. The note's text is stored sanitized, so the record must be too,

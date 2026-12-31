@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { listNotes, type NoteListInput } from './noteLists'
-import type { NoteSummary } from '../shared/noteLifecycle'
+import type { NoteSummary } from '@thockdown/notes/store/noteLifecycle'
 import type { SidebarListSection } from '../shared/sidebarSections'
 
 let time = 0

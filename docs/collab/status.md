@@ -7,7 +7,7 @@ Claim an area here before touching it (see [README.md](README.md)). One line per
 |---|---|---|---|---|
 | Notes editor on the phone (`packages/notes/editor/`, `apps/soundscapes` notes tabs) | Claude | 2026-12-28 | claude/project-thread-68gs3z | Approved six-step plan, all on main; Joe is trying it, fixes follow. |
 | Thumb keyboard in the phone's Editor (`apps/soundscapes/src/thumbKeyboard/`) | Claude | 2026-12-29 | claude/project-thread-p1sc7b | Keys, sounds, haptics and settings on main. Now: slides on a key in place of Shift (`keyDrag.ts`, `typedLetter.ts`, `EditorAdapter.amendTyping`). Next: landscape, then key sizes by likelihood. |
-| Note database on the phone, and the desktop's note rules moved into a shared package (`apps/notes/electron/databaseService.ts`, `noteLifecycleService.ts`, `apps/soundscapes` Notes and Library tabs) | Claude | 2026-12-31 | claude/project-thread-kwsgp5 | [Approved plan](https://claude.ai/artifact/Cfh99kDmNgmzbzJoH12ctp). First: measure the database on Joe's phone. |
+| Note database on the phone, and the desktop's note rules moved into a shared package (`packages/notes/store/`, `apps/notes/electron/databaseService.ts`, `apps/soundscapes` Notes and Library tabs) | Claude | 2026-12-31 | claude/project-thread-kwsgp5 | [Approved plan](https://claude.ai/artifact/Cfh99kDmNgmzbzJoH12ctp). The desktop runs on the shared code. Next: measure the database on Joe's phone, then notes on it. |
 | `docs/collab/` setup | Claude | 2026-12-13 | main | This channel. |
 
 ## Ongoing (owned by Claude unless reassigned)

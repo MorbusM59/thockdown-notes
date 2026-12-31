@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { MutableRefObject } from 'react'
-import type { NoteSummary } from '../shared/noteLifecycle'
-import { resolveLinkedChapterId, resolveLinkedNoteId } from '../shared/assignedIds'
+import type { NoteSummary } from '@thockdown/notes/store/noteLifecycle'
+import { resolveLinkedChapterId, resolveLinkedNoteId } from '@thockdown/notes/store/assignedIds'
 import type { EditorAdapter } from '@thockdown/notes/editor/EditorContract'
 import type { DocumentFindDirective, FindMatching } from '@thockdown/notes/text/FindReplaceEngine'
 import {
@@ -591,7 +591,7 @@ export function usePreviewMarkdownRendering({
     if (target.noteIdRaw !== null) {
       // `$12` means the auto id `$12`: the link's own sigil doubles as the
       // id's first character, so the raw text after it has to be resolved back
-      // to the stored form before lookup (shared/assignedIds.ts).
+      // to the stored form before lookup (store/assignedIds.ts).
       const normalizedTarget = normalizeInternalIdForLookup(resolveLinkedNoteId(target.noteIdRaw))
       // The User Guide family is excluded here for the same reason it is
       // excluded from every sidebar list: it is not a note the user reaches by

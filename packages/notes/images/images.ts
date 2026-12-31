@@ -4,7 +4,7 @@ import { imagesInLine } from './imageSyntax'
 
 // STORED IMAGES: the bytes of an image kept in the database, and the `&ID`
 // a note uses to name one (`![Logo](&LOGO)`). The tables, the scheme that
-// serves the bytes and the reference index are in electron/databaseService.ts
+// serves the bytes and the reference index are in store/noteStore.ts
 // and electron/main.ts; the plan is /mnt/project-files/notes/images-plan.md.
 //
 // The renderer never builds an image's URL. It asks for an id and is told
@@ -198,7 +198,7 @@ const IMAGE_REFERENCE_WITH_PREFIX = /(!\[[^\]\n]*\]\([ \t]*<?)(&[^\s;()"'&<>]+)/
 
 /**
  * Bump when imageReferencesIn changes what it finds: the reference index is
- * rebuilt for every note on the next launch (DatabaseService).
+ * rebuilt for every note on the next launch (NoteStore).
  */
 export const IMAGE_REFERENCE_SCANNER_VERSION = 2
 
@@ -309,7 +309,7 @@ export function imageTagsFromFolders(folders: readonly string[]): string[] {
  * Whether a dropped or pasted file should be offered to the image store.
  * The type the browser reports can be empty for a format it does not know
  * (AVIF on some systems), so the name counts too; the store decides from
- * the bytes either way (electron/imageSniff.ts).
+ * the bytes either way (images/imageSniff.ts).
  */
 export function isImageFile(file: { type: string; name: string }): boolean {
   return file.type.startsWith('image/') || hasImageExtension(file.name)

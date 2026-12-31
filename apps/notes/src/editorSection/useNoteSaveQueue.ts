@@ -1,6 +1,6 @@
 import { useCallback } from 'react'
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react'
-import type { NoteSummary } from '../shared/noteLifecycle'
+import type { NoteSummary } from '@thockdown/notes/store/noteLifecycle'
 import { withSavedNote } from '../shared/noteContentStore'
 import type { PreviewBlockSplitCache } from '@thockdown/notes/text/PreviewBlockSplit'
 import { buildUnstoredBlockMap, markBlockMapStored } from '@thockdown/notes/text/persistedBlockMap'

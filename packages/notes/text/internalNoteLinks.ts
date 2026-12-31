@@ -5,7 +5,7 @@
 // link syntax to do it. That syntax exists so a PERSON can type, read, and
 // remember a link; it's built entirely around assignedId/chapterId, ids
 // that only exist because a user explicitly set them (see
-// databaseService.ts's setNoteAssignedId/setChapterId) -- and gating the
+// noteStore.ts's setNoteAssignedId/setChapterId) -- and gating the
 // TOC's own internal navigation on whether the user happened to assign one
 // would mean, in the overwhelmingly common case where they haven't, the
 // TOC simply doesn't work. There's no reason for it not to: every note

@@ -1,8 +1,8 @@
 import { createHash } from 'node:crypto';
 import { sanitizeDocumentText } from '@thockdown/visualizer/shared/textSanitization';
 import type { DatabaseService } from '../databaseService';
-import type { NoteLifecycleService } from '../noteLifecycleService';
-import { isAutoAssignedId } from '../../src/shared/assignedIds';
+import type { NoteLifecycleService } from '@thockdown/notes/store/noteLifecycleService';
+import { isAutoAssignedId } from '@thockdown/notes/store/assignedIds';
 import {
   HELP_GUIDE_ROOT_ID,
   HELP_GUIDE_AUTO_TOC_ID,
