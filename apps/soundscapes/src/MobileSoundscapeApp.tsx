@@ -1132,7 +1132,7 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
                   : notesShown ? (openedNote === null ? inLibrary ? <LibraryDock info={infoOpen} onInfo={toggleInfo} /> : <NotesListDock info={infoOpen} onInfo={toggleInfo} onNewNote={() => selectTab('editor')} />
                     : typing ? <KeyboardDock shown={!display.visualizer} inSettings={false} onSettingsToggle={() => { selectTab('keyboard'); setSettingsFromNote(true) }} />
                     : noteTab === 'editor' && !speedReading ? <EditorDock {...noteDock} formatsOpen={formatsOpen} onFormatsToggle={() => { setReaderFontOpen(false); setFormatsOpen(!formatsOpen) }} />
-                    : <ReaderDock {...noteDock} mode={noteTab ?? 'notes'} onModeSwitch={switchMode} fullScreen={wantsReaderFull} onFullScreenToggle={toggleReaderFull} />)
+                    : <ReaderDock {...noteDock} mode={noteTab ?? 'notes'} onModeSwitch={switchMode} onNoteOpened={() => selectTab('editor')} fullScreen={wantsReaderFull} onFullScreenToggle={toggleReaderFull} />)
                   : tab === 'keyboard' ? <KeyboardDock shown={!display.visualizer} inSettings onSettingsToggle={openedNote && (() => selectTab('editor'))} />
                   : tab === 'visualizer' ? <PresetDock kind={VISUALIZER_PRESET_KIND} list={visualizerState.presets} onChange={setVisualizerPresets} pickKind="visualizer" resetTo={NEUTRAL_VISUALIZER_PRESET} trailing={<DockInfoButton active={false} onToggle={toggleInfo} />} />
                   : null

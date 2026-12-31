@@ -5,9 +5,10 @@ import path from 'node:path';
 import type { DatabaseService } from './databaseService';
 import type { NoteLifecycleService } from '@thockdown/notes/store/noteLifecycleService';
 import {
-  BACKUP_MANIFEST_NAME, exportNoteText, IMAGE_IDS, importNoteText, NOTE_IDS, parseBackupManifest, planBackup,
+  BACKUP_MANIFEST_NAME, IMAGE_IDS, NOTE_IDS, parseBackupManifest, planBackup,
   renameReferences, resolveImportIds, usedImagesIn, type ImportConflictMode, type ManifestChapter,
 } from '../src/shared/notesBackup';
+import { exportNoteText, importNoteText } from '@thockdown/notes/images/imageFiles';
 import { buildNextAutoImageId } from '@thockdown/notes/images/images';
 import type { BackupImportResult } from '../src/shared/fileSync';
 import { isSealedNoteId } from '../src/shared/helpGuide';

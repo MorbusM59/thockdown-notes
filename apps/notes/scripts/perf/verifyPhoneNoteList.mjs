@@ -90,7 +90,7 @@ await runPhoneNotesCheck(5398, async ({ page, check, settle, shot, button, tab, 
   await button('Trash').tap()
 
   await addFolder()
-  await hold('Copy all of My notes')
+  await hold('Copy the texts of My notes')
   await settle(500)
   check('a folder of the Library is copied to Notes', (await notice()).includes('4 texts are in Notes now'), await notice())
   await page.locator('.options-music-song-title', { hasText: 'short' }).last().tap()

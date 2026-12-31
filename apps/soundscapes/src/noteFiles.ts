@@ -49,9 +49,9 @@ export interface NoteFiles {
   pictureSrc(source: string, document: string): string
   /** The bytes of a document in the picked folder `source`, or of the picked file `source` (null). */
   read(source: string, document: string | null): Promise<FileContent>
-  /** A new folder `name` in the picked folder `source`; what it is called there. */
-  createFolder(source: string, name: string): Promise<string>
-  /** A new file in the folder `folder` of the picked folder `source`, under another name when that one is taken. */
+  /** A new folder `name` in the folder `parent` of the picked folder `source`, or in that itself; under another name when that one is taken. Its document. */
+  createFolder(source: string, parent: string | null, name: string): Promise<string>
+  /** A new file in the folder `folder` of the picked folder `source`, or in that itself: there whole under its name, or not at all. Rejects when the name is taken. */
   create(source: string, folder: string | null, name: string, bytes: Uint8Array): Promise<void>
   drafts(): Promise<StoredDraft[]>
   dropDraft(key: string): Promise<void>

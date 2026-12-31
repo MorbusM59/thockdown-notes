@@ -133,6 +133,25 @@ describe('the phone\'s notes', () => {
     }
   })
 
+  it('are written into files with the pictures they show, and tell whether they went on since', () => {
+    const { notes } = start(':memory:')
+    const svg = new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg" width="3" height="2"/>')
+    const [picture, none] = notes.storePictures([svg, new TextEncoder().encode('a text')])
+    expect([picture, none]).toEqual(['&1', null])
+    expect(notes.storePictures([svg])).toEqual(['&1'])
+    const [id, other] = notes.create(['![p](&1) ![gone](&7)', 'x'])
+    const sent = notes.readToWrite(id)!
+    expect([...sent.pictures]).toMatchObject([['&1', { mime: 'image/svg+xml', width: 3, height: 2 }]])
+    expect(notes.readPicture(sent.pictures.get('&1')!.hash)).toEqual(svg)
+    expect(notes.statesOf([id, 'gone'])).toEqual(new Map([[id, { hash: sent.hash, inTrash: false }]]))
+    notes.save(id, 'more', null)
+    notes.setTrashed(id, true)
+    expect(notes.statesOf([id]).get(id)).toMatchObject({ inTrash: true })
+    expect(notes.statesOf([id]).get(id)?.hash).not.toBe(sent.hash)
+    expect(notes.readToWrite('gone')).toBeNull()
+    expect(notes.readToWrite(other)?.pictures.size).toBe(0)
+  })
+
   it('ask the database little', () => {
     const { notes, asked } = start(':memory:')
     const cost = (work: () => unknown) => { const before = asked.calls; work(); return asked.calls - before }

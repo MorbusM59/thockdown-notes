@@ -6,13 +6,14 @@
  */
 import { sha256 } from '@noble/hashes/sha2'
 import { bytesToHex } from '@noble/hashes/utils'
+import { imageReferencesIn } from '@thockdown/notes/images/images'
 import { NoteIndex } from '@thockdown/notes/store/noteIndex'
 import { NoteLifecycleService } from '@thockdown/notes/store/noteLifecycleService'
 import type { NotePlatform } from '@thockdown/notes/store/notePlatform'
 import { NoteStore } from '@thockdown/notes/store/noteStore'
 import type { UndoStepsChange } from '@thockdown/notes/store/undoSteps'
 import type { SqlDatabase } from '@thockdown/notes/store/sqlDatabase'
-import type { NotesDatabase } from './notesDatabase'
+import type { NotesDatabase, StoredPicture } from './notesDatabase'
 
 const noFiles = () => { throw new Error('No note here is a file') }
 
@@ -68,24 +69,43 @@ export function openNotes(db: SqlDatabase, build: string): NotesDatabase {
     changed = true
     return work()
   }
+  const upToDate = (): NoteIndex => {
+    if (!changed) return index
+    const listing = store.readNoteListing(listed)
+    if (listing.isWhole) index.clear()
+    for (const id of listing.deletedIds) index.remove(id)
+    for (const { record, text, tags } of listing.notes) {
+      if (!record.chapterOnly) index.set({ id: record.id, text, tags, updatedAtMs: record.updatedAtMs })
+    }
+    listed = listing.revision
+    changed = false
+    return index
+  }
+  const picturesOf = (ids: readonly string[]): Map<string, StoredPicture> => new Map(Object.entries(store.resolveImages([...ids]))
+    .flatMap(([id, found]) => (found ? [[id, { hash: found.hash, mime: found.mime, width: found.width, height: found.height }] as const] : [])))
   return {
-    list: (query, inTrash) => {
-      if (changed) {
-        const listing = store.readNoteListing(listed)
-        if (listing.isWhole) index.clear()
-        for (const id of listing.deletedIds) index.remove(id)
-        for (const { record, text, tags } of listing.notes) {
-          if (!record.chapterOnly) index.set({ id: record.id, text, tags, updatedAtMs: record.updatedAtMs })
-        }
-        listed = listing.revision
-        changed = false
-      }
-      return index.list(query, inTrash)
-    },
+    list: (query, inTrash) => upToDate().list(query, inTrash),
     read: (id) => store.readNoteWithUndoSteps(id),
     save: (id, text, undo) => changing(() => save(id, text, undo)),
     create: (texts) => changing(() => notes.createPlainNotes(texts)),
     setTrashed: (id, trashed) => changing(() => { if (trashed) store.addTagToNote(id, 'deleted', 0); else store.removeTagFromNote(id, 'deleted') }),
     remove: (id) => changing(() => { store.deleteNote(id) }),
+    readToWrite: (id) => {
+      const text = upToDate().get(id)?.text
+      return text === undefined ? null : { text, hash: platform.sha256(text), pictures: picturesOf(imageReferencesIn(text)) }
+    },
+    statesOf: (ids) => new Map(ids.flatMap((id) => {
+      const note = upToDate().get(id)
+      return note ? [[id, { hash: platform.sha256(note.text), inTrash: note.tags.includes('deleted') }] as const] : []
+    })),
+    storePictures: (pictures) => pictures.map((bytes) => {
+      const stored = store.importImage({ bytes, origin: null })
+      return stored.ok ? stored.id : null
+    }),
+    picturesOf,
+    readPicture: (hash) => {
+      const data = store.readImageBlob(hash)?.data
+      return data ? new Uint8Array(data) : null
+    },
   }
 }

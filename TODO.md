@@ -56,6 +56,7 @@
 
 Found by reading the code; each is checked against a failing test before it is fixed, and its line is deleted when the fix lands.
 
+- Phone: a picture no note shows any more stays in the note database, which has no list of pictures to delete it from, unlike the desktop's Images. Decide with the picture features the phone gets.
 - Desktop: every key puts a note's save off by another 350 ms (`noteDocumentStore.ts`), so what is typed without a rest is not saved until a pause, and a crash or power cut loses it. The phone saves at the latest after a second; on the desktop, measure first what a save in the middle of typing costs in a very large note.
 
 Fixed ones are gone from the list (see the failure log).

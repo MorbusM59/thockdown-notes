@@ -28,8 +28,8 @@ export interface NativeNotesPlugin {
   releaseSource(options: { uri: string }): Promise<void>
   listFolders(options: { uri: string; folders: readonly string[]; pictures: boolean }): Promise<{ listings: FolderListing[] }>
   readFile(options: { source: string; document?: string }): Promise<NativeContent>
-  createFolder(options: { source: string; name: string }): Promise<{ id: string }>
-  createFile(options: { source: string; folder?: string; name: string; data: string }): Promise<unknown>
+  createFolder(options: { source: string; parent?: string; name: string }): Promise<{ id: string }>
+  createFile(options: { source: string; folder?: string; name: string; data: string }): Promise<void>
   listDrafts(): Promise<{ drafts: Array<{ key: string; record: string; base: string }> }>
   dropDraft(options: { key: string }): Promise<void>
 }
@@ -58,8 +58,8 @@ export function installNativeNotes(): void {
       const { data, version } = await plugin.readFile(fileOf(source, document))
       return { bytes: bytesOf(data), version }
     },
-    createFolder: async (source, name) => (await plugin.createFolder({ source, name })).id,
-    create: async (source, folder, name, bytes) => { await plugin.createFile({ source, ...(folder === null ? {} : { folder }), name, data: dataOf(bytes) }) },
+    createFolder: async (source, parent, name) => (await plugin.createFolder({ source, ...(parent === null ? {} : { parent }), name })).id,
+    create: (source, folder, name, bytes) => plugin.createFile({ source, ...(folder === null ? {} : { folder }), name, data: dataOf(bytes) }),
     drafts: async () => (await plugin.listDrafts()).drafts.map(({ key, record, base }) => ({ key, record, base: bytesOf(base) })),
     dropDraft: (key) => plugin.dropDraft({ key }),
   })

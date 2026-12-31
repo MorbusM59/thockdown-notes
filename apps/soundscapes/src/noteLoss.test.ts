@@ -12,11 +12,12 @@ import { sqlOverCalls, type SqlRequest, type SqlValue } from '@thockdown/notes/s
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { FromWorker, NotesDatabase, ToWorker } from './notesDatabase'
 import { openNotes } from './phoneNotes'
+import { folderStandIn } from './testing/folderStandIn'
 
 /**
  * WHAT MAY NEVER HAPPEN TO A NOTE: the app as it is (noteStore.ts, noteUndo.ts,
  * notesDatabase.ts, phoneNotes.ts) over a real database file, closed at any
- * moment and refused any write.
+ * moment and refused any write, of the database or the library folder.
  */
 
 // CodeMirror measures its text a frame after it was put up, which jsdom cannot.
@@ -110,8 +111,11 @@ const SEEDS = 40
 
 let clock = 0
 
-async function startApp() {
+async function startApp(folder = folderStandIn()) {
   vi.resetModules()
+  localStorage.setItem('thockdown:library-folder', JSON.stringify({ folder: { uri: folder.source, name: 'Library' }, backedUpAt: Date.now(), changed: false }))
+  const { installNoteFiles } = await import('./noteFiles')
+  installNoteFiles(folder.files)
   const { installNotesDatabase, notesDatabase } = await import('./notesDatabase')
   installNotesDatabase({ open: async () => ({}) as MessagePort, backUp: async () => false, restore: async () => null })
   const store = await import('./noteStore')
@@ -235,21 +239,24 @@ describe('a note', () => {
   })
 
   for (const refusals of [false, true]) {
-    it(`undoes only to texts it had, however it was edited, saved and closed${refusals ? ', and with writes refused' : ''}`, async () => {
+    it(`undoes only to texts it had, however it was edited, saved, sent and closed${refusals ? ', and with writes refused' : ''}`, async () => {
       for (let seed = 1; seed <= SEEDS; seed += 1) {
         let random = seed * 7919
         const below = (limit: number) => { random = (random * 48271) % 2147483647; return random % limit }
         const refused = (oneIn: number): Refusal => (refusals && below(oneIn) === 0 ? (below(2) === 0 ? 'full' : 'silent') : null)
-        let app = await startApp()
+        const folder = folderStandIn()
+        let app = await startApp(folder)
         const ids = [await app.make(''), await app.make('second')]
         const seen = ids.map((_, index) => new Set([['', 'second'][index]]))
         let at = 0
         let view = await app.open(ids[0])
         const trace: string[] = []
+        /** Every file that was ever in the library folder. */
+        const written = new Map<string, Uint8Array | null>()
         const note = (what: string) => { trace.push(what); seen[at].add(view.state.doc.toString()) }
         for (let act = 0; act < 80; act += 1) {
           const length = view.state.doc.length
-          const kind = below(20)
+          const kind = below(22)
           if (kind < 7) { type(view, String.fromCharCode(97 + below(26)).repeat(1 + below(3)), below(length + 1)); note('type') }
           else if (kind < 9 && length > 0) { const from = below(length); type(view, '', from, Math.min(length, from + 1 + below(4))); note('delete') }
           else if (kind < 12) { undo(view); note('undo') }
@@ -258,17 +265,24 @@ describe('a note', () => {
           else if (kind < 17) { await app.worker(1 + below(2), refused(3)); trace.push('work') }
           else if (kind < 18) { app.store.saveUnsaved(); await settle(); HeldWorker.current.work(1, refused(2)); trace.push('leave app') }
           else if (kind < 19) { at = below(2); view = await app.open(ids[at]); note(`open ${at}`) }
-          else {
+          else if (kind < 21) {
+            folder.allow = refusals && below(2) === 0 ? below(4) : Infinity
+            void app.store.sendOpenNote()
+            for (let turn = below(4); turn > 0; turn -= 1) await app.worker()
+            trace.push('send')
+          } else {
             if (below(2) === 0) app.store.saveUnsaved()
             await settle()
             HeldWorker.current.work(below(3), refused(3))
             HeldWorker.current.terminate()
             view.destroy()
-            app = await startApp()
+            app = await startApp(folder)
             view = await app.open(ids[at])
             trace.push('killed')
           }
           expect(seen[at], `seed ${seed}: ${trace.join(', ')}`).toContain(view.state.doc.toString())
+          for (const [path, content] of written) expect(folder.entries.get(path), path).toBe(content)
+          for (const [path, content] of folder.entries) written.set(path, content)
         }
         const last = view.state.doc.toString()
         app.close()
@@ -277,7 +291,11 @@ describe('a note', () => {
         await app.worker()
         expect(await app.stored(ids[at]), `seed ${seed}`).toBe(last)
         HeldWorker.current.terminate()
-        app = await startApp()
+        app = await startApp(folder)
+        // What is in the library are texts the notes had, and each note is one document there.
+        for (const path of folder.paths().filter((name) => name.endsWith('.md'))) expect([...seen[0], ...seen[1]], path).toContain(folder.textOf(path))
+        const homes = folder.paths().filter((path) => path.endsWith('.json')).map((path) => `${(JSON.parse(folder.textOf(path)) as { note: string }).note} ${path.split('/')[0]}`)
+        expect(new Set(homes).size, `seed ${seed}`).toBeLessThanOrEqual(ids.length)
         for (const [index, id] of ids.entries()) {
           view = await app.open(id)
           const texts = [view.state.doc.toString()]
