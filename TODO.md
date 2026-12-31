@@ -56,6 +56,8 @@
 
 Found by reading the code; each is checked against a failing test before it is fixed, and its line is deleted when the fix lands.
 
+- Desktop: every key puts a note's save off by another 350 ms (`noteDocumentStore.ts`), so what is typed without a rest is not saved until a pause, and a crash or power cut loses it. The phone saves at the latest after a second; on the desktop, measure first what a save in the middle of typing costs in a very large note.
+
 Fixed ones are gone from the list (see the failure log).
 
 Decided to stay as they are: an external file loses its emoji, wide characters and tabs when it is edited and saved, and the Reader shows HTML comments and tags as text.

@@ -232,7 +232,7 @@ function stepThroughPicker() {
 
 async function chooseFolder(page) {
   await options(page)
-  await page.tap('button[aria-label="Choose the library folder"]')
+  await page.run(`document.querySelector('button[aria-label="Choose the library folder"]').click()`)
   await wait(1500)
   const isChosen = () => page.run(`document.querySelector('.mobile-library-folder')?.textContent.includes('Last backup') ?? false`)
   let isLost = false

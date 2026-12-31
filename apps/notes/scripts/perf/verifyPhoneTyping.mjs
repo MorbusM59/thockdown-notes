@@ -220,4 +220,10 @@ await runPhoneNotesCheck(5395, async ({ page, check, settle, shot, button, start
     })
   })
   check('a selection at the end of a long note lies on its rows', offsets.length > 0 && offsets.every((off) => off < 0.5), JSON.stringify(offsets))
+
+  await toList()
+  await open('one two three')
+  await write('Typed on ')
+  for (const end = Date.now() + 1800; Date.now() < end;) await keys.type('and on ', { delay: 30 })
+  check('a note typed without a rest is saved meanwhile', noteTexts().some((saved) => saved.startsWith('Typed on and on and on')))
 })

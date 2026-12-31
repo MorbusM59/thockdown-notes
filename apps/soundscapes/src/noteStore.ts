@@ -532,6 +532,8 @@ let trail: string[] = []
 
 /** How long after an edit a note is saved, as on the desktop. */
 const SAVE_AFTER_MS = 350
+/** And how long at the latest, while the typing never rests: what Android closes the app on is lost. */
+const SAVE_WITHIN_MS = 1000
 
 /** The undo history of the open note, as the Editor holds it (noteUndo.ts). */
 export interface UndoKeeper {
@@ -551,6 +553,8 @@ let read: { id: string; text: string; steps: StoredUndoSteps } | null = null
 export const readStoredUndo = (id: string): { text: string; steps: StoredUndoSteps } | null => (read?.id === id ? read : null)
 
 let saveTimer = 0
+/** When the first edit was made that is not saved. */
+let unsavedSince = 0
 /** Texts the database did not take, by note: tried again until it does. */
 const unsaved = new Map<string, string>()
 let saves = 0
@@ -668,8 +672,10 @@ const EDITED_REST_MS = 500
 export function editNote(edited: string): void {
   if (!read || edited === text) return
   text = edited
+  const now = performance.now()
+  if (saveTimer === 0) unsavedSince = now
   window.clearTimeout(saveTimer)
-  saveTimer = window.setTimeout(saveOpenNote, SAVE_AFTER_MS)
+  saveTimer = window.setTimeout(saveOpenNote, Math.max(0, Math.min(SAVE_AFTER_MS, unsavedSince + SAVE_WITHIN_MS - now)))
   window.clearTimeout(editedTimer)
   editedTimer = window.setTimeout(settleEdits, EDITED_REST_MS)
 }
