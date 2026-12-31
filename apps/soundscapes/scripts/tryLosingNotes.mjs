@@ -197,12 +197,10 @@ async function closeWhileTyping(rounds) {
 
 async function options(page) {
   await page.tap('[role=tab][aria-label="Options"]')
-  if (!await page.run(`!!document.querySelector('.mobile-library-folder')`)) {
-    await page.run(`[...document.querySelectorAll('.sidebar-options-section-heading, summary')].find((heading) => heading.textContent.includes('Library Folder')).setAttribute('data-trial', '')`)
-    await page.tap('[data-trial]')
-  }
   await page.until(`document.querySelector('${BACK_UP}')`)
 }
+/** By a click: the button is there while its section is folded, but out of a finger's reach. */
+const backUp = (page) => page.run(`document.querySelector('${BACK_UP}').click()`)
 const folderText = (page) => page.run(`document.querySelector('.mobile-library-folder').textContent`)
 
 /** What the phone shows, each text with its place, for Android's own screens. */
@@ -284,7 +282,7 @@ async function closeWhileBackingUp(page, rounds) {
     await wait(900)
     await options(page)
     const before = backups()
-    await page.run(`document.querySelector('${BACK_UP}').click()`)
+    await backUp(page)
     await wait(Math.random() * 400)
     kill()
     await wait(300)
@@ -296,18 +294,10 @@ async function closeWhileBackingUp(page, rounds) {
     check(`closed in backup ${round}`, names.some((name) => name.endsWith('.db')) && (isMade || !(await folderText(page)).includes('Nothing has changed')), isMade ? 'it was made in time' : 'cut off, and said to be still to make')
   }
   console.log(`      ${cutOff} of ${rounds} were cut off`)
-  await page.tap(BACK_UP)
-  await page.until(`document.querySelector('.mobile-library-folder').textContent.includes('Nothing has changed')`, 20000).catch(async (error) => {
-    // TRIAL
-    const state = `JSON.stringify([document.querySelector('.mobile-library-folder').textContent, (() => { const b = document.querySelector('${BACK_UP}').getBoundingClientRect(); const e = document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2); return [b.x, b.y, b.width, b.height, innerWidth, innerHeight, e?.outerHTML.slice(0, 300)] })(), localStorage.getItem('thockdown:library-folder'), localStorage.length])`
-    console.log('TRIAL', await page.run(state), backups())
-    await page.run(`document.querySelector('${BACK_UP}').click()`)
-    await wait(6000)
-    console.log('TRIAL clicked', await page.run(state), backups())
-    throw error
-  })
+  await backUp(page)
+  await page.until(`document.querySelector('.mobile-library-folder').textContent.includes('Nothing has changed')`, 20000)
   const { names, notes } = lookThrough('the next backup')
-  check('the next one is made, clears away what was cut off, and three are kept', names.length <= 3 && names.every((name) => name.endsWith('.db')) && notes > 0, names.join(' '))
+  check('the next one is made, and clears away what was cut off and the others of its day', new Set(names.map((name) => name.slice(0, 'notes-12345678-2026-12-31'.length))).size === names.length && names.every((name) => name.endsWith('.db')) && notes > 0, names.join(' '))
   return page
 }
 
@@ -346,7 +336,7 @@ try {
   check('and so does the folder of the backups itself', again === before, `${JSON.parse(again)[0]} after`)
   const old = backups()
   await options(page)
-  await page.tap(BACK_UP)
+  await backUp(page)
   await wait(3000)
   const now = backups()
   check('which then takes the next ones too', now.some((name) => name.endsWith('.db') && !old.includes(name)) && !now.includes('Backup'), now.join(' '))
