@@ -94,6 +94,8 @@ run KeySoundsTest
 
 # Android's own cloud backup, here into the device's stand-in for the cloud, brings the app's files back but not the notes.
 echo "== the cloud backup leaves the notes out"
+# What the tests above left is more than Android takes (25 MB).
+adb shell pm clear "$APP"
 # Android backs up no app that was never opened since it was stopped. WebGL is kept off: the emulator ends over it.
 adb shell "echo '_ --disable-3d-apis' > /data/local/tmp/webview-command-line"
 adb shell am start -W -n "$APP/.MainActivity"
