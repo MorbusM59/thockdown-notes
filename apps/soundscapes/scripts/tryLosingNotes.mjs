@@ -11,8 +11,9 @@
 // script finds Documents/ThockdownTrial in it by itself where the phone speaks
 // English; elsewhere a hand has to choose it.
 //
-// CI's emulator holds nobody's notes, so there it takes the ordinary debug
-// build, whose id is the third argument (deviceTests.sh).
+// An emulator holds nobody's notes, so there it takes the ordinary debug build
+// too, its id as the third argument. CI's needs WebGL kept off, or it ends:
+//   adb shell "echo '_ --disable-3d-apis' > /data/local/tmp/webview-command-line"
 import { spawnSync } from 'node:child_process'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -139,14 +140,21 @@ async function toList(page) {
   await page.until(`document.querySelector('${NEW}')`)
 }
 
+/** A new note, its text holding the keyboard. */
+async function newNote(page) {
+  await toList(page)
+  await page.tap(NEW)
+  await page.until(`document.querySelector('${TEXT}')`)
+  await wait(600)
+  await page.run(`document.querySelector('${TEXT}').focus()`)
+  await page.until(`document.activeElement === document.querySelector('${TEXT}')`)
+}
+
 async function closeWhileTyping(rounds) {
   let most = 0
   let page = await open()
   for (let round = 1; round <= rounds; round += 1) {
-    await toList(page)
-    await page.tap(NEW)
-    await page.until(`document.querySelector('${TEXT}')`)
-    await wait(600)
+    await newNote(page)
     const wanted = `Round ${round}: `
     // 25 characters a second, each said as it is typed.
     await page.run(`(() => {
@@ -160,6 +168,8 @@ async function closeWhileTyping(rounds) {
       }, 40)
     })()`)
     await wait(1500 + Math.random() * 2000)
+    // What never reached the text says nothing about saving it.
+    if (await textOf(page) === '') throw new Error('The note took no typing')
     kill()
     await wait(300)
     const typed = page.said ?? ''
@@ -226,11 +236,13 @@ async function chooseFolder(page) {
   await wait(1500)
   const isChosen = () => page.run(`document.querySelector('.mobile-library-folder')?.textContent.includes('Last backup') ?? false`)
   let isLost = false
+  const patience = Date.now() + 60_000
   for (const end = Date.now() + 10 * 60 * 1000; Date.now() < end; await wait(1500)) {
     // The page may stand still under the picker.
     if (await Promise.race([isChosen(), wait(2000).then(() => false)])) return
     const { pressed, nodes } = stepThroughPicker()
-    if (pressed || isLost || (await Promise.race([isChosen(), wait(2000).then(() => false)]))) continue
+    // The picker takes its time to come up.
+    if (pressed || isLost || Date.now() < patience || (await Promise.race([isChosen(), wait(2000).then(() => false)]))) continue
     isLost = true
     console.log('WAIT  Choose Documents/ThockdownTrial in the picker on the phone, and allow it')
     console.log(`      It shows: ${nodes.filter(({ text }) => text).map(({ text, id }) => `${text} [${id}]`).join(', ')}`)
@@ -266,10 +278,7 @@ function lookThrough(label) {
 async function closeWhileBackingUp(page, rounds) {
   let cutOff = 0
   for (let round = 1; round <= rounds; round += 1) {
-    await toList(page)
-    await page.tap(NEW)
-    await page.until(`document.querySelector('${TEXT}')`)
-    await wait(600)
+    await newNote(page)
     await page.run(`for (const key of 'Backup ${round}') document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }))`)
     await wait(900)
     await options(page)
