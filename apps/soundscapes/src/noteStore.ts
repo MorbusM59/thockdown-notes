@@ -532,6 +532,9 @@ export const readStoredUndo = (id: string): { text: string; steps: StoredUndoSte
 let saveTimer = 0
 /** Texts the database did not take, by note: tried again until it does. */
 const unsaved = new Map<string, string>()
+/** The number of each note's latest save. Several can be under way at once, and only the latest one's text is worth trying again. */
+const latestSaves = new Map<string, number>()
+let saves = 0
 
 /**
  * The open note is saved as it is now, unless it is. What is to be saved is
@@ -548,11 +551,13 @@ export function saveOpenNote(): void {
 
 function save(id: string, edited: string, undo: UndoStepsChange | null): void {
   unsaved.delete(id)
+  saves += 1
+  const ticket = saves
+  latestSaves.set(id, ticket)
   notesDatabase.save(id, edited, undo).then(
     (stepsCount) => { if (!stepsCount) undoKeeper?.startOver(id) },
     (error: unknown) => {
-      // One saved since then is newer.
-      if (!unsaved.has(id)) unsaved.set(id, edited)
+      if (latestSaves.get(id) === ticket) unsaved.set(id, edited)
       undoKeeper?.startOver(id)
       reportActionFailure('Note not saved', error)
       publish({ notice: 'The note could not be saved. It is kept while the app is open, and saved again when you edit or open a note.' })
