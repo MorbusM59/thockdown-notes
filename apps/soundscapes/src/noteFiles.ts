@@ -1,6 +1,6 @@
 /**
- * WHERE THE PHONE'S NOTES COME FROM: the folders and files the reader picks.
- * The Notes tab asks for all of them here and never names a platform; the
+ * WHERE THE LIBRARY'S FILES COME FROM: the folders and files the reader picks.
+ * The app asks for all of them here and never names a platform; the
  * app installs Android's (nativeNotes.ts), and a check in a browser its own.
  * What is asked for is done in the order it is asked in.
  */
@@ -29,7 +29,7 @@ export interface FileContent {
   version: string
 }
 
-/** A note's unsaved text as the app's own storage keeps it (noteSaving.ts): `record`, and the bytes the file had when the note was first edited. */
+/** What an app from before the note database left behind (oldNotes.ts): a note's unsaved text, `record`, and the bytes its file had when it was first edited. */
 export interface StoredDraft {
   key: string
   record: string
@@ -49,16 +49,6 @@ export interface NoteFiles {
   pictureSrc(source: string, document: string): string
   /** The bytes of a document in the picked folder `source`, or of the picked file `source` (null). */
   read(source: string, document: string | null): Promise<FileContent>
-  /** Replaces what the file holds, if that is still `version`, and with it the record of the draft `after.key`; else changes nothing and answers with what the file holds now. */
-  write(source: string, document: string | null, bytes: Uint8Array, version: string, after: Pick<StoredDraft, 'key' | 'record'>): Promise<{ version: string } | { found: FileContent }>
-  /** A new file in the folder `folder` (null: the picked folder itself) of the picked folder `source`; another name when that one is taken. */
-  create(source: string, folder: string | null, name: string, bytes: Uint8Array): Promise<NamedDocument>
-  /** Gives a document of the picked folder `source` the name `name`, or another when that one is taken; either may change its id. */
-  rename(source: string, document: string, name: string): Promise<NamedDocument>
-  /** A new file in the app's own storage, read and written like a picked one, until it is released. */
-  createOwn(name: string, bytes: Uint8Array): Promise<PickedSource>
-  /** Keeps a draft past a restart. `base` is given with the first record of a key, null after that. */
-  keepDraft(key: string, record: string, base: Uint8Array | null): Promise<void>
   drafts(): Promise<StoredDraft[]>
   dropDraft(key: string): Promise<void>
 }

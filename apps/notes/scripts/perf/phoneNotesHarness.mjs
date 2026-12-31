@@ -1,5 +1,11 @@
-// The phone app's Notes tab in a browser, over files of its own, with fingers:
-// what verifyPhoneNotes.mjs and verifyPhoneBook.mjs are written on.
+// The phone app's Notes and Library in a browser, with fingers: the Library
+// over files of its own, the notes on a database here, which answers the page's
+// worker as Android's side does (NoteDatabase.java). What the verifyPhone*
+// checks are written on.
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import Database from 'better-sqlite3'
 import { chromium, devices } from 'playwright'
 import { PHONE_APP_ROOT, startDevServer } from './perfHarness.mjs'
 
@@ -23,13 +29,6 @@ function installFiles() {
   const bytesOf = (text) => new TextEncoder().encode(text)
   const textOf = (bytes) => new TextDecoder('utf-8', { ignoreBOM: true }).decode(bytes)
   const holds = (source, document) => (document !== null ? kept.texts[document] : kept.own[source] ?? kept.texts['Single.md'] ?? 'A single file.')
-  /** A name of that kind nothing has, as Android's storage gives one: capitals make no difference. */
-  const free = (folder, name) => {
-    const taken = (id) => Object.keys(kept.texts).some((held) => held.toLowerCase() === id.toLowerCase())
-    let id = folder + name
-    for (let number = 1; taken(id); number += 1) id = folder + name.replace(/(\.[^.]*)$/, ` (${number})$1`)
-    return id
-  }
   window.__texts = kept.texts
   window.__phone = kept
   window.__savePhone = save
@@ -46,48 +45,89 @@ function installFiles() {
       if (window.__gone === document) throw new Error('no such file')
       return { bytes: bytesOf(holds(source, document)), version: holds(source, document) }
     },
-    write: async (source, document, bytes, version, { key, record }) => {
-      if (window.__failWrites || window.__gone === document) throw new Error('refused')
-      const found = holds(source, document)
-      if (found !== version) return { found: { bytes: bytesOf(found), version: found } }
-      if (document === null && kept.own[source] !== undefined) kept.own[source] = textOf(bytes)
-      else kept.texts[document ?? 'Single.md'] = textOf(bytes)
-      if (kept.drafts[key]) kept.drafts[key].record = record
-      window.__writes = (window.__writes ?? 0) + 1
-      save()
-      return { version: textOf(bytes) }
-    },
-    create: async (_source, folder, name, bytes) => {
-      const id = free(folder === null ? '' : `${folder}/`, name)
-      kept.texts[id] = textOf(bytes)
-      save()
-      return { id, name: id.slice(id.lastIndexOf('/') + 1) }
-    },
-    rename: async (_source, document, name) => {
-      if (window.__failRenames) throw new Error('refused')
-      const folder = document.slice(0, document.lastIndexOf('/') + 1)
-      const id = free(folder, name)
-      kept.texts[id] = kept.texts[document]
-      delete kept.texts[document]
-      save()
-      return { id, name: id.slice(folder.length) }
-    },
-    createOwn: async (name, bytes) => {
-      const uri = `file:///own/${encodeURIComponent(name)}`
-      kept.own[uri] = textOf(bytes)
-      save()
-      return { uri, name }
-    },
-    keepDraft: async (key, record, base) => {
-      kept.drafts[key] = { record, base: base === null ? kept.drafts[key].base : textOf(base) }
-      save()
-    },
     drafts: async () => Object.entries(kept.drafts).map(([key, { record, base }]) => ({ key, record, base: bytesOf(base) })),
     dropDraft: async (key) => {
       delete kept.drafts[key]
       save()
     },
   }
+}
+
+/** Answers a call as NoteDatabase.java does: statements in order until one fails, the last one's rows. */
+function answerTo(database, message) {
+  const end = message.indexOf('\n')
+  const [number, statements] = JSON.parse(message.slice(0, end))
+  const parts = []
+  const int = (value) => { const bytes = Buffer.alloc(4); bytes.writeInt32BE(value); parts.push(bytes) }
+  const bytes = (value) => { int(value.length); parts.push(value) }
+  const kind = (value) => parts.push(Buffer.from([value]))
+  try {
+    let at = end + 1
+    let columns = []
+    let rows = []
+    for (const [sql, given] of statements) {
+      const values = given.map((value) => {
+        if (value === null || typeof value === 'number') return value
+        const text = message.slice(at, at += value.text ?? value.blob)
+        return value.text === undefined ? Buffer.from(text, 'base64') : text
+      })
+      // Several statements in one text have no values.
+      if (values.length === 0 && /;\s*\S/.test(sql)) { database.exec(sql); continue }
+      const statement = database.prepare(sql)
+      // A named one is numbered by its first use, and here given by its name.
+      const names = [...new Set(sql.match(/@\w+/g) ?? [])]
+      const bound = names.length ? [Object.fromEntries(names.map((name, index) => [name.slice(1), values[index]]))] : values
+      if (statement.reader) {
+        columns = statement.columns().map(({ name }) => name)
+        rows = statement.raw().all(...bound)
+      } else statement.run(...bound)
+    }
+    kind(1)
+    int(columns.length)
+    for (const name of columns) bytes(Buffer.from(name))
+    for (const row of rows) {
+      kind(1)
+      for (const value of row) {
+        if (value === null) kind(0)
+        else if (typeof value === 'number') { kind(1); const double = Buffer.alloc(8); double.writeDoubleBE(value); parts.push(double) }
+        else { kind(typeof value === 'string' ? 2 : 3); bytes(Buffer.from(value)) }
+      }
+    }
+    kind(0)
+  } catch (error) {
+    parts.splice(0, parts.length, Buffer.from([0]), Buffer.from(String(error)))
+  }
+  return [number, Buffer.concat(parts)]
+}
+
+/**
+ * The app's way to the notes in `folder`: the worker's port ends in the page,
+ * which hands each call on here; its answer waits for the worker's request.
+ * Opened anew for each worker, as on the phone. Returns what is open now.
+ */
+async function serveNotes(page, folder) {
+  let database = null
+  const answers = new Map()
+  const asked = new Map()
+  const meet = (number, answer, route) => {
+    if (answer) answers.set(number, answer)
+    if (route) asked.set(number, route)
+    if (!answers.has(number) || !asked.has(number)) return undefined
+    const fulfilled = asked.get(number).fulfill({ contentType: 'application/octet-stream', body: answers.get(number) })
+    answers.delete(number)
+    asked.delete(number)
+    return fulfilled
+  }
+  await page.exposeFunction('__openNotes', () => {
+    database?.close()
+    answers.clear()
+    database = new Database(join(folder, 'notes.db'))
+    database.pragma('foreign_keys = ON')
+  })
+  await page.exposeFunction('__askNotes', (message) => { void meet(...answerTo(database, message)) })
+  await page.context().route('**/_note-database/*', (route) => meet(Number(route.request().url().split('/').pop()), null, route))
+  page.on('framenavigated', () => { asked.clear() })
+  return () => database
 }
 
 /**
@@ -102,6 +142,7 @@ export async function runPhoneNotesCheck(port, verify) {
     if (!ok) failures.push(label)
   }
   const server = await startDevServer(port, PHONE_APP_ROOT)
+  const folder = mkdtempSync(join(tmpdir(), 'phone-notes-'))
   let browser
   try {
     browser = await chromium.launch()
@@ -113,8 +154,20 @@ export async function runPhoneNotesCheck(port, verify) {
     // In place of Android's files, installed where the app installs those.
     await page.route('**/src/nativeNotes.ts*', (route) => route.fulfill({
       contentType: 'text/javascript',
-      body: "import { installNoteFiles } from '/src/noteFiles.ts'\nexport const installNativeNotes = () => installNoteFiles(window.__files)",
+      body: `import { installNoteFiles } from '/src/noteFiles.ts'
+import { installNotesDatabase } from '/src/notesDatabase.ts'
+export const installNativeNotes = () => {
+  installNoteFiles(window.__files)
+  installNotesDatabase(async () => {
+    await window.__openNotes()
+    const { port1, port2 } = new MessageChannel()
+    port1.onmessage = ({ data }) => { void window.__askNotes(data) }
+    window.__databasePort = port1
+    return port2
+  })
+}`,
     }))
+    const notes = await serveNotes(page, folder)
     const cdp = await context.newCDPSession(page)
     const settle = (ms = 500) => page.waitForTimeout(ms)
     const shot = async (name) => { if (shots) await page.screenshot({ path: `${shots}/${name}.png` }) }
@@ -171,21 +224,46 @@ export async function runPhoneNotesCheck(port, verify) {
       await settle(700)
     }
     const setSize = (sizePx) => page.evaluate(async (size) => (await import('/src/noteStore.ts')).setReaderFont({ sizePx: size }), sizePx)
-    /** Opens the Notes tab and adds the folder of notes. */
+    /** The text of every note that is not in the Trash, last edited first. */
+    const noteTexts = () => notes().prepare(`SELECT content FROM note_content JOIN notes ON notes.id = note_content.noteId
+      WHERE NOT EXISTS (SELECT 1 FROM note_tags JOIN tags ON tags.id = note_tags.tagId WHERE note_tags.noteId = notes.id AND tags.name = 'deleted') ORDER BY COALESCE(lastEdited, updatedAt) DESC`).pluck().all()
+    const refuseWrites = (refused) => { notes().pragma(`query_only = ${refused ? 'ON' : 'OFF'}`) }
+    /** The texts of the Library's files as notes, the names in them the same but for their capitals. */
+    const addNotes = async () => {
+      await start()
+      await page.evaluate(async () => {
+        const { notesDatabase } = await import('/src/notesDatabase.ts')
+        await notesDatabase.create(['sub/plan.txt', 'short.md', 'long.md', 'book.md'].map((name) => window.__texts[name]))
+      })
+      await tab('Notes').tap()
+      await page.locator('.mobile-note-row').nth(1).waitFor()
+      await settle()
+    }
+    /** Another text for the note `title`, which is not open. */
+    const putNote = (title, text) => page.evaluate(async ([wanted, to]) => {
+      const { notesDatabase } = await import('/src/notesDatabase.ts')
+      const [{ id }] = await notesDatabase.list(wanted, false)
+      await notesDatabase.save(id, to, null)
+      const { readNotes, setNotesFilter } = await import('/src/noteStore.ts')
+      setNotesFilter(readNotes().filter)
+      return id
+    }, [title, text])
+    /** Opens the Library and adds the folder of files. */
     const addFolder = async () => {
       await start()
-      await tab('Notes').tap()
+      await tab('Library').tap()
       await settle()
       await shot('1-empty')
       await button('Add a folder').tap()
       await settle(800)
     }
-    await verify({ page, check, settle, shot, button, tab, isOn, toMode, start, drag, hold, scroller, topText, same, both, openFromList, setSize, addFolder })
+    await verify({ page, check, settle, shot, button, tab, isOn, toMode, start, drag, hold, scroller, topText, same, both, openFromList, setSize, addFolder, addNotes, putNote, noteTexts, refuseWrites })
   } catch (error) {
     check(`the check ran to its end: ${error.message}`, false)
   } finally {
     await browser?.close()
     await server.stop()
+    rmSync(folder, { recursive: true, force: true })
   }
   process.exit(failures.length === 0 ? 0 : 1)
 }

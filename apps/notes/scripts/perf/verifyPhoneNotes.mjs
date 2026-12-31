@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// The phone app's Notes tab, with fingers: a folder is added, its notes are
+// The phone app's Library, with fingers: a folder is added, its files are
 // listed, one opens in the Reader, scrolls and coasts, keeps its place over
 // going back and over a reload, a wide table pans sideways without the page,
 // links go to places in the note, the font changes in place, and a file that

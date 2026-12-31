@@ -1,13 +1,12 @@
 /**
- * NOTES AND THE LIBRARY: the list of the notes in the folders and files picked
- * for each, which stands there while none is open, its dock, the docks of the
- * open note in the Reader and the Editor, and their help. The note itself is
- * MobileReader.tsx's and MobileEditor.tsx's; what all of them show is
- * noteStore.ts's.
+ * THE LIBRARY AND THE OPEN TEXT: the list of the files in the folders and
+ * files picked for the Library, its dock, the docks of the open note or file
+ * in the Reader and the Editor, and the help. The list of notes is
+ * NotesList.tsx's, the text itself MobileReader.tsx's and MobileEditor.tsx's;
+ * what all of them show is noteStore.ts's.
  */
-import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type RefObject } from 'react'
+import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useRef, useSyncExternalStore, type RefObject } from 'react'
 import { AccordionCount, AccordionGroup, AccordionSection } from '@thockdown/interaction/AccordionSection'
-import { NameField } from '@thockdown/interaction/DockEntryRow'
 import { CompactScrollbarSlider } from '@thockdown/interaction/CompactScrollbarSlider'
 import { FontControls } from '@thockdown/interaction/FontControls'
 import { onPressLeave } from '@thockdown/interaction/holdTiming'
@@ -24,27 +23,22 @@ import type { SelectionFormats } from '@thockdown/notes/editor/selectionFormats'
 import { applyFormat, copy, cut, paste, redo, undo, useEditorActions, useSelectionFormats, type FormatName } from './editorActions'
 import { HelpSection, type HelpEntry } from './HelpSection'
 import type { NoteTab } from './mobileTabList'
-import { findNote, SINGLE_FILES, type NoteEntry, type NoteGroup, type Shelf } from './noteLibrary'
-import { addNoteFiles, addNoteFolder, canRenameOpenNote, changePace, closeNote, createNote, dismissNotesNotice, folderForNewNote, goToLine, hasChapters, openNote, removeNoteGroup, renameOpenNote, setEditorFont, setKeyboardShown, setOpenNoteGroup, setPaged, setReaderFont, setSpeedReading, setSpeedRowWidth, stepChapter, turnPage, useNoteGroups, useNotes } from './noteStore'
+import { SINGLE_FILES, type NoteEntry, type NoteGroup } from './noteLibrary'
+import { CHIP, DockButton, NotesNotice } from './noteDock'
+import { addNoteFiles, addNoteFolder, changePace, closeNote, copyOpenToNotes, copyToNotes, goToLine, hasChapters, openNote, removeNoteGroup, setEditorFont, setKeyboardShown, setOpenNoteGroup, setPaged, setReaderFont, setSpeedReading, setSpeedRowWidth, stepChapter, turnPage, useBesideOpen, useLibraryGroups, useNotes } from './noteStore'
 
 // ---- The list ----
 
-/** Where each list was scrolled to when a note was opened from it, for the way back. */
-const leftAt: Record<Shelf, number> = { notes: 0, library: 0 }
+/** Where the list was scrolled to when a text was opened from it, for the way back. */
+let leftAt = 0
 
-const INTRO: Record<Shelf, string> = {
-  notes: 'Notes are .md and .txt files on this device, for you to write in.',
-  library: 'The Library is for reading: .md and .txt files on this device, which it never changes.',
-}
-
-/** `onOpen`: a note was opened from it. */
-export function NotesList({ scrollerRef, onOpen }: { scrollerRef: RefObject<HTMLElement | null>; onOpen: () => void }) {
-  const { shelf } = useNotes()
-  const groups = useNoteGroups()
+/** `onOpen`: a text was opened from it. */
+export function LibraryList({ scrollerRef, onOpen }: { scrollerRef: RefObject<HTMLElement | null>; onOpen: () => void }) {
+  const groups = useLibraryGroups()
   if (groups.length === 0) {
     return (
       <p className="mobile-notes-empty">
-        {INTRO[shelf]} Add a folder with <span className="fa-solid fa-folder-plus" aria-hidden="true" /> or single files with <span className="fa-solid fa-file-circle-plus" aria-hidden="true" /> below. They stay where they are.
+        The Library is for reading: .md and .txt files on this device, which it never changes. Add a folder with <span className="fa-solid fa-folder-plus" aria-hidden="true" /> or single files with <span className="fa-solid fa-file-circle-plus" aria-hidden="true" /> below. They stay where they are.
       </p>
     )
   }
@@ -53,28 +47,28 @@ export function NotesList({ scrollerRef, onOpen }: { scrollerRef: RefObject<HTML
 
 /** The groups, mounted with the first: the row window measures a list that is there (rowWindow.ts). */
 function NoteGroups({ groups, scrollerRef, onOpen }: { groups: readonly NoteGroup[]; scrollerRef: RefObject<HTMLElement | null>; onOpen: () => void }) {
-  const { openGroup, reading, shelf } = useNotes()
+  const { openGroup, reading } = useNotes()
   const listRef = useRef<HTMLDivElement | null>(null)
   const probeRef = useRef<HTMLDivElement | null>(null)
   const driver = useRowWindowDriver(scrollerRef, listRef, probeRef)
   // Every row is as tall as every other (windowedRows.tsx), so all have the second line as soon as one note is in a subfolder.
   const twoRows = groups.some(({ notes }) => notes.some(({ folder }) => folder !== ''))
   const open = useCallback((id: string) => {
-    leftAt[shelf] = scrollerRef.current?.scrollTop ?? 0
+    leftAt = scrollerRef.current?.scrollTop ?? 0
     openNote(id)
     onOpen()
-  }, [shelf, scrollerRef, onOpen])
+  }, [scrollerRef, onOpen])
   // Once the rows have their height, in the frame that first shows them.
   const measured = driver.pitch > 0
   useLayoutEffect(() => {
-    if (!measured || leftAt[shelf] === 0) return
-    scrollerRef.current?.scrollTo({ top: leftAt[shelf] })
-    leftAt[shelf] = 0
-  }, [measured, scrollerRef, shelf])
+    if (!measured || leftAt === 0) return
+    scrollerRef.current?.scrollTo({ top: leftAt })
+    leftAt = 0
+  }, [measured, scrollerRef])
 
   return (
     <RowWindowProvider driver={driver}>
-      <div ref={listRef} className="options-content sidebar-options-content" aria-label="Notes">
+      <div ref={listRef} className="options-content sidebar-options-content" aria-label="Library">
         <div className="windowed-rows-probe" aria-hidden="true">
           <div className="options-curve-rows">
             <div ref={probeRef} className="options-curve-row-probe"><NoteCard note={PROBE_NOTE} twoRows={twoRows} onOpen={undefined} /></div>
@@ -125,39 +119,22 @@ const NoteCard = memo(function NoteCard({ note, twoRows, onOpen }: { note: NoteE
   )
 })
 
-/** What the reader asked for and did not get, above the dock's row until it is tapped. */
-export function NotesNotice() {
-  const { notice } = useNotes()
-  if (notice === null) return null
-  return (
-    <button type="button" className="options-curve-cell options-curve-button options-music-add-notice" onClick={dismissNotesNotice}>
-      <span role="alert">{notice}</span>
-    </button>
-  )
-}
-
-/** `onNewNote`: one was made and is open. */
-export function NotesListDock({ info, onInfo, onNewNote }: { info: boolean; onInfo: () => void; onNewNote: () => void }) {
-  const notes = useNotes()
-  const { openGroup, shelf } = notes
-  const groups = useNoteGroups()
+export function LibraryDock({ info, onInfo }: { info: boolean; onInfo: () => void }) {
+  const { openGroup } = useNotes()
+  const groups = useLibraryGroups()
   const group = groups.find(({ key }) => key === openGroup)
   const total = groups.reduce((sum, { notes: held }) => sum + held.length, 0)
   return (
     <div className="options-curve-rows options-dock-rows mobile-notes-dock">
       <NotesNotice />
-      <div className={`options-curve-row preset-dock-row mobile-notes-dock-row${shelf === 'library' ? ' is-library' : ''}`}>
+      <div className="options-curve-row preset-dock-row mobile-notes-dock-row">
         <div className="options-curve-cell options-curve-display options-dock-entry-name has-suffix">
-          <span className="options-dock-entry-title">{group?.name ?? (shelf === 'library' ? 'Library' : 'Notes')}</span>
+          <span className="options-dock-entry-title">{group?.name ?? 'Library'}</span>
           <span className="options-dock-entry-suffix">{` (${group?.notes.length ?? total})`}</span>
         </div>
-        {shelf === 'library' ? null : <DockButton className="mobile-notes-new" label="New note" icon="fa-plus" dimmed={!folderForNewNote(notes)} onTap={() => { void createNote().then((made) => { if (made) onNewNote() }) }} />}
-        <button type="button" className="options-curve-cell options-curve-button mobile-notes-add-files" aria-label="Add files" onClick={() => { void addNoteFiles() }}>
-          <span className="fa-solid fa-file-circle-plus" aria-hidden="true" />
-        </button>
-        <button type="button" className="options-curve-cell options-curve-button mobile-notes-add-folder" aria-label="Add a folder" onClick={() => { void addNoteFolder() }}>
-          <span className="fa-solid fa-folder-plus" aria-hidden="true" />
-        </button>
+        <CopyToNotesButton label={group ? `Copy all of ${group.name} to Notes: hold` : 'Copy to Notes: open a folder first'} dimmed={!group?.notes.length} onHold={() => { if (group) void copyToNotes(group.notes) }} />
+        <DockButton className="mobile-notes-add-files" label="Add files" icon="fa-file-circle-plus" onTap={() => { void addNoteFiles() }} />
+        <DockButton className="mobile-notes-add-folder" label="Add a folder" icon="fa-folder-plus" onTap={() => { void addNoteFolder() }} />
         <TapHoldButton
           hold="confirm"
           className="mobile-notes-remove"
@@ -175,14 +152,19 @@ export function NotesListDock({ info, onInfo, onNewNote }: { info: boolean; onIn
   )
 }
 
-// ---- The open note's dock ----
+function CopyToNotesButton({ label, dimmed, onHold }: { label: string; dimmed?: boolean; onHold: () => void }) {
+  return (
+    <TapHoldButton hold="confirm" className="mobile-copy-to-notes" label={label} active={false} dimmed={dimmed} onTap={() => {}} onHold={onHold}>
+      <span className="fa-solid fa-file-import" aria-hidden="true" />
+    </TapHoldButton>
+  )
+}
 
-const CHIP = 'btn-icon options-chip options-loadout-btn'
+// ---- The open note's dock ----
 
 /** The contents of the open note, in place of its text: its chapters, and the sections of the one the reader is in. */
 export function NoteContents({ onPick }: { onPick: () => void }) {
   const { open } = useNotes()
-  const groups = useNoteGroups()
   const currentRef = useRef<HTMLButtonElement | null>(null)
   useLayoutEffect(() => { currentRef.current?.scrollIntoView({ block: 'center' }) }, [])
   if (!open) return null
@@ -197,7 +179,7 @@ export function NoteContents({ onPick }: { onPick: () => void }) {
         return (
           <Fragment key={line}>
             <button ref={current ? currentRef : undefined} type="button" className={`${CHIP}${current ? ' is-active' : ''}`} aria-current={current || undefined} onClick={() => go(line)}>
-              <span>{label ?? findNote(groups, open.id)?.note.title}</span>
+              <span>{label ?? open.title}</span>
             </button>
             {current ? sections.map((section) => (
               <button key={section.line} type="button" className={`${CHIP} is-section`} onClick={() => go(section.line)}><span>{section.label}</span></button>
@@ -241,38 +223,21 @@ export interface NoteDockProps {
   onInfo: () => void
 }
 
-/** `dimmed`: there is nothing for it to do now. */
-function DockButton({ className, label, icon, active, dimmed, onTap }: { className: string; label: string; icon: string; active?: boolean; dimmed?: boolean; onTap: () => void }) {
+/** The chapter the reader is in, which opens the contents, or the name of a text without any. */
+function NoteName({ contentsOpen, onContentsToggle }: { contentsOpen: boolean; onContentsToggle: () => void }) {
+  const { open } = useNotes()
+  if (!open) return null
+  if (!hasChapters(open)) return <div className="options-curve-cell options-curve-display mobile-reader-name"><span className="options-dock-entry-title">{open.title}</span></div>
   return (
-    <button type="button" className={`${CHIP} ${className}${active ? ' is-active' : ''}${dimmed ? ' is-dimmed' : ''}`} aria-disabled={dimmed} aria-label={label} aria-pressed={active} onClick={onTap}>
-      <span className={`fa-solid ${icon}`} aria-hidden="true" />
+    <button type="button" className={`${CHIP} mobile-reader-name${contentsOpen ? ' is-active' : ''}`} aria-label={`Contents of ${open.title}`} aria-pressed={contentsOpen} onClick={onContentsToggle}>
+      <span className="fa-solid fa-bars-staggered" aria-hidden="true" />
+      <span className="options-dock-entry-title">{open.chapters[open.chapter].label || open.title}</span>
     </button>
   )
 }
 
-/** The chapter the reader is in, which opens the contents, or the name of a note without any; held, it renames the note. */
-function NoteName({ title, contentsOpen, onContentsToggle }: { title: string; contentsOpen: boolean; onContentsToggle: () => void }) {
-  const { open, shelf } = useNotes()
-  const [renaming, setRenaming] = useState(false)
-  if (renaming) return <NameField className="mobile-reader-name" name={title} takenNames={[]} onRename={renameOpenNote} onDone={() => setRenaming(false)} maxLength={200} />
-  const listed = open !== null && hasChapters(open)
-  return (
-    <TapHoldButton
-      hold="confirm"
-      className="mobile-reader-name"
-      label={`${listed ? `Contents of ${title}` : title}${shelf === 'library' ? '' : '. Hold: rename'}`}
-      active={contentsOpen}
-      onTap={() => { if (listed) onContentsToggle() }}
-      onHold={() => { if (canRenameOpenNote()) setRenaming(true) }}
-    >
-      {listed ? <span className="fa-solid fa-bars-staggered" aria-hidden="true" /> : null}
-      <span className="options-dock-entry-title">{(listed && open.chapters[open.chapter].label) || title}</span>
-    </TapHoldButton>
-  )
-}
-
 /** To the note beside the open one, or a page on while there are pages to turn; held, a chapter on. */
-function StepButton({ direction, to, pages }: { direction: 1 | -1; to: NoteEntry | null | undefined; pages: { more: boolean } | null }) {
+function StepButton({ direction, to, pages }: { direction: 1 | -1; to: Pick<NoteEntry, 'id' | 'title'> | null; pages: { more: boolean } | null }) {
   const label = direction === 1 ? 'Next' : 'Previous'
   return (
     <TapHoldButton
@@ -289,32 +254,27 @@ function StepButton({ direction, to, pages }: { direction: 1 | -1; to: NoteEntry
   )
 }
 
-const useOpenNoteEntry = () => {
-  const { open } = useNotes()
-  const groups = useNoteGroups()
-  return open ? findNote(groups, open.id) : null
-}
-
 /** The Reader's dock, and while a note is speed read the Editor's too: `mode` is the tab it is under. */
 export function ReaderDock({ mode, onModeSwitch, fullScreen, onFullScreenToggle, contentsOpen, onContentsToggle, fontOpen, onFontToggle, info, onInfo }: NoteDockProps & { mode: NoteTab; onModeSwitch: () => void; fullScreen: boolean; onFullScreenToggle: () => void }) {
-  const { font, paged, pageEdges, speedReading } = useNotes()
-  const found = useOpenNoteEntry()
+  const { font, paged, pageEdges, speedReading, shelf } = useNotes()
+  const { previous, next } = useBesideOpen()
   return (
     <div className="mobile-reader-dock">
       <NotesNotice />
       {!fontOpen ? null : mode === 'editor' ? <EditorFontControls /> : <div className="mobile-reader-font"><FontControls {...readerFontControls(font, setReaderFont, DEFAULT_READER_FONT.sizePx)} /></div>}
       {speedReading && mode === 'editor' ? <RowWidthSlider /> : null}
-      <div className="mobile-reader-dock-row">
+      <div className={`mobile-reader-dock-row${shelf === 'library' ? ' is-library' : ''}`}>
         <DockButton className="mobile-reader-font-button" label={mode === 'editor' ? 'Editor font' : 'Reader font'} icon="fa-font" active={fontOpen} onTap={onFontToggle} />
-        {speedReading ? <PaceReadout mode={mode} /> : <NoteName key={found?.note.id} title={found?.note.title ?? ''} contentsOpen={contentsOpen} onContentsToggle={onContentsToggle} />}
+        {speedReading ? <PaceReadout mode={mode} /> : <NoteName contentsOpen={contentsOpen} onContentsToggle={onContentsToggle} />}
+        {shelf === 'library' ? <CopyToNotesButton label="Copy to Notes: hold" onHold={() => { void copyOpenToNotes() }} /> : null}
         <DockButton className="mobile-reader-full" label="Full screen" icon={fullScreen ? 'fa-compress' : 'fa-expand'} active={fullScreen} onTap={onFullScreenToggle} />
         <DockButton className="mobile-reader-back" label="Back to the list" icon="fa-list" onTap={closeNote} />
-        {speedReading ? <PaceButton direction={-1} className="mobile-reader-previous" /> : <StepButton direction={-1} to={found?.previous} pages={paged ? { more: pageEdges?.hasPrevious ?? false } : null} />}
+        {speedReading ? <PaceButton direction={-1} className="mobile-reader-previous" /> : <StepButton direction={-1} to={previous} pages={paged ? { more: pageEdges?.hasPrevious ?? false } : null} />}
         {speedReading
           ? <DockButton className="mobile-reader-paged" label="Words in boxes" icon="fa-ellipsis" active={mode === 'editor'} onTap={onModeSwitch} />
           : <DockButton className="mobile-reader-paged" label="Page by page" icon="fa-book-open" active={paged} onTap={() => setPaged(!paged)} />}
         <DockButton className="mobile-reader-speed" label="Speed reading" icon="fa-book-open-reader" active={speedReading} onTap={() => setSpeedReading(!speedReading)} />
-        {speedReading ? <PaceButton direction={1} className="mobile-reader-next" /> : <StepButton direction={1} to={found?.next} pages={paged ? { more: pageEdges?.hasNext ?? false } : null} />}
+        {speedReading ? <PaceButton direction={1} className="mobile-reader-next" /> : <StepButton direction={1} to={next} pages={paged ? { more: pageEdges?.hasNext ?? false } : null} />}
         <DockInfoButton active={info} onToggle={onInfo} />
       </div>
     </div>
@@ -380,7 +340,7 @@ function RowWidthSlider() {
 /** The open note's dock in the Editor: the Reader's, with a row for editing in place of page by page. */
 export function EditorDock({ contentsOpen, onContentsToggle, fontOpen, onFontToggle, formatsOpen, onFormatsToggle, info, onInfo }: NoteDockProps & { formatsOpen: boolean; onFormatsToggle: () => void }) {
   const { hasSelection, canUndo, canRedo } = useEditorActions()
-  const found = useOpenNoteEntry()
+  const { previous, next } = useBesideOpen()
   return (
     <div className="mobile-reader-dock">
       <NotesNotice />
@@ -388,7 +348,7 @@ export function EditorDock({ contentsOpen, onContentsToggle, fontOpen, onFontTog
       {formatsOpen ? <FormatButtons /> : null}
       <div className="mobile-reader-dock-row is-editor">
         <DockButton className="mobile-reader-font-button" label="Editor font" icon="fa-font" active={fontOpen} onTap={onFontToggle} />
-        <NoteName key={found?.note.id} title={found?.note.title ?? ''} contentsOpen={contentsOpen} onContentsToggle={onContentsToggle} />
+        <NoteName contentsOpen={contentsOpen} onContentsToggle={onContentsToggle} />
         <DockButton className="mobile-editor-keyboard" label="Keyboard" icon="fa-keyboard" onTap={() => setKeyboardShown(true)} />
         <DockButton className="mobile-editor-undo" label="Undo" icon="fa-rotate-left" dimmed={!canUndo} onTap={undo} />
         <DockButton className="mobile-editor-redo" label="Redo" icon="fa-rotate-right" dimmed={!canRedo} onTap={redo} />
@@ -397,9 +357,9 @@ export function EditorDock({ contentsOpen, onContentsToggle, fontOpen, onFontTog
         <DockButton className="mobile-editor-paste" label="Paste" icon="fa-paste" onTap={() => { void paste() }} />
         <DockButton className="mobile-editor-format" label="Text formats" icon="fa-paragraph" active={formatsOpen} onTap={onFormatsToggle} />
         <DockButton className="mobile-reader-back" label="Back to the list" icon="fa-list" onTap={closeNote} />
-        <StepButton direction={-1} to={found?.previous} pages={null} />
+        <StepButton direction={-1} to={previous} pages={null} />
         <DockButton className="mobile-reader-speed" label="Speed reading" icon="fa-book-open-reader" onTap={() => setSpeedReading(true)} />
-        <StepButton direction={1} to={found?.next} pages={null} />
+        <StepButton direction={1} to={next} pages={null} />
         <DockInfoButton active={info} onToggle={onInfo} />
       </div>
     </div>
@@ -411,25 +371,28 @@ export function EditorDock({ contentsOpen, onContentsToggle, fontOpen, onFontTog
 /** The help of the Reader, the Editor and the Library, in place of the list or the note while info is on, the shown one's part first: what needs explaining is the docks, as on the dashboard (DashboardHelp.tsx). */
 export function NotesHelp({ mode }: { mode: NoteTab | 'library' }) {
   const inLibrary = mode === 'library'
-  const files = (
-    <HelpSection key="notes" heading={inLibrary ? 'Library' : 'Notes'} entries={[
-      inLibrary
-        ? ['fa-book', 'Library', 'What you read: the .md and .txt files of the folders and files you added here. Nothing in the Library changes a file. It and Notes each have a list of their own; a folder can be on both.']
-        : ['fa-file-lines', 'Notes', 'What you write: the .md and .txt files of the folders and files you added. Tap one to open it in the Editor. They stay where they are: nothing is copied, and a file another app changes shows its new text here.'],
-      ['fa-folder', 'Folders', '***Tap:*** Opens a folder and closes the others. Notes in subfolders are listed too, with the subfolder under the name. Hidden folders are passed over.'],
+  const notes = (
+    <HelpSection key="notes" heading="Notes" entries={[
+      ['fa-file-lines', 'Notes', 'What you write, the last edited first. ***Tap:*** Opens a note in the Editor. A note is called by its first line, and saves itself.'],
+      ['fa-filter', 'Filter', 'Above the list. Shows the notes with all the words you type, wherever they are in a note, and the line they were found in. ***Quotes*** keep words together. ***#*** looks for a tag. Escape on a keyboard clears it.'],
+      ['fa-plus', 'New note', '***Tap:*** Makes an empty note and opens it in the Editor.'],
+      ['fa-trash-can', 'Trash', '***Hold*** it on a note: moves the note to the Trash. ***Tap*** it in the dock: shows the Trash, and goes back. A note there can be restored, with all of its undo steps, or deleted for good by holding its cross.'],
+    ]} />
+  )
+  const library = (
+    <HelpSection key="library" heading="Library" entries={[
+      ['fa-book', 'Library', 'What you read: the .md and .txt files of the folders and files you added here. Nothing in the Library changes a file.'],
+      ['fa-folder', 'Folders', '***Tap:*** Opens a folder and closes the others. Files in subfolders are listed too, with the subfolder under the name. Hidden folders are passed over.'],
       ['fa-file-circle-plus', 'Add files', '***Tap:*** Picks single files. They share one group at the end of the list.'],
       ['fa-folder-plus', 'Add a folder', '***Tap:*** Picks a folder and everything below it. New files in it join the list by themselves.'],
-      ...(inLibrary ? [] : [
-        ['fa-plus', 'New note', '***Tap:*** Makes an empty note in the open folder and opens it in the Editor. It is called New note until you rename it.'],
-        ['fa-signature', 'Rename', '***Hold the name*** of the open note, in the dock of the Reader or the Editor: renames its file. Enter, or a tap anywhere else, keeps the new name. Links to it in other notes still have the old one. A file added by itself cannot be renamed.'],
-      ] as HelpEntry[]),
-      ['fa-xmark', 'Remove', '***Hold:*** Takes the open folder off the list. Its files are not touched.' + (inLibrary ? '' : ' With the single files go the ones the app itself kept, for a file that was gone or that another app had changed.')],
+      ['fa-file-import', 'Copy to Notes', '***Hold:*** Makes a note of the open file, or of every file in the open folder, for you to write in. The file stays as it is, and the note goes its own way.'],
+      ['fa-xmark', 'Remove', '***Hold:*** Takes the open folder off the list. Its files are not touched.'],
     ]} />
   )
   const editor = (
     <HelpSection key="editor" heading="Editor" entries={[
       ['fa-pen-to-square', 'One note, two views', 'The row under the tabs has both: the Editor (a pen) shows the open note as plain text in a grid of boxes, the Reader (glasses) shows it as a page. Switching, or Escape on a keyboard, stays at the text you are at.'],
-      ['fa-keyboard', 'Typing', 'With a connected keyboard you type at the caret, which a tap puts where you want it. The note saves itself: into its file two seconds after you stop typing, and whenever you leave the note or the app. If another app changed the file while you were editing, your text stays, and the other version is kept beside it as a note of its own, or among the single files if you picked the file by itself.'],
+      ['fa-keyboard', 'Typing', 'With a connected keyboard you type at the caret, which a tap puts where you want it. The note saves itself.'],
       ['fa-keyboard', 'Thumb keyboard', '***Tap:*** Puts a keyboard for two thumbs in place of the buttons. A thumb has to land near the middle of a key: between two keys it types nothing. ***Hold Backspace:*** Goes on deleting. ***123:*** Numbers, symbols and umlauts.'],
       ['fa-arrows-up-down-left-right', 'Slides on a key', 'There is no Shift key. A key types as you touch it, and a slide before you lift changes what it typed. The directions follow the line the key stands in. ***Up, across the line:*** The capital, or the small character in the corner of the key. ***Along the line, to the middle:*** The accents of the letter, shown above it. Slide on to the one you want and lift. ***Down, across the line:*** The accent you last picked on that key, at first ä, ö, ü or ß. ***Along the line, outwards:*** Makes the last such letter before it a capital instead, in this word or the one before. ***Back to where you started:*** The plain letter again.'],
       ['fa-table-cells', 'Editing buttons', 'In the row above the keyboard, with undo and paste. ***Tap:*** Brings the buttons back. So does the back gesture.'],
@@ -439,7 +402,7 @@ export function NotesHelp({ mode }: { mode: NoteTab | 'library' }) {
       ['fa-table-list', 'Keys', '***Tab / Shift + Tab:*** Indents a line or a list item, or takes it back; in a table, goes to the next cell or the one before. ***Ctrl + B, I, Shift + X:*** Bold, italic, struck through. ***Ctrl + T, U, O:*** Heading, bulleted list, numbered list. ***Ctrl + Z, Y:*** Undo, redo. ***Shift + arrows:*** Selects. ***Ctrl + C, X, V:*** Copies, cuts, pastes.'],
       ['fa-i-cursor', 'Caret', '***Tap:*** Puts the caret on the box under your finger. The arrow keys of a connected keyboard move it.'],
       ['fa-hand-pointer', 'Selecting', '***Hold:*** Selects the word under your finger. Hold on it again for more: the clause, the sentence, the line, the paragraph; in a table, the cell, the row, the table. ***Hold, then drag:*** Selects from that word to your finger, and scrolls at the top and bottom edge. ***Tap:*** Lets go of the selection.'],
-      ['fa-scissors', 'Editing', 'The row under the note\'s name undoes, redoes, cuts, copies and pastes. What has nothing to do right now is dimmed.'],
+      ['fa-scissors', 'Editing', 'The row under the note\'s name undoes, redoes, cuts, copies and pastes. What has nothing to do right now is dimmed. Undo goes back past the last time you closed the app, and typing after it takes no older text away.'],
       ['fa-paragraph', 'Text formats', '***Tap:*** Shows the formats: bold, headings, lists, a table and more. Each works on the selection, or where the caret is. A format the caret is in is pressed in, and undo takes any of them back.'],
       ['fa-font', 'Editor font', '***Tap:*** Shows the fonts of the Editor, their size, and the width (x-box) and height (y-box) of the boxes. The Reader keeps its own font.'],
     ]} />
@@ -448,7 +411,7 @@ export function NotesHelp({ mode }: { mode: NoteTab | 'library' }) {
     <HelpSection key="reading" heading="Reading" entries={[
       ['fa-list', 'Back to the list', '***Tap:*** Closes the note. It opens again where you left it. The back gesture does the same, or returns to the note whose link you followed.'],
       ['fa-bars-staggered', 'Contents', 'Shows the chapter you are in. ***Tap:*** Lists the chapters, which are the note\'s headings, and the sections of this one. Tap one to go there. A note without chapters shows its title here.'],
-      ['fa-chevron-left', 'Previous and next', '***Tap:*** Opens the note before or after this one in its folder. ***Hold:*** Goes to the next chapter, or back to the start of this one, and from there to the one before.'],
+      ['fa-chevron-left', 'Previous and next', '***Tap:*** Opens the note before or after this one in the list. ***Hold:*** Goes to the next chapter, or back to the start of this one, and from there to the one before.'],
       ['fa-book-open', 'Page by page', '***Tap:*** Shows the note a page at a time instead of scrolling it. Previous and next then turn the pages. So does a swipe to the side, or a tap on the left or right third of the text; a hold there moves by chapter. The scrollbar still works.'],
       ['fa-book-open-reader', 'Speed reading', '***Tap:*** The text glides up at your words per minute, which take the place of the chapter, with the time left at that pace. A finger on the text stops it for as long as it stays, and can move the text meanwhile. The screen stays on. The back gesture or another tap here ends it where you got to. ' + (inLibrary ? '' : 'In the Editor it shows the words in boxes instead.')],
       ['fa-ellipsis', 'Words in boxes', 'In place of page by page while speed reading. ***Tap:*** Goes on a few words at a time in one row of boxes, at a pace of its own; another tap goes back to the gliding page. A finger held on the text reads on for as long as it stays. A tap shows the next words, one on the left third the words before. The slider above the buttons sets how many boxes the row is wide, as far as the screen has room. ' + (inLibrary ? 'When it ends you are back on the page, at the last words.' : 'When it ends you are in the Editor, with the caret after the last words.')],
@@ -456,8 +419,8 @@ export function NotesHelp({ mode }: { mode: NoteTab | 'library' }) {
       ['fa-keyboard', 'Speed reading keys', 'On a connected keyboard. ***Space or down:*** Held, stops the gliding page, or reads on in the boxes. ***Up:*** The words before. ***Left / right:*** Slower, faster. ***Escape:*** The other way of the two, reading on.'],
       ['fa-expand', 'Full screen', '***Tap:*** Gives the text the whole screen. There, a tap in the middle of the text shows this dock, and another hides it. The back gesture leaves full screen; while speed reading it shows the dock first.'],
       ['fa-font', 'Reader font', '***Tap:*** Shows the fonts, and the size, spacing and line height of the text. Tap again to hide them.'],
-      ['fa-link', 'Pictures and links', 'A note in a folder you added shows the pictures in that folder, and its links to other notes there open them. A file added by itself has neither, because Android gives access to that file alone.'],
+      ...(!inLibrary ? [] : [['fa-link', 'Pictures and links', 'A file in a folder you added shows the pictures in that folder, and its links to other files there open them. A file added by itself has neither, because Android gives access to that file alone.']] as HelpEntry[]),
     ]} />
   )
-  return <>{inLibrary ? [files, reading] : mode === 'editor' ? [editor, files, reading] : [files, reading, editor]}</>
+  return <>{inLibrary ? [library, reading] : mode === 'editor' ? [editor, notes, reading] : [notes, reading, editor]}</>
 }

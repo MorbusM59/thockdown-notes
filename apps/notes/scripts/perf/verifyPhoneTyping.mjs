@@ -1,20 +1,16 @@
 #!/usr/bin/env node
-// Typing in the phone app's Editor with a connected keyboard, and what comes
-// of it in the file: plain keys, the desktop's rules for lists and tables, the
-// shortcuts, the clipboard, undo over a look at the Reader, and saving -- a
-// file's emoji and tabs kept, another program's version kept beside the note,
-// a draft finished after the app was cut off.
+// Typing in the phone app's Editor with a connected keyboard, and what is kept
+// of it: plain keys, the desktop's rules for lists and tables, the shortcuts,
+// the clipboard, undo over a look at the Reader and over a restart, and saving,
+// also when the database refuses a while.
 //
 //   node apps/notes/scripts/perf/verifyPhoneTyping.mjs [--shots=<directory>]
 import { runPhoneNotesCheck } from './phoneNotesHarness.mjs'
 
-await runPhoneNotesCheck(5395, async ({ page, check, settle, shot, button, start, addFolder, toMode }) => {
+await runPhoneNotesCheck(5395, async ({ page, check, settle, shot, button, start, addNotes, noteTexts, refuseWrites, toMode }) => {
   const keys = page.keyboard
   const text = page.locator('.mobile-reader .editor-text')
   const noteText = () => page.evaluate(async () => (await import('/src/noteStore.ts')).readNoteText())
-  const file = (name) => page.evaluate((id) => window.__phone.texts[id], name)
-  const drafts = () => page.evaluate(() => Object.keys(window.__phone.drafts).length)
-  const put = (name, content) => page.evaluate(([id, to]) => { window.__phone.texts[id] = to; window.__savePhone() }, [name, content])
   const open = async (title) => {
     await toMode('Editor')
     await page.locator('.options-music-song-title', { hasText: title }).first().tap()
@@ -36,7 +32,7 @@ await runPhoneNotesCheck(5395, async ({ page, check, settle, shot, button, start
   }
   const is = async (label, wanted) => { const now = await noteText(); check(label, now === wanted, `${JSON.stringify(now)} for ${JSON.stringify(wanted)}`) }
 
-  await addFolder()
+  await addNotes()
   await open('short')
   await write('Hello World, ')
   await press('ß')
@@ -116,75 +112,73 @@ await runPhoneNotesCheck(5395, async ({ page, check, settle, shot, button, start
 
   // ---- Saving ----
 
+  const kept = (text) => noteTexts().includes(text)
+  await write('one')
+  await settle(900)
+  check('a note is saved by itself a moment after typing', kept('one'), JSON.stringify(noteTexts()[0]))
+  await keys.type(' two')
   await toList()
   await settle(300)
-  check('a note that was left is in its file, and needs no draft', await file('short.md') === await page.evaluate(() => window.__phone.texts['short.md']) && (await file('short.md')).startsWith('copy me') && await drafts() === 0, `${await file('short.md')} ${await drafts()}`)
-
-  await put('short.md', 'one 🎉\ttwo')
-  await open('short')
-  await keys.press('Control+Home')
-  await keys.press('Delete')
-  await keys.type('O')
-  await settle(2500)
+  check('and at once when it is left', kept('one two') && await page.locator('.options-music-song-title', { hasText: 'one two' }).count() === 1)
+  await open('one two')
   await keys.press('Control+End')
-  await keys.press('Backspace')
-  await keys.type('0')
-  await settle(2500)
-  check('what stands between two edits of a line stays in the file', await file('short.md') === 'One 🎉\ttw0', JSON.stringify(await file('short.md')))
-  await toList()
-  await settle(300)
+  await keys.type(' three')
+  await page.evaluate(() => {
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' })
+    document.dispatchEvent(new Event('visibilitychange'))
+    delete document.visibilityState
+  })
+  await settle(150)
+  check('and when the app is left', kept('one two three'), JSON.stringify(noteTexts()[0]))
 
-  const held = '# Heading 🎉\r\n\r\n\ttabbed 日本\r\nlast'
-  await put('short.md', held)
-  await open('short')
-  await keys.press('Control+End')
-  await keys.type(' words')
-  await settle(700)
-  check('half a second after an edit it is in the app\'s storage', await drafts() === 1 && await file('short.md') === held)
-  await settle(1700)
-  check('after two seconds only the edit is in the file', await file('short.md') === `${held} words`, JSON.stringify(await file('short.md')))
-  check('and writing it moved nothing', (await noteText()).endsWith('last words') && await page.evaluate(() => window.__writes) >= 1)
-
-  await keys.type(' more')
-  await put('short.md', `${held} by another`)
-  await settle(2500)
-  check('another program\'s version is kept beside the note', await file('short (other version).md') === `${held} by another` && await file('short.md') === `${held} words more`, JSON.stringify(await page.evaluate(() => window.__phone.texts['short (other version).md'])))
-
-  await put('short.md', 'changed while away')
-  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
-  await settle(600)
-  await is('a file changed while nothing was typed shows its new text', 'changed while away')
-
-  await keys.press('Control+End')
-  await keys.type(', then cut off')
-  await page.evaluate(() => { window.__failWrites = true })
-  await settle(2300)
-  check('what cannot be written stays in the app\'s storage', await file('short.md') === 'changed while away' && await drafts() === 1)
   await start()
   await text.waitFor()
-  await settle(1500)
-  await is('the next start has it', 'changed while away, then cut off')
-  check('and puts it into the file', await file('short.md') === 'changed while away, then cut off')
-  await toList()
-  await settle(300)
-  check('and lets go of the draft', await drafts() === 0)
-  check('the other version is a note in the list', await page.locator('.options-music-song-title', { hasText: 'short (other version)' }).count() === 1)
-
-  await open('book')
-  await keys.press('Control+End')
-  await keys.type(' Edited as the file went.')
-  await page.evaluate(() => { window.__gone = 'book.md' })
-  await toList()
-  await settle(300)
-  await page.locator('.options-music-song-title', { hasText: 'book' }).first().tap()
+  await settle(900)
+  await is('after a restart it is still open', 'one two three')
+  await keys.press('Control+z')
+  await is('and undo takes back what was typed before it', 'one two')
+  for (let i = 0; i < 60; i += 1) await keys.press('Control+z')
+  check('to the text the note began with', (await noteText()).startsWith('# Short\n\nA short note'), await noteText())
+  await keys.press('Control+Shift+z')
+  await keys.press('Control+y')
+  await settle(900)
+  await start()
+  await text.waitFor()
+  await settle(900)
+  for (let i = 0; i < 70; i += 1) await keys.press('Control+y')
+  await is('what was undone can be done again after a restart', 'one two three')
   await settle(700)
-  check('the edits of a note whose file is gone are a note of the app\'s own', await page.evaluate(() => Object.values(window.__phone.own).some((own) => own.startsWith('# The book') && own.endsWith('Edited as the file went.'))) && await drafts() === 0)
+  await start()
+  await text.waitFor()
+  await settle(900)
+  for (let i = 0; i < 3; i += 1) await keys.press('Control+z')
+  await keys.press('Control+End')
+  const back = await noteText()
+  await keys.type('!')
+  await is('typing after undoing goes on from there', `${back}!`)
+  await keys.press('Control+z')
+  await keys.press('Control+z')
+  await is('and undo has the text from before it still', 'one two three')
+
+  refuseWrites(true)
+  await keys.press('Control+End')
+  await keys.type(' four')
+  await settle(900)
+  check('a note that cannot be saved says so', (await page.locator('.mobile-reader-dock [role=alert]').textContent()).includes('could not be saved') && !kept('one two three four'))
+  await page.locator('.mobile-reader-dock [role=alert]').tap()
   await toList()
-  await shot('3-gone')
-  await page.evaluate(() => { window.__gone = undefined })
+  await settle(300)
+  await open('one two three')
+  await is('its text is kept meanwhile', 'one two three four')
+  refuseWrites(false)
+  await keys.press('Control+End')
+  await keys.type('!')
+  await settle(900)
+  check('and saved once it can be', kept('one two three four!'), JSON.stringify(noteTexts()[0]))
+  await toList()
+  await settle(300)
 
   // ---- A long note ----
-
 
   await open('long')
   for (let i = 0; i < 6; i += 1) { await keys.press('PageDown'); await settle(400) }
@@ -196,7 +190,7 @@ await runPhoneNotesCheck(5395, async ({ page, check, settle, shot, button, start
   await keys.type('typed far down', { delay: 15 })
   await settle(2600)
   check('typing far down a long note leaves the page where it is, saving included', before > 500 && await top() === before, `${before} ${await top()}`)
-  check('and is in the file', (await file('long.md')).includes('typed far down'))
+  check('and is kept', noteTexts().some((held) => held.includes('typed far down')))
   await shot('2-long')
 
   // Selection, caret and flags are placed against the editor's own frame, so

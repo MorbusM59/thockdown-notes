@@ -24,7 +24,6 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { SidebarFrame } from '@thockdown/interaction/SidebarFrame'
 import { CM6Editor } from '@thockdown/notes/editor/CM6Editor'
 import type { EditorAdapter, EditorBindings, EditorSelectionState } from '@thockdown/notes/editor/EditorContract'
-import { createUndoHistoryScope } from '@thockdown/notes/editor/UndoHistoryScope'
 import { boxesAcross } from '@thockdown/notes/editor/EditorTypography'
 import { offsetOfPlace, placeOfOffset } from '@thockdown/notes/reader/readerPlace'
 import { installSpeedReadingKeys } from '@thockdown/notes/speedReading/speedReadingKeys'
@@ -34,14 +33,12 @@ import '@thockdown/notes/speedReading/speedReadingRow.css'
 import { editorChanged } from './editorActions'
 import { KEY_RULES, KEYS_HOST, useEditorFace, useKeysOnText } from './keysOnText'
 import { editNote, installNotePage, noteCaret, notePlace, readNotes, readNoteText, setNoteCaret, setNotePlace, setSpeedRowRoom, settleEdits, useNotes, type OpenNote } from './noteStore'
+import { UNDO_HISTORY } from './noteUndo'
 import { installFingerHold, installTextTaps } from './pageTouch'
 import { watchSpeedReading } from './speedReadingWatch'
 
 /** How long the text has stood still before the place is remembered, as in the Reader. */
 const PLACE_REST_MS = 250
-
-/** Outlives the tab: a look at the Reader takes no undo away. */
-const UNDO_HISTORY = createUndoHistoryScope()
 
 const caretAt = (offset: number): EditorSelectionState => ({ anchor: offset, focus: offset, start: offset, end: offset, isCollapsed: true })
 
@@ -311,7 +308,7 @@ export default function MobileEditor({ note, dock, caretSizeDeviationPx, onTap }
           ) : null}
           {speedReading ? <div ref={coverRef} className="mobile-speed-reading-cover" /> : null}
         </div>
-        {status === 'failed' ? <p className="mobile-reader-failed" role="alert">This note could not be read. Its file may have been moved or deleted.</p> : null}
+        {status === 'failed' ? <p className="mobile-reader-failed" role="alert">This could not be read.</p> : null}
       </div>
     </SidebarFrame>
   )

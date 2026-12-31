@@ -6,7 +6,7 @@
  * typing strip.
  */
 import { paste, readTextOnScreen, typeKey, typeLetter, undo, useEditorActions } from '../editorActions'
-import { NotesNotice } from '../NotesTab'
+import { NotesNotice } from '../noteDock'
 import { hapticTap } from '../haptics'
 import { pickAccent, readNotes, setKeyboardShown, useNotes } from '../noteStore'
 import { TypingStrip } from '../TypingStrip'

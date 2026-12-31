@@ -334,7 +334,7 @@ export default function MobileReader({ note, dock, onTapMiddle }: { note: OpenNo
             </div>
           </div>
         </div>
-        {status === 'failed' ? <p className="mobile-reader-failed" role="alert">This note could not be read. Its file may have been moved or deleted.</p> : null}
+        {status === 'failed' ? <p className="mobile-reader-failed" role="alert">This could not be read.</p> : null}
       </div>
     </SidebarFrame>
   )

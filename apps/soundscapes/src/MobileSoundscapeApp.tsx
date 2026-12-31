@@ -91,7 +91,8 @@ import { InfoDock, DockInfoButton } from '@thockdown/visualizer/soundkeeper/Info
 import { DashboardHelp, OptionsHelp } from './DashboardHelp'
 import { KeyboardDock } from './thumbKeyboard/KeyboardDock'
 import { KeyboardSettings } from './thumbKeyboard/KeyboardSettings'
-import { EditorDock, NoteContents, NotesHelp, NotesList, NotesListDock, ReaderDock, type NoteDockProps } from './NotesTab'
+import { NotesList, NotesListDock } from './NotesList'
+import { EditorDock, LibraryDock, LibraryList, NoteContents, NotesHelp, ReaderDock, type NoteDockProps } from './NotesTab'
 import { hasChapters, keepNoteView, leaveNote, refreshNotes, reloadOpenNote, saveOpenNote, setKeyboardShown, setSpeedReading, showShelf, useNotes } from './noteStore'
 import { useInfoTarget } from '@thockdown/visualizer/soundkeeper/infoTarget'
 import { DashboardDock, type PlayPresetRow, DashboardSets, DashboardSoundscapes, DockInfoRow, CountdownDock } from '@thockdown/visualizer/soundkeeper/Dashboard'
@@ -303,9 +304,9 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
   const dashboardHelp = tab === 'dashboard' && infoOpen
   const optionsHelp = tab === 'options' && infoOpen
   // NOTES AND THE LIBRARY (NotesTab.tsx): the list of each, or the note open
-  // from it, in the Reader's own frame or the Editor's. What was picked, and
-  // the open note, are read again whenever either comes to be seen: nothing
-  // watches the files meanwhile. The Library only reads: the Editor's frame is
+  // from it, in the Reader's own frame or the Editor's. The Library's folders,
+  // and a file open from it, are read again whenever it comes to be seen:
+  // nothing watches the files meanwhile. The Library only reads: the Editor's frame is
   // there for speed reading's row of boxes alone.
   const { open: openedNote, speedReading, keyboardShown } = useNotes()
   const inLibrary = tab === 'library'
@@ -367,7 +368,7 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
     document.addEventListener('visibilitychange', readAgain)
     return () => document.removeEventListener('visibilitychange', readAgain)
   }, [notesShown])
-  // The app is left: an edited note goes into its file, whatever tab shows.
+  // The app is left: an edited note is saved, whatever tab shows.
   useEffect(() => {
     const onHidden = () => { if (document.visibilityState === 'hidden') saveOpenNote() }
     document.addEventListener('visibilitychange', onHidden)
@@ -1127,7 +1128,7 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
                       trailing={<DockInfoButton active={false} onToggle={toggleInfo} />}
                     />
                   )
-                  : notesShown ? (openedNote === null ? <NotesListDock info={infoOpen} onInfo={toggleInfo} onNewNote={() => selectTab('editor')} />
+                  : notesShown ? (openedNote === null ? inLibrary ? <LibraryDock info={infoOpen} onInfo={toggleInfo} /> : <NotesListDock info={infoOpen} onInfo={toggleInfo} onNewNote={() => selectTab('editor')} />
                     : typing ? <KeyboardDock shown={!display.visualizer} inSettings={false} onSettingsToggle={() => { selectTab('keyboard'); setSettingsFromNote(true) }} />
                     : noteTab === 'editor' && !speedReading ? <EditorDock {...noteDock} formatsOpen={formatsOpen} onFormatsToggle={() => { setReaderFontOpen(false); setFormatsOpen(!formatsOpen) }} />
                     : <ReaderDock {...noteDock} mode={noteTab ?? 'notes'} onModeSwitch={switchMode} fullScreen={wantsReaderFull} onFullScreenToggle={toggleReaderFull} />)
@@ -1193,7 +1194,7 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
               >
               <div className="options-content sidebar-options-content mobile-tab-content">
                 {dashboardHelp ? <DashboardHelp layoutFace={layoutFace} stageFace={stageFace} playMode={playMode} /> : null}
-                {noteTab ? (notesHelp ? <NotesHelp mode={inLibrary ? 'library' : noteTab} /> : contentsOpen ? <NoteContents onPick={() => setContentsOpen(false)} /> : <NotesList key={tab === 'library' ? 'library' : 'notes'} scrollerRef={pageScrollerRef} onOpen={openFromList} />) : null}
+                {noteTab ? (notesHelp ? <NotesHelp mode={inLibrary ? 'library' : noteTab} /> : contentsOpen ? <NoteContents onPick={() => setContentsOpen(false)} /> : inLibrary ? <LibraryList scrollerRef={pageScrollerRef} onOpen={openFromList} /> : <NotesList scrollerRef={pageScrollerRef} onOpen={openFromList} />) : null}
                 {tab === 'layouts' ? <LayoutsPage choices={layoutChoices} /> : null}
                 {tab === 'keyboard' ? <KeyboardSettings /> : null}
                 {tab === 'options' ? (optionsHelp ? <OptionsHelp /> : <OptionsPage uiFont={uiFontControls} importExport={importExportCells} />) : null}

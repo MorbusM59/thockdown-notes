@@ -6,7 +6,7 @@
 //   node apps/notes/scripts/perf/verifyPhoneEditing.mjs [--shots=<directory>]
 import { runPhoneNotesCheck } from './phoneNotesHarness.mjs'
 
-await runPhoneNotesCheck(5396, async ({ page, check, settle, shot, button, drag, start, addFolder, toMode }) => {
+await runPhoneNotesCheck(5396, async ({ page, check, settle, shot, button, drag, start, addNotes, toMode }) => {
   const cdp = await page.context().newCDPSession(page)
   const text = page.locator('.mobile-reader .editor-text')
   const noteText = () => page.evaluate(async () => (await import('/src/noteStore.ts')).readNoteText())
@@ -62,7 +62,7 @@ await runPhoneNotesCheck(5396, async ({ page, check, settle, shot, button, drag,
 
   await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
   await start()
-  await addFolder()
+  await addNotes()
 
   // ---- Selecting ----
 
