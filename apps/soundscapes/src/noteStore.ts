@@ -321,6 +321,10 @@ async function addPickedFolder(picked: PickedSource): Promise<void> {
   publish({ library: withFolder(state.library, { ...source, files: [] }), reading: [...state.reading, source.uri], openGroup: source.uri, notice: null })
   try {
     await scan(source)
+  } catch (error) {
+    // One that was never read is not on the list: it would stand there as a folder without texts.
+    removeNoteGroup(source.uri)
+    throw error
   } finally {
     publish({ reading: state.reading.filter((uri) => uri !== source.uri) })
   }
@@ -406,6 +410,10 @@ export function refreshNotes(): void {
     if (state.open === null || state.notes === null) refreshList()
     return
   }
+  scanLibrary()
+}
+
+function scanLibrary(): void {
   for (const folder of state.library.folders) {
     scan(folder).catch((error: unknown) => reportActionFailure(`Folder ${folder.name} not read`, error))
   }
@@ -461,10 +469,14 @@ export function showTrash(inTrash: boolean): void {
   refreshList()
 }
 
-/** Makes an empty note and opens it; false when it could not. */
+/** Makes an empty note and opens it; false when it could not, or the reader has gone over to the Library meanwhile, where the note waits for them in Notes. */
 export async function createNote(): Promise<boolean> {
   try {
     const [id] = await notesDatabase.create([''])
+    if (state.shelf !== 'notes') {
+      views.notes = unread(id)
+      return false
+    }
     openNote(id)
     return true
   } catch (error) {
@@ -594,7 +606,7 @@ async function loadOpenNote(reopened: boolean): Promise<void> {
     } else {
       const note = findNote(libraryGroups(), id)?.note
       const files = noteFiles()
-      if (!note || !files) return
+      if (!note || !files) throw new Error('it is not in the Library anymore')
       title = note.title
       const file = await files.read(note.source, note.document)
       if (ticket !== loads || (reopened && fileVersion === file.version)) return
@@ -659,6 +671,8 @@ function leaveText(): void {
   saveOpenNote()
   read = null
   fileVersion = null
+  // One the text never came to go to.
+  linkedPlace = null
   text = ''
   saveUnsaved()
 }
@@ -736,8 +750,9 @@ export function showShelf(shelf: Shelf): void {
   const still = open && (shelf === 'notes' || findNote(libraryGroups(), open.id)) ? open : null
   publish({ shelf, open: still, speedReading: false })
   if (still) void loadOpenNote(false)
-  // Something may have been copied to it.
-  else if (shelf === 'notes') refreshList()
+  // Something may have been copied to the notes, and the folders' files may have changed.
+  if (shelf === 'library') scanLibrary()
+  else if (!still) refreshList()
 }
 
 export function closeNote(): void {

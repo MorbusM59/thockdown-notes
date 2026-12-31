@@ -14,7 +14,7 @@
  * `createPreviewMarkdownComponents`). The desktop's host is
  * apps/notes/src/editorSection/usePreviewMarkdownRendering.tsx.
  */
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { Component, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { MutableRefObject, ReactNode } from 'react'
 import ReactMarkdown from 'react-markdown'
 import {
@@ -201,6 +201,30 @@ interface PreviewMarkdownBlockProps {
   components: ReturnType<typeof createPreviewMarkdownComponents>
 }
 
+/**
+ * Shows a block's source where its Markdown cannot be rendered. The parser and
+ * the conversion to elements call themselves once per level of nesting, so a
+ * line of some thousand `>` runs them out of stack. Thrown out of the pane,
+ * that error takes the whole app off the screen, and again at every start
+ * that opens the same text. An edit to the block tries it anew.
+ */
+class SourceWhereUnrenderable extends Component<{ text: string; lineOffset: number; children: ReactNode }, { text: string; failed: boolean }> {
+  state = { text: this.props.text, failed: false }
+
+  static getDerivedStateFromError() {
+    return { failed: true }
+  }
+
+  static getDerivedStateFromProps({ text }: { text: string }, shown: { text: string }) {
+    return shown.text === text ? null : { text, failed: false }
+  }
+
+  render() {
+    const { text, lineOffset, children } = this.props
+    return this.state.failed ? <p className="reader-block-source" data-source-line={lineOffset}>{text}</p> : children
+  }
+}
+
 // Memoized on (text, lineOffset, searchHighlightPlugin, components) -- all
 // either primitives or stable-until-actually-different references -- so a
 // block whose own source text and position are unchanged skips
@@ -224,14 +248,16 @@ const PreviewMarkdownBlock = memo(function PreviewMarkdownBlock({
   )
 
   return (
-    <ReactMarkdown
-      remarkPlugins={PREVIEW_MARKDOWN_REMARK_PLUGINS}
-      rehypePlugins={rehypePlugins}
-      components={components}
-      urlTransform={previewUrlTransform}
-    >
-      {text}
-    </ReactMarkdown>
+    <SourceWhereUnrenderable text={text} lineOffset={lineOffset}>
+      <ReactMarkdown
+        remarkPlugins={PREVIEW_MARKDOWN_REMARK_PLUGINS}
+        rehypePlugins={rehypePlugins}
+        components={components}
+        urlTransform={previewUrlTransform}
+      >
+        {text}
+      </ReactMarkdown>
+    </SourceWhereUnrenderable>
   )
 })
 

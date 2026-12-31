@@ -210,6 +210,12 @@
 .markdown-preview h2 { font-size: 1.55em; }
 .markdown-preview h3 { font-size: 1.28em; }
 
+/* A block shown as its source (useReaderPane.tsx, SourceWhereUnrenderable). */
+.markdown-preview .reader-block-source {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 .markdown-preview p,
 .markdown-preview ul,
 .markdown-preview ol,

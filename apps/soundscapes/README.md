@@ -354,7 +354,12 @@ it. A primary tab without sections has a blank row.
   and a strip to type in, whether a note is open or not.
 - **Options**: UI font, the library folder with the notes' backup, import and export, debugging, about.
 
-`node apps/notes/scripts/perf/verifyPhoneTabs.mjs` goes through all of them.
+The back gesture undoes one step at a time and leaves the app from the Dashboard alone.
+`backStep` in `MobileSoundscapeApp.tsx` is the one list of those steps, and the only
+one that asks Android for the gesture.
+
+`node apps/notes/scripts/perf/verifyPhoneTabs.mjs` goes through all of them, and
+`verifyPhoneBack.mjs` back out of each.
 
 ## Notes
 NOTES are written and live in the app's own database; the LIBRARY is read, and is the
