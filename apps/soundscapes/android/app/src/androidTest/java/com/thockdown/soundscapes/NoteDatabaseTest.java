@@ -6,6 +6,8 @@ import static org.junit.Assert.assertTrue;
 import android.annotation.SuppressLint;
 import android.content.Context;
 import android.net.Uri;
+import android.os.Handler;
+import android.os.Looper;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
@@ -74,9 +76,10 @@ public class NoteDatabaseTest {
     private String inWorker(String work) throws Exception {
         CountDownLatch done = new CountDownLatch(1);
         String[] report = new String[1];
+        String[] reached = { "nothing" };
         String page = "<script>const worker = new Worker('/worker.js');"
             + "worker.onmessage = (e) => probe.report(e.data); worker.onerror = (e) => probe.report('failed ' + e.message);"
-            + "onmessage = (e) => { if (e.data === '" + NoteDatabase.PORT_MESSAGE + "') worker.postMessage('', [e.ports[0]]) };"
+            + "onmessage = (e) => { if (e.data === '" + NoteDatabase.PORT_MESSAGE + "') { probe.reached('the page has the port'); worker.postMessage('', [e.ports[0]]) } };"
             + "probe.ready()</script>";
         InstrumentationRegistry.getInstrumentation().runOnMainSync(() -> {
             WebView web = new WebView(context);
@@ -84,7 +87,13 @@ public class NoteDatabaseTest {
             web.addJavascriptInterface(new Object() {
                 @JavascriptInterface
                 public void ready() {
-                    web.post(() -> database.connect(web, Uri.parse("https://notes.test"), "test.db"));
+                    // Not View.post, which waits for a view to be on a screen, and this one never is.
+                    new Handler(Looper.getMainLooper()).post(() -> database.connect(web, Uri.parse("https://notes.test"), "test.db"));
+                }
+
+                @JavascriptInterface
+                public void reached(String step) {
+                    reached[0] = step;
                 }
 
                 @JavascriptInterface
@@ -106,7 +115,8 @@ public class NoteDatabaseTest {
             });
             web.loadUrl("https://notes.test/");
         });
-        assertTrue("the worker never answered", done.await(60, TimeUnit.SECONDS));
+        boolean answered = done.await(60, TimeUnit.SECONDS);
+        assertTrue("the worker never answered; reached: " + reached[0], answered);
         return report[0];
     }
 
