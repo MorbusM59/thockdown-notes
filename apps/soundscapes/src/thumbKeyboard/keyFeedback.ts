@@ -11,6 +11,7 @@ import { useEffect, useRef, useSyncExternalStore } from 'react'
 import { isKeystrokeSoundAudible } from '@thockdown/keystrokes/keystrokeSounds'
 import { BACKSPACE_KEY_VOICE, DELETION_VOICE, ENTER_KEY_VOICE } from '@thockdown/keystrokes/keyVoices'
 import { TypingSoundManager, typingSoundManager, type TypingSoundPlayOptions } from '@thockdown/keystrokes/TypingSoundManager'
+import { readFrameTurn } from '@thockdown/interaction/screenFrame'
 import { hapticTap } from '../haptics'
 import { nativeKeySounds, NativeKeystrokeOutput, traceKeySounds, voiceNumbers } from '../nativeKeySounds'
 import { readKeyboard, useKeyboard, useNotes } from '../noteStore'
@@ -40,8 +41,14 @@ function nextVoice(press: KeyPress): number[] | null {
 /** The keys as Android has them, and where the board stood on the page. */
 let armed: { keys: KeysOnScreen; left: number; top: number; width: number } | null = null
 
+/** Not in a turned visualizer, whose board Android would look for upright: there each press is played as the page has it. */
 function arm(keys: KeysOnScreen): void {
   if (!nativeKeySounds) return
+  if (readFrameTurn() !== 0) {
+    armed = null
+    nativeKeySounds.disarm()
+    return
+  }
   const { left, top, width, height } = keys.board.getBoundingClientRect()
   armed = { keys, left, top, width }
   nativeKeySounds.arm({
@@ -88,7 +95,7 @@ export function useKeyFeedback(shown: boolean): (keys: KeysOnScreen) => void {
 
 /** Every key is felt; those that type are heard too. */
 export function pressFeedback(press: KeyPress): void {
-  if (nativeKeySounds && !press.isRepeat) {
+  if (nativeKeySounds && !press.isRepeat && readFrameTurn() === 0) {
     // Heard and felt already. A press is no two times the same: Android gets the next one's.
     traceKeySounds()
     if (!armed) return

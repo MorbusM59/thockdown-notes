@@ -2,6 +2,7 @@ import { type CSSProperties, useEffect, useRef } from 'react'
 import { startHeldRepeat } from './heldRepeat'
 import { onPressLeave } from './holdTiming'
 import type { NumberKeysField } from './numberKeysRegister'
+import { ON_SCREEN_KEYS } from './onScreenKeys'
 import type { NumberKey } from './numberText'
 
 const REPEAT_MS = 50
@@ -32,7 +33,7 @@ export function NumberKeys({ field }: { field: NumberKeysField }) {
   }
   useEffect(() => () => endRepeatRef.current?.(), [])
   return (
-    <div className="options-loadout-grid number-keys" role="group" aria-label="Number keys" style={{ '--section-row-cells': COLUMNS } as CSSProperties}>
+    <div {...ON_SCREEN_KEYS} className="options-loadout-grid number-keys" role="group" aria-label="Number keys" style={{ '--section-row-cells': COLUMNS } as CSSProperties}>
       {keys.map((key) => (
         <button
           key={key}

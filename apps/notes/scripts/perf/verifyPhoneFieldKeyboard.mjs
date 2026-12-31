@@ -1,0 +1,214 @@
+#!/usr/bin/env node
+// The phone app's own keyboard for every text field: it comes up below the
+// dock with the field in sight, types, slides and leaves as in the Editor, a
+// press outside still lands on what it was aimed at, and a connected keyboard
+// takes it away and gives it back in the middle of a name.
+//
+//   node apps/notes/scripts/perf/verifyPhoneFieldKeyboard.mjs [--shots=<directory>]
+import { runPhoneNotesCheck } from './phoneNotesHarness.mjs'
+
+await runPhoneNotesCheck(5431, async ({ page, check, settle, shot, tab, addNotes, toMode, drag }) => {
+  const cdp = await page.context().newCDPSession(page)
+  const board = page.locator('.thumb-keyboard-board:visible')
+  const field = page.locator('input:focus')
+  const at = async (label) => {
+    const box = await board.locator(`[aria-label=${JSON.stringify(label)}]`).boundingBox()
+    return { x: box.x + box.width / 2, y: box.y + box.height / 2 }
+  }
+  const touch = (type, touchPoints) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints })
+  const key = async (label) => {
+    await touch('touchStart', [await at(label)])
+    await touch('touchEnd', [])
+  }
+  const type = async (text) => { for (const character of text) await key(character === ' ' ? 'Space' : character) }
+  const connect = (on) => page.evaluate(async (now) => (await import('/src/connectedKeyboard.ts')).setConnected(now), on)
+  const hold = async (locator) => {
+    const box = await locator.boundingBox()
+    const point = { x: box.x + box.width / 2, y: box.y + box.height / 2 }
+    await drag(point, point, { steps: 1, restMs: 500 })
+    await settle(300)
+  }
+  /** Up, whole, and the field above it and not covered. */
+  const isUp = async (label) => {
+    await settle(200)
+    const seen = await page.evaluate(() => {
+      const input = document.activeElement
+      const keys = [...document.querySelectorAll('.thumb-keyboard-board')].filter((one) => one.checkVisibility({ visibilityProperty: true }))
+      if (keys.length !== 1 || !(input instanceof HTMLInputElement)) return { keys: keys.length, input: input?.tagName }
+      const [a, b] = [input.getBoundingClientRect(), keys[0].getBoundingClientRect()]
+      const hit = document.elementFromPoint(a.left + a.width / 2, a.top + a.height / 2)
+      return { keys: 1, mode: input.inputMode, field: [a.top, a.bottom], board: [b.top, b.bottom], screen: innerHeight, hit: hit === input || hit?.className }
+    })
+    check(`${label}: the keyboard is up, the field in sight above it`, seen.keys === 1 && seen.mode === 'none' && seen.hit === true && seen.field?.[1] <= seen.board?.[0] && seen.board[1] <= seen.screen + 1, JSON.stringify(seen))
+    await shot(`field-${label.replaceAll(' ', '-')}`)
+  }
+  const isGone = async (label) => { await settle(250); check(`${label}: the keyboard is gone`, await board.count() === 0) }
+
+  await page.setViewportSize({ width: 360, height: 740 })
+  await addNotes()
+
+  // ---- A filter in the page ----
+  await page.locator('[aria-label="Filter notes"]').tap()
+  await isUp('notes filter')
+  await type('shoo')
+  await key('Backspace')
+  check('letters and Backspace', await field.inputValue() === 'sho', await field.inputValue())
+  check('the list follows', await page.locator('.mobile-note-row:visible').count() <= 3)
+  // In the middle of the text, over a selection, and a slide up.
+  await field.evaluate((input) => input.setSelectionRange(1, 2))
+  const p = await at('p')
+  // The way up is the key's own, turned as it is.
+  const turn = await board.locator('[aria-label="p"]').evaluate((element) => parseFloat(getComputedStyle(element).rotate) || 0) * Math.PI / 180
+  await touch('touchStart', [p])
+  await touch('touchMove', [{ x: p.x + Math.sin(turn) * 30, y: p.y - Math.cos(turn) * 30 }])
+  await touch('touchEnd', [])
+  await type('l ')
+  check('over a selection, with a capital, the caret staying', await field.inputValue() === 'sPl o' && await field.evaluate((input) => input.selectionStart) === 4, await field.inputValue())
+  await field.evaluate((input) => input.select())
+  await key('Backspace')
+  await type('book')
+  const thumbs = await Promise.all([at('a'), at('k')])
+  await touch('touchStart', [thumbs[0]])
+  await touch('touchStart', thumbs)
+  await touch('touchEnd', [])
+  check('two thumbs at once', await field.inputValue() === 'bookak', await field.inputValue())
+  await key('Backspace')
+  await key('Backspace')
+  await key('Enter')
+  await isGone('Enter')
+  check('Enter keeps the filter', await page.locator('[aria-label="Filter notes"]').inputValue() === 'book')
+
+  // ---- A press outside ends on what it was aimed at, though the page gives the keyboard's room back ----
+  await page.locator('[aria-label="Filter notes"]').tap()
+  await isUp('again')
+  await page.locator('.mobile-notes-dock [aria-label="Trash"]').tap()
+  await isGone('a press on the dock')
+  check('and the button it was on has acted', await page.locator('.mobile-notes-dock .options-dock-entry-title').textContent() === 'Trash')
+  await page.locator('.mobile-notes-dock [aria-label="Trash"]').tap()
+
+  // ---- Any field, here a new one at the foot of a page that fills it ----
+  await page.evaluate(() => {
+    const page = document.querySelector('.sidebar-content:not(.is-tree-mode)')
+    const field = Object.assign(document.createElement('input'), { id: 'new-field', maxLength: 3 })
+    field.className = 'options-curve-cell'
+    Object.assign(document.createElement('div'), {}).append(field)
+    field.parentElement.style.paddingTop = '330px'
+    page.append(field.parentElement)
+  })
+  await page.locator('#new-field').tap()
+  await isUp('a new field low on the page')
+  await type('abcd')
+  check('no longer than it may be', await field.inputValue() === 'abc', await field.inputValue())
+  await page.evaluate(() => document.querySelector('#new-field').parentElement.remove())
+  await isGone('a field taken off the page')
+
+  // ---- The song filter, in the dock ----
+  await tab('Soundkeeper').tap()
+  await settle(400)
+  await page.locator('.soundkeeper-dashboard-dock [aria-label*="ilter"]').first().tap()
+  await isUp('song filter')
+  await type('abc')
+  check('song filter types', await field.inputValue() === 'abc')
+  await key('Enter')
+  await isGone('song filter')
+
+  // ---- Names ----
+  for (const section of ['Soundscapes', 'Soundstages']) {
+    await tab(section).tap()
+    await settle(400)
+    const name = page.locator('.sidebar-plain-dock button.options-dock-entry-name').first()
+    await hold(name)
+    await isUp(`name in ${section}`)
+    await type('x')
+    check(`${section}: typed over the name`, await field.inputValue() === 'x', await field.inputValue())
+    await connect(true)
+    await isGone(`${section}, a keyboard connected`)
+    await page.keyboard.type('yz')
+    check('which types on in the same field', await field.inputValue() === 'xyz', await field.inputValue())
+    await connect(false)
+    await isUp(`${section} keyboard taken off`)
+    await type('w')
+    await key('Enter')
+    await isGone(`${section} name`)
+    check(`${section}: the name is kept`, (await name.textContent()).startsWith('xyzw'), await name.textContent())
+  }
+
+  // ---- The icon filter ----
+  await tab('Soundscapes').tap()
+  await settle(300)
+  await page.locator('.sidebar-plain-dock .options-dock-entry-icon').first().tap()
+  await settle(500)
+  await page.locator('[aria-label="Filter the icons"]').tap()
+  await isUp('icon filter')
+  await type('cat')
+  await key('Enter')
+  await isGone('icon filter')
+  check('the icons stay filtered', await page.locator('[aria-label="Filter the icons"]').inputValue() === 'cat')
+
+  // ---- A small phone, where the dashboard's dock is the tallest ----
+  await page.setViewportSize({ width: 360, height: 640 })
+  await tab('Dashboard').tap()
+  await settle(400)
+  await page.locator('.soundkeeper-dashboard-dock [aria-label*="ilter"]').first().tap()
+  await isUp('small phone')
+  await key('Enter')
+  await page.setViewportSize({ width: 360, height: 740 })
+
+  // ---- The Keyboard tab: the keyboard that is there types the name ----
+  await tab('Keyboard').tap()
+  await settle(700)
+  const preset = page.locator('.mobile-keyboard-dock button.options-dock-entry-name')
+  await hold(preset)
+  await isUp('keyboard preset')
+  await type('mine')
+  check('the preset\'s name', await field.inputValue() === 'mine', await field.inputValue())
+  await key('Enter')
+  await settle(300)
+  check('is kept, and the keyboard stays', await preset.textContent() === 'mine' && await board.count() === 1)
+
+  // ---- The Editor with a connected keyboard ----
+  await toMode('Editor')
+  await settle(300)
+  await page.locator('.mobile-note-row .options-curve-display').nth(1).tap()
+  await page.locator('.mobile-reader .editor-text').waitFor()
+  await settle(500)
+  await page.locator('.mobile-editor-keyboard').tap()
+  await settle(300)
+  check('the Editor has its keyboard', await board.count() === 1)
+  await connect(true)
+  await isGone('Editor, a keyboard connected')
+  check('its buttons are there', await page.locator('.mobile-editor-keyboard.is-dimmed').count() === 1)
+  await connect(false)
+  await settle(300)
+  check('and it comes back', await board.count() === 1)
+
+  // ---- The visualizer, upright and turned ----
+  // Upright, the filter has room only among smaller boxes.
+  await page.evaluate(async () => { const { loadVisualizerFont, saveVisualizerFont } = await import('/src/visualizerStore.ts'); saveVisualizerFont({ ...loadVisualizerFont(), sizePx: 10 }) })
+  for (const turn of [0, 90, 180, 270]) {
+    await page.evaluate((to) => { for (const name of Object.keys(localStorage)) if (/orientation/i.test(name)) localStorage.setItem(name, String(to)) }, turn)
+    await page.reload()
+    await tab('Visualizer').first().waitFor()
+    await page.locator('[aria-label="Visualizer"]').first().tap()
+    await page.locator('.visualizer-page').waitFor()
+    const filter = page.locator('.visualizer-filter-input')
+    await filter.waitFor()
+    await settle(500)
+    await filter.tap()
+    await settle(300)
+    await shot(`visualizer-${turn}`)
+    const seen = await page.evaluate(() => {
+      const keys = document.querySelector('.is-over-visualizer .thumb-keyboard-board')?.getBoundingClientRect()
+      const input = document.activeElement.getBoundingClientRect()
+      const hit = document.elementFromPoint(input.left + input.width / 2, input.top + input.height / 2)
+      return { turned: document.querySelector('.app-saturate-wrapper').className, on: hit === document.activeElement, keys: keys && [keys.left, keys.top, keys.right, keys.bottom].map(Math.round), screen: [innerWidth, innerHeight] }
+    })
+    check(`visualizer at ${turn}: the field is in sight, the keys on screen`, seen.on && seen.keys && seen.keys[0] >= -1 && seen.keys[1] >= -1 && seen.keys[2] <= seen.screen[0] + 1 && seen.keys[3] <= seen.screen[1] + 1, JSON.stringify(seen))
+    if (!seen.keys) continue
+    await type('pl')
+    check(`visualizer at ${turn}: types`, await filter.inputValue() === 'pl', await filter.inputValue())
+    await key('Enter')
+    await isGone(`visualizer at ${turn}`)
+    check(`visualizer at ${turn}: the scene is back in place`, await page.locator('.visualizer-page').evaluate((scene) => scene.style.transform) === '')
+  }
+})

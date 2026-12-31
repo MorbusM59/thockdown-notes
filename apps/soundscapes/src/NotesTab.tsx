@@ -26,6 +26,7 @@ import type { NoteTab } from './mobileTabList'
 import { SINGLE_FILES, findNote, shownFolderOf, type NoteEntry, type NoteGroup } from './noteLibrary'
 import { sayWhen } from './libraryFolder'
 import { CHIP, DockButton, NotesNotice } from './noteDock'
+import { useConnectedKeyboard } from './connectedKeyboard'
 import { addNoteFiles, addNoteFolder, changePace, closeNote, copyable, copyOpenToNotes, copyToNotes, goToLine, hasChapters, noteOf, openNote, openNoteOf, removeNoteGroup, restoreVersion, sendOpenNote, setEditorFont, setKeyboardShown, setOpenNoteGroup, setPaged, setReaderFont, setSpeedReading, setSpeedRowWidth, showVersion, stepChapter, turnPage, useBesideOpen, useLibraryGroups, useNotes, useOpenVersions } from './noteStore'
 
 // ---- The list ----
@@ -400,6 +401,8 @@ function RowWidthSlider() {
 export function EditorDock({ contentsOpen, onContentsToggle, fontOpen, onFontToggle, formatsOpen, onFormatsToggle }: NoteDockProps & { formatsOpen: boolean; onFormatsToggle: () => void }) {
   const { hasSelection, canUndo, canRedo } = useEditorActions()
   const { previous, next } = useBesideOpen()
+  // There is no keyboard on screen beside a connected one.
+  const isConnected = useConnectedKeyboard()
   return (
     <div className="mobile-reader-dock">
       <NotesNotice />
@@ -409,7 +412,7 @@ export function EditorDock({ contentsOpen, onContentsToggle, fontOpen, onFontTog
         <DockButton className="mobile-reader-font-button" label="Editor font" icon="fa-font" active={fontOpen} onTap={onFontToggle} />
         <NoteName contentsOpen={contentsOpen} onContentsToggle={onContentsToggle} />
         <SendButton />
-        <DockButton className="mobile-editor-keyboard" label="Keyboard" icon="fa-keyboard" onTap={() => setKeyboardShown(true)} />
+        <DockButton className="mobile-editor-keyboard" label="Keyboard" icon="fa-keyboard" dimmed={isConnected} onTap={() => { if (!isConnected) setKeyboardShown(true) }} />
         <DockButton className="mobile-editor-undo" label="Undo" icon="fa-rotate-left" dimmed={!canUndo} onTap={undo} />
         <DockButton className="mobile-editor-redo" label="Redo" icon="fa-rotate-right" dimmed={!canRedo} onTap={redo} />
         <DockButton className="mobile-editor-cut" label="Cut" icon="fa-scissors" dimmed={!hasSelection} onTap={() => { void cut() }} />

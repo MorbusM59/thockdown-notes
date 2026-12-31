@@ -69,6 +69,8 @@ const unread = (id: string, title = ''): OpenNote => ({ id, title, status: 'load
 export interface NotesState {
   /** The notes the filter lets through, or those in the trash; null until they were first read. */
   notes: readonly ListedNote[] | null
+  /** Whether a filter chose `notes`: they are read after it is typed. */
+  notesFiltered: boolean
   filter: string
   inTrash: boolean
   library: NoteLibrary
@@ -177,6 +179,7 @@ function storedKeyboards(): KeyboardPresets {
 
 let state: NotesState = {
   notes: null,
+  notesFiltered: false,
   filter: '',
   inTrash: false,
   library,
@@ -684,8 +687,9 @@ function refreshList(): void {
   }
   lists += 1
   const ticket = lists
+  const notesFiltered = state.filter !== ''
   notesDatabase.list(state.filter, state.inTrash).then(
-    (notes) => { if (ticket === lists) publish({ notes }) },
+    (notes) => { if (ticket === lists) publish({ notes, notesFiltered }) },
     (error: unknown) => {
       reportActionFailure('Notes not listed', error)
       if (ticket === lists) publish({ notice: 'The notes could not be read. Close the app and open it again.' })

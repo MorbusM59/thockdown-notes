@@ -29,16 +29,8 @@ const BUTTON = 'btn-icon options-chip options-loadout-btn song-tags-btn'
 /** The field a new tag is typed in, in the plus's place: Enter adds it, Escape or leaving it drops it. */
 function NewTagField({ onAdd, onClose }: { onAdd: (name: string) => void; onClose: () => void }) {
   const input = useRef<HTMLInputElement | null>(null)
-  useEffect(() => {
-    input.current?.focus()
-    // A press never moves the keyboard (focusOwnership.ts), so a press elsewhere leaves the field here.
-    const onPress = (event: PointerEvent) => {
-      const field = input.current
-      if (field && event.target instanceof Node && !field.contains(event.target)) field.blur()
-    }
-    window.addEventListener('pointerdown', onPress, true)
-    return () => window.removeEventListener('pointerdown', onPress, true)
-  }, [])
+  // A press elsewhere leaves it (entryFieldOutsidePress.ts).
+  useEffect(() => { input.current?.focus() }, [])
   return (
     <input
       ref={input}

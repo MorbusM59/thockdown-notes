@@ -12,6 +12,8 @@ import { installHoverTracking } from '@thockdown/interaction/hoverTracking'
 import { installPressTracking } from '@thockdown/interaction/pressTracking'
 import { installTexturePorts } from '@thockdown/look/textures/textureStore'
 import { phoneTextureCache } from './textureCache'
+import { installConnectedKeyboard } from './connectedKeyboard'
+import { installTypedField } from './typedField'
 import { installAudioRoute } from './audioRoute'
 import { installNativeNotes } from './nativeNotes'
 import { installWebLinkOpener } from '@thockdown/notes/reader/webLinks'
@@ -32,6 +34,9 @@ import './mobile.css'
 // (focusOwnership.ts) -- without it every tapped button kept focus. A name
 // being typed is therefore left by a press outside it (entryFieldOutsidePress.ts).
 installPressTracking()
+// Before what leaves a field on a press: it has to know of the press by then.
+installTypedField()
+installConnectedKeyboard()
 installEntryFieldOutsidePress()
 installUncaughtFailureLog()
 installHoverTracking()

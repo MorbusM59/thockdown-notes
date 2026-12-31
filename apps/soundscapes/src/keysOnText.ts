@@ -13,8 +13,9 @@ import type { EditorFont } from '@thockdown/notes/editor/editorFont'
 import type { EditorHost } from '@thockdown/notes/editor/editorHost'
 import { resolveEditorFontFamily, resolveEditorRuntimeMetrics } from '@thockdown/notes/editor/EditorTypography'
 import { pressKey } from '@thockdown/notes/editor/keyInput'
-import { takeComposedCharacters } from './composedCharacters'
+import { takeComposedCharacters } from './connectedKeyboard'
 import { installEditorText } from './editorActions'
+import { typeLetterInField } from './typedField'
 
 export const KEYS_HOST: EditorHost = { input: 'keys' }
 
@@ -65,7 +66,9 @@ export function useKeysOnText(paneRef: RefObject<HTMLElement | null>, adapterRef
 
   useEffect(() => takeComposedCharacters((characters) => {
     const text = readTextElement()
-    if (text && document.activeElement === text) for (const character of characters) pressKey(text, character)
+    // A field over it, as a preset's name is over the typing strip.
+    if (document.activeElement !== text) for (const character of characters) typeLetterInField(character)?.release()
+    else if (text) for (const character of characters) pressKey(text, character)
   }), [readTextElement])
 
   // What the dock's editing buttons work on.

@@ -4,7 +4,7 @@ import type { KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerE
 
 import { HOLD_GRACE_PX } from '@thockdown/interaction/holdTiming'
 import { NumberField } from '@thockdown/interaction/NumberField'
-import { isNumberKeysPress } from '@thockdown/interaction/numberKeysRegister'
+import { isOnScreenKeysPress } from '@thockdown/interaction/onScreenKeys'
 
 import {
   curvePath,
@@ -113,7 +113,7 @@ export function CurveEditor(props: CurveEditorProps) {
     if (active === null) return
     const onPointerDown = (event: PointerEvent) => {
       if (event.target instanceof Node && editorRef.current?.contains(event.target)) return
-      if (isNumberKeysPress(event.target)) return
+      if (isOnScreenKeysPress(event.target)) return
       setSelected(null)
     }
     window.addEventListener('pointerdown', onPointerDown, true)

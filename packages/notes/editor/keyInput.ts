@@ -75,7 +75,7 @@ export const keyInput: Extension = [
   Prec.lowest(typing((event) => !event.altKey)),
 ]
 
-/** Presses `key` on the text `target`, for a keyboard that is not one of the browser's, or a button that is a key's twin. */
-export function pressKey(target: HTMLElement, key: string, modifiers: Pick<KeyboardEventInit, 'ctrlKey' | 'shiftKey'> = {}): void {
-  target.dispatchEvent(new KeyboardEvent('keydown', { key, ...modifiers, bubbles: true, cancelable: true }))
+/** Presses `key` on the text `target`, for a keyboard that is not one of the browser's, or a button that is a key's twin. False where the key was taken: its own effect is not wanted then. */
+export function pressKey(target: HTMLElement, key: string, modifiers: Pick<KeyboardEventInit, 'ctrlKey' | 'shiftKey'> = {}): boolean {
+  return target.dispatchEvent(new KeyboardEvent('keydown', { key, ...modifiers, bubbles: true, cancelable: true }))
 }

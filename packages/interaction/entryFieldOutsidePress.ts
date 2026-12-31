@@ -1,4 +1,4 @@
-import { isNumberKeysPress } from './numberKeysRegister'
+import { isOnScreenKeysPress } from './onScreenKeys'
 
 /**
  * An ENTRY LIST's field (an `<input>` with `.options-curve-cell`: a curve
@@ -12,15 +12,15 @@ import { isNumberKeysPress } from './numberKeysRegister'
  * elsewhere left the field holding the keyboard: a name being typed was then
  * saved to whichever entry the reader pressed next. Blurring it runs the
  * field's own `onBlur`, which is where each one commits, before the control
- * pressed acts. The number keys (numberKeysRegister.ts) are part of the field they type
- * into, not outside it. Both apps install it.
+ * pressed acts. Keys on screen are part of the field they
+ * type into, not outside it (onScreenKeys.ts). Both apps install it.
  */
 export function installEntryFieldOutsidePress(): void {
   window.addEventListener('pointerdown', (event) => {
     const field = document.activeElement
     if (!(field instanceof HTMLInputElement) || !field.classList.contains('options-curve-cell')) return
     if (event.target instanceof Node && field.contains(event.target)) return
-    if (isNumberKeysPress(event.target)) return
+    if (isOnScreenKeysPress(event.target)) return
     field.blur()
   }, { capture: true })
 }
