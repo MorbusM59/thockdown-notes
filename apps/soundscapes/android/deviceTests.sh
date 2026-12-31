@@ -103,5 +103,5 @@ adb shell pm clear "$APP"
 adb shell bmgr restore 1 "$APP"
 there=$(adb shell "run-as $APP sh -c 'ls files files/notes 2>/dev/null; true'")
 echo "$there"
-grep -q '^cloud-test\r\?$' <<<"$there"
-! grep -q 'cloud-test.db' <<<"$there" || exit 1
+grep -qx 'cloud-test' <<<"$there"
+if grep -q 'cloud-test.db' <<<"$there"; then exit 1; fi
