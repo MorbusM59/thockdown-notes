@@ -50,10 +50,14 @@ async function open() {
     const pages = await fetch(`http://127.0.0.1:${PORT}/json`).then((answer) => answer.json()).catch(() => [])
     const target = pages.find((candidate) => candidate.type === 'page')
     if (!target) continue
-    const page = await connect(target.webSocketDebuggerUrl)
-    await page.until(`document.querySelector('[role=tab][aria-label="Notes"]')`, 20000)
-    await wait(500)
-    return page
+    // A page just made may give way to another while the app starts.
+    const page = await connect(target.webSocketDebuggerUrl).then(async (candidate) => {
+      await candidate.until(`document.querySelector('[role=tab][aria-label="Notes"]')`, 20000)
+      await wait(500)
+      await candidate.run('0')
+      return candidate
+    }).catch((error) => { console.log(`      ${error.message}, tried again`) })
+    if (page) return page
   }
   throw new Error('The app did not come up')
 }
@@ -317,6 +321,7 @@ try {
   failed += 1
   console.error(error)
   console.log(`      The phone shows: ${onScreen().filter(({ text }) => text).map(({ text }) => text).join(', ')}`)
+  console.log(onPhone(['logcat', '-d', '-t', '400', 'ActivityManager:I', 'AndroidRuntime:E', 'chromium:W', 'DEBUG:I', 'WindowManager:I', '*:S'], { mayFail: true }))
 } finally {
   onPhone(['forward', '--remove', `tcp:${PORT}`], { mayFail: true })
   onPhone(['uninstall', APP], { mayFail: true })
