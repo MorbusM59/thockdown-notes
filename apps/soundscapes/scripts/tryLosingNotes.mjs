@@ -224,6 +224,12 @@ function stepThroughPicker(wanted) {
     ?? nodes.find((node) => isRow(node) && node.text === wanted)
     ?? nodes.find((node) => isRow(node) && node.text === 'ThockdownTrial')
     ?? nodes.find((node) => isRow(node) && node.text === 'Documents')
+  const [, width, height] = (/(\d+)x(\d+)\s*$/.exec(onPhone(['shell', 'wm', 'size'])) ?? []).map(Number)
+  // A row half under the screen's edge lies under Android's own buttons too: the list is scrolled first.
+  if (next ? isRow(next) && next.y > height * 0.88 : nodes.some(isRow)) {
+    onPhone(['shell', 'input', 'swipe', ...[width / 2, height * 0.7, width / 2, height * 0.4, 400].map((value) => String(Math.round(value)))])
+    return { pressed: 'the list', nodes }
+  }
   if (!next) return { pressed: null, nodes }
   onPhone(['shell', 'input', 'tap', String(Math.round(next.x)), String(Math.round(next.y))])
   return { pressed: next.text, nodes }
