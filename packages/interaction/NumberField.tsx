@@ -122,6 +122,9 @@ export function NumberField({ ariaLabel, description, display, raw, signed, read
         onSelect()
         enter()
       }}
+      // mouse-default: focus suppression. A tap that only explains the field
+      // must not put a text cursor in it; `enter` gives it the focus.
+      onMouseDown={(event) => { if (hasKeys && !entered) event.preventDefault() }}
       onClick={() => {
         if (!hasKeys || entered) return
         onSelect()

@@ -272,6 +272,11 @@
   column-gap:     var(--spacing-small);
 }
 
+/* A key is narrower than it is tall, and Backspace's glyph wider than its em. */
+.soundkeeper-dock-bar .number-keys .fa-solid {
+  font-size: 0.7em;
+}
+
 /* The audio outputs (OutputPicker.tsx), the dashboard's page: six columns
    of the panel's cells, the outputs' rows placed by the component; the
    name is a text button whose name wraps onto a second line before it is
