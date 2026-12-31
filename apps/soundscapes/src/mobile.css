@@ -119,6 +119,49 @@ body {
   aspect-ratio: auto;
 }
 
+/* A section row's factory presets, over as many cells as there are of them. */
+.mobile-app-shell .sidebar-section-row > .options-loadout-grid > .button-group {
+  aspect-ratio: auto;
+}
+
+/* A PRESET BAR (the Keyboard and Layouts tabs): the same row in a section row's
+   frame, above the keys or in the dock's place: its buttons as low as that row's,
+   the name over what the mark and the actions leave. */
+.sidebar-section-row > .options-dock-rows {
+  flex: 1 1 auto;
+}
+
+.mobile-app-shell .sidebar-section-row .preset-dock-row {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-auto-rows:        var(--section-row-height);
+}
+
+.mobile-app-shell .sidebar-section-row .preset-dock-row > * {
+  aspect-ratio: auto;
+}
+
+.mobile-app-shell .sidebar-section-row .preset-dock-row > .options-curve-display.options-dock-entry-name {
+  display:       block;
+  grid-column:   span 3;
+  line-height:   calc(var(--section-row-height) - 2px);
+  overflow-wrap: normal;
+  white-space:   nowrap;
+}
+
+.mobile-app-shell .sidebar-section-row .preset-dock-row.is-only-named > .options-dock-entry-name {
+  grid-column: span 5;
+}
+
+.mobile-app-shell .sidebar-section-row .preset-dock-row.is-only-named > .options-dock-entry-icon {
+  display: flex;
+  padding: 0;
+}
+
+.mobile-app-shell .sidebar-section-row .preset-dock-row > .options-dock-entry-icon,
+.mobile-app-shell .sidebar-section-row .preset-dock-row > .options-curve-cell > .fa-solid {
+  font-size: var(--section-row-glyph);
+}
+
 /* A schedule entry docks its name over four cells, then delete and help. */
 .mobile-app-shell .preset-dock-row.soundkeeper-schedule-dock-row > .options-dock-entry-name {
   grid-column: span 4;

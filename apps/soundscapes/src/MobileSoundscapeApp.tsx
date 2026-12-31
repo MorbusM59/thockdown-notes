@@ -90,6 +90,7 @@ import { lookTextureRequests, useLookTextures } from '@thockdown/look/textures/u
 import { InfoDock, DockInfoButton } from '@thockdown/visualizer/soundkeeper/InfoDock'
 import { DashboardHelp, OptionsHelp } from './DashboardHelp'
 import { KeyboardDock } from './thumbKeyboard/KeyboardDock'
+import { FactoryKeyboards } from './thumbKeyboard/KeyboardPresetBars'
 import { KeyboardSettings } from './thumbKeyboard/KeyboardSettings'
 import { NotesList, NotesListDock } from './NotesList'
 import { DocumentVersions, EditorDock, LibraryDock, LibraryList, NoteContents, NotesHelp, ReaderDock, type NoteDockProps } from './NotesTab'
@@ -127,7 +128,7 @@ import { SidebarFrame } from '@thockdown/interaction/SidebarFrame'
 import { MusicLibraryDock, MusicLibraryPanel, MusicSetIconPicker } from '@thockdown/visualizer/library/MusicLibraryPanel'
 import { closeIconPick, isPickingIconFor, readIconPick, setIconPickQuery, subscribeIconPick, toggleIconPick } from '@thockdown/interaction/iconPicker/iconPick'
 import { DEFAULT_MUSIC_SET_LIST_GROUPING, type MusicSetListGrouping } from '@thockdown/visualizer/shared/musicSetList'
-import { LayoutsPage, MobileSectionRow, MobileTabSelector, OptionsPage } from './MobileTabs'
+import { FactoryLayouts, LayoutBar, MobileSectionRow, MobileTabSelector, OptionsPage } from './MobileTabs'
 import type { FontControlsProps } from '@thockdown/interaction/FontControls'
 import { resolveUiFontFamily, UI_FONT_OPTIONS, type UiFontKey } from '@thockdown/look/uiTypography'
 import { FRAME_TURNS, frameTurnClass, setFrameTurn, type FrameTurn } from '@thockdown/interaction/screenFrame'
@@ -302,6 +303,8 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
   // options what a hold does there; elsewhere it explains the control touched.
   const dashboardHelp = tab === 'dashboard' && infoOpen
   const optionsHelp = tab === 'options' && infoOpen
+  // The dock of these is their preset bar, which has no info to close.
+  const presetTab = tab === 'layouts' || tab === 'keyboard'
   // NOTES AND THE LIBRARY (NotesTab.tsx): the list of each, or the note open
   // from it, in the Reader's own frame or the Editor's. The Library's folders,
   // and a file open from it, are read again whenever it comes to be seen:
@@ -948,22 +951,20 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
   const stageFace = <PresetMark preset={activeStagePreset} />
   const layoutFace = <span className={PRESET_ICONS[look.mode][look.preset[look.mode]]} aria-hidden="true" />
   const otherMode = look.mode === 'light' ? 'dark' : 'light'
-  const layoutChoices: DockChoice[] = [
-    {
-      id: 'mode',
-      label: `Switch to the ${otherMode} layouts`,
-      active: false,
-      face: <span className={`fa-solid ${otherMode === 'light' ? 'fa-sun' : 'fa-moon'}`} aria-hidden="true" />,
-      onPick: () => switchLook({ mode: otherMode, preset: look.preset }),
-    },
-    ...PRESET_ICONS[look.mode].map((icon, index): DockChoice => ({
-      id: `${look.mode}-${index}`,
-      label: PRESET_NAMES[look.mode][index]!,
-      active: look.preset[look.mode] === index,
-      face: <span className={icon} aria-hidden="true" />,
-      onPick: () => switchLook({ mode: look.mode, preset: { ...look.preset, [look.mode]: index } }),
-    })),
-  ]
+  const modeSwitch: DockChoice = {
+    id: 'mode',
+    label: `Switch to the ${otherMode} layouts`,
+    active: false,
+    face: <span className={`fa-solid ${otherMode === 'light' ? 'fa-sun' : 'fa-moon'}`} aria-hidden="true" />,
+    onPick: () => switchLook({ mode: otherMode, preset: look.preset }),
+  }
+  const looks = PRESET_ICONS[look.mode].map((icon, index): DockChoice => ({
+    id: `${look.mode}-${index}`,
+    label: PRESET_NAMES[look.mode][index]!,
+    active: look.preset[look.mode] === index,
+    face: <span className={icon} aria-hidden="true" />,
+    onPick: () => switchLook({ mode: look.mode, preset: { ...look.preset, [look.mode]: index } }),
+  }))
   // The dock's play preset row (Dashboard.tsx): the car's presets, and what their faces name.
   const playPresetRow: PlayPresetRow = { port: phonePlayPresets, stages: stagePresets, soundscapes: presets }
   const stageChoices: DockChoice[] = stagePresets
@@ -1105,7 +1106,7 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
                         covered: display.visualizer,
                         layoutFace,
                         layoutLabel: `Layout ${PRESET_NAMES[look.mode][look.preset[look.mode]]}: tap to choose`,
-                        layoutChoices: layoutChoices,
+                        layoutChoices: [modeSwitch, ...looks],
                         stageFace,
                         stageLabel: `Soundstage ${activeStagePreset.name}: tap to choose, hold to edit`,
                         onStagesEdit: () => selectTab('soundstages'),
@@ -1136,10 +1137,11 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
                     />
                   )
                   : notesShown ? (openedNote === null ? inLibrary ? <LibraryDock info={infoOpen} onInfo={toggleInfo} /> : <NotesListDock info={infoOpen} onInfo={toggleInfo} onNewNote={() => selectTab('editor')} />
-                    : typing ? <KeyboardDock shown={!display.visualizer} inSettings={false} onSettingsToggle={() => { selectTab('keyboard'); setSettingsFromNote(true) }} />
+                    : typing ? <KeyboardDock shown={!display.visualizer} onSettings={() => { selectTab('keyboard'); setSettingsFromNote(true) }} />
                     : noteTab === 'editor' && !speedReading ? <EditorDock {...noteDock} formatsOpen={formatsOpen} onFormatsToggle={() => { setReaderFontOpen(false); setFormatsOpen(!formatsOpen) }} />
                     : <ReaderDock {...noteDock} mode={noteTab ?? 'notes'} onModeSwitch={switchMode} onNoteOpened={() => selectTab('editor')} fullScreen={wantsReaderFull} onFullScreenToggle={toggleReaderFull} />)
-                  : tab === 'keyboard' ? <KeyboardDock shown={!display.visualizer} inSettings onSettingsToggle={openedNote && (() => selectTab('editor'))} />
+                  : tab === 'keyboard' ? <KeyboardDock shown={!display.visualizer} onSettings={null} />
+                  : tab === 'layouts' ? <LayoutBar look={looks[look.preset[look.mode]]!} />
                   : tab === 'visualizer' ? <PresetDock kind={VISUALIZER_PRESET_KIND} list={visualizerState.presets} onChange={setVisualizerPresets} pickKind="visualizer" resetTo={NEUTRAL_VISUALIZER_PRESET} trailing={<DockInfoButton active={false} onToggle={toggleInfo} />} />
                   : null
   }
@@ -1151,7 +1153,7 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
   // dock replaces the dock, except where the page is the help itself.
   const dock = (
     <div className="sidebar-plain-dock">
-      <CountdownDock countdown={countdown} covered={display.visualizer} render={(timeLeftMs) => infoOpen && !dashboardHelp && !optionsHelp && !notesHelp ? <InfoDock target={infoTarget} onClose={toggleInfo} /> : renderDock(timeLeftMs) ?? <DockInfoRow active={infoOpen} onToggle={toggleInfo} />} />
+      <CountdownDock countdown={countdown} covered={display.visualizer} render={(timeLeftMs) => infoOpen && !presetTab && !dashboardHelp && !optionsHelp && !notesHelp ? <InfoDock target={infoTarget} onClose={toggleInfo} /> : renderDock(timeLeftMs) ?? <DockInfoRow active={infoOpen} onToggle={toggleInfo} />} />
     </div>
   )
 
@@ -1186,7 +1188,7 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
             </Suspense>}
             <div className={`mobile-soundscape-shell notes-sidebar${display.reader && readNote ? ` is-reader-full${readerDockShown ? ' is-dock-shown' : ''}` : ''}`} style={questOpen ? { display: 'none' } : undefined}>
               <MobileTabSelector tab={tab} onChange={selectTab} onVisualizer={() => setVisualizerOpen(true)} />
-              <MobileSectionRow tab={tab} onChange={selectTab} />
+              <MobileSectionRow tab={tab} onChange={selectTab}>{tab === 'layouts' ? <FactoryLayouts looks={looks} modeSwitch={modeSwitch} /> : tab === 'keyboard' ? <FactoryKeyboards /> : null}</MobileSectionRow>
               {shownNote ? (
                 <Suspense fallback={<SidebarFrame panelMode={false} dock={dock}>{null}</SidebarFrame>}>
                   {noteTab === 'editor'
@@ -1202,7 +1204,6 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
               <div className="options-content sidebar-options-content mobile-tab-content">
                 {dashboardHelp ? <DashboardHelp layoutFace={layoutFace} stageFace={stageFace} playMode={playMode} /> : null}
                 {noteTab ? (notesHelp ? <NotesHelp mode={inLibrary ? 'library' : noteTab} /> : versionsOpen ? <DocumentVersions onPick={() => setVersionsOpen(false)} onRestored={() => selectTab('editor')} /> : contentsOpen ? <NoteContents onPick={() => setContentsOpen(false)} /> : inLibrary ? <LibraryList scrollerRef={pageScrollerRef} onOpen={openFromList} /> : <NotesList scrollerRef={pageScrollerRef} onOpen={openFromList} />) : null}
-                {tab === 'layouts' ? <LayoutsPage choices={layoutChoices} /> : null}
                 {tab === 'keyboard' ? <KeyboardSettings /> : null}
                 {tab === 'options' ? (optionsHelp ? <OptionsHelp /> : <OptionsPage uiFont={uiFontControls} importExport={importExportCells} />) : null}
                 {tab === 'dashboard' && !infoOpen && !editingTags && dashboardPage === 'songs' ? (

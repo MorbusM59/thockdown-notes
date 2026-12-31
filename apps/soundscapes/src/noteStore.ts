@@ -42,11 +42,9 @@ import { readLibraryFolder, retryBackup, takeLibraryFolder } from './libraryFold
 import { isOwnFile, unsavedTextOf } from './oldNotes'
 import { loadTab } from './mobileTabList'
 import { readStored, writeStored } from './storedText'
-import { sanitizeKeystrokeSoundPreferences, type KeystrokeSoundPreferences } from '@thockdown/keystrokes/keystrokeSounds'
-import { sanitizeHaptics, type HapticSettings } from './haptics'
+import { activePreset, editActivePreset } from '@thockdown/interaction/presetList'
 import { sanitizePickedAccents, type PickedAccents } from './thumbKeyboard/keyboardKeys'
-import { sanitizeTapMarks, type TapMarkSettings } from './thumbKeyboard/tapMarks'
-import { sanitizeKeyboardShape, type KeyboardShape } from './thumbKeyboard/keyboardShape'
+import { KEYBOARD_KIND, keyboardPresetsFrom, sanitizeKeyboardPresets, type KeyboardPresets, type KeyboardSettings } from './thumbKeyboard/keyboardPresets'
 
 export interface OpenNote {
   id: string
@@ -92,21 +90,14 @@ export interface NotesState {
   speedRowWidth: number
   /** How many boxes there is room for in that row, as the Editor last measured it. */
   speedRowRoom: number
-  /** Whether the Editor's dock is the thumb keyboard rather than its buttons, and the keyboard's shape. */
+  /** Whether the Editor's dock is the thumb keyboard rather than its buttons, and what the keyboard is set to: its presets (`readKeyboard` is the active one's), and whether its sounds are muted. */
   keyboardShown: boolean
-  keyboardShape: KeyboardShape
-  /** Whether the letters turn with their keys. */
-  slantedLetters: boolean
+  keyboards: KeyboardPresets
+  keystrokesMuted: boolean
   /** Whether the keyboard draws how near its keys a touch must be, while that is being set. */
   keyTouchShown: boolean
-  /** How the keyboard marks where a thumb landed. */
-  tapMarks: TapMarkSettings
   /** The accented letter last picked on each letter's key. */
   pickedAccents: PickedAccents
-  /** What its keys sound like, whether they are muted, and what they feel like. */
-  keystrokeSounds: KeystrokeSoundPreferences
-  keystrokesMuted: boolean
-  haptics: HapticSettings
   /** The picked folders being read for the first time. */
   reading: readonly string[]
   /** The Library's group unfolded in its list, which its dock acts on (`NoteGroup.key`). */
@@ -123,13 +114,9 @@ const OPEN_KEYS: Record<Shelf, string> = { notes: 'thockdown:open-note', library
 const FONT_KEY = 'thockdown:reader-font'
 const EDITOR_FONT_KEY = 'thockdown:editor-font'
 const KEYBOARD_SHOWN_KEY = 'thockdown:keyboard-shown'
-const KEYBOARD_SHAPE_KEY = 'thockdown:keyboard-shape'
-const KEYSTROKE_SOUNDS_KEY = 'thockdown:keystroke-sounds'
+const KEYBOARDS_KEY = 'thockdown:keyboards'
 const KEYSTROKES_MUTED_KEY = 'thockdown:keystrokes-muted'
-const SLANTED_LETTERS_KEY = 'thockdown:keyboard-slanted-letters'
-const TAP_MARKS_KEY = 'thockdown:keyboard-tap-marks'
 const PICKED_ACCENTS_KEY = 'thockdown:keyboard-accents'
-const HAPTICS_KEY = 'thockdown:haptics'
 const PAGED_KEY = 'thockdown:reader-paged'
 const SPEED_READING_KEY = 'thockdown:speed-reading'
 
@@ -175,6 +162,19 @@ const libraryGroupAtStart = (): string | null => {
   return (views.library && findNote(groups, views.library.id)?.group.key) ?? (groups.length === 1 ? groups[0].key : null)
 }
 
+/** The keyboard's presets; before there were any, what its parts were set to, each under a key of its own. */
+function storedKeyboards(): KeyboardPresets {
+  const stored = load(KEYBOARDS_KEY)
+  if (stored !== null) return sanitizeKeyboardPresets(stored)
+  return keyboardPresetsFrom({
+    sounds: load('thockdown:keystroke-sounds'),
+    shape: load('thockdown:keyboard-shape'),
+    slantedLetters: load('thockdown:keyboard-slanted-letters'),
+    tapMarks: load('thockdown:keyboard-tap-marks'),
+    haptics: load('thockdown:haptics'),
+  })
+}
+
 let state: NotesState = {
   notes: null,
   filter: '',
@@ -193,14 +193,10 @@ let state: NotesState = {
   speedRowWidth: getSpeedReadingSettings().rowWidth,
   speedRowRoom: Number.POSITIVE_INFINITY,
   keyboardShown: load(KEYBOARD_SHOWN_KEY) === true,
-  keyboardShape: sanitizeKeyboardShape(load(KEYBOARD_SHAPE_KEY)),
-  slantedLetters: load(SLANTED_LETTERS_KEY) !== false,
-  keyTouchShown: false,
-  tapMarks: sanitizeTapMarks(load(TAP_MARKS_KEY)),
-  pickedAccents: sanitizePickedAccents(load(PICKED_ACCENTS_KEY)),
-  keystrokeSounds: sanitizeKeystrokeSoundPreferences(load(KEYSTROKE_SOUNDS_KEY)),
+  keyboards: storedKeyboards(),
   keystrokesMuted: load(KEYSTROKES_MUTED_KEY) === true,
-  haptics: sanitizeHaptics(load(HAPTICS_KEY)),
+  keyTouchShown: false,
+  pickedAccents: sanitizePickedAccents(load(PICKED_ACCENTS_KEY)),
   reading: [],
   notice: null,
   openVersion: null,
@@ -216,13 +212,9 @@ function publish(change: Partial<NotesState>): void {
   if (state.font !== before.font) store(FONT_KEY, state.font)
   if (state.editorFont !== before.editorFont) store(EDITOR_FONT_KEY, state.editorFont)
   if (state.keyboardShown !== before.keyboardShown) store(KEYBOARD_SHOWN_KEY, state.keyboardShown)
-  if (state.keyboardShape !== before.keyboardShape) store(KEYBOARD_SHAPE_KEY, state.keyboardShape)
-  if (state.slantedLetters !== before.slantedLetters) store(SLANTED_LETTERS_KEY, state.slantedLetters)
-  if (state.tapMarks !== before.tapMarks) store(TAP_MARKS_KEY, state.tapMarks)
+  if (state.keyboards !== before.keyboards) store(KEYBOARDS_KEY, state.keyboards)
   if (state.pickedAccents !== before.pickedAccents) store(PICKED_ACCENTS_KEY, state.pickedAccents)
-  if (state.keystrokeSounds !== before.keystrokeSounds) store(KEYSTROKE_SOUNDS_KEY, state.keystrokeSounds)
   if (state.keystrokesMuted !== before.keystrokesMuted) store(KEYSTROKES_MUTED_KEY, state.keystrokesMuted)
-  if (state.haptics !== before.haptics) store(HAPTICS_KEY, state.haptics)
   if (state.paged !== before.paged) store(PAGED_KEY, state.paged)
   for (const listener of listeners) listener()
 }
@@ -238,6 +230,7 @@ function subscribeNotes(listener: () => void): () => void {
 }
 
 export const useNotes = (): NotesState => useSyncExternalStore(subscribeNotes, readNotes)
+export const useKeyboard = (): KeyboardSettings => useSyncExternalStore(subscribeNotes, readKeyboard)
 
 /** The Library's list as shown (`noteGroups`), worked out again only when it changed. */
 export function useLibraryGroups() {
@@ -1138,13 +1131,16 @@ export const setReaderFont = (change: Partial<ReaderFont>): void => publish({ fo
 
 export const setEditorFont = (change: Partial<EditorFont>): void => publish({ editorFont: { ...state.editorFont, ...change } })
 export const setKeyboardShown = (keyboardShown: boolean): void => publish({ keyboardShown })
-export const setKeyboardShape = (change: Partial<KeyboardShape>): void => publish({ keyboardShape: { ...state.keyboardShape, ...change } })
-export const setKeystrokeSounds = (keystrokeSounds: KeystrokeSoundPreferences): void => publish({ keystrokeSounds })
-export const setSlantedLetters = (slantedLetters: boolean): void => publish({ slantedLetters })
-export const setTapMarks = (change: Partial<TapMarkSettings>): void => publish({ tapMarks: { ...state.tapMarks, ...change } })
+export const setKeyboards = (keyboards: KeyboardPresets): void => publish({ keyboards })
+/** What the thumb keyboard is set to: the active preset's settings. */
+export const readKeyboard = (): KeyboardSettings => activePreset(KEYBOARD_KIND, state.keyboards).settings
+/** An edit of them, written into that preset. */
+export function editKeyboard(change: (now: KeyboardSettings) => Partial<KeyboardSettings>): void {
+  const now = readKeyboard()
+  setKeyboards(editActivePreset(KEYBOARD_KIND, state.keyboards, { ...now, ...change(now) }))
+}
 export const pickAccent = (letter: string, accent: string): void => {
   if (state.pickedAccents[letter] !== accent) publish({ pickedAccents: { ...state.pickedAccents, [letter]: accent } })
 }
 export const setKeyTouchShown = (keyTouchShown: boolean): void => publish({ keyTouchShown })
 export const setKeystrokesMuted = (keystrokesMuted: boolean): void => publish({ keystrokesMuted })
-export const setHaptics = (change: Partial<HapticSettings>): void => publish({ haptics: { ...state.haptics, ...change } })

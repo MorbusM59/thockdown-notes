@@ -351,7 +351,11 @@ it. A primary tab without sections has a blank row.
 - **Library**, for reading: a list and an open file of its own, always in the
   Reader, never changed from there.
 - **Layouts**, over **Keyboard**: the thumb keyboard's settings, with the keyboard
-  and a strip to type in, whether a note is open or not.
+  and a strip to type in, whether a note is open or not. Both have the desktop's
+  FACTORY PRESETS in the section row, with its light and dark switch or its mute at the
+  end, and a PRESET BAR below the content, in the same frame: what the desktop docks
+  there, the active preset's icon, name, reset and restore or trash. Nothing of a layout
+  can be changed on the phone yet, so its bar only names it and its page is empty.
 - **Options**: UI font, the library folder with the notes' backup, import and export, debugging, about.
 
 The back gesture undoes one step at a time and leaves the app from the Dashboard alone.
@@ -493,8 +497,12 @@ music's: Android keeps at most 512 for an app, and a folder counts as one.
   A dock that grows brings a caret it
   would cover up above it (`MobileEditor.tsx`).
 - ITS SETTINGS are the Keyboard tab, with the keyboard under them and a strip
-  to type in above it. The keyboard's own row leads there and back to the note,
-  which is found as it was left (`KeyboardSettings.tsx`, shown by `MobileSoundscapeApp.tsx`). A page to be
+  to type in above it. They are PRESETS (`keyboardPresets.ts`), each the whole of them:
+  sound, shape, letters, tap marks and haptics; only the mute is apart. The factory ones are the desktop's
+  keystroke sounds on the keyboard as it ships. What was set before there were
+  presets became part of every one (`keyboardPresetsFrom`). `readKeyboard` and
+  `editKeyboard` in `noteStore.ts` are the active one's. The keyboard's own row leads
+  there, the back gesture or the Notes tab back to the note, which is found as it was left (`KeyboardSettings.tsx`, shown by `MobileSoundscapeApp.tsx`). A page to be
   tried by typing puts the TYPING STRIP (`TypingStrip.tsx`) into its dock above
   the keyboard: the Editor's own editor over a text that starts empty and is
   kept nowhere. The note's editor is taken down meanwhile, so its place is made

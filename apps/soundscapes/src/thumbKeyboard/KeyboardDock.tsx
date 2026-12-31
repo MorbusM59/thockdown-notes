@@ -3,15 +3,16 @@
  * EditorDock): a row of buttons, and the thumb keyboard over the whole width, typing into the note
  * by the door a connected keyboard uses (editorActions.ts's `typeKey`), and
  * in the Keyboard tab, under its settings (KeyboardSettings.tsx), into the
- * typing strip.
+ * typing strip, with the active preset's bar in the buttons' place.
  */
 import { paste, readTextOnScreen, typeKey, typeLetter, undo, useEditorActions } from '../editorActions'
 import { NotesNotice } from '../noteDock'
 import { hapticTap } from '../haptics'
-import { pickAccent, readNotes, setKeyboardShown, useNotes } from '../noteStore'
+import { pickAccent, readKeyboard, setKeyboardShown, useKeyboard, useNotes } from '../noteStore'
 import { TypingStrip } from '../TypingStrip'
 import { pressFeedback, useKeyFeedback } from './keyFeedback'
 import { KeyboardButtonRow } from './KeyboardButtonRow'
+import { KeyboardPresetBar } from './KeyboardPresetBars'
 import { ThumbKeyboard, type KeyPress, type TypedKey } from './ThumbKeyboard'
 
 const press = (pressed: KeyPress): TypedKey | null => {
@@ -34,7 +35,7 @@ const press = (pressed: KeyPress): TypedKey | null => {
     ...letter,
     // Felt, since the thumb is on what would show it.
     amend: (to) => {
-      if (letter.amend(to) && to.kind !== 'as typed') hapticTap(readNotes().haptics)
+      if (letter.amend(to) && to.kind !== 'as typed') hapticTap(readKeyboard().haptics)
     },
   }
 }
@@ -42,30 +43,28 @@ const press = (pressed: KeyPress): TypedKey | null => {
 interface KeyboardDockProps {
   /** Whether nothing is drawn over it, as the visualizer is. */
   shown: boolean
-  /** Whether it stands in the Keyboard tab, with the strip to type in, rather than under a note. */
-  inSettings: boolean
-  /** To the Keyboard tab, and from there back to the open note; null with none open. */
-  onSettingsToggle: (() => void) | null
+  /** To the Keyboard tab; null where it stands in it, rather than under a note. */
+  onSettings: (() => void) | null
 }
 
-export function KeyboardDock({ shown, inSettings, onSettingsToggle }: KeyboardDockProps) {
-  const { keyboardShape, slantedLetters, keyTouchShown, tapMarks, pickedAccents } = useNotes()
+export function KeyboardDock({ shown, onSettings }: KeyboardDockProps) {
+  const { keyTouchShown, pickedAccents } = useNotes()
+  const { shape, slantedLetters, tapMarks } = useKeyboard()
   const { canUndo } = useEditorActions()
   const takeKeys = useKeyFeedback(shown)
   return (
     <div className="mobile-keyboard-dock">
       <NotesNotice />
-      {inSettings ? <TypingStrip /> : null}
-      <KeyboardButtonRow
+      {onSettings === null ? <><TypingStrip /><KeyboardPresetBar /></> : <KeyboardButtonRow
         buttons={[
-          inSettings ? null : { label: 'Editing buttons', icon: 'fa-table-cells', onTap: () => setKeyboardShown(false) },
+          { label: 'Editing buttons', icon: 'fa-table-cells', onTap: () => setKeyboardShown(false) },
           { label: 'Undo', icon: 'fa-rotate-left', dimmed: !canUndo, onTap: undo },
           { label: 'Paste', icon: 'fa-paste', onTap: () => { void paste() } },
-          onSettingsToggle && { label: 'Keyboard settings', icon: 'fa-sliders', active: inSettings, onTap: onSettingsToggle },
+          { label: 'Keyboard settings', icon: 'fa-sliders', onTap: onSettings },
         ]}
-      />
+      />}
       <ThumbKeyboard
-        shape={keyboardShape}
+        shape={shape}
         slantedLetters={slantedLetters}
         showsTouch={keyTouchShown}
         tapMarks={tapMarks}

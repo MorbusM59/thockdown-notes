@@ -1,21 +1,24 @@
 /**
- * THE THUMB KEYBOARD'S SETTINGS, the Keyboard tab: its shape, what its keys
- * sound like (the desktop's Keystroke Sounds, from packages/keystrokes) and
- * what they feel like. The keyboard stays below, with a strip to type in
- * (TypingStrip.tsx), to try each change on.
+ * THE THUMB KEYBOARD'S SETTINGS, the Keyboard tab: the reader's own presets,
+ * then what the active one holds: its shape, what its keys sound like (the
+ * desktop's Keystroke Sounds, from packages/keystrokes) and what they feel
+ * like. The keyboard stays below, with a strip to type in (TypingStrip.tsx),
+ * to try each change on; the bars are KeyboardPresetBars.tsx's.
  */
 import { useEffect, useSyncExternalStore } from 'react'
 import { AccordionGroup, AccordionSection } from '@thockdown/interaction/AccordionSection'
 import { CompactScrollbarSlider } from '@thockdown/interaction/CompactScrollbarSlider'
 import { closeIconPick, readIconPick, subscribeIconPick } from '@thockdown/interaction/iconPicker/iconPick'
 import { OptionsSliderRows } from '@thockdown/interaction/OptionsSliderRows'
-import { activePreset, editActivePreset } from '@thockdown/interaction/presetList'
-import { PresetDock, PresetGrid, PresetIconPicker } from '@thockdown/interaction/PresetListControls'
+import { OptionsFixedSection } from '@thockdown/interaction/OptionsFixedSection'
+import { PresetIconPicker } from '@thockdown/interaction/PresetListControls'
 import { KeystrokeChannelOptions } from '@thockdown/keystrokes/KeystrokeChannelOptions'
 import { KeystrokeMixOptions } from '@thockdown/keystrokes/KeystrokeMixOptions'
-import { KEYSTROKE_SOUND_KIND, NEUTRAL_KEYSTROKE_SOUND, type KeystrokeSoundPreferences, type KeystrokeSoundSettings } from '@thockdown/keystrokes/keystrokeSounds'
+import type { KeystrokeSoundSettings } from '@thockdown/keystrokes/keystrokeSounds'
 import { DEFAULT_HAPTICS, HAPTIC_FEELS, hapticTap, type HapticFeel, type HapticSettings } from '../haptics'
-import { setHaptics, setKeyboardShape, setKeyTouchShown, setKeystrokesMuted, setKeystrokeSounds, setSlantedLetters, setTapMarks, useNotes } from '../noteStore'
+import { editKeyboard, setKeyboards, setKeyTouchShown, useKeyboard, useNotes } from '../noteStore'
+import { OwnKeyboards } from './KeyboardPresetBars'
+import { KEYBOARD_KIND } from './keyboardPresets'
 import { KEYBOARD_MEASURES, type KeyboardShape } from './keyboardShape'
 import { TAP_MARK_MEASURES } from './tapMarks'
 
@@ -46,7 +49,7 @@ const showTouch = () => setKeyTouchShown(true)
 const hideTouch = () => setKeyTouchShown(false)
 
 function ShapeSliders() {
-  const { keyboardShape, slantedLetters, tapMarks } = useNotes()
+  const { shape, slantedLetters, tapMarks } = useKeyboard()
   useEffect(() => hideTouch, [])
   return (
     <>
@@ -56,7 +59,7 @@ function ShapeSliders() {
             const { min, max, step, initial, fit } = KEYBOARD_MEASURES[name]
             return (
               <div key={name} className="typography-slider" {...(name === 'touch' ? { onPointerDown: showTouch, onPointerUp: hideTouch, onPointerCancel: hideTouch } : {})}>
-                <CompactScrollbarSlider {...slider} id={`keyboard-${name}`} min={min} max={max} step={step} value={keyboardShape[name]} defaultValue={initial} onCommit={(value) => setKeyboardShape({ [name]: fit(value) })} />
+                <CompactScrollbarSlider {...slider} id={`keyboard-${name}`} min={min} max={max} step={step} value={shape[name]} defaultValue={initial} onCommit={(value) => editKeyboard((now) => ({ shape: { ...now.shape, [name]: fit(value) } }))} />
               </div>
             )
           })}
@@ -67,52 +70,19 @@ function ShapeSliders() {
           const { min, max, step, initial, fit } = TAP_MARK_MEASURES[name]
           return (
             <div key={name} className="typography-slider">
-              <CompactScrollbarSlider {...slider} id={`tap-marks-${name}`} min={min} max={max} step={step} value={tapMarks[name]} defaultValue={initial} onCommit={(value) => setTapMarks({ [name]: fit(value) })} />
+              <CompactScrollbarSlider {...slider} id={`tap-marks-${name}`} min={min} max={max} step={step} value={tapMarks[name]} defaultValue={initial} onCommit={(value) => editKeyboard((now) => ({ tapMarks: { ...now.tapMarks, [name]: fit(value) } }))} />
             </div>
           )
         })}
       </div>
       <div className="options-loadout-grid mobile-named-choices" role="group" aria-label="Letters">
         {([['Slanted letters', 'fa-italic', true], ['Upright letters', 'fa-font', false]] as const).map(([name, icon, slanted]) => (
-          <button key={name} type="button" className={`btn-icon options-chip options-loadout-btn${slantedLetters === slanted ? ' is-active' : ''}`} aria-label={name} aria-pressed={slantedLetters === slanted} onClick={() => setSlantedLetters(slanted)}>
+          <button key={name} type="button" className={`btn-icon options-chip options-loadout-btn${slantedLetters === slanted ? ' is-active' : ''}`} aria-label={name} aria-pressed={slantedLetters === slanted} onClick={() => editKeyboard(() => ({ slantedLetters: slanted }))}>
             <span className={`fa-solid ${icon}`} aria-hidden="true" />
             <span className="mobile-choice-name">{name}</span>
           </button>
         ))}
       </div>
-    </>
-  )
-}
-
-function SoundPresets() {
-  const { keystrokeSounds, keystrokesMuted } = useNotes()
-  const picking = useSyncExternalStore(subscribeIconPick, readIconPick)?.target.kind === 'keystrokeSound'
-  useEffect(() => closeIconPick, [])
-  // Choosing a sound is asking to hear it.
-  const choose = (list: KeystrokeSoundPreferences) => {
-    setKeystrokeSounds(list)
-    setKeystrokesMuted(false)
-  }
-  return (
-    <>
-      <PresetDock kind={KEYSTROKE_SOUND_KIND} list={keystrokeSounds} onChange={setKeystrokeSounds} pickKind="keystrokeSound" resetTo={NEUTRAL_KEYSTROKE_SOUND} trailing={(
-        <button type="button" className={`options-curve-cell options-curve-button${keystrokesMuted ? ' is-active' : ''}`} aria-label="Mute keystroke sounds" aria-pressed={keystrokesMuted} onClick={() => setKeystrokesMuted(true)}>
-          <span className="fa-solid fa-ban" aria-hidden="true" />
-        </button>
-      )} />
-      {picking ? (
-        <PresetIconPicker kind={KEYSTROKE_SOUND_KIND} list={keystrokeSounds} onChange={setKeystrokeSounds} pickKind="keystrokeSound" query="" />
-      ) : (
-        <PresetGrid
-          kind={KEYSTROKE_SOUND_KIND}
-          list={keystrokeSounds}
-          onChange={choose}
-          idPrefix="keys"
-          label="Keystroke sounds"
-          plural="a keystroke sound"
-          showsActive={!keystrokesMuted}
-        />
-      )}
     </>
   )
 }
@@ -124,13 +94,14 @@ const FEEL_LOOK: Record<HapticFeel, { name: string; icon: string }> = {
 }
 
 function HapticOptions() {
-  const { haptics } = useNotes()
+  const { haptics } = useKeyboard()
   // Each change is felt as it is made.
   const change = (to: Partial<HapticSettings>) => {
     // A slider commits with every frame of a drag, most of them on the same step.
     if (to.strength === haptics.strength) return
-    setHaptics(to)
-    hapticTap({ ...haptics, ...to })
+    const next = { ...haptics, ...to }
+    editKeyboard(() => ({ haptics: next }))
+    hapticTap(next)
   }
   return (
     <>
@@ -150,16 +121,24 @@ function HapticOptions() {
 }
 
 export function KeyboardSettings() {
-  const { keystrokeSounds } = useNotes()
-  const sound = activePreset(KEYSTROKE_SOUND_KIND, keystrokeSounds).settings
-  const edit = (change: Partial<KeystrokeSoundSettings>) => setKeystrokeSounds(editActivePreset(KEYSTROKE_SOUND_KIND, keystrokeSounds, { ...sound, ...change }))
+  const { keyboards } = useNotes()
+  const { sound } = useKeyboard()
+  const picking = useSyncExternalStore(subscribeIconPick, readIconPick) !== null
+  useEffect(() => closeIconPick, [])
+  const edit = (change: Partial<KeystrokeSoundSettings>) => editKeyboard((now) => ({ sound: { ...now.sound, ...change } }))
   return (
-    <AccordionGroup>
-      <AccordionSection ariaLabel="Shape" heading="Shape" iconClass="fa-keyboard" defaultOpen><ShapeSliders /></AccordionSection>
-      <AccordionSection ariaLabel="Keystroke Sounds" heading="Keystroke Sounds" iconClass="fa-volume-high" onOpenChange={(open) => { if (!open) closeIconPick() }}><SoundPresets /></AccordionSection>
-      <AccordionSection ariaLabel="Channels" heading="Channels" iconClass="fa-layer-group"><KeystrokeChannelOptions settings={sound} onChange={(channels) => edit({ channels })} /></AccordionSection>
-      <AccordionSection ariaLabel="Mix" heading="Mix" iconClass="fa-sliders"><KeystrokeMixOptions settings={sound} onChange={edit} /></AccordionSection>
-      <AccordionSection ariaLabel="Haptic Feedback" heading="Haptic Feedback" iconClass="fa-hand-pointer"><HapticOptions /></AccordionSection>
-    </AccordionGroup>
+    <>
+      <PresetIconPicker kind={KEYBOARD_KIND} list={keyboards} onChange={setKeyboards} pickKind="keystrokeSound" query="" />
+      {/* Hidden rather than gone while an icon is picked: what was unfolded stays so. */}
+      <div style={{ display: picking ? 'none' : 'contents' }}>
+        <OptionsFixedSection heading="Your Keyboards" iconClass="fa-star"><OwnKeyboards /></OptionsFixedSection>
+        <AccordionGroup>
+          <AccordionSection ariaLabel="Shape" heading="Shape" iconClass="fa-keyboard" defaultOpen><ShapeSliders /></AccordionSection>
+          <AccordionSection ariaLabel="Channels" heading="Channels" iconClass="fa-layer-group"><KeystrokeChannelOptions settings={sound} onChange={(channels) => edit({ channels })} /></AccordionSection>
+          <AccordionSection ariaLabel="Mix" heading="Mix" iconClass="fa-sliders"><KeystrokeMixOptions settings={sound} onChange={edit} /></AccordionSection>
+          <AccordionSection ariaLabel="Haptic Feedback" heading="Haptic Feedback" iconClass="fa-hand-pointer"><HapticOptions /></AccordionSection>
+        </AccordionGroup>
+      </div>
+    </>
   )
 }

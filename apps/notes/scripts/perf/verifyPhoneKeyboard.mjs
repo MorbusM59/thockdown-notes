@@ -7,10 +7,11 @@
 //   node apps/notes/scripts/perf/verifyPhoneKeyboard.mjs [--shots=<directory>]
 import { runPhoneNotesCheck } from './phoneNotesHarness.mjs'
 
-await runPhoneNotesCheck(5397, async ({ page, check, settle, shot, button, start, addNotes, toMode }) => {
+await runPhoneNotesCheck(5397, async ({ page, check, settle, shot, button, tab, start, addNotes, toMode }) => {
   const cdp = await page.context().newCDPSession(page)
   const text = page.locator('.mobile-reader .editor-text')
   const board = page.locator('.thumb-keyboard-board')
+  const setBoard = (change) => page.evaluate(async (to) => (await import('/src/noteStore.ts')).editKeyboard((now) => Object.fromEntries(Object.entries(to).map(([part, values]) => [part, { ...now[part], ...values }]))), change)
   const noteText = () => page.evaluate(async () => (await import('/src/noteStore.ts')).readNoteText())
   const is = async (label, wanted) => { await settle(60); const now = await noteText(); check(label, now === wanted, `${JSON.stringify(now)} for ${JSON.stringify(wanted)}`) }
   const middle = async (label) => {
@@ -264,7 +265,7 @@ await runPhoneNotesCheck(5397, async ({ page, check, settle, shot, button, start
   await settle(700)
   const [fading] = await marks()
   check('a tap is marked where it landed, from the lift on, and fades', Math.hypot(down.x - near.x, down.y - near.y) < 1 && whileDown === 0 && down.opacity > 0.6 && !down.miss && fading.opacity > 0.1 && fading.opacity < 0.6, JSON.stringify([near, down, fading]))
-  await page.evaluate(async () => (await import('/src/noteStore.ts')).setKeyboardShape({ touch: 0.4 }))
+  await setBoard({ shape: { touch: 0.4 } })
   await settle(100)
   const beside = { x: a.x + 14, y: a.y }
   await touch('touchStart', [beside])
@@ -275,11 +276,11 @@ await runPhoneNotesCheck(5397, async ({ page, check, settle, shot, button, start
   await is('and types nothing', 'a')
   await type('hal')
   await shot('1-marks')
-  await page.evaluate(async () => { const store = await import('/src/noteStore.ts'); store.setKeyboardShape({ touch: 1 }); store.setTapMarks({ strength: 0 }) })
+  await setBoard({ shape: { touch: 1 }, tapMarks: { strength: 0 } })
   await settle(1700)
   await tap('a')
   check('at a strength of 0 there are none', (await marks()).length === 0)
-  await page.evaluate(async () => (await import('/src/noteStore.ts')).setTapMarks({ strength: 0.8 }))
+  await setBoard({ tapMarks: { strength: 0.8 } })
 
   // ---- Sounds ----
 
@@ -302,6 +303,8 @@ await runPhoneNotesCheck(5397, async ({ page, check, settle, shot, button, start
   // ---- Its settings: the Keyboard tab, with a strip to type in ----
 
   const settings = page.locator('.sidebar-content:has(> .mobile-tab-content)')
+  const presets = page.locator('.mobile-soundscape-shell > .sidebar-section-row')
+  const bar = page.locator('.mobile-keyboard-dock > .sidebar-section-row')
   const strip = page.locator('.mobile-typing-strip')
   const stripText = () => strip.locator('.cm-content').evaluate((element) => [...element.querySelectorAll('.cm-line')].map((line) => line.textContent.replace(/\u200b/g, '')).join('\n'))
   /** Which row stands at the pane's top and how far in, and where the caret is. */
@@ -334,14 +337,13 @@ await runPhoneNotesCheck(5397, async ({ page, check, settle, shot, button, start
   await page.keyboard.type('d')
   check('so does a connected keyboard', await stripText() === 'ab\ncd', JSON.stringify(await stripText()))
   await shot('settings')
-  await tap('Undo')
-  check('Undo is the strip\'s own', await stripText() !== 'ab\ncd')
+  check('the preset\'s bar has the buttons\' place', await button('Keyboard buttons').count() === 0 && await bar.isVisible() && await button('Paste').count() === 0)
   await type('long words that go on and on for more rows than the strip has to show them in, and then some more')
   await settle(200)
   const caretBox = await strip.locator('.thockdown-block-caret').boundingBox()
   check('a full strip keeps the caret in sight', caretBox.y >= stripBox.y - 1 && caretBox.y + caretBox.height <= stripBox.y + stripBox.height + 1, JSON.stringify([caretBox, stripBox]))
   await shot('settings-full')
-  await tap('Keyboard settings')
+  await tab('Notes').tap()
   await settle(600)
   check('closed, the note is there untouched', await noteText() === noteBefore)
   check('and stands where it was', await view() === viewBefore, `${await view()} for ${viewBefore}`)
@@ -357,7 +359,7 @@ await runPhoneNotesCheck(5397, async ({ page, check, settle, shot, button, start
     const stood = await view()
     await tap('Keyboard settings')
     await strip.locator('.thockdown-block-caret').waitFor()
-    await tap('Keyboard settings')
+    await tab('Notes').tap()
     await settle(400)
     ends.push(await view() === stood ? 'same' : `${await view()} for ${stood}`)
   }
@@ -371,7 +373,7 @@ await runPhoneNotesCheck(5397, async ({ page, check, settle, shot, button, start
   const caretRow = async () => { await settle(150); return Math.round((await strip.locator('.thockdown-block-caret').boundingBox()).y - (await strip.boundingBox()).y) }
   await type('a')
   const [stoodAt, rowBefore] = [(await strip.boundingBox()).y, await caretRow()]
-  const reshape = (shape) => page.evaluate(async (to) => (await import('/src/noteStore.ts')).setKeyboardShape(to), shape)
+  const reshape = (shape) => setBoard({ shape })
   await reshape({ angle: 20 })
   await type('b')
   const rowAfter = await caretRow()
@@ -387,14 +389,13 @@ await runPhoneNotesCheck(5397, async ({ page, check, settle, shot, button, start
     check(`${name} leaves the keys where they were`, Math.abs(keys.y - wide.y) < 1)
     await shot(`sound-${name.replace(' ', '-').toLowerCase()}`)
   }
-  await section('Keystroke Sounds')
-  await settings.locator('[aria-label="Mute keystroke sounds"]').tap()
+  await presets.locator('[aria-label="Mute keystroke sounds"]').tap()
   await settle(100)
   check('muted, nothing sounds', (await clicks(() => tap('a'))).length === 0)
-  await settings.locator('[aria-label="Needles"]').tap()
+  await presets.locator('[aria-label="Needles"]').tap()
   await settle(200)
-  check('choosing a sound brings it back, that one', (await clicks(() => tap('a'))).length === 3)
-  await settings.locator('[aria-label*="icon"]').first().tap()
+  check('choosing a preset brings it back, with its sound', (await clicks(() => tap('a'))).length === 3)
+  await bar.locator('[aria-label*="icon"]').tap()
   await settle(300)
   const fold = await settings.boundingBox()
   const at = (y) => [{ x: 200, y }]
@@ -403,16 +404,15 @@ await runPhoneNotesCheck(5397, async ({ page, check, settle, shot, button, start
   await touch('touchEnd', [])
   await settle(300)
   check('a finger scrolls the icons to pick from', await settings.evaluate((element) => element.scrollTop) > 100)
-  await tap('Keyboard settings')
+  await tab('Notes').tap()
   await tap('Keyboard settings')
   await settle(300)
-  await section('Keystroke Sounds')
-  check('closing the settings ends the picking', await settings.locator('[aria-label="Needles"]').isVisible())
+  check('closing the settings ends the picking', await settings.locator('summary', { hasText: 'Mix' }).isVisible())
   await section('Channels')
   await section('Mix')
   await section('Haptic Feedback')
   await settings.locator('[aria-label="Tick"]').tap()
-  await tap('Keyboard settings')
+  await tab('Notes').tap()
   await settle(200)
   await clear()
   await type('ab')
@@ -452,17 +452,74 @@ await runPhoneNotesCheck(5397, async ({ page, check, settle, shot, button, start
   check('the touch circles are drawn while their slider is held, and only then', held === await board.locator('.thumb-key').count() && await circles() === 0, `${held} ${await circles()}`)
   check('the sliders are above the keyboard', await settings.locator('.typography-slider').first().isVisible())
   await shot('2-shape')
-  await page.evaluate(async () => (await import('/src/noteStore.ts')).setKeyboardShape({ keySize: 6, pitch: 8, lineGap: 6, bend: 0.6 }))
+  await reshape({ keySize: 6, pitch: 8, lineGap: 6, bend: 0.6 })
   await settle(200)
   check('and change it', await sizeOf('a') < size)
   await shot('3-bent')
   await start()
   await board.waitFor()
   check('the keyboard and its shape are there at the next start', await sizeOf('a') < size)
-  const kept = await page.evaluate(async () => { const { keystrokeSounds, haptics } = (await import('/src/noteStore.ts')).readNotes(); return `${keystrokeSounds.activeId} ${haptics.feel}` })
+  const kept = await page.evaluate(async () => { const store = await import('/src/noteStore.ts'); return `${store.readNotes().keyboards.activeId} ${store.readKeyboard().haptics.feel}` })
   check('and so are its sound and its tap', kept === 'needles tick', kept)
+
+  // ---- Presets: the factory ones in the row, the active one managed in the bar ----
+
+  const chosenIs = async (name) => await page.locator(`[aria-label="${name}"][aria-pressed="true"]`).count() === 1 && (await bar.locator('.options-dock-entry-name').textContent()) === name
+  const holdOn = async (locator) => { const { x, y, width, height } = await locator.boundingBox(); await touch('touchStart', [{ x: x + width / 2, y: y + height / 2 }]); await settle(500); await touch('touchEnd', []); await settle(300) }
+  check('the row has the five factory presets and the mute', (await presets.locator('button').evaluateAll((all) => all.map((one) => one.getAttribute('aria-label')))).join() === 'Vanilla,Footsteps,Vestiges,Bubblegum,Needles,Mute keystroke sounds' && await chosenIs('Needles'))
+  const bent = await sizeOf('a')
+  await shot('presets')
+  await presets.locator('[aria-label="Vanilla"]').tap()
+  await settle(200)
+  check('another preset has its own shape and tap', await sizeOf('a') > bent && await chosenIs('Vanilla') && await page.evaluate(async () => (await import('/src/noteStore.ts')).readKeyboard().haptics.feel) === 'click')
+  await presets.locator('[aria-label="Needles"]').tap()
+  await settings.locator('[aria-label="Create a keyboard"]').tap()
+  await settle(200)
+  check('the plus copies it into one of the reader\'s own', await chosenIs('Keyboard A') && await sizeOf('a') === bent && await settings.locator('[aria-label="Keyboard A"]').isVisible())
+  await holdOn(bar.locator('.options-dock-entry-name'))
+  const name = bar.locator('input')
+  await name.fill('A keyboard with quite a long name')
+  await shot('preset-named')
+  await name.press('Enter')
+  await settle(200)
+  check('a hold on the name renames it', await chosenIs('A keyboard with quite a long name'))
+  await shot('preset-own')
+  await bar.locator('[aria-label*="icon"]').tap()
+  await settle(300)
+  await shot('preset-icons')
+  await settings.locator('[aria-label*="cat"]').first().tap()
+  await settle(200)
+  check('its mark picks an icon', await bar.locator('.options-dock-entry-icon .fa-solid').count() === 1 && await settings.locator('summary', { hasText: 'Mix' }).isVisible())
+  await bar.locator('[aria-label^="Reset"]').tap()
+  await settle(200)
+  check('reset gives it the shape as it ships', await sizeOf('a') > bent)
+  await holdOn(bar.locator('[aria-label^="Trash"]'))
+  check('a hold trashes it', await chosenIs('Vanilla') && await settings.locator('[aria-label="A keyboard with quite a long name"]').count() === 0)
+  await presets.locator('[aria-label="Vestiges"]').tap()
+  await settle(100)
+  check('one left as it ships has nothing to restore', await bar.locator('[aria-label^="Restore"]').isDisabled())
+  await presets.locator('[aria-label="Needles"]').tap()
+  await settle(100)
+  check('Needles kept its shape all the while', await sizeOf('a') === bent)
+  await holdOn(bar.locator('[aria-label^="Restore"]'))
+  check('and is as shipped once restored', await sizeOf('a') > bent)
+
+  // A keyboard set before there were presets of it.
+  await page.evaluate(() => {
+    localStorage.removeItem('thockdown:keyboards')
+    localStorage.setItem('thockdown:keyboard-shape', JSON.stringify({ keySize: 5 }))
+    localStorage.setItem('thockdown:haptics', JSON.stringify({ feel: 'soft', strength: 0.3 }))
+    localStorage.setItem('thockdown:keystroke-sounds', JSON.stringify({ activeId: 'footsteps', custom: [], factoryEdits: [] }))
+  })
+  await start()
+  await board.waitFor()
+  const old = await sizeOf('a')
+  check('settings from before the presets are all there', await chosenIs('Footsteps') && old < bent && await page.evaluate(async () => JSON.stringify((await import('/src/noteStore.ts')).readKeyboard().haptics)) === '{"feel":"soft","strength":0.3}')
+  await presets.locator('[aria-label="Needles"]').tap()
+  await settle(200)
+  check('under every sound', await sizeOf('a') === old)
   // The app opens on the Keyboard tab it was left on.
-  await tap('Keyboard settings')
+  await tab('Notes').tap()
   await settle(900)
   // Its button is over the note once the keyboard is gone: the text must be long enough to be there.
   await clear()

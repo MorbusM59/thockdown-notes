@@ -10,10 +10,10 @@ import { AboutPanel } from '@thockdown/interaction/AboutPanel'
 import { AccordionGroup, AccordionSection } from '@thockdown/interaction/AccordionSection'
 import { ABOUT_LINKS, APP_VERSION, CREDITS, openAboutLink } from './about'
 import type { ReactNode } from 'react'
+import { ButtonGroup } from '@thockdown/interaction/ButtonGroup'
 import { FontControls, type FontControlsProps } from '@thockdown/interaction/FontControls'
 import { SectionRow, SectionSelector } from '@thockdown/interaction/SectionSelector'
 import type { UiFontKey } from '@thockdown/look/uiTypography'
-import { OptionsFixedSection } from '@thockdown/interaction/OptionsFixedSection'
 import { ChoiceChip, type DockChoice } from '@thockdown/visualizer/soundkeeper/dockPieces'
 import { homeOf, primaryTabOf, sectionsOf, type MobileTab, type PrimaryTab, type TabEntry } from './mobileTabList'
 
@@ -60,20 +60,37 @@ export function MobileTabSelector({ tab, onChange, onVisualizer }: { tab: Mobile
   )
 }
 
-/** The row under the tabs, the desktop's section row: the sections of the tab chosen, blank where it has none. */
-export function MobileSectionRow({ tab, onChange }: { tab: MobileTab; onChange: (tab: MobileTab) => void }) {
+/** The row under the tabs, the desktop's section row: the sections of the tab chosen, blank where it has none, or `children`, the factory presets of a tab that has those. */
+export function MobileSectionRow({ tab, onChange, children }: { tab: MobileTab; onChange: (tab: MobileTab) => void; children: ReactNode }) {
   const sections = sectionsOf(primaryTabOf(tab)).map(({ tab: id, label, icon }) => ({ id, label, icon }))
-  return <SectionRow><SectionSelector sections={sections} selected={tab} onSelect={onChange} ariaLabel="Sections" /></SectionRow>
+  return <SectionRow>{children ?? <SectionSelector sections={sections} selected={tab} onSelect={onChange} ariaLabel="Sections" />}</SectionRow>
 }
 
-/** The Layouts tab: the switch between light and dark, and the layouts of the one in force. */
-export function LayoutsPage({ choices }: { choices: readonly DockChoice[] }) {
+/** The Layouts tab's section row, as on the desktop: the layouts of the mode in force, then the switch to the other. */
+export function FactoryLayouts({ looks, modeSwitch }: { looks: readonly DockChoice[]; modeSwitch: DockChoice }) {
   return (
-    <OptionsFixedSection heading="Layouts" iconClass="fa-rectangle-list">
-      <div className="options-loadout-grid" role="group" aria-label="Layouts">
-        {choices.map((choice) => <ChoiceChip key={choice.id} choice={choice} />)}
+    <div className="options-loadout-grid" role="group" aria-label="Layouts">
+      <ButtonGroup span={looks.length}>{looks.map((look) => <ChoiceChip key={look.id} choice={look} />)}</ButtonGroup>
+      <ChoiceChip choice={modeSwitch} />
+    </div>
+  )
+}
+
+/**
+ * The bar under the Layouts tab: the layout in force, where a preset is managed
+ * (the Keyboard tab's KeyboardPresetBar). The phone's layouts are all as
+ * shipped, so there is nothing to do to one yet.
+ */
+export function LayoutBar({ look }: { look: DockChoice }) {
+  return (
+    <SectionRow>
+      <div className="options-curve-rows options-dock-rows">
+        <div className="options-curve-row preset-dock-row is-only-named">
+          <span className="options-curve-cell options-curve-display options-dock-entry-icon">{look.face}</span>
+          <span className="options-curve-cell options-curve-display options-dock-entry-name">{look.label}</span>
+        </div>
       </div>
-    </OptionsFixedSection>
+    </SectionRow>
   )
 }
 

@@ -8,13 +8,12 @@
  * each press as it comes.
  */
 import { useEffect, useRef, useSyncExternalStore } from 'react'
-import { activePreset } from '@thockdown/interaction/presetList'
-import { isKeystrokeSoundAudible, KEYSTROKE_SOUND_KIND } from '@thockdown/keystrokes/keystrokeSounds'
+import { isKeystrokeSoundAudible } from '@thockdown/keystrokes/keystrokeSounds'
 import { BACKSPACE_KEY_VOICE, DELETION_VOICE, ENTER_KEY_VOICE } from '@thockdown/keystrokes/keyVoices'
 import { TypingSoundManager, typingSoundManager, type TypingSoundPlayOptions } from '@thockdown/keystrokes/TypingSoundManager'
 import { hapticTap } from '../haptics'
 import { nativeKeySounds, NativeKeystrokeOutput, traceKeySounds, voiceNumbers } from '../nativeKeySounds'
-import { readNotes, useNotes } from '../noteStore'
+import { readKeyboard, useKeyboard, useNotes } from '../noteStore'
 import type { KeyPress, KeysOnScreen } from './ThumbKeyboard'
 
 const sounds = nativeKeySounds ? new TypingSoundManager(new NativeKeystrokeOutput(nativeKeySounds)) : typingSoundManager
@@ -52,7 +51,7 @@ function arm(keys: KeysOnScreen): void {
     height,
     pixelRatio: window.devicePixelRatio,
     keys: keys.layout.keys.map(({ x, y, stretch, touch, slot }, index) => ({ x, y, stretch, touch, slides: slot.kind === 'letter', voice: nextVoice(keys.presses[index]) })),
-    haptics: readNotes().haptics,
+    haptics: readKeyboard().haptics,
   })
 }
 
@@ -62,9 +61,9 @@ function arm(keys: KeysOnScreen): void {
  * takes the keys whenever they stand elsewhere or type something else.
  */
 export function useKeyFeedback(shown: boolean): (keys: KeysOnScreen) => void {
-  const { keystrokeSounds, keystrokesMuted, haptics } = useNotes()
+  const { keystrokesMuted } = useNotes()
+  const { sound: settings, haptics } = useKeyboard()
   const visible = useSyncExternalStore(subscribeVisibility, isPageVisible)
-  const { settings } = activePreset(KEYSTROKE_SOUND_KIND, keystrokeSounds)
   const on = shown && !keystrokesMuted && visible && isKeystrokeSoundAudible(settings)
   const keysRef = useRef<KeysOnScreen | null>(null)
   useEffect(() => sounds.setSound(settings), [settings])
@@ -98,7 +97,7 @@ export function pressFeedback(press: KeyPress): void {
     else nativeKeySounds.setVoice({ key: press.index, voice: nextVoice(press) })
     return
   }
-  hapticTap(readNotes().haptics)
+  hapticTap(readKeyboard().haptics)
   const sound = soundOf(press)
   if (sound) sounds.playRandomClick(sound)
 }
