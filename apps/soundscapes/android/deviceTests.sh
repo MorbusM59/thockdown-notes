@@ -91,3 +91,17 @@ run DeepStartTest
 run KeySoundsTest
 
 # Exercise AndroidX host constraints on Home, browse tabs and playback.
+
+# Android's own cloud backup, here into the device's stand-in for the cloud, brings the app's files back but not the notes.
+echo "== the cloud backup leaves the notes out"
+adb shell am force-stop "$APP"
+adb shell bmgr enable true
+adb shell bmgr transport com.android.localtransport/.LocalTransport
+adb shell "run-as $APP sh -c 'mkdir -p files/notes && echo note > files/notes/cloud-test.db && echo setting > files/cloud-test'"
+adb shell bmgr backupnow "$APP"
+adb shell pm clear "$APP"
+adb shell bmgr restore 1 "$APP"
+there=$(adb shell "run-as $APP sh -c 'ls files files/notes 2>/dev/null; true'")
+echo "$there"
+grep -q '^cloud-test\r\?$' <<<"$there"
+! grep -q 'cloud-test.db' <<<"$there" || exit 1

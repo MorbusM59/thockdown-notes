@@ -36,7 +36,10 @@ function installFiles() {
   window.__files = {
     pickFolder: async () => ({ uri: 'content://tree/notes', name: 'My notes' }),
     pickFiles: async () => [{ uri: 'content://file/song', name: 'song.mp3' }, { uri: 'content://file/single', name: 'Single.md' }],
-    keep: async (uris) => ({ held: ['content://tree/notes', 'content://file/single', ...uris], leftOut: 0, limit: 512 }),
+    keep: async (uris) => {
+      (window.__asked ??= []).push(...uris)
+      return { held: ['content://tree/notes', 'content://file/single', ...uris], leftOut: 0, limit: 512 }
+    },
     release: async (uri) => { (window.__released ??= []).push(uri) },
     pictureSrc: (_source, document) => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="120" height="80" id="${document}"><rect width="120" height="80" fill="teal"/></svg>`)}`,
     list: async (_uri, folders) => (folders.length === 0 ? [null] : folders).map((folder) => folder === null
@@ -252,9 +255,9 @@ export const installNativeNotes = () => {
     /** The text of every note that is not in the Trash, last edited first. */
     const noteTexts = () => notes().prepare(`SELECT content FROM note_content JOIN notes ON notes.id = note_content.noteId
       WHERE NOT EXISTS (SELECT 1 FROM note_tags JOIN tags ON tags.id = note_tags.tagId WHERE note_tags.noteId = notes.id AND tags.name = 'deleted') ORDER BY COALESCE(lastEdited, updatedAt) DESC`).pluck().all()
-    /** The app as it is after it was removed and installed again: what it kept is gone, the reader's folders are not. */
-    const reinstall = async () => {
-      await page.evaluate(() => { const files = localStorage.getItem('__phone'); localStorage.clear(); if (files) localStorage.setItem('__phone', files) })
+    /** The app as it is after it was removed and installed again: what it kept is gone, the reader's folders are not. Android's cloud backup may bring its settings back, never the notes. */
+    const reinstall = async ({ settingsBack = false } = {}) => {
+      if (!settingsBack) await page.evaluate(() => { const files = localStorage.getItem('__phone'); localStorage.clear(); if (files) localStorage.setItem('__phone', files) })
       await page.goto('about:blank')
       notes().close()
       for (const file of ['notes.db', 'notes.db-wal', 'notes.db-shm']) rmSync(join(folder, file), { force: true })

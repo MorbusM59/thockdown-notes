@@ -404,6 +404,9 @@ the common operations to their number of calls.
   one. Choosing the folder in an app without a single note puts the newest copy with notes in
   the database's place, one of another database before its own older ones, unless one was written while it was fetched (`NoteDatabase.replaceEmpty`).
   Export writes all notes as Markdown files into a new folder there.
+- ANDROID'S OWN CLOUD BACKUP takes the app's settings and never the notes (Joe,
+  2026-12-31; `res/xml/data_extraction_rules.xml`), so after a reinstall the settings may name
+  folders the app has no access to: picking one again keeps its permission anew.
 - WHAT WAS THERE BEFORE THE DATABASE (`oldNotes.ts`): picked folders and files are in
   the Library; edits that had not reached their file, and files the app kept itself,
   became notes.

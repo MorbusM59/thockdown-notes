@@ -293,8 +293,7 @@ export const addNoteFolder = (): Promise<void> => adding('Folder', async () => {
 export const chooseLibraryFolder = (): Promise<void> => adding('Folder', async () => {
   const picked = await noteFiles()?.pickFolder()
   if (!picked) return
-  await addPickedFolder(picked)
-  if (!state.library.folders.some(({ uri }) => uri === picked.uri)) return
+  if (!await addPickedFolder(picked)) return
   const before = readLibraryFolder().folder
   publish({ notice: await takeLibraryFolder({ uri: picked.uri, name: picked.name || 'Folder' }) })
   if (before && !isNeeded(before.uri)) void noteFiles()?.release(before.uri)
@@ -304,18 +303,20 @@ export const chooseLibraryFolder = (): Promise<void> => adding('Folder', async (
 /** Whether the permission for `uri` is still used. */
 const isNeeded = (uri: string): boolean => readLibraryFolder().folder?.uri === uri || [...state.library.folders, ...state.library.files].some((source) => source.uri === uri)
 
-async function addPickedFolder(picked: PickedSource): Promise<void> {
+/** Whether it is on the Library now, its permission kept. */
+async function addPickedFolder(picked: PickedSource): Promise<boolean> {
   const files = noteFiles()
-  if (!files) return
-  if (state.library.folders.some((folder) => folder.uri === picked.uri)) {
-    publish({ openGroup: picked.uri })
-    await scan(picked)
-    return
-  }
+  if (!files) return false
+  // Also one that is on it: settings Android brought back name folders it gave no access to.
   const { held, leftOut, limit } = await files.keep([picked.uri])
   if (!held.includes(picked.uri)) {
     publish({ notice: leftOut > 0 ? noRoomNotice('Folder', limit) : notKeptNotice('Folder') })
-    return
+    return false
+  }
+  if (state.library.folders.some((folder) => folder.uri === picked.uri)) {
+    publish({ openGroup: picked.uri })
+    await scan(picked)
+    return true
   }
   const source = { uri: picked.uri, name: picked.name || 'Folder' }
   publish({ library: withFolder(state.library, { ...source, files: [] }), reading: [...state.reading, source.uri], openGroup: source.uri, notice: null })
@@ -328,6 +329,7 @@ async function addPickedFolder(picked: PickedSource): Promise<void> {
   } finally {
     publish({ reading: state.reading.filter((uri) => uri !== source.uri) })
   }
+  return true
 }
 
 /** The reader picks files, and those that are texts join the Library. */

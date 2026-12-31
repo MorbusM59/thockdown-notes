@@ -82,4 +82,11 @@ await runPhoneNotesCheck(5390, async ({ page, check, settle, shot, button, tab, 
   await settle(700)
   check('into the list', await page.locator('.windowed-rows .mobile-note-row').count() >= 6)
   await shot('4-back')
+
+  await reinstall({ settingsBack: true })
+  await options()
+  await button('Choose the library folder').tap()
+  await settle(1000)
+  check('also when Android brought the settings back', noteTexts().join('|') === before, `${noteTexts().length}`)
+  check('and the folder, which the settings name but Android gave no access to, is kept', await page.evaluate(() => (window.__asked ?? []).includes('content://tree/notes')))
 })
