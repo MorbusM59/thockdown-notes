@@ -10,6 +10,7 @@ import { NoteIndex } from '@thockdown/notes/store/noteIndex'
 import { NoteLifecycleService } from '@thockdown/notes/store/noteLifecycleService'
 import type { NotePlatform } from '@thockdown/notes/store/notePlatform'
 import { NoteStore } from '@thockdown/notes/store/noteStore'
+import type { UndoStepsChange } from '@thockdown/notes/store/undoSteps'
 import type { SqlDatabase } from '@thockdown/notes/store/sqlDatabase'
 import type { NotesDatabase } from './notesDatabase'
 
@@ -49,6 +50,20 @@ export function openNotes(db: SqlDatabase, build: string): NotesDatabase {
   let listed: number | undefined
   /** Whether a note may have changed since `listed`. */
   let changed = true
+  /**
+   * Notes whose last save failed. A save says what it changed in the undo steps
+   * SINCE THE ONE BEFORE, and one asked for before that failure was known would
+   * be added to steps it does not follow: undoing them puts text in wrong places.
+   */
+  const failed = new Set<string>()
+  const save = (id: string, text: string, undo: UndoStepsChange | null): boolean => {
+    const keepsNone = undo !== null && [undo.done, undo.undone].every((stack) => stack !== null && stack.from === stack.keptTo)
+    const follows = !failed.has(id) || keepsNone
+    failed.add(id)
+    const stepsCount = notes.savePlainNote(id, text, follows ? undo : null)
+    failed.delete(id)
+    return stepsCount && follows
+  }
   const changing = <T>(work: () => T): T => {
     changed = true
     return work()
@@ -68,7 +83,7 @@ export function openNotes(db: SqlDatabase, build: string): NotesDatabase {
       return index.list(query, inTrash)
     },
     read: (id) => store.readNoteWithUndoSteps(id),
-    save: (id, text, undo) => changing(() => notes.savePlainNote(id, text, undo)),
+    save: (id, text, undo) => changing(() => save(id, text, undo)),
     create: (texts) => changing(() => notes.createPlainNotes(texts)),
     setTrashed: (id, trashed) => changing(() => { if (trashed) store.addTagToNote(id, 'deleted', 0); else store.removeTagFromNote(id, 'deleted') }),
     remove: (id) => changing(() => { store.deleteNote(id) }),

@@ -73,6 +73,9 @@ async function start(open: NotesDatabaseFile['open']): Promise<Worker> {
     const error = new Error(event.message || 'The notes are not reachable')
     for (const { reject } of waiting.values()) reject(error)
     waiting.clear()
+    // It answers its own failures, so this is one that did not start and never would answer: the next question starts another.
+    started.terminate()
+    worker = null
   }
   send(started, { port, build: __BUILD_MARK__ }, [port])
   return started

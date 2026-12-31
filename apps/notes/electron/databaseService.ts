@@ -2442,6 +2442,10 @@ export class DatabaseService extends NoteStore<SqliteDatabase> {
         .run(DEFAULT_EDITOR_SECTION_ID);
     }
 
+    // Before the slots, which take the widths a section still holds.
+    this.ensureColumn('editor_sections', 'lastActiveNoteId', 'TEXT REFERENCES notes(id) ON DELETE SET NULL');
+    this.ensureColumn('editor_sections', 'fixedWidthPx', 'REAL');
+    this.ensureColumn('editor_sections', 'noteSlotInitialized', 'INTEGER NOT NULL DEFAULT 0');
     this.ensureEditorSlotRows();
 
     // The factory sets always exist (ids 2..6, `FACTORY_MUSIC_SETS`).
@@ -2465,9 +2469,6 @@ export class DatabaseService extends NoteStore<SqliteDatabase> {
     this.ensureColumn('ui_loadout_entries', 'name', 'TEXT');
     this.ensureColumn('ui_loadout_entries', 'icon', 'TEXT');
     this.ensureColumn('ui_loadout_entries', 'edited', 'INTEGER NOT NULL DEFAULT 0');
-    this.ensureColumn('editor_sections', 'lastActiveNoteId', 'TEXT REFERENCES notes(id) ON DELETE SET NULL');
-    this.ensureColumn('editor_sections', 'fixedWidthPx', 'REAL');
-    this.ensureColumn('editor_sections', 'noteSlotInitialized', 'INTEGER NOT NULL DEFAULT 0');
     this.ensureColumn('note_tabs', 'lastActiveChapterNoteId', 'TEXT REFERENCES notes(id) ON DELETE SET NULL');
     db.exec('CREATE INDEX IF NOT EXISTS idx_note_tabs_note ON note_tabs(noteId)');
   }
