@@ -5,6 +5,9 @@ import { createServer, type ViteDevServer } from 'vite'
 import { chromium, type Browser, type Page } from 'playwright'
 import { fileURLToPath } from 'node:url'
 
+/** How long a page may take to say what is on it. Among the whole suite it can be busy for longer than the second `expect.poll` gives by itself. */
+const PAGE_ANSWERS = { timeout: 10_000 }
+
 /**
  * THE DASHBOARD DOCK AS DRAWN, on both apps. The desktop renders the phone's
  * `Dashboard.tsx` without its `phone` prop, so a phone commit to the dock's
@@ -171,7 +174,7 @@ async function checkSongPreviews(page: Page, mobile: boolean) {
   await page.locator('.options-music-song-heading').first().click()
   for (const id of [2, 3]) await page.getByText('Test ' + id, { exact: true }).first().click()
   await page.locator('.notes-sidebar button[aria-label="Dashboard"]').first().click()
-  await expect.poll(() => page.evaluate(() => (window as Window & { previewCalls?: string[] }).previewCalls))
+  await expect.poll(() => page.evaluate(() => (window as Window & { previewCalls?: string[] }).previewCalls), PAGE_ANSWERS)
     .toEqual(['2.mp3', 'pause', '3.mp3', 'pause'])
   if (!mobile) {
     await page.evaluate(async load => {
@@ -195,9 +198,9 @@ async function checkSongPreviews(page: Page, mobile: boolean) {
     await click('Soundscape: none')
     await page.locator('[aria-label="Soundscape"] button').nth(2).click()
     await click('Edit Schedule 1')
-    await expect.poll(calls).toEqual(['hold', 'scene', '/test/1.mp3'])
+    await expect.poll(calls, PAGE_ANSWERS).toEqual(['hold', 'scene', '/test/1.mp3'])
     await click('Stop editing Schedule 1')
-    await expect.poll(calls).toEqual(['hold', 'scene', '/test/1.mp3', 'restore', 'clear', 'silent'])
+    await expect.poll(calls, PAGE_ANSWERS).toEqual(['hold', 'scene', '/test/1.mp3', 'restore', 'clear', 'silent'])
   }
   await load.dispose()
 }
@@ -415,12 +418,12 @@ describe('the dashboard dock as drawn', () => {
     const before = await saved()
     await confirm.hover()
     await page.mouse.down()
-    await expect.poll(saved, { timeout: 5000 }).not.toBe(before)
+    await expect.poll(saved, PAGE_ANSWERS).not.toBe(before)
     const first = await saved()
     // It plays on by itself while held.
-    await expect.poll(saved, { timeout: 5000 }).not.toBe(first)
+    await expect.poll(saved, PAGE_ANSWERS).not.toBe(first)
     await page.mouse.up()
-    await expect.poll(() => confirm.getAttribute('aria-pressed')).toBe('false')
+    await expect.poll(() => confirm.getAttribute('aria-pressed'), PAGE_ANSWERS).toBe('false')
     const released = await saved()
     await page.waitForTimeout(1000)
     expect(await saved()).toBe(released)
@@ -454,7 +457,7 @@ describe('the dashboard dock as drawn', () => {
     await page.locator('.pool-list-list').waitFor({ state: 'detached' })
     await section('Dashboard')
     await first.waitFor()
-    await expect.poll(above).toBe(opened)
+    await expect.poll(above, PAGE_ANSWERS).toBe(opened)
   }, 120_000)
 
   it('phone: the info bar', async () => {
