@@ -122,24 +122,37 @@
 }
 
 /* The dock's line of text (how the pool was built; what ThockQuest's choice
-   would do): in the phone's bar as tall as the bar, in the desktop's grid one chip tall. The font is capped so its 1.2em line box
+   would do): in the phone's bar one section row's button tall, in the
+   desktop's grid one chip tall. The font is capped so its 1.2em line box
    fits, as the filter's field is. */
 .soundkeeper-dock-bar {
   margin-bottom: var(--spacing-regular);
 }
 
-/* The bar has room for two rows of a section row's buttons, whatever it
-   holds, so its height is the same in every section and with the number keys. */
+/* --dock-bar-height is what a bar whose text gives way to the number keys
+   (InfoBar.tsx) keeps free for them: two rows of a section row's buttons. */
 .soundkeeper-dock-bar > .sidebar-section-row {
   --dock-bar-height: calc(2 * var(--section-row-height) + var(--toolbar-options-gap));
   gap: var(--toolbar-options-gap);
 }
 
-.soundkeeper-dock-bar .soundkeeper-dock-line {
-  --dock-line-height: var(--dock-bar-height);
-  flex:      1 1 auto;
-  min-width: 0;
-  height:    var(--dock-line-height);
+/* In the bar the line stands straight on it, with no surface of its own (Joe,
+   2026-12-31). Where it is a button, the bar shows the press for it. */
+.soundkeeper-dock-bar > .sidebar-section-row > .soundkeeper-dock-line {
+  --dock-line-height: var(--section-row-height);
+  flex:       1 1 auto;
+  min-width:  0;
+  height:     var(--dock-line-height);
+  border:     none;
+  outline:    none;
+  background: none;
+  box-shadow: none;
+}
+
+.soundkeeper-dock-bar > .sidebar-section-row:has(> .ui-btn.is-active, > .ui-btn[data-pressed]) {
+  border-color: var(--btn-border-active);
+  box-shadow:   var(--box-shadow-inverted-harsh-active);
+  outline:      var(--edge-outline);
 }
 
 .sidebar-plain-dock .options-curve-cell.soundkeeper-dock-line {

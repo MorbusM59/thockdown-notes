@@ -189,8 +189,8 @@ function MusicVolumeSlider() {
  *
  * A TAP opens the pool's Thockdown Tags as the dashboard's page
  * (SongTagsPage.tsx's PoolTagPicker), a tap on one narrowing the pool to the
- * songs carrying it; a tap on the line again closes them, and it shows
- * pressed while they are open. A HOLD resets the pool to its sets (Joe,
+ * songs carrying it; a tap on the line again closes them, and it (on
+ * the phone the bar it stands in) shows pressed while they are open. A HOLD resets the pool to its sets (Joe,
  * 2026-12-31): the filter, the artist, album or folder picked and every tag go;
  * neither starts or changes what plays (poolFilterDraft.ts's `resetPool`).
  */

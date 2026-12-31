@@ -30,6 +30,11 @@ await runPhoneNotesCheck(5427, async ({ page, check, settle, shot, tab, start })
   await page.locator('button[aria-label="Add a point after point 0"]').tap()
   await elsewhere()
   const barHeight = await height()
+  const cells = await page.locator('.options-curve-editor .options-curve-row').nth(1).evaluate((row) => ({
+    height: row.getBoundingClientRect().height,
+    cut: [...row.children].filter((cell) => cell.scrollHeight > cell.clientHeight || cell.scrollWidth > cell.clientWidth).map((cell) => cell.getAttribute('aria-label') ?? cell.textContent),
+  }))
+  check('a point is a row of half height, and nothing in it is cut', cells.height === 22 && cells.cut.length === 0, JSON.stringify(cells))
 
   for (const [noun, count, typed, shown] of [
     ['frequency', 13, ['1', '5', '0', '0'], '1.5k'],
@@ -121,5 +126,9 @@ await runPhoneNotesCheck(5427, async ({ page, check, settle, shot, tab, start })
   await tab('Dashboard').tap()
   await settle(400)
   await shot('bar-dashboard')
-  check('the Dashboard has a bar as tall', await height() === barHeight, `${barHeight} and ${await height()}`)
+  const [dashboardBar, sections] = await page.locator('.sidebar-section-row').evaluateAll((rows) => {
+    const heightOf = (inBar) => rows.find((row) => Boolean(row.closest('.soundkeeper-dock-bar')) === inBar).getBoundingClientRect().height
+    return [heightOf(true), heightOf(false)]
+  })
+  check('the Dashboard, where no keys appear, has a bar one button row tall', Math.abs(dashboardBar - sections) < 1, `${dashboardBar} and ${sections}`)
 })
