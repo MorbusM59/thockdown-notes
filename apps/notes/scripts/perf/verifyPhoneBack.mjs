@@ -16,7 +16,7 @@ await runPhoneNotesCheck(5417, async ({ page, check, settle, button, tab, isOn, 
 const session = { regular: 'stopped', source: 'none', currentId: null, scheduleEnabled: false, endsAtMs: -1, channel: true }
 window.__back = { taken: false, left: 0, press() { if (this.taken) for (const listener of [...listeners]) listener(); else this.left += 1 } }
 const answers = {
-  isRendererSupported: async () => ({ supported: true }),
+  isRendererSupported: async () => ({ supported: localStorage.getItem('__oldWebView') === null }),
   takeBack: async ({ taken }) => { window.__back.taken = taken },
   addListener: async (event, listener) => {
     // The same function twice is two listeners, as with Capacitor.
@@ -122,4 +122,12 @@ export const nativeSoundscape = new Proxy({}, { get: (_, name) => (name === 'the
   await settle()
   await back()
   check('nothing of it left the app', await left() === inside)
+
+  // A WebView too old for the native sound engine has the gesture all the same.
+  await tab('Library').tap()
+  await page.evaluate(() => localStorage.setItem('__oldWebView', '1'))
+  await start()
+  await settle(800)
+  await back()
+  check('without the native sound engine it stays in the app too', await isOn('Dashboard') && await left() === 0)
 })

@@ -557,14 +557,15 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
   useEffect(() => { backStepRef.current = backStep })
   const backTaken = backStep !== null
   useEffect(() => {
-    if (!native || !backTaken) return undefined
-    void nativeSoundscape!.takeBack({ taken: true })
-    const handle = nativeSoundscape!.addListener('back', () => backStepRef.current?.())
+    // Whatever plays the soundscape (`native`): the gesture is there in every Android app, and from its first page on.
+    if (!nativeSoundscape || !backTaken) return undefined
+    void nativeSoundscape.takeBack({ taken: true })
+    const handle = nativeSoundscape.addListener('back', () => backStepRef.current?.())
     return () => {
       void nativeSoundscape!.takeBack({ taken: false })
       void handle.then((h) => h.remove())
     }
-  }, [native, backTaken])
+  }, [backTaken])
   const toggleInfo = () => setInfoOpen((current) => !current)
 
   useEffect(() => {

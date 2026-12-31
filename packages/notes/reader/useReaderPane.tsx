@@ -221,7 +221,10 @@ class SourceWhereUnrenderable extends Component<{ text: string; lineOffset: numb
 
   render() {
     const { text, lineOffset, children } = this.props
-    return this.state.failed ? <p className="reader-block-source" data-source-line={lineOffset}>{text}</p> : children
+    if (!this.state.failed) return children
+    // The lines every rendered block names (createPreviewSourceAnchorRehypePlugin).
+    const lastLine = lineOffset + text.split('\n').length - 1
+    return <p className="reader-block-source" data-source-line={lineOffset} data-source-line-start={lineOffset} data-source-line-end={lastLine}>{text}</p>
   }
 }
 
