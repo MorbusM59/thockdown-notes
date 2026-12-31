@@ -239,17 +239,16 @@
   aspect-ratio: auto;
 }
 
-/* The info bar (InfoBar.tsx): the dock's bar, two lines of text tall whatever
-   it holds, so the page does not move between one control and the next. */
-.sidebar-plain-dock .soundkeeper-dock-bar .soundkeeper-info-text {
+/* The info bar (InfoBar.tsx): text over the dock bar's whole width, two lines tall whatever
+   it says, so the page does not move between one control and the next. */
+.soundkeeper-info-text {
   --info-font: calc(12px * var(--ui-font-scale));
   display:         flex;
   align-items:     center;
   justify-content: center;
   flex:            1 1 auto;
   min-width:       0;
-  height:          calc(2 * 1.25 * var(--info-font) + var(--spacing-regular) + 2px);
-  padding:         0 var(--spacing-regular);
+  height:          calc(2 * 1.25 * var(--info-font));
   overflow:        hidden;
   font-size:       var(--info-font);
   line-height:     1.25;
@@ -267,14 +266,6 @@
 .soundkeeper-info-text strong {
   font-weight: inherit;
   color:       var(--color-text-base);
-}
-
-.sidebar-plain-dock .soundkeeper-dock-bar:has(.soundkeeper-info-text) .options-loadout-btn {
-  flex:         0 0 var(--view-cell);
-  width:        auto;
-  height:       auto;
-  aspect-ratio: auto;
-  align-self:   stretch;
 }
 
 /* The audio outputs (OutputPicker.tsx), the dashboard's page: six columns

@@ -3,7 +3,6 @@ import { useGracedWheel } from './useGracedWheel'
 import { clamp } from './clamp'
 import { encodeTooltip } from './tooltipContent'
 import { armHold, HOLD_CONFIRM_MS } from './holdTiming'
-import { registerControlStepper } from './controlSteppers'
 
 /** The short fade (docs/fades.md): the halo's pulse out after a reset. */
 const HALO_PULSE_MS = 250
@@ -219,21 +218,12 @@ export function CompactScrollbarSlider({
     onCommit(snapValue(value + delta))
   }, [onCommit, snapValue, value])
 
-  // Another control may step this one (the phone's info bar, controlSteppers.ts).
-  // The stepper reads through a ref, so it is registered once per element and
-  // not on every value change.
-  const stepperStateRef = useRef({ value, min, max, step, commit: (next: number) => onCommit(snapValue(next)) })
-  stepperStateRef.current = { value, min, max, step, commit: (next: number) => onCommit(snapValue(next)) }
-  useEffect(() => {
-    const element = shellRef.current
-    if (!element || inert) return undefined
-    return registerControlStepper(element, {
-      read: () => { const { value: v, min: lo, max: hi, step: s } = stepperStateRef.current; return { value: v, min: lo, max: hi, step: s } },
-      commit: (next) => stepperStateRef.current.commit(next),
-    })
-  }, [inert])
+  // The value as last drawn, for the native wheel listener below, which must
+  // not be bound again on every value change.
+  const latestRef = useRef({ value, step, commit: (next: number) => onCommit(snapValue(next)) })
+  latestRef.current = { value, step, commit: (next: number) => onCommit(snapValue(next)) }
 
-  // Reads the value through the ref too: the native listener is bound again
+  // Reads the value through the ref: the native listener is bound again
   // whenever this callback changes, which was at every step of a drag.
   const handleWheel = useCallback((event: WheelEvent) => {
     if (inert) return
@@ -243,7 +233,7 @@ export function CompactScrollbarSlider({
     event.preventDefault()
     event.stopPropagation()
     // Shift moves ten steps at a time, as PageUp/PageDown do.
-    const { value: current, step: baseStep, commit } = stepperStateRef.current
+    const { value: current, step: baseStep, commit } = latestRef.current
     const stepSize = event.shiftKey ? baseStep * 10 : baseStep
     commit(current + (dominantDelta > 0 ? -stepSize : stepSize))
   }, [inert])

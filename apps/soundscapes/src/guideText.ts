@@ -44,7 +44,7 @@ export const GUIDE_SECTIONS: readonly GuideSection[] = [
         '***Tap the name below:*** Lists the sections of the guide. The arrows beside it go to the one before or after.'),
       entry('fa-arrow-left', 'Back gesture', 'Undoes one step at a time: it closes what is open, then returns to the Dashboard, and leaves the app from there.'),
       entry('fa-sliders', 'Sliders', '***Drag sideways:*** Sets the value.', '***Hold:*** Resets it to its default.'),
-      entry('fa-plus-minus', 'The line above the buttons', 'In Songs, Soundscapes, Soundstages, the schedule and Visualization it says what the control you touched last does.', '***Tap - or +:*** Moves the slider you touched last by one step. Hold to go on.'),
+      entry('fa-circle-info', 'The line above the buttons', 'In Songs, Soundscapes, Soundstages, the schedule and Visualization it says what the control you touched last does.'),
       entry('fa-circle-half-stroke', 'Dimmed icons', 'What the button stands for is off, or there is nothing for it to do right now.'),
     ],
   },

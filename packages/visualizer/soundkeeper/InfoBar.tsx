@@ -1,19 +1,15 @@
 import { type RefObject, useEffect, useState } from 'react'
-import { BlankButton } from '@thockdown/interaction/BlankButton'
-import { controlStepperOf } from '@thockdown/interaction/controlSteppers'
 import { decodeTooltip } from '@thockdown/interaction/tooltipContent'
-import { useHoldToAdjust } from '@thockdown/interaction/useHoldToAdjust'
-import { CHIP, DockBar } from './dockPieces'
+import { DockBar } from './dockPieces'
 import { useInfoTarget } from './infoTarget'
 
 /**
  * THE INFO BAR (the phone, on top of a section's dock, always there): what
  * the control the reader last touched is, as the desktop's tooltip (its
  * intention) and its `description` in italics, a slider's led by its name and
- * value, followed live
- * from the moment the finger lands, so a slider's value moves as it is
- * dragged. A stepped control (controlSteppers.ts) is stepped by the minus and
- * plus at the bar's ends. The bar keeps its height whatever it holds.
+ * value, followed live from the moment the finger lands, so a slider's value
+ * moves as it is dragged. Text only, over the bar's whole width: the bar holds
+ * no control and keeps its height whatever it says.
  *
  * Which control a press reached is read from the markup every control
  * already carries (`data-tooltip` / `data-live-tooltip`, falling back to the
@@ -38,25 +34,6 @@ function snapshotOf(element: Element): InfoSnapshot {
 
 const OBSERVED = ['data-tooltip', 'data-live-tooltip', 'aria-label']
 
-function StepButton({ target, direction }: { target: Element; direction: -1 | 1 }) {
-  // Asked again at every step: the control may have gone since it was touched.
-  const range = controlStepperOf(target)?.read()
-  const handlers = useHoldToAdjust({
-    getValue: () => controlStepperOf(target)?.read().value ?? 0,
-    onChange: (next) => controlStepperOf(target)?.commit(next),
-    min: range?.min ?? 0,
-    max: range?.max ?? 1,
-    step: range?.step ?? 1,
-    directionForButton: (button) => (button === 0 ? direction : 0),
-    disabled: !range,
-  })
-  return (
-    <button type="button" className={CHIP} aria-label={direction < 0 ? 'Lower' : 'Raise'} {...handlers} data-secondary-press="none">
-      <span className={`fa-solid ${direction < 0 ? 'fa-minus' : 'fa-plus'}`} aria-hidden="true" />
-    </button>
-  )
-}
-
 /** `rootRef`: the element whose controls it explains; its own are left out. */
 export function InfoBar({ rootRef }: { rootRef: RefObject<Element | null> }) {
   const target = useInfoTarget(rootRef)
@@ -78,17 +55,14 @@ export function InfoBar({ rootRef }: { rootRef: RefObject<Element | null> }) {
     }
   }, [target])
 
-  const stepped = target !== null && controlStepperOf(target) !== undefined
   return (
     <DockBar>
-      {stepped ? <StepButton key="lower" target={target} direction={-1} /> : <BlankButton key="lower-blank" />}
-      <div className="options-curve-cell options-curve-display soundkeeper-info-text" aria-live="polite">
+      <div className="soundkeeper-info-text" aria-live="polite">
         <span>
           {snapshot ? <strong>{snapshot.title}</strong> : <em>Touch a control to see what it does.</em>}
           {snapshot?.description ? <> <em>{snapshot.description}</em></> : null}
         </span>
       </div>
-      {stepped ? <StepButton key="raise" target={target} direction={1} /> : <BlankButton key="raise-blank" />}
     </DockBar>
   )
 }
