@@ -77,9 +77,13 @@ export function parseSentVersion(bytes: Uint8Array): SentVersion | null {
 /** The later version first. */
 export const latestFirst = (a: SentVersion, b: SentVersion): number => b.number - a.number || b.sentAt - a.sentAt
 
-/** A file or folder name of a note's title. Android takes names of 255 bytes, of which a date and an ending need some. */
+/**
+ * A file or folder name of a note's title. A document has it twice in the way
+ * to its records, and Windows, where a library may be copied to, takes no way
+ * of more than 260 characters; Android takes names of 255 bytes.
+ */
 export function fileNameOf(text: string): string {
-  let name = listTitleOf(text).replace(/[\\/:*?"<>|\p{Cc}]/gu, ' ').replace(/^[. ]+/, '').slice(0, 80).replace(/[\uD800-\uDBFF]$/, '')
+  let name = listTitleOf(text).replace(/[\\/:*?"<>|\p{Cc}]/gu, ' ').replace(/^[. ]+/, '').slice(0, 50).replace(/[\uD800-\uDBFF]$/, '').trimEnd()
   while (new TextEncoder().encode(name).length > 200) name = [...name].slice(0, -1).join('')
   return safeName(name, 'Note')
 }
@@ -143,7 +147,7 @@ export async function sendNote({ files, source, records, isThere, id, note, read
     if (!same) missing.push(picture)
   }
 
-  const number = Math.max(0, ...ofNote.map((record) => record.number)) + 1
+  const number = (latest?.number ?? 0) + 1
   const version: SentVersion = { note: id, number, sentAt: now.getTime(), title: listTitleOf(note.text), file, text: note.hash, pictures }
   await files.create(source, recordsFolder, `${file}${RECORD_ENDING}`, new TextEncoder().encode(`${JSON.stringify(version, null, 2)}\n`))
   for (const picture of missing) {

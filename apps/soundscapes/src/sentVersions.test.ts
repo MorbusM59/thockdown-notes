@@ -103,6 +103,8 @@ describe('a note sent to the library', () => {
         const again = await listed()
         expect(again).toHaveLength(1)
         expect(again[0].sent?.text).toBe(next.hash)
+        // What was cut off is not counted.
+        expect(again[0].sent?.number).toBe(earlier ? 2 : 1)
         expect(folder.entries.has(`${again[0].folder}/pictures/&2.png`) || folder.entries.has(`${again[0].folder}/pictures/&2 (2).png`)).toBe(true)
         for (const { file } of again[0].sent?.pictures ?? []) expect(folder.entries.has(`${again[0].folder}/pictures/${file}`)).toBe(true)
       }
@@ -121,7 +123,8 @@ describe('a note sent to the library', () => {
 
 describe('the name of a file', () => {
   it('is of whole characters, and one every storage takes', () => {
-    expect(fileNameOf(`${'a'.repeat(79)}🎉`)).toBe('a'.repeat(79))
+    expect(fileNameOf(`${'a'.repeat(49)}🎉`)).toBe('a'.repeat(49))
+    expect(fileNameOf(`${'a'.repeat(48)} 🎉`)).toBe('a'.repeat(48))
     expect(fileNameOf('# a/b: c.')).toBe('a b c')
     expect(fileNameOf('con')).toBe('_con')
     expect(new TextEncoder().encode(fileNameOf('€'.repeat(80))).length).toBeLessThanOrEqual(200)
