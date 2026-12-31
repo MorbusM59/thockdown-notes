@@ -5,7 +5,7 @@ import { redo, undo, undoDepth } from '@codemirror/commands';
 import { EditorView } from '@codemirror/view';
 import { attachUndoHistory, createUndoHistoryScope, currentUndoHistory, detachUndoHistory, undoHistoryExtension } from './UndoHistoryScope';
 import { EMPTY_UNDO_STEPS, type StoredUndoSteps, type UndoStack, type UndoStackChange } from '../store/undoSteps';
-import { openStoredUndoHistory, STORED_UNDO_CHARACTERS } from './storedUndoHistory';
+import { openStoredUndoHistory, stepReplacing, STORED_UNDO_CHARACTERS } from './storedUndoHistory';
 
 // CodeMirror measures its text a frame after it was put up, which jsdom cannot.
 Range.prototype.getClientRects ??= () => [] as unknown as DOMRectList;
@@ -20,6 +20,13 @@ class Stored {
     if (!change) return stack;
     this.written += change.steps.length;
     return { from: change.from, steps: [...stack.steps.slice(change.from - stack.from, change.keptTo - stack.from), ...change.steps] };
+  }
+
+  /** Another text is put in its place while it is closed. */
+  replace(text: string) {
+    const change = stepReplacing(this.steps, this.text, text, 1000);
+    this.steps = { done: this.stackAfter(this.steps.done, change.done), undone: this.stackAfter(this.steps.undone, change.undone) };
+    this.text = text;
   }
 
   /** The app opens the note, in an editor of its own. */
@@ -149,5 +156,23 @@ describe('undo that outlives the app', () => {
     editor.undo();
     editor.undo();
     expect(editor.text).toBe('');
+  });
+
+  it('takes a text put in the place of another as one step more', () => {
+    const note = new Stored();
+    const editor = note.open();
+    for (const word of ['one ', 'two ', 'three ']) editor.type(word);
+    editor.undo();
+    editor.save();
+    note.replace('one 2 ');
+    const reopened = note.open();
+    reopened.undo();
+    expect(reopened.text).toBe('one two ');
+    reopened.undo();
+    expect(reopened.text).toBe('one ');
+    while (reopened.redo()) { /* to the end */ }
+    expect(reopened.text).toBe('one 2 ');
+    note.replace(note.text);
+    expect(note.text).toBe('one 2 ');
   });
 });

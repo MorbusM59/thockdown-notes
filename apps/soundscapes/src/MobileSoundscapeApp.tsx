@@ -92,7 +92,7 @@ import { DashboardHelp, OptionsHelp } from './DashboardHelp'
 import { KeyboardDock } from './thumbKeyboard/KeyboardDock'
 import { KeyboardSettings } from './thumbKeyboard/KeyboardSettings'
 import { NotesList, NotesListDock } from './NotesList'
-import { EditorDock, LibraryDock, LibraryList, NoteContents, NotesHelp, ReaderDock, type NoteDockProps } from './NotesTab'
+import { DocumentVersions, EditorDock, LibraryDock, LibraryList, NoteContents, NotesHelp, ReaderDock, type NoteDockProps } from './NotesTab'
 import { hasChapters, keepNoteView, leaveNote, refreshNotes, reloadOpenNote, saveUnsaved, setKeyboardShown, setSpeedReading, showShelf, useNotes } from './noteStore'
 import { useInfoTarget } from '@thockdown/visualizer/soundkeeper/infoTarget'
 import { DashboardDock, type PlayPresetRow, DashboardSets, DashboardSoundscapes, DockInfoRow, CountdownDock } from '@thockdown/visualizer/soundkeeper/Dashboard'
@@ -317,7 +317,10 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
   // The open note's contents take the place of its text.
   const [contentsOpen, setContentsOpen] = useState(false)
   if (contentsOpen && !(openedNote && hasChapters(openedNote))) setContentsOpen(false)
-  const noteUp = notesShown && !infoOpen && !contentsOpen ? openedNote : null
+  // And so do the versions of a document of the Library.
+  const [versionsOpen, setVersionsOpen] = useState(false)
+  if (versionsOpen && !(openedNote && inLibrary)) setVersionsOpen(false)
+  const noteUp = notesShown && !infoOpen && !contentsOpen && !versionsOpen ? openedNote : null
   // The thumb keyboard in place of the Editor's dock, with its text above it.
   const typing = keyboardShown && noteUp !== null && noteTab === 'editor' && !speedReading
   // Its settings are the Keyboard tab. Come to from the keyboard's own row, the back gesture returns to the note.
@@ -545,6 +548,7 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
     : readerFull ? toggleReaderFull
     : readNote && speedReading ? () => setSpeedReading(false)
     : shownNote ? leaveNote
+    : noteTab && versionsOpen ? () => setVersionsOpen(false)
     : noteTab && contentsOpen ? () => setContentsOpen(false)
     : scheduleShown && editingEntryId !== null ? () => setEditingEntryId(null)
     : tab === 'keyboard' && settingsFromNote ? () => selectTab('editor')
@@ -1061,7 +1065,9 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
 
   const noteDock: NoteDockProps = {
     contentsOpen: contentsOpen && !infoOpen,
-    onContentsToggle: () => { setInfoOpen(false); setContentsOpen((current) => !(current && !infoOpen)) },
+    onContentsToggle: () => { setInfoOpen(false); setVersionsOpen(false); setContentsOpen((current) => !(current && !infoOpen)) },
+    versionsOpen: versionsOpen && !infoOpen,
+    onVersionsToggle: () => { setInfoOpen(false); setContentsOpen(false); setVersionsOpen((current) => !(current && !infoOpen)) },
     fontOpen: readerFontOpen,
     onFontToggle: () => setReaderFontOpen((current) => !current),
     info: infoOpen,
@@ -1195,7 +1201,7 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
               >
               <div className="options-content sidebar-options-content mobile-tab-content">
                 {dashboardHelp ? <DashboardHelp layoutFace={layoutFace} stageFace={stageFace} playMode={playMode} /> : null}
-                {noteTab ? (notesHelp ? <NotesHelp mode={inLibrary ? 'library' : noteTab} /> : contentsOpen ? <NoteContents onPick={() => setContentsOpen(false)} /> : inLibrary ? <LibraryList scrollerRef={pageScrollerRef} onOpen={openFromList} /> : <NotesList scrollerRef={pageScrollerRef} onOpen={openFromList} />) : null}
+                {noteTab ? (notesHelp ? <NotesHelp mode={inLibrary ? 'library' : noteTab} /> : versionsOpen ? <DocumentVersions onPick={() => setVersionsOpen(false)} onRestored={() => selectTab('editor')} /> : contentsOpen ? <NoteContents onPick={() => setContentsOpen(false)} /> : inLibrary ? <LibraryList scrollerRef={pageScrollerRef} onOpen={openFromList} /> : <NotesList scrollerRef={pageScrollerRef} onOpen={openFromList} />) : null}
                 {tab === 'layouts' ? <LayoutsPage choices={layoutChoices} /> : null}
                 {tab === 'keyboard' ? <KeyboardSettings /> : null}
                 {tab === 'options' ? (optionsHelp ? <OptionsHelp /> : <OptionsPage uiFont={uiFontControls} importExport={importExportCells} />) : null}

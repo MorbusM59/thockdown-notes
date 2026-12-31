@@ -84,6 +84,20 @@ export function hasVersion(source: FolderSource): (record: SentRecord) => boolea
   return (record) => paths.has(versionPathOf(record))
 }
 
+/** The versions of the document `entry`, the latest first; none for any other file. */
+export function versionsOf({ folders }: NoteLibrary, { source: uri, sent }: Pick<NoteEntry, 'source' | 'sent'>): SentRecord[] {
+  const source = sent && folders.find((folder) => folder.uri === uri)
+  if (!source) return []
+  return source.sent.filter((record) => record.folderDocument === sent.folderDocument && record.note === sent.note).filter(hasVersion(source)).sort(latestFirst)
+}
+
+/** The document `entry` as it was in one of its versions, or null when that is gone. */
+export function entryOfVersion({ folders }: NoteLibrary, entry: NoteEntry, version: SentRecord): NoteEntry | null {
+  const path = versionPathOf(version)
+  const file = folders.find(({ uri }) => uri === entry.source)?.files.find((candidate) => pathOf(candidate) === path)
+  return file ? { ...entry, ...file, title: version.title, sent: version } : null
+}
+
 /** What a picked folder has for the list, each with the key its id goes by: its files, those of a document as one. */
 function listedIn(source: FolderSource): Array<{ key: string; file: NoteFile; sent: SentRecord | null }> {
   const latest = new Map<string, SentRecord>()

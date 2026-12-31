@@ -35,9 +35,9 @@ import { normalizeInternalText } from '@thockdown/notes/text/TextPolicy'
 import { listTitleOf, type ListedNote } from '@thockdown/notes/store/noteIndex'
 import { EMPTY_UNDO_STEPS, type StoredUndoSteps, type UndoStepsChange } from '@thockdown/notes/store/undoSteps'
 import { noteFiles, type FolderListing, type NoteFiles, type PickedSource } from './noteFiles'
-import { findNote, hasVersion, isNoteFileName, noteGroups, sanitizeLibrary, noteBeside, pictureAt, pictureBeside, scanNotes, SINGLE_FILES, withFiles, withFolder, withoutSources, type NoteEntry, type NoteLibrary, type Shelf } from './noteLibrary'
+import { entryOfVersion, findNote, hasVersion, isNoteFileName, noteGroups, sanitizeLibrary, noteBeside, pictureAt, pictureBeside, scanNotes, SINGLE_FILES, versionsOf, withFiles, withFolder, withoutSources, type NoteEntry, type NoteLibrary, type Shelf } from './noteLibrary'
 import { hasNotesDatabase, notesDatabase, type NoteState } from './notesDatabase'
-import { sendNote } from './sentVersions'
+import { sendNote, type SentRecord } from './sentVersions'
 import { readLibraryFolder, retryBackup, takeLibraryFolder } from './libraryFolder'
 import { isOwnFile, unsavedTextOf } from './oldNotes'
 import { loadTab } from './mobileTabList'
@@ -111,6 +111,8 @@ export interface NotesState {
   reading: readonly string[]
   /** The Library's group unfolded in its list, which its dock acts on (`NoteGroup.key`). */
   openGroup: string | null
+  /** The version the document open in the Library is shown in, null for its latest. */
+  openVersion: SentRecord | null
   /** What the reader is told about the last pick, until they tap it away. */
   notice: string | null
 }
@@ -201,6 +203,7 @@ let state: NotesState = {
   haptics: sanitizeHaptics(load(HAPTICS_KEY)),
   reading: [],
   notice: null,
+  openVersion: null,
 }
 
 const listeners = new Set<() => void>()
@@ -250,6 +253,17 @@ export function useBesideOpen(): { previous: Pick<NoteEntry, 'id' | 'title'> | n
   if (shelf === 'library') return findNote(groups, open.id) ?? { previous: null, next: null }
   const at = notes?.findIndex(({ id }) => id === open.id) ?? -1
   return at < 0 ? { previous: null, next: null } : { previous: notes?.[at - 1] ?? null, next: notes?.[at + 1] ?? null }
+}
+
+/** The versions of the document open in the Library, the latest first, and the one that is shown; none for any other text. */
+export function useOpenVersions(): { versions: readonly SentRecord[]; shown: SentRecord | null } {
+  const { open, library, openVersion } = useNotes()
+  const groups = useLibraryGroups()
+  return useMemo(() => {
+    const entry = findNote(groups, open?.id ?? '')?.note
+    const versions = entry ? versionsOf(library, entry) : []
+    return { versions, shown: openVersion ?? versions[0] ?? null }
+  }, [groups, library, open?.id, openVersion])
 }
 
 export const setOpenNoteGroup = (openGroup: string | null): void => publish({ openGroup })
@@ -452,8 +466,8 @@ export async function copyToNotes(given: readonly NoteEntry[]): Promise<void> {
 
 /** The open text of the Library becomes a note. */
 export const copyOpenToNotes = (): Promise<void> => {
-  const found = state.open && findNote(libraryGroups(), state.open.id)
-  return copyToNotes(found ? [found.note] : [])
+  const entry = state.open && openEntry(state.open.id)
+  return copyToNotes(entry ? [entry] : [])
 }
 
 // ---- Sending a note to the Library ----
@@ -521,6 +535,59 @@ export async function sendOpenNote(): Promise<void> {
     publish({ notice: 'The note could not be sent. The library folder may be gone or full.' })
   } finally {
     publish({ sending: false })
+  }
+}
+
+/** The text open in the Library, or the version of it that is shown. */
+function openEntry(id: string): NoteEntry | null {
+  const entry = findNote(libraryGroups(), id)?.note ?? null
+  return entry && state.openVersion ? entryOfVersion(state.library, entry, state.openVersion) : entry
+}
+
+/** The open document is shown as it was in one of its versions; `latest` is what it opens as. */
+export function showVersion(version: SentRecord, latest: SentRecord): void {
+  const { open } = state
+  const openVersion = version.record === latest.record ? null : version
+  if (!open || openVersion?.record === state.openVersion?.record) return
+  leaveText()
+  publish({ openVersion, open: unread(open.id, version.title) })
+  void loadOpenNote(false)
+}
+
+/**
+ * The note of the open document has the text of `version` again: as one more
+ * step where it is still there, and as the note it was where it was deleted.
+ * Whether it was done, and Notes shows it.
+ */
+export async function restoreVersion(version: SentRecord): Promise<boolean> {
+  const files = noteFiles()
+  const document = state.open && findNote(libraryGroups(), state.open.id)?.note
+  const entry = document && entryOfVersion(state.library, document, version)
+  if (!files || !entry) return false
+  const id = version.note
+  const which = `version ${version.number} of "${version.title}"`
+  try {
+    // Loaded with the Editor otherwise.
+    const { stepTo } = await import('./noteUndo')
+    const text = normalizeInternalText(await textForNote(entry, files, listingOnce(files, entry.source)))
+    saveUnsaved()
+    const now = await notesDatabase.read(id)
+    if (unsaved.has(id)) throw new Error('what was written last could not be saved')
+    if (!await notesDatabase.restore(id, text, now?.text ?? null, now && stepTo(now, text))) throw new Error('the note was changed meanwhile')
+    forgetStoredImages()
+    refreshSentNotes()
+    showShelf('notes')
+    closeNote()
+    showTrash(false)
+    openNote(id)
+    sentNotice = now === null ? `"${version.title}" is back in Notes, as it was in version ${version.number}.`
+      : now.text === text ? `The note has the text of ${which} already.` : `The note is ${which} again. Undo takes you back to the text before.`
+    publish({ notice: sentNotice })
+    return true
+  } catch (error) {
+    reportActionFailure('Version not restored', error)
+    publish({ notice: 'The version could not be restored. Your note is as it was.' })
+    return false
   }
 }
 
@@ -797,7 +864,7 @@ async function loadOpenNote(reopened: boolean): Promise<void> {
       title = listTitleOf(text)
       if (newer !== undefined) save(id, newer, null)
     } else {
-      const note = findNote(libraryGroups(), id)?.note
+      const note = openEntry(id)
       const files = noteFiles()
       if (!note || !files) throw new Error('it is not in the Library anymore')
       title = note.title
@@ -884,7 +951,7 @@ function show(id: string, place: string | null): void {
   leaveText()
   linkedPlace = place
   const title = (state.shelf === 'notes' ? state.notes?.find((note) => note.id === id) : findNote(libraryGroups(), id)?.note)?.title
-  publish({ open: unread(id, title) })
+  publish({ open: unread(id, title), openVersion: null })
   void loadOpenNote(false)
 }
 
@@ -937,7 +1004,7 @@ export function showShelf(shelf: Shelf): void {
   const open = views[shelf]
   // Its folder may have gone off the list meanwhile.
   const still = open && (shelf === 'notes' || findNote(libraryGroups(), open.id)) ? open : null
-  publish({ shelf, open: still, speedReading: false })
+  publish({ shelf, open: still, openVersion: null, speedReading: false })
   if (still) void loadOpenNote(false)
   // Something may have been copied to the notes, and the folders' files may have changed.
   if (shelf === 'library') scanLibrary()
@@ -948,7 +1015,7 @@ export function closeNote(): void {
   leaveText()
   trail = []
   loads += 1
-  publish({ open: null, speedReading: false })
+  publish({ open: null, openVersion: null, speedReading: false })
   if (state.shelf === 'notes') refreshList()
 }
 

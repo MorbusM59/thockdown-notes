@@ -6,7 +6,7 @@
 //   node apps/notes/scripts/perf/verifyPhoneSending.mjs [--shots=<directory>]
 import { runPhoneNotesCheck } from './phoneNotesHarness.mjs'
 
-await runPhoneNotesCheck(5487, async ({ page, check, settle, shot, button, tab, start, addFolder, hold, openFromList, noteTexts, scroller }) => {
+await runPhoneNotesCheck(5487, async ({ drag, page, check, settle, shot, button, tab, start, addFolder, hold, openFromList, noteTexts, scroller }) => {
   const notice = async () => (await page.locator('.options-music-add-notice').allTextContents()).join(' ')
   const files = () => page.evaluate(() => [...Object.keys(window.__phone.texts), ...Object.keys(window.__phone.pictures)].filter((path) => path.startsWith('Short/')))
   const row = (title) => page.locator('.options-music-song-row', { has: page.locator('.options-music-song-title', { hasText: title }) }).last()
@@ -84,6 +84,35 @@ await runPhoneNotesCheck(5487, async ({ page, check, settle, shot, button, tab, 
   await openFromList('Short')
   check('and opens', (await scroller.textContent()).includes('Added later'))
 
+  await button('Versions').tap()
+  await settle(400)
+  const rows = page.locator('.mobile-note-versions [aria-current], .mobile-note-versions button:nth-child(odd)')
+  check('its versions are listed, the latest first', (await rows.allTextContents()).map((text) => /Version \d/.exec(text)?.[0]).join() === 'Version 2,Version 1' && await rows.first().getAttribute('aria-current') === 'true', (await rows.allTextContents()).join())
+  await shot('8-versions')
+  await rows.last().tap()
+  await settle(900)
+  check('the first is read, and named', !(await scroller.textContent()).includes('Added later') && (await page.locator('.mobile-reader-name').textContent()).startsWith('Version 1'), await page.locator('.mobile-reader-name').textContent())
+  check('with its picture', (await pictureShown()).join() === '120')
+  await shot('9-first-version')
+  await button('Versions').tap()
+  await settle(400)
+  await button('Make Version 1 the note again').tap()
+  await settle(400)
+  check('a tap restores nothing', await tab('Library').getAttribute('aria-selected') === 'true')
+  const holdLong = async (label) => {
+    const box = await button(label).boundingBox()
+    const at = { x: box.x + box.width / 2, y: box.y + box.height / 2 }
+    await drag(at, at, { steps: 1, restMs: 1300 })
+    await settle(1200)
+  }
+  const inEditor = async () => (await page.locator('.mobile-reader .cm-content').textContent()).includes('Added later')
+  await holdLong('Make Version 1 the note again')
+  check('a hold makes the note the first version again, in the Editor', await tab('Editor').getAttribute('aria-checked') === 'true' && !await inEditor() && (await notice()).includes('Undo takes you back'), await notice())
+  await shot('10-restored')
+  await button('Undo').tap()
+  await settle(700)
+  check('and undo takes it back', await inEditor() && await notice() === '')
+
   const rowOfNote = async () => {
     await tab('Notes').tap()
     if (await button('Back to').count()) await button('Back to').tap()
@@ -111,4 +140,12 @@ await runPhoneNotesCheck(5487, async ({ page, check, settle, shot, button, tab, 
   await library()
   await openFromList('Short')
   check('after a restart it is all as it was', (await scroller.textContent()).includes('Added later') && await button('Copy to Notes').count() === 1)
+  await button('Versions').tap()
+  await settle(400)
+  await holdLong('Make Version 2 the note again')
+  check('and a version brings the note back', await inEditor() && (await notice()).includes('back in Notes') && await tab('Notes').getAttribute('aria-selected') === 'true', await notice())
+  await library()
+  check('which its document knows again', !(await row('Short').textContent()).includes('changed since'))
+  await openFromList('Short')
+  check('as its note', await button('Open its note').getAttribute('aria-label') === 'Open its note')
 })

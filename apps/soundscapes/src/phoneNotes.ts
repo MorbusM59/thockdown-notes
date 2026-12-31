@@ -89,6 +89,20 @@ export function openNotes(db: SqlDatabase, build: string): NotesDatabase {
     save: (id, text, undo) => changing(() => save(id, text, undo)),
     create: (texts) => changing(() => notes.createPlainNotes(texts)),
     setTrashed: (id, trashed) => changing(() => { if (trashed) store.addTagToNote(id, 'deleted', 0); else store.removeTagFromNote(id, 'deleted') }),
+    restore: (id, text, over, undo) => changing(() => {
+      if ((store.readNoteWithUndoSteps(id)?.text ?? null) !== over) return false
+      store.transact(() => {
+        if (over === null) {
+          notes.recreatePlainNote(id, text)
+          return
+        }
+        // Its steps were worked out from the stored ones, whatever became of a save before.
+        notes.savePlainNote(id, text, undo)
+        store.removeTagFromNote(id, 'deleted')
+      })
+      failed.delete(id)
+      return true
+    }),
     remove: (id) => changing(() => { store.deleteNote(id) }),
     readToWrite: (id) => {
       const text = upToDate().get(id)?.text

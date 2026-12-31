@@ -5,8 +5,8 @@
  * it comes with the editor's own code, loaded when the Editor is first shown.
  */
 import { createUndoHistoryScope, currentUndoHistory } from '@thockdown/notes/editor/UndoHistoryScope'
-import { openStoredUndoHistory, type StoredUndoHistory } from '@thockdown/notes/editor/storedUndoHistory'
-import type { UndoStepsChange } from '@thockdown/notes/store/undoSteps'
+import { openStoredUndoHistory, stepReplacing, type StoredUndoHistory } from '@thockdown/notes/editor/storedUndoHistory'
+import type { StoredUndoSteps, UndoStepsChange } from '@thockdown/notes/store/undoSteps'
 import { installUndoKeeper, readStoredUndo } from './noteStore'
 
 /** What a note can take back at least, as long as its steps fit what is stored of them (STORED_UNDO_CHARACTERS). */
@@ -27,6 +27,9 @@ export const UNDO_HISTORY = createUndoHistoryScope({
     return history.recorded()
   },
 })
+
+/** The step from the text and steps a closed note has to another text. */
+export const stepTo = ({ text, steps }: { text: string; steps: StoredUndoSteps }, next: string): UndoStepsChange => stepReplacing(steps, text, next, UNDO_STEPS)
 
 const NOTHING = { from: 0, keptTo: 0, steps: [] }
 

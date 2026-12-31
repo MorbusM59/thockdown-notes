@@ -11,6 +11,7 @@ import { attachUndoHistory, detachUndoHistory, undoHistoryExtension } from '@tho
 import { sqlOverCalls, type SqlRequest, type SqlValue } from '@thockdown/notes/store/sqlOverCalls'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { FromWorker, NotesDatabase, ToWorker } from './notesDatabase'
+import { noteGroups, versionsOf } from './noteLibrary'
 import { openNotes } from './phoneNotes'
 import { folderStandIn } from './testing/folderStandIn'
 
@@ -107,6 +108,8 @@ afterEach(() => {
 /** What was promised is heard of, without any time passing. */
 const settle = async () => { for (let i = 0; i < 20; i += 1) await Promise.resolve() }
 
+/** A turn of the real clock, which loading a module takes. */
+const turn = setImmediate
 const SEEDS = 40
 
 let clock = 0
@@ -239,11 +242,12 @@ describe('a note', () => {
   })
 
   for (const refusals of [false, true]) {
-    it(`undoes only to texts it had, however it was edited, saved, sent and closed${refusals ? ', and with writes refused' : ''}`, async () => {
+    it(`undoes only to texts it had, however it was edited, saved, sent, restored and closed${refusals ? ', and with writes refused' : ''}`, async () => {
       for (let seed = 1; seed <= SEEDS; seed += 1) {
         let random = seed * 7919
         const below = (limit: number) => { random = (random * 48271) % 2147483647; return random % limit }
         const refused = (oneIn: number): Refusal => (refusals && below(oneIn) === 0 ? (below(2) === 0 ? 'full' : 'silent') : null)
+        localStorage.clear()
         const folder = folderStandIn()
         let app = await startApp(folder)
         const ids = [await app.make(''), await app.make('second')]
@@ -256,7 +260,7 @@ describe('a note', () => {
         const note = (what: string) => { trace.push(what); seen[at].add(view.state.doc.toString()) }
         for (let act = 0; act < 80; act += 1) {
           const length = view.state.doc.length
-          const kind = below(22)
+          const kind = below(24)
           if (kind < 7) { type(view, String.fromCharCode(97 + below(26)).repeat(1 + below(3)), below(length + 1)); note('type') }
           else if (kind < 9 && length > 0) { const from = below(length); type(view, '', from, Math.min(length, from + 1 + below(4))); note('delete') }
           else if (kind < 12) { undo(view); note('undo') }
@@ -270,6 +274,26 @@ describe('a note', () => {
             void app.store.sendOpenNote()
             for (let turn = below(4); turn > 0; turn -= 1) await app.worker()
             trace.push('send')
+          } else if (kind < 23) {
+            const { library } = app.store.readNotes()
+            const documents = noteGroups(library).flatMap(({ notes }) => notes.filter(({ sent }) => sent))
+            if (documents.length === 0) continue
+            const document = documents[below(documents.length)]
+            const versions = versionsOf(library, document)
+            const version = versions[below(versions.length)]
+            app.close()
+            app.store.showShelf('library')
+            app.store.openNote(document.id)
+            let isDone = false
+            void app.store.restoreVersion(version).then(() => { isDone = true })
+            while (!isDone) {
+              await app.worker(1, refused(6))
+              await new Promise((resolve) => { turn(resolve) })
+            }
+            app.store.showShelf('notes')
+            at = ids.indexOf(version.note)
+            view = await app.open(ids[at])
+            note(`restore ${at}, ${version.number}`)
           } else {
             if (below(2) === 0) app.store.saveUnsaved()
             await settle()

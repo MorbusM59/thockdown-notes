@@ -390,7 +390,7 @@ the common operations to their number of calls.
 - SAVING: 350 ms after an edit, at the latest a second after the first one while typing goes on, and when the note or the app is left. A
   text the database did not take is kept while the app runs and tried again, when the app or
   the note is left at the latest. `noteLoss.test.ts` edits, refuses writes and closes the app at
-  random, sends notes to a folder that refuses files, and holds that no text is lost, nothing in the library changes, and undo only ever leads to texts the note had.
+  random, sends notes to a folder that refuses files and restores versions, and holds that no text is lost, nothing in the library changes, and undo only ever leads to texts the note had.
 - UNDO OUTLIVES THE APP (`noteUndo.ts`, over `packages/notes/editor/UndoHistoryScope.ts`'s
   `LastingUndo`): at least 1,000 steps a note, 1 MB of them stored, written with the text in one
   transaction and only the new ones. Steps are places in the text they were made in, so
@@ -414,6 +414,11 @@ the common operations to their number of calls.
   off changes nothing, and the next sending makes it anew. A note the document has already
   adds nothing. The Library lists a document once, as its latest version, and offers its note
   as it is now where a file has Copy to Notes; without its records it is files like any other.
+- VERSIONS of a document are listed from its dock, each to be read, and to be restored by a
+  long hold: the note then has that text as one more undo step (`storedUndoHistory.ts`'s
+  `stepReplacing`), out of the Trash if it was there. One deleted for good is there again
+  under its old ID, so its document stays its own. The worker writes it only over the text
+  the step was made for (`phoneNotes.ts`'s `restore`).
 - ANDROID'S OWN CLOUD BACKUP takes the app's settings and never the notes (Joe,
   2026-12-31; `res/xml/data_extraction_rules.xml`), so after a reinstall the settings may name
   folders the app has no access to: picking one again keeps its permission anew.
@@ -569,7 +574,7 @@ music's: Android keeps at most 512 for an app, and a folder counts as one.
 - `node apps/notes/scripts/perf/verifyPhoneNotes.mjs` works the Library with
   fingers in a browser, over files of its own, `verifyPhoneNoteList.mjs` the list of
   notes, its filter and Trash, `verifyPhoneBackup.mjs` the library folder,
-  `verifyPhoneSending.mjs` sending notes there and the way back,
+  `verifyPhoneSending.mjs` sending notes there, the way back, and restoring versions,
   `verifyPhoneTyping.mjs` typing, saving and undo, `verifyPhoneEditor.mjs` the
   Editor, `verifyPhoneKeyboard.mjs` the thumb keyboard, `verifyPhoneBook.mjs` reads a
   book in it, and `verifyPhoneSpeedReading.mjs` speed reads one.

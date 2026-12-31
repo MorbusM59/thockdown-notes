@@ -1,5 +1,5 @@
 import { EditorState } from '@codemirror/state';
-import { historyField } from '@codemirror/commands';
+import { history, historyField, isolateHistory } from '@codemirror/commands';
 import { EMPTY_UNDO_STEPS, type StoredUndoSteps, type UndoStackChange, type UndoStepsChange } from '../store/undoSteps';
 
 /**
@@ -74,6 +74,21 @@ function changeOf(before: StoredStack, after: StoredStack): UndoStackChange | nu
   while (same < after.steps.length && after.steps[same] === before.steps[same + shift]) same += 1;
   if (shift === 0 && same === after.steps.length && same === before.steps.length) return null;
   return { from: after.from, keptTo: after.from + same, steps: after.steps.slice(same).map(({ text }) => text) };
+}
+
+/** What to store for `after` to follow `before`, whose history `steps` is, as one step more. */
+export function stepReplacing(steps: StoredUndoSteps, before: string, after: string, minDepth: number): UndoStepsChange {
+  const stored = openStoredUndoHistory(steps);
+  const state = EditorState.create({ doc: before, extensions: [historyField.init(() => stored.recorded()), history({ minDepth })] });
+  // Only what differs, by its ends: a step holds the text it took away.
+  const shorter = Math.min(before.length, after.length);
+  let start = 0;
+  while (start < shorter && before[start] === after[start]) start += 1;
+  let end = 0;
+  while (end < shorter - start && before[before.length - 1 - end] === after[after.length - 1 - end]) end += 1;
+  const changes = { from: start, to: before.length - end, insert: after.slice(start, after.length - end) };
+  const next = state.update({ changes, annotations: isolateHistory.of('full') }).state;
+  return stored.changesTo(next.field(historyField))?.change ?? { done: null, undone: null };
 }
 
 /** One open document's history as it is stored. */

@@ -152,6 +152,23 @@ describe('the phone\'s notes', () => {
     expect(notes.readToWrite(other)?.pictures.size).toBe(0)
   })
 
+  it('get the text of a version back, over the one they have, out of the Trash, and after they were deleted for good', () => {
+    const { notes } = start(':memory:')
+    const [id] = notes.create(['old'])
+    notes.save(id, 'new', null)
+    notes.setTrashed(id, true)
+    expect(notes.restore(id, 'old', 'another', null)).toBe(false)
+    expect(notes.read(id)?.text).toBe('new')
+    expect(notes.restore(id, 'old', 'new', { done: step('a'), undone: null })).toBe(true)
+    expect(notes.read(id)).toMatchObject({ text: 'old', steps: { done: { steps: ['a'] } } })
+    expect(notes.list('', false).map((note) => note.id)).toEqual([id])
+    notes.remove(id)
+    expect(notes.restore(id, 'old', 'old', null)).toBe(false)
+    expect(notes.restore(id, 'old', null, null)).toBe(true)
+    expect(notes.read(id)).toMatchObject({ text: 'old', steps: { done: { steps: [] } } })
+    expect(notes.list('', false).map((note) => note.id)).toEqual([id])
+  })
+
   it('ask the database little', () => {
     const { notes, asked } = start(':memory:')
     const cost = (work: () => unknown) => { const before = asked.calls; work(); return asked.calls - before }

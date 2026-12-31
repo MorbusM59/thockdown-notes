@@ -26,7 +26,7 @@ import type { NoteTab } from './mobileTabList'
 import { SINGLE_FILES, findNote, shownFolderOf, type NoteEntry, type NoteGroup } from './noteLibrary'
 import { sayWhen } from './libraryFolder'
 import { CHIP, DockButton, NotesNotice } from './noteDock'
-import { addNoteFiles, addNoteFolder, changePace, closeNote, copyable, copyOpenToNotes, copyToNotes, goToLine, hasChapters, noteOf, openNote, openNoteOf, removeNoteGroup, sendOpenNote, setEditorFont, setKeyboardShown, setOpenNoteGroup, setPaged, setReaderFont, setSpeedReading, setSpeedRowWidth, stepChapter, turnPage, useBesideOpen, useLibraryGroups, useNotes } from './noteStore'
+import { addNoteFiles, addNoteFolder, changePace, closeNote, copyable, copyOpenToNotes, copyToNotes, goToLine, hasChapters, noteOf, openNote, openNoteOf, removeNoteGroup, restoreVersion, sendOpenNote, setEditorFont, setKeyboardShown, setOpenNoteGroup, setPaged, setReaderFont, setSpeedReading, setSpeedRowWidth, showVersion, stepChapter, turnPage, useBesideOpen, useLibraryGroups, useNotes, useOpenVersions } from './noteStore'
 
 // ---- The list ----
 
@@ -226,6 +226,38 @@ export function NoteContents({ onPick }: { onPick: () => void }) {
   )
 }
 
+/** The versions of the open document, in place of its text. `onRestored`: Notes shows its note, which has the text of one again. */
+export function DocumentVersions({ onPick, onRestored }: { onPick: () => void; onRestored: () => void }) {
+  const { versions, shown } = useOpenVersions()
+  return (
+    <div className="mobile-note-versions" role="group" aria-label="Versions">
+      {versions.map((version) => {
+        const current = version.record === shown?.record
+        const name = `Version ${version.number}`
+        return (
+          <Fragment key={version.record}>
+            <button
+              type="button"
+              className={`${CHIP}${current ? ' is-active' : ''}`}
+              aria-current={current || undefined}
+              onClick={() => {
+                showVersion(version, versions[0])
+                onPick()
+              }}
+            >
+              <span className="mobile-note-version-title">{version.title}</span>
+              <span className="mobile-note-version-facts">{`${name} | sent ${sayWhen(version.sentAt)}`}</span>
+            </button>
+            <TapHoldButton hold="commit" className="" label={`Make ${name} the note again: hold`} active={false} onTap={() => {}} onHold={() => { void restoreVersion(version).then((done) => { if (done) onRestored() }) }}>
+              <span className="fa-solid fa-rotate-left" aria-hidden="true" />
+            </TapHoldButton>
+          </Fragment>
+        )
+      })}
+    </div>
+  )
+}
+
 /** Words per minute | time left, in place of the note's name while it is speed read. */
 function PaceReadout({ mode }: { mode: NoteTab }) {
   const display = useSyncExternalStore(subscribeSpeedReadingDisplay, getSpeedReadingDisplay)
@@ -252,6 +284,8 @@ function PaceButton({ direction, className }: { direction: 1 | -1; className: st
 export interface NoteDockProps {
   contentsOpen: boolean
   onContentsToggle: () => void
+  versionsOpen: boolean
+  onVersionsToggle: () => void
   fontOpen: boolean
   onFontToggle: () => void
   info: boolean
@@ -260,13 +294,16 @@ export interface NoteDockProps {
 
 /** The chapter the reader is in, which opens the contents, or the name of a text without any. */
 function NoteName({ contentsOpen, onContentsToggle }: { contentsOpen: boolean; onContentsToggle: () => void }) {
-  const { open } = useNotes()
+  const { open, openVersion } = useNotes()
+  const { versions } = useOpenVersions()
   if (!open) return null
-  if (!hasChapters(open)) return <div className="options-curve-cell options-curve-display mobile-reader-name"><span className="options-dock-entry-title">{open.title}</span></div>
+  // An older version is never taken for the document.
+  const label = openVersion ? `Version ${openVersion.number} of ${versions[0]?.number ?? openVersion.number}` : null
+  if (!hasChapters(open)) return <div className="options-curve-cell options-curve-display mobile-reader-name"><span className="options-dock-entry-title">{label ?? open.title}</span></div>
   return (
     <button type="button" className={`${CHIP} mobile-reader-name${contentsOpen ? ' is-active' : ''}`} aria-label={`Contents of ${open.title}`} aria-pressed={contentsOpen} onClick={onContentsToggle}>
       <span className="fa-solid fa-bars-staggered" aria-hidden="true" />
-      <span className="options-dock-entry-title">{open.chapters[open.chapter].label || open.title}</span>
+      <span className="options-dock-entry-title">{label ?? (open.chapters[open.chapter].label || open.title)}</span>
     </button>
   )
 }
@@ -290,9 +327,10 @@ function StepButton({ direction, to, pages }: { direction: 1 | -1; to: Pick<Note
 }
 
 /** The Reader's dock, and while a note is speed read the Editor's too: `mode` is the tab it is under. `onNoteOpened`: Notes shows the note the text was sent from. */
-export function ReaderDock({ mode, onModeSwitch, onNoteOpened, fullScreen, onFullScreenToggle, contentsOpen, onContentsToggle, fontOpen, onFontToggle, info, onInfo }: NoteDockProps & { mode: NoteTab; onModeSwitch: () => void; onNoteOpened: () => void; fullScreen: boolean; onFullScreenToggle: () => void }) {
+export function ReaderDock({ mode, onModeSwitch, onNoteOpened, fullScreen, onFullScreenToggle, contentsOpen, onContentsToggle, versionsOpen, onVersionsToggle, fontOpen, onFontToggle, info, onInfo }: NoteDockProps & { mode: NoteTab; onModeSwitch: () => void; onNoteOpened: () => void; fullScreen: boolean; onFullScreenToggle: () => void }) {
   const { font, paged, pageEdges, speedReading, shelf } = useNotes()
   const { previous, next } = useBesideOpen()
+  const { versions } = useOpenVersions()
   return (
     <div className="mobile-reader-dock">
       <NotesNotice />
@@ -301,6 +339,7 @@ export function ReaderDock({ mode, onModeSwitch, onNoteOpened, fullScreen, onFul
       <div className="mobile-reader-dock-row">
         <DockButton className="mobile-reader-font-button" label={mode === 'editor' ? 'Editor font' : 'Reader font'} icon="fa-font" active={fontOpen} onTap={onFontToggle} />
         {speedReading ? <PaceReadout mode={mode} /> : <NoteName contentsOpen={contentsOpen} onContentsToggle={onContentsToggle} />}
+        {versions.length > 0 ? <DockButton className="mobile-versions-button" label="Versions" icon="fa-clock-rotate-left" active={versionsOpen} onTap={onVersionsToggle} /> : null}
         {shelf === 'library' ? <LibraryTextButton onOpened={onNoteOpened} /> : <SendButton />}
         <DockButton className="mobile-reader-full" label="Full screen" icon={fullScreen ? 'fa-compress' : 'fa-expand'} active={fullScreen} onTap={onFullScreenToggle} />
         <DockButton className="mobile-reader-back" label="Back to the list" icon="fa-list" onTap={closeNote} />
@@ -420,6 +459,7 @@ export function NotesHelp({ mode }: { mode: NoteTab | 'library' }) {
     <HelpSection key="library" heading="Library" entries={[
       ['fa-book', 'Library', 'What you read: the .md and .txt files of the folders and files you added here, and the notes you sent. Nothing in the Library changes a file.'],
       ['fa-pen-to-square', 'A note you sent', 'Opens as you last sent it, however often that was. ***Tap*** the pen: opens its note in Notes, which is where you write. The pen is lit when the note has changed since you sent it.'],
+      ['fa-clock-rotate-left', 'Versions', 'Of a note you sent, every version you sent. ***Tap*** one: reads it. ***Hold*** the arrow beside it, longer than other buttons: makes its note that version again, also when the note was deleted for good. Undo in the Editor takes you back to what you had written since.'],
       ['fa-folder', 'Folders', '***Tap:*** Opens a folder and closes the others. Files in subfolders are listed too, with the subfolder under the name. Hidden folders are passed over.'],
       ['fa-file-circle-plus', 'Add files', '***Tap:*** Picks single files. They share one group at the end of the list.'],
       ['fa-folder-plus', 'Add a folder', '***Tap:*** Picks a folder and everything below it. New files in it join the list by themselves.'],

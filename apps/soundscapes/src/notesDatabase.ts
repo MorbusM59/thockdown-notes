@@ -40,6 +40,13 @@ export interface NotesDatabase {
   /** New notes with these texts, all or none; their ids. */
   create(texts: readonly string[]): string[]
   setTrashed(id: string, trashed: boolean): void
+  /**
+   * Puts `text` in the place of the text `over`, which `undo` leads back to,
+   * and takes the note out of the trash; `over` null is a note that is gone,
+   * which is then there again. False, with nothing done, when the note does
+   * not have that text any more.
+   */
+  restore(id: string, text: string, over: string | null, undo: UndoStepsChange | null): boolean
   /** For good, with all that is kept of it. */
   remove(id: string): void
   /** Null for a note that is gone. */
@@ -142,6 +149,7 @@ export const notesDatabase: Asked = {
   save: changing('save'),
   create: changing('create'),
   setTrashed: changing('setTrashed'),
+  restore: changing('restore'),
   remove: changing('remove'),
   readToWrite: asking('readToWrite'),
   statesOf: asking('statesOf'),

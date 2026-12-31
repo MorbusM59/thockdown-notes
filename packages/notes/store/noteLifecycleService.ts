@@ -328,12 +328,19 @@ export class NoteLifecycleService {
    */
   createPlainNotes(texts: readonly string[]): string[] {
     const nowMs = Date.now();
-    const notes = texts.map((raw, index) => {
-      const text = normalizeText(raw);
-      return { id: buildNoteId(new Date()), title: titleFromText(text), text, createdAtMs: nowMs + index, updatedAtMs: nowMs + index };
-    });
-    this.store.addNotes(notes);
-    return notes.map(({ id }) => id);
+    const ids = texts.map(() => buildNoteId(new Date()));
+    this.store.addNotes(texts.map((text, index) => this.plainNote(ids[index], text, nowMs + index)));
+    return ids;
+  }
+
+  /** A plain note that was deleted for good is there again under the id it had, with this text. */
+  recreatePlainNote(id: string, text: string): void {
+    this.store.addNotes([this.plainNote(id, text, Date.now())]);
+  }
+
+  private plainNote(id: string, rawText: string, atMs: number) {
+    const text = normalizeText(rawText);
+    return { id, title: titleFromText(text), text, createdAtMs: atMs, updatedAtMs: atMs };
   }
 
   /**
