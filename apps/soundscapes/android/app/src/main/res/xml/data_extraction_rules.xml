@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android's own backup, from Android 12 on. The settings go to the reader's cloud, the notes
+     (NoteDatabasePlugin's folder) do not: they stay on the phone and in the library folder, whose
+     newer backup an older copy from the cloud would keep from coming back. A move straight to a
+     new phone takes everything. -->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="file" path="notes" />
+    </cloud-backup>
+    <device-transfer />
+</data-extraction-rules>
