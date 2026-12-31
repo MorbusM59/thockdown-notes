@@ -88,6 +88,7 @@ import { prepareLookTextures } from '@thockdown/look/textures/textureStore'
 import { usePublishLayoutScene } from '@thockdown/visualizer/shared/publishLayoutScene'
 import { lookTextureRequests, useLookTextures } from '@thockdown/look/textures/useLookTextures'
 import { InfoBar } from '@thockdown/visualizer/soundkeeper/InfoBar'
+import { useNumberKeysField } from '@thockdown/interaction/numberKeysRegister'
 import { guideSectionOf } from './guideText'
 import { UserGuide } from './UserGuide'
 import { KeyboardDock } from './thumbKeyboard/KeyboardDock'
@@ -518,7 +519,7 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
   // The system's back gesture steps back through what is up, and leaves the
   // app only from the dashboard: ThockQuest steps back through its own folds and
   // pages and then closes (MobileQuest.tsx); otherwise the user guide closes
-  // first, then an icon picker, then the open note's font controls, the thumb keyboard, its full
+  // first, then the number keys, then an icon picker, then the open note's font controls, the thumb keyboard, its full
   // screen (where it brings the dock first while speed reading), its speed
   // reading and the note itself, then the keyboard's settings
   // opened from a note, then a schedule entry open for editing, then
@@ -530,10 +531,12 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
   // up what the page under it holds by then.
   const editingTags = songTagsId !== null && (tab === 'dashboard' || tab === 'songs')
   const pickingIcon = iconPick !== null
+  const numberField = useNumberKeysField()
   const backStep: (() => void) | null = visualizerOpen
     ? () => setVisualizerOpen(false)
     : questOpen ? () => { if (!questBackRef.current?.()) leaveQuest() }
     : guideOpen ? () => setGuideOpen(false)
+    : numberField ? numberField.leave
     : pickingIcon ? closeIconPick
     : editingTags ? closeSongTags
     : shownNote && readerFontOpen ? () => setReaderFontOpen(false)

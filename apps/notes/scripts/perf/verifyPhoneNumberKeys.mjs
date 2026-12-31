@@ -1,0 +1,101 @@
+/**
+ * The phone's number keys: the equalization's Hz, dB and shape fields are
+ * explained by the first tap and typed into after the second, with keys in the
+ * info bar's place and never the system's keyboard.
+ *
+ *   node apps/notes/scripts/perf/verifyPhoneNumberKeys.mjs [--shots=<folder>]
+ */
+import { runPhoneNotesCheck } from './phoneNotesHarness.mjs'
+
+await runPhoneNotesCheck(5427, async ({ page, check, settle, shot, tab, start }) => {
+  // A narrow phone, where the keys have the least room.
+  await page.setViewportSize({ width: 360, height: 780 })
+  await start()
+  await tab('Soundstages').tap()
+  await settle(400)
+  if (await page.locator('.options-curve-graph').count() === 0 || !await page.locator('.options-curve-graph').isVisible()) {
+    await page.locator('.mobile-tab-content summary', { hasText: /equaliz/i }).tap()
+    await settle(400)
+  }
+  const bar = page.locator('.soundkeeper-dock-bar')
+  const info = page.locator('.soundkeeper-info-text')
+  const keys = page.locator('.number-keys')
+  const key = (label) => keys.locator(`button[aria-label="${label}"]`)
+  const type = async (...labels) => { for (const label of labels) await key(label).tap() }
+  const field = (point, noun) => page.locator(`input[aria-label^="Point ${point} ${noun}"]`)
+  const height = async () => (await bar.boundingBox()).height
+  const elsewhere = async () => { await page.locator('.options-curve-header').tap(); await settle(100) }
+
+  // A point between the two ends.
+  await page.locator('button[aria-label="Add a point after point 0"]').tap()
+  await elsewhere()
+  const barHeight = await height()
+
+  for (const [noun, count, typed, shown] of [
+    ['frequency', 12, ['1', '5', '0', '0'], '1.5k'],
+    ['gain', 13, ['Plus or minus', '4', '.', '5'], '-4.5'],
+    // It is at 1: the first key types that over itself, and the next goes behind it.
+    ['handle', 12, ['1', '.', '2', '5'], '1.25'],
+  ]) {
+    const input = field(1, noun)
+    await input.tap()
+    await settle(100)
+    check(`${noun}: the first tap explains`, (await info.textContent()).includes('Tap again to type') && await keys.count() === 0, await info.textContent().catch(() => ''))
+    check(`${noun}: in full`, await info.locator('span').evaluate((text) => text.scrollHeight <= text.clientHeight + 1))
+    await shot(`number-keys-${noun}-info`)
+    await input.tap()
+    await settle(100)
+    check(`${noun}: the second brings up the keys`, await keys.locator('button').count() === count && await info.count() === 0)
+    check(`${noun}: the system's keyboard stays away`, await input.getAttribute('inputmode') === 'none')
+    check(`${noun}: the bar stays as tall`, await height() === barHeight, `${barHeight} then ${await height()}`)
+    const row = await keys.evaluate((grid) => [...grid.children].every((button) => button.scrollWidth <= button.clientWidth + 1) && grid.scrollWidth <= grid.clientWidth)
+    check(`${noun}: every key fits`, row)
+    await type(...typed)
+    await shot(`number-keys-${noun}`)
+    check(`${noun}: the point stays selected`, await page.locator('.options-curve-row.is-active').count() === 1)
+    await elsewhere()
+    check(`${noun}: is kept as typed`, await input.inputValue() === shown, await input.inputValue())
+    check(`${noun}: the explanation is back`, await info.count() === 1 && await keys.count() === 0)
+  }
+
+  const hz = field(1, 'frequency')
+  await hz.tap()
+  await hz.tap()
+  await settle(100)
+  await type('Backspace', '2', '0', '0', '0', '0', 'Backspace')
+  check('Backspace deletes the value, then a digit', await hz.inputValue() === '2000', await hz.inputValue())
+  await page.keyboard.type('x5')
+  check('a connected keyboard types numbers alone', await hz.inputValue() === '20005', await hz.inputValue())
+  await field(1, 'gain').tap()
+  await settle(100)
+  check('a tap on another field keeps the number and explains that one', await hz.inputValue() === '18.9k' && await keys.count() === 0 && (await info.textContent()).includes('dB'), await hz.inputValue())
+
+  await field(1, 'gain').tap()
+  await settle(100)
+  await elsewhere()
+  check('left untouched, a value stays', await field(1, 'gain').inputValue() === '-4.5')
+
+  for (const point of [0, 2]) {
+    await field(point, 'frequency').tap()
+    await settle(100)
+    check(`point ${point}: its fixed frequency says so`, (await info.textContent()).includes('stay at 20 Hz and 20k'), await info.textContent())
+    await field(point, 'frequency').tap()
+    await settle(100)
+    check(`point ${point}: and has no keys`, await keys.count() === 0)
+  }
+
+  await field(1, 'gain').tap()
+  await field(1, 'gain').tap()
+  await settle(100)
+  await key('Backspace').tap()
+  await type('1', '2', '.', '5')
+  const box = await key('Backspace').boundingBox()
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+  await page.mouse.down()
+  await settle(900)
+  await page.mouse.up()
+  check('Backspace held empties it', await field(1, 'gain').inputValue() === '')
+  await tab('Songs').tap()
+  await settle(300)
+  check('another section takes the keys away', await keys.count() === 0)
+})

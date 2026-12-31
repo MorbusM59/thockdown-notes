@@ -3,7 +3,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent } from 'react'
 
 import { HOLD_GRACE_PX } from '@thockdown/interaction/holdTiming'
-import { useGracedWheel } from '@thockdown/interaction/useGracedWheel'
+import { NumberField } from '@thockdown/interaction/NumberField'
+import { isNumberKeysPress } from '@thockdown/interaction/numberKeysRegister'
 
 import {
   curvePath,
@@ -32,6 +33,9 @@ export interface CurveAxisFormat {
   parse: (typed: number) => number
   /** Names the field, for its accessible label: "frequency in Hz". */
   noun: string
+  /** What the field explains itself with where the number keys are (NumberField.tsx), for a point that can be moved along this axis and for one that cannot. */
+  description?: string
+  fixedDescription?: string
 }
 
 export interface CurveEditorProps {
@@ -42,6 +46,8 @@ export interface CurveEditorProps {
   xStep: number
   yStep: number
   handleStep: number
+  /** What the handle's field explains itself with, as `CurveAxisFormat.description`. */
+  handleDescription?: string
   /** The handle a point placed by the reader starts with. */
   defaultHandle: number
   /** Grid lines at an x (vertical) or a y (horizontal), in the plane's units. */
@@ -107,6 +113,7 @@ export function CurveEditor(props: CurveEditorProps) {
     if (active === null) return
     const onPointerDown = (event: PointerEvent) => {
       if (event.target instanceof Node && editorRef.current?.contains(event.target)) return
+      if (isNumberKeysPress(event.target)) return
       setSelected(null)
     }
     window.addEventListener('pointerdown', onPointerDown, true)
@@ -354,7 +361,7 @@ interface CurvePointRowProps extends CurveEditorProps {
   onAdd: () => void
 }
 
-function CurvePointRow({ curve, index, isActive, onSelect, onEdit, onSetX, onRemove, onAdd, x, y, xStep, yStep, handleStep, plane, endLabels, pointLabel }: CurvePointRowProps) {
+function CurvePointRow({ curve, index, isActive, onSelect, onEdit, onSetX, onRemove, onAdd, x, y, xStep, yStep, handleStep, handleDescription, plane, endLabels, pointLabel }: CurvePointRowProps) {
   const point = curve[index]
   const isLast = index === curve.length - 1
   const isEnd = index === 0 || isLast
@@ -364,28 +371,34 @@ function CurvePointRow({ curve, index, isActive, onSelect, onEdit, onSetX, onRem
   return (
     <div className={`options-curve-row${isActive ? ' is-active' : ''}`}>
       <span className="options-curve-cell options-curve-display options-curve-index">{label}</span>
-      <CurveField
+      <NumberField
         ariaLabel={`Point ${label} ${x.noun}`}
         display={x.display(point.x)}
         raw={x.raw(point.x)}
+        signed={false}
+        description={isEnd ? x.fixedDescription : x.description}
         readOnly={isEnd}
-        onFocus={onSelect}
+        onSelect={onSelect}
         onType={onSetX}
         onStep={(direction) => onEdit({ x: point.x + (direction * xStep) })}
       />
-      <CurveField
+      <NumberField
         ariaLabel={`Point ${label} ${y.noun}`}
         display={y.display(point.y)}
         raw={y.raw(point.y)}
-        onFocus={onSelect}
+        signed={plane.yMin < 0}
+        description={y.description}
+        onSelect={onSelect}
         onType={(value) => { const parsed = y.parse(value); if (Number.isFinite(parsed)) onEdit({ y: parsed }) }}
         onStep={(direction) => onEdit({ y: snap(point.y, yStep) + (direction * yStep) })}
       />
-      <CurveField
+      <NumberField
         ariaLabel={`Point ${label} handle, 0 to ${plane.handleMax}`}
         display={point.handle.toFixed(2)}
-        raw={String(point.handle)}
-        onFocus={onSelect}
+        raw={String(Number(point.handle.toFixed(2)))}
+        signed={false}
+        description={handleDescription}
+        onSelect={onSelect}
         onType={(value) => onEdit({ handle: value })}
         onStep={(direction) => onEdit({ handle: snap(point.handle, handleStep) + (direction * handleStep) })}
       />
@@ -410,68 +423,5 @@ function CurvePointRow({ curve, index, isActive, onSelect, onEdit, onSetX, onRem
         <span className="fa-solid fa-plus" aria-hidden="true" />
       </button>
     </div>
-  )
-}
-
-interface CurveFieldProps {
-  ariaLabel: string
-  /** Shown while the field is not being typed in. */
-  display: string
-  /** Put in the field to type over. */
-  raw: string
-  readOnly?: boolean
-  onFocus: () => void
-  onType: (value: number) => void
-  /** One wheel notch: +1 up, -1 down. */
-  onStep: (direction: 1 | -1) => void
-}
-
-/** A number field drawn as a slider track: type a value, or wheel over it one step at a time. */
-function CurveField({ ariaLabel, display, raw, readOnly, onFocus, onType, onStep }: CurveFieldProps) {
-  const ref = useRef<HTMLInputElement>(null)
-  const [draft, setDraft] = useState<string | null>(null)
-  const onWheel = useCallback((event: WheelEvent) => {
-    if (readOnly || event.deltaY === 0) return
-    event.preventDefault()
-    event.stopPropagation()
-    onStep(event.deltaY < 0 ? 1 : -1)
-  }, [onStep, readOnly])
-  useGracedWheel(ref, onWheel)
-  const commit = () => {
-    if (draft !== null) {
-      const value = Number.parseFloat(draft.replace(',', '.'))
-      if (Number.isFinite(value)) onType(value)
-    }
-    setDraft(null)
-  }
-  return (
-    <input
-      ref={ref}
-      className="options-curve-cell options-curve-field"
-      aria-label={ariaLabel}
-      inputMode="decimal"
-      spellCheck={false}
-      readOnly={readOnly}
-      value={draft ?? display}
-      onFocus={(event) => {
-        onFocus()
-        if (readOnly) return
-        setDraft(raw)
-        requestAnimationFrame(() => event.target.select())
-      }}
-      onChange={(event) => setDraft(event.target.value.replace(/[^0-9.,-]/g, ''))}
-      onBlur={commit}
-      onKeyDown={(event) => {
-        event.stopPropagation()
-        if (event.key === 'Enter') {
-          event.preventDefault()
-          event.currentTarget.blur()
-        } else if (event.key === 'Escape') {
-          event.preventDefault()
-          setDraft(null)
-          requestAnimationFrame(() => ref.current?.blur())
-        }
-      }}
-    />
   )
 }

@@ -616,7 +616,16 @@ control carries, without its name and value; it holds text only, over its whole 
 lines: a control whose desktop tooltip is longer gets a `description`
 (`tooltipContent.ts`).
 
-`node apps/notes/scripts/perf/verifyPhoneGuide.mjs` and `verifyPhoneInfoBar.mjs` try both.
+**The number keys** (`packages/interaction/NumberKeys.tsx`) take the info bar's
+place while a number field (`NumberField.tsx`: the equalization's Hz, dB and
+shape) is typed into. The first tap on a field explains it, the second enters
+it; Android's keyboard stays away. A number field anywhere gets them where
+something mounted draws them (`useNumberKeysPlace` in `numberKeysRegister.ts`; on the
+phone the info bar), and is an ordinary text field where nothing does (the
+desktop).
+
+`verifyPhoneGuide.mjs`, `verifyPhoneInfoBar.mjs` and `verifyPhoneNumberKeys.mjs`
+in `apps/notes/scripts/perf/` try them.
 
 ## Touch
 The page does not scroll under a finger: its scrollbar (`PageScrollbar.tsx`,

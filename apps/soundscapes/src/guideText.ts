@@ -107,7 +107,7 @@ export const GUIDE_SECTIONS: readonly GuideSection[] = [
     entries: [
       entry('fa-wave-square', 'Soundstages', 'How the music is made to sound. Soundscapes are not affected.'),
       ...presetEntries('soundstage'),
-      entry('fa-bezier-curve', 'Equalization', 'How loud each pitch is, from 20 Hz on the left to 20 kHz on the right. The dashed line leaves the music as it is.', '***Tap the graph:*** Adds a point. While a point is selected, lets go of it instead.', '***Drag a point:*** Moves it.', '***The rows under the graph:*** One for each point, with its frequency, its gain in dB and how round the curve is there, and buttons to add or remove one.'),
+      entry('fa-bezier-curve', 'Equalization', 'How loud each pitch is, from 20 Hz on the left to 20 kHz on the right. The dashed line leaves the music as it is.', '***Tap the graph:*** Adds a point. While a point is selected, lets go of it instead.', '***Drag a point:*** Moves it.', '***The rows under the graph:*** One for each point, with its frequency, its gain in dB and how round the curve is there, and buttons to add or remove one.', '***Tap a number:*** Says what it is. Tap it again to type another with the keys that come up above the buttons. Tap anywhere else to keep it.'),
       entry('fa-up-down-left-right', 'Room Parameters', '***width:*** From mono to wider than recorded.', '***reverb:*** How much of a room you hear around the music.', '***size:*** From a small room to a wide valley.', '***softening:*** From bare and bright to dense and dark.'),
     ],
   },

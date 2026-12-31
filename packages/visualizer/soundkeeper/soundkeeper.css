@@ -126,6 +126,10 @@
    desktop's grid one chip tall. The font is capped so its 1.2em line box
    fits, as the filter's field is. */
 .soundkeeper-dock-bar {
+  /* The info bar's two lines (InfoBar.tsx), and as tall the number keys that
+     take their place, so the bar never changes height. */
+  --info-font:   calc(12px * var(--ui-font-scale));
+  --info-height: calc(2 * 1.25 * var(--info-font));
   margin-bottom: var(--spacing-regular);
 }
 
@@ -242,13 +246,12 @@
 /* The info bar (InfoBar.tsx): text over the dock bar's whole width, two lines tall whatever
    it says, so the page does not move between one control and the next. */
 .soundkeeper-info-text {
-  --info-font: calc(12px * var(--ui-font-scale));
   display:         flex;
   align-items:     center;
   justify-content: center;
   flex:            1 1 auto;
   min-width:       0;
-  height:          calc(2 * 1.25 * var(--info-font));
+  height:          var(--info-height);
   overflow:        hidden;
   color:           var(--color-text-80);
   font-size:       var(--info-font);
@@ -262,6 +265,11 @@
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   overflow:           hidden;
+}
+
+.notes-sidebar .soundkeeper-dock-bar .number-keys {
+  grid-auto-rows: var(--info-height);
+  column-gap:     var(--spacing-small);
 }
 
 /* The audio outputs (OutputPicker.tsx), the dashboard's page: six columns

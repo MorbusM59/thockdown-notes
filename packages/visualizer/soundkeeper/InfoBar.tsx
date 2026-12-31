@@ -1,5 +1,7 @@
 import { type RefObject, useEffect, useState } from 'react'
 import { decodeTooltip } from '@thockdown/interaction/tooltipContent'
+import { NumberKeys } from '@thockdown/interaction/NumberKeys'
+import { useNumberKeysPlace } from '@thockdown/interaction/numberKeysRegister'
 import { DockBar } from './dockPieces'
 import { useInfoTarget } from './infoTarget'
 
@@ -42,6 +44,10 @@ export function InfoBar({ rootRef }: { rootRef: RefObject<Element | null> }) {
       window.removeEventListener('scroll', stop, true)
     }
   }, [target])
+
+  // While a number field is typed into, its keys stand in the text's place.
+  const numberField = useNumberKeysPlace()
+  if (numberField) return <DockBar><NumberKeys field={numberField} /></DockBar>
 
   return (
     <DockBar>
