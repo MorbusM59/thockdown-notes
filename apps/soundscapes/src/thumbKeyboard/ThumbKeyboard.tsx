@@ -77,7 +77,6 @@ interface Thumb {
 interface Offer {
   pointerId: number
   over: PlacedKey
-  letter: string
   accents: string
   at: number
 }
@@ -180,6 +179,8 @@ export function ThumbKeyboard({ shape, slantedLetters, showsTouch, tapMarks, pic
 
   const press = (event: ReactPointerEvent) => {
     if (event.button !== 0) return
+    // A finger's touch is the board's until it lifts; a mouse or a pen let go beside the board would leave its key held.
+    if (event.pointerType !== 'touch') event.currentTarget.setPointerCapture(event.pointerId)
     const landing = landingOf(event)
     if (landing.index >= 0) pressKey(event, landing)
     const { x, y } = landing
@@ -226,6 +227,12 @@ export function ThumbKeyboard({ shape, slantedLetters, showsTouch, tapMarks, pic
     offerRef.current = null
     setShownOffer(null)
   }
+  /** The accents the thumb slides over, and which it is on; null while it is on none. */
+  const accentsUnder = ({ index, page: typedOn, drag }: Thumb) => {
+    const letter = charactersAt(typedOn, layout.keys[index].slot)?.tap ?? ''
+    const accents = ACCENTS[letter]
+    return accents && drag?.direction === 'center' ? { letter, accents, at: Math.min(drag.step, accents.length - 1) } : null
+  }
   const slide = (event: ReactPointerEvent) => {
     const thumb = thumbsRef.current.get(event.pointerId)
     if (thumb) slideTo(event.pointerId, thumb, event.clientX - thumb.x, event.clientY - thumb.y)
@@ -238,8 +245,8 @@ export function ThumbKeyboard({ shape, slantedLetters, showsTouch, tapMarks, pic
     if (drag === thumb.drag) return
     thumb.drag = drag
     thumb.typed.amend(amendmentFor(characters, drag, pickedAccents))
-    const accents = drag?.direction === 'center' ? ACCENTS[characters.tap] : undefined
-    if (drag && accents) setOffer({ pointerId, over: key, letter: characters.tap, accents, at: Math.min(drag.step, accents.length - 1) })
+    const under = accentsUnder(thumb)
+    if (under) setOffer({ pointerId, over: key, accents: under.accents, at: under.at })
     else withdrawOffer(pointerId)
   }
 
@@ -256,8 +263,9 @@ export function ThumbKeyboard({ shape, slantedLetters, showsTouch, tapMarks, pic
       thumb.drag = null
       thumb.typed?.amend(AS_TYPED)
     }
-    const offered = offerRef.current
-    if (lifted && offered?.pointerId === event.pointerId) onAccentPicked(offered.letter, offered.accents[offered.at])
+    // Read off the thumb: the accents shown may be the other thumb's.
+    const picked = lifted ? accentsUnder(thumb) : null
+    if (picked) onAccentPicked(picked.letter, picked.accents[picked.at])
     withdrawOffer(event.pointerId)
     thumb.typed?.release()
     thumbsRef.current.delete(event.pointerId)
