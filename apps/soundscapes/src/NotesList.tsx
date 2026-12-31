@@ -17,15 +17,17 @@ let leftAt = 0
 
 /** `onOpen`: a note was opened from it. */
 export function NotesList({ scrollerRef, onOpen }: { scrollerRef: RefObject<HTMLElement | null>; onOpen: () => void }) {
-  const { notes, filter, inTrash } = useNotes()
+  const { notes, notesFiltered, filter, inTrash } = useNotes()
   // Nothing said while it is read: it is there in a moment.
   if (notes === null) return null
+  // The field stays while the notes for an emptied filter are read: it is being typed into.
+  const filtered = filter !== '' || notesFiltered
   return (
     <div className="options-content sidebar-options-content" aria-label={inTrash ? 'Trash' : 'Notes'}>
-      {notes.length > 0 || filter !== '' ? <NotesFilter filter={filter} /> : null}
+      {notes.length > 0 || filtered ? <NotesFilter filter={filter} /> : null}
       {notes.length > 0 ? <NoteRows key={String(inTrash)} notes={notes} twoRows={filter !== ''} inTrash={inTrash} scrollerRef={scrollerRef} onOpen={onOpen} /> : (
         <p className="mobile-notes-empty">
-          {filter !== '' ? 'No note has all of these words.' : inTrash ? 'The Trash is empty.' : <>
+          {filtered ? 'No note has all of these words.' : inTrash ? 'The Trash is empty.' : <>
             No notes yet. Write one with <span className="fa-solid fa-plus" aria-hidden="true" /> below, or copy one from the Library. If you had notes before, choose your library folder in the Options, and they come back from its backup.
           </>}
         </p>

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { isNumberKeysPress, openNumberKeys, useHasNumberKeys } from './numberKeysRegister'
+import { openNumberKeys, useHasNumberKeys } from './numberKeysRegister'
 import { cleanNumberText, numberOfText, pressNumberKey } from './numberText'
+import { HAS_OWN_KEYS_ATTRIBUTE, isOnScreenKeysPress } from './onScreenKeys'
 import { useGracedWheel } from './useGracedWheel'
 
 export interface NumberFieldProps {
@@ -73,7 +74,7 @@ export function NumberField({ ariaLabel, description, display, raw, signed, read
   useEffect(() => {
     if (!explained) return undefined
     const onPress = (event: PointerEvent) => {
-      if (event.target !== ref.current && !isNumberKeysPress(event.target)) setExplained(false)
+      if (event.target !== ref.current && !isOnScreenKeysPress(event.target)) setExplained(false)
     }
     window.addEventListener('pointerdown', onPress, true)
     return () => window.removeEventListener('pointerdown', onPress, true)
@@ -112,6 +113,7 @@ export function NumberField({ ariaLabel, description, display, raw, signed, read
       className="options-curve-cell options-curve-field"
       aria-label={ariaLabel}
       data-tooltip={hasKeys ? description : undefined}
+      {...{ [HAS_OWN_KEYS_ATTRIBUTE]: hasKeys ? '' : undefined }}
       inputMode={hasKeys ? 'none' : 'decimal'}
       autoComplete="off"
       spellCheck={false}

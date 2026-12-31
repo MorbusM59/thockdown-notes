@@ -112,6 +112,28 @@
   width: calc(100% - 2 * var(--spacing-regular));
 }
 
+/* For a text field, below the dock or over the visualizer's foot. */
+.mobile-field-keyboard.is-over-dock {
+  flex:   0 0 auto;
+  margin: var(--spacing-regular) calc(-1 * var(--spacing-regular)) calc(-1 * var(--spacing-regular)) 0;
+}
+
+.mobile-field-keyboard.is-over-visualizer {
+  position:       fixed;
+  inset:          auto 0 0;
+  z-index:        51;
+  padding-bottom: env(safe-area-inset-bottom);
+  background:
+    linear-gradient(var(--palette-parchment-lightest), var(--palette-parchment-lightest)),
+    var(--background-color-root);
+}
+
+/* As large as upright where the visualizer is turned on its side. */
+.mobile-field-keyboard > .thumb-keyboard {
+  max-width:     100vmin;
+  margin-inline: auto;
+}
+
 /* A few choices to a row of six cells, each with its name. */
 .mobile-app-shell .options-loadout-grid.mobile-named-choices > * {
   display:         flex;

@@ -64,8 +64,3 @@ export function useNumberKeysPlace(): NumberKeysField | null {
 export function useHasNumberKeys(): boolean {
   return useSyncExternalStore(subscribe, () => places > 0)
 }
-
-/** Whether a press landed on the keys, which are part of the field they type into: such a press is not one outside it. */
-export function isNumberKeysPress(target: EventTarget | null): boolean {
-  return target instanceof Element && target.closest('.number-keys') !== null
-}

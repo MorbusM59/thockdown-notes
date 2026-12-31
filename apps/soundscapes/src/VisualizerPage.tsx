@@ -8,7 +8,7 @@
  * for the tab it was opened from (`backStep` in MobileSoundscapeApp.tsx), so
  * the scene draws no exit box; the music plays on.
  */
-import { memo, useCallback, useEffect, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useState } from 'react'
 import { useBeatGridMirror } from '@thockdown/visualizer/beat/useBeatGridMirror'
 import { liveStyleTarget } from '@thockdown/visualizer/shared/liveStyle'
 import { VisualizerScene } from '@thockdown/visualizer/visualizer/VisualizerScene'
@@ -21,7 +21,6 @@ import { measureVisualizerFrameRate } from './visualizerFrameRate'
 import { runLayerTest } from './visualizerLayerTest'
 import { visualizerBoxPx, visualizerFontForMode, type VisualizerFont } from '@thockdown/visualizer/shared/visualizerFont'
 import { monoFontFamily } from '@thockdown/visualizer/visualizer/visualizerFonts'
-import { holdFrameWhileTyping } from './keyboardSteadyFrame'
 
 /** Drawn again only for a change of what it is given: the app over it renders for many things the scene does not show. */
 export const VisualizerPage = memo(function VisualizerPage({ colors, mode, visualizer, beatSettings, font, scale, orbGestures, twoFingers }: {
@@ -57,12 +56,9 @@ export const VisualizerPage = memo(function VisualizerPage({ colors, mode, visua
   // rendered once the WebView has that mode's size.
   useEffect(() => measureVisualizerFrameRate(), [])
   useEffect(() => runLayerTest(), [])
-  // The keyboard must not relayout the scene (keyboardSteadyFrame.ts).
-  const pageRef = useRef<HTMLDivElement | null>(null)
   const pageFont = visualizerFontForMode(font, scale > 1)
-  useEffect(() => holdFrameWhileTyping(pageRef.current!), [])
   return (
-    <div ref={pageRef} className="visualizer-page">
+    <div className="visualizer-page">
       <div className="editor-stage is-visualizer">
       <VisualizerScene
         boxPx={visualizerBoxPx(pageFont)}

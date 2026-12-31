@@ -147,6 +147,7 @@ A rule stated correctly in one place is not followed by a second branch, path or
 
 ## Focus lands where it cannot be used
 - **2026-12-17 · The phone's song filter field kept the keyboard after it was left.** A press never moves focus (`focusOwnership.ts`), and only the visualizer's field blurred itself on a press outside; the dashboard's stayed focused, so every later tap raised the soft keyboard. Introduced: not traced. Fixed by `useLeaveFieldOnPressOutside.ts`, shared by both fields. Lesson: every field that suppressing the press-focus applies to needs its own way out.
+- **2026-12-31 · The phone's notes filter vanished while it was typed into.** Emptying a filter that let no note through took the field away until the list was read again, because the field was drawn only with notes or a filter, and the notes on the screen were still those of the old one. Introduced: d18b9cb, the filter's first version. Fixed with the thumb keyboard for text fields (`noteStore.ts`'s `notesFiltered`), whose check found it. Lesson: what is drawn from data read later goes by the question that data answers, not by the one asked since.
 - **A sidebar press took the keyboard off the escape ring.** Buttons are focusable by default. Fixed by `focusOwnership.ts`.
 - **Tab handled by the wrong owner after find-and-replace opened.** A rule depended on listener registration order. Fixed by asking who holds the keyboard.
 

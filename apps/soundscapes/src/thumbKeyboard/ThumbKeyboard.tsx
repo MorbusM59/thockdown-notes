@@ -11,6 +11,8 @@
  */
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import { HOLD_CONFIRM_MS } from '@thockdown/interaction/holdTiming'
+import { frameDelta, frameRect, pointInElement } from '@thockdown/interaction/screenFrame'
+import { ON_SCREEN_KEYS } from '@thockdown/interaction/onScreenKeys'
 import { PRESSED_ATTRIBUTE } from '@thockdown/interaction/pressTracking'
 import { AS_TYPED, type Amendment } from '../typedLetter'
 import { ACCENTS, amendmentFor, charactersAt, faceOf, type PageName, type PickedAccents } from './keyboardKeys'
@@ -168,10 +170,11 @@ export function ThumbKeyboard({ shape, slantedLetters, showsTouch, tapMarks, pic
   }, [layout, page])
 
   const landingOf = (event: ReactPointerEvent) => {
-    const { left, top, width, bottom } = event.currentTarget.getBoundingClientRect()
-    const [x, y] = [((event.clientX - left) / width) * 100, ((event.clientY - top) / width) * 100]
+    const { width, height } = frameRect(event.currentTarget)
+    const at = pointInElement(event.currentTarget, event.clientX, event.clientY)
+    const [x, y] = [(at.x / width) * 100, (at.y / width) * 100]
     const key = keyAt(layout.keys, x, y)
-    return { x, y, index: key ? layout.keys.indexOf(key) : -1, width, bottom }
+    return { x, y, index: key ? layout.keys.indexOf(key) : -1, width, below: height - at.y }
   }
   const showPressed = (index: number) => {
     boardRef.current?.children[index]?.toggleAttribute(PRESSED_ATTRIBUTE, [...thumbsRef.current.values()].some((thumb) => thumb.index === index))
@@ -187,7 +190,7 @@ export function ThumbKeyboard({ shape, slantedLetters, showsTouch, tapMarks, pic
     landingsRef.current.set(event.pointerId, { x, y, missed: landing.index < 0 ? nearestKey(layout.keys, x, y) : null })
   }
 
-  const pressKey = (event: ReactPointerEvent, { index, width, bottom }: ReturnType<typeof landingOf>) => {
+  const pressKey = (event: ReactPointerEvent, { index, width, below }: ReturnType<typeof landingOf>) => {
     const key = layout.keys[index]
     const characters = charactersAt(pageRef.current, key.slot)
     const thumb: Thumb = {
@@ -195,7 +198,7 @@ export function ThumbKeyboard({ shape, slantedLetters, showsTouch, tapMarks, pic
       page: pageRef.current,
       x: event.clientX,
       y: event.clientY,
-      stepPx: characters ? stepLength(key, ACCENTS[characters.tap]?.length ?? 0, bottom - event.clientY - width * EDGE_SHARE) : 0,
+      stepPx: characters ? stepLength(key, ACCENTS[characters.tap]?.length ?? 0, below - width * EDGE_SHARE) : 0,
       drag: null,
       typed: null,
     }
@@ -235,7 +238,9 @@ export function ThumbKeyboard({ shape, slantedLetters, showsTouch, tapMarks, pic
   }
   const slide = (event: ReactPointerEvent) => {
     const thumb = thumbsRef.current.get(event.pointerId)
-    if (thumb) slideTo(event.pointerId, thumb, event.clientX - thumb.x, event.clientY - thumb.y)
+    if (!thumb) return
+    const { x, y } = frameDelta(event.clientX - thumb.x, event.clientY - thumb.y)
+    slideTo(event.pointerId, thumb, x, y)
   }
   const slideTo = (pointerId: number, thumb: Thumb, dx: number, dy: number) => {
     const key = layout.keys[thumb.index]
@@ -274,7 +279,7 @@ export function ThumbKeyboard({ shape, slantedLetters, showsTouch, tapMarks, pic
   }
 
   return (
-    <div className="thumb-keyboard">
+    <div className="thumb-keyboard" {...ON_SCREEN_KEYS}>
       <div
         ref={boardRef}
         className="thumb-keyboard-board"

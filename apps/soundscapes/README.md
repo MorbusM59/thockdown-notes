@@ -471,7 +471,7 @@ music's: Android keeps at most 512 for an app, and a folder counts as one.
   own keyboard comes in by the same door (`pressKey`), as the
   accents typed with two keys do: Android puts those together for text fields
   alone, so `DeadKeys.java` does it while the Editor shows, taking the two
-  keys before the page sees them (`composedCharacters.ts`).
+  keys before the page sees them (`connectedKeyboard.ts`).
 - THE THUMB KEYBOARD (`src/thumbKeyboard/`) takes the place of the Editor's
   dock, one or the other (`keyboardShown` in `noteStore.ts`, kept over a
   start). `keyboardLayout.ts` works out its keys from the measures the reader
@@ -484,9 +484,11 @@ music's: Android keeps at most 512 for an app, and a folder counts as one.
   keys of a line move together until it does. Android has the same rule for
   its sounds (`ThumbBoard.java`; `keyTouchCases.json` holds both to it).
   `ThumbKeyboard.tsx` draws the keys and types as the thumb lands. It knows
-  nothing of the note, so a name field can use it later; `KeyboardDock.tsx`
-  ties it to the Editor, under a row of eight buttons (`KeyboardButtonRow.tsx`; four are
-  placeholders). No touch size of the keys takes those away, since they lead to the settings. The letters' keys are turned to run along their
+  nothing of what it types into: `Keys.tsx` gives it the reader's settings and
+  the text, a field's or the Editor's. `KeyboardDock.tsx` puts it under the
+  Editor, below a row of eight buttons (`KeyboardButtonRow.tsx`; four are
+  placeholders); every other text field gets it from `FieldKeyboard.tsx` ("The
+  keyboard for text fields", below). No touch size of the keys takes those away, since they lead to the settings. The letters' keys are turned to run along their
   lines, and what is drawn on them turns too unless the reader wants it
   upright (`slantedLetters`). THERE IS NO SHIFT: a thumb that slides on its key
   AMENDS the character, which is in the text since the thumb landed, so typing
@@ -501,6 +503,8 @@ music's: Android keeps at most 512 for an app, and a folder counts as one.
   WHERE A THUMB LANDED is marked in the layout's trail color (`tapMarks.ts`,
   drawn outside React and at the lift, so typing does not wait for it; the fade is
   `packages/look/fadingMark.ts`, which the desktop's typing trail shares).
+  With a connected keyboard the Editor's dock stays, and it comes back without one;
+  the Keyboard tab always shows it, since its settings are seen on it.
   A dock that grows brings a caret it
   would cover up above it (`MobileEditor.tsx`).
 - ITS SETTINGS are the Keyboard tab, with the keyboard under them and a strip
@@ -591,7 +595,7 @@ music's: Android keeps at most 512 for an app, and a folder counts as one.
   notes, its filter and Trash, `verifyPhoneBackup.mjs` the library folder,
   `verifyPhoneSending.mjs` sending notes there, the way back, and restoring versions,
   `verifyPhoneTyping.mjs` typing, saving and undo, `verifyPhoneEditor.mjs` the
-  Editor, `verifyPhoneKeyboard.mjs` the thumb keyboard, `verifyPhoneBook.mjs` reads a
+  Editor, `verifyPhoneKeyboard.mjs` the thumb keyboard, `verifyPhoneFieldKeyboard.mjs` the same in text fields, `verifyPhoneBook.mjs` reads a
   book in it, and `verifyPhoneSpeedReading.mjs` speed reads one.
 - `node apps/soundscapes/scripts/tryLosingNotes.mjs` tries to lose notes on a real
   phone, in a third app of its own beside the two (`-PsoundkeeperTrial=true`): closed
@@ -626,6 +630,20 @@ it; Android's keyboard stays away. A number field anywhere gets them where
 something mounted draws them (`useNumberKeysPlace` in `numberKeysRegister.ts`; on the
 phone the info bar), and is an ordinary text field where nothing does (the
 desktop).
+
+**The keyboard for text fields** (a filter, a name, a tag, a search) is the app's own
+thumb keyboard, the lowest thing on the screen, under the dock or over the foot
+of the visualizer (`src/thumbKeyboard/FieldKeyboard.tsx`). ANDROID'S KEYBOARD
+NEVER COMES UP: `src/typedField.ts` sets `inputMode` to `none` on every field as it
+takes the focus. It finds the field by the focus alone, so a new field needs
+nothing. A key is offered to the field as a `keydown` first, so what the field does
+with Enter stands; an Enter it has no use for leaves it, as the back gesture does (from a name
+that is already taken, the second one, giving the change up).
+WITH A KEYBOARD CONNECTED there is none; `KeyboardPlugin.java` tells of one coming
+or going, also in the middle of a text (`src/connectedKeyboard.ts`). In a turned
+visualizer the keys sound by way of the page, since Android's side knows them only
+upright. Keys drawn on the page carry `ON_SCREEN_KEYS`
+(`packages/interaction/onScreenKeys.ts`), so that a press on them does not leave the field.
 
 `verifyPhoneGuide.mjs`, `verifyPhoneInfoBar.mjs` and `verifyPhoneNumberKeys.mjs`
 in `apps/notes/scripts/perf/` try them.

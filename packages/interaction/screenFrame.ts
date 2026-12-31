@@ -46,6 +46,8 @@ export function setFrameTurn(next: FrameTurn): void {
   for (const listener of listeners) listener()
 }
 
+export const readFrameTurn = (): FrameTurn => turn
+
 /** Calls `listener` whenever the frame's turn changes. Returns the unsubscriber. */
 export function subscribeFrameTurn(listener: () => void): () => void {
   listeners.add(listener)

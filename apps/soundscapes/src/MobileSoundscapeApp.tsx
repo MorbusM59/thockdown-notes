@@ -105,6 +105,9 @@ import { FACTORY_SOUNDSTAGE_IDS, isFactorySoundstageId, NEUTRAL_SOUNDSTAGE, SOUN
 import { SoundscapeControls } from '@thockdown/soundscape/SoundscapeOptions'
 import { SoundscapeDock } from '@thockdown/soundscape/SoundscapeDock'
 import { IconPickerGrid } from '@thockdown/interaction/iconPicker/IconPicker'
+import { useConnectedKeyboard } from './connectedKeyboard'
+import { leaveTypedField, useTypedField } from './typedField'
+import { FieldKeyboard } from './thumbKeyboard/FieldKeyboard'
 import { PageScrollbar } from './PageScrollbar'
 import { installTouchScroll } from '@thockdown/interaction/touchScroll'
 import { armHold, HOLD_CONFIRM_MS, onPressLeave } from '@thockdown/interaction/holdTiming'
@@ -318,7 +321,8 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
   if (versionsOpen && !(openedNote && inLibrary)) setVersionsOpen(false)
   const noteUp = notesShown && !guideOpen && !contentsOpen && !versionsOpen ? openedNote : null
   // The thumb keyboard in place of the Editor's dock, with its text above it.
-  const typing = keyboardShown && noteUp !== null && noteTab === 'editor' && !speedReading
+  const keyboardConnected = useConnectedKeyboard()
+  const typing = keyboardShown && !keyboardConnected && noteUp !== null && noteTab === 'editor' && !speedReading
   // Its settings are the Keyboard tab. Come to from the keyboard's own row, the back gesture returns to the note.
   const [settingsFromNote, setSettingsFromNote] = useState(false)
   const shownNote = noteUp
@@ -532,7 +536,9 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
   const editingTags = songTagsId !== null && (tab === 'dashboard' || tab === 'songs')
   const pickingIcon = iconPick !== null
   const numberField = useNumberKeysField()
-  const backStep: (() => void) | null = visualizerOpen
+  const typedField = useTypedField()
+  const backStep: (() => void) | null = typedField ? leaveTypedField
+    : visualizerOpen
     ? () => setVisualizerOpen(false)
     : questOpen ? () => { if (!questBackRef.current?.()) leaveQuest() }
     : guideOpen ? () => setGuideOpen(false)
@@ -1144,12 +1150,14 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
   // of it the sections of Soundkeeper have the info bar, where the dashboard
   // says how the pool was built (its own, DashboardDock's); keyed, so that it
   // starts empty in each. The Options have no dock.
-  const dock = tab === 'options' ? null : (
-    <div className="sidebar-plain-dock">
+  // Below it, the keyboard for a text field, where the dock is not one itself.
+  const dock = <>
+    {tab === 'options' ? null : <div className="sidebar-plain-dock">
       {primaryTabOf(tab) === 'soundkeeper' && tab !== 'dashboard' ? <InfoBar key={tab} rootRef={tabFrameRef} /> : null}
       <CountdownDock countdown={countdown} covered={display.visualizer || guideOpen} render={renderDock} />
-    </div>
-  )
+    </div>}
+    {display.visualizer || typing || tab === 'keyboard' ? null : <FieldKeyboard over="dock" />}
+  </>
 
   // A turned visualizer turns the app's root with CSS (screenFrame.ts).
   // The mapping is set here, in the render that applies the class, because a
@@ -1176,6 +1184,7 @@ export function MobileSoundscapeApp({ car = {} }: { car?: CarSettings }) {
         <div className="app-sheen">
           <div className={`app-shell mobile-app-shell${theme.shadowFlip ? ' shadow-flip' : ''}`} style={shellStyle}>
             {display.visualizer ? <Suspense fallback={null}><VisualizerPage colors={loadout.visualizerColors} mode={look.mode} visualizer={visualizer} beatSettings={beatSettings} font={visualizerFont} scale={display.scale} orbGestures={orbGestures} twoFingers={twoFingers} /></Suspense> : null}
+            {display.visualizer ? <FieldKeyboard over="visualizer" /> : null}
             <div className="mobile-page">
             {questOpen && <Suspense fallback={null}>
               <MobileQuest onLeave={leaveQuest} backRef={questBackRef} />

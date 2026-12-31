@@ -285,7 +285,8 @@ describe('the dashboard dock as drawn', () => {
     const geometry = async () => {
       const { controls } = await boxes(page)
       const rowOne = Math.min(...controls.filter(({ name }) => name.includes('soundkeeper-dock-slider')).map(({ y }) => y))
-      return controls.filter(({ y }) => Math.abs(y - rowOne) > 1).map(({ x, y, w, h }) => [x, y, w, h].map(Math.round).join(' ')).sort()
+      // Measured from the first row: the keyboard for a text field lifts the whole dock.
+      return controls.filter(({ y }) => Math.abs(y - rowOne) > 1).map(({ x, y, w, h }) => [x, y - rowOne, w, h].map(Math.round).join(' ')).sort()
     }
     /** Holds a control until `shown` is up, with the finger down past the threshold as a reader's is. */
     const hold = async (target: string, shown: string) => {
