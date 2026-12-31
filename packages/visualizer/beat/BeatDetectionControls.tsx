@@ -206,6 +206,7 @@ export function ThumperControls({ visualizer, setVisualizer }: {
             value={visualizer.immersive.thumperSpringHz}
             trackLabel="spring"
             tooltipLabel="Swings a second back to rest, at 100% size (a larger solid is heavier and swings slower)"
+            description="Swings a second. A larger solid swings slower."
             ariaLabel="Thumper: spring, swings per second at full size"
             defaultValue={DEFAULT_VISUALIZER.immersive.thumperSpringHz}
             formatValue={(value) => value.toFixed(1)}
@@ -220,6 +221,7 @@ export function ThumperControls({ visualizer, setVisualizer }: {
             value={visualizer.immersive.thumperDamping}
             trackLabel="damping"
             tooltipLabel="Damping (%): 100 returns without overshooting, lower rings, higher creeps back"
+            description="100: straight back to rest. Lower: it rings."
             ariaLabel="Thumper: spring damping, percent of critical"
             defaultValue={DEFAULT_VISUALIZER.immersive.thumperDamping}
             formatValue={percent}

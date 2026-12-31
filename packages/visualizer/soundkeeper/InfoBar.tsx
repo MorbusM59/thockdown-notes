@@ -9,8 +9,8 @@ import { useInfoTarget } from './infoTarget'
 /**
  * THE INFO BAR (the phone, on top of a section's dock, always there): what
  * the control the reader last touched is, as the desktop's tooltip (its
- * intention, or its `name` where that is too long for the bar) with its
- * value, then its `description` in italics, followed live
+ * intention) and its `description` in italics, a slider's led by its name and
+ * value, followed live
  * from the moment the finger lands, so a slider's value moves as it is
  * dragged. A stepped control (controlSteppers.ts) is stepped by the minus and
  * plus at the bar's ends. The bar keeps its height whatever it holds.
@@ -28,9 +28,11 @@ interface InfoSnapshot {
 function snapshotOf(element: Element): InfoSnapshot {
   const raw = element.getAttribute('data-live-tooltip') ?? element.getAttribute('data-tooltip') ?? ''
   const content = decodeTooltip(raw)
+  const intention = content.intention ?? ''
+  const name = content.name || intention || element.getAttribute('aria-label')
   return {
-    title: [content.name || content.intention || element.getAttribute('aria-label'), content.value].filter(Boolean).join(': '),
-    description: content.description ?? '',
+    title: [name, content.value].filter(Boolean).join(': '),
+    description: content.description ?? (name === intention ? '' : intention),
   }
 }
 

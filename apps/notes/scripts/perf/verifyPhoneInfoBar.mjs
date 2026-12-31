@@ -22,6 +22,8 @@ await runPhoneNotesCheck(5424, async ({ page, check, settle, shot, button, tab, 
     return [...long]
   })
 
+  // A narrow phone, where the bar has the least room.
+  await page.setViewportSize({ width: 360, height: 780 })
   await start()
   await settle(800)
   check('the Dashboard keeps its own bar', await bar.count() === 0 && await page.locator('.soundkeeper-dock-bar').count() === 1)

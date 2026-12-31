@@ -306,7 +306,8 @@ export function CompactScrollbarSlider({
       className={`utility-setting-scrollbar-shell${isDragging ? ' is-dragging' : ''}${disabled ? ' is-disabled' : ''}${dimmed ? ' is-dimmed' : ''}`}
       data-live-tooltip={encodeTooltip({
         intention: tooltipLabel ?? trackLabel,
-        ...(description ? { name: trackLabel, description } : null),
+        name: trackLabel,
+        description,
         value: formatValue ? formatValue(value) : formatCompactSettingNumber(value, step),
         gestures: inert
           ? undefined
