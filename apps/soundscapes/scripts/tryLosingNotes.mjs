@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Tries to lose notes on a connected phone: closes the app while it is typed
-// into, closes it in the middle of sending notes to the library and of backups, and removes it and installs it
+// into, closes it in the middle of sending notes to the library and of backups, restores versions from
+// there, and removes it and installs it
 // anew. All of it in a third app of its own (com.thockdown.soundscapes.trial),
 // never the one that is used, and that is gone again at the end:
 //
@@ -345,6 +346,59 @@ async function closeWhileSending(page, rounds) {
   return page
 }
 
+/** Holds the button that makes the note the version `number` again, in the document of the Library whose title starts with `title`. */
+async function restore(page, title, number) {
+  await page.tap('[role=tab][aria-label="Library"]')
+  await wait(1500)
+  if (await page.run(`!!document.querySelector('.mobile-reader')`)) await page.tap('button[aria-label^="Back to"]')
+  const ROWS = '.windowed-rows .options-music-song-title'
+  if (!await page.run(`!!document.querySelector('${ROWS}')`)) await page.tap('.options-music-set-name')
+  const found = `[...document.querySelectorAll('${ROWS}')].find((row) => row.textContent.startsWith(${JSON.stringify(title)}))`
+  await page.until(found)
+  await page.run(`(${found}).id = 'trial-document', 0`)
+  await page.tap('#trial-document')
+  await page.tap('.mobile-versions-button')
+  await page.tap(`button[aria-label^="Make Version ${number} the note again"]`, 1300)
+  await page.until(`document.querySelector('${TEXT}')`)
+  await wait(600)
+}
+
+/** The note sent last, in its two versions: made the first again, taken back after the app was closed, and brought back once it was deleted for good. */
+async function restoreVersions(page, title) {
+  const openFirst = async () => {
+    await toList(page)
+    await page.tap(FIRST)
+    await page.until(`document.querySelector('${TEXT}')`)
+    await wait(600)
+  }
+  await openFirst()
+  const second = await textOf(page)
+  await restore(page, title, 1)
+  const first = await textOf(page)
+  check('a version restored is the note, as it was sent', second === `More ${first}`, `${second.length} characters, now ${first.length}`)
+  kill()
+  await wait(300)
+  page = await open()
+  await openFirst()
+  const kept = await textOf(page)
+  await page.run(`document.querySelector('${TEXT}').focus()`)
+  await press(page, 'z', true)
+  await wait(900)
+  check('closed at once it stays so, and undo takes it back', kept === first && await textOf(page) === second)
+
+  const { count } = await listed(page)
+  await page.tap('.windowed-rows button[aria-label^="Move "]', 1300)
+  await page.tap('.mobile-notes-trash')
+  await page.tap('.windowed-rows button[aria-label^="Delete "]', 1300)
+  await page.tap('.mobile-notes-trash')
+  const fewer = await listed(page)
+  await restore(page, title, 2)
+  const back = await textOf(page)
+  const all = await listed(page)
+  check('a note deleted for good comes back from the Library', fewer.count !== count && back === second && all.count === count, `${count}, ${fewer.count}, ${all.count}`)
+  return page
+}
+
 /** Whether the first document of the Library has its note to go to. */
 async function isLinked(page) {
   await page.tap('[role=tab][aria-label="Library"]')
@@ -442,6 +496,7 @@ try {
   await chooseFolder(page)
   lookThrough('the first backup')
   page = await closeWhileSending(page, ROUNDS)
+  page = await restoreVersions(page, `More Sending ${ROUNDS} `)
   page = await closeWhileBackingUp(page, ROUNDS)
 
   const before = await listed(page)
