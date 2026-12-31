@@ -387,7 +387,7 @@ far: one SQLite file in the app's own storage, on which the page runs statements
 through synchronous calls, because the desktop's note rules, which both apps are to
 share, are written against a synchronous database. A commit does not wait for the
 disk; `flush` syncs it right after, on another thread.
-`scripts/measureNoteDatabase.mjs` measures what the page waits, on a connected phone.
+`apps/soundscapes/scripts/measureNoteDatabase.mjs` measures what the page waits, on a connected phone.
 
 - `noteLibrary.ts` is the list (pure), `noteStore.ts` the state, `NotesTab.tsx`
   the list, the docks and the help.
