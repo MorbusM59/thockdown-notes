@@ -13,6 +13,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
 import java.io.File;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
@@ -36,6 +37,9 @@ public class NoteBackupsTest {
         private final File folder;
         /** Writes half of the next file and gives up, as when the app is closed. */
         boolean isCutOff = false;
+        /** Keeps another letter than the one it was given, where the database's own check does not look. */
+        boolean isForgetful = false;
+        boolean isRefusingDeletion = false;
 
         Folder(File folder) {
             this.folder = folder;
@@ -52,6 +56,7 @@ public class NoteBackupsTest {
         @Override
         public void put(String name, File from) throws Exception {
             byte[] bytes = Files.readAllBytes(from.toPath());
+            if (isForgetful) bytes[new String(bytes, StandardCharsets.ISO_8859_1).lastIndexOf("first")] = 'F';
             Files.write(new File(folder, name).toPath(), isCutOff ? java.util.Arrays.copyOf(bytes, bytes.length / 2) : bytes);
             if (isCutOff) throw new IOException("cut off");
         }
@@ -67,7 +72,8 @@ public class NoteBackupsTest {
         }
 
         @Override
-        public void delete(String name) {
+        public void delete(String name) throws IOException {
+            if (isRefusingDeletion) throw new IOException("refused");
             assertTrue(new File(folder, name).delete());
         }
     }
@@ -98,6 +104,7 @@ public class NoteBackupsTest {
 
     private File database(String name) {
         File database = new File(root, name);
+        if (database.exists()) return database;
         run(database, "PRAGMA journal_mode = WAL", "CREATE TABLE app_meta (key TEXT PRIMARY KEY, value TEXT)", "CREATE TABLE note_content (content TEXT)", "INSERT INTO note_content VALUES ('first')");
         return database;
     }
@@ -111,7 +118,7 @@ public class NoteBackupsTest {
         }
         assertEquals(NoteBackups.KEPT, folder.names().size());
         File fetched = new File(root, "fetched");
-        assertEquals(folder.names().get(2), NoteBackups.fetchNewest(folder, fetched));
+        assertEquals(folder.names().get(2), NoteBackups.fetchNewest(database("anew.db"), folder, fetched));
         assertEquals("day 4", textIn(fetched));
     }
 
@@ -124,7 +131,7 @@ public class NoteBackupsTest {
             NoteBackups.backUp(database, folder, scratch, new Date(DAY));
         }
         File fetched = new File(root, "fetched");
-        NoteBackups.fetchNewest(folder, fetched);
+        NoteBackups.fetchNewest(database("anew.db"), folder, fetched);
         assertEquals("first", textIn(fetched));
     }
 
@@ -140,7 +147,7 @@ public class NoteBackupsTest {
         } catch (IOException expected) { }
         folder.isCutOff = false;
         assertEquals(2, folder.names().size());
-        assertEquals(good, NoteBackups.fetchNewest(folder, new File(root, "fetched")));
+        assertEquals(good, NoteBackups.fetchNewest(database("anew.db"), folder, new File(root, "fetched")));
         NoteBackups.backUp(database, folder, scratch, new Date(2 * DAY));
         for (String name : folder.names()) assertTrue(name, name.endsWith(".db"));
         assertEquals(2, folder.names().size());
@@ -153,7 +160,7 @@ public class NoteBackupsTest {
         NoteBackups.backUp(database, folder, scratch, new Date(DAY));
         List<String> names = folder.names();
         Files.write(new File(folder.folder, names.get(1)).toPath(), new byte[5000]);
-        assertEquals(names.get(0), NoteBackups.fetchNewest(folder, new File(root, "fetched")));
+        assertEquals(names.get(0), NoteBackups.fetchNewest(database("anew.db"), folder, new File(root, "fetched")));
     }
 
     @Test
@@ -169,6 +176,66 @@ public class NoteBackupsTest {
 
     @Test
     public void anEmptyFolderHasNone() throws Exception {
-        assertNull(NoteBackups.fetchNewest(folder, new File(root, "fetched")));
+        assertNull(NoteBackups.fetchNewest(database("anew.db"), folder, new File(root, "fetched")));
+    }
+
+    @Test
+    public void theLastOneMadeIsTheNewestWhateverTheClockSaid() throws Exception {
+        File database = database("notes.db");
+        for (int day = 1000; day < 1003; day++) NoteBackups.backUp(database, folder, scratch, new Date(day * DAY));
+        // Set right again, and then two within one second.
+        for (String text : new String[] { "later", "last" }) {
+            run(database, "UPDATE note_content SET content = '" + text + "'");
+            NoteBackups.backUp(database, folder, scratch, new Date(5 * DAY));
+            File fetched = new File(root, "fetched");
+            NoteBackups.fetchNewest(database("anew.db"), folder, fetched);
+            assertEquals(text, textIn(fetched));
+            assertEquals(NoteBackups.KEPT, folder.names().size());
+        }
+    }
+
+    @Test
+    public void aCopyWithAnotherTextThanTheNotesIsNoBackup() throws Exception {
+        File database = database("notes.db");
+        folder.isForgetful = true;
+        try {
+            NoteBackups.backUp(database, folder, scratch, new Date(0));
+            fail("it is not what was written");
+        } catch (IOException expected) { }
+        assertNull(NoteBackups.fetchNewest(database("anew.db"), folder, new File(root, "fetched")));
+    }
+
+    @Test
+    public void aBackupCountsWhenAnOlderOneCannotBeCleared() throws Exception {
+        File database = database("notes.db");
+        for (int day = 0; day < 3; day++) NoteBackups.backUp(database, folder, scratch, new Date(day * DAY));
+        folder.isRefusingDeletion = true;
+        NoteBackups.backUp(database, folder, scratch, new Date(3 * DAY));
+        assertEquals(4, folder.names().size());
+    }
+
+    /** An app installed anew that had a note when it was given the folder, and has none any more. */
+    @Test
+    public void theNotesOfTheAppBeforeComeBackRatherThanOnesOwn() throws Exception {
+        NoteBackups.backUp(database("before.db"), folder, scratch, new Date(0));
+        File after = database("after.db");
+        run(after, "UPDATE note_content SET content = 'a try'");
+        NoteBackups.backUp(after, folder, scratch, new Date(DAY));
+        run(after, "DELETE FROM note_content");
+        NoteBackups.backUp(after, folder, scratch, new Date(2 * DAY));
+        File fetched = new File(root, "fetched");
+        NoteBackups.fetchNewest(after, folder, fetched);
+        assertEquals("first", textIn(fetched));
+    }
+
+    @Test
+    public void aBackupWithoutNotesIsPassedOver() throws Exception {
+        File database = database("notes.db");
+        NoteBackups.backUp(database, folder, scratch, new Date(0));
+        run(database, "DELETE FROM note_content");
+        NoteBackups.backUp(database, folder, scratch, new Date(DAY));
+        File fetched = new File(root, "fetched");
+        NoteBackups.fetchNewest(database, folder, fetched);
+        assertEquals("first", textIn(fetched));
     }
 }

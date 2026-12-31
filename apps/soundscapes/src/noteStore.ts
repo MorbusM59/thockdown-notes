@@ -429,7 +429,15 @@ async function moveOldNotes(): Promise<void> {
     await files.dropDraft(draft.key)
   }
   for (const file of state.library.files.filter(isOwnFile)) {
-    await notesDatabase.create([decodeTextFile((await files.read(file.uri, null)).bytes).text])
+    let bytes: Uint8Array
+    try {
+      bytes = (await files.read(file.uri, null)).bytes
+    } catch (error) {
+      // It stays on the list, and holds up none of the others.
+      reportActionFailure(`${file.name} not moved to Notes`, error)
+      continue
+    }
+    await notesDatabase.create([decodeTextFile(bytes).text])
     publish({ library: withoutSources(state.library, [file.uri]) })
     await files.release(file.uri)
   }

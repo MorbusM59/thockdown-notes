@@ -36,13 +36,12 @@ export interface NotesDatabaseFile {
   open(): Promise<MessagePort>
   /** Copies it as it is now to the picked folder `folder`; whether that has copies of another database too. */
   backUp(folder: string): Promise<boolean>
-  /** Puts the newest copy in that folder in its place; false when there is none. */
+  /** Puts the newest copy in that folder in its place; false when there is none, or a note was written meanwhile. */
   restore(folder: string): Promise<boolean>
 }
 
 let file: NotesDatabaseFile | null = null
-/** Told whenever something in it changed. */
-let onChange = () => {}
+let watcher = { changing: () => {}, changed: () => {} }
 let worker: Promise<Worker> | null = null
 let calls = 0
 const waiting = new Map<number, { resolve: (result: unknown) => void; reject: (error: Error) => void }>()
@@ -51,7 +50,8 @@ export function installNotesDatabase(installed: NotesDatabaseFile): void {
   file = installed
 }
 
-export const watchNotesDatabase = (changed: () => void): void => { onChange = changed }
+/** Told before each change is asked for, since the app may be closed before the answer comes, and once it is made. */
+export const watchNotesDatabase = (watching: { changing: () => void; changed: () => void }): void => { watcher = watching }
 
 /** False where there is none: the app opened in a browser. */
 export const hasNotesDatabase = (): boolean => file !== null
@@ -99,8 +99,9 @@ async function ask(method: Method, values: unknown[]): Promise<unknown> {
 
 const asking = <Name extends Method>(method: Name) => ((...values: unknown[]) => ask(method, values)) as Asked[Name]
 const changing = <Name extends Method>(method: Name) => (async (...values: unknown[]) => {
+  watcher.changing()
   const result = await ask(method, values)
-  onChange()
+  watcher.changed()
   return result
 }) as Asked[Name]
 
@@ -118,7 +119,7 @@ export const backUpNotes = async (folder: string): Promise<boolean> => {
   return file.backUp(folder)
 }
 
-/** For when there are no notes: whatever is asked for meanwhile is of the database before, and fails. */
+/** For when there are no notes: false once there is one. Whatever is asked for between the exchange and its answer is of the database before, and fails. */
 export async function restoreNotes(folder: string): Promise<boolean> {
   if (!file) return false
   const restored = await file.restore(folder)
