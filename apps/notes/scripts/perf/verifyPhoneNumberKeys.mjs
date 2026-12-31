@@ -30,6 +30,11 @@ await runPhoneNotesCheck(5427, async ({ page, check, settle, shot, tab, start })
   await page.locator('button[aria-label="Add a point after point 0"]').tap()
   await elsewhere()
   const barHeight = await height()
+  const cells = await page.locator('.options-curve-editor .options-curve-row').nth(1).evaluate((row) => ({
+    height: row.getBoundingClientRect().height,
+    cut: [...row.children].filter((cell) => cell.scrollHeight > cell.clientHeight || cell.scrollWidth > cell.clientWidth).map((cell) => cell.getAttribute('aria-label') ?? cell.textContent),
+  }))
+  check('a point is a row of half height, and nothing in it is cut', cells.height === 22 && cells.cut.length === 0, JSON.stringify(cells))
 
   for (const [noun, count, typed, shown] of [
     ['frequency', 13, ['1', '5', '0', '0'], '1.5k'],
