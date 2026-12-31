@@ -28,6 +28,7 @@ import { formatInternalNoteLink } from '../text/internalNoteLinks';
 import { EXTERNAL_TAG, type NoteRecord, type NoteStore } from './noteStore';
 import { normalizeText, titleFromText } from './noteText';
 import type { ChapterEntry } from './chapters';
+import type { UndoStepsChange } from './undoSteps';
 
 function isExternalTag(tagName: string): boolean {
   return tagName.trim().toLowerCase() === 'external';
@@ -317,6 +318,35 @@ export class NoteLifecycleService {
       ...(input?.externalPath ? { externalPath: input.externalPath, isTemp: true, hasUnsavedChanges: false, syncMode: true } : {}),
     });
     return id;
+  }
+
+  /**
+   * New notes with nothing but a text, dated one after another in their order,
+   * and their ids: how an app without chapters and tabs makes them, one or a
+   * folder full. A provisional id and a contents chapter come to them where
+   * those are used (NoteStore.sanitizeNotes, the desktop's useNoteChapters.ts).
+   */
+  createPlainNotes(texts: readonly string[]): string[] {
+    const nowMs = Date.now();
+    const notes = texts.map((raw, index) => {
+      const text = normalizeText(raw);
+      return { id: buildNoteId(new Date()), title: titleFromText(text), text, createdAtMs: nowMs + index, updatedAtMs: nowMs + index };
+    });
+    this.store.addNotes(notes);
+    return notes.map(({ id }) => id);
+  }
+
+  /**
+   * Stores a plain note's text with the undo steps leading to it. What the
+   * desktop's save does beyond that (open items, files) concerns no plain
+   * note. False when the text is not stored as it was given: steps are
+   * positions in the text, so the note then has none that count.
+   */
+  savePlainNote(id: string, rawText: string, undo: UndoStepsChange | null): boolean {
+    const text = normalizeText(rawText);
+    const isAsGiven = text === rawText;
+    this.store.saveNoteWithUndoSteps({ id, title: titleFromText(text), text }, isAsGiven ? undo : null);
+    return isAsGiven;
   }
 
   /**

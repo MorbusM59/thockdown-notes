@@ -999,7 +999,7 @@ export const CM6Editor = memoWithStableCallbacks(function CM6Editor({
   // then re-added with that document's own history) whenever the document
   // changes, so an undo can only ever revert edits made to the document on
   // screen. See the hydration effect.
-  const [ownUndoHistory] = useState(createUndoHistoryScope);
+  const [ownUndoHistory] = useState(() => createUndoHistoryScope());
   const undoHistoryScopeRef = useRef(undoHistory ?? ownUndoHistory);
   const activeHistoryKeyRef = useRef<string | null>(null);
   const spellCheckCompartmentRef = useRef(new Compartment());
@@ -4279,7 +4279,7 @@ export const CM6Editor = memoWithStableCallbacks(function CM6Editor({
     lastHydratedNoteIdRef.current = noteId ?? null;
     activeHistoryKeyRef.current = historyKey ?? noteId ?? null;
     // An editor mounted again takes the note's history up where the last one left it.
-    if (undoHistory?.archive.has(activeHistoryKeyRef.current ?? '')) {
+    if (undoHistory && (undoHistory.lasting || undoHistory.archive.has(activeHistoryKeyRef.current ?? ''))) {
       view.dispatch({ effects: detachUndoHistory(undoHistory, view.state, null) });
       view.dispatch({ effects: attachUndoHistory(undoHistory, view.state, activeHistoryKeyRef.current) });
     }

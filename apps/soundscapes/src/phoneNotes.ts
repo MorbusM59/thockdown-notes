@@ -1,0 +1,76 @@
+/**
+ * The desktop's note rules on the phone's database (notesDatabase.ts), run in
+ * its worker. Every question to the database waits for its answer, some 13 ms
+ * each on Joe's phone, so what is asked often asks little: the list is
+ * filtered from memory, and a save asks two things.
+ */
+import { sha256 } from '@noble/hashes/sha2'
+import { bytesToHex } from '@noble/hashes/utils'
+import { NoteIndex } from '@thockdown/notes/store/noteIndex'
+import { NoteLifecycleService } from '@thockdown/notes/store/noteLifecycleService'
+import type { NotePlatform } from '@thockdown/notes/store/notePlatform'
+import { NoteStore } from '@thockdown/notes/store/noteStore'
+import type { SqlDatabase } from '@thockdown/notes/store/sqlDatabase'
+import type { NotesDatabase } from './notesDatabase'
+
+const noFiles = () => { throw new Error('No note here is a file') }
+
+const platform: NotePlatform = {
+  sha256: (data) => bytesToHex(sha256(data)),
+  utf8Length: (text) => new TextEncoder().encode(text).length,
+  isSealed: () => false,
+  files: { nameOf: noFiles, read: noFiles, save: noFiles },
+}
+
+const BUILD_KEY = 'phoneNotesBuild'
+
+class PhoneNoteStore extends NoteStore {
+  constructor(db: SqlDatabase, build: string) {
+    super(platform)
+    this.db = db
+    // Looking whether every table is as this build has it asks some fifty questions: once for each build.
+    if (!this.wasOpenedBy(build)) {
+      this.ensureNoteSchema()
+      this.setAppMeta(BUILD_KEY, build)
+    }
+    this.trackNoteChanges()
+  }
+
+  private wasOpenedBy(build: string): boolean {
+    const isNew = this.requireDb().prepare("SELECT 1 FROM sqlite_master WHERE name = 'app_meta'").get() === undefined
+    return !isNew && this.getAppMeta(BUILD_KEY) === build
+  }
+}
+
+export function openNotes(db: SqlDatabase, build: string): NotesDatabase {
+  const store = new PhoneNoteStore(db, build)
+  const notes = new NoteLifecycleService(store)
+  const index = new NoteIndex()
+  let listed: number | undefined
+  /** Whether a note may have changed since `listed`. */
+  let changed = true
+  const changing = <T>(work: () => T): T => {
+    changed = true
+    return work()
+  }
+  return {
+    list: (query, inTrash) => {
+      if (changed) {
+        const listing = store.readNoteListing(listed)
+        if (listing.isWhole) index.clear()
+        for (const id of listing.deletedIds) index.remove(id)
+        for (const { record, text, tags } of listing.notes) {
+          if (!record.chapterOnly) index.set({ id: record.id, text, tags, updatedAtMs: record.updatedAtMs })
+        }
+        listed = listing.revision
+        changed = false
+      }
+      return index.list(query, inTrash)
+    },
+    read: (id) => store.readNoteWithUndoSteps(id),
+    save: (id, text, undo) => changing(() => notes.savePlainNote(id, text, undo)),
+    create: (texts) => changing(() => notes.createPlainNotes(texts)),
+    setTrashed: (id, trashed) => changing(() => { if (trashed) store.addTagToNote(id, 'deleted', 0); else store.removeTagFromNote(id, 'deleted') }),
+    remove: (id) => changing(() => { store.deleteNote(id) }),
+  }
+}
