@@ -1,5 +1,6 @@
 import { expect, it, vi } from 'vitest'
-import { readNowPlaying } from '@thockdown/visualizer/sound/nowPlaying'
+import { readNowPlaying, subscribeNowPlaying } from '@thockdown/visualizer/sound/nowPlaying'
+import { musicListening } from '@thockdown/visualizer/sound/musicListening'
 import { setMusicChannel, setMusicStage, startMobileMusicPlayer } from './mobileMusicPlayer'
 import type { NativeMusicPlugin } from './nativeMusic'
 
@@ -83,6 +84,38 @@ it('adds picked files a showing at a time, those already in the library joining 
     await vi.waitFor(() => expect(setCatalog).toHaveBeenCalledOnce())
     reported.mockRestore()
   } finally {
+    stop()
+  }
+})
+
+it('starts on the song the last process left, showing no other first', async () => {
+  const catalog = {
+    songs: [1, 2].map(id => ({ id, title: `Song ${id}`, filePath: `content://music/${id}.ogg`, setIds: [1], artist: '', album: '', durationSec: 60, likes: 0, tagsVersion: 1000 })),
+    sets: [{ slot: 1, name: 'One', icon: null }], folders: [], activeSetIds: [1], playMode: 'folder',
+  }
+  const heard: Array<(data: object) => void> = []
+  const native = {
+    getLibrary: async () => ({ catalog: JSON.stringify(catalog), rotation: '[]' }),
+    // The native side reports what is heard before it answers.
+    getState: async () => {
+      for (const listener of heard) listener({ songId: 2, seconds: 42, frame: 0, sampleRate: 48000, playing: false, audible: false, heardNanos: 0, sentNanos: 0 })
+      return { playing: false, channel: true }
+    },
+    addListener: async (event: string, listener: (data: object) => void) => {
+      if (event === 'heard') heard.push(listener)
+      return { remove: vi.fn() }
+    },
+    setVolume: vi.fn(), closeSongs: vi.fn(), keepSources: async () => ({ held: [], leftOut: 0, limit: 512 }),
+  }
+  const shown: Array<number | undefined> = []
+  const unsubscribe = subscribeNowPlaying(() => { shown.push(readNowPlaying().song?.id) })
+  const stop = await startMobileMusicPlayer(native as unknown as NativeMusicPlugin)
+  try {
+    expect(new Set(shown)).toEqual(new Set([2]))
+    expect(musicListening().currentTime).toBe(42)
+    expect(musicListening().currentDurationSec).toBe(60)
+  } finally {
+    unsubscribe()
     stop()
   }
 })

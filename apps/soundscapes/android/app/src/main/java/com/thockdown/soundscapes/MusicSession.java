@@ -169,8 +169,12 @@ final class MusicSession {
         return instance;
     }
 
-    private MusicSession(Context context) {
+    /** The app's one session is `get`'s; a test makes its own, as a new process would. */
+    MusicSession(Context context) {
         this.context = context.getApplicationContext();
+        writtenPlace = MusicPlace.read(this.context);
+        // Where the last process left the listener's music: held as a long pause's is.
+        if (writtenPlace != null) showReleased(new ListenerMusic(writtenPlace.songId, writtenPlace.seconds, false));
         volume = carPreferences().getFloat("musicGain", 1f);
         // A halt and its end change what is audible, at the frame the halt froze.
         AudioOutput.addHaltListener(() -> {
@@ -517,6 +521,7 @@ final class MusicSession {
         PlaybackLog.add("music session: pause");
         if (output == null) return;
         output.pause();
+        keepPlace(true);
         report();
         SoundscapePlaybackService.sourceChanged(context, false);
     }
@@ -635,10 +640,16 @@ final class MusicSession {
     synchronized void stop() {
         PlaybackLog.add("music session: stop");
         handler.removeCallbacks(endScheduledRun);
+        boolean listeners = !scheduledRun;
         scheduledRun = false;
         released = null;
         close();
         heardId = null;
+        // The listener's music ended, and its place with it; a run that ends leaves theirs as it was.
+        if (listeners && writtenPlace != null) {
+            writtenPlace = null;
+            MusicPlace.write(context, null);
+        }
         report();
         SoundscapePlaybackService.sourceChanged(context, false);
         // Stocked again for the next play.
@@ -1128,9 +1139,11 @@ final class MusicSession {
      * its silent lane, so play from stopped is a resume: no sandbox start,
      * no room build, no file open on the press. An open app may hold what
      * playing holds; in the background, a renderer nobody has heard
-     * (paused, no song heard, not a scheduled run) is released.
+     * (paused, `unheard`, not a scheduled run) is released.
      */
     private boolean foreground = false;
+    /** Whether nothing of the current renderer has been heard yet. */
+    private boolean unheard = true;
 
     synchronized void setForeground(boolean inFront) {
         foreground = inFront;
@@ -1139,7 +1152,11 @@ final class MusicSession {
             warmUp();
             return;
         }
-        if (renderer != null && output.isPaused() && heardId == null && !scheduledRun) close();
+        if (renderer != null && output.isPaused() && unheard && !scheduledRun && !auditioning) {
+            // The song cued under the pause waits for the next renderer, as before this one.
+            if (heardId != null) released = new ListenerMusic(heardId, heardSeconds, false);
+            close();
+        }
     }
 
     /**
@@ -1186,7 +1203,7 @@ final class MusicSession {
     private synchronized void releasePause() {
         releaseArmed = false;
         if (foreground || output == null || !output.isPaused() || heardId == null || scheduledRun || auditioning) return;
-        double seconds = heardSeconds + (double) (output.playheadFrame() - heardFrame) / output.sampleRate;
+        double seconds = playheadSeconds();
         released = new ListenerMusic(heardId, seconds, false);
         heardSeconds = seconds;
         close();
@@ -1202,8 +1219,37 @@ final class MusicSession {
     /** The song a long pause released, cued as the first song of the renderer just opened (before its stage is sent). */
     private void cueReleased() {
         if (released == null || renderer == null) return;
-        if (released.songId != null) renderer.cueFirst(released.songId, released.seconds);
+        if (released.songId != null) {
+            renderer.cueFirst(released.songId, released.seconds);
+            showReleased(released);
+        }
         released = null;
+    }
+
+    /** `music` is what is shown, paused where it was, and what the next renderer opens with. */
+    private void showReleased(ListenerMusic music) {
+        released = music;
+        heardId = music.songId;
+        heardSeconds = music.seconds;
+        // The seconds run on from the lane's playhead as it is now, not as the last lane's was.
+        heardFrame = output == null ? 0 : output.playheadFrame();
+    }
+
+    /** How far into the heard song the lane's playhead is, in seconds. */
+    private double playheadSeconds() {
+        return heardSeconds + (double) (output.playheadFrame() - heardFrame) / output.sampleRate;
+    }
+
+    /** The place on disk (MusicPlace), as last written; null for none. */
+    private MusicPlace writtenPlace;
+
+    /** Writes where the listener's own music is: `now`, or once it has moved far enough (MusicPlace.isDue). */
+    private void keepPlace(boolean now) {
+        if (heardId == null || scheduledRun || auditioning) return;
+        double seconds = output == null ? heardSeconds : playheadSeconds();
+        if (!now && !MusicPlace.isDue(writtenPlace, heardId, seconds)) return;
+        writtenPlace = new MusicPlace(heardId, seconds);
+        MusicPlace.write(context, writtenPlace);
     }
 
     private void open() {
@@ -1224,6 +1270,7 @@ final class MusicSession {
             if (current != null) current.reEnter();
         });
         output.refillInBursts(false);
+        unheard = true;
         // Paused before the volume is set, so its gain never leaves silence.
         if (paused) output.pause();
         output.setVolume(volume, VOLUME_TIME_CONSTANT_SEC);
@@ -1249,6 +1296,8 @@ final class MusicSession {
                     heardId = songId;
                     heardSeconds = seconds;
                     heardFrame = frame;
+                    if (songId != null) unheard = false;
+                    keepPlace(false);
                     report();
                 }
             }
@@ -1299,6 +1348,8 @@ final class MusicSession {
                     output.pauseAndEmpty();
                     heardId = songId;
                     heardSeconds = 0;
+                    heardFrame = output.playheadFrame();
+                    keepPlace(true);
                     report();
                 }
                 SoundscapePlaybackService.refreshIfRunning();
@@ -1431,6 +1482,11 @@ final class MusicSession {
         return thread;
     });
 
+    /** Report what is heard as it stands now, for a page that has just begun to listen. */
+    synchronized void tell() {
+        report();
+    }
+
     /**
      * Reports what is heard now: the song and seconds last reported, carried
      * to the playhead as it stands (a pause between two reports), so the
@@ -1445,7 +1501,7 @@ final class MusicSession {
             return;
         }
         long frame = output.playheadFrame();
-        double seconds = heardId == null ? 0 : heardSeconds + (double) (frame - heardFrame) / output.sampleRate;
+        double seconds = heardId == null ? 0 : playheadSeconds();
         boolean playing = isPlaying();
         listener.onHeard(heardId, seconds, frame, output.sampleRate, playing, playing && !AudioOutput.isHalted(), output.heardNanos(frame));
     }
