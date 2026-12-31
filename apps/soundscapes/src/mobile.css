@@ -323,6 +323,16 @@ body {
   --entry-height: 44px;
 }
 
+/* A curve's points are rows of half that height, their icons with them (sized
+   by the height); the buttons keep a full row's width, for a finger. */
+.mobile-app-shell .options-curve-editor .options-curve-rows {
+  --entry-height: 22px;
+}
+
+.mobile-app-shell .options-curve-editor :is(.options-curve-row, .options-curve-header) {
+  grid-template-columns: 0.8fr 1.5fr 1.5fr 1.1fr 44px 44px;
+}
+
 .mobile-app-shell .options-curve-cell {
   font-size: calc(15px * var(--ui-font-scale));
 }
